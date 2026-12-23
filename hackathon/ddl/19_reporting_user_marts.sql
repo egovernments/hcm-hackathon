@@ -21,8 +21,12 @@
 -- table is named with its database: these tables in unifyhack_workspace (the
 -- only database where the account can create tables), the sources in analytics.
 --   clickhouse-client --multiquery \
---     --param_tenant=<tenant> --param_campaign=<campaign number> \
+--     --param_tenant=<tenant> --param_root=<root project id> --param_campaign='' \
 --     < 19_reporting_user_marts.sql
+-- FIRST run 15a_reporting_project_roots.sql for the tenant. --param_root builds
+-- one campaign tree (root project and everything under it, as the report service
+-- sees it); --param_campaign='<number>' with --param_root='' builds one campaign
+-- number. All three parameters must be passed.
 --
 -- CHECKED on the hackathon server (2026-12-23, dry run, nothing created): every
 -- column exists, and each build stays well inside the team account's limits.
@@ -44,6 +48,7 @@ CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_users
 (
     tenant_id          LowCardinality(String),
     campaign_number    LowCardinality(String),
+    root_project_id    LowCardinality(String) COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart',
     user_id            String,
     user_name          LowCardinality(String)  COMMENT 'Restricted',
     name_of_user       LowCardinality(String)  COMMENT 'Restricted',
@@ -66,13 +71,37 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, user_id, boundary_code)
 COMMENT 'Reporting: users assigned to a campaign, with their area. See hackathon/ddl/19_reporting_user_marts.sql';
 
+-- Tables made before root_project_id existed get it here; their old rows are
+-- blank until rebuilt.
+ALTER TABLE unifyhack_workspace.rpt_users
+    ADD COLUMN IF NOT EXISTS root_project_id LowCardinality(String)
+    COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart' AFTER campaign_number;
+
 DELETE FROM unifyhack_workspace.rpt_users
-WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
+WHERE tenant_id = {tenant:String}
+  AND ({campaign:String} = '' OR campaign_number = {campaign:String})
+  AND ({root:String} = '' OR root_project_id = {root:String});
 
 INSERT INTO unifyhack_workspace.rpt_users
+WITH
+build_projects AS (
+    -- Projects of the build with their root project (the campaign the report service
+    -- filters on), from unifyhack_workspace.rpt_project_roots (15a_reporting_project_roots.sql).
+    SELECT project_id, campaign_number AS project_campaign, root_project_id AS project_root
+    FROM unifyhack_workspace.rpt_project_roots
+    WHERE tenant_id = {tenant:String}
+      AND ({root:String} = '' OR root_project_id = {root:String})
+),
+roots AS (
+    -- Campaign number of each root project: the label of a whole tree's totals.
+    SELECT project_id AS root_id, project_campaign AS root_campaign
+    FROM build_projects
+    WHERE project_id = project_root
+)
 SELECT
     tenant_id,
-    campaign_number,
+    if({campaign:String} != '', {campaign:String}, any(r.root_campaign)) AS campaign_number,
+    ifNull(bp.project_root, '') AS root_project_id,
     user_id,
     any(user_name)        AS user_name,
     any(name_of_user)     AS name_of_user,
@@ -89,10 +118,13 @@ SELECT
     any(level_eight_code) AS level_eight_code,
     any(level_nine_code)  AS level_nine_code,
     any(project_id)       AS project_id
-FROM analytics.project_staff_entity FINAL
-WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+FROM unifyhack_workspace.rpt_src_staff AS st
+LEFT JOIN (SELECT project_id AS bp_project, project_root FROM build_projects) AS bp ON bp.bp_project = st.project_id
+LEFT JOIN roots AS r ON r.root_id = bp.project_root
+WHERE st.tenant_id = {tenant:String} AND ({campaign:String} = '' OR st.campaign_number = {campaign:String})
+  AND ({root:String} = '' OR st.project_id IN (SELECT project_id FROM build_projects))
   AND NOT is_deleted AND user_id != ''
-GROUP BY tenant_id, campaign_number, user_id, boundary_code;
+GROUP BY tenant_id, root_project_id, user_id, boundary_code;
 
 
 -- --------------------------------------------------------------------------
@@ -109,6 +141,7 @@ CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_user_daily_activity
 (
     tenant_id          LowCardinality(String),
     campaign_number    LowCardinality(String),
+    root_project_id    LowCardinality(String) COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart',
     user_id            String,
     user_name          LowCardinality(String)  COMMENT 'Restricted',
     name_of_user       LowCardinality(String)  COMMENT 'Restricted',
@@ -134,12 +167,46 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, activity, activity_date, level_two_code, level_three_code, level_four_code, user_id)
 COMMENT 'Reporting: work per user per day. See hackathon/ddl/19_reporting_user_marts.sql';
 
+-- Tables made before root_project_id existed get it here; their old rows are
+-- blank until rebuilt.
+ALTER TABLE unifyhack_workspace.rpt_user_daily_activity
+    ADD COLUMN IF NOT EXISTS root_project_id LowCardinality(String)
+    COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart' AFTER campaign_number;
+
 DELETE FROM unifyhack_workspace.rpt_user_daily_activity
-WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
+WHERE tenant_id = {tenant:String}
+  AND ({campaign:String} = '' OR campaign_number = {campaign:String})
+  AND ({root:String} = '' OR root_project_id = {root:String});
 
 INSERT INTO unifyhack_workspace.rpt_user_daily_activity
+WITH
+build_projects AS (
+    -- Projects of the build with their root project (the campaign the report service
+    -- filters on), from unifyhack_workspace.rpt_project_roots (15a_reporting_project_roots.sql).
+    SELECT project_id, campaign_number AS project_campaign, root_project_id AS project_root
+    FROM unifyhack_workspace.rpt_project_roots
+    WHERE tenant_id = {tenant:String}
+      AND ({root:String} = '' OR root_project_id = {root:String})
+),
+build_campaigns AS (
+    -- Campaign number -> root project, for rows found by campaign number
+    -- (households). A number found under two roots is left out.
+    SELECT project_campaign AS campaign_number, any(project_root) AS campaign_root
+    FROM build_projects
+    WHERE project_campaign != ''
+    GROUP BY project_campaign
+    HAVING uniqExact(project_root) = 1
+),
+roots AS (
+    -- Campaign number of each root project: the label of a whole tree's totals.
+    SELECT project_id AS root_id, project_campaign AS root_campaign
+    FROM build_projects
+    WHERE project_id = project_root
+)
 SELECT
-    tenant_id, campaign_number, user_id,
+    tenant_id,
+    if({campaign:String} != '', {campaign:String}, any(r.root_campaign)) AS campaign_number,
+    root_project_id, user_id,
     any(user_name) AS user_name, any(name_of_user) AS name_of_user,
     activity_date, activity, product_name,
     hierarchy_type,
@@ -151,7 +218,7 @@ SELECT
 FROM
 (
     SELECT
-        tenant_id, campaign_number, created_by AS user_id, user_name, name_of_user,
+        t.tenant_id AS tenant_id, ifNull(bp.project_root, '') AS root_project_id, created_by AS user_id, user_name, name_of_user,
         task_dates AS activity_date,
         if(delivered_to = 'HOUSEHOLD', 'NETS_DISTRIBUTED', 'ADMINISTERED') AS activity,
         product_name,
@@ -160,14 +227,16 @@ FROM
         level_six_code, level_seven_code, level_eight_code, level_nine_code,
         project_beneficiary_client_reference_id AS beneficiary,
         toInt64(quantity) AS quantity
-    FROM analytics.project_task_entity FINAL
-    WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+    FROM unifyhack_workspace.rpt_src_task AS t
+    LEFT JOIN (SELECT project_id AS bp_project, project_root FROM build_projects) AS bp ON bp.bp_project = t.project_id
+    WHERE t.tenant_id = {tenant:String} AND ({campaign:String} = '' OR t.campaign_number = {campaign:String})
+      AND ({root:String} = '' OR t.project_id IN (SELECT project_id FROM build_projects))
       AND administration_status = 'ADMINISTRATION_SUCCESS'
 
     UNION ALL
 
     SELECT
-        tenant_id, campaign_number, created_by AS user_id, user_name, name_of_user,
+        h.tenant_id AS tenant_id, ifNull(bc.campaign_root, '') AS root_project_id, created_by AS user_id, user_name, name_of_user,
         task_dates AS activity_date,
         'HOUSEHOLDS_REGISTERED' AS activity,
         '' AS product_name,
@@ -176,12 +245,15 @@ FROM
         level_six_code, level_seven_code, level_eight_code, level_nine_code,
         client_reference_id AS beneficiary,
         toInt64(0) AS quantity
-    FROM analytics.household_entity FINAL
-    WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+    FROM unifyhack_workspace.rpt_src_household AS h
+    LEFT JOIN build_campaigns AS bc ON bc.campaign_number = h.campaign_number
+    WHERE h.tenant_id = {tenant:String} AND ({campaign:String} = '' OR h.campaign_number = {campaign:String})
+      AND ({root:String} = '' OR h.campaign_number IN (SELECT campaign_number FROM build_campaigns))
       AND NOT is_deleted
-)
+) AS a
+LEFT JOIN roots AS r ON r.root_id = a.root_project_id
 GROUP BY
-    tenant_id, campaign_number, user_id, activity_date, activity, product_name,
+    tenant_id, root_project_id, user_id, activity_date, activity, product_name,
     hierarchy_type,
     level_one_code, level_two_code, level_three_code, level_four_code, level_five_code,
     level_six_code, level_seven_code, level_eight_code, level_nine_code;
@@ -201,6 +273,7 @@ CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_user_sync_status
 (
     tenant_id              LowCardinality(String),
     campaign_number        LowCardinality(String),
+    root_project_id        LowCardinality(String) COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart',
     user_id                String,
     user_name              LowCardinality(String)  COMMENT 'Restricted',
     name_of_user           LowCardinality(String)  COMMENT 'Restricted',
@@ -228,13 +301,45 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, user_id)
 COMMENT 'Reporting: last sync, last location and device type per user. As of the snapshot. See hackathon/ddl/19_reporting_user_marts.sql';
 
+-- Tables made before root_project_id existed get it here; their old rows are
+-- blank until rebuilt.
+ALTER TABLE unifyhack_workspace.rpt_user_sync_status
+    ADD COLUMN IF NOT EXISTS root_project_id LowCardinality(String)
+    COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart' AFTER campaign_number;
+
 DELETE FROM unifyhack_workspace.rpt_user_sync_status
-WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
+WHERE tenant_id = {tenant:String}
+  AND ({campaign:String} = '' OR campaign_number = {campaign:String})
+  AND ({root:String} = '' OR root_project_id = {root:String});
 
 INSERT INTO unifyhack_workspace.rpt_user_sync_status
 WITH
+build_projects AS (
+    -- Projects of the build with their root project (the campaign the report service
+    -- filters on), from unifyhack_workspace.rpt_project_roots (15a_reporting_project_roots.sql).
+    SELECT project_id, campaign_number AS project_campaign, root_project_id AS project_root
+    FROM unifyhack_workspace.rpt_project_roots
+    WHERE tenant_id = {tenant:String}
+      AND ({root:String} = '' OR root_project_id = {root:String})
+),
+build_campaigns AS (
+    -- Campaign number -> root project, for rows found by campaign number
+    -- (households). A number found under two roots is left out.
+    SELECT project_campaign AS campaign_number, any(project_root) AS campaign_root
+    FROM build_projects
+    WHERE project_campaign != ''
+    GROUP BY project_campaign
+    HAVING uniqExact(project_root) = 1
+),
+roots AS (
+    -- Campaign number of each root project: the label of a whole tree's totals.
+    SELECT project_id AS root_id, project_campaign AS root_campaign
+    FROM build_projects
+    WHERE project_id = project_root
+),
 staff AS (
     SELECT
+        ifNull(bp.project_root, '') AS root_project_id,
         user_id,
         any(user_name) AS user_name, any(name_of_user) AS name_of_user, any(role) AS role,
         any(hierarchy_type) AS hierarchy_type,
@@ -243,32 +348,42 @@ staff AS (
         any(level_five_code) AS level_five_code, any(level_six_code) AS level_six_code,
         any(level_seven_code) AS level_seven_code, any(level_eight_code) AS level_eight_code,
         any(level_nine_code) AS level_nine_code
-    FROM analytics.project_staff_entity FINAL
-    WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+    FROM unifyhack_workspace.rpt_src_staff AS st
+    LEFT JOIN (SELECT project_id AS bp_project, project_root FROM build_projects) AS bp ON bp.bp_project = st.project_id
+    WHERE st.tenant_id = {tenant:String} AND ({campaign:String} = '' OR st.campaign_number = {campaign:String})
+      AND ({root:String} = '' OR st.project_id IN (SELECT project_id FROM build_projects))
       AND NOT is_deleted AND user_id != ''
-    GROUP BY user_id
+    GROUP BY root_project_id, user_id
 ),
 synced AS (
-    SELECT user_id, max(synced_at) AS last_synced_at, max(activity_date) AS last_activity_date,
+    SELECT root_project_id, user_id, max(synced_at) AS last_synced_at, max(activity_date) AS last_activity_date,
            toUInt64(count()) AS records_synced
     FROM
     (
-        SELECT created_by AS user_id, synced_time_stamp AS synced_at, task_dates AS activity_date
-        FROM analytics.project_task_entity FINAL
-        WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+        SELECT ifNull(bp.project_root, '') AS root_project_id, created_by AS user_id,
+               synced_time_stamp AS synced_at, task_dates AS activity_date
+        FROM unifyhack_workspace.rpt_src_task AS t
+        LEFT JOIN (SELECT project_id AS bp_project, project_root FROM build_projects) AS bp ON bp.bp_project = t.project_id
+        WHERE t.tenant_id = {tenant:String} AND ({campaign:String} = '' OR t.campaign_number = {campaign:String})
+          AND ({root:String} = '' OR t.project_id IN (SELECT project_id FROM build_projects))
         UNION ALL
-        SELECT created_by, fromUnixTimestamp64Milli(last_modified_time, 'UTC'), task_dates
-        FROM analytics.household_entity FINAL
-        WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+        SELECT ifNull(bc.campaign_root, ''), created_by, fromUnixTimestamp64Milli(last_modified_time, 'UTC'), task_dates
+        FROM unifyhack_workspace.rpt_src_household AS h
+        LEFT JOIN build_campaigns AS bc ON bc.campaign_number = h.campaign_number
+        WHERE h.tenant_id = {tenant:String} AND ({campaign:String} = '' OR h.campaign_number = {campaign:String})
+          AND ({root:String} = '' OR h.campaign_number IN (SELECT campaign_number FROM build_campaigns))
         UNION ALL
         -- stock: linked to the campaign through its project (see 17_reporting_stock_marts.sql)
-        SELECT created_by, fromUnixTimestamp64Milli(synced_time, 'UTC'), task_dates
-        FROM analytics.stock_entity FINAL
-        WHERE tenant_id = {tenant:String}
-          AND project_id IN (SELECT project_id FROM analytics.project_entity
-                             WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String})
+        SELECT ifNull(bp.project_root, ''), created_by, fromUnixTimestamp64Milli(synced_time, 'UTC'), task_dates
+        FROM unifyhack_workspace.rpt_src_stock AS s
+        LEFT JOIN (SELECT project_id AS bp_project, project_root FROM build_projects) AS bp ON bp.bp_project = s.project_id
+        WHERE s.tenant_id = {tenant:String}
+          AND s.project_id IN (SELECT project_id FROM analytics.project_entity
+                               WHERE tenant_id = {tenant:String}
+                                 AND ({campaign:String} = '' OR campaign_number = {campaign:String}))
+          AND ({root:String} = '' OR s.project_id IN (SELECT project_id FROM build_projects))
     )
-    GROUP BY user_id
+    GROUP BY root_project_id, user_id
 ),
 locations AS (
     SELECT created_by AS user_id,
@@ -276,7 +391,8 @@ locations AS (
            argMax(latitude,  client_created_time)         AS last_latitude,
            argMax(longitude, client_created_time)         AS last_longitude
     FROM analytics.user_action_entity FINAL
-    WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+    WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String})
+      AND ({root:String} = '' OR campaign_number IN (SELECT campaign_number FROM build_campaigns))
       AND action = 'LOCATION_CAPTURE' AND NOT (latitude = 0 AND longitude = 0)
     GROUP BY user_id
 ),
@@ -288,7 +404,8 @@ devices AS (
 )
 SELECT
     {tenant:String}   AS tenant_id,
-    {campaign:String} AS campaign_number,
+    if({campaign:String} != '', {campaign:String}, ifNull(r.root_campaign, '')) AS campaign_number,
+    s.root_project_id AS root_project_id,
     s.user_id, s.user_name, s.name_of_user, s.role, s.hierarchy_type,
     s.level_one_code, s.level_two_code, s.level_three_code, s.level_four_code, s.level_five_code,
     s.level_six_code, s.level_seven_code, s.level_eight_code, s.level_nine_code,
@@ -301,9 +418,10 @@ SELECT
     l.last_longitude,
     ifNull(d.device_type, '') AS device_type
 FROM staff AS s
-LEFT JOIN synced    AS y ON y.user_id = s.user_id
+LEFT JOIN synced    AS y ON y.user_id = s.user_id AND y.root_project_id = s.root_project_id
 LEFT JOIN locations AS l ON l.user_id = s.user_id
 LEFT JOIN devices   AS d ON d.user_id = s.user_id
+LEFT JOIN roots     AS r ON r.root_id = s.root_project_id
 SETTINGS join_use_nulls = 1;
 
 
@@ -318,6 +436,7 @@ CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_registration_minute_counts
 (
     tenant_id          LowCardinality(String),
     campaign_number    LowCardinality(String),
+    root_project_id    LowCardinality(String) COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart',
     user_id            String,
     user_name          LowCardinality(String)  COMMENT 'Restricted',
     minute             DateTime('UTC')         COMMENT 'Device-clock minute (client_created_time)',
@@ -335,12 +454,46 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, user_id, minute)
 COMMENT 'Reporting: household registrations per user per minute. See hackathon/ddl/19_reporting_user_marts.sql';
 
+-- Tables made before root_project_id existed get it here; their old rows are
+-- blank until rebuilt.
+ALTER TABLE unifyhack_workspace.rpt_registration_minute_counts
+    ADD COLUMN IF NOT EXISTS root_project_id LowCardinality(String)
+    COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart' AFTER campaign_number;
+
 DELETE FROM unifyhack_workspace.rpt_registration_minute_counts
-WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
+WHERE tenant_id = {tenant:String}
+  AND ({campaign:String} = '' OR campaign_number = {campaign:String})
+  AND ({root:String} = '' OR root_project_id = {root:String});
 
 INSERT INTO unifyhack_workspace.rpt_registration_minute_counts
+WITH
+build_projects AS (
+    -- Projects of the build with their root project (the campaign the report service
+    -- filters on), from unifyhack_workspace.rpt_project_roots (15a_reporting_project_roots.sql).
+    SELECT project_id, campaign_number AS project_campaign, root_project_id AS project_root
+    FROM unifyhack_workspace.rpt_project_roots
+    WHERE tenant_id = {tenant:String}
+      AND ({root:String} = '' OR root_project_id = {root:String})
+),
+build_campaigns AS (
+    -- Campaign number -> root project, for rows found by campaign number
+    -- (households). A number found under two roots is left out.
+    SELECT project_campaign AS campaign_number, any(project_root) AS campaign_root
+    FROM build_projects
+    WHERE project_campaign != ''
+    GROUP BY project_campaign
+    HAVING uniqExact(project_root) = 1
+),
+roots AS (
+    -- Campaign number of each root project: the label of a whole tree's totals.
+    SELECT project_id AS root_id, project_campaign AS root_campaign
+    FROM build_projects
+    WHERE project_id = project_root
+)
 SELECT
-    tenant_id, campaign_number,
+    h.tenant_id AS tenant_id,
+    if({campaign:String} != '', {campaign:String}, any(r.root_campaign)) AS campaign_number,
+    ifNull(bc.campaign_root, '') AS root_project_id,
     created_by AS user_id,
     any(user_name) AS user_name,
     toStartOfMinute(fromUnixTimestamp64Milli(client_created_time, 'UTC')) AS minute,
@@ -349,10 +502,13 @@ SELECT
     any(level_three_code) AS level_three_code, any(level_four_code) AS level_four_code,
     any(level_five_code) AS level_five_code, any(level_six_code) AS level_six_code,
     toUInt64(count()) AS households
-FROM analytics.household_entity FINAL
-WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+FROM unifyhack_workspace.rpt_src_household AS h
+LEFT JOIN build_campaigns AS bc ON bc.campaign_number = h.campaign_number
+LEFT JOIN roots AS r ON r.root_id = bc.campaign_root
+WHERE h.tenant_id = {tenant:String} AND ({campaign:String} = '' OR h.campaign_number = {campaign:String})
+  AND ({root:String} = '' OR h.campaign_number IN (SELECT campaign_number FROM build_campaigns))
   AND NOT is_deleted AND client_created_time > 0
-GROUP BY tenant_id, campaign_number, user_id, minute;
+GROUP BY tenant_id, root_project_id, user_id, minute;
 
 
 -- --------------------------------------------------------------------------
@@ -369,6 +525,7 @@ CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_registration_location_cells
 (
     tenant_id          LowCardinality(String),
     campaign_number    LowCardinality(String),
+    root_project_id    LowCardinality(String) COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart',
     user_id            String,
     user_name          LowCardinality(String)  COMMENT 'Restricted',
     cell_lat           Int64                   COMMENT 'Square index along latitude',
@@ -387,12 +544,46 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, user_id, cell_lat, cell_lon)
 COMMENT 'Reporting: household registrations per user per 5 m square. See hackathon/ddl/19_reporting_user_marts.sql';
 
+-- Tables made before root_project_id existed get it here; their old rows are
+-- blank until rebuilt.
+ALTER TABLE unifyhack_workspace.rpt_registration_location_cells
+    ADD COLUMN IF NOT EXISTS root_project_id LowCardinality(String)
+    COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart' AFTER campaign_number;
+
 DELETE FROM unifyhack_workspace.rpt_registration_location_cells
-WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
+WHERE tenant_id = {tenant:String}
+  AND ({campaign:String} = '' OR campaign_number = {campaign:String})
+  AND ({root:String} = '' OR root_project_id = {root:String});
 
 INSERT INTO unifyhack_workspace.rpt_registration_location_cells
+WITH
+build_projects AS (
+    -- Projects of the build with their root project (the campaign the report service
+    -- filters on), from unifyhack_workspace.rpt_project_roots (15a_reporting_project_roots.sql).
+    SELECT project_id, campaign_number AS project_campaign, root_project_id AS project_root
+    FROM unifyhack_workspace.rpt_project_roots
+    WHERE tenant_id = {tenant:String}
+      AND ({root:String} = '' OR root_project_id = {root:String})
+),
+build_campaigns AS (
+    -- Campaign number -> root project, for rows found by campaign number
+    -- (households). A number found under two roots is left out.
+    SELECT project_campaign AS campaign_number, any(project_root) AS campaign_root
+    FROM build_projects
+    WHERE project_campaign != ''
+    GROUP BY project_campaign
+    HAVING uniqExact(project_root) = 1
+),
+roots AS (
+    -- Campaign number of each root project: the label of a whole tree's totals.
+    SELECT project_id AS root_id, project_campaign AS root_campaign
+    FROM build_projects
+    WHERE project_id = project_root
+)
 SELECT
-    tenant_id, campaign_number,
+    h.tenant_id AS tenant_id,
+    if({campaign:String} != '', {campaign:String}, any(r.root_campaign)) AS campaign_number,
+    ifNull(bc.campaign_root, '') AS root_project_id,
     created_by AS user_id,
     any(user_name) AS user_name,
     toInt64(floor(geo_point_lat / 0.000045)) AS cell_lat,
@@ -403,10 +594,13 @@ SELECT
     any(level_four_code) AS level_four_code, any(level_five_code) AS level_five_code,
     any(level_six_code) AS level_six_code,
     toUInt64(count()) AS households
-FROM analytics.household_entity FINAL
-WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+FROM unifyhack_workspace.rpt_src_household AS h
+LEFT JOIN build_campaigns AS bc ON bc.campaign_number = h.campaign_number
+LEFT JOIN roots AS r ON r.root_id = bc.campaign_root
+WHERE h.tenant_id = {tenant:String} AND ({campaign:String} = '' OR h.campaign_number = {campaign:String})
+  AND ({root:String} = '' OR h.campaign_number IN (SELECT campaign_number FROM build_campaigns))
   AND NOT is_deleted AND NOT (geo_point_lat = 0 AND geo_point_lon = 0)
-GROUP BY tenant_id, campaign_number, user_id, cell_lat, cell_lon;
+GROUP BY tenant_id, root_project_id, user_id, cell_lat, cell_lon;
 
 
 -- --------------------------------------------------------------------------
@@ -425,7 +619,7 @@ GROUP BY tenant_id, campaign_number, user_id, cell_lat, cell_lon;
 --            max(households) AS max_per_minute, countIf(households >= {burst:UInt32}) AS burst_minutes,
 --            groupArrayIf(minute, households >= {burst:UInt32}) AS burst_times, sum(households) AS total
 --     FROM unifyhack_workspace.rpt_registration_minute_counts
---     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+--     WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String})
 --     GROUP BY user_id
 -- ) AS m
 -- LEFT JOIN (
@@ -433,7 +627,7 @@ GROUP BY tenant_id, campaign_number, user_id, cell_lat, cell_lon;
 --            sumIf(households, households >= {cluster:UInt32}) AS in_clusters,
 --            argMax((centre_latitude, centre_longitude), households) AS busiest_square
 --     FROM unifyhack_workspace.rpt_registration_location_cells
---     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+--     WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String})
 --     GROUP BY user_id
 -- ) AS c USING (user_id);
 
@@ -441,5 +635,5 @@ GROUP BY tenant_id, campaign_number, user_id, cell_lat, cell_lon;
 -- SELECT role, name_of_user, user_name, last_synced_at, last_latitude, last_longitude,
 --        level_two_code, level_three_code, level_four_code, device_type
 -- FROM unifyhack_workspace.rpt_user_sync_status
--- WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+-- WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String})
 --   AND (last_synced_at IS NULL OR last_synced_at < {since:DateTime64(3)});

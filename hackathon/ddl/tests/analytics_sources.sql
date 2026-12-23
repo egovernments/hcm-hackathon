@@ -470,6 +470,68 @@ ORDER BY (tenant_id, id)
 SETTINGS index_granularity = 8192, deduplicate_merge_projection_mode = 'rebuild'
 ;
 
+CREATE TABLE analytics.stg_project
+(
+    `_ingested_at` DateTime64(3) DEFAULT now64(3),
+    `event_id` String,
+    `id` String,
+    `tenant_id` LowCardinality(String),
+    `project_number` String,
+    `name` String,
+    `project_type_id` String,
+    `project_type` LowCardinality(String),
+    `project_sub_type` LowCardinality(String),
+    `department` LowCardinality(String),
+    `description` String,
+    `reference_id` String,
+    `nature_of_work` LowCardinality(String),
+    `address_id` String,
+    `start_date` Int64,
+    `end_date` Int64,
+    `is_task_enabled` Bool,
+    `parent` String,
+    `project_hierarchy` String,
+    `additional_details` String,
+    `created_by` String,
+    `created_time` Int64,
+    `last_modified_by` String,
+    `last_modified_time` Int64,
+    `row_version` Int64,
+    `is_deleted` Bool,
+    PROJECTION prj_ingested_at
+    (
+        SELECT
+            _ingested_at,
+            tenant_id,
+            id
+        ORDER BY
+            _ingested_at,
+            tenant_id,
+            id
+    ),
+    PROJECTION prj_by_name
+    (
+        SELECT
+            tenant_id,
+            name,
+            id,
+            project_type,
+            project_type_id,
+            reference_id,
+            additional_details,
+            is_deleted,
+            last_modified_time
+        ORDER BY
+            tenant_id,
+            name,
+            id
+    )
+)
+ENGINE = ReplacingMergeTree(last_modified_time)
+ORDER BY (tenant_id, id)
+SETTINGS index_granularity = 8192, deduplicate_merge_projection_mode = 'rebuild'
+;
+
 CREATE TABLE analytics.stock_campaign_field
 (
     `id` String,

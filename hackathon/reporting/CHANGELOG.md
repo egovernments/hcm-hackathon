@@ -4,6 +4,12 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Reporting marts by root project
+- Marts fill empty level codes from the project tree (views `rpt_src_*` in 15a).
+- New `ddl/19a_reporting_campaign_label.sql`: writes a root's `reference_id` as `campaign_number` on its rows. Only for a service without the `rootColumn` filter.
+- New `ddl/15a_reporting_project_roots.sql`: `rpt_project_roots`, the root project of every project. It is the one mart file that reads `stg_project`.
+- Marts 16-19 carry `root_project_id`, can build one campaign tree (`--param_root`) and take the tree from `rpt_project_roots`, no staging table.
+
 ### Report Assistant in the HCM dashboard
 - Translation keys with English and French wording; messages from HCM's localisation service take priority.
 - Made-up data, a stand-in for the conversation API and sample Excel, CSV and PDF files, with tests. The real APIs will replace these.
