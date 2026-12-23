@@ -713,7 +713,7 @@ function drawLive(){
   const rows=T.map(t=>{const o=off(t),x=!!S.exp[t.id];
     return line(`<span class="xp">${x?'▾':'▸'}</span><span class="strong">${t.n}</span>`,L.so[t.id],pl(t),o,'team',`data-exp="${t.id}" tabindex="0" role="button" aria-expanded="${x}"`,'last received '+L.last[t.id])+
       (x?ppl(t).map((u,_,all)=>line(u.c,u.so,Math.round(pl(t)/all.length),u.off,'usr','',u.off&&!o?'no data for '+(u.days||3)+' day'+((u.days||3)>1?'s':''):'')).join(''):'')}).join('');
-  $('lmain').innerHTML=`<div class="ph"><h3 class="grow">Today so far · Day ${S.day} of ${DAYS} · as of ${at}</h3><span class="small">Only records already received are counted</span></div>
+  $('lmain').innerHTML=`<div class="ph"><h3 class="grow">Today so far · Day ${S.day} of ${DAYS} · records received before ${at}</h3><span class="small">Only records already received are counted</span></div>
   <div class="pb">
     <div class="strip">${ic(S.day===1?'flag':'clock')}<span>${RX?RX.liveStrip(L,day,camp):S.day===1
       ?`<b>Starting plan.</b> ${fmt(CAMP)} children · ${DAYS} days · ${NT} teams · 30 distributors · ${PLAN} a team a day · ${UPD} a distributor a day. First day: there is nothing earlier to compare with.`
@@ -839,7 +839,7 @@ function drawView(){
   if(RX&&RX.viewer&&S.day===TODAY)n.innerHTML=ic('info')+'<span><b>View only.</b> The district supervisor prepares and confirms the plan. You see it here once it is confirmed.</span>';
   if(sm)drawSum();
   if(lv){const L=LIVE[S.day],at=L.at||'14:00';drawLive();$('runinfo').textContent='Live · '+at+' · records received so far';
-    $('statusline').innerHTML=`<span class="pill p-info">As of ${at}</span><span class="pill ${L.off.length?'p-high':'p-ok'}">${L.off.length?L.off.length+' team not synced':'All teams sending'}</span>${L.offU.length?'<span class="pill p-med">'+(RX?L.offU.length+(L.offU.length>1?' people':' person')+' silent today':'1 person silent for 3 days')+'</span>':''}`;}
+    $('statusline').innerHTML=`<span class="pill p-info">Before ${at}</span><span class="pill ${L.off.length?'p-high':'p-ok'}">${L.off.length?L.off.length+' team not synced':'All teams sending'}</span>${L.offU.length?'<span class="pill p-med">'+(RX?L.offU.length+(L.offU.length>1?' people':' person')+' silent today':'1 person silent for 3 days')+'</span>':''}`;}
 }
 $('views').onclick=e=>{const b=e.target.closest('[data-v]');if(b){S.view=b.dataset.v;save();draw();}};
 $('days').onclick=e=>{const b=e.target.closest('[data-d]');if(b){setDay(+b.dataset.d);save();draw();}};
