@@ -1,6 +1,19 @@
-from app.adapters.llm.base import LLMError, LLMProvider, LLMRefusalError, load_prompt
+from app.adapters.llm.base import (
+    LLMError,
+    LLMProvider,
+    LLMRefusalError,
+    LLMUnavailableError,
+    load_prompt,
+)
 
-__all__ = ["LLMError", "LLMProvider", "LLMRefusalError", "build_llm", "load_prompt"]
+__all__ = [
+    "LLMError",
+    "LLMProvider",
+    "LLMRefusalError",
+    "LLMUnavailableError",
+    "build_llm",
+    "load_prompt",
+]
 
 
 def build_llm() -> LLMProvider:
@@ -12,7 +25,12 @@ def build_llm() -> LLMProvider:
         from app.adapters.llm.claude import ClaudeProvider  # noqa: PLC0415
 
         key = settings.anthropic_api_key.get_secret_value() if settings.anthropic_api_key else None
-        return ClaudeProvider(model=settings.llm_model, effort=settings.llm_effort, api_key=key)
+        return ClaudeProvider(
+            model=settings.llm_model,
+            effort=settings.llm_effort,
+            api_key=key,
+            timeout_seconds=settings.llm_timeout_seconds,
+        )
     from app.adapters.llm.fake import FakeLLM  # noqa: PLC0415
 
     return FakeLLM()

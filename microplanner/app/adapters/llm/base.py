@@ -23,6 +23,11 @@ class LLMError(RuntimeError):
     """The LLM call failed or returned something unusable. Callers fall back to a human checkpoint."""
 
 
+class LLMUnavailableError(LLMError):
+    """No answer at all: no credentials, no connection, a timeout, too many requests. Trying the next
+    question right away would fail the same way."""
+
+
 class LLMRefusalError(LLMError):
     """The model declined the request (stop_reason == "refusal")."""
 

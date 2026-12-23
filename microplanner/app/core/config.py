@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     )
     llm_model: str = "claude-opus-5-5"
     llm_effort: Literal["low", "medium", "high"] = "low"  # small, well-specified tasks
+    llm_timeout_seconds: float = Field(default=30, gt=0)  # per try; after that the code decides alone
 
     # --- HCM / eGov ---
     hcm_base_url: str = "http://localhost:8080"

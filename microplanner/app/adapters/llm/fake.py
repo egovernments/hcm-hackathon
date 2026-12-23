@@ -1,6 +1,6 @@
 """Deterministic fake LLM for tests and offline development (``MP_LLM_PROVIDER=fake``).
 
-Register canned responses per schema; anything unregistered raises LLMError, which exercises the
+Register canned responses per schema; anything unregistered raises LLMUnavailableError, which exercises the
 "AI unavailable -> human decides" path that every node must support.
 """
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from app.adapters.llm.base import LLMError, T
+from app.adapters.llm.base import LLMUnavailableError, T
 
 
 class FakeLLM:
@@ -24,5 +24,5 @@ class FakeLLM:
         self.calls.append((schema.__name__, prompt))
         handler = self._handlers.get(schema.__name__)
         if handler is None:
-            raise LLMError(f"FakeLLM has no handler for {schema.__name__}")
+            raise LLMUnavailableError(f"FakeLLM has no handler for {schema.__name__}")
         return schema.model_validate(handler(prompt))
