@@ -42,9 +42,11 @@ If it isn't there, say so and ask for it before answering anything about require
 - Never push directly to `the-daily-dozen`, `main` or any other shared branch unless explicitly told to. When asked to commit, create a new branch and commit there.
 - This repo is public: no secrets, server addresses, data rows or private details about people.
 - **Check the score before every push.** The organisers score the diff between `main` and `the-daily-dozen` (rules: `hackathon/README.md` on `main`, "Quality leaderboard").
-  1. Run `python3 claude/check_score.py`. It runs their own script on your local files. If it says STOP, fix the cause and do not push.
+  1. Run `. .claude/skills/push-pr/scripts/github-https.sh && ~/.venvs/score/bin/python claude/check_score.py`. One-time setup: `python3 -m venv ~/.venvs/score && ~/.venvs/score/bin/pip install pyyaml`. It runs their own script on your local files. If it says STOP, fix the cause and do not push.
   2. Run what CI runs (`.github/workflows/recommendation-engine.yml`): ruff and the tests. Push only when all pass; a red run costs points.
-  3. New code comes with its own test file. No fixed server addresses: settings come from the environment, and a missing one is a clear error.
-  4. Small commits, under 400 added lines, one topic each, with a message that says what changed and the issue number (`#12`). No `wip`, `fix`, `update`. No build output. Work goes in through a pull request.
-  5. Tell the user the score before and after, and what still costs points.
-  6. Raise the score only with real work. No empty tests, no split files or commits just for the count, no changed commit dates, no silenced checks. Judges read the code.
+  3. New code comes with its own test file. No fixed server addresses: settings come from the environment, and a missing one is a clear error. Call existing HCM/DIGIT services instead of rebuilding them. Synthetic data only, in code and tests too. Keep the secret, package and code scans in CI.
+  4. Small commits, under 400 added lines, one topic each, with a message that says what changed and the issue number (`#12`). No `wip`, `fix`, `update`. No build output. Work goes in through a pull request from a branch whose name starts with `the-daily-dozen-`; the score counts pull requests by that prefix.
+  5. Steady progress (10 points) is the share of three-hour blocks, counted from our first commit, that contain a commit. When finished work is sitting uncommitted, remind the user; commit only when they ask.
+  6. Before the nightly review at about 22:00 IST, remind the user if `SUBMISSION.md` is missing or out of date. No test login in it: this repo is public.
+  7. Tell the user the score before and after, and what still costs points.
+  8. Raise the score only with real work. No empty tests, no split files or commits just for the count, no changed commit dates, no silenced checks. Judges read the code.

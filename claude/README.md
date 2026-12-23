@@ -15,6 +15,7 @@ One git repo, a flat snapshot of six eGov repos: no submodules, no upstream link
 | [field-worker-app.md](field-worker-app.md) | Flutter mobile app | `health-campaign-field-worker-app/` |
 | [devops.md](devops.md) | Helm, env config, Terraform, CI | `health-campaign-devops/`, `.github/` |
 | [check_score.py](check_score.py) | **Before every push**: our leaderboard score for the local files | |
+| [push-pr skill](../.claude/skills/push-pr/SKILL.md) | **Commit, push, pull request, pull**: runs all push rules and checks | `.claude/skills/push-pr/` |
 
 Traps:
 - The health web app installs **published npm packages**, so edits in `DIGIT-UI-LIBRARIES` or `DIGIT-Frontend-core` do not affect it.
