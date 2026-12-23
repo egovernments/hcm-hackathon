@@ -2,6 +2,7 @@ import { askFirst } from "./ask.ts";
 import { signal } from "@preact/signals";
 import { credentials, people, signedIn, switchTo } from "../../app/src/access.ts";
 import type { Section, Spec } from "../../app/src/types";
+import type { Mark } from "./words.tsx";
 export type { Section, Spec };
 
 export type When = { type: "daily" | "weekly" | "campaign_days" | "end_of_cycle" | "monthly" | "condition" | "once"; date?: string; time: string; weekday?: string; monthDay?: number | "last"; endsOn?: string; range?: { last: number } };
@@ -12,7 +13,7 @@ export type Can = { may: boolean; others: boolean; partners: boolean; files: Rec
 export type Type = { id: string; title: string; answers: string; by: string | null; for: string[]; when: string; waiting: string[]; sends: Send[] };
 export type Channel = { key: string; label: string; notice: string; connected: boolean; formats: string[] };
 export type Setup = { type: { id: string; real: string; title: string; answers: string; waiting: string[]; own: boolean; version: number; offered: boolean; usual: number; cycle: boolean }; me: Me; can: Can; campaign: string; campaigns: { id: string; label: string }[]; timezone: string; lastDays: string[]; lastDay: string | null; rounds: { name: string; from: string; to: string }[]; yes: string[]; madeUpDays: { name: string; from: string; to: string }[];
-  spec: Spec; title: string; saved: Saved | null; sends: Send[]; partnerSends: Send[]; groups: { key: string; label: string; people: number | null }[]; names: { key: string; label: string; person?: boolean }[]; channels: Channel[]; sending: { together?: string[]; once?: boolean; drafts?: boolean } | null; asOf: string; testInbox: string | null; quiet?: boolean; closed?: boolean };
+  spec: Spec; changedTexts: Mark[]; editText: boolean; title: string; saved: Saved | null; sends: Send[]; partnerSends: Send[]; groups: { key: string; label: string; people: number | null; away: boolean }[]; names: { key: string; label: string; person?: boolean; away: boolean }[]; channels: Channel[]; sending: { together?: string[]; once?: boolean; drafts?: boolean } | null; asOf: string; testInbox: string | null; quiet?: boolean; closed?: boolean };
 export type Saved = { id: string; version: number };
 
 /** `soon`: nobody said no, something only can't be reached just now. */

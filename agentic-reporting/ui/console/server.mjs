@@ -13,7 +13,7 @@
 import { createServer } from "node:http";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { appendFile, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { appendFile, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
@@ -21,12 +21,14 @@ import { promisify } from "node:util";
 import { createDoor } from "../../platform/identity/lib/node/door.mjs";
 import { load } from "../../platform/identity/lib/node/index.mjs";
 import { loadPolicy, roleRules } from "../../platform/access/lib/policy.mjs";
-import { lastDays as endingOn, withRange } from "../../services/share/ranges.mjs";
+import { No, catalogue, dated, lastDayOf, lastDays, pickedRange, rangeFor, roundsOf, undatedFor } from "./dates.mjs";
 import { chat } from "../app/server/chat.mjs";
 import { explain, marks, question, sent } from "./explain.mjs";
 import { isOpen, quiet, quietRights } from "./quiet.mjs"; // setting up without seeing figures
 import { asPrinted, below } from "./places.mjs";
 import { NotThis, basis, placeOf, rowsBehind } from "./rows.mjs";
+import { onDates, seesLess } from "../../services/share/said.mjs";
+import { cantSave, placesOf } from "./words.mjs";
 
 const { HOST = "127.0.0.1", PORT = "8540", SIGN_IN = "both", SHARE = process.env.SHARE_URL ?? "http://127.0.0.1:8515", APP = process.env.APP_URL ?? "http://127.0.0.1:8518" } = process.env;
 /** Opened on a public name? The Host is only compared with our own list; it never becomes part of a link. */
@@ -39,7 +41,6 @@ const door = createDoor({ client: load("app"), baseUrl: PUBLIC, mode: SIGN_IN, p
 const WEB = process.env.WEB ?? join(import.meta.dirname, "web"), SHARED = join(import.meta.dirname, "../shared"), run = promisify(execFile);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".json": "application/json" };
 
-class No extends Error { constructor(status, code, message) { super(message); Object.assign(this, { status, code }); } }
 const json = (res, status, body) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 const who = (req) => Object.fromEntries(["authorization", "x-demo-role", "x-demo-person"].filter((h) => req.headers[h]).map((h) => [h, req.headers[h]]));
 /** Whose previews. By tenant and Keycloak id: a username can be given to somebody else later. */
@@ -115,26 +116,6 @@ const typesFor = async (req) => (await share(req, "/templates")).templates.filte
 /** How many days one report of this kind usually covers. 0: what the type itself says. */
 const USUAL = { daily: 1, "end of cycle": 0, after: 0 };
 
-// ---- dates. A report is about a from and a to, both included; what a figure does with them is the catalogue's rule, applied by share's own code
-let cat = null;
-function catalogue() { const f = join(import.meta.dirname, "../../app/catalogue/catalogue.json"), t = statSync(f).mtimeMs; if (cat?.t !== t) cat = { t, d: JSON.parse(readFileSync(f, "utf8")) }; return cat.d; }
-const roundsOf = (campaign) => catalogue().periods.filter((p) => p.campaign === campaign);
-const lastDayOf = (campaign) => roundsOf(campaign).map((p) => p.to).sort().at(-1) ?? null;
-/** "How was it going on this day?" is wrong for a report over several days. */
-const onDates = (t) => (t ?? "").replace(/\bon this day\b/, "on these dates");
-/** The report for these dates; without dates, as its type defines it. */
-function dated(spec, range) {
-  const s = { ...spec, subtitle: onDates(spec.subtitle) };
-  if (range) return withRange(s, range, catalogue(), spec.campaign);
-  if (!spec.range) return s;
-  const { range: _, ...rest } = s; return { ...rest, sections: s.sections.map((x) => { if (!x.query?.time) return x; const { time, ...q } = x.query; return { ...x, query: q }; }) };
-}
-const rangeFor = (b) => { const to = lastDayOf(b.campaign), n = Number(b.last); if (!n) return null; if (![1, 7, 30].includes(n)) throw new No(422, "DATES", "Choose which days each report covers."); return to ? endingOn(n, to) : null; };
-const pickedRange = (d) => { if (!d) return null; const ok = (x) => /^\d{4}-\d\d-\d\d$/.test(x ?? ""); if (!ok(d.from) || !ok(d.to) || d.from > d.to) throw new No(422, "DATES", "Those dates can't be used."); return { from: d.from, to: d.to }; };
-
-/** The figures partners may read are totals of the whole campaign, without days. With dates, the data service refuses their whole report. */
-const undatedFor = (can, b) => (can.partnerOnly || b.spec?.audience === "partner" ? { ...b, last: 0 } : b);
-
 async function types(req) {
   const [{ me }, templates, o] = await Promise.all([share(req, "/me"), typesFor(req), share(req, "/options")]), { sends } = await mine(req, me);
   return { me: small(me), can: rights(me), nets: o.campaigns.find((c) => c.type === "ITN")?.id ?? null, types: templates.map((t) => ({ id: nameOf(t), title: t.title, answers: onDates(t.answers ?? t.subtitle), by: t.status === "official" ? null : t.right === "own" ? "you" : named(t.owner.label), for: t.for ?? [], when: t.when, campaignTypes: t.campaignTypes ?? [], waiting: t.waitingForData ?? [], sends: sends.filter((s) => s.type === t.id) })) };
@@ -142,12 +123,6 @@ async function types(req) {
 const small = (me) => ({ id: me.id, role: me.role, label: me.label, area: me.area });
 
 // ---- one report type, with this person's own setup of it when there is one
-const day = (d) => d.toISOString().slice(0, 10);
-function lastDays(c) { // every day that can be the last one, from tomorrow to the campaign's own last day
-  const out = [], end = c.endsOn; if (!end) return out;
-  for (let d = new Date(Date.now() + 864e5); day(d) <= end && out.length < 200; d = new Date(+d + 864e5)) out.push(day(d));
-  return out.reverse();
-}
 const filled = (c, me) => ({ campaign: c, area: me.area?.code === "*" ? "" : me.area?.code ?? "", period: "all" });
 async function setup(req, q) {
   const asked = q.get("type") ?? "", [{ me }, o, templates] = await Promise.all([share(req, "/me"), share(req, "/options"), typesFor(req)]), can = rights(me), aud = can.partnerOnly ? "partner" : "internal";
@@ -160,29 +135,30 @@ async function setup(req, q) {
   // Their own copy: the one that is being sent, or else the one an earlier test left behind.
   const partner = can.partnerOnly ? [] : here.filter((s) => s.audience === "partner" && s.campaign === c.id && (!forPartners || s.to.includes("role:partner")));
   const own = reports.filter((r) => r.fromTemplate === id && r.right === "own" && r.campaign === c.id && r.audience === (forPartners ? "partner" : aud) && !partner.some((s) => s.reportId === r.id)).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-  const copy = own.find((r) => here.some((s) => s.reportId === r.id)) ?? own.find((r) => r.title === title);
+  const copy = own.find((r) => here.some((s) => s.reportId === r.id)) ?? own.find((r) => r.title === title) ?? own.find((r) => r.titleWas === title);
   const made = copy ? await share(req, `/reports/${copy.id}`) : await share(req, `/templates/${id}/use`, { method: "POST", body: { values: filled(c.id, me), title } });
   const internal = here.filter((s) => copy && s.reportId === copy.id);
   const theirs = partner[0] && (await share(req, `/reports/${partner[0].reportId}`)).report.spec;
-  let groups = [], names = [];
+  let groups = [], names = []; const away = (code) => seesLess(me.area?.code, code);
   if (can.may && can.others) {
     const x = await share(req, `/people?audience=${aud}&for=schedule`);
-    groups = x.groups.filter((g) => g.key !== "role:partner").map((g) => ({ key: g.key, label: ROLE[g.key.slice(5)] ?? g.label, people: g.people.length }));
-    names = x.people.filter((p) => p.role !== "partner").map((p) => ({ key: p.id, label: p.line ?? named(p.label), ...(p.name && { person: true }) })); // a colleague's name is only shown here, to choose; what is saved is the id
+    groups = x.groups.filter((g) => g.key !== "role:partner").map((g) => ({ key: g.key, label: ROLE[g.key.slice(5)] ?? g.label, people: g.people.length, away: g.people.some((id) => away(x.people.find((p) => p.id === id)?.area?.code)) }));
+    names = x.people.filter((p) => p.role !== "partner").map((p) => ({ key: p.id, label: p.line ?? named(p.label), ...(p.name && { person: true }), away: away(p.area?.code) })); // a colleague's name is only shown here, to choose; what is saved is the id
   }
   return { type: { id: asked, real: id, title: t.title, answers: onDates(t.answers ?? t.subtitle), waiting: t.waitingForData ?? [], own: t.right === "own" && t.status === "unofficial", version: t.version, offered: t.access?.level === "everyone", usual: can.partnerOnly || forPartners ? 0 : USUAL[t.when] ?? 0, cycle: t.when === "end of cycle" }, me: small(me), can, campaign: c.id, campaigns: fits.map((x) => ({ id: x.id, label: x.label })), ended: c.ended, timezone: c.timezone,
-    lastDays: lastDays(c), lastDay: lastDayOf(c.id), rounds: can.partnerOnly || forPartners ? [] : roundsOf(c.id).map((p) => ({ name: p.cycle, from: p.from, to: p.to })), madeUpDays: c.cycles.filter((x) => x.madeUp), spec: made.report?.spec ?? made.spec, title, saved: copy ? { id: copy.id, version: made.report.version } : null, sends: internal, partnerSends: partner, yes: [...(theirs?.titlesForPartners ?? []), ...(theirs?.titleForPartners ? [theirs.title] : [])],
-    groups, names, channels: o.channels, sending: o.sending ?? null, asOf: o.dataAsOf, testInbox: outside(req) ? null : o.testInbox };
+    lastDays: lastDays(c), lastDay: lastDayOf(c.id), rounds: can.partnerOnly || forPartners ? [] : roundsOf(c.id).map((p) => ({ name: p.cycle, from: p.from, to: p.to })), madeUpDays: c.cycles.filter((x) => x.madeUp), spec: made.report?.spec ?? made.spec, changedTexts: made.report?.changedTexts ?? [], title, saved: copy ? { id: copy.id, version: made.report.version } : null, sends: internal, partnerSends: partner, yes: [...(theirs?.titlesForPartners ?? []), ...(theirs?.titleForPartners ? [theirs.title] : [])],
+    groups, names, channels: o.channels, sending: o.sending ?? null, editText: can.may && process.env.EDIT_TEXT !== "off" && !!o.texts?.notes, asOf: o.dataAsOf, testInbox: outside(req) ? null : o.testInbox };
 }
 
 // ---- saving: the person's own copy first, then who gets it
 async function saveCopy(req, me, b) {
-  let r = b.saved; const spec = Array.isArray(b.spec?.sections) ? dated(b.spec, rangeFor(b)) : null;
+  let r = b.saved, before; const spec = Array.isArray(b.spec?.sections) ? dated(b.spec, rangeFor(b)) : null;
   if (!Array.isArray(spec?.sections) || !spec.sections.length) throw new No(422, "EMPTY", "Add at least one part first.");
   if (!r) {
-    const u = await share(req, `/templates/${encodeURIComponent(b.type)}/use`, { method: "POST", body: { values: filled(b.campaign, me), title: spec.title, save: true } });
+    const u = await share(req, `/templates/${encodeURIComponent(b.type)}/use`, { method: "POST", body: { values: filled(b.campaign, me), title: typeof b.title === "string" ? b.title : spec.title, save: true } }); before = u.report.spec;
     r = { id: u.report.id, version: u.report.version }; if (!b.changed && !Number(b.last)) return r;
   } else if (!b.changed) { await share(req, `/reports/${encodeURIComponent(r.id)}`); return r; } // the sharing service says 404 if it is not theirs to see
+  const why = cantSave(spec, before ?? (await share(req, `/reports/${encodeURIComponent(r.id)}`)).report.spec); if (why) throw Object.assign(new No(422, "TEXT", why), { saved: r });
   const { report } = await share(req, `/reports/${encodeURIComponent(r.id)}`, { method: "PUT", body: { spec, baseVersion: r.version, note: "Changed in report setup" } });
   return { id: report.id, version: report.version };
 }
@@ -335,7 +311,7 @@ async function preview(req) {
     for (const s of spec.sections) { const t = flat(s.title ?? ""); if (!t) continue; const i = lines.findIndex((l) => l.some((x) => x === t)), j = i < 0 ? lines.findIndex((l) => l.some((x) => x.includes(t))) : i; if (j >= 0) where[s.id] = j + 1; }
     files.set(id, { key: keyOf(req), dir, file, pages, made: new Map() });
     for (const [k, f] of files) { if (files.size <= 40) break; files.delete(k); rmSync(f.dir, { recursive: true, force: true }); }
-    return { id, pages, ratio: size ? Number(size[1]) / Number(size[2]) : 0.707, where, marks: marks(boxes.stdout, spec.sections.map((s) => ({ ...s, or: below(s, spec).map((x) => x.title) }))), upTo, at: new Date().toISOString() };
+    const at = marks(boxes.stdout, spec.sections.map((s) => ({ ...s, or: below(s, spec).map((x) => x.title) }))); return { id, pages, ratio: size ? Number(size[1]) / Number(size[2]) : 0.707, where, marks: at, texts: placesOf(boxes.stdout, spec, at), upTo, at: new Date().toISOString() };
   });
 }
 async function previewPart(req, res, id, what) {
