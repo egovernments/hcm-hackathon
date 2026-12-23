@@ -30,9 +30,9 @@ const CHILD_STATUS = {
     referred: 'referred',
     not_due: 'no dose due',
 };
-/** "Child 2 (12-59 months): dosed". */
+/** "Child 1 of 2 (12-59 months): dosed". */
 export function childText(child) {
-    return `Child ${child.number} (${child.age}): ${CHILD_STATUS[child.status] ?? child.status}`;
+    return `Child ${child.number} of ${child.of} (${child.age}): ${CHILD_STATUS[child.status] ?? child.status}`;
 }
 /**
  * The text the Copy button puts on the clipboard: each door with what

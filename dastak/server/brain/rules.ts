@@ -532,10 +532,8 @@ export function toVisitResult(
     spoken,
   });
   const steps = sopGaps(reports, raw, facts, config);
-  const unclear =
-    raw.photos.unclear && capture.frames.length > 0 && facts.dosed.size
-      ? [gap('evidence', false, config.lines.checks.unclearPhotos.spoken)]
-      : [];
+  // No "hold the packs up to the camera" reminder: the brain runs at "Dastak
+  // done", when the pack has already been handed over, so it could not help.
   const blocking = [
     ...breachLines(breaches, raw.individuals, config).map((line) => gap('sop', true, line)),
     ...steps.filter((g) => g.blocking),
@@ -550,7 +548,6 @@ export function toVisitResult(
   const unheard = [
     ...deliveryChecks(raw, config, facts).map((line) => gap('delivery', false, line)),
     ...steps.filter((g) => !g.blocking),
-    ...unclear,
   ].filter((g) => !heard.has(g.spoken));
   const reminders = unheard.slice(0, MAX_REMINDERS);
   const later = unheard.length - reminders.length;

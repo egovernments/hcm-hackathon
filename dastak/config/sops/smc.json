@@ -212,10 +212,6 @@
       "countMismatch": {
         "spoken": "{children} due, {doses} seen.",
         "draft": true
-      },
-      "unclearPhotos": {
-        "spoken": "Hold the packs up to the camera.",
-        "draft": true
       }
     }
   },

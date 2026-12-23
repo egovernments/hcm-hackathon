@@ -95,6 +95,13 @@ dose"): the child is delivered, "dose watched" is partial, and its
 `partialSpoken` line is read as a reminder: "Confirm {child} swallowed
 today's dose." Neither the photo nor the words alone is enough.
 
+Since 23 Dec 2026 (#298) nothing is read out when the photos show no pack
+clearly. The brain runs at "Dastak done", once the pack has been handed over,
+so "Hold the packs up to the camera" came too late to help. The model still
+reports `ph.u`, and nothing reads it. The supervisor page's "no pack seen"
+flag uses the dose evidence instead: the pack named, or "dose watched" or
+"tablets handed over" covered or partial.
+
 ## How to run
 
 Nothing runs standalone; S1's server imports `analyseVisit`. Needs

@@ -63,7 +63,7 @@ const pause = () => new Promise((resolve) => setTimeout(resolve, 60));
 const say = (text) => ({ say: text });
 
 /** `replies` maps a path to the answers it gives, in order. */
-async function shift(t, replies = {}, timings = {}) {
+async function shift(t, replies = {}, timings = {}, now = () => new Date(NOW)) {
   const voice = new Voice();
   const camera = new Camera();
   const calls = [];
@@ -80,7 +80,7 @@ async function shift(t, replies = {}, timings = {}) {
     voice,
     camera,
     fetch,
-    now: () => new Date(NOW),
+    now,
     newId: () => `visit-${++ids}`,
     timings: { gpsMs: 40, duplicateMs: 20, analyseMs: 200, saveMs: 200, retryMs: [0, 0, 0], skipQuietMs: 10, skipMaxMs: 150, ...timings },
   });
@@ -207,6 +207,60 @@ test('possible match, then new house: a normal visit', async (t) => {
   assert.deepEqual(s.calls, [DUPLICATE, analyse(), confirm({}, good)]);
   assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH, SAY.checking, good.summarySpoken, SAY.saved]);
   assert.deepEqual(s.voice.tones, ['start', 'briefing_done', 'briefing_done', 'saved']);
+});
+
+test('the visit runs from "Dastak" to "Dastak confirm", through a revisit answer and a second round', async (t) => {
+  const good = result();
+  let clock = Date.parse(NOW);
+  const at = (seconds) => (clock = Date.parse(NOW) + seconds * 1000);
+  const s = await shift(
+    t,
+    {
+      '/api/duplicate/check': [
+        [200, { status: 'possible_match', spoken: MATCH, match: { householdId: 'hh-7' } }],
+      ],
+      '/api/visit/analyse': [[200, result({ gaps: ['Ask the age.'] })], [200, good]],
+      '/api/visit/confirm': [SAVED],
+    },
+    {},
+    () => new Date(clock),
+  );
+  const iso = (seconds) => new Date(Date.parse(NOW) + seconds * 1000).toISOString();
+
+  await s.run('dastak');
+  at(20);
+  await s.run('dastak_revisit', say(TALK));
+  at(60);
+  await s.run('dastak_done');
+  at(100);
+  await s.run('dastak_done');
+  at(150);
+  await s.run('dastak_confirm');
+
+  const sent = s.calls.filter(([url]) => url !== '/api/duplicate/check').map(([url, body]) => [url, body.capture ?? body]);
+  assert.deepEqual(
+    sent.map(([url, c]) => [url, c.startedAt, c.endedAt]),
+    [
+      ['/api/visit/analyse', iso(0), iso(60)],
+      ['/api/visit/analyse', iso(0), iso(100)],
+      ['/api/visit/confirm', iso(0), iso(150)],
+    ],
+  );
+});
+
+test('a resent confirm keeps the time of the "Dastak confirm" that sent it', async (t) => {
+  const good = result();
+  let clock = Date.parse(NOW);
+  const s = await shift(
+    t,
+    { '/api/duplicate/check': [CLEAR], '/api/visit/analyse': [[200, good]], '/api/visit/confirm': [DOWN, SAVED] },
+    {},
+    () => new Date((clock += 1000)),
+  );
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
+  const confirms = s.calls.filter(([url]) => url === '/api/visit/confirm');
+  assert.equal(confirms.length, 2);
+  assert.equal(confirms[0][1].capture.endedAt, confirms[1][1].capture.endedAt);
 });
 
 test('three correction rounds, then all clear and confirm', async (t) => {

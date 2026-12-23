@@ -70,6 +70,13 @@ export interface FlagRule extends FlagWording {
    * plain words for it. Any other missed SOP item is not a flag.
    */
   messages?: Record<string, string>;
+  /**
+   * `no_pack_seen` only: the SOP step ids that are the brain's own evidence of
+   * the dose. Covered means the worker said the dose or tablets were given;
+   * partial means a clear photo of the pack being handed over. Either one
+   * clears the flag, as it does for the brain.
+   */
+  evidenceSteps?: string[];
 }
 
 export interface TileConfig {
@@ -160,6 +167,14 @@ export function validateSupervisorConfig(raw: unknown): SupervisorConfig {
     !Object.values(messages).every((m) => typeof m === 'string' && m.trim())
   ) {
     fail('rules.key_message_missed.messages must map SOP step ids to plain words');
+  }
+  const evidenceSteps = config.rules.no_pack_seen.evidenceSteps;
+  if (
+    !Array.isArray(evidenceSteps) ||
+    evidenceSteps.length === 0 ||
+    !evidenceSteps.every((id) => typeof id === 'string' && id.trim())
+  ) {
+    fail('rules.no_pack_seen.evidenceSteps must list the SOP step ids that show the dose was given');
   }
   for (const part of ['words', 'why', 'later'] as const) {
     const value = config.possiblyMissed?.[part];

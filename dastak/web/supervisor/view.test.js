@@ -49,8 +49,8 @@ test('worker, live summary, badge and child words', () => {
   assert.equal(liveSummary([door('flagged')]), '1 flagged visit');
   assert.equal(liveSummary([door('critical'), door('flagged')]), '2 flagged visits, 1 critical');
   assert.deepEqual(['critical', 'flagged', 'clean'].map(badgeText), ['Critical', 'Check', 'Passed']);
-  assert.equal(childText({ number: 2, age: '12-59 months', status: 'delivered' }), 'Child 2 (12-59 months): dosed');
-  assert.equal(childText({ number: 3, age: 'age not recorded', status: 'not_due' }), 'Child 3 (age not recorded): no dose due');
+  assert.equal(childText({ number: 1, of: 1, age: '12-59 months', status: 'delivered' }), 'Child 1 of 1 (12-59 months): dosed');
+  assert.equal(childText({ number: 2, of: 2, age: 'age not recorded', status: 'not_due' }), 'Child 2 of 2 (age not recorded): no dose due');
 });
 
 const revisit = {
