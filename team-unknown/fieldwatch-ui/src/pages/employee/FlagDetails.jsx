@@ -34,8 +34,9 @@ function RuleDetails({ flag, tz }) {
       <summary><h2>Rule and details</h2></summary>
       <EvidenceTable evidence={flag.evidence} tz={tz} />
       <dl className="fw-facts">
-        {facts.map(([label, value]) => (
-          <div key={label}>
+        {/* A rule with two conditions has the same label twice. */}
+        {facts.map(([label, value], i) => (
+          <div key={`${label}-${i}`}>
             <dt>{label}</dt>
             <dd>{value}</dd>
           </div>
