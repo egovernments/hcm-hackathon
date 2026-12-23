@@ -10,6 +10,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Hooks for the report list and the conversation, the two places that will call the APIs.
 - Reports table, report tiles, accessible drop-down and styles in HCM colours.
 - Chat button, assistant window with live preview, column editing, download and scheduling.
+- New page at dss/report-assistant with its breadcrumb.
 
 ### Report Assistant prototype (for UI and UX review)
 - The assistant now shows chat and preview side by side, takes a whole request in one sentence, shows what it understood as tags, changes the preview by chatting, shows progress steps and "How this was calculated", and fills the screen on a phone.
