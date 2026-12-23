@@ -69,7 +69,7 @@ The calls the dashboard uses:
 | Sign-in, header | `user/oauth/token`, `user/_logout`, `supervisor/v1/_search` |
 | Flags, flag card | `flag/v1/_search` (list, and one flag by id), `flag/summary/v1/_search`, `flag/activity/v1/_search`, `flag/v1/_update` (a move with `workflow`, or notes alone), `flag/v1/_stream` |
 | Rules | `rule/v1/_search`, `signal/v1/_search`, `rule/v1/_create` (a draft), `rule/v1/_preview`, `rule/v1/_update` (ACTIVATE, PAUSE, REJECT) |
-| Scoreboard | `metrics/v1/_search` |
+| Scoreboard, campaign review | `metrics/v1/_search` |
 
 Only the mock has these, and against the engine the screens do without them:
 
@@ -129,7 +129,7 @@ Demo users in the full mock:
 | Aisha Bello | Field supervisor (level 1) | Wards 1–3 | Act on level-1 flags in her wards |
 | Ravi Teja | Field supervisor (level 1) | Wards 4–5 | Act on level-1 flags in his wards |
 | Meera Nair | District supervisor (level 2) | All wards | Act once a flag escalates to district |
-| Samuel Mensah | Campaign manager (level 3) | All wards | Act once a flag escalates to campaign; change rules |
+| Samuel Mensah | Campaign manager (level 3) | All wards | Act once a flag escalates to campaign; change rules; campaign review |
 
 The day is 12 June 2026 (synthetic, shown in IST). The full mock opens at 11:00
 with some flags already handled. Use **Play** in the replay bar to run the
@@ -158,8 +158,8 @@ Other scripts: `npm run build` (production build in `dist/`), `npm run preview`.
 `npm test` runs the tests in `test/`. They fake the engine and need no backend.
 They cover sign-in and the token, the shape of each v1 call and its error
 codes, the live stream reader, the fields each move asks for, stale flags,
-rule drafts and who may decide them, hidden evidence and the hourly
-counts.
+rule drafts and who may decide them, the campaign review's sums, hidden
+evidence and the hourly counts.
 
 ## What's where
 
@@ -184,6 +184,7 @@ src/
     Home.jsx                  counters, flag list, area map or table, flag panel
     FlagDetails.jsx           full flag card: evidence, the day's activity, notes, trail
     Rules.jsx                 rules, editor + preview, drafts waiting, pause and switch on, version history
+    CampaignReview.jsx        campaign manager's look back: outcome, rule review, areas for next round, CSV
     Scoreboard.jsx            response numbers, by rule, by area, brief
   components/                 DIGIT-styled UI pieces (ui.jsx) and flag parts
   utils/                      labels and codes (rule info, checks), time and number formatting

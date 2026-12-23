@@ -7,6 +7,7 @@ import Home from "./pages/employee/Home.jsx";
 import FlagDetails from "./pages/employee/FlagDetails.jsx";
 import Rules from "./pages/employee/Rules.jsx";
 import Scoreboard from "./pages/employee/Scoreboard.jsx";
+import CampaignReview from "./pages/employee/CampaignReview.jsx";
 
 function NotFound() {
   return (
@@ -31,6 +32,7 @@ export default function App() {
         <Route path="flags/:id" element={<FlagDetails />} />
         <Route path="rules" element={<Rules />} />
         <Route path="scoreboard" element={<Scoreboard />} />
+        <Route path="campaign-review" element={<CampaignReview />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

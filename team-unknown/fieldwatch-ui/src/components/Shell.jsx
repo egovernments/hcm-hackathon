@@ -5,6 +5,7 @@ import { useHealth, useLiveUpdates, useLogout, useMe, useReplay, useReplayContro
 import { API_MODE } from "../services/http.js";
 import { LEVELS, ROLES, SPEEDS } from "../utils/constants.js";
 import { formatDate, formatTime, initials } from "../utils/format.js";
+import { canReviewCampaign } from "../utils/campaignReview.js";
 
 const SessionContext = createContext(null);
 
@@ -123,6 +124,13 @@ function Header({ me, live }) {
         <NavLink to="/" end>Flags</NavLink>
         <NavLink to="/rules">Rules</NavLink>
         <NavLink to="/scoreboard">Scoreboard</NavLink>
+        {canReviewCampaign(me) && (
+          // "Review" where the header is tight; the link's name stays "Campaign review".
+          <NavLink to="/campaign-review" aria-label="Campaign review">
+            <span className="fw-nav-long">Campaign review</span>
+            <span className="fw-nav-short" aria-hidden="true">Review</span>
+          </NavLink>
+        )}
       </nav>
       <div className="fw-header-status">
         <span className={`fw-pill ${API_MODE === "engine" ? "engine" : "mock"}`} title={mode.title}>{mode.label}</span>
