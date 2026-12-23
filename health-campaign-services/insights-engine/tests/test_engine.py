@@ -3,6 +3,7 @@ It drops and recreates tables, so never point it at a shared database."""
 import copy
 import os
 import unittest
+import urllib.error
 import urllib.request
 from datetime import date
 from pathlib import Path
@@ -20,6 +21,32 @@ RULES = ruleset.from_file(HERE / "mdms/default-ruleset.json")
 
 def campaign(day):
     return Campaign.load(HERE / "examples/campaign.json", date(2026, 12, day))
+
+
+def send(statement):
+    """Run a statement that returns nothing."""
+    request = urllib.request.Request(os.environ["CLICKHOUSE_URL"], statement.encode(), {
+        "X-ClickHouse-User": os.environ.get("CLICKHOUSE_USER", "default"),
+        "X-ClickHouse-Key": os.environ.get("CLICKHOUSE_PASSWORD", "")})
+    try:
+        urllib.request.urlopen(request).read()
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(error.read().decode()) from None
+
+
+def with_record(sql, *records, **record):
+    """Swap the records table for made-up records. A column that isn't given keeps the default below."""
+    base = {"id": "x", "task_id": "x", "tenant_id": "sample", "campaign_number": "CMP-SAMPLE", "individual_id": "x",
+            "project_beneficiary_client_reference_id": "x", "user_name": "team_07", "administration_status": "ADMINISTRATION_SUCCESS",
+            "delivered_to": "INDIVIDUAL", "additional_details": "", "latitude": 12.005, "longitude": 15.005, "location_accuracy": 10,
+            "created_time": 1798000000000, **{f"level_{n}_code": "" for n in "one two three four five six seven eight nine".split()}}
+    rows = []
+    for given in records or [record]:
+        columns = {**base, **given}
+        shown = [f"{sqlgen._quote(v) if isinstance(v, str) else f'toInt64({v})' if k == 'created_time' else f'toFloat64({v})'} AS {k}"
+                 for k, v in columns.items()]
+        rows.append("SELECT " + ", ".join(shown) + ", toDate('2026-12-22') AS task_dates")
+    return sql.replace("FROM project_task_entity FINAL", "FROM (" + " UNION ALL ".join(rows) + ")")
 
 
 def rule(rule_id, rules=RULES):
@@ -62,7 +89,7 @@ class DataSources(unittest.TestCase):
             for r in RULES["rules"]:
                 sql, _ = sqlgen.build(r, Generator.params)
                 actual[r["ruleId"]] = (r["severity"], set(re.findall(r"\b(?:FROM|JOIN)\s+(\w+)", sql))
-                                       - {"placed_records", "outlines"})
+                                       - {"task_records", "placed_records", "outlines"})
         self.assertEqual(listed, actual)
 
 
@@ -137,12 +164,10 @@ class Mdms(unittest.TestCase):
 class Databases(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        for statement in (HERE / "tests/seed.sql").read_text().split(";\n"):
-            if statement.strip():
-                urllib.request.urlopen(urllib.request.Request(
-                    os.environ["CLICKHOUSE_URL"], statement.encode(),
-                    {"X-ClickHouse-User": os.environ.get("CLICKHOUSE_USER", "default"),
-                     "X-ClickHouse-Key": os.environ.get("CLICKHOUSE_PASSWORD", "")})).read()
+        for file in ("tables.sql", "seed.sql"):
+            for statement in (HERE / "tests" / file).read_text(encoding="utf8").split(";\n"):
+                if statement.strip():
+                    send(statement)
         cls.store = Store(os.environ["INSIGHTS_DATABASE_URL"])
 
     def setUp(self):
@@ -243,24 +268,55 @@ class EndToEnd(Databases):
         self.assertEqual([(r["boundary_code"], r["value"]) for r in rows], [("C28", "0"), ("C29", "6")])
 
     def test_a_record_counts_where_its_gps_falls_not_where_the_app_was_set(self):
-        cases = {  # selected carré, latitude, longitude -> counted in, placed by
-            "inside B, app set to A": ("C28", 12.005, 15.015, "C29", "GPS"),
-            "inside A, app set to A": ("C28", 12.005, 15.005, "C28", "GPS"),
-            "no GPS": ("C28", None, None, "C28", "SELECTED"),
-            "GPS of 0,0": ("C28", 0, 0, "C28", "SELECTED"),
-            "outside every carré": ("C28", 13.0, 16.0, "C28", "SELECTED"),
+        cases = {  # selected carré, latitude, longitude, accuracy in metres -> counted in, placed by
+            "inside B, app set to A": ("C28", 12.005, 15.015, 10, "C29", "GPS"),
+            "inside A, app set to A": ("C28", 12.005, 15.005, 10, "C28", "GPS"),
+            "accuracy exactly at the limit": ("C28", 12.005, 15.015, 50, "C29", "GPS"),
+            "poor reading in B": ("C28", 12.005, 15.015, 50.5, "C28", "SELECTED"),
+            "accuracy 0, not reported": ("C28", 12.005, 15.015, 0, "C29", "GPS"),
+            "no GPS, stored as 0,0": ("C28", 0, 0, 10, "C28", "SELECTED"),
+            "outside every carré": ("C28", 13.0, 16.0, 10, "C28", "SELECTED"),
         }
         values = campaign(22).query_params()
-        for name, (selected, lat, lon, counted, by) in cases.items():
+        for name, (selected, lat, lon, accuracy, counted, by) in cases.items():
             with self.subTest(name):
                 sql = sqlgen.place("SELECT boundary_code, placed_by FROM placed_records")
-                # Swap the table for one made-up record.
-                show = lambda v: "NULL" if v is None else f"toFloat64({v})"
-                sql = sql.replace("FROM project_task_entity", f"""FROM (SELECT 'x' AS individual_id,
-                    'team_07' AS user_name, 'S' AS administration_status, 'INDIVIDUAL' AS delivered_to,
-                    toDate('2026-12-22') AS task_dates, {show(lat)} AS latitude, {show(lon)} AS longitude,
-                    '{selected}' AS level_five_code, 'sample' AS tenant_id, 'CMP-SAMPLE' AS campaign_number)""")
+                sql = with_record(sql, latitude=lat, longitude=lon, location_accuracy=accuracy, level_five_code=selected)
                 self.assertEqual(clickhouse.query(sql, sqlgen._values(sql, values)), [{"boundary_code": counted, "placed_by": by}])
+
+    def ask(self, select, *records, **settings):
+        """Run one query over only these made-up records."""
+        values = Campaign({**campaign(22).data, **settings}, date(2026, 12, 22)).query_params()
+        sql = with_record(sqlgen.place(select), *records)
+        return clickhouse.query(sql, sqlgen._values(sql, values))
+
+    def test_records_are_cleaned_before_counting(self):
+        count = lambda what, *records, **settings: self.ask(f"SELECT {what} AS n FROM task_records", *records, **settings)[0]["n"]
+        self.assertEqual(count("uniqExact(child)", {"individual_id": "", "project_beneficiary_client_reference_id": "p1"},
+                               {"individual_id": "", "project_beneficiary_client_reference_id": "p2"}), 2)
+        self.assertEqual(count("uniqExact(task_id)", {"id": "r1"}, {"id": "r2"}), 1)  # two products, one visit
+        visited = {"administration_status": "VISITED"}
+        self.assertEqual(count("countIf(vaccinated)", visited), 1)
+        self.assertEqual(count("countIf(vaccinated)", visited, vaccinatedStatuses=["ADMINISTRATION_SUCCESS"]), 0)
+        for reason, refused in (("REFUSED", 1), ("ABSENCE", 0)):
+            details = '{"fields":[{"key":"reason","value":"%s"}]}' % reason
+            self.assertEqual(count("countIf(refused)", {"administration_status": "ADMINISTRATION_FAILED", "additional_details": details}), refused)
+
+    def test_the_carre_level_is_a_campaign_setting(self):
+        record = {"level_five_code": "CS1", "level_six_code": "C29", "latitude": 0, "longitude": 0}
+        for level, code in ((5, "CS1"), (6, "C29")):
+            rows = self.ask("SELECT boundary_code FROM placed_records", record, carreLevel=level)
+            self.assertEqual(rows, [{"boundary_code": code}])
+
+    def test_only_the_newest_version_of_an_edited_record_counts(self):
+        edited = """INSERT INTO project_task_entity SELECT * REPLACE ('ADMINISTRATION_SUCCESS' AS administration_status,
+            last_modified_time + 1 AS last_modified_time) FROM project_task_entity WHERE id = 'g0'"""
+        refusals = "SELECT sum(value) AS n FROM (" + sqlgen.metric_sql("BOUNDARY", "REFUSALS_TODAY") + ")"
+        ask = lambda: clickhouse.query(sql := sqlgen.place(refusals), sqlgen._values(sql, campaign(22).query_params()))[0]["n"]
+        self.assertEqual(ask(), 22)
+        self.addCleanup(self.setUpClass)
+        send(edited)
+        self.assertEqual(ask(), 21)
 
     def test_many_detailed_outlines_fit_in_one_query(self):
         values = campaign(22).query_params()
@@ -271,7 +327,43 @@ class EndToEnd(Databases):
     def test_run_log_says_how_records_were_placed(self):
         self.go(22)
         log = self.store.db.execute("SELECT placement FROM insights_run").fetchone()["placement"]
-        self.assertEqual(log, "placed by GPS: 67 (6 in a different carré than selected); by selected carré: 0")
+        self.assertEqual(log, "placed by GPS: 67 (6 in a different carré than selected); by selected carré: 0 (0 because of poor GPS)")
+
+    def test_without_outlines_every_record_counts_in_the_selected_carre(self):
+        data = copy.deepcopy(campaign(22).data)
+        for boundary in data["boundaries"]:
+            del boundary["geometry"]
+        status = run(Campaign(data, date(2026, 12, 22)), lambda: RULES, clickhouse.query, self.store)
+        self.assertEqual(status, "SUCCESS")
+        log = self.store.db.execute("SELECT placement FROM insights_run").fetchone()["placement"]
+        self.assertEqual(log, "placed by GPS: 0 (0 in a different carré than selected); "
+                              "by selected carré: 67 (0 because of poor GPS); 3 carrés have no outline")
+        self.assertIn(("R03", "C28"), self.fired())
+        self.assertNotIn(("R11", "C29"), self.fired())  # team_07 strayed, but only GPS can tell
+
+    def test_a_poor_reading_moves_no_record_and_is_logged(self):
+        # The same six stray records, now with a reading too poor to trust.
+        poor = """FROM (SELECT * REPLACE (if(longitude = 15.015 AND level_five_code = 'C28', 120, location_accuracy)
+            AS location_accuracy) FROM project_task_entity FINAL)"""
+        self.go(22, query=lambda sql, params: clickhouse.query(sql.replace("FROM project_task_entity FINAL", poor), params))
+        log = self.store.db.execute("SELECT placement FROM insights_run").fetchone()["placement"]
+        self.assertEqual(log, "placed by GPS: 61 (0 in a different carré than selected); by selected carré: 6 (6 because of poor GPS)")
+        self.assertNotIn(("R11", "C29"), self.fired())
+
+    def test_the_accuracy_limit_must_be_a_positive_number(self):
+        data = campaign(22).data
+        for bad in (0, -5, "50", None, True):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                Campaign({**data, "maxGpsAccuracyMetres": bad}, date(2026, 12, 22))
+
+    def test_a_campaign_file_without_the_new_settings_still_works(self):
+        new = ("maxGpsAccuracyMetres", "carreLevel", "vaccinatedStatuses")
+        data = {k: v for k, v in campaign(22).data.items() if k not in new}
+        self.assertEqual(Campaign(data, date(2026, 12, 22)).query_params(), campaign(22).query_params())
+        for key, bad in (("carreLevel", 0), ("carreLevel", 10), ("carreLevel", 5.5), ("carreLevel", "5"),
+                         ("vaccinatedStatuses", []), ("vaccinatedStatuses", "VISITED")):
+            with self.subTest(f"{key}={bad}"), self.assertRaises(ValueError):
+                Campaign({**data, key: bad}, date(2026, 12, 22))
 
     def test_disabled_rule_disappears(self):
         self.go(22)

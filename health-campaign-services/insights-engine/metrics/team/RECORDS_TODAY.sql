@@ -9,6 +9,7 @@ FROM (
   FROM dm_cdd_sync_hourly
   WHERE tenant_id = {tenant:String}
     AND campaign_number = {campaign:String}
+    AND task_dates = {day:Date}
     AND toDate(synced_hour, {timeZone:String}) = {day:Date}
   GROUP BY user_name
   UNION ALL

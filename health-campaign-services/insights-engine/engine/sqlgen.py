@@ -6,8 +6,9 @@
     params                -> bound by name, e.g. {dosesPerVial}
     preconditions         -> one joined metric query and one comparison each
 
-A metric that reads placed_records gets metrics/placed_records.sql in front:
-it puts each record in the carré its GPS point falls in.
+A metric that reads task_records or placed_records gets those queries from
+metrics/ in front: the first cleans the records, the second puts each one in a
+carré.
 
 The operator comes from a fixed list and every value is a bound parameter,
 so text in the ruleset can never become SQL.
@@ -47,11 +48,14 @@ def _read(path):
 
 
 def place(sql):
-    """Put the query that places each record by GPS in front, if sql needs it."""
-    if "placed_records" not in sql:
+    """Put the shared queries in front that sql reads from."""
+    names = [n for n in ("task_records", "placed_records") if n in sql]
+    if "placed_records" in names:
+        names = ["task_records", "placed_records"]  # the second reads the first
+    if not names:
         return sql
-    records = textwrap.indent(_read(METRICS / "placed_records.sql"), "  ")
-    return f"WITH placed_records AS (\n{records}\n)\n{sql}"
+    shared = [f"{n} AS (\n{textwrap.indent(_read(METRICS / f'{n}.sql'), '  ')}\n)" for n in names]
+    return "WITH " + ",\n".join(shared) + f"\n{sql}"
 
 
 def _values(sql, given):
@@ -67,7 +71,8 @@ def placement(run_params):
     sql = place("""SELECT
   countIf(placed_by = 'GPS') AS by_gps,
   countIf(placed_by = 'GPS' AND boundary_code != selected_code) AS moved,
-  countIf(placed_by = 'SELECTED') AS by_selected
+  countIf(placed_by = 'SELECTED') AS by_selected,
+  countIf(poor_gps) AS poor
 FROM placed_records
 WHERE task_dates = {day:Date}""")
     return sql, _values(sql, run_params)
@@ -125,6 +130,10 @@ def _quote(value):
     return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
+def _list(value):
+    return "[" + ", ".join(_quote(v) for v in value) + "]"
+
+
 def _map(value):
     return "{" + ", ".join(f"{_quote(k)}: {_quote(v)}" for k, v in value.items()) + "}"
 
@@ -135,6 +144,8 @@ def readable(sql, params):
         value = params[match.group(1)]
         if isinstance(value, dict):
             return _map(value)
+        if isinstance(value, list):
+            return _list(value)
         if match.group(2) == "Date":
             return f"toDate({_quote(value)})"
         return _quote(value) if match.group(2) == "String" else str(value)
@@ -144,6 +155,6 @@ def readable(sql, params):
 def wire(params):
     """Bound parameters in the text form ClickHouse expects."""
     escape = {"\\": "\\\\", "\t": "\\t", "\n": "\\n"}
-    return {k: _map(v) if isinstance(v, dict)
+    return {k: _map(v) if isinstance(v, dict) else _list(v) if isinstance(v, list)
             else "".join(escape.get(c, c) for c in str(v))
             for k, v in params.items()}

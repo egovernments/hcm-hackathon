@@ -7,7 +7,7 @@ SELECT
   arrayStringConcat(arraySort(groupArrayIf(zone_name, visits = 0)), ', ') AS zoneNames
 FROM (
   SELECT
-    a.level_five_code AS boundary_code,
+    a.carre_code AS boundary_code,
     a.zone_name AS zone_name,
     countIf(pointInPolygon((v.lon, v.lat), a.outline)) AS visits
   FROM microplan_zones AS a
@@ -15,7 +15,7 @@ FROM (
     SELECT boundary_code AS visited_code, lon, lat
     FROM placed_records
     WHERE placed_by = 'GPS'
-  ) AS v ON v.visited_code = a.level_five_code
+  ) AS v ON v.visited_code = a.carre_code
   WHERE a.tenant_id = {tenant:String}
     AND a.campaign_number = {campaign:String}
     AND a.planned_day <= {campaignDay:UInt32}

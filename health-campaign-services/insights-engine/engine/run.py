@@ -11,7 +11,7 @@ def placement(campaign, query):
     try:
         n = query(*sqlgen.placement(campaign.query_params()))[0]
         text = (f"placed by GPS: {n['by_gps']} ({n['moved']} in a different carré than selected); "
-                f"by selected carré: {n['by_selected']}")
+                f"by selected carré: {n['by_selected']} ({n['poor']} because of poor GPS)")
     except Exception as error:
         text = f"placement count failed: {type(error).__name__}: {error}"
     return text + (f"; {missing} carrés have no outline" if missing else "")

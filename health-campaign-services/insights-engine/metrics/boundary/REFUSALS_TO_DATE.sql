@@ -1,7 +1,6 @@
 SELECT
   boundary_code,
-  uniqExact(individual_id) AS value
+  uniqExact(child) AS value
 FROM placed_records
-WHERE administration_status = 'BENEFICIARY_REFUSED'
-    AND task_dates <= {day:Date}
+WHERE refused
 GROUP BY boundary_code
