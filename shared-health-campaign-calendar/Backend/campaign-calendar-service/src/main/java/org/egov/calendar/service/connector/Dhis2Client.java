@@ -183,6 +183,11 @@ public class Dhis2Client {
                 throw new CustomException(ErrorCodes.CONNECTOR_SIGN_IN_FAILED,
                         "DHIS2 did not accept this user name and password (or token)");
             }
+            if (!signIn && (status == 401 || status == 403)) {
+                // signed in, but this user may not read this part (one program, for example): only that part is skipped
+                throw new CustomException(ErrorCodes.CONNECTOR_NO_ACCESS, "This DHIS2 user may not read it (HTTP " + status
+                        + " for " + what + ")");
+            }
             if (status >= 300 && status < 400) {
                 throw unreachable("DHIS2 sent the calendar to another address (HTTP " + status
                         + "). Give the server's own address, for example https://dhis2.example.org");

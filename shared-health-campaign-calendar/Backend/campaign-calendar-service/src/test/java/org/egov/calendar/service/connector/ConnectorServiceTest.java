@@ -260,6 +260,21 @@ class ConnectorServiceTest {
     }
 
     @Test
+    void aProgramTheUserMayNotReadIsSkippedAndTheOthersStillCome() {
+        when(dhis2.programs(any(), anyString(), isNull())).thenReturn(List.of(
+                program("P1", "SMC round 1", "/SL/BO/CH1/F1"), program("P9", "VBD v2", "/SL/BO/CH1/F1")));
+        when(dhis2.eventDays(any(), anyString(), eq("P9"), any(), any()))
+                .thenThrow(new CustomException(ErrorCodes.CONNECTOR_NO_ACCESS, "This DHIS2 user may not read it (HTTP 403)"));
+
+        ConnectorResult r = service.run("dhis2", request(), true, PARTNER);
+
+        assertThat(byId(r, "P1").getAction()).isEqualTo(Action.WOULD_ADD);
+        assertThat(byId(r, "P9").getAction()).isEqualTo(Action.FAILED);
+        assertThat(byId(r, "P9").getErrors().get(0).getCode()).isEqualTo(ErrorCodes.CONNECTOR_NO_ACCESS);
+        assertThat(r.getFailed()).isEqualTo(1);
+    }
+
+    @Test
     void turnedOffAnswers404() {
         properties.getConnectors().setEnabled(false);
         refused("dhis2", ErrorCodes.CONNECTOR_DISABLED, "turned off");
