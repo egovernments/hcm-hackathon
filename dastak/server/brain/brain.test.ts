@@ -704,7 +704,7 @@ test('the confirm route refuses more members than names, and writes nothing', as
 // A child's outcome: absent needs the words, and no outcome blocks
 // ---------------------------------------------------------------------------
 
-const OUTCOME_LINE = "Must fix: say if Aarav was given today's dose, or why not.";
+const OUTCOME_LINE = "Must fix: say when Aarav has swallowed today's dose, or why Aarav can't take it.";
 const withLine = (line: Partial<RawModelResult['delivery'][number]>): RawModelResult => {
   const raw = makeRaw({ hcmOutcome: 'closed' });
   Object.assign(raw.delivery[0]!, line);
