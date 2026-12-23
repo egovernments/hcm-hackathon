@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { findCommands, parseSegment, stripCommands } from '../matcher.js';
+import { findCommands, parseSegment, partsAfter, settledCommands, stripCommands } from '../matcher.js';
 
 const COMMANDS = {
   Dastak: 'dastak',
@@ -122,4 +122,51 @@ test('words and commands come out in the order they were spoken', () => {
     { command: 'dastak' },
     { text: 'Who lives here?' },
   ]);
+});
+
+/** Every way a partial transcript of `sentence` can arrive: word by word, and cut mid-word. */
+const prefixes = (sentence) => {
+  const out = [];
+  for (let end = 1; end <= sentence.length; end++) out.push(sentence.slice(0, end));
+  return out;
+};
+
+test('no partial of the 30 household sentences is ever a command, settled or not', () => {
+  for (const sentence of HOUSEHOLD) {
+    for (const partial of prefixes(sentence)) {
+      assert.equal(settledCommands(partial, false), 0, partial);
+      assert.equal(settledCommands(partial, true), 0, partial);
+    }
+  }
+});
+
+test('a command with its ending can be acted on from a partial', () => {
+  assert.equal(settledCommands('Dastak done', false), 1);
+  assert.equal(settledCommands('Keep the pack. Dastak skip', false), 1);
+  assert.equal(settledCommands('Dastak new house', false), 1);
+  assert.equal(settledCommands('Dastak done. Dastak confirm', false), 2);
+});
+
+test('a bare "Dastak" in a partial waits: it could still become a longer command', () => {
+  for (const partial of ['Dastak', 'Dastak d', 'Dastak re', 'Dastak new', 'Dastak, namaste']) {
+    assert.equal(settledCommands(partial, false), 0, partial);
+  }
+  assert.equal(settledCommands('Dastak', true), 1, 'settled');
+  assert.equal(settledCommands('Dastak. Namaste, who', false), 1, 'two more words');
+  assert.equal(settledCommands('Dastak done. Dastak', false), 1, 'only the final one');
+});
+
+test('a risky mishearing in a partial waits for the commit', () => {
+  assert.equal(settledCommands('the stuck', true), 0);
+  assert.equal(settledCommands('okay dust duck', true), 0);
+  assert.deepEqual(findCommands('okay dust duck'), ['dastak']);
+});
+
+test('partsAfter drops what was already acted on', () => {
+  const parts = parseSegment('All given. Dastak done. Who lives here? Dastak skip. Bye.');
+  assert.deepEqual(partsAfter(parts, 0), parts);
+  assert.deepEqual(partsAfter(parts, 1), [{ text: 'Who lives here?' }, { command: 'dastak_skip' }, { text: 'Bye.' }]);
+  assert.deepEqual(partsAfter(parts, 2), [{ text: 'Bye.' }]);
+  assert.deepEqual(partsAfter(parts, 5), [{ text: 'Bye.' }], 'fewer commands than acted on');
+  assert.deepEqual(partsAfter([{ text: 'No command.' }], 1), [{ text: 'No command.' }]);
 });

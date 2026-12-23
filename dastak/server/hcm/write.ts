@@ -34,6 +34,7 @@ import type {
   SkipReceipt,
   TaskRecord,
   TaskResourceInput,
+  VisitLookup,
   VisitReceipt,
 } from './client';
 import { HcmError } from './client';
@@ -62,6 +63,8 @@ export interface HcmWriter {
   createReferral(
     input: Parameters<import('./client').HcmClient['createReferral']>[0],
   ): Promise<ReferralRecord>;
+  /** What HCM already holds for a visit id, so a resend can skip it. */
+  findVisit(visitId: string, maxIndividuals?: number): Promise<VisitLookup>;
 }
 
 export interface WriteContext {
@@ -214,6 +217,92 @@ async function createOrAccept<T>(create: () => Promise<T>, onDuplicate: T): Prom
   throw new HcmError('create: exhausted retries', 'create');
 }
 
+/**
+ * What HCM already holds for one visit, looked up by `clientReferenceId`.
+ *
+ * **Why this exists, when `DUPLICATE_ENTITY` already means "already there":**
+ * the household service does not say `DUPLICATE_ENTITY`. A second create of a
+ * household that exists answers `HTTP 400 An unhandled exception occurred on
+ * the server`, which is not a duplicate and not transient, so a resend that
+ * relied on the create to say "already there" stopped dead at its second step.
+ * Looking first is the only way to know.
+ *
+ * Both lookups are fail-soft. A failed lookup is treated as "nothing found",
+ * which is exactly how a visit was filed before this existed.
+ */
+type LookupKind = keyof VisitLookup;
+type LookupRecord<K extends LookupKind> = K extends 'household'
+  ? HouseholdRecord
+  : VisitLookup[K] extends Array<infer R>
+    ? R
+    : never;
+
+export class SavedRecords {
+  private constructor(
+    private readonly writer: HcmWriter,
+    private readonly visitId: string,
+    private readonly max: number,
+    private lookup: VisitLookup | null,
+  ) {}
+
+  /** Look once, before the first create. */
+  static async load(writer: HcmWriter, visitId: string, max: number): Promise<SavedRecords> {
+    const saved = new SavedRecords(writer, visitId, Math.max(max, 1), null);
+    await saved.refresh();
+    return saved;
+  }
+
+  /** True when the first lookup failed and every step will be created blind. */
+  get unknown(): boolean {
+    return this.lookup === null;
+  }
+
+  find<K extends LookupKind>(kind: K, ref: string): LookupRecord<K> | undefined {
+    const value = this.lookup?.[kind];
+    if (!value) return undefined;
+    const list = (Array.isArray(value) ? value : [value]) as Array<LookupRecord<K>>;
+    return list.find((record) => record.clientReferenceId === ref && Boolean(record.id));
+  }
+
+  /** Look again, after a create failed: a write we gave up on may have landed since. */
+  async refind<K extends LookupKind>(kind: K, ref: string): Promise<LookupRecord<K> | undefined> {
+    await this.refresh();
+    return this.find(kind, ref);
+  }
+
+  private async refresh(): Promise<void> {
+    try {
+      this.lookup = await this.writer.findVisit(this.visitId, this.max);
+    } catch {
+      // Keep whatever an earlier lookup found; the create decides the rest.
+    }
+  }
+}
+
+/**
+ * One step of a resumable write: use the record if HCM has it, create it if
+ * not, and if the create fails, look once more before giving up.
+ *
+ * Returns the record and whether it was already there.
+ */
+async function saveStep<K extends LookupKind>(
+  saved: SavedRecords,
+  kind: K,
+  ref: string,
+  create: () => Promise<LookupRecord<K>>,
+  onDuplicate: LookupRecord<K>,
+): Promise<[LookupRecord<K>, boolean]> {
+  const found = saved.find(kind, ref);
+  if (found) return [found, true];
+  try {
+    return await createOrAccept(create, onDuplicate);
+  } catch (err) {
+    const landed = await saved.refind(kind, ref);
+    if (landed) return [landed, true];
+    throw err;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // writeVisit
 // ---------------------------------------------------------------------------
@@ -285,6 +374,11 @@ export async function writeVisit(
     throw new HcmError('revisit: the recorded household was not found', 'read household');
   }
   const known = matchMembers(result.individuals, existing?.members ?? []);
+  // A resend continues from the first record not yet saved.
+  const saved = await SavedRecords.load(writer, capture.visitId, result.individuals.length);
+  if (saved.unknown) {
+    notes.push('could not check what HCM already holds for this visit; every step was sent');
+  }
   const hasHead = existing?.members.some((m) => m.isHeadOfHousehold) ?? false;
   if (existing) {
     notes.push(
@@ -301,7 +395,10 @@ export async function writeVisit(
       continue;
     }
     const ref = clientRef(capture.visitId, REF_SUFFIX.individual(index));
-    const [record] = await createOrAccept(
+    const [record] = await saveStep(
+      saved,
+      'individuals',
+      ref,
       () =>
         writer.createIndividual({
           clientReferenceId: ref,
@@ -317,7 +414,10 @@ export async function writeVisit(
   const householdRef = clientRef(capture.visitId, REF_SUFFIX.household);
   const [household] = existing
     ? [existing.household]
-    : await createOrAccept(
+    : await saveStep(
+    saved,
+    'household',
+    householdRef,
     () =>
       writer.createHousehold({
         clientReferenceId: householdRef,
@@ -343,7 +443,10 @@ export async function writeVisit(
     if (!individual || known.has(index)) continue;
     const isHead = person.isHead && !hasHead;
     const ref = clientRef(capture.visitId, REF_SUFFIX.member(index));
-    const [record] = await createOrAccept(
+    const [record] = await saveStep(
+      saved,
+      'members',
+      ref,
       () =>
         writer.addMember({
           clientReferenceId: ref,
@@ -372,6 +475,7 @@ export async function writeVisit(
         individuals,
         notes,
         { startedAt, endedAt },
+        saved,
         known.get(line.individualIndex),
       ),
     );
@@ -397,6 +501,7 @@ async function writeChild(
   individuals: IndividualRecord[],
   notes: string[],
   when: { startedAt: number; endedAt: number },
+  saved: SavedRecords,
   member?: ExistingMember,
 ): Promise<ChildReceipt> {
   const index = line.individualIndex;
@@ -436,14 +541,17 @@ async function writeChild(
     if (!line.referralReason) {
       return { ...base, beneficiary: member.beneficiary, alreadyPresent: true };
     }
-    const [referral, referralExisted] = await writeReferral(writer, context, capture, line, child, name, notes);
+    const [referral, referralExisted] = await writeReferral(writer, context, capture, line, child, name, notes, saved);
     return { ...base, beneficiary: member.beneficiary, referral, alreadyPresent: referralExisted };
   }
 
   const beneficiaryRef = clientRef(capture.visitId, REF_SUFFIX.beneficiary(index));
   const [beneficiary, beneficiaryExisted] = member?.beneficiary
     ? [member.beneficiary, true]
-    : await createOrAccept(
+    : await saveStep(
+    saved,
+    'beneficiaries',
+    beneficiaryRef,
     () =>
       writer.createBeneficiary({
         clientReferenceId: beneficiaryRef,
@@ -460,7 +568,7 @@ async function writeChild(
     // Referring writes NO task. `BENEFICIARY_REFERRED` is in the enum but
     // nothing in HCM or the reference app ever writes it, and a task would
     // put a delivery that did not happen into the campaign's numbers.
-    const [referral, referralExisted] = await writeReferral(writer, context, capture, line, child, name, notes);
+    const [referral, referralExisted] = await writeReferral(writer, context, capture, line, child, name, notes, saved);
     return {
       ...base,
       beneficiary,
@@ -489,7 +597,10 @@ async function writeChild(
       : [];
 
   const taskRef = clientRef(capture.visitId, REF_SUFFIX.task(index));
-  const [task, taskExisted] = await createOrAccept(
+  const [task, taskExisted] = await saveStep(
+    saved,
+    'tasks',
+    taskRef,
     () =>
       writer.createTask({
         clientReferenceId: taskRef,
@@ -523,7 +634,7 @@ async function writeChild(
 
   // A sick child who was dosed anyway: the delivery stands and the referral is added.
   if (line.status === 'delivered' && line.referralReason) {
-    const [referral, referralExisted] = await writeReferral(writer, context, capture, line, child, name, notes);
+    const [referral, referralExisted] = await writeReferral(writer, context, capture, line, child, name, notes, saved);
     return {
       ...base,
       beneficiary,
@@ -544,10 +655,14 @@ async function writeReferral(
   child: IndividualRecord,
   name: string,
   notes: string[],
+  saved: SavedRecords,
 ): Promise<[ReferralRecord, boolean]> {
   const referralRef = clientRef(capture.visitId, REF_SUFFIX.referral(line.individualIndex));
   const symptom = symptomForReason(line.referralReason);
-  const written = await createOrAccept<ReferralRecord>(
+  const written = await saveStep(
+    saved,
+    'referrals',
+    referralRef,
     () =>
       writer.createReferral({
         clientReferenceId: referralRef,
@@ -615,14 +730,22 @@ export async function writeSkip(
       'closed-household reasons and the task has no comment field',
   );
 
+  const saved = await SavedRecords.load(writer, skip.visitId, 1);
+
   const headRef = clientRef(skip.visitId, REF_SUFFIX.individual(0));
-  const [head, headExisted] = await createOrAccept(
+  const [head, headExisted] = await saveStep(
+    saved,
+    'individuals',
+    headRef,
     () => writer.createIndividual({ clientReferenceId: headRef, name: headName }),
     { id: '', clientReferenceId: headRef, name: headName },
   );
 
   const householdRef = clientRef(skip.visitId, REF_SUFFIX.household);
-  const [household, householdExisted] = await createOrAccept(
+  const [household, householdExisted] = await saveStep(
+    saved,
+    'household',
+    householdRef,
     () =>
       writer.createHousehold({
         clientReferenceId: householdRef,
@@ -642,7 +765,10 @@ export async function writeSkip(
   );
 
   const memberRef = clientRef(skip.visitId, REF_SUFFIX.member(0));
-  const [member, memberExisted] = await createOrAccept(
+  const [member, memberExisted] = await saveStep(
+    saved,
+    'members',
+    memberRef,
     () =>
       writer.addMember({
         clientReferenceId: memberRef,
@@ -657,7 +783,10 @@ export async function writeSkip(
   );
 
   const beneficiaryRef = clientRef(skip.visitId, REF_SUFFIX.beneficiary(0));
-  const [beneficiary, beneficiaryExisted] = await createOrAccept(
+  const [beneficiary, beneficiaryExisted] = await saveStep(
+    saved,
+    'beneficiaries',
+    beneficiaryRef,
     () =>
       writer.createBeneficiary({
         clientReferenceId: beneficiaryRef,
@@ -672,7 +801,10 @@ export async function writeSkip(
   );
 
   const taskRef = clientRef(skip.visitId, REF_SUFFIX.task(0));
-  const [task, taskExisted] = await createOrAccept(
+  const [task, taskExisted] = await saveStep(
+    saved,
+    'tasks',
+    taskRef,
     () =>
       writer.createTask({
         clientReferenceId: taskRef,
@@ -719,6 +851,7 @@ export function visitRefs(
 ): {
   household: string;
   individuals: string[];
+  members: string[];
   beneficiaries: string[];
   tasks: string[];
   referrals: string[];
@@ -727,6 +860,7 @@ export function visitRefs(
   return {
     household: clientRef(visitId, REF_SUFFIX.household),
     individuals: indices.map((index) => clientRef(visitId, REF_SUFFIX.individual(index))),
+    members: indices.map((index) => clientRef(visitId, REF_SUFFIX.member(index))),
     beneficiaries: indices.map((index) => clientRef(visitId, REF_SUFFIX.beneficiary(index))),
     tasks: indices.map((index) => clientRef(visitId, REF_SUFFIX.task(index))),
     referrals: indices.map((index) => clientRef(visitId, REF_SUFFIX.referral(index))),

@@ -1,8 +1,15 @@
 import { DEFAULT_AUDIO, browserEnv, type AudioSettings } from './browser.js';
-import { ElevenLabsVoiceEngine } from './elevenlabs.js';
+import { ElevenLabsVoiceEngine, type Guards } from './elevenlabs.js';
 
 export { DEFAULT_AUDIO, type AudioSettings } from './browser.js';
-export { ElevenLabsVoiceEngine, SPOKEN, type VoiceEnv } from './elevenlabs.js';
+export {
+  DEFAULT_GUARDS,
+  ElevenLabsVoiceEngine,
+  SPOKEN,
+  describeGuards,
+  type Guards,
+  type VoiceEnv,
+} from './elevenlabs.js';
 export {
   VoiceEngine,
   type Command,
@@ -10,9 +17,13 @@ export {
   type VoiceEvents,
   type VoiceStatus,
 } from './engine.js';
-export { findCommands, parseSegment, stripCommands } from './matcher.js';
+export { DEFAULT_GATE, VoiceGate, type GateSettings } from './gate.js';
+export { findCommands, parseSegment, settledCommands, stripCommands } from './matcher.js';
 export { StubVoiceEngine, STUB_SCRIPT, type StubStep } from './stub.js';
 
-export function createVoice(options: { audio?: Partial<AudioSettings> } = {}): ElevenLabsVoiceEngine {
-  return new ElevenLabsVoiceEngine(browserEnv({ ...DEFAULT_AUDIO, ...options.audio }));
+/** `guards` changes the defaults in DEFAULT_GUARDS, for testing (switches on the test page). */
+export function createVoice(
+  options: { audio?: Partial<AudioSettings>; guards?: Partial<Guards> } = {},
+): ElevenLabsVoiceEngine {
+  return new ElevenLabsVoiceEngine(browserEnv({ ...DEFAULT_AUDIO, ...options.audio }), options.guards);
 }

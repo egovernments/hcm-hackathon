@@ -355,6 +355,8 @@ export interface SkipReceipt {
 export interface VisitLookup {
   household: HouseholdRecord | null;
   individuals: IndividualRecord[];
+  /** Household members, found by `clientReferenceId` like everything else. */
+  members: MemberRecord[];
   beneficiaries: BeneficiaryRecord[];
   tasks: TaskRecord[];
   referrals: ReferralRecord[];
@@ -442,7 +444,9 @@ export interface HcmClient {
    * Everything HCM holds for a visit id, found by `clientReferenceId`.
    *
    * `maxIndividuals` bounds how many per-child references are asked for; the
-   * searches take arrays, so the whole lookup is five calls whatever it is.
+   * searches take arrays, so the whole lookup is six calls whatever it is.
+   * `writeVisit` and `writeSkip` call it first, so a resend continues from
+   * the first record not yet saved instead of creating everything again.
    */
   findVisit(visitId: string, maxIndividuals?: number): Promise<VisitLookup>;
 }

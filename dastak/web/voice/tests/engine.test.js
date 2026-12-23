@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { DEFAULT_GATE } from '../gate.js';
 import {
   CONNECT_TIMEOUT_MS,
+  DEFAULT_GUARDS,
   ElevenLabsVoiceEngine,
+  describeGuards,
+  QUIET_RECONNECT_MS,
   RETRY_MS,
+  SCORES_WAIT_MS,
+  SETTLE_MS,
   SILENT_SERVER_MS,
   SPOKEN,
 } from '../elevenlabs.js';
@@ -12,6 +18,15 @@ import {
 const flush = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
+
+/** The words of `text` as the server scores them, spaces between. */
+const scored = (text, logprob) =>
+  text
+    .split(' ')
+    .flatMap((word, i) => [
+      ...(i ? [{ text: ' ', type: 'spacing', start: i, end: i, logprob: 0 }] : []),
+      { text: word, type: 'word', start: i, end: i + 1, logprob },
+    ]);
 
 function fakeEnv() {
   const env = {
@@ -40,7 +55,12 @@ function fakeEnv() {
         receive: (message_type, more = {}) =>
           handlers.message(JSON.stringify({ message_type, ...more })),
         ready: () => socket.receive('session_started', { session_id: 's', config: {} }),
-        commit: (text) => socket.receive('committed_transcript', { text }),
+        // As the server sends it: the text, then the same text scored word by word.
+        commit: (text, logprob = -0.4) => {
+          socket.receive('committed_transcript', { text });
+          socket.receive('committed_transcript_with_timestamps', { text, words: scored(text, logprob) });
+        },
+        commitPlain: (text) => socket.receive('committed_transcript', { text }),
         drop: () => handlers.closed(),
       };
       env.sockets.push(socket);
@@ -49,7 +69,7 @@ function fakeEnv() {
     async openMic(onAudio, onLost) {
       if (env.micError) throw env.micError;
       env.mics++;
-      env.audio = () => onAudio(new Int16Array(1600).fill(1000));
+      env.audio = (pcm = new Int16Array(1600).fill(1000)) => onAudio(pcm);
       env.loseMic = onLost;
       return { description: 'fake mic', close: () => env.micClosed++ };
     },
@@ -71,11 +91,16 @@ function fakeEnv() {
   return env;
 }
 
-async function listening(t) {
+/**
+ * Most tests feed a steady tone, which the voice gate would rightly silence as
+ * room noise, so it is off unless a test asks for it.
+ */
+async function listening(t, guards = { gate: false }) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000 });
   t.mock.method(console, 'warn', () => {});
+  t.mock.method(console, 'info', () => {});
   const env = fakeEnv();
-  const engine = new ElevenLabsVoiceEngine(env);
+  const engine = new ElevenLabsVoiceEngine(env, guards);
   const seen = { commands: [], errors: [], transcripts: [], statuses: [], order: [] };
   engine.on('command', (c) => (seen.commands.push(c), seen.order.push(c)));
   engine.on('transcript', (text) => (seen.transcripts.push(text), seen.order.push(text)));
@@ -122,13 +147,64 @@ test('connects with a token, the key terms and Indian English', async (t) => {
   assert.equal(decode(chunk)[0], 1000);
 });
 
-test('commands come from committed text only, in order, and are stripped', async (t) => {
+test('commands in committed text come out in order and are stripped', async (t) => {
   const { socket, seen, engine } = await listening(t);
-  socket.receive('partial_transcript', { text: 'Dastak done' });
-  assert.deepEqual(seen.commands, []);
   socket.commit('Keep the pack. Dastak done.');
   assert.deepEqual(seen.order, ['Keep the pack.', 'dastak_done']);
   assert.equal(engine.transcript, 'Keep the pack.');
+});
+
+test('a command in a partial fires at once, and its commit does not repeat it', async (t) => {
+  const { env, socket, seen, engine } = await listening(t);
+  socket.receive('partial_transcript', { text: 'Keep the pack. Dastak' });
+  assert.deepEqual(seen.commands, []);
+  socket.receive('partial_transcript', { text: 'Keep the pack. Dastak done.' });
+  assert.deepEqual(seen.order, ['Keep the pack.', 'dastak_done'], 'no wait for the server to end the segment');
+  // Noise keeps the segment open; the worker carries on talking.
+  socket.receive('partial_transcript', { text: 'Keep the pack. Dastak done. The mother says' });
+  await run(t, env, 5000);
+  socket.commit('Keep the pack. Dastak done. The mother says he is well.');
+  assert.deepEqual(seen.commands, ['dastak_done']);
+  assert.equal(engine.transcript, 'Keep the pack. The mother says he is well.');
+});
+
+test('a bare "Dastak" in a partial fires once it settles, inside 1.5 s', async (t) => {
+  const { env, socket, seen } = await listening(t);
+  const saidAt = Date.now();
+  socket.receive('partial_transcript', { text: 'Dastak' });
+  let firedAt;
+  for (let waited = 0; waited < 3000; waited += 100) {
+    await run(t, env, 100);
+    if (seen.commands.length) {
+      firedAt = Date.now();
+      break;
+    }
+  }
+  assert.deepEqual(seen.commands, ['dastak']);
+  assert.ok(firedAt - saidAt >= SETTLE_MS, 'waits for a possible "done"');
+  assert.ok(firedAt - saidAt <= 1500, `${firedAt - saidAt} ms`);
+  socket.commit('Dastak.');
+  assert.deepEqual(seen.commands, ['dastak']);
+});
+
+test('a bare "Dastak" followed by more words fires without waiting', async (t) => {
+  const { socket, seen } = await listening(t);
+  socket.receive('partial_transcript', { text: 'Dastak. Namaste' });
+  assert.deepEqual(seen.commands, []);
+  socket.receive('partial_transcript', { text: 'Dastak. Namaste, who lives' });
+  assert.deepEqual(seen.commands, ['dastak']);
+});
+
+test('a command in a partial that is never committed is acted on once', async (t) => {
+  const { env, socket, seen, engine } = await listening(t);
+  socket.receive('partial_transcript', { text: 'All given. Dastak done. Next the mother' });
+  socket.drop();
+  assert.deepEqual(seen.commands, ['dastak_done']);
+  assert.equal(engine.transcript, 'All given. Next the mother');
+  await run(t, env, RETRY_MS[0]);
+  env.sockets[1].ready();
+  env.sockets[1].commit('Dastak skip.');
+  assert.deepEqual(seen.commands, ['dastak_done', 'dastak_skip']);
 });
 
 test('a listener that clears the transcript at "dastak" keeps what follows', async (t) => {
@@ -136,6 +212,14 @@ test('a listener that clears the transcript at "dastak" keeps what follows', asy
   socket.commit('Chatter from the last door.');
   engine.on('command', (c) => c === 'dastak' && engine.clearTranscript());
   socket.commit('Dastak. Namaste, who lives here?');
+  assert.equal(engine.transcript, 'Namaste, who lives here?');
+});
+
+test('the same holds when "dastak" comes from a partial', async (t) => {
+  const { socket, engine } = await listening(t);
+  engine.on('command', (c) => c === 'dastak' && engine.clearTranscript());
+  socket.receive('partial_transcript', { text: 'Chatter from the last door. Dastak. Namaste, who' });
+  socket.commit('Chatter from the last door. Dastak. Namaste, who lives here?');
   assert.equal(engine.transcript, 'Namaste, who lives here?');
 });
 
@@ -194,8 +278,6 @@ test('a dropped line reconnects with a fresh token and keeps the transcript', as
   socket.commit('Suresh and Lakshmi.');
   socket.receive('partial_transcript', { text: 'Arjun is 18 months' });
   socket.drop();
-  assert.deepEqual(seen.errors, [SPOKEN.signalLost]);
-  assert.equal(seen.errors[0], 'Signal lost, reconnecting');
   assert.equal(seen.statuses.at(-1), 'reconnecting');
   assert.equal(engine.transcript, 'Suresh and Lakshmi. Arjun is 18 months');
 
@@ -203,6 +285,8 @@ test('a dropped line reconnects with a fresh token and keeps the transcript', as
   assert.equal(env.sockets.length, 2);
   assert.equal(new URL(env.sockets[1].url).searchParams.get('token'), 'token-2');
   env.sockets[1].ready();
+  await run(t, env, QUIET_RECONNECT_MS * 2);
+  assert.deepEqual(seen.errors, [], 'a drop mended at once is not announced');
   env.sockets[1].commit('No fever. Dastak done.');
   assert.equal(seen.statuses.at(-1), 'listening');
   assert.equal(engine.transcript, 'Suresh and Lakshmi. Arjun is 18 months No fever.');
@@ -211,6 +295,27 @@ test('a dropped line reconnects with a fresh token and keeps the transcript', as
   // Late messages from the dead socket are ignored.
   socket.commit('Dastak cancel');
   assert.deepEqual(seen.commands, ['dastak_done']);
+});
+
+test('an outage longer than the quiet window is announced, once', async (t) => {
+  const { env, socket, seen } = await listening(t);
+  env.failTokens = new Error('offline');
+  socket.drop();
+  await run(t, env, QUIET_RECONNECT_MS - 100);
+  assert.deepEqual(seen.errors, []);
+  await run(t, env, 200);
+  assert.deepEqual(seen.errors, ['Signal lost, reconnecting']);
+});
+
+test('a line that keeps dropping is announced, even if each drop mends quickly', async (t) => {
+  const { env, socket, seen } = await listening(t);
+  socket.drop();
+  await run(t, env, RETRY_MS[0]);
+  env.sockets[1].ready();
+  await run(t, env, 1000);
+  env.sockets[1].drop();
+  await run(t, env, QUIET_RECONNECT_MS);
+  assert.deepEqual(seen.errors, [SPOKEN.signalLost]);
 });
 
 test('one outage is announced once, and retries back off', async (t) => {
@@ -225,6 +330,7 @@ test('one outage is announced once, and retries back off', async (t) => {
   env.sockets[1].ready();
   await run(t, env, 11_000);
   env.sockets.at(-1).drop();
+  await run(t, env, QUIET_RECONNECT_MS);
   assert.deepEqual(seen.errors, [SPOKEN.signalLost, SPOKEN.signalLost], 'a new outage speaks again');
 });
 
@@ -249,15 +355,19 @@ test('a silent line, a server error and a connect that hangs all count as drops'
   assert.deepEqual(seen.errors, [SPOKEN.signalLost]);
 });
 
-test('a command is committed by hand if noise stops the server doing it', async (t) => {
+test('the phone never commits by hand, even when a command sits uncommitted', async (t) => {
   const { env, socket } = await listening(t);
-  const commits = () => socket.sent.filter((message) => message.commit).length;
-  socket.receive('partial_transcript', { text: 'He is eighteen months' });
-  await run(t, env, 2000);
-  assert.equal(commits(), 0);
   socket.receive('partial_transcript', { text: 'He is eighteen months. Dastak done' });
-  await run(t, env, 3000);
-  assert.equal(commits(), 1);
+  await run(t, env, 5000);
+  assert.equal(socket.sent.filter((message) => message.commit).length, 0);
+});
+
+test('commit_throttled closes the session, so it counts as a drop', async (t) => {
+  const { env, socket } = await listening(t);
+  socket.receive('commit_throttled', { error: 'only 0.20s of uncommitted audio' });
+  assert.equal(socket.closed, true);
+  await run(t, env, RETRY_MS[0]);
+  assert.equal(env.sockets.length, 2);
 });
 
 test('the earphone button repeats the last command, once per press', async (t) => {
@@ -305,4 +415,120 @@ test('stop releases everything and nothing reconnects', async (t) => {
   await flush();
   assert.equal(env.sockets.length, 1);
   assert.deepEqual(seen.errors, []);
+});
+
+// --- Silence and noise: nothing nobody said may reach the transcript. ---
+
+/** Hiss at `level` RMS, as auto gain makes of a quiet room. */
+const hiss = (level, seed) => {
+  let state = seed;
+  return Int16Array.from({ length: 1600 }, () => {
+    state = (state * 1103515245 + 12345) % 2 ** 31;
+    return Math.round((state / 2 ** 31 - 0.5) * 2 * level * Math.sqrt(3));
+  });
+};
+const tone = () => Int16Array.from({ length: 1600 }, (_, i) => Math.round(4000 * Math.sin(i / 7)));
+const loudest = (message) => Math.max(...decode(message).map(Math.abs));
+
+test('with the gate on, a silent or hissing room reaches the server as silence', async (t) => {
+  const { env, socket } = await listening(t, {});
+  for (let i = 0; i < 100; i++) env.audio(hiss(900, i + 1));
+  for (let i = 0; i < 3; i++) env.audio(tone());
+  for (let i = 0; i < 100; i++) env.audio(new Int16Array(1600));
+  const sent = socket.sent.map(loudest);
+  assert.equal(sent.length, 203, 'a block for every block: the line stays alive');
+  assert.ok(sent.slice(0, 100).every((level) => level === 0), 'hiss');
+  assert.ok(sent.slice(100, 104).every((level) => level > 0), 'a voice gets through');
+  assert.ok(sent.slice(110).every((level) => level === 0), 'silence');
+});
+
+test('a room that gets louder is learnt within three seconds', async (t) => {
+  const { env, socket } = await listening(t, {});
+  for (let i = 0; i < 50; i++) env.audio(hiss(30, i + 1));
+  const before = socket.sent.length;
+  for (let i = 0; i < 100; i++) env.audio(hiss(900, i + 1));
+  const sent = socket.sent.slice(before).map(loudest);
+  // Plus the hold after the last block that still counted as loud.
+  assert.ok(sent.slice(DEFAULT_GATE.window + DEFAULT_GATE.hold + 2).every((level) => level === 0));
+});
+
+test('a phantom word the recogniser repeats in the quiet is not kept when the line drops', async (t) => {
+  const { env, socket, engine, seen } = await listening(t);
+  // The server repeats its last partial with every keepalive.
+  for (let i = 0; i < 20; i++) {
+    socket.receive('partial_transcript', { text: 'Fever.' });
+    await run(t, env, 1600);
+  }
+  socket.drop();
+  assert.equal(engine.transcript, '');
+  assert.deepEqual(seen.transcripts, []);
+});
+
+test('with the confidence guard, a short committed phantom is dropped unless confidently heard', async (t) => {
+  const { env, socket, engine } = await listening(t, { gate: false, confidence: true });
+  assert.equal(new URL(socket.url).searchParams.get('include_timestamps'), 'true');
+  socket.commit('Fever.', -2.5);
+  socket.commit('SPAQ', -1.4);
+  socket.commitPlain('Dose.');
+  await run(t, env, SCORES_WAIT_MS);
+  assert.equal(engine.transcript, '', 'phantoms');
+  socket.commit('No fever.', -0.4);
+  socket.commit('He has had a fever since yesterday.', -1.8);
+  assert.equal(engine.transcript, 'No fever. He has had a fever since yesterday.');
+});
+
+test('with the confidence guard, a command in a weak segment counts; its stray word does not', async (t) => {
+  const { socket, engine, seen } = await listening(t, { gate: false, confidence: true });
+  socket.commit('Fever. Dastak skip.', -1.5);
+  assert.deepEqual(seen.commands, ['dastak_skip']);
+  assert.equal(engine.transcript, '');
+});
+
+test('with the confidence guard, scores may come first, and a commit without them is kept after a wait', async (t) => {
+  const { env, socket, engine } = await listening(t, { gate: false, confidence: true });
+  socket.receive('committed_transcript_with_timestamps', { text: 'No.', words: [{ text: 'No.', type: 'word', logprob: -0.2 }] });
+  socket.commitPlain('No.');
+  assert.equal(engine.transcript, 'No.');
+  socket.commitPlain('The mother is at the market.');
+  assert.equal(engine.transcript, 'No.', 'waits for the scores');
+  await run(t, env, SCORES_WAIT_MS);
+  assert.equal(engine.transcript, 'No. The mother is at the market.');
+});
+
+// --- Which guards are on. ---
+
+test('by default the gate and the left-over guard are on, the confidence guard off', () => {
+  assert.deepEqual(DEFAULT_GUARDS, { gate: true, confidence: false, dropShort: true });
+  const engine = new ElevenLabsVoiceEngine(fakeEnv());
+  assert.deepEqual(engine.guards, DEFAULT_GUARDS);
+  assert.equal(describeGuards(engine.guards), 'gate on, confidence off, dropShort on');
+  const changed = new ElevenLabsVoiceEngine(fakeEnv(), { gate: false, confidence: true, dropShort: undefined });
+  assert.equal(describeGuards(changed.guards), 'gate off, confidence on, dropShort on');
+});
+
+test('the guards in use are logged when a run starts', async (t) => {
+  const logged = [];
+  t.mock.method(console, 'info', (...args) => logged.push(args.join(' ')));
+  const engine = new ElevenLabsVoiceEngine(fakeEnv(), { gate: false });
+  t.after(() => engine.stop());
+  void engine.start();
+  await flush();
+  assert.deepEqual(logged, ['voice guards: gate off, confidence off, dropShort on']);
+});
+
+test('without the confidence guard, a quietly said "Yes" or "Fever" is kept at once, unscored', async (t) => {
+  const { socket, engine, seen } = await listening(t);
+  assert.equal(new URL(socket.url).searchParams.get('include_timestamps'), null, 'no scores asked for');
+  socket.commitPlain('Yes.');
+  socket.commit('Fever.', -2.5);
+  socket.commitPlain('Dastak done.');
+  assert.equal(engine.transcript, 'Yes. Fever.');
+  assert.deepEqual(seen.commands, ['dastak_done']);
+});
+
+test('with the left-over guard off, a short partial is kept when the line drops', async (t) => {
+  const { socket, engine } = await listening(t, { gate: false, dropShort: false });
+  socket.receive('partial_transcript', { text: 'Fever.' });
+  socket.drop();
+  assert.equal(engine.transcript, 'Fever.');
 });

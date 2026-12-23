@@ -56,8 +56,12 @@ test('returns the token and the key terms, and is never cached', async () => {
   assert.equal(seen?.init?.method, 'POST');
   assert.deepEqual(seen?.init?.headers, { 'xi-api-key': SECRET });
   const terms = result.body.keyTerms as string[];
-  for (const term of ['Dastak done', 'Dastak new house', 'SPAQ', 'dose', 'months', 'fever']) {
+  for (const term of ['Dastak', 'Dastak done', 'Dastak new house', 'Dastak cancel']) {
     assert.ok(terms.includes(term), term);
+  }
+  // Biasing towards visit words makes the recogniser hear them in silence.
+  for (const term of ['SPAQ', 'dose', 'months', 'fever']) {
+    assert.ok(!terms.includes(term), term);
   }
   // ElevenLabs realtime limits.
   assert.ok(terms.length <= 100);

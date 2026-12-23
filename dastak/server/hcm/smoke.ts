@@ -1928,19 +1928,26 @@ async function phaseC(state: SmokeState): Promise<void> {
       );
       for (const [what, b, a] of [
         ['individuals', before.individuals, after.individuals],
+        ['members', before.members, after.members],
         ['beneficiaries', before.beneficiaries, after.beneficiaries],
         ['tasks', before.tasks, after.tasks],
         ['referrals', before.referrals, after.referrals],
       ] as const) {
         assert(a.length === b.length, `${what}: ${b.length} before the resend, ${a.length} after`);
       }
+      // Members are found by clientReferenceId too (`HouseholdMembers`), so a
+      // resend reuses each one, with its id, rather than adding it again.
+      assert(
+        after.members.length === result.individuals.length,
+        `members: ${result.individuals.length} written, ${after.members.length} found by reference`,
+      );
       const resent = again.children.filter((child) => child.alreadyPresent || child.status === 'not_due');
       assert(
         resent.length === again.children.length,
         `${again.children.length - resent.length} children were written again rather than recognised`,
       );
       return (
-        `1 household, ${after.individuals.length} individuals, ` +
+        `1 household, ${after.individuals.length} individuals, ${after.members.length} members, ` +
         `${after.beneficiaries.length} beneficiaries, ${after.tasks.length} tasks, ` +
         `${after.referrals.length} referrals - unchanged`
       );

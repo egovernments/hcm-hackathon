@@ -1,5 +1,6 @@
 import express from 'express';
 
+import { mountDebug, type DebugDeps } from './debug/route';
 import { duplicateCheckHandler } from './duplicate/route';
 import { evidenceConfigHandler } from './evidence/route';
 import { healthHandler } from './health';
@@ -22,7 +23,7 @@ import { currentTenantId, loadTenantConfig } from '../config';
  * — the real handler, the real client, the real tenant config — instead of a
  * second app assembled to look like this one.
  */
-export function createApp(): express.Express {
+export function createApp(options: { debug?: DebugDeps } = {}): express.Express {
   const app = express();
 
   // Visits carry base64 frames, so the default 100kb body limit is far too small.
@@ -48,6 +49,9 @@ export function createApp(): express.Express {
   // The supervisor page and its API, behind SUPERVISOR_PASSCODE. Before the
   // static handler, so a disabled page is a 404 rather than a file.
   mountSupervisor(app);
+
+  // The read-only HCM check page's API, behind CHECK_PASSWORD (404 without it).
+  mountDebug(app, options.debug);
 
   // The phone web app.
   app.use('/', express.static(WEB_ROOT, { index: 'index.html', maxAge: 0 }));
