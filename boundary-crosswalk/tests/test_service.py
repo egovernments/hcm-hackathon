@@ -72,7 +72,7 @@ def test_a_caller_allowed_both_calls_is_served(cached):
     if cached:
         compare(service, PAIR)
     assert compare(service, PAIR, token="administrator")["comparable"] is True
-    assert len(locate(service, "administrator", "all")["trees"]) == 3
+    assert len(locate(service, "administrator", "all")["trees"]) == 4
 
 
 @pytest.mark.parametrize("cached", [False, True])

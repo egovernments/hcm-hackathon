@@ -54,7 +54,8 @@ def test_compare_three_subjects_from_three_trees(client):
 
 def test_locate_and_translate(client):
     located = post(client, "/locate", code="V09", hierarchyTypes="all").json()
-    parents = {t["hierarchyType"]: t["path"][-2]["code"] for t in located["trees"]}
+    parents = {t["hierarchyType"]: t["path"][-2]["code"] for t in located["trees"] if t["found"]}
+    assert [t["hierarchyType"] for t in located["trees"] if not t["found"]] == ["WATER"]
     assert parents == {"HEALTH": "HF_CEDAR", "LOGISTICS": "HUB_3", "SCHOOLS": "C_HILL"}
     translated = post(
         client,

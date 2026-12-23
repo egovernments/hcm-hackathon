@@ -13,9 +13,9 @@ def leaf_codes(nodes):
             yield node["code"]
 
 
-def test_seed_has_three_hierarchy_types_in_service_shape(seed):
+def test_seed_has_four_hierarchy_types_in_service_shape(seed):
     definitions = seed.hierarchy_definitions(TENANT, {})
-    assert [d["hierarchyType"] for d in definitions] == ["HEALTH", "LOGISTICS", "SCHOOLS"]
+    assert [d["hierarchyType"] for d in definitions] == ["HEALTH", "LOGISTICS", "SCHOOLS", "WATER"]
     levels = definitions[0]["boundaryHierarchy"]
     assert levels[0]["parentBoundaryType"] is None
     assert levels[1]["parentBoundaryType"] == levels[0]["boundaryType"]
@@ -73,3 +73,9 @@ def test_descendants_are_listed_once_whether_flat_or_nested(seed):
     assert len(all_projects(flat)) == 6
     nested = [{"id": "a", "descendants": [{"id": "b", "descendants": [{"id": "c"}]}]}]
     assert [p["id"] for p in all_projects(nested)] == ["a", "b", "c"]
+
+
+def test_a_fourth_tree_shares_no_code_with_the_others(seed):
+    water = set(leaf_codes(seed.relationships(TENANT, "WATER", {})))
+    health = set(leaf_codes(seed.relationships(TENANT, "HEALTH", {})))
+    assert water == {"W01", "W02", "W03"} and not water & health
