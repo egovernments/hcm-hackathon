@@ -1,0 +1,85 @@
+import json
+import logging
+
+import httpx
+import pytest
+
+from app.errors import CrosswalkError
+from app.hcm import HcmSource
+from app.settings import load_settings
+
+SIGN_IN = {"authToken": "made-up-token", "userInfo": {"uuid": "u-1"}}
+
+
+def source(handler):
+    settings = load_settings({"HCM_URL": "https://<hcm-host>"})
+    client = httpx.Client(base_url=settings.hcm_url, transport=httpx.MockTransport(handler))
+    return HcmSource(settings, client), settings
+
+
+def test_definitions_search_forwards_the_callers_sign_in():
+    seen = {}
+
+    def handler(request):
+        seen["path"] = request.url.path
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"BoundaryHierarchy": [{"hierarchyType": "T"}]})
+
+    hcm, settings = source(handler)
+    assert hcm.hierarchy_definitions("demo", SIGN_IN) == [{"hierarchyType": "T"}]
+    assert seen["path"] == settings.definitions_path
+    assert seen["body"]["RequestInfo"] == SIGN_IN
+    assert seen["body"]["BoundaryTypeHierarchySearchCriteria"]["tenantId"] == "demo"
+
+
+def test_relationships_search_asks_for_the_whole_tree_in_one_call():
+    seen = {}
+
+    def handler(request):
+        seen.update(dict(request.url.params))
+        node = {"code": "R", "boundaryType": "TOP", "children": []}
+        return httpx.Response(200, json={"TenantBoundary": [{"boundary": [node]}]})
+
+    hcm, _ = source(handler)
+    assert hcm.relationships("demo", "T", SIGN_IN)[0]["code"] == "R"
+    assert seen == {"tenantId": "demo", "hierarchyType": "T", "includeChildren": "true"}
+
+
+def test_an_empty_tree_is_not_found():
+    hcm, _ = source(lambda request: httpx.Response(200, json={"TenantBoundary": []}))
+    with pytest.raises(CrosswalkError) as error:
+        hcm.relationships("demo", "T", SIGN_IN)
+    assert error.value.status == 404
+
+
+def test_no_call_is_made_without_a_token():
+    def handler(request):
+        raise AssertionError("HCM must not be called")
+
+    hcm, _ = source(handler)
+    with pytest.raises(CrosswalkError) as error:
+        hcm.hierarchy_definitions("demo", {})
+    assert error.value.status == 401
+
+
+@pytest.mark.parametrize("status,expected", [(401, 401), (403, 403), (400, 502), (500, 502)])
+def test_hcm_errors_are_passed_on_without_their_body(status, expected, caplog):
+    secret = "body-that-must-not-leak"
+    hcm, _ = source(lambda request: httpx.Response(status, text=secret))
+    with caplog.at_level(logging.DEBUG), pytest.raises(CrosswalkError) as error:
+        hcm.hierarchy_definitions("demo", SIGN_IN)
+    assert error.value.status == expected
+    assert secret not in error.value.message
+    assert secret not in caplog.text
+    assert SIGN_IN["authToken"] not in caplog.text
+
+
+def test_a_connection_failure_does_not_log_the_address(caplog):
+    def handler(request):
+        raise httpx.ConnectError("cannot connect to https://<hcm-host>")
+
+    hcm, _ = source(handler)
+    with caplog.at_level(logging.DEBUG), pytest.raises(CrosswalkError) as error:
+        hcm.hierarchy_definitions("demo", SIGN_IN)
+    assert error.value.status == 502
+    assert "hcm-host" not in caplog.text
