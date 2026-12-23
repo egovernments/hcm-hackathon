@@ -8,7 +8,7 @@ import { FORMATS, WAYS, fileName, forFile, makeEngine } from "./engine.mjs";
 import * as P from "./policy.mjs";
 import { makeSignIn } from "./signin.mjs";
 import { SETTINGS } from "./config.mjs";
-import { current } from "./rules.mjs";
+import { DEMO, current } from "./rules.mjs";
 import { cleanEntry, whichProgram } from "./entries.mjs";
 import { loadTickets } from "./tickets.mjs";
 import { seedCampaigns, seedContent, syncTemplates } from "./seed.mjs";
@@ -40,9 +40,10 @@ export function makeRender(base) {
 }
 
 export async function makeApp(cfg = {}) {
-  const { dbPath, cataloguePath, clock = () => new Date(), publicUrl = process.env.SHARE_PUBLIC_URL ?? process.env.APP_URL ?? "http://127.0.0.1:8518", log = console.log } = cfg;
+  const { dbPath, cataloguePath, clock = () => new Date(), insideUrl = process.env.APP_URL ?? "http://127.0.0.1:8518", publicUrl = process.env.SHARE_PUBLIC_URL || insideUrl, log = console.log } = cfg;
   const db = openDb(dbPath);
-  const link = (id) => `${publicUrl}/r/${id}`;
+  /** The public address knows only real sign-ins, so made-up people keep the inside one: there their role opens the report. */
+  const link = (id, reader) => `${reader?.tenant === DEMO ? insideUrl : publicUrl}/r/${id}`;
   let engine;
   const store = makeStore(db, { clock, link, notify(by, item, g, note, toPartners) {
     const people = g.who_kind === "person" ? [P.person(g.who)] : g.who_kind === "role" ? P.peopleInRole(g.who, item.tenant) : P.everyone(item.tenant);
@@ -170,7 +171,7 @@ export async function makeApp(cfg = {}) {
   });
   on("POST", "/shares", async (me, _, b) => {
     const r = store.open(me, b.reportId);
-    if (b.channel === "app") { const at = since(), shares = store.share(me, r, b.with, b.right, b.note, b.noteForPartners === true); await engine.keepFigures(me, r, at); return { status: 201, shares, link: link(r.id), access: store.accessOf(r.id, undefined, me) }; }
+    if (b.channel === "app") { const at = since(), shares = store.share(me, r, b.with, b.right, b.note, b.noteForPartners === true); await engine.keepFigures(me, r, at); return { status: 201, shares, link: link(r.id, me), access: store.accessOf(r.id, undefined, me) }; }
     if (r.kind !== "report") throw new Refusal(422, "REPORT_ONLY", "Use the template first, then send the report it makes.");
     return { status: 201, share: await engine.sendNow(me, r, b) };
   });
@@ -213,7 +214,7 @@ export async function makeApp(cfg = {}) {
       const landing = /^\/r\/([a-z]_[a-z0-9_-]{1,130})$/i.exec(path);
       if (landing && req.method === "GET") {
         // Older emails point here. The report page is on another port now.
-        res.writeHead(302, { location: `${publicUrl}/r/${landing[1]}${url.search}`, "cache-control": "no-store" });
+        res.writeHead(302, { location: `${insideUrl}/r/${landing[1]}${url.search}`, "cache-control": "no-store" });
         return res.end();
       }
       if (path === "/audit/entries") { // another program of ours, not a person

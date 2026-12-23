@@ -137,7 +137,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     if (version) q.set("v", version); // the version that was sent, whatever is saved later
     if (place) q.set("place", place.replaceAll("|", "/"));
     if (signIn.demo && reader.tenant === "demo" && !reader.signedIn) q.set("as", reader.id);
-    return `${link(item.id)}${q.size ? `?${q}` : ""}`;
+    return `${link(item.id, reader)}${q.size ? `?${q}` : ""}`;
   }
   /** Sharing inside the app sends no file or email, but the figures of that moment are kept the same way. */
   async function keepFigures(me, item, since) {

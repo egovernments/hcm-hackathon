@@ -199,7 +199,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
       id: r.id, title: spec.title, subtitle: spec.subtitle, campaign: spec.campaign, audience: spec.audience, owner: who(r.owner), right,
       ...(r.kind === "report" && right !== "own" && { sharedBy: sharedBy(p, r, gs) }),
       access: right === "own" || right === "edit" ? accessOf(r.id, gs, p) : { level: accessOf(r.id, gs).level },
-      version: v.version, updatedAt: v.at, fromTemplate: r.from_template, link: link(r.id, r.kind),
+      version: v.version, updatedAt: v.at, fromTemplate: r.from_template, link: link(r.id, p),
     };
     if (r.kind === "template") {
       const official = r.official_version === v.version;
