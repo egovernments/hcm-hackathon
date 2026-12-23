@@ -188,8 +188,16 @@ gains a shape, it can replace the box for both.
   testing. The page then shows the cached copy and says so. The cached file
   was fetched on 23 Dec 2026.
 - **The map needs internet on the supervisor's device**: Leaflet comes from
-  unpkg (SRI-pinned) and tiles from tile.openstreetmap.org. Fine for a demo;
-  heavy use needs a tile provider of its own.
+  unpkg (SRI-pinned) and tiles from tile.openstreetmap.org (`map.tiles`).
+  Fine for a demo; heavy use needs a tile provider of its own.
+- **OSM tiles need a referrer.** With the page's old
+  `<meta name="referrer" content="no-referrer">`, the deployed map got 403
+  "Access blocked: App is not following the tile usage policy" on every tile.
+  The tile layer, the meta tag and a `Referrer-Policy` header on
+  `/supervisor` now all say `strict-origin-when-cross-origin` (only the
+  origin goes to OSM, never the path), and the config check refuses
+  `no-referrer`. CARTO's `light_all` was tried on 23 Dec 2026 and now serves
+  an "API KEY REQUIRED" image for every tile, whatever the referrer.
 - **Lock-out is per address, in memory.** Behind a proxy without
   `trust proxy`, every user shares one address and one lock-out.
 - The wire types live in `server/supervisor/` and are mirrored in

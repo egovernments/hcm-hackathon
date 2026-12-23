@@ -142,11 +142,10 @@
       "east": 77.6255
     },
     "tiles": {
-      "//": "Background map tiles. OpenStreetMap's own tile servers refuse this app (403, tile usage policy), so CARTO's light basemap is used. Sent with referrerPolicy below; the page itself must not use no-referrer.",
-      "url": "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-      "subdomains": "abcd",
-      "maxZoom": 20,
-      "attribution": "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors &copy; <a href=\"https://carto.com/attributions\">CARTO</a>",
+      "//": "Background map tiles, OpenStreetMap's own. Their tile usage policy refuses requests with no referrer (403 \"Access blocked\"), so the tile layer, the page's meta tag and the /supervisor header all use strict-origin-when-cross-origin, never no-referrer.",
+      "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      "maxZoom": 19,
+      "attribution": "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors",
       "referrerPolicy": "strict-origin-when-cross-origin"
     },
     "overpassUrl": "https://overpass-api.de/api/interpreter",

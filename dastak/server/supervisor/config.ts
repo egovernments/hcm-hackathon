@@ -75,7 +75,6 @@ export interface FlagRule extends FlagWording {
 export interface TileConfig {
   /** Leaflet URL template, https only. */
   url: string;
-  subdomains: string;
   maxZoom: number;
   /** HTML, shown in the map's corner: the tile provider's required credit. */
   attribution: string;
@@ -207,7 +206,6 @@ export function validateSupervisorConfig(raw: unknown): SupervisorConfig {
   if (!tiles || typeof tiles.url !== 'string' || !/^https:\/\//.test(tiles.url)) fail('map.tiles.url must be an https URL');
   if (typeof tiles.attribution !== 'string' || !tiles.attribution.trim()) fail('map.tiles.attribution is empty');
   if (!isNum(tiles.maxZoom)) fail('map.tiles.maxZoom must be a number');
-  if (typeof tiles.subdomains !== 'string') fail('map.tiles.subdomains must be a string');
   if (tiles.referrerPolicy === 'no-referrer' || typeof tiles.referrerPolicy !== 'string') {
     fail('map.tiles.referrerPolicy must send a referrer: tile servers refuse requests without one');
   }

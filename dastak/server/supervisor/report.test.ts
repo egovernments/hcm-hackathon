@@ -173,9 +173,10 @@ test('map: every filed door with its card, and a shaded count that matches the h
   assert.equal(view.map.missedBuildings, shaded);
   assert.equal(shaded, 1);
   assert.equal(view.map.routeWithinM, 60);
-  assert.equal(view.map.tiles.url, 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png');
+  assert.equal(view.map.tiles.url, 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
   assert.equal(view.map.tiles.referrerPolicy, 'strict-origin-when-cross-origin');
-  assert.match(view.map.tiles.attribution, /OpenStreetMap.*contributors.*CARTO/);
+  assert.match(view.map.tiles.attribution, /OpenStreetMap.*contributors/);
+  assert.doesNotMatch(JSON.stringify(view.map.tiles), /carto|subdomains/i);
   assert.equal(view.map.buildingsSource, 'cached file');
   assert.deepEqual(view.map.missedWording, {
     words: 'No door was recorded within 30 m of this building.',

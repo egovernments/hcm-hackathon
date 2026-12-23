@@ -270,10 +270,11 @@ function renderMap(answer) {
     }
     if (!map) {
         map = L.map($('map')).setView(data.center, data.zoom);
-        // Tiles from config (CARTO light): OpenStreetMap's own servers refuse this
-        // app. referrerPolicy needs Leaflet 1.9+; the page must not be no-referrer.
-        const { url, subdomains, maxZoom, attribution, referrerPolicy } = data.tiles;
-        L.tileLayer(url, { subdomains, maxZoom, attribution, referrerPolicy }).addTo(map);
+        // Tiles from config. OpenStreetMap refuses tile requests with no referrer,
+        // so send one (referrerPolicy needs Leaflet 1.9+); the page must not be
+        // no-referrer either.
+        const { url, maxZoom, attribution, referrerPolicy } = data.tiles;
+        L.tileLayer(url, { maxZoom, attribution, referrerPolicy }).addTo(map);
     }
     if (overlay)
         map.removeLayer(overlay);
