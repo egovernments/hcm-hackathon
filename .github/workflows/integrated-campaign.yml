@@ -1,0 +1,131 @@
+name: Integrated campaign
+
+on:
+  push:
+    branches: ["the-outliers", "the-outliers-integrated-*"]
+  pull_request:
+    branches: ["the-outliers"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integrated-campaign-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PROJECT_FACTORY: ${{ github.workspace }}/health-campaign-services/health-services/project-factory
+  FIELD_APP: health-campaign-field-worker-app/apps/health_campaign_field_worker_app
+
+jobs:
+  project-factory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: health-campaign-services/health-services/project-factory
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: health-campaign-services/health-services/project-factory/yarn.lock
+      - run: yarn install --frozen-lockfile
+      - run: yarn lint
+      - run: yarn build
+      - run: yarn test --forceExit
+      - name: List known advisories, fail on critical ones
+        run: |
+          code=0
+          yarn audit --groups dependencies --level critical || code=$?
+          # yarn returns a bit mask of the severities found; 16 is critical
+          [ $((code & 16)) -eq 0 ]
+      - name: The merge still produces the committed result
+        run: |
+          npm ci --prefix ../../../integrated-campaign-app
+          NODE_PATH="$GITHUB_WORKSPACE/integrated-campaign-app/node_modules" node "$GITHUB_WORKSPACE/integrated-campaign-data/part2/merge.mjs"
+          git diff --exit-code -- "$GITHUB_WORKSPACE/integrated-campaign-data/part2/merged.json"
+
+  demo-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: integrated-campaign-app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: integrated-campaign-app/package-lock.json
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  field-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TZ: Asia/Kolkata
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: 3.22.2
+          cache: true
+      - name: Use the packages in this repository
+        run: |
+          {
+            echo "dependency_overrides:"
+            for package in health-campaign-field-worker-app/packages/*/; do
+              name=$(basename "$package")
+              printf '  %s:\n    path: ../../packages/%s\n' "$name" "$name"
+            done
+          } > "$FIELD_APP/pubspec_overrides.yaml"
+      - name: Add the merged campaign data to the app's tests
+        run: |
+          cp -r integrated-campaign-data/lists integrated-campaign-data/*_test.dart \
+            integrated-campaign-data/part2/*_test.dart integrated-campaign-data/part2/merged.json \
+            "$FIELD_APP/test/integrated_campaign/"
+      - run: flutter pub get
+        working-directory: ${{ env.FIELD_APP }}
+      - run: dart format --output=none --set-exit-if-changed lib/integrated_campaign test/integrated_campaign
+        working-directory: ${{ env.FIELD_APP }}
+      - run: dart analyze --fatal-infos lib/integrated_campaign test/integrated_campaign
+        working-directory: ${{ env.FIELD_APP }}
+      - run: flutter test test/integrated_campaign
+        working-directory: ${{ env.FIELD_APP }}
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Scan every commit that is not on main with gitleaks
+        run: >
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --log-opts="origin/main..HEAD" --redact --verbose
+
+  static-analysis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Semgrep on the integrated campaign code
+        run: >
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" semgrep/semgrep:1.190.0
+          semgrep scan --error --metrics=off --config p/typescript --config p/javascript --config p/secrets
+          --config p/github-actions
+          integrated-campaign-app/src integrated-campaign-app/mock integrated-campaign-data .github/workflows/integrated-campaign.yml
+          health-campaign-services/health-services/project-factory/src/server/config/models/integratedCampaign.ts
+          health-campaign-services/health-services/project-factory/src/server/service/integratedCampaignService.ts
+          health-campaign-services/health-services/project-factory/src/server/utils/campaignMergeUtils.ts
+          health-campaign-services/health-services/project-factory/src/server/utils/integratedCampaignUtils.ts
+          health-campaign-services/health-services/project-factory/src/server/utils/interventionUtils.ts
