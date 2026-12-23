@@ -30,7 +30,7 @@ TEXT = {"n", "total", "places", "who", "today"}                          # only 
 TOP = {"code", "campaignType", "campaignNumber", "tenantId", "version", "timezone", "targetType", "ageMonths", "status", "penalty", "rules"}
 OWN = {"startDate", "plannedDays", "previousRounds"}                    # only a campaign's own record has these, the default record does not
 PENALTY = {"weights", "moreEachDay", "moreDaysAtMost", "teamHour", "suitability", "repeat", "wrongTime", "startGood", "startBad", "changePlanAbove", "examplesForAi"}   # see engine/score.py
-KEYS = {"ruleId", "name", "enabled", "severity", "levels", "params", "issue", "groupIssue", "detail", "planOfAction", "effect", "teamHours", "plansByCause", "lowerWhenTargetMet", "lowerWhenCommon", "changeNote"}
+KEYS = {"ruleId", "version", "name", "enabled", "severity", "levels", "params", "issue", "groupIssue", "detail", "planOfAction", "effect", "teamHours", "plansByCause", "lowerWhenTargetMet", "lowerWhenCommon", "changeNote"}
 
 
 class RuleError(ValueError):
@@ -75,6 +75,8 @@ def check(data: dict) -> dict:
         need, facts = RULES[rid]
         if set(r) - KEYS:
             raise RuleError(f"{rid}: unknown {sorted(set(r) - KEYS)}")
+        if type(r.get("version")) is not int or r["version"] < 1:
+            raise RuleError(f"{rid}: version must be a whole number from 1. Raise it with every change of the rule: supervisors answer each version once")
         if set(r.get("params", {})) != need:
             raise RuleError(f"{rid}: limits must be {sorted(need)}")
         for k, v in r["params"].items():

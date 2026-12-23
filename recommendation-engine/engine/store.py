@@ -70,7 +70,7 @@ class Results:
                         (sheet_hash, model, version, json.dumps(result, ensure_ascii=False)))
 
     def save(self, run, sig, rows, facilities):
-        """The whole day in one step, so nobody reads a half-saved list. A recommendation that already has a decision keeps its old text."""
+        """The whole day in one step, so nobody reads a half-saved list. A recommendation that already has an answer keeps its old text."""
         day = (run["campaign_number"], run["day"])
         with self.pg.transaction(), self.pg.cursor() as c:
             for table in ("signal", "facility_day"):
@@ -80,7 +80,8 @@ class Results:
             insert(c, "facility_day", facilities)
             c.execute("UPDATE nba.recommendation SET is_current = recommendation_id = ANY(%s::uuid[]) WHERE campaign_number = %s AND day = %s", ([r["recommendation_id"] for r in rows], *day))
             insert(c, "recommendation", rows, "ON CONFLICT (recommendation_id) DO UPDATE SET " + ", ".join(f"{k} = excluded.{k}" for k in (rows or [{}])[0] if k != "recommendation_id")
-                   + ", saved_at = now() WHERE NOT EXISTS (SELECT 1 FROM nba.decision d WHERE d.recommendation_id = nba.recommendation.recommendation_id)")
+                   + ", saved_at = now() WHERE NOT EXISTS (SELECT 1 FROM nba.decision d WHERE d.recommendation_id = nba.recommendation.recommendation_id) "
+                     "AND NOT EXISTS (SELECT 1 FROM nba.suggestion s WHERE s.recommendation_id = nba.recommendation.recommendation_id)")
             self.log(run, "success", len(facilities), len(rows), sum(r["action_by"] == "ai" for r in rows))
 
     def log(self, run, status, facilities=0, actions=0, ai_actions=0, error=""):
@@ -97,9 +98,9 @@ def facility_rows(run, rules, sheets, names) -> list[dict]:
 
 def output_rows(run, rules, day_no, rows, names) -> list[dict]:
     keep = ("facility", "rank", "severity", "areas", "workers", "children", "days_in_a_row", "source", "ai_model", "prompt_version", "plan_id", "priority", "score")
-    say = lambda text: named(text, names)
+    say, version = lambda text: named(text, names), {r["ruleId"]: r["version"] for r in rules["rules"]}
     return [{**{k: r[k] for k in keep}, "recommendation_id": rec_id(run["campaign_number"], run["day"], run["rules_hash"], r), "run_id": run["run_id"], "tenant_id": rules["tenantId"], **levels(r["facility"]),
-             "campaign_number": run["campaign_number"], "campaign_type": run["campaign_type"], "day": run["day"], "campaign_day": day_no, "rule_id": r["rule"], "rule_version": run["rule_version"],
+             "campaign_number": run["campaign_number"], "campaign_type": run["campaign_type"], "day": run["day"], "campaign_day": day_no, "rule_id": r["rule"], "rule_version": version.get(r["rule"], 1),
              "area_names": [names.get(a, a) for a in r["areas"]], "issue": say(r["issue"]), "detail": say(r["detail"]), "evidence": json.dumps(r["evidence"]), "penalty": round(r["penalty"], 2),
              "score_parts": json.dumps({"size": r["size"], "group_priority": r["group_priority"], "plans": [{k: v for k, v in p.items() if k != "action"} for p in r["plans"]]} if r["plans"] else {}),
              "standard_action": say(r["action"]), "action": say(r["ai_action"] or r["action"]), "action_by": "ai" if r["ai_action"] else "rule", "ai_reason": say(r["ai_reason"])} for r in rows]

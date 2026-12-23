@@ -125,7 +125,7 @@ The newer official brief lists "a penalty model" as baseline deliverable 3, with
 | MDMS schema, and loading rulesets into MDMS | Schema written; loading to do |
 | Insights engine, or rules job (`health-campaign-services/insights-engine/`) | Built; tested on made-up data only; 10 of 12 rules |
 | Real campaign, facility and team assignments | To do; a sample file stands in |
-| Insights and feedback API for the app | To do; contract in `APP_API_CONTRACT.md` |
+| Insights and feedback API for the app | 2026-12-23: built in `recommendation-engine/` (its `README.md`, "App calls") from `APP_API_CONTRACT.md`; to deploy and connect to the app |
 | Insights page in the field app | Basic UI built on sample data; to be updated and connected |
 | Feedback per rule, replacing the Reject popup | To do |
 | Feedback engine and the campaign manager's report | To do |
@@ -369,6 +369,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | Bhaswat builds the three app APIs from a contract file in the repo, `APP_API_CONTRACT.md`. | USER |
 | 2026-12-23 | The API contract stays short and flexible: it says what the app needs, and whoever builds the APIs chooses how (engine, tables, service, error codes). | USER |
 | 2026-12-23 | The whole team is building, each member on their own parts. Replaces "we are the only ones building" where it was read as one person doing everything. | USER |
+| 2026-12-23 | The three app APIs are built in `recommendation-engine/`, on its own Postgres tables, so that the answers reach its penalty and AI. Its rules now have a version each. | USER (bhaswatmandal-egov) |
+| 2026-12-23 | A reject may send words, a reason code, or both. The penalty counts only codes. | CLAUDE: a proposal, to be confirmed |
 | 2026-12-23 | The daily job is an Airflow DAG, `supervisor_next_best_action_daily` (`utilities/airflow-dags/dags/`), around this engine used as it is: MDMS ruleset, `sqlgen` queries, ClickHouse read directly, results persisted through Kafka and egov-persister (`persister/supervisor-nba-insights-persister.yml`). Schedule 16:00 UTC; the campaign day is taken in the campaign's time zone. | USER |
 | 2026-12-23 | Postgres is insert-only: no UPDATE, no DELETE. A run is shown only after its `insights_run_finish` row, sent after every rule row is saved. `insights` unique key now includes `run_id`. This breaks the engine's direct-Postgres `Store.save_rule` (its ON CONFLICT key) and `test_rerun_adds_no_rows...`; the DAG does not use them. | USER (insert-only); the finish table and key are CLAUDE, to agree with the engine's author |
 | 2026-12-23 | `insights` carries `level_one_code` .. `level_nine_code`, from the campaign file's `boundaries[].levelCodes` (level four defaults to the CS, level five to the carré). | USER (all nine levels); source = campaign file is CLAUDE |

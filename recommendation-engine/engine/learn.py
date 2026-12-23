@@ -15,17 +15,17 @@ from .evaluate import plan_id
 from .mdms import DEFAULT, Mdms
 from .score import SEVERITIES
 
-PROMPT_VERSION = "learn-v3"
+PROMPT_VERSION = "learn-v4"
 # A rule needs this many answers from this many facilities, and a day has at most this many changes.
 MIN_ANSWERS, MIN_FACILITIES, MAX_CHANGES = 5, 3, 3
 _MEDICAL = re.compile(r"\b(dos(?:e|es|ing|age)|tablets?|mg|ml|medicines?|drugs?|syrup|vaccines?)\b", re.I)
 _S = {"type": "string"}
 SCHEMA = ai._obj(changes={"type": "array", "items": ai._obj(ruleId=_S, field=_S, value=_S, why=_S)})
-SYSTEM = """You look after the rules of one mass medicine campaign for children. Each evening the rules find problems in every health facility and propose a plan of action. The supervisors accept, change or reject it and give a reason.
-You get, per rule: its present severity, texts and limits, which fields may be changed (may_change), and what supervisors answered since the rule last changed. Decide whether a rule should be changed for the next days.
+SYSTEM = """You look after the rules of one mass medicine campaign for children. Each evening the rules find problems in every health facility and propose a plan of action. Each supervisor accepts or rejects each version of a rule once, with a reason for a rejection, and can suggest something better.
+You get, per rule: its present severity, texts and limits, which fields may be changed (may_change), and what supervisors answered about this version of the rule. Decide whether a rule should be changed for the next days.
 
 Which field fits which reason:
-- UNSUITABLE_ACTION, OUTSIDE_RESPONSIBILITY, or supervisors who did something else: write a better text in the planOfAction field of that plan. Prefer what supervisors did themselves, most of all when the problem was gone the next day.
+- UNSUITABLE_ACTION, OUTSIDE_RESPONSIBILITY, or suggestions of supervisors: write a better text in the planOfAction field of that plan. Prefer what several supervisors suggest.
 - NO_RESOURCES, many times: a plan text that needs no extra team or vehicle.
 - INACCURATE_EVIDENCE, many times: a plan text that first checks whether it is true, or the severity one step lower.
 - OTHER_PRIORITY, many times: the severity one step lower. Accepted, but the problem was often still there the next day: one step higher.
@@ -68,24 +68,22 @@ def may_change(rule, default) -> dict:
     return out | dict.fromkeys(_plans(rule), "text")
 
 
-def evidence(rows, rules, changes) -> dict:
-    """Per rule: the answers since its last change, so one answer never pushes a rule twice."""
-    since, out = {}, {}
-    for c in changes:
-        since[c["rule_id"]] = max(since.get(c["rule_id"], 0), c["to_version"])
+def evidence(rows, rules) -> dict:
+    """Per rule: the answers about its present version, so one answer never pushes a rule twice."""
+    out = {}
     for r in rules["rules"]:
         rid = r["ruleId"]
-        mine = [x for x in rows if x["rule_id"] == rid and x["rule_version"] >= since.get(rid, 0)]
+        mine = [x for x in rows if x["rule_id"] == rid and x["rule_version"] == r["version"]]
         said = [x for x in mine if x["decision"] != "NO_RESPONSE"]
         if not r.get("enabled", True) or len(said) < MIN_ANSWERS or len({x["facility"] for x in said}) < MIN_FACILITIES:
             continue
         fields = {plan_id(p): f for f, p in _plans(r).items()}
-        told = [x for x in said if x["reason"] or x["decision"] == "CHANGED"][:12]
-        out[rid] = {"answers": len(said), "facilities": len({x["facility"] for x in said}), "not_answered": len(mine) - len(said),
+        told = [x for x in said if x["reason"] or x["final_action"] not in (None, x["recommended_action"])][:12]
+        out[rid] = {"answers": len(said), "facilities": len({x["facility"] for x in said}), "facilities_without_answer": len({x["facility"] for x in mine} - {x["facility"] for x in said}),
                     "by_plan": [{"plan": f, "decisions": dict(Counter(x["decision"].lower() for x in said if x["plan_id"] == p)), "reasons": dict(Counter(x["reason_code"] for x in said if x["plan_id"] == p and x["reason_code"]))}
                                 for p, f in fields.items() if any(x["plan_id"] == p for x in said)],
                     "examples": [{"plan": fields.get(x["plan_id"], "an earlier text"), "decision": x["decision"].lower(), "reason_code": x["reason_code"], "reason": feedback.clean(x["reason"]),
-                                  "supervisor_did": feedback.clean(x["final_action"]) if x["final_action"] != x["recommended_action"] else "", "problem_gone_next_day": x["solved_next_day"]} for x in told]}
+                                  "supervisor_suggests": feedback.clean(x["final_action"]) if x["final_action"] != x["recommended_action"] else "", "problem_gone_next_day": x["solved_next_day"]} for x in told]}
     return out
 
 
@@ -117,6 +115,7 @@ def refused(rule, allowed, field, text, changes) -> tuple:
 def apply(rules, default, proposals, changes, seen, day) -> tuple[dict, list, list]:
     """(new record, changes made, proposals refused). The new record passes the same check as one from the console."""
     new, base, done, no = copy.deepcopy(rules), {r["ruleId"]: r for r in default["rules"]}, [], []
+    before = {r["ruleId"]: r["version"] for r in rules["rules"]}
     for p in proposals:
         rid, field = p["ruleId"], p["field"]
         rule = next((r for r in new["rules"] if r["ruleId"] == rid and rid in seen and rid in base), None)
@@ -126,7 +125,7 @@ def apply(rules, default, proposals, changes, seen, day) -> tuple[dict, list, li
         if not bad:
             old, trial = value(rule, field), copy.deepcopy(new)
             t = next(r for r in trial["rules"] if r["ruleId"] == rid)
-            put(t, field, got); t["changeNote"] = f"AI, {day}: {feedback.clean(p['why'], 300)}"
+            put(t, field, got); t["version"] = before[rid] + 1; t["changeNote"] = f"AI, {day}: {feedback.clean(p['why'], 300)}"
             try:
                 ruleset.check(trial)
             except ruleset.RuleError as e:
@@ -134,7 +133,7 @@ def apply(rules, default, proposals, changes, seen, day) -> tuple[dict, list, li
         if bad:
             no.append({**p, "refused": bad}); continue
         new = trial
-        done.append({"rule_id": rid, "field": field, "old_value": old, "new_value": got, "why": feedback.clean(p["why"], 300),
+        done.append({"rule_id": rid, "from_version": before[rid], "to_version": before[rid] + 1, "field": field, "old_value": old, "new_value": got, "why": feedback.clean(p["why"], 300),
                      "answers": seen[rid]["answers"], "facilities": seen[rid]["facilities"]})
     if done:
         new["version"] = rules["version"] + 1
@@ -184,11 +183,11 @@ def learn(mdms, pg, campaign, day, model, client, dry_run=False) -> dict:
     default = next((r["data"] for r in mdms.records(campaignType=kind, campaignNumber=DEFAULT)), None)
     if not default:
         raise ruleset.RuleError(f"MDMS has no default rules for {kind}")
-    history = pg.execute("SELECT * FROM nba.rule_change WHERE campaign_number = %s ORDER BY to_version, change_id", (campaign,)).fetchall()
+    history = pg.execute("SELECT * FROM nba.rule_change WHERE campaign_number = %s ORDER BY change_id", (campaign,)).fetchall()
     out = {"day": day, "version": rules["version"], "changed": [], "refused": [], "usd": 0}
     rows = pg.execute("SELECT rule_id, rule_version, plan_id, facility, day, decision, recommended_action, final_action, reason_code, reason, solved_next_day FROM nba.penalty_input "
                       "WHERE campaign_number = %s AND day < %s AND source = 'rule' ORDER BY day DESC, decided_at DESC NULLS LAST", (campaign, day)).fetchall()
-    seen = {} if any(str(c["day"]) == day for c in history) else evidence(rows, rules, history)        # once a day: a second run of the job must not push a rule further
+    seen = {} if any(str(c["day"]) == day for c in history) else evidence(rows, rules)        # once a day: a second run of the job must not push a rule further
     if seen:
         key = hashlib.sha256(json.dumps([rules, seen], sort_keys=True, default=str).encode()).hexdigest()[:16]
         res = results.saved_answer(key, model, PROMPT_VERSION)
@@ -207,11 +206,11 @@ def learn(mdms, pg, campaign, day, model, client, dry_run=False) -> dict:
                 for c in out["changed"]:
                     pg.execute("INSERT INTO nba.rule_change (tenant_id, campaign_number, campaign_type, day, from_version, to_version, rule_id, field, old_value, new_value, why, answers, facilities, ai_model, prompt_version) "
                                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                               (rules["tenantId"], campaign, kind, day, rules["version"], new["version"], c["rule_id"], c["field"], c["old_value"], c["new_value"], c["why"], c["answers"], c["facilities"], model, PROMPT_VERSION))
+                               (rules["tenantId"], campaign, kind, day, c["from_version"], c["to_version"], c["rule_id"], c["field"], c["old_value"], c["new_value"], c["why"], c["answers"], c["facilities"], model, PROMPT_VERSION))
                 mdms.save(new)
             out["version"] = new["version"]
     if not dry_run:
-        changes = pg.execute("SELECT * FROM nba.rule_change WHERE campaign_type = %s ORDER BY to_version, change_id", (kind,)).fetchall()
+        changes = pg.execute("SELECT * FROM nba.rule_change WHERE campaign_type = %s ORDER BY change_id", (kind,)).fetchall()
         rows = suggestions([r["data"] for r in mdms.records(campaignType=kind)], changes)
         with pg.transaction():
             pg.execute("DELETE FROM nba.rule_suggestion WHERE campaign_type = %s", (kind,))

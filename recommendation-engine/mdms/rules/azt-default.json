@@ -2,7 +2,7 @@
   "code": "AZT.DEFAULT",
   "campaignType": "AZT",
   "campaignNumber": "DEFAULT",
-  "version": 3,
+  "version": 4,
   "tenantId": "kb",
   "timezone": "Asia/Kolkata",
   "targetType": "INDIVIDUAL",
@@ -53,6 +53,7 @@
   "rules": [
     {
       "ruleId": "TEAMS_NOT_SYNCED",
+      "version": 1,
       "name": "Teams not synced",
       "enabled": true,
       "severity": "high",
@@ -68,6 +69,7 @@
     },
     {
       "ruleId": "COVERAGE_BELOW_PLAN",
+      "version": 1,
       "name": "Coverage below plan",
       "enabled": true,
       "severity": "medium",
@@ -149,6 +151,7 @@
     },
     {
       "ruleId": "NO_DELIVERIES",
+      "version": 1,
       "name": "No deliveries",
       "enabled": true,
       "severity": "medium",
@@ -206,6 +209,7 @@
     },
     {
       "ruleId": "MISSED_CHILDREN",
+      "version": 1,
       "name": "Missed children",
       "enabled": true,
       "severity": "medium",
@@ -231,6 +235,7 @@
     },
     {
       "ruleId": "REPEAT_DELIVERIES",
+      "version": 1,
       "name": "Repeat deliveries",
       "enabled": true,
       "severity": "medium",
@@ -256,6 +261,7 @@
     },
     {
       "ruleId": "MANY_ENTRIES_PER_MINUTE",
+      "version": 1,
       "name": "Many entries per minute",
       "enabled": true,
       "severity": "medium",
@@ -281,6 +287,7 @@
     },
     {
       "ruleId": "REFUSALS_TODAY",
+      "version": 1,
       "name": "Refusals today",
       "enabled": true,
       "severity": "medium",
@@ -298,6 +305,7 @@
     },
     {
       "ruleId": "REFUSALS_TO_DATE",
+      "version": 1,
       "name": "Refusals to date",
       "enabled": true,
       "severity": "medium",
@@ -315,6 +323,7 @@
     },
     {
       "ruleId": "STOCK_WASTAGE",
+      "version": 1,
       "name": "Stock wastage",
       "enabled": true,
       "severity": "medium",
@@ -343,6 +352,7 @@
     },
     {
       "ruleId": "STOCK_RECON_GAP",
+      "version": 1,
       "name": "Stock count gap",
       "enabled": true,
       "severity": "medium",
@@ -360,6 +370,7 @@
     },
     {
       "ruleId": "OUTSIDE_ASSIGNED_AREA",
+      "version": 1,
       "name": "Outside assigned area",
       "enabled": true,
       "severity": "medium",
@@ -377,6 +388,7 @@
     },
     {
       "ruleId": "LATE_FIRST_DELIVERY",
+      "version": 1,
       "name": "Late start",
       "enabled": true,
       "severity": "low",
@@ -405,6 +417,7 @@
     },
     {
       "ruleId": "LATE_SYNC",
+      "version": 1,
       "name": "Late sync",
       "enabled": true,
       "severity": "low",

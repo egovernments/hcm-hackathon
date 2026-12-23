@@ -25,50 +25,61 @@ CREATE TABLE IF NOT EXISTS nba.facility_day (
 CREATE TABLE IF NOT EXISTS nba.recommendation (
   recommendation_id uuid PRIMARY KEY, tenant_id text NOT NULL, campaign_number text NOT NULL, campaign_type text NOT NULL, day date NOT NULL, campaign_day int NOT NULL, facility text NOT NULL,
   level_two_code text, level_three_code text, level_four_code text, level_five_code text,      -- state, LGA, ward, facility: for filters
-  rule_id text NOT NULL, rule_version int NOT NULL, severity text NOT NULL, rank int NOT NULL, areas text[] NOT NULL, area_names text[] NOT NULL, workers text[] NOT NULL,
+  rule_id text NOT NULL, rule_version int NOT NULL,      -- the version of this rule, not of the whole record
+  severity text NOT NULL, rank int NOT NULL, areas text[] NOT NULL, area_names text[] NOT NULL, workers text[] NOT NULL,
   children int NOT NULL, issue text NOT NULL, detail text NOT NULL, evidence jsonb NOT NULL,
   action text NOT NULL, standard_action text NOT NULL, action_by text NOT NULL, ai_reason text, ai_model text, prompt_version text,
-  source text NOT NULL, plan_id text NOT NULL, priority real, penalty real NOT NULL, score real, score_parts jsonb NOT NULL, days_in_a_row int NOT NULL, run_id uuid NOT NULL,
+  source text NOT NULL,
+  question text NOT NULL GENERATED ALWAYS AS (CASE WHEN source = 'rule' THEN rule_id || ' v' || rule_version::text ELSE recommendation_id::text END) STORED,      -- what the supervisor accepts or rejects: a version of a rule, or one idea of the AI
+  plan_id text NOT NULL, priority real, penalty real NOT NULL, score real, score_parts jsonb NOT NULL, days_in_a_row int NOT NULL, run_id uuid NOT NULL,
   is_current boolean NOT NULL DEFAULT true,       -- false: a later run of the same day no longer has it
   saved_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS recommendation_day ON nba.recommendation (campaign_number, day, facility);
--- The supervisor's feedback. It never changes the rules or that day's list. Rows are only added: a changed mind is a new row, and the newest one counts.
+-- Accept or reject: each supervisor answers a rule once per version of the rule. Feedback never changes the rules or that day's list.
 CREATE TABLE IF NOT EXISTS nba.decision (
-  decision_id uuid PRIMARY KEY,                   -- made on the phone, so sending twice is safe
-  recommendation_id uuid NOT NULL REFERENCES nba.recommendation,
-  decision text NOT NULL CHECK (decision IN ('ACCEPTED', 'CHANGED', 'REJECTED')),
-  shown_action text NOT NULL,                     -- the text on the phone at that moment
-  final_action text,                              -- the supervisor's own action; severity comes only from the rules
+  decision_id uuid PRIMARY KEY,
+  recommendation_id uuid NOT NULL REFERENCES nba.recommendation,      -- the card on which it was answered
+  campaign_number text NOT NULL, question text NOT NULL,              -- copied from the recommendation
+  decision text NOT NULL CHECK (decision IN ('ACCEPTED', 'REJECTED')),
+  shown_action text NOT NULL,                     -- the text of the card at that moment
   reason_code text CHECK (reason_code IN ('UNSUITABLE_ACTION', 'NO_RESOURCES', 'WRONG_TIME', 'INACCURATE_EVIDENCE', 'ALREADY_DONE', 'DUPLICATE', 'OUTSIDE_RESPONSIBILITY', 'OTHER_PRIORITY', 'OTHER')),
   reason text,
   decided_by text NOT NULL, decided_by_role text NOT NULL, decided_at timestamptz NOT NULL, received_at timestamptz NOT NULL DEFAULT now(),
-  device_id text, app_version text,
-  CHECK (decision = 'ACCEPTED' OR reason_code IS NOT NULL),
-  CHECK (reason_code IS DISTINCT FROM 'OTHER' OR length(trim(coalesce(reason, ''))) > 0),
-  CHECK (decision <> 'CHANGED' OR length(trim(coalesce(final_action, ''))) > 0));
-CREATE INDEX IF NOT EXISTS decision_rec ON nba.decision (recommendation_id, received_at DESC);
-CREATE OR REPLACE FUNCTION nba.no_change() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'nba.decision rows cannot be changed or deleted'; END $$;
+  UNIQUE (campaign_number, decided_by, question),
+  CHECK (decision = 'ACCEPTED' OR coalesce(reason_code, 'OTHER') <> 'OTHER' OR length(trim(coalesce(reason, ''))) > 0));      -- a rejection needs a reason: a code, or own words
+CREATE INDEX IF NOT EXISTS decision_rec ON nba.decision (recommendation_id);
+-- What a supervisor would do instead. Possible at any time after the answer, as often as they like.
+CREATE TABLE IF NOT EXISTS nba.suggestion (
+  suggestion_id uuid PRIMARY KEY,                 -- made on the phone or here; the same one is saved once
+  recommendation_id uuid NOT NULL REFERENCES nba.recommendation, suggestion text NOT NULL CHECK (length(trim(suggestion)) > 0),
+  suggested_by text NOT NULL, suggested_by_role text NOT NULL, suggested_at timestamptz NOT NULL, received_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS suggestion_rec ON nba.suggestion (recommendation_id);
+CREATE OR REPLACE FUNCTION nba.no_change() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'rows of nba.% cannot be changed or deleted', TG_TABLE_NAME; END $$;
 CREATE OR REPLACE TRIGGER decision_append_only BEFORE UPDATE OR DELETE ON nba.decision FOR EACH ROW EXECUTE FUNCTION nba.no_change();
--- What the penalty and the AI learn from: every recommendation with its newest decision (NO_RESPONSE when there is none).
+CREATE OR REPLACE TRIGGER suggestion_append_only BEFORE UPDATE OR DELETE ON nba.suggestion FOR EACH ROW EXECUTE FUNCTION nba.no_change();
+-- What the penalty and the AI learn from: every recommendation with each answer to it. SUGGESTED = only a suggestion, because this supervisor answered the rule on an earlier card.
+-- NO_RESPONSE = nothing on this card. final_action = the supervisor's own suggestion, or the accepted text.
 -- solved_next_day: the first later list that really checked this rule with newer data (at most two days later: at 17:00 coverage is known only up to
 -- the day before) no longer has this problem in this place. Null = no such list, so we do not know.
 CREATE OR REPLACE VIEW nba.penalty_input AS
 SELECT r.recommendation_id, r.tenant_id, r.campaign_number, r.campaign_type, r.plan_id, r.day, r.campaign_day, r.facility, r.rule_id, r.rule_version, r.source, r.action_by, r.ai_model, r.prompt_version,
   r.areas, r.workers, r.issue, r.detail, r.days_in_a_row,
-  coalesce(d.decision, 'NO_RESPONSE') AS decision, coalesce(d.shown_action, r.action) AS recommended_action,
-  CASE d.decision WHEN 'ACCEPTED' THEN d.shown_action WHEN 'CHANGED' THEN coalesce(d.final_action, d.shown_action) WHEN 'REJECTED' THEN d.final_action END AS final_action,
+  coalesce(d.decision, 'NO_RESPONSE') AS decision, coalesce(d.shown_action, r.action) AS recommended_action, coalesce(d.suggestion, CASE WHEN d.decision = 'ACCEPTED' THEN d.shown_action END) AS final_action,
   r.severity,
   d.reason_code, d.reason, d.decided_by, d.decided_by_role, d.decided_at,
   CASE WHEN later.day IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM nba.recommendation n WHERE n.campaign_number = r.campaign_number AND n.facility = r.facility AND n.day = later.day
                      AND n.rule_id = r.rule_id AND n.is_current AND (r.areas = '{}' OR n.areas && r.areas)) END AS solved_next_day
 FROM nba.recommendation r
-LEFT JOIN LATERAL (SELECT * FROM nba.decision x WHERE x.recommendation_id = r.recommendation_id ORDER BY received_at DESC, decided_at DESC LIMIT 1) d ON true
+LEFT JOIN (SELECT coalesce(x.recommendation_id, s.recommendation_id) AS recommendation_id, coalesce(x.decision, 'SUGGESTED') AS decision, x.shown_action, x.reason_code, x.reason, s.suggestion,
+             coalesce(x.decided_by, s.suggested_by) AS decided_by, coalesce(x.decided_by_role, s.suggested_by_role) AS decided_by_role, coalesce(x.decided_at, s.suggested_at) AS decided_at
+           FROM nba.decision x FULL JOIN (SELECT DISTINCT ON (recommendation_id, suggested_by) * FROM nba.suggestion ORDER BY recommendation_id, suggested_by, received_at DESC, suggested_at DESC) s
+             ON s.recommendation_id = x.recommendation_id AND s.suggested_by = x.decided_by) d ON d.recommendation_id = r.recommendation_id
 LEFT JOIN LATERAL (SELECT f.day FROM nba.facility_day f WHERE f.campaign_number = r.campaign_number AND f.facility = r.facility AND f.day BETWEEN r.day + 1 AND r.day + 2
   AND (f.checked ->> r.rule_id)::date > r.day ORDER BY f.day LIMIT 1) later ON true
 WHERE r.is_current OR d.decision IS NOT NULL;
 -- What the AI changed in a campaign's own rules in MDMS, and why.
 CREATE TABLE IF NOT EXISTS nba.rule_change (
-  change_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tenant_id text NOT NULL, campaign_number text NOT NULL, campaign_type text NOT NULL, day date NOT NULL, from_version int NOT NULL, to_version int NOT NULL,
+  change_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tenant_id text NOT NULL, campaign_number text NOT NULL, campaign_type text NOT NULL, day date NOT NULL, from_version int NOT NULL, to_version int NOT NULL,      -- versions of the rule
   rule_id text NOT NULL, field text NOT NULL, old_value text NOT NULL, new_value text NOT NULL, why text NOT NULL, answers int NOT NULL, facilities int NOT NULL, ai_model text NOT NULL, prompt_version text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (campaign_number, day, rule_id, field));
 -- Suggested changes to the default rules of a campaign type. Only the campaign manager changes those.
