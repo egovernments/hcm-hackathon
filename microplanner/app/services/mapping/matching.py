@@ -79,10 +79,13 @@ class ValueProposal:
 
 # ---------------------------------------------------------------- code's own guess
 _CONTACT = re.compile(r"\b(tele)?phone\b|\btel\b|\bmobile (no|number)\b|\be ?mail\b")
+_YEAR = re.compile(r"\b(19|20)\d\d\b")
 _PERSON_NAME = re.compile(
     r"\bnames? of (the )?(.* )?(head|chief|manager|supervisor|officer|person|contact|agent|nurse|volunteer)\b"
     r"|\b(head|chief|manager|supervisor|officer|person|contact|agent|nurse|volunteer)s? name\b"
     r"|\b(contact|focal|responsible|resource) person\b"
+    r"|\bin ?charge\b|\bpersonne (de contact|responsable)\b|\bchef (de|du) (village|site|quartier)\b"
+    r"|\bnom du (chef|responsable)\b"
 )
 
 
@@ -114,7 +117,10 @@ def match_header(header: Any, profile: Profile) -> Guess:
     """Strict: extra words cost points, their order does not."""
     if looks_personal(header):
         return Guess(PERSONAL_DATA, 100.0)
-    return _closest(words(header), _field_names(profile), fuzz.token_sort_ratio)
+    names = _field_names(profile)
+    text = words(header)
+    without_year = " ".join(_YEAR.sub(" ", text).split())  # "Pop 2026" is the population
+    return _closest(text if text in names else without_year or text, names, fuzz.token_sort_ratio)
 
 
 def value_key(raw: Any) -> str:

@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from app.adapters.db.models import NOT_A_FIELD, RowStatus, SkipReason
 from app.adapters.file_readers.base import is_blank
-from app.domain.profile import Profile
+from app.domain.profile import PlaceKind, Profile
 from app.services.mapping.matching import ColumnProposal, GridRow, value_key
 from app.utils.numbers import to_number
 from app.utils.text import norm
@@ -36,6 +36,8 @@ class CleanRow:
     filled_down: dict[str, str] = field(default_factory=dict)  # field -> the cell it was copied from
     categories: dict[str, str] = field(default_factory=dict)  # category field -> value key
     unreadable: dict[str, str] = field(default_factory=dict)  # number field -> the cell
+    # Set for a village without a number of people: the row is left out, but nobody should have to find out.
+    uncounted: str | None = None
 
     @property
     def kept(self) -> bool:
@@ -60,8 +62,49 @@ def clean_rows(
             headers = {letter: norm(row.cells.get(letter)) for letter in fields}
             result.append(_skipped(row, SkipReason.HEADER))
         else:
-            result.append(_clean_row(row, fields, profile, code_of, headers=headers, above=above))
+            cleaned = _clean_row(row, fields, profile, code_of, headers=headers, above=above)
+            if cleaned.skip_reason is SkipReason.SUBTOTAL:
+                _give_to_site(result, row, fields, profile, code_of)
+            result.append(cleaned)
     return result
+
+
+def _give_to_site(
+    rows: list[CleanRow],
+    total: GridRow,
+    fields: Mapping[str, str],
+    profile: Profile,
+    code_of: CodeOf,
+) -> None:
+    """Many files write what a site has, such as its vehicle, once: in the row with its total.
+
+    The village rows above it that say nothing themselves get it, like a value that is filled down.
+    """
+    block: list[int] = []
+    for index in range(len(rows) - 1, -1, -1):
+        if rows[index].kept:
+            block.append(index)
+        elif rows[index].skip_reason in (SkipReason.SUBTOTAL, SkipReason.HEADER):
+            break
+    sites = {norm(rows[index].values.get("site")) for index in block}
+    labels = [norm(total.cells.get(letter)) for letter, f in fields.items() if f in LABEL_FIELDS]
+    named = {rest for text in labels if (rest := _TOTAL.sub(" ", text).strip(" :"))}
+    if len(sites) != 1 or sites == {""} or not named <= sites:
+        return  # the total of a health area, or of everything
+    for letter, f in fields.items():
+        column, raw = profile.columns[f], total.cells.get(letter)
+        if column.level != PlaceKind.DELIVERY_POINT or f in LABEL_FIELDS or is_blank(raw):
+            continue
+        value = read_cell(raw, f, profile, code_of)
+        for index in block if value is not None else []:
+            row = rows[index]
+            if f not in row.values and f not in row.unreadable:
+                rows[index] = replace(
+                    row,
+                    values=row.values | {f: value},
+                    filled_down=row.filled_down | {f: f"{letter}{total.number}"},
+                    categories=row.categories | ({f: value_key(raw)} if column.type == "enum" else {}),
+                )
 
 
 NO_HEADER = "No header found"
@@ -141,7 +184,15 @@ def _clean_row(
     if "settlement" not in values:
         return _skipped(row, SkipReason.NO_SETTLEMENT_OR_POPULATION)  # not a village: a note, a heading
     if "population" not in values:
-        return _skipped(row, SkipReason.NO_SETTLEMENT_OR_POPULATION, unreadable)
+        # A name alone can be a note or a heading. With a distance or a site beside it, it is a village.
+        is_village = len(typed) > 1 or bool(unreadable)
+        return CleanRow(
+            row.number,
+            RowStatus.SKIPPED,
+            SkipReason.NO_SETTLEMENT_OR_POPULATION,
+            unreadable=unreadable,
+            uncounted=values["settlement"] if is_village else None,
+        )
     return CleanRow(
         row.number,
         RowStatus.KEPT,

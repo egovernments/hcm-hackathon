@@ -6,12 +6,14 @@ from collections import defaultdict
 from collections.abc import Iterable
 from itertools import combinations
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.adapters.db.models import (
     FileSheet,
+    Issue,
     IssueSeverity,
+    IssueStatus,
     IssueType,
     RowStatus,
     SheetRow,
@@ -19,6 +21,7 @@ from app.adapters.db.models import (
     UploadedFile,
     ValueMapping,
 )
+from app.domain.actor import Actor
 from app.domain.profile import Profile
 from app.services.issues.commands import NewIssue, sync_issues
 from app.services.mapping.clean_rows import CleanRow
@@ -26,9 +29,10 @@ from app.utils.text import norm
 
 NO_ROWS = "no_rows_kept"
 UNREADABLE_NUMBER = "unreadable_number"
+NO_POPULATION = "village_without_population"
 VALUE_NO_CODE = "value_no_code"
 REPEATED = "repeated_settlements"
-SHEET_RULES = (NO_ROWS, UNREADABLE_NUMBER)
+SHEET_RULES = (NO_ROWS, UNREADABLE_NUMBER, NO_POPULATION)
 PLAN_RULES = (VALUE_NO_CODE, REPEATED)
 
 SHOWN = 5  # examples in a message
@@ -45,7 +49,7 @@ def _name(session: Session, sheet: FileSheet) -> str:
 
 
 def check_sheet(session: Session, sheet: FileSheet, rows: list[CleanRow], profile: Profile) -> None:
-    """After moment B: no villages at all, or numbers nobody can read."""
+    """After moment B: no villages at all, numbers nobody can read, or villages nobody has counted."""
     found = []
     name = _name(session, sheet)
     if not any(row.kept for row in rows):
@@ -87,7 +91,40 @@ def check_sheet(session: Session, sheet: FileSheet, rows: list[CleanRow], profil
                 },
             )
         )
+    uncounted = [{"name": row.uncounted, "row": row.number} for row in rows if row.uncounted]
+    if uncounted:
+        names = [f"{v['name']} (row {v['row']})" for v in uncounted]
+        found.append(
+            NewIssue(
+                type=IssueType.PROBLEM,
+                severity=IssueSeverity.WARNING,
+                rule=NO_POPULATION,
+                message=(
+                    f"{name}: {len(uncounted)} village(s) have no population and are left out: "
+                    f"{_some(names)}. Enter it in the file and "
+                    "upload it as a replacement, or add the village to the plan with your own number."
+                ),
+                dedupe_key=f"{NO_POPULATION}:{sheet.id}",
+                field="population",
+                evidence={
+                    "file_sheet_id": sheet.id,
+                    "village_count": len(uncounted),
+                    "villages": uncounted[:KEPT_IN_EVIDENCE],
+                },
+            )
+        )
     sync_issues(session, sheet.microplan_id, found, rules=SHEET_RULES, about={"file_sheet_id": sheet.id})
+
+
+def uncounted_villages(session: Session, microplan_id: str) -> dict[str, int]:
+    """Name in the file -> its row, whatever the user decided about the issue."""
+    engine = Actor.system().id  # closed by the engine: the sheet is no longer used, or is corrected
+    stmt = select(Issue.evidence).where(
+        Issue.microplan_id == microplan_id,
+        Issue.rule == NO_POPULATION,
+        or_(Issue.status == IssueStatus.OPEN.value, Issue.decided_by != engine),
+    )
+    return {v["name"]: v["row"] for evidence in session.scalars(stmt) for v in evidence["villages"]}
 
 
 def close_sheet_issues(session: Session, sheet: FileSheet, note: str = "The sheet is not in use") -> None:
