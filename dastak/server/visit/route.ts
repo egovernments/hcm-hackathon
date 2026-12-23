@@ -152,6 +152,7 @@ function parseSkip(raw: unknown): { skip: SkipRecord } | { error: string } {
   return {
     skip: {
       visitId,
+      workerId: str(body['workerId']).slice(0, 64),
       lat,
       lng,
       doorwayFrame: str(body['doorwayFrame']),
@@ -363,7 +364,7 @@ export async function confirmVisitHandler(req: Request, res: Response): Promise<
 
   const refs = refsFromVisit(receipt);
   const stored = saveVisit(visitRecord(capture, result, refs));
-  void recordConfirmed(capture, result);
+  void recordConfirmed(capture, result, receipt.household?.id || capture.householdId || null);
 
   console.log(`visit ${capture.visitId} filed: ${summarise(receipt)}`);
 
@@ -407,7 +408,7 @@ export async function skipVisitHandler(req: Request, res: Response): Promise<voi
   }
 
   const stored = saveVisit(skipRecord(skip, refsFromSkip(receipt)));
-  void recordSkipped(skip);
+  void recordSkipped(skip, receipt.household?.id || null);
 
   console.log(`skip ${skip.visitId} filed as a closed household`);
 

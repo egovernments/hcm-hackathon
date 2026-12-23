@@ -23,12 +23,16 @@ export function recordAnalysed(capture: VisitCapture, result: VisitResult): Prom
   return keep(() => visitEvidence('analysed', capture, result));
 }
 
-/** After `confirm` has written to HCM: the facts as filed. */
-export function recordConfirmed(capture: VisitCapture, result: VisitResult): Promise<VisitEvidence | null> {
-  return keep(() => visitEvidence('confirmed', capture, result));
+/** After `confirm` has written to HCM: the facts as filed, and the household id HCM gave. */
+export function recordConfirmed(
+  capture: VisitCapture,
+  result: VisitResult,
+  hcmHouseholdId: string | null = null,
+): Promise<VisitEvidence | null> {
+  return keep(async () => ({ ...(await visitEvidence('confirmed', capture, result)), hcmHouseholdId }));
 }
 
-/** After `skip` has written to HCM. */
-export function recordSkipped(skip: SkipRecord): Promise<VisitEvidence | null> {
-  return keep(() => skipEvidence(skip));
+/** After `skip` has written to HCM, filed as a closed household. */
+export function recordSkipped(skip: SkipRecord, hcmHouseholdId: string | null = null): Promise<VisitEvidence | null> {
+  return keep(async () => ({ ...(await skipEvidence(skip)), hcmHouseholdId }));
 }

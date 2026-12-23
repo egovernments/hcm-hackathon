@@ -91,6 +91,8 @@ export interface VisitEvidence {
   skipReasonGiven: boolean | null;
   /** A revisit adds to a recorded household, so the same door is expected. */
   revisit: boolean;
+  /** HCM's id for the household, once confirm or skip has filed it. A record id, not personal data. */
+  hcmHouseholdId: string | null;
   /** ISO 8601, when this record was last written. */
   updatedAt: string;
 }
@@ -270,6 +272,7 @@ export async function visitEvidence(
     skipReason: null,
     skipReasonGiven: null,
     revisit: Boolean(capture.householdId),
+    hcmHouseholdId: null,
     updatedAt: now.toISOString(),
   };
 }
@@ -280,7 +283,7 @@ export async function skipEvidence(skip: SkipRecord, now: Date = new Date()): Pr
     visitId: skip.visitId,
     kind: 'skip',
     stage: 'skipped',
-    workerId: '',
+    workerId: skip.workerId ?? '',
     startedAt: null,
     endedAt: now.toISOString(),
     minutes: null,
@@ -298,6 +301,7 @@ export async function skipEvidence(skip: SkipRecord, now: Date = new Date()): Pr
     skipReason: skip.reason,
     skipReasonGiven: Boolean(skip.spokenReason.trim()),
     revisit: false,
+    hcmHouseholdId: null,
     updatedAt: now.toISOString(),
   };
 }
@@ -329,6 +333,7 @@ export function mergeEvidence(older: VisitEvidence | null, newer: VisitEvidence)
     caregiverVoiceSource:
       newer.caregiverVoice === 'unknown' ? older.caregiverVoiceSource : newer.caregiverVoiceSource,
     revisit: newer.revisit || older.revisit,
+    hcmHouseholdId: newer.hcmHouseholdId ?? older.hcmHouseholdId ?? null,
   };
 }
 

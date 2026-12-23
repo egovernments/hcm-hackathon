@@ -45,6 +45,7 @@ export function evidence(over: Partial<VisitEvidence> = {}): VisitEvidence {
     skipReason: null,
     skipReasonGiven: null,
     revisit: false,
+    hcmHouseholdId: 'hh-0001',
     updatedAt: '2026-12-23T05:05:00.000Z',
     ...over,
   };

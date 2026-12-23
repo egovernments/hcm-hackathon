@@ -271,6 +271,8 @@ export interface VisitResult {
  */
 export interface SkipRecord {
   visitId: string;
+  /** Who skipped the door, as on `VisitCapture.workerId`. Optional: older phones do not send it. */
+  workerId?: string;
   lat: number;
   lng: number;
   /** Base64 JPEG. The only evidence a skipped door leaves behind. */

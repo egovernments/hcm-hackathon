@@ -386,7 +386,7 @@ export function skipRecord(
   return {
     visitId: skip.visitId,
     kind: 'skip',
-    workerId: '',
+    workerId: skip.workerId ?? '',
     recordedAt: new Date().toISOString(),
     lat: skip.lat,
     lng: skip.lng,

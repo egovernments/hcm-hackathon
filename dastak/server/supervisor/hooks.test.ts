@@ -8,7 +8,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import type { VisitResult } from '../../contracts';
-import { closeVisitStore } from '../db/visits';
+import { closeVisitStore, getVisit } from '../db/visits';
 import { resetHcmClient } from '../hcm';
 import { createApp } from '../index';
 import { getEvidence } from './store';
@@ -76,9 +76,11 @@ test('confirm and skip save evidence through the visit routes', async (t) => {
   assert.equal(visit.minutes, 1);
   assert.equal(visit.accuracyM, 45);
   assert.equal(visit.children[0]?.packSeen, false);
+  assert.match(visit.hcmHouseholdId ?? '', /\S/, 'the household id HCM gave is kept');
 
   const skipped = await post('/api/visit/skip', {
     visitId: 'hook-skip-1',
+    workerId: 'w-2',
     lat: 12.9365,
     lng: 77.6192,
     reason: 'closed',
@@ -88,4 +90,7 @@ test('confirm and skip save evidence through the visit routes', async (t) => {
   const skip = await until(() => getEvidence('hook-skip-1'));
   assert.equal(skip.stage, 'skipped');
   assert.equal(skip.skipReasonGiven, false);
+  assert.equal(skip.workerId, 'w-2', 'a skip keeps who skipped it');
+  assert.equal(getVisit('hook-skip-1')?.workerId, 'w-2', "and so does Dastak's own record");
+  assert.match(skip.hcmHouseholdId ?? '', /\S/);
 });
