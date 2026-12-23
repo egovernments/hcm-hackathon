@@ -2,6 +2,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { campaign, day } from "../../../tests/features/calendar-view/fixtures";
 
+// The state and district filter reads the area list: it has its own tests.
+jest.mock("./PlaceFilter", () => ({ __esModule: true, default: () => null, usePlaceIds: jest.fn(() => ({ ids: null, loading: false, failed: false })) }));
 jest.mock("../../telemetry", () => ({
   track: jest.fn(),
   EVENTS: jest.requireActual("../../telemetry/events").EVENTS,

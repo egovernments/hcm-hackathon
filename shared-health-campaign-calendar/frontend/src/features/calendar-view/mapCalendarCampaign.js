@@ -32,6 +32,7 @@ export const mapCalendarCampaign = (c) => {
     areaCount: c.boundaryCount ?? null,
     campaignNumber: c.campaignNumber || null,
     planUrl: c.planUrl || null,
+    changedAt: c.lastModifiedTime || c.createdTime || 0,
     // What happens during the campaign, as its team told the calendar (whole days, earliest first).
     reported: activitiesOf(c.activities),
   };

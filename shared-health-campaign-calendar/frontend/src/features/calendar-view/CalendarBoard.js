@@ -13,6 +13,7 @@ import FilterPanel from "./FilterPanel";
 import HoverCard from "./HoverCard";
 import { Ico } from "./icons";
 import { filterCampaigns, span } from "./model";
+import { usePlaceIds } from "./PlaceFilter";
 import { useCalendarText } from "./text";
 import DayView from "./views/DayView";
 import MonthView from "./views/MonthView";
@@ -26,7 +27,7 @@ export const VIEWS = [
   { key: "year", label: "SHCC_VIEW_YEAR", shortcut: "y" },
 ];
 
-const NO_FILTERS = { diseases: [], types: [], organisations: [], sources: [] };
+const NO_FILTERS = { diseases: [], types: [], organisations: [], sources: [], regions: [], districts: [] };
 /** How long a short note (Toast) stays. */
 const TOAST_MS = 3200;
 
@@ -55,11 +56,14 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, pickedCou
   const filterToggle = useRef(null);
   const opened = useRef(null);
 
-  const base = filterCampaigns(campaigns, { organisations: filters.organisations, sources: filters.sources });
+  const inPlaces = usePlaceIds(filters);
+  const base = filterCampaigns(campaigns, { organisations: filters.organisations, sources: filters.sources }).filter(
+    (c) => !inPlaces.ids || inPlaces.ids.has(c.id),
+  );
   const list = base.filter(
     (c) => (!filters.diseases.length || filters.diseases.includes(c.disease)) && (!filters.types.length || filters.types.includes(c.intervention)),
   );
-  const filtersOn = filters.diseases.length + filters.types.length + filters.organisations.length + filters.sources.length;
+  const filtersOn = filters.diseases.length + filters.types.length + filters.organisations.length + filters.sources.length + filters.regions.length + filters.districts.length;
 
   const setView = (next) => {
     setViewState(next);
@@ -73,8 +77,12 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, pickedCou
     if (name === "diseases") track(EVENTS.FILTER_APPLIED, { filter_type: "disease", filter_value: value.join(",") });
     else if (name === "types") track(EVENTS.FILTER_APPLIED, { filter_type: "campaign_type", filter_value: value.join(",") });
     else if (name === "sources") track(EVENTS.FILTER_APPLIED, { filter_type: "source", filter_value: value.join(",") });
+    else if (name === "regions" || name === "districts") track(EVENTS.FILTER_APPLIED, { filter_type: "place", filter_value: value.join(",") });
     else track(EVENTS.FILTER_APPLIED, { filter_type: "organisation" });
   };
+  // Another country on the page: the states and districts picked were the last one's.
+  const onlyCountry = pickedCountries.length === 1 ? pickedCountries[0] : "";
+  useEffect(() => setFilters((f) => (f.regions.length || f.districts.length ? { ...f, regions: [], districts: [] } : f)), [onlyCountry]);
   const clearAll = () => setFilters(NO_FILTERS);
 
   /* dates */
@@ -223,9 +231,9 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, pickedCou
   // Loading, errors and "nothing shared here" are a note above the dates; no campaign matching the filters
   // takes the place of the view, as in the prototype.
   let notice = null;
-  if (isLoading) {
+  if (isLoading || inPlaces.loading) {
     notice = <Loader variant="Basic" loaderText={t("SHCC_LOADING_CAMPAIGNS")} />;
-  } else if (isError) {
+  } else if (isError || inPlaces.failed) {
     notice = (
       <AlertCard
         variant="error"
@@ -237,7 +245,7 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, pickedCou
   } else if (!campaigns.length) {
     notice = <AlertCard variant="default" label={t(empty || "SHCC_NONE_SHARED")} text={t("SHCC_NONE_SHARED_HINT")} />;
   }
-  const noMatch = !isLoading && !isError && campaigns.length > 0 && !list.length;
+  const noMatch = !isLoading && !isError && !inPlaces.loading && !inPlaces.failed && campaigns.length > 0 && !list.length;
 
   let body;
   if (noMatch) {

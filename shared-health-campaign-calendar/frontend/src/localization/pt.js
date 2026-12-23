@@ -23,6 +23,10 @@ const pt = {
   SHCC_ALL_TYPES: "Todos os tipos de campanha",
   SHCC_COUNTRY_NOT_GIVEN: "País não indicado",
   SHCC_FILTER_COUNTRY: "País",
+  SHCC_FILTER_REGION: "Estado ou região",
+  SHCC_ALL_REGIONS: "Todos os estados e regiões",
+  SHCC_FILTER_DISTRICT: "Distrito",
+  SHCC_ALL_DISTRICTS: "Todos os distritos",
   SHCC_CLEAR_FILTERS: "Limpar filtros",
   SHCC_ORG_UNKNOWN: "Organização não indicada",
   SHCC_ORG_DIGIT_HCM: "DIGIT HCM",
@@ -473,6 +477,8 @@ const pt = {
   SHCC_AC_CHOOSE_DISEASE_FIRST: "Escolha primeiro a doença",
   SHCC_AC_ERR_DISEASE: "Escolha a doença",
   SHCC_AC_ERR_TYPE: "Escolha o tipo de campanha",
+  SHCC_AC_CAMPAIGN_NAME: "Nome da campanha",
+  SHCC_AC_CAMPAIGN_NAME_HINT: "O nome que a sua equipa usa, por exemplo Pólio ronda 1. Se o deixar vazio, a campanha fica com o nome do seu tipo.",
 
   // Manual: when
   SHCC_AC_TITLE_WHEN: "Quando decorre a sua campanha?",
@@ -603,6 +609,12 @@ const pt = {
   SHCC_AC_OV_A_CAMPAIGN: "Uma campanha",
   SHCC_AC_OV_AN_ORGANISATION: "outra organização",
   SHCC_AC_OV_TODO: "O que pode fazer",
+  SHCC_AC_OV_FREE_TITLE: "Datas sem sobreposição",
+  SHCC_AC_OV_FREE_FIND: "Encontrar datas livres",
+  SHCC_AC_OV_FREE_LOOKING: "A procurar datas livres...",
+  SHCC_AC_OV_FREE_PICK: "Os dias mais próximos sem sobreposição, com a mesma duração. Escolha um para o usar.",
+  SHCC_AC_OV_FREE_NONE: "Não há dias livres nos 60 dias à volta das suas datas.",
+  SHCC_AC_OV_FREE_FAILED: "Não foi possível procurar datas livres. Tente novamente.",
   SHCC_AC_ADD_ANYWAY: "Ignorar e adicionar a minha campanha",
 
   // Connect another platform
