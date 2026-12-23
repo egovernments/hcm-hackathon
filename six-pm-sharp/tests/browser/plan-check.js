@@ -38,7 +38,7 @@ let bad = 0; const ok = (c, t, x) => { console.log((c ? 'PASS ' : 'FAIL ') + t +
   if (plan.source !== 'sample') ok(await p.evaluate(() => S.day) === 1, 'and the screen opens on Day 1');
   // inside the console form
   await p.goto(base + '/plan.html?embed=1' + (camp ? '&c=' + camp : ''), {waitUntil: 'domcontentloaded'}); await p.waitForSelector('#teams tbody tr');
-  ok(await p.locator('#sps-nav a[aria-current=page]').textContent() === 'Campaign plan', 'console form: the navigation bar has Campaign plan');
+  ok(await p.locator('#sps-nav a[aria-current=page]').textContent() === 'Day 0, Preparation', 'console form: the navigation bar has Day 0, Preparation');
   ok(errs.length === 0, 'no script errors', JSON.stringify(errs));
   await b.close(); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('FAIL script: ' + e.message.split('\n')[0]); process.exit(2); });

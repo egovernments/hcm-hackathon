@@ -57,7 +57,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   ok(await f.evaluate(() => document.getElementById('lock').hidden) === can, 'no second sign-in asked from the one who may change it');
   await page.screenshot({path: path.join(outDir, 'nav-3-rule-sets.png')}); if (SHOW) await wait(7000);
 
-  ok(await f.locator('#sps-nav a').count() === 3 && !(await f.locator('#sps-nav a', {hasText: 'Campaign plan'}).count()), 'the administrator page lists its own two pages and one way back');
+  ok(await f.locator('#sps-nav a').count() === 3 && !(await f.locator('#sps-nav a', {hasText: 'Day 0, Preparation'}).count()), 'the administrator page lists its own two pages and one way back');
   await f.locator('#sps-nav a', {hasText: 'Back to the supervisor screen'}).click(); await wait(4000); f = frame();
   await f.locator('#sps-nav a, #sps-more a', {hasText: 'Rules for this campaign'}).first().click(); await wait(1500); f = frame();
   await f.waitForSelector('#rules .rule', {timeout: 60000});

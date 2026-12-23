@@ -32,7 +32,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   let f = frame();
   await f.waitForSelector('#sps-nav', {timeout: 120000}); await wait(2500);
   const nav = await f.locator('#sps-nav a').allInnerTexts();
-  ok(nav.join('|') === 'Supervisor screen|Campaign plan|Rules for this campaign', 'navigation shows only: ' + nav.join(' | '));
+  ok(nav.join('|') === 'Supervisor screen|Day 0, Preparation|Rules for this campaign', 'navigation shows only: ' + nav.join(' | '));
   await page.screenshot({path: path.join(outDir, 'viewer-1-screen.png')});
   await say('Health facility supervisor: only their own campaign. No Campaigns list, no Rule sets, no Practice campaign.');
   const api = async (p) => f.evaluate((p) => fetch(p).then((r) => r.status), p);
