@@ -1,9 +1,9 @@
 // ui.js: screens for the integrated campaigns prototype. All rules live in rules.js.
 import * as R from './rules.js';
 
-const { COL, STRATEGY, dn, isoOf, isLive, liveServices, statusOf, pathOf, unitUnder } = R;
+const { COL, STRATEGY, DAY, dn, isoOf, isLive, liveServices, statusOf, pathOf, unitUnder } = R;
 
-const KEY = 'ic-proto-v6';
+const KEY = 'ic-proto-v8';
 // Public OpenStreetMap tiles are not for production. null = country outlines only.
 const MAP_TILE_URL = null;
 const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
@@ -14,15 +14,14 @@ const fmt = n => Number(n || 0).toLocaleString('en');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 const ACTORS = {
-  enum: { name: 'Field enumerator', villages: ['A', 'B'], intro: 'You record households in your villages. Your work feeds the review and coverage views.', desc: 'Field enumerator. Records households in your villages, and sees only those villages.', can: { cal: 'none', enum: 'full', review: 'none', del: 'none', cov: 'none', pay: 'none' } },
-  sup: { name: 'Supervisor', central: true, intro: 'You check flagged households and keep the household list clean.', desc: 'Supervisor. Approves or rejects flagged households and can see enumeration and delivery.', can: { cal: 'view', enum: 'view', review: 'full', del: 'view', cov: 'view', pay: 'view', cdu: 'none' } },
-  plan: { name: 'Planner for Malaria SMC', programme: 'smc', intro: 'You lead campaigns for your programme and decide which services other programmes add to them.', desc: 'Planner for Malaria SMC. Publishes campaigns it leads, and decides on joins to them.', can: { cal: 'full', join: 'full', enum: 'none', review: 'none', del: 'none', cov: 'view', pay: 'none' } },
-  camp: { name: 'Campaign manager', central: true, intro: 'You watch the district calendar and follow delivery, coverage and what needs attention.', desc: 'Campaign manager. Sees every campaign, delivery records and coverage. Cannot join or publish.', can: { cal: 'view', enum: 'none', review: 'none', del: 'view', cov: 'view', pay: 'view', cdu: 'view' } },
-  deliv: { name: 'Delivery team member (Joseph)', worker: 'W2', villages: ['A', 'B'], intro: 'You make household visits and record doses and registrations for every disease you are trained for.', desc: 'Delivery team member. Records visits for their own worker record, across their trained diseases.', can: { cal: 'none', enum: 'none', review: 'none', del: 'own', cov: 'none', pay: 'none' } },
-  focal: { name: 'Focal supervisor', central: true, intro: 'You record visits across diseases, keep training and stock records, and check payments.', desc: 'Focal supervisor. Records any visit, keeps training and stock records, and sees payments across all diseases.', can: { cal: 'view', enum: 'none', review: 'none', del: 'full', cov: 'view', pay: 'view', cdu: 'view', train: 'full', stock: 'full' } },
-  prog: { name: 'Programme manager (Polio)', programme: 'polio', intro: 'You publish campaigns for Polio, decide which services join them, and track coverage.', desc: 'Programme manager for Polio. Publishes Polio campaigns, asks to add Polio to others, and sees coverage.', can: { cal: 'full', join: 'full', enum: 'none', review: 'none', del: 'none', cov: 'full', pay: 'none' } },
-  cdu: { name: 'Campaign Delivery Unit (central)', central: true, intro: 'You see every campaign and every added service across all diseases, and the delivery queue.', desc: 'Central. Sees all diseases: campaigns, the delivery queue, recruitment, coverage and payments.', can: { cal: 'view', enum: 'view', review: 'none', del: 'view', cov: 'view', pay: 'view', cdu: 'full', stock: 'view' } },
-  bnprog: { name: 'Programme manager (Bednets)', programme: 'bednets', intro: 'You publish campaigns for Bednets, decide which services join them, and track bednet coverage.', desc: 'Programme manager for Bednets. Publishes Bednets campaigns, asks to add Bednets to others, and sees coverage.', can: { cal: 'full', join: 'full', enum: 'none', review: 'none', del: 'none', cov: 'full', pay: 'none' } }
+  field: { name: 'Field worker', pickWorker: true, villages: ['A', 'B'], intro: 'You record households in your villages, and make household visits for the diseases you are trained for.', desc: 'Field worker. Records households and visits in your villages, and sees only those villages. Visits are recorded against the worker record you choose at entry.', can: { cal: 'none', enum: 'full', review: 'none', del: 'own', cov: 'none', pay: 'none' } },
+  sup: { name: 'Data Quality Supervisor', central: true, intro: 'You check flagged households and keep the household list clean.', desc: 'Data Quality Supervisor. Approves or rejects flagged households and can see enumeration and delivery.', can: { cal: 'view', enum: 'view', review: 'full', del: 'view', cov: 'view', pay: 'view', cdu: 'none' } },
+  plan: { name: 'Programme Manager (SMC)', programme: 'smc', intro: 'You lead campaigns for your programme. Other programmes ask the CDU to add their services to them.', desc: 'Programme Manager (SMC). Publishes campaigns it leads. Joins to them are decided by the CDU.', can: { cal: 'full', join: 'full', enum: 'none', review: 'none', del: 'none', cov: 'view', pay: 'none' } },
+  stock: { name: 'Stock Keeper', central: true, intro: 'You receive commodities at the focal store and issue them to delivery teams. Each dose is issued from stock.', desc: 'Stock Keeper. Receives commodities at the store, issues them to delivery teams, and records what is returned. Does not record training.', can: { cal: 'view', enum: 'none', review: 'none', del: 'view', cov: 'view', pay: 'none', cdu: 'view', stock: 'full' } },
+  train: { name: 'Training Coordinator', central: true, intro: 'You record training for campaign workers. A worker is cleared for a disease once its training has ended.', desc: 'Training Coordinator. Records training and clears workers for each disease. Does not handle stock.', can: { cal: 'view', enum: 'none', review: 'none', del: 'view', cov: 'view', pay: 'none', cdu: 'view', train: 'full' } },
+  prog: { name: 'Programme manager (Polio)', programme: 'polio', intro: 'You publish campaigns for Polio, see which services join them, and track coverage.', desc: 'Programme manager for Polio. Publishes Polio campaigns, asks to add Polio to others, and sees coverage.', can: { cal: 'full', join: 'full', enum: 'none', review: 'none', del: 'none', cov: 'full', pay: 'none' } },
+  cdu: { name: 'Campaign Delivery Unit (central)', central: true, intro: 'You see every campaign and every added service across all diseases, and the delivery queue. You accept or decline joins and record geography splits.', desc: 'Central. Sees all diseases: campaigns, the delivery queue, recruitment, coverage and payments. Accepts or declines joins and records geography splits.', can: { cal: 'view', enum: 'view', review: 'none', del: 'view', cov: 'view', pay: 'view', cdu: 'full', stock: 'view' } },
+  bnprog: { name: 'Programme manager (Bednets)', programme: 'bednets', intro: 'You publish campaigns for Bednets, see which services join them, and track bednet coverage.', desc: 'Programme manager for Bednets. Publishes Bednets campaigns, asks to add Bednets to others, and sees coverage.', can: { cal: 'full', join: 'full', enum: 'none', review: 'none', del: 'none', cov: 'full', pay: 'none' } }
 };
 const ORDER = Object.keys(ACTORS);
 const TIP = {
@@ -32,7 +31,7 @@ const TIP = {
   cov: 'Coverage: which households and members have been reached, by programme or across diseases.',
   pay: 'Payments: what each worker is owed for doses and registrations.',
   enum: 'Record a household in a village. Possible duplicates are flagged.',
-  review: 'Flagged households waiting for a supervisor decision.',
+  review: 'Flagged households waiting for a Data Quality Supervisor decision.',
   del: 'Visit: one household visit that records doses and registrations for every disease the worker is trained for, under live campaigns.'
 };
 const INTRO_STEPS = [['1. Publish', 'A lead programme publishes a campaign with its villages, dates and delivery plan.'], ['2. Add services', 'Other programmes add their services to it on the shared dates, before the opt-in cut-off.'], ['3. Deliver', 'Workers make visits and record doses and registrations across diseases.'], ['4. Measure', 'Coverage and payments follow from the records.']];
@@ -44,7 +43,7 @@ const DataSource = {
   reset() { try { localStorage.removeItem(KEY); } catch (e) {} }
 };
 let S = DataSource.read() || R.seed();
-let ACT = 'enum', TAB = 'home';
+let ACT = 'cdu', TAB = 'entry';
 let fGeo = '', fType = '', covV = 'ind', covSel = 'all', paySel = 'all';
 let calY = 2027, calM = 0, calF = 'all', calView = 'cal', calArea = true;
 let calLeaf = null, calPins = null, calHH = null, covLeaf = null, covLayer = null, covFitted = false;
@@ -65,7 +64,10 @@ const myProg = () => ACTORS[ACT].programme || null;
 const myVils = () => ACTORS[ACT].villages || null;
 const inMyVils = v => !myVils() || myVils().includes(v);
 const scopeVils = () => Object.fromEntries(Object.entries(S.villages).filter(([k]) => inMyVils(k)));
-const workerOf = () => ACTORS[ACT].worker ? S.workers.find(w => w.id === ACTORS[ACT].worker) : null;
+// The field worker picks their worker record at entry. Other roles have a fixed record or none.
+let FIELD_WORKER = 'W2';
+const myWorker = () => ACTORS[ACT].pickWorker ? FIELD_WORKER : (ACTORS[ACT].worker || null);
+const workerOf = () => myWorker() ? S.workers.find(w => w.id === myWorker()) : null;
 const covScope = () => myProg() ? [myProg()] : Object.keys(S.programmes);
 const isInt = c => S.participations.some(p => p.campaign === c.id && p.status === 'accepted');
 
@@ -82,12 +84,27 @@ function cardHTML(c) {
 }
 
 // ---- Header, tabs, scope ----
-function renderBand() {
-  $('band').innerHTML = ORDER.map(k => {
-    const last = [...S.log].reverse().find(e => e.actor === k);
-    return `<button class="who ${k === ACT ? 'on' : ''}" data-do="act" data-a1="${k}" data-tip="${esc(ACTORS[k].desc)}"><span><div class="nm">${esc(ACTORS[k].name)}</div><div class="last">${last ? esc(last.text) : 'No activity yet'}</div></span></button>`;
-  }).join('');
-  $('roleSel').innerHTML = ORDER.map(k => `<option value="${k}" ${k === ACT ? 'selected' : ''}>${esc(ACTORS[k].name)}</option>`).join('');
+// Entry page: one card per role, with what the role does and can do.
+const CAN_LABEL = {
+  cal: 'Calendar and publishing campaigns', join: 'Ask to join campaigns, or decide on joins', enum: 'Record households',
+  review: 'Review flagged households', del: 'Record visits', cov: 'Coverage', pay: 'Payments',
+  cdu: 'Central view, recruitment, the delivery queue, joins and geography splits', train: 'Training records', stock: 'Stock at the focal store'
+};
+// Role cards, grouped into rows by the programme or unit they work for.
+const ROLE_ROWS = [
+  { title: 'Campaign Delivery Unit (CDU)', accent: '#363636', keys: ['cdu', 'sup', 'stock', 'train', 'field'] },
+  { title: 'Polio', accent: COL.polio, keys: ['prog'] },
+  { title: 'Malaria (SMC) and bednets', accent: COL.smc, keys: ['plan', 'bnprog'] }
+];
+function roleCard(k) {
+  const a = ACTORS[k];
+  const caps = Object.entries(a.can).filter(([, v]) => v !== 'none').map(([key, v]) => `<li>${esc(CAN_LABEL[key] || key)}${v === 'view' ? ' (view only)' : v === 'own' ? ' (own records only)' : ''}</li>`).join('');
+  const pick = a.pickWorker ? `<label class="small" style="display:block">Worker record<select id="fieldWorker" style="display:block;margin-top:4px;width:100%">${S.workers.map(w => `<option value="${w.id}" ${w.id === FIELD_WORKER ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select></label>` : '';
+  return `<article class="role"><h3>${esc(a.name)}</h3><p class="muted small" style="margin:0">${esc(a.desc)}</p>${pick}<div class="small"><b>Can</b><ul>${caps}</ul></div><button class="btn sm" data-do="act" data-a1="${k}" data-tip="Enter the prototype as this role.">Enter as ${esc(a.name)}</button></article>`;
+}
+function renderEntry() {
+  const rows = ROLE_ROWS.map(r => `<div class="role-row" style="border-left-color:${r.accent}"><h2 class="sub">${esc(r.title)}</h2><div class="roles">${r.keys.map(roleCard).join('')}</div></div>`).join('');
+  $('entryBody').innerHTML = `<h1>Choose a role</h1><p class="lead">Each role sees different screens and can do different things. Pick one to enter the prototype. Switch role at any time from the header.</p>${rows}`;
 }
 function tabsFor() {
   const a = ACTORS[ACT], t = [['home', 'Home', TIP.home], ['cal', 'Calendar', TIP.cal]];
@@ -100,11 +117,13 @@ function tabsFor() {
   return t;
 }
 function renderNav() {
+  if (TAB === 'entry') { $('nav').innerHTML = ''; return; }
   const vis = tabsFor();
   if (!vis.some(t => t[0] === TAB)) TAB = vis[0][0];
   $('nav').innerHTML = vis.map(([k, l, t]) => `<button class="${k === TAB ? 'on' : ''}" data-do="tab" data-a1="${k}" data-tip="${esc(t)}">${esc(l)}</button>`).join('');
 }
 function renderScope() {
+  if (TAB === 'entry') { $('scope').innerHTML = ''; return; }
   const w = workerOf();
   const progs = w ? R.trainedFor(S, w.id) : (ACTORS[ACT].central ? Object.keys(S.programmes) : (myProg() ? [myProg()] : []));
   if (!progs.length) { $('scope').innerHTML = ''; return; }
@@ -123,19 +142,18 @@ function todos() {
   const pendingJoins = mp ? S.participations.filter(p => p.status === 'pending' && S.campaigns.some(c => c.id === p.campaign && c.programme === mp)).length : 0;
   const w = workerOf(), wn = w ? R.trainedFor(S, w.id).length : 0;
   const T = {
-    enum: [['Record a household', 'Visit each household in your village and record its members and GPS. Possible duplicates are flagged for review.', 'Open Enumerate', 'tab', 'enum', plural(S.households.length, 'household') + ' recorded so far']],
+    field: [['Record a household', 'Visit each household in your village and record its members and GPS. Possible duplicates are flagged for review.', 'Open Enumerate', 'tab', 'enum', plural(S.households.length, 'household') + ' recorded so far'], ['Record visits across your diseases', 'One visit can record doses and registrations for every disease you are trained for, under live campaigns.', 'Open Visit', 'tab', 'del', wn + ' diseases in your scope']],
     sup: [['Review flagged households', 'Approve or reject possible duplicates. Approved households count.', 'Open review', 'tab', 'review', flagged + ' waiting for a decision'], ['Check coverage across diseases', 'See coverage on a map and in tables, for every programme.', 'Open coverage', 'tab', 'cov', plural(S.households.length, 'household')]],
     plan: [['Publish a campaign', 'Lead a campaign for your programme: set the villages, dates, delivery plan and opt-in cut-off.', 'Publish', 'publish', '', plural(mine.length, 'campaign') + ' you lead']],
-    camp: [['Watch the calendar', 'See every campaign in the district by day, with the map of where they run.', 'Open calendar', 'tab', 'cal', plural(S.campaigns.length, 'campaign')], ['Track delivery', 'See visits and the records they produced.', 'Open Visit', 'tab', 'del', plural(S.visits.length, 'visit')]],
-    deliv: [['Record visits across your diseases', 'One visit can record doses and registrations for every disease you are trained for, under live campaigns.', 'Open Visit', 'tab', 'del', wn + ' diseases in your scope']],
-    focal: [['Record visits', 'Record doses and registrations for households across diseases. Doses are issued from stock.', 'Open Visit', 'tab', 'del', plural(S.visits.length, 'visit')], ['Keep training and stock records', 'Record training before a worker can record a disease. Receive stock at the focal store.', 'Open central view', 'tab', 'central', plural(S.training.length, 'training record') + ' · ' + S.stock.map(s => fmt(s.qty) + ' ' + s.commodity).join(', ')], ['Check payments across diseases', 'See what each worker is owed, per programme.', 'Open payments', 'tab', 'pay', 'Rates are placeholders']],
+    stock: [['Receive and issue stock', 'Receive commodities at the focal store, then issue them to delivery teams. Each dose is issued from stock.', 'Open central view', 'tab', 'central', S.stock.map(s => fmt(s.qty) + ' ' + s.commodity).join(', ') || 'No stock recorded']],
+    train: [['Record training', 'Record training for campaign workers. A worker is cleared for a disease once its training has ended.', 'Open central view', 'tab', 'central', plural(S.training.length, 'training record')]],
     cdu: [['Plan worker recruitment', 'See how many workers each campaign needs, and record how many are recruited.', 'Open central view', 'tab', 'central', S.campaigns.filter(c => c.plan).length + ' campaigns with plans'], ['Watch the delivery queue', 'See every service added to a shared campaign, across all diseases.', 'Open central view', 'tab', 'central', S.participations.filter(p => p.status === 'accepted').length + ' added']],
     prog: [['Publish a Polio campaign', 'Set the villages, dates, delivery plan and opt-in cut-off for a Polio campaign.', 'Publish', 'publish', '', plural(mine.length, 'campaign') + ' you lead']],
     bnprog: [['Publish a Bednets campaign', 'Set the villages, dates, delivery plan and opt-in cut-off for a Bednets campaign.', 'Publish', 'publish', '', plural(mine.length, 'campaign') + ' you lead']]
   };
   // Lead and adding roles also see what is waiting for them, and what is open to add.
   const adding = (mp && can('join') === 'full') ? [['Find campaigns to add services to', 'Open a campaign to see its details, then ask to add your service on its shared dates.', 'Open calendar', 'tab', 'cal', openFromOthers.length + ' open to add to']] : [];
-  const decide = (mp && can('join') === 'full' && pendingJoins) ? [['Decide joins', 'Accept or decline services waiting to join campaigns you lead.', 'Open calendar', 'tab', 'cal', pendingJoins + ' waiting for your decision']] : [];
+  const decide = (can('cdu') === 'full' && S.participations.some(p => p.status === 'pending')) ? [['Decide joins', 'Accept or decline services that programmes ask to add to campaigns, and record geography splits.', 'Open central view', 'tab', 'central', S.participations.filter(p => p.status === 'pending').length + ' waiting for the CDU']] : [];
   return [...decide, ...adding, ...(T[ACT] || [])];
 }
 function renderHome() {
@@ -148,12 +166,38 @@ function renderHome() {
 function filteredCamps() {
   return S.campaigns.filter(c => (!fType || c.ctype === fType) && (!fGeo || c.villages.some(v => unitUnder(S, v, fGeo))));
 }
-function listHTML(list) {
-  if (!list.length) return '<p class="empty">No campaigns here this month. Move the map, choose Whole district, or change the month.</p>';
-  return list.slice().sort((a, b) => dn(a.start) - dn(b.start)).map(c => {
-    const st = statusOf(S, c, myProg(), canJoin());
-    return `<button class="lrow" data-cid="${c.id}" data-tip="Open ${esc(c.id)}: details, delivery plan and what you can do."><span class="bar" style="background:${COL[c.programme]}"></span><span style="flex:1"><span class="row"><strong>${esc(S.programmes[c.programme])} · ${esc(c.ctype)}</strong><span class="status ${st.cls}">${st.label}</span></span><span class="muted small" style="display:block">${c.villages.map(v => esc(S.villages[v])).join(' · ')}</span><span style="display:block">${c.start} to ${c.end} · Opt-in closes ${c.cutoff}</span></span></button>`;
+// Campaigns by month for one year: disease groups down the left, months across the top.
+// Each campaign is a row, and bars span the months it runs. Services other programmes added are nested under it.
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function yearPos(iso, end) {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (y < calY) return 0;
+  if (y > calY) return 100;
+  const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return ((m - 1) + (end ? d / dim : (d - 1) / dim)) / 12 * 100;
+}
+function timelineHTML(shown) {
+  const todayLine = +S.today.slice(0, 4) === calY ? `<i class="tl-today" style="left:${yearPos(S.today, false)}%"></i>` : '';
+  const head = `<div class="tl-r head"><div class="tl-lab">Disease and campaign</div><div class="tl-trk">${MON.map(m => `<span>${m}</span>`).join('')}</div></div>`;
+  const groups = Object.keys(S.programmes).map(p => {
+    const list = shown.filter(c => c.programme === p).sort((a, b) => dn(a.start) - dn(b.start));
+    if (!list.length) return '';
+    const head2 = `<div class="tl-r grp"><div class="tl-lab">${chip(p)} <span class="muted small">${plural(list.length, 'campaign')}</span></div><div class="tl-trk">${todayLine}</div></div>`;
+    const rows = list.map(c => {
+      const l = yearPos(c.start, false), w = Math.max(yearPos(c.end, true) - l, 1);
+      const cut = yearPos(c.cutoff, false);
+      const st = statusOf(S, c, myProg(), canJoin());
+      const camp = `<div class="tl-r li"><div class="tl-lab" data-cid="${c.id}" data-tip="Open ${esc(c.id)}: details, delivery plan and what you can do."><b>${esc(c.ctype)}</b> <span class="muted small">${esc(c.id)}</span> <span class="status ${st.cls}">${st.label}</span><br><span class="muted small">${c.villages.map(v => esc(S.villages[v])).join(' · ')}</span><br><span class="muted small">${c.start} to ${c.end} · Opt-in closes ${c.cutoff}</span></div><div class="tl-trk">${todayLine}<span class="tl-cut" style="left:${cut}%" data-tip="Opt-in cut-off: ${c.cutoff}"></span><button class="tl-bar" data-cid="${c.id}" style="left:${l}%;width:${w}%;background:${COL[c.programme]}" data-tip="${esc(S.programmes[c.programme])} ${esc(c.id)}, ${c.start} to ${c.end}.">${esc(S.programmes[c.programme])} · ${esc(c.ctype)}</button></div></div>`;
+      const pis = S.participations.filter(x => x.campaign === c.id).map(x => {
+        const acc = x.status === 'accepted';
+        const style = acc ? `background:${COL[x.programme]}` : `background:#fff;color:${COL[x.programme]};border:1.5px dashed ${COL[x.programme]}`;
+        return `<div class="tl-r pi"><div class="tl-lab" data-cid="${c.id}"><span class="muted small">+</span> ${esc(S.programmes[x.programme])} · ${esc(x.ctype || 'service')} <span class="status ${acc ? 'ok' : 'open'}">${acc ? 'Added' : 'Pending'}</span><br><span class="muted small">${(x.villages || c.villages).map(v => esc(S.villages[v])).join(' · ')}</span></div><div class="tl-trk">${todayLine}<button class="tl-bar" data-cid="${c.id}" style="left:${l}%;width:${w}%;${style}" data-tip="${acc ? 'Added' : 'Waiting for a decision'}: ${esc(S.programmes[x.programme])} on the shared dates of ${esc(c.id)}.">${esc(S.programmes[x.programme])}</button></div></div>`;
+      }).join('');
+      return camp + pis;
+    }).join('');
+    return head2 + rows;
   }).join('');
+  return `<div class="tl-wrap"><div class="tl-min">${head}${groups || '<p class="empty">No campaigns in this year here. Move the map, choose Whole district, or change the year.</p>'}</div></div>`;
 }
 function calGridHTML(shown, firstDay, n, lead) {
   const ev = {}, bars = {};
@@ -189,6 +233,18 @@ function inCalArea(c) {
 function renderCal() {
   if (!$('calBody')) return;
   $('calF').innerHTML = '<option value="all">All diseases</option>' + Object.entries(S.programmes).map(([k, v]) => `<option value="${k}" ${k === calF ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  if (calView === 'list') {
+    const yStart = Date.UTC(calY, 0, 1) / DAY, yEnd = Date.UTC(calY, 11, 31) / DAY;
+    const yearCams = filteredCamps().filter(c => (calF === 'all' || c.programme === calF) && dn(c.start) <= yEnd && dn(c.end) >= yStart);
+    const shownY = yearCams.filter(inCalArea);
+    $('calTitle').textContent = String(calY);
+    $('calCount').textContent = `${shownY.length} of ${yearCams.length} campaign${yearCams.length === 1 ? '' : 's'} ${calArea ? 'in the map area' : 'across the district'} in ${calY}`;
+    document.querySelectorAll('#calViewSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === calView));
+    document.querySelectorAll('#calAreaSeg button').forEach(b => b.classList.toggle('on', (b.dataset.a === '1') === calArea));
+    $('calBody').innerHTML = timelineHTML(shownY);
+    renderCalMap(shownY);
+    return;
+  }
   $('calTitle').textContent = new Date(Date.UTC(calY, calM, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const firstDay = Date.UTC(calY, calM, 1) / 86400000;
   const n = new Date(Date.UTC(calY, calM + 1, 0)).getUTCDate();
@@ -199,7 +255,7 @@ function renderCal() {
   $('calCount').textContent = `${shown.length} of ${monthCams.length} campaign${monthCams.length === 1 ? '' : 's'} ${calArea ? 'in the map area' : 'across the district'} this month`;
   document.querySelectorAll('#calViewSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === calView));
   document.querySelectorAll('#calAreaSeg button').forEach(b => b.classList.toggle('on', (b.dataset.a === '1') === calArea));
-  $('calBody').innerHTML = calView === 'list' ? `<div>${listHTML(shown)}</div>` : CAL_LEGEND + calGridHTML(shown, firstDay, n, lead);
+  $('calBody').innerHTML = CAL_LEGEND + calGridHTML(shown, firstDay, n, lead);
   renderCalMap(shown);
 }
 function renderCalMap(shown) {
@@ -273,6 +329,69 @@ function attnHTML() {
   if (!items.length) return '<div class="notice">Nothing needs attention.</div>';
   return `<div class="notice"><b>Needs attention</b><ul style="margin:8px 0 0;padding-left:18px">${items.map(i => `<li>${esc(i.text)}</li>`).join('')}</ul></div>`;
 }
+function impactCardHTML(p, canDo) {
+  const im = R.joinImpact(S, p.id);
+  if (im.error) return `<p class="err">${esc(im.error)}</p>`;
+  const row = (what, now, after, note) => `<tr><td>${what}</td><td>${now}</td><td><b>${after}</b></td><td class="muted small">${note}</td></tr>`;
+  const plural = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+  const rows = [
+    row('Workers needed', fmt(im.plan.workers), fmt(im.needAfter), im.extraWorkers ? `+${plural(im.extraWorkers, 'worker')} on the team` : 'No extra workers'),
+    row('Workers recruited', fmt(im.recruited), fmt(im.needAfter), im.toRecruit ? `${plural(im.toRecruit, 'worker')} still to recruit` : 'Recruitment covers it'),
+    row('Supervisors', fmt(im.plan.supervisors), fmt(im.supAfter), im.supAfter > im.plan.supervisors ? `${plural(im.supAfter - im.plan.supervisors, 'more supervisor')}` : 'No change'),
+    row('Days to finish with recruited workers', im.dayNow ?? 'none yet', im.dayAfter ?? 'none yet', `Campaign has ${im.plan.days} days`),
+    row(`${esc(im.joiner)}-trained workers by ${im.start}`, fmt(im.trained), fmt(im.needAfter), im.trainingGap ? `${fmt(im.trainingGap)} short` : 'Enough trained workers'),
+    row(`${esc(im.commodity)} doses`, `${fmt(im.leadDoses)} for ${esc(im.lead)}`, fmt(im.leadDoses + im.doses), `${fmt(im.doses)} for ${esc(im.joiner)}`),
+    row(`${esc(im.commodity)} on hand`, fmt(im.have), fmt(im.stockLeft), im.stockLeft < 0 ? `Short by ${fmt(-im.stockLeft)}` : 'Enough stock'),
+    row(`Payments for the ${esc(im.joiner)} service`, '0', im.pay.toFixed(2), `${fmt(im.doses)} doses and ${fmt(im.people)} information tasks at placeholder rates`),
+    row('People reached by the service', '0', fmt(Math.round(im.people * im.tcov / 100)), `${fmt(im.people)} target people at ${im.tcov}% coverage`)
+  ].join('');
+  const items = [
+    ...im.blocks.map(b => `<li class="err"><b>Blocks accept.</b> ${esc(b)}</li>`),
+    ...im.warns.map(w => `<li class="warn">${esc(w)}</li>`)
+  ].join('');
+  const issues = items ? `<ul style="margin:8px 0;padding-left:18px">${items}</ul>` : '<p class="ok small" style="margin:8px 0">No warnings. Every check passes.</p>';
+  const ack = canDo ? `<label class="small" style="display:block;margin-top:10px"><input type="checkbox" id="ack_${p.id}"> I have read these consequences and accept them for ${esc(im.lead)}'s campaign</label>` : '';
+  const acts = canDo ? `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn sm" data-do="decide" data-a1="${p.id}" data-a2="1" ${im.canAccept ? '' : 'disabled'} data-tip="${im.canAccept ? 'Add this service to the campaign. The consequences above take effect.' : esc('Blocked: ' + im.blocks[0])}">Accept and add to ${esc(im.campaign)}</button>
+      <button class="btn ghost sm" data-do="decide" data-a1="${p.id}" data-a2="0" data-tip="Remove this request. The campaign is unchanged.">Decline</button>
+    </div>` : '';
+  return `<div class="decision" style="border:1px solid #bbb;border-radius:8px;padding:14px;margin:12px 0">
+    <div><b>${esc(im.joiner)}</b> asks to add <b>${esc(im.ctype || 'a service')}</b> to <b>${esc(im.campaign)}</b>, led by ${esc(im.lead)}</div>
+    <div class="muted small">${esc(im.villages.join(', '))} · ${im.start} to ${im.end} · opt-in closes ${im.cutoff}</div>
+    <table style="margin-top:8px"><thead><tr><th>What changes</th><th>Now</th><th>If accepted</th><th>Detail</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="muted small" style="margin:8px 0 0">Assumes ${R.WORK_MINUTES} working minutes per worker per day, ${esc(im.joiner)} visits people at the ${esc(im.lead)} pace plus ${fmt(im.addMin)} extra minutes each, and ${fmt(im.trainDays)} days of training for new workers.</p>
+    ${issues}
+    ${ack}${acts}
+  </div>`;
+}
+function cduJoinsHTML() {
+  if (can('cdu') === 'none') return '';
+  const canDo = can('cdu') === 'full';
+  const pending = S.participations.filter(p => p.status === 'pending');
+  const cards = pending.map(p => impactCardHTML(p, canDo)).join('') || '<p class="muted">No joins are waiting for a decision.</p>';
+  const pp = Object.entries(S.programmes).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  const vv = Object.entries(S.villages).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  const splitRows = (S.splits || []).map(s => `<tr><td>${esc(S.villages[s.village])}</td><td>${s.between.map(p => esc(S.programmes[p])).join(' and ')}</td><td>${esc(S.programmes[s.lead])}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No splits recorded.</td></tr>';
+  const splitForm = canDo ? `
+    <div class="two">
+      <div class="field"><label>Village</label><select id="spV" data-tip="The village two lead programmes overlap in.">${vv}</select></div>
+      <div class="field"><label>Leading programme</label><select id="spL" data-tip="The programme that leads this village for the overlapping dates.">${pp}</select></div>
+    </div>
+    <div class="two">
+      <div class="field"><label>First programme</label><select id="spA">${pp}</select></div>
+      <div class="field"><label>Second programme</label><select id="spB">${pp}</select></div>
+    </div>
+    <label class="small"><input type="checkbox" id="spAgree"> Both programmes have agreed this split</label>
+    <div style="margin-top:8px"><button class="btn sm" data-do="split" data-tip="Record which programme leads this village. Publishing in the village is refused until a split is recorded.">Record split</button></div>` : '<p class="muted small">Your role can see splits but not record them.</p>';
+  return `<h2 class="sub">Needs your decision${pending.length ? ` · ${pending.length}` : ''}</h2>
+  <p class="muted small">${canDo ? 'Each request shows what accepting it changes in the lead campaign: workers, supervisors, days, training, stock, payments and people reached. Accept is blocked where the cut-off has passed or stock is short.' : 'Your role can see the requests the CDU is deciding. Only the CDU accepts or declines.'}</p>
+  ${MSG.join ? `<p class="err">${esc(MSG.join)}</p>` : ''}
+  ${cards}
+  <div class="two">
+    <div><h3>Record a geography split</h3>${splitForm}</div>
+    <div><h3>Recorded splits</h3><table><thead><tr><th>Village</th><th>Between</th><th>Leads</th></tr></thead><tbody>${splitRows}</tbody></table></div>
+  </div>`;
+}
 function renderCentral() {
   $('fGeo').innerHTML = '<option value="">All geographies</option>' + S.units.map(u => `<option value="${u.id}" ${u.id === fGeo ? 'selected' : ''}>${esc(u.level)}: ${esc(u.name)}</option>`).join('');
   $('fType').innerHTML = '<option value="">All campaign types</option>' + S.ctypes.map(t => `<option ${t === fType ? 'selected' : ''}>${esc(t)}</option>`).join('');
@@ -281,6 +400,7 @@ function renderCentral() {
   $('centralGrid').innerHTML = list.map(cardHTML).join('') || '<p class="empty">No campaigns match these filters.</p>';
   $('attn').innerHTML = attnHTML();
   $('trainStock').innerHTML = trainStockHTML();
+  $('cduJoins').innerHTML = cduJoinsHTML();
   const recruitCell = c => can('cdu') === 'full'
     ? `<input type="number" min="0" value="${c.recruited || 0}" style="width:90px" data-ch="recruit" data-a1="${c.id}" data-tip="Workers recruited for this campaign so far.">`
     : fmt(c.recruited || 0);
@@ -293,7 +413,7 @@ function renderCentral() {
 }
 
 // Messages from the training and stock forms, kept across re-renders until the next success.
-let MSG = { train: '', stock: '' };
+let MSG = { train: '', stock: '', join: '' };
 function trainStockHTML() {
   const canT = can('train') === 'full', canS = can('stock') === 'full', canSee = can('stock') !== 'none';
   if (!canT && !canSee) return '';
@@ -313,7 +433,7 @@ function trainStockHTML() {
   const stockForm = canS ? `
     <div class="two"><div class="field"><label>Commodity</label><input type="text" id="stC" placeholder="e.g. Drug" data-tip="Must match the commodity named in a plan to count against it."></div><div class="field"><label>Quantity received</label><input type="number" min="1" id="stQ" data-tip="Units received at the focal store."></div></div>
     <button class="btn sm" data-do="receive" data-tip="Add the received quantity to stock on hand.">Receive stock</button>
-    <div style="margin-top:8px">${MSG.stock ? `<span class="err">${esc(MSG.stock)}</span>` : ''}</div>` : '<p class="muted small">Your role can see stock but not receive it.</p>';
+    <div style="margin-top:8px">${MSG.stock ? `<span class="err">${esc(MSG.stock)}</span>` : ''}</div>` : '<p class="muted small">Stock is received by the Stock Keeper.</p>';
   return `<h2 class="sub">Training and stock</h2>
   <div class="two">
     <div>
@@ -433,7 +553,7 @@ function renderEnum() {
   $('enumNote').style.display = f ? 'none' : 'block';
   $('enV').innerHTML = Object.entries(scopeVils()).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
   $('hhList').innerHTML = (myVils() ? '<p class="muted small">Showing households in your villages only.</p>' : '') +
-    S.households.filter(h => inMyVils(h.village)).map(h => `<div class="tile" data-tip="Household ${esc(h.id)}. Flagged households wait for a supervisor."><div class="row"><strong>${h.id} · ${esc(h.head)}</strong><span class="muted small">${esc(S.villages[h.village])}</span></div><div class="muted small" style="margin-top:4px">${h.members.map(m => esc(m.name) + ' (' + m.age + ')').join(', ')}</div><div class="muted small">GPS ${h.lat.toFixed(4)}, ${h.lng.toFixed(4)}</div>${h.flag ? `<div class="flag">${esc(h.flag)}${h.approved ? ' · <span class="ok">Approved</span>' : ' · Waiting for review'}</div>` : ''}</div>`).join('');
+    S.households.filter(h => inMyVils(h.village)).map(h => `<div class="tile" data-tip="Household ${esc(h.id)}. Flagged households wait for a Data Quality Supervisor."><div class="row"><strong>${h.id} · ${esc(h.head)}</strong><span class="muted small">${esc(S.villages[h.village])}</span></div><div class="muted small" style="margin-top:4px">${h.members.map(m => esc(m.name) + ' (' + m.age + ')').join(', ')}</div><div class="muted small">GPS ${h.lat.toFixed(4)}, ${h.lng.toFixed(4)}</div>${h.flag ? `<div class="flag">${esc(h.flag)}${h.approved ? ' · <span class="ok">Approved</span>' : ' · Waiting for review'}</div>` : ''}</div>`).join('');
 }
 function renderReview() {
   const q = S.households.filter(h => h.flag && !h.approved);
@@ -450,7 +570,7 @@ function renderDel() {
   const d = can('del');
   $('delForm').style.display = (d === 'full' || d === 'own') ? 'block' : 'none';
   const prevW = $('delW').value, prevHH = $('delHH').value;
-  const ws = d === 'own' ? S.workers.filter(w => w.id === ACTORS[ACT].worker) : S.workers;
+  const ws = d === 'own' ? S.workers.filter(w => w.id === myWorker()) : S.workers;
   $('delW').innerHTML = ws.map(w => `<option value="${w.id}" ${w.id === prevW ? 'selected' : ''}>${esc(w.name)}: ${R.trainedFor(S, w.id).map(c => S.programmes[c]).join(' + ') || 'not trained yet'}</option>`).join('');
   $('delW').disabled = d === 'own';
   const w = ws.find(x => x.id === $('delW').value) || ws[0];
@@ -509,12 +629,13 @@ function bookingHTML(c, accepted) {
     const closeBtn = c.closed ? `<p class="ok small">Closed on ${c.closed.date}.</p>`
       : (c.plan && S.today > c.end) ? `<button class="btn full" data-do="close" data-a1="${c.id}" data-tip="Close the campaign and reconcile planned against delivered doses. No doses can be recorded after this.">Close and reconcile</button>${closeErr ? `<p class="err small">${esc(closeErr)}</p>` : ''}`
       : `<p class="muted small">Closing opens after ${c.end}${c.plan ? '' : ', and needs a delivery plan'}.</p>`;
-    return `<div class="booking"><h2>Your campaign</h2>${closeBtn}<h3>Services waiting</h3><p class="muted small">Your programme leads this campaign. Services other programmes ask to add wait here for your decision.</p>${pend.length ? pend.map(p => `<div class="tile" style="margin:10px 0"><b>${esc(S.programmes[p.programme])}</b> asks to add ${esc(p.ctype || 'a service')}<div class="muted small">${esc(p.summary || '')}</div><div style="margin-top:8px;display:flex;gap:8px"><button class="btn sm" data-do="decide" data-a1="${p.id}" data-a2="1" data-tip="Accept: the service is added to this campaign on its shared dates.">Accept</button><button class="btn ghost sm" data-do="decide" data-a1="${p.id}" data-a2="0" data-tip="Decline: the request is removed.">Decline</button></div></div>`).join('') : '<p class="muted small">No requests waiting.</p>'}</div>`;
+    const reqs = S.participations.filter(p => p.campaign === c.id);
+    return `<div class="booking"><h2>Your campaign</h2>${closeBtn}<h3>Services requested</h3><p class="muted small">Requests to add services go to the Campaign Delivery Unit, which accepts or declines them.</p>${reqs.length ? reqs.map(p => `<div class="tile" style="margin:10px 0"><b>${esc(S.programmes[p.programme])}</b> adds ${esc(p.ctype || 'a service')}<div class="muted small">${esc(p.summary || '')}</div><span class="status ${p.status === 'accepted' ? 'ok' : 'open'}" style="margin-top:6px;display:inline-block">${p.status === 'accepted' ? 'Accepted by the CDU' : 'Waiting for the CDU'}</span></div>`).join('') : '<p class="muted small">No services requested yet.</p>'}</div>`;
   }
   if (!mp || can('join') === 'none') return '<div class="booking"><h2>View only</h2><p class="muted">Your role can view this campaign but not add services to it.</p></div>';
   const myPart = S.participations.find(p => p.campaign === c.id && p.programme === mp);
-  if (myPart && myPart.status === 'pending') return `<div class="booking"><h2>Waiting for ${esc(S.programmes[c.programme])}</h2><p class="muted">Your request is pending. ${esc(S.programmes[c.programme])} decides whether to accept it.</p><button class="btn ghost full" data-do="withdraw" data-a1="${c.id}" data-tip="Cancel your request.">Cancel request</button></div>`;
-  if (accepted.some(p => p.programme === mp)) return `<div class="booking"><h2>You're adding services here</h2><p class="muted">Accepted by ${esc(S.programmes[c.programme])}.</p><button class="btn ghost full" data-do="withdraw" data-a1="${c.id}" data-tip="Remove your service from this campaign.">Withdraw</button></div>`;
+  if (myPart && myPart.status === 'pending') return `<div class="booking"><h2>Waiting for the CDU</h2><p class="muted">Your request is pending. The Campaign Delivery Unit decides whether to accept it.</p><button class="btn ghost full" data-do="withdraw" data-a1="${c.id}" data-tip="Cancel your request.">Cancel request</button></div>`;
+  if (accepted.some(p => p.programme === mp)) return `<div class="booking"><h2>You're adding services here</h2><p class="muted">Accepted by the Campaign Delivery Unit.</p><button class="btn ghost full" data-do="withdraw" data-a1="${c.id}" data-tip="Remove your service from this campaign.">Withdraw</button></div>`;
   if (S.today > c.cutoff) return `<div class="booking"><h2>Closed to adding services</h2><p class="muted">The opt-in cut-off was ${c.cutoff}.</p></div>`;
   const vilChecks = c.villages.map(v => `<label data-tip="Serve ${esc(S.villages[v])} under this campaign."><input type="checkbox" class="jV" value="${v}" checked>${esc(S.villages[v])}</label>`).join('');
   return `<div class="booking" id="jForm">
@@ -523,8 +644,19 @@ function bookingHTML(c, accepted) {
     <div class="field"><label>Shared dates</label><div>${c.start} to ${c.end}</div></div>
     <div class="field"><label>Your service</label><select id="jType" data-tip="The activity your programme adds to this campaign.">${S.ctypes.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
     <div class="field"><label>Villages you will serve</label><div class="vils">${vilChecks}</div></div>
+    <div class="field"><label>Attributes you will collect</label><div class="vils">${S.attributes.map(a => `<label data-tip="In the registry, added by ${esc(S.programmes[a.addedBy] || a.addedBy)}."><input type="checkbox" class="jA" value="${esc(a.name)}">${esc(a.name)}</label>`).join('')}</div>
+      <input type="text" id="jNew" placeholder="New attributes, comma-separated" data-tip="Attributes not yet in the registry. They are added under your programme, for other programmes to see."></div>
+    <div class="two">
+      <div class="field"><label>Doses per person</label><input type="number" id="jDpp" min="0" step="1" value="1" data-tip="Doses each target person needs from your service."></div>
+      <div class="field"><label>Commodity</label><input type="text" id="jCom" value="${esc(R.DEFAULT_COMMODITY[mp] || '')}" data-tip="The stock item your doses come from."></div>
+    </div>
+    <div class="two">
+      <div class="field"><label>Extra minutes per person</label><input type="number" id="jAdd" min="0" step="0.5" value="0.5" data-tip="Minutes your service adds to each person's visit, on top of the lead's pace."></div>
+      <div class="field"><label>Training days for new workers</label><input type="number" id="jTrain" min="0" step="1" value="5" data-tip="Days of training a new worker needs for your programme."></div>
+    </div>
+    <div class="field"><label>Target coverage (%)</label><input type="number" id="jTcov" min="1" max="100" value="${c.plan ? c.plan.tcov : 90}" data-tip="Share of target people you aim to reach."></div>
     <div class="panel" id="joinPanel" data-tip="Shows what happens if you ask to join. Updates as you change the form."></div>
-    <button class="btn full" id="jBtn" data-do="join" data-a1="${c.id}" data-tip="Ask to join. The lead programme accepts or declines.">Ask to join</button>
+    <button class="btn full" id="jBtn" data-do="join" data-a1="${c.id}" data-tip="Ask the CDU to add your service. The CDU accepts or declines.">Ask to join</button>
   </div>`;
 }
 function openCamp(id) {
@@ -561,7 +693,18 @@ function openCamp(id) {
 }
 const closeModal = () => { $('modal').style.display = 'none'; };
 function joinInput() {
-  return { vils: [...document.querySelectorAll('.jV:checked')].map(x => x.value), ctype: $('jType') ? $('jType').value : '' };
+  const fresh = $('jNew') ? $('jNew').value.split(',').map(s => s.trim()).filter(Boolean) : [];
+  return {
+    vils: [...document.querySelectorAll('.jV:checked')].map(x => x.value),
+    ctype: $('jType') ? $('jType').value : '',
+    attrs: [...document.querySelectorAll('.jA:checked')].map(x => x.value),
+    newAttrs: fresh,
+    dpp: $('jDpp') ? $('jDpp').value : undefined,
+    commodity: $('jCom') ? $('jCom').value : undefined,
+    addMin: $('jAdd') ? $('jAdd').value : undefined,
+    trainDays: $('jTrain') ? $('jTrain').value : undefined,
+    tcov: $('jTcov') ? $('jTcov').value : undefined
+  };
 }
 function updJoin(cid) {
   const c = S.campaigns.find(x => x.id === cid); if (!c || !$('jForm')) return;
@@ -674,11 +817,12 @@ function recordVisit() {
 // ---- Scope on every tab ----
 // ---- Render ----
 function render() {
-  renderBand(); renderNav(); renderScope();
+  renderEntry(); renderNav(); renderScope();
   renderCal(); renderHome(); renderCentral();
   renderEnum(); renderReview(); renderDel(); renderCoverage(); renderPayments();
   $('today').value = S.today;
-  $('pubBtn').style.display = can('cal') === 'full' ? 'inline-block' : 'none';
+  $('pubBtn').style.display = (TAB !== 'entry' && can('cal') === 'full') ? 'inline-block' : 'none';
+  $('switchBtn').style.display = TAB === 'entry' ? 'none' : 'inline-block';
   showTab(); applyTips(); setHdr();
   ensureCalMap(); ensureCovMap();
 }
@@ -710,7 +854,11 @@ document.addEventListener('scroll', hideTip, true);
 
 // ---- Actions: one table of named actions, used by every button and card ----
 const DO = {
-  act: k => { ACT = k; TAB = resolveTab(TAB); render(); },
+  act: k => {
+    if (k === 'field' && $('fieldWorker')) FIELD_WORKER = $('fieldWorker').value;
+    ACT = k; TAB = tabsFor()[0][0]; render();
+  },
+  entry: () => { TAB = 'entry'; render(); },
   tab: t => { TAB = t; render(); },
   publish: () => openPublish(),
   approve: id => act(R.approveHousehold(S, id, ACT)),
@@ -721,9 +869,16 @@ const DO = {
     act(R.rejectHousehold(S, id, reason, ACT));
   },
   decide: (pid, ok) => {
-    const p = S.participations.find(x => x.id === pid);
-    const res = R.decideJoin(S, pid, ok === '1', ACT);
-    if (act(res) === null && p) openCamp(p.campaign);
+    const ackBox = $('ack_' + pid);
+    const res = R.decideJoin(S, pid, ok === '1', ACT, { acknowledged: !!(ackBox && ackBox.checked) });
+    if (res.error) { MSG.join = res.error; return render(); }
+    S = res.state; MSG.join = ''; save(); render();
+  },
+  split: () => {
+    const a = $('spA').value, b = $('spB').value;
+    const res = R.recordSplit(S, { village: $('spV').value, lead: $('spL').value, between: [a, b], agreedBy: $('spAgree').checked ? [a, b] : [] }, ACT);
+    if (res.error) { MSG.join = res.error; return render(); }
+    S = res.state; MSG.join = ''; save(); render();
   },
   withdraw: cid => { if (act(R.withdraw(S, cid, myProg(), ACT)) === null) openCamp(cid); },
   close: cid => {
@@ -747,7 +902,6 @@ const DO = {
     S = res.state; save(); render(); openCamp(cid);
   }
 };
-function resolveTab(t) { return (t === 'explore' || t === 'browse') ? 'cal' : t; }
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-do]');
@@ -760,8 +914,8 @@ document.addEventListener('click', e => {
   if (e.target.closest('#pubGo')) { const r = R.publishCampaign(S, publishInput(), ACT); if (r.error) { $('pubMsg').innerHTML = `<span class="err">${esc(r.error)}</span>`; return; } S = r.state; save(); closeModal(); render(); return; }
   if (e.target.closest('#enSave')) return saveHH();
   if (e.target.closest('#delGo')) return recordVisit();
-  if (e.target.closest('#calPrev')) { calM--; if (calM < 0) { calM = 11; calY--; } return renderCal(); }
-  if (e.target.closest('#calNext')) { calM++; if (calM > 11) { calM = 0; calY++; } return renderCal(); }
+  if (e.target.closest('#calPrev')) { if (calView === 'list') { calY--; return renderCal(); } calM--; if (calM < 0) { calM = 11; calY--; } return renderCal(); }
+  if (e.target.closest('#calNext')) { if (calView === 'list') { calY++; return renderCal(); } calM++; if (calM > 11) { calM = 0; calY++; } return renderCal(); }
   if (e.target.closest('#calToday')) { const [y, m] = S.today.split('-').map(Number); calY = y; calM = m - 1; return renderCal(); }
   if (e.target.closest('#resetBtn')) { S = R.seed(); save(); render(); return; }
   const vb = e.target.closest('#calViewSeg button'); if (vb) { calView = vb.dataset.v; return renderCal(); }
@@ -771,7 +925,6 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'today') { S.today = t.value; save(); render(); return; }
-  if (t.id === 'roleSel') { ACT = t.value; render(); return; }
   if (t.id === 'calF') { calF = t.value; return renderCal(); }
   if (t.id === 'fGeo') { fGeo = t.value; return renderCentral(); }
   if (t.id === 'fType') { fType = t.value; return renderCentral(); }

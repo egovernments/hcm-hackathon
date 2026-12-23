@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  seed, liveServices, statusOf, unitUnder, requestJoin, decideJoin, withdraw,
+  seed, liveServices, statusOf, unitUnder, requestJoin, decideJoin, joinImpact, withdraw,
   validatePlan, planFormulas, checkHousehold, saveHousehold, recordVisit,
   householdReach, coverageTarget, paymentRows, attentionItems, publishCampaign,
-  recordTraining, isTrained, trainedFor, receiveStock, reconcile, closeCampaign, registerPop, stockWarning
+  recordTraining, isTrained, trainedFor, receiveStock, reconcile, closeCampaign, registerPop, stockWarning,
+  recordSplit
 } from './rules.js';
 
 const H = (S, id) => S.households.find(h => h.id === id);
@@ -94,11 +95,76 @@ test('requestJoin: warns when the joiner already runs a campaign in those villag
 
 test('decideJoin: accept keeps the join, decline removes it', () => {
   const S = seed();
-  const acc = decideJoin(S, 'P1', true, 'plan').state;
+  S.today = '2027-01-06'; // C1 cut-off is 8 Jan
+  assert.match(decideJoin(S, 'P1', true, 'cdu').error, /tick that you accept/, 'accept needs acknowledgement');
+  const acc = decideJoin(S, 'P1', true, 'cdu', { acknowledged: true }).state;
   assert.equal(acc.participations.find(p => p.id === 'P1').status, 'accepted');
-  const dec = decideJoin(S, 'P1', false, 'plan').state;
+  const dec = decideJoin(S, 'P1', false, 'cdu').state;
   assert.equal(dec.participations.length, 0);
   assert.equal(S.participations.length, 1, 'original state is not changed');
+});
+
+test('decideJoin: only the CDU decides, and it cannot accept after the cut-off', () => {
+  const S = seed();
+  S.today = '2027-01-06';
+  assert.match(decideJoin(S, 'P1', true, 'plan').error, /Campaign Delivery Unit/);
+  assert.match(decideJoin(S, 'P1', true, 'prog').error, /Campaign Delivery Unit/);
+  const late = { ...S, today: '2027-01-09' }; // after C1's cut-off of 8 Jan
+  assert.match(decideJoin(late, 'P1', true, 'cdu').error, /cut-off/);
+  assert.equal(decideJoin(late, 'P1', false, 'cdu').error, undefined, 'declining is still allowed');
+});
+
+test('requestJoin: the request goes to the CDU and shows the attributes and rates', () => {
+  const S = seed();
+  S.today = '2027-01-06';
+  const r = requestJoin(S, 'C1', 'polio', { vils: ['A'], ctype: 'Vaccination' }, 'prog');
+  const p = r.state.participations.find(x => x.id === r.id);
+  assert.equal(p.to, 'cdu');
+  assert.ok(r.lines.some(l => /accepts or declines/.test(l) && /Campaign Delivery Unit/.test(l)), r.lines.join(' | '));
+  assert.ok(r.lines.some(l => /Paid at the Polio rates/.test(l)), r.lines.join(' | '));
+});
+
+test('requestJoin: attributes come from the registry; new ones are added under the joining programme', () => {
+  const S = seed();
+  S.today = '2027-01-06';
+  const r = requestJoin(S, 'C1', 'polio', { vils: ['A'], ctype: 'Vaccination', attrs: ['Age'], newAttrs: ['Vaccination card seen'] }, 'prog');
+  assert.equal(r.error, undefined);
+  const p = r.state.participations.find(x => x.id === r.id);
+  assert.deepEqual(p.attrs, ['Age', 'Vaccination card seen']);
+  assert.ok(r.state.attributes.some(a => a.name === 'Vaccination card seen' && a.addedBy === 'polio'));
+  assert.equal(S.attributes.length, 3, 'original registry is not changed');
+  assert.match(requestJoin(S, 'C1', 'polio', { vils: ['A'], attrs: ['Nope'] }, 'prog').error, /registry/);
+  assert.match(requestJoin(S, 'C1', 'polio', { vils: ['A'], newAttrs: ['age'] }, 'prog').error, /already in the registry/);
+  assert.match(requestJoin(S, 'C1', 'polio', { vils: ['A'], newAttrs: ['Same', 'same'] }, 'prog').error, /listed once/);
+});
+
+test('requestJoin: refuses a programme with no payment rates', () => {
+  const S = seed();
+  S.today = '2027-01-06';
+  S.programmes.newp = 'New programme';
+  assert.match(requestJoin(S, 'C1', 'newp', { vils: ['A'] }, 'x').error, /payment rates/);
+});
+
+test('recordSplit: only the CDU records it, both programmes must agree, and the lead must be one of them', () => {
+  const S = seed();
+  const base = { village: 'A', lead: 'polio', between: ['polio', 'bednets'], agreedBy: ['polio', 'bednets'] };
+  assert.match(recordSplit(S, base, 'prog').error, /Campaign Delivery Unit/);
+  assert.match(recordSplit(S, { ...base, agreedBy: ['polio'] }, 'cdu').error, /agree/);
+  assert.match(recordSplit(S, { ...base, lead: 'smc' }, 'cdu').error, /one of the two/);
+  const r = recordSplit(S, base, 'cdu');
+  assert.equal(r.error, undefined);
+  assert.equal(r.state.splits[0].lead, 'polio');
+  assert.match(recordSplit(r.state, base, 'cdu').error, /already recorded/);
+});
+
+test('publishCampaign: refuses an overlapping lead in a village unless a recorded split gives it to this programme', () => {
+  const S = seed();
+  const f = { ...planBase, prog: 'polio', type: 'Vaccination' }; // Village A, 1-10 Mar; bednets leads A to 15 Mar in C6
+  assert.match(publishCampaign(S, f, 'prog').error, /geography split/);
+  const split = recordSplit(S, { village: 'A', lead: 'polio', between: ['polio', 'bednets'], agreedBy: ['polio', 'bednets'] }, 'cdu').state;
+  assert.equal(publishCampaign(split, f, 'prog').error, undefined);
+  // The split gives the village to polio, so smc cannot lead it on the same dates.
+  assert.match(publishCampaign(split, { ...f, prog: 'smc', type: 'Drug administration' }, 'plan').error, /geography split/);
 });
 
 test('withdraw: removes the programme\'s own join', () => {
@@ -139,7 +205,7 @@ test('validatePlan: cut-off after start and training overlapping are refused', (
 });
 
 test('publishCampaign: adds the next campaign with its plan and warns when stock is short', () => {
-  const S = seed();
+  const S = recordSplit(seed(), { village: 'A', lead: 'polio', between: ['polio', 'bednets'], agreedBy: ['polio', 'bednets'] }, 'cdu').state;
   const f = { ...planBase, prog: 'polio', type: 'Vaccination' };
   const r = publishCampaign(S, f, 'prog');
   assert.equal(r.id, 'C15');
@@ -183,6 +249,7 @@ test('householdReach: each household counts once across diseases', () => {
 
 test('coverageTarget: null without a plan; compares reach with target once a plan exists', () => {
   const S = seed();
+  S.campaigns.forEach(c => delete c.plan);
   assert.equal(coverageTarget(S, ['smc']), null);
   S.campaigns[0].plan = { total: 100, doses: 80 };
   const t = coverageTarget(S, ['smc']);
@@ -278,4 +345,47 @@ test('attentionItems: an ended campaign with a plan that is not closed is flagge
   S.campaigns[0].plan = { commodity: 'Drug', total: 3, doses: 3, workers: 1 };
   S.today = '2027-01-21';
   assert.ok(attentionItems(S).some(i => i.kind === 'close'));
+});
+
+test('joinImpact: P1 bednets on C1 shows people, stock left, and no extra workers', () => {
+  const S = seed();
+  S.today = '2027-01-06';
+  const im = joinImpact(S, 'P1');
+  assert.equal(im.people, 2, 'Ruth and Ann in Village B');
+  assert.equal(im.doses, 2);
+  assert.equal(im.stockLeft, 48, '50 bednets less 2 doses; the lead drug stock is separate');
+  assert.equal(im.needAfter, 1);
+  assert.equal(im.extraWorkers, 0);
+  assert.equal(im.pay, 2 * 3 + 2 * 0.5);
+  assert.equal(im.canAccept, im.blocks.length === 0);
+});
+
+test('joinImpact: a longer service adds workers and a training gap; stock shortage blocks accept', () => {
+  const S = seed();
+  S.today = '2027-01-06';
+  S.participations[0].addMin = 3000;
+  const im = joinImpact(S, 'P1');
+  assert.ok(im.extraWorkers >= 1, 'extra workers needed');
+  assert.ok(im.trainingGap >= 1, 'no bednets training yet');
+  assert.equal(im.canAccept, true, 'training is a warning, not a block');
+  S.stock.find(x => x.commodity === 'Bednet').qty = 1;
+  const short = joinImpact(S, 'P1');
+  assert.equal(short.canAccept, false);
+  assert.match(decideJoin(S, 'P1', true, 'cdu', { acknowledged: true }).error, /Short by/);
+});
+
+test('joinImpact: after the cut-off, accept is blocked with the reason', () => {
+  const S = seed();
+  S.today = '2027-01-10';
+  const im = joinImpact(S, 'P1');
+  assert.equal(im.canAccept, false);
+  assert.match(im.blocks[0], /cut-off/);
+});
+
+test('joinPlan: refuses non-positive doses, bad coverage and an empty commodity', () => {
+  const S = seed();
+  S.today = '2027-01-06';
+  assert.match(requestJoin(S, 'C1', 'bednets', { vils: ['B'], dpp: 0 }, 'x').error, /doses/);
+  assert.match(requestJoin(S, 'C1', 'bednets', { vils: ['B'], tcov: 150 }, 'x').error, /coverage/);
+  assert.match(requestJoin(S, 'C1', 'bednets', { vils: ['B'], commodity: '  ' }, 'x').error, /commodity/);
 });

@@ -40,11 +40,17 @@ export function seed() {
       { id: 'T5', worker: 'W2', programme: 'polio', start: '2027-01-11', end: '2027-01-14' }
     ],
     // Commodities on hand at the focal store. A dose can only be issued from stock.
-    stock: [{ commodity: 'Drug', qty: 200 }],
+    stock: [{ commodity: 'Drug', qty: 200 }, { commodity: 'Bednet', qty: 50 }],
+    // Attribute registry: programmes add attributes to what workers collect. Records hold them by name.
+    attributes: [{ name: 'Age', addedBy: 'cdu' }, { name: 'Sex', addedBy: 'cdu' }, { name: 'Bed net owned', addedBy: 'bednets' }],
+    // Geography splits: where two lead programmes overlap in one village, the CDU records which one leads it.
+    splits: [],
     campaigns: [
-      { id: 'C1', programme: 'smc', ctype: 'Drug administration', createdBy: 'plan', villages: ['A', 'B'], start: '2027-01-05', end: '2027-01-20', cutoff: '2027-01-08' },
+      { id: 'C1', programme: 'smc', ctype: 'Drug administration', createdBy: 'plan', villages: ['A', 'B'], start: '2027-01-05', end: '2027-01-20', cutoff: '2027-01-08', recruited: 1,
+        plan: { pop: { A: 3, B: 2 }, total: 5, days: 16, strategy: 'Door to door', ts: '2026-12-01', te: '2027-01-04', pppd: 2, ratio: 5, workers: 1, supervisors: 1, commodity: 'Drug', dpp: 1, tcov: 100, doses: 5, ages: ['Under 5'] } },
       { id: 'C2', programme: 'polio', ctype: 'Vaccination', createdBy: 'prog', villages: ['A'], start: '2027-01-08', end: '2027-01-25', cutoff: '2027-01-15' },
-      { id: 'C3', programme: 'bednets', ctype: 'Vector control', createdBy: 'camp', villages: ['B'], start: '2027-01-08', end: '2027-02-02', cutoff: '2027-01-20' },
+      { id: 'C3', programme: 'bednets', ctype: 'Vector control', createdBy: 'camp', villages: ['B'], start: '2027-01-08', end: '2027-02-02', cutoff: '2027-01-20', recruited: 1,
+        plan: { pop: { B: 2 }, total: 2, days: 26, strategy: 'Door to door', ts: '2026-12-01', te: '2027-01-04', pppd: 2, ratio: 5, workers: 1, supervisors: 1, commodity: 'Bednet', dpp: 1, tcov: 100, doses: 2, ages: ['All ages'] } },
       { id: 'C4', programme: 'smc', ctype: 'Drug administration', createdBy: 'plan', villages: ['B'], start: '2027-02-01', end: '2027-02-14', cutoff: '2027-01-28' },
       { id: 'C5', programme: 'polio', ctype: 'Vaccination', createdBy: 'prog', villages: ['A', 'B'], start: '2027-02-10', end: '2027-02-24', cutoff: '2027-02-05' },
       { id: 'C6', programme: 'bednets', ctype: 'Vector control', createdBy: 'camp', villages: ['A'], start: '2027-03-01', end: '2027-03-15', cutoff: '2027-02-20' },
@@ -209,15 +215,36 @@ export function stockWarning(S, plan) {
   return have < plan.doses ? `Warning: ${have} ${plan.commodity} on hand; this plan needs ${plan.doses}.` : null;
 }
 
-// ---- Joins: a joining programme adds its service to the lead's campaign. No parallel campaign. ----
+// ---- Joins: a joining programme asks the CDU to add its service to the lead's campaign. No parallel campaign. ----
 
-export function joinPlan(S, c, mp, { vils = [], ctype = '' }) {
+const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+
+// Assumptions behind the join impact. Stated on screen so the CDU can challenge them.
+export const WORK_MINUTES = 420; // paid working minutes per worker per day
+export const DEFAULT_COMMODITY = { smc: 'Drug', polio: 'Vaccine', bednets: 'Bednet' };
+
+export function joinPlan(S, c, mp, { vils = [], ctype = '', attrs = [], newAttrs = [], dpp = 1, commodity, addMin = 0.5, trainDays = 5, tcov }) {
   const errs = [], lines = [];
   const prog = S.programmes[mp];
+  const com = (commodity ?? DEFAULT_COMMODITY[mp] ?? '').toString().trim();
+  const cov = Number(tcov ?? (c.plan ? c.plan.tcov : 90));
   if (c.programme === mp) errs.push('Your programme leads this campaign.');
   if (S.today > c.cutoff) errs.push(`The opt-in cut-off was ${c.cutoff}.`);
+  if (!RATES[mp]) errs.push(`${prog || 'This programme'} has no payment rates yet, so its workers cannot be paid for this service.`);
+  if (!(Number(dpp) > 0)) errs.push('Enter how many doses each person needs.');
+  if (!(Number(addMin) >= 0)) errs.push('Extra minutes per person cannot be negative.');
+  if (!(Number.isInteger(Number(trainDays)) && Number(trainDays) >= 0)) errs.push('Training days must be a whole number, zero or more.');
+  if (!(cov > 0 && cov <= 100)) errs.push('Target coverage must be between 1 and 100.');
+  if (!com) errs.push('Enter the commodity your service uses.');
   if (!vils.length) errs.push('Choose at least one village.');
   if (vils.some(v => !c.villages.includes(v))) errs.push('Villages must be among the lead campaign\'s villages.');
+  const known = S.attributes || [];
+  const unknown = attrs.filter(a => !known.some(k => k.name === a));
+  if (unknown.length) errs.push(`Choose attributes from the registry: ${unknown.join(', ')}.`);
+  const fresh = newAttrs.map(n => n.trim()).filter(Boolean);
+  const dupes = fresh.filter(n => known.some(k => k.name.toLowerCase() === n.toLowerCase()));
+  if (dupes.length) errs.push(`${dupes.join(', ')} already in the registry. Tick it in the list instead.`);
+  if (new Set(fresh.map(n => n.toLowerCase())).size !== fresh.length) errs.push('Each new attribute is listed once.');
   const clash = S.campaigns.filter(x => x.programme === mp && x.id !== c.id && x.villages.some(v => vils.includes(v)) && x.start <= c.end && x.end >= c.start);
   const clashP = S.participations.filter(p => p.programme === mp && p.campaign !== c.id && (p.villages || []).some(v => vils.includes(v)) && (() => {
     const k = S.campaigns.find(y => y.id === p.campaign);
@@ -225,13 +252,17 @@ export function joinPlan(S, c, mp, { vils = [], ctype = '' }) {
   })());
   const days = dn(c.cutoff) - dn(S.today);
   const vnames = vils.map(v => S.villages[v]).join(', ') || 'no villages yet';
+  const allAttrs = [...new Set([...attrs, ...fresh])];
   lines.push(`${prog} adds its ${ctype || 'service'} to ${c.id} in ${vnames}, on the campaign's shared dates ${c.start} to ${c.end}.`);
   lines.push('No new campaign is created. Your services sit inside the lead campaign.');
+  lines.push(allAttrs.length ? `${prog} collects: ${allAttrs.join(', ')}.` : `${prog} collects no extra attributes.`);
+  if (fresh.length) lines.push(`${fresh.join(', ')} will be added to the registry under ${prog}, for other programmes to see.`);
+  if (RATES[mp]) lines.push(`Paid at the ${prog} rates: ${RATES[mp].dose} per dose, ${RATES[mp].info} per information task.`);
   if (clash.length || clashP.length) lines.push(`Warning: ${prog} already runs ${[...clash.map(x => x.id), ...clashP.map(p => p.campaign)].join(', ')} in these villages on overlapping dates.`);
-  lines.push(`${S.programmes[c.programme]} accepts or declines. Until then the join is pending.`);
+  lines.push('The Campaign Delivery Unit accepts or declines. Until then the join is pending.');
   lines.push(`Once accepted, your workers can record visits for ${prog} in these villages from ${c.start}.`);
   lines.push(`Opt-in closes ${c.cutoff}${days >= 0 ? ` (${days} day${days === 1 ? '' : 's'} left)` : ''}.`);
-  return { errs, lines, vils, ctype };
+  return { errs, lines, vils, ctype, attrs: allAttrs, newAttrs: fresh, dpp: Number(dpp), commodity: com, addMin: Number(addMin), trainDays: Number(trainDays), tcov: cov };
 }
 
 export function requestJoin(S, cid, mp, form, actor) {
@@ -241,15 +272,84 @@ export function requestJoin(S, cid, mp, form, actor) {
   if (plan.errs.length) return { error: plan.errs[0], errs: plan.errs };
   const next = structuredClone(S);
   const id = 'P' + (next.participations.length + 1);
-  next.participations.push({ id, campaign: cid, programme: mp, status: 'pending', villages: plan.vils, ctype: plan.ctype, summary: plan.lines[0] });
-  addLog(next, actor, `asked to add ${S.programmes[mp]} to ${cid}`);
+  next.participations.push({ id, campaign: cid, programme: mp, status: 'pending', to: 'cdu', villages: plan.vils, ctype: plan.ctype, attrs: plan.attrs, summary: plan.lines[0], dpp: plan.dpp, commodity: plan.commodity, addMin: plan.addMin, trainDays: plan.trainDays, tcov: plan.tcov });
+  if (plan.newAttrs.length) next.attributes = [...(next.attributes || []), ...plan.newAttrs.map(name => ({ name, addedBy: mp }))];
+  addLog(next, actor, `asked the CDU to add ${S.programmes[mp]} to ${cid}`);
   return { state: next, id, lines: plan.lines };
 }
 
-export function decideJoin(S, pid, ok, actor) {
+// What accepting a join would do to the lead campaign: workers, supervisors, days, training, stock, payments, people.
+// Blocks stop an accept; warnings are shown and must be acknowledged.
+export function joinImpact(S, pid) {
   const p = S.participations.find(x => x.id === pid);
   if (!p) return { error: 'No such join.' };
   const c = S.campaigns.find(x => x.id === p.campaign);
+  if (!c) return { error: 'No such campaign.' };
+  const joiner = S.programmes[p.programme], lead = S.programmes[c.programme];
+  const blocks = [], warns = [];
+  const base = { pid, campaign: c.id, ctype: p.ctype || '', joiner, lead, villages: (p.villages || c.villages).map(v => S.villages[v]), start: c.start, end: c.end, cutoff: c.cutoff, blocks, warns };
+  if (!c.plan) { blocks.push(`${c.id} has no delivery plan, so the join cannot be measured against it.`); return { ...base, canAccept: false }; }
+  const plan = c.plan;
+  const pv = p.villages || c.villages;
+  // Target people: bednets reach everyone; SMC and polio reach children under 5.
+  const people = pv.reduce((a, v) => a + S.households.filter(h => h.village === v).reduce((b, h) => b + h.members.filter(m => p.programme === 'bednets' || m.age < 5).length, 0), 0);
+  const tcov = p.tcov ?? plan.tcov ?? 90, dpp = p.dpp ?? 1, addMin = p.addMin ?? 0.5, trainDays = p.trainDays ?? 5;
+  const commodity = p.commodity || DEFAULT_COMMODITY[p.programme] || '';
+  const days = plan.days, recruited = c.recruited || 0;
+  // Minutes: the lead's own work at its pace, plus the joiner's people at the same pace plus its extra minutes per person.
+  const leadMin = plan.total * WORK_MINUTES / plan.pppd;
+  const extraMin = people * (WORK_MINUTES / plan.pppd + addMin);
+  const needAfter = Math.ceil((leadMin + extraMin) / (WORK_MINUTES * days));
+  const extraWorkers = Math.max(0, needAfter - plan.workers);
+  const toRecruit = Math.max(0, needAfter - recruited);
+  const supAfter = needAfter ? Math.ceil(needAfter / plan.ratio) : 0;
+  const dayNow = recruited ? Math.ceil(leadMin / (WORK_MINUTES * recruited)) : null;
+  const dayAfter = recruited ? Math.ceil((leadMin + extraMin) / (WORK_MINUTES * recruited)) : null;
+  // Training: workers who will deliver the joined service need training for that programme ending before the campaign starts.
+  const trained = S.workers.filter(w => S.training.some(t => t.worker === w.id && t.programme === p.programme && t.end <= c.start)).length;
+  const trainingGap = Math.max(0, needAfter - trained);
+  const daysToStart = dn(c.start) - dn(S.today);
+  // Stock: the lead's undelivered doses and the joiner's doses come from the same stock when the commodity matches.
+  const delivered = S.doses.filter(d => d.campaign === c.id && d.type === 'dose').length;
+  const leadDoses = plan.commodity === commodity ? Math.max(0, plan.doses - delivered) : 0;
+  const doses = Math.ceil(people * tcov / 100 * dpp);
+  const st = S.stock.find(x => x.commodity === commodity);
+  const have = st ? st.qty : 0;
+  const stockLeft = have - leadDoses - doses;
+  const rate = RATES[p.programme] || { dose: 0, info: 0 };
+  const pay = doses * rate.dose + people * rate.info;
+  // Consequences and warnings.
+  if (S.today > c.cutoff) blocks.push(`The opt-in cut-off was ${c.cutoff}. The CDU cannot accept new participants now.`);
+  if (stockLeft < 0) blocks.push(`${commodity}: ${have} on hand, but ${leadDoses + doses} are needed. Short by ${-stockLeft}.`);
+  if (!people) warns.push('No one in these villages is in the target group, so this service reaches nobody.');
+  if (toRecruit > 0) warns.push(`Recruit ${toRecruit} more worker${toRecruit === 1 ? '' : 's'} before ${c.start}.`);
+  if (trainingGap > 0) warns.push(`${trainingGap} worker${trainingGap === 1 ? ' has' : 's have'} no ${joiner} training ending before ${c.start}. Record training before the campaign starts.`);
+  if (daysToStart >= 0 && trainDays > daysToStart) warns.push(`New training takes ${trainDays} days; only ${daysToStart} days remain before ${c.start}.`);
+  if (dayAfter !== null && dayAfter > days) warns.push(`With ${recruited} recruited, the work takes ${dayAfter} days; the campaign has ${days}.`);
+  if (supAfter > plan.supervisors) warns.push(`${supAfter - plan.supervisors} more supervisor${supAfter - plan.supervisors === 1 ? '' : 's'} needed.`);
+  const clashP = S.participations.some(x => x.id !== pid && x.programme === p.programme && x.campaign !== c.id && (x.villages || []).some(v => pv.includes(v)));
+  if (clashP) warns.push(`${joiner} already has a request in these villages on another campaign.`);
+  return {
+    ...base, people, tcov, dpp, addMin, trainDays, commodity,
+    plan: { workers: plan.workers, supervisors: plan.supervisors, days },
+    recruited, needAfter, extraWorkers, toRecruit, supAfter, dayNow, dayAfter,
+    trained, trainingGap, daysToStart,
+    leadDoses, doses, have, stockLeft, pay, canAccept: blocks.length === 0
+  };
+}
+
+// Only the CDU accepts or declines. It cannot accept after the cut-off, or while stock is short, and must acknowledge the consequences.
+export function decideJoin(S, pid, ok, actor, { acknowledged = false } = {}) {
+  if (actor !== 'cdu') return { error: 'Only the Campaign Delivery Unit accepts or declines joins.' };
+  const p = S.participations.find(x => x.id === pid);
+  if (!p) return { error: 'No such join.' };
+  const c = S.campaigns.find(x => x.id === p.campaign);
+  if (ok && S.today > c.cutoff) return { error: `The opt-in cut-off was ${c.cutoff}. The CDU cannot accept new participants now.` };
+  if (ok) {
+    const im = joinImpact(S, pid);
+    if (im.blocks && im.blocks.length) return { error: im.blocks[0], impact: im };
+    if (!acknowledged) return { error: 'Read the consequences and tick that you accept them before accepting.', impact: im };
+  }
   const next = structuredClone(S);
   if (ok) {
     next.participations.find(x => x.id === pid).status = 'accepted';
@@ -266,6 +366,36 @@ export function withdraw(S, cid, mp, actor) {
   next.participations = next.participations.filter(p => !(p.campaign === cid && p.programme === mp));
   addLog(next, actor, `withdrew from ${cid}`);
   return { state: next };
+}
+
+// ---- Geography splits: where two lead programmes overlap in one village, the CDU records which one leads it ----
+
+export function recordSplit(S, { village, lead, between = [], agreedBy = [] }, actor) {
+  if (actor !== 'cdu') return { error: 'Only the Campaign Delivery Unit records a geography split.' };
+  if (!S.villages[village]) return { error: 'Choose a village.' };
+  if (between.length !== 2 || between[0] === between[1]) return { error: 'A split is between two different programmes.' };
+  if (!between.every(p => S.programmes[p])) return { error: 'Choose two programmes.' };
+  if (!between.includes(lead)) return { error: 'The leading programme must be one of the two.' };
+  if (!sameSet(agreedBy, between)) return { error: 'Both programmes must agree to the split before it is recorded.' };
+  const splits = S.splits || [];
+  if (splits.some(s => s.village === village && sameSet(s.between, between))) return { error: `A split for ${S.villages[village]} between these programmes is already recorded.` };
+  const next = structuredClone(S);
+  next.splits = [...splits, { id: 'S' + (splits.length + 1), village, lead, between: [...between], recordedBy: actor }];
+  addLog(next, actor, `recorded a split in ${S.villages[village]}: ${S.programmes[lead]} leads`);
+  return { state: next };
+}
+
+// A village is led by one programme at a time on overlapping dates. Another lead may take it only under a recorded split.
+export function leadClash(S, prog, vils, start, end) {
+  if (!start || !end) return null;
+  for (const x of S.campaigns) {
+    if (x.programme === prog || x.start > end || x.end < start) continue;
+    for (const v of x.villages.filter(v => vils.includes(v))) {
+      const split = (S.splits || []).some(s => s.village === v && s.lead === prog && s.between.includes(x.programme));
+      if (!split) return `${S.villages[v]} is already in ${x.id}, led by ${S.programmes[x.programme]}, on overlapping dates. The CDU must record a geography split before you publish here.`;
+    }
+  }
+  return null;
 }
 
 // ---- Delivery plan ----
@@ -313,6 +443,8 @@ export function validatePlan(S, f) {
 export function publishCampaign(S, f, actor) {
   const { errs, plan } = validatePlan(S, f);
   if (errs.length) return { error: errs[0], errs };
+  const clash = leadClash(S, f.prog, f.vils, f.start, f.end);
+  if (clash) return { error: clash, errs: [clash] };
   const next = structuredClone(S);
   const id = nextId(next);
   next.campaigns.push({ id, programme: f.prog, ctype: f.type, createdBy: actor, villages: f.vils, start: f.start, end: f.end, cutoff: f.cut, plan });
@@ -416,7 +548,7 @@ export function attentionItems(S) {
     const w = stockWarning(S, c.plan);
     if (w) items.push({ kind: 'stock', n: 1, text: `${c.id}: ${w.replace(/^Warning: /, '')}` });
   });
-  if (pend.length) items.push({ kind: 'pending', n: pend.length, text: `${pend.length} join${pend.length === 1 ? '' : 's'} waiting for a lead programme's decision` });
+  if (pend.length) items.push({ kind: 'pending', n: pend.length, text: `${pend.length} join${pend.length === 1 ? '' : 's'} waiting for the CDU's decision` });
   if (noPlan.length) items.push({ kind: 'noplan', n: noPlan.length, text: `${noPlan.length} campaign${noPlan.length === 1 ? '' : 's'} with no delivery plan: ${noPlan.map(c => c.id).join(', ')}` });
   if (short.length) items.push({ kind: 'short', n: short.length, text: `${short.length} campaign${short.length === 1 ? '' : 's'} short of workers: ${short.map(c => `${c.id} (${c.plan.workers - (c.recruited || 0)} short)`).join(', ')}` });
   return items;

@@ -138,6 +138,30 @@ h3.step-h{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(
 .lrow{display:flex;gap:12px;width:100%;text-align:left;background:#fff;border:none;border-radius:14px;padding:12px 14px;margin-bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,.06);cursor:pointer}
 .lrow .bar{width:6px;border-radius:3px;flex:0 0 6px}
 .vpin{background:#363636;color:#fff;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3);transform:translate(-50%,-50%)}
+.role-row{background:var(--soft);border-left:8px solid var(--line);border-radius:18px;padding:16px 20px 20px;margin:0 0 24px}
+.role-row h2.sub{margin:4px 0 12px;font-size:17px}
+.roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.role{background:#fff;border-radius:18px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.06);display:flex;flex-direction:column;gap:10px}
+.role h3{margin:0;font-size:17px}
+.role ul{margin:4px 0 0;padding-left:18px;color:var(--ink)}
+.role .btn{margin-top:auto;align-self:flex-start}
+.tl-wrap{overflow-x:auto;background:#fff;border-radius:18px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.tl-min{min-width:980px}
+.tl-r{display:grid;grid-template-columns:280px 1fr;border-bottom:1px solid var(--line)}
+.tl-r.head{position:sticky;top:0;z-index:2;background:#fff;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+.tl-r.head .tl-trk{display:grid;grid-template-columns:repeat(12,1fr);background:none;min-height:0}
+.tl-r.head .tl-trk span{padding:10px 6px;border-left:1px solid var(--line)}
+.tl-lab{padding:10px 12px;font-size:13px;border-right:1px solid var(--line)}
+.tl-r.li .tl-lab{cursor:pointer}
+.tl-r.grp .tl-lab{background:var(--soft);font-size:14px;font-weight:700;padding:8px 12px}
+.tl-r.grp .tl-trk{min-height:0;height:28px}
+.tl-r.pi .tl-lab{padding-left:30px;font-size:12.5px;background:#FBFAF9;cursor:pointer}
+.tl-trk{position:relative;min-height:48px;background-image:repeating-linear-gradient(to right,var(--line) 0 1px,transparent 1px calc(100%/12))}
+.tl-r.pi .tl-trk{min-height:40px}
+.tl-bar{position:absolute;top:12px;height:22px;border:none;border-radius:999px;color:#fff;font-size:12px;font-weight:600;padding:0 10px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;min-width:6px}
+.tl-r.pi .tl-bar{top:9px;height:20px;font-size:11px}
+.tl-cut{position:absolute;top:6px;bottom:6px;width:2px;background:var(--warn)}
+.tl-today{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);z-index:1}
 @media(max-width:860px){.cal-split{grid-template-columns:1fr}.cal-right{position:static;height:380px}.cal-day{min-height:90px}.cal-ev{font-size:10px}}
 #tip{position:fixed;display:none;max-width:300px;background:var(--ink);color:#fff;padding:9px 12px;border-radius:10px;font-size:13px;line-height:1.4;pointer-events:none;z-index:100;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 </style>
@@ -146,17 +170,18 @@ h3.step-h{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(
 <header class="top">
   <div class="top-row">
     <div class="logo">Campaigns</div>
-    <label class="testdate" data-tip="Switch to another role to see what it can see and do. The screens and actions change with the role.">Viewing as <select id="roleSel"></select></label>
+    <a class="btn ghost sm" href="play.html" style="text-decoration:none" data-tip="Watch the campaigns play out over one year.">Play view</a>
+    <button class="btn ghost sm" id="switchBtn" data-do="entry" style="display:none" data-tip="Go back to the role page to choose another role.">Switch role</button>
     <label class="testdate" data-tip="Test only. Changes the date used for cut-offs and live campaigns, for everyone using this page.">Test date <input type="date" id="today"></label>
     <button class="btn" id="pubBtn" style="display:none" data-tip="Lead a new campaign for your programme. You set the plan; other programmes can ask to add their services until the cut-off.">Publish a campaign</button>
     <button class="btn ghost sm" id="resetBtn" data-tip="Erase all test data and restore the starting data. This cannot be undone.">Reset test data</button>
   </div>
-  <div class="who-wrap"><div class="muted small" style="margin-bottom:8px">Each card shows what that role did last. Select a card, or use Viewing as, to act in that role.</div><div class="band" id="band"></div></div>
   <nav class="tabs" id="nav"></nav>
   <div class="scope" id="scope"></div>
 </header>
 
 <main id="main">
+<section id="entry"><div id="entryBody"></div></section>
 <section id="home"><div id="homeBody"></div></section>
 
 <section id="cal">
@@ -172,7 +197,7 @@ h3.step-h{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(
         <select id="calF" data-tip="Show one disease, or all diseases."></select>
       </div>
       <div class="cal-toolbar">
-        <div class="seg" id="calViewSeg"><button data-v="cal" data-tip="Show the campaigns on a month calendar.">Calendar view</button><button data-v="list" data-tip="Show the campaigns as a list, sorted by start date.">List view</button></div>
+        <div class="seg" id="calViewSeg"><button data-v="cal" data-tip="Show the campaigns on a month calendar.">Calendar view</button><button data-v="list" data-tip="Show the year by month. Each campaign is a bar across the months it runs, grouped by disease. Services other programmes add are nested under it.">By month</button></div>
         <div class="seg" id="calAreaSeg"><button data-a="1" data-tip="Show only campaigns in the area the map is showing.">Map area</button><button data-a="0" data-tip="Show every campaign in the district, whatever the map shows.">Whole district</button></div>
         <span class="muted small" id="calCount"></span>
       </div>
@@ -187,6 +212,7 @@ h3.step-h{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(
 <section id="central">
   <h1>Central view</h1>
   <p class="lead">Every campaign, programme and disease in the district, and the delivery queue.</p>
+  <div id="cduJoins"></div>
   <div class="explain">
     <div data-tip="Your programme publishes a campaign. Other programmes can then ask to add their services to it until the cut-off."><b>Lead</b><br><span class="muted small">Publish a campaign. Its programme sets the villages, dates, delivery plan and opt-in cut-off.</span></div>
     <div data-tip="Another programme adds its service to a campaign you lead. No new campaign is created. You accept or decline."><b>Add services</b><br><span class="muted small">Another programme adds its service to the shared campaign, on the shared dates. The lead accepts or declines.</span></div>
@@ -200,7 +226,8 @@ h3.step-h{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(
   <div class="grid" id="centralGrid"></div>
   <div id="attn"></div>
   <div id="trainStock"></div>
-  <h2 class="sub">Delivery planning</h2>
+  <h2 class="sub" id="recruitTitle">Worker recruitment and delivery planning</h2>
+  <p class="muted small">Each campaign with a delivery plan shows how many workers it needs. The CDU records how many are recruited here.</p>
   <table>
     <thead><tr><th>Campaign</th><th>Lead</th><th>Campaign dates</th><th>Training</th><th>Target people</th><th>Workers needed</th><th>Workers recruited</th><th>Supervisors</th><th>Doses to plan</th></tr></thead>
     <tbody id="planRows"></tbody>
@@ -243,7 +270,7 @@ h3.step-h{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(
 
 <section id="enum">
   <h1>Enumerate households</h1>
-  <p class="lead">Record a household in your village. Possible duplicates are flagged for a supervisor.</p>
+  <p class="lead">Record a household in your village. Possible duplicates are flagged for a Data Quality Supervisor.</p>
   <div class="two">
     <div class="panelcard" id="enumForm">
       <label class="small muted">Village</label><br><select id="enV" style="width:100%" data-tip="The village where the household lives."></select>

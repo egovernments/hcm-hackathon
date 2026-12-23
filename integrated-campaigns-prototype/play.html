@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Campaign play view: one year</title>
+<style>
+  :root { --ink:#1F1F1F; --muted:#6B6B6B; --line:#E6E3DE; --bg:#F4F3EF; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:12px 20px; background:#fff; border-bottom:1px solid var(--line); }
+  header a { color:var(--ink); font-size:14px; }
+  .muted { color:var(--muted); }
+  .small { font-size:12px; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 20px; background:#fff; border-bottom:1px solid var(--line); }
+  .controls button { border:1px solid #B9B6B3; background:#fff; border-radius:999px; padding:8px 16px; font-weight:600; cursor:pointer; }
+  .controls button.pri { background:#1F1F1F; color:#fff; border-color:#1F1F1F; min-width:96px; }
+  .controls select { padding:7px 10px; border-radius:8px; border:1px solid #B9B6B3; }
+  #scrub { flex:1; min-width:220px; }
+  #date { font-variant-numeric: tabular-nums; min-width:220px; font-weight:600; }
+  main { display:grid; grid-template-columns: minmax(0,1fr) 340px; gap:16px; padding:16px 20px; }
+  section.map { background:#fff; border:1px solid var(--line); border-radius:14px; padding:12px; }
+  #map { width:100%; height:560px; display:block; border-radius:10px; cursor:grab; touch-action:none; }
+  .zoom { display:flex; gap:8px; align-items:center; margin-bottom:8px; font-size:13px; }
+  .zoom button { border:1px solid #B9B6B3; background:#fff; border-radius:8px; padding:4px 12px; cursor:pointer; }
+  .key i.ring { background:transparent; border:3px dashed; border-radius:50%; width:14px; height:14px; }
+  .key i.dot { background:#fff; border:1px solid #4A4A4A; border-radius:50%; width:10px; height:10px; }
+  .tilestat { font-size:13px; margin:0 0 8px; }
+  .coverage { position:sticky; top:0; z-index:10; display:grid; grid-template-columns:repeat(3,1fr); gap:14px; padding:10px 20px; background:#fff; border-bottom:1px solid var(--line); }
+  .cov-h { display:flex; align-items:center; gap:6px; font-size:14px; }
+  .cov-h i { width:12px; height:12px; border-radius:3px; display:inline-block; }
+  .cov-n { display:flex; justify-content:space-between; font-size:13px; margin:4px 0; }
+  .bar { height:8px; background:#EEEBE6; border-radius:4px; overflow:hidden; margin-bottom:3px; }
+  .bar span { display:block; height:100%; }
+  @media (max-width: 900px) { .coverage { grid-template-columns:1fr; } }
+  .keys { display:flex; flex-wrap:wrap; gap:14px; margin-top:10px; font-size:13px; }
+  .key { display:inline-flex; align-items:center; gap:6px; }
+  .key i { width:12px; height:12px; border-radius:3px; display:inline-block; }
+  .totals { margin-top:10px; display:flex; flex-wrap:wrap; gap:14px; font-size:13px; }
+  aside { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; max-height:640px; overflow:auto; }
+  aside h3 { margin:6px 0 8px; font-size:15px; }
+  .row { padding:8px 0; border-bottom:1px solid var(--line); }
+  .row:last-child { border-bottom:none; }
+  .chip { display:inline-block; color:#fff; font-size:11px; font-weight:600; border-radius:999px; padding:2px 8px; margin:2px 4px 2px 0; }
+  section.timeline { margin:0 20px 20px; background:#fff; border:1px solid var(--line); border-radius:14px; padding:10px; }
+  #timeline { width:100%; height:200px; display:block; cursor:pointer; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div><b>Campaign play view</b> <span class="muted">District of 500,000 people, 150,000 children · one year, 2027</span></div>
+  <a href="index.html">Back to the prototype</a>
+</header>
+<div class="coverage" id="coverage" aria-label="Covered and not covered, by disease"></div>
+<div class="controls">
+  <button class="pri" id="play">Play</button>
+  <button id="reset">Reset</button>
+  <select id="speed" aria-label="Playback speed"></select>
+  <input type="range" id="scrub" min="0" max="365" step="0.1" value="0" aria-label="Scrub through the year">
+  <span id="date"></span>
+</div>
+<main>
+  <section class="map">
+    <div class="zoom">
+      <span><b>Simulated slice of Village A</b> · each dot is a person sampled from the village. Drag to pan, scroll or use the buttons to zoom.</span>
+      <button id="zin" type="button">Zoom in</button>
+      <button id="zout" type="button">Zoom out</button>
+      <button id="zfit" type="button">Fit</button>
+    </div>
+    <div class="tilestat" id="tilestat"></div>
+    <canvas id="map" role="img" aria-label="Zoomed view of simulated households. Each dot is a person. Dashed outlines show whether a compound is reached by the campaigns running now."></canvas>
+    <div class="keys" id="legend"></div>
+    <div class="totals" id="totals"></div>
+  </section>
+  <aside>
+    <h3>Running now</h3>
+    <div id="active"></div>
+    <h3>All campaigns this year</h3>
+    <div id="list"></div>
+  </aside>
+</main>
+<section class="timeline">
+  <canvas id="timeline" aria-label="Timeline of campaigns by disease. Click to jump to a date."></canvas>
+</section>
+<script type="module">
+  import { start } from './play.js';
+  start(document);
+</script>
+</body>
+</html>
