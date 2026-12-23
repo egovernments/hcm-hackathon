@@ -103,3 +103,10 @@ test('top-two reminders are recorded, not failed, before batching is live', () =
   assert.ok(checks.some((c) => c.name === 'reminder behaviour: top-two'));
   assert.ok(passed(checks), JSON.stringify(checks));
 });
+
+test("the SOP's own item wording is not counted as earlier speech", () => {
+  const visit: Visit = { id: 'X', title: '', group: 'Idle', packs: [], steps: [], expect: { saved: 'visit', excludes: ['fever'] } };
+  const body = { ...result, sop: [{ item: rule('normal.eligibility').item, status: 'covered' }] };
+  const checks = evaluate(visit, record({ exchanges: [{ endpoint: 'analyse', at: 0, sent: { transcript: 'I live alone.' }, status: 200, body }] }), rules);
+  assert.equal(checks.find((c) => c.name === 'no earlier speech in analyse result')?.pass, true);
+});

@@ -284,7 +284,10 @@ export function evaluate(visit: Visit, record: VisitRecord, rules: SopRule[]): C
 
   if (expect.excludes) {
     const words = expect.excludes;
-    const found = (label: string, text: string) => {
+    // The SOP's own fixed wording ("is the child well, any fever") is not speech from the door.
+    const items = rules.map((r) => r.item);
+    const found = (label: string, raw: string) => {
+      const text = items.reduce((t, item) => t.split(item).join(' '), raw);
       const hits = words.filter((w) => new RegExp(`\\b${w}\\b`, 'i').test(text));
       add(`no earlier speech in ${label}`, hits.length === 0, hits.length ? `contains: ${hits.join(', ')}` : undefined);
     };
