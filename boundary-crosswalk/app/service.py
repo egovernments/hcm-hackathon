@@ -37,6 +37,7 @@ from app.schemas import (
     LocateRequest,
     ProjectSubject,
     Signed,
+    TenantsRequest,
     TranslateRequest,
 )
 from app.settings import Settings
@@ -58,6 +59,8 @@ class Crosswalk:
         self.cache = cache
         self.observer = observer
         self.geometry = GeometryStore(settings, source)
+        # Tenants answered from the made-up seed files; the app sets it when it starts.
+        self.seed_tenants: frozenset[str] = frozenset()
 
     def _open(self, request: Signed) -> _Call:
         return _Call(self, request)
@@ -387,6 +390,60 @@ class Crosswalk:
         if together([window]) is None:
             raise invalid("window.from is after window.to")
         return window
+
+    def tenants(self, request: TenantsRequest) -> dict:
+        """What this deployment serves and how. Seed tenants are made up and listed to
+        anyone. The home tenant and the imported copies are named only to a caller who
+        passes the check that gates using them: a household search in the home tenant."""
+        settings = self.settings
+        listed = [
+            {
+                "id": tenant,
+                "kind": "seed",
+                "signIn": "not needed",
+                "answeredFrom": "made-up seed data",
+                "modes": ["shared codes", "geometry", "records"],
+            }
+            for tenant in sorted(self.seed_tenants)
+        ]
+        accepted = None
+        home = settings.access_home_tenant
+        if settings.live and home and request.RequestInfo.get("authToken"):
+            try:
+                self.source.confirm_records_access(home, request.RequestInfo)
+                accepted = True
+            except CrosswalkError as error:
+                if error.status not in (401, 403):
+                    raise
+                accepted = False
+        if accepted:
+            modes = ["records"] if settings.records_enabled else []
+            listed.append(
+                {
+                    "id": home,
+                    "kind": "home",
+                    "signIn": "needed",
+                    "answeredFrom": "HCM",
+                    "modes": ["shared codes", "geometry"],
+                }
+            )
+            listed.extend(
+                {
+                    "id": tenant,
+                    "kind": "copied",
+                    "signIn": "needed",
+                    "answeredFrom": "an imported copy in the database, which HCM does not serve",
+                    "modes": modes,
+                }
+                for tenant in sorted(settings.database_tenants)
+            )
+        answer = {
+            "tenants": listed,
+            "signInAvailable": settings.live,
+            "maxSubjects": settings.max_subjects,
+            "recordsMode": settings.records_enabled,
+        }
+        return answer if accepted is None else {**answer, "signInAccepted": accepted}
 
     def browse(self, request: BrowseRequest) -> dict:
         """One step of walking a tree: its hierarchy types, or one page of one node's

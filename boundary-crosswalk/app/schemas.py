@@ -111,6 +111,12 @@ class LocateRequest(Signed):
         return self
 
 
+class TenantsRequest(BaseModel):
+    """No tenant is named: the answer is the list. The sign-in is optional."""
+
+    RequestInfo: dict[str, Any] = Field(default_factory=dict)
+
+
 class BrowseRequest(Signed):
     """Without a hierarchy type: the tenant's hierarchy types. With one: a page of the
     children of `parent`, or of the top of the tree when no parent is given."""

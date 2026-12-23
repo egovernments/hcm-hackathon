@@ -20,6 +20,7 @@ from app.schemas import (
     FootprintRequest,
     LocateRequest,
     Signed,
+    TenantsRequest,
     TranslateRequest,
     describe_rejection,
 )
@@ -53,6 +54,7 @@ def create_app(settings: Settings | None = None, source: BoundarySource | None =
     source = source or seed
     cache = TreeCache(settings.tree_cache_max_trees, settings.tree_cache_seconds)
     service = Crosswalk(settings, source, cache, Observer(settings, records))
+    service.seed_tenants = frozenset(made_up)
     app = FastAPI(title="Boundary crosswalk", version="0.1.0")
 
     @app.exception_handler(CrosswalkError)
@@ -100,6 +102,10 @@ def create_app(settings: Settings | None = None, source: BoundarySource | None =
     @app.post("/compare")
     def compare(request: CompareRequest) -> dict:
         return marked(request, service.compare(request))
+
+    @app.post("/tenants")
+    def tenants(request: TenantsRequest) -> dict:
+        return service.tenants(request)
 
     @app.post("/browse")
     def browse(request: BrowseRequest) -> dict:
