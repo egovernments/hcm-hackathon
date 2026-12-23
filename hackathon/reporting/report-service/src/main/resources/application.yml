@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: report-service
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${SERVER_PORT:8080}
+
+report:
+  api:
+    base-path: ${REPORT_API_BASE_PATH:/report-service/v1}
+    internal-base-path: ${REPORT_API_INTERNAL_BASE_PATH:/report-service-internal/v1}

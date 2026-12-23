@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report service on Java
+- `report-service/`: the new service, Java 25 and Spring Boot 4.2. Models and API interfaces are generated from the contract at build time; an operation that is not built yet answers 501. Public and internal operations have separate base paths, both from configuration.
+
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
 - `mocks/`: a Prism mock of the contract, started with one command, and `check_mock.py`, which checks that every call returns each of its named examples.

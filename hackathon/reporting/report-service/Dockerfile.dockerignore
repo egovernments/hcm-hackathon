@@ -1,0 +1,4 @@
+*
+!openapi/report-service.yaml
+!report-service/pom.xml
+!report-service/src
