@@ -20,6 +20,8 @@ import { tangledMonths, untangle } from "./lib/untangle.js";
 import { describeTables, readChosen, tableOf } from "./lib/columns.js";
 import { SheetProblem, fetchSheet as readLinkedSheet, sheetUrl } from "./lib/sheet.js";
 import { isCalendar, readEvents } from "./lib/events.js";
+import { aboutPage } from "./lib/about.js";
+import { CAUSES, PRIVATE, WEAK, coverOf, fitsGap, gapsOf, lessonView, lessonsFor, readResults, resultView, totalsOf } from "./lib/insights.js";
 import { guidePage } from "./lib/guide.js";
 import { planState } from "./lib/plans.js";
 import { SHARED, activeRoundOf, actsFor, termsOf, withRounds } from "./lib/rounds.js";
@@ -342,9 +344,50 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     return { ok: true };
   };
 
-  const confirmOne = (org, id) => {
+  /** "Still correct", "It has started" or "It has finished". The last two also set the status, once the dates allow it. */
+  const confirmOne = (org, id, { status } = {}) => {
+    if (status !== undefined) {
+      const c = store.campaigns().find((x) => x.id === id);
+      if (!c || c.orgId !== org.id) throw new HttpError(403, "Only the organisation that owns a campaign can confirm it");
+      const isRight = ["planned", "confirmed"].includes(c.status) && (status === "confirmed" ? c.start <= today() : status === "completed" && c.end < today());
+      if (!isRight || !store.setStatus(org.id, id, status)) throw new HttpError(409, "The status of this campaign cannot change that way now");
+      store.log("campaign_confirmed", org.id);
+      return { ok: true };
+    }
     if (!store.confirmCampaign(org.id, id)) throw new HttpError(403, "Only the organisation that owns a campaign can confirm it");
     store.log("campaign_confirmed", org.id);
+    return { ok: true };
+  };
+
+  /** How a finished campaign went. HCM campaigns keep their results in HCM. */
+  const saveResultsOf = (org, id, body) => {
+    const c = store.campaigns().find((x) => x.id === id);
+    if (!c || c.orgId !== org.id) throw new HttpError(403, "Only the organisation that owns a campaign can add its results");
+    if (c.source === "HCM" || c.status === "cancelled" || c.end >= today()) throw new HttpError(409, "Results can be added once a campaign has finished");
+    let read;
+    try { read = readResults(body, c); } catch (e) { throw new HttpError(400, e.message); }
+    store.saveResults(c, read);
+    store.log("results_saved", org.id);
+    return { ok: true };
+  };
+
+  /** What an organisation may learn from others: shared results, once a coordinator has verified it. Coordinators see everything anyway. */
+  const learnsFrom = (org) => {
+    const all = org ? store.allResults() : [], isVerified = Boolean(org) && !store.unverified().has(org.id);
+    return { own: all.filter((r) => org.role === "coordinator" || r.org_id === org.id), others: isVerified && org.role !== "coordinator" ? all.filter((r) => r.org_id !== org.id && r.shared !== PRIVATE) : [] };
+  };
+  /** "We will cover this": a campaign takes over places that an earlier one missed. Without a campaign, the promise is taken back. */
+  const coverGap = (org, key, body) => {
+    const { own, others } = learnsFrom(org), gap = [...own, ...others].find((r) => r.key === key && r.missed && !r.closed), campaigns = store.campaigns();
+    if (!gap) throw new HttpError(404, "These places are not open any more");
+    const now = coverOf(gap, campaigns);
+    if (now && now.orgId !== org.id) throw new HttpError(409, `${now.org} already covers this`);
+    if (body.campaign === null) { store.coverGap(key, null); return { ok: true }; }
+    const c = campaigns.find((x) => x.id === body.campaign);
+    if (!c || c.orgId !== org.id) throw new HttpError(403, "Choose one of your own campaigns");
+    if (!fitsGap(gap, c) || c.end < today()) throw new HttpError(409, "Choose a campaign of the same type, in the same district, that is not over");
+    store.coverGap(key, c.id);
+    store.log("gap_covered", org.id);
     return { ok: true };
   };
 
@@ -620,16 +663,26 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
 
   const routes = {
     "GET /api/bootstrap": ({ org }) => ({
-      org: org && { ...org, email: store.account(org.id).email, confirmed: Boolean(store.account(org.id).confirmed), sheet: sheetFor(org), alertEmail: store.alertEmail(org.id), follows: store.follows(store.alertEmail(org.id)), contact: store.one("SELECT email, confirmed, shared FROM subscribers WHERE district = ? ORDER BY confirmed DESC", orgTopic(org.id)) ?? null }, today: today(), windowDays: config.windowDays, reasons: REASONS, categories: CATEGORIES, statuses: STATUSES, districts: store.districts(),
+      org: org && { ...org, verified: !store.unverified().has(org.id), email: store.account(org.id).email, confirmed: Boolean(store.account(org.id).confirmed), sheet: sheetFor(org), alertEmail: store.alertEmail(org.id), follows: store.follows(store.alertEmail(org.id)), contact: store.one("SELECT email, confirmed, shared FROM subscribers WHERE district = ? ORDER BY confirmed DESC", orgTopic(org.id)) ?? null }, today: today(), windowDays: config.windowDays, reasons: REASONS, causes: CAUSES.map(([code, label]) => [code, label]), categories: CATEGORIES, statuses: STATUSES, districts: store.districts(),
       emailEnabled: notifier.enabled, askEnabled: Boolean(readQuestion), adviceEnabled: Boolean(advise), planEnabled: Boolean(readPlan), publicUrl: config.publicUrl, hcm: { live: Boolean(sync), lastSync: syncState.at || null, error: syncState.error || null, hidden: syncState.hidden || 0 },
     }),
     /** The microplan link goes only to its owner, coordinators, and the sides of a joint round that accepted. */
     "GET /api/campaigns": ({ org }) => {
       const links = org ? store.microplans() : new Map();
       const partners = new Set(org ? store.rounds(today()).filter((r) => r.agreedAt && r.status !== "ended" && r.accepted.some((m) => m.campaign.orgId === org.id)).flatMap((r) => r.accepted.map((m) => m.campaignId)) : []);
-      const answers = planState(store, today()), unsure = new Set(org?.role === "coordinator" && notifier.enabled ? store.partners().filter((p) => p.email && !p.confirmed).map((p) => p.id) : []), hidden = (c) => (org && (org.role === "coordinator" || c.orgId === org.id) ? {} : { reference: undefined }); // an owner's own number is not public
+      const unverified = store.unverified(), answers = planState(store, today()), unsure = new Set(org?.role === "coordinator" && notifier.enabled ? store.partners().filter((p) => p.email && !p.confirmed).map((p) => p.id) : []), hidden = (c) => (org && (org.role === "coordinator" || c.orgId === org.id) ? {} : { reference: undefined }); // an owner's own number is not public
       const messages = org && store.hasWorkers() ? store.messages() : null, all = store.campaigns(), facts = factsFor(org, org ? findOverlaps(all, config.windowDays) : []);
-      return { campaigns: all.map((c) => ({ ...c, ...hidden(c), ...(unsure.has(c.orgId) ? { unconfirmed: true } : {}), ...answers(c, org), ...facts(c), ...toldState(org, c, messages), ...(links.has(c.id) && (org.role === "coordinator" || c.orgId === org.id || partners.has(c.id)) ? { microplan: links.get(c.id) } : {}) })) };
+      const results = org ? store.allResults().filter((r) => org.role === "coordinator" || r.org_id === org.id) : [], learned = (c) => {
+        if (!org || (org.role !== "coordinator" && c.orgId !== org.id)) return {};
+        const saved = results.filter((r) => r.campaign_id === c.id), lessons = c.status !== "cancelled" && c.end >= today() ? lessonsFor(c, results) : [];
+        return { ...(lessons.length ? { lessons } : {}), ...(saved.length ? { results: { rows: saved.map(resultView), cause: saved[0].cause, note: saved[0].note, worked: saved[0].worked, shared: saved[0].shared } } : {}) };
+      };
+      return { campaigns: all.map((c) => ({ ...c, ...learned(c), ...hidden(c), ...(unverified.has(c.orgId) ? { unverified: true } : {}), ...(unsure.has(c.orgId) ? { unconfirmed: true } : {}), ...answers(c, org), ...facts(c), ...toldState(org, c, messages), ...(links.has(c.id) && (org.role === "coordinator" || c.orgId === org.id || partners.has(c.id)) ? { microplan: links.get(c.id) } : {}) })) };
+    },
+    /** Results of earlier campaigns: an organisation's own (coordinators: all), and sums that name nobody. */
+    "GET /api/insights": ({ org }) => {
+      const all = store.allResults(), isCoordinator = org?.role === "coordinator", { own, others } = learnsFrom(org), byDate = (a, b) => b.month.localeCompare(a.month);
+      return { verified: Boolean(org) && !store.unverified().has(org.id), shared: others.filter((r) => (r.cause && r.cause !== "none") || r.note || r.worked || r.missed).map(lessonView).sort(byDate), gaps: gapsOf([...own, ...others], store.campaigns(), (r) => isCoordinator || r.org_id === org?.id).map((g) => ({ ...g, mine: g.mine && !isCoordinator })), weak: WEAK, sample: !all.length ? null : all.every((r) => r.sample) ? "all" : all.some((r) => r.sample) ? "some" : null, totals: totalsOf(all, isCoordinator), results: own.map((r) => ({ ...resultView(r), campaign: r.campaign_id, ...(isCoordinator ? { org: r.org } : {}) })).sort((a, b) => a.percent - b.percent) };
     },
     "GET /api/rounds": () => ({ rounds: store.rounds(today()).filter((r) => r.members.length > 1).map(openRound) }),
     "POST /api/merge/advice": ({ org, body, ip }) => adviceOn(requireOrg(org), body, ip),
@@ -793,7 +846,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       try { await askToConfirm(account); } catch (e) { console.error("Confirmation email failed:", e.code || e.message); throw new HttpError(502, "The email could not be sent. Try again later."); }
       return { ok: true };
     },
-    "GET /api/partners": ({ org }) => { requireCoordinator(org); return { partners: store.partners().map((p) => ({ ...p, confirmed: Boolean(p.confirmed) })) }; },
+    "GET /api/partners": ({ org }) => { requireCoordinator(org); return { partners: store.partners().map((p) => ({ ...p, confirmed: Boolean(p.confirmed), verified: Boolean(p.verified) })) }; },
     /** For whoever cannot get an email: a new password, shown once to the coordinator. `free` gives up an address that nobody confirmed. */
     "POST /api/partners": ({ org, body }) => {
       requireCoordinator(org);
@@ -804,6 +857,11 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
         store.run("DELETE FROM subscribers WHERE district = ? AND email = ?", orgTopic(partner.id), partner.email);
         store.setEmail(partner.id, null);
         store.log("email_freed", org.id, { partner: partner.id });
+        return { ok: true };
+      }
+      if (body.action === "verify" || body.action === "unverify") {
+        store.setVerified(partner.id, body.action === "verify");
+        store.log(`org_${body.action === "verify" ? "verified" : "unverified"}`, org.id, { partner: partner.id });
         return { ok: true };
       }
       if (body.action !== "reset") throw new HttpError(400, "Choose what to do");
@@ -938,7 +996,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     };
   };
 
-  const htmlPage = (title, inner, status = 200) => ({ raw: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${html(title)}</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><body class="mail"><header class="top"><div class="brand"><img src="/icon.svg" alt=""><strong>Shared campaign calendar</strong></div></header><main class="narrow"><h1>${html(title)}</h1>${inner}<p><a href="/">Open the campaign calendar</a></p></main><footer class="powered"><img src="/powered-by-digit.png" alt="Powered by DIGIT" width="589" height="68"></footer></body></html>`, type: "text/html", status });
+  const htmlPage = (title, inner, status = 200, back = "") => ({ raw: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${html(title)}</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><body class="mail"><header class="top"><div class="brand"><a href="/" tabindex="-1" aria-hidden="true"><img src="/icon.svg" alt=""></a><strong><a href="/">Shared campaign calendar</a></strong></div></header><main class="narrow">${back}<h1>${html(title)}</h1>${inner}<p><a href="/">Open the campaign calendar</a></p></main><footer class="powered"><img src="/powered-by-digit.png" alt="Powered by DIGIT" width="589" height="68"></footer></body></html>`, type: "text/html", status });
   const deadLink = () => htmlPage("Link not found", "<p>This link has expired or was already used.</p>", 404);
   const said = (message, kind = "clear") => (message ? `<p class="${kind}" role="status">${html(message)}</p>` : "");
   const answered = (work) => { try { return said(work()); } catch (e) { if (!(e instanceof HttpError)) throw e; return said(e.message, "error"); } };
@@ -1031,7 +1089,8 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       const context = { query: url.searchParams, token, org: store.orgForToken(token), ip: (config.trustProxy && req.headers["x-forwarded-for"]?.split(",").pop().trim()) || req.socket.remoteAddress };
       let result;
       if (method === "GET" && url.pathname === "/calendar.ics") result = calendarFeed(url.searchParams);
-      else if (method === "GET" && url.pathname === "/connect") result = htmlPage("Connect your system to the calendar", guidePage(config.publicUrl));
+      else if (method === "GET" && url.pathname === "/about") result = htmlPage("About this calendar", aboutPage({ coordinators: store.coordinators(), contact: config.contact, ai: Boolean(readQuestion || readPlan || advise), email: notifier.enabled, hcm: Boolean(sync) || store.campaigns().some((c) => c.source === "HCM") }));
+      else if (method === "GET" && url.pathname === "/connect") result = htmlPage("Connect your system to the calendar", guidePage(config.publicUrl), 200, `<p class="back"><a href="/#tab=import">← Back to Import</a></p>`);
       else if (url.pathname === "/subscription" && ["GET", "POST"].includes(method)) result = subscriptionPage(method, url.searchParams.get("token"), url.searchParams.get("action"));
       else if (["/plans", "/reply", "/password"].includes(url.pathname) && ["GET", "POST"].includes(method)) {
         const input = method === "POST" ? new URLSearchParams(await readBody(req, MAX_BODY)) : null;
@@ -1040,8 +1099,10 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
         const edit = method === "PUT" && /^\/api\/campaigns\/([\w-]+)$/.exec(url.pathname);
         const confirm = method === "POST" && /^\/api\/campaigns\/([\w-]+)\/confirm$/.exec(url.pathname);
         const request = method === "POST" && /^\/api\/campaigns\/([\w-]+)\/request(?:\/(reply|close))?$/.exec(url.pathname);
+        const cover = method === "POST" && /^\/api\/gaps\/([\w-]+)\/cover$/.exec(url.pathname);
+        const results = method === "POST" && /^\/api\/campaigns\/([\w-]+)\/results$/.exec(url.pathname);
         const onRound = method === "POST" && /^\/api\/rounds\/([\w-]+)\/(answer|invite)$/.exec(url.pathname);
-        const route = onRound ? ({ org, body }) => (onRound[2] === "answer" ? answerRound : inviteToRound)(requireOrg(org), onRound[1], body) : request ? ({ org, body }) => onRequest(requireOrg(org), request[1], request[2] || "ask", body) : confirm ? ({ org }) => confirmOne(requireOrg(org), confirm[1]) : edit ? ({ org, body }) => saveOne(requireOrg(org), body, edit[1]) : routes[`${method} ${url.pathname}`];
+        const route = cover ? ({ org, body }) => coverGap(requireOrg(org), cover[1], body) : results ? ({ org, body }) => saveResultsOf(requireOrg(org), results[1], body) : onRound ? ({ org, body }) => (onRound[2] === "answer" ? answerRound : inviteToRound)(requireOrg(org), onRound[1], body) : request ? ({ org, body }) => onRequest(requireOrg(org), request[1], request[2] || "ask", body) : confirm ? ({ org, body }) => confirmOne(requireOrg(org), confirm[1], body) : edit ? ({ org, body }) => saveOne(requireOrg(org), body, edit[1]) : routes[`${method} ${url.pathname}`];
         if (!route) throw new HttpError(404, "Not found");
         if (method !== "GET") {
           // A JSON content type cannot be sent by another site's form, and the cookie is SameSite=Strict
