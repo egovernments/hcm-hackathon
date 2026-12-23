@@ -128,12 +128,11 @@ export function NextStep({ flag, tz, now, autoStart = false }) {
   const deadline = timer && (late ? timer.text : `${due[0]} ${formatDateTime(due[1], tz)}`);
 
   return (
-    <div className="fw-next">
+    <div className={`fw-next ${final ? "done" : ""}`}>
       <h2 ref={heading} tabIndex={-1}>{action ? ACTIONS[action].ask : final ? STATUS[flag.status].label : "Nothing for you to do yet"}</h2>
       {deadline && <p className={`due ${late ? "late" : ""}`}>{deadline}</p>}
       {action && <p className="help">{ACTIONS[action].askHelp}{action !== "DISMISS" && actions.includes("DISMISS") && " Dismiss it if there is an innocent reason."}</p>}
       {readOnly && <Notice tone="info" title="Read only">{readOnly}</Notice>}
-      {!action && final && <p className="help">No further steps.</p>}
       {startError && <Notice tone="error">{startError}</Notice>}
       {actions.length > 0 && (
         <div className="fw-next-foot">

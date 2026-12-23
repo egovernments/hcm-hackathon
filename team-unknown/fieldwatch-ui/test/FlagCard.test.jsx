@@ -58,7 +58,8 @@ test("the sentence marks the measured value and the limit, and stays whole when 
 
 test("a finished flag is finished, not read only", () => {
   show({ status: "CLOSED" });
-  expect(screen.getByText("No further steps.")).toBeTruthy();
+  expect(screen.queryByText("No further steps.")).toBeNull();
+  expect(document.querySelector(".fw-next.done")).toBeTruthy();
   expect(screen.queryByText("Read only")).toBeNull();
 });
 

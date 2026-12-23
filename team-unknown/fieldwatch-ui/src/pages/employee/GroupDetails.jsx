@@ -185,12 +185,11 @@ function Group({ group, tz, now }) {
         </div>
         <div className="side">
           <Card className="fw-lead fw-next-card">
-            <div className="fw-next">
+            <div className={`fw-next ${finished ? "done" : ""}`}>
               <h2 ref={heading} tabIndex={-1}>{ask}</h2>
               {timer && <p className={`due ${late ? "late" : ""}`}>{late ? timer.text : `${due[0]} ${formatDateTime(due[1], tz)}`}</p>}
               {help && <p className="help">{help}{actions[0] !== "DISMISS" && actions.includes("DISMISS") && " Dismiss them if there is an innocent reason."}</p>}
               {!actions.length && !finished && <Notice tone="info" title="Read only">These flags have not been escalated to your level. You can read them, and act on them once they are.</Notice>}
-              {finished && <p className="help">No further steps.</p>}
               {skipped.length > 0 && (
                 <Notice tone="warn" title={`${plural(skipped.length, "flag")} left as before`}>
                   {skipped.map((s) => `#${s.id}: ${SKIPPED[s.reason] || s.reason}`).join(" · ")}

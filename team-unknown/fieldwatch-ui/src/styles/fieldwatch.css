@@ -449,7 +449,7 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 
 /* next step */
 .fw-next-card { border-top: 4px solid var(--fw-primary); }
-.fw-next-card:not(:has(.fw-next-foot)) { border-top-color: var(--fw-sev-low); } /* nothing to do here */
+.fw-next-card:not(:has(.fw-next-foot, .done)) { border-top-color: var(--fw-sev-low); } /* open, but nothing for this user to do */
 .fw-next-card .fw-notice { margin-top: 12px; }
 .fw-next h2 { font-size: 22px; line-height: 28px; }
 .fw-next h2:focus { outline: none; } /* focused by script only, after a review starts */
