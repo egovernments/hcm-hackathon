@@ -5,9 +5,10 @@ import { newId, isDuplicate } from "./db.mjs";
 import * as P from "./policy.mjs";
 import { addDay, localDate, localTime, nextRun, nextRuns, toInstant, validZone, WEEKDAYS } from "./time.mjs";
 import { current } from "./rules.mjs";
-import { makeReading, namesOf, noRecords, onTheClock } from "./reading.mjs";
+import { makeReading, targetOf, namesOf, noRecords, onTheClock } from "./reading.mjs";
 import { NO_DAYS, applyRange, lastDays, rangeOf, rangeText, withRange, withoutDays } from "./ranges.mjs";
 import * as M from "./message.mjs";
+import { mustKnowCampaign } from "./lens.mjs";
 import { mustAllow } from "./mail.mjs";
 import { sheetRows } from "./sheets.mjs";
 
@@ -119,7 +120,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     if (!all.length) return null;
     const deep = Math.max(...all.map((f) => P.LEVELS.indexOf(f.dimension))), one = P.LEVELS.slice(0, deep + 1).map((l) => all.find((f) => f.dimension === l && list(f).length === 1)?.value);
     if (one.every(Boolean)) return [one.map((v) => [v].flat()[0]).join("|")];
-    const found = (await lens.as(by).areas()).map((a) => a.code).filter((c) => { const at = c.split("|"); return at.length === deep + 1 && all.every((f) => list(f).includes(at[P.LEVELS.indexOf(f.dimension)])); });
+    const found = (await lens.as(by).areas(deep + 1)).map((a) => a.code).filter((c) => { const at = c.split("|"); return at.length === deep + 1 && all.every((f) => list(f).includes(at[P.LEVELS.indexOf(f.dimension)])); });
     return found.length ? found : null;
   }
   /** What a message to this reader is about: { root, about, among }. Refuses when the report isn't about any place of theirs. */
@@ -185,7 +186,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     const span = movingDates(last, report.spec) && spanOf(last, upTo); if (span) report.spec = withRange(report.spec, span, lens.catalogue(), camp0?.id);
     const range = datesOf(report.spec, upTo, camp0), today = localDate(clock(), camp0?.timezone ?? "Africa/Lagos");
     const arrived = await reading.arrived(sender, about, camp0, { among, range, only, today });
-    if (arrived && camp0 && !arrived.ever && !arrived.target && reader.id !== sender.id) { // nothing planned and nothing done here, while the campaign does run elsewhere
+    if (arrived && camp0 && !arrived.ever && arrived.target === 0 && reader.id !== sender.id) { // nothing planned and nothing done here, while the campaign does run elsewhere
       const all = await reading.arrived(sender, sender.area, camp0, { today });
       if (all?.ever || all?.target) throw new Refusal(422, "NO_PART", `${area} has no part in ${camp0.label}.`);
     }
@@ -197,7 +198,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     const own = facts.length ? [...facts] : null; // the headline comes from the report itself
     if (scoped.spec.sections.length && facts.length < 2) { // a report with one number gets the campaign's usual ones beside it, same area and campaign
       const { measures } = await data.meta(), have = new Set(facts.map((f) => f.measure));
-      const usual = ["target_achievement", "net_coverage", "tasks", "success_rate"].filter((m) => measures.has(m) && !have.has(m)).map((measure) => ({ title: "", show: "kpi", query: { kind: "value", measure } }));
+      const usual = [...(camp0 && !targetOf(camp0.type) ? [] : ["target_achievement", "net_coverage"]), "tasks", "success_rate"].filter((m) => measures.has(m) && !have.has(m)).map((measure) => ({ title: "", show: "kpi", query: { kind: "value", measure } }));
       const more = await data.scope({ campaign: scoped.spec.campaign, audience: scoped.spec.audience, sections: usual }, { reach, campaigns: campaignsFor(sender, reader), who: [sender, reader] });
       facts.push(...(await M.readFacts(data, more, { partner, tenant: sender.tenant })).filter((f) => f.value !== null).slice(0, 3 - facts.length));
     }
@@ -309,6 +310,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
       try { P.mustSee(sender, item, store.grants(item.id)); } catch { throw Object.assign(new Refusal(403, "LOST_ACCESS", "The owner of this schedule can no longer open the report, so it has stopped."), { stop: true }); }
       if (!plan.version) { plan.version = store.view(sender, item).version; db.run("UPDATE runs SET plan = ? WHERE id = ?", JSON.stringify(plan), runId); } // fixed at the first try, so every reader and every new try gets the same one
       const itsSpec = store.view(sender, item, { full: true, version: plan.version }).spec, camp = campaignOf(itsSpec);
+      mustKnowCampaign(itsSpec.campaign, camp);
       if (camp?.ended) throw Object.assign(new Refusal(403, "CAMPAIGN_ENDED", `${camp.label} has ended, so this schedule has stopped.`), { stop: true });
       const readers = readersFor(sender, plan.to, item.audience, { scheduled: run.trigger === "schedule", running: true }).readers.map((x) => x.id === sender.id ? sender : x); // the sender's own copy goes with their own sign-in
       for (const w of ways) if (w.channel === "email" && w.format !== "link") for (const f of w.formats ?? [w.format]) P.mustFile(sender, f);
@@ -318,17 +320,19 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
       const cond = plan.condition;
       if (cond && !plan.checked) {
         const day = plan.last ? await dayUpTo(sender, sender.area, camp) : null, range = day ? lastDays(plan.last, day) : undefined; plan.range = range;
-        const theirs = { partner: lens.asPartner(sender, itsSpec) }, all = await lens.as(sender, theirs).check(cond, { reach: sender.area, campaign: only, range }), quietPlaces = camp ? await lens.as(sender, theirs).silent(cond, { reach: sender.area, campaign: only, range, target: camp.type === "ITN" ? "target_nets" : "target" }) : [];
+        const theirs = { partner: lens.asPartner(sender, itsSpec) }, all = await lens.as(sender, theirs).check(cond, { reach: sender.area, campaign: only, range });
         const was = JSON.parse(sched.state), before = new Set(was.hits ?? []), fresh = all.filter((h) => !before.has(h.key)), beforeNone = new Set(was.none ?? []);
-        plan.checked = true; plan.metNow = all.length + quietPlaces.length;
-        plan.hits = run.trigger === "test" ? all : fresh; plan.none = run.trigger === "test" ? quietPlaces : quietPlaces.filter((h) => !beforeNone.has(h.key));
+        plan.hits = run.trigger === "test" ? all : fresh;
+        const quietPlaces = camp ? await quietIn(lens.as(sender, theirs), cond, camp, { reach: sender.area, campaign: only, range }, tries, plan.hits.length) : [];
+        plan.checked = true; plan.metNow = all.length + (quietPlaces?.length ?? 0); plan.unsure = !quietPlaces;
+        plan.none = run.trigger === "test" ? quietPlaces ?? [] : (quietPlaces ?? []).filter((h) => !beforeNone.has(h.key));
         db.tx(() => {
-          if (run.trigger === "schedule") { plan.before = [...before]; db.run("UPDATE schedules SET state = ? WHERE id = ?", JSON.stringify({ ...JSON.parse(sched.state), hits: all.map((h) => h.key), none: quietPlaces.map((h) => h.key) }), sched.id); }
+          if (run.trigger === "schedule") { plan.before = [...before]; db.run("UPDATE schedules SET state = ? WHERE id = ?", JSON.stringify({ ...JSON.parse(sched.state), hits: all.map((h) => h.key), none: quietPlaces ? quietPlaces.map((h) => h.key) : was.none ?? [] }), sched.id); }
           db.run("UPDATE runs SET plan = ? WHERE id = ?", JSON.stringify(plan), runId);
         });
       }
       if (cond && run.trigger === "schedule" && !plan.hits.length && !plan.none?.length) {
-        const why = plan.metNow ? "The condition is still met by the same areas, which were already reported." : "The condition was not met.";
+        let why = plan.metNow ? "The condition is still met by the same areas, which were already reported." : "The condition was not met."; if (plan.unsure) why += ` ${UNSURE}`;
         finish(runId, "not_met", why); auditRun("done", { result: "not_met" }); return;
       }
 
@@ -366,15 +370,17 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
             reader = act(today);
           }
           const away = isAway(reader);
-          let hits = plan.hits, none = reader.role === "partner" ? [] : plan.none ?? [];
+          let hits = plan.hits, none = reader.role === "partner" ? [] : plan.none ?? [], unsure = Boolean(plan.unsure) && reader.role !== "partner";
           if (cond && !away && reader.id !== sender.id) { // only areas this reader may see, by their own numbers
             const reach = P.meet(sender, reader), hidden = lens.conditionSections(cond).map((s) => P.hiddenFrom(reader, s)).find(Boolean);
             const keys = new Set(hits.map((h) => h.key));
             hits = hidden ? [] : (await lens.as(reader, { partner: lens.asPartner(reader, itsSpec) }).check(cond, { reach, campaign: camp?.id ?? onlyFor(sender, reader), range: plan.range })).filter((h) => keys.has(h.key));
-            if (none.length) { const theirs = new Set((hidden ? [] : await lens.as(sender).silent(cond, { reach, campaign: camp.id, range: plan.range, target: camp.type === "ITN" ? "target_nets" : "target" })).map((h) => h.key)); none = none.filter((h) => theirs.has(h.key)); }
-            if (!hits.length && !none.length && run.trigger === "schedule") { put("skipped", {}, { why: hidden ? `Hidden for their role: ${hidden}.` : "The condition is not met in their area." }); continue; }
+            if (hidden) { none = []; unsure = false; }
+            if (none.length) { const theirs = await quietIn(lens.as(sender), cond, camp, { reach, campaign: camp.id, range: plan.range }, tries, hits.length); unsure ||= !theirs; none = none.filter((h) => theirs?.some((x) => x.key === h.key)); }
+            if (!hits.length && !none.length && run.trigger === "schedule") { put("skipped", {}, { why: hidden ? `Hidden for their role: ${hidden}.` : `The condition is not met in their area.${unsure ? ` ${UNSURE}` : ""}` }); continue; }
           }
           const p = away ? await invite(sender, reader, item, { version: plan.version, last: plan.last }) : await prepare(sender, reader, item, { hits, none, condition: cond, version: plan.version, last: plan.last });
+          if (unsure && !away) p.scoped.notes.push(UNSURE);
           if (!p.scoped.spec.sections.length) { put("skipped", {}, { why: "No part of this report is open to them." }); continue; }
           // No data, no report. Only when it's scheduled: someone who asks for a report now always gets it.
           const waits = p.empty && run.trigger === "schedule";
@@ -469,6 +475,16 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
   const FILE = { pdf: "PDF", xlsx: "Excel file", docx: "Word file", pptx: "PowerPoint file", csv: "CSV file", superset: "Superset file", phone: "picture", message: "text file", checklist: "checklist" };
   /** Who got the message without the file that belonged to it, and hasn't had it since. */
   const withoutFile = (runId) => db.all("SELECT to_key, detail FROM messages WHERE run_id = ? AND status = 'sent' ORDER BY rowid", runId).map((m) => ({ id: m.to_key, d: JSON.parse(m.detail) })).filter((m) => m.d.attachment?.error && !m.d.fileCameIn).map((m) => ({ id: m.id, label: store.who(m.id.replace(/^mail:/, "")).label, why: m.d.attachment.never ? "They get their file by signing in and opening the report." : m.d.attachment.why, canTryAgain: !m.d.attachment.never }));
+  const UNSURE = "Which places have sent no records at all couldn't be checked.";
+  /**
+   * Places with a target and no records: a list, or null when that couldn't be checked, which is never the same as none.
+   * When the data can't be read just now the whole run is tried again; after the last try, whatever else was found still goes out.
+   */
+  async function quietIn(data, cond, camp, about, tries, found) {
+    const target = targetOf(camp.type); if (!target) { log(`places without records: unknown type ${camp.type}`); return null; }
+    try { return await data.silent(cond, { ...about, target }); }
+    catch (e) { if (!(e instanceof Refusal) || (e.transient && (tries <= RETRY_AFTER.length || !found))) throw e; log(`places without records: ${e.why ?? e.message}`); return null; }
+  }
   /** An alert that never went out must be able to fire again. */
   function forgetHits(run, plan) {
     if (run.trigger !== "schedule" || !plan.condition || !plan.before) return;
@@ -545,6 +561,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
   async function cleanWhen(when, item, me, timezone, { draft = false, spec: given } = {}) { // a draft may name a time that has passed: that is checked when it is switched on
     if (!given) P.mustHaveData(me);
     const spec = given ?? store.view(me, item, { full: true }).spec, camp = campaignOf(spec);
+    mustKnowCampaign(spec.campaign, camp);
     const bad = (code, m) => { throw new Refusal(422, code, m); };
     if (!when || !["daily", "weekly", "monthly", "campaign_days", "end_of_cycle", "condition", "once"].includes(when.type)) bad("WHEN", "Pick when to send: once, daily, weekly, monthly, campaign_days, end_of_cycle or condition.");
     if (!TIME.test(when.time ?? "")) bad("TIME", "Give a time such as 07:00.");

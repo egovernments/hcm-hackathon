@@ -1,4 +1,5 @@
 // Email to the test inbox, and nowhere else. The host is fixed to this machine, and every address is checked twice.
+import { connect } from "node:net";
 import nodemailer from "nodemailer";
 import { Refusal } from "./policy.mjs";
 
@@ -20,11 +21,16 @@ export function makeMailer({ port = Number(process.env.SMTP_PORT ?? 1025), inbox
   const get = async (path) => { const r = await fetch(api + path, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(`test inbox answered ${r.status}`); return r; };
   return {
     inbox,
-    async send({ to, account = null, subject, text, html, messageId, attachment }) {
+    /** Asks the mail server who it is: true only when it says that it is one of our test inboxes. */
+    testInbox: () => new Promise((ok) => {
+      const s = connect({ host: "127.0.0.1", port }), end = (yes) => { clearTimeout(timer); s.destroy(); ok(yes); }, timer = setTimeout(() => end(false), 2000);
+      s.once("error", () => end(false)); s.once("close", () => end(false)); s.once("data", (b) => end(/^220 .*\((?:Hackathon test|Rehearsal) inbox\)/i.test(b.toString("utf8", 0, 300))));
+    }),
+    async send({ to, from = "Campaign reports (demo)", account = null, subject, text, html, messageId, attachment }) {
       const attachments = (attachment ? attachment.files ?? [attachment] : []).map((f) => ({ filename: f.name, content: f.bytes, contentType: f.type }));
       mustAllow(to);
       await transport.sendMail({
-        from: { name: "Campaign reports (demo)", address: "reports@example.org" }, to: { name: "", address: to }, subject, text, html, messageId: `<${messageId}>`,
+        from: { name: from, address: "reports@example.org" }, to: { name: "", address: to }, subject, text, html, messageId: `<${messageId}>`,
         headers: { "X-Demo": "Simulated. Test inbox only.", "Auto-Submitted": "auto-generated" },
         attachments,
       });

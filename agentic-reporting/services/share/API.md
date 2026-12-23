@@ -30,7 +30,7 @@ Signed-in people have ids such as `HCMDEMO:<sub>`; you may also send a username.
 | `GET /roles` | `roles: [{ key, label, plain, can, people: [{ id, label, area: { code, label } }] }]`. `people` is only for the menu of demo roles: nine made-up accounts from a fixed list, while demo roles are on and nobody is signed in. With a sign-in, or with demo roles off, it is empty |
 | `GET /me` | `me: { id, role, label, plain, email, area: { code, label }, can: { "report.create": true, "schedule": false, ... } }`. `limits` says what is hidden for the role. Hide or disable buttons from `can`; the server checks again anyway |
 | `GET /options` | what the pickers need, already limited to this role: `campaigns` (rounds marked `madeUp` are invented so schedules have days to run on), `areas` (down to facility), `periods`, `formats`, `channels`, `conditions`, `people` (`id`, `role`, `label`, `area` in words, `areaCode` as in `/me`; `line` is what to show; a signed-in person's `id` is not their username, so compare with `me.id`) |
-| `GET /areas?under=Zemebodor\|Belepim` | the places one level below, down to communities |
+| `GET /areas?under=Zemebodor\|Belepim` | the places one level below, down to communities. `note` is there only when the list couldn't be read in full, and says what is missing (in `/options`: `areasCut`) |
 
 An **area code is the path of names**: `Zemebodor|Belepim|Triavizu` is state, LGA, ward (then facility, community). Use the codes from `/options`; don't build your own.
 
@@ -233,6 +233,10 @@ Only a signed-in person's own. An email counts as theirs when this service sent 
 | `POST /mail/:id/read` | `{ read: true }` or `{ read: false }` |
 
 With the mail server away: `503 INBOX_AWAY`. Accounts that get no reports: `403`. Copies to real addresses are off; they would need `SHARE_OUTGOING=on` and `state/keys/outgoing.json` with the list of accounts.
+
+**An email from the event engine:** `POST /mail/from-engine` with `{ id, to, role, place, subject, text, stays: "test inbox" }`, from this machine only and with the engine's own key (`state/keys/engine.key`). `to` is an account, never an address; it gets the email only while it holds exactly that role and place. National, state, district and supervisor only, no partners. The same `id` twice sends once. These emails never leave the test inbox.
+
+A report about a campaign that isn't in the data is refused everywhere: `422 CAMPAIGN`.
 
 ## Setting up reports without seeing figures
 

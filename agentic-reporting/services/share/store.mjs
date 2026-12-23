@@ -122,7 +122,7 @@ export function checkFormula(formula, measures) {
 export function makeStore(db, { clock = () => new Date(), link = (id) => id, notify = () => {} } = {}) {
   const now = () => clock().toISOString();
   let seeding = false;
-  const who = (id) => { const p = P.person(id); return { id, label: p?.label ?? seen(id)?.label ?? (id === "system" ? "Set up with the demo" : id) }; };
+  const who = (id) => { const p = P.person(id); return { id, label: p?.label ?? seen(id)?.label ?? (id === "system" ? "Set up with the demo" : id === "engine" ? "The event engine" : id) }; };
   const seen = (id) => db.get("SELECT * FROM people WHERE id = ?", id);
   /** Keeps a name to show, and the last role and place to tell the next person up. Rights are never read from here. */
   function remember(p) {
@@ -477,6 +477,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
 
   // ---- audit
   const SAID = {
+    "engine.email": "sent a message by email to our test inbox",
     "report.create": "saved a new report", "report.save": "saved changes to", "report.restore": "brought back an old version of", "report.copy": "made a copy of", "report.delete": "deleted",
     "report.share": "shared", "report.grant": "gave view access, by sending or scheduling, to", "report.access": "changed who can open", "report.unshare": "took back access to", "report.export": "exported", "report.send": "sent", "report.preview": "previewed a message for", "report.open": "opened", "report.check": "checked how numbers are counted in",
     "template.open": "opened the template", "template.create": "made the template", "template.save": "saved changes to the template", "template.restore": "brought back an old version of the template", "template.copy": "copied the template", "template.delete": "deleted the template",

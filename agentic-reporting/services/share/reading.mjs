@@ -9,11 +9,15 @@ import { rangeText } from "./ranges.mjs";
 const LATER = "2100-01-01T00:00:00Z", LEVELS = ["state", "lga", "ward", "facility"], KEEP = 60000;
 const NOTES = ["issue_finding", "issue_finding_own"]; // with and without the whole campaign's average; a data release may have either or both
 const need = (r, what) => { if (!r?.ok) throw new Error(`${what}: ${r?.error ?? "no answer"}`); if (r.data.truncated) throw new Error(`${what}: the answer was cut short`); return r.data; };
+/** What a type of campaign counts. As on the report page, an unknown type is never guessed: bed nets or vaccinations aren't malaria medicine. */
+const kindOf = (type) => { if (!Object.hasOwn(KINDS, type ?? "")) throw new Error(`don't know how to count a campaign of type ${type}`); return KINDS[type]; };
+/** The measure that holds the target of this type of campaign, or null when we don't know the type. */
+export const targetOf = (type) => Object.hasOwn(KINDS, type ?? "") ? KINDS[type].target : null;
 const pathOf = (code) => code === "*" ? "" : code.replaceAll("|", "/");
 
 /** Every place's counts and the issue log, in the shape makeFacts wants. Refuses to answer if the sums don't match the service's own total. */
 export async function readCampaign(ask, { id, type }) {
-  const K = KINDS[type] ?? KINDS.SMC, filters = [{ dimension: "campaign", op: "eq", value: id }];
+  const K = kindOf(type), filters = [{ dimension: "campaign", op: "eq", value: id }];
   const wanted = [...new Set([K.target, K.done, "records", ...K.cycles.flatMap((c) => [`target_cycle_${c}`, `treated_cycle_${c}`]), ...Object.keys(REASONS), "died"])], groups = [];
   for (let i = 0; i < wanted.length; i += 5) groups.push(wanted.slice(i, i + 5));
   // Which communities sent nothing in the last cycle, and why, as the report page asks it. When this is refused, only that is missing. The date of a login is never asked for.
@@ -42,7 +46,7 @@ export async function readCampaign(ask, { id, type }) {
 
 /** The same for a partner, whose totals go no deeper than a district and leave small counts out. Not every one of them has to be there. */
 async function readForPartner(ask, { id, type }) {
-  const K = KINDS[type] ?? KINDS.SMC, filters = [{ dimension: "campaign", op: "eq", value: id }], rest = [...Object.keys(REASONS), "died"], groups = [[K.target, K.done, "records"]];
+  const K = kindOf(type), filters = [{ dimension: "campaign", op: "eq", value: id }], rest = [...Object.keys(REASONS), "died"], groups = [[K.target, K.done, "records"]];
   for (let i = 0; i < rest.length; i += 5) groups.push(rest.slice(i, i + 5));
   const by = (g, by) => ({ kind: "breakdown", dimension: "lga", by, measure: g[0], ...(g.length > 1 && { measures: g.slice(1) }), limit: 500, filters });
   const r = await ask({ ...Object.fromEntries(groups.map((g, i) => [`m${i}`, by(g, "state")])), ...(K.cycles.length && { cycles: by([K.target, K.done], "cycle") }), total: { kind: "value", measure: K.target, measures: [K.done], filters } }, LATER);
@@ -127,7 +131,8 @@ export function makeReading({ lens, clock = () => new Date(), log = console.log,
    */
   async function dated(reader, camp, area, range, among = null, partner = reader.role === "partner") {
     if (!camp || area === undefined || P.howFor(reader) === null || !P.hasData(reader) || !P.worksOn(reader, camp.id) || !(among ?? [area]).every((a) => P.reaches(reader, a))) return null;
-    const cat = lens.catalogue(), K = KINDS[camp.type] ?? KINDS.SMC, parts = area === "*" ? [] : area.split("|"), deeper = among ? LEVELS[among[0].split("|").length - 1] : [...LEVELS][parts.length];
+    if (!targetOf(camp.type)) { log(`figures of ${camp.id}: unknown type ${camp.type}`); return null; }
+    const cat = lens.catalogue(), K = kindOf(camp.type), parts = area === "*" ? [] : area.split("|"), deeper = among ? LEVELS[among[0].split("|").length - 1] : [...LEVELS][parts.length];
     const rule = cat.measures.find((m) => m.key === K.share)?.overRange ?? "dates", beyond = (await lens.as(reader, { partner }).meta()).measures.has(K.outside) ? K.outside : null, base = { measure: K.target, measures: [K.done, "records", ...(beyond ? [beyond] : [])], filters: [{ dimension: "campaign", op: "eq", value: camp.id }, ...areaOf(area, among)] }; // what was given where no target was set stays out of the share, as on the page
     const at = (q) => range ? applyRange(q, rule, range, cat.periods ?? [], camp.id) : q, split = deeper && !(partner && !among && parts.length > 1);
     try {
@@ -153,8 +158,8 @@ export function makeReading({ lens, clock = () => new Date(), log = console.log,
     const key = JSON.stringify([who.id, who.role, who.area, P.howFor(who), area, camp?.id, among, range, only]), h = seenLately.get(key); if (h && Date.now() - h.t < KEEP) return h.wait;
     const wait = look(); seenLately.set(key, { t: Date.now(), wait }); wait.catch(() => seenLately.delete(key)); if (seenLately.size > 300) seenLately.delete(seenLately.keys().next().value); return wait;
     async function look() {
-      const K = KINDS[camp?.type] ?? KINDS.SMC, ask = lens.as(who).ask, filters = [...(camp ? [{ dimension: "campaign", op: "eq", value: camp.id }] : only ? [{ dimension: "campaign", op: "in", value: only }] : []), ...areaOf(area, among)], day = (d, to = d) => ({ from: `${d}T00:00:00Z`, to: `${next(to)}T00:00:00Z` });
-      const r = await ask({ whole: { kind: "value", measure: "records", ...(camp && { measures: [K.target] }), filters }, came: { kind: "series", measure: "records", grain: "day", filters }, ...(camp && { planned: { kind: "series", measure: K.target, grain: "day", filters } }) }, LATER);
+      const target = camp ? targetOf(camp.type) : null, ask = lens.as(who).ask, filters = [...(camp ? [{ dimension: "campaign", op: "eq", value: camp.id }] : only ? [{ dimension: "campaign", op: "in", value: only }] : []), ...areaOf(area, among)], day = (d, to = d) => ({ from: `${d}T00:00:00Z`, to: `${next(to)}T00:00:00Z` });
+      const r = await ask({ whole: { kind: "value", measure: "records", ...(target && { measures: [target] }), filters }, came: { kind: "series", measure: "records", grain: "day", filters }, ...(target && { planned: { kind: "series", measure: target, grain: "day", filters } }) }, LATER);
       if (!r.whole?.ok || !r.came?.ok) return null;
       const byDay = (x) => (x?.ok ? x.data.rows : []).filter((y) => y.value > 0).map((y) => ({ day: String(y.group).slice(0, 10), n: y.value })).sort((a, b) => a.day < b.day ? -1 : 1), inside = (d) => !range || (d >= range.from && d <= range.to);
       const w = r.whole.data.rows[0] ?? {}, came = byDay(r.came), mine = came.filter((x) => inside(x.day)), newest = came.at(-1)?.day ?? null, last = mine.at(-1)?.day ?? null, due = byDay(r.planned).filter((x) => inside(x.day) && x.day <= (today ?? "9999")).at(-1)?.day ?? null;
@@ -162,7 +167,7 @@ export function makeReading({ lens, clock = () => new Date(), log = console.log,
       const m = newest ? await ask({ hours: { kind: "series", measure: "tasks", grain: "hour", filters, time: day(newest) }, ...(eve && { here: places(last), eve: places(eve) }) }, LATER) : {};
       const count = (x) => x?.ok ? x.data.rows.filter((y) => y.value > 0).length : null, here = count(m.here), had = count(m.eve), hour = m.hours?.ok ? m.hours.data.rows.filter((x) => x.value > 0).map((x) => String(x.group)).sort().at(-1) : null;
       const early = !last ? null : due && due > last ? { missing: { from: next(last), to: due } } : here !== null && had !== null && here * 2 < had ? { day: last, here, had } : null;
-      return { ever: w.value ?? 0, target: camp ? w.values?.[K.target] ?? 0 : null, records: mine.reduce((a, x) => a + x.n, 0), newest, lastAt: hour ? hour.slice(0, 16) : newest, last, early };
+      return { ever: w.value ?? 0, target: target ? w.values?.[target] ?? 0 : null, records: mine.reduce((a, x) => a + x.n, 0), newest, lastAt: hour ? hour.slice(0, 16) : newest, last, early };
     }
   }
   /** The first line when only part of the data is in. A partner reads no counts of places. */

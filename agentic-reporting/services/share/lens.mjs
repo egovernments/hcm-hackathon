@@ -1,20 +1,22 @@
 // The only way numbers get in: the data service. Also narrows a report to an area, campaign and period.
 import { readFileSync } from "node:fs";
-import { INTERNAL_PART, can, wordsForPartners, hidesFixed, isSensitive, mustHaveData, smallestCount, trimForPolicy, LEVELS, LEVEL_NAMES, Refusal, headersFor, howFor, hiddenFrom, lostWords, placeLabel, setPartnerSafe, setOfferedLabels, trimForPartners } from "./policy.mjs";
+import { INTERNAL_PART, can, wordsForPartners, hidesFixed, isSensitive, mustHaveData, smallestCount, trimForPolicy, LEVELS, Refusal, headersFor, howFor, hiddenFrom, lostWords, placeLabel, setPartnerSafe, setOfferedLabels, trimForPartners } from "./policy.mjs";
 import { applyRange } from "../../app/catalogue/ranges.mjs";
 import { coverage, withoutDays } from "./ranges.mjs";
+import { MOST, areaFilters, down, makePlaces, placesCut, refused, unread } from "./places.mjs";
 
-const down = (why) => Object.assign(new Refusal(502, "DATA_DOWN", "We cannot reach the data right now. Your report is safe."), { transient: true, why });
-
-/** "Zemebodor|Belepim" -> state is Zemebodor and LGA is Belepim. Every query must accept all of them. */
-const areaFilters = (path) => path.split("|").map((value, i) => ({ dimension: LEVELS[i], op: "eq", value }));
+/** Refuses a campaign nobody knows: without a limit to it, the figures would quietly be about all of them. An empty name, or a template's blank that isn't filled in yet, names none. */
+export function mustKnowCampaign(name, camp) {
+  if (name && !camp && !isBlank(name)) throw new Refusal(422, "CAMPAIGN", `"${name}" is not a campaign in the data, so there are no figures to show. Choose a campaign from the list.`);
+}
+const isBlank = (name) => name === "{{campaign}}";
 
 /** The same filter written with its fields in another order is still the same filter. */
 const filterKey = (f) => JSON.stringify([f.dimension, f.op ?? "eq", f.value]);
 const once = (list) => [...new Map(list.map((f) => [filterKey(f), f])).values()];
 
 const PER = { state: ["state"], lga: ["lga"], ward: ["ward"], facility: ["facility"], community: ["community"] };
-const conditionQuery = (c, dimension) => dimension ? { kind: "breakdown", dimension, measure: c.measure, limit: 500, sortBy: "group", sort: "asc" } : { kind: "value", measure: c.measure };
+const conditionQuery = (c, dimension) => dimension ? { kind: "breakdown", dimension, measure: c.measure, limit: MOST, sortBy: "group", sort: "asc" } : { kind: "value", measure: c.measure };
 const conditionSections = (c) => (c.per === "all" ? [null] : [PER[c.per][0]]).map((d) => ({ title: "Condition", query: conditionQuery(c, d) }));
 
 /**
@@ -107,10 +109,13 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
   /** Rows as lists: group, split if any, each measure, then the number of records. */
   async function run(query) {
     const { run: r } = await ask({ run: query });
-    if (!r?.ok) throw new Refusal(422, "QUERY", `The data service refused a part of this report: ${r?.error ?? "no answer"}`);
+    if (!r?.ok) throw refused(r);
     if (r.data.truncated) throw new Refusal(422, "QUERY", "The data service cut a part of this report short.");
+    return { rows: asLists(query, r.data.rows) };
+  }
+  function asLists(query, rows) {
     const more = query.measures ?? [], cell = (v) => v ?? "";
-    return { rows: r.data.rows.map((x) => [...(query.kind === "value" ? [] : [cell(x.group)]), ...(query.by ? [cell(x.series)] : []), cell(x.value), ...more.map((m) => cell(x.values?.[m])), cell(x.count)]) };
+    return rows.map((x) => [...(query.kind === "value" ? [] : [cell(x.group)]), ...(query.by ? [cell(x.series)] : []), cell(x.value), ...more.map((m) => cell(x.values?.[m])), cell(x.count)]);
   }
   /** Tries each option (a filter, or several that go together) until the data service accepts one. */
   async function withFilter(query, options) {
@@ -171,7 +176,8 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
     const catalogued = new Set(info.catalogue.measures.map((m) => m.key));
     const base = structuredClone(spec);
     const camp = campaigns.find((c) => [c.id, c.label].includes(fill.campaign || base.campaign));
-    if (base.campaign && campaigns.length && !camp) notes.push(`"${base.campaign}" is not a campaign in the data, so figures cover every campaign unless a part says otherwise.`);
+    mustKnowCampaign(fill.campaign || base.campaign, camp);
+    if (!camp && isBlank(base.campaign)) notes.push("No campaign is chosen yet, so figures cover every campaign unless a part says otherwise.");
     if (camp?.notYours) throw new Refusal(403, "OTHER_CAMPAIGN", `${camp.label} is not in ${viewers.length > 1 ? "both people's sign-in" : "your sign-in"}.`);
     if (camp?.ended) throw new Refusal(403, "CAMPAIGN_ENDED", `${camp.label} has ended, and access ends with the campaign in this demo.`);
     const running = campaigns.filter((c) => !c.ended).map((c) => c.id);
@@ -226,13 +232,12 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
   }
 
   const inDates = (q, range, campaign) => range && typeof campaign === "string" ? applyRange(q, catalogue().measures.find((m) => m.key === q.measure)?.overRange ?? "dates", range, catalogue().periods ?? [], campaign) : q;
-  /** Places with a target and no records at all: an alert of their own, never "low". */
+  /** Places with a target and no records at all: an alert of their own, never "low". Throws when it can't be checked: an empty list always means that there are none. */
   async function silent(c, { reach, campaign, range, target }) {
     const filters = [...(campaign ? [{ dimension: "campaign", ...byCampaign(campaign) }] : []), ...(reach === "*" ? [] : areaFilters(reach))], dimension = c.per === "all" ? null : PER[c.per][0], base = { measure: target, measures: ["records"], filters };
-    if (dimension === "community") return []; // too many to list
-    const { r } = await ask({ r: inDates(dimension ? { kind: "breakdown", dimension, ...base, limit: 500 } : { kind: "value", ...base }, range, campaign) });
-    if (!r?.ok) return [];
-    return r.data.rows.filter((x) => x.value > 0 && !x.values?.records && !(x.values?.records === null && partnerPack()) && (!dimension || (x.group && x.group !== "(none)"))).map((x) => dimension ? { key: x.group, label: dimension === "ward" ? `${x.group} ward` : x.group } : { key: "all", label: placeLabel(reach) });
+    const q = inDates(dimension ? { kind: "breakdown", dimension, ...base, limit: MOST } : { kind: "value", ...base }, range, campaign), { r } = await ask({ r: q });
+    if (!r?.ok) throw unread(r);
+    return (dimension ? await everyRow(q, reach, r) : r.data.rows).filter((x) => x.value > 0 && !x.values?.records && !(x.values?.records === null && partnerPack()) && (!dimension || (x.group && x.group !== "(none)"))).map((x) => dimension ? { key: x.group, label: dimension === "ward" ? `${x.group} ward` : x.group } : { key: "all", label: placeLabel(reach) });
   }
   const MIN_RECORDS = 30;
   /** One campaign, or a list of the only ones someone may see. */
@@ -249,7 +254,7 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
     const counts = (await meta()).measures.get(c.measure)?.format !== "percent";
     if (q.kind === "value") { const v = await value(q); return met(v.value) && (counts || v.records >= MIN_RECORDS) ? [{ key: "all", label: placeLabel(reach), ...v }] : []; }
     q = await withRecords(q);
-    return (await run(q)).rows.filter((r) => r[0] && r[0] !== "(none)")
+    return asLists(q, await everyRow(q, reach, (await ask({ run: q })).run)).filter((r) => r[0] && r[0] !== "(none)")
       .map((r) => ({ key: r[0], label: c.per === "ward" ? `${r[0]} ward` : r[0], value: r[1] === "" ? null : Number(r[1]), records: recordsIn(q, r) }))
       .filter((h) => h.records > 0 && met(h.value) && (counts || h.records >= MIN_RECORDS));
   }
@@ -267,21 +272,17 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
     upTo.set(key, { at: Date.now(), v });
     return v;
   }
+  const { everyRow, readPlaces } = makePlaces(ask);
   let places, placesAt = 0;
-  /** Every place this person may see as a path, from the data itself. Kept for ten minutes. */
-  async function areas() {
-    if (places && Date.now() - placesAt < 600000) return places;
-    await meta(); const out = []; // name -> path, level by level; names are unique within a level in this data
-    const deep = LEVELS.slice(0, [...LEVELS, null].findIndex((l) => !info.dimensions.has(l))); // as deep as this person may look
-    const got = await ask(Object.fromEntries(deep.map((dimension, i) => [dimension, { kind: "breakdown", dimension, ...(i && { by: LEVELS[i - 1] }), measure: "records", limit: 500, sortBy: "group", sort: "asc" }])));
-    let above = new Map();
-    for (const [i, l] of deep.entries()) {
-      const here = new Map(); if (!got[l]?.ok) break;
-      for (const { group: name, series } of got[l].data.rows) { const up = i ? above.get(series) : ""; if (!name || (i && !up)) continue; const code = i ? `${up}|${name}` : name; here.set(name, code); out.push({ code, label: placeLabel(code), name, level: LEVEL_NAMES[i] }); }
-      above = here;
-    }
-    places = out.sort((a, b) => a.code.localeCompare(b.code)); placesAt = Date.now();
-    return places;
+  /**
+   * Every place this person may see as a path, from the data itself. Kept for ten minutes.
+   * When a level can't be read in full, the list ends above it and `cut` says how many levels are whole. Whoever needs the first `levels` whole gets an error instead.
+   */
+  async function areas(levels = 0) {
+    const list = places && Date.now() - placesAt < 600000 ? places : await readPlaces((await meta()).dimensions);
+    if (list.cut === undefined && list !== places) { places = list; placesAt = Date.now(); } // a cut list is read again the next time
+    if (list.cut < levels) throw Object.assign(new Refusal(502, "PLACES_CUT", `${placesCut(list.cut)} Try again in a minute.`), { transient: true });
+    return list;
   }
   self.lens = { ask, meta, fits, run, value, scope, check, silent, dataUpTo, areas };
   return self;

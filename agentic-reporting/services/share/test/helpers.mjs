@@ -44,10 +44,11 @@ export function fakeData() {
       const rows = (o) => ({ ok: true, data: { rows: Object.entries(o).map(([group, value]) => ({ group, value, count: 1 })) } }), sum = (o) => Object.values(o).reduce((a, b) => a + b, 0) || null, on = (q) => ({ ok: true, data: { rows: Array.from({ length: days[q.time.from.slice(0, 10)] ?? 0 }, (_, i) => ({ group: `F${i}`, value: 5 })) } });
       return reply({ results: Object.fromEntries(Object.entries(Q).map(([k, q]) => [k, k === "whole" ? { ok: true, data: { rows: [{ group: "records", value: sum(days), values: { target: sum(plan) } }] } } : k === "came" ? rows(days) : k === "planned" ? rows(plan) : k === "hours" ? rows({ [`${q.time.from.slice(0, 10)}T09:00`]: 3, [`${q.time.from.slice(0, 10)}T18:00`]: 1 }) : on(q)])) });
     }
-    if (body?.queries.r) return reply({ results: { r: { ok: true, data: { rows: state.silent ?? [] } } } }); // places with a target, and their records
+    if (body?.queries.r) return reply({ results: { r: state.silentFails ?? { ok: true, data: { rows: state.silent ?? [] } } } }); // places with a target, and their records
     if (body?.queries.state?.measure === "records" && body.queries.state.kind === "breakdown") { // every place, level by level
       const out = {}, seen = (rows) => ({ ok: true, data: { rows: [...new Map(rows.map((r) => [r.group, { ...r, value: 1, count: 1 }])).values()] } });
       for (const k of Object.keys(body.queries)) out[k] = k === "state" ? seen(Object.values(wards).map(([l]) => ({ group: l.split("|")[0] }))) : k === "lga" ? seen(Object.values(wards).map(([l]) => ({ group: l.split("|")[1], series: l.split("|")[0] }))) : k === "ward" ? seen(Object.entries(wards).map(([w, [l]]) => ({ group: w, series: l.split("|")[1] }))) : { ok: true, data: { rows: [] } };
+      if (state.placesFail) out[state.placesFail] = { ok: false, kind: "timeout", error: "slow" };
       return reply({ results: out });
     }
     if (init?.method === "POST") return state.sites ? reply(many(JSON.parse(init.body))) : reply({ error: "no" }, 404);
@@ -81,9 +82,9 @@ export async function setup(over = {}) {
   writeFileSync(cataloguePath, JSON.stringify({ periods: [[1, "2026-07-02", "2026-07-06"], [2, "2026-07-30", "2026-08-03"], [3, "2026-08-27", "2026-08-31"]].map(([c, from, to]) => ({ campaign: "SMC 2026", cycle: `Cycle ${c}`, from, to })), entities: [{ key: "projects", fields: [{ key: "campaign", partnerSafe: true }, { key: "project_boundary", partnerSafe: true }, { key: "lga", partnerSafe: true }, { key: "product", partnerSafe: true }, { key: "distributor", partnerSafe: true }, { key: "ward", partnerSafe: true }, { key: "status" }] }], measures: ["tasks", "success_rate", "refusal_rate", "duplicates", "died", "refused", "side_effects"].map((key) => ({ key, label: key, ...(safe.includes(key) && { partnerSafe: true }) })), reports: [] }));
   const time = { at: new Date("2026-12-22T05:00:00Z") };
   const data = fakeData(), sent = [], calls = []; data.state.dimensions = over.dimensions;
-  const mailer = over.mailer ?? { inbox: "http://inbox", fail: 0, async send(m) { if (this.fail > 0) { this.fail--; throw new Error("connection refused"); } sent.push(m); }, async find(id) { return sent.some((m) => m.messageId === id) ? "abc" : null; } };
+  const mailer = over.mailer ?? { inbox: "http://inbox", testInbox: async () => true, fail: 0, async send(m) { if (this.fail > 0) { this.fail--; throw new Error("connection refused"); } sent.push(m); }, async find(id) { return sent.some((m) => m.messageId === id) ? "abc" : null; } };
   const render = over.render ?? (async (r) => { calls.push(r); return { bytes: Buffer.from("%PDF-1.4 test"), type: "application/pdf" }; });
-  const app = await makeApp({ signIn: over.signIn ?? "header", verify: over.verify, people: over.people, dbPath: over.dbPath ?? join(dir, "t.db"), cataloguePath, clock: () => time.at, lens: over.lens ?? makeLens({ fetch: data.fetch, cataloguePath, keepAnswers: 0 }), mailer, render, log: over.log ?? (() => {}), retryFileAfter: 1, tickets: over.tickets ?? null, connected: over.connected ?? ["email", "sms", "whatsapp"], bridgeKey: over.bridgeKey, chatKey: over.chatKey, together: over.together });
+  const app = await makeApp({ signIn: over.signIn ?? "header", verify: over.verify, people: over.people, dbPath: over.dbPath ?? join(dir, "t.db"), cataloguePath, clock: () => time.at, lens: over.lens ?? makeLens({ fetch: data.fetch, cataloguePath, keepAnswers: 0 }), mailer, render, log: over.log ?? (() => {}), retryFileAfter: 1, tickets: over.tickets ?? null, connected: over.connected ?? ["email", "sms", "whatsapp"], bridgeKey: over.bridgeKey, chatKey: over.chatKey, engineKey: over.engineKey, engineMost: over.engineMost, together: over.together });
   const stop = await app.start({ port: 0, host: "127.0.0.1", every: 1e9, seed: false });
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const call = async (who, method, path, body, headers = {}) => {

@@ -3,10 +3,12 @@ import { createServer } from "node:http";
 import { openDb, asking, appOf } from "./db.mjs";
 import { markTitle, checkFormula, cleanSpec, makeStore, stampFixed } from "./store.mjs";
 import { makeLens } from "./lens.mjs";
+import { placesCut } from "./places.mjs";
 import { makeMailer } from "./mail.mjs";
 import { makeSetup } from "./setup.mjs";
 import { loadOutgoing } from "./outgoing.mjs";
 import { makeMailbox } from "./mailbox.mjs";
+import { makeFromEngine } from "./fromengine.mjs";
 import { FORMATS, TOGETHER, WAYS, fileName, forFile, makeEngine } from "./engine.mjs";
 import * as P from "./policy.mjs";
 import { makeSignIn } from "./signin.mjs";
@@ -72,7 +74,7 @@ export async function makeApp(cfg = {}) {
     const missing = t.blanks.filter((b) => b.required && !val(b.key)).map((b) => ({ key: b.key, label: b.label }));
     const fill = {};
     if (has("campaign") && val("campaign")) { const c = engine.campaignsFor(me).find((x) => !x.notYours && [x.id, x.label].includes(val("campaign"))); if (!c) throw new Refusal(422, "CAMPAIGN", "That campaign is not in the data."); fill.campaign = c.id; }
-    if (has("area") && val("area") && val("area") !== "*") { if (!P.reaches(me, val("area"))) throw new Refusal(403, "OTHER_AREA", `You can see ${P.placeLabel(me.area)}. ${P.placeLabel(val("area"))} is outside it.`); if (!(await lens.as(me).areas()).some((a) => a.code === val("area"))) throw new Refusal(422, "AREA", "That area is not in the data."); fill.area = val("area"); }
+    if (has("area") && val("area") && val("area") !== "*") { if (!P.reaches(me, val("area"))) throw new Refusal(403, "OTHER_AREA", `You can see ${P.placeLabel(me.area)}. ${P.placeLabel(val("area"))} is outside it.`); if (!(await lens.as(me).areas(val("area").split("|").length)).some((a) => a.code === val("area"))) throw new Refusal(422, "AREA", "That area is not in the data."); fill.area = val("area"); }
     if (has("period") && val("period")) { const p = val("period"); const known = PERIODS.find((x) => x[0] === p); if (!known && typeof p !== "object") throw new Refusal(422, "PERIOD", "Pick one of the periods."); fill.period = known ? known[2] : p; }
     const words = { campaign: engine.campaigns().find((c) => c.id === fill.campaign)?.label ?? "", area: fill.area ? P.placeLabel(fill.area) : "", period: PERIODS.find((x) => x[0] === val("period"))?.[1] ?? "" };
     const put = (s) => String(s ?? "").replace(/\{\{(campaign|area|period)\}\}/g, (_, k) => words[k]);
@@ -101,12 +103,14 @@ export async function makeApp(cfg = {}) {
   }
 
   async function areasFor(me, under) {
-    if (!P.hasData(me)) return [];
+    if (!P.hasData(me)) return { areas: [] };
     const deepest = { partner: 2, national: 4 }[me.role] ?? 5;
-    return (await lens.as(me).areas()).filter((a) => P.reaches(me, a.code) && a.code.split("|").length <= deepest && (!under || (a.code.startsWith(`${under}|`) && a.code.split("|").length === under.split("|").length + 1)));
+    const all = await lens.as(me).areas(), wanted = under ? under.split("|").length + 1 : deepest; // how many levels this answer needs
+    const areas = all.filter((a) => P.reaches(me, a.code) && a.code.split("|").length <= deepest && (!under || (a.code.startsWith(`${under}|`) && a.code.split("|").length === wanted)));
+    return { areas, ...(all.cut < Math.min(wanted, deepest) && { note: placesCut(all.cut) }) };
   }
   async function options(me) {
-    const { measures } = await lens.as(me).meta();
+    const { measures } = await lens.as(me).meta(), listed = await areasFor(me);
     let formats = Object.keys(FORMATS).filter((f) => P.canFile(me, f)), exportReady = false;
     try { const r = await fetch(`${cfg.exportUrl ?? process.env.EXPORT_URL ?? "http://127.0.0.1:8514"}/formats`, { signal: AbortSignal.timeout(2500) }); exportReady = r.ok; } catch { /* not up */ }
     const lines = P.linesFor(P.everyone(me.tenant).filter((p) => P.mayServe(me, p))); // names only of people they may send something
@@ -118,7 +122,7 @@ export async function makeApp(cfg = {}) {
     });
     return {
       campaigns: engine.campaignsFor(me).filter((c) => !c.notYours).map((c) => ({ id: c.id, label: c.label, type: c.type, timezone: c.timezone, cycles: c.cycles, endsOn: c.endsOn, ended: c.ended })), calendarNote: "Rounds marked madeUp are invented, so schedules have days to run on. The data itself stops on 31 August 2026.",
-      areas: await areasFor(me).then((l) => l.filter((a) => a.level !== P.LEVEL_NAMES[4])), areasNote: "Communities: GET /areas?under=<code>", periods: PERIODS.map(([key, label]) => ({ key, label })),
+      areas: listed.areas.filter((a) => a.level !== P.LEVEL_NAMES[4]), areasNote: [listed.note, "Communities: GET /areas?under=<code>"].filter(Boolean).join(" "), ...(listed.note && { areasCut: listed.note }), periods: PERIODS.map(([key, label]) => ({ key, label })),
       sending: { together: TOGETHER.formats.filter((f) => f === "link" || formats.includes(f)), maxMegabytes: (cfg.together ?? TOGETHER).bytes / 2 ** 20, excelRows: (cfg.together ?? TOGETHER).excelRows, once: true, drafts: true }, // what a page may offer; an older version doesn't say this
       formats, exportReady, channels: [["email", "Email"], ["whatsapp", "WhatsApp"], ["sms", "SMS"]].map(([key, label]) => { const on = (cfg.connected ?? SETTINGS.connected).includes(key); return { key, label, connected: on, simulated: key !== "email", formats: WAYS[key].filter((f) => key !== "email" || f === "link" || formats.includes(f)), notice: key === "email" ? "Test only: this goes to the test inbox, not to real people." : on ? "Simulated, not sent" : `${label} is not connected. You can preview the message, not send it.` }; }),
       conditions, people: P.everyone(me.tenant).filter((p) => store.knows(me, p)).map((p) => ({ id: p.id, ...(lines.get(p.id) ?? { name: null, line: p.label }), role: p.role, label: p.label, area: P.placeLabel(p.area), areaCode: p.area })), ...(!P.peopleKnown(me.tenant) && { peopleNote: "The list of people can't be read from the sign-in service right now. Share with a role instead." }), testInbox: mailer.inbox, dataAsOf: lens.now,
@@ -127,7 +131,7 @@ export async function makeApp(cfg = {}) {
 
   const tickets = cfg.tickets === undefined ? loadTickets(SETTINGS.tickets) : cfg.tickets, setup = makeSetup({ db, store, lens, mailer, signIn, engine, useTemplate, tickets, clock, log });
 
-  const mailbox = makeMailbox({ db, store, mailer, engine, clock });
+  const mailbox = makeMailbox({ db, store, mailer, engine, clock }), fromEngine = makeFromEngine({ db, store, mailer, signIn, clock, log, most: cfg.engineMost });
 
   // ---- routes: [method, pattern, handler(me, params, body, query)]
   const routes = [];
@@ -145,7 +149,7 @@ export async function makeApp(cfg = {}) {
   ];
   on("GET", "/me", (me) => ({ me: P.describe(me) }));
   on("GET", "/options", (me) => options(me));
-  on("GET", "/areas", async (me, _, __, q) => ({ areas: await areasFor(me, q.get("under")) }));
+  on("GET", "/areas", async (me, _, __, q) => areasFor(me, q.get("under")));
   for (const kind of ["report", "template"]) {
     const base = `/${kind}s`, one = (v) => ({ [kind]: v });
     on("GET", base, (me, _, __, q) => ({ [`${kind}s`]: store.list(me, kind, { q: q.get("q") ?? "", mine: flag(q.get("mine")), official: flag(q.get("official")) }) }));
@@ -249,6 +253,13 @@ export async function makeApp(cfg = {}) {
         const x = cleanEntry(e, { tenants: signIn.tenants(), roles: Object.keys(current().data.roles), source });
         if (x.tenant && x.simulated === false && !(await signIn.refresh(x.tenant))) throw new Refusal(503, "TRY_LATER", "The list of people can't be read right now. Send it again later."); // so it is filed under the right person
         const added = store.addOutside(source, x); return send(added ? 201 : 200, { saved: true, alreadyHere: !added });
+      }
+      if (path === "/mail/from-engine") { // the event engine, not a person; its key opens nothing else, and no other program's key opens this
+        if (req.method !== "POST") throw new Refusal(405, "NO_ROUTE", "There is nothing at this address.");
+        whichProgram(req, { engine: cfg.engineKey ?? SETTINGS.engineKey });
+        const raw = await readBody(req, 16000); let e; try { e = JSON.parse(raw); } catch { /* below */ }
+        if (!e || typeof e !== "object" || Array.isArray(e)) throw new Refusal(400, "BAD_JSON", "Send one email as a JSON object.");
+        const { status, ...out } = await fromEngine(e); return send(status, out);
       }
       const narrow = /^\/setup(\/|$)/.test(path);
       try { me = await (narrow ? signIn.identifySetup(req.headers) : signIn.identify(req.headers)); } finally { if (req.headers["x-demo-role"] && !req.headers.authorization) noteDemo(req, path); }
