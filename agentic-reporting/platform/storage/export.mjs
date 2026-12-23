@@ -13,7 +13,7 @@ import { open, id, lit } from "./lib/duck.mjs";
 import { put, list, remove, head } from "./lib/s3.mjs";
 import { loadPolicy } from "../access/lib/policy.mjs";
 import { columnsMark, fileColumns } from "./lib/decide.mjs";
-import yaml from "../access/node_modules/yaml/dist/index.js";
+import yaml from "yaml";
 
 const root = join(import.meta.dirname, "../.."), src = process.argv[2] ?? join(root, "app/data/reporting.duckdb"), t0 = Date.now();
 if (existsSync(src + ".wal")) throw new Error("The data file is being written (it has a .wal). Try again when the build has finished.");
