@@ -26,7 +26,9 @@ error message, not in a request dump.
 - `analyse.ts` — the one Claude call per round: structured output, hand
   validation on top, one retry, then a safe "say Dastak done again" result.
 - `prompt.ts` — system prompt + user content, built from the tenant config,
-  the SOP file and `config/speech-glossary.json` (`mishearings`).
+  the SOP file and `config/speech-glossary.json` (`mishearings`). The system
+  prompt is sent as one cached block (`cachedSystem`): keep anything that
+  changes per visit out of it, or every call pays full price again.
 - `frames.ts` — the frame budget, applied before the call: at most
   `frames.maxPerVisit` frames (evenly spaced, first and last always kept),
   each downscaled to `frames.longSidePx` on its long side (sharp). Both

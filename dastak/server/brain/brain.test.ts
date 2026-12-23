@@ -21,7 +21,7 @@ import { createApp } from '../index';
 import { analyseVisitWithModel } from './analyse';
 import { loadBrainConfig } from './config';
 import { prepareFrames, sampleFrames } from './frames';
-import { buildSystemPrompt } from './prompt';
+import { buildSystemPrompt, cachedSystem } from './prompt';
 import { toVisitResult } from './rules';
 import { parseModelOutput, type RawModelResult } from './schema';
 import { setTimingSink, type RoundTiming } from './timing';
@@ -695,4 +695,14 @@ test('a round reports its timing split: numbers only, one report per round', asy
     assert.ok(Number.isFinite(ms) && ms >= 0);
   }
   assert.doesNotMatch(JSON.stringify(timing), /Sunita|Aarav|namaste/);
+});
+
+test('the system prompt is one cached block, identical from call to call', () => {
+  const first = buildSystemPrompt(loadBrainConfig('kb'));
+  const second = buildSystemPrompt(loadBrainConfig('kb'));
+  assert.equal(first, second);
+  assert.doesNotMatch(first, /\d{4}-\d{2}-\d{2}T/);
+  assert.deepEqual(cachedSystem(first), [
+    { type: 'text', text: first, cache_control: { type: 'ephemeral' } },
+  ]);
 });

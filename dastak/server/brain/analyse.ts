@@ -11,7 +11,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { VisitCapture, VisitResult } from '../../contracts';
 import { anthropicApiKey, brainModel } from './env';
 import { loadBrainConfig, type BrainTenantConfig } from './config';
-import { buildSystemPrompt, buildUserContent } from './prompt';
+import { buildSystemPrompt, buildUserContent, cachedSystem } from './prompt';
 import { MODEL_OUTPUT_SCHEMA, ParseError, parseModelOutput, type RawModelResult } from './schema';
 import { safeFallbackResult, toVisitResult } from './rules';
 import { analyseLogDetail } from './log';
@@ -65,7 +65,7 @@ async function callClaude(
       effort: 'low',
       format: { type: 'json_schema', schema: MODEL_OUTPUT_SCHEMA as unknown as Record<string, unknown> },
     },
-    system,
+    system: cachedSystem(system),
     messages,
   });
 

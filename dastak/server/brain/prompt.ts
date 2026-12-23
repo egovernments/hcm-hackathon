@@ -104,6 +104,16 @@ The transcript holds the whole visit so far. Keep the previous individuals in th
 }
 
 /**
+ * The system prompt as the one cached block of the request. It holds
+ * everything that is the same for every visit of a tenant (campaign, SOP
+ * steps, mandatory fields, tasks), so the marker sits at its end; the visit's
+ * own transcript and frames come after it and are never cached.
+ */
+export function cachedSystem(system: string): Anthropic.TextBlockParam[] {
+  return [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }];
+}
+
+/**
  * The user-turn content: visit metadata, transcript, frames, previous result.
  * Async because the frame budget (config.frames: at most maxPerVisit frames,
  * downscaled to longSidePx) is applied here, before the call.
