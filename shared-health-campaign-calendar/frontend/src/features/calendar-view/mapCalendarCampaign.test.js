@@ -102,5 +102,10 @@ describe("what happens during a campaign", () => {
     expect(c.reported).toEqual([]);
     expect(mapCalendarCampaign(fromService()).reported).toEqual([]);
   });
-});
 
+  it("gives the address of the partner's logo, when they set one", () => {
+    const c = { id: "c1", status: "PLANNED", startDate: Date.UTC(2027, 1, 3, 12), endDate: Date.UTC(2027, 1, 6, 12) };
+    expect(mapCalendarCampaign({ ...c, organisationLogoUrl: "/v1/partners/u1/logo?v=1" }).organisationLogo).toBe("/campaign-calendar/v1/partners/u1/logo?v=1");
+    expect(mapCalendarCampaign(c).organisationLogo).toBe("");
+  });
+});

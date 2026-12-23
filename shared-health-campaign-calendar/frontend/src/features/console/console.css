@@ -24,6 +24,8 @@
 .cs-org:hover .cs-org-name { text-decoration: underline; }
 .cs-org-mark, .cs-org-logo { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: #0b4b66; color: #fff; font-weight: 700; }
 .cs-org-logo { object-fit: contain; background: #fff; border: 1px solid #d6d5d4; }
+/* what a logo file may be, under the organisation on My Profile */
+.cs-logo-help { margin: 8px 0 0; color: #505a5f; font-size: 14px; }
 .cs-org-name { font-weight: 500; font-size: 16px; }
 
 /* body: side nav + page */

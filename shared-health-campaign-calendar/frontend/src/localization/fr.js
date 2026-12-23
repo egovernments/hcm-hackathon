@@ -349,8 +349,9 @@ const fr = {
   SHCC_CS_CHANGE_LOGO: "Changer de logo",
   SHCC_CS_LOGO_FILE: "Logo de l'organisation",
   SHCC_CS_LOGO_BAD: "Choisissez une image PNG, SVG ou JPG.",
-  SHCC_CS_LOGO_SAVED: "Logo modifié. Il est conservé dans ce navigateur.",
-  SHCC_CS_LOGO_TOO_BIG: "Ce logo est trop volumineux pour être conservé. Choisissez une image plus petite.",
+  SHCC_CS_LOGO_SAVED: "Logo enregistré. Il apparaît avec vos campagnes sur le calendrier.",
+  SHCC_CS_LOGO_TOO_BIG: "Ce logo est trop volumineux. Choisissez une image de 512 Ko maximum.",
+  SHCC_CS_LOGO_FAILED: "Nous n'avons pas pu enregistrer votre logo. Vérifiez votre connexion et réessayez.",
   SHCC_CS_YOUR_DETAILS: "Vos informations",
   SHCC_CS_FIELD_ORG_NAME: "Nom de l'organisation",
   SHCC_CS_FIELD_ORG_TYPE: "Type d'organisation",
@@ -409,12 +410,12 @@ const fr = {
   SHCC_SU_COUNTRY_REQUIRED: "Choisissez un pays",
 
   SHCC_SU_LOGO_TITLE: "Ajoutez votre logo",
-  SHCC_SU_LOGO_LEAD: "Aidez les gens à reconnaître votre organisation d'un coup d'œil. Pour l'instant, votre logo est conservé uniquement dans ce navigateur.",
+  SHCC_SU_LOGO_LEAD: "Aidez les gens à reconnaître votre organisation d'un coup d'œil. Il est visible par tous, avec vos campagnes sur le calendrier.",
   SHCC_SU_LOGO: "Logo",
   SHCC_SU_LOGO_UPLOAD: "Importer un logo",
   SHCC_SU_LOGO_REPLACE: "Remplacer le logo",
   SHCC_SU_LOGO_REMOVE: "Retirer",
-  SHCC_SU_LOGO_TYPES: "Types de fichiers acceptés : PNG, SVG, JPG",
+  SHCC_SU_LOGO_TYPES: "Types de fichiers acceptés : PNG, SVG, JPG, 512 Ko maximum",
   SHCC_SU_LOGO_WRONG_TYPE: "Choisissez une image PNG, SVG ou JPG",
 
   // Words drawn in the pictures beside each step

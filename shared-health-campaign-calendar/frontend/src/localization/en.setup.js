@@ -37,12 +37,12 @@ const enSetup = {
   SHCC_SU_COUNTRY_REQUIRED: "Choose a country",
 
   SHCC_SU_LOGO_TITLE: "Add your logo",
-  SHCC_SU_LOGO_LEAD: "Help people recognise your organisation at a glance. For now, your logo is kept in this browser only.",
+  SHCC_SU_LOGO_LEAD: "Help people recognise your organisation at a glance. It is shown to everyone, with your campaigns on the calendar.",
   SHCC_SU_LOGO: "Logo",
   SHCC_SU_LOGO_UPLOAD: "Upload logo",
   SHCC_SU_LOGO_REPLACE: "Replace logo",
   SHCC_SU_LOGO_REMOVE: "Remove",
-  SHCC_SU_LOGO_TYPES: "Supported file types: PNG, SVG, JPG",
+  SHCC_SU_LOGO_TYPES: "Supported file types: PNG, SVG, JPG, at most 512 KB",
   SHCC_SU_LOGO_WRONG_TYPE: "Choose a PNG, SVG or JPG image",
 
   // Words drawn in the pictures beside each step

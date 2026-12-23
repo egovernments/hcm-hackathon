@@ -60,11 +60,13 @@ export const calendarApi = {
 
   // The Google ID token from Google's sign-in button, once. Answers { token, tokenType, expiresAt, User }.
   signInWithGoogle: (idToken) => request("/v1/auth/google", { method: "POST", body: { idToken } }),
-  // { User: { id, email, name, organisation, organisationType, uses } }
+  // { User: { id, email, name, organisation, organisationType, uses, logoUrl } }; logoUrl: a path of this service, see logo.js.
   getMe: (token) => request("/v1/auth/me", { token }),
   setOrganisation: (token, organisation) => request("/v1/auth/me", { method: "POST", body: { organisation }, token }),
   // Any of { organisation, organisationType (OrganisationTypes code), uses: [PartnerUses codes] }; a field left out is kept.
   updateMe: (token, profile) => request("/v1/auth/me", { method: "POST", body: profile, token }),
+  // logo: a data URL (PNG, JPG or SVG, at most 512 KB), "" removes it. 400 INVALID_LOGO when it is refused.
+  setLogo: (token, logo) => request("/v1/auth/me", { method: "POST", body: { logo }, token }),
   // A campaign's changes and its flags' steps, newest first: { History: [...], totalCount }.
   getCampaignHistory: (id, limit = 20) => request(`/v1/campaign/${encodeURIComponent(id)}/history?limit=${limit}`),
   // The audit log, newest first. Criteria: entityType (CAMPAIGN...), entityId, actions (["DELETED"]), fromDate,

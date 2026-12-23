@@ -11,6 +11,7 @@ import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-d
 import { useQueryClient } from "@tanstack/react-query";
 import { BASENAME } from "../../config/appConfig";
 import { ROUTES } from "../../config/routes";
+import { logoSrc } from "../../services/logo";
 import { jumpTo, unreadOf } from "./homeData";
 import { Icon } from "./icons";
 import { needsSetup, useLocalProfile } from "./profileStore";
@@ -144,8 +145,8 @@ const ConsoleShell = () => {
           {me && <Bell seenAt={profile.seenAt} />}
           <span className="cs-top-rule" aria-hidden="true" />
           <Link className="cs-org" to={ROUTES.MY_PROFILE} aria-label={t("SHCC_CS_PROFILE_OF", { org })}>
-            {profile.logo ? (
-              <img className="cs-org-logo" src={profile.logo} alt="" />
+            {me?.logoUrl ? (
+              <img className="cs-org-logo" src={logoSrc(me.logoUrl)} alt="" />
             ) : (
               <span className="cs-org-mark" aria-hidden="true">
                 {initials(org)}

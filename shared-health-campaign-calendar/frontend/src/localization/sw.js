@@ -349,8 +349,9 @@ const sw = {
   SHCC_CS_CHANGE_LOGO: "Badilisha nembo",
   SHCC_CS_LOGO_FILE: "Nembo ya shirika",
   SHCC_CS_LOGO_BAD: "Chagua picha ya PNG, SVG au JPG.",
-  SHCC_CS_LOGO_SAVED: "Nembo imebadilishwa. Imehifadhiwa katika kivinjari hiki.",
-  SHCC_CS_LOGO_TOO_BIG: "Nembo hii ni kubwa mno kuhifadhiwa. Chagua picha ndogo zaidi.",
+  SHCC_CS_LOGO_SAVED: "Nembo imehifadhiwa. Inaonekana pamoja na kampeni zako kwenye kalenda.",
+  SHCC_CS_LOGO_TOO_BIG: "Nembo hii ni kubwa mno. Chagua picha isiyozidi KB 512.",
+  SHCC_CS_LOGO_FAILED: "Hatukuweza kuhifadhi nembo yako. Angalia muunganisho wako kisha ujaribu tena.",
   SHCC_CS_YOUR_DETAILS: "Maelezo yako",
   SHCC_CS_FIELD_ORG_NAME: "Jina la shirika",
   SHCC_CS_FIELD_ORG_TYPE: "Aina ya shirika",
@@ -409,12 +410,12 @@ const sw = {
   SHCC_SU_COUNTRY_REQUIRED: "Chagua nchi",
 
   SHCC_SU_LOGO_TITLE: "Ongeza nembo yako",
-  SHCC_SU_LOGO_LEAD: "Wasaidie watu kulitambua shirika lako kwa haraka. Kwa sasa, nembo yako inahifadhiwa katika kivinjari hiki pekee.",
+  SHCC_SU_LOGO_LEAD: "Wasaidie watu kulitambua shirika lako kwa haraka. Inaonekana kwa kila mtu, pamoja na kampeni zako kwenye kalenda.",
   SHCC_SU_LOGO: "Nembo",
   SHCC_SU_LOGO_UPLOAD: "Pakia nembo",
   SHCC_SU_LOGO_REPLACE: "Badilisha nembo",
   SHCC_SU_LOGO_REMOVE: "Ondoa",
-  SHCC_SU_LOGO_TYPES: "Aina za faili zinazokubalika: PNG, SVG, JPG",
+  SHCC_SU_LOGO_TYPES: "Aina za faili zinazokubalika: PNG, SVG, JPG, isiyozidi KB 512",
   SHCC_SU_LOGO_WRONG_TYPE: "Chagua picha ya PNG, SVG au JPG",
 
   // Words drawn in the pictures beside each step

@@ -70,6 +70,9 @@
 /* HCM Console campaigns with no organisation: the DIGIT logo on white. */
 .hcal-logo--digit{ background: #fff; border-color: #d6d5d4; }
 .hcal-logo--digit img{ display: block; width: 100%; height: auto; }
+/* A partner organisation's own logo: whole, in any shape, on white. */
+.hcal-logo--own{ background: #fff; border-color: #d6d5d4; }
+.hcal-logo--own img{ display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 
 /* source tags */
 .hcal-src{ display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; white-space: nowrap; }

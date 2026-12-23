@@ -5,8 +5,8 @@
  * the form on the right, with Back, "Step N of 6" and a segmented bar pinned on top and the main button at the bottom.
  * The card is SetupFrame, shared with step 1. DIGIT components (Dropdown, TextInput, Button, Loader) are used as they come.
  *
- * The service keeps the organisation and its type (POST /v1/auth/me, master-data codes). The name, language,
- * country and logo are kept in this browser only (profileStore): the service has no place for them yet.
+ * The service keeps the organisation, its type and its logo (POST /v1/auth/me, master-data codes). The name, language
+ * and country are kept in this browser only (profileStore): the service has no place for them yet.
  * Then the partner adds their first campaign.
  */
 import { useEffect, useRef, useState } from "react";
@@ -18,6 +18,7 @@ import { ROUTES } from "../../config/routes";
 import { namesOnly } from "../../localization/enDigitLibrary";
 import { currentLanguage, setLanguage, siteLanguages } from "../../localization/language";
 import { calendarApi } from "../../services/calendarApi";
+import { logoProblem, logoSrc, readLogo } from "../../services/logo";
 import { loadProfile, needsSetup, saveProfile } from "./profileStore";
 import { authed, getToken, signOut } from "./session";
 import { CountryArt, LanguageArt, LogoArt, NameArt, OrganisationArt } from "./SetupArt";
@@ -35,7 +36,6 @@ const STEPS = [
 ];
 // Google's sign-in (SignInPage, in the same card) is step 1 of the six.
 const BEFORE = 1;
-const LOGO_TYPES = /^image\/(png|svg\+xml|jpeg)$/;
 
 const LANGUAGES = siteLanguages();
 /** A language's own name, then its English name, as the prototype lists them: "Français (French)", "English". */
@@ -146,7 +146,7 @@ const SetupSteps = ({ me }) => {
       organisation: me.organisation || "",
       organisationType: me.organisationType || "",
       country: COUNTRIES.some((c) => c.code === kept.country) ? kept.country : "",
-      logo: kept.logo || "",
+      logo: logoSrc(me.logoUrl), // a data URL once a new one is chosen
     };
   });
   const [errors, setErrors] = useState({});
@@ -175,14 +175,20 @@ const SetupSteps = ({ me }) => {
         calendarApi.updateMe(token, {
           organisation: answers.organisation.trim(),
           organisationType: answers.organisationType,
+          ...(answers.logo !== logoSrc(me.logoUrl) && { logo: answers.logo }),
         })
       );
-      saveProfile(me.id, { name: answers.name.trim(), language: answers.language, country: answers.country, logo: answers.logo });
+      saveProfile(me.id, { name: answers.name.trim(), language: answers.language, country: answers.country });
       // Leave first, so the page's own guard never sends a finished partner Home instead of to Add Campaign.
       navigate(ROUTES.MY_ADD, { replace: true });
       queryClient.setQueryData(ME_KEY, res?.User || { ...me, organisation: answers.organisation.trim() });
     } catch (error) {
       if (error?.status === 401) return; // signed out: the next console page asks them to sign in again
+      if (error?.code === "INVALID_LOGO") {
+        setLogoError(error.message); // the service says what is wrong with the picture
+        setState("idle");
+        return;
+      }
       setState("failed");
     }
   };
@@ -212,17 +218,17 @@ const SetupSteps = ({ me }) => {
     navigate(ROUTES.SIGN_IN, { replace: true });
   };
 
-  const takeLogo = (file) => {
+  const takeLogo = async (file) => {
     if (!file) return;
-    if (!LOGO_TYPES.test(file.type)) {
-      setLogoError("SHCC_SU_LOGO_WRONG_TYPE");
+    const problem = logoProblem(file);
+    if (problem) {
+      setLogoError(t(problem === "size" ? "SHCC_CS_LOGO_TOO_BIG" : "SHCC_SU_LOGO_WRONG_TYPE"));
       return;
     }
     setLogoError("");
-    // A data URL, so the logo survives a reload.
-    const reader = new FileReader();
-    reader.onload = () => update({ logo: String(reader.result) });
-    reader.readAsDataURL(file);
+    const logo = await readLogo(file).catch(() => null);
+    if (logo) update({ logo });
+    else setLogoError(t("SHCC_SU_LOGO_WRONG_TYPE"));
   };
 
   const art = {
@@ -394,10 +400,13 @@ const SetupSteps = ({ me }) => {
                 onClick={() => logoIn.current?.click()}
               />
               {a.logo && (
-                <Button variation="link" size="medium" label={t("SHCC_SU_LOGO_REMOVE")} onClick={() => update({ logo: "" })} />
+                <Button variation="link" size="medium" label={t("SHCC_SU_LOGO_REMOVE")} onClick={() => {
+                    update({ logo: "" });
+                    setLogoError("");
+                  }} />
               )}
             </div>
-            {logoError && <ErrorText id="sf-logo-error">{t(logoError)}</ErrorText>}
+            {logoError && <ErrorText id="sf-logo-error">{logoError}</ErrorText>}
             <p className="sf-help" id="sf-logo-help">
               {t("SHCC_SU_LOGO_TYPES")}
             </p>

@@ -349,8 +349,9 @@ const pt = {
   SHCC_CS_CHANGE_LOGO: "Alterar logótipo",
   SHCC_CS_LOGO_FILE: "Logótipo da organização",
   SHCC_CS_LOGO_BAD: "Escolha uma imagem PNG, SVG ou JPG.",
-  SHCC_CS_LOGO_SAVED: "Logótipo alterado. Fica guardado neste navegador.",
-  SHCC_CS_LOGO_TOO_BIG: "Este logótipo é demasiado grande para guardar. Escolha uma imagem mais pequena.",
+  SHCC_CS_LOGO_SAVED: "Logótipo guardado. Aparece com as suas campanhas no calendário.",
+  SHCC_CS_LOGO_TOO_BIG: "Este logótipo é demasiado grande. Escolha uma imagem com 512 KB no máximo.",
+  SHCC_CS_LOGO_FAILED: "Não foi possível guardar o seu logótipo. Verifique a sua ligação e tente novamente.",
   SHCC_CS_YOUR_DETAILS: "Os seus dados",
   SHCC_CS_FIELD_ORG_NAME: "Nome da organização",
   SHCC_CS_FIELD_ORG_TYPE: "Tipo de organização",
@@ -409,12 +410,12 @@ const pt = {
   SHCC_SU_COUNTRY_REQUIRED: "Escolha um país",
 
   SHCC_SU_LOGO_TITLE: "Adicione o seu logótipo",
-  SHCC_SU_LOGO_LEAD: "Ajude as pessoas a reconhecer a sua organização à primeira vista. Por agora, o seu logótipo só fica guardado neste navegador.",
+  SHCC_SU_LOGO_LEAD: "Ajude as pessoas a reconhecer a sua organização à primeira vista. É visível para todos, com as suas campanhas no calendário.",
   SHCC_SU_LOGO: "Logótipo",
   SHCC_SU_LOGO_UPLOAD: "Carregar logótipo",
   SHCC_SU_LOGO_REPLACE: "Substituir logótipo",
   SHCC_SU_LOGO_REMOVE: "Remover",
-  SHCC_SU_LOGO_TYPES: "Tipos de ficheiro aceites: PNG, SVG, JPG",
+  SHCC_SU_LOGO_TYPES: "Tipos de ficheiro aceites: PNG, SVG, JPG, no máximo 512 KB",
   SHCC_SU_LOGO_WRONG_TYPE: "Escolha uma imagem PNG, SVG ou JPG",
 
   // Words drawn in the pictures beside each step (the campaign name is cut after 18 characters)

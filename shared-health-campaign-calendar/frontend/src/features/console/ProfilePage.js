@@ -1,18 +1,19 @@
 /**
  * The partner's profile (design prototype ProfilePage): their organisation with its logo and type, then the
- * details they gave at first sign-in. Organisation and type come from the calendar service (/v1/auth/me);
- * the name they chose, their language, country and logo are kept in this browser (profileStore).
+ * details they gave at first sign-in. Organisation, type and logo come from the calendar service (/v1/auth/me);
+ * the name they chose, their language and country are kept in this browser (profileStore).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button, Toast } from "@egovernments/digit-ui-components";
 import { masterData } from "../../config/masterData";
+import { calendarApi } from "../../services/calendarApi";
+import { logoProblem, logoSrc, readLogo } from "../../services/logo";
 import { initials } from "./ConsoleShell";
-import { displayName, saveProfile } from "./profileStore";
-import { signOut } from "./session";
-import { useConsoleText } from "./useConsole";
-
-const LOGO_TYPES = /^image\/(png|svg\+xml|jpeg)$/;
+import { displayName } from "./profileStore";
+import { authed, signOut } from "./session";
+import { ME_KEY, useConsoleText } from "./useConsole";
 
 const labelOf = (list, code, t) => {
   const item = list.find((x) => x.code === code);
@@ -24,7 +25,9 @@ const ProfilePage = () => {
   const { me, profile = {} } = useOutletContext() || {};
   const h1 = useRef(null);
   const logoIn = useRef(null);
+  const queryClient = useQueryClient();
   const [toast, setToast] = useState(null); // { type, label }
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     document.title = `${t("SHCC_CS_NAV_PROFILE")} · ${t("SHCC_APP_TITLE")}`;
@@ -34,20 +37,27 @@ const ProfilePage = () => {
   // DIGIT's Toast restarts its timer when onClose changes, so it gets one stable function.
   const hideToast = useCallback(() => setToast(null), []);
 
-  const changeLogo = (e) => {
+  const changeLogo = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!LOGO_TYPES.test(file.type)) {
-      setToast({ type: "error", label: t("SHCC_CS_LOGO_BAD") });
+    const problem = logoProblem(file);
+    if (problem) {
+      setToast({ type: "error", label: t(problem === "size" ? "SHCC_CS_LOGO_TOO_BIG" : "SHCC_CS_LOGO_BAD") });
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const kept = saveProfile(me?.id, { logo: String(reader.result) });
-      setToast(kept ? { type: "success", label: t("SHCC_CS_LOGO_SAVED") } : { type: "error", label: t("SHCC_CS_LOGO_TOO_BIG") });
-    };
-    reader.readAsDataURL(file);
+    setSaving(true);
+    try {
+      const logo = await readLogo(file);
+      const res = await authed((token) => calendarApi.setLogo(token, logo));
+      if (res?.User) queryClient.setQueryData(ME_KEY, res.User); // the header shows it too
+      setToast({ type: "success", label: t("SHCC_CS_LOGO_SAVED") });
+    } catch (error) {
+      // The service says what is wrong with the picture itself.
+      setToast({ type: "error", label: error?.code === "INVALID_LOGO" ? error.message : t("SHCC_CS_LOGO_FAILED") });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const org = me?.organisation?.trim() || t("SHCC_CS_MY_ORGANISATION");
@@ -78,7 +88,7 @@ const ProfilePage = () => {
       <section className="cs-profile" aria-labelledby="cs-profile-org">
         <div className="cs-avatar-wrap">
           <span className="cs-avatar" aria-hidden="true">
-            {profile.logo ? <img src={profile.logo} alt="" /> : initials(org)}
+            {me?.logoUrl ? <img src={logoSrc(me.logoUrl)} alt="" /> : initials(org)}
           </span>
           <input
             ref={logoIn}
@@ -86,13 +96,15 @@ const ProfilePage = () => {
             accept="image/png,image/svg+xml,image/jpeg"
             hidden
             aria-label={t("SHCC_CS_LOGO_FILE")}
+            aria-describedby="cs-logo-help"
             onChange={changeLogo}
           />
           <Button
             variation="link"
             size="small"
             icon="Edit"
-            label={t(profile.logo ? "SHCC_CS_CHANGE_LOGO" : "SHCC_CS_ADD_LOGO")}
+            label={t(me?.logoUrl ? "SHCC_CS_CHANGE_LOGO" : "SHCC_CS_ADD_LOGO")}
+            isDisabled={saving}
             onClick={() => logoIn.current?.click()}
           />
         </div>
@@ -103,6 +115,9 @@ const ProfilePage = () => {
               <span className="cs-type">{type}</span>
             </p>
           )}
+          <p className="cs-logo-help" id="cs-logo-help">
+            {t("SHCC_SU_LOGO_TYPES")}
+          </p>
         </div>
       </section>
 

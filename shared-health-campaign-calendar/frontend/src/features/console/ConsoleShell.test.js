@@ -97,11 +97,10 @@ describe("ConsoleShell", () => {
 
   it("shows the organisation's logo when the partner added one", async () => {
     setToken("tok");
-    saveProfile(ME.id, { logo: "data:image/png;base64,AAAA" });
-    calendarApi.getMe.mockResolvedValue({ User: ME });
+    calendarApi.getMe.mockResolvedValue({ User: { ...ME, logoUrl: "/v1/partners/u1/logo?v=1" } });
     open();
     await screen.findByText("Helping Hands");
-    expect(document.querySelector(".cs-org-logo")).toHaveAttribute("src", "data:image/png;base64,AAAA");
+    expect(document.querySelector(".cs-org-logo")).toHaveAttribute("src", "/campaign-calendar/v1/partners/u1/logo?v=1");
   });
 
   it("counts new updates on the partner's campaigns on the bell", async () => {
