@@ -1,28 +1,30 @@
-package org.egov.fieldwatch.engine;
+package org.egov.fieldwatch.checks.signals;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
-import org.egov.fieldwatch.TestSettings;
-import org.egov.fieldwatch.config.FieldWatchProperties;
-import org.egov.fieldwatch.engine.WarehouseSource.Count;
+import java.util.Map;
+import org.egov.fieldwatch.TestSignals;
+import org.egov.fieldwatch.checks.Reading;
+import org.egov.fieldwatch.engine.HcmDatabase;
+import org.egov.fieldwatch.engine.TestHcm;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** Reads warehouse counts from a small made-up HCM database. The campaign day is 15 January. */
-class WarehouseSourceTest {
+class StoreCountsFromHcmTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static EmbeddedPostgres postgres;
     private static HcmDatabase hcm;
-    private static List<Count> counts;
+    private static List<Reading> counts;
 
     @BeforeAll
     static void start() throws IOException {
@@ -52,16 +54,13 @@ class WarehouseSourceTest {
         count(admin, "v2", "store3", "P1", 10, 0, "2026-01-16T00:00", false); // the day after
         count(admin, "other", "store4", "P1", 10, 0, "2026-01-15T16:00", false); // another campaign
         count(admin, "district", "store5", "P1", 10, 0, "2026-01-15T16:00", false); // a district store
-        var properties = new FieldWatchProperties("made-up-salt-for-tests", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15),
-                List.of("three", "four", "five"), List.of(), 0, 0,
-                "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
-        hcm = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
-        counts = new WarehouseSource(hcm).counts();
+        hcm = TestHcm.over(postgres);
+        counts = TestSignals.readings(TestSignals.on(hcm, "store_counts"), Map.of());
     }
 
     @AfterAll
     static void stop() throws IOException {
-        hcm.close();
+        TestHcm.close(hcm);
         postgres.close();
     }
 
@@ -76,7 +75,8 @@ class WarehouseSourceTest {
 
     @Test
     void readsTheLastCountOfTheDayPerWarehouseAndProduct() {
-        assertThat(counts).containsExactlyInAnyOrder(new Count("d1/b1/v1/", "P1", 100, 95, at("2026-01-15T16:00")),
-                new Count("d1/b1/v1/", "P2", -20, 0, at("2026-01-15T16:00")), new Count("d1/b1/v1/", "P1", 50, 50, at("2026-01-15T00:00")));
+        assertThat(counts).allSatisfy(c -> assertThat(c.areaPath()).isEqualTo("d1/b1/v1/"))
+                .extracting(c -> c.evidence().get("packs_in_the_records"), c -> c.evidence().get("packs_counted"), Reading::at)
+                .containsExactlyInAnyOrder(tuple(100, 95, at("2026-01-15T16:00")), tuple(-20, 0, at("2026-01-15T16:00")), tuple(50, 50, at("2026-01-15T00:00")));
     }
 }

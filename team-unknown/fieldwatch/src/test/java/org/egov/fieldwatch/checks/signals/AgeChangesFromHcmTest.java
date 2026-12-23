@@ -1,18 +1,21 @@
-package org.egov.fieldwatch.engine;
+package org.egov.fieldwatch.checks.signals;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
-import org.egov.fieldwatch.TestSettings;
-import org.egov.fieldwatch.config.FieldWatchProperties;
-import org.egov.fieldwatch.engine.AgeChangeSource.AgeChange;
-import org.egov.fieldwatch.engine.AgeChangeSource.Ages;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.egov.fieldwatch.TestSignals;
+import org.egov.fieldwatch.checks.Measure;
+import org.egov.fieldwatch.checks.Reading;
+import org.egov.fieldwatch.engine.HcmDatabase;
+import org.egov.fieldwatch.engine.TestHcm;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -23,7 +26,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * SPAQ1 is for 3 to 11 months, SPAQ2 for 12 to 59. The campaign day is 15 January 2026 and the round before was on 15 December 2025, so
  * a child born on 15 December 2024 was 12 months old then.
  */
-class AgeChangeSourceTest {
+class AgeChangesFromHcmTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final String GIVEN = "ADMINISTRATION_SUCCESS", NOON = "2026-01-15T12:00", BEFORE = "2025-12-15T12:00";
     private static final String CRITERIA = """
@@ -61,10 +64,7 @@ class AgeChangeSourceTest {
                 """).update();
         admin.sql("INSERT INTO aa.project VALUES ('root', 'aa', NULL, ?::jsonb)").param("{\"projectType\": {\"cycles\": [{\"deliveries\": "
                 + "[{\"doseCriteria\": " + CRITERIA + "}, {\"doseCriteria\": " + CRITERIA + "}]}]}}").update();
-        var properties = new FieldWatchProperties("made-up-salt-for-tests", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15),
-                List.of("three", "four", "five"), List.of(), 0, 0,
-                "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
-        hcm = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
+        hcm = TestHcm.over(postgres);
     }
 
     @AfterEach
@@ -74,7 +74,7 @@ class AgeChangeSourceTest {
 
     @AfterAll
     static void stop() throws IOException {
-        hcm.close();
+        TestHcm.close(hcm);
         postgres.close();
     }
 
@@ -115,8 +115,17 @@ class AgeChangeSourceTest {
         admin.sql("INSERT INTO aa.task_resource VALUES (?, ?, ?, false)").params(task, medicine, amount).update();
     }
 
-    private static List<AgeChange> read(int tolerance) {
-        return new AgeChangeSource(hcm, TestSettings.TUNING).changes(10, tolerance);
+    /** One reading for worker w1, or none. */
+    private static List<Reading> read(int tolerance) {
+        return TestSignals.readings(TestSignals.on(hcm, "age_changes"), Map.of("tolerance_months", tolerance));
+    }
+
+    private static int changed(int tolerance) {
+        return read(tolerance).stream().mapToInt(r -> r.metrics().get("children_changed").value().intValue()).sum();
+    }
+
+    private static int younger() {
+        return read(1).stream().mapToInt(r -> (int) r.evidence().get("changed_to_younger")).sum();
     }
 
     @Test
@@ -124,14 +133,13 @@ class AgeChangeSourceTest {
         child("2025-08-15", "SPAQ2"); // 4 months last month, but the medicine then was for 12 to 59
         assertThat(read(1)).singleElement().satisfies(c -> {
             assertThat(c.workerRef()).matches("W-[0-9A-F]{10}");
-            assertThat(c.areaPath()).isEqualTo("d1/b1/v1/");
-            assertThat(c.younger()).isTrue();
-            assertThat(c.changedAt()).isEqualTo(Instant.ofEpochMilli(ms("2026-01-15T11:59")));
-            assertThat(c.givenAt()).isEqualTo(Instant.ofEpochMilli(ms(NOON)));
-            assertThat(c.arrivedAt()).isEqualTo(Instant.ofEpochMilli(ms(NOON) + 60_000));
+            assertThat(c.metrics().get("children_changed").steps()).containsExactly(new Measure.Step(Instant.ofEpochMilli(ms(NOON)), "d1/b1/v1/"));
+            assertThat(c.evidence()).containsEntry("changed_to_younger", 1).containsEntry("changed_to_older", 0)
+                    .containsEntry("usual_seconds_from_change_to_dose", 60).containsEntry("first_at", Instant.ofEpochMilli(ms("2026-01-15T11:59")).toString());
         });
         child("2023-08-15", "SPAQ1"); // 28 months, but the medicine then was for 3 to 11
-        assertThat(read(1)).hasSize(2).filteredOn(AgeChange::younger).hasSize(1);
+        assertThat(changed(1)).isEqualTo(2);
+        assertThat(younger()).isEqualTo(1);
     }
 
     @Test
@@ -147,32 +155,36 @@ class AgeChangeSourceTest {
         child("2024-12-15", "SPAQ1"); // 12 months then, one too old
         child("2024-12-16", "SPAQ2"); // 11 months then, one too young
         child("2024-11-15", "SPAQ1"); // 13 months then
-        assertThat(read(0)).hasSize(3);
-        assertThat(read(1)).hasSize(1);
+        assertThat(changed(0)).isEqualTo(3);
+        assertThat(changed(1)).isEqualTo(1);
     }
 
     @Test
     void otherSettingsAreReadAgainAndTheSameOnesAreNot() {
-        AgeChangeSource source = new AgeChangeSource(hcm, TestSettings.TUNING);
+        ConfiguredSignal signal = TestSignals.on(hcm, "age_changes");
         child("2024-12-15", "SPAQ1");
-        List<AgeChange> strict = source.changes(10, 0);
-        assertThat(strict).hasSize(1);
-        assertThat(source.changes(10, 1)).isEmpty();
-        assertThat(source.changes(10, 0)).isSameAs(strict);
-        source.changes(10, 2); // a second preview pushes out the first one, not the rule that runs
-        assertThat(source.changes(10, 0)).isSameAs(strict);
+        Map<String, String> strict = rows(signal, 0);
+        assertThat(strict.get("changes")).contains("W-");
+        assertThat(rows(signal, 1).get("changes")).isEqualTo("[]");
+        assertThat(rows(signal, 0)).isSameAs(strict);
+        rows(signal, 2); // a second preview pushes out the first one, not the rule that runs
+        assertThat(rows(signal, 0)).isSameAs(strict);
+    }
+
+    private static Map<String, String> rows(ConfiguredSignal signal, int tolerance) {
+        return signal.rows(Map.of("minutes_before", 10, "tolerance_months", tolerance), Instant.EPOCH);
     }
 
     @Test
     void onlyAnEditByTheSameWorkerJustBeforeTheDoseCounts() {
         child("2025-08-15", "SPAQ2", "2026-01-15T11:50", "w1"); // ten minutes
-        assertThat(read(1)).hasSize(1);
+        assertThat(changed(1)).isEqualTo(1);
         child("2025-08-15", "SPAQ2", "2026-01-15T11:49", "w1");
         child("2025-08-15", "SPAQ2", "2026-01-15T12:01", "w1"); // after the dose
         child("2025-08-15", "SPAQ2", "2026-01-15T11:59", "w2");
         child("2025-08-15", "SPAQ2", "2025-11-15T12:00", "w1"); // registered and never edited
         child(null, "SPAQ2");
-        assertThat(read(1)).hasSize(1);
+        assertThat(changed(1)).isEqualTo(1);
     }
 
     @Test
@@ -189,12 +201,13 @@ class AgeChangeSourceTest {
     @Test
     void puttingTheAgeBackIsNoChange() {
         String wrongLastMonth = child("2025-06-15", "SPAQ2"); // 6 months last month, but got the medicine for 12 to 59
-        assertThat(read(1)).hasSize(1);
+        assertThat(changed(1)).isEqualTo(1);
         dose(wrongLastMonth, "SPAQ1", 1, "2025-11-15T13:00"); // the month before, the medicine did fit
         assertThat(read(1)).isEmpty();
         String alwaysOlder = child("2025-06-15", "SPAQ2");
         dose(alwaysOlder, "SPAQ2", 1, "2025-11-15T13:00");
-        assertThat(read(1)).singleElement().extracting(AgeChange::younger).isEqualTo(true);
+        assertThat(changed(1)).isEqualTo(1);
+        assertThat(younger()).isEqualTo(1);
     }
 
     @Test
@@ -206,7 +219,8 @@ class AgeChangeSourceTest {
         dose(elsewhere, "SPAQ2", 1, BEFORE);
         dose(elsewhere, "SPAQ1", 1, NOON, GIVEN, "other");
         child("2025-08-15", "SPAQ2", "2026-01-14T11:59", "w1");
-        assertThat(read(1)).singleElement().extracting(AgeChange::givenAt).isEqualTo(Instant.ofEpochMilli(ms(NOON)));
+        assertThat(read(1)).singleElement().satisfies(r -> assertThat(r.metrics().get("children_changed").steps())
+                .containsExactly(new Measure.Step(Instant.ofEpochMilli(ms(NOON)), "d1/b1/v1/")));
     }
 
     @Test
@@ -215,7 +229,8 @@ class AgeChangeSourceTest {
         dose(child, "SPAQ1", 1, NOON);
         admin.sql("INSERT INTO aa.project_beneficiary VALUES ('b-last round', ?)").param(child).update();
         dose("last round", "SPAQ2", 1, BEFORE);
-        assertThat(read(1)).singleElement().extracting(AgeChange::younger).isEqualTo(true);
+        assertThat(changed(1)).isEqualTo(1);
+        assertThat(younger()).isEqualTo(1);
     }
 
     @Test
@@ -223,21 +238,40 @@ class AgeChangeSourceTest {
         String grown = person("2024-01-15", "2026-01-15T11:59", "w1"); // 23 months last month
         dose(grown, "AZM", 4, BEFORE); // the amount for a baby
         dose(grown, "AZM", 10, NOON);
-        assertThat(read(1)).singleElement().extracting(AgeChange::younger).isEqualTo(false);
+        assertThat(changed(1)).isEqualTo(1);
+        assertThat(younger()).isZero();
         String unnamed = person("2024-01-15", "2026-01-15T11:59", "w1");
         dose(unnamed, "AZM", 7, BEFORE); // an amount HCM does not name: only the medicine's own ages count
         dose(unnamed, "AZM", 10, NOON);
-        assertThat(read(1)).hasSize(1);
+        assertThat(changed(1)).isEqualTo(1);
+    }
+
+    /** The ages of one medicine with this condition, as "low-high". Empty when the condition is not understood. */
+    private static String ages(String... conditions) {
+        String criteria = Arrays.stream(conditions).map(c -> "{\"condition\": " + (c == null ? "null" : "\"" + c + "\"")
+                + ", \"ProductVariants\": [{\"productVariantId\": \"P\", \"quantity\": 1}]}").collect(Collectors.joining(","));
+        admin.sql("INSERT INTO aa.project VALUES ('ages', 'aa', NULL, ?::jsonb)")
+                .param("{\"projectType\": {\"cycles\": [{\"deliveries\": [{\"doseCriteria\": [" + criteria + "]}]}]}}").update();
+        admin.sql("UPDATE aa.eg_cm_campaign_details SET projectid = 'ages' WHERE campaignnumber = 'CMP-1'").update();
+        try {
+            return hcm.rows(TestSignals.file("age_changes").read().get(0).sql(), HcmDatabase.ALL, Map.of()).stream()
+                    .map(row -> row.replaceAll(".*\"low\":(\\d+),\"high\":(\\d+).*", "$1-$2")).sorted().collect(Collectors.joining(" "));
+        } finally {
+            admin.sql("UPDATE aa.eg_cm_campaign_details SET projectid = 'root' WHERE campaignnumber = 'CMP-1'").update();
+            admin.sql("DELETE FROM aa.project WHERE id = 'ages'").update();
+        }
     }
 
     @Test
     void readsTheAgeRangesHcmUses() {
-        assertThat(AgeChangeSource.parse("P", "1", "3<=ageandage<=11")).isEqualTo(new Ages("P", "1", 3, 11));
-        assertThat(AgeChangeSource.parse("P", "1", " 0 < age AND age < 12 ")).isEqualTo(new Ages("P", "1", 1, 11));
-        assertThat(AgeChangeSource.parse("P", "1", "12<=ageandage<=59and50<=heightandheight<=53")).isEqualTo(new Ages("P", "1", 12, 59));
+        assertThat(ages("3<=ageandage<=11")).isEqualTo("3-11");
+        assertThat(ages(" 0 < age AND age < 12 ")).isEqualTo("1-11");
+        assertThat(ages("12<=ageandage<=59and50<=heightandheight<=53")).isEqualTo("12-59");
+        assertThat(ages("3<=ageandage<=11", "12<=ageandage<=59")).isEqualTo("12-59 3-11");
         for (String other : new String[] {null, "", "age>=3", "3<=heightandheight<=11", "11<=ageandage<=3", "3<=ageandage<=11 or gender==1",
             "3<=ageandage<=11 and height>50 or age>20"}) {
-            assertThat(AgeChangeSource.parse("P", "1", other)).as("%s", other).isNull();
+            assertThat(ages(other)).as("%s", other).isEmpty();
+            assertThat(ages("3<=ageandage<=11", other)).as("one more condition: %s", other).isEmpty();
         }
     }
 }

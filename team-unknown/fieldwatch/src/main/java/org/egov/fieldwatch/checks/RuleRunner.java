@@ -10,13 +10,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.egov.fieldwatch.checks.Measure.Step;
 import org.egov.fieldwatch.checks.Signal.Hit;
-import org.springframework.stereotype.Component;
 
 /**
  * Runs every rule. The rule's signal measures, the rule's conditions decide, and each worker or area over the limit gets one finding.
  * It has no database and no clock, so it is tested with plain numbers.
  */
-@Component
 public class RuleRunner {
     private final Map<String, Signal> signals;
 

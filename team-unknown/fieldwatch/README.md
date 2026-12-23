@@ -23,7 +23,7 @@ Every setting is in [`src/main/resources/application.properties`](src/main/resou
 default, like the HCM services. Nothing is fixed in the code. Change a value there, or set it in the environment without a
 new image: Spring reads `fieldwatch.tuning.stock.lookback-days` from `FIELDWATCH_TUNING_STOCK_LOOKBACKDAYS` (upper case,
 dots to underscores, dashes dropped). The rule thresholds are in `rules.yaml`; `FIELDWATCH_RULES_FILE=file:/path/rules.yaml`
-uses another file. Passwords, the salt and hashes never go in that file: set them in the environment only.
+uses another file. What the rules measure is in the folder `signals`; `FIELDWATCH_SIGNAL_FILES=file:/path/signals/*.yaml` uses another one. Passwords, the salt and hashes never go in that file: set them in the environment only.
 
 ## Sign-in and areas
 
@@ -121,10 +121,11 @@ and in a comment on the pull request.
 |---|---|---|
 | `api` | Padma | The `/api` calls, flag rules (`FlagService`), allowed moves (`Move`), context fields (`ContextRules`) |
 | `web` | Shivam | The calls in the style of the HCM services: models, controllers, and the checks and errors in `web.access` |
-| `checks` | Ramya, Shivam | `RuleRunner` runs every rule. `checks.signals` has one class per measurement. Copy `WorkerDeliveries` |
+| `checks` | Ramya, Shivam | `RuleRunner` runs every rule, `ConfiguredSignal` every signal file. The other signals in `checks.signals` are still Java |
 | `engine`, `store`, `config` | Shivam | Reading HCM's database, campaign clock, run loop, flag store, settings |
 | `alerts` | Shivam | Decides which alert is due and hands it to HCM's mail service. Escalation is in `FindingStore` |
 | `resources/rules.yaml` | Ramya | The rules and limits a new flag store starts with |
+| `resources/signals` | Shivam | What the rules measure, one file for each signal. Copy `store_counts.yaml` |
 | `resources/db/migration` | Shivam | Tables. Never edit a released file. New files: Padma V100 to V199, Shivam V200 to V299, Ramya V300 to V399 |
 
 ## Rules, and how to add one
@@ -133,7 +134,7 @@ One class, `RuleRunner`, runs every rule. A rule in `rules.yaml` is data only:
 
 | Field | Meaning |
 |---|---|
-| `signal` | What is measured. Each signal is one class in `checks/signals`, and it never decides about a flag |
+| `signal` | What is measured, such as `worker_spots`. A signal never decides about a flag |
 | `params` | Settings of the measurement, such as `window_minutes` |
 | `when` | Conditions that must all hold. The first one gives the flag its measured value and its limit |
 | `skip_when` | Groups of conditions. No flag when every condition of any one group holds |
@@ -141,11 +142,35 @@ One class, `RuleRunner`, runs every rule. A rule in `rules.yaml` is data only:
 
 - **Another limit, or a new rule on numbers we already measure:** no code. Use the calls below while the engine runs, or change
   `rules.yaml` and raise the version.
-- **A new measurement:** write a class that implements `Signal`, with tests just below, at and just above the limit. `WorkerDeliveries`
-  is the pattern. Name the evidence fields as in `EVIDENCE_LABELS` in `../fieldwatch-ui/src/utils/constants.js`, because the dashboard
-  has a label for each of them. If it needs other data, read it in a source class of its own, as described below, and pass that in.
-  Do not change `Delivery` or `DeliverySource`, because several rules use them. Compare arrival times with `SignalInput.now()`.
+- **A new measurement:** no code either. Add one file to `resources/signals`, as described below, with tests just below, at and just
+  above the limit. Name the evidence fields as in `EVIDENCE_LABELS` in `../fieldwatch-ui/src/utils/constants.js`, because the dashboard
+  has a label for each of them.
 - `RuleValidator` knows every signal's parameters, metrics and allowed ranges. The engine does not start with a rule that cannot run.
+
+### A signal file
+
+One class, `ConfiguredSignal`, runs every file in `resources/signals`. A file has everything about one measurement:
+
+| Field | Meaning |
+|---|---|
+| `code`, `description`, `subject` | Its name for the rules, and whether it is about a `WORKER` or an `AREA` |
+| `params`, `metrics` | What a rule may set and what it may compare, each with its allowed range |
+| `settings` | Fixed values, such as `days_back`. A rule cannot change them |
+| `hours_after_day` | Measured once, this many hours after the campaign day. Without it, measured while the records arrive |
+| `read` | SELECTs on HCM's database, one after the other. Each can use the rows of those before it, as `:name::jsonb`. Read once and kept |
+| `measure` | One SELECT over those rows, in our own database, so it puts no load on HCM's. It gives one row for each reading |
+| `over_limit_as` | Optional name in the evidence for how many readings of the same worker or area were over the limit |
+
+- **A row of `measure`** has `worker` or `area`, `at` in milliseconds, one column for each metric, and `evidence` as a JSON object. An evidence
+  name that ends in `_at` is shown as a time. For a count, `<metric>_steps` lists when and where it went up, so the flag gets the
+  time of the item that broke the limit.
+- **Values in `read`:** those of `hcm.query` below, `:accounts`, the area path of every project as `unnest(:projects, :area_paths)`, `:measured_from`,
+  and the file's own params and settings. **In `measure`:** `:now`, `:day_end`, `:delivered` (deliveries of each worker so far), params, settings
+  and the rows of every read.
+- **Privacy:** write `worker_ref(column)` for a worker's id. It is hashed inside HCM's database, and a row with any other id is refused.
+- **Safety:** a file can only read, with one SELECT each. The engine does not start with a file that has a wrong name, a missing value or a default
+  out of range. The files change only through a reviewed pull request, never through a call or the AI layer.
+- **Still in Java:** deliveries over time, late sync, stock and repeated doses. A rule does not see the difference.
 
 ### Change a rule while the engine runs
 
@@ -171,6 +196,7 @@ One class, `RuleRunner`, runs every rule. A rule in `rules.yaml` is data only:
   on day 2, 1,791 of the 1,797 areas of a real campaign were flagged.
 - **Expected by now:** a round takes `round_days` days (5), so on day 2 it is 40% of the target. Against the full target, 588 of the 591 real areas would be flagged on that day.
 - **Visited:** different children with any recorded result since the round began, also absent or refused.
+- All of this is in `resources/signals/area_coverage.yaml`.
 - **The round's first day** comes from the records: back from the campaign day until three quiet days. HCM keeps round dates in the
   project type, but in the hackathon copy they do not match the records.
 - It runs once, 12 hours after the day ends, so that phones can sync. The limits are starting values, to be agreed with the programme.
