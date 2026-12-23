@@ -1,7 +1,9 @@
 package org.egov.hcm.report.api;
 
+import org.egov.hcm.report.core.run.ScheduleCancellation;
 import org.egov.hcm.report.core.run.ScheduleCreation;
 import org.egov.hcm.report.core.run.ScheduleSearch;
+import org.egov.hcm.report.model.IdRequest;
 import org.egov.hcm.report.model.ScheduleCreateRequest;
 import org.egov.hcm.report.model.ScheduleResponse;
 import org.egov.hcm.report.model.ScheduleSearchRequest;
@@ -14,10 +16,12 @@ public class SchedulesController implements SchedulesApi {
 
     private final ScheduleCreation creation;
     private final ScheduleSearch search;
+    private final ScheduleCancellation cancellation;
 
-    public SchedulesController(ScheduleCreation creation, ScheduleSearch search) {
+    public SchedulesController(ScheduleCreation creation, ScheduleSearch search, ScheduleCancellation cancellation) {
         this.creation = creation;
         this.search = search;
+        this.cancellation = cancellation;
     }
 
     @Override
@@ -34,4 +38,9 @@ public class SchedulesController implements SchedulesApi {
                 found.schedules(), Math.toIntExact(found.totalCount())));
     }
 
+    @Override
+    public ResponseEntity<ScheduleResponse> cancelSchedule(IdRequest request) {
+        return ResponseEntity.ok(new ScheduleResponse(Responses.successful(request.getRequestInfo()),
+                cancellation.cancel(request.getRequestInfo(), request.getTenantId(), request.getId())));
+    }
 }
