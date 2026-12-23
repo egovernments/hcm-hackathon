@@ -1,5 +1,5 @@
 // The lists behind the figures: every overlap, campaign, organisation and country. A row opens in its place to all that is known about it.
-import { badge, bar, mark, rail, scale } from '/assistant/parts/time.js';
+import { badge, bar, mark, rail, scale } from '../parts/time.js';
 import { urgency } from './charts.js';
 import { count, date, el, first, known, num, span, who } from './words.js';
 

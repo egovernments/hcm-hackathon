@@ -11,7 +11,7 @@ It only reads. It cannot add, change or cancel a campaign, and it never says whi
 npm install
 npm run demo
 ```
-Open http://localhost:8090. All campaigns there are made up. It works without a Claude key: short English questions, answered without AI. With `ANTHROPIC_API_KEY` set, Claude answers, in the language of the question.
+Open http://localhost:8090. All campaigns there are made up. It works without a Claude key: short English questions, answered without AI. With `ANTHROPIC_API_KEY` set, Claude answers, in the language of the question. The words on the screen come in English, Hindi, French, Portuguese, Swahili, Arabic and Spanish.
 
 **How it works**, at the top of the page, shows what happened with the last question (`public/how.js`).
 
@@ -19,7 +19,7 @@ Open http://localhost:8090. All campaigns there are made up. It works without a 
 | Question | Answer |
 |---|---|
 | How many polio campaigns are there, and where? | Number, districts, dates |
-| What is running in Plateau this month? | List with a small time line |
+| What is running in Plateau this month? | List with dates, places and sources |
 | Which platform is this campaign on? | HCM, DHIS2, paper plan, and who runs it when known |
 | Any clashes in Kanam? | Campaigns in the same district on the same days |
 | Is Kanam free from 15 to 19 January? | Yes or no, and the nearest free days |

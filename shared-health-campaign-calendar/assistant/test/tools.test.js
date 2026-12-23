@@ -105,3 +105,17 @@ test('a place written the way the microphone heard it is offered, never taken wi
   for (const heard of ['Khanam', 'Canam', 'Ganam']) assert.deepEqual(run.find_clashes({ place: heard }).tell.didYouMean, ['Kanam, Plateau, Nigeria'], heard);
   for (const other of ['Kano', 'Lagos', 'Kondoa', 'Bamako', 'Chibok']) assert.equal(run.find_clashes({ place: other }).tell.didYouMean, undefined, other);
 });
+test('a place in other letters is looked up again, not called missing', () => {
+  const { run } = open();
+  const { problem, placesInCalendar } = run.find_campaigns({ place: 'कनाम' }).tell;
+  assert.match(problem, /English letters/);
+  assert.ok(placesInCalendar.includes('Kanam'));
+});
+test('a disease means every type of campaign against it', () => {
+  const { run } = open();
+  const malaria = run.find_campaigns({ type: 'malaria' }).tell;
+  assert.equal(malaria.total, run.find_campaigns({ type: 'bednets' }).tell.total + run.find_campaigns({ type: 'smc' }).tell.total);
+  assert.equal(malaria.total, 2);
+  assert.equal(run.find_campaigns({ type: 'पोलियो' }).tell.total, 2);
+  assert.ok(run.find_campaigns({ type: 'unicorns' }).tell.problem);
+});

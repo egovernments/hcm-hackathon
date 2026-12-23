@@ -1,6 +1,6 @@
 // The drawings of the page. Each one answers one question, and every number in it can also be read as text.
-import { diseaseOf, GROUPS } from '/assistant/parts/disease.js';
-import { badge, iso, num as day } from '/assistant/parts/time.js';
+import { diseaseOf, GROUPS } from '../parts/disease.js';
+import { badge, iso, num as day } from '../parts/time.js';
 import { count, date, el, first, known, month, num, span, spanShort, UNKNOWN, who } from './words.js';
 
 // ---- One small box with the exact numbers, for the mouse and for the keyboard

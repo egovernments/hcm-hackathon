@@ -1,7 +1,7 @@
 // The usage page. Numbers come from GET v1/overview, single campaigns and overlaps from GET v1/records. What is chosen stays in the
 // address, so a view can be shared.
-import { diseaseOf, GROUPS } from '/assistant/parts/disease.js';
-import { drawn } from '/assistant/parts/dom.js';
+import { diseaseOf, GROUPS } from '../parts/disease.js';
+import { drawn } from '../parts/dom.js';
 import { createImpact } from './impact.js';
 import { glance, headline, names, PARTS } from './parts.js';
 import { listOf, STATE } from './rows.js';

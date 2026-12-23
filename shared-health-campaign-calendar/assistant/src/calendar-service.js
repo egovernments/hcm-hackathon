@@ -82,7 +82,9 @@ export function createCalendarService({ url, token, districtLevels = ['DISTRICT'
     }
     return async (keys) => {
       const districts = new Map();
-      for (const key of keys) {
+      // HCM lists a district together with its state and country. Only the finest places say where the campaign is.
+      const finest = keys.filter((key) => !keys.some((other) => other.startsWith(`${key}/`)));
+      for (const key of finest) {
         const path = await chain(key);
         // A whole state stands for each of its districts. A ward stands for its district.
         if (path.length) for (const p of await below(path)) districts.set(p.at(-1).key, { country: p[0].name, region: p.length > 2 ? p.at(-2).name : null, district: p.at(-1).name, code: p.at(-1).key });

@@ -1,9 +1,9 @@
-@font-face { font-family: Roboto; font-weight: 400; font-display: swap; src: url(../assistant/fonts/roboto-latin-400-normal.woff2) format("woff2"); }
-@font-face { font-family: Roboto; font-weight: 500; font-display: swap; src: url(../assistant/fonts/roboto-latin-500-normal.woff2) format("woff2"); }
-@font-face { font-family: Roboto; font-weight: 700; font-display: swap; src: url(../assistant/fonts/roboto-latin-700-normal.woff2) format("woff2"); }
-@font-face { font-family: RobotoMore; font-weight: 400; font-display: swap; src: url(../assistant/fonts/roboto-latin-ext-400-normal.woff2) format("woff2"); }
-@font-face { font-family: RobotoMore; font-weight: 500; font-display: swap; src: url(../assistant/fonts/roboto-latin-ext-500-normal.woff2) format("woff2"); }
-@font-face { font-family: RobotoMore; font-weight: 700; font-display: swap; src: url(../assistant/fonts/roboto-latin-ext-700-normal.woff2) format("woff2"); }
+@font-face { font-family: Roboto; font-weight: 400; font-display: swap; src: url(../fonts/roboto-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Roboto; font-weight: 500; font-display: swap; src: url(../fonts/roboto-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: Roboto; font-weight: 700; font-display: swap; src: url(../fonts/roboto-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: RobotoMore; font-weight: 400; font-display: swap; src: url(../fonts/roboto-latin-ext-400-normal.woff2) format("woff2"); }
+@font-face { font-family: RobotoMore; font-weight: 500; font-display: swap; src: url(../fonts/roboto-latin-ext-500-normal.woff2) format("woff2"); }
+@font-face { font-family: RobotoMore; font-weight: 700; font-display: swap; src: url(../fonts/roboto-latin-ext-700-normal.woff2) format("woff2"); }
 
 /* ---- Ground */
 *, *::before, *::after { box-sizing: border-box; }

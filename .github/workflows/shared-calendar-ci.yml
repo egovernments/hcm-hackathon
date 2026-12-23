@@ -70,15 +70,30 @@ jobs:
           cache: maven
           cache-dependency-path: shared-health-campaign-calendar/Backend/campaign-calendar-service/pom.xml
 
-      # Downloads only, tried up to 3 times a minute apart, so a rate limit never fails the build. Test failures
-      # are not retried: they only happen in the next step.
+      # Downloads only. Maven Central sometimes refuses GitHub's runners (429, or 403 for a while). The next tries, and
+      # the build after them, then use Google's public mirror of Maven Central. Test failures are not retried: they
+      # only happen in the next step.
       - name: Download dependencies
         run: |
           mvn -v
+          mvn dependency:go-offline && exit 0
+          echo "Maven Central refused the download; using Google's mirror of it"
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'XML'
+          <settings>
+            <mirrors>
+              <mirror>
+                <id>google-maven-central</id>
+                <mirrorOf>central</mirrorOf>
+                <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+              </mirror>
+            </mirrors>
+          </settings>
+          XML
           for attempt in 1 2 3; do
             mvn dependency:go-offline && exit 0
-            echo "Download attempt $attempt failed; trying again in 60 s"
-            sleep 60
+            echo "Mirror attempt $attempt failed; trying again in 20 s"
+            sleep 20
           done
           exit 1
 

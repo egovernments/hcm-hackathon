@@ -6,8 +6,8 @@ Also asked as: what is this, purpose, who is it for, shared calendar, why
 One shared calendar of health campaigns, whoever runs them and whatever tool they use. Everyone can see who is running what, where and when. It is for programme managers, district health officers, NGOs, partners and donors.
 
 ## Who can see it
-Also asked as: login, sign in, account, access, permission, view, public
-Anyone can look at the calendar without signing in. Adding a campaign needs a sign-in. An organisation can change only its own campaigns.
+Also asked as: login, sign in, account, access, permission, view, public, will people see my campaign, visible to others
+Anyone can look at the calendar without signing in, so everyone can see every campaign in it, also one you add yourself. Adding a campaign needs a sign-in. An organisation can change only its own campaigns.
 
 ## How HCM campaigns come in
 Also asked as: hcm, automatic, sync, console, my campaign is missing, not showing, refresh, update dates
@@ -16,7 +16,7 @@ Campaigns created on HCM come in by themselves. Nobody types them again. The cal
 
 ## How to add a campaign that is not on HCM
 Also asked as: add campaign, new campaign, create, paper, partner, ngo, form, csv, excel, import, spreadsheet, upload
-Sign in with Google, then add the campaign with its name, type, dates, country and districts. Many campaigns can be added at once from a spreadsheet. Campaigns on HCM do not need this.
+Sign in with Google, then add the campaign with its name, type, dates, country and districts. Everyone who opens the calendar can see it. Many campaigns can be added at once from a spreadsheet. Campaigns on HCM do not need this.
 [link: add-campaign]
 
 ## What an overlap is
@@ -50,7 +50,7 @@ Give the days and a state or country, such as "which districts of Nampula are fr
 
 ## Whether dates are final
 Also asked as: planned, confirmed, tentative, stage, not final, sure dates
-A campaign that is still ahead is either planned, so its dates can still change, or confirmed. The team that adds it says which. A campaign that is only planned can usually move more easily, and the calendar says so when two campaigns overlap.
+A campaign shows as confirmed until it starts, then as ongoing and completed, worked out from its dates. Its team can still change the dates before it starts. A campaign that has started is the harder one to move, and the calendar says so when two campaigns overlap.
 
 ## What happens inside a campaign
 Also asked as: steps, activities, rounds, house to house, day by day, agenda, series

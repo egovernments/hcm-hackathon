@@ -31,7 +31,7 @@ function draw({ campaigns, today, sample }) {
   const at = (n) => ((Math.max(n, from) - from) / (to - from)) * 100;
   const months = [];
   for (let n = from; n < to; n += 1) if (n === from || iso(n).endsWith('-01')) months.push(n);
-  if (months.length > 1 && months[1] - months[0] < 12) months.shift();
+  if (months.length > 1 && months[1] - months[0] < (to - from) / 5) months.shift();
   const monthName = (n) => new Date(n * DAY).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
   chart.replaceChildren(el('div', { class: 'months' }, el('span'), el('div', { class: 'scale' }, months.map((n) => el('span', { style: `left:${at(n)}%`, text: monthName(n) })))));
   const regions = Map.groupBy([...districts.values()].sort((a, b) => a.region.localeCompare(b.region) || a.name.localeCompare(b.name)), (d) => d.region);

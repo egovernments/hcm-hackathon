@@ -5,11 +5,11 @@ export const canSay = Boolean(synth);
 // Everyday words that tell the languages apart. Hindi typed in English letters counts as Hindi.
 const COMMON = {
   en: 'the is are and in of from to there no not can campaigns between which this',
-  fr: 'le la les des du et est sont une il dans pas campagnes entre au aux pour',
-  pt: 'o os as da do das dos em não há são uma campanhas entre para com e',
-  es: 'el los las del en y es son una hay no campañas entre para con',
-  sw: 'ya wa na kwa ni katika hakuna kuna kampeni hii hizi kati za',
-  hi: 'hai hain mein ka ke ki ko nahi aur se koi yeh campaigns wala chal rahe',
+  fr: 'le la les des du et est sont une il dans pas campagnes entre au aux pour quelles quels où quand puis-je ce mois ici',
+  pt: 'o os as da do das dos em não há são uma campanhas entre para com e quais onde quando posso dias este neste mês',
+  es: 'el los las del en y es son una hay no campañas entre para con qué cuáles dónde cuándo puedo días libres este mes',
+  sw: 'ya wa na kwa ni katika hakuna kuna kampeni hii hizi kati za zipi zipo lini wapi nini mwezi wiki naweza kufanya zitafanyika',
+  hi: 'hai hain mein ka ke ki ko nahi aur se koi yeh campaigns wala chal rahe kya kab kahan kaun kaunse kaunsa kitne raha rahi',
 };
 const SETS = Object.entries(COMMON).map(([lang, words]) => [lang, new Set(words.split(' '))]);
 
@@ -19,6 +19,16 @@ export function languageOf(text, chosen = 'en') {
   const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
   const [best] = SETS.map(([lang, set]) => ({ lang, n: words.filter((w) => set.has(w)).length + (chosen.startsWith(lang) ? 0.5 : 0) })).sort((a, b) => b.n - a.n);
   return best.n >= 1 ? best.lang : chosen.slice(0, 2);
+}
+
+// The language of a question by name, only when it is clear and not English.
+const NAMES = { fr: 'French', pt: 'Portuguese', es: 'Spanish', sw: 'Swahili', hi: 'Hindi in English letters' };
+export function languageIn(text) {
+  if (/[\u0900-\u097F]/.test(text)) return 'Hindi';
+  if (/[\u0600-\u06FF]/.test(text)) return 'Arabic';
+  const words = new Set(text.toLowerCase().match(/\p{L}+/gu) ?? []);
+  const [best, next] = SETS.map(([lang, set]) => ({ lang, n: [...words].filter((w) => set.has(w)).length })).sort((a, b) => b.n - a.n);
+  return best.n >= 2 && best.n > next.n ? NAMES[best.lang] ?? null : null;
 }
 
 // Newer voices sound like a person, the old built-in ones like a machine.

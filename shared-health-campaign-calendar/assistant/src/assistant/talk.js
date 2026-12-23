@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createCheck } from './check.js';
 import { costOf } from './claude.js';
 import { beforeMarks, readMarks } from './marks.js';
+import { languageIn } from '../../public/parts/speak.js';
 import { TOOL_LIST } from './tools.js';
 import { longDay } from './words.js';
 
@@ -41,7 +42,10 @@ export async function askClaude({ claude, question, page, missing, talk, tools, 
   const note = page ? `\nThe person has this place open on the calendar: ${page}`
     // The name itself stays out: it comes from the page's address and could hold anything.
     : missing ? '\nThe person has a place open that no campaign in this calendar is in. If they mean that place, say that no campaign in this calendar is there, and do not answer for the whole calendar instead' : '';
-  const asked = { role: 'user', content: `Today is ${longDay(tools.today)} (${tools.today}).${note}\nReply in the language of this question:\n\n${question}` };
+  // The look-ups are in English, which can pull an answer in a less common language into English.
+  const language = languageIn(question);
+  const reply = language ? `This question is in ${language}. Write the whole answer in ${language}` : 'Reply in the language of this question';
+  const asked = { role: 'user', content: `Today is ${longDay(tools.today)} (${tools.today}).${note}\n${reply}:\n\n${question}` };
   const messages = [...talk.turns.flat(), asked];
   const turn = [asked];
   const looked = [];

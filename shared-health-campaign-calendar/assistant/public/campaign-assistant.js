@@ -6,7 +6,7 @@
  *
  * Give it a name with  name="...". Without one it is called by what it does.
  * Tell it what is open on the page, so that "here" works:  element.context = { place: 'Kanam' }
- * Its language is the one the page has in <html lang>, until the person picks another. English, French and Portuguese are ready.
+ * Its language is the one the page has in <html lang>, until the person picks another. The seven languages of the list are ready.
  * After each answer the page gets "campaign-assistant:answer" with { campaignIds, filter }. An answer never changes the page by itself.
  * A page that can go to a month or open a campaign says so with the attribute "shows". Then cards have a button, and the page gets
  * "campaign-assistant:show" with { day, filter } or "campaign-assistant:open" with { id }. With shows="campaigns" it only opens campaigns.
@@ -86,6 +86,7 @@ class CampaignAssistant extends HTMLElement {
     const t = this.t = wordsFor(this.spoken.value);
     const name = (node, text) => { if (node) { node.title = text; node.setAttribute('aria-label', text); } };
     this.box.lang = t.lang;
+    this.box.dir = t.dir;
     const own = this.getAttribute('name')?.trim();
     this.heading.textContent = own || t.title;
     this.under.textContent = t.role;
@@ -134,10 +135,9 @@ class CampaignAssistant extends HTMLElement {
     if (focus) this.input.focus();
     try {
       const res = await fetch(`${this.base}/v1/suggestions?lang=${t.lang}`);
-      const { questions, today, words = [], ai, reachOut = null } = await res.json();
+      const { questions, words = [], ai, reachOut = null } = await res.json();
       this.team = reachOut;
       this.help.hidden = !reachOut;
-      this.today = today;
       this.voice.expect(words);
       if (!ai) this.log.querySelector('.fine')?.replaceChildren(t.noAi);
       list.replaceChildren(...questions.slice(0, 3).map((q) => el('li', {}, el('button', { type: 'button', text: q, onclick: () => this.ask(q) }))));
@@ -214,7 +214,7 @@ class CampaignAssistant extends HTMLElement {
 
   fill(out, a, question) {
     const { t } = this;
-    const about = { today: this.today, open: this.hasAttribute('shows') ? (id) => { this.toggle(false); this.tell({ id }, 'open'); } : null };
+    const about = { open: this.hasAttribute('shows') ? (id) => { this.toggle(false); this.tell({ id }, 'open'); } : null };
     const part = [a.stale && a.readAt && el('p', { class: 'late', text: t.oldData(readAt(t, a.readAt)) }), el('p', { class: `words${a.declined ? ' no' : ''}`, dir: 'auto', text: a.text })];
     if (a.cut) part.push(el('p', { class: 'fine', text: t.cut }));
     if (a.message) part.push(...this.message(a.message));
