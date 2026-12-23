@@ -1,0 +1,17 @@
+{
+  "root": true,
+  "extends": [
+    "react-app"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "test/**/*.js"
+      ],
+      "env": {
+        "node": true,
+        "es2020": true
+      }
+    }
+  ]
+}
