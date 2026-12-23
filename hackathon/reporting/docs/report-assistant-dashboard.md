@@ -7,7 +7,7 @@ the APIs are ready.
 ## Where it is
 
 - Route: `/<context>/employee/dss/report-assistant`, reached from the **Report Assistant** button on the campaign reports page. The campaign is carried over in the address.
-- The tenant is the signed-in user's; only the campaign is chosen.
+- The tenant is the signed-in user's; only the campaign is chosen. To ask for another tenant's reports (a demo only), add `REPORT_TENANT_ID` to the deployment's global config. The server must still allow that user to see it.
 
 ## How the code is split (`packages/modules/health-dss/src`)
 
