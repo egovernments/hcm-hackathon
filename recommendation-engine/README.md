@@ -14,6 +14,7 @@ supervisor accepts, rejects or suggests -> app service -> Postgres -> penalty of
 |---|---|
 | Rules: severity, limits, `planOfAction`. One default record per campaign type, one own record per campaign | `mdms/`, `engine/mdms.py`, `engine/ruleset.py` |
 | A new campaign gets a copy of the default rules of its type. The campaign manager can edit the copy | `engine/autofill.py` |
+| Start the job every evening for each campaign that runs today. A campaign without its own rules uses the default ones of its type | `engine/daily.py`, `engine/campaigns.py` |
 | Read the data | `engine/facts.py`, `engine/sql/` |
 | Priority of each problem, penalty and score of each plan | `engine/score.py`, `engine/feedback.py` |
 | Find the cause, choose the plan, set severity and order | `engine/evaluate.py` |
@@ -21,7 +22,7 @@ supervisor accepts, rejects or suggests -> app service -> Postgres -> penalty of
 | Save in Postgres, serve the app | `engine/store.py`, `engine/postgres_tables.sql`, `engine/app_api.py`, `engine/brief.py` |
 | Learn from the feedback: change the campaign's rules, suggest changes to the default rules | `engine/learn.py` |
 
-Postgres is the only place where our results are kept. The Airflow job `supervisor_next_best_action_daily` saves the results of `insights-engine` in the same tables; run only one of the two engines for a campaign, because `engine.run` replaces the rows of the day. Nothing is copied to ClickHouse or Kafka, so the dashboard, the app and the penalty always read the same rows. ClickHouse holds the campaign data and is only read.
+Postgres is the only place where our results are kept. The Airflow job `supervisor_next_best_action_daily` saves the results of `insights-engine` in the same tables; run only one of the two engines for a campaign, because `engine.run` replaces the rows of the day. This engine copies nothing to ClickHouse or Kafka: the app and the penalty read Postgres. The Airflow job `nba_to_bronze` copies the rows to ClickHouse for the dashboard, so the dashboard shows a new list only after the next copy. ClickHouse holds the campaign data, and this engine only reads it.
 
 ## Priority and penalty
 
@@ -94,6 +95,7 @@ pip install -r requirements.txt
 python mdms/load_rules.py                                   # local MDMS only (MDMS_URL)
 python -m engine.autofill                                   # waits for new campaigns
 python -m engine.app_api                                    # http://127.0.0.1:8095/docs
+python -m engine.daily --at 17:30,17:50 [--ai-model claude-opus-5-6 --ai-top 10]      # waits, and makes the lists of all campaigns that run today; --once: now
 python -m engine.run --campaign NUMBER --from 2026-02-14 --to 2026-02-14 [--ai-model claude-opus-5-6 --ai-top 10 --ai-facility CODE --max-calls 12] [--learn-model claude-opus-5-6]
 python -m engine.learn --campaign NUMBER --day 2026-02-15 --dry-run      # show the rule changes, save nothing
 python -m pytest tests                                      # needs NBA_PG
@@ -111,7 +113,16 @@ Settings come from the environment, never from a file in this repo:
 | `KAFKA_BOOTSTRAP` | only `engine.autofill`: news about new campaigns |
 | `NBA_PG` | our Postgres: recommendations, the supervisors' feedback, rule changes and suggestions |
 | `HCM_BASE_URL, HCM_USERNAME, HCM_PASSWORD, HCM_TENANT_ID` | also for the app service: it asks HCM who the app user is (`NBA_LOCAL=1` on a laptop) |
+| `NBA_TIMEZONE` | only `engine.daily`: the clock for its start times, for example `Asia/Kolkata` |
 | `ANTHROPIC_API_KEY` | only when `--ai-model` or `--learn-model` is used |
+
+## Daily start
+
+`engine.daily` asks HCM which live campaigns run today and makes the list of each one, one after the other. The second time adds what the teams synced in between.
+
+- The rules are the campaign's own record in MDMS. When there is none, the default rules of its type are used with the campaign's dates. This copy is not saved, and `nba.run.rules_source` says `mdms default`.
+- A campaign without delivery records today gets no list, and the log says so. One failed campaign does not stop the others. When HCM does not answer, the next time tries again.
+- The HCM login needs the campaign search (`/project-factory/v1/project-type/search`).
 
 ## Superset
 
