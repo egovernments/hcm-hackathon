@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.spyOn(S, "rules").mockResolvedValue([RULE, NO_SIGNAL]);
   vi.spyOn(S, "signals").mockResolvedValue([SIGNAL]);
   vi.spyOn(S, "ruleDrafts").mockResolvedValue([]);
-  vi.spyOn(S, "ruleVersions").mockResolvedValue([]);
+  vi.spyOn(S, "ruleVersions").mockResolvedValue([RULE]);
   vi.spyOn(S, "metrics").mockResolvedValue({ byRule: [{ ruleId: "R-RATE-01", flags: 7, dismissed: 4, dismissalRate: 1, dismissReasons: {} }] });
 });
 afterEach(() => {
@@ -43,7 +43,9 @@ test("each rule is one line; the rest opens on request", async () => {
   expect(screen.queryByText("Entered together.")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Details: Too many deliveries" }));
   expect(screen.getByText("Entered together.")).toBeTruthy();
-  expect(screen.getByText("R-RATE-01, version 3")).toBeTruthy();
+  expect(screen.getByText("Changes so far")).toBeTruthy();
+  expect(await screen.findByRole("table")).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/R-RATE-01|version|\bv3\b/i); // rule ids and versions stay out of the screens
 });
 
 test("Change opens a dialog and saves a draft with a reason", async () => {

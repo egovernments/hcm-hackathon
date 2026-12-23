@@ -104,7 +104,7 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
     text: written || REASON_DETAILS[values.reasonCode],
     ai: !!written,
     tag: Object.keys(aiReasons).length > 0, // beside "Reason", whichever one is chosen
-    foot: THRESHOLD_REASONS.includes(values.reasonCode) && `This reason feeds threshold suggestions for rule ${flag.ruleId}.`,
+    foot: THRESHOLD_REASONS.includes(values.reasonCode) && `This reason feeds threshold suggestions for this rule.`,
   };
 
   const submit = async (e) => {

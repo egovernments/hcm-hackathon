@@ -20,14 +20,14 @@ const OTHERS = 20;
 /** Checks about stock. The hours of the deliveries do not explain these flags, so the day starts folded. */
 const STOCK_CHECKS = new Set(["load_mismatch", "unconfirmed_shipment", "store_count"]);
 
-/** For whoever wants to check the flag: what the rule looked at, and the version of the rule that raised it. */
+/** For whoever wants to check the flag: what the rule looked at, and how it was set when it raised the flag. */
 function RuleDetails({ flag, tz }) {
   // The flag names the rule version that raised it; its settings come from the rule's history.
   const versions = useRuleVersions(flag.ruleId);
   const raisedBy = versions.data?.find((v) => v.version === flag.ruleVersion);
   const check = flag.check || RULE_INFO[flag.ruleId]?.check;
   const facts = [
-    ["Rule", <>{check && `${CHECKS[check] || check} · `}<span className="fw-mono">{flag.ruleId}</span> version {flag.ruleVersion}</>],
+    check && ["Rule", CHECKS[check] || check],
     raisedBy?.when?.length > 0 && ["Flags when", ruleSentence(raisedBy)],
     ...paramList(raisedBy?.params).map((p) => [p.label, paramValue(p)]),
     ["Flagged", formatDateTime(flag.detectedAt, tz)],

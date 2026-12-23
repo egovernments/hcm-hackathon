@@ -244,7 +244,7 @@ function release(f) {
   f.ackDue = WAIT[f.severity] ? t + WAIT[f.severity] : null;
   f.closeDue = f.severity === "high" ? t + 4 * HOUR : f.severity === "medium" ? DAY_PLUS_2 : null;
   f.escNext = f.ackDue;
-  f.trail.push({ at: t, actor: "engine", action: "CREATED", toStatus: "NEW", comments: `Raised by ${rule.id} version ${rule.version}.` });
+  f.trail.push({ at: t, actor: "engine", action: "CREATED", toStatus: "NEW" });
   if (ENGINE) {
     // The engine writes an outbox row; no dispatcher sends it yet.
   } else if (f.severity === "high") {
@@ -858,7 +858,7 @@ function createRule(user, r) {
     // Based on the version that runs (or is switched off) now, so nobody overwrites a colleague.
     if (r.basedOnVersion == null) fail(400, "MISSING_FIELD", MISSING, { fields: ["Rule.basedOnVersion"] });
     if (current && r.basedOnVersion !== current.version) {
-      fail(400, "MISMATCHED_ROW_VERSION", `Version ${current.version} is now the one that runs. Review it before saving.`);
+      fail(400, "MISMATCHED_ROW_VERSION", "Someone else changed this rule first. Review it before saving.");
     }
   } else if (r.basedOnVersion != null) {
     notFound("Rule");
@@ -896,12 +896,12 @@ function decideRule(user, body) {
   if (blank(w.comments)) missing.push("workflow.comments");
   if (missing.length) fail(400, "MISSING_FIELD", MISSING, { fields: missing });
   if (!RULE_ACTIONS[w.action]) fail(400, "INVALID_ENTITY", INVALID, { fields: ["workflow.action"] });
-  const v = db.rules.get(key.id)?.versions.find((x) => x.version === key.version) || notFound("Rule version");
+  const v = db.rules.get(key.id)?.versions.find((x) => x.version === key.version) || notFound("Rule");
   if (!RULE_ACTIONS[w.action].includes(v.status)) fail(400, "MOVE_NOT_ALLOWED", `${w.action} is not possible from ${v.status}.`);
   const current = currentOf(v.id);
   if (w.action === "ACTIVATE" && v.status === "DRAFT") {
     if (current && v.basedOnVersion !== current.version) {
-      fail(400, "MISMATCHED_ROW_VERSION", `This draft is based on version ${v.basedOnVersion}, but version ${current.version} runs now. Make a new draft from it.`);
+      fail(400, "MISMATCHED_ROW_VERSION", "The rule has changed since this draft was made. Make a new draft.");
     }
     // Only one version of a rule is ACTIVE or PAUSED at a time.
     if (current) current.status = "REPLACED";

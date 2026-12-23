@@ -126,10 +126,13 @@ function DraftText({ draft, current, unitOf }) {
   return (
     <>
       {draft.proposedBy === "AI" && <><AiTag /> </>}
-      {changes.length ? `Draft: ${changes.join("; ")}.` : `Draft waiting (version ${draft.version}).`}
+      {changes.length ? `Draft: ${changes.join("; ")}.` : "Draft waiting."}
     </>
   );
 }
+
+/** A rule by its name. Its id is for the engine, not for people. */
+const nameOf = (r) => r.title || RULE_INFO[r.ruleId]?.title || "Unnamed rule";
 
 function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
   const used = rows.filter((r) => r.flags > 0);
@@ -179,11 +182,8 @@ function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
                 return (
                   <tr key={r.ruleId}>
                     <td>
-                      <div>{r.title || r.ruleId}</div>
-                      <div className="fw-small fw-muted">
-                        {r.ruleId}
-                        {severity && <> · <SeverityTag severity={severity} /></>}
-                      </div>
+                      <div>{nameOf(r)}</div>
+                      {severity && <div className="fw-small"><SeverityTag severity={severity} /></div>}
                     </td>
                     <td className="r">{r.flags}</td>
                     <td className="r">{r.confirmed ?? 0}</td>
@@ -204,7 +204,7 @@ function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
       )}
       {silent.length > 0 && (
         <p className="fw-small fw-muted">
-          No flags from: {silent.map((r) => r.title || r.ruleId).join(", ")}. If you expected some, check the rule is switched on.
+          No flags from: {silent.map(nameOf).join(", ")}. If you expected some, check the rule is switched on.
         </p>
       )}
       {!haveReasons && (

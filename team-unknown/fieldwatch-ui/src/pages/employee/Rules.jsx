@@ -350,17 +350,17 @@ function DecideDialog({ version, action, onClose }) {
   );
 }
 
-function VersionHistory({ ruleId, unitOf, tz }) {
+function VersionHistory({ ruleId, title, unitOf, tz }) {
   const { data, isLoading, error, refetch } = useRuleVersions(ruleId);
-  if (isLoading) return <Loader label="Loading versions" />;
+  if (isLoading) return <Loader label="Loading changes" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
-  if (!data) return <p className="fw-small fw-muted">The engine does not list rule versions yet.</p>;
+  if (!data) return <p className="fw-small fw-muted">The engine does not list earlier changes yet.</p>;
   return (
     <div className="fw-table-wrap fw-mt">
       <table className="fw-table">
-        <caption className="fw-sr">Versions of {ruleId}</caption>
+        <caption className="fw-sr">Changes to {title}</caption>
         <thead>
-          <tr><th>Version</th><th>Values</th><th>Proposed</th><th>Decided</th></tr>
+          <tr><th>Status</th><th>Values</th><th>Proposed</th><th>Decided</th></tr>
         </thead>
         <tbody>
           {data.map((v) => {
@@ -368,18 +368,13 @@ function VersionHistory({ ruleId, unitOf, tz }) {
             const values = [...(v.when || []).map((c) => conditionText(c, unitOf(c.metric))), ...paramList(v.params).map((p) => `${p.label} ${paramValue(p)}`)];
             return (
               <tr key={v.version} className={live ? "live" : ""}>
-                <td>
-                  v{v.version}
-                  <br />
-                  <span className="fw-small fw-muted">{RULE_STATUS[v.status]?.label || v.status}</span>
-                </td>
+                <td className="fw-small">{RULE_STATUS[v.status]?.label || v.status}</td>
                 <td className="fw-num fw-small">
                   {values.join("; ") || "–"}
                   {v.severity && <> · <SeverityTag severity={v.severity} /></>}
                 </td>
                 <td className="fw-small">
                   {v.proposedBy === "AI" ? <AiTag /> : "A person"}
-                  {v.basedOnVersion != null && <span className="fw-muted"> from v{v.basedOnVersion}</span>}
                   {v.reason && <div>{v.reason}</div>}
                 </td>
                 <td className="fw-small">
@@ -406,7 +401,6 @@ function RuleDetails({ rule, stats, unitOf, tz }) {
     ["Innocent reason shown", rule.innocentReason],
     stats?.flags > 0 && ["Flags so far", `${stats.open ?? 0} open, ${stats.closed ?? 0} closed, ${stats.dismissed ?? 0} dismissed`],
     reasons.length > 0 && ["Dismissed because", reasons.map(([k, n]) => `${REASONS[k] || k} ×${n}`).join(", ")],
-    ["Rule id", `${rule.id}, version ${rule.version}`],
   ].filter(Boolean);
   return (
     <div className="fw-rule-more">
@@ -418,8 +412,8 @@ function RuleDetails({ rule, stats, unitOf, tz }) {
           </div>
         ))}
       </dl>
-      <h4>Versions</h4>
-      <VersionHistory ruleId={rule.id} unitOf={unitOf} tz={tz} />
+      <h4>Changes so far</h4>
+      <VersionHistory ruleId={rule.id} title={rule.title} unitOf={unitOf} tz={tz} />
     </div>
   );
 }
@@ -557,7 +551,7 @@ function StarterRules() {
             <tbody>
               {Object.entries(RULE_INFO).map(([id, r]) => (
                 <tr key={id}>
-                  <td><span className="fw-mono">{id}</span><br />{r.title}{!r.enabled && <> <span className="fw-tag readonly">Switched off</span></>}</td>
+                  <td>{r.title}{!r.enabled && <> <span className="fw-tag readonly">Switched off</span></>}</td>
                   <td>{CHECKS[r.check]}</td>
                   <td><SeverityTag severity={r.severity} /></td>
                   <td>{r.unit}</td>
