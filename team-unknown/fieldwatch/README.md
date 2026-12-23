@@ -63,6 +63,7 @@ has moved, and both use the same `FlagService`, so they can be mixed. `/api`, `/
 | `/metrics/v1/_search` | The scoreboard in total, per rule and per area |
 | `/advice/v1/_search` | What to look at before the day starts, for the user's areas |
 | `/question/v1/_search`, `/question/v1/_answer` | Ask FieldWatch: a question about flags, answered from the user's own areas. See `AI.md` |
+| `/case/v1/_search`, `/case/v1/_update` | Flags that belong together, as one line and one decision. Fixed rules group them (`fieldwatch.cases.*`), never the AI. Each flag keeps its own checks and history |
 | `/suggestion/v1/_search`, `/suggestion/v1/_create`, `/suggestion/v1/_update` | Rules learned from a campaign: list, analyse, accept or reject. Campaign manager only |
 | `/insight/v1/_search`, `/insight/v1/_update`, `/insight/v1/_create` | List AI insights, accept or reject one, start an analysis (district supervisor and up) |
 

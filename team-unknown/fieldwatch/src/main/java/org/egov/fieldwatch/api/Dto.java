@@ -1,6 +1,7 @@
 package org.egov.fieldwatch.api;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -42,7 +43,7 @@ public final class Dto {
     public record RuleInfo(String id, int version, @Schema(type = "object") JsonNode params) {}
 
     public record TrailItem(Instant at, String actor, String action, String fromStatus, String toStatus,
-                            String reasonCode, String note) {}
+                            String reasonCode, String note, @JsonInclude(JsonInclude.Include.NON_NULL) Long caseId) {}
 
     public record Flag(long id, String status, String severity, int level, int rowVersion, String title, String explanation,
                        String innocentReason, @Schema(description = TENANT_HELP) String tenant, String campaign,

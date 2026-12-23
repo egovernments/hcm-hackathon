@@ -53,6 +53,12 @@ public class FlagService {
 
     @Transactional
     public Dto.Flag transition(long id, Dto.TransitionRequest request, Viewer viewer) {
+        return transition(id, request, viewer, null);
+    }
+
+    /** caseId: the case this step was decided for, or null. It only shows in the history. */
+    @Transactional
+    public Dto.Flag transition(long id, Dto.TransitionRequest request, Viewer viewer, Long caseId) {
         FlagRepository.Current flag = editable(id, request.rowVersion(), viewer);
         Move move = request.action();
         if (!move.from.contains(flag.status())) {
@@ -75,7 +81,7 @@ public class FlagService {
         }
         flags.saveMove(id, context, move.to);
         flags.audit(id, viewer.userId(), move.name(), flag.status(), move.to,
-                request.reasonCode() == null ? null : request.reasonCode().name(), request.note(), changes, day.now());
+                request.reasonCode() == null ? null : request.reasonCode().name(), request.note(), changes, day.now(), caseId);
         return get(id, viewer);
     }
 
@@ -84,7 +90,7 @@ public class FlagService {
         FlagRepository.Current flag = editable(id, request.rowVersion(), viewer);
         checkContext(request.context(), viewer);
         flags.saveContext(id, ContextRules.merge(flag.context(), request.context()));
-        flags.audit(id, viewer.userId(), "CONTEXT_UPDATED", flag.status(), flag.status(), null, null, request.context(), day.now());
+        flags.audit(id, viewer.userId(), "CONTEXT_UPDATED", flag.status(), flag.status(), null, null, request.context(), day.now(), null);
         return get(id, viewer);
     }
 

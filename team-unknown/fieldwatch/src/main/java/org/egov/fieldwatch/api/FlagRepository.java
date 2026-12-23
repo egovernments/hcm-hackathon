@@ -121,7 +121,8 @@ class FlagRepository {
     private List<Dto.TrailItem> trail(long id) {
         return db.sql("SELECT * FROM flag_event WHERE flag_id = ? ORDER BY id").param(id)
                 .query((rs, n) -> new Dto.TrailItem(time(rs, "at"), rs.getString("actor"), rs.getString("action"),
-                        rs.getString("from_status"), rs.getString("to_status"), rs.getString("reason_code"), rs.getString("note"))).list();
+                        rs.getString("from_status"), rs.getString("to_status"), rs.getString("reason_code"), rs.getString("note"),
+                        rs.getObject("case_id", Long.class))).list();
     }
 
     Optional<Current> lock(long id, Viewer viewer) {
@@ -145,12 +146,12 @@ class FlagRepository {
                 .param("id", id).update();
     }
 
-    void audit(long id, String actor, String action, String from, String to, String reason, String note, ObjectNode changes, Instant at) {
+    void audit(long id, String actor, String action, String from, String to, String reason, String note, ObjectNode changes, Instant at, Long caseId) {
         db.sql("""
-                INSERT INTO flag_event (flag_id, actor, action, from_status, to_status, reason_code, note, changes, at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)""")
+                INSERT INTO flag_event (flag_id, actor, action, from_status, to_status, reason_code, note, changes, at, case_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?::bigint)""")
                 .params(Arrays.asList(id, actor, action, from, to, reason, note,
-                        changes.isEmpty() ? null : changes.toString(), at.atOffset(ZoneOffset.UTC))).update();
+                        changes.isEmpty() ? null : changes.toString(), at.atOffset(ZoneOffset.UTC), caseId)).update();
     }
 
     /** Counts only flags the viewer may see, so a link cannot reveal a flag in another area. */

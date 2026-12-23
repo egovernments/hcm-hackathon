@@ -83,5 +83,8 @@ public class Flag {
         private String toStatus;
         private String reasonCode;
         private String comments;
+        /** The case, when the step was one decision for several flags. */
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private Long caseId;
     }
 }
