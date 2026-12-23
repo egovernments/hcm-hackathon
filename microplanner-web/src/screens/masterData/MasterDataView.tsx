@@ -61,7 +61,7 @@ export function MasterDataView({ data, agentsPerTeam }: { data: MasterData; agen
             title: "Roads it can use",
             cell: (_row, name) => {
               const roads = tables.vehicle?.roads[name] ?? [];
-              return roads.length ? roads.map((r) => codeLabel(r).toLowerCase()).join(", ") : "no road listed";
+              return roads.length ? roads.map((r) => codeLabel(r).toLowerCase()).join(", ") : "waterways only";
             },
           }}
         />

@@ -50,6 +50,7 @@ const RATE_LABELS: Record<string, string> = {
   agent_day_cost: "A day of one distributor",
   supervisor_day_cost: "A day of one supervisor",
   net_cost: "One net, delivered",
+  min_cost_saved: "Smallest saving worth suggesting another vehicle",
 };
 
 /** The columns of the master data's tables, in words. */

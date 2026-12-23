@@ -6,12 +6,18 @@ import { api } from "../api/client";
 import type { Microplan } from "../api/types";
 import { useCurrency } from "../components/Currency";
 import { ErrorNote, Spinner, useAction, useLoad } from "../components/ui";
-import { changedFigures, keyFigures } from "../lib/figures";
+import { changedFigures, keyFigures, tableOf } from "../lib/figures";
 import { formatAmount } from "../lib/money";
 import { go } from "../route";
-import { rateLabel, unitLabel } from "../labels";
+import { codeLabel, rateLabel, unitLabel } from "../labels";
 
 const NOTE = "Checked before the first build";
+
+/** Under its group's title a figure of a table needs only its row: "Urban", "Truck (6 t)". */
+function shortLabel(key: string): string {
+  const row = tableOf(key) ? key.split(".")[1] : undefined;
+  return row ? codeLabel(row) : rateLabel(key);
+}
 
 export function CheckFigures({
   plan,
@@ -57,8 +63,10 @@ export function CheckFigures({
             {g.rates.map((r) => (
               <label key={r.key} className="figure-row">
                 <span>
-                  {rateLabel(r.key)}
-                  {r.unit && r.unit !== "money" ? <span className="muted small"> ({unitLabel(r.unit)})</span> : null}
+                  {shortLabel(r.key)}
+                  {r.unit && r.unit !== "money" && !tableOf(r.key) ? (
+                    <span className="muted small"> ({unitLabel(r.unit)})</span>
+                  ) : null}
                 </span>
                 <input
                   className="i narrow"
