@@ -33,3 +33,15 @@ export const layoutWeek = (campaigns, week, maxLanes, first = () => false) => {
   });
   return { bars, hidden };
 };
+/**
+ * Stretches in which a district gets no free week: at least `least` campaigns, each starting within `rest` days
+ * of the end of everything before it, for four weeks or more in all.
+ */
+export const busyStretches = (campaigns, { least = 3, rest = 7, days = 28 } = {}) => {
+  const runs = [];
+  [...campaigns].filter((c) => c.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)).forEach((c) => {
+    const run = runs.at(-1);
+    if (run && c.start <= addDays(run.end, rest)) { run.campaigns.push(c); if (c.end > run.end) run.end = c.end; } else runs.push({ start: c.start, end: c.end, campaigns: [c] });
+  });
+  return runs.filter((r) => r.campaigns.length >= least && r.end >= addDays(r.start, days - 1));
+};

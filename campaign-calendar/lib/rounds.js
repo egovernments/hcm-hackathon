@@ -61,8 +61,10 @@ export const activeRoundOf = (rounds, campaignId, districts) => rounds.find((r) 
  * Adds to each overlap what joint rounds say about it, district by district:
  *   joint    districts where the two agreed to work together
  *   talking  districts where that is proposed, or needs another look
- *   settled  nothing left to decide
- *   open     somebody still has to start: no decision, no agreement and no proposal
+ *   waiting  a date change was agreed, but the two still meet
+ *   settled  nothing left to do
+ *   open     somebody still has to start: no decision, no agreement and no proposal. "Run together", which one
+ *            side could record before joint rounds existed, is only its wish: the other side never answered
  */
 export const withRounds = (overlaps, rounds) => {
   const live = rounds.filter((r) => r.status !== "ended");
@@ -73,6 +75,6 @@ export const withRounds = (overlaps, rounds) => {
       if (agreed || (has(r.live, o.a.id) && has(r.live, o.b.id))) r.districts.forEach((d) => (agreed ? joint : talking).add(d));
     });
     const left = o.districts.filter((d) => !joint.has(d));
-    return { ...o, joint: o.districts.filter((d) => joint.has(d)), talking: left.filter((d) => talking.has(d)), settled: Boolean(o.decision) || !left.length, open: !o.decision && left.some((d) => !talking.has(d)) };
+    return { ...o, joint: o.districts.filter((d) => joint.has(d)), talking: left.filter((d) => talking.has(d)), waiting: o.decision === "clash" && left.length > 0, settled: !left.length || o.decision === "dismissed", open: (!o.decision || o.decision === "combine") && left.some((d) => !talking.has(d)) };
   });
 };

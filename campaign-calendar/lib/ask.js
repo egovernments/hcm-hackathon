@@ -124,20 +124,21 @@ const runCheck = (c, { campaigns, overlaps, today, windowDays, nameOf }) => {
   if (c.check === "overlaps") {
     const found = overlaps.filter((o) => (!c.district || o.districts.includes(c.district)) && o.end >= from && (!c.end || o.start <= c.end) && (!c.only || kindOf(o) === c.only)
       && (!c.category || [o.a, o.b].some((x) => x.category.toLowerCase() === c.category.toLowerCase())) && (!c.ids || c.ids.some((id) => o.a.id === id || o.b.id === id))).sort((a, b) => a.start.localeCompare(b.start));
-    const isSettled = (o) => Boolean(o.decision) || (c.district ? o.joint.includes(c.district) : o.settled);
+    const isSettled = (o) => o.decision === "dismissed" || (c.district ? o.joint.includes(c.district) : o.settled);
     if (c.open) {
       const waiting = found.filter((o) => !isSettled(o));
-      return { title, rows: waiting.map((o) => ({ ids: [o.a.id, o.b.id], type: kindOf(o), note: o.reason })), text: waiting.length ? `${plural(waiting.length, "overlap")} without a decision.` : "Every overlap is settled." };
+      return { title, rows: waiting.map((o) => ({ ids: [o.a.id, o.b.id], type: kindOf(o), note: `${o.reason}${toMove(o)}` })), text: waiting.length ? `${plural(waiting.length, "overlap")} still open.` : "Every overlap is settled." };
     }
     const open = found.filter((o) => !isSettled(o)).length;
     const word = c.only === "combine" ? "chance to combine" : c.only === "clash" ? "clash" : "overlap";
     const count = c.only === "combine" ? `${found.length} ${found.length === 1 ? word : "chances to combine"}` : c.only === "clash" ? `${found.length} ${found.length === 1 ? word : "clashes"}` : plural(found.length, word);
     const names = c.ids && campaigns.filter((x) => c.ids.includes(x.id)).map((x) => x.name).join(" and ");
-    return { title: names ? `Overlaps with ${names}` : title, combine: !c.only && found.some((o) => kindOf(o) === "combine"), rows: found.map((o) => ({ ids: [o.a.id, o.b.id], type: kindOf(o), note: `${o.reason}${isSettled(o) ? " Already settled." : ""}` })), text: found.length ? `${count}. ${open ? `${open} still ${open === 1 ? "needs" : "need"} a decision.` : "All are settled."}` : "No overlaps found." };
+    return { title: names ? `Overlaps with ${names}` : title, combine: !c.only && found.some((o) => kindOf(o) === "combine"), rows: found.map((o) => ({ ids: [o.a.id, o.b.id], type: kindOf(o), note: `${o.reason}${isSettled(o) ? " Already settled." : toMove(o)}` })), text: found.length ? `${count}. ${open ? `${open} still open.` : "All are settled."}` : "No overlaps found." };
   }
   const found = c.ids.filter((id) => campaigns.some((x) => x.id === id));
   return { title: found.length > 1 ? "The two campaigns" : "The campaign", text: found.length ? "" : "It is no longer in the calendar.", rows: found.map((id) => ({ ids: [id] })) };
 };
+const toMove = (o) => (o.waiting ? " Needs a date change, and the dates have not changed yet." : "");
 /** The same reading as the Overlaps page: a recorded "needs a date change" makes it a clash. */
 const kindOf = (o) => (o.decision === "clash" ? "clash" : o.type);
 
