@@ -41,6 +41,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Test: every enabled template resolves, builds and runs on the synthetic schema for a national and a district role, split and pivot values included.
 - `meta/datasets/_search` lists the datasets, columns and filters the caller's roles may use, with personal-data and masking flags, codes only.
 - Export: a writer registry chosen by format, and a CSV writer with a UTF-8 mark and a formula guard on string values and header labels.
+- Export: a streaming XLSX writer with a frozen header, a filter, inline strings and safe sheet names.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
