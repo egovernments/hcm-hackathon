@@ -11,3 +11,5 @@ report:
   api:
     base-path: ${REPORT_API_BASE_PATH:/report-service/v1}
     internal-base-path: ${REPORT_API_INTERNAL_BASE_PATH:/report-service-internal/v1}
+  config:
+    templates-file: ${REPORT_CONFIG_TEMPLATES_FILE}

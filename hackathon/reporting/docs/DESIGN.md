@@ -286,6 +286,8 @@ File: `../hcm_report_templates.json` (version 2.0), schema `../hcm_report_templa
 
 - A base template is generic: any campaign type, any boundary hierarchy.
 - A preset extends a base. A field set on the preset replaces the base field whole.
+- `access` is the exception: a field the preset's `access` leaves out comes from the base, then from the defaults, so a preset cannot widen the base's roles by accident.
+- Table and column names in the dataset catalog must match a strict identifier shape, and a column expression must be one of a fixed list of forms. Anything else stops loading.
 - Area columns are one column, `boundary`, repeated per level of the tenant's hierarchy.
 - Product, role, facility type and stock leg values come from the campaign at run time (`valuesFrom`).
 - Derived figures are structured `measures` (`ratio`, `sum`, `diff`), so the logic can be shown and checked.

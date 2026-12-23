@@ -1,0 +1,3 @@
+report:
+  config:
+    templates-file: ../../hcm_report_templates.json
