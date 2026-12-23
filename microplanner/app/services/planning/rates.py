@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select
@@ -129,6 +130,15 @@ def find_rate(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class RateChange:
+    """A rate's new value, for the whole plan (``location_id`` None) or for one health area."""
+
+    key: str
+    location_id: str | None
+    value: float
+
+
 class RateBook:
     """The rate that counts at a place: its health area's own one, else the plan's."""
 
@@ -136,10 +146,30 @@ class RateBook:
         self._of_plan: dict[str, float] = {}
         self._of_area: dict[str, dict[str, float]] = defaultdict(dict)
         for row in rows:
-            if row.location_id is None:
-                self._of_plan[row.key] = row.value
-            else:
-                self._of_area[row.location_id][row.key] = row.value
+            self._set(row.key, row.location_id, row.value)
+        self._merge()
+
+    def with_changes(self, changes: Iterable[RateChange]) -> RateBook:
+        """A copy with other values, to try them out: nothing is stored.
+
+        As in :func:`~app.services.planning.commands.set_assumption`, a health area's own rate stays when the
+        plan's changes.
+        """
+        book = RateBook(())
+        book._of_plan = dict(self._of_plan)
+        book._of_area.update((area, dict(own)) for area, own in self._of_area.items())
+        for change in changes:
+            book._set(change.key, change.location_id, change.value)
+        book._merge()
+        return book
+
+    def _set(self, key: str, location_id: str | None, value: float) -> None:
+        if location_id is None:
+            self._of_plan[key] = value
+        else:
+            self._of_area[location_id][key] = value
+
+    def _merge(self) -> None:
         self._merged = {area: self._of_plan | own for area, own in self._of_area.items()}
 
     @classmethod

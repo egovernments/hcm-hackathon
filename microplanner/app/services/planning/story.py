@@ -1,12 +1,13 @@
 """What people changed in a plan and what came of it, read from the history (docs/database.md, Ch 12.4).
 
 One entry for each decision about an issue and for each change by hand, newest first. A decision that was
-taken back is not in it. Also the preview: what a decision would change, without making it.
+taken back is not in it. Also the previews: what a decision or a change by hand would change, without
+making it.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -28,7 +29,7 @@ from app.services.history.change_log import history
 from app.services.issues.commands import DECIDE, Decision, list_issues
 from app.services.mapping.sheets import plan_profile
 from app.services.planning.fixes import decide_and_fix
-from app.services.planning.queries import plan_view
+from app.services.planning.queries import Total, plan_view
 from app.services.planning.undo import can_undo
 
 CHANGES = {
@@ -116,23 +117,44 @@ def preview_decision(
 ) -> Preview:
     """Really decides, reads the result, and takes everything back: so it can't differ from the decision."""
     plan_id = plan.id
-    before, open_before = plan_view(session, plan).totals, _open(session, plan_id)
-    trial = session.begin_nested()
-    try:
+    open_before = _open(session, plan_id)
+
+    def decide() -> tuple[dict[str, str], Entry]:
         decide_and_fix(session, plan_id, issue_id, decision, actor, edit=edit, boundaries=boundaries)
-        after, open_after = plan_view(session, plan).totals, _open(session, plan_id)
         entry = next(e for e in plan_story(session, plan) if e.issue_id == issue_id)
-    finally:
-        trial.rollback()
+        return _open(session, plan_id), entry
+
+    totals, (open_after, entry) = preview_change(session, plan, decide)
     return Preview(
-        totals=[
-            TotalChange(b.field, b.label, b.unit, b.value, a.value)
-            for b, a in zip(before, after, strict=True)
-        ],
+        totals=totals,
         entry=entry,
         closes=[id_ for id_ in open_before if id_ not in open_after and id_ != issue_id],
         opens=[message for id_, message in open_after.items() if id_ not in open_before],
     )
+
+
+def preview_change[T](
+    session: Session, plan: Microplan, change: Callable[[], T]
+) -> tuple[list[TotalChange], T]:
+    """Really makes the change, reads the totals and what ``change`` returns, and takes everything back.
+
+    So a preview can't differ from the change itself; refused the same way, too.
+    """
+    before = plan_view(session, plan).totals
+    trial = session.begin_nested()
+    try:
+        seen = change()
+        after = plan_view(session, plan).totals
+    finally:
+        trial.rollback()
+    return total_changes(before, after), seen
+
+
+def total_changes(before: Sequence[Total], after: Sequence[Total]) -> list[TotalChange]:
+    """Both of the same plan, so with the same measures in the same order."""
+    return [
+        TotalChange(b.field, b.label, b.unit, b.value, a.value) for b, a in zip(before, after, strict=True)
+    ]
 
 
 def _open(session: Session, microplan_id: str) -> dict[str, str]:

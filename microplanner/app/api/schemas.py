@@ -25,6 +25,7 @@ from app.services.issues.guide import Step, find_out, step_of
 from app.services.mapping.queries import MappingView, SheetMappingView
 from app.services.planning.last_places import EarlierPlace
 from app.services.planning.queries import PlaceDetail, PlaceRow, RateRow
+from app.services.planning.rates import RateChange
 from app.services.upload.queries import FileView
 
 # Limits for untrusted input. Codes and ids are short tokens; free text is bounded.
@@ -712,6 +713,78 @@ class RateOut(_FromRow):
     @classmethod
     def from_row(cls, row: RateRow) -> Self:
         return cls.model_validate(row.rate).model_copy(update={"location_name": row.location_name})
+
+
+# ---------------------------------------------------------------- try it out (L9)
+MAX_TRIED = 300  # changes in one scenario
+
+
+class RateChangeIn(BaseModel):
+    """A rate's value to try: for the whole plan, or (``location_id``) for one health area."""
+
+    model_config = ConfigDict(extra="forbid")
+    key: Id = Field(examples=["vehicle.motorbike.cost_per_km"])
+    location_id: Id | None = None
+    value: StrictInt | StrictFloat = Field(examples=[200])
+
+    def as_change(self) -> RateChange:
+        return RateChange(self.key, self.location_id, self.value)
+
+
+class TryRates(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    changes: list[RateChangeIn] = Field(max_length=MAX_TRIED)
+
+    def as_changes(self) -> list[RateChange]:
+        return [c.as_change() for c in self.changes]
+
+
+class ApplyRates(TryRates):
+    changes: list[RateChangeIn] = Field(min_length=1, max_length=MAX_TRIED)
+    reason: Reason = Field(examples=["Rainy season: motorbikes cost more"])
+
+
+class AreaChangeOut(_FromRow):
+    location_id: str
+    name: str
+    totals: list[TotalChangeOut]
+
+
+class FieldChangeOut(_FromRow):
+    field: str
+    before: Any
+    after: Any
+
+
+class SiteChangeOut(_FromRow):
+    location_id: str
+    name: str
+    health_area_id: str | None
+    changes: list[FieldChangeOut]  # only the numbers that change
+
+
+class TryOut(_FromRow):
+    """The plan with the tried rates. Nothing was stored."""
+
+    totals: list[TotalChangeOut]  # the whole plan
+    areas: list[AreaChangeOut]  # health areas that change
+    sites: list[SiteChangeOut]  # sites that change, biggest change of total cost first, at most 50
+    currency: str | None  # what the unit "money" means
+
+
+class ChangePreviewOut(_FromRow):
+    """What a change by hand would do to the totals. Nothing was stored."""
+
+    totals: list[TotalChangeOut]
+
+
+class VehicleOptionOut(_FromRow):
+    vehicle: str
+    trips: float | None
+    transport_cost: float | None
+    allowed: bool  # can it use the site's access?
+    reason: str | None  # why not: "not on a dirt road"
+    is_current: bool
 
 
 # ---------------------------------------------------------------- the final check (Ch 13)
