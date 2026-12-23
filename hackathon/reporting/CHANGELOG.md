@@ -5,7 +5,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ## Unreleased
 
 ### Added (frontend)
-- React project in `frontend/`, set up with the DIGIT UI components, lint, formatting and tests.
+- React project in `frontend/`, set up with the DIGIT UI components, lint, formatting and tests. See `frontend/README.md`.
 - One API client and hooks for the campaign and the conversation, with tests.
 - Reusable table (50 rows a page), column picker, progress bar, calculation panel and download buttons.
 - Animations for new messages, suggestions, table rows, typing and report generation; off when reduced motion is asked for.
