@@ -142,10 +142,9 @@ class FlagApiTest {
     }
 
     @Test
-    void dismissNeedsReasonAndNote() throws Exception {
-        move("{\"action\":\"DISMISS\",\"row_version\":1}").andExpect(status().is(422)).andExpect(jsonPath("$.fields.length()").value(2));
-        move("{\"action\":\"DISMISS\",\"row_version\":1,\"reason_code\":\"BULK_ENTRY\",\"note\":\"Entered later\"}")
-                .andExpect(jsonPath("$.status").value("DISMISSED"));
+    void dismissNeedsAReasonButNoNote() throws Exception {
+        move("{\"action\":\"DISMISS\",\"row_version\":1}").andExpect(status().is(422)).andExpect(jsonPath("$.fields").value(contains("reason_code")));
+        move("{\"action\":\"DISMISS\",\"row_version\":1,\"reason_code\":\"OTHER\"}").andExpect(jsonPath("$.status").value("DISMISSED"));
     }
 
     @Test

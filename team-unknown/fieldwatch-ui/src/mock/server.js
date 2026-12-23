@@ -10,7 +10,8 @@
 //   full   the engine's calls with extra fields the dashboard proposes
 //          (names, read-only reasons, the comment check), plus calls only
 //          the mock has: areas, replay clock, brief, demo users, rule
-//          drafts from a sentence. Emails and suggested rule drafts too.
+//          drafts from a sentence. Emails and suggested rule drafts too, and
+//          groups of flags (groups.js), which the engine has on a branch.
 //   engine only the engine's calls, with exactly the contract's fields,
 //          and the whole day already processed. The mock-only calls get
 //          Spring's 404 without a code, which the dashboard reads as "not
@@ -21,6 +22,8 @@ import {
   AREAS, AREA_NAMES, CAMPAIGN, DAY, DAY_END, DAY_PLUS_2, DAY_START, DEMO_START, FLAG_SCRIPT, OFFSET_MIN,
   ROLE_LABEL, RULES, SIGNALS, USERS, at, supervisorOf,
 } from "./seed.js";
+import { GROUP_FLAGS } from "./groupFlags.js";
+import { decideGroup, formGroups, searchGroups } from "./groups.js";
 import { ACTORS, METRIC_LABELS, ROLES, RULE_INFO } from "../utils/constants.js";
 import { plural } from "../utils/format.js";
 
@@ -138,7 +141,7 @@ function newFlag(def) {
     eventAt: at(def.event), detectedAt: at(def.detected),
     released: false, suppressed: false, status: "NEW", level: 1, rowVersion: 1, context: {}, trail: [],
     ackDue: null, closeDue: null, escNext: null, closeEscalated: false, closedAt: null, reviewedAt: null,
-    emailAt: null, emailed: false, applied: new Set(), commentChecks: [],
+    emailAt: null, emailed: false, applied: new Set(), commentChecks: [], group: null, takenOut: false,
     aiSample: def.id === 1004 && !ENGINE,
   };
 }
@@ -148,7 +151,8 @@ function createDb(startAt) {
     now: DAY_START,
     replay: { state: "PAUSED", speed: 60 },
     rules: buildRules(),
-    flags: new Map(FLAG_SCRIPT.map((def) => [def.id, newFlag(def)])),
+    flags: new Map([...FLAG_SCRIPT, ...(ENGINE ? [] : GROUP_FLAGS)].map((def) => [def.id, newFlag(def)])),
+    groups: new Map(),
     changed: new Map(),
   };
   advanceTo(startAt);
@@ -171,9 +175,13 @@ function markChanged(f, change) {
 }
 
 function processMinute(m) {
+  let raised = false;
   for (const f of db.flags.values()) {
-    if (!f.released && !f.suppressed && f.detectedAt <= m) release(f);
+    if (f.released || f.suppressed || f.detectedAt > m) continue;
+    release(f);
+    raised ||= f.released;
   }
+  if (raised && !ENGINE) formGroups(db, m);
   for (const f of db.flags.values()) {
     if (!f.released) continue;
     // Digest emails for medium and low flags (not built in the engine yet).
@@ -389,9 +397,7 @@ function doTransition(f, user, step, time, simulated = false, key = null) {
     if (v === null) delete merged[k];
     else merged[k] = v;
   }
-  // The engine wants a note on every dismissal; the dashboard only for "Other".
-  const needsNote = step.action === "DISMISS" && (ENGINE || step.reasonCode === "OTHER");
-  const missing = [...move.requires, ...(needsNote ? ["workflow.comments"] : [])].filter((field) => (field.startsWith("context.") ? blank(merged[field.slice(8)]) : blank(step[field.slice(9)])));
+  const missing = move.requires.filter((field) => (field.startsWith("context.") ? blank(merged[field.slice(8)]) : blank(step[field.slice(9)])));
   if (missing.length) fail(400, "MISSING_FIELD", MISSING, { fields: missing });
 
   const from = f.status;
@@ -531,6 +537,14 @@ function evidence(f) {
   }
 }
 
+/** What is usual for the other workers nearby. The engine compares only where it reads every worker. */
+function compared(f) {
+  const kind = infoOf(f).check;
+  if (!f.workerRef || !["delivery_rate", "outside_hours"].includes(kind)) return {};
+  const h = hashOf(f.areaPath);
+  return { others_usual: kind === "delivery_rate" ? 4 + (h % 4) : h % 2, others_compared: 6 + (h % 5) };
+}
+
 const actorLabel = (actor) => {
   if (ACTORS[actor]) return ACTORS[actor];
   const u = USERS.find((x) => x.userId === actor);
@@ -561,7 +575,7 @@ function detail(f, user) {
   const flag = {
     ...listItem(f, user),
     day: f.day, ruleVersion: f.ruleVersion, explanation: explanation(f), innocentReason: versionOf(f).innocentReason,
-    measured: f.measured, threshold: f.threshold, evidence: evidence(f), context: clone(f.context),
+    measured: f.measured, threshold: f.threshold, evidence: { ...evidence(f), ...compared(f) }, context: clone(f.context),
     detectedAt: f.detectedAt, closeDueAt: f.closeDue, allowedActions: allowedActions(user, f),
     trail: f.trail.map((e) => {
       const entry = {
@@ -600,6 +614,9 @@ function activity(f, user) {
     if (kind === "delivery_rate") slot.deliveries += other.measured;
     if (kind === "outside_hours") slot.deliveries = Math.max(slot.deliveries, other.measured);
   }
+  const area = hashOf(f.areaPath);
+  const usualHours = f.workerRef ? hours.filter((x) => x.hour >= 7 && x.hour <= 18).map((x) => ({ hour: x.hour, deliveries: x.hour === 13 ? 3 : 6 + ((area + x.hour) % 3) })) : null;
+  const others = f.workerRef ? visibleFlags(user).filter((x) => x.workerRef === f.workerRef && x.id !== f.id).sort((a, b) => b.eventAt - a.eventAt) : [];
   const lastSync = infoOf(f).check === "late_sync" ? f.eventAt : db.now - ((h % 25) + 3) * MIN;
   return {
     workerRef: f.workerRef,
@@ -607,7 +624,9 @@ function activity(f, user) {
     day: f.day,
     hours: hours.filter((x) => x.hour >= 5 || x.deliveries > 0),
     lastSyncAt: Math.min(lastSync, db.now),
-    otherFlagIds: f.workerRef ? visibleFlags(user).filter((x) => x.workerRef === f.workerRef && x.id !== f.id).map((x) => x.id) : [],
+    usualHours,
+    otherFlagIds: others.map((x) => x.id),
+    otherFlags: others.map((x) => ({ id: x.id, title: x.title, status: x.status, reasonCode: x.trail.findLast((e) => e.reasonCode)?.reasonCode ?? null, eventAt: x.eventAt })),
   };
 }
 
@@ -687,6 +706,14 @@ function updateFlag(user, body) {
   }
   return { Flag: detail(f, user) };
 }
+
+/** What groups.js needs to know about this user and their flags. */
+const groupContext = (user) => ({
+  db, fail, tenantId: TENANT, flags: visibleFlags(user), canAct: (f) => canAct(user, f),
+  allowedFrom: (status) => Object.keys(MOVES).filter((a) => MOVES[a].from.includes(status)),
+  innocentReason: (f) => versionOf(f).innocentReason,
+  transition: (f, step) => doTransition(f, user, step, db.now, false, { id: f.id, tenantId: TENANT, rowVersion: f.rowVersion }),
+});
 
 function areaCollection(user) {
   return {
@@ -1151,6 +1178,10 @@ call("/user/_logout", () => {
 call("/supervisor/v1/_search", () => ({ Supervisor: supervisor(requireUser()) }));
 call("/flag/v1/_search", (_, q, body) => searchFlags(requireUser(), body.Flag, q));
 call("/flag/v1/_update", (_, __, body) => updateFlag(requireUser(), body));
+if (!ENGINE) {
+  call("/case/v1/_search", (_, q, body) => searchGroups(groupContext(requireUser()), body.Case, q));
+  call("/case/v1/_update", (_, __, body) => decideGroup(groupContext(requireUser()), body));
+}
 call("/flag/summary/v1/_search", () => ({ Summary: summary(requireUser()) }));
 call("/flag/activity/v1/_search", (_, __, body) => {
   const user = requireUser();

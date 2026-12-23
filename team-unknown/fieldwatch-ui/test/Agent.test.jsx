@@ -26,7 +26,7 @@ test("shows the most important advice, and the rest on request", async () => {
   expect(screen.getByText(/14 January, compared with the last campaign/)).toBeTruthy();
   expect(screen.queryByText("Title 4")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Show all 4" }));
-  expect(screen.getByText("Title 4").textContent).not.toContain("AI suggestion");
+  expect(screen.getByText("Title 4").textContent).not.toContain("AI Generated");
   fireEvent.click(screen.getByRole("button", { name: "Show flags in Made-up block" }));
   expect(onSelectArea).toHaveBeenCalledWith("d1/b1/");
 });
@@ -53,7 +53,7 @@ test("shows nothing on the first day or with an older engine", async () => {
 });
 
 const flag = (id, more) => ({ id, title: `Flag ${id}`, severity: "high", status: "NEW", level: 1, areaPath: "d1/", ...more });
-const list = (page, props) => render(<MemoryRouter><FlagList query={{ data: { pages: [page] } }} onSelect={() => {}} tz="Asia/Kolkata" {...props} /></MemoryRouter>);
+const list = (page, props) => render(<MemoryRouter><FlagList query={{ data: page }} onSelect={() => {}} tz="Asia/Kolkata" {...props} /></MemoryRouter>);
 
 test("says why a flag comes first, and lets the user switch back", () => {
   const onOrder = vi.fn();

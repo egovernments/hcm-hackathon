@@ -328,10 +328,10 @@ export const FLAG_SCRIPT = [
     actions: [{ at: "09:50", by: "sup-ravi", action: "DISMISS", reason_code: "SHARED_DEVICE", note: "Checked, fine.", comment_check: { warned: true, overridden: true, verdicts: ["reused", "doesnt_fit"] } }],
   },
   {
-    id: 1027, rule: "R-HOURS-01", worker: wref(266), area: "d1/b2/a4/", measured: 6, event: "04:45", detected: "06:20",
+    id: 1027, rule: "R-HOURS-01", worker: wref(188), area: "d1/b2/a4/", measured: 6, event: "04:45", detected: "06:20",
     actions: [
       {
-        at: "10:05", by: "sup-ravi", action: "DISMISS", reason_code: "APPROVED_HOURS", note: "The team lead moved the round earlier for the market; the worker confirmed by phone.",
+        at: "09:40", by: "sup-ravi", action: "DISMISS", reason_code: "APPROVED_HOURS", note: "The team lead moved the round earlier for the market; the worker confirmed by phone.",
         comment_check: { warned: true, overridden: false, verdicts: ["doesnt_fit"] },
       },
     ],

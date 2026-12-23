@@ -51,8 +51,8 @@ test("a stale flag is reloaded, and the typed text is kept", async () => {
   expect(onClose).not.toHaveBeenCalled();
 });
 
-test("every free-text box asks not to type names or phone numbers", () => {
-  open("CONFIRM");
-  // "What you found" and "Note": both text boxes, and not the contact choice.
-  expect(screen.getAllByText(/Do not type names or phone numbers\./)).toHaveLength(2);
+test.each([["CONFIRM", /What you found/], ["CLOSE", /Outcome/], ["DISMISS", /Note/]])("%s has one text box, which asks not to type names or phone numbers", (action, label) => {
+  open(action);
+  expect(screen.getAllByRole("textbox")).toEqual([screen.getByLabelText(label)]);
+  expect(screen.getAllByText(/Do not type names or phone numbers\./)).toHaveLength(1);
 });

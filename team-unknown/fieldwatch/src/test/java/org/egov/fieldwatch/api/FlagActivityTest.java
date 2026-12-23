@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.egov.fieldwatch.auth.Viewer;
@@ -47,7 +48,7 @@ class FlagActivityTest {
     }
 
     private Dto.Activity activityOf(String worker) {
-        Dto.Flag flag = new Dto.Flag(7, "NEW", "high", 1, 1, "", "", "", "aa", "c1", worker, "d1/b1/a1/", LocalDate.of(2026, 1, 15), null,
+        Dto.Flag flag = new Dto.Flag(7, "NEW", "high", 1, 1, "", "", "", "aa", "c1", worker, "d1/b1/a1/", null, LocalDate.of(2026, 1, 15), null,
                 BigDecimal.TEN, BigDecimal.ONE, null, null, NOW, NOW, null, null, List.of(), List.of(), null, null);
         when(flags.find(anyLong(), any())).thenReturn(Optional.of(flag));
         return service.activity(7, VIEWER);
@@ -59,6 +60,23 @@ class FlagActivityTest {
         assertThat(activity.hours()).extracting(Dto.HourCount::hour, Dto.HourCount::deliveries)
                 .containsExactly(tuple(9, 2L), tuple(23, 1L));
         assertThat(activity.lastSyncAt()).isEqualTo("2026-01-16T03:00:00Z");
+    }
+
+    @Test
+    void comparesEachHourWithTheOtherWorkersNearby() {
+        List<Delivery> all = new ArrayList<>(List.of(
+                given("W-1", "d1/b1/a1/", "2026-01-15T04:10:00Z", "2026-01-15T12:00:00Z"),
+                given("W-9", "d2/b9/a9/", "2026-01-15T06:10:00Z", "2026-01-15T12:00:00Z"))); // another district
+        // At 9 the others in the block have 0, 1, 2, 3 and 4, and only one of them worked at 10.
+        for (int worker = 2; worker <= 6; worker++) {
+            all.add(given("W-" + worker, "d1/b1/a2/", worker == 2 ? "2026-01-15T04:40:00Z" : "2026-01-15T04:10:00Z", "2026-01-15T12:00:00Z"));
+            for (int more = 4; more <= worker; more++) all.add(given("W-" + worker, "d1/b1/a2/", "2026-01-15T04:12:00Z", "2026-01-15T12:00:00Z"));
+        }
+        when(day.arrivedBy(NOW)).thenReturn(all);
+        assertThat(activityOf("W-1").usualHours()).containsExactly(new Dto.HourCount(9, 2L));
+        assertThat(activityOf(null).usualHours()).isEmpty();
+        when(day.arrivedBy(NOW)).thenReturn(all.stream().filter(d -> !d.workerRef().equals("W-6")).toList()); // four others are too few
+        assertThat(activityOf("W-1").usualHours()).isEmpty();
     }
 
     @Test

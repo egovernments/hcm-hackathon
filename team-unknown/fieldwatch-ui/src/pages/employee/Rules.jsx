@@ -3,17 +3,18 @@
 // must all hold. Only a campaign manager changes a rule: a change is saved as
 // a DRAFT version, and runs only once they switch it on. Flags already raised
 // keep the version that raised them.
+// The page is one line per rule; details, versions and the editor open on demand.
 //   POST /fieldwatch/rule/v1/_search, /signal/v1/_search, /rule/v1/_create,
 //   /rule/v1/_preview and /rule/v1/_update (ACTIVATE, PAUSE, REJECT).
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { AiTag, Button, Card, ErrorState, Field, Loader, Modal, Notice, SeverityTag, useToast } from "../../components/ui.jsx";
 import { useSession } from "../../components/Shell.jsx";
 import {
   isMissing, useCreateRule, useDecideRule, useDraftRule, useMetrics, usePreviewRule, useRuleDrafts, useRuleVersions, useRules, useSignals,
 } from "../../hooks/fieldwatch/index.js";
 import { CHECKS, METRIC_LABELS, OPS, PARAM_LABELS, REASONS, RULE_INFO, RULE_STATUS, SEVERITY } from "../../utils/constants.js";
-import { conditionText, formatDateTime, formatPct, paramList, paramValue, ruleChanges } from "../../utils/format.js";
+import { conditionText, formatDateTime, formatPct, paramList, paramValue, plural, ruleChanges, ruleSentence } from "../../utils/format.js";
 import { FIELD_CODES, isCode } from "../../services/errors.js";
 import { MOCK_PROFILE } from "../../services/http.js";
 
@@ -26,48 +27,22 @@ const unitsOf = (signals) => {
 /** "Rule.when[0].limit" to "when[0].limit", "Rule.params.window_minutes" to "params.window_minutes". */
 const ruleField = (param) => String(param).replace(/^Rule\./, "");
 
-function ParamChips({ params }) {
-  const list = paramList(params);
-  if (!list.length) return null;
-  return (
-    <div className="fw-params">
-      {list.map((p) => (
-        <span key={p.key} className="fw-tag" title={p.key}>
-          {p.label}: <b className="fw-num">{paramValue(p)}</b>
-        </span>
-      ))}
-    </div>
-  );
-}
-
-/** "Flags when deliveries in the window over 20 and packs involved at least 10." */
-function Conditions({ rule, unitOf }) {
-  if (!rule.when?.length) return <p className="fw-small fw-muted about">No conditions: this rule has nothing to measure yet.</p>;
-  const text = rule.when.map((c) => conditionText(c, unitOf(c.metric)).toLowerCase()).join(" and ");
-  const skips = rule.skipWhen?.length || 0;
-  return (
-    <p className="fw-small about">
-      Flags when {text}.
-      {skips > 0 && <span className="fw-muted"> Skipped in {skips} {skips === 1 ? "case" : "cases"}, such as a known reason.</span>}
-    </p>
-  );
-}
-
+/** What the rule would have done on the loaded campaign day. */
 function PreviewTiles({ preview }) {
   if (!preview) return null;
   return (
     <div className="fw-preview" aria-live="polite">
       <div>
-        <b className="fw-num">{preview.flagsWithThisRule}</b>
-        flags on the loaded campaign day (now {preview.flagsNow}): {preview.newlyFlagged} new, {preview.noLongerFlagged} no longer flagged
-      </div>
-      <div>
-        <b className="fw-num">{preview.confirmedThatWouldBeLost}</b>
-        confirmed problems that would no longer be flagged
+        <b className="fw-num">{preview.flagsNow} → {preview.flagsWithThisRule}</b>
+        flags on the whole campaign day
       </div>
       <div>
         <b className="fw-num">{preview.dismissedThatWouldGo}</b>
-        false alarms that would go
+        false alarms avoided
+      </div>
+      <div>
+        <b className="fw-num">{preview.confirmedThatWouldBeLost}</b>
+        confirmed problems missed
       </div>
     </div>
   );
@@ -85,9 +60,9 @@ function rangeError(value, spec) {
 }
 
 /**
- * The editor for one rule: its params, its conditions' limits and its
- * severity, with a required reason. Saves a DRAFT based on the version that
- * runs; a campaign manager switches it on from "Drafts waiting".
+ * The dialog to change one rule: its limits, its settings and its severity,
+ * with a required reason. Saves a DRAFT based on the version that runs; a
+ * campaign manager switches it on under "Waiting for you".
  */
 function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
   const toast = useToast();
@@ -100,14 +75,6 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
   const [reason, setReason] = useState(preset?.reason || "");
   const [errors, setErrors] = useState({});
   const [general, setGeneral] = useState(null);
-  const formRef = useRef(null);
-
-  // Opened from a draft in the other column: bring the editor into view.
-  useEffect(() => {
-    if (!preset) return;
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    formRef.current?.querySelector("input")?.focus({ preventScroll: true });
-  }, [preset]);
 
   const paramSpecs = signal.params.filter((p) => p.name in params);
   const metricSpec = (metric) => signal.metrics.find((m) => m.name === metric);
@@ -171,8 +138,8 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
     setErrors(found);
     if (Object.keys(found).length) return;
     save.mutate(draft, {
-      onSuccess: (saved) => {
-        toast(`Saved as draft version ${saved.version} of ${rule.id}. It runs once you switch it on under “Drafts waiting”.`, "success");
+      onSuccess: () => {
+        toast("Saved. The change runs once you switch it on under “Waiting for you”.", "success");
         onDone();
       },
       onError: showError,
@@ -185,9 +152,19 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
   };
 
   return (
-    <form className="fw-editor" onSubmit={submit} noValidate ref={formRef}>
-      <h4>Change {rule.id} (from version {rule.version})</h4>
-      {preset && <Notice tone="info">Filled in from a draft. Check every value before saving.</Notice>}
+    <Modal
+      title={rule.title}
+      description={preset ? "Filled in from the suggestion. Check the numbers before saving." : undefined}
+      onClose={() => !save.isPending && onDone()}
+      footer={
+        <>
+          <Button label="Cancel" onClick={onDone} disabled={save.isPending} />
+          <Button label={previewer.isPending ? "Checking…" : "See the effect"} onClick={runPreview} disabled={previewer.isPending} />
+          <Button variation="primary" type="submit" form="fw-rule-form" label={save.isPending ? "Saving…" : "Save change"} disabled={save.isPending || nothingChanged} />
+        </>
+      }
+    >
+    <form id="fw-rule-form" className="fw-editor" onSubmit={submit} noValidate>
       {general && <Notice tone={general.tone}>{general.text}</Notice>}
       <div className="row">
         {rule.when.map((c, i) => {
@@ -196,8 +173,8 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
           return (
             <Field
               key={`when-${c.metric}`}
-              label={`${METRIC_LABELS[c.metric] || c.metric}: flag when ${OPS[c.op] || c.op}`}
-              hint={`${spec?.min ?? "–"} to ${spec?.max ?? "–"}${unit ? ` ${unit}` : ""}. Now ${c.limit}.`}
+              label={`${METRIC_LABELS[c.metric] || c.metric}, ${OPS[c.op] || c.op}`}
+              hint={`${spec?.min ?? "–"} to ${spec?.max ?? "–"}${unit ? ` ${unit}` : ""}, now ${c.limit}`}
               error={errors[`when[${i}].limit`]}
             >
               {(p) => (
@@ -239,7 +216,7 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
             );
           }
           return (
-            <Field key={key} label={label} hint={`${spec.min} to ${spec.max}${unit ? ` ${unit}` : ""}. Now ${rule.params[spec.name]}.`} error={errors[key]}>
+            <Field key={key} label={label} hint={`${spec.min} to ${spec.max}${unit ? ` ${unit}` : ""}, now ${rule.params[spec.name]}`} error={errors[key]}>
               {(p) => (
                 <input
                   {...p}
@@ -258,7 +235,7 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
             </Field>
           );
         })}
-        <Field label="Severity" hint="Sets the email timing and escalation." error={errors.severity}>
+        <Field label="Severity" hint="Sets how fast people are alerted" error={errors.severity}>
           {(p) => (
             <select
               {...p}
@@ -274,7 +251,7 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
           )}
         </Field>
       </div>
-      <Field label="Why this change" required error={errors.reason} hint="Saved with the version, so the team knows why the rule changed.">
+      <Field label="Why this change" required error={errors.reason}>
         {(p) => (
           <textarea
             {...p}
@@ -289,43 +266,27 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
         )}
       </Field>
       <PreviewTiles preview={previewer.data} />
-      <div className="fw-btn-row">
-        <Button label={previewer.isPending ? "Checking…" : "Preview on the campaign day"} onClick={runPreview} disabled={previewer.isPending} />
-        <Button variation="primary" type="submit" label={save.isPending ? "Saving…" : "Save as draft"} disabled={save.isPending || nothingChanged} />
-        <Button variation="link" label="Cancel" onClick={onDone} />
-      </div>
     </form>
+    </Modal>
   );
 }
 
 const DECISIONS = {
   ACTIVATE_DRAFT: {
-    title: (v) => `Switch on version ${v.version} of ${v.id}?`,
-    description: "It replaces the version that runs now, for new records from now on. Flags already raised keep the version that raised them.",
-    button: "Switch on",
-    missing: "Say why you switch this draft on.",
-    done: (v) => `${v.id} version ${v.version} runs now.`,
+    title: "Switch this change on?", description: "The whole campaign day is checked again, so it can raise flags for work already recorded. Flags already raised stay as they are.",
+    button: "Switch on", missing: "Say why you switch this change on.", done: "The change runs now.",
   },
   ACTIVATE: {
-    title: (v) => `Switch ${v.id} on again?`,
-    description: "It raises flags again for new records from now on.",
-    button: "Switch on",
-    missing: "Say why you switch this rule on.",
-    done: (v) => `${v.id} runs again.`,
+    title: "Switch this rule on?", description: "The whole campaign day is checked again, so it can raise flags for work already recorded.",
+    button: "Switch on", missing: "Say why you switch this rule on.", done: "The rule runs again.",
   },
   PAUSE: {
-    title: (v) => `Pause ${v.id}?`,
-    description: "It stops raising new flags until someone switches it on again. Flags it already raised stay open.",
-    button: "Pause",
-    missing: "Say why you pause this rule.",
-    done: (v) => `${v.id} is paused.`,
+    title: "Pause this rule?", description: "It raises no new flags until you switch it on again. Its open flags stay.",
+    button: "Pause", missing: "Say why you pause this rule.", done: "The rule is paused.",
   },
   REJECT: {
-    title: (v) => `Reject draft version ${v.version} of ${v.id}?`,
-    description: "The rule stays as it is. The draft is kept in the version history.",
-    button: "Reject",
-    missing: "Say why you reject this draft.",
-    done: () => "Draft rejected; the rule is unchanged.",
+    title: "Reject this change?", description: "The rule stays as it is.",
+    button: "Reject", missing: "Say why you reject this change.", done: "Rejected. The rule is unchanged.",
   },
 };
 
@@ -347,7 +308,7 @@ function DecideDialog({ version, action, onClose }) {
       { rule: { id: version.id, version: version.version }, action, comments: comments.trim() },
       {
         onSuccess: () => {
-          toast(kind.done(version), "success");
+          toast(kind.done, "success");
           onClose();
         },
         onError: (e) => {
@@ -359,8 +320,8 @@ function DecideDialog({ version, action, onClose }) {
   };
   return (
     <Modal
-      title={kind.title(version)}
-      description={kind.description}
+      title={kind.title}
+      description={<><b>{version.title}</b><br />{kind.description}</>}
       onClose={() => !decide.isPending && onClose()}
       footer={
         <>
@@ -370,7 +331,7 @@ function DecideDialog({ version, action, onClose }) {
       }
     >
       {general && <Notice tone="warn">{general}</Notice>}
-      <Field label="Why" required error={error} hint="Kept with the version, so the team knows why.">
+      <Field label="Why" required error={error}>
         {(p) => (
           <textarea
             {...p}
@@ -434,117 +395,111 @@ function VersionHistory({ ruleId, unitOf, tz }) {
   );
 }
 
-function RuleItem({ rule, signal, stats, draftWaiting, canEdit, editing, preset, unitOf, onEdit, onCloseEdit, tz }) {
-  const [history, setHistory] = useState(false);
-  const [deciding, setDeciding] = useState(null); // "PAUSE" | "ACTIVATE"
-  const s = stats || {};
-  const reasons = Object.entries(s.dismissReasons || {}).filter(([, n]) => n > 0);
-  const info = RULE_INFO[rule.id];
-  const paused = rule.status === "PAUSED";
+/** Everything about a rule that is not needed to use it. Opens under its line. */
+function RuleDetails({ rule, stats, unitOf, tz }) {
+  const reasons = Object.entries(stats?.dismissReasons || {}).filter(([, n]) => n > 0);
+  const skips = rule.skipWhen?.length || 0;
+  const facts = [
+    ...paramList(rule.params).map((p) => [p.label, paramValue(p)]),
+    skips > 0 && ["Not flagged", `In ${plural(skips, "case")} with a known reason`],
+    ["Innocent reason shown", rule.innocentReason],
+    stats?.flags > 0 && ["Flags so far", `${stats.open ?? 0} open, ${stats.closed ?? 0} closed, ${stats.dismissed ?? 0} dismissed`],
+    reasons.length > 0 && ["Dismissed because", reasons.map(([k, n]) => `${REASONS[k] || k} ×${n}`).join(", ")],
+    ["Rule id", `${rule.id}, version ${rule.version}`],
+  ].filter(Boolean);
   return (
-    <article className="fw-rule" aria-labelledby={`r-${rule.id}`}>
-      <div className="fw-rule-head">
-        <h3 id={`r-${rule.id}`}>
-          {rule.title}
-          <span className="fw-mono fw-muted">{rule.id} v{rule.version}</span>
-        </h3>
-        <div className="fw-btn-row">
-          <SeverityTag severity={rule.severity} />
-          {paused && <span className="fw-tag readonly">Paused</span>}
-          {draftWaiting && <span className="fw-tag escalated">Draft waiting</span>}
-        </div>
-      </div>
-      {info?.check && <p className="fw-small fw-muted about">{CHECKS[info.check]}</p>}
-      <Conditions rule={rule} unitOf={unitOf} />
-      <ParamChips params={rule.params} />
-      <p className="fw-small fw-muted">Innocent reason shown: “{rule.innocentReason}”</p>
-      {stats && (
-        <p className="fw-small today">
-          So far: <b className="fw-num">{s.flags ?? 0}</b> flag{s.flags === 1 ? "" : "s"}
-          {s.open != null && <>, {s.open} open</>}, {s.closed ?? 0} closed, <b className="fw-num">{s.dismissed ?? 0}</b> dismissed (
-          {formatPct(s.dismissalRate)} false-alarm rate)
-          {reasons.length > 0 && <> · reasons: {reasons.map(([k, n]) => `${REASONS[k] || k} ×${n}`).join(", ")}</>}
-        </p>
-      )}
-      {!signal && (
-        <p className="fw-small fw-muted">
-          {rule.signal
-            ? "The engine does not describe this rule's signal, so it cannot be changed here."
-            : "This rule has no signal in the engine, so it cannot be changed or switched on."}
-        </p>
-      )}
-      <div className="fw-btn-row fw-mt">
-        {canEdit && signal && !editing && <Button size="small" label="Change rule" onClick={onEdit} />}
-        {canEdit && !paused && <Button size="small" label="Pause" onClick={() => setDeciding("PAUSE")} />}
-        {canEdit && paused && signal && <Button size="small" label="Switch on" onClick={() => setDeciding("ACTIVATE")} />}
-        <Button size="small" variation="link" label={history ? "Hide versions" : "Version history"} onClick={() => setHistory((h) => !h)} aria-expanded={history} />
-      </div>
-      {editing && signal && (
-        <RuleEditor key={JSON.stringify(preset || {})} rule={rule} signal={signal} preset={preset} unitOf={unitOf} onDone={onCloseEdit} />
-      )}
-      {history && <VersionHistory ruleId={rule.id} unitOf={unitOf} tz={tz} />}
-      {deciding && <DecideDialog version={rule} action={deciding} onClose={() => setDeciding(null)} />}
-    </article>
+    <div className="fw-rule-more">
+      <dl className="fw-facts">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <h4>Versions</h4>
+      <VersionHistory ruleId={rule.id} unitOf={unitOf} tz={tz} />
+    </div>
   );
 }
 
-/** Draft versions waiting for a campaign manager, with switch on and reject. Exported for its tests. */
-export function RuleDrafts({ canEdit, rules = [], unitOf = () => "", onEdit }) {
-  const { data, isLoading, error, refetch } = useRuleDrafts();
-  const [deciding, setDeciding] = useState(null); // { version, action }
-  if (isLoading) return <Loader label="Loading drafts" />;
-  if (error) return <ErrorState error={error} onRetry={refetch} />;
-  if (!data) return <p className="fw-muted fw-small">The engine does not list rule drafts yet.</p>;
-  const drafts = data.filter((d) => d.status === "DRAFT");
+/** One line per rule: when it flags, how it does, whether it runs. */
+function RuleItem({ rule, signal, signalsKnown, stats, canEdit, unitOf, onEdit, onDecide, tz }) {
+  const [open, setOpen] = useState(false);
+  const on = rule.status !== "PAUSED";
+  // Without a signal the engine has nothing to measure, so the rule can only be paused.
+  const canSwitch = canEdit && (on || !!signal);
   return (
-    <>
-      {drafts.length === 0 && (
-        <p className="fw-muted fw-small">
-          No drafts waiting. A draft appears when someone saves a rule change, or when a rule's flags are often dismissed as threshold-related false alarms.
-        </p>
-      )}
+    <li className={`fw-rule ${on ? "" : "off"}`}>
+      <div className="fw-rule-line">
+        <div className="what">
+          <h3 id={`r-${rule.id}`}>{rule.title}</h3>
+          <p>{ruleSentence(rule, unitOf)}</p>
+        </div>
+        <SeverityTag severity={rule.severity} />
+        <div className="count">
+          {stats && <><b className="fw-num">{plural(stats.flags ?? 0, "flag")}</b>{stats.dismissed > 0 && <small>{formatPct(stats.dismissalRate)} false alarms</small>}</>}
+        </div>
+        {canSwitch ? (
+          <button type="button" role="switch" className="fw-switch" aria-checked={on} aria-label={`Run rule: ${rule.title}`} onClick={() => onDecide(rule, on ? "PAUSE" : "ACTIVATE")}>
+            <span className="knob" aria-hidden="true" />
+            {on ? "On" : "Off"}
+          </button>
+        ) : (
+          <span className="fw-small state">{on ? "On" : "Off"}</span>
+        )}
+        <div className="acts">
+          {canEdit && signal && <Button size="small" label="Change" aria-label={`Change rule: ${rule.title}`} onClick={() => onEdit(rule)} />}
+          {canEdit && !signal && signalsKnown && <span className="fw-small fw-muted">Not available yet</span>}
+        </div>
+        <button type="button" className="fw-rule-toggle" aria-expanded={open} aria-label={`Details: ${rule.title}`} onClick={() => setOpen((v) => !v)}>
+          <span aria-hidden="true">▾</span>
+        </button>
+      </div>
+      {open && <RuleDetails rule={rule} stats={stats} unitOf={unitOf} tz={tz} />}
+    </li>
+  );
+}
+
+/** Changes waiting for a campaign manager. Nothing waiting, nothing shown. Exported for its tests. */
+export function RuleDrafts({ canEdit, rules = [], unitOf = () => "", onEdit }) {
+  const { data, error, refetch } = useRuleDrafts();
+  const [deciding, setDeciding] = useState(null); // { version, action }
+  if (error) return <ErrorState error={error} onRetry={refetch} />;
+  const drafts = (data || []).filter((d) => d.status === "DRAFT");
+  if (!drafts.length) return null;
+  return (
+    <Card className="fw-waiting" aria-labelledby="drafts-h">
+      <h2 id="drafts-h" className="fw-section-title">{canEdit ? "Waiting for you" : "Changes waiting"}</h2>
       {drafts.map((d) => {
         const current = rules.find((r) => r.id === d.id);
         const changes = ruleChanges(d, current, unitOf);
         const stale = current && d.basedOnVersion != null && d.basedOnVersion !== current.version;
         return (
-          <div key={`${d.id}-${d.version}`} className="fw-suggestion">
-            <div className="fw-small fw-muted">
-              {d.id} · {d.title} · draft v{d.version}
-              {d.basedOnVersion != null && <> from v{d.basedOnVersion}</>} {d.proposedBy === "AI" && <AiTag />}
+          <div key={`${d.id}-${d.version}`} className="fw-draft">
+            <div className="what">
+              <h3>{d.title} {d.proposedBy === "AI" && <AiTag />}</h3>
+              {(changes.length ? changes : [current ? "No change from the rule that runs." : "A new rule."]).map((c) => <p key={c} className="change fw-num">{c}</p>)}
+              {d.reason && <p className="fw-small fw-muted">{d.reason}</p>}
+              {stale && <Notice tone="warn">The rule has changed since this was suggested. Reject it, or make a new change.</Notice>}
             </div>
-            {changes.length ? (
-              <ul className="change fw-num">
-                {changes.map((c) => <li key={c}>{c}</li>)}
-              </ul>
-            ) : (
-              <div className="change">{current ? "No change from the version that runs." : "A new rule."}</div>
-            )}
-            {d.reason && <p>{d.reason}</p>}
-            {stale && (
-              <Notice tone="warn">
-                Based on version {d.basedOnVersion}, but version {current.version} runs now. Reject it, or make a new draft from the version that runs.
-              </Notice>
-            )}
-            {canEdit ? (
+            {canEdit && (
               <div className="fw-btn-row">
                 {!stale && <Button variation="primary" size="small" label="Switch on" onClick={() => setDeciding({ version: d, action: "ACTIVATE" })} />}
                 <Button size="small" label="Reject" onClick={() => setDeciding({ version: d, action: "REJECT" })} />
-                {current && onEdit && <Button size="small" variation="link" label="Edit in the rule editor" onClick={() => onEdit(d)} />}
+                {current && onEdit && <Button size="small" variation="link" label="Edit" onClick={() => onEdit(d)} />}
               </div>
-            ) : (
-              <p className="fw-small fw-muted">Only a campaign manager switches a draft on or rejects it.</p>
             )}
           </div>
         );
       })}
       {deciding && <DecideDialog version={deciding.version} action={deciding.action} onClose={() => setDeciding(null)} />}
-    </>
+    </Card>
   );
 }
 
 /** A rule change from one sentence. The full mock only: the AI switch for flag data stays off for the engine. */
-function DraftRule({ rules = [], unitOf, onUseDraft }) {
+function DescribeDialog({ rules = [], unitOf, onUseDraft, onClose }) {
   const [text, setText] = useState("");
   const draft = useDraftRule();
   const submit = (e) => {
@@ -555,29 +510,33 @@ function DraftRule({ rules = [], unitOf, onUseDraft }) {
   const fieldError = draft.error && isCode(draft.error, ...FIELD_CODES) ? draft.error.message : undefined;
   const current = d && rules.find((r) => r.id === d.rule.id);
   return (
-    <form onSubmit={submit} noValidate>
-      <Field
-        label="Describe a rule change in a sentence"
-        hint="For example: Flag more than 25 deliveries in 10 minutes. AI turns it into a draft of one of the rules; nothing is saved until you save it."
-        error={fieldError}
-      >
-        {(p) => <textarea {...p} className="fw-textarea" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} />}
-      </Field>
-      {draft.error && !fieldError && <Notice tone={isCode(draft.error, "TOO_MANY_OPEN") ? "warn" : "error"}>{draft.error.message}</Notice>}
-      <Button type="submit" label={draft.isPending ? "Drafting…" : "Draft rule"} disabled={draft.isPending || !text.trim()} />
-      {d && (
-        <div className="fw-editor">
-          <div className="fw-small fw-muted">
-            Draft for {d.rule.id} ({d.rule.title}) <AiTag suffix=": check it" />
-          </div>
-          <ul className="fw-small fw-num">
-            {ruleChanges(d.rule, current, unitOf).map((c) => <li key={c}>{c}</li>)}
-          </ul>
-          <PreviewTiles preview={d.preview} />
-          <Button variation="primary" size="small" label="Review in the rule editor" onClick={() => onUseDraft(d.rule)} />
+    <Modal
+      title="Describe a change"
+      onClose={onClose}
+      footer={
+        <>
+          <Button label="Cancel" onClick={onClose} />
+          <Button variation={d ? "secondary" : "primary"} type="submit" form="fw-describe" label={draft.isPending ? "Working…" : d ? "Try again" : "Suggest"} disabled={draft.isPending || !text.trim()} />
+          {d && <Button variation="primary" label="Use this" onClick={() => onUseDraft(d.rule)} />}
+        </>
+      }
+    >
+      <form id="fw-describe" onSubmit={submit} noValidate>
+        <Field label="What should change?" hint="For example: Flag more than 25 deliveries in 10 minutes." error={fieldError}>
+          {(p) => <textarea {...p} className="fw-textarea" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} />}
+        </Field>
+        {draft.error && !fieldError && <Notice tone={isCode(draft.error, "TOO_MANY_OPEN") ? "warn" : "error"}>{draft.error.message}</Notice>}
+        <div aria-live="polite">
+          {d && (
+            <div className="fw-draft-result">
+              <h3>{d.rule.title} <AiTag /></h3>
+              {ruleChanges(d.rule, current, unitOf).map((c) => <p key={c} className="change fw-num">{c}</p>)}
+              <PreviewTiles preview={d.preview} />
+            </div>
+          )}
         </div>
-      )}
-    </form>
+      </form>
+    </Modal>
   );
 }
 
@@ -585,10 +544,7 @@ function DraftRule({ rules = [], unitOf, onUseDraft }) {
 function StarterRules() {
   return (
     <>
-      <Notice tone="info" title="Rule changes are not built in the engine yet">
-        The engine reads its rules from rules.yaml. Changing a rule, drafts and version history work here once the engine has POST
-        /fieldwatch/rule/v1/_search.
-      </Notice>
+      <Notice tone="info">This engine does not let you change rules here yet.</Notice>
       <Card aria-labelledby="starter-h">
         <h2 id="starter-h" className="fw-section-title">The rules</h2>
         <div className="fw-table-wrap">
@@ -619,18 +575,15 @@ export default function Rules() {
   const rules = useRules();
   const signals = useSignals();
   const metrics = useMetrics();
-  const drafts = useRuleDrafts();
   const { data, isLoading, error, refetch } = rules;
-  const [editing, setEditing] = useState(null); // { ruleId, preset }
+  // The one open dialog: { edit: rule, preset }, { decide: version, action } or { describe: true }.
+  const [dialog, setDialog] = useState(null);
+  const close = () => setDialog(null);
   const canEdit = !!me.permissions?.editRules;
   const unitOf = unitsOf(signals.data);
-  const signalOf = (code) => (signals.data || []).find((s) => s.code === code);
+  const signalOf = (code) => (code ? (signals.data || []).find((s) => s.code === code) : undefined);
   const statsOf = (id) => metrics.data?.byRule?.find((r) => r.ruleId === id);
-  const draftWaiting = (id) => (drafts.data || []).some((d) => d.id === id && d.status === "DRAFT");
-  const edit = (ruleId, preset = null) => {
-    setEditing({ ruleId, preset });
-    if (preset) document.getElementById(`r-${ruleId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+  const editFrom = (preset) => setDialog({ edit: data.find((r) => r.id === preset.id), preset });
 
   if (isMissing(rules)) {
     return (
@@ -638,7 +591,6 @@ export default function Rules() {
         <div className="fw-page-head">
           <div>
             <h1>Rules</h1>
-            <p>Fixed rules decide what is flagged; AI never does.</p>
           </div>
         </div>
         <StarterRules />
@@ -646,7 +598,6 @@ export default function Rules() {
     );
   }
 
-  const running = (data || []).filter((r) => r.status === "ACTIVE").length;
   const paused = (data || []).filter((r) => r.status === "PAUSED").length;
   return (
     <>
@@ -654,54 +605,42 @@ export default function Rules() {
         <div>
           <h1>Rules</h1>
           <p>
-            Fixed rules decide what is flagged; AI never does. Change a rule without code: a change is saved as a draft, and runs only once a campaign
-            manager switches it on. Flags already raised keep the version that raised them.
+            These rules decide what is flagged.
+            {data && ` ${data.length - paused} on, ${paused} off.`}
+            {!canEdit && " Only a campaign manager can change them."}
           </p>
         </div>
+        {canEdit && MOCK_PROFILE === "full" && data && <Button label="Describe a change" onClick={() => setDialog({ describe: true })} />}
       </div>
-      {!canEdit && <Notice tone="info">You can see the rules and their false-alarm history. Only a campaign manager changes them.</Notice>}
-      {canEdit && signals.isSuccess && !signals.data && (
-        <Notice tone="info">The engine does not list its signals yet, so the allowed ranges are unknown and rules cannot be changed here.</Notice>
+      {canEdit && signals.isSuccess && !signals.data && <Notice tone="info">This engine does not let you change the limits here yet.</Notice>}
+      <RuleDrafts canEdit={canEdit} rules={data || []} unitOf={unitOf} onEdit={signals.data ? editFrom : undefined} />
+      <Card className="fw-flush" aria-label="All rules">
+        {isLoading && <Loader label="Loading rules" />}
+        {error && <ErrorState error={error} onRetry={refetch} />}
+        {data && (
+          <ul className="fw-rules">
+            {data.map((rule) => (
+              <RuleItem
+                key={rule.id}
+                rule={rule}
+                signal={signalOf(rule.signal)}
+                signalsKnown={!!signals.data}
+                stats={statsOf(rule.id)}
+                unitOf={unitOf}
+                tz={tz}
+                canEdit={canEdit}
+                onEdit={(r) => setDialog({ edit: r })}
+                onDecide={(version, action) => setDialog({ decide: version, action })}
+              />
+            ))}
+          </ul>
+        )}
+      </Card>
+      {dialog?.edit && signalOf(dialog.edit.signal) && (
+        <RuleEditor rule={dialog.edit} signal={signalOf(dialog.edit.signal)} preset={dialog.preset} unitOf={unitOf} onDone={close} />
       )}
-      <div className="fw-detail">
-        <Card aria-labelledby="rules-h">
-          <h2 id="rules-h" className="fw-section-title">Rules {data && `· ${running} running, ${paused} paused`}</h2>
-          {isLoading && <Loader label="Loading rules" />}
-          {error && <ErrorState error={error} onRetry={refetch} />}
-          {data?.map((rule) => (
-            <RuleItem
-              key={rule.id}
-              rule={rule}
-              signal={rule.signal ? signalOf(rule.signal) : null}
-              stats={statsOf(rule.id)}
-              draftWaiting={draftWaiting(rule.id)}
-              unitOf={unitOf}
-              tz={tz}
-              canEdit={canEdit}
-              editing={editing?.ruleId === rule.id}
-              preset={editing?.ruleId === rule.id ? editing.preset : null}
-              onEdit={() => edit(rule.id)}
-              onCloseEdit={() => setEditing(null)}
-            />
-          ))}
-        </Card>
-        <div>
-          <Card aria-labelledby="drafts-h">
-            <h2 id="drafts-h" className="fw-section-title">Drafts waiting</h2>
-            <p className="fw-small fw-muted">
-              Rule changes saved as drafts, by a person or by the AI from threshold-related dismissals. The number comes from the data; a campaign manager
-              decides.
-            </p>
-            <RuleDrafts canEdit={canEdit} rules={data || []} unitOf={unitOf} onEdit={(d) => edit(d.id, d)} />
-          </Card>
-          {canEdit && MOCK_PROFILE === "full" && (
-            <Card aria-labelledby="draft-h">
-              <h2 id="draft-h" className="fw-section-title">Draft a rule change from plain English</h2>
-              <DraftRule rules={data || []} unitOf={unitOf} onUseDraft={(rule) => edit(rule.id, rule)} />
-            </Card>
-          )}
-        </div>
-      </div>
+      {dialog?.decide && <DecideDialog version={dialog.decide} action={dialog.action} onClose={close} />}
+      {dialog?.describe && <DescribeDialog rules={data} unitOf={unitOf} onUseDraft={editFrom} onClose={close} />}
     </>
   );
 }

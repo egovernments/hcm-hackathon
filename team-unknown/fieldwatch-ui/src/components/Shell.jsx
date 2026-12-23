@@ -176,7 +176,7 @@ function SideNav({ me }) {
     setWide(!wide);
   };
   const items = [
-    { to: "/", icon: "flag", label: "Flags", on: pathname === "/" || pathname.startsWith("/flags/") },
+    { to: "/", icon: "flag", label: "Flags", on: /^\/($|flags\/|groups\/)/.test(pathname) },
     { to: "/rules", icon: "rules", label: "Rules" },
     ...(canReviewCampaign(me) ? [{ to: "/learned-rules", icon: "learned", label: "Learned rules" }] : []),
     { to: "/scoreboard", icon: "score", label: "Scoreboard" },
@@ -202,15 +202,24 @@ function SideNav({ me }) {
 
 const PAGES = { "/rules": "Rules", "/learned-rules": "Learned rules", "/scoreboard": "Scoreboard", "/campaign-review": "Campaign review" };
 
+/** Where the page sits. A flag's and a group's page also get a Back button to the page above them. */
 function Breadcrumbs() {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const flagId = pathname.match(/^\/flags\/([^/]+)/)?.[1];
-  const here = flagId ? `#${flagId}` : PAGES[pathname];
+  const groupId = pathname.match(/^\/groups\/([^/]+)/)?.[1];
+  const here = flagId ? `#${flagId}` : groupId ? `Group ${groupId}` : PAGES[pathname];
   if (!here) return null; // the flag queue is the top of the site
+  const from = flagId && state?.group; // the flag was opened from this group's page
   return (
     <nav className="fw-crumbs" aria-label="Breadcrumb">
+      {(flagId || groupId) && (
+        <Link className="fw-btn small" to={from ? `/groups/${from}` : "/"} aria-label={from ? `Back to group ${from}` : "Back to flags"}>
+          <span aria-hidden="true">←</span> Back
+        </Link>
+      )}
       <Link to="/">Flags</Link>
       <span aria-hidden="true">/</span>
+      {from && <><Link to={`/groups/${from}`}>Group {from}</Link><span aria-hidden="true">/</span></>}
       <span aria-current="page">{here}</span>
     </nav>
   );

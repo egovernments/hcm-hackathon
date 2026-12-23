@@ -14,6 +14,11 @@ public interface Signal {
         return Map.of();
     }
 
+    /** True when it gives a reading for every worker who worked, and not only for those with a problem. Only then is there a usual value. */
+    default boolean readsEveryWorker() {
+        return false;
+    }
+
     /**
      * The worst reading of a worker or area that broke the rule.
      *
