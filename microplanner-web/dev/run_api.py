@@ -1,28 +1,62 @@
 """Run the microplanner API for frontend development, with the synthetic data of the tests.
 
-The real app reads boundaries from HCM (MP_HCM_BASE_URL), and WorldPop and buildings from MP_WORLDPOP_FILE and
-MP_BUILDINGS_FILE. Without them this serves the sample HCM tree in microplanner/tests/fixtures/boundaries.json,
-and the small sample WorldPop grid and buildings file next to it. Nothing in the backend is changed.
+The real app reads boundaries, households, outlines and facilities from HCM's tables (schema "hcm" of our
+database), and WorldPop and buildings from MP_WORLDPOP_FILE and MP_BUILDINGS_FILE. Here:
 
-    cd microplanner && uv run python ../microplanner-web/dev/run_api.py
+* If the schema "hcm" has boundaries for MP_HCM_TENANT_ID / MP_HCM_HIERARCHY_TYPE (load the synthetic
+  sample with make_hcm_sample.py, next to this file), the API reads them like the real app: area search
+  over HCM's tree, households and outlines loaded by the build, earlier places of sites and the
+  "last_site_place" suggestion.
+* Otherwise it serves the sample tree in microplanner/tests/fixtures/boundaries.json, without HCM data, as
+  before.
+
+WorldPop and buildings always come from the small sample files in microplanner/tests/fixtures. Nothing in the
+backend is changed.
+
+    cd microplanner && uv run python ../microplanner-web/dev/make_hcm_sample.py   # once, optional
+    cd microplanner && uv run python ../microplanner-web/dev/run_api.py [port]      # port 8000 by default
 """
 
 from __future__ import annotations
 
-import uvicorn
+import sys
 
+import uvicorn
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.adapters.db.session import make_session_factory
 from app.adapters.geo import OpenBuildingsFile, RasterGrid
 from app.adapters.hcm.boundary import StaticBoundarySource
+from app.adapters.hcm.tables import HcmTables
 from app.api.main import create_app
-from app.core.config import PROJECT_DIR
+from app.core.config import PROJECT_DIR, ConfigurationError, get_settings
 
 FIXTURES = PROJECT_DIR / "tests" / "fixtures"
 
+sessions = make_session_factory()
+
+
+def _hcm_tables() -> HcmTables | None:
+    tables = HcmTables(sessions, get_settings())
+    try:
+        tables.check()
+    except (ConfigurationError, SQLAlchemyError) as exc:
+        reason = str(exc).splitlines()[0]
+        print(f"dev: not reading HCM's tables ({reason}); using boundaries.json", flush=True)
+        return None
+    print("dev: reading HCM's tables (schema hcm)", flush=True)
+    return tables
+
+
+hcm = _hcm_tables()
+
 app = create_app(
-    boundaries=StaticBoundarySource(FIXTURES / "boundaries.json"),
+    sessions,
+    boundaries=hcm or StaticBoundarySource(FIXTURES / "boundaries.json"),
+    hcm=hcm,
     population_grid=RasterGrid(FIXTURES / "worldpop.asc", 2025),
     roofs=OpenBuildingsFile(FIXTURES / "buildings.csv", 2023),
 )
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    uvicorn.run(app, host="127.0.0.1", port=int(sys.argv[1]) if len(sys.argv) > 1 else 8000)
