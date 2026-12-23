@@ -9,6 +9,7 @@ import { makeReading, namesOf, noRecords, onTheClock } from "./reading.mjs";
 import { NO_DAYS, applyRange, lastDays, rangeOf, rangeText, withRange, withoutDays } from "./ranges.mjs";
 import * as M from "./message.mjs";
 import { mustAllow } from "./mail.mjs";
+import { sheetRows } from "./sheets.mjs";
 
 const { Refusal } = P;
 const MIN = 60000;
@@ -32,11 +33,13 @@ export function forFile(scoped, reach, who) {
 }
 const CHANNELS = ["email", "sms", "whatsapp"];
 /** What each channel can carry. "link" is an email without a file: the link asks who is reading and shows only what they may see. */
+/** Several files in one email: these formats, up to this size together and this many rows in Excel. */
+export const TOGETHER = { formats: ["pdf", "docx", "xlsx", "link"], bytes: 10 * 2 ** 20, excelRows: 20000 };
 export const WAYS = { email: [...Object.keys(FORMATS), "link"], whatsapp: ["message", "pdf"], sms: ["line"] };
 const CALLED = { email: "Email", whatsapp: "WhatsApp", sms: "SMS" };
 const transient = (message) => Object.assign(new Error(message), { transient: true });
 
-export function makeEngine({ db, store, lens, mailer, render, signIn, clock = () => new Date(), link, log = console.log, retryFileAfter: cfgRetryFile = 1500, tickets = null, connected = ["email"] }) {
+export function makeEngine({ db, store, lens, mailer, render, signIn, clock = () => new Date(), link, log = console.log, retryFileAfter: cfgRetryFile = 1500, tickets = null, connected = ["email"], together = TOGETHER }) {
   const now = () => clock().toISOString();
   const campaigns = () => db.all("SELECT * FROM campaigns ORDER BY id").map((c) => {
     const cycles = JSON.parse(c.cycles), endsOn = cycles.map((x) => x.to).sort().at(-1) ?? null;
@@ -99,6 +102,8 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     return out.join("|") || "*";
   };
   const datesOf = (spec, upTo, camp) => rangeOf(spec.audience === "partner" ? withoutDays(spec).spec : spec, upTo, lens.catalogue().periods, camp?.id);
+  /** The dates of a sending: { from, to } as they are, or a number of last days up to the newest data. */
+  const spanOf = (last, day) => last.from ? { from: last.from, to: last.to } : day ? lastDays(last, day) : null;
   const movingDates = (last, spec) => spec.audience === "partner" ? undefined : last; // "the last 3 days" means nothing where figures have no days
   const firstNumber = (spec) => spec.sections.find((s) => s.query?.kind === "value")?.query.measure;
   const mainMeasure = (spec) => firstNumber(spec) ?? spec.sections.find((s) => s.query?.kind)?.query.measure;
@@ -162,7 +167,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
   async function invite(sender, reader, item, { version, last } = {}) {
     const report = titled(reader, store.view(sender, item, { full: true, version })), reach = P.meet(sender, reader); if (reach === undefined) throw new Refusal(422, "NO_SHARED_AREA", "There is no area you both cover.");
     const camp = campaignOf(report.spec), { root, about } = places(report.spec, reader, reach), t = isAway(sender) ? { about, area: P.placeLabel(about) } : await topic(sender, reader, reach, report.spec);
-    const day = isAway(sender) ? null : await dayUpTo(sender, reach, camp), moving = movingDates(last, report.spec), range = moving ? (day ? lastDays(moving, day) : null) : datesOf(report.spec, day, camp);
+    const day = isAway(sender) ? null : await dayUpTo(sender, reach, camp), moving = movingDates(last, report.spec), range = moving ? spanOf(moving, day) : datesOf(report.spec, day, camp);
     return { away: true, report, reach, area: t.area, scoped: { spec: report.spec, notes: [] }, facts: [], campaign: camp?.label ?? (report.campaign || null), look: "", early: "", dates: range ? rangeText(range) : null, figures: null, place: t.about === root ? null : t.about, finding: `${sender.label} shared a report with you. Sign in to see the figures for your area.`, dataUpTo: null };
   }
 
@@ -176,7 +181,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     // Two limits apply together: what both roles may see, and the area both cover.
     const camp0 = campaignOf(report.spec), only = onlyFor(sender, reader), { root, about, among, area } = await topic(sender, reader, reach, report.spec), upTo = await lens.as(sender).dataUpTo(reach, camp0?.id ?? only); // a partner's totals have no days, so the date comes from whoever sends them
     // "The last 3 days" is worked out now, from the last day with data; otherwise the report has its own dates, or none.
-    if (movingDates(last, report.spec) && upTo) report.spec = withRange(report.spec, lastDays(last, upTo), lens.catalogue(), camp0?.id);
+    const span = movingDates(last, report.spec) && spanOf(last, upTo); if (span) report.spec = withRange(report.spec, span, lens.catalogue(), camp0?.id);
     const range = datesOf(report.spec, upTo, camp0), today = localDate(clock(), camp0?.timezone ?? "Africa/Lagos");
     const came = await reading.arrived(sender, about, camp0, { among, range, only, today });
     if (came && camp0 && !came.ever && !came.target && reader.id !== sender.id) { // nothing planned and nothing done here, while the campaign does run elsewhere
@@ -215,7 +220,24 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     try {
       const make = () => render({ spec: forFile(scoped, reach, who), format, who }), f = await make().catch(async (e) => { if (!P.headersFor(who) || e.status === 401) throw e; await new Promise((ok) => setTimeout(ok, cfgRetryFile)); return make(); }); // one more try before we say no
       return { ok: true, name: fileName(scoped.spec.audience === "partner" ? P.partnerTitle(scoped.spec) : scoped.spec.title, format, f.type), type: f.type ?? type, bytes: f.bytes };
-    } catch (e) { return { ok: false, why: e.status === 503 ? "No file is attached: the data could not be reached when this was sent. Open the report to see it." : `The ${{ pdf: "PDF", xlsx: "Excel", docx: "Word", pptx: "PowerPoint", csv: "CSV", superset: "Superset", phone: "picture", message: "text", checklist: "checklist" }[format]} file could not be made this time, so nothing is attached. Open the report to see it.`, error: e.message }; }
+    } catch (e) { return { ok: false, why: e.status === 503 ? "No file is attached: the data could not be reached when this was sent. Open the report to see it." : `The ${{ pdf: "PDF", xlsx: "Excel", docx: "Word", pptx: "PowerPoint", csv: "CSV", superset: "Superset", phone: "picture", message: "text", checklist: "checklist" }[format]} file could not be made this time, so nothing is attached. Open the report to see it.`, error: e.message, tooBig: e.status === 413 }; }
+  }
+  const and = (l) => l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`;
+  const rowsIn = (bytes) => { try { return sheetRows(bytes); } catch { return Infinity; } }; // what can't be counted is left out
+  /** Several files for one reader, all from the same narrowed report, so none can say more than another. Too big for a mailbox: the link alone. */
+  async function attachAll(scoped, formats, who, reach, sender) {
+    if (!scoped.spec.sections.length) return attach(scoped, formats[0], who, reach);
+    const files = [], alone = (why) => ({ ok: false, why, list: files.map((f) => ({ format: f.format, attached: false, why })) });
+    for (const format of formats) {
+      if (!who.outside && !P.canFile(who, format)) { files.push({ format, ok: false, why: `The ${FILE[format]} is not open to your role.` }); continue; }
+      const f = await attach(scoped, format, who, reach);
+      if (f.ok && format === "xlsx" && rowsIn(f.bytes) > together.excelRows) files.push({ format, ok: false, why: `The Excel file is left out: it has more than ${together.excelRows.toLocaleString("en")} rows. Choose fewer places or shorter dates to get it.` });
+      else files.push({ format, ...f, ...(f.error && { why: `The ${FILE[format]} could not be made this time.` }) });
+    }
+    const good = files.filter((f) => f.ok), size = good.reduce((a, f) => a + f.bytes.length, 0);
+    if (size > together.bytes || files.some((f) => f.tooBig)) return alone(`No file is attached: ${formats.length > 1 ? "together they are" : "it would be"} larger than ${together.bytes / 2 ** 20} MB. ${who.outside ? `Ask ${sender.label} for the report.` : "The link opens the report with what you may see."}`);
+    const but = files.filter((f) => !f.ok).map((f) => f.why).join(" "), error = files.map((f) => f.error).filter(Boolean).join(" ") || undefined;
+    return { ok: good.length > 0, name: and(good.map((f) => f.name)), size, files: good, but, why: good.length ? but : `Nothing is attached. ${but} Open the report to see it.`, error, list: files.map((f) => ({ format: f.format, name: f.name, bytes: f.bytes?.length, attached: f.ok, why: f.ok ? undefined : f.why, error: f.error })) };
   }
   const compose = (channel, given) => {
     const m = { ...given, dataUpTo: onTheClock(given.dataUpTo, given.zone) }; // what is stored stays as the data has it
@@ -233,14 +255,14 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
   }
   const LINK_ONLY = "No file is attached. The link opens the report with what you may see.";
   /** The exact message for one reader, nothing sent or saved. */
-  async function preview(sender, item, { channel, to, format: given,  note, noteForPartners, range: asked }) {
-    const format = given ?? "pdf";
+  async function preview(sender, item, { channel, to, format: one, formats, note, noteForPartners, range: asked }) {
+    const several = channel === "email" && formats !== undefined ? cleanFormats(formats) : null, given = several ? several.format : one ?? (channel === "email" ? undefined : formats?.[0]), format = given ?? "pdf";
     if (!CHANNELS.includes(channel)) throw new Refusal(422, "CHANNEL", "Pick email, sms or whatsapp.");
     if (channel === "email" && !WAYS.email.includes(format)) throw new Refusal(422, "FORMAT", "That file type does not exist.");
     const all = readersFor(sender, cleanTo(sender, to ?? "me", channel, onNow(sender, item)), item.audience).readers.map((x) => x.id === sender.id ? sender : x), [reader] = all;
     note = cleanNote(note);
-    const last = cleanRange(asked)?.last, p = isAway(reader) ? await invite(sender, reader, item, { last }) : await prepare(sender, reader, item, { last });
-    const m = compose(channel, { ...p, sender, reader, note: noteTo(reader, note, noteForPartners === true), notes: p.scoped.notes, link: linkFor(item, reader, p.place, p.report.version), document: channel === "whatsapp" && format === "pdf" && given ? fileName(p.report.title, "pdf") : undefined, attachment: { ok: false, why: p.away ? AWAY : format === "link" ? LINK_ONLY : `A ${format} file will be attached when this is sent.` }, why: "" });
+    const dates = cleanRange(asked, true), last = dates?.from ? dates : dates?.last, p = isAway(reader) ? await invite(sender, reader, item, { last }) : await prepare(sender, reader, item, { last });
+    const m = compose(channel, { ...p, sender, reader, note: noteTo(reader, note, noteForPartners === true), notes: p.scoped.notes, link: linkFor(item, reader, p.place, p.report.version), document: channel === "whatsapp" && format === "pdf" && given ? fileName(p.report.title, "pdf") : undefined, attachment: { ok: false, why: p.away ? AWAY : format === "link" ? LINK_ONLY : several?.formats?.length > 1 ? `${and(several.formats.map((f) => CALLS[f]))} files will be attached when this is sent. If they are larger than ${together.bytes / 2 ** 20} MB together, only the link goes.` : `A ${format} file will be attached when this is sent.` }, why: "" });
     return { channel, to: { id: reader.id, label: reader.label }, linksOnly: linksOnly(sender, all), simulated: channel !== "email", connected: connected.includes(channel), subject: m.subject, text: m.text, html: m.html, ...m.detail, notice: channel === "email" ? "Test only: this goes to the test inbox, not to real people." : connected.includes(channel) ? M.SIMULATED : `${CALLED[channel]} is not connected, so this is only a preview.` };
   }
 
@@ -262,8 +284,8 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     let sender = me ?? { id: run.by, tenant: item.tenant, role: "none", area: null, label: store.who(run.by).label };
     const attempts = run.attempts + 1, tries = attempts - (plan.waits ?? 0); // waiting for data isn't a failed try
     db.run("UPDATE runs SET attempts = ?, retry_at = NULL WHERE id = ?", attempts, runId);
-    const auditRun = (outcome, extra) => store.audit(sender, run.trigger === "share" ? "report.send" : run.trigger === "test" ? "schedule.test" : "schedule.run", { item, outcome, run: runId, channel: plan.channel, format: plan.format, ...extra });
-    let failures = []; const ways = (plan.channels ?? [{ channel: plan.channel, format: plan.format }]).filter((w) => connected.includes(w.channel));
+    const auditRun = (outcome, extra) => store.audit(sender, run.trigger === "share" ? "report.send" : run.trigger === "test" ? "schedule.test" : "schedule.run", { item, outcome, run: runId, channel: plan.channel, format: plan.format, ...(formatsOf(plan) && { formats: formatsOf(plan) }), ...extra });
+    let failures = []; const ways = (plan.channels ?? [{ channel: plan.channel, format: plan.format, ...(plan.formats && { formats: plan.formats }) }]).filter((w) => connected.includes(w.channel));
     if (!ways.length) { finish(runId, "nothing_to_send", `${CALLED[plan.channel]} is not connected, so nothing can be sent there.`); auditRun("done", { result: "nothing_to_send" }); return; }
     // A scheduled run asks in each absent person's own name, with a short ticket. Only here: never for a request, never for the simulation.
     const acts = tickets && run.trigger === "schedule" && !me && item.tenant !== "demo", act = (p) => acts && p.signedIn && !p.outside ? P.withTicket({ ...p }, () => tickets(p, `schedule:${sched.id}`)) : p;
@@ -286,7 +308,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
       const itsSpec = store.view(sender, item, { full: true, version: plan.version }).spec, camp = campaignOf(itsSpec);
       if (camp?.ended) throw Object.assign(new Refusal(403, "CAMPAIGN_ENDED", `${camp.label} has ended, so this schedule has stopped.`), { stop: true });
       const readers = readersFor(sender, plan.to, item.audience, { scheduled: run.trigger === "schedule", running: true }).readers.map((x) => x.id === sender.id ? sender : x); // the sender's own copy goes with their own sign-in
-      for (const w of ways) if (w.channel === "email" && w.format !== "link") P.mustFile(sender, w.format);
+      for (const w of ways) if (w.channel === "email" && w.format !== "link") for (const f of w.formats ?? [w.format]) P.mustFile(sender, f);
       const only = camp?.id ?? onlyFor(sender);
       if (camp && !P.worksOn(sender, camp.id)) throw Object.assign(new Refusal(403, "LOST_ACCESS", `The owner of this schedule no longer works on ${camp.label}, so it has stopped.`), { stop: true });
 
@@ -309,7 +331,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
 
       if (ways.some((w) => w.channel === "email") || run.trigger !== "share") store.giveAccess(sender, item, readers, run.trigger === "share" ? "email" : "schedule", { explicit: false });
       // For the sender: the same report, for the sender's own area.
-      const spec = store.view(sender, item, { full: true, version: plan.version }).spec, day = await dayUpTo(sender, sender.area, camp), range = movingDates(plan.last, spec) && day ? lastDays(plan.last, day) : datesOf(spec, day, camp), about = await topic(sender, sender, sender.area, spec).catch(() => null), mine = camp && about && await says(sender, camp, about.about, spec, range, about.among);
+      const spec = store.view(sender, item, { full: true, version: plan.version }).spec, day = await dayUpTo(sender, sender.area, camp), range = (movingDates(plan.last, spec) && spanOf(plan.last, day)) || datesOf(spec, day, camp), about = await topic(sender, sender, sender.area, spec).catch(() => null), mine = camp && about && await says(sender, camp, about.about, spec, range, about.among);
       db.run("UPDATE runs SET figures = ? WHERE id = ?", json(mine && { ...mine.figures, version: plan.version }), runId);
       const files = new Map(), held = [], bareNotes = []; let done = 0, simulated = 0;
       const until = run.trigger === "schedule" ? toInstant(localDate(run.slot, sched.timezone), waitUntil(JSON.parse(sched.rule)), sched.timezone) : null;
@@ -366,14 +388,14 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
             else if (quiet) attachment = { ok: false, why: "Nothing is attached, because nothing changed." };
             else {
               const key = `${p.reach}|${reader.role}|${reader.area}|${reader.campaigns ?? ""}|${reader.signedIn ? reader.id : ""}`; // fixed figures depend on the reader's whole area
-              if (!files.has(key)) files.set(key, await attach(p.scoped, plan.format, reader, p.reach));
+              if (!files.has(key)) files.set(key, plan.formats ? await attachAll(p.scoped, plan.formats, reader, p.reach, sender) : await attach(p.scoped, plan.format, reader, p.reach));
               attachment = files.get(key);
             }
           }
           const rule = sched && JSON.parse(sched.rule);
           const why = run.trigger === "share" ? `You got this because ${sender.label} sent it to you.` : `You got this because ${sender.label} scheduled it: ${describeRule(rule, sched.timezone, await label(rule, sender))}.`;
           const m = compose(plan.channel, { document: plan.channel === "whatsapp" && plan.format === "pdf" ? fileName(p.report.title, "pdf") : undefined, ...p, sender, reader, note: noteTo(reader, plan.note, plan.noteForPartners), notes: p.scoped.notes, link: linkFor(item, reader, p.place, p.report.version), attachment, why, test: run.trigger === "test" });
-          const info = { noteOnly: waits || undefined, version: p.report.version, dates: p.dates ?? undefined, figures: p.figures, dataUpTo: p.dataUpTo, area: p.reach, place: p.place ?? undefined, attachment: plan.channel === "email" ? { attached: attachment.ok, name: attachment.name, bytes: attachment.bytes?.length, why: attachment.ok ? undefined : attachment.why, error: attachment.error, linkOnly: attachment.linkOnly, away: attachment.away } : undefined };
+          const info = { noteOnly: waits || undefined, version: p.report.version, dates: p.dates ?? undefined, figures: p.figures, dataUpTo: p.dataUpTo, area: p.reach, place: p.place ?? undefined, attachment: plan.channel === "email" ? { attached: attachment.ok, name: attachment.name, bytes: attachment.size ?? attachment.bytes?.length, why: attachment.ok && !attachment.but ? undefined : attachment.why, error: attachment.error, files: attachment.list, linkOnly: attachment.linkOnly, away: attachment.away } : undefined };
           if (plan.channel !== "email") { put("simulated", m, info); simulated++; continue; }
           put("sending", m, { ...info, messageId });
           try { await mailer.send({ to: reader.email, ...m, messageId, attachment: attachment.ok ? attachment : null }); }
@@ -407,7 +429,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
       if (status === "failed") forgetHits(run, plan);
       if (failures.length) tellOwner(run, sched, sender, `${failures.length === 1 ? "One person" : `${failures.length} people`} did not get it. ${failures[0].why}`);
       const bare = withoutFile(runId);
-      if (bare.length && !failures.length) tellOwner(run, sched, sender, `It was sent, but without the ${FILE[plan.format]}: ${bare.length === 1 ? bare[0].label : `${bare.length} people`} got the message and the link only. ${bare.some((m) => m.canTryAgain) ? "You can try again." : bare[0].why}`, "Sent, but without its file");
+      if (bare.length && !failures.length) tellOwner(run, sched, sender, `It was sent, but without the ${lost(runId, plan)}: ${bare.length === 1 ? bare[0].label : `${bare.length} people`} got the message ${formatsOf(plan) ? "without it" : "and the link only"}. ${bare.some((m) => m.canTryAgain) ? "You can try again." : bare[0].why}`, "Sent, but without its file");
       finish(runId, status, failures[0]?.why ?? (status === "nothing_to_send" ? leftOut ?? bareNotes[0] ?? "Nobody had anything to receive." : null));
       auditRun(failures.length ? "failed" : "done", { result: status, sent: done, simulated, to: readers.map((r) => r.id), reason: failures[0]?.why });
     } catch (e) {
@@ -430,13 +452,17 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
       }
     }
   }
+  const ONLY_ONCE = "This was planned for one time, so it won't run again by itself.";
   /** After the last try: the owner hears of it inside the app, and the schedule goes on at its next time. */
   function tellOwner(run, sched, sender, why, what = "A scheduled report was not sent") {
     if (!sched || run.trigger !== "schedule") return;
-    const next = db.get("SELECT next_run_at FROM schedules WHERE id = ?", sched.id)?.next_run_at;
-    tell(sender, null, `${what}: "${sched.name}"`, `${why}${/[.!?]$/.test(why) ? "" : "."}${next ? " It will run again at its next time." : ""}`);
+    const next = db.get("SELECT next_run_at FROM schedules WHERE id = ?", sched.id)?.next_run_at, once = JSON.parse(sched.rule).once;
+    tell(sender, null, `${what}: "${sched.name}"`, `${why}${/[.!?]$/.test(why) ? "" : "."}${next ? " It will run again at its next time." : once ? ` ${ONLY_ONCE}` : ""}`);
   }
   const noteCount = (runId) => { const k = db.all("SELECT detail FROM messages WHERE run_id = ? AND status IN ('sent','simulated')", runId).filter((m) => JSON.parse(m.detail).noteOnly).length; return k ? `${k === 1 ? "One person" : `${k} people`} got a short note that says so.` : "Nobody was told, because it was for partners."; };
+  const CALLS = { pdf: "PDF", docx: "Word", xlsx: "Excel" }, formatsOf = (plan) => plan.formats ?? plan.channels?.find((w) => w.formats)?.formats;
+  /** The files that could not be made, by name. */
+  const lost = (runId, plan) => { const l = formatsOf(plan) ? new Set(db.all("SELECT detail FROM messages WHERE run_id = ? AND status = 'sent'", runId).flatMap((m) => JSON.parse(m.detail).attachment?.files ?? []).filter((f) => f.error).map((f) => FILE[f.format])) : null; return l?.size ? and([...l]) : FILE[plan.format]; };
   const FILE = { pdf: "PDF", xlsx: "Excel file", docx: "Word file", pptx: "PowerPoint file", csv: "CSV file", superset: "Superset file", phone: "picture", message: "text file", checklist: "checklist" };
   /** Who got the message without the file that belonged to it, and hasn't had it since. */
   const withoutFile = (runId) => db.all("SELECT to_key, detail FROM messages WHERE run_id = ? AND status = 'sent' ORDER BY rowid", runId).map((m) => ({ id: m.to_key, d: JSON.parse(m.detail) })).filter((m) => m.d.attachment?.error && !m.d.fileCameIn).map((m) => ({ id: m.id, label: store.who(m.id.replace(/^mail:/, "")).label, why: m.d.attachment.never ? "They get their file by signing in and opening the report." : m.d.attachment.why, canTryAgain: !m.d.attachment.never }));
@@ -456,7 +482,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
   // ---- the clock
   const ctx = (s) => { const c = campaigns().find((x) => x.id === s.campaign); return { timezone: s.timezone, cycles: c?.cycles ?? [], endsOn: JSON.parse(s.rule).endsOn ?? null }; };
   /** `day`: leaves out people added so lately that their first one is still to come. */
-  const planOf = (s, day) => { const rule = JSON.parse(s.rule); return { to: JSON.parse(s.recipients).filter((k) => !day || !(rule.waits?.[k] > day)), channel: s.channel, format: s.format, condition: rule.condition, ifNoNewData: rule.ifNoNewData, ...(rule.channels && { channels: rule.channels }), ...(rule.range && { last: rule.range.last }), ...(rule.note && { note: rule.note, noteForPartners: rule.noteForPartners === true }) }; };
+  const planOf = (s, day) => { const rule = JSON.parse(s.rule); return { to: JSON.parse(s.recipients).filter((k) => !day || !(rule.waits?.[k] > day)), channel: s.channel, format: s.format, condition: rule.condition, ifNoNewData: rule.ifNoNewData, ...(rule.channels && { channels: rule.channels }), ...(rule.range && { last: rule.range.last }), ...(rule.dates && { last: rule.dates }), ...(rule.note && { note: rule.note, noteForPartners: rule.noteForPartners === true }) }; };
   let ticking = false;
   /** Claims everything that is due, then sends. Safe to call as often as you like. */
   async function tick() {
@@ -477,6 +503,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
             const base = { schedule_id: s.id, item_id: s.item_id, by: s.owner, trigger: "schedule", plan: planOf(s, localDate(slot, s.timezone)) };
             if (skipped) startRun({ ...base, slot: s.next_run_at, status: "missed", reason: `The service was off, so ${skipped === 1 ? "one run was" : `${skipped} runs were`} skipped.`, finished_at: at });
             startRun({ ...base, slot, ...(late && { status: "missed", reason: "The service was off at that time, and it is now too late to send.", finished_at: at }) });
+            if (late && rule.once) tell({ id: s.owner, role: null }, null, `Not sent: "${s.name}"`, `The service was off at that time, and it is now too late to send. ${ONLY_ONCE}`);
           });
         } catch (e) { if (!isDuplicate(e)) throw e; db.run("UPDATE schedules SET next_run_at = ? WHERE id = ? AND next_run_at = ?", nextRun(rule, c, at), s.id, s.next_run_at); }
       }
@@ -488,7 +515,8 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
   const TIME = /^([01]\d|2[0-3]):[0-5]\d$/, DAY = /^\d{4}-\d\d-\d\d$/;
   const label = async (rule, who) => rule?.condition && who && !isAway(who) && P.hasData(who) ? (await lens.as(who).meta()).measures.get(rule.condition.measure) : null;
   function describeRule(rule, tz, measure) {
-    const zone = tz.split("/").pop().replace(/_/g, " "), t = `${rule.time}, ${zone} time`, about = rule.range ? `, about ${rule.range.last === 1 ? "the last day" : `the last ${rule.range.last} days`} with data` : rule.wholeCampaign ? ", about the whole campaign, because partners' figures have no days" : "";
+    const zone = tz.split("/").pop().replace(/_/g, " "), t = `${rule.time}, ${zone} time`, about = rule.range ? `, about ${rule.range.last === 1 ? "the last day" : `the last ${rule.range.last} days`} with data` : rule.dates ? `, about ${rangeText(rule.dates)}` : rule.wholeCampaign ? ", about the whole campaign, because partners' figures have no days" : "";
+    if (rule.once) return `Once, on ${M.niceDate(rule.once)} at ${t}${about}`;
     if (rule.type === "weekly") return `Every ${rule.weekday[0].toUpperCase()}${rule.weekday.slice(1)} at ${t}${about}`;
     if (rule.type === "monthly") return `${rule.monthDay === "last" ? "On the last day of each month" : `On day ${rule.monthDay} of each month`} at ${t}${about}`;
     if (rule.type === "daily") return `Every day at ${t}${about}`;
@@ -498,34 +526,44 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     return `When ${per} goes ${c.op} ${M.formatValue(c.value, measure?.format)} for ${(measure?.label ?? c.measure).toLowerCase()}, checked every day at ${t}${about}`;
   }
   /** Dates that move with the data: { last: 3 } is the last 3 days with data. Nothing means the report's own dates. */
-  function cleanRange(r) {
+  const realDay = (d) => DAY.test(d ?? "") && new Date(`${d}T00:00:00Z`).getTime() > 0 && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+  /** `fixed`: { from, to } counts too. Only for something sent once: a regular report on the same days would say the same every time. */
+  function cleanRange(r, fixed = false) {
     if (r === undefined || r === null || r === "report") return null;
+    if (fixed && (r.from !== undefined || r.to !== undefined)) {
+      if (!realDay(r.from) || !realDay(r.to) || r.from > r.to || Date.parse(r.to) - Date.parse(r.from) > 366 * 864e5) throw new Refusal(422, "RANGE", "Give the first and the last day of the data as YYYY-MM-DD, at most a year apart.");
+      return { from: r.from, to: r.to };
+    }
     if (!Number.isInteger(r.last) || r.last < 1 || r.last > 92) throw new Refusal(422, "RANGE", "Dates for a regular report are the last 1 to 92 days, or the report's own.");
     return { last: r.last };
   }
   const waitUntil = (rule) => rule.waitUntil ?? (rule.time < WAIT_UNTIL ? WAIT_UNTIL : "23:59");
   const waitText = (rule) => `If there are no records yet for its dates, we try again every hour until ${waitUntil(rule)}. After that, only a short note is sent, and nothing to partners.`;
-  async function cleanWhen(when, item, me, timezone) {
+  async function cleanWhen(when, item, me, timezone, { draft = false } = {}) { // a draft may name a time that has passed: that is checked when it is switched on
     P.mustHaveData(me);
     const spec = store.view(me, item, { full: true }).spec, camp = campaignOf(spec);
     const bad = (code, m) => { throw new Refusal(422, code, m); };
-    if (!when || !["daily", "weekly", "monthly", "campaign_days", "end_of_cycle", "condition"].includes(when.type)) bad("WHEN", "Pick when to send: daily, weekly, monthly, campaign_days, end_of_cycle or condition.");
+    if (!when || !["daily", "weekly", "monthly", "campaign_days", "end_of_cycle", "condition", "once"].includes(when.type)) bad("WHEN", "Pick when to send: once, daily, weekly, monthly, campaign_days, end_of_cycle or condition.");
     if (!TIME.test(when.time ?? "")) bad("TIME", "Give a time such as 07:00.");
     const tz = timezone ?? camp?.timezone ?? "Africa/Lagos";
     if (!validZone(tz)) bad("TIMEZONE", "That time zone does not exist.");
     if (["campaign_days", "end_of_cycle"].includes(when.type) && !camp) bad("NO_CAMPAIGN", "Choose one campaign for this report first, so we know its days.");
     const lastDay = camp?.endsOn ?? campaigns().filter((c) => !c.ended).map((c) => c.endsOn).filter(Boolean).sort().at(-1) ?? null;
-    const endsOn = when.endsOn ?? lastDay ?? localDate(+clock() + 30 * 864e5, tz);
+    const once = when.type === "once"; if (once && !realDay(when.date)) bad("DATE", "Give the day to send on as YYYY-MM-DD.");
+    if (once && !draft && +toInstant(when.date, when.time, tz) <= +clock()) bad("PASSED", PASSED);
+    const endsOn = once ? when.date : when.endsOn ?? lastDay ?? localDate(+clock() + 30 * 864e5, tz);
     if (!DAY.test(endsOn) || Number.isNaN(Date.parse(endsOn))) bad("ENDS_ON", "Give the last day as YYYY-MM-DD.");
     if (P.accessEnds() && lastDay && endsOn > lastDay) bad("ENDS_ON", `A schedule stops when the campaign does (${M.niceDate(lastDay)}).`);
-    const rule = { type: when.type, time: when.time, endsOn, ifNoNewData: when.ifNoNewData === "short_note" ? "short_note" : "send" };
+    // Once is stored as a daily plan whose first and last day are the same: a version of this service that doesn't know "once" sends it once, too.
+    const rule = { type: once ? "daily" : when.type, time: when.time, endsOn, ifNoNewData: when.ifNoNewData === "short_note" && !once ? "short_note" : "send", ...(once && { once: when.date, startsOn: when.date }) };
     if (when.type === "weekly") { rule.weekday = String(when.weekday ?? "").toLowerCase(); if (!WEEKDAYS.includes(rule.weekday)) bad("WEEKDAY", "Pick the day of the week, such as monday."); }
     if (when.type === "monthly") { rule.monthDay = when.monthDay === "last" ? "last" : Number(when.monthDay); if (rule.monthDay !== "last" && !(Number.isInteger(rule.monthDay) && rule.monthDay >= 1 && rule.monthDay <= 31)) bad("MONTH_DAY", "Pick a day of the month from 1 to 31, or last."); }
     if (when.waitUntil !== undefined && when.waitUntil !== null) { if (!TIME.test(when.waitUntil) || when.waitUntil <= when.time) bad("WAIT_UNTIL", "Give a time later on the same day, such as 22:00."); rule.waitUntil = when.waitUntil; }
     else rule.waitUntil = waitUntil(rule);
-    const range = cleanRange(when.range), partners = spec.audience === "partner";
+    const range = cleanRange(when.range, once), partners = spec.audience === "partner";
     if (range && partners && when.type === "condition") bad("NO_DAYS_FOR_PARTNERS", `${NO_DAYS} Leave out the dates of this alert, or make it from the internal report.`);
-    if (range && !partners) rule.range = range; else if (partners && (range || withoutDays(spec).dated)) rule.wholeCampaign = true;
+    if (once && range?.from > when.date) bad("RANGE", "The data would start after the day it is sent.");
+    if (range?.from && !partners) rule.dates = range; else if (range && !partners) rule.range = range; else if (partners && (range || withoutDays(spec).dated)) rule.wholeCampaign = true;
     if (when.type === "condition") {
       const c = when.condition ?? {}, own = lens.as(me, { partner: lens.asPartner(me, spec) }), { measures } = await own.meta();
       if (!measures.has(c.measure)) bad("CONDITION", `"${c.measure}" is not in the data yet, so it cannot be watched.`);
@@ -537,23 +575,35 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     }
     return { rule, tz, camp };
   }
+  const PASSED = "That time has passed. Pick a later one.";
+  /** A rule as the page gives it: once is a kind of its own there. */
+  const whenOf = ({ draft, ...rule }) => { if (!rule.once) return rule; const { once, dates, startsOn, endsOn, range, ...r } = rule; return { ...r, type: "once", date: once, ...((dates ?? range) && { range: dates ?? range }) }; };
+  const plainOf = (rule, tz, measure) => `${describeRule(rule, tz, measure)}${rule.once ? "" : `, until ${M.niceDate(rule.endsOn)}`}`;
+  /** Not before this day. Something sent once has only its own day, so it is refused instead of moved. */
+  function notBefore(rule, day) {
+    if (rule.once && rule.once < day) throw new Refusal(422, "STARTS_TOMORROW", `${EARLIEST} That is ${M.niceDate(day)}. Pick that day or a later one, or send the report now.`, { startsOn: day });
+    rule.startsOn = rule.once ?? day;
+  }
   async function checkWhen(me, item, when, timezone, to) {
     const { rule, tz, camp } = await cleanWhen(when, item, me, timezone);
-    if (to !== undefined && forOthers(me, cleanTo(me, to, "email", onNow(me, item)))) rule.startsOn = nextDay(tz, camp);
+    if (to !== undefined && forOthers(me, cleanTo(me, to, "email", onNow(me, item)))) notBefore(rule, nextDay(tz, camp));
     const runs = nextRuns(rule, { timezone: tz, cycles: camp?.cycles, endsOn: rule.endsOn }, now());
-    return { when: rule, timezone: tz, plain: `${describeRule(rule, tz, await label(rule, me))}, until ${M.niceDate(rule.endsOn)}`, nextRuns: runs, ifNoRecords: waitText(rule), startNote: startNote(rule, tz, runs[0]), note: runs.length ? null : rule.startsOn ? `There are no days left to send on. ${EARLIEST}` : "There are no days left to send on." };
+    return { when: whenOf(rule), timezone: tz, plain: plainOf(rule, tz, await label(rule, me)), nextRuns: runs, ifNoRecords: waitText(rule), startNote: startNote(rule, tz, runs[0]), note: runs.length ? null : rule.startsOn ? `There are no days left to send on. ${EARLIEST}` : "There are no days left to send on." };
   }
+  /** Its latest run by the clock, not a test. */
+  const itsRun = (s) => db.get("SELECT * FROM runs WHERE schedule_id = ? AND trigger = 'schedule' ORDER BY started_at DESC, rowid DESC LIMIT 1", s.id);
   async function viewSchedule(s, me = P.person(s.owner)) {
-    const rule = JSON.parse(s.rule), last = db.get("SELECT * FROM runs WHERE schedule_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1", s.id);
+    const rule = JSON.parse(s.rule), its = itsRun(s), last = (rule.once && its) || db.get("SELECT * FROM runs WHERE schedule_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1", s.id), ways = rule.channels ?? [{ channel: s.channel, format: s.format }];
+    const finished = Boolean(rule.once && its && its.status !== "running"), status = its?.status === "running" ? "sending" : finished ? ["sent", "partly_sent"].includes(its.status) ? its.status : "not_sent" : !s.active ? last?.trigger === "schedule" && last.status === "failed" && / has stopped\.$/.test(last.reason ?? "") ? "stopped" : "paused" : s.next_run_at ? "planned" : "stopped";
     const item = store.row(s.item_id);
-    return { id: s.id, ifNoRecords: waitText(rule), name: s.name, report: { id: item.id, title: item.title }, owner: store.who(s.owner), when: rule, plain: `${describeRule(rule, s.timezone, await label(rule, me))}, until ${M.niceDate(rule.endsOn)}`, timezone: s.timezone, channel: s.channel, simulated: s.channel !== "email", format: s.format, channels: rule.channels ?? [{ channel: s.channel, format: s.format }], notConnected: (rule.channels ?? [{ channel: s.channel }]).map((w) => w.channel).filter((c) => !connected.includes(c)),
+    return { id: s.id, ifNoRecords: waitText(rule), name: s.name, report: { id: item.id, title: item.title }, owner: store.who(s.owner), when: whenOf(rule), status, finished, draft: rule.draft === true, plain: plainOf(rule, s.timezone, await label(rule, me)), timezone: s.timezone, channel: s.channel, simulated: s.channel !== "email", format: s.format, formats: ways.find((w) => w.formats)?.formats ?? [s.format], channels: ways, notConnected: (rule.channels ?? [{ channel: s.channel }]).map((w) => w.channel).filter((c) => !connected.includes(c)),
       to: JSON.parse(s.recipients).map((k) => ({ key: k, label: k.startsWith("role:") ? everyRole(k) : store.who(k.replace(/^mail:/, "")).label })),
       active: Boolean(s.active), nextRunAt: s.next_run_at, startNote: s.active ? startNote(rule, s.timezone, s.next_run_at) ?? waitNote(rule, ctx(s)) : null, nextRuns: s.active ? nextRuns(rule, ctx(s), now()) : [], lastRun: last ? viewRun(last, me) : null };
   }
   /** Figures and headlines only for places the person looking may see: whoever owns a report may see less than whoever sent it. */
   /** What to tell the person who sent it. Never just "sent" when the file is missing. */
   function fileState(r) {
-    const bare = ["sent", "partly_sent"].includes(r.status) ? withoutFile(r.id) : [], plan = JSON.parse(r.plan), file = FILE[plan.format];
+    const bare = ["sent", "partly_sent"].includes(r.status) ? withoutFile(r.id) : [], plan = JSON.parse(r.plan), file = lost(r.id, plan);
     const rows = db.all("SELECT to_key, status, detail FROM messages WHERE run_id = ? ORDER BY rowid", r.id).map((m) => ({ id: m.to_key, status: m.status, d: JSON.parse(m.detail) })), one = (m) => ({ id: m.id, label: store.who(m.id.replace(/^mail:/, "")).label, why: m.d.why });
     const leftOut = rows.filter((m) => m.d.leftOut).map(one), waitingFor = r.status === "running" ? rows.filter((m) => m.status === "waiting").map(one) : [], notes = rows.filter((m) => m.d.noteOnly && m.status !== "failed").length, some = leftOut.length === 1 ? ` ${leftOut[0].label} was left out: ${leftOut[0].why}` : leftOut.length ? ` ${leftOut.length} people were left out.` : "";
     const links = rows.filter((m) => m.d.attachment?.away && m.status === "sent").map((m) => ({ id: m.id, label: store.who(m.id).label })), linked = links.length ? ` ${links.length === 1 ? `${links[0].label} got` : `${links.length} people got`} a link, without figures or a file.` : "";
@@ -566,14 +616,22 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
       deliveries: db.all("SELECT * FROM messages WHERE run_id = ? ORDER BY rowid", r.id).map((m) => { const d = JSON.parse(m.detail), f = parse(m.figures), open = m.to_key === me?.id || (d.area ? sees(d.area) : !f); return { id: m.id, to: { id: m.to_key, label: store.who(m.to_key.replace(/^mail:/, "")).label }, channel: m.channel, status: m.status, simulated: Boolean(m.simulated), subject: open ? m.subject : null, figures: open ? f : null, attachment: d.attachment ?? null, error: d.error ?? d.why ?? null, openInTestInbox: d.inboxId ? `${mailer.inbox}/view/${d.inboxId}` : null }; }) };
   }
   const mine = (me, id) => { const s = db.get("SELECT * FROM schedules WHERE id = ? AND deleted = 0", String(id)); if (!s || s.owner !== me.id) throw new Refusal(404, "NOT_FOUND", "This schedule does not exist, or it is not yours."); return s; };
+  /** ["pdf", "docx", "link"] -> { format, formats }. The link is in every message anyway. `was`: how it is stored now, kept when it is the same one file. */
+  function cleanFormats(list, was) {
+    if (Array.isArray(list) && list.length === 1 && WAYS.email.includes(list[0]) && (list[0] === was || !together.formats.includes(list[0]))) return { format: list[0] };
+    if (!Array.isArray(list) || !list.length || new Set(list).size < list.length || list.some((f) => !together.formats.includes(f))) throw new Refusal(422, "FORMAT", "Together in one email: PDF, Word, Excel and the link, each once.");
+    const files = together.formats.filter((f) => f !== "link" && list.includes(f));
+    return files.length ? { format: files[0], formats: files } : { format: "link" };
+  }
   /** { channel, format } or { channels: [{ channel, format }, ...] } -> the channels to use, each with its own format. */
-  function cleanWays(b, me) {
-    const list = b.channels === undefined ? [{ channel: b.channel, format: b.format }] : b.channels;
+  function cleanWays(b, me, was) {
+    const list = b.channels === undefined ? [{ channel: b.channel, format: b.format, formats: b.formats }] : b.channels;
     if (!Array.isArray(list) || !list.length || list.length > CHANNELS.length) throw new Refusal(422, "CHANNEL", "Pick at least one channel, each only once.");
     const out = list.map((w) => {
       const channel = w?.channel; if (!CHANNELS.includes(channel)) throw new Refusal(422, "CHANNEL", "Pick email, sms or whatsapp.");
       if (!connected.includes(channel)) throw new Refusal(422, "CHANNEL_NOT_CONNECTED", `${CALLED[channel]} is not connected, so nothing can be sent there. You can preview the message, or send it by email.`, { channel, connected });
-      const format = channel === "sms" ? "line" : w.format ?? (channel === "email" ? "pdf" : "message");
+      if (channel === "email" && w.formats !== undefined) { const f = cleanFormats(w.formats, was); if (f.format !== "link") for (const x of f.formats ?? [f.format]) P.mustFile(me, x); return { channel, ...f }; }
+      const format = channel === "sms" ? "line" : w.format ?? w.formats?.[0] ?? (channel === "email" ? "pdf" : "message");
       if (!WAYS[channel].includes(format)) throw new Refusal(422, "FORMAT", channel === "email" ? "That file type does not exist." : `${CALLED[channel]} takes a short message with a link, or a PDF.`);
       if (channel === "email" && format !== "link") P.mustFile(me, format);
       return { channel, format };
@@ -593,48 +651,52 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     const day = Object.values(rule.waits ?? {}).filter((d) => d > localDate(clock(), timing.timezone)).sort().at(-1), first = day && nextRun({ ...rule, startsOn: day }, timing, now());
     return first ? `People you just added get their first one on ${M.niceDate(localDate(first, timing.timezone))} at ${rule.time}. Everyone else gets theirs as before.` : null;
   };
-  const startNote = (rule, tz, first) => rule.startsOn && first && rule.startsOn > localDate(clock(), tz) ? `${rule.type === "condition" ? "We first check on" : "The next one goes out on"} ${M.niceDate(localDate(first, tz))} at ${rule.time}. ${EARLIEST}` : null;
+  const startNote = (rule, tz, first) => !rule.once && rule.startsOn && first && rule.startsOn > localDate(clock(), tz) ? `${rule.type === "condition" ? "We first check on" : "The next one goes out on"} ${M.niceDate(localDate(first, tz))} at ${rule.time}. ${EARLIEST}` : null;
   function firstRun(rule, timing) {
     const at = nextRun(rule, timing, now());
     if (!at && rule.startsOn && nextRun({ ...rule, startsOn: undefined }, timing, now())) throw new Refusal(422, "STARTS_TOMORROW", `${EARLIEST} That is ${M.niceDate(rule.startsOn)}, and this one would end before its first run. Pick a later end date, or send the report now.`, { startsOn: rule.startsOn });
+    if (!at && rule.once && rule.startsOn > rule.once) notBefore(rule, rule.startsOn);
+    if (!at && rule.once) throw new Refusal(422, "PASSED", PASSED);
     return at;
   }
   /** Who hears it, when, and about what: a change to these is a new click. The end date, the note and the file type are not. */
-  const heart = (rule, tz) => { const { note, noteForPartners, channels, startsOn, waits, endsOn, waitUntil: until, ifNoNewData, ...r } = rule; return JSON.stringify([tz, Object.entries(r).sort(([a], [b]) => a < b ? -1 : 1)]); };
+  const heart = (rule, tz) => { const { note, noteForPartners, channels, startsOn, waits, endsOn, waitUntil: until, ifNoNewData, draft, ...r } = rule; return JSON.stringify([tz, Object.entries(r).sort(([a], [b]) => a < b ? -1 : 1)]); };
   async function createSchedule(me, b) {
     P.must(me, "schedule");
     P.mustKnowPeople(me); // a run has to look its owner up, so say now if that can't work
     const item = store.open(me, b.reportId, "report"), ways = cleanWays(b, me), { channel, format } = ways[0];
     const to = cleanTo(me, b.to ?? "me", ways.some((w) => w.channel === "email") ? "email" : channel), { readers, skipped } = readersFor(me, to, item.audience, { scheduled: true }); mustReach(ways, readers);
-    const { rule, tz, camp } = await cleanWhen(b.when, item, me, b.timezone), note = cleanNote(b.note);
-    if (ways.length > 1) rule.channels = ways;
-    if (forOthers(me, to)) rule.startsOn = nextDay(tz, camp);
+    const draft = b.active === false, { rule, tz, camp } = await cleanWhen(b.when, item, me, b.timezone, { draft }), note = cleanNote(b.note);
+    if (ways.length > 1 || ways[0].formats) rule.channels = ways;
+    if (draft) rule.draft = true; else if (forOthers(me, to)) notBefore(rule, nextDay(tz, camp)); // nobody gets anything from a draft, access included
     if (note) { mustConfirmNote(note, readers, b.noteForPartners); Object.assign(rule, { note, noteForPartners: b.noteForPartners === true }); }
-    const s = { id: newId("c"), item_id: item.id, owner: me.id, name: String(b.name || item.title).slice(0, 120), rule: JSON.stringify(rule), timezone: tz, campaign: camp?.id ?? null, channel, recipients: JSON.stringify(to), format, active: 1,
-      next_run_at: firstRun(rule, { timezone: tz, cycles: camp?.cycles, endsOn: rule.endsOn }), created_at: now() };
-    const accessGiven = db.tx(() => { db.insert("schedules", s); store.audit(me, "schedule.create", { item, schedule: s.id, to, channel: s.channel }); return store.giveAccess(me, item, readers, "schedule"); });
+    const s = { id: newId("c"), item_id: item.id, owner: me.id, name: String(b.name || item.title).slice(0, 120), rule: JSON.stringify(rule), timezone: tz, campaign: camp?.id ?? null, channel, recipients: JSON.stringify(to), format, active: draft ? 0 : 1,
+      next_run_at: draft ? null : firstRun(rule, { timezone: tz, cycles: camp?.cycles, endsOn: rule.endsOn }), created_at: now() };
+    const accessGiven = db.tx(() => { db.insert("schedules", s); store.audit(me, "schedule.create", { item, schedule: s.id, to, channel: s.channel, ...(draft && { draft }) }); return draft ? [] : store.giveAccess(me, item, readers, "schedule"); });
     return { ...(await viewSchedule(db.get("SELECT * FROM schedules WHERE id = ?", s.id), me)), skipped, accessGiven, noAccess: readers.filter((r) => r.outside).map((r) => r.label) };
   }
   async function changeSchedule(me, id, b) {
     P.must(me, "schedule");
     const s = mine(me, id), item = store.open(me, s.item_id, "report"), rule0 = JSON.parse(s.rule);
-    const asked = b.channels !== undefined || b.channel !== undefined || b.format !== undefined, had = rule0.channels ?? [{ channel: s.channel, format: s.format }]; // pausing one whose channel isn't connected must stay possible
-    const ways = asked ? cleanWays(b.channels !== undefined ? b : { channel: b.channel ?? s.channel, format: b.format ?? (b.channel && b.channel !== s.channel ? undefined : s.format ?? undefined) }, me) : had, { channel, format } = ways[0];
-    if (!asked) for (const w of ways) if (w.channel === "email" && w.format !== "link") P.mustFile(me, w.format);
+    const mustBeAhead = () => { if (rule0.once && itsRun(s)) throw new Refusal(409, "FINISHED", "This was sent once and is finished. Make a new one to send it again."); }; mustBeAhead();
+    const asked = b.channels !== undefined || b.channel !== undefined || b.format !== undefined || b.formats !== undefined, had = rule0.channels ?? [{ channel: s.channel, format: s.format }]; // pausing one whose channel isn't connected must stay possible
+    const ways = asked ? cleanWays(b.channels !== undefined ? b : { channel: b.channel ?? s.channel, formats: b.formats ?? (b.format === undefined && (b.channel ?? s.channel) === s.channel ? rule0.channels?.[0].formats : undefined), format: b.format ?? (b.channel && b.channel !== s.channel ? undefined : s.format ?? undefined) }, me, rule0.channels?.some((w) => w.formats) ? undefined : had.find((w) => w.channel === "email")?.format) : had, { channel, format } = ways[0];
+    if (!asked) for (const w of ways) if (w.channel === "email" && w.format !== "link") for (const f of w.formats ?? [w.format]) P.mustFile(me, f);
     const to = b.to !== undefined || channel !== s.channel ? cleanTo(me, b.to ?? JSON.parse(s.recipients).map((k) => k.replace(/^mail:/, "")), channel, JSON.parse(s.recipients)) : JSON.parse(s.recipients);
     const { readers } = readersFor(me, to, item.audience, { scheduled: true }); mustReach(ways, readers);
-    const w = b.when || b.timezone ? await cleanWhen(b.when ?? rule0, item, me, b.timezone ?? s.timezone) : null;
+    const w = b.when || b.timezone ? await cleanWhen(b.when ?? whenOf(rule0), item, me, b.timezone ?? s.timezone, { draft: !(b.active ?? s.active) }) : null;
     const rule = { ...(w?.rule ?? rule0) }, note = b.note === undefined ? rule0.note : cleanNote(b.note), marked = b.noteForPartners ?? (b.note === undefined ? rule0.noteForPartners : undefined);
-    delete rule.channels; if (ways.length > 1) rule.channels = ways;
+    delete rule.channels; if (ways.length > 1 || ways[0].formats) rule.channels = ways;
     mustConfirmNote(note, readers, marked); delete rule.note; delete rule.noteForPartners; if (note) Object.assign(rule, { note, noteForPartners: marked === true });
     const tz = w?.tz ?? s.timezone, active = b.active === undefined ? s.active : Number(Boolean(b.active));
+    delete rule.draft; if (rule0.draft && !active) rule.draft = true; const opening = rule0.draft && active;
     const timing = { timezone: tz, cycles: campaigns().find((c) => c.id === (w ? w.camp?.id : s.campaign))?.cycles, endsOn: rule.endsOn };
     // A different condition starts fresh; otherwise areas already reported stay reported.
     const state = JSON.stringify(rule.condition) === JSON.stringify(rule0.condition) ? s.state : "{}";
     const before = new Set(JSON.parse(s.recipients)), added = to.filter((k) => !before.has(k)); // only people just added, so editing the time does not undo a revoke
-    delete rule.startsOn; delete rule.waits; if (forOthers(me, to)) {
+    delete rule.startsOn; delete rule.waits; if (rule.once) rule.startsOn = rule.once; if (forOthers(me, to)) {
       const day = nextDay(tz, w ? w.camp : campaigns().find((c) => c.id === s.campaign)), today = localDate(clock(), tz), whole = (active && !s.active) || heart(rule, tz) !== heart(rule0, s.timezone);
-      const from = whole ? day : rule0.startsOn; if (from) rule.startsOn = from; // a wait that is still running isn't shortened by another change
+      const from = whole ? day : rule0.startsOn; if (from) notBefore(rule, from); // a wait that is still running isn't shortened by another change
       const waits = { ...rule0.waits, ...Object.fromEntries(added.filter((k) => k !== me.id).map((k) => [k, day])) }, left = Object.entries(waits).filter(([k, d]) => to.includes(k) && d > today && !(d <= rule.startsOn));
       if (left.length === to.length) rule.startsOn = left.map(([, d]) => d).sort()[0]; // nobody else is on it
       if (left.length) rule.waits = Object.fromEntries(left);
@@ -642,10 +704,12 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     }
     const next = active ? firstRun(rule, timing) : null;
     const accessGiven = db.tx(() => {
+      mustBeAhead(); // it may have gone out while we were asking
       db.run("UPDATE schedules SET name = ?, rule = ?, timezone = ?, campaign = ?, channel = ?, recipients = ?, format = ?, active = ?, state = ?, next_run_at = ? WHERE id = ?",
         String(b.name ?? s.name).slice(0, 120), JSON.stringify(rule), tz, w ? w.camp?.id ?? null : s.campaign, channel, JSON.stringify(to), format, active, state, next, id);
       store.audit(me, "schedule.change", { item, schedule: id, changed: Object.keys(b) });
-      return added.length ? store.giveAccess(me, item, readersFor(me, added, item.audience, { scheduled: true }).readers, "schedule") : [];
+      const news = rule.draft ? [] : opening ? to : added;
+      return news.length ? store.giveAccess(me, item, readersFor(me, news, item.audience, { scheduled: true }).readers, "schedule") : [];
     });
     return { ...(await viewSchedule(db.get("SELECT * FROM schedules WHERE id = ?", id), me)), accessGiven };
   }
@@ -669,14 +733,14 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
   /** Send now. The same thing to the same people within a minute is one send. */
   async function sendNow(me, item, b) {
     if (b.channels !== undefined) throw new Refusal(422, "CHANNEL", "Send now takes one channel at a time.");
-    const ways = cleanWays(b, me), [{ format }] = ways, to = cleanTo(me, b.to, b.channel), { readers, skipped } = readersFor(me, to, item.audience); mustReach(ways, readers);
-    const note = cleanNote(b.note), version = store.view(me, item).version;
+    const ways = cleanWays(b, me), [{ format, formats }] = ways, to = cleanTo(me, b.to, b.channel), { readers, skipped } = readersFor(me, to, item.audience); mustReach(ways, readers);
+    const note = cleanNote(b.note), version = store.view(me, item).version, dates = cleanRange(b.range, true), last = dates?.from ? dates : dates?.last;
     mustConfirmNote(note, readers, b.noteForPartners);
-    const key = createHash("sha256").update(JSON.stringify([me.id, item.id, version, b.channel, [...to].sort(), format, note, b.noteForPartners === true])).digest("hex");
+    const key = createHash("sha256").update(JSON.stringify([me.id, item.id, version, b.channel, [...to].sort(), format, note, b.noteForPartners === true, ...(formats || last ? [formats ?? null, last ?? null] : [])])).digest("hex");
     const { runId, shareId, duplicate, access } = db.tx(() => {
       const old = db.get("SELECT id, run_id FROM shares WHERE dedupe = ? AND at > ?", key, new Date(+clock() - MIN).toISOString());
       if (old) return { runId: old.run_id, shareId: old.id, duplicate: true };
-      const id = newId("s"), run = startRun({ schedule_id: null, item_id: item.id, slot: now(), by: me.id, trigger: "share", plan: { to, version, channel: b.channel, format, note, noteForPartners: b.noteForPartners === true } });
+      const id = newId("s"), run = startRun({ schedule_id: null, item_id: item.id, slot: now(), by: me.id, trigger: "share", plan: { to, version, channel: b.channel, format, ...(formats && { formats }), ...(last && { last }), note, noteForPartners: b.noteForPartners === true } });
       const access = b.channel === "email" ? store.giveAccess(me, item, readers, "email") : [];
       db.insert("shares", { id, item_id: item.id, channel: b.channel, who_kind: "send", who: JSON.stringify(to), right: null, by: me.id, at: now(), note: note || null, run_id: run, dedupe: key });
       return { runId: run, shareId: id, duplicate: false, access };
@@ -693,16 +757,16 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     const plan = JSON.parse(old.plan), missing = withoutFile(old.id).filter((m) => m.canTryAgain);
     if (!missing.length) throw new Refusal(409, "NOTHING_MISSING", "There is no file left that trying again could add.");
     const to = missing.map((m) => m.id); readersFor(me, to, item.audience, { scheduled: Boolean(old.schedule_id) });
-    const { version, channel, format, note, noteForPartners, last } = plan, id = newId("s");
+    const { version, channel, format, note, noteForPartners, last } = plan, formats = formatsOf(plan), id = newId("s");
     const run = db.tx(() => {
       const again = db.get("SELECT 1 FROM runs WHERE status = 'running' AND trigger = 'share' AND json_extract(plan, '$.again') = ?", old.id);
       if (again) throw new Refusal(409, "BUSY", "We are already trying again.");
-      const run = startRun({ schedule_id: null, item_id: item.id, slot: now(), by: me.id, trigger: "share", plan: { to, version, channel, format, note, noteForPartners, last, again: old.id } });
+      const run = startRun({ schedule_id: null, item_id: item.id, slot: now(), by: me.id, trigger: "share", plan: { to, version, channel, format, ...(formats && { formats }), note, noteForPartners, last, again: old.id } });
       db.insert("shares", { id, item_id: item.id, channel, who_kind: "send", who: JSON.stringify(to), right: null, by: me.id, at: now(), note: note || null, run_id: run });
       return run;
     });
     await execute(run, me);
-    const got = new Set(db.all("SELECT to_key, detail FROM messages WHERE run_id = ? AND status = 'sent'", run).filter((m) => JSON.parse(m.detail).attachment?.attached).map((m) => m.to_key));
+    const got = new Set(db.all("SELECT to_key, detail FROM messages WHERE run_id = ? AND status = 'sent'", run).filter((m) => { const a = JSON.parse(m.detail).attachment; return a?.attached && !a.error; }).map((m) => m.to_key));
     for (const m of db.all("SELECT id, to_key, detail FROM messages WHERE run_id = ?", old.id)) if (got.has(m.to_key)) db.run("UPDATE messages SET detail = ? WHERE id = ?", JSON.stringify({ ...JSON.parse(m.detail), fileCameIn: run }), m.id);
     const { id: r, ...rest } = viewRun(db.get("SELECT * FROM runs WHERE id = ?", run), me); return { id, runId: r, channel, readers: to.length, ...rest };
   }

@@ -75,7 +75,7 @@ export function finding({ facts, area, campaign, hits, none, condition, measure 
 export function email(m) {
   const { finding: line, look, report, reader, sender, campaign, dataUpTo, dates, covers, attachment, notes, link, note, test, early } = m;
   const partner = reader.role === "partner" || report.audience === "partner", read = `Read the report (${partner ? "1 minute" : "2 minutes"})`;
-  const file = attachment.ok ? `Attached: ${attachment.name}` : attachment.why;
+  const file = attachment.ok ? `Attached: ${attachment.name}${attachment.but ? `. ${attachment.but}` : ""}` : attachment.why;
   const about = `${report.title}. ${campaign ?? "All campaigns"}, ${m.area}${dates ? `, ${dates}` : covers ? `, ${covers.text}` : ""}${partner ? ". Partner version" : ""}.${dataUpTo ? ` Data up to ${niceTime(dataUpTo)}.` : ""}`;
   const demo = "Demo with made-up data and made-up people. This email stays in a test inbox.";
   // Most people read only this line: which report, then what it says, with its dates. The first sentence of the finding names the place.

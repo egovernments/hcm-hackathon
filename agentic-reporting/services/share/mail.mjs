@@ -21,7 +21,7 @@ export function makeMailer({ port = Number(process.env.SMTP_PORT ?? 1025), inbox
       await transport.sendMail({
         from: { name: "Campaign reports (demo)", address: "reports@example.org" }, to: { name: "", address: to }, subject, text, html, messageId: `<${messageId}>`,
         headers: { "X-Demo": "Simulated. Test inbox only.", "Auto-Submitted": "auto-generated" },
-        attachments: attachment ? [{ filename: attachment.name, content: attachment.bytes, contentType: attachment.type }] : [],
+        attachments: (attachment ? attachment.files ?? [attachment] : []).map((f) => ({ filename: f.name, content: f.bytes, contentType: f.type })),
       });
     },
     /** The inbox's own id for a message, or null. Also how we find out whether a send survived a crash. Throws if the inbox is down. */

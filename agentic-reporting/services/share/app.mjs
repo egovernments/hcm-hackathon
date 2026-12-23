@@ -4,7 +4,7 @@ import { openDb, asking, appOf } from "./db.mjs";
 import { markTitle, checkFormula, cleanSpec, makeStore, stampFixed } from "./store.mjs";
 import { makeLens } from "./lens.mjs";
 import { makeMailer } from "./mail.mjs";
-import { FORMATS, WAYS, fileName, forFile, makeEngine } from "./engine.mjs";
+import { FORMATS, TOGETHER, WAYS, fileName, forFile, makeEngine } from "./engine.mjs";
 import * as P from "./policy.mjs";
 import { makeSignIn } from "./signin.mjs";
 import { SETTINGS } from "./config.mjs";
@@ -54,7 +54,7 @@ export async function makeApp(cfg = {}) {
   const lens = cfg.lens ?? makeLens({ base: cfg.lensUrl, now: cfg.dataNow, cataloguePath });
   const mailer = cfg.mailer ?? makeMailer({ port: cfg.smtpPort });
   const render = cfg.render ?? makeRender(cfg.exportUrl ?? process.env.EXPORT_URL ?? "http://127.0.0.1:8514");
-  engine = makeEngine({ db, store, lens, mailer, render, signIn, clock, link, log, retryFileAfter: cfg.retryFileAfter, connected: cfg.connected ?? SETTINGS.connected, tickets: cfg.tickets === undefined ? loadTickets(SETTINGS.tickets) : cfg.tickets });
+  engine = makeEngine({ db, store, lens, mailer, render, signIn, clock, link, log, retryFileAfter: cfg.retryFileAfter, connected: cfg.connected ?? SETTINGS.connected, together: cfg.together, tickets: cfg.tickets === undefined ? loadTickets(SETTINGS.tickets) : cfg.tickets });
 
   const scopeFor = (me, spec) => lens.as(me, { partner: lens.asPartner(me, spec) }).scope(spec, { reach: me.area, campaigns: engine.campaignsFor(me), who: me });
   /** A report that isn't saved: this person already holds its fixed figures. */
@@ -115,6 +115,7 @@ export async function makeApp(cfg = {}) {
     return {
       campaigns: engine.campaignsFor(me).filter((c) => !c.notYours).map((c) => ({ id: c.id, label: c.label, type: c.type, timezone: c.timezone, cycles: c.cycles, endsOn: c.endsOn, ended: c.ended })), calendarNote: "Rounds marked madeUp are invented, so schedules have days to run on. The data itself stops on 31 August 2026.",
       areas: await areasFor(me).then((l) => l.filter((a) => a.level !== P.LEVEL_NAMES[4])), areasNote: "Communities: GET /areas?under=<code>", periods: PERIODS.map(([key, label]) => ({ key, label })),
+      sending: { together: TOGETHER.formats.filter((f) => f === "link" || formats.includes(f)), maxMegabytes: (cfg.together ?? TOGETHER).bytes / 2 ** 20, excelRows: (cfg.together ?? TOGETHER).excelRows, once: true, drafts: true }, // what a page may offer; an older version doesn't say this
       formats, exportReady, channels: [["email", "Email"], ["whatsapp", "WhatsApp"], ["sms", "SMS"]].map(([key, label]) => { const on = (cfg.connected ?? SETTINGS.connected).includes(key); return { key, label, connected: on, simulated: key !== "email", formats: WAYS[key].filter((f) => key !== "email" || f === "link" || formats.includes(f)), notice: key === "email" ? "Test only: this goes to the test inbox, not to real people." : on ? "Simulated, not sent" : `${label} is not connected. You can preview the message, not send it.` }; }),
       conditions, people: P.everyone(me.tenant).filter((p) => store.knows(me, p)).map((p) => ({ id: p.id, ...(lines.get(p.id) ?? { name: null, line: p.label }), role: p.role, label: p.label, area: P.placeLabel(p.area), areaCode: p.area })), ...(!P.peopleKnown(me.tenant) && { peopleNote: "The list of people can't be read from the sign-in service right now. Share with a role instead." }), testInbox: mailer.inbox, dataAsOf: lens.now,
     };
