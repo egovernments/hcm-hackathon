@@ -16,6 +16,13 @@ def post(url, body, headers=None):
         return json.load(r)
 
 
+def login(env, tenant) -> tuple[str, dict]:
+    """(address of HCM, answer of the login) for the engine's own user."""
+    base = env["HCM_BASE_URL"].split("/console")[0].rstrip("/")
+    form = {"username": env["HCM_USERNAME"], "password": env["HCM_PASSWORD"], "tenantId": tenant, "userType": "EMPLOYEE", "scope": "read", "grant_type": "password"}
+    return base, post(f"{base}/user/oauth/token", urllib.parse.urlencode(form).encode(), {"Authorization": "Basic ZWdvdi11c2VyLWNsaWVudDo=", "Content-Type": "application/x-www-form-urlencoded"})
+
+
 class Mdms:
     """MDMS_URL (for example http://127.0.0.1:8094/mdms-v2) = a local MDMS without login, may be written. Else HCM_BASE_URL with login, read only."""
 
@@ -25,10 +32,7 @@ class Mdms:
         if self.local:
             self.info["userInfo"] = {"id": 1, "uuid": "nba-engine", "userName": "nba-engine", "type": "SYSTEM", "tenantId": self.tenant, "roles": []}
             return
-        base = env["HCM_BASE_URL"].split("/console")[0].rstrip("/")
-        form = {"username": env["HCM_USERNAME"], "password": env["HCM_PASSWORD"], "tenantId": self.tenant, "userType": "EMPLOYEE", "scope": "read", "grant_type": "password"}
-        token = post(f"{base}/user/oauth/token", urllib.parse.urlencode(form).encode(),
-                     {"Authorization": "Basic ZWdvdi11c2VyLWNsaWVudDo=", "Content-Type": "application/x-www-form-urlencoded"})
+        base, token = login(env, self.tenant)
         self.info |= {"authToken": token["access_token"], "userInfo": token.get("UserRequest")}
         self.url = f"{base}/mdms-v2"
 

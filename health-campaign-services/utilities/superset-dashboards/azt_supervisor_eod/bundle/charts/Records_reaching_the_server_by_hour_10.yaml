@@ -1,0 +1,42 @@
+slice_name: Records reaching the server by hour
+description: null
+certified_by: null
+certification_details: null
+viz_type: pivot_table_v2
+params:
+  groupbyRows:
+  - team
+  groupbyColumns:
+  - hour
+  metrics:
+  - expressionType: SQL
+    sqlExpression: SUM(records)
+    label: Records
+    hasCustomLabel: true
+    optionName: metric_27352d7ba15c
+  metricsLayout: COLUMNS
+  aggregateFunction: Sum
+  rowTotals: true
+  colTotals: true
+  rowSubTotals: false
+  colSubTotals: false
+  transposePivot: false
+  combineMetric: false
+  valueFormat: ',d'
+  rowOrder: key_a_to_z
+  colOrder: key_a_to_z
+  row_limit: 10000
+  adhoc_filters: []
+  date_format: smart_date
+  conditional_formatting:
+  - column: Records
+    operator: '>'
+    targetValue: 0
+    colorScheme: '#1A85A0'
+  viz_type: pivot_table_v2
+  datasource: 2__table
+query_context: null
+cache_timeout: 600
+uuid: 7ef59d8d-c9b4-4b84-9ab8-d740d45f8bbf
+version: 1.0.0
+dataset_uuid: 36a7dfac-6078-4f77-a20a-7b876d99febd

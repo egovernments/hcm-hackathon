@@ -1,0 +1,51 @@
+slice_name: AZT SUP layer - team routes
+description: null
+certified_by: null
+certification_details: null
+viz_type: deck_path
+params:
+  line_column: path_json
+  line_type: json
+  line_width: 2
+  line_width_unit: pixels
+  color_picker:
+    r: 69
+    g: 78
+    b: 124
+    a: 0.85
+  reverse_long_lat: false
+  row_limit: 1000
+  adhoc_filters: []
+  mapbox_style: https://tile.openstreetmap.org/{z}/{x}/{y}.png
+  viewport:
+    latitude: 14.746841
+    longitude: 76.18884550000001
+    zoom: 9
+    bearing: 0
+    pitch: 0
+  autozoom: true
+  js_columns: []
+  tooltip_contents:
+  - item_type: column
+    column_name: team
+    verbose_name: Team
+  - item_type: column
+    column_name: day_label
+    verbose_name: Campaign day
+  - item_type: column
+    column_name: start_time
+    verbose_name: Started (first treatment)
+  - item_type: column
+    column_name: end_time
+    verbose_name: Ended (last treatment)
+  - item_type: column
+    column_name: points
+    verbose_name: Treatments
+  tooltip_template: ''
+  viz_type: deck_path
+  datasource: 5__table
+query_context: null
+cache_timeout: 600
+uuid: 51c11a7b-bb2e-4a47-843d-02290b9934c6
+version: 1.0.0
+dataset_uuid: e48fe89b-862b-4c31-9738-02fad8d6cc89

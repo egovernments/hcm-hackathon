@@ -3,7 +3,7 @@
 For coding agents. All paths are relative to `health-campaign-services/` unless stated. Facts come from reading the code; **(inferred)** marks deductions. Branch `the-daily-dozen`; it is a source snapshot plus the NBA commits (section 8).
 
 ## 1. Orientation
-- DIGIT HCM backend. Mostly Java 17 / Spring Boot (Maven, one project per service, no root POM). Two Node/TypeScript services, two Python utilities.
+- DIGIT HCM backend. Mostly Java 17 / Spring Boot (Maven, one project per service, no root POM). Two Node/TypeScript services, two Python utilities, plus the Python `insights-engine/` (section 8).
 - DIGIT core (user, MDMS, idgen, enc, workflow, localization, filestore, boundary, access control, **egov-persister**, **egov-indexer**) is **not in this repo**.
 - Per README, persister/indexer/MDMS configs are maintained in the external `health-campaign-config` / `health-campaign-mdms` repos; Helm charts in `DIGIT-DevOps`. The YAMLs under `src/main/resources/` here may not be what is deployed (inferred).
 - Listed in `build/build-config.yml` but **no source here**: `attendance`, `fhiradapter`, `fhir-supplychain-transformer`, `error-handler` (check the file for more).
@@ -51,7 +51,9 @@ Context path = service name unless noted. Ports are defaults from `application.p
 |---|---|---|
 | `analytics/auth-proxy` | Node/Express (`server.js`) | Auth proxy in front of Kibana; env in `EnvironmentVariables.js` |
 | `utilities/airflow-trigger-service` | Python/FastAPI (`api/main.py`), schema in `api/migrate.py` (`REPORTS_METADATA`, `REPORTS_SCHEMA`) | Lists/triggers DAGs via Airflow 3 REST v2; report metadata/status. Routes `/airflow-trigger-api/api/{dags,dags/trigger,dags/{id}/runs...,reports-metadata,report-status,reports-in-progress,reports-check-existing}`, `/health`. Its `docker-compose.yml` also references a `ui/` dir that is not present |
-| `utilities/airflow-dags` | Python/Airflow 3 | NBA only (section 8). The `hcm_dynamic_campaigns` DAG named in the trigger service is not here |
+| `insights-engine` | Python (package `engine`) | The Supervisor NBA engine: ruleset to ClickHouse query to insights (section 8) |
+| `utilities/airflow-dags` | Python/Airflow 3 | NBA (section 8) and the HCM analytics pipeline `dags/hcm_analytics` + `hcm_analytics_deploy/` (section 11). The `hcm_dynamic_campaigns` DAG named in the trigger service is not here |
+| `utilities/superset-dashboards` | Superset export (YAML) + Python builders | AZT supervisor end-of-day dashboard on the analytics pipeline (section 11) |
 | `build/` | | CI image config (`build-config.yml`), Dockerfiles `maven/` (Java 8), `maven-java17/` |
 | `docs/health-api-specs/` | OpenAPI, ER and sequence diagrams | Contracts in `contracts/` |
 | `.github/workflows/`, `Jenkinsfile` | CI | build, CodeQL, Trivy, library/project-factory publish |
@@ -103,7 +105,7 @@ Cross-service pipelines:
 | Java: `<svc>/src/main/resources/db/migration/main/V<yyyymmddhhmmss>__<desc>.sql` | Flyway; `db/{Dockerfile,migrate.sh}` builds a `*-db` image; `baselineOnMigrate`, `outOfOrder` on |
 | Node: `<svc>/migration/main/` + `migration/{Dockerfile,migrate.sh}` | project-factory (tables `eg_cm_*`, also `migration/consolidated/final_schema.sql`), boundary-management |
 | None | transformer, resource-generator, inbox, dashboard-analytics |
-| NBA | **not Flyway**: `utilities/airflow-dags/dags/supervisor_nba/sql/schema.sql`, applied idempotently on every run by `ensure_schema()` |
+| NBA | **not Flyway**: `insights-engine/schema.sql` (`CREATE ... IF NOT EXISTS`), applied by `python -m engine init-db` |
 
 Always add a new version file; never edit an applied one. Some versions are future-dated (up to 2027), so check the latest file before naming a new one.
 
@@ -145,50 +147,53 @@ cd utilities/airflow-trigger-service && docker compose up api    # needs an Airf
 # Docker image, from repo root
 docker build -f build/maven-java17/Dockerfile --build-arg WORK_DIR=health-services/<svc> .
 ```
-Per-service `LOCALSETUP.md` / `README.md` / `CHANGELOG.md` exist for most services. Good test coverage: excel-ingestion, project, individual, household, project-factory. Little or none: transformer, census, boundary-management, NBA. Nothing was built or run while writing this doc.
+Per-service `LOCALSETUP.md` / `README.md` / `CHANGELOG.md` exist for most services. Good test coverage: excel-ingestion, project, individual, household, project-factory. Little or none: transformer, census, boundary-management, the NBA DAG. `insights-engine/tests/test_engine.py` exists (needs throwaway ClickHouse and Postgres). Nothing was built or run while writing this doc.
 
 ## 8. Supervisor Next Best Action (NBA), added on `the-daily-dozen`
 
-Daily job that flags boundaries (health facility and above) needing supervisor action, with evidence and an agreed action. All under `utilities/airflow-dags/`. No REST API and no UI in this repo.
+Daily job that checks every campaign's rules per boundary (or per team) and saves each check with evidence and an action; the checks that fire are the insights. The engine is `insights-engine/`; the DAG, its Kafka store and the persister mapping are under `utilities/airflow-dags/`. No REST API and no UI in this repo.
 
 | File | Role |
 |---|---|
-| `dags/supervisor_nba_daily.py` | DAG `supervisor_nba_daily`, cron `30 11 * * *` UTC (17:00 IST). Params `tenant_id` (default `ko`), `campaign_day` (YYYY-MM-DD) |
-| `dags/supervisor_nba/engine.py` | All logic: `resolve_run, load_rules, load_boundary_types, extract, evaluate, store / publish, wait_persisted, mark_ready, mark_failed` |
-| `dags/supervisor_nba/advisor.py` | Optional Claude wording of one message per boundary code (`ai_message`, `ai_model`) |
-| `dags/supervisor_nba/campaign.yaml` | Per-tenant campaign, cycle start dates, meeting time, `replay_day` |
-| `dags/supervisor_nba/sql/schema.sql` | Tables `supervisor_recommendation`, `nba_run_log` |
-| `dags/supervisor_nba/requirements.txt` | clickhouse-connect, pyyaml, confluent-kafka, requests, psycopg2-binary, anthropic |
-| `persister/supervisor-nba-persister.yml` | egov-persister mapping for `save-supervisor-recommendation` |
+| `insights-engine/engine/ruleset.py` | Loads a ruleset from a file or MDMS v2 (schema `HCM-INSIGHTS.Ruleset`, one record per campaign, else the `DEFAULT` record) and validates each rule |
+| `insights-engine/engine/sqlgen.py` | Turns a rule into a ClickHouse query from `metrics/<subject>/<METRIC>.sql`; values are bound parameters; some metrics are blocked |
+| `insights-engine/engine/clickhouse.py` | Runs a query over the ClickHouse HTTP interface |
+| `insights-engine/engine/evaluate.py` | Turns query rows into insights: evidence, action, days flagged, cleared |
+| `insights-engine/engine/run.py` | The daily run: one rule at a time, a failing rule does not stop the others; run status SUCCESS, PARTIAL or FAILED |
+| `insights-engine/engine/store.py` | Postgres store (reads yesterday's flags; direct writes when run from the CLI) |
+| `insights-engine/engine/campaign.py` | Campaign file: tenant, number, start date, total days, time zone, meeting time, boundaries, teams |
+| `insights-engine/schema.sql` | Tables `insights_run`, `insights_run_rule`, `insights`, `insights_run_finish`; views `insights_current`, `insights_cards` |
+| `utilities/airflow-dags/dags/supervisor_next_best_action_daily.py` | DAG `supervisor_next_best_action_daily`, hourly (`0 * * * *` UTC); each campaign runs in the two hours before its own meetingTime, in its own time zone (default UTC). Params `campaign_number`, `day` |
+| `utilities/airflow-dags/dags/supervisor_next_best_action/kafka_store.py` | The engine's store for the DAG: publishes to Kafka topics `insights-rule` and `insights-run-finish` |
+| `utilities/airflow-dags/persister/supervisor-nba-insights-persister.yml` | egov-persister mapping for both topics; insert-only (`ON CONFLICT DO NOTHING`) |
 
-Data flow:
+DAG, mapped per campaign:
 ```
-resolve_run (campaign.yaml; nba_run_log=RUNNING)
- ├─ load_rules_mdms       MDMS v2 schema HCM-SUPERVISOR-NBA.rules (tenant kb)
- ├─ load_boundary_levels  ClickHouse hierarchy_type -> boundary-service level names
- └─ extract_clickhouse    ClickHouse db `analytics` (read-only), rows at base level
-        -> evaluate_rules (+ yesterday's flags read from Postgres)
-        -> [word_with_claude, if NBA_CLAUDE=on]
-        -> NBA_SINK=postgres: store_recommendations (DELETE + INSERT)
-           NBA_SINK=kafka:    publish_kafka -> topic -> egov-persister -> Postgres
-        -> mark_ready (waits for persisted row count in kafka mode)
+discover_campaigns -> check_rules -> run_engine (pool ch_analytics) -> wait_saved -> finish_run -> run_summary
 ```
-Rules (MDMS records, none in code):
-- Required: `ruleId, version, campaignNumber ('*' = default), enabled, severity (CRITICAL|HIGH|MEDIUM|LOW), level, metric, operator (== >= > <=), threshold, evidenceTemplate, action`.
-- Metrics: `carre_code, carre_name, target, visits_today, kids_today, kids_to_date, refused_today, refused_to_date, coverage_pct, plan_pct, coverage_gap_pts, cycle_day`; roll-ups `units_l<k>, flagged_l<k>, flagged_l<k>_pct, again_l<k>` for a level k below the rule's level.
-- Base level = deepest level of any enabled rule. Levels run bottom-up so parents can count flagged children. Max 9 (`level_one_code`..`level_nine_code`).
-- Reruns replace rows per `(tenant, campaign, day, ruleId, version)`; other versions are kept. `boundary_path` like `/A/B/C/` supports drill-down with `LIKE '%/<code>/%'`.
+- `discover_campaigns`: reads the campaign JSON files in `NBA_CAMPAIGNS_DIR`; a campaign is live when the day (in its own time zone) is inside its start date and total days.
+- `check_rules`: loads the ruleset from MDMS and builds every rule's query without running it.
+- `run_engine`: the engine's `run` with `KafkaStore`; one ClickHouse query per rule, one `insights-rule` message per rule.
+- `wait_saved`: waits until egov-persister has put every rule of the run in Postgres.
+- `finish_run`: sends the `insights-run-finish` message and waits for its row. `insights_current` and `insights_cards` show a run only after this row exists.
+- `run_summary`: runs even if a campaign failed, then fails itself if any live campaign has no list.
+- `run_id` is derived from the DAG run, campaign and day, so a retried task sends the same ids and the persister ignores repeats.
+- `kafka_store.py` adds `level_one_code` to `level_nine_code` to each insight from the campaign file's `boundaries[].levelCodes` (level four defaults to `facilityCode`, level five to the boundary code).
 
-Env (names only): `CH_HOST, CH_PORT, CH_SECURE, CH_DATABASE, CH_USER, CH_PASSWORD, NBA_PG_DSN, HCM_URL, BOUNDARY_URL, HCM_AUTH_TOKEN, MDMS_TENANT, MDMS_RULES_SCHEMA, NBA_SINK (postgres|kafka), KAFKA_BOOTSTRAP, NBA_KAFKA_TOPIC, NBA_SQL_DIR, NBA_CLAUDE (off), NBA_CLAUDE_TENANTS (lt), NBA_CLAUDE_MODEL, ANTHROPIC_API_KEY`. `NBA_SINK` and `NBA_CLAUDE` are read at DAG parse time.
+Rules (MDMS records, `insights-engine/mdms/ruleset-schema.json`; default records in `mdms/default-ruleset.json`):
+- Fields: `ruleId, version, isActive, severity (CRITICAL|HIGH|MEDIUM|LOW), group, subject (BOUNDARY|TEAM), condition {metric, operator (EQ|GT|GTE|LT|LTE), threshold, unit}, params, preconditions, title, evidence {summary, unitLabel, thresholdLabel, context}, action`.
+- Metrics are SQL files: `insights-engine/metrics/boundary/*.sql`, `metrics/team/*.sql`. A new metric is a new `.sql` file returning `boundary_code` and `value` (and `team_login` for TEAM rules).
+- A rule with a mistake fails alone (the run ends PARTIAL). A repeated `ruleId`, or a rule changed without a new `version`, is rejected.
+- Rules in one `group` that fire for the same place become one card in `insights_cards`.
+
+Env (names only): `NBA_ENGINE_PATH, NBA_CAMPAIGNS_DIR, CLICKHOUSE_URL, CLICKHOUSE_USER, CLICKHOUSE_PASSWORD, CLICKHOUSE_DATABASE, INSIGHTS_DATABASE_URL, KAFKA_BOOTSTRAP, MDMS_SEARCH_URL, MDMS_SCHEMA_CODE, MDMS_AUTH_TOKEN`. Optional: `NBA_SAVE_WAIT_SECONDS, NBA_INSIGHTS_RULE_TOPIC, NBA_INSIGHTS_FINISH_TOPIC`. Pool `ch_analytics` (4 ClickHouse queries at a time for the team) is made once in Airflow.
 
 Gotchas:
-- **Pipeline is incomplete as committed**: `engine.extract` reads `sql/extract_carre_day.sql` and `sql/boundary_names.sql`; neither is in git (any branch), so extraction fails unless they are supplied via `NBA_SQL_DIR` (which must then also hold `schema.sql`). `localdata/generate.py`, referenced by `campaign.yaml`, is missing too.
-- The extract SQL must return the `EXTRACT_COLUMNS` plus `l1_code..l{base-1}_code`; it gets params `tenant, campaign, day, cycle` and placeholders `{base_col} {base_level} {ancestor_cols}`; names query gets `codes` and returns `(code, name)` pairs (read from `extract()`).
-- The MDMS rule schema and records are not in the repo.
-- The persister YAML must be added to egov-persister's config path by hand, and tables must exist first (`resolve_run` creates them).
-- A new output column means: `schema.sql`, the INSERT in `store()`, **and** the persister YAML (positional `?` order).
-- Claude step is blocked unless the tenant is in `NBA_CLAUDE_TENANTS`; keep real tenant data out unless someone explicitly decides otherwise.
-- With `replay_day` set, scheduled runs replay that day, not today. Remove for a live campaign.
+- The persister YAML must be added to egov-persister's config path by hand, and the tables must exist first (`python -m engine init-db`).
+- A new insight column means: `schema.sql`, the dict built in `engine/evaluate.py`, **and** the persister YAML (positional `?` order).
+- R02 and R07 are drafts (their `microplan_*` tables are assumed) and are blocked in `sqlgen.py`. Table and column names in the metric SQL come from a mock, not the real database (per the engine README); run `python -m engine check` first.
+- The engine README lists as not built: campaign/team data from HCM (read from a JSON file), push notification, an API for the app, a penalty model, and supervisor feedback.
+- The DAG imports `airflow.sdk` (Airflow 3).
 
 ## 9. Where to change X
 | Change | Where |
@@ -203,13 +208,37 @@ Gotchas:
 | Topic name / host / env var | Java `application.properties`; Node `src/server/config/index.ts` |
 | Notifications | `health-notification-service`, `egov-notification-push` |
 | Airflow trigger/report API | `utilities/airflow-trigger-service/api/main.py`, `migrate.py` |
-| NBA rule or threshold | MDMS record (bump `version`); no code change |
-| NBA new metric | `engine.py` (`EXTRACT_COLUMNS`/`DERIVED`, `add_derived`, `level_units`) + extract SQL |
-| NBA campaign/dates | `supervisor_nba/campaign.yaml` |
-| NBA message wording | `advisor.py` `SYSTEM` |
+| NBA rule or threshold | MDMS record `HCM-INSIGHTS.Ruleset` (bump `version`); no code change |
+| NBA new metric | New `.sql` in `insights-engine/metrics/<subject>/` |
+| NBA campaign/dates | Campaign JSON file in `NBA_CAMPAIGNS_DIR` (example: `insights-engine/examples/campaign.json`) |
+| NBA message wording | The rule's `title`, `evidence`, `action` text in the ruleset |
 | New service image | `build/build-config.yml` |
+| Which Postgres rows reach bronze (no Kafka) | `utilities/airflow-dags/dags/hcm_analytics/pg_to_bronze.py` `PLAN` + Airflow Variables `pg_*` |
+| Silver entity logic | Upstream `airflow-godeep` (`sql_based_dags/`), fetched by `hcm_analytics_deploy/build.sh` at a pinned commit; our changes only in `hcm_analytics_deploy/hcm_analytics.patch` |
+| ClickHouse tables (empty-ClickHouse rebuild) | Upstream DDL pinned in `hcm_analytics_deploy/build.sh`; ours in `hcm_analytics_deploy/ddl/` |
+| Tests | `utilities/airflow-dags/tests/test_pg_to_bronze_*.py` (run by team CI), `superset-dashboards/azt_supervisor_eod/tests/` |
+| AZT supervisor dashboard metric or chart | `utilities/superset-dashboards/azt_supervisor_eod/sql/` (+ `deploy_marts.py --write`), `build_dashboard.py` |
 
 ## 10. Risks to keep in mind
 | Risk | Where |
 |---|---|
-| NBA SQL files missing (section 8) | `supervisor_nba/engine.py` |
+| NBA metric SQL uses assumed table and column names (section 8) | `insights-engine/metrics/` |
+| Silver defaults `hierarchy_type` to `'ADMIN'` when a project has none (differs from `airflow-godeep`) | `hcm_analytics_deploy/hcm_analytics.patch` |
+| Builds fetch upstream files from GitHub; a new upstream SHA must still take the patch | `hcm_analytics_deploy/build.sh --stage-only` |
+| Superset import does not restore roles, RLS, users or map layer links; run `build_dashboard.py` | `utilities/superset-dashboards/azt_supervisor_eod/README.md` |
+
+## 11. HCM analytics pipeline and AZT supervisor dashboard, added on `the-daily-dozen-pipeline`
+
+ClickHouse pipeline bronze (`analytics.stg_*`) -> silver (`*_entity`) -> gold (marts) -> Superset. It runs on the
+team's own sandbox stack, not through `health-campaign-devops`. Each folder has a README with details.
+
+| Path | Role |
+|---|---|
+| `utilities/airflow-dags/dags/hcm_analytics/` | Our files only, in the `airflow-godeep` layout; the upstream silver/gold DAGs are fetched at build time. `pg_to_bronze.py`: hourly; ClickHouse reads Postgres through named collection `pg_hcm`, then triggers `bronze_to_silver_task_orchestrator` -> `silver_to_gold_mart_refresh`. Upstream Kafka DAGs (`raw_event_*`) not included |
+| `utilities/airflow-dags/hcm_analytics_deploy/` | One Airflow 3.0.6 container. `build.sh` fetches upstream DAGs + DDL at pinned commits, applies `hcm_analytics.patch`, adds our files into git-ignored `stage/`, fills `Dockerfile.template` from a git-ignored `secrets.env` |
+| `utilities/superset-dashboards/azt_supervisor_eod/` | Superset export `bundle/`; `deploy_marts.py` + `sql/` for the `su_azt_*` marts; `build_dashboard.py` builds dashboard, roles, RLS and users; `check_dashboard.py` checks RLS |
+
+- Load rules: every project of the tenant; other tables through their parent. A table is re-read only when its
+  `pg_stat_user_tables` counters change. New campaigns bring activity only from `pg_reload_from` on.
+- Dashboard personas: role `AZT Campaign Manager` (all facilities), `AZT HF Supervisor` (own facility via
+  `analytics.su_azt_user_facility`). Needs Superset flags `ENABLE_TEMPLATE_PROCESSING` and `DASHBOARD_RBAC`.

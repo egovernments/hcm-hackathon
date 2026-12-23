@@ -125,7 +125,7 @@ The newer official brief lists "a penalty model" as baseline deliverable 3, with
 | MDMS schema, and loading rulesets into MDMS | Schema written; loading to do |
 | Insights engine, or rules job (`health-campaign-services/insights-engine/`) | Built; tested on made-up data only; 10 of 12 rules |
 | Real campaign, facility and team assignments | To do; a sample file stands in |
-| Insights and feedback API for the app | To do; contract in `APP_API_CONTRACT.md` |
+| Insights and feedback API for the app | 2026-12-23: built in `recommendation-engine/` (its `README.md`, "App calls") from `APP_API_CONTRACT.md`; to deploy and connect to the app |
 | Insights page in the field app | Basic UI built on sample data; to be updated and connected |
 | Feedback per rule, replacing the Reject popup | To do |
 | Feedback engine and the campaign manager's report | To do |
@@ -382,6 +382,19 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | Finding, read in code and team notes, not checked on real data: in the AZT hierarchy the area under the health facility is level 6 (community), so `carreLevel` would be 6 and the CS level 5. In another AZT campaign all staff are assigned to the facility, not to a community. Which campaign the demo uses is open. | CLAUDE |
 | 2026-12-23 | Finding: nothing in this repo stores which area is planned for which day. `plan_activity` in plan-service has date fields, but the code that creates plans leaves it empty, and the pipeline does not load it. What R02 and R07 use instead is open. | CLAUDE |
 | 2026-12-23 | Finding: `recommendation-engine` notes that AZT community targets are facility totals, while the AZT dashboard uses them as community targets. If the note is right, R05 at level 6 reports communities as far behind plan when they are not. How to fix R05 is open. | CLAUDE |
+| 2026-12-23 | The three app APIs are built in `recommendation-engine/`, on its own Postgres tables, so that the answers reach its penalty and AI. Its rules now have a version each. | USER (bhaswatmandal-egov) |
+| 2026-12-23 | A reject may send words, a reason code, or both. The penalty counts only codes. | CLAUDE: a proposal, to be confirmed |
+| 2026-12-23 | The daily job is an Airflow DAG, `supervisor_next_best_action_daily` (`utilities/airflow-dags/dags/`), around this engine used as it is: MDMS ruleset, `sqlgen` queries, ClickHouse read directly, results persisted through Kafka and egov-persister (`persister/supervisor-nba-insights-persister.yml`). Schedule 16:00 UTC; the campaign day is taken in the campaign's time zone. | USER |
+| 2026-12-23 | Postgres is insert-only: no UPDATE, no DELETE. A run is shown only after its `insights_run_finish` row, sent after every rule row is saved. `insights` unique key now includes `run_id`. This breaks the engine's direct-Postgres `Store.save_rule` (its ON CONFLICT key) and `test_rerun_adds_no_rows...`; the DAG does not use them. | USER (insert-only); the finish table and key are CLAUDE, to agree with the engine's author |
+| 2026-12-23 | `insights` carries `level_one_code` .. `level_nine_code`, from the campaign file's `boundaries[].levelCodes` (level four defaults to the CS, level five to the carré). | USER (all nine levels); source = campaign file is CLAUDE |
+| 2026-12-23 | MDMS schema: `params` uses `"minimum": 0, "exclusiveMinimum": true`; DIGIT MDMS rejected the draft-07 `"exclusiveMinimum": 0`. The engine's MDMS search URL is the v2 one (`/mdms-v2/v2/_search`). | Event (found in the local test) |
+| 2026-12-23 | Local end-to-end test on `tests/seed.sql` passed: 17 scenarios (days in a row, rerun, Kafka replay, hidden until finished, campaign record over DEFAULT, change without new version, version raised, rule off, table missing, outside days, unknown campaign, duplicate rule, invalid param, level codes). Found and fixed: a failed campaign left the DAG run green. Not tested: persister down, real ClickHouse data. | Event |
+| 2026-12-23 | Campaign start date, days, time zone and meeting time come from the campaign JSON file, not MDMS. Whether to read dates from the HCM project service or a second MDMS schema is open. | UNTRACED; open |
+| 2026-12-23 | The old NBA DAG is removed: `dags/supervisor_nba/`, `supervisor_nba_daily.py`, `persister/supervisor-nba-persister.yml` and their two test files. `supervisor_next_best_action_daily` is the only NBA DAG; `recommendation-engine` has no schedule until the team picks one. | USER |
+| 2026-12-23 | The console's severity rulesets page edits the campaign's ruleset of `recommendation-engine` (MDMS `HCM.NBA_RULES`), not the `insights-engine` one. Default rules are defined per campaign type. | USER |
+| 2026-12-23 | The page makes the campaign's copy of the default itself when none exists, and refuses to save over a newer version. | CLAUDE |
+| 2026-12-23 | Superset and the app use `nba.recommendation` of `recommendation-engine/`. It gets the limit of the rule and a mark for solved problems, as the `insights` table has. | USER (bhaswatmandal-egov); to agree with the owner of `insights` |
+| 2026-12-23 | A solved problem gets no row of its own: the view `nba.action_list` works it out from the saved lists. | CLAUDE: to be confirmed |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 

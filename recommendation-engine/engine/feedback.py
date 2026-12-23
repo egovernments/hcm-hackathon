@@ -6,7 +6,6 @@ from collections import Counter
 from datetime import date, timedelta
 
 NEAR = {"facility": 1, "area": 2 / 3, "other": 1 / 3}      # feedback from the same facility counts most, then the same LGA
-BAD = {"REJECTED": 1.0, "CHANGED": 0.5}                    # with the reason UNSUITABLE_ACTION
 WHERE = {"facility": "this facility", "area": "same LGA", "other": "another LGA"}
 _PRIVATE = re.compile(r"\S+@\S+|\+?\d[\d \-]{6,}\d|https?://\S+")
 _TEAM_ID = re.compile(r"\bTeam [0-9a-f]{8}\b")
@@ -22,7 +21,7 @@ def _lga(code):
 
 
 class Feedback:
-    """rows: earlier recommendations of the same campaign type with a decision, newest first (table nba.penalty_input)."""
+    """rows: earlier recommendations of the same campaign type with an answer, newest first (table nba.penalty_input)."""
 
     def __init__(self, rows, settings, day=None):
         self.set, self.by_rule = settings, {}
@@ -39,13 +38,13 @@ class Feedback:
         good, bad = self.set["startGood"], self.set["startBad"]
         for r in self.by_rule.get(rule, []):
             if r["plan_id"] == plan and (r["decision"] == "ACCEPTED" or r["reason_code"] == "UNSUITABLE_ACTION"):
-                w, b = NEAR[self._near(r, facility)], BAD.get(r["decision"], 0)
+                w, b = NEAR[self._near(r, facility)], r["decision"] == "REJECTED"
                 good += w * (1 - b); bad += w * b
         return good / (good + bad)
 
     def last(self, rule, facility, plan) -> dict | None:
-        """The newest answer of this facility about this plan."""
-        return next((r for r in self.by_rule.get(rule, []) if r["plan_id"] == plan and r["facility"] == facility), None)
+        """The newest answer of this facility about this plan. A suggestion alone neither accepts nor rejects it."""
+        return next((r for r in self.by_rule.get(rule, []) if r["plan_id"] == plan and r["facility"] == facility and r["decision"] != "SUGGESTED"), None)
 
     def for_ai(self, rule, facility) -> dict | None:
         rows = self.by_rule.get(rule)
@@ -53,11 +52,11 @@ class Feedback:
             return None
         order = list(NEAR)
         told = sorted((r for r in rows if r["reason_code"] or r["reason"] or r["final_action"]), key=lambda r: order.index(self._near(r, facility)))   # sorted() keeps newest first
-        known = [r for r in rows if r["decision"] != "REJECTED" and r["solved_next_day"] is not None]
+        known = [r for r in rows if r["decision"] == "ACCEPTED" and r["solved_next_day"] is not None]
         return {"decisions": dict(Counter(r["decision"].lower() for r in rows)), "reasons": dict(Counter(r["reason_code"] for r in rows if r["reason_code"])),
                 "followed_and_problem_gone_next_day": f"{sum(r['solved_next_day'] for r in known)} of {len(known)}" if known else None,
                 "examples": [{"where": WHERE[self._near(r, facility)], "day": str(r["day"]), "recommended": clean(r["recommended_action"]), "decision": r["decision"].lower(), "reason_code": r["reason_code"],
-                              "reason": clean(r["reason"]), "supervisor_did": clean(r["final_action"]) if r["final_action"] != r["recommended_action"] else "",
+                              "reason": clean(r["reason"]), "supervisor_suggests": clean(r["final_action"]) if r["final_action"] != r["recommended_action"] else "",
                               "problem_gone_next_day": r["solved_next_day"]} for r in told[:int(self.set["examplesForAi"])]]}
 
 

@@ -1,0 +1,5 @@
+# Made by build.sh: the filled Dockerfile holds passwords; stage/ holds the fetched and patched DAGs and DDL.
+Dockerfile
+stage/
+secrets.env
+*.env

@@ -9,6 +9,9 @@ Paths below are relative to `health-campaign-devops/` unless they start at repo 
 - `.github/` changes on the branch are hackathon dashboard commits (Pages build/deploy, team-branch trigger).
 - The team's deployable work is in `health-campaign-services/utilities/airflow-dags/` (section 6) and is
   **not wired into devops**: no env file mentions `airflow` or `supervisor`.
+- Branch `the-daily-dozen-pipeline` adds the HCM analytics pipeline (`airflow-dags/dags/hcm_analytics`) and the AZT
+  supervisor dashboard (`utilities/superset-dashboards/`). They are deployed by their own container
+  (`airflow-dags/hcm_analytics_deploy/`), **not through devops** either.
 
 ## 1. Layout
 ```
@@ -93,14 +96,19 @@ Config YAMLs are **not in this repo**. A git-sync init container clones them int
 - Not listed in the Health release charts and has no override block in the health env files.
 
 ## 6. Team DAG: `health-campaign-services/utilities/airflow-dags/` (repo root)
-- `dags/supervisor_nba_daily.py` (`dag_id=supervisor_nba_daily`, cron `30 11 * * *` UTC = 17:00 IST) + package
-  `dags/supervisor_nba/`: `engine.py`, `advisor.py` (optional Claude wording), `campaign.yaml`, `requirements.txt`, `sql/schema.sql`.
-- `persister/supervisor-nba-persister.yml`: topic `save-supervisor-recommendation` -> Postgres `supervisor_recommendation`.
-- Flags: `NBA_SINK=postgres|kafka` (default postgres), `NBA_CLAUDE=on|off` (default off). Rules come from MDMS
-  `HCM-SUPERVISOR-NBA.rules`; extract reads ClickHouse.
+- `dags/supervisor_next_best_action_daily.py` (`dag_id=supervisor_next_best_action_daily`, hourly, each campaign before its own meetingTime) + package
+  `dags/supervisor_next_best_action/` (`kafka_store.py`, `campaigns.py`, `clickhouse_retry.py`). The engine it runs is `health-campaign-services/insights-engine/`.
+- `persister/supervisor-nba-insights-persister.yml`: topics `insights-rule` and `insights-run-finish` -> Postgres `insights_run`,
+  `insights_run_rule`, `insights`, `insights_run_finish` (insert-only). Tables and views: `insights-engine/schema.sql`.
+- Rules come from MDMS schema `HCM-INSIGHTS.Ruleset`; queries read ClickHouse; one campaign JSON file per campaign in `NBA_CAMPAIGNS_DIR`.
+  The DAG uses an Airflow pool `ch_analytics`, created once.
 - **Deploy gap:** it imports `airflow.sdk` (Airflow 3 task SDK); the fallback covers only the exception classes, so it
   **will not import on the chart's Airflow 2.1.4 (inf)**. To deploy, someone must still: provide Airflow 3, point DAG sync
-  here, install the requirements, set env vars/connections, apply `schema.sql`, and (kafka sink) register the persister file.
+  here, install the engine's `requirements.txt`, set env vars/connections, create pool `ch_analytics`, apply `insights-engine/schema.sql`, and register the persister file with egov-persister.
+- **Analytics pipeline** (`dags/hcm_analytics/`, branch `the-daily-dozen-pipeline`): also Airflow 3. Deployed with
+  `hcm_analytics_deploy/build.sh` as one Airflow 3.0.6 container (LocalExecutor, SQLite, no volume); secrets from a
+  git-ignored `secrets.env`; upstream DAGs and DDL fetched at pinned commits plus `hcm_analytics.patch`. To run it on the devops chart instead,
+  the chart needs Airflow 3 and `dags.gitSync` pointed at `utilities/airflow-dags/dags` on this branch.
 
 ## 7. Terraform (`infra-as-code/terraform/`)
 | Root | Cloud | Notes |
@@ -141,5 +149,6 @@ No root is named for a health environment; which one provisions `health-dev` is 
 | MDMS data | `health-campaign-mdms` repo (not here) |
 | DB migration | service's `-db` image (service source code); toggle in chart `initContainers.dbMigration` |
 | DAG | this team: `health-campaign-services/utilities/airflow-dags/dags/`; devops sync source: `airflow/values.yaml` `dags.gitSync` |
+| Analytics pipeline container | `health-campaign-services/utilities/airflow-dags/hcm_analytics_deploy/` (`Dockerfile.template`, `build.sh`, `ddl/`) |
 | Kafka / ES sizing | env `kafka-v2:`, `elasticsearch-*:` blocks |
 | Cloud resources | `infra-as-code/terraform/<root>/` |

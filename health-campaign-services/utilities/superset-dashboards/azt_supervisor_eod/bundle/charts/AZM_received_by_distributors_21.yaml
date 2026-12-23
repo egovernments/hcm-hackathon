@@ -1,0 +1,40 @@
+slice_name: AZM received by distributors
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number
+params:
+  metric:
+    expressionType: SQL
+    sqlExpression: SUM(stock_issued) / uniqExact(as_of_day)
+    label: AZM received
+    hasCustomLabel: true
+    optionName: metric_74a2b064321d
+  x_axis: trend_date
+  granularity_sqla: trend_date
+  time_grain_sqla: P1D
+  time_range: No filter
+  adhoc_filters: []
+  compare_lag: 1
+  compare_suffix: vs previous day
+  show_timestamp: false
+  show_trend_line: true
+  start_y_axis_at_zero: true
+  time_range_fixed: false
+  rolling_type: None
+  y_axis_format: ',d'
+  header_font_size: 0.3
+  subheader_font_size: 0.125
+  subheader: units distributors received that day
+  color_picker:
+    r: 31
+    g: 168
+    b: 201
+    a: 1
+  viz_type: big_number
+  datasource: 6__table
+query_context: null
+cache_timeout: 600
+uuid: f8f998f4-374a-43c0-b72c-a0b454db6309
+version: 1.0.0
+dataset_uuid: 374d6f6b-41fd-414a-a59d-178a9cdf0299

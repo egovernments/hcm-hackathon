@@ -1,0 +1,39 @@
+slice_name: Missed children by team, to date
+description: null
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  groupby: []
+  adhoc_filters: []
+  row_limit: 1000
+  show_legend: true
+  legendOrientation: top
+  xAxisLabelRotation: 45
+  y_axis_format: ',d'
+  rich_tooltip: true
+  zoomable: false
+  color_scheme: supersetColors
+  x_axis_sort_asc: true
+  x_axis: team
+  metrics:
+  - expressionType: SQL
+    sqlExpression: MAX(missed_to_date) - MAX(missed_not_reached_to_date)
+    label: Treated on revisit
+    hasCustomLabel: true
+    optionName: metric_ff98773429fc
+  - expressionType: SQL
+    sqlExpression: MAX(missed_not_reached_to_date)
+    label: Still outstanding
+    hasCustomLabel: true
+    optionName: metric_c54b0b8c8f4d
+  stack: Stack
+  show_value: true
+  only_total: true
+  viz_type: echarts_timeseries_bar
+  datasource: 1__table
+query_context: null
+cache_timeout: 600
+uuid: 69502b09-a697-4f05-9300-7cf1ec2e2bd0
+version: 1.0.0
+dataset_uuid: 16d6451d-837f-4276-9fad-28513535c5c0

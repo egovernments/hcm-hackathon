@@ -1,29 +1,32 @@
-"""The app's side. A phone must not hold the password of our Postgres, so this small service reads the list from it for the app,
-checks who is asking, and saves what the supervisor decided.
-Start: python -m engine.app_api   Settings: NBA_PG, and USER_URL (DIGIT user service, checks the login) or NBA_LOCAL=1 (laptop only)."""
+"""The app's side: get the list, accept or reject a rule, suggest something better. A phone must not hold the password of our Postgres, so this small service
+reads the list from it for the app, checks who is asking, and saves what the supervisor says. Paths, fields and errors follow the team's APP_API_CONTRACT.md.
+Start: python -m engine.app_api   Settings: NBA_PG, HCM_TENANT_ID, and HCM_BASE_URL, HCM_USERNAME, HCM_PASSWORD
+(our own login, to ask HCM who a phone's login belongs to) or NBA_LOCAL=1 (laptop only)."""
 import os
 from contextlib import asynccontextmanager
-from datetime import date, datetime
-from typing import Literal
-from uuid import UUID
+from typing import Annotated, Literal
+from urllib.error import HTTPError
+from urllib.parse import quote
+from uuid import UUID, uuid4
 
 import psycopg
-from fastapi import Depends, FastAPI, Header, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, Header
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, StringConstraints
 
-from .mdms import post
+from .brief import brief, millis
+from .mdms import login, post
 from .score import REASONS
 from .store import connect, setup
-
-PG_COLS = {"recommendation_id": "recommendationId", "campaign_day": "campaignDay", "rule_id": "ruleId", "rule_version": "ruleVersion", "severity": "severity", "rank": "rank",
-           "areas": "areas", "area_names": "areaNames", "workers": "workers", "issue": "issue", "detail": "detail", "action": "action", "action_by": "actionBy",
-           "ai_reason": "reason", "ai_model": "aiModel", "prompt_version": "promptVersion", "source": "source", "days_in_a_row": "daysInARow", "campaign_type": "campaignType", "plan_id": "planId", "priority": "priority", "penalty": "penalty"}
 
 
 @asynccontextmanager
 async def life(app):
-    if not os.environ.get("USER_URL") and os.environ.get("NBA_LOCAL") != "1":
-        raise RuntimeError("set USER_URL (login check), or NBA_LOCAL=1 on a laptop")
+    if not os.environ.get("HCM_BASE_URL") and os.environ.get("NBA_LOCAL") != "1":
+        raise RuntimeError("set HCM_BASE_URL (login check), or NBA_LOCAL=1 on a laptop")
+    if not os.environ.get("HCM_TENANT_ID"):
+        raise RuntimeError("set HCM_TENANT_ID")
     with connect() as pg:
         setup(pg)
     yield
@@ -32,20 +35,93 @@ async def life(app):
 app = FastAPI(title="Supervisor next best action", lifespan=life)
 
 
-def user(authorization: str = Header(""), x_user_id: str = Header("")) -> dict:
-    """Who is asking. The app cannot choose this itself: it comes from the DIGIT login."""
-    if not os.environ.get("USER_URL"):
-        if not x_user_id:
-            raise HTTPException(401, "X-User-Id header is needed (laptop mode)")
-        return {"id": x_user_id, "roles": "LOCAL"}
-    token = authorization.removeprefix("Bearer ").strip()
+class ApiError(Exception):
+    def __init__(self, status, code, message):
+        self.status, self.code, self.message = status, code, message
+
+
+def answer(status, code, message):
+    return JSONResponse({"Errors": [{"code": code, "message": message}]}, status)
+
+
+app.exception_handler(ApiError)(lambda request, e: answer(e.status, e.code, e.message))
+app.exception_handler(RequestValidationError)(lambda request, e: answer(400, "INVALID_REQUEST", "; ".join(f"{x['loc'][-1]}: {x['msg']}" for x in e.errors())))
+app.exception_handler(psycopg.OperationalError)(lambda request, e: answer(503, "SERVICE_UNAVAILABLE", "the database does not answer"))
+FORBIDDEN = (403, "FORBIDDEN", "this login has no access to this campaign or boundary")
+OWN = {}         # our own login at HCM, used until HCM no longer takes it
+
+
+def hcm(path, **body):
+    """HCM does not let a supervisor ask these things, so the service asks with its own login."""
+    for last_try in (False, True):
+        try:
+            if last_try or not OWN:
+                OWN["url"], got = login(os.environ, os.environ["HCM_TENANT_ID"])
+                OWN["token"] = got["access_token"]
+            return post(OWN["url"] + path, {"RequestInfo": {"apiId": "nba", "authToken": OWN["token"]}, **body})
+        except HTTPError as e:
+            if e.code == 400 and path.startswith("/user/_details"):      # HCM does not know the phone's login
+                raise ApiError(401, "UNAUTHORIZED", "the login is not valid") from None
+            if e.code != 401 or last_try:                                # 401 = our own login is too old: log in again, once
+                raise ApiError(503, "SERVICE_UNAVAILABLE", "the login cannot be checked now") from None
+        except OSError:
+            raise ApiError(503, "SERVICE_UNAVAILABLE", "the login cannot be checked now") from None
+
+
+def user(token, local_user) -> dict:
+    """Who is asking. The app cannot choose this itself: it comes from the DIGIT login, never from RequestInfo.userInfo."""
+    tenant = os.environ["HCM_TENANT_ID"]
+    if not os.environ.get("HCM_BASE_URL"):
+        if not local_user:
+            raise ApiError(401, "UNAUTHORIZED", "X-User-Id header is needed (laptop mode)")
+        return {"id": local_user, "tenant": tenant, "roles": "LOCAL"}
     if not token:
-        raise HTTPException(401, "login is needed")
-    try:
-        u = post(f"{os.environ['USER_URL']}/user/_details?access_token={token}", {})
-    except Exception:
-        raise HTTPException(401, "login is not valid") from None
-    return {"id": u["uuid"], "roles": ",".join(sorted({r["code"] for r in u.get("roles", [])}))}
+        raise ApiError(401, "UNAUTHORIZED", "login is needed")
+    u = hcm(f"/user/_details?access_token={quote(token, safe='')}&tenantId={tenant}")
+    roles = sorted({r["code"] for r in u.get("roles", [])})
+    if not any("SUPERVISOR" in r for r in roles):
+        raise ApiError(403, "FORBIDDEN", "only supervisors may use this")
+    return {"id": u["uuid"], "tenant": u["tenantId"], "roles": ",".join(roles)}
+
+
+def check_boundary(who, campaign, *boundaries):
+    """A supervisor sees and answers only what lies in a project of this campaign that is assigned to them."""
+    if who["roles"] == "LOCAL" or os.environ.get("NBA_SKIP_BOUNDARY_CHECK") == "1":
+        return
+    q = f"?tenantId={quote(who['tenant'])}&limit=100&offset=0"
+    ids = {s["projectId"] for s in hcm("/project/staff/v1/_search" + q, ProjectStaff={"staffId": [who["id"]]}).get("ProjectStaff") or []}
+    projects = hcm("/project/v1/_search" + q, Projects=[{"id": i, "tenantId": who["tenant"]} for i in sorted(ids)]).get("Project") or [] if ids else []
+    if not {(p.get("address") or {}).get("boundary") for p in projects if p.get("referenceID") == campaign} & set(boundaries):
+        raise ApiError(*FORBIDDEN)
+
+
+class Body(BaseModel):
+    RequestInfo: dict = {}
+
+    def who(self, local_user):
+        return user(self.RequestInfo.get("authToken"), local_user)
+
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+Needed = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
+class Search(Body):
+    campaignNumber: Needed
+    boundaryCode: Needed                   # a health facility, or one community of it
+
+
+class Decision(Body):
+    insightId: UUID                        # the one inside `rules` of the card
+    decision: Literal["ACCEPTED", "REJECTED"]
+    reason: Text | None = None
+    reasonCode: Literal[tuple(REASONS)] | None = None      # our addition: the penalty counts only codes
+
+
+class Suggestion(Body):
+    insightId: UUID
+    id: UUID = Field(default_factory=uuid4)      # our addition: when the phone makes it, sending twice is safe
+    suggestion: Needed
 
 
 @app.get("/health")
@@ -55,47 +131,68 @@ def health():
     return {"status": "UP"}
 
 
-@app.get("/nba/v1/recommendations")
-def recommendations(campaignNumber: str, day: date, facility: str, _=Depends(user)):
+@app.post("/insights/v1/_search")
+def search(q: Search, x_user_id: str = Header("")):
+    """The newest list of the facility, or only the cards of one community."""
+    who, parent = q.who(x_user_id), q.boundaryCode.rsplit("_", 1)[0]
     with connect() as pg:
-        head = pg.execute("SELECT facility, facility_name, summary, facts, saved_at FROM nba.facility_day WHERE campaign_number = %s AND day = %s AND facility = %s", (campaignNumber, day, facility)).fetchone()
-        if not head:
-            raise HTTPException(404, "no list for this facility and day yet")
-        rows = pg.execute(f"""SELECT {', '.join(f'r.{k} AS "{v}"' for k, v in PG_COLS.items())}, d.decision, d.final_action AS "finalAction", d.reason_code AS "reasonCode", d.reason AS "decisionReason"
-            FROM nba.recommendation r LEFT JOIN LATERAL (SELECT * FROM nba.decision x WHERE x.recommendation_id = r.recommendation_id ORDER BY received_at DESC, decided_at DESC LIMIT 1) d ON true
-            WHERE r.campaign_number = %s AND r.day = %s AND r.facility = %s AND r.is_current ORDER BY r.rank""", (campaignNumber, day, facility)).fetchall()
-    return {"facility": head["facility"], "facilityName": head["facility_name"], "day": day, "summary": head["summary"], "facts": head["facts"], "updatedAt": head["saved_at"], "recommendations": rows}
+        day = pg.execute("SELECT max(day) AS day FROM nba.facility_day WHERE tenant_id = %s AND campaign_number = %s", (who["tenant"], q.campaignNumber)).fetchone()["day"]
+        head = pg.execute("""SELECT f.facility, f.facility_name, f.day, f.saved_at, f.day - (u.rules ->> 'startDate')::date + 1 AS campaign_day
+            FROM nba.facility_day f JOIN nba.run u USING (run_id) WHERE f.tenant_id = %s AND f.campaign_number = %s AND f.day = %s AND f.facility IN (%s, %s)
+            ORDER BY f.facility = %s DESC LIMIT 1""", (who["tenant"], q.campaignNumber, day, q.boundaryCode, parent, q.boundaryCode)).fetchone()
+        check_boundary(who, q.campaignNumber, q.boundaryCode, *([head["facility"]] if head else []))
+        if day and not head:
+            raise ApiError(404, "BOUNDARY_NOT_FOUND", "this boundary is not in the list of this campaign")
+        rows = pg.execute("""SELECT r.*, d.decision FROM nba.recommendation r LEFT JOIN nba.decision d ON d.campaign_number = r.campaign_number AND d.question = r.question AND d.decided_by = %s
+            WHERE r.campaign_number = %s AND r.day = %s AND r.facility = %s AND r.is_current AND (r.facility = %s OR %s = ANY (r.areas)) ORDER BY r.rank""",
+                          (who["id"], q.campaignNumber, day, head["facility"], q.boundaryCode, q.boundaryCode)).fetchall() if head else []
+    return brief(head, rows)
 
 
-class Decision(BaseModel):
-    decisionId: UUID                       # made on the phone, so sending twice is safe
-    recommendationId: UUID
-    decision: Literal["ACCEPTED", "CHANGED", "REJECTED"]
-    shownAction: str = Field(min_length=1)
-    finalAction: str | None = None
-    reasonCode: Literal[tuple(REASONS)] | None = None
-    reason: str | None = None
-    decidedAt: datetime
-    deviceId: str | None = None
-    appVersion: str | None = None
+def insight(pg, who, insight_id) -> dict:
+    r = pg.execute("SELECT * FROM nba.recommendation WHERE recommendation_id = %s AND tenant_id = %s", (insight_id, who["tenant"])).fetchone()
+    if not r:
+        raise ApiError(404, "INSIGHT_NOT_FOUND", "this insight is not known")
+    check_boundary(who, r["campaign_number"], r["facility"], *r["areas"])
+    return r
 
 
-@app.post("/nba/v1/decisions")
-def decisions(items: list[Decision], who=Depends(user)):
-    """Feedback only: it never changes the rules or that day's list. The phone may have been offline, so many decisions come at once. One wrong item does not stop the others."""
-    out = []
+def decided(pg, who, r) -> dict | None:
+    return pg.execute("SELECT * FROM nba.decision WHERE campaign_number = %s AND question = %s AND decided_by = %s", (r["campaign_number"], r["question"], who["id"])).fetchone()
+
+
+@app.post("/insights/v1/decision/_create")
+def decide(d: Decision, x_user_id: str = Header("")):
+    """Accept or reject. Each supervisor answers a version of a rule once, and the answer is final. It never changes the rules or that day's list."""
+    who = d.who(x_user_id)
+    reason, code = (d.reason or None, d.reasonCode) if d.decision == "REJECTED" else (None, None)
+    if d.decision == "REJECTED" and not reason and code in (None, "OTHER"):
+        raise ApiError(400, "REASON_REQUIRED", "A reason is needed to reject")
     with connect() as pg:
-        for d in items:
-            try:
-                n = pg.execute("INSERT INTO nba.decision (decision_id, recommendation_id, decision, shown_action, final_action, reason_code, reason, decided_by, decided_by_role, decided_at, device_id, "
-                               "app_version) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (decision_id) DO NOTHING",
-                               (d.decisionId, d.recommendationId, d.decision, d.shownAction, d.finalAction, d.reasonCode, d.reason, who["id"], who["roles"], d.decidedAt, d.deviceId, d.appVersion)).rowcount
-                out.append({"decisionId": d.decisionId, "status": "saved" if n else "already saved"})
-            except psycopg.errors.ForeignKeyViolation:
-                out.append({"decisionId": d.decisionId, "status": "error", "message": "this recommendation is not known"})
-            except psycopg.errors.CheckViolation:
-                out.append({"decisionId": d.decisionId, "status": "error", "message": "reasonCode is needed (with OTHER also reason), and for CHANGED also finalAction"})
-    return out
+        r = insight(pg, who, d.insightId)
+        pg.execute("INSERT INTO nba.decision (decision_id, recommendation_id, campaign_number, question, decision, shown_action, reason_code, reason, decided_by, decided_by_role, decided_at) "
+                   "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now()) ON CONFLICT DO NOTHING",
+                   (uuid4(), d.insightId, r["campaign_number"], r["question"], d.decision, r["action"], code, reason, who["id"], who["roles"]))
+        saved = decided(pg, who, r)
+    if (saved["decision"], saved["reason"], saved["reason_code"]) != (d.decision, reason, code):
+        raise ApiError(409, "ALREADY_DECIDED", "you already answered this version of the rule")
+    return {"decision": {"insightId": saved["recommendation_id"], "ruleId": r["rule_id"], "ruleVersion": r["rule_version"], "decision": saved["decision"], "reason": saved["reason"], "decidedAt": millis(saved["decided_at"])}}
+
+
+@app.post("/insights/v1/suggestion/_create")
+def suggest(s: Suggestion, x_user_id: str = Header("")):
+    """What the supervisor would do instead: at any time after accepting or rejecting the rule, as often as they like."""
+    who = s.who(x_user_id)
+    with connect() as pg:
+        r = insight(pg, who, s.insightId)
+        if not decided(pg, who, r):
+            raise ApiError(409, "DECISION_REQUIRED", "accept or reject this rule first")
+        pg.execute("INSERT INTO nba.suggestion (suggestion_id, recommendation_id, suggestion, suggested_by, suggested_by_role, suggested_at) VALUES (%s, %s, %s, %s, %s, now()) ON CONFLICT DO NOTHING",
+                   (s.id, s.insightId, s.suggestion, who["id"], who["roles"]))
+        saved = pg.execute("SELECT * FROM nba.suggestion WHERE suggestion_id = %s", (s.id,)).fetchone()
+    if (saved["recommendation_id"], saved["suggestion"], saved["suggested_by"]) != (s.insightId, s.suggestion, who["id"]):
+        raise ApiError(400, "INVALID_REQUEST", "id: already used for another suggestion")
+    return {"suggestion": {"id": s.id, "insightId": s.insightId, "ruleId": r["rule_id"], "ruleVersion": r["rule_version"], "suggestion": s.suggestion, "suggestedAt": millis(saved["suggested_at"])}}
 
 
 if __name__ == "__main__":
