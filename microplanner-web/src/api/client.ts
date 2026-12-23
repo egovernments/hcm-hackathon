@@ -2,6 +2,7 @@
 // ApiError with the server's message (the server never echoes rejected values, so it is safe to show).
 
 import type {
+  AreaFound,
   BoundaryFound,
   ChangeLogEntry,
   Check,
@@ -10,6 +11,7 @@ import type {
   Comparison,
   Dashboard,
   Dataset,
+  EarlierPlace,
   EditFix,
   Finalised,
   HcmExport,
@@ -33,6 +35,7 @@ import type {
   Slot,
   Template,
   UploadedFile,
+  WithoutPastData,
 } from "./types";
 
 import { config } from "../config";
@@ -114,6 +117,8 @@ function campaignForm(file: File, columns?: Record<string, string | null>): Form
 
 /** The API's largest page for list routes (`limit` is at most 500). */
 export const MAX_PAGE = 500;
+/** The most buildings the API sends at once; `total` says how many there are. */
+export const MAX_POINTS = 50_000;
 
 /**
  * Every item of a paged list route: asks for one page after the other until a page comes back short.
@@ -143,6 +148,8 @@ export const api = {
   templates: () => request<Template[]>("GET", "/campaign-templates"),
   microplans: () => request<Microplan[]>("GET", "/microplans"),
   microplan: (id: string) => request<Microplan>("GET", plan(id)),
+  /** HCM boundaries by name or code (2 characters or more), before a plan exists. Villages are never in it. */
+  searchAreas: (text: string, limit = 20) => request<AreaFound[]>("GET", `/boundaries/search${q({ q: text, limit })}`),
   createMicroplan: (body: { name: string; campaign_template_id: string; boundary_code: string }) =>
     request<Microplan>("POST", "/microplans", body),
   changeLog: (id: string) => request<ChangeLogEntry[]>("GET", `${plan(id)}/change-log`),
@@ -159,6 +166,10 @@ export const api = {
       note: note || null,
       edit: edit ?? null,
     }),
+
+  /** The same answer to every open issue of one kind, all or nothing. */
+  decideAll: (id: string, rule: string, decision: "accepted" | "rejected", note?: string) =>
+    request<{ decided: number }>("POST", `${plan(id)}/issues/decide-all`, { rule, decision, note: note || null }),
 
   files: (id: string) => request<UploadedFile[]>("GET", `${plan(id)}/files`),
   upload: (id: string, file: File, replacesFileId?: string) => {
@@ -228,6 +239,8 @@ export const api = {
   addSite: (id: string, body: NewSite) => request<LocationDetail>("POST", `${plan(id)}/plan/sites`, body),
   moveSettlement: (id: string, locationId: string, servedById: string, reason: string) =>
     request<LocationDetail>("PATCH", `${plan(id)}/plan/locations/${locationId}`, { served_by_id: servedById, reason }),
+  /** HCM's facilities in the area: where sites stood in earlier campaigns. Empty without HCM's tables. */
+  earlierPlaces: (id: string) => request<EarlierPlace[]>("GET", `${plan(id)}/plan/earlier-places`),
   setPosition: (id: string, locationId: string, body: SetPosition) =>
     request<LocationDetail>("PATCH", `${plan(id)}/plan/locations/${locationId}/position`, body),
   removePlace: (id: string, locationId: string, reason: string) =>
@@ -273,7 +286,7 @@ export const api = {
   buildingsOff: (id: string) => request<Buildings>("DELETE", `${plan(id)}/buildings`),
   camps: (id: string, extra = 5) => request<Camps>("GET", `${plan(id)}/camps${q({ extra })}`),
   /** The buildings themselves; `around` one place: only those within `km` of it. */
-  buildingPoints: (id: string, around: { locationId: string; km: number } | null = null, limit = 20000) =>
+  buildingPoints: (id: string, around: { locationId: string; km: number } | null = null, limit = MAX_POINTS) =>
     request<MapPoints>(
       "GET",
       `${plan(id)}/buildings/points${q({ around: around?.locationId, km: around?.km, limit })}`,
@@ -283,6 +296,7 @@ export const api = {
     request<Comparison[]>("GET", `${plan(id)}/comparison${q({ source, offset, limit })}`),
   /** Per health area: the plan, every outside source, and which areas need someone first. */
   dashboard: (id: string) => request<Dashboard>("GET", `${plan(id)}/dashboard`),
+  withoutPastData: (id: string) => request<WithoutPastData[]>("GET", `${plan(id)}/comparison/without-past-data`),
   allComparison: (id: string, source?: ReferenceSource) =>
     allPages((offset, limit) => api.comparison(id, source, offset, limit)),
 

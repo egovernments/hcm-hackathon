@@ -103,6 +103,6 @@ describe("buildings around a place", () => {
     const fetch = answer(200, { total: 0, statuses: [], points: [] });
     vi.stubGlobal("fetch", fetch);
     await api.buildingPoints("mp_1", { locationId: "loc_9", km: 3 });
-    expect(fetch.mock.calls[0]?.[0]).toBe("/api/microplans/mp_1/buildings/points?around=loc_9&km=3&limit=20000");
+    expect(fetch.mock.calls[0]?.[0]).toBe("/api/microplans/mp_1/buildings/points?around=loc_9&km=3&limit=50000");
   });
 });

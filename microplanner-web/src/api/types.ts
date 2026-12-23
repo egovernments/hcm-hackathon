@@ -504,3 +504,36 @@ export interface Dashboard {
   total: AreaFigures;
   areas: AreaFigures[];
 }
+
+// ---------------------------------------------------------------- data from HCM's own tables (December 2026)
+
+/** An HCM boundary found by name or code, before a plan exists. Names repeat: show the type and the path. */
+export interface AreaFound {
+  code: string;
+  name: string;
+  boundary_type: string;
+  path: string[];
+  has_places: boolean; // false: HCM has nothing below it
+}
+
+/** An HCM facility of the plan's area: a place a site stood in an earlier campaign. */
+export interface EarlierPlace {
+  code: string;
+  name: string;
+  type: string | null;
+  is_permanent: boolean;
+  health_area: string | null;
+  boundary_code: string;
+  village: string | null;
+  latitude: number | null; // empty: only the village is known
+  longitude: number | null;
+}
+
+/** A village of the plan that no outside source has a number for. Never "no difference". */
+export interface WithoutPastData {
+  location_id: string;
+  name: string;
+  health_area: string;
+  boundary_code: string | null;
+  population: number | null;
+}
