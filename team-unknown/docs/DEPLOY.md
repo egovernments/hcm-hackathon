@@ -65,6 +65,9 @@ cd team-unknown/docs
    FIELDWATCH_TENANT=<state tenant>
    FIELDWATCH_CAMPAIGN=<campaign number>
    FIELDWATCH_DAY=<campaign day, YYYY-MM-DD>
+   # Optional: the campaign before it in the same state, for questions such as "How many visits did the last campaign have?"
+   FIELDWATCH_LAST_CAMPAIGN=<its campaign number>
+   FIELDWATCH_LAST_CAMPAIGN_DAY=<its last day, YYYY-MM-DD>
    ```
 
 2. **Deploy the engine.** It stops at start-up if it cannot reach its database. Its first start creates the tables in our schema.

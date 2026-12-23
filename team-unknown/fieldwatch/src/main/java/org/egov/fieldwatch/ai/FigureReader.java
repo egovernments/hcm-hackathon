@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -17,7 +16,6 @@ import org.egov.fieldwatch.ai.FigureFile.Figure;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.engine.HcmDatabase;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -36,21 +34,23 @@ class FigureReader {
     private final CampaignDay day;
     private final FieldWatchProperties properties;
     private final ObjectMapper json;
-    private final Duration every;
+    private final FigureProperties settings;
     // Its own thread: the checks and alerts must never wait for a number that somebody may ask about.
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(r, "campaign-figures"));
     private Instant next = Instant.MIN;
     private volatile Instant readUntil;
+    private volatile boolean hasAll;
+    private Map<String, String> lastAreas;
 
     FigureReader(Figures figures, FigureCounts counts, HcmDatabase hcm, CampaignDay day, FieldWatchProperties properties, ObjectMapper json,
-                 @Value("${fieldwatch.figures-every}") Duration every) {
+                 FigureProperties settings) {
         this.figures = figures;
         this.counts = counts;
         this.hcm = hcm;
         this.day = day;
         this.properties = properties;
         this.json = json;
-        this.every = every;
+        this.settings = settings;
     }
 
     @PreDestroy
@@ -58,43 +58,59 @@ class FigureReader {
         worker.shutdownNow();
     }
 
-    /** Again from time to time while the campaign clock moves, because more records may have arrived. After a failed read too. */
+    /**
+     * First the loaded day, again from time to time while its records still arrive. Then once each earlier day of this campaign and the days of the
+     * one before it. What failed is tried again later.
+     */
     @Scheduled(fixedDelayString = "${fieldwatch.run-every-ms}")
-    void today() {
+    void read() {
         Instant now = day.dataTime(); // stands still once the day is over, so a finished day is not read again and again
-        if (!day.isLoaded() || !properties.hasSource() || now.equals(readUntil) || Instant.now().isBefore(next)) return;
-        next = Instant.now().plus(every);
+        boolean isRead = now.equals(readUntil);
+        if (!day.isLoaded() || !properties.hasSource() || isRead && hasAll || Instant.now().isBefore(next)) return;
+        next = Instant.now().plus(settings.every());
         worker.execute(() -> {
-            if (read(properties.day(), now.toEpochMilli())) readUntil = now;
+            if (!isRead && !read(properties.campaign(), properties.day(), now.toEpochMilli())) return;
+            readUntil = now;
+            hasAll = earlier(properties.campaign(), properties.day().minusDays(1), settings.days() - 1)
+                    && (!settings.hasLast() || earlier(settings.lastCampaign(), settings.lastDay(), settings.days()));
         });
     }
 
-    /** Reads these days of the campaign where they are not saved yet. Stops at the first failure, because all teams share HCM's database. */
-    void earlier(List<LocalDate> dates) {
-        for (LocalDate date : dates) {
-            if (!counts.isSaved(date, figures.all()) && !read(date, (Long) hcm.timesOf(date).get("replay_end"))) return;
+    /** Reads the days that are not saved yet, newest first. Stops at the first failure, because all teams share HCM's database. */
+    private boolean earlier(String campaign, LocalDate last, int days) {
+        for (LocalDate date = last; date.isAfter(last.minusDays(days)); date = date.minusDays(1)) {
+            if (!counts.isSaved(campaign, date, figures.all()) && !read(campaign, date, (Long) hcm.timesOf(date).get("replay_end"))) return false;
         }
+        return true;
     }
 
     /** False when a read failed. */
-    boolean read(LocalDate date, long until) {
+    boolean read(String campaign, LocalDate date, long until) {
         try {
             Map<String, Object> values = new HashMap<>(hcm.timesOf(date));
-            List<Map.Entry<String, String>> areas = List.copyOf(hcm.areas().entrySet());
+            List<Map.Entry<String, String>> areas = List.copyOf(areasOf(campaign).entrySet());
+            values.put("campaign", campaign);
             values.put("projects", areas.stream().map(Map.Entry::getKey).toArray(String[]::new));
             values.put("area_paths", areas.stream().map(Map.Entry::getValue).toArray(String[]::new));
             values.put("read_until", until);
             for (FigureFile file : figures.files()) {
                 int accounts = file.accountsPerQuery() == null ? HcmDatabase.ALL : file.accountsPerQuery();
                 List<Row> rows = hcm.rows(file.sql(), accounts, values).stream().map(this::row).toList();
-                counts.save(date, file.figures().stream().map(Figure::code).toList(), rows);
+                counts.save(campaign, date, file.figures().stream().map(Figure::code).toList(), rows);
             }
             return true;
         } catch (RuntimeException e) {
             // Only the kind of error: its text could hold data.
-            log.warn("The campaign's numbers could not be read: {}", NestedExceptionUtils.getMostSpecificCause(e).getClass().getSimpleName());
+            log.warn("The numbers of {} campaign could not be read: {}", campaign.equals(properties.campaign()) ? "this" : "the last",
+                    NestedExceptionUtils.getMostSpecificCause(e).getClass().getSimpleName());
             return false;
         }
+    }
+
+    private Map<String, String> areasOf(String campaign) {
+        if (campaign.equals(properties.campaign())) return hcm.areas();
+        if (lastAreas == null) lastAreas = hcm.areasOf(campaign);
+        return lastAreas;
     }
 
     private Row row(String text) {

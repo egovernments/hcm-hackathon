@@ -36,30 +36,32 @@ class FigureCounts {
     private final FlagScope scope;
     private final FieldWatchProperties properties;
     private final CampaignDay day;
+    private final FigureProperties settings;
     private final TransactionTemplate together;
 
     /** Replaces what was saved for this day. The row without an area says that the day was read, also when a figure was zero. */
-    void save(LocalDate date, List<String> figures, List<FigureReader.Row> rows) {
+    void save(String campaign, LocalDate date, List<String> figures, List<FigureReader.Row> rows) {
         if (!figures.containsAll(rows.stream().map(FigureReader.Row::figure).toList())) throw new IllegalStateException("A figure file gives a figure that it does not name");
         List<FigureReader.Row> all = Stream.concat(figures.stream().map(f -> new FigureReader.Row(f, "", 0)), rows.stream()).toList();
         together.executeWithoutResult(tx -> {
             db.sql("DELETE FROM campaign_figure WHERE tenant = ? AND campaign = ? AND day = ? AND figure = ANY(?)")
-                    .params(properties.tenant(), properties.campaign(), date, figures.toArray(String[]::new)).update();
+                    .params(properties.tenant(), campaign, date, figures.toArray(String[]::new)).update();
             // Accounts are read in groups, so an area can come more than once.
             all.forEach(r -> db.sql("INSERT INTO campaign_figure (tenant, campaign, day, figure, area_path, amount) VALUES (?, ?, ?, ?, ?, ?)"
                     + " ON CONFLICT (tenant, campaign, day, figure, area_path) DO UPDATE SET amount = campaign_figure.amount + EXCLUDED.amount")
-                    .params(properties.tenant(), properties.campaign(), date, r.figure(), r.area(), r.amount()).update());
+                    .params(properties.tenant(), campaign, date, r.figure(), r.area(), r.amount()).update());
         });
     }
 
-    boolean isSaved(LocalDate date, List<Figure> figures) {
+    boolean isSaved(String campaign, LocalDate date, List<Figure> figures) {
         List<String> saved = db.sql("SELECT figure FROM campaign_figure WHERE tenant = ? AND campaign = ? AND day = ? AND area_path = ''")
-                .params(properties.tenant(), properties.campaign(), date).query(String.class).list();
+                .params(properties.tenant(), campaign, date).query(String.class).list();
         return saved.containsAll(figures.stream().map(Figure::code).toList());
     }
 
     /** The campaign that runs now, or the one before it in the same state. Empty when nothing was saved about it. */
     Optional<String> campaign(boolean last) {
+        if (last && settings.hasLast()) return Optional.of(settings.lastCampaign());
         List<String> newestFirst = db.sql("SELECT campaign FROM campaign_figure WHERE tenant = ? GROUP BY campaign ORDER BY max(day) DESC, campaign")
                 .param(properties.tenant()).query(String.class).list();
         // An engine without a campaign, as in the tests and the demo, takes the newest.
@@ -80,10 +82,15 @@ class FigureCounts {
                 + FlagScope.VISIBLE, viewer).query(String.class).list();
     }
 
-    /** The first and last day in this period for which a figure was read. Empty when there is none, so "not read" is never told as zero. */
+    /**
+     * The first and last day in this period for which a figure was read. Days before the campaign began or after it ended are left out, unless there
+     * is nothing else. Empty when no day was read, so "not read" is never told as zero.
+     */
     Optional<Period> read(Figure figure, String campaign, Period asked) {
-        return db.sql("SELECT min(day) AS first, max(day) AS last FROM campaign_figure WHERE tenant = :tenant AND campaign = :campaign AND figure = :figure AND area_path = ''"
-                + " AND (CAST(:from AS date) IS NULL OR day >= :from) AND (CAST(:to AS date) IS NULL OR day <= :to)")
+        return db.sql("SELECT coalesce(min(day) FILTER (WHERE busy), min(day)) AS first, coalesce(max(day) FILTER (WHERE busy), max(day)) AS last FROM (SELECT day,"
+                + " EXISTS (SELECT 1 FROM campaign_figure o WHERE o.tenant = c.tenant AND o.campaign = c.campaign AND o.day = c.day AND o.amount > 0) AS busy"
+                + " FROM campaign_figure c WHERE tenant = :tenant AND campaign = :campaign AND figure = :figure AND area_path = '') AS d"
+                + " WHERE (CAST(:from AS date) IS NULL OR day >= :from) AND (CAST(:to AS date) IS NULL OR day <= :to)")
                 .param("tenant", properties.tenant()).param("campaign", campaign).param("figure", figure.code()).param("from", asked.from()).param("to", asked.to())
                 .query((rs, n) -> new Period(rs.getObject("first", LocalDate.class), rs.getObject("last", LocalDate.class))).optional().filter(p -> p.from() != null);
     }
