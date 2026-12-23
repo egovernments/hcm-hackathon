@@ -474,6 +474,9 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-steps li.done { color: var(--fw-ink); }
 .fw-steps li.done:not(:last-child)::after { background: var(--fw-header); }
 .fw-steps li.done .mark { background: var(--fw-header); border-color: var(--fw-header); color: #fff; }
+/* closed: every step is done, so the whole track takes the accent colour */
+.fw-steps:has(li:last-child.done) li.done .mark { background: var(--fw-primary); border-color: var(--fw-primary); }
+.fw-steps:has(li:last-child.done) li.done:not(:last-child)::after { background: var(--fw-primary); }
 .fw-steps li.current { color: var(--fw-ink); font-weight: 700; }
 .fw-steps li.current .mark { background: var(--fw-primary); border-color: var(--fw-primary); color: #fff; }
 .fw-steps li.stopped { color: var(--fw-ink); font-weight: 700; }
