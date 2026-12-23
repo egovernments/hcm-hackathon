@@ -360,3 +360,23 @@ export type CampaignTeamDetail = CampaignTeam & {
   not_checked: string[];
   worker_list: TeamWorker[];
 };
+
+export interface CampaignReview {
+  attention: "LOW" | "MEDIUM" | "HIGH";
+  summary: { text: string; cites: string[] };
+  actions: {
+    kind: "Training" | "Equipment" | "Supervision" | "Planning";
+    title: string;
+    how: string;
+    why: string;
+    cites: string[];
+  }[];
+  checks: { text: string; cites: string[] }[];
+  facts: { id: string; statement: string }[];
+  not_known: string[];
+}
+export interface ReviewState {
+  available: boolean;
+  reason: string | null;
+  review: CampaignReview | null;
+}

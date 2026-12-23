@@ -90,6 +90,8 @@ INVESTIGATION_COOLDOWN_SECONDS = int(os.environ.get("INVESTIGATION_COOLDOWN_SECO
 INVESTIGATION_QUEUE_MAX = int(os.environ.get("INVESTIGATION_QUEUE_MAX", "1000"))  # jobs waiting; further automatic jobs are dropped
 # Optional AI explanations (app/llm_investigator.py): off unless exactly "1", on request only, synthetic data only.
 AI_ENABLED = strict_flag(os.environ.get("NIRAMAYA_AI_ENABLED"))
+# HCM totals are eGov's data. They go to the AI service only if this is exactly "1" as well (app/campaign_ai.py).
+AI_HCM_TOTALS = strict_flag(os.environ.get("NIRAMAYA_AI_HCM_TOTALS"))
 AI_MODEL = os.environ.get("NIRAMAYA_AI_MODEL", "claude-opus-5-6")
 AI_MAX_TOKENS = int(os.environ.get("NIRAMAYA_AI_MAX_TOKENS", "8000"))             # per answer, thinking included
 AI_DAILY_TOKENS = int(os.environ.get("NIRAMAYA_AI_DAILY_TOKENS", "200000"))       # per process, sliding 24 hours

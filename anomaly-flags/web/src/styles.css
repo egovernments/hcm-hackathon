@@ -1736,3 +1736,11 @@ a.cell:hover {
 p + .disclosure {
   margin-top: 16px;
 }
+.aireview {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line-soft);
+}
+.aireview .disclosure {
+  margin-bottom: 14px;
+}

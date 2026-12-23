@@ -51,7 +51,11 @@ async function show(routes: Record<string, Reply>, props: { campaign?: string; t
     "niramaya.session",
     JSON.stringify({ token: "t", user: { id: "M-1", name: "M", role: "manager" } }),
   );
-  fakeApi({ "GET /state": { body: state() }, ...routes });
+  fakeApi({
+    "GET /state": { body: state({ user: { id: "M-1", name: "M", role: "manager" } }) },
+    "GET /campaigns/new/review": { body: { available: false, reason: "ai_off", review: null } },
+    ...routes,
+  });
   render(
     <SessionProvider>
       <LiveProvider pollMs={100000}>

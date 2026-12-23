@@ -46,7 +46,11 @@ function show(routes: Record<string, Reply>, props: { campaign?: string; problem
     "niramaya.session",
     JSON.stringify({ token: "t", user: { id: "M-1", name: "M", role: "manager" } }),
   );
-  fakeApi({ "GET /state": { body: state() }, ...routes });
+  fakeApi({
+    "GET /state": { body: state({ user: { id: "M-1", name: "M", role: "manager" } }) },
+    "GET /campaigns/new/review": { body: { available: false, reason: "ai_off", review: null } },
+    ...routes,
+  });
   render(
     <SessionProvider>
       <LiveProvider pollMs={100000}>
@@ -170,9 +174,9 @@ describe("one problem", () => {
   });
 
   it.each([
-    ["few_workers", "A few workers", "Speak to the workers"],
-    ["most_workers", "Most workers", "not at single workers"],
-    ["few_areas", "A few districts", "districts shown in orange"],
+    ["few_workers", "A few workers", "Half the flags come from 3 workers. Speak to them first"],
+    ["most_workers", "Most workers", "40% of workers have this. Look at the process"],
+    ["few_areas", "A few districts", "Start with District 9."],
   ] as const)("says what to do first for %s", async (pattern, title, next) => {
     open({ pattern });
     expect(await sits()).toHaveTextContent(title);

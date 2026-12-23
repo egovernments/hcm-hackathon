@@ -7,6 +7,7 @@ import type {
   CampaignList,
   CampaignTeamDetail,
   ProblemDetail,
+  ReviewState,
   ConfigLogEntry,
   FeedbackRule,
   FlagDetail,
@@ -95,6 +96,8 @@ export const api = {
     post<{ queued: boolean; already_pending: boolean }>(`/flags/${id}/investigation/regenerate${ai ? "?ai=true" : ""}`),
   campaigns: () => get<CampaignList>("/campaigns"),
   campaign: (id: string) => get<CampaignDetail>(`/campaigns/${encodeURIComponent(id)}`),
+  campaignReview: (id: string) => get<ReviewState>(`/campaigns/${encodeURIComponent(id)}/review`),
+  askCampaignReview: (id: string) => post<ReviewState>(`/campaigns/${encodeURIComponent(id)}/review`),
   campaignProblem: (id: string, rule: string) =>
     get<ProblemDetail>(`/campaigns/${encodeURIComponent(id)}/problems/${encodeURIComponent(rule)}`),
   campaignTeam: (id: string, team: string) =>

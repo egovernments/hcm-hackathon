@@ -37,3 +37,11 @@ const ACTIONS: Record<string, Suggested> = {
   },
 };
 export const suggested = (rule: string): Suggested | null => ACTIONS[rule] ?? null;
+
+/** Colour of the tag for each kind of action. */
+export const TONE: Record<ActionKind, "violet" | "blue" | "amber" | "green"> = {
+  Training: "violet",
+  Equipment: "amber",
+  Supervision: "blue",
+  Planning: "green",
+};

@@ -2,13 +2,14 @@
 // are both shown, always labelled and never added together.
 import { useState, type ReactNode } from "react";
 import { api } from "../api/client";
-import type { CampaignSummary, CampaignTeam, Group, Problem, Spread, TeamWorker } from "../api/types";
+import type { CampaignDetail, CampaignSummary, CampaignTeam, Group, Problem, Spread, TeamWorker } from "../api/types";
 import { Chip, Disclosure, Empty, ErrorNote, Skeleton, useLoad } from "../components/ui";
-import { suggested, type ActionKind } from "../lib/actions";
+import { suggested, TONE } from "../lib/actions";
 import { RULES, ruleName, teamName } from "../lib/explain";
 import { num, plural } from "../lib/format";
 import { useLive } from "../live";
 import { hrefFor } from "../route";
+import { CampaignReviewPanel } from "./CampaignReview";
 
 const PAGE = 25;
 const link = (campaign: string, team?: string) => hrefFor({ page: "campaigns", flag: null, campaign, team });
@@ -46,38 +47,41 @@ const DiseaseName = ({ type }: { type: string }) => (
     {type}
   </span>
 );
-const TONE: Record<ActionKind, "violet" | "blue" | "amber" | "green"> = {
-  Training: "violet",
-  Equipment: "amber",
-  Supervision: "blue",
-  Planning: "green",
-};
 function ActionTag({ rule }: { rule: string }) {
   const a = suggested(rule);
   return a && <Chip tone={TONE[a.kind]}>{a.kind}</Chip>;
 }
 
 /** Where a problem likely sits, in a few words. The limits are in app/campaigns.py. */
-function where(p: Spread): { title: string; note: string; next: string } {
+function where(p: Spread & { workers_pct?: number }): { title: string; note: string; next: string } {
   const high = p.areas.filter((a) => a.high).length;
   const areas = high ? `${plural(high, "district")} well above average` : "";
+  const names = p.areas.filter((a) => a.high).map((a) => a.name);
+  const start =
+    names.length > 5
+      ? `Start with ${names.slice(0, 5).join(", ")} and ${num(names.length - 5)} more.`
+      : `Start with ${names.join(", ").replace(/, ([^,]*)$/, " and $1")}.`;
   const half = `half the flags from ${plural(p.half_from, "worker")}`;
   switch (p.pattern) {
     case "few_workers":
-      return { title: "A few workers", note: half, next: "Speak to the workers at the top of the list first." };
+      return {
+        title: "A few workers",
+        note: half,
+        next: `Half the flags come from ${plural(p.half_from, "worker")}. Speak to them first; training for everyone may not be needed.`,
+      };
     case "most_workers":
       return {
         title: "Most workers",
         note: areas,
-        next: "Look at the process or the timings, not at single workers.",
+        next: `${p.workers_pct === undefined ? "Most" : `${small(p.workers_pct)}% of`} workers have this. Look at the process or the timings, not at single workers.`,
       };
     case "few_areas":
-      return { title: "A few districts", note: areas, next: "Start with the districts shown in orange." };
+      return { title: "A few districts", note: areas, next: start };
     case "spread":
       return {
         title: "Spread out",
         note: areas || half,
-        next: high ? "Start with the districts shown in orange." : "Start with the teams at the top of the list.",
+        next: high ? start : "Start with the teams at the top of the list.",
       };
     default:
       return { title: "Too few to tell", note: "", next: "Look at the flags one by one." };
@@ -455,6 +459,35 @@ export function rankTeams(teams: CampaignTeam[], rule: string): CampaignTeam[] {
   return teams.filter((t) => !rule || n(t) > 0).sort((a, b) => n(b) - n(a) || a.name.localeCompare(b.name));
 }
 
+/** What to do first: fixed advice for where each problem sits, and an AI review if the manager asks for one. */
+function Improve({ campaign: c }: { campaign: CampaignDetail }) {
+  const { state } = useLive();
+  const told = c.problems.filter((p) => p.pattern !== "too_few").slice(0, 3);
+  return (
+    <section className="c pad" aria-label="How to improve this campaign">
+      <h2>How to improve this campaign</h2>
+      {told.length === 0 ? (
+        <p className="muted">Too few flags for campaign advice. Look at the flags one by one.</p>
+      ) : (
+        <ol className="actions">
+          {told.map((p) => (
+            <li key={p.rule_id}>
+              <div className="row tight">
+                <b>{problemName(p.rule_id, c.source)}</b>
+                <ActionTag rule={p.rule_id} />
+              </div>
+              <p>
+                {where(p).next} {suggested(p.rule_id)?.text}
+              </p>
+            </li>
+          ))}
+        </ol>
+      )}
+      {state?.user.role === "manager" && <CampaignReviewPanel campaign={c.id} figures={c.flags} />}
+    </section>
+  );
+}
+
 function OneCampaign({ id, tick }: { id: string; tick: string | undefined }) {
   const q = useLoad(() => api.campaign(id), [id], tick);
   const [rule, setRule] = useState("");
@@ -544,6 +577,7 @@ function OneCampaign({ id, tick }: { id: string; tick: string | undefined }) {
             </>
           )}
         </section>
+        <Improve campaign={c} />
         <NotChecked rules={c.not_checked} source={c.source} />
         <section className="c pad" aria-label="Teams">
           <div className="row between">
@@ -643,7 +677,7 @@ function OneProblem({ id, rule, tick }: { id: string; rule: string; tick: string
   const q = useLoad(() => api.campaignProblem(id, rule), [id, rule], tick);
   const p = q.data;
   if (!p) return q.error ? <ErrorNote error={q.error} onRetry={() => void q.reload()} /> : <Loading />;
-  const w = where(p);
+  const w = where({ ...p, workers_pct: (100 * p.flagged_workers) / Math.max(1, p.workers) });
   const a = suggested(rule);
   const known = p.pattern !== "too_few";
   const high = p.areas.filter((x) => x.high).length;

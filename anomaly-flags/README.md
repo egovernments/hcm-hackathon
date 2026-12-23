@@ -67,7 +67,7 @@ older `static/` page. The script names the tabs of the `static/` page; in the Re
 | SMS / WhatsApp / e-mail | simulated by default; real delivery not verified |
 | PostgreSQL platform and extraction tooling | built; never run against HCM; engine does not use it |
 | DIGIT React screens (overview and flag detail) | branch `t13-dss-anomaly-dashboard`: uncommitted work in a local worktree, **not part of this branch**; checked against a local DIGIT stand-in only |
-| AI explanations (Claude) | optional, off by default, synthetic data only; tested with a fake client, **never run against the real service** |
+| AI explanations (Claude) | optional, off by default, synthetic data only unless HCM totals are allowed separately; run by hand against the real service on synthetic data, automated tests use a fake client |
 | HCM data, real DIGIT sign-in | not implemented |
 | Superset | not integrated |
 

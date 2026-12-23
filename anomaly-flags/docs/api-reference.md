@@ -218,6 +218,17 @@ hand with `data-platform/campaign_snapshot.py`, which reads HCM in a read-only s
 are replaced by running numbers inside the query. Which campaigns it reads is in `data/hcm_campaign_list.json` (or
 `NIRAMAYA_HCM_CAMPAIGN_LIST`), also never committed; `data-platform/campaigns.example.json` shows the format. `hcm_error` is set when the file is damaged; it is then ignored as a whole.
 
+### AI review of a campaign (optional)
+
+| Route | Does |
+|---|---|
+| `GET /api/campaigns/{campaign}/review` | `{available, reason, review}`; asks nobody. `review` is the last one made from exactly the current figures, or `null` |
+| `POST /api/campaigns/{campaign}/review` | asks Claude and waits (about 5 to 15 seconds). 429 with `Retry-After` within 30 seconds or while another review runs; 503 when AI cannot be used or its answer was refused |
+
+Manager only. `review` has `attention` (`LOW`, `MEDIUM`, `HIGH`), `summary`, `actions[]`, `checks[]`, the `facts[]` they cite and
+`not_known[]`. Claude receives totals only: no campaign name, worker, team or id. Reviews are kept in memory, so a restart clears them.
+HCM totals are sent only when `NIRAMAYA_AI_HCM_TOTALS=1` is set as well; see app/campaign_ai.py for the checks on an answer.
+
 `pattern` says where a problem likely sits. It comes from fixed limits, not AI, and is a place to start looking, not a cause:
 
 | Value | Meaning, checked in this order |

@@ -15,9 +15,11 @@ from . import config as C
 from . import auth, metrics, workflow
 from .db import Db, jd, jl
 from .geo import haversine_m
+from .campaign_ai import Busy, CampaignAdvisor
 from .campaigns import Campaigns
 from .investigation_service import (InvestigationAiUnavailable, InvestigationBusy, InvestigationCooldown, InvestigationDisabled,
                                     InvestigationService)
+from .llm_investigator import AiUnavailable
 from .records import has_position, valid_timestamp
 from .replay import Replay, ResetRefused
 from .seed import DEFAULT_RULES, seed
@@ -28,6 +30,7 @@ MAX_NOTE = 2000          # characters; bounds what one request can write into th
 db = Db(C.DB_PATH)
 investigations = InvestigationService(db, now_fn=lambda: replay.now())
 campaign_totals = Campaigns(db)
+campaign_advisor = CampaignAdvisor(campaign_totals, lambda: investigations.llm, lambda: db.provenance()[0])
 replay = Replay(db, on_flag_created=investigations.on_flag_created, on_reset=investigations.clear)
 DEFAULT_PARAMS = {r["id"]: r["params"] for r in DEFAULT_RULES}
 
@@ -159,6 +162,39 @@ def campaign_detail(cid: str, u=Depends(current_user)):
     if not out:
         raise HTTPException(404, "Campaign not found")       # the same answer for "none" and "not yours"
     return out
+
+
+def _manager_only(u):
+    if u["role"] != "manager":
+        raise HTTPException(403, "Only the campaign manager can ask for an AI review")
+
+
+@app.get("/api/campaigns/{cid}/review")
+def campaign_review(cid: str, u=Depends(current_user)):
+    _manager_only(u)
+    out = campaign_advisor.get(cid, visible_team_ids(u))
+    if not out:
+        raise HTTPException(404, "Campaign not found")
+    return out
+
+
+@app.post("/api/campaigns/{cid}/review")
+def campaign_review_ask(cid: str, u=Depends(current_user)):
+    """Asks Claude and waits for the answer. Runs in a worker thread and holds no database lock."""
+    _manager_only(u)
+    try:
+        review = campaign_advisor.ask(cid, visible_team_ids(u))
+    except Busy as e:
+        raise HTTPException(429, f"A review was just made. Try again in {e.retry_after} seconds.", headers={"Retry-After": str(e.retry_after)})
+    except AiUnavailable as e:
+        log.warning("AI campaign review not produced: %s", e.reason)
+        raise HTTPException(503, {"ai_rejected": "The AI answer did not pass the safety checks, so it is not shown. You can try again.",
+                                  "ai_not_allowed_for_this_data": "AI is not switched on for HCM data."}.get(
+                                      e.reason, "The AI review is not available now. The suggestions on this page are not affected."))
+    if not review:
+        raise HTTPException(404, "Campaign not found")
+    log_access(u, "campaign_review", cid)
+    return {"available": True, "reason": None, "review": review}
 
 
 @app.get("/api/campaigns/{cid}/problems/{rule_id}")

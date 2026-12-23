@@ -86,6 +86,7 @@ costs money. The default model, Claude Opus 5.6, requires 30-day data retention.
 | `INVESTIGATION_QUEUE_MAX` | `1000` | waiting jobs before new ones are refused or dropped |
 | `PUBLIC_BASE_URL` | empty | prefix of the link in alerts; empty gives a relative link |
 | `NIRAMAYA_AI_ENABLED` | off | exactly `1` offers AI explanations on request; synthetic databases only |
+| `NIRAMAYA_AI_HCM_TOTALS` | off | exactly `1` also allows AI reviews of HCM campaign totals. Set it only with the approval of the data owner |
 | `NIRAMAYA_AI_MODEL` | `claude-opus-5-6` | model used |
 | `NIRAMAYA_AI_DAILY_TOKENS` | `200000` | limit per process and sliding 24 hours; a restart starts it again |
 | `NIRAMAYA_AI_MAX_TOKENS`, `NIRAMAYA_AI_TIMEOUT_SECONDS` | `8000`, `60` | limits for one answer |
