@@ -13,6 +13,8 @@ from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
+import h3
+
 from app.errors import CrosswalkError, invalid
 from app.footprint import ATOM_CELL, Finding, Footprint
 from app.geometry import (
@@ -21,6 +23,7 @@ from app.geometry import (
     POINT_RADIUS,
     GeometryProblem,
     cells_of,
+    contains,
     read_shape,
 )
 from app.settings import Settings
@@ -229,3 +232,27 @@ def restate_by_cells(
         "placedShare": round(len(holders) / total, 4) if total else None,
         "unplaced": {"share": round(alone / total, 4) if total else None, "cells": alone},
     }
+
+
+def leaves_at(
+    raws: dict[str, object], leaves, settings: Settings, latitude: float, longitude: float
+) -> dict[str, str]:
+    """The leaves a position falls in, each with how it was decided.
+
+    Cells only narrow the search: a leaf is looked at when its cells include the position's
+    cell or a neighbour of it. The decision is an exact point-in-polygon test, so a position
+    near a cell edge is placed in the right boundary. A boundary with no extent (a point, or
+    a polygon too small to hold a cell centre) can only be matched by sharing the cell."""
+    home = h3.latlng_to_cell(latitude, longitude, settings.geometry_cell_resolution)
+    around = set(h3.grid_disk(home, 1))
+    found = place(raws, leaves, settings)
+    matched: dict[str, str] = {}
+    for code, cells in found.cells.items():
+        if not cells & around:
+            continue
+        shape = read_shape(raws[code], settings.geometry_max_vertices)
+        if contains(shape, latitude, longitude):
+            matched[code] = "inside its polygon"
+        elif code in found.labels and home in cells:
+            matched[code] = f"same cell as a boundary placed as: {found.labels[code]}"
+    return matched

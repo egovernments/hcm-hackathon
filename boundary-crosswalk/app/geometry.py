@@ -165,3 +165,32 @@ def cells_of(
     # Too small to hold any cell centre: the cell its middle falls in stands for it.
     middle = centroid(shape.polygons[0][0])
     return Placed(frozenset({h3.latlng_to_cell(*middle, resolution)}), CENTROID_CELL)
+
+
+def _in_ring(ring: Ring, latitude: float, longitude: float) -> bool | None:
+    """True inside, False outside, None on the edge. Plain ray casting on the plane."""
+    inside = False
+    for (lat1, lon1), (lat2, lon2) in zip(ring, ring[1:], strict=False):
+        cross = (lon2 - lon1) * (latitude - lat1) - (lat2 - lat1) * (longitude - lon1)
+        between = min(lat1, lat2) <= latitude <= max(lat1, lat2) and (
+            min(lon1, lon2) <= longitude <= max(lon1, lon2)
+        )
+        if abs(cross) < 1e-12 and between:
+            return None
+        if (lat1 > latitude) != (lat2 > latitude):
+            meets = lon1 + (latitude - lat1) * (lon2 - lon1) / (lat2 - lat1)
+            if longitude < meets:
+                inside = not inside
+    return inside
+
+
+def contains(shape: Shape, latitude: float, longitude: float) -> bool:
+    """Whether a position is in a shape's polygons: inside an outer ring and in none of its
+    holes. A position on an edge counts as inside, on the edge of a hole too. A point shape
+    contains nothing: it has no extent."""
+    for outer, holes in shape.polygons:
+        if _in_ring(outer, latitude, longitude) is False:
+            continue
+        if not any(_in_ring(hole, latitude, longitude) is True for hole in holes):
+            return True
+    return False

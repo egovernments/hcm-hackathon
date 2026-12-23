@@ -94,8 +94,21 @@ class CompareRequest(Signed):
 
 
 class LocateRequest(Signed):
-    code: str = Name
+    """Either a boundary code, or a latitude and longitude to place by geometry."""
+
+    code: str | None = Field(default=None, min_length=1, max_length=128)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
     hierarchyTypes: list[str] | Literal["all"]
+    # By position only: hierarchy type -> a node of that tree to search within.
+    within: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def one_way(self) -> LocateRequest:
+        position = (self.latitude is not None, self.longitude is not None)
+        if (self.code is not None) == all(position) or position[0] != position[1]:
+            raise ValueError("give either code, or both latitude and longitude")
+        return self
 
 
 class Target(BaseModel):

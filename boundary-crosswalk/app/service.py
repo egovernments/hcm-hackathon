@@ -22,6 +22,7 @@ from app.geometry_footprint import (
     SOURCE_GEOMETRY,
     GeometryStore,
     geometry_footprint,
+    leaves_at,
     place,
     restate_by_cells,
 )
@@ -363,11 +364,45 @@ class Crosswalk:
                 f"{self.settings.tree_cache_max_trees} of them in hierarchyTypes"
             )
         trees = [call.tree(name) for name in dict.fromkeys(names)]
+        if request.code is None:
+            return {
+                **self._geometry_header(request),
+                "by": "position",
+                "trees": [self._locate_position(request, tree) for tree in trees],
+            }
         return {
             "tenantId": request.tenantId,
             "code": request.code,
             "trees": locate_code(trees, request.code),
         }
+
+    def _locate_position(self, request: LocateRequest, tree: Tree) -> dict:
+        """Where a position falls in one tree. The position is used and then forgotten: it
+        is not logged, not kept and not repeated in the answer or in any error."""
+        name = tree.hierarchy_type
+        scope = request.within.get(name)
+        if scope is not None and scope not in tree.nodes:
+            raise not_found(f"boundary {scope} is not in hierarchy type {name}")
+        leaves = tree.leaves_of(scope) if scope else tree.all_leaves
+        most = self.settings.geometry_max_leaves
+        if len(leaves) > most:
+            raise invalid(
+                f"{name} has {len(leaves)} leaf boundaries here and geometry is read for at "
+                f"most {most}; name a node of it to search within in `within`"
+            )
+        raws = self.geometry.get(request.tenantId, sorted(leaves), request.RequestInfo)
+        matched = leaves_at(
+            raws, sorted(leaves), self.settings, request.latitude, request.longitude
+        )
+        if not matched:
+            return {"hierarchyType": name, "found": False, "leavesSearched": len(leaves)}
+        (placed,) = locate_code([tree], next(iter(sorted(matched))))
+        answer = {**placed, "matchedBy": matched[placed["path"][-1]["code"]]}
+        answer["leavesSearched"] = len(leaves)
+        if len(matched) > 1:
+            # Overlapping boundaries: no winner is picked, the others are named.
+            answer["alsoIn"] = sorted(matched)[1:]
+        return answer
 
     def translate(self, request: TranslateRequest) -> dict:
         call = self._open(request)
