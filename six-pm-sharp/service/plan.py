@@ -99,6 +99,12 @@ def build(facts, recs, decisions, changes=None, with_changes=True, spread=None, 
     return out
 
 
+def _room(t, days):
+    """What a team can still take on in the days left, after its own plan and its own arrears."""
+    o = t.get("owed") or dict(arrears=0, taken=0)
+    return max(0, max(0, t["capacity"] - t["target"]) + (days - 1) * max(0, t["capacity"] - t["planned"]) - (o["arrears"] - o["taken"]))
+
+
 def check(facts, recs, decisions, changes, spread=None, owed=None):
     """Problems block confirmation. Warnings do not. Tips offer a better split."""
     teams = build(facts, recs, decisions, changes, spread=spread, owed=owed)
@@ -136,10 +142,18 @@ def check(facts, recs, decisions, changes, spread=None, owed=None):
         items.append(dict(level="warning", text=f"Your changes add {total - sug} children more than the suggested plan."))
     short = [t for t in teams if t.get("owed") and t["owed"]["short"] > 0]
     if short:
+        # A team that cannot clear its own arrears is not yet a reason for more days: the other teams may have room.
         n, d = sum(t["owed"]["short"] for t in short), short[0]["owed"]["days"]
-        items.append(dict(level="warning", needs_days=True,
-                          text=f"{n} children owed from earlier days do not fit in the {d} day{'' if d == 1 else 's'} left, even with "
-                               f"every team at the most it can do ({', '.join(t['name'] for t in short)}). This needs more days: extend the campaign."))
+        room = sum(_room(t, d) for t in teams if t["sync"] != "none" and not (t.get("owed") and t["owed"]["short"] > 0))
+        who, left = " and ".join(t["name"] for t in short), f"the {d} day{'' if d == 1 else 's'} left"
+        if n <= room:
+            items.append(dict(level="warning", needs_moves=True,
+                              text=f"{who} cannot clear {n} children owed from earlier days on their own in {left}. "
+                                   f"The other teams have room for {room} over those days: move work to them."))
+        else:
+            items.append(dict(level="warning", needs_days=True,
+                              text=f"{n - room} children owed from earlier days do not fit in {left}, even with every team at the most "
+                                   f"it can do and work moved between teams ({who}). This needs more days: extend the campaign."))
     open_critical = sum(1 for r in recs if r["severity"] == "critical" and r["key"] not in decisions)
     if open_critical:
         items.append(dict(level="warning", text=f"{open_critical} critical risk has no decision yet. The plan can be confirmed, but it is marked incomplete."))

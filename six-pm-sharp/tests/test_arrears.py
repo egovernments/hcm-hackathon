@@ -71,6 +71,15 @@ class ArrearsInTomorrowTest(unittest.TestCase):
         c = plan.check(_facts(planned=400, done=400), [], {}, dict(adjust={}, moves=[]), owed=dict(T1=dict(arrears=500, days=2)))
         self.assertTrue(any(i.get("needs_days") and "extend the campaign" in i["text"] for i in c["items"]))
 
+    def test_room_in_the_other_teams_means_move_work_not_more_days(self):
+        facts = _facts(planned=400, done=400)
+        facts["teams"].append(dict(id="T2", name="Team 2", planned=100, done=100, capacity=460, sync="ok"))
+        c = plan.check(facts, [], {}, dict(adjust={}, moves=[]), owed=dict(T1=dict(arrears=500, days=2), T2=dict(arrears=0, days=2)))
+        item = next(i for i in c["items"] if i.get("needs_moves"))
+        self.assertIn("Team 1 cannot clear 380", item["text"])
+        self.assertIn("room for 720", item["text"])
+        self.assertFalse(any(i.get("needs_days") for i in c["items"]))
+
     def test_no_arrears_or_no_data_changes_nothing(self):
         self.assertEqual(plan.build(_facts(), [], {}, owed=dict(T1=dict(arrears=0, days=2)))[0]["target"], 300)
         quiet = _facts()

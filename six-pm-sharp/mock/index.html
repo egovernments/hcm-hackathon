@@ -879,7 +879,9 @@ function check(){
   if(tot<st)out.push({l:'warn',m:`Your changes leave ${st-tot} children out of tomorrow's plan. No team has them.`,fix:['Put them back','rstall']});
   if(tot>st)out.push({l:'warn',m:`Your changes add ${tot-st} children more than the suggested plan.`});
   const sh=T.map(t=>({t,o:RX&&RX.owed&&RX.owed(t)})).filter(x=>x.o&&x.o.short>0);
-  if(sh.length){const d=sh[0].o.days;out.push({l:'warn',m:`${fmt(sh.reduce((a,x)=>a+x.o.short,0))} children owed from earlier days do not fit in the ${d} day${d===1?'':'s'} left, even with every team at the most it can do (${sh.map(x=>x.t.n).join(', ')}). This needs more days: extend the campaign.`});}
+  if(sh.length){const d=sh[0].o.days,n=sh.reduce((a,x)=>a+x.o.short,0),who=sh.map(x=>x.t.n).join(' and '),left=`the ${d} day${d===1?'':'s'} left`; // a team that cannot clear its own arrears is not yet a reason for more days: the others may have room
+    const room=G.filter(x=>syncOf(x.t)!=='none'&&!sh.some(y=>y.t===x.t)).reduce((a,x)=>{const o=(RX.owed&&RX.owed(x.t))||{arrears:0,taken:0};return a+Math.max(0,Math.max(0,x.c-x.g.v)+(d-1)*Math.max(0,x.c-pl(x.t))-(o.arrears-o.taken))},0);
+    out.push({l:'warn',m:n<=room?`${who} cannot clear ${fmt(n)} children owed from earlier days on their own in ${left}. The other teams have room for ${fmt(room)} over those days: move work to them.`:`${fmt(n-room)} children owed from earlier days do not fit in ${left}, even with every team at the most it can do and work moved between teams (${who}). This needs more days: extend the campaign.`});}
   const crit=R.filter(r=>r.sev==='crit'&&S.dec[r.id]===undefined).length;
   if(crit)out.push({l:'warn',m:`${crit} critical risk has no decision yet. The plan can be confirmed, but it is marked incomplete.`});
   G.filter(x=>x.g.v>x.c&&x.g.v<=x.c*1.5).forEach(x=>{const u=G.filter(y=>y!==x&&syncOf(y.t)!=='none'&&y.c-y.g.v>0).sort((a,b)=>(b.c-b.g.v)-(a.c-a.g.v))[0];
