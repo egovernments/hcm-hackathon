@@ -155,7 +155,7 @@ def observed_footprint(intended: Footprint, summaries: dict[str, CodeSummary]) -
     notes = [
         (
             "intended, not observed",
-            "boundary codes of the subject with no cell at the minimum",
+            "boundary codes with no cell at the minimum count",
             silent,
         ),
         ("cells below minimum", "cells left out because a code had too few records there", below),

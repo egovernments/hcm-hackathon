@@ -16,7 +16,7 @@ Typical questions:
 |---|---|
 | Boundary subjects, shared-code mode, `/footprint`, `/compare`, `/locate`, `/translate` | Done |
 | Projects and campaigns as subjects, date overlap, date window | Done |
-| Observed footprint from records, intended against observed | Not built yet |
+| Records mode: observed footprint from the read-only database, intended against observed | Done; "observed, not intended" waits for geometry |
 | Geometry mode (polygons and points to H3 cells), locate by latitude and longitude | Not built yet |
 
 ## Approach
@@ -26,9 +26,17 @@ campaign are all **subjects** that resolve to a footprint, so one engine compare
 them, for any number of subjects.
 
 **The common unit is the leaf boundary code where trees share codes, and the H3 cell
-otherwise.** Only the first is built so far. The boundary service lets the same boundary code
-sit in several hierarchy types; that is the platform's own way of having two trees over the
-same places, and this service uses it directly.
+otherwise.** The boundary service lets the same boundary code sit in several hierarchy types;
+that is the platform's own way of having two trees over the same places, and this service
+uses it directly. Where two trees share no code, the cells where their records are located
+are the common ground.
+
+Footprint sources, best first; every response names the one it used in `source`:
+
+1. `shared codes`: the node's leaf descendants in its tree.
+2. Geometry: polygons turned into H3 cells. Not built yet.
+3. `records`: the cells where records filed under the subject's boundary codes are located.
+   This is an observed footprint, not a drawn one.
 
 Rules the service follows:
 
@@ -51,11 +59,19 @@ Rules the service follows:
   on which all its dated subjects are active together (both end days counted, UTC). A
   boundary has no dates and is left out of that count. A project with no end date is open:
   the count is then `null` unless another subject or the window closes it.
-- **Trees with no leaf code in common are not compared.** The answer is `comparable: false`
-  with the reason, because "0% overlap" would be false. Trees that share some codes are
+- **Trees with no leaf code in common are never compared by code**, because "0% overlap"
+  would be false. They are compared by records when the tenant has records mode; otherwise
+  the answer is `comparable: false` with the reason. Trees that share some codes are
   compared, and each tree reports the share of its leaves the other also has, so "covers
   part of the area" can be told from "codes barely match".
-- **Every response names its source** (`source: shared codes`) and its atom kind.
+- **Every response names its source** and its atom kind.
+- **Records mode reads a summary, never rows:** a count per boundary code per rounded
+  coordinate, grouped in SQL. A code's count in a cell is dropped below `RECORDS_MIN_COUNT`
+  before anything else is done, so every figure returned is a sum of counts that were each
+  safe to show. Shares are then weighted by records, not by cells.
+- **Intended against observed.** `/footprint` with `"mode": "records"` returns the intended
+  footprint (leaf codes) and the observed one (cells) side by side, and the leaf codes that
+  were intended and not observed.
 - **Computed on demand.** A loaded tree is kept per (tenant, hierarchy type) for a limited
   time, up to a cap on the number of trees. A lookup by code is a dictionary read.
 - **Sign-in is checked on every request.** See "Sign-in and access" below.
@@ -93,6 +109,12 @@ so the same code path reads it and a live environment. Tenant `demo` has three h
 | `LOGISTICS` | COUNTRY > DEPOT_REGION > DISTRIBUTION_HUB > VILLAGE | the same twelve, grouped differently |
 | `SCHOOLS` | COUNTRY > SCHOOL_ZONE > CATCHMENT > VILLAGE | five of the twelve, one village of its own, and one catchment with no villages |
 
+A fourth hierarchy type, `WATER` (COUNTRY > WATER_SCHEME > SUPPLY_AREA), shares no code with
+the other three. `seed/demo/records.json` is a made-up records summary in the shape the
+summary query returns: villages `V01` to `V10` and `V90` have records, `V11` has none, `V12`
+has too few to show, and the `WATER` supply areas have records in the same cells as some
+villages. The coordinates are in the sea.
+
 Projects in `seed/demo/projects.json`:
 
 | Project ids | What | Dates |
@@ -111,6 +133,15 @@ HCM_URL=https://<hcm-host> .venv/bin/uvicorn app.main:app --port 8080
 Each request must then carry the caller's own HCM sign-in as `RequestInfo` (with `authToken`).
 The service forwards it to the boundary service and the project service and keeps no login
 of its own. It only reads.
+
+For records mode against a live environment, also give a read-only database connection and
+say which schema holds each tenant's records. Both stay in the environment:
+
+```bash
+DATABASE_URL=postgresql://<database-host>/<database> \
+RECORDS_SCHEMAS='{"<tenant>": "<schema>"}' \
+HCM_URL=https://<hcm-host> .venv/bin/uvicorn app.main:app --port 8080
+```
 
 ### Sign-in and access
 
@@ -143,6 +174,11 @@ for working out a project's hierarchy type: a caller who may not list the types 
 Projects are read from the project service with the caller's sign-in on every request and
 are never cached, so the project service decides who may see a project.
 
+Records are read with the service's own read-only database connection, not the caller's
+sign-in. They are read only for the boundary codes of subjects the caller has just been
+allowed to resolve, so a caller HCM refuses a tree gets no records for it. A caller who may
+read a tree may see record counts per cell for it, at or above the minimum.
+
 ### Settings
 
 All settings come from the environment; `defaults.env` holds the non-secret defaults.
@@ -157,6 +193,12 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `TREE_CACHE_SECONDS`, `TREE_CACHE_MAX_TREES` | How long a loaded tree is kept, and how many. |
 | `MAX_SUBJECTS` | Most subjects in one `/compare`. |
 | `MAX_CAMPAIGN_PROJECT_IDS` | Most project ids one campaign subject may list. |
+| `DATABASE_URL` | Read-only database connection for records mode. Environment only. |
+| `RECORDS_SCHEMAS`, `RECORDS_TABLE` | Tenant to database schema, as JSON, and the table read. |
+| `RECORDS_CELL_RESOLUTION`, `RECORDS_BIN_DECIMALS` | H3 resolution of the working cell, and the decimals coordinates are rounded to in SQL. The rounding step must be at least three times smaller than a cell edge, or the service does not start. |
+| `RECORDS_MIN_COUNT` | A code's count in a cell is dropped below this. |
+| `RECORDS_QUERY_TIMEOUT_SECONDS`, `RECORDS_BATCH_CODES`, `RECORDS_MAX_CODES` | Time limit of one summary query, codes per query, and most codes one request may need. |
+| `RECORDS_CACHE_SECONDS`, `RECORDS_CACHE_MAX_CODES` | How long a code's summary is kept, and for how many codes. |
 | `MAX_ATOMS_RETURNED` | Most atoms listed in one response when `includeAtoms` is set. |
 | `PORT` | Port the container listens on. |
 
@@ -264,6 +306,42 @@ in `outsideWindow`, and overlap days are counted inside the window only. Boundar
 Each subject in the answer also carries `activeFrom`, `activeTo`, `projects`,
 `projectsPlacingUnits` and `hierarchyTypeFrom`.
 
+#### By records
+
+`mode` is `auto` (the default), `shared codes` or `records`. `auto` uses shared codes when
+the trees share leaf codes, and records when they share none and the tenant has records.
+
+```bash
+curl -s localhost:8080/compare -H 'content-type: application/json' -d '{
+  "tenantId": "demo",
+  "subjects": [
+    {"hierarchyType": "HEALTH", "code": "HF_ALDER", "label": "facility"},
+    {"hierarchyType": "WATER", "code": "SCHEME_A", "label": "scheme"}
+  ]
+}'
+```
+
+```json
+{
+  "source": "records", "atomKind": "H3 cell", "weightedBy": "records",
+  "cellResolution": 8, "minimumCount": 5, "comparable": true,
+  "zones": [
+    {"subjects": ["facility", "scheme"], "units": 2, "records": {"facility": 40, "scheme": 16}},
+    {"subjects": ["facility"], "units": 1, "records": {"facility": 20}},
+    {"subjects": ["scheme"], "units": 1, "records": {"scheme": 5}}
+  ],
+  "matrix": [
+    {"a": "facility", "b": "scheme", "sharedUnits": 2, "shareOfAInB": 0.6667,
+     "shareOfBInA": 0.7619, "onlyInA": 1, "onlyInB": 1,
+     "sharedRecordsOfA": 40, "sharedRecordsOfB": 16}
+  ]
+}
+```
+
+Here `units` are cells, and the shares are of records: two thirds of the facility's records
+are in cells where the scheme also has records. Each subject also carries `intendedUnits`
+(its leaf codes), `intendedUnitsObserved` and `records`.
+
 ### `POST /footprint`
 
 ```bash
@@ -273,6 +351,25 @@ curl -s localhost:8080/footprint -H 'content-type: application/json' -d '{
 ```
 
 Returns the subject, `units` (6 here), `source`, `findings`, and the atoms (`V01` to `V06`).
+
+With `"mode": "records"` it returns intended and observed together. For `HF_DOVE` in the seed
+data:
+
+```json
+{
+  "source": "records", "atomKind": "H3 cell", "units": 1,
+  "intended": {"source": "shared codes", "atomKind": "leaf code", "units": 3},
+  "observed": {"source": "records", "atomKind": "H3 cell", "units": 1, "records": 20},
+  "intendedNotObserved": {"atomKind": "leaf code", "units": 2},
+  "observedNotIntended": null,
+  "findings": [
+    {"kind": "intended, not observed", "count": 2, "subject": "HEALTH:HF_DOVE",
+     "message": "boundary codes with no cell at the minimum count"},
+    {"kind": "cells below minimum", "count": 2, "subject": "HEALTH:HF_DOVE",
+     "message": "cells left out because a code had too few records there"}
+  ]
+}
+```
 
 ### `POST /locate`
 
@@ -310,12 +407,28 @@ Says whether data comes from the seed files or from HCM, and how many trees are 
 
 `{"error": {"code": "...", "message": "..."}}` with 401 or 403 when HCM refuses the sign-in,
 404 for an unknown tenant, hierarchy type or code, 422 for a request that cannot be answered,
-and 502 when HCM fails. HCM's own error text is never passed on or logged.
+502 when HCM or the records database fails, and 504 when the records query runs out of time.
+HCM's and the database's own error text is never passed on or logged.
 
 ## Limits and gaps
 
-- Only shared-code mode exists. Two trees with no leaf code in common get
-  `comparable: false`; the H3 modes that would answer them are not built.
+- Geometry mode is not built. Two trees with no leaf code in common are compared by records
+  where the tenant has them, and get `comparable: false` otherwise.
+- "Observed, not intended" is always `null`. Records are read only for the subject's own
+  boundary codes, so nothing observed can fall outside what was intended until boundaries
+  have geometry to compare the cells against.
+- An observed footprint shows where records were filed, not where the boundary is. An area
+  nobody has registered in yet has no cells, and two subjects overlap only where both have
+  records.
+- Records are whatever the table holds for a boundary code: every campaign and every year
+  together. They are not filtered by project or by date.
+- A coordinate is rounded before it is mapped to a cell, so a record near a cell edge can be
+  counted in the neighbouring cell. The rounding step is kept at least three times smaller
+  than a cell edge.
+- Records mode reads at most `RECORDS_MAX_CODES` boundary codes in one request. On the
+  sandbox, five leaf codes holding about 83,000 records took about 7 seconds the first time
+  and under a second once the database had them in memory. Larger areas have not been timed.
+- `/translate` works by shared codes only.
 - The project search has been tested against a stand-in and the seed data, not yet against a
   live environment. Whether it returns descendants flat or nested, both are read.
 - A campaign's dates are the earliest start and latest end of its childless projects. When
@@ -328,7 +441,7 @@ and 502 when HCM fails. HCM's own error text is never passed on or logged.
   places would be compared wrongly; the service cannot detect that without geometry.
 - A code that appears twice in one tree keeps its first place; the count is returned as a
   "repeated code" finding.
-- Every leaf weighs the same. Weighting by households needs counts, which arrive with the
+- In shared-code mode every leaf weighs the same. Record counts are used as weights only in
   records mode.
 - Level order comes from the tree, so a level that has no boundaries yet is not known to the
   service, and a "ragged leaf" is judged against the lowest level that has boundaries.
