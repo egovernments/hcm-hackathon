@@ -31,6 +31,7 @@ public class ApiExceptionHandler extends RequestBodyAdviceAdapter {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
     private static final String REQUEST_INFO = ApiExceptionHandler.class.getName() + ".requestInfo";
+    private static final String CORRELATION_ID = ApiExceptionHandler.class.getName() + ".correlationId";
     private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9._:-]{1,128}");
     private static final String NOT_VALID = "The request is not valid.";
 
@@ -93,9 +94,7 @@ public class ApiExceptionHandler extends RequestBodyAdviceAdapter {
         ErrorCatalogue.Entry entry = catalogue.get(code);
         RequestInfo info = (RequestInfo) RequestContextHolder.currentRequestAttributes()
                 .getAttribute(REQUEST_INFO, RequestAttributes.SCOPE_REQUEST);
-        String correlationId = info != null && info.getCorrelationId() != null && SAFE_ID.matcher(info.getCorrelationId()).matches()
-                ? info.getCorrelationId()
-                : UUID.randomUUID().toString();
+        String correlationId = correlationId();
         if (code == ErrorCode.INTERNAL_ERROR) {
             log.error("code={} correlationId={}", code, correlationId, cause);
             params = Map.of("correlationId", correlationId);
@@ -112,6 +111,22 @@ public class ApiExceptionHandler extends RequestBodyAdviceAdapter {
         }
         Error error = new Error(code, message).description(description).params(params.isEmpty() ? null : params);
         return ResponseEntity.status(entry.status()).body(new ErrorResponse(responseInfo, List.of(error)));
+    }
+
+    public static String correlationId() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (attributes == null) {
+            return null;
+        }
+        if (attributes.getAttribute(CORRELATION_ID, RequestAttributes.SCOPE_REQUEST) instanceof String known) {
+            return known;
+        }
+        RequestInfo info = (RequestInfo) attributes.getAttribute(REQUEST_INFO, RequestAttributes.SCOPE_REQUEST);
+        String correlationId = info != null && info.getCorrelationId() != null && SAFE_ID.matcher(info.getCorrelationId()).matches()
+                ? info.getCorrelationId()
+                : UUID.randomUUID().toString();
+        attributes.setAttribute(CORRELATION_ID, correlationId, RequestAttributes.SCOPE_REQUEST);
+        return correlationId;
     }
 
     private static RequestInfo requestInfoOf(Object body) {

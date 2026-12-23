@@ -24,6 +24,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `report_schedule`: schedule store with idempotent create, tenant-bound visibility, `FOR UPDATE SKIP LOCKED` due selection, guarded advance, and guarded cancel, end and suspend.
 - Design and rulebook: the scope rule now says a role on the token counts only when a staff assignment names it; assumptions A-7 and A-8 added.
 - Contract: an internal call with a missing or wrong service credential answers `NOT_FOUND`; the two internal paths that did not list 404 now do.
+- A request for a boundary outside the caller's scope writes a `SCOPE_REFUSED` audit row with the same correlation id as the response.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
