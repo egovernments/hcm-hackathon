@@ -6,9 +6,9 @@ import pytest
 from supervisor_next_best_action import campaigns
 
 
-def camp(number, tz="Africa/Lagos", start="2026-12-20", days=5, meeting="18:00"):
+def camp(number, tz="Africa/Lagos", start="2026-12-20", days=5, meeting="18:00", kind="AZT"):
     return (f"/c/{number}.json", {"campaignNumber": number, "tenantId": "t", "timeZone": tz, "startDate": start,
-                                  "totalDays": days, "meetingTime": meeting})
+                                  "totalDays": days, "meetingTime": meeting, "campaignType": kind})
 
 
 def at(hhmm, day="2026-12-22"):
@@ -50,10 +50,12 @@ def test_the_day_is_taken_in_the_campaigns_time_zone():
     assert out[0]["day"] == "2026-12-23" and out[0]["campaign_day"] == 4
 
 
-def test_a_manual_run_skips_the_window_and_the_saved_check():
+def test_a_manual_run_skips_the_window_but_never_reruns_a_saved_day():
     files = [camp("LAGOS"), camp("OTHER")]
-    out, _ = campaigns.pick(files, at("03:00"), want="LAGOS", saved=lambda *a: True)
+    out, _ = campaigns.pick(files, at("03:00"), want="LAGOS")
     assert [c["campaign_number"] for c in out] == ["LAGOS"]
+    with pytest.raises(campaigns.Problem, match="already saved"):                 # the first run of a day is the one shown
+        campaigns.pick(files, at("03:00"), want="LAGOS", saved=lambda *a: True)
     out, _ = campaigns.pick(files, at("03:00"), day_asked="2026-12-21")
     assert [(c["campaign_number"], c["campaign_day"]) for c in out] == [("LAGOS", 2), ("OTHER", 2)]
 
@@ -66,6 +68,14 @@ def test_a_campaign_without_a_time_zone_is_taken_as_utc(monkeypatch):
     assert campaigns.pick([(path, data)], at("15:30"))[0] == []                                # 15:30 UTC: too early
     monkeypatch.setenv("NBA_DEFAULT_TIMEZONE", "Africa/Lagos")
     assert campaigns.pick([(path, data)], at("15:30"))[0][0]["campaign_number"] == "NOZONE"   # 16:30 in Lagos
+
+
+def test_a_campaign_without_a_type_is_left_out_or_refused():
+    files = [camp("NOTYPE", kind="")]
+    out, skipped = campaigns.pick(files, at("16:00"))
+    assert out == [] and "no campaignType" in skipped[0]
+    with pytest.raises(campaigns.Problem, match="no campaignType"):
+        campaigns.pick(files, at("16:00"), want="NOTYPE")
 
 
 @pytest.mark.parametrize("want, day, words", [("NOPE", None, "no campaign file"), ("LAGOS", "2026-12-30", "outside")])
