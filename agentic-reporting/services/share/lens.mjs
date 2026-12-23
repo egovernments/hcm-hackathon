@@ -1,6 +1,6 @@
 // The only way numbers get in: the data service. Also narrows a report to an area, campaign and period.
 import { readFileSync } from "node:fs";
-import { INTERNAL_PART, wordsForPartners, hidesFixed, isSensitive, mustHaveData, smallestCount, trimForPolicy, LEVELS, LEVEL_NAMES, Refusal, headersFor, howFor, hiddenFrom, lostWords, placeLabel, setPartnerSafe, setOfferedLabels, trimForPartners } from "./policy.mjs";
+import { INTERNAL_PART, can, wordsForPartners, hidesFixed, isSensitive, mustHaveData, smallestCount, trimForPolicy, LEVELS, LEVEL_NAMES, Refusal, headersFor, howFor, hiddenFrom, lostWords, placeLabel, setPartnerSafe, setOfferedLabels, trimForPartners } from "./policy.mjs";
 import { applyRange } from "../../app/catalogue/ranges.mjs";
 import { coverage, withoutDays } from "./ranges.mjs";
 
@@ -33,9 +33,9 @@ export function makeLens({ base = process.env.SHARE_DATA_URL ?? process.env.DATA
     setPartnerSafe(read); readAt = Date.now(); return read;
   }
   const kept = new Map();
-  /** Do figures for this reader come from the partners' own address? Only national and state may ask there; a partner's own sign-in gets the same answers anyway. */
-  const asPartner = (who, spec) => spec?.audience === "partner" && ["national", "state"].includes(who.role);
-  /** `partner`: for a partner version, whoever reads it. National and state then ask at the partners' own address, so a version made by them says no more than a partner may see. */
+  /** Do figures for this reader come from the partners' own address? Only those who may share with partners ask there (the access policy says who); a partner's own sign-in gets the same answers anyway. */
+  const asPartner = (who, spec) => spec?.audience === "partner" && can(who, "share.partner");
+  /** `partner`: for a partner version, whoever reads it. Those who may share with partners then ask at the partners' own address, so a version made by them says no more than a partner may see. */
   function as(who, { partner = false } = {}) {
     if (!who?.role) throw new Error("numbers are only read for somebody");
     const how = howFor(who); if (how === null) throw new Refusal(403, "AWAY", "Their figures are only read when they sign in themselves.");

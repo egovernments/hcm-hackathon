@@ -26,8 +26,8 @@ export function forFile(scoped, reach, who) {
   // The words in a partner's version are settled here, so the file keeps them: page, message and file then say the same. A part with
   // its own figures never gets this far for a partner; should one ever, its mark keeps it out of the file as well.
   const sections = scoped.forPartner ? scoped.spec.sections.map((s) => s.data ? { ...s, internalOnly: true } : s.query?.kind ? { ...s, internalOnly: false } : s) : scoped.spec.sections;
-  // Only national and state officers make files for partners. One of our own people who got a partner version has an internal file, with their own figures.
-  const audience = scoped.spec.audience === "partner" && who && !["national", "state", "partner"].includes(who.role) ? "internal" : scoped.spec.audience;
+  // Only those who may share with partners make files for them (the access policy says who). One of our own people who got a partner version has an internal file, with their own figures.
+  const audience = scoped.spec.audience === "partner" && who && who.role !== "partner" && !P.can(who, "share.partner") ? "internal" : scoped.spec.audience;
   return { ...scoped.spec, audience, sections, filters: [...scoped.limits, ...shared], subtitle: lines.reduce((a, x) => a ? `${a}${/[?!]$/.test(a) ? "" : "."} ${x}` : x, "") };
 }
 const CHANNELS = ["email", "sms", "whatsapp"];
