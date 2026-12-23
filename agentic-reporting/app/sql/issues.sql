@@ -3,12 +3,15 @@
 CREATE OR REPLACE TEMP TABLE issue_found AS
 WITH place_of AS (SELECT DISTINCT campaign, campaign_type, country, state, lga, ward, facility FROM fact_facility_cycle),
 lga_of AS (SELECT DISTINCT campaign, campaign_type, country, state, lga FROM place_of),
-lga_cycle AS (SELECT campaign, cycle, lga, sum(cov_treated) * 1.0 / sum(target) AS cov, sum(cov_treated)::BIGINT AS treated, sum(target)::BIGINT AS target FROM fact_performance GROUP BY 1, 2, 3),
-drops AS (SELECT a.campaign, a.lga, a.cov AS c1, b.cov AS c3, 10 * (a.treated * b.target - b.treated * a.target) >= a.target * b.target AS fell -- in whole numbers, so that exactly 10 points counts
+-- done and target: children for SMC, nets for bed nets, as in every status
+lga_done AS (SELECT campaign, cycle, lga, campaign_type = 'ITN' AS nets, sum(CASE WHEN campaign_type = 'ITN' THEN cov_nets ELSE cov_treated END)::BIGINT AS done,
+  sum(CASE WHEN campaign_type = 'ITN' THEN target_nets ELSE target END)::BIGINT AS target FROM fact_performance GROUP BY 1, 2, 3, 4),
+lga_cycle AS (SELECT *, done * 1.0 / nullif(target, 0) AS cov FROM lga_done),
+drops AS (SELECT a.campaign, a.lga, a.cov AS c1, b.cov AS c3, 10 * (a.done * b.target - b.done * a.target) >= a.target * b.target AS fell -- in whole numbers, so that exactly 10 points counts
   FROM lga_cycle a JOIN lga_cycle b ON b.campaign = a.campaign AND b.lga = a.lga AND b.cycle = 'Cycle 3' WHERE a.cycle = 'Cycle 1'),
 found AS (
   -- a whole LGA under the Low limit (70% of target) in a cycle
-  SELECT campaign, cycle, lga, NULL AS facility, NULL AS ward, 'Low coverage' AS theme, 'High' AS priority, printf('Reached %d%% of target (%d of %d)', round(cov * 100)::INTEGER, treated, target) AS finding, NULL AS own FROM lga_cycle, report_setting WHERE cov < low_under
+  SELECT campaign, cycle, lga, NULL AS facility, NULL AS ward, 'Low coverage' AS theme, 'High' AS priority, printf('Reached %d%% of target (%d of %d%s)', round(cov * 100)::INTEGER, done, target, CASE WHEN nets THEN ' nets' ELSE '' END) AS finding, NULL AS own FROM lga_cycle, report_setting WHERE cov < low_under
   -- coverage fell by 10 points or more between the first and the last cycle
   UNION ALL SELECT campaign, 'All cycles', lga, NULL, NULL, 'Falling coverage', 'High', printf('From %d%% of target in cycle 1 to %d%% in cycle 3', round(c1 * 100)::INTEGER, round(c3 * 100)::INTEGER), NULL FROM drops WHERE fell
   -- the outlier rule of area-checks.sql

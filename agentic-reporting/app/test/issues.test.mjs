@@ -15,7 +15,7 @@ await small.script("sql/issues.sql");
 test("the small campaign has exactly these problems", () => SAME(small, "SELECT cycle, issue_place, theme, priority, finding FROM fact_issue", [
   // districts under 70% of their target
   "Cycle 1 | Hill | Low coverage | High | Reached 38% of target (3 of 8)", "Cycle 2 | Hill | Low coverage | High | Reached 0% of target (0 of 8)", "Cycle 3 | Hill | Low coverage | High | Reached 38% of target (3 of 8)",
-  "Cycle 3 | Lake | Low coverage | High | Reached 60% of target (6 of 10)", "Single round | Plain | Low coverage | High | Reached 20% of target (3 of 15)",
+  "Cycle 3 | Lake | Low coverage | High | Reached 60% of target (6 of 10)", "Single round | Plain | Low coverage | High | Reached 16% of target (7 of 45 nets)",
   "All cycles | Lake | Falling coverage | High | From 95% of target in cycle 1 to 60% in cycle 3",
   "All cycles | Hill ward | Refusals | High | 30% (12 of 40); campaign: 5%",
   // facilities; East is Low in cycle 3 too, but so is its whole district, so it isn't said twice
@@ -35,13 +35,13 @@ test("a problem shows only from the day on which it could be seen", () => SAME(s
 
 test("a reader of one area doesn't see the whole campaign's figure", () => SAME(small, "SELECT finding, finding_own FROM fact_issue WHERE theme = 'Refusals'", ["30% (12 of 40); campaign: 5% | 30% (12 of 40)"]));
 
-/** Only what a rule reads, so that each limit can be tried on both sides. facility: [name, cycle, done, target, records, duplicates, nets, nets without a scanned code] */
+/** Only what a rule reads, so that each limit can be tried on both sides. facility: [name, cycle, done, target, records, duplicates, nets, nets without a scanned code, target in nets (as many as given if left out)] */
 async function limits(facilities, { stock = [] } = {}) {
   const db = await open(), itn = (f) => f[6] !== undefined, camp = (f) => (itn(f) ? "Nets" : "SMC"), type = (f) => (itn(f) ? "ITN" : "SMC"), lga = (f) => `${f[0]} district`;
   await db.run("CREATE TABLE report_setting AS SELECT 0.7 AS low_under, 0.95 AS high_from, 10 AS low_activity_under");
   await db.table("fact_facility_cycle", "campaign VARCHAR, campaign_type VARCHAR, country VARCHAR, state VARCHAR, lga VARCHAR, ward VARCHAR, facility VARCHAR, cycle VARCHAR, records INTEGER, coverage DOUBLE, performance_status VARCHAR", facilities.map((f) => [camp(f), type(f), "Landia", "State", lga(f), "ward", f[0], f[1], f[4], f[2] / f[3], "High"]));
-  await db.table("fact_performance", "campaign VARCHAR, campaign_type VARCHAR, cycle VARCHAR, lga VARCHAR, facility VARCHAR, daynumber INTEGER, date DATE, treated INTEGER, cov_treated INTEGER, target INTEGER, records INTEGER, duplicates INTEGER, nets INTEGER, target_nets INTEGER, nets_manual INTEGER, nets_no_code INTEGER",
-    facilities.flatMap((f) => [1, 2, 3].map((d) => [camp(f), type(f), f[1], lga(f), f[0], d, `2026-07-0${d}`, ...(d === 1 ? [f[2], f[2], f[3], f[4], f[5], f[6], f[6], f[7], 0] : [0, 0, 0, 0, 0, itn(f) ? 0 : undefined, itn(f) ? 0 : undefined, 0, 0])])));
+  await db.table("fact_performance", "campaign VARCHAR, campaign_type VARCHAR, cycle VARCHAR, lga VARCHAR, facility VARCHAR, daynumber INTEGER, date DATE, treated INTEGER, cov_treated INTEGER, target INTEGER, records INTEGER, duplicates INTEGER, nets INTEGER, cov_nets INTEGER, target_nets INTEGER, nets_manual INTEGER, nets_no_code INTEGER",
+    facilities.flatMap((f) => [1, 2, 3].map((d) => [camp(f), type(f), f[1], lga(f), f[0], d, `2026-07-0${d}`, ...(d === 1 ? [f[2], f[2], f[3], f[4], f[5], f[6], f[6], f[8] ?? f[6], f[7], 0] : [0, 0, 0, 0, 0, itn(f) ? 0 : undefined, itn(f) ? 0 : undefined, itn(f) ? 0 : undefined, 0, 0])])));
   await db.table("fact_lga_day", "campaign VARCHAR, cycle VARCHAR, lga VARCHAR, daynumber INTEGER, lga_status_to_date VARCHAR", []);
   await db.table("fact_area_check", WARD, []);
   await db.table("fact_stock_day", "campaign VARCHAR, cycle VARCHAR, lga VARCHAR, facility VARCHAR, product VARCHAR, campaign_day VARCHAR, stocked_out INTEGER", stock.map(([f, day]) => ["SMC", "Cycle 1", `${f} district`, f, "SPAQ", `Day 0${day}`, 1]));
@@ -57,6 +57,9 @@ test("coverage that fell by exactly 10 points is a problem, by 9.99 points isn't
   ["Ten district | Falling coverage | From 90% of target in cycle 1 to 80% in cycle 3 | Known after the last cycle | Still there at the end"]));
 
 test("70% of the target isn't low, 69% is", async () => assert.deepEqual(await limits([["Under", C1, 69, 100, 69, 0], ["At", C1, 70, 100, 70, 0]]), ["Under district | Low coverage | Reached 69% of target (69 of 100) | Day 03 | Still there at the end"]));
+
+test("a bed-net district is judged by its nets, not by its households", async () => assert.deepEqual(await limits([["Few nets", "Single round", 90, 100, 90, 0, 207, 0, 300], ["Few homes", "Single round", 60, 100, 60, 0, 210, 0, 300]]),
+  ["Few nets district | Low coverage | Reached 69% of target (207 of 300 nets) | Day 03 | Still there at the end"]));
 
 test("over 105% of the target asks whether the target is right, 105% doesn't", async () => assert.deepEqual(await limits([["Over", C1, 106, 100, 106, 0], ["At", C1, 105, 100, 105, 0]]), ["Over | Over 100% of target | Reached 106% of target: the target may be too low | Day 01 | Still there at the end"]));
 
