@@ -30,7 +30,7 @@ from app.schemas import (
 )
 from app.service import Crosswalk
 from app.settings import DEPLOY_FILE, ROOT, Settings, load_settings
-from app.signin import SignIn
+from app.signin import SignIn, caller_address
 from app.sources import BoundarySource, RoutedSource, SeedSource, seed_tenants
 from app.tree_db import DatabaseTrees
 
@@ -162,8 +162,11 @@ def create_app(
             raise CrosswalkError(415, "JSON_ONLY", "Send the sign-in as JSON")
         if not same_origin(request):
             raise CrosswalkError(403, "OTHER_ORIGIN", "Sign in from this service's own page")
-        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-        address = forwarded or (request.client.host if request.client else "unknown")
+        address = caller_address(
+            request.client.host if request.client else None,
+            request.headers.get("x-forwarded-for", ""),
+            settings.signin_proxy_hops,
+        )
         answer = sign_in.sign_in(body.username, body.password, body.tenantId, address)
         return JSONResponse(answer, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
 

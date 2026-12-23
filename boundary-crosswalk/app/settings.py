@@ -44,6 +44,8 @@ class Settings:
     signin_attempts_per_user: int
     signin_attempts_per_address: int
     signin_window_seconds: float
+    signin_attempts_total: int
+    signin_proxy_hops: int
     suggest_min_leaves: int
     suggest_max_leaves: int
     seed_dir: Path
@@ -127,6 +129,12 @@ def _share(values: Mapping[str, str], key: str) -> float:
     if not 0 <= share <= 1:
         raise SettingsError(f"{key} must be between 0 and 1")
     return share
+
+
+def _hops(values: Mapping[str, str]) -> int:
+    if not values["SIGNIN_PROXY_HOPS"].isdigit():
+        raise SettingsError("SIGNIN_PROXY_HOPS must be 0 or more")
+    return int(values["SIGNIN_PROXY_HOPS"])
 
 
 def _switch(values: Mapping[str, str], key: str) -> bool:
@@ -213,6 +221,8 @@ def load_settings(
         signin_attempts_per_user=_positive(values, "SIGNIN_ATTEMPTS_PER_USER"),
         signin_attempts_per_address=_positive(values, "SIGNIN_ATTEMPTS_PER_ADDRESS"),
         signin_window_seconds=_positive(values, "SIGNIN_WINDOW_SECONDS", float),
+        signin_attempts_total=_positive(values, "SIGNIN_ATTEMPTS_TOTAL"),
+        signin_proxy_hops=_hops(values),
         suggest_min_leaves=_positive(values, "SUGGEST_MIN_LEAVES"),
         suggest_max_leaves=_positive(values, "SUGGEST_MAX_LEAVES"),
         seed_dir=seed_dir if seed_dir.is_absolute() else ROOT / seed_dir,

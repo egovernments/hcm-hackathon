@@ -16,7 +16,6 @@ import base64
 import logging
 import threading
 import time
-from collections import OrderedDict
 from collections.abc import Callable
 
 import httpx
@@ -30,22 +29,45 @@ _MOST_KEYS = 10_000
 
 class AttemptLimit:
     """At most so many attempts per key in a window of time. Every attempt counts, allowed or
-    not, so guessing cannot continue at the edge of the limit."""
+    not, so guessing cannot continue at the edge of the limit. A key is never dropped while
+    it is inside its window: when the store is full, expired keys go, and if it is still
+    full a new key is refused rather than an old one forgotten."""
 
-    def __init__(self, most: int, window: float, clock: Callable[[], float] = time.monotonic):
-        self._most, self._window, self._clock = most, window, clock
+    def __init__(
+        self,
+        most: int,
+        window: float,
+        clock: Callable[[], float] = time.monotonic,
+        most_keys: int = _MOST_KEYS,
+    ):
+        self._most, self._window, self._clock, self._most_keys = most, window, clock, most_keys
         self._lock = threading.Lock()
-        self._seen: OrderedDict[str, list[float]] = OrderedDict()
+        self._seen: dict[str, list[float]] = {}
 
     def allow(self, key: str) -> bool:
         now = self._clock()
         with self._lock:
-            recent = [at for at in self._seen.pop(key, []) if now - at < self._window]
+            if key not in self._seen and len(self._seen) >= self._most_keys:
+                self._seen = {
+                    k: times for k, times in self._seen.items() if now - times[-1] < self._window
+                }
+                if len(self._seen) >= self._most_keys:
+                    return False
+            recent = [at for at in self._seen.get(key, []) if now - at < self._window]
             recent.append(now)
             self._seen[key] = recent[-(self._most + 1) :]
-            while len(self._seen) > _MOST_KEYS:
-                self._seen.popitem(last=False)
             return len(recent) <= self._most
+
+
+def caller_address(peer: str | None, forwarded: str, hops: int) -> str:
+    """The address attempts are counted against. X-Forwarded-For is whatever the caller
+    cares to send, except for the entries added by the proxies in front of this service.
+    With `hops` such proxies, the caller is the entry that many from the end; with none,
+    the header is ignored."""
+    entries = [entry.strip() for entry in forwarded.split(",") if entry.strip()]
+    if hops > 0 and len(entries) >= hops:
+        return entries[-hops]
+    return peer or "unknown"
 
 
 def refused() -> CrosswalkError:
@@ -67,6 +89,7 @@ class SignIn:
         # The address can be forged behind a proxy; the limit per username is the one that holds.
         self._per_user = AttemptLimit(settings.signin_attempts_per_user, window, clock)
         self._per_address = AttemptLimit(settings.signin_attempts_per_address, window, clock)
+        self._overall = AttemptLimit(settings.signin_attempts_total, window, clock)
 
     @property
     def available(self) -> bool:
@@ -76,9 +99,13 @@ class SignIn:
         settings = self._settings
         if not self.available:
             raise CrosswalkError(404, "SIGN_IN_OFF", "Sign-in is not available on this service")
-        by_user = self._per_user.allow(f"{tenant}\n{username.casefold()}")
-        by_address = self._per_address.allow(address)
-        if not (by_user and by_address):
+        # The widest limit first: an attempt it stops does not reach the stores behind it.
+        allowed = (
+            self._overall.allow("all")
+            and self._per_address.allow(address)
+            and self._per_user.allow(f"{tenant}\n{username.casefold()}")
+        )
+        if not allowed:
             raise CrosswalkError(429, "TOO_MANY_ATTEMPTS", "Too many attempts. Wait a few minutes")
         client = self._client or httpx.Client(
             base_url=settings.hcm_url, timeout=settings.hcm_timeout_seconds

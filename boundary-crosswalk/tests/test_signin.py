@@ -7,10 +7,10 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.settings import load_settings
-from app.signin import AttemptLimit, SignIn
+from app.signin import AttemptLimit, SignIn, caller_address
 
 USER, PASSWORD, TOKEN = "planner.one", "pass-9Q-do-not-echo", "tok-4f1c-do-not-echo"
-LIVE = {"HCM_URL": "https://<hcm-host>", "SIGNIN_ENABLED": "true"}
+LIVE = {"HCM_URL": "https://<hcm-host>", "SIGNIN_ENABLED": "true", "SIGNIN_PROXY_HOPS": "1"}
 BODY = {"username": USER, "password": PASSWORD, "tenantId": "home"}
 PROFILE = {
     "name": "Planner One",
@@ -201,3 +201,68 @@ def test_a_sign_in_must_be_json():
     form = client.post("/signin", data=BODY)
     assert form.status_code in (415, 422) and hcm.calls == []
     assert PASSWORD not in form.text
+
+
+def test_the_callers_address_is_the_one_a_trusted_proxy_added_not_one_the_caller_sent():
+    assert caller_address("10.0.0.9", "1.1.1.1, 2.2.2.2", 0) == "10.0.0.9"  # header ignored
+    assert caller_address("10.0.0.9", "1.1.1.1, 2.2.2.2", 1) == "2.2.2.2"  # the proxy's entry
+    assert caller_address("10.0.0.9", "forged, 1.1.1.1, 2.2.2.2", 2) == "1.1.1.1"
+    assert caller_address("10.0.0.9", "", 1) == "10.0.0.9"
+    assert caller_address(None, "", 0) == "unknown"
+
+
+def test_a_forged_forwarded_header_does_not_get_round_the_address_limit():
+    client, hcm, _ = app({**LIVE, "SIGNIN_ATTEMPTS_PER_ADDRESS": "2"})
+    statuses = [
+        post(
+            client,
+            {**BODY, "username": f"user-{n}"},
+            **{"x-forwarded-for": f"forged-{n}, 10.1.1.1"},
+        ).status_code
+        for n in range(4)
+    ]
+    assert statuses == [200, 200, 429, 429]
+    unproxied, hcm, _ = app({**LIVE, "SIGNIN_PROXY_HOPS": "0", "SIGNIN_ATTEMPTS_PER_ADDRESS": "2"})
+    statuses = [
+        post(
+            unproxied, {**BODY, "username": f"user-{n}"}, **{"x-forwarded-for": f"forged-{n}"}
+        ).status_code
+        for n in range(4)
+    ]
+    assert statuses == [200, 200, 429, 429]  # with no proxy the header is not believed at all
+
+
+def test_all_attempts_together_are_capped_as_a_backstop():
+    client, hcm, _ = app({**LIVE, "SIGNIN_ATTEMPTS_TOTAL": "3"})
+    statuses = [
+        post(
+            client, {**BODY, "username": f"user-{n}"}, **{"x-forwarded-for": f"10.2.2.{n}"}
+        ).status_code
+        for n in range(5)
+    ]
+    assert statuses == [200, 200, 200, 429, 429] and len(hcm.calls) == 3
+
+
+def test_a_full_store_refuses_new_keys_rather_than_forgetting_a_locked_one():
+    now = [0.0]
+    limit = AttemptLimit(1, 10, lambda: now[0], most_keys=3)
+    assert limit.allow("locked") is True and limit.allow("locked") is False
+    assert [limit.allow("b"), limit.allow("c")] == [True, True]
+    assert limit.allow("d") is False  # full, and nothing has expired: refused, not evicted
+    assert limit.allow("locked") is False  # still remembered
+    now[0] = 11
+    assert limit.allow("d") is True  # expired keys were cleared to make room
+    assert limit.allow("locked") is True
+
+
+def test_an_attempt_stopped_by_the_address_limit_does_not_count_against_the_username():
+    client, hcm, settings = app({**LIVE, "SIGNIN_ATTEMPTS_PER_ADDRESS": "1"})
+    assert (
+        post(client, {**BODY, "username": "someone"}, **{"x-forwarded-for": "10.3.3.3"}).status_code
+        == 200
+    )
+    for _ in range(
+        settings.signin_attempts_per_user + 2
+    ):  # blocked by address before the name is counted
+        assert post(client, **{"x-forwarded-for": "10.3.3.3"}).status_code == 429
+    assert post(client, **{"x-forwarded-for": "10.4.4.4"}).status_code == 200
