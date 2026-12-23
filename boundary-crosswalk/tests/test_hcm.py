@@ -83,3 +83,24 @@ def test_a_connection_failure_does_not_log_the_address(caplog):
         hcm.hierarchy_definitions("demo", SIGN_IN)
     assert error.value.status == 502
     assert "hcm-host" not in caplog.text
+
+
+def test_access_to_a_tree_is_confirmed_with_a_small_call_that_can_be_refused():
+    seen = {}
+
+    def handler(request):
+        seen.update(dict(request.url.params))
+        return httpx.Response(403 if seen.get("refuse") else 200, json={"TenantBoundary": []})
+
+    hcm, _ = source(handler)
+    hcm.confirm_access("demo", "T", "TOP", SIGN_IN)
+    assert seen == {
+        "tenantId": "demo",
+        "hierarchyType": "T",
+        "includeChildren": "false",
+        "boundaryType": "TOP",
+    }
+    seen["refuse"] = True
+    with pytest.raises(CrosswalkError) as error:
+        hcm.confirm_access("demo", "T", None, SIGN_IN)
+    assert error.value.status == 403

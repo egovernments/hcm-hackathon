@@ -26,29 +26,13 @@ class Crosswalk:
         self.source = source
         self.cache = cache
 
-    def _definitions(self, request: Signed) -> dict[str, dict]:
+    def _open(self, request: Signed) -> _Call:
         """Asked on every request with the caller's own sign-in, before any cached tree is
         read: HCM decides who may see a tenant's boundaries, the cache never does."""
         found = self.source.hierarchy_definitions(request.tenantId, request.RequestInfo)
         if not found:
             raise not_found(f"tenant {request.tenantId} has no hierarchy types")
-        return {definition["hierarchyType"]: definition for definition in found}
-
-    def _tree(self, request: Signed, hierarchy_type: str, definitions: dict[str, dict]) -> Tree:
-        if hierarchy_type not in definitions:
-            raise not_found(
-                f"hierarchy type {hierarchy_type} is not defined in tenant {request.tenantId}"
-            )
-
-        def load() -> Tree:
-            roots = self.source.relationships(request.tenantId, hierarchy_type, request.RequestInfo)
-            return build_tree(request.tenantId, hierarchy_type, roots, definitions[hierarchy_type])
-
-        return self.cache.get((request.tenantId, hierarchy_type), load)
-
-    def _resolve(self, request: Signed, subject: BoundarySubject, definitions) -> Footprint:
-        tree = self._tree(request, subject.hierarchyType, definitions)
-        return boundary_footprint(tree, subject.code, subject.label)
+        return _Call(self, request, {d["hierarchyType"]: d for d in found})
 
     def _atoms(self, atoms: frozenset[str], budget: list[int]) -> list[str]:
         """Sorted atoms, up to what is left of the response's allowance."""
@@ -65,7 +49,7 @@ class Crosswalk:
         }
 
     def footprint(self, request: FootprintRequest) -> dict:
-        footprint = self._resolve(request, request.subject, self._definitions(request))
+        footprint = self._open(request).footprint(request.subject)
         body = {
             **self._header(request),
             "subject": footprint.describe(),
@@ -80,15 +64,12 @@ class Crosswalk:
     def compare(self, request: CompareRequest) -> dict:
         if len(request.subjects) > self.settings.max_subjects:
             raise invalid(f"at most {self.settings.max_subjects} subjects can be compared")
-        definitions = self._definitions(request)
-        footprints = [self._resolve(request, s, definitions) for s in request.subjects]
+        call = self._open(request)
+        footprints = [call.footprint(s) for s in request.subjects]
         labels = [footprint.label for footprint in footprints]
         if len(set(labels)) != len(labels):
             raise invalid("two subjects have the same label; give each its own label")
-        trees = [
-            self._tree(request, name, definitions)
-            for name in dict.fromkeys(s.hierarchyType for s in request.subjects)
-        ]
+        trees = list(call.trees.values())
         reason = engine.not_comparable_reason(trees)
         body = {
             **self._header(request),
@@ -115,8 +96,10 @@ class Crosswalk:
         return body
 
     def locate(self, request: LocateRequest) -> dict:
-        definitions = self._definitions(request)
-        names = list(definitions) if request.hierarchyTypes == "all" else request.hierarchyTypes
+        call = self._open(request)
+        names = (
+            list(call.definitions) if request.hierarchyTypes == "all" else request.hierarchyTypes
+        )
         if not names:
             raise invalid("name at least one hierarchy type")
         if len(names) > self.settings.tree_cache_max_trees:
@@ -124,7 +107,7 @@ class Crosswalk:
                 f"{len(names)} hierarchy types asked for; name at most "
                 f"{self.settings.tree_cache_max_trees} of them in hierarchyTypes"
             )
-        trees = [self._tree(request, name, definitions) for name in dict.fromkeys(names)]
+        trees = [call.tree(name) for name in dict.fromkeys(names)]
         return {
             "tenantId": request.tenantId,
             "code": request.code,
@@ -132,10 +115,10 @@ class Crosswalk:
         }
 
     def translate(self, request: TranslateRequest) -> dict:
-        definitions = self._definitions(request)
-        footprint = self._resolve(request, request.subject, definitions)
-        own = self._tree(request, request.subject.hierarchyType, definitions)
-        target = self._tree(request, request.target.hierarchyType, definitions)
+        call = self._open(request)
+        footprint = call.footprint(request.subject)
+        own = call.tree(request.subject.hierarchyType)
+        target = call.tree(request.target.hierarchyType)
         trees = [own] if own is target else [own, target]
         reason = engine.not_comparable_reason(trees)
         body = {
@@ -149,3 +132,44 @@ class Crosswalk:
         if reason:
             return {**body, "reason": reason, "units": []}
         return {**body, **translate(footprint, target, request.target.boundaryType)}
+
+
+class _Call:
+    """One request: the caller's sign-in, and each tree it needs, fetched or confirmed once."""
+
+    def __init__(self, service: Crosswalk, request: Signed, definitions: dict[str, dict]) -> None:
+        self.service = service
+        self.request = request
+        self.definitions = definitions
+        self.trees: dict[str, Tree] = {}
+
+    def tree(self, hierarchy_type: str) -> Tree:
+        if hierarchy_type not in self.trees:
+            self.trees[hierarchy_type] = self._fetch(hierarchy_type)
+        return self.trees[hierarchy_type]
+
+    def footprint(self, subject: BoundarySubject) -> Footprint:
+        return boundary_footprint(self.tree(subject.hierarchyType), subject.code, subject.label)
+
+    def _fetch(self, hierarchy_type: str) -> Tree:
+        tenant, sign_in, source = (
+            self.request.tenantId,
+            self.request.RequestInfo,
+            self.service.source,
+        )
+        if hierarchy_type not in self.definitions:
+            raise not_found(f"hierarchy type {hierarchy_type} is not defined in tenant {tenant}")
+        loaded_now = []
+
+        def load() -> Tree:
+            roots = source.relationships(tenant, hierarchy_type, sign_in)
+            loaded_now.append(True)
+            return build_tree(tenant, hierarchy_type, roots, self.definitions[hierarchy_type])
+
+        tree = self.service.cache.get((tenant, hierarchy_type), load)
+        if not loaded_now:
+            # Someone else's request loaded this tree: ask HCM whether this caller may read it.
+            source.confirm_access(
+                tenant, hierarchy_type, tree.levels[0] if tree.levels else None, sign_in
+            )
+        return tree

@@ -67,3 +67,13 @@ class HcmSource:
         if not roots:
             raise not_found(f"no tree for hierarchy type {hierarchy_type} in tenant {tenant}")
         return roots
+
+    def confirm_access(
+        self, tenant: str, hierarchy_type: str, top_level: str | None, request_info: RequestInfo
+    ) -> None:
+        """The same call that loads a tree, cut down to its top level, with this caller's
+        sign-in. HCM grants each call separately, so the definitions search is not enough."""
+        params = {"tenantId": tenant, "hierarchyType": hierarchy_type, "includeChildren": "false"}
+        if top_level:
+            params["boundaryType"] = top_level
+        self._post(self._settings.relationships_path, params, {}, request_info)

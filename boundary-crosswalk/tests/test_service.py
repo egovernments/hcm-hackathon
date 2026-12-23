@@ -18,6 +18,7 @@ class CheckedSource(SeedSource):
         super().__init__(seed_dir)
         self.definition_calls = 0
         self.tree_calls = 0
+        self.probes = []
 
     def hierarchy_definitions(self, tenant, request_info):
         self.definition_calls += 1
@@ -28,6 +29,11 @@ class CheckedSource(SeedSource):
     def relationships(self, tenant, hierarchy_type, request_info):
         self.tree_calls += 1
         return super().relationships(tenant, hierarchy_type, request_info)
+
+    def confirm_access(self, tenant, hierarchy_type, top_level, request_info):
+        self.probes.append((hierarchy_type, top_level))
+        if request_info.get("role") == "definitions only":
+            raise CrosswalkError(403, "NOT_AUTHORISED", "HCM refused the sign-in")
 
 
 def make(env=None, source_type=SeedSource):
@@ -60,11 +66,28 @@ def test_a_cached_tree_is_not_served_to_a_caller_hcm_refuses():
     assert source.tree_calls == 2
 
 
+def test_a_cached_tree_is_not_served_to_a_caller_who_may_only_read_definitions():
+    service, source = make(source_type=CheckedSource)
+    compare(service, PAIR)
+    assert source.probes == []  # the first caller loaded the trees with their own sign-in
+    request = CompareRequest(
+        tenantId=TENANT,
+        RequestInfo={"authToken": "good", "role": "definitions only"},
+        subjects=PAIR,
+    )
+    with pytest.raises(CrosswalkError) as error:
+        service.compare(request)
+    assert error.value.status == 403
+    assert source.probes == [("HEALTH", "COUNTRY")]
+    assert source.tree_calls == 2
+
+
 def test_the_sign_in_is_checked_on_every_request_and_trees_are_loaded_once():
     service, source = make(source_type=CheckedSource)
     for _ in range(3):
         compare(service, PAIR)
     assert (source.definition_calls, source.tree_calls) == (3, 2)
+    assert len(source.probes) == 4  # one per tree on each of the two later requests
 
 
 def test_compare_names_its_source_and_returns_zones_and_matrix():

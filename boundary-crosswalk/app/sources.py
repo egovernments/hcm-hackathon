@@ -22,6 +22,11 @@ class BoundarySource(Protocol):
     def relationships(self, tenant: str, hierarchy_type: str, request_info: RequestInfo) -> list:
         """The nested root nodes of one tree: code, boundaryType, children."""
 
+    def confirm_access(
+        self, tenant: str, hierarchy_type: str, top_level: str | None, request_info: RequestInfo
+    ) -> None:
+        """Raise unless this caller may read the tree. Asked before a cached tree is served."""
+
 
 def safe_name(value: str, what: str) -> str:
     if not _SAFE_NAME.fullmatch(value) or ".." in value:
@@ -53,3 +58,8 @@ class SeedSource:
         if body is None:
             raise not_found(f"no tree for hierarchy type {hierarchy_type} in tenant {tenant}")
         return [node for entry in body.get("TenantBoundary", []) for node in entry["boundary"]]
+
+    def confirm_access(
+        self, tenant: str, hierarchy_type: str, top_level: str | None, request_info: RequestInfo
+    ) -> None:
+        """The seed data is made up and open to every caller."""
