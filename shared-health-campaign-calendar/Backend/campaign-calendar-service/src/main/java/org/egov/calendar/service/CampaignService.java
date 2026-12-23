@@ -46,6 +46,10 @@ public class CampaignService {
     private final org.egov.calendar.service.notify.NotificationService notifications;
     private final org.egov.calendar.service.audit.AuditLog auditLog;
 
+    /** Partners' logos, shown with their campaigns; absent in unit tests that build this service by hand. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.egov.calendar.service.auth.PartnerLogoService partnerLogos;
+
     /**
      * A campaign just created in HCM (or added by a partner) goes into the calendar. Refused (409) when the same
      * campaign is already there, by its id or, for a partner's campaign, by its details ({@link SameCampaign}): use
@@ -354,9 +358,13 @@ public class CampaignService {
                 .limit(org.egov.calendar.validator.ClashValidator.MAX_LIMIT)
                 .build()).getClashes();
         StoredCampaign withCount = campaign.toBuilder().boundaryCount(boundaries.size()).build();
+        CalendarCampaign api = mapper.toApiNow(withCount);
+        if (partnerLogos != null && campaign.getCreatedBy() != null) {
+            api.setOrganisationLogoUrl(partnerLogos.url(campaign.getCreatedBy()));
+        }
         return org.egov.calendar.web.models.CampaignDetailResponse.builder()
                 .responseInfo(ResponseInfoFactory.create(null, true))
-                .campaign(mapper.toApiNow(withCount))
+                .campaign(api)
                 .areas(repository.findListedAreas(List.of(campaign.getId())).getOrDefault(campaign.getId(), List.of())
                         .stream().map(org.egov.calendar.service.match.PlaceResolver.Listed::key).sorted().toList())
                 .boundaries(boundaries)
@@ -391,9 +399,15 @@ public class CampaignService {
         }
         int limit = criteria.getLimit() != null ? criteria.getLimit() : DEFAULT_SEARCH_LIMIT;
         int offset = criteria.getOffset() != null ? criteria.getOffset() : 0;
-        List<CalendarCampaign> campaigns = repository.search(criteria, limit, offset).stream()
+        List<StoredCampaign> found = repository.search(criteria, limit, offset);
+        java.util.Map<UUID, String> logoUrls = partnerLogos == null ? java.util.Map.of()
+                : partnerLogos.urls(found.stream().map(StoredCampaign::getCreatedBy).filter(java.util.Objects::nonNull).toList());
+        List<CalendarCampaign> campaigns = found.stream()
                 .map(c -> {
                     CalendarCampaign api = mapper.toApiNow(c);
+                    if (c.getCreatedBy() != null) {
+                        api.setOrganisationLogoUrl(logoUrls.get(c.getCreatedBy()));
+                    }
                     if (user != null) {
                         api.setAddedByMe(user.id().equals(c.getCreatedBy()));
                     }

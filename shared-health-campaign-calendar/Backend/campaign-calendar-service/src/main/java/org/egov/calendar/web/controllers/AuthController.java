@@ -30,6 +30,10 @@ public class AuthController {
 
     private final AuthService auth;
 
+    /** The partner's logo; absent in tests that load only this controller. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.egov.calendar.service.auth.PartnerLogoService logos;
+
     /** {"idToken": "&lt;Google ID token&gt;"} */
     @PostMapping(value = "/google", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Object>> google(@RequestBody(required = false) Map<String, Object> body) {
@@ -51,7 +55,7 @@ public class AuthController {
     @GetMapping(value = "/me", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Object>> me(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         return ResponseEntity.ok(Map.of("ResponseInfo", ResponseInfoFactory.create(null, true),
-                "User", view(auth.required(authorization))));
+                "User", withLogo(view(auth.required(authorization)))));
     }
 
     /**
@@ -69,12 +73,30 @@ public class AuthController {
         // a list of codes; a single code is read as a list of one; anything else is checked and refused
         java.util.List<String> useList = uses == null ? null : uses instanceof java.util.List<?> l
                 ? l.stream().map(x -> x == null ? "" : String.valueOf(x)).toList() : java.util.List.of(String.valueOf(uses));
-        return ResponseEntity.ok(Map.of("ResponseInfo", ResponseInfoFactory.create(null, true),
-                "User", view(auth.updateProfile(user, org instanceof String s ? s : null, type instanceof String t ? t : null,
-                        useList))));
+        // "logo": a data URL (data:image/png;base64,...) sets the organisation's logo, "" removes it
+        boolean hasLogo = body != null && body.containsKey("logo") && logos != null;
+        if (hasLogo) {
+            Object logo = body.get("logo");
+            logos.set(user, logo == null ? null : String.valueOf(logo));
+        }
+        boolean hasProfile = org != null || type != null || uses != null;
+        User updated = hasLogo && !hasProfile ? user
+                : auth.updateProfile(user, org instanceof String s ? s : null, type instanceof String t ? t : null, useList);
+        return ResponseEntity.ok(Map.of("ResponseInfo", ResponseInfoFactory.create(null, true), "User", withLogo(view(updated))));
     }
 
     /** The partner's own details; only they see their email here. */
+    /** Adds logoUrl (a path of this service) when the partner has a logo. */
+    private Map<String, Object> withLogo(Map<String, Object> view) {
+        if (logos != null) {
+            String url = logos.url(java.util.UUID.fromString((String) view.get("id")));
+            if (url != null) {
+                view.put("logoUrl", url);
+            }
+        }
+        return view;
+    }
+
     static Map<String, Object> view(User u) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", u.id().toString());

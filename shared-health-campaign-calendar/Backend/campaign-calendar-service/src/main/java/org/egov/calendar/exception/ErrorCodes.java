@@ -56,6 +56,7 @@ public final class ErrorCodes {
     public static final String INVALID_ORGANISATION_TYPE = "INVALID_ORGANISATION_TYPE";
     public static final String INVALID_USES = "INVALID_USES";
     public static final String INVALID_DISEASE = "INVALID_DISEASE";
+    public static final String INVALID_LOGO = "INVALID_LOGO";
     public static final String PLATFORM_NOT_SUPPORTED = "PLATFORM_NOT_SUPPORTED";
     public static final String CONNECTOR_DISABLED = "CONNECTOR_DISABLED";
     public static final String INVALID_CONNECTION = "INVALID_CONNECTION";

@@ -40,6 +40,10 @@ public class UserRepository {
         }
     }
 
+    /** Every column but the logo, which is read only when it is shown (PartnerLogoRepository). */
+    private static final String COLS = "id, google_sub, email, name, organisation, created_time, last_login_time, "
+            + "organisation_type, uses";
+
     private static final RowMapper<User> ROW = (rs, i) -> new User(rs.getObject("id", UUID.class), rs.getString("google_sub"),
             rs.getString("email"), rs.getString("name"), rs.getString("organisation"), rs.getLong("created_time"),
             rs.getLong("last_login_time"), rs.getString("organisation_type"), textArray(rs.getArray("uses")));
@@ -53,12 +57,12 @@ public class UserRepository {
         return jdbcTemplate.queryForObject(
                 "INSERT INTO calendar_user (id, google_sub, email, name, created_time, last_login_time) VALUES (?, ?, ?, ?, ?, ?) "
                         + "ON CONFLICT (google_sub) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, "
-                        + "last_login_time = EXCLUDED.last_login_time RETURNING *",
+                        + "last_login_time = EXCLUDED.last_login_time RETURNING " + COLS,
                 ROW, UUID.randomUUID(), googleSub, email, name, now, now);
     }
 
     public Optional<User> findById(UUID id) {
-        return jdbcTemplate.query("SELECT * FROM calendar_user WHERE id = ?", ROW, id).stream().findFirst();
+        return jdbcTemplate.query("SELECT " + COLS + " FROM calendar_user WHERE id = ?", ROW, id).stream().findFirst();
     }
 
     public void setOrganisation(UUID id, String organisation) {
