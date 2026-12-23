@@ -28,7 +28,7 @@ Check it works: run the Postman collection below against it (all 106 requests pa
 ```bash
 mvn clean package
 SPRING_PROFILES_ACTIVE=demo \
-DB_URL=jdbc:postgresql://localhost:5432/campaign_calendar DB_USER=postgres DB_PASSWORD=postgres \
+DB_URL=jdbc:postgresql://localhost:5432/campaign_calendar DB_USER=postgres DB_PASSWORD=<your local password> \
 java -jar target/campaign-calendar-service-0.1.0-SNAPSHOT.jar
 ```
 
@@ -37,7 +37,7 @@ Leave out `SPRING_PROFILES_ACTIVE=demo` to get the schema and default rules with
 ## Postman
 
 Import `postman/campaign-calendar.postman_collection.json` and set the collection variable `baseUrl`
-(default `http://localhost:8080/campaign-calendar`). It needs the demo data and `CALENDAR_ADMIN_KEY=demo-admin-key`.
+(default `http://localhost:8080/campaign-calendar`) and `adminKey` (the `CALENDAR_ADMIN_KEY` from your `.env`). It needs the demo data.
 There are 106 requests in 13 folders, each with tests: the area list (it uploads `postman/demo-area-list.csv`:
 pick that file if Postman asks), the check with scores, add and sync, partner campaigns by name, the flag
 journey (found, suggest, accept, closed), calendar files, settings per country, the re-check, usage numbers,
@@ -581,8 +581,8 @@ without its own values; `tenantId` is still accepted as its older name). A chang
 now on; saved flags follow at the nightly re-check or with `POST /v1/clash/_recheck`. Reading is open. **Until
 login exists, changes need the shared admin key** in the `X-Admin-Key` header (set it with `CALENDAR_ADMIN_KEY`):
 a missing or wrong key gives `401 ADMIN_KEY_REQUIRED`. With no key configured on the server, changes are
-switched off (`403 SETTINGS_CHANGES_OFF`). The demo `docker compose` uses `demo-admin-key`: change it for any
-shared environment.
+switched off (`403 SETTINGS_CHANGES_OFF`). The local `docker compose` takes it from `.env` (copy `.env.example`;
+`.env` is never committed), and the sandbox from `~/secrets/calendar.env` on the server.
 
 | API | Body | What it does |
 |---|---|---|

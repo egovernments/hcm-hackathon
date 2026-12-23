@@ -18,7 +18,10 @@ Each service's public address is `https://<service>-exceptionhandlers.hack.digit
 ssh hcm-sandbox 'hack-deploy calendar-db --image postgres:15-alpine --port 5432 --mem 512Mi --env-file secrets/calendar-db.env'
 ```
 
-- Their settings are on the server in `~/secrets/calendar.env` and `~/secrets/calendar-db.env` (made there, readable only by the team user; the database password and `CALENDAR_ADMIN_KEY` are generated, so read them with `./deploy.sh ssh`, never copy them into git or chat). It runs with `SPRING_PROFILES_ACTIVE=demo`, `CALENDAR_TIMEZONE=Asia/Kolkata`, and `CALENDAR_AI_ENABLED=false` (AI stays off). Email and Google sign-in are off because their settings are not set. `MANAGEMENT_HEALTH_MAIL_ENABLED=false` stops `/actuator/health` from trying the placeholder mail server (`localhost:1025`), which otherwise makes it report DOWN; remove it once real SMTP settings are added.
+- Their settings are on the server in `~/secrets/calendar.env` and `~/secrets/calendar-db.env` (made there, readable only by the team user; the database password and `CALENDAR_ADMIN_KEY` are generated, so read them with `./deploy.sh ssh`, never copy them into git or chat). It runs with `SPRING_PROFILES_ACTIVE=demo`, and `CALENDAR_TIMEZONE=Asia/Kolkata`. Claude suggestions are on (`CALENDAR_AI_ENABLED=true` with `ANTHROPIC_API_KEY`) for clash checks sent with `?explain=true`: campaign names, types, organisations and dates go to the Claude API, and usage is billed to the key's account. To turn them off, set `CALENDAR_AI_ENABLED=false` and redeploy `calendar`. `MANAGEMENT_HEALTH_MAIL_ENABLED=false` keeps the mail server out of `/actuator/health`, so a mail problem does not make the service report DOWN.
+- **Email is on and real** (`CALENDAR_MAIL_ENABLED=true`, Gmail SMTP on port 587, the `MAIL_*` settings). Use only your own or made-up addresses in demos, and do not run the Postman collection against the sandbox: it creates campaigns and sign-ups that send emails. Links in emails use `CALENDAR_PUBLIC_BASE_URL`. To stop emails, set `CALENDAR_MAIL_ENABLED=false` and redeploy `calendar`.
+- **Google sign-in for partners is on.** `GOOGLE_CLIENT_IDS` in `calendar.env` and `GOOGLE_CLIENT_ID` in `console/shared-calendar/globalConfigs.js` must be the same client id (it is public; no client secret is needed). In Google Cloud Console, the OAuth client's **Authorized JavaScript origins** must include `https://console-exceptionhandlers.hack.digit.org`, or Google refuses the sign-in.
+- `CALENDAR_AUTH_TOKEN_SECRET` and `CALENDAR_MAIL_TOKEN_SECRET` were generated on the server. Keep them: changing the first signs partners out, and changing the second breaks the links in emails already sent.
 - The database has no permanent disk: a restart of `calendar-db` empties it, and the next start of `calendar` creates the tables and demo data again (Flyway). After restarting `calendar-db`, redeploy `calendar`.
 - Deploy `calendar-db` before `calendar`.
 
@@ -82,7 +85,7 @@ Sign in with the team's HCM login, as on the shared console. Campaigns, users an
 ./deploy.sh --local console console     # always --local: the builds are not in git
 ```
 
-The console image needs both builds. `build-shared-calendar.sh` leaves the app's code as it is: it builds `frontend/` with `PUBLIC_PATH=/shared-calendar/` and swaps in `console/shared-calendar/globalConfigs.js`, the sandbox settings (tenant `kb`, the calendar backend and our console on the same host; no secrets).
+The console image needs both builds. `build-shared-calendar.sh` leaves the app's code as it is: it builds `frontend/` with `PUBLIC_PATH=/shared-calendar/` and swaps in `console/shared-calendar/globalConfigs.js`, the sandbox settings (tenant `kb`, the calendar backend and our console on the same host, the Google client id; no secrets).
 
 Deploy `calendar` before `console`: nginx looks up `calendar` when it starts and does not start without it.
 

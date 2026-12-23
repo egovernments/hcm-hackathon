@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Campaign Calendar - shared calendar API",
-    "description": "Shared Health Campaign Calendar backend. Run with the demo profile (sample campaigns) and CALENDAR_ADMIN_KEY=demo-admin-key. No login: RequestInfo and authToken are optional.",
+    "description": "Shared Health Campaign Calendar backend. Run with the demo profile (sample campaigns), and set the collection variable adminKey to the CALENDAR_ADMIN_KEY in your .env. No login: RequestInfo and authToken are optional.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -11,7 +11,7 @@
     },
     {
       "key": "adminKey",
-      "value": "demo-admin-key"
+      "value": ""
     },
     {
       "key": "runId",
