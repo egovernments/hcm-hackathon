@@ -1,5 +1,5 @@
 -- Postgres tables written by the engine.
--- Written through Kafka and egov-persister (airflow-dags/persister/supervisor-nba-insights-persister.yml):
+-- Written through Kafka and egov-persister (utilities/airflow-dags/persister/supervisor-nba-recommendation-persister.yml):
 -- every row is inserted once and never changed. A run's rows are shown only after its insights_run_finish row exists.
 
 -- One row per run: the readiness log.
