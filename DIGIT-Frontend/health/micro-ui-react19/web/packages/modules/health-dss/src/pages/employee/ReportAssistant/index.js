@@ -11,33 +11,31 @@ import Select from "../../../components/ReportAssistant/Select";
 import { nameOf } from "../../../components/ReportAssistant/format";
 import "../../../components/ReportAssistant/reportAssistant.css";
 import { RA } from "../../../configs/reportAssistant/keys";
-import useCampaigns from "../../../hooks/reportAssistant/useCampaigns";
+import { reportServiceUrl } from "../../../services/reportAssistant/reportService";
+import LiveReportAssistant from "./LiveReportAssistant";
 import useNotifications from "../../../hooks/reportAssistant/useNotifications";
 import useReportJobs from "../../../hooks/reportAssistant/useReportJobs";
 import { saveReport } from "../../../services/reportAssistant/files";
 import { reportTenant } from "../../../services/reportAssistant/tenant";
-import { DEFAULT_REPORTS, SAMPLE_TEMPLATES, reportById, sampleRows } from "../../../services/reportAssistant/mockData";
+import { DEFAULT_REPORTS, SAMPLE_CAMPAIGNS, SAMPLE_TEMPLATES, reportById, sampleRows } from "../../../services/reportAssistant/mockData";
 
 /** The sample campaigns, plus the one the user came from on the campaign reports page. */
-const withVisited = (samples, number, name) => {
-  if (!number || samples.some((campaign) => campaign.number === number)) return samples;
-  return [{ number, name: name || number }, ...samples];
+const campaignList = (number, name) => {
+  if (!number || SAMPLE_CAMPAIGNS.some((campaign) => campaign.number === number)) return SAMPLE_CAMPAIGNS;
+  return [{ number, name: name || number }, ...SAMPLE_CAMPAIGNS];
 };
-
-/** What to say when there is no campaign to show. */
-const EMPTY_KEYS = { loading: RA.CAMPAIGNS_LOADING, ready: RA.NO_CAMPAIGNS, failed: RA.CAMPAIGNS_FAILED };
 
 /**
  * Report Assistant: the user's reports on one tab, new reports on the other, and a chat that
- * builds a report. Campaigns come from the report service when one is configured; everything else is made up
- * until its APIs are ready (see services/reportAssistant).
+ * builds a report. All of its data is made up; it is shown when no report service is configured
+ * (see LiveReportAssistant).
  */
-const ReportAssistant = () => {
+const SampleReportAssistant = () => {
   const { t } = useTranslation();
   const { search } = useLocation();
   const query = new URLSearchParams(search);
-  // Empty until the user picks one, or arrives from the campaign reports page.
-  const [picked, setCampaignNumber] = useState(query.get("campaignNumber") || "");
+  // The campaign the user came from, else the first one in the list.
+  const [campaignNumber, setCampaignNumber] = useState(query.get("campaignNumber") || SAMPLE_CAMPAIGNS[0].number);
   // Each report asked for records this tenant, as the report service expects.
   const tenantId = reportTenant(window.globalConfigs, Digit.ULBService.getCurrentTenantId());
   const [tab, setTab] = useState("reports");
@@ -49,10 +47,7 @@ const ReportAssistant = () => {
   const { jobs, add, update, remove } = useReportJobs();
   const { notifications, read, askPermission, canAsk } = useNotifications(jobs, t);
 
-  const { status, campaigns: found } = useCampaigns(tenantId);
-  const campaigns = status === "sample" ? withVisited(found, query.get("campaignNumber"), query.get("campaignName")) : found;
-  // The chosen campaign when the user has it, else the first one.
-  const campaignNumber = campaigns.some((item) => item.number === picked) ? picked : campaigns[0]?.number || "";
+  const campaigns = campaignList(query.get("campaignNumber"), query.get("campaignName"));
   const campaign = campaigns.find((item) => item.number === campaignNumber);
   const closeChat = useCallback(() => setChoice(null), []);
 
@@ -146,7 +141,7 @@ const ReportAssistant = () => {
         )}
         {!campaign && (
           <p className="ra-note" role="status">
-            {t(EMPTY_KEYS[status] || RA.CHOOSE_CAMPAIGN_FIRST)}
+            {t(RA.CHOOSE_CAMPAIGN_FIRST)}
           </p>
         )}
         {campaign && (
@@ -198,6 +193,14 @@ const ReportAssistant = () => {
       )}
     </div>
   );
+};
+
+/** The screen on the report service when the deployment names one, else on sample data. */
+const ReportAssistant = () => {
+  const serviceUrl = reportServiceUrl(window.globalConfigs);
+  if (!serviceUrl) return <SampleReportAssistant />;
+  // Each call records this tenant, as the report service expects.
+  return <LiveReportAssistant serviceUrl={serviceUrl} tenantId={reportTenant(window.globalConfigs, Digit.ULBService.getCurrentTenantId())} />;
 };
 
 export default ReportAssistant;

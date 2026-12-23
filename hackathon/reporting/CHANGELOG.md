@@ -26,6 +26,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - A deployment can set REPORT_TENANT_ID to ask for another tenant's reports than the signed-in user's.
 - The campaign list comes from the report service's context search when REPORT_SERVICE_URL is set.
 - A client for the report service: one place for calls, the caller's identity and error codes.
+- With REPORT_SERVICE_URL set, the screen uses the service for campaigns, areas, templates, preview, creation, history, cancel and download.
 
 ### Report service on Java
 - `report-service/`: the new service, Java 25 and Spring Boot 4.2. Models and API interfaces are generated from the contract at build time; an operation that is not built yet answers 501. Public and internal operations have separate base paths, both from configuration.

@@ -34,3 +34,12 @@ export const saveReport = (format, name, table) => {
   XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(table), "Report");
   XLSX.writeFile(book, filename, { bookType: format });
 };
+
+/** Saves a file the report service built, under the name it gave. */
+export const saveBlob = (filename, blob) => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+};

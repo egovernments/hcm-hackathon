@@ -1,0 +1,47 @@
+import React from "react";
+import PropTypes from "prop-types";
+import { useTranslation } from "react-i18next";
+import { Button } from "@egovernments/digit-ui-components";
+import { RA } from "../../../configs/reportAssistant/keys";
+
+/** What each code of the service means to the user; other codes get the general message. */
+const MESSAGES = {
+  UNREACHABLE: RA.ERR_UNREACHABLE,
+  SCOPE_DENIED: RA.ERR_NO_ACCESS,
+  OUT_OF_SCOPE: RA.ERR_OUT_OF_AREA,
+  FEATURE_NOT_ALLOWED: RA.ERR_NOT_ALLOWED,
+  NOT_FOUND: RA.ERR_NOT_FOUND,
+  FORMAT_LIMIT_EXCEEDED: RA.ERR_FORMAT_LIMIT,
+  HARD_LIMIT_EXCEEDED: RA.ERR_TOO_LARGE,
+  LARGE_REPORT_NOT_ACKNOWLEDGED: RA.LARGE_WARNING,
+  FILE_EXPIRED: RA.ERR_FILE_EXPIRED,
+  ANALYTICS_UNAVAILABLE: RA.ERR_TRY_AGAIN,
+  WORKFLOW_UNAVAILABLE: RA.ERR_TRY_AGAIN,
+  FILESTORE_UNAVAILABLE: RA.ERR_TRY_AGAIN,
+  SCOPE_SOURCE_UNAVAILABLE: RA.ERR_TRY_AGAIN,
+};
+
+/** An error in words, with the service's own message and the reference to quote to support. */
+const ErrorNote = ({ error, onRetry }) => {
+  const { t } = useTranslation();
+  if (!error) return null;
+  return (
+    <div className="ra-notice ra-error" role="alert">
+      <p>{t(MESSAGES[error.code] || RA.ERR_GENERAL)}</p>
+      {error.code === "INVALID_SPEC" && <p>{error.message}</p>}
+      {error.correlationId && (
+        <p className="ra-note">
+          {t(RA.SUPPORT_REFERENCE)}: {error.correlationId}
+        </p>
+      )}
+      {onRetry && <Button variation="secondary" size="medium" label={t(RA.RETRY)} onClick={onRetry} />}
+    </div>
+  );
+};
+
+ErrorNote.propTypes = {
+  error: PropTypes.shape({ code: PropTypes.string, message: PropTypes.string, correlationId: PropTypes.string }),
+  onRetry: PropTypes.func,
+};
+
+export default ErrorNote;
