@@ -131,6 +131,14 @@ Resolution (`ScopeResolver`, DESIGN section 6):
 - `personalData` is true for a personal-data column, a conditional one (with `personalDataWhen`) and a looked-up one. `masked` is true for such a column unless every mapped role of the caller sees personal data and so does the scope in every covered campaign. A `list` column is shown as `string`, the contract having no list type.
 - `access.minBoundaryLevel` is not applied here, because no scope exists without a campaign; the spec resolver applies it on the scope of each run.
 
+`templates/_search` and `templates/_get`:
+
+- List the system templates that the role of the caller's resolved scope may run, at that scope's level (`access.minBoundaryLevel`) and for that campaign type. Without `contextId`, and always for `_get`, a template counts when it fits at least one of the caller's campaigns.
+- An allowed template whose dataset has no source is returned with `enabled` false.
+- `_search` returns the short form; `_get` adds filters, sheets, formats, schedule types and channels. A system template has version `1` only.
+- A template the caller may not run answers `NOT_FOUND`, the same as an unknown code.
+- Saved templates are not listed yet: `templates/_create` answers `501`, so none can exist.
+
 ## Analytics store
 
 The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`. `ClickHouseAnalyticsStore` is the only implementation.

@@ -255,7 +255,7 @@ public class MetaController implements MetaApi {
                 .scheduleTypes(known(defaults.schedule().types(), ScheduleType::fromValue));
     }
 
-    private static <E> List<E> known(List<String> codes, Function<String, E> fromValue) {
+    static <E> List<E> known(List<String> codes, Function<String, E> fromValue) {
         List<E> known = new ArrayList<>();
         for (String code : codes == null ? List.<String>of() : codes) {
             try {
