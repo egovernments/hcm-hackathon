@@ -9,6 +9,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Area columns are one `boundary` column repeated per hierarchy level; derived figures are structured measures; templates carry access, output, schedule, delivery, alert and insight settings.
 - `../hcm_report_templates.schema.json`: JSON Schema for the file. `../scripts/check_report_templates.py`: checks the schema and every reference.
 - Beneficiary and individual IDs are personal data; holder, sender and receiver names are masked when the holder is a person. The household dataset join includes the tenant, and the check rejects a join without it.
+- Checked against the 19 sample reports in use today. The cohort report now has the sample's columns and order; the stock reconciliation report has one sheet per leg again; voucher serial numbers are text; the XLSX row limit is per sheet.
 - Six templates are disabled until their dataset has a source. Localization messages for the label codes are not written yet.
 - `docs/DESIGN.md` section 8 and `docs/PLAN.md` step 2.2 describe the template file.
 

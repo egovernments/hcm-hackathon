@@ -132,6 +132,8 @@ def check(doc):
             split = sheet.get("splitBy")
             if split and split not in sheet_columns and split not in filter_keys:
                 errors.append(f"{where}: splitBy {split} is neither a column nor a filter")
+            for key in sorted(set(sheet.get("params", {})) - filter_keys):
+                errors.append(f"{where}: param {key} is not one of the template's filters")
             if sheet["layout"] == "pivot" and "pivotBy" not in sheet:
                 errors.append(f"{where}: pivot layout needs pivotBy")
         for rule in template.get("alerts", []) + template.get("insights", []):
