@@ -22,9 +22,6 @@ const enAdd = {
   SHCC_AC_WAY_MANUAL: "Add details manually",
   SHCC_AC_WAY_MANUAL_HINT:
     "Answer a few questions about your campaign: its type, dates, boundaries and stage.",
-  SHCC_AC_WAY_FILE: "Upload a CSV or Excel file",
-  SHCC_AC_WAY_FILE_HINT:
-    "Add several campaigns at once. Each row in the file is one campaign.",
   SHCC_AC_ERR_WAY: "Choose how you want to add your campaign",
 
   // Manual: steps
@@ -211,7 +208,7 @@ const enAdd = {
   SHCC_AC_ERR_UNREACHABLE: "We could not reach {{platform}} at this address. Check it, or try again later.",
   SHCC_AC_ERR_CONNECTION: "Check the address: it must start with https:// and be the server’s public address.",
   SHCC_AC_ERR_WINDOW: "The last date must be on or after the first date.",
-  SHCC_AC_ERR_NOT_SUPPORTED: "The calendar cannot connect to {{platform}} yet. Add its campaigns with a file or by hand.",
+  SHCC_AC_ERR_NOT_SUPPORTED: "The calendar cannot connect to {{platform}} yet. Add its campaigns by hand.",
   SHCC_AC_ERR_USERNAME: "Enter your username",
   SHCC_AC_ERR_PASSWORD: "Enter your password",
   SHCC_AC_ERR_TOKEN: "Enter your personal access token",

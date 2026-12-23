@@ -189,7 +189,6 @@ const sw = {
   SHCC_ABOUT_CAMPAIGN: "Kuhusu kampeni hii",
   SHCC_BOUNDARIES: "Maeneo",
   SHCC_VIEW_ALL_BOUNDARIES: "Tazama maeneo yote ya kampeni",
-  SHCC_CAMPAIGN_PLATFORM: "Mfumo wa kampeni",
   SHCC_NO_BOUNDARIES: "Hayajatajwa",
   SHCC_BOUNDARIES_DONE_ONE: "Eneo {{count}} limepakuliwa kama faili ya CSV. Inafunguka katika Excel.",
   SHCC_BOUNDARIES_DONE_MANY: "Maeneo {{count}} yamepakuliwa kama faili ya CSV. Inafunguka katika Excel.",
@@ -446,8 +445,6 @@ const sw = {
   SHCC_AC_WAY_CONNECT_HINT: "DHIS2, CommCare au Reveal. Ingia kisha uchague kampeni zako.",
   SHCC_AC_WAY_MANUAL: "Weka maelezo mwenyewe",
   SHCC_AC_WAY_MANUAL_HINT: "Jibu maswali machache kuhusu kampeni yako: aina yake, tarehe, maeneo na hatua.",
-  SHCC_AC_WAY_FILE: "Pakia faili ya CSV au Excel",
-  SHCC_AC_WAY_FILE_HINT: "Ongeza kampeni kadhaa kwa mara moja. Kila safu katika faili ni kampeni moja.",
   SHCC_AC_ERR_WAY: "Chagua jinsi unavyotaka kuongeza kampeni yako",
 
   // Manual: steps
@@ -621,7 +618,7 @@ const sw = {
   SHCC_AC_ERR_UNREACHABLE: "Hatukuweza kufikia {{platform}} kwenye anwani hii. Iangalie, au jaribu tena baadaye.",
   SHCC_AC_ERR_CONNECTION: "Angalia anwani: lazima ianze na https:// na iwe anwani ya umma ya seva.",
   SHCC_AC_ERR_WINDOW: "Tarehe ya mwisho lazima iwe siku ileile au baada ya tarehe ya kwanza.",
-  SHCC_AC_ERR_NOT_SUPPORTED: "Kalenda bado haiwezi kuunganishwa na {{platform}}. Ongeza kampeni zake kwa kutumia faili au uziweke mwenyewe.",
+  SHCC_AC_ERR_NOT_SUPPORTED: "Kalenda bado haiwezi kuunganishwa na {{platform}}. Weka kampeni zake mwenyewe.",
   SHCC_AC_ERR_USERNAME: "Andika jina lako la mtumiaji",
   SHCC_AC_ERR_PASSWORD: "Andika nenosiri lako",
   SHCC_AC_ERR_TOKEN: "Andika tokeni yako ya ufikiaji binafsi",

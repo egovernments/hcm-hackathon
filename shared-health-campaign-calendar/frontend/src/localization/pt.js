@@ -188,7 +188,6 @@ const pt = {
   SHCC_ABOUT_CAMPAIGN: "Sobre esta campanha",
   SHCC_BOUNDARIES: "Áreas administrativas",
   SHCC_VIEW_ALL_BOUNDARIES: "Ver todas as áreas administrativas da campanha",
-  SHCC_CAMPAIGN_PLATFORM: "Plataforma da campanha",
   SHCC_NO_BOUNDARIES: "Não indicadas",
   SHCC_BOUNDARIES_DONE_ONE: "Descarregou {{count}} área administrativa num ficheiro CSV. Abre no Excel.",
   SHCC_BOUNDARIES_DONE_MANY: "Descarregou {{count}} áreas administrativas num ficheiro CSV. Abre no Excel.",
@@ -450,9 +449,6 @@ const pt = {
   SHCC_AC_WAY_MANUAL: "Adicionar os dados manualmente",
   SHCC_AC_WAY_MANUAL_HINT:
     "Responda a algumas perguntas sobre a sua campanha: tipo, datas, áreas administrativas e fase.",
-  SHCC_AC_WAY_FILE: "Carregar um ficheiro CSV ou Excel",
-  SHCC_AC_WAY_FILE_HINT:
-    "Adicione várias campanhas de uma só vez. Cada linha do ficheiro é uma campanha.",
   SHCC_AC_ERR_WAY: "Escolha como pretende adicionar a sua campanha",
 
   // Manual: steps
@@ -639,7 +635,7 @@ const pt = {
   SHCC_AC_ERR_UNREACHABLE: "Não foi possível contactar {{platform}} neste endereço. Verifique-o ou tente novamente mais tarde.",
   SHCC_AC_ERR_CONNECTION: "Verifique o endereço: tem de começar por https:// e ser o endereço público do servidor.",
   SHCC_AC_ERR_WINDOW: "A última data tem de ser igual ou posterior à primeira.",
-  SHCC_AC_ERR_NOT_SUPPORTED: "O calendário ainda não consegue ligar-se a {{platform}}. Adicione as campanhas desta plataforma com um ficheiro ou manualmente.",
+  SHCC_AC_ERR_NOT_SUPPORTED: "O calendário ainda não consegue ligar-se a {{platform}}. Adicione as campanhas desta plataforma manualmente.",
   SHCC_AC_ERR_USERNAME: "Introduza o seu nome de utilizador",
   SHCC_AC_ERR_PASSWORD: "Introduza a sua palavra-passe",
   SHCC_AC_ERR_TOKEN: "Introduza o seu token de acesso pessoal",

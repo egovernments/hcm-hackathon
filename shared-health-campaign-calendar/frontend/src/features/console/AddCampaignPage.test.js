@@ -17,17 +17,13 @@ jest.mock("./ConnectPlatform", () => ({
   __esModule: true,
   default: () => <p>connect a platform</p>,
 }));
-jest.mock("./FileImport", () => ({
-  __esModule: true,
-  default: () => <p>upload a file</p>,
-}));
 
 const open = () =>
   renderAt(<AddCampaignPage />, { path: "/my/add", context: { me: ME } });
 const click = (name) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("AddCampaignPage", () => {
-  it("asks how to add, with three ways and a breadcrumb", () => {
+  it("asks how to add, with two ways and no file upload, and a breadcrumb", () => {
     open();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "SHCC_AC_TITLE_START",
@@ -37,7 +33,6 @@ describe("AddCampaignPage", () => {
     ).toEqual([
       expect.stringContaining("SHCC_AC_WAY_CONNECT"),
       expect.stringContaining("SHCC_AC_WAY_MANUAL"),
-      expect.stringContaining("SHCC_AC_WAY_FILE"),
     ]);
     const crumbs = screen.getByRole("navigation", { name: "breadcrumb" });
     expect(crumbs).toHaveTextContent("SHCC_AC_CRUMB_HOME");
@@ -69,18 +64,11 @@ describe("AddCampaignPage", () => {
     );
   });
 
-  it("opens the platform and file flows", () => {
+  it("opens the platform flow", () => {
     open();
     fireEvent.click(screen.getAllByRole("radio")[0]);
     click("SHCC_AC_CONTINUE");
     expect(screen.getByText("connect a platform")).toBeInTheDocument();
-  });
-
-  it("opens the file upload", () => {
-    open();
-    fireEvent.click(screen.getAllByRole("radio")[2]);
-    click("SHCC_AC_CONTINUE");
-    expect(screen.getByText("upload a file")).toBeInTheDocument();
   });
 
   it("goes Home from the first screen", () => {

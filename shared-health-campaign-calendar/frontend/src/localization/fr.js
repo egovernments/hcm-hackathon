@@ -186,7 +186,6 @@ const fr = {
   SHCC_ABOUT_CAMPAIGN: "À propos de cette campagne",
   SHCC_BOUNDARIES: "Zones",
   SHCC_VIEW_ALL_BOUNDARIES: "Voir toutes les zones de la campagne",
-  SHCC_CAMPAIGN_PLATFORM: "Plateforme de la campagne",
   SHCC_NO_BOUNDARIES: "Non indiquées",
   SHCC_BOUNDARIES_DONE_ONE: "{{count}} zone téléchargée dans un fichier CSV. Il s'ouvre dans Excel.",
   SHCC_BOUNDARIES_DONE_MANY: "{{count}} zones téléchargées dans un fichier CSV. Il s'ouvre dans Excel.",
@@ -447,8 +446,6 @@ const fr = {
   SHCC_AC_WAY_CONNECT_HINT: "DHIS2, CommCare ou Reveal. Connectez-vous et choisissez vos campagnes.",
   SHCC_AC_WAY_MANUAL: "Saisir les informations manuellement",
   SHCC_AC_WAY_MANUAL_HINT: "Répondez à quelques questions sur votre campagne : son type, ses dates, ses zones et son stade.",
-  SHCC_AC_WAY_FILE: "Importer un fichier CSV ou Excel",
-  SHCC_AC_WAY_FILE_HINT: "Ajoutez plusieurs campagnes à la fois. Chaque ligne du fichier correspond à une campagne.",
   SHCC_AC_ERR_WAY: "Choisissez comment ajouter votre campagne",
 
   // Manual: steps
@@ -624,7 +621,7 @@ const fr = {
   SHCC_AC_ERR_UNREACHABLE: "Nous n'avons pas pu joindre {{platform}} à cette adresse. Vérifiez-la, ou réessayez plus tard.",
   SHCC_AC_ERR_CONNECTION: "Vérifiez l'adresse : elle doit commencer par https:// et être l'adresse publique du serveur.",
   SHCC_AC_ERR_WINDOW: "La dernière date doit être identique ou postérieure à la première.",
-  SHCC_AC_ERR_NOT_SUPPORTED: "Le calendrier ne peut pas encore se connecter à {{platform}}. Ajoutez ses campagnes avec un fichier ou manuellement.",
+  SHCC_AC_ERR_NOT_SUPPORTED: "Le calendrier ne peut pas encore se connecter à {{platform}}. Ajoutez ses campagnes manuellement.",
   SHCC_AC_ERR_USERNAME: "Saisissez votre nom d'utilisateur",
   SHCC_AC_ERR_PASSWORD: "Saisissez votre mot de passe",
   SHCC_AC_ERR_TOKEN: "Saisissez votre jeton d'accès personnel",

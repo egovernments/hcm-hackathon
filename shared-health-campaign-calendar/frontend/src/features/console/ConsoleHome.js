@@ -185,7 +185,7 @@ const ConsoleHome = () => {
       </section>
 
       <div className="cs-grid">
-        <section className="cs-card" id="cs-same" tabIndex={-1} aria-labelledby="cs-together-h">
+        <section className="cs-panel" id="cs-same" tabIndex={-1} aria-labelledby="cs-together-h">
           <header className="cs-card-head">
             <span className="cs-ic is-green" aria-hidden="true">
               <Icon name="together" />
@@ -226,7 +226,7 @@ const ConsoleHome = () => {
           </div>
         </section>
 
-        <section className="cs-card" id="cs-updates" tabIndex={-1} aria-labelledby="cs-updates-h">
+        <section className="cs-panel" id="cs-updates" tabIndex={-1} aria-labelledby="cs-updates-h">
           <header className="cs-card-head">
             <span className="cs-ic is-purple" aria-hidden="true">
               <Icon name="bell" />

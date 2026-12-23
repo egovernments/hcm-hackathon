@@ -187,7 +187,6 @@ const en = {
   SHCC_ABOUT_CAMPAIGN: "About this campaign",
   SHCC_BOUNDARIES: "Boundaries",
   SHCC_VIEW_ALL_BOUNDARIES: "View all campaign boundaries",
-  SHCC_CAMPAIGN_PLATFORM: "Campaign platform",
   SHCC_NO_BOUNDARIES: "Not given",
   SHCC_BOUNDARIES_DONE_ONE: "Downloaded {{count}} boundary as a CSV file. It opens in Excel.",
   SHCC_BOUNDARIES_DONE_MANY: "Downloaded {{count}} boundaries as a CSV file. It opens in Excel.",
