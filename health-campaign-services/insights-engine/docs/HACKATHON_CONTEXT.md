@@ -415,6 +415,10 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | The app's search gives a supervisor only the recommendations of the own health facility (or of a community of it). The backend checks this for every shared login, and no setting switches it off. A demo login therefore needs a project of the campaign. | USER (bhaswatmandal-egov) |
 | 2026-12-23 | The app service checks roles as the health campaign services do: by the gateway's access list in MDMS, exact API and exact role. | USER (bhaswatmandal-egov) |
 | 2026-12-23 | While our APIs are not in that list, only `HEALTH_FACILITY_SUPERVISOR` may call them. | CLAUDE: to be confirmed |
+| 2026-12-23 | The app service follows the new app contract: each rule of a card has its own evidence and action, the most severe card is first, and `team` is the login name. | USER (bhaswatmandal-egov), from the contract of JatinS-eGov |
+| 2026-12-23 | The campaign data in the sandbox keeps the login names encrypted. We do not decrypt or look them up, because the data rules forbid finding out who someone is. The app shows `Team ` and the start of the id there. | CLAUDE: to be confirmed; **differs from the contract** (login name) for this data |
+| 2026-12-23 | Login names of teams are taken out of the supervisors' words before the AI reads them. | CLAUDE: to be confirmed |
+| 2026-12-23 | The `nba` tables are kept in the team's own Postgres with a permanent disk. The earlier database without a disk is removed. | USER (bhaswatmandal-egov) |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 

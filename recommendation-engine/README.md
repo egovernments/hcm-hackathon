@@ -47,7 +47,7 @@ penalty of a plan     = 10 x (1 - suitability) + shown again (0, 2 or 5) + wrong
 - `effect` and `teamHours` are first guesses. The campaign experts must approve them.
 - Not used from the specification: the choice between phone and dashboard (nothing records who viewed what), sharing extra teams between facilities (the data has staff and attendance, but we have not found which team is free), and its waiting time of 20 answers in 5 days with at most 0.05 change a day (a campaign here is only 4 days).
 
-The AI gets no names, logins or GPS points. Workers are "Team A", "Team B". Phone numbers and mail addresses are removed from the supervisors' texts.
+The AI gets no names, logins or GPS points. Workers are "Team A", "Team B". Phone numbers, mail addresses and the teams' login names are removed from the supervisors' texts.
 
 ## How the rules learn
 
@@ -126,8 +126,10 @@ Three calls, as written in the team's contract (`health-campaign-services/insigh
 | `POST /insights/v1/suggestion/_create` | `insightId`, `suggestion`, `id` | Saves the supervisor's own idea, as often as wanted after the answer |
 
 - `campaignDay` is `null`: the list is not ready yet. `insights` is empty and `campaignDay` is set: no issues.
-- The contract leaves the reason open (words, a code, or both). We take both, and one is needed to reject. **The penalty counts only codes**; words reach only the AI. Codes: `UNSUITABLE_ACTION`, `NO_RESOURCES`, `WRONG_TIME`, `INACCURATE_EVIDENCE`, `ALREADY_DONE`, `DUPLICATE`, `OUTSIDE_RESPONSIBILITY`, `OTHER_PRIORITY`, `OTHER` (needs words too).
-- Also ours: `evidence` for each rule of a card, and an optional `id` (UUID) for a suggestion. If the phone makes the `id`, sending twice saves it once.
+- A rejection needs a `reasonCode`, or words in `reason`. **The penalty counts only codes**; words reach only the AI. Codes: `UNSUITABLE_ACTION`, `NO_RESOURCES`, `WRONG_TIME`, `INACCURATE_EVIDENCE`, `ALREADY_DONE`, `DUPLICATE`, `OUTSIDE_RESPONSIBILITY`, `OTHER_PRIORITY`, `OTHER` (needs words too).
+- `insights` starts with the most severe card. Each rule in `rules` has its own `evidence` and `action`.
+- `team` is the team's login name, also in the texts of the card and in Superset. Where the campaign data keeps the login encrypted, it is a short label (`Team 1a2b3c4d`); we do not decrypt it. It is empty when the problem is about a place.
+- `id` of a suggestion is a UUID that the phone makes, so sending twice saves it once. Without it the service makes one.
 - Errors: `{"Errors": [{"code": "...", "message": "..."}]}` with `INVALID_REQUEST` or `REASON_REQUIRED` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `BOUNDARY_NOT_FOUND` or `INSIGHT_NOT_FOUND` (404), `ALREADY_DECIDED` or `DECISION_REQUIRED` (409), `SERVICE_UNAVAILABLE` (503). The same decision sent again is not an error.
 - Which role may call which API is checked as the DIGIT gateway does it for the health campaign services: the exact address and role in the access list of MDMS (`ACCESSCONTROL-ACTIONS-TEST`, `ACCESSCONTROL-ROLEACTIONS`), read again every five minutes. Until our three APIs are in that list, only `HEALTH_FACILITY_SUPERVISOR` may call them.
 - A supervisor sees only boundaries of projects assigned to them in that campaign. The service asks HCM for this with its own login, and no setting switches it off. A demo login needs a project of the campaign too. If HCM has no project with the campaign's number (older projects have a number each), the campaign type must be the same instead.
