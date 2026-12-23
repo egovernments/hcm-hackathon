@@ -12,9 +12,26 @@ import {
 import { mountSupervisor } from './supervisor/route';
 import { voiceTokenHandler } from './voice/route';
 import { WEB_ROOT } from './paths';
-import { getHcmClient, hcmClientReason } from './hcm';
+import { getHcmClient, hcmClientReason, type HcmClient } from './hcm';
+import { errorLogDetail } from './log-detail';
 import { loadDotEnv } from './hcm/env';
 import { currentTenantId, loadTenantConfig } from '../config';
+
+/** The routes that take a body. Any other path is the caller's own text, so it is not logged. */
+const BODY_ROUTES = ['/api/duplicate/check', '/api/visit/analyse', '/api/visit/confirm', '/api/visit/skip'];
+
+/** Express's own handler would log the parse error, which quotes the body. */
+function rejectInvalidJson(
+  err: unknown,
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+): void {
+  if ((err as { type?: unknown } | null)?.type !== 'entity.parse.failed') return next(err);
+  const route = BODY_ROUTES.find((known) => known === req.path) ?? 'other';
+  console.error('request rejected: route=%s status=400 code=INVALID_JSON', route);
+  res.status(400).json({ error: 'request body is not valid JSON' });
+}
 
 /**
  * The whole HTTP surface, as a value.
@@ -28,6 +45,7 @@ export function createApp(options: { debug?: DebugDeps } = {}): express.Express 
 
   // Visits carry base64 frames, so the default 100kb body limit is far too small.
   app.use(express.json({ limit: '25mb' }));
+  app.use(rejectInvalidJson);
 
   // Always-on liveness + dependency report. Mounted before the static handler so
   // a stray web/api-health file can never shadow it.
@@ -57,6 +75,14 @@ export function createApp(options: { debug?: DebugDeps } = {}): express.Express 
   app.use('/', express.static(WEB_ROOT, { index: 'index.html', maxAge: 0 }));
 
   return app;
+}
+
+/** Log in ahead of the first door. Says neither who logged in nor HCM's error text. */
+export function mintToken(client: Pick<HcmClient, 'getToken'>): Promise<void> {
+  return client
+    .getToken()
+    .then(() => console.log('hcm token: ready'))
+    .catch((err) => console.error('hcm token:', errorLogDetail('login', err)));
 }
 
 /** Only when run directly — importing this module must not open a socket. */
@@ -96,10 +122,7 @@ if (require.main === module) {
     // where that second is least affordable. Never fatal: /api/health reports
     // a failed login, and the duplicate check fails open regardless.
     if (reason === 'live') {
-      getHcmClient()
-        .getToken()
-        .then((token) => console.log(`hcm token: ready for ${token.userInfo.userName}`))
-        .catch((err) => console.error('hcm token:', err instanceof Error ? err.message : err));
+      void mintToken(getHcmClient());
     }
   });
 

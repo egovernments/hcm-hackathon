@@ -35,6 +35,11 @@ what another team's service can read, while `db/` is a local file a redeploy
 wipes. A failed local save comes back as `dastakRecordSaved: false` in the
 response body and does not stop the visit being filed.
 
+## Logging
+
+Log only step, status and code for an HCM failure: use `errorLogDetail` in
+`log-detail.ts`. What is stored and sent is in `../PRIVACY.md`.
+
 ## How to run
 
 ```bash
