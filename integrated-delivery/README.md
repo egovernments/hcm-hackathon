@@ -129,6 +129,8 @@ planned visits across every programme, taken from this service, and lets them re
   when it is loaded. A result recorded without a connection waits on the phone and is sent the next time
   the screen can reach the service; the list shows it as "Waiting to send" until then.
 - **What is kept on the phone:** household ids, grid cells, member counts and the tasks. No coordinates.
+  The plan is kept in the app's encrypted store, which the app empties at sign-out and reset. Results
+  still waiting to be sent (task id, status, date) are kept apart so that signing out does not lose them.
 - **Sign-in:** the app sends the worker's HCM session in `X-Console-Token`, so the service must run with
   `CONSOLE_SIGNIN=1`. The limits in [Access](#access) apply: any valid session of the tenant is accepted.
 - **Which worker:** the service does not link HCM users to its workers, so the screen has a worker picker,
