@@ -1,0 +1,104 @@
+# Children whose age a worker changed just before giving them the medicine. The app offers only the medicine for the age it has, so a changed
+# age makes it offer another one, for example because the right one ran out. Measured as the records arrive.
+# HCM keeps only the newest birth date, so an older dose tells what the age was. When the new birth date does not fit that older dose, the age
+# was changed. When it fits a dose from another earlier round, the worker put the age back to what it was, and the child is not counted.
+# Birth dates are compared inside HCM's database and never selected. A row holds no child id and no age.
+code: age_changes
+description: Children whose age was changed just before their dose, so that the app offers another medicine
+subject: WORKER
+params:
+  - {name: minutes_before, description: "Longest time from the change to the dose, in minutes", min: 1, max: 120, default: 10}
+  # Birth dates are often estimates, so an age may be some months off.
+  - {name: tolerance_months, description: Months an age may differ from an earlier round, min: 0, max: 12, default: 1}
+metrics:
+  - {name: children_changed, unit: children, min: 0, max: 500}
+
+read:
+  # The ages each amount of a medicine is for, in completed months, from the campaign's own project type: "3<=ageandage<=11" is 3 to 11 months,
+  # "3<age" starts at 4. A further condition, such as a height, only narrows the ages. One with "or" could widen them, so it is not understood.
+  # A medicine with any condition that has no age range, such as one on the size of a household, is left out. Bednets have none, so nothing is read.
+  - name: ages
+    required: true
+    sql: |
+      WITH criteria AS (
+          SELECT DISTINCT v ->> 'productVariantId' AS product, v ->> 'quantity' AS amount,
+                 regexp_match(regexp_replace(coalesce(c ->> 'condition', ''), '\s', '', 'g'),
+                              '^(\d{1,4})(<=?)ageandage(<=?)(\d{1,4})(?:and(?!.*(?:or|\|\|)).+)?$', 'i') AS part
+          FROM eg_cm_campaign_details d JOIN project p ON p.id = d.projectid
+          CROSS JOIN LATERAL jsonb_path_query(p.additionaldetails, '$.projectType.cycles[*].deliveries[*].doseCriteria[*]') AS c
+          CROSS JOIN LATERAL jsonb_path_query(c, '$.ProductVariants[*]') AS v
+          WHERE d.tenantid = :tenant AND d.campaignnumber = :campaign AND v ->> 'productVariantId' <> ''
+      ), months AS (
+          SELECT product, amount, part[1]::int + (part[2] = '<')::int AS low, part[4]::int - (part[3] = '<')::int AS high FROM criteria
+      )
+      SELECT product, amount, low, high FROM months
+      WHERE product NOT IN (SELECT product FROM months WHERE (low <= high) IS NOT TRUE)
+  # An amount the project type does not name is compared with every age the medicine is for.
+  - name: changes
+    accounts_per_query: 500
+    sql: |
+      WITH allowed AS MATERIALIZED (
+          SELECT product, amount, low, high FROM jsonb_to_recordset(:ages::jsonb) AS a(product text, amount numeric, low int, high int)
+      ), changed AS MATERIALIZED (
+          SELECT t.*, b.person, i.dateofbirth, i.clientlastmodifiedtime AS changed_at
+          FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (
+              SELECT clientcreatedby AS worker, projectbeneficiaryclientreferenceid AS child, projectid, clientcreatedtime AS given_at,
+                     createdtime AS arrived_at
+              FROM project_task
+              WHERE tenantid = :tenant AND createdby = account.id
+                AND createdtime >= :day_start AND createdtime <= :replay_end -- server time, the indexed column
+                AND status = 'ADMINISTRATION_SUCCESS' AND clientcreatedby <> '' AND projectid <> ''
+                AND clientcreatedtime >= :day_start AND clientcreatedtime < :day_end
+                AND createdtime >= clientcreatedtime
+              OFFSET 0) AS t
+          CROSS JOIN LATERAL (SELECT beneficiaryclientreferenceid AS person FROM project_beneficiary
+                              WHERE clientreferenceid = t.child LIMIT 1) AS b
+          CROSS JOIN LATERAL (SELECT dateofbirth, clientcreatedtime, clientlastmodifiedtime, clientlastmodifiedby FROM individual
+                              WHERE clientreferenceid = b.person LIMIT 1) AS i
+          WHERE i.dateofbirth IS NOT NULL AND i.clientlastmodifiedtime > i.clientcreatedtime AND i.clientlastmodifiedby = t.worker
+            AND i.clientlastmodifiedtime BETWEEN t.given_at - :minutes_before * 60000::bigint AND t.given_at
+      ), found AS MATERIALIZED (
+          SELECT DISTINCT ON (c.worker, c.person) worker_ref(c.worker) AS worker, c.projectid, before.younger, c.changed_at, c.given_at, c.arrived_at
+          FROM changed c
+          CROSS JOIN LATERAL ( -- whether the new age fits any earlier dose, and which way the age went since the latest one
+              SELECT bool_or(visit.fits) AS fits, (array_agg(visit.younger ORDER BY visit.at DESC))[1] AS younger
+              FROM ( -- one visit can give several products, such as zinc with the malaria medicine: the age has to fit all of them
+                  SELECT earlier.at, bool_and(fit.fits) AS fits, bool_or(NOT fit.fits AND age.months < range.low[1]) AS younger
+                  FROM (SELECT clientreferenceid AS child FROM project_beneficiary
+                        WHERE beneficiaryclientreferenceid = c.person OFFSET 0) AS registration -- some campaigns register a child again each round
+                  CROSS JOIN LATERAL (SELECT id, clientcreatedtime AS at FROM project_task
+                        WHERE projectbeneficiaryclientreferenceid = registration.child AND status = 'ADMINISTRATION_SUCCESS'
+                          AND clientcreatedtime < c.changed_at OFFSET 0) AS earlier
+                  CROSS JOIN LATERAL (SELECT productvariantid, quantity FROM task_resource
+                                      WHERE taskid = earlier.id AND isdeleted IS NOT TRUE) AS dose
+                  CROSS JOIN LATERAL (SELECT extract(year FROM a) * 12 + extract(month FROM a) AS months
+                      FROM age(to_timestamp(earlier.at / 1000) AT TIME ZONE 'UTC', c.dateofbirth::timestamp) AS a) AS age
+                  CROSS JOIN LATERAL (
+                      SELECT array_agg(a.low ORDER BY a.low) AS low, array_agg(a.high ORDER BY a.low) AS high FROM allowed a
+                      WHERE a.product = dose.productvariantid AND (a.amount = dose.quantity
+                            OR NOT EXISTS (SELECT 1 FROM allowed n WHERE n.product = a.product AND n.amount = dose.quantity))) AS range
+                  CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM unnest(range.low, range.high) AS one(low, high)
+                      WHERE age.months BETWEEN one.low - :tolerance_months AND one.high + :tolerance_months) AS fits) AS fit
+                  WHERE range.low IS NOT NULL
+                  GROUP BY earlier.id, earlier.at) AS visit) AS before
+          WHERE NOT before.fits
+          ORDER BY c.worker, c.person, c.given_at
+      )
+      SELECT f.worker, area.path AS area, f.younger, f.changed_at, f.given_at, f.arrived_at
+      FROM found f JOIN unnest(:projects, :area_paths) AS area(projectid, path) USING (projectid)
+
+# children_changed_steps says when and where the count went up, so the flag is dated by the child that broke the limit.
+measure: |
+  SELECT worker,
+         count(*) AS children_changed,
+         jsonb_agg(jsonb_build_object('at', given_at, 'area', area) ORDER BY given_at, changed_at) AS children_changed_steps,
+         jsonb_build_object(
+           'changed_to_younger', count(*) FILTER (WHERE younger),
+           'changed_to_older', count(*) FILTER (WHERE younger IS NOT TRUE),
+           'usual_seconds_from_change_to_dose', percentile_disc(0.5) WITHIN GROUP (ORDER BY (given_at - changed_at) / 1000),
+           'deliveries_today', coalesce(max(deliveries), 0),
+           'first_at', (array_agg(changed_at ORDER BY given_at, changed_at))[1]) AS evidence
+  FROM jsonb_to_recordset(:changes::jsonb) AS c(worker text, area text, younger boolean, changed_at bigint, given_at bigint, arrived_at bigint)
+  LEFT JOIN jsonb_to_recordset(:delivered::jsonb) AS d(worker text, deliveries int) USING (worker)
+  WHERE arrived_at <= :now
+  GROUP BY worker

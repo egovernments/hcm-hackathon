@@ -18,24 +18,17 @@ import java.util.List;
 import java.util.Random;
 import java.util.stream.IntStream;
 import org.egov.fieldwatch.TestRules;
-import org.egov.fieldwatch.TestSettings;
-import org.egov.fieldwatch.checks.signals.AgeChanges;
-import org.egov.fieldwatch.checks.signals.AreaCoverages;
+import org.egov.fieldwatch.TestSignals;
 import org.egov.fieldwatch.checks.signals.ChildResults;
 import org.egov.fieldwatch.checks.signals.LeftoverStock;
 import org.egov.fieldwatch.checks.signals.OpenShipments;
-import org.egov.fieldwatch.checks.signals.StoreCounts;
 import org.egov.fieldwatch.checks.signals.WorkerDeliveries;
-import org.egov.fieldwatch.checks.signals.WorkerSpots;
 import org.egov.fieldwatch.checks.signals.WorkerStock;
 import org.egov.fieldwatch.checks.signals.WorkerSyncs;
-import org.egov.fieldwatch.engine.AgeChangeSource;
-import org.egov.fieldwatch.engine.CoverageSource;
-import org.egov.fieldwatch.engine.SpotSource;
+import org.egov.fieldwatch.engine.HcmDatabase;
 import org.egov.fieldwatch.engine.StockSource;
 import org.egov.fieldwatch.engine.SyncSource;
 import org.egov.fieldwatch.engine.VisitSource;
-import org.egov.fieldwatch.engine.WarehouseSource;
 import org.egov.fieldwatch.store.RuleStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -48,10 +41,10 @@ class RuleBookTest {
 
     static RuleRunner realRunner() {
         StockSource stock = mock(StockSource.class);
-        return new RuleRunner(List.of(new WorkerDeliveries(), new WorkerSpots(mock(SpotSource.class)), new AgeChanges(mock(AgeChangeSource.class)),
-                new WorkerStock(stock), new LeftoverStock(stock), new OpenShipments(stock), new StoreCounts(mock(WarehouseSource.class)),
-                new WorkerSyncs(mock(SyncSource.class)), new AreaCoverages(mock(CoverageSource.class), TestSettings.TUNING),
-                new ChildResults(mock(VisitSource.class))));
+        HcmDatabase hcm = mock(HcmDatabase.class);
+        return new RuleRunner(List.of(new WorkerDeliveries(), new WorkerStock(stock), new LeftoverStock(stock), new OpenShipments(stock),
+                new WorkerSyncs(mock(SyncSource.class)), new ChildResults(mock(VisitSource.class)), TestSignals.on(hcm, "worker_spots"),
+                TestSignals.on(hcm, "age_changes"), TestSignals.on(hcm, "store_counts"), TestSignals.on(hcm, "area_coverage")));
     }
 
     private RuleBook book(RuleRunner runner) throws IOException {

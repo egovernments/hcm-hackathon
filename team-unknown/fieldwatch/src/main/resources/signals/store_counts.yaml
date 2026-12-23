@@ -1,0 +1,40 @@
+# Stock counted by hand in a warehouse, against what the records say should be there. HCM saves both numbers with each count.
+# One reading per product, about the area and not a worker. The last count of the day is used, so a recount can clear it.
+code: store_counts
+description: How far a warehouse's count is from its records, for each product
+subject: AREA
+hours_after_day: 0
+over_limit_as: counts_that_differ
+metrics:
+  - {name: difference_packs, unit: packs, min: 0, max: 100000}
+  - {name: difference_pct, unit: "% of the packs in the records", min: 0, max: 100}
+
+read:
+  # expected is below zero when more left than arrived. A district or state store has no area of its own, so it is left out.
+  - name: counts
+    sql: |
+      SELECT area.path AS area, c.product, c.expected, c.counted, c.counted_at
+      FROM (SELECT DISTINCT ON (referenceid, facilityid, productvariantid)
+                   referenceid AS projectid, productvariantid AS product, calculatedcount AS expected, physicalrecordedcount AS counted,
+                   createdtime AS counted_at
+            FROM stock_reconciliation_log
+            WHERE tenantid = :tenant AND referenceidtype = 'PROJECT' AND NOT coalesce(isdeleted, false)
+              AND calculatedcount IS NOT NULL AND physicalrecordedcount IS NOT NULL
+              AND createdtime >= :day_start AND createdtime < :day_end
+            ORDER BY referenceid, facilityid, productvariantid, createdtime DESC) AS c
+      JOIN unnest(:projects, :area_paths) AS area(projectid, path) USING (projectid)
+      WHERE area.path !~ '^/|//'
+
+# When the records say nothing should be there, any difference is more than every share: 1000%.
+measure: |
+  SELECT area, counted_at AS at,
+         abs(counted - expected) AS difference_packs,
+         CASE WHEN expected <= 0 THEN 1000 ELSE 100.0 * abs(counted - expected) / expected END AS difference_pct,
+         jsonb_build_object(
+           'packs_in_the_records', expected,
+           'packs_counted', counted,
+           'fewer_than_recorded', counted < expected,
+           'records_below_zero', expected < 0,
+           'counts_that_day', count(*) OVER (PARTITION BY area)) AS evidence
+  FROM jsonb_to_recordset(:counts::jsonb) AS c(area text, product text, expected bigint, counted bigint, counted_at bigint)
+  ORDER BY area COLLATE "C", product COLLATE "C"
