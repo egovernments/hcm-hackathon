@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   CONNECT_TIMEOUT_MS,
   ElevenLabsVoiceEngine,
+  QUIET_RECONNECT_MS,
   RETRY_MS,
   SETTLE_MS,
   SILENT_SERVER_MS,
@@ -254,8 +255,6 @@ test('a dropped line reconnects with a fresh token and keeps the transcript', as
   socket.commit('Suresh and Lakshmi.');
   socket.receive('partial_transcript', { text: 'Arjun is 18 months' });
   socket.drop();
-  assert.deepEqual(seen.errors, [SPOKEN.signalLost]);
-  assert.equal(seen.errors[0], 'Signal lost, reconnecting');
   assert.equal(seen.statuses.at(-1), 'reconnecting');
   assert.equal(engine.transcript, 'Suresh and Lakshmi. Arjun is 18 months');
 
@@ -263,6 +262,8 @@ test('a dropped line reconnects with a fresh token and keeps the transcript', as
   assert.equal(env.sockets.length, 2);
   assert.equal(new URL(env.sockets[1].url).searchParams.get('token'), 'token-2');
   env.sockets[1].ready();
+  await run(t, env, QUIET_RECONNECT_MS * 2);
+  assert.deepEqual(seen.errors, [], 'a drop mended at once is not announced');
   env.sockets[1].commit('No fever. Dastak done.');
   assert.equal(seen.statuses.at(-1), 'listening');
   assert.equal(engine.transcript, 'Suresh and Lakshmi. Arjun is 18 months No fever.');
@@ -271,6 +272,27 @@ test('a dropped line reconnects with a fresh token and keeps the transcript', as
   // Late messages from the dead socket are ignored.
   socket.commit('Dastak cancel');
   assert.deepEqual(seen.commands, ['dastak_done']);
+});
+
+test('an outage longer than the quiet window is announced, once', async (t) => {
+  const { env, socket, seen } = await listening(t);
+  env.failTokens = new Error('offline');
+  socket.drop();
+  await run(t, env, QUIET_RECONNECT_MS - 100);
+  assert.deepEqual(seen.errors, []);
+  await run(t, env, 200);
+  assert.deepEqual(seen.errors, ['Signal lost, reconnecting']);
+});
+
+test('a line that keeps dropping is announced, even if each drop mends quickly', async (t) => {
+  const { env, socket, seen } = await listening(t);
+  socket.drop();
+  await run(t, env, RETRY_MS[0]);
+  env.sockets[1].ready();
+  await run(t, env, 1000);
+  env.sockets[1].drop();
+  await run(t, env, QUIET_RECONNECT_MS);
+  assert.deepEqual(seen.errors, [SPOKEN.signalLost]);
 });
 
 test('one outage is announced once, and retries back off', async (t) => {
@@ -285,6 +307,7 @@ test('one outage is announced once, and retries back off', async (t) => {
   env.sockets[1].ready();
   await run(t, env, 11_000);
   env.sockets.at(-1).drop();
+  await run(t, env, QUIET_RECONNECT_MS);
   assert.deepEqual(seen.errors, [SPOKEN.signalLost, SPOKEN.signalLost], 'a new outage speaks again');
 });
 

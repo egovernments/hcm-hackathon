@@ -53,6 +53,8 @@ export const RETRY_MS = [500, 1000, 2000, 4000, 8000, 10_000];
 export const CONNECT_TIMEOUT_MS = 8000;
 /** Keepalives arrive every 2 s, so this long without one means a dead line. */
 export const SILENT_SERVER_MS = 8000;
+/** A drop mended faster than this is not announced: the worker would only hear noise. */
+export const QUIET_RECONNECT_MS = 3000;
 /** A session this old counts as recovered. */
 export const STABLE_MS = 10_000;
 export const SILENT_MIC_MS = 4000;
@@ -89,8 +91,11 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
   private audioAt = 0;
   private ticker: ReturnType<typeof setInterval> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private announceTimer: ReturnType<typeof setTimeout> | undefined;
   private retries = 0;
   private outage = false;
+  /** The current outage has been said out loud. */
+  private announced = false;
   private everConnected = false;
   private status: VoiceStatus = 'stopped';
   private speaking = false;
@@ -129,6 +134,8 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
     this.run++;
     clearInterval(this.ticker);
     clearTimeout(this.retryTimer);
+    clearTimeout(this.announceTimer);
+    this.announceTimer = undefined;
     this.endSession();
     this.mic?.close();
     this.mic = null;
@@ -150,6 +157,7 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
     this.env.unlock();
     this.retries = 0;
     this.outage = false;
+    this.announced = false;
     this.everConnected = false;
     this.openingMic = false;
     this.setStatus('connecting');
@@ -249,10 +257,13 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
     if (event.type === 'ready') {
       session.ready = true;
       this.everConnected = true;
+      clearTimeout(this.announceTimer);
+      this.announceTimer = undefined;
       clearTimeout(session.connectTimer);
       session.stableTimer = setTimeout(() => {
         this.retries = 0;
         this.outage = false;
+        this.announced = false;
       }, STABLE_MS);
       this.setStatus('listening');
       session.settle(true);
@@ -337,9 +348,16 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
     this.endSession();
     if (!this.running) return;
     const run = this.run;
-    if (!this.outage) {
-      this.outage = true;
-      this.emit('error', sentence ?? (this.everConnected ? SPOKEN.signalLost : SPOKEN.noSignal));
+    this.outage = true;
+    if (!this.announced && this.announceTimer === undefined) {
+      const announce = () => {
+        this.announceTimer = undefined;
+        this.announced = true;
+        this.emit('error', sentence ?? (this.everConnected ? SPOKEN.signalLost : SPOKEN.noSignal));
+      };
+      // A failed first connection is said at once: start() has just resolved false.
+      if (this.everConnected) this.announceTimer = setTimeout(announce, QUIET_RECONNECT_MS);
+      else announce();
     }
     if (run !== this.run) return;
     this.setStatus('reconnecting');
