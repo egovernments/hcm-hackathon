@@ -29,6 +29,7 @@ from app.domain.profile import PlaceKind, Profile
 from app.services.calculation.numbers import PlanValue, Values
 from app.services.integrity.checks import CheckRun
 from app.services.integrity.source import load_source
+from app.services.issues.guide import step_of
 from app.services.mapping.sheets import plan_profile
 from app.services.outside_data.queries import list_datasets
 from app.services.planning.extras import extras_of
@@ -255,6 +256,8 @@ def _quality(session: Session, microplan_id: str, run: CheckRun, geography: p.Ge
                 decision_note=i.decision_note,
                 decided_by=i.decided_by,
                 decided_at=i.decided_at,
+                step=step_of(i.rule),
+                asked_team_at=i.asked_team_at,
             )
             for i in issues
         ],

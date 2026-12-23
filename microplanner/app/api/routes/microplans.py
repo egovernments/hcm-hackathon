@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query, status
+from fastapi import APIRouter, Path, Query, Response, status
 
 from app.api.deps import Boundaries, CurrentUser, Db, TenantPlan
+from app.api.downloads import XLSX, attachment
 from app.api.schemas import (
     CODE_MAX,
     CODE_PATTERN,
@@ -29,6 +30,7 @@ from app.api.schemas import (
     TemplateOut,
 )
 from app.core.config import get_settings
+from app.services.export.field_checks import field_checks_workbook
 from app.services.history.change_log import history
 from app.services.issues.commands import list_issues
 from app.services.issues.team import ask_team, team_is_done
@@ -159,6 +161,12 @@ def team_done(
 ) -> IssueOut:
     """The team answered, or need not look any more. What was decided stays as it is."""
     return IssueOut.model_validate(team_is_done(db, plan.id, issue_id, user, note=note))
+
+
+@router.get("/microplans/{microplan_id}/field-checks", tags=["issues"])
+def field_checks(plan: TenantPlan, db: Db) -> Response:
+    """An Excel list of everything still to check on the ground, with empty columns for the answers."""
+    return attachment(f"to_check_{plan.id}.xlsx", field_checks_workbook(db, plan), XLSX)
 
 
 @router.get("/microplans/{microplan_id}/story", response_model=list[StoryEntryOut], tags=["history"])
