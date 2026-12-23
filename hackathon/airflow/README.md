@@ -30,6 +30,32 @@ To check the image builds without deploying: `hackathon/airflow/deploy.sh --loca
 
 On the server: `hack-list` shows whether the service runs, `hack-logs airflow` shows its log.
 
+## Report service DAGs
+
+| DAG | Starts | What it does |
+|---|---|---|
+| `report_generate` | Only when the report service triggers it (`conf`: `runId`, `tenantId`) | Calls `POST /internal/runs/_execute`, repeating the call every poll interval (task in `reschedule` mode, so no worker slot is held) until the run is `COMPLETED` or `CANCELLED`. `FAILED` fails the task without retry. |
+
+Both DAGs read the Connection `report_service_internal` (`dags/report_service_client.py`): `host`, `schema` (http or https) and `port` give the service, `extra.base_path` its internal base path, `password` the service credential sent as a Bearer token. Calls that fail to connect or answer 5xx are retried with backoff; a 4xx fails without retry. Logs carry run ids, statuses and counts only.
+
+Variables are read from the environment at parse time, so set them as `AIRFLOW_VAR_<NAME>` in `.env`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `report_service_connect_timeout_s` | 5 | Connect timeout |
+| `report_service_read_timeout_s` | 60 | Read timeout |
+| `report_service_retries` | 5 | Airflow retries on unreachable or 5xx |
+| `report_service_retry_delay_s` | 30 | First retry delay, doubled each time |
+| `report_service_max_retry_delay_s` | 600 | Longest retry delay |
+| `report_generate_max_active_runs` | 4 | Reports running at once |
+| `report_generate_poll_interval_s` | 15 | Seconds between status calls |
+| `report_generate_timeout_s` | 7200 | Longest wait for one run |
+
+Tests run inside the image:
+```bash
+docker build -t hcm-airflow-test hackathon/airflow && docker run --rm -v "$PWD/hackathon/airflow":/src -w /src --entrypoint bash hcm-airflow-test -c "pip install -q pytest && python -m pytest -q -p no:cacheprovider tests"
+```
+
 ## Limits
 
 - Nothing is kept between restarts or deploys: run history, task logs, and Variables or Connections set in the web page start empty. Put Connections and Variables in `.env` (`AIRFLOW_CONN_<ID>`, `AIRFLOW_VAR_<NAME>`).
