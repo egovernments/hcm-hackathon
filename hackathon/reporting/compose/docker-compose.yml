@@ -22,6 +22,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      airflow:
+        condition: service_healthy
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
       REPORT_DB_URL: jdbc:postgresql://postgres:5432/report
@@ -69,6 +71,12 @@ services:
       - /dev/null:/opt/airflow/dags/schedule_dispatcher.py:ro
     ports:
       - "127.0.0.1:18081:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/api/v2/monitor/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 120s
     mem_limit: 1800m
 
 volumes:
