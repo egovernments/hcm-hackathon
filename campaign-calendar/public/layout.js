@@ -74,3 +74,13 @@ export const nestParts = (campaigns, first, last) => {
     return { campaign: p.campaign, from, span: to - from + 1, depth: p.depth, inset: deepest && (SLIMMEST * p.depth) / deepest, label };
   });
 };
+
+/**
+ * Shares the height left for the month equally: every week is as tall as the others, however many campaigns it has. What does not fit is counted as "+3 more".
+ * Bars are `most` high, or a little lower, down to `least`, if one more then fits. A week always shows at least one.
+ */
+export const equalWeeks = (weeks, all, dates, least, most) => {
+  const height = Math.max(Math.floor(all / weeks), Math.ceil(dates + least)), lanes = Math.max(1, Math.floor((height - dates) / least));
+  const full = Math.floor((height - dates) / most), extra = lanes > full; // lower bars only for one more, not for many
+  return { height, lanes: extra ? full + 1 : full, bar: extra ? (height - dates) / (full + 1) : most };
+};
