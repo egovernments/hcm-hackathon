@@ -64,7 +64,7 @@
 - id: R-CLOCK-01
   version: 1
   check: phone_clock
-  title: The phone's clock is wrong
+  title: Phone date or time is wrong, so this work cannot be checked
   severity: medium
   params: {spare_minutes: 5, max_records: 4}
   explanation: "{measured} records carry a time that had not come yet when they reached the server. The limit is {threshold}. The other checks cannot use them."
