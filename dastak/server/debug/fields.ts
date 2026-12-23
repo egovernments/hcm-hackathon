@@ -164,6 +164,8 @@ function childChecklists(
     const childRef = siblingRef(beneficiaryRef, 'i');
     const taskRef = siblingRef(beneficiaryRef, 'pt');
     const task = found.get('task')?.get(taskRef);
+    // A referred child has no task: Dastak puts its eligibility answers on the referral.
+    const referral = found.get('referral')?.get(siblingRef(beneficiaryRef, 'r'));
     const childIds = new Set(
       [beneficiaryRef, childRef, taskRef]
         .flatMap((ref) => SENT_ENTITIES.map((e) => found.get(e)?.get(ref)))
@@ -180,6 +182,11 @@ function childChecklists(
         const fromTask = additionalField(task, q.code);
         if (fromTask !== null) {
           answers.set(q.code, { value: fromTask, savedIn: `task.additionalFields[${q.code}]` });
+          continue;
+        }
+        const fromReferral = additionalField(referral, q.code);
+        if (fromReferral !== null) {
+          answers.set(q.code, { value: fromReferral, savedIn: `referral.additionalFields[${q.code}]` });
           continue;
         }
         for (const s of childServices) {

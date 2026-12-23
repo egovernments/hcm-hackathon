@@ -5,7 +5,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import type { StoredVisit } from '../db/visits';
 import { createApp } from '../index';
 import { checklistRows, classify, flatten, loadFieldRules, type FieldRow } from './field-rules';
-import type { VisitFields } from './fields';
+import { visitFields, type VisitFields } from './fields';
 import type { HcmSearcher } from './hcm-search';
 import { resetLoginThrottle } from './session';
 
@@ -276,4 +276,33 @@ test('hcm-fields says lookup failed and never logs an HCM body', async () => {
   }
   assert.ok(logged.length > 0);
   assert.ok(logged.every((line) => !line.includes('SECRET') && !line.includes('abc123')), logged.join('\n'));
+});
+
+test('a referred child shows the eligibility answers saved on its referral', async () => {
+  const visit = storedVisit();
+  visit.sentRefs = { household: [], individual: ['dastak-v1-i0'], member: [], beneficiary: ['dastak-v1-pb0'], task: [], referral: ['dastak-v1-r0'] };
+  const records: Record<string, unknown[]> = {
+    Individual: [child(0, 'Testchild Alpha')],
+    ProjectBeneficiary: [{ id: 'B-0', clientReferenceId: 'dastak-v1-pb0', projectId: 'P-1', beneficiaryClientReferenceId: 'dastak-v1-i0' }],
+    HFReferral: [{ id: 'R-0', clientReferenceId: 'dastak-v1-r0', symptom: 'SICK', additionalFields: { schema: 'HFReferral', version: 1, fields: [{ key: 'ec1', value: 'YES' }, { key: 'ec2', value: 'NO' }] } }],
+  };
+  const plural: Record<string, string> = { Individual: 'Individual', ProjectBeneficiary: 'ProjectBeneficiaries', HFReferral: 'HFReferrals' };
+  const searcher: HcmSearcher = {
+    tenantId: 'kb',
+    async rawPost<T>(_path: string, entity: Record<string, unknown>) {
+      const key = Object.keys(entity)[0]!;
+      if (key === 'ServiceCriteria') return { Services: [] } as T;
+      if (key === 'ServiceDefinitionCriteria') return { ServiceDefinitions: [] } as T;
+      const wanted = (entity[key] as { clientReferenceId: string[] }).clientReferenceId;
+      return { [plural[key]!]: (records[key] ?? []).filter((r) => wanted.includes((r as { clientReferenceId: string }).clientReferenceId)) } as T;
+    },
+  };
+  const out = await visitFields(searcher, visit, rules);
+  const eligibility = out.checklists.filter((c) => c.checklistId === 'eligibility');
+  assert.equal(eligibility.length, 1);
+  assert.equal(eligibility[0]!.saved, true);
+  const ec1 = eligibility[0]!.questions.find((q) => q.code === 'ec1')!;
+  assert.deepEqual([ec1.answer, ec1.savedIn, ec1.status], ['YES', 'referral.additionalFields[ec1]', 'ok']);
+  assert.equal(eligibility[0]!.questions.find((q) => q.code === 'ec3')!.status, 'missing');
+  assert.equal(out.checklists.filter((c) => c.checklistId === 'delivery').length, 0, 'a referred child was not dosed');
 });
