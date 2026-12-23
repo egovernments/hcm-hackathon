@@ -11,6 +11,7 @@ Status: **Built, 2026-12-22.** Read-only, aggregates only. Figures below were re
 | `team_days` | Daily progress, sync timing | `<state>.project_task` | Per team and day: delivered, delivered that had arrived by the run, last arrival time |
 | `worker_days` | A person with no data | `<state>.project_task` | Per team, login and day: records that had arrived by the run |
 | `refusals` | Refusals | `<state>.project_task`, `<state>.address` | Per team and locality: refused and all records |
+| `outcomes` | What happened at the day's visits | `<state>.project_task` | Records of the day by status: delivered, refused, door closed, visited only, not eligible, other. The status names for a closed house are assumed: the data has none yet |
 | `stock` | Stock count gap | `marts.stock_reconciliation` | Per facility: the difference, where there is one |
 | `outside` | Work outside the assigned area | `marts.outside_assigned_area` | Per team and locality: records, people, minutes |
 

@@ -133,6 +133,9 @@
     RX = {
       viewer: v.role === 'viewer', // the health facility supervisor: sees the confirmed plan, changes nothing
       target() { return views[S.day].campaign_target || 0; }, // after an extension the target stays what it was; only the days grow
+      outcomes() { // what happened at the day's visits besides a delivery; null when the run did not read it
+        return views[S.day].outcomes || null;
+      },
       owed(t) { // the share of earlier arrears the service put into tomorrow for this team
         return (((views[S.day].plan || {}).teams || []).find((x) => x.id === t.id) || {}).owed || null;
       },

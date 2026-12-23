@@ -79,6 +79,12 @@ class ReadLayerTest(unittest.TestCase):
         self.assertEqual(f["stock"], [dict(place="Facility HF_1", gap=30, share=0.03, days=2)])
         self.assertEqual(f["outside"], [dict(place="LOC_9", team="T1", records=26, people=1, minutes=95)])
 
+    def test_outcomes_of_the_day_are_counted_by_status(self):
+        f = self.layer(outcomes=[("ADMINISTRATION_SUCCESS", 300), ("BENEFICIARY_REFUSED", 4), ("VISITED", 12), ("INELIGIBLE", 3),
+                                 ("CLOSED_HOUSEHOLD", 5), ("SOMETHING_NEW", 2)]).day_facts(2)
+        self.assertEqual(f["outcomes"], dict(delivered=300, refused=4, closed=5, visited=12, ineligible=3, other=2))
+        self.assertEqual(self.layer().day_facts(2)["outcomes"], dict(delivered=0, refused=0, closed=0, visited=0, ineligible=0, other=0))
+
     def test_what_is_not_read_is_listed_and_left_empty(self):
         f = self.layer().day_facts(1)
         self.assertEqual((f["villages"], f["other_team"]), ([], []))

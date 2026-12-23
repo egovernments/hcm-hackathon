@@ -217,6 +217,13 @@
     sync.hidden = !html;
   }
 
+  function outcomeRow(row) { // visits of the day that ended without a delivery, shown also when every count is zero
+    const o = RX && RX.outcomes ? RX.outcomes() : null;
+    if (!o) return '';
+    const n = o.refused + o.closed + o.visited + o.ineligible + o.other;
+    return row(fmt(n), 'visits on Day ' + S.day + ' without a delivery: ' + fmt(o.refused) + ' refused, ' + fmt(o.closed) + ' door closed, ' + fmt(o.visited) +
+      ' visited only, ' + fmt(o.ineligible) + ' not eligible' + (o.other ? ', ' + fmt(o.other) + ' other' : '') + '.');
+  }
   function standing() { // where the campaign stands, beside tomorrow's plan
     const tot = T.reduce((a, t) => a + done(t), 0), plan = PT();
     const target = RX && RX.target ? RX.target() || plan * DAYS : 0, before = RX && RX.before ? RX.before() : null;
@@ -229,6 +236,7 @@
         row(fmt(tot), 'reached on Day ' + S.day + ', ' + Math.round(tot / plan * 100) + '% of the ' + fmt(plan) + ' planned') +
         row(Math.round(sofar / target * 100) + '%', 'of the campaign: ' + fmt(sofar) + ' of ' + fmt(target) + '. The plan expected ' + due + '% by now.') +
         (owed ? row(fmt(owed), 'in arrears: planned on the days before Day ' + S.day + ' and not reached') : '') +
+        outcomeRow(row) +
         row(fmt(sofar / S.day), 'a day so far.' + (days > 0 ? ' Finishing on Day ' + DAYS + ' needs ' + fmt(left / days) + ' a day.' : ' ' + fmt(left) + ' are still to reach.')) + '</div>';
     }
     if (stand.dataset.html !== html) { stand.dataset.html = html; stand.innerHTML = html; }

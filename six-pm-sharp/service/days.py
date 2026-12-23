@@ -290,7 +290,7 @@ class Days:
             extension=dict(day=ext["day"], extra_days=ext["extra_days"], total_days=ext["total_days"], planned_days=ext["planned_days"],
                            at=ext["at"], reason=ext["reason"]) if ext else None,
             campaign=facts.get("campaign", ""), total_days=facts.get("total_days"), not_read=facts.get("not_read", []), done_before=facts.get("done_before", 0),
-            arrears=self._arrears(day),
+            arrears=self._arrears(day), outcomes=facts.get("outcomes"),
             run=dict(number=run["run_no"], at=run["at"], include_late=run["include_late"], rules_version=run["rules_version"]),
             teams=facts["teams"],
             recommendations=shown,

@@ -9,6 +9,20 @@ from datetime import date, datetime, timedelta, timezone
 
 IST = timezone(timedelta(hours=5, minutes=30))
 DELIVERED, REFUSED = "ADMINISTRATION_SUCCESS", "BENEFICIARY_REFUSED"
+
+
+def outcome_of(status):
+    """Which of the six outcomes a task status belongs to. The names for a closed house are assumed: the data has none yet."""
+    s = str(status or "").upper()
+    if s == DELIVERED:
+        return "delivered"
+    if s == REFUSED:
+        return "refused"
+    if "CLOSED" in s or "ABSENT" in s or "NOT_HOME" in s:
+        return "closed"
+    return dict(VISITED="visited", INELIGIBLE="ineligible").get(s, "other")
+
+
 _EVENT_DATE = "(to_timestamp(clientcreatedtime / 1000.0) AT TIME ZONE 'Asia/Kolkata')::date::text"
 
 # One query per need. {s} is the state schema from the campaign file, checked there to be letters and digits only.
@@ -37,6 +51,13 @@ QUERIES = dict(
         WHERE t.projectid::text = ANY(:ids) AND NOT COALESCE(t.isdeleted, false)
           AND t.clientcreatedtime >= :day_ms AND t.clientcreatedtime < :to_ms AND t.createdtime <= :cut
         GROUP BY 1, 2 HAVING count(*) FILTER (WHERE t.status = '{REFUSED}') > 0""",  # noqa: S608
+    # Need: what happened at each visit. Records of the day by status, as the run saw them.
+    outcomes="""
+        SELECT status::text, count(*)
+        FROM {s}.project_task
+        WHERE projectid::text = ANY(:ids) AND NOT COALESCE(isdeleted, false)
+          AND clientcreatedtime >= :day_ms AND clientcreatedtime < :to_ms AND createdtime <= :cut
+        GROUP BY 1""",  # noqa: S608
     # Need: stock. Reconciliations up to the day whose physical count differs from the calculated one.
     stock="""
         SELECT boundary_code, sum(abs(discrepancy)) AS gap, sum(calculated_count) AS calculated, count(DISTINCT event_date) AS days
@@ -122,8 +143,15 @@ class ReadLayer:
             campaign=self.c.get("campaign_name", self.c["campaign_id"]), day=day, total_days=len(self.dates), source="postgres",
             done_before=done_before, teams=teams,
             villages=[], other_team=[], not_read=sorted(NOT_READ.values()),
-            refusals=self._refusals(span, d), stock=self._stock(ids, iso), outside=self._outside(ids, iso),
+            refusals=self._refusals(span, d), outcomes=self._outcomes(span, d), stock=self._stock(ids, iso), outside=self._outside(ids, iso),
             silent=self._silent(span, day))
+
+    def _outcomes(self, span, d):
+        """The day's records by what happened at the visit. A status that is not known here is counted under `other`."""
+        out = dict(delivered=0, refused=0, closed=0, visited=0, ineligible=0, other=0)
+        for status, n in self._q("outcomes", ids=span["ids"], cut=span["cut"], day_ms=_ms(d), to_ms=span["to_ms"]):
+            out[outcome_of(status)] += int(n)
+        return out
 
     def _refusals(self, span, d):
         rows = self._q("refusals", ids=span["ids"], cut=span["cut"], day_ms=_ms(d), to_ms=span["to_ms"])
