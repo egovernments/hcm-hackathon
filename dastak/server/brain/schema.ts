@@ -43,6 +43,10 @@ export interface RawDeliveryLine {
   packGiven: string | null;
   /** Transcript words saying the child is not at home; needed with absent. */
   absentQuote: string | null;
+  /** The photos clearly show this child's pack handed to the family. */
+  photoHandover?: boolean;
+  /** Transcript words asking the family to give the dose, not yet seen taken. */
+  giveQuote?: string | null;
 }
 
 export interface RawEligibility {
@@ -199,6 +203,8 @@ export function parseModelOutput(text: string): RawModelResult {
       referralQuote: strOrNull(o.referralQuote, `${p}.referralQuote`),
       packGiven: strOrNull(o.packGiven, `${p}.packGiven`),
       absentQuote: strOrNull(o.absentQuote, `${p}.absentQuote`),
+      ...(o.photoHandover === true ? { photoHandover: true } : {}),
+      ...(o.giveQuote ? { giveQuote: str(o.giveQuote, `${p}.giveQuote`) } : {}),
     };
   });
 

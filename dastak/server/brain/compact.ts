@@ -51,6 +51,8 @@ export interface CompactResult {
     to: string | null;
     pk: string | null;
     aw: string | null;
+    ho: boolean;
+    gq: string | null;
   }>;
   e: Array<{ i: number; s: boolean | null; f: boolean | null; q: boolean | null }>;
   ph: { n: number | null; u: boolean };
@@ -126,6 +128,8 @@ export function buildCompactSchema(config: BrainTenantConfig): Record<string, un
         to: { type: ['string', 'null'], description: 'The adult who received the doses, when not the head.' },
         pk: nullable({ type: 'string', enum: products }),
         aw: { type: ['string', 'null'], description: 'With ab: exact transcript words saying the child is not at home.' },
+        ho: { type: 'boolean', description: "Photos clearly show this child's pack handed to the family." },
+        gq: { type: ['string', 'null'], description: 'With no: exact transcript words asking the family to give the dose.' },
       }),
     },
     e: {
@@ -219,6 +223,8 @@ export function parseCompactOutput(text: string, config: BrainTenantConfig): Raw
         recipientName: x?.to ?? null,
         packGiven: x?.pk ?? null,
         absentQuote: x?.aw ?? null,
+        photoHandover: x?.ho ?? false,
+        giveQuote: x?.gq ?? null,
       };
     }),
     eligibility: list(root.e, '$.e').map((x) => ({
@@ -266,6 +272,8 @@ export function toCompact(raw: RawModelResult): CompactResult {
       to: x.recipientName,
       pk: x.packGiven,
       aw: x.absentQuote,
+      ho: x.photoHandover ?? false,
+      gq: x.giveQuote ?? null,
     })),
     e: raw.eligibility.map((x) => ({ i: x.individualIndex, s: x.sick, f: x.fever, q: x.spaqRecently })),
     ph: { n: raw.photos.dosesSeen, u: raw.photos.unclear },

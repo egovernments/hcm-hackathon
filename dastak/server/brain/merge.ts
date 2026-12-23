@@ -77,7 +77,7 @@ function matchIndividuals(before: VisitResult['individuals'], now: RawIndividual
 }
 
 /** True when the worker has said, in words, that the dose was not given. */
-function saidNotGiven(raw: RawModelResult, config: BrainTenantConfig, transcript: string): boolean {
+export function saidNotGiven(raw: RawModelResult, config: BrainTenantConfig, transcript: string): boolean {
   const holdDose = config.sopScenarios
     .flatMap((s) => s.requiredActions)
     .find((step) => step.whenSickChildDosed);

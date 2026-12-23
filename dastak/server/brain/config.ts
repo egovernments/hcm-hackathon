@@ -79,6 +79,8 @@ export interface SopStep {
   needs?: 'eligibility' | 'refusalReason' | 'recipientName' | 'referral';
   /** Forced to missed when a sick child is recorded as dosed, whatever the scenario. */
   whenSickChildDosed?: boolean;
+  /** "Dose taken while the worker watched": left partial until it is confirmed. */
+  watched?: boolean;
 }
 
 export interface SpokenLine {
@@ -106,7 +108,7 @@ export interface SpokenLines {
   /** A sick child who was dosed, until the referral is recorded. */
   breach: Record<'fever' | 'sick', SpokenLine>;
   /** Advisory checks on facts the AI reports. */
-  checks: Record<'wrongPack' | 'wrongPackNoGender' | 'countMismatch' | 'unclearPhotos', SpokenLine>;
+  checks: Record<'wrongPack' | 'wrongPackNoGender' | 'countMismatch' | 'unclearPhotos' | 'confirmSwallowed', SpokenLine>;
 }
 
 /** A scenario as the SOP file writes it: every action and message is a step. */

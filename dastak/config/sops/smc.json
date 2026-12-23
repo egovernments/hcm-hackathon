@@ -212,6 +212,11 @@
         "spoken": "{children} due, {doses} seen.",
         "draft": true
       },
+      "confirmSwallowed": {
+        "spoken": "Confirm {child} swallowed today's dose.",
+        "draft": true,
+        "_note": "Reminder, never blocking: the right pack was seen handed over and the worker asked for the dose to be given, but nobody was seen or heard taking it."
+      },
       "unclearPhotos": {
         "spoken": "Hold the packs up to the camera.",
         "draft": true
@@ -255,6 +260,7 @@
           "spoken": "watch {child} take today's dose.",
           "draft": true,
           "about": "dosed",
+          "watched": true,
           "speakOnlyIf": "dose_given",
           "_note": "Advisory since 22 Dec 2026: HCM has no delivery checklist for this campaign. Read out once, never stops the visit."
         },
@@ -410,6 +416,7 @@
           "spoken": "watch {child} take today's dose.",
           "draft": true,
           "about": "dosed",
+          "watched": true,
           "speakOnlyIf": "dose_given"
         },
         {

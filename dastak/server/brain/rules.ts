@@ -14,6 +14,8 @@
  *    blocking, and absent needs the transcript's word for it (merge.ts);
  *  - a child known to be sick or feverish is never asked about the dose: the
  *    referral line covers them;
+ *  - a pack seen handed over, with the dose asked for, is a delivery the worker
+ *    is reminded to confirm (handover.ts);
  *  - round 2+ can only supply facts, never take them back (merge.ts);
  *  - a step about a given dose is never listed when no child was dosed, and
  *    confirm refuses a result that lists one as covered;
@@ -27,6 +29,7 @@
 import type { DeliveryLine, Gap, VisitCapture, VisitResult } from '../../contracts';
 import { sickChildrenDosed, type Breach } from './breach';
 import type { BrainSopScenario, BrainTenantConfig, SopStep } from './config';
+import { applyHandover } from './handover';
 import { feverNeeded, feverUnknown, mergeWithPrevious, openSteps, stepSupplied } from './merge';
 import type { RawModelResult, RawSopCheck } from './schema';
 import {
@@ -50,7 +53,7 @@ const MAX_REMINDERS = 2;
  * `remindersHeard`: every reminder line already read at this door, so each
  * round reads the next ones, whether or not the earlier ones were acted on.
  */
-export type BrainResult = VisitResult & { remindersHeard?: string[] };
+export type BrainResult = VisitResult & { remindersHeard?: string[]; unconfirmed?: number[] };
 
 function norm(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
@@ -143,6 +146,18 @@ function sopLine(step: SopStep, raw: RawModelResult, facts: ChildFacts): string 
         ? [...facts.dosed]
         : facts.children;
   return fill(step.spoken, { child: joinNames(about.map((i) => raw.individuals[i]?.name ?? '')) });
+}
+
+/**
+ * The watched-dose step where a dose was only inferred: partial, unless it was
+ * missed for another child, whose line then names that child alone.
+ */
+function markUnconfirmed(reports: StepReport[], facts: ChildFacts, unconfirmed: number[]): StepReport[] {
+  if (!unconfirmed.length) return reports;
+  const others = [...facts.dosed].some((i) => !unconfirmed.includes(i));
+  return reports.map((r) =>
+    r.step.watched && !(others && r.status === 'missed') ? { ...r, status: 'partial' as const } : r,
+  );
 }
 
 /** A blocking line as the worker hears it: the SOP file's `mustFix` template. */
@@ -494,7 +509,8 @@ export function toVisitResult(
   previous?: BrainResult,
   remindersHeard: readonly string[] = [],
 ): BrainResult {
-  const raw = mergeWithPrevious(reading, previous, capture.transcript, config);
+  const merged = mergeWithPrevious(reading, previous, capture.transcript, config);
+  const { raw, unconfirmed } = applyHandover(merged, previous, capture, config);
   const scenario = config.sopScenarios.find((s) => s.id === raw.scenario.id);
   const facts = childFacts(raw, config);
   const breaches = sickChildrenDosed({ delivery: toDeliveryLines(raw, config), eligibility: raw.eligibility });
@@ -514,7 +530,17 @@ export function toVisitResult(
     priority: blocking ? 1 : 2,
     spoken,
   });
-  const steps = sopGaps(reports, raw, facts, config);
+  // Only the watched-dose line leaves out the children it cannot speak for.
+  const watchable = { ...facts, dosed: new Set([...facts.dosed].filter((i) => !unconfirmed.includes(i))) };
+  const marked = markUnconfirmed(reports, facts, unconfirmed);
+  const steps = marked.flatMap((r) => sopGaps([r], raw, r.step.watched ? watchable : facts, config));
+  const confirm = unconfirmed.length
+    ? [
+        fill(config.lines.checks.confirmSwallowed.spoken, {
+          child: joinNames(unconfirmed.map((i) => raw.individuals[i]?.name ?? '')),
+        }),
+      ]
+    : [];
   const unclear =
     raw.photos.unclear && capture.frames.length > 0 && facts.dosed.size
       ? [gap('evidence', false, config.lines.checks.unclearPhotos.spoken)]
@@ -531,6 +557,8 @@ export function toVisitResult(
   // sent back as `previous`) loses none of them.
   const heard = new Set([...(previous?.remindersHeard ?? []), ...remindersHeard]);
   const unheard = [
+    // First: it is what stands between an inferred dose and a confirmed one.
+    ...confirm.map((line) => gap('delivery', false, capitalise(line))),
     ...deliveryChecks(raw, config, facts).map((line) => gap('delivery', false, line)),
     ...steps.filter((g) => !g.blocking),
     ...unclear,
@@ -571,7 +599,8 @@ export function toVisitResult(
     },
     individuals,
     scenario: { id: raw.scenario.id, confidence: raw.scenario.confidence },
-    sop: reports.map((r) => ({ item: r.step.item, kind: r.kind, status: r.status })),
+    ...(unconfirmed.length ? { unconfirmed } : {}),
+    sop: marked.map((r) => ({ item: r.step.item, kind: r.kind, status: r.status })),
     delivery: toDeliveryLines(raw, config),
     eligibility: raw.eligibility.map((e) => ({
       individualIndex: e.individualIndex,

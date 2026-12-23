@@ -779,6 +779,75 @@ test('a sick child with no outcome is asked for the referral, never about the do
 });
 
 // ---------------------------------------------------------------------------
+// Photos as evidence: the right pack handed over, and the dose asked for
+// ---------------------------------------------------------------------------
+
+const ASKED = 'Family: Sunita Devi and our son Aarav. Worker: please give him the dose.';
+const CONFIRM = "Confirm Aarav swallowed today's dose.";
+const handover = (over: Partial<RawModelResult['delivery'][number]> = {}): RawModelResult => ({
+  ...withLine({
+    status: 'pending',
+    packGiven: 'SPAQ 2',
+    photoHandover: true,
+    giveQuote: 'please give him the dose',
+    ...over,
+  }),
+  sop: missed('normal.watch_dose'),
+});
+const look = (raw: RawModelResult, previous?: VisitResult, frames = ['frame']) =>
+  toVisitResult(raw, makeCapture({ transcript: ASKED, frames }), config, previous);
+const watched = (result: VisitResult) =>
+  result.sop.find((s) => s.item === stepItem('normal.watch_dose'))?.status;
+
+test('a pack seen handed over, with the dose asked for, is a delivery to be confirmed', () => {
+  const result = look(handover());
+  assert.equal(result.delivery[0]!.status, 'delivered');
+  assert.equal(result.hcmOutcome, 'delivered');
+  assert.equal(result.allClear, true);
+  assert.equal(watched(result), 'partial');
+  assert.deepEqual(spokenOf(result), ['Reminders:', CONFIRM]);
+  assert.deepEqual(filingBlockers(result, config), []);
+});
+
+test('without a clear photo, the right pack and the request, the child still blocks', () => {
+  const cases: Array<[RawModelResult, string[]?]> = [
+    [handover(), []],
+    [{ ...handover(), photos: { dosesSeen: null, unclear: true } }],
+    [handover({ photoHandover: false })],
+    [handover({ packGiven: 'SPAQ 1' })],
+    [handover({ giveQuote: null })],
+    [handover({ giveQuote: 'he has taken it' })],
+  ];
+  for (const [raw, frames] of cases) {
+    const result = look(raw, undefined, frames);
+    assert.deepEqual(result.delivery, []);
+    assert.ok(spokenOf(result).includes(OUTCOME_LINE));
+  }
+});
+
+test('a sick child is not counted as dosed from a photo, nor asked about the dose', () => {
+  const sick = { eligibility: [{ individualIndex: 1, sick: true, fever: true, spaqRecently: null }] };
+  const result = look({ ...handover(), ...sick });
+  assert.deepEqual(result.delivery, []);
+  assert.deepEqual(
+    result.gaps.filter((g) => g.blocking).map((g) => g.spoken),
+    ['Must fix: record the referral for Aarav, with the reason.'],
+  );
+});
+
+test('an inferred dose stays through later rounds until it is confirmed', () => {
+  const first = look(handover());
+  const later = look(handover({ photoHandover: false, giveQuote: null }), first, []);
+  assert.equal(later.delivery[0]!.status, 'delivered');
+  assert.equal(watched(later), 'partial');
+  assert.deepEqual(spokenOf(later), [], 'the reminder is not read twice');
+  const seen = { ...makeRaw(), sop: [{ id: 'normal.watch_dose', status: 'covered' as const, quote: '' }] };
+  const confirmed = look(seen, later, []);
+  assert.equal(watched(confirmed), 'covered');
+  assert.equal((confirmed as { unconfirmed?: number[] }).unconfirmed, undefined);
+});
+
+// ---------------------------------------------------------------------------
 // Fever unknown blocks, and the line asks only for what is missing
 // ---------------------------------------------------------------------------
 
