@@ -1,6 +1,6 @@
 import pytest
 
-from app.settings import ROOT, SettingsError, load_settings, read_defaults
+from app.settings import DEPLOY_FILE, ROOT, SettingsError, load_settings, read_defaults
 
 COPY = {
     "DATABASE_TENANTS": '{"t1": "schema_one"}',
@@ -97,3 +97,29 @@ def test_geometry_settings_default_to_the_records_cell_size_and_are_checked():
     for env in ({"GEOMETRY_MIN_COVERAGE": "1.5"}, {"GEOMETRY_CELL_RESOLUTION": "16"}):
         with pytest.raises(SettingsError, match="GEOMETRY_"):
             load_settings(env)
+
+
+def test_a_deploy_file_overrides_the_defaults_and_the_environment_overrides_it(tmp_path):
+    deploy = tmp_path / "deploy.env"
+    deploy.write_text("# one deployment\nRECORDS_ENABLED=true\nMAX_SUBJECTS=7\n")
+    assert load_settings({}, deploy).records_enabled is True
+    assert load_settings({}, deploy).max_subjects == 7
+    assert load_settings({"MAX_SUBJECTS": "3"}, deploy).max_subjects == 3
+    assert load_settings({}).records_enabled is False  # nothing is read unless it is named
+    assert load_settings({}, tmp_path / "absent.env") == load_settings({})
+
+
+def test_a_deploy_file_with_a_setting_that_does_not_exist_is_refused(tmp_path):
+    deploy = tmp_path / "deploy.env"
+    deploy.write_text("RECORDS_ENABLD=true\n")
+    with pytest.raises(SettingsError, match="deploy.env names unknown settings: RECORDS_ENABLD"):
+        load_settings({}, deploy)
+
+
+def test_the_deploy_file_is_ignored_by_git_and_its_example_holds_only_placeholders():
+    assert DEPLOY_FILE == ROOT / "deploy.env"
+    assert "deploy.env" in (ROOT / ".gitignore").read_text().split()
+    example = read_defaults(ROOT / "deploy.env.example")
+    assert set(example) <= set(read_defaults())
+    assert example["DATABASE_TENANTS"] == '{"<tenant>": "<schema>"}'
+    assert example["ACCESS_HOME_TENANT"].startswith("<") and "HCM_URL" not in example

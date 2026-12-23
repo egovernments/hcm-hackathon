@@ -13,6 +13,9 @@ import h3
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULTS_FILE = ROOT / "defaults.env"
+# Optional and never committed: the settings of one deployment, for a place that can pass
+# only a few values in at run time. Read after the defaults and before the environment.
+DEPLOY_FILE = ROOT / "deploy.env"
 
 
 class SettingsError(ValueError):
@@ -176,8 +179,16 @@ def _cell_grid(values: Mapping[str, str]) -> tuple[int, int]:
     return resolution, decimals
 
 
-def load_settings(env: Mapping[str, str] | None = None) -> Settings:
+def load_settings(
+    env: Mapping[str, str] | None = None, deploy_file: Path | None = None
+) -> Settings:
     values = read_defaults()
+    if deploy_file is not None and deploy_file.is_file():
+        overrides = read_defaults(deploy_file)
+        unknown = sorted(set(overrides) - set(values))
+        if unknown:
+            raise SettingsError(f"{deploy_file.name} names unknown settings: {', '.join(unknown)}")
+        values.update(overrides)
     values.update({k: v for k, v in (os.environ if env is None else env).items() if k in values})
     seed_dir = Path(values["SEED_DIR"])
     resolution, decimals = _cell_grid(values)

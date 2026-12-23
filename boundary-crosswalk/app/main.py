@@ -22,13 +22,13 @@ from app.schemas import (
     describe_rejection,
 )
 from app.service import Crosswalk
-from app.settings import Settings, load_settings
+from app.settings import DEPLOY_FILE, Settings, load_settings
 from app.sources import BoundarySource, SeedSource
 from app.tree_db import DatabaseTrees, RoutedSource
 
 
 def create_app(settings: Settings | None = None, source: BoundarySource | None = None) -> FastAPI:
-    settings = settings or load_settings()
+    settings = settings or load_settings(deploy_file=DEPLOY_FILE)
     logging.basicConfig(level=settings.log_level)
     database = ReadOnlyDatabase(settings)
     if source is None and settings.live:

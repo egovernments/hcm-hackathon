@@ -4,7 +4,8 @@ WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY defaults.env ./
+# deploy.env is optional: the pattern copies it when it is there and nothing when it is not.
+COPY defaults.env deploy.en[v] ./
 COPY app ./app
 COPY seed ./seed
 
