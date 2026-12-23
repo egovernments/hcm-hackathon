@@ -157,12 +157,12 @@ Daily job that checks every campaign's rules per boundary (or per team) and save
 |---|---|
 | `insights-engine/engine/ruleset.py` | Loads a ruleset from a file or MDMS v2 (schema in `MDMS_SCHEMA_CODE`, one record per campaign, else the `DEFAULT` record; in the shared `HCM.NBA_RULES` these are `INSIGHTS.<campaign number>` and `INSIGHTS.DEFAULT`; tenant: `MDMS_TENANT_ID`, else the campaign's own) and validates each rule |
 | `insights-engine/engine/sqlgen.py` | Turns a rule into a ClickHouse query from `metrics/<subject>/<METRIC>.sql`; values are bound parameters; some metrics are blocked |
-| `insights-engine/engine/clickhouse.py` | Runs a query over the ClickHouse HTTP interface |
+| `insights-engine/engine/clickhouse.py` | Runs a query over the ClickHouse HTTP interface; outlines and team areas go along as temporary tables, too large for the address |
 | `insights-engine/engine/evaluate.py` | Turns query rows into insights: evidence, action, days flagged, cleared |
 | `insights-engine/engine/run.py` | The daily run: one rule at a time, a failing rule does not stop the others; run status SUCCESS, PARTIAL or FAILED |
 | `insights-engine/engine/campaign.py` | Campaign file: tenant, number, start date, total days, time zone, meeting time, boundaries, teams |
 | `utilities/airflow-dags/dags/supervisor_next_best_action_daily.py` | DAG `supervisor_next_best_action_daily`, hourly (`0 * * * *` UTC); each campaign runs in the two hours before its own meetingTime, in its own time zone (default UTC). Params `campaign_number`, `day` |
-| `utilities/airflow-dags/dags/supervisor_next_best_action/db_store.py` | The engine's store for the DAG: groups the checks into one card per facility and rule, and inserts into `nba.run`, `nba.signal`, `nba.facility_day` and `nba.recommendation`. `name_teams` gives each encrypted login its `TM-` code, the one Superset shows |
+| `utilities/airflow-dags/dags/supervisor_next_best_action/db_store.py` | The engine's store for the DAG: groups the checks into one card per facility and rule, and inserts into `nba.run`, `nba.signal`, `nba.facility_day` and `nba.recommendation`. `name_teams` gives each encrypted login its `TM-` code, the one Superset shows. `find_areas` covers every facility when the campaign file has `"boundaries": []`: areas from targets and visits, a team's area from most of its visits |
 | `utilities/airflow-dags/dags/supervisor_next_best_action/nba_reads.py` | The DAG's reads of the same tables: is the day saved, what fired on the last two days, the rule as last used |
 
 DAG, mapped per campaign:

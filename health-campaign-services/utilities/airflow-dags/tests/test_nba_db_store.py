@@ -243,3 +243,38 @@ def test_encrypted_logins_get_the_code_and_plain_ones_stay():
     assert asked.pop("sql") == TEAM_CODES
     assert asked.pop("logins") == ["9|abc", "team_1"]      # also a team that has no visits yet
     assert asked == {"tenant": "kb", "campaign": "CMP-1", "startDate": "2026-02-12", "day": "2026-02-13"}
+
+
+def whole_campaign(boundaries=None, assignments=None):
+    params = {"tenant": "kb", "campaign": "CMP-1", "startDate": "2026-02-12", "day": "2026-02-13", "carreLevel": 6, "timeZone": "UTC"}
+    return NS(number="CMP-1", boundaries=boundaries or {}, assignments=assignments or {}, team_names={"9|abc": "TM-AAAAAAAA"},
+              query_params=lambda: params)
+
+
+def test_a_file_without_areas_covers_every_facility():
+    from supervisor_next_best_action.db_store import AREAS, find_areas
+
+    campaign = whole_campaign(assignments={"team_1": "IN_X_1_2_0001"})
+
+    def query(sql, params):
+        assert set(params) == {"tenant", "campaign", "startDate", "day", "carreLevel"}      # only what the queries bind
+        if sql == AREAS:
+            return [{"code": "IN_X_1_1_0001", "facility": ""}, {"code": "IN_X_1_2_0001", "facility": "IN_X_1_2"},
+                    {"code": "TOWN", "facility": ""}]
+        return [{"login": "9|abc", "area": "IN_X_1_1_0001"}, {"login": "team_1", "area": "TOWN"}, {"login": "team_2", "area": "TOWN"}]
+
+    assert find_areas(campaign, query) is True
+    assert {a: b["facilityCode"] for a, b in campaign.boundaries.items()} == \
+        {"IN_X_1_1_0001": "IN_X_1_1", "IN_X_1_2_0001": "IN_X_1_2", "TOWN": "TOWN"}
+    assert campaign.assignments == {"9|abc": "IN_X_1_1_0001", "team_1": "IN_X_1_2_0001", "team_2": "TOWN"}   # the file wins
+    assert campaign.team_names == {"9|abc": "TM-AAAAAAAA", "team_1": "team_1", "team_2": "team_2"}
+
+
+def test_a_file_with_areas_is_left_as_it_is_and_no_areas_at_all_is_an_error():
+    from supervisor_next_best_action.db_store import find_areas
+
+    listed = whole_campaign(boundaries={"C1": {"code": "C1"}})
+    assert find_areas(listed, lambda *_: pytest.fail("no query needed")) is False
+    assert list(listed.boundaries) == ["C1"] and listed.assignments == {}
+    with pytest.raises(ValueError, match="no visits or targets"):
+        find_areas(whole_campaign(), lambda *_: [])

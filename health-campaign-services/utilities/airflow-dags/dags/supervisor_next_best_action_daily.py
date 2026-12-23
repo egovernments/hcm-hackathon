@@ -12,7 +12,8 @@
   insert-only. The first finished run of a day is the one kept, and a saved day is not run again.
   Do not run recommendation-engine's own job for the same campaign: it replaces the day's rows.
 - Campaigns: one JSON file per campaign in supervisor_next_best_action/campaigns/ (the engine's campaign file plus
-  campaignType, e.g. AZT).
+  campaignType, e.g. AZT). With "boundaries": [] the run covers every facility: the areas come from the campaign's targets
+  and visits in ClickHouse, and each team belongs to the area where it made most visits so far.
 - Schedule: every hour (UTC). Each campaign is picked by its own time zone and meeting time: in the two hours before
   its meetingTime, on one of its days, if today's list is not saved yet (supervisor_next_best_action/campaigns.py).
   A failed run is tried again the next hour. A campaign file without a timeZone uses NBA_DEFAULT_TIMEZONE, else UTC.
@@ -171,11 +172,17 @@ def supervisor_next_best_action_daily():
         from engine import clickhouse, ruleset
         from engine.run import run
         from supervisor_next_best_action.clickhouse_retry import retrying
-        from supervisor_next_best_action.db_store import DbStore, name_teams
+        from supervisor_next_best_action.db_store import DbStore, find_areas, name_teams
 
         campaign = _campaign(c)
         query = retrying(clickhouse.query)
         print(f"{name_teams(campaign, query)} team(s) with an encrypted login: named by their TM- code")
+        try:
+            found = find_areas(campaign, query)
+        except ValueError as exc:       # an empty list must not be saved: the first finished run of a day is the one kept
+            raise AirflowFailException(str(exc)) from exc
+        print(f"areas from {'ClickHouse' if found else 'the campaign file'}: {len(campaign.boundaries)} in "
+              f"{len({b['facilityCode'] for b in campaign.boundaries.values()})} facilities, {len(campaign.assignments)} team(s)")
         run_id = str(uuid.uuid4())      # a new one for every try: a failed try keeps its own row in nba.run
         reads = _reads()
         try:
