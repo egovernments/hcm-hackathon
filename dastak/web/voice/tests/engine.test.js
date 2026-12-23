@@ -223,6 +223,67 @@ test('the same holds when "dastak" comes from a partial', async (t) => {
   assert.equal(engine.transcript, 'Namaste, who lives here?');
 });
 
+// --- Idling between visits. ---
+
+/** What a listener outside the engine sees while it idles. */
+function overhear(engine) {
+  const shown = [];
+  engine.on('heard', (text) => shown.push(text));
+  engine.on('partial', (text) => text && shown.push(text));
+  return shown;
+}
+
+test('while idling, words, partials and every command but "Dastak" are dropped', async (t) => {
+  const { socket, engine, seen } = await listening(t);
+  socket.commit('From the last door.');
+  engine.idle();
+  assert.equal(engine.transcript, '', 'the closed visit is dropped');
+  const shown = overhear(engine);
+  socket.receive('partial_transcript', { text: 'Ravi Menon has a' });
+  socket.commit('Ravi Menon has a fever. Dastak done.');
+  socket.commit('Dastak confirm. Dastak cancel.');
+  assert.deepEqual(shown, []);
+  assert.deepEqual(seen.commands, []);
+  assert.deepEqual(seen.transcripts, ['From the last door.']);
+  assert.equal(engine.transcript, '');
+  assert.equal(engine.idling, true);
+});
+
+test('"Dastak" ends idling: words after it are kept and shown, words before it are not', async (t) => {
+  const { socket, engine, seen } = await listening(t);
+  engine.idle();
+  const shown = overhear(engine);
+  socket.commit('Ravi Menon has a fever. Dastak, who lives here?');
+  assert.deepEqual(seen.commands, ['dastak']);
+  assert.equal(engine.idling, false);
+  assert.equal(engine.transcript, 'who lives here?');
+  assert.deepEqual(shown, ['Dastak who lives here?']);
+});
+
+test('the same holds when "Dastak" fires from a partial', async (t) => {
+  const { socket, engine, seen } = await listening(t);
+  engine.idle();
+  const shown = overhear(engine);
+  socket.receive('partial_transcript', { text: 'Ravi Menon has a fever. Dastak. Namaste, who' });
+  assert.deepEqual(seen.commands, ['dastak']);
+  socket.commit('Ravi Menon has a fever. Dastak. Namaste, who lives here?');
+  assert.equal(engine.transcript, 'Namaste, who lives here?');
+  assert.ok(shown.every((text) => !text.includes('fever')), JSON.stringify(shown));
+  assert.deepEqual(shown.at(-1), 'Dastak Namaste, who lives here?');
+});
+
+test('with the confidence guard, words heard while idling are not held for scores into the next visit', async (t) => {
+  const { env, socket, engine } = await listening(t, { gate: false, confidence: true });
+  engine.idle();
+  // No scores yet: before the fix this waited, and was kept once "Dastak" had cleared the buffer.
+  socket.commitPlain('Ravi Menon has had a fever since Monday.');
+  socket.receive('partial_transcript', { text: 'Dastak. Namaste, who' });
+  // The worker is still talking when the wait for scores runs out.
+  await run(t, env, SCORES_WAIT_MS + 200);
+  socket.commit('Dastak. Namaste, who lives here?');
+  assert.equal(engine.transcript, 'Namaste, who lives here?');
+});
+
 test('messages are spoken one at a time, in the order asked', async (t) => {
   const { env, engine } = await listening(t);
   const finished = [];

@@ -1,5 +1,5 @@
 import { VoiceEngine, type Command, type ToneKind, type VoiceStatus } from './engine.js';
-import { parseSegment, partsAfter, settledCommands } from './matcher.js';
+import { findCommands, parseSegment, partsAfter, settledCommands, type Part } from './matcher.js';
 import { audioMessage, readMessage, scribeUrl } from './scribe.js';
 import { SpeechQueue, type Spoken } from './speaker.js';
 import { VoiceGate } from './gate.js';
@@ -89,8 +89,10 @@ interface Session {
   partialAt: number;
   /** Commands in the current segment already acted on from partials. */
   fired: number;
+  /** Which command in the current segment (counted from 1) ended idling, when a partial fired it. */
+  opened?: number;
   /** A commit waiting for its scored copy. */
-  pending?: { text: string; fired: number; at: number };
+  pending?: { text: string; fired: number; opened: number; at: number };
   /** A scored copy that came before its commit. */
   scored?: { text: string; words: ScoredWord[] };
   connectTimer?: ReturnType<typeof setTimeout>;
@@ -315,21 +317,27 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
       this.early(session, false);
     } else if (event.type === 'committed') {
       const fired = session.fired;
+      const opened = session.opened ?? 0;
       session.partial = '';
       session.fired = 0;
+      session.opened = undefined;
       this.emit('partial', '');
       const scored = session.scored;
       session.scored = undefined;
       // Without the confidence guard no scores are asked for, so nothing to wait for.
-      if (!this.guards.confidence) this.commit(event.text, fired, undefined);
-      else if (scored?.text === event.text) this.commit(event.text, fired, scored.words);
-      else session.pending = { text: event.text, fired, at: Date.now() };
+      // While idling the words are dropped anyway, so only a segment that ends it waits:
+      // held back, the words could reach the next visit after its "Dastak".
+      const unscored =
+        !this.guards.confidence || (this.idling && !findCommands(event.text).includes('dastak'));
+      if (unscored) this.commit(event.text, fired, opened, undefined);
+      else if (scored?.text === event.text) this.commit(event.text, fired, opened, scored.words);
+      else session.pending = { text: event.text, fired, opened, at: Date.now() };
     } else if (event.type === 'scored') {
       if (!this.guards.confidence) return;
       const pending = session.pending;
       if (pending?.text === event.text) {
         session.pending = undefined;
-        this.commit(pending.text, pending.fired, event.words);
+        this.commit(pending.text, pending.fired, pending.opened, event.words);
       } else {
         session.scored = { text: event.text, words: event.words };
       }
@@ -343,24 +351,33 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
    * `fired` commands at the start of the segment were already acted on from
    * partials. With the confidence guard, short text that was not confidently
    * heard is dropped; commands in the same segment still count.
+   *
+   * While idling, nothing before the "Dastak" that ends it is kept or shown.
+   * `opened` says which command did so, when a partial already fired it.
    */
-  private commit(segment: string, fired: number, words: ScoredWord[] | undefined): void {
+  private commit(segment: string, fired: number, opened: number, words: ScoredWord[] | undefined): void {
     if (!segment.trim()) return;
-    this.emit('heard', segment);
-    const parts = partsAfter(parseSegment(segment), fired);
+    const all = parseSegment(segment);
+    this.emit('heard', opened ? spokenParts(fromCommand(all, opened)) : segment);
+    const parts = partsAfter(all, fired);
     const text = parts.flatMap((part) => ('text' in part ? [part.text] : [])).join(' ');
     const trusted = !this.guards.confidence || trustCommitted(text, words);
-    for (const part of parts) {
-      if ('command' in part) this.command(part.command);
-      else if (trusted) this.keep(part.text);
-    }
+    parts.forEach((part, i) => {
+      if ('text' in part) {
+        if (trusted) this.keep(part.text);
+        return;
+      }
+      const idling = this.idling;
+      this.command(part.command);
+      if (idling && !this.idling) this.emit('heard', spokenParts(parts.slice(i)));
+    });
   }
 
   private flushPending(session: Session): void {
     const pending = session.pending;
     if (!pending) return;
     session.pending = undefined;
-    this.commit(pending.text, pending.fired, undefined);
+    this.commit(pending.text, pending.fired, pending.opened, undefined);
   }
 
   /**
@@ -375,7 +392,9 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
       if (session.fired === ready || session !== this.session) break;
       if ('command' in part) {
         session.fired++;
+        const idling = this.idling;
         this.command(part.command);
+        if (idling && !this.idling) session.opened = session.fired;
       } else {
         this.keep(part.text);
       }
@@ -501,3 +520,16 @@ export const describeGuards = (guards: Readonly<Guards>): string =>
 /** `{ gate: undefined }` means "the default", not "off". */
 const defined = (guards: Partial<Guards>): Partial<Guards> =>
   Object.fromEntries(Object.entries(guards).filter(([, value]) => value !== undefined));
+
+/** The parts from the `n`th command (counted from 1) on. */
+function fromCommand(parts: readonly Part[], n: number): Part[] {
+  let seen = 0;
+  const at = parts.findIndex((part) => 'command' in part && ++seen === n);
+  return at < 0 ? [] : parts.slice(at);
+}
+
+/** Parts as words, each command as it is said: "Dastak new house". */
+const spokenParts = (parts: readonly Part[]): string =>
+  parts
+    .map((part) => ('text' in part ? part.text : ['Dastak', ...part.command.split('_').slice(1)].join(' ')))
+    .join(' ');
