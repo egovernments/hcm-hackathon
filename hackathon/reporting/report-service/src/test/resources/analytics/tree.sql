@@ -86,3 +86,25 @@ INSERT INTO stg_project_address (id, tenant_id, project_id, boundary, boundary_t
     ('aA11', 'tenant.a', 'A11', 'BND_DISTRICT_A1', 'LGA'), ('aA111', 'tenant.a', 'A111', 'BND_POST_A1_1', 'Ward'),
     ('aA112', 'tenant.a', 'A112', 'BND_POST_A1_2', 'Ward'), ('aA12', 'tenant.a', 'A12', 'BND_DISTRICT_A2', 'LGA'),
     ('aA121', 'tenant.a', 'A121', 'BND_POST_A2_1', 'Ward');
+
+INSERT INTO stg_project_task (id, tenant_id, project_id, project_beneficiary_client_reference_id, additional_details, client_created_time, last_modified_time, is_deleted, status) VALUES
+    ('n12-gone', 'north', 'na12', 'n12-gone', '{"fields":[{"key":"cycleIndex","value":"01"}]}', 1767312000000, 1, false, 'ADMINISTRATION_SUCCESS'),
+    ('n12-changed', 'north', 'na12', 'n12-changed', '{"fields":[{"key":"cycleIndex","value":"01"}]}', 1767312000000, 1, false, 'ADMINISTRATION_SUCCESS'),
+    ('n12-again', 'north', 'na12', 'n12-0', '{"fields":[{"key":"note","value":"02"}, {"key": "cycleIndex", "value": "01"}]}', 1767398400000, 1, false, 'ADMINISTRATION_SUCCESS'),
+    ('n12-no-cycle', 'north', 'na12', 'n12-9', '{"fields":[]}', 1767312000000, 1, false, 'ADMINISTRATION_SUCCESS');
+INSERT INTO stg_project_task (id, tenant_id, project_id, project_beneficiary_client_reference_id, additional_details, client_created_time, last_modified_time, is_deleted, status) VALUES
+    ('n12-gone', 'north', 'na12', 'n12-gone', '{"fields":[{"key":"cycleIndex","value":"01"}]}', 1767312000000, 2, true, 'ADMINISTRATION_SUCCESS'),
+    ('n12-changed', 'north', 'na12', 'n12-changed', '{"fields":[{"key":"cycleIndex","value":"01"}]}', 1767312000000, 2, false, 'BENEFICIARY_REFUSED');
+INSERT INTO stg_project_target (id, project_id, beneficiary_type, total_no, target_no, is_deleted, last_modified_time) VALUES
+    ('ta21', 'na21', 'INDIVIDUAL', 0, 10, false, 2);
+
+CREATE TABLE stg_task_resource (
+    _ingested_at DateTime64(3) DEFAULT now64(3), id String, tenant_id LowCardinality(String), task_id String,
+    quantity Float64, is_deleted Bool, last_modified_time Int64
+) ENGINE = ReplacingMergeTree(last_modified_time) ORDER BY (tenant_id, id);
+
+INSERT INTO stg_task_resource (id, tenant_id, task_id, quantity, is_deleted, last_modified_time)
+SELECT concat('r-', id), tenant_id, id, 2, false, 1 FROM stg_project_task FINAL WHERE startsWith(id, 'n')
+UNION ALL SELECT 'r-extra', 'north', 'n11-c1-0', 1, false, 1
+UNION ALL SELECT 'r-deleted', 'north', 'n11-c1-0', 50, true, 1
+UNION ALL SELECT 'r-other-tenant', 'south', 'n11-c1-0', 70, false, 1;

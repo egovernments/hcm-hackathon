@@ -31,11 +31,13 @@ final class QueryFixture {
             STORE, CONFIG, TREE), CONFIG, Duration.ZERO, Duration.ZERO, 100, Duration.ofSeconds(30));
     static final SpecResolver SPECS = new SpecResolver(CONFIG, SCOPES, "UTC");
     static final Map<String, String> TABLES = Map.of("individual", "analytics.stg_individual",
-            "coverage-targets", "analytics.dm_targets_base", "coverage-reached", "analytics.dm_smc_administered_by_beneficiary",
+            "coverage-targets", "analytics.stg_project_target", "coverage-reached", "analytics.stg_project_task",
+            "coverage-resources", "analytics.stg_task_resource",
             "household-distribution", "unifyhack_workspace.rpt_household_distribution",
             "registration-cells", "unifyhack_workspace.rpt_registration_location_cells");
+    static final QueryProperties.Coverage COVERAGE = new QueryProperties.Coverage(List.of("ADMINISTRATION_SUCCESS"), "INDIVIDUAL", "cycleIndex");
     static final QueryBuilder BUILDER = new QueryBuilder(CONFIG, new QueryProperties(
-            Map.of("unifyhack_workspace", "default", "analytics", "default"), TABLES, 200));
+            Map.of("unifyhack_workspace", "default", "analytics", "default"), TABLES, 200, COVERAGE), TREE);
     static final JsonMapper JSON = JsonMapper.builder().build();
 
     static final ResolvedScope NATIONAL = scope("NATIONAL_SUPERVISOR", "CTX-A", 1, "BND_COUNTRY_A");

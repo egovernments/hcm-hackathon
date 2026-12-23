@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.egov.hcm.report.adapter.projecttree.ProjectTree;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnSource;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnType;
 import org.egov.hcm.report.core.config.TemplateCatalog.Dataset;
@@ -49,10 +50,6 @@ public class QueryBuilder {
             "age", "age('year', argMax(date_of_birth, row_version), today())");
     private static final Set<ColumnType> NUMERIC = Set.of(ColumnType.INTEGER, ColumnType.DECIMAL, ColumnType.PERCENT);
     private static final PersonalData ALWAYS = new PersonalData(true, null, null);
-    private static final Map<String, DatasetBuilder> BUILDERS = Map.of(
-            "coverage", new CoverageBuilder(),
-            "household_coverage", new HouseholdCoverageBuilder(),
-            "registration_anomalies", new RegistrationAnomaliesBuilder());
 
     public record Window(long offset, long limit) {
     }
@@ -72,9 +69,14 @@ public class QueryBuilder {
     private final Map<String, String> databases;
     private final Map<String, String> tables;
     private final int maxSlices;
+    private final Map<String, DatasetBuilder> builders;
 
-    public QueryBuilder(ConfigPort config, QueryProperties properties) {
+    public QueryBuilder(ConfigPort config, QueryProperties properties, ProjectTree tree) {
         this.config = config;
+        this.builders = Map.of(
+                "coverage", new CoverageBuilder(tree, properties.coverage()),
+                "household_coverage", new HouseholdCoverageBuilder(),
+                "registration_anomalies", new RegistrationAnomaliesBuilder());
         this.maxSlices = properties.maxSlices();
         properties.databaseOverrides().forEach((from, to) -> {
             if (!NAME.matcher(from).matches() || !NAME.matcher(to).matches()) {
@@ -86,7 +88,7 @@ public class QueryBuilder {
                 throw new IllegalStateException("report.query.tables." + key + " is not a database.table name");
             }
         });
-        BUILDERS.values().stream().flatMap(builder -> builder.tables().stream()).forEach(key -> {
+        builders.values().stream().flatMap(builder -> builder.tables().stream()).forEach(key -> {
             if (!properties.tables().containsKey(key)) {
                 throw new IllegalStateException("report.query.tables." + key + " is not set");
             }
@@ -172,7 +174,7 @@ public class QueryBuilder {
             this.groupKeys = pivot && sheet.groupBy().isEmpty()
                     ? sheet.columns().stream().filter(c -> c.repeatPer() == null).map(SpecColumn::key).limit(1).toList()
                     : sheet.groupBy();
-            this.builder = dataset.builder() == null ? null : BUILDERS.get(dataset.builder());
+            this.builder = dataset.builder() == null ? null : builders.get(dataset.builder());
             if (dataset.builder() != null && builder == null) {
                 throw ReportException.invalidSpec("This dataset is not available yet.", Map.of("dataset", spec.datasetKey()));
             }

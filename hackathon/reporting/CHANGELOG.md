@@ -66,6 +66,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `templates/_search` and `templates/_get` answer with the system templates the caller's role may run; any other code answers `NOT_FOUND`.
 - `reports/_search`, `_get` and `_cancel` answer for the runs a caller may see; a stuck run is checked against the workflow and started again or failed; only the owner cancels.
 - `reports/_download` gives a short-lived signed link per part (`report.download.link-secret`, no default), and `GET files/<link>` checks access again and streams the part.
+- Coverage is built from the project tree and the base target, task and resource tables instead of the prepared marts, for any tenant and depth; delivered statuses, beneficiary type, cycle field and table names are settings (`report.query.coverage.*`).
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
