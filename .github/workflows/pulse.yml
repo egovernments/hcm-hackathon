@@ -21,7 +21,12 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # Queue, do not kill. Nine teams pushing fires this through pulse-trigger
+  # constantly, and cancel-in-progress meant each new push destroyed the run
+  # already in flight -- four in a row died that way once the job grew to
+  # about two and a half minutes. GitHub keeps at most one pending run and a
+  # newer trigger replaces it, so this cannot build a backlog.
+  cancel-in-progress: false
 
 # Build and deploy are separate jobs on purpose. Run as one job, deploy-pages
 # queries the artifact API a few hundred milliseconds after upload-pages-artifact
