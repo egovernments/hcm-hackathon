@@ -52,6 +52,7 @@ def decide_and_fix(
     *,
     note: str | None = None,
     edit: Mapping[str, Any] | None = None,
+    ask_team: bool = False,
     boundaries: BoundarySource | None = None,
 ) -> Issue:
     """One transaction: an issue is never accepted while its fix failed.
@@ -67,7 +68,7 @@ def decide_and_fix(
     plan = lock_microplan(session, microplan_id)  # before the issue, like every other command
     if plan.status is MicroplanStatus.FINAL:
         raise ConflictError("the plan is final; reopen the review to decide about it")
-    issue = decide_issue(session, microplan_id, issue_id, decision, actor, note=note)
+    issue = decide_issue(session, microplan_id, issue_id, decision, actor, note=note, ask_team=ask_team)
     fix = issue.suggested_fix  # read again under the lock
     if decision == "edited":
         fix = _edited(fix, edit or {})

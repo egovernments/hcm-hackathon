@@ -634,7 +634,10 @@ class IssueStatus(StrEnum):
 
 class Issue(Base):
     __tablename__ = "issue"
-    __table_args__ = (UniqueConstraint("microplan_id", "dedupe_key"),)
+    __table_args__ = (
+        UniqueConstraint("microplan_id", "dedupe_key"),
+        CheckConstraint("(asked_team_by IS NULL) = (asked_team_at IS NULL)", name="asked_team_who_and_when"),
+    )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("iss"))
     microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"))
@@ -654,6 +657,9 @@ class Issue(Base):
     decision_note: Mapped[str | None] = mapped_column(Text)
     decided_by: Mapped[str | None] = mapped_column(Text)
     decided_at: Mapped[datetime | None]
+    # Somebody on the ground is asked about it. Next to the decision: the plan can go on meanwhile.
+    asked_team_by: Mapped[str | None] = mapped_column(Text)
+    asked_team_at: Mapped[datetime | None]
     dedupe_key: Mapped[str] = mapped_column(Text)  # same key = same finding
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 

@@ -34,6 +34,7 @@ BOUNDARY_UNMATCHED = "boundary_unmatched"
 NOT_CALCULATED = "calculation_failed"
 TOTALS_MISMATCH = "totals_mismatch"
 DECIDE, REOPEN = "decide_issue", "undo_decision"  # commands in the history
+ASK_TEAM, TEAM_DONE = "ask_team", "team_is_done"
 # Waving these away would hide the places that come later, or let a plan with a gap become final.
 SOLVED_BY_DOING = {
     BOUNDARY_UNMATCHED: "decide each of its places",
@@ -150,6 +151,8 @@ def close_issues(session: Session, microplan_id: str, issue_ids: list[str], note
             decision_note=note,
             decided_by=engine.id,
             decided_at=datetime.now(UTC),
+            asked_team_by=None,
+            asked_team_at=None,
         )
         .execution_options(synchronize_session="fetch")
     )
@@ -211,7 +214,9 @@ def decide_issue(
     actor: Actor,
     *,
     note: str | None = None,
+    ask_team: bool = False,
 ) -> Issue:
+    """``ask_team``: this is the answer for now; somebody on the ground checks it."""
     issue = get_issue(session, microplan_id, issue_id, lock=True)
     if issue.status is not IssueStatus.OPEN:
         raise ConflictError(f"issue {issue_id} was already decided ({issue.status.value})")
@@ -222,6 +227,7 @@ def decide_issue(
     issue.decision_note = note
     issue.decided_by = actor.id
     issue.decided_at = datetime.now(UTC)
+    issue.asked_team_by = issue.asked_team_at = None  # this is the answer
     session.flush()
     record(
         session,
@@ -236,7 +242,39 @@ def decide_issue(
         issue_id=issue.id,
         reason=note,
     )
+    if ask_team:
+        mark_asked(session, issue, actor)
     return issue
+
+
+def mark_asked(session: Session, issue: Issue, actor: Actor) -> None:
+    issue.asked_team_by, issue.asked_team_at = actor.id, datetime.now(UTC)
+    session.flush()
+    _log_mark(session, issue, actor, ASK_TEAM, with_team=True)
+
+
+def take_mark_away(session: Session, issue: Issue, actor: Actor, *, note: str | None = None) -> None:
+    issue.asked_team_by = issue.asked_team_at = None
+    session.flush()
+    _log_mark(session, issue, actor, TEAM_DONE, with_team=False, note=note)
+
+
+def _log_mark(
+    session: Session, issue: Issue, actor: Actor, command: str, *, with_team: bool, note: str | None = None
+) -> None:
+    record(
+        session,
+        issue.microplan_id,
+        actor,
+        command,
+        target_table="issue",
+        target_id=issue.id,
+        field="asked_team",
+        before=not with_team,
+        after=with_team,
+        issue_id=issue.id,
+        reason=note,
+    )
 
 
 def reopen_issue(session: Session, microplan_id: str, issue_id: str, actor: Actor) -> Issue:
@@ -249,6 +287,7 @@ def reopen_issue(session: Session, microplan_id: str, issue_id: str, actor: Acto
     before = issue.status
     issue.status = IssueStatus.OPEN
     issue.decision_note = issue.decided_by = issue.decided_at = None
+    issue.asked_team_by = issue.asked_team_at = None
     session.flush()
     record(
         session,

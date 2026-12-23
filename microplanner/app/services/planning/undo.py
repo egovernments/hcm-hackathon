@@ -68,6 +68,7 @@ def changes_of(session: Session, issue: Issue) -> list[ChangeLog]:
             ChangeLog.issue_id == issue.id,
             ChangeLog.seq > decided,
             ChangeLog.actor_type == ActorType.USER,
+            ChangeLog.target_table != "issue",  # "ask the team" changes nothing in the plan
         )
         .order_by(ChangeLog.seq)
     )

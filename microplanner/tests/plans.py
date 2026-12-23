@@ -260,6 +260,14 @@ class Plan:
         body = {"decision": decision} | ({"edit": edit} if edit else {})
         return self.client.post(f"{self.url}/issues/{issue['id']}/preview", json=body, headers=ME)
 
+    def ask_team(self, *issues: Json) -> Any:
+        body = {"issue_ids": [i["id"] for i in issues]}
+        return self.client.post(f"{self.url}/issues/ask-team", json=body, headers=ME)
+
+    def team_is_done(self, issue: Json, **query: str) -> Any:
+        url = f"{self.url}/issues/{issue['id']}/ask-team"
+        return self.client.delete(url, params=query, headers=ME)
+
     def undo(self, issue: Json) -> Any:
         return self.client.post(f"{self.url}/issues/{issue['id']}/undo", headers=ME)
 

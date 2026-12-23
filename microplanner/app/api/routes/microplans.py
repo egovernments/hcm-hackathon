@@ -8,12 +8,15 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, status
+from fastapi import APIRouter, Path, Query, status
 
 from app.api.deps import Boundaries, CurrentUser, Db, TenantPlan
 from app.api.schemas import (
     CODE_MAX,
     CODE_PATTERN,
+    NOTE_MAX,
+    AskedOut,
+    AskTeam,
     ChangeLogOut,
     CreateMicroplan,
     DecideAll,
@@ -28,6 +31,7 @@ from app.api.schemas import (
 from app.core.config import get_settings
 from app.services.history.change_log import history
 from app.services.issues.commands import list_issues
+from app.services.issues.team import ask_team, team_is_done
 from app.services.microplans.commands import create_microplan, list_microplans
 from app.services.planning.fixes import decide_all, decide_and_fix
 from app.services.planning.story import plan_story, preview_decision
@@ -103,6 +107,7 @@ def decide(
         user,
         note=body.note,
         edit=body.own_values(),
+        ask_team=body.ask_team,
         boundaries=boundaries,
     )
     return IssueOut.model_validate(issue)
@@ -134,6 +139,26 @@ def undo(plan: TenantPlan, issue_id: IssueId, db: Db, user: CurrentUser) -> Issu
     409 if the same number or place was changed again since, and for a final plan (reopen it first).
     """
     return IssueOut.model_validate(undo_decision(db, plan.id, issue_id, user))
+
+
+@router.post("/microplans/{microplan_id}/issues/ask-team", response_model=AskedOut, tags=["issues"])
+def ask_the_team(plan: TenantPlan, body: AskTeam, db: Db, user: CurrentUser) -> AskedOut:
+    """Somebody on the ground is asked about these. Changes no number; the plan can go on meanwhile."""
+    return AskedOut(asked=ask_team(db, plan.id, body.issue_ids, user))
+
+
+@router.delete(
+    "/microplans/{microplan_id}/issues/{issue_id}/ask-team", response_model=IssueOut, tags=["issues"]
+)
+def team_done(
+    plan: TenantPlan,
+    issue_id: IssueId,
+    db: Db,
+    user: CurrentUser,
+    note: Annotated[str | None, Query(max_length=NOTE_MAX)] = None,
+) -> IssueOut:
+    """The team answered, or need not look any more. What was decided stays as it is."""
+    return IssueOut.model_validate(team_is_done(db, plan.id, issue_id, user, note=note))
 
 
 @router.get("/microplans/{microplan_id}/story", response_model=list[StoryEntryOut], tags=["history"])

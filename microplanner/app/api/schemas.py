@@ -5,13 +5,23 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    computed_field,
+    model_validator,
+)
 
 from app.adapters.db.models import Slot
 from app.services.boundary_matching.queries import PlacesView, PlaceView
 from app.services.export.hcm_export import HcmExport
 from app.services.export.hcm_targets import PlanVillage
 from app.services.issues.commands import Decision
+from app.services.issues.guide import Step, find_out, step_of
 from app.services.mapping.queries import MappingView, SheetMappingView
 from app.services.planning.last_places import EarlierPlace
 from app.services.planning.queries import PlaceDetail, PlaceRow, RateRow
@@ -23,6 +33,7 @@ CODE_MAX = 64
 NAME_MAX = 200
 NOTE_MAX = 1000
 LABEL_MAX = 60
+MAX_ASKED = 500
 Id = Annotated[str, Field(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 Name = Annotated[str, Field(min_length=1, max_length=NAME_MAX)]
 Reason = Annotated[str, Field(min_length=1, max_length=NOTE_MAX)]
@@ -96,8 +107,20 @@ class IssueOut(_FromRow):
     decision_note: str | None
     decided_by: str | None
     decided_at: datetime | None
+    asked_team_by: str | None
+    asked_team_at: datetime | None
     dedupe_key: str
     created_at: datetime
+
+    @computed_field
+    def step(self) -> Step:
+        """Where the user answers it: at the desk, or after a look on the ground."""
+        return step_of(self.rule)
+
+    @computed_field
+    def find_out(self) -> str:
+        """The question for the field team."""
+        return find_out(self.rule)
 
 
 class EditFix(BaseModel):
@@ -118,6 +141,7 @@ class DecideIssue(BaseModel):
     decision: Decision
     note: str | None = Field(default=None, max_length=NOTE_MAX)
     edit: EditFix | None = Field(default=None, examples=[{"value": 1000}])
+    ask_team: bool = False  # this is the answer for now: the field team checks it
 
     def own_values(self) -> dict[str, Any]:
         return self.edit.model_dump(exclude_none=True) if self.edit else {}
@@ -132,6 +156,15 @@ class DecideAll(BaseModel):
 
 class DecidedOut(BaseModel):
     decided: int
+
+
+class AskTeam(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    issue_ids: list[Id] = Field(min_length=1, max_length=MAX_ASKED)
+
+
+class AskedOut(BaseModel):
+    asked: int  # not counting the ones the team had already
 
 
 class SheetOut(_FromRow):
