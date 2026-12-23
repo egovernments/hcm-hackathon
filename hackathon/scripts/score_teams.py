@@ -23,7 +23,13 @@ BASE = "main"
 # scores.json so the dashboard never keeps its own copy of these keys — an
 # earlier version did, and six of the seven bars silently rendered empty
 # after the rubric changed under it.
-AREAS = [("code_quality", 20, "code quality", "quality"),
+# Code quality is declared at 10, not 20. The other half was for lint, and
+# lint is not going to be scored this event: semgrep is a security scanner,
+# not a linter -- it found nothing in 119 Java files and nothing in 60 Python
+# files, so "fewer findings" would have handed full marks to the team in last
+# place. Leaving those 10 in the denominator promised a 100 nobody could
+# reach. Unearnable points do not belong in the total they are measured against.
+AREAS = [("code_quality", 10, "code quality", "quality"),
          ("builds", 15, "builds", "ci"),
          ("security", 20, "security & privacy", "security"),
          ("reusability", 15, "reusability", "reuse"),

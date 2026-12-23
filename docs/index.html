@@ -506,12 +506,15 @@ function renderBoard(){
   const note = shared.length
     ? `<li class="lb shared"><span class="nm">Everyone can gain:
         ${esc(shared.join(" · "))}</span></li>` : "";
-  const lowest = Math.min(...ranked.map(t => t.attainable || 100));
-  const foot = lowest < 100
-    ? `<li class="lb shared"><span class="nm">Out of 100. Up to ${100 - lowest}
-        points are not reachable yet: lint is not scored until a linter runs,
-        and Builds needs your own CI. Nothing is deducted for either —
-        they are simply not earned.</span></li>` : "";
+  // The denominator comes from the scores file rather than a literal, so the
+  // footnote cannot drift from what the rubric actually adds up to.
+  const max = ranked[0] && ranked[0].rubric_max || 100;
+  const lowest = Math.min(...ranked.map(t => t.attainable || max));
+  const foot = lowest < max
+    ? `<li class="lb shared"><span class="nm">Out of ${max}. Up to ${max - lowest}
+        points are not reachable without your own CI — Builds is counted only
+        when it helps you. Nothing is deducted; those points are simply not
+        earned.</span></li>` : "";
   el.innerHTML = note + rows + tail + foot;
 }
 
