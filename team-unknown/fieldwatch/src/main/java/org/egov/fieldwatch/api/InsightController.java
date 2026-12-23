@@ -41,10 +41,10 @@ class InsightController {
 
     @GetMapping("/api/insights")
     @Operation(summary = "Insights in the signed-in user's areas, most important first",
-            description = "source is CLAUDE or STANDARD. SUPPORT_NEEDED is shown only to levels 2 and 3, and never to the supervisor it is about.")
+            description = "source is AI or STANDARD. SUPPORT_NEEDED is shown only to levels 2 and 3, and never to the supervisor it is about.")
     InsightList list(@RequestParam(defaultValue = "OPEN") Status status,
                      @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
-        return new InsightList(insights.now(), insights.usesClaude(), insights.mayRun(viewer), insights.lastRun(viewer).orElse(null),
+        return new InsightList(insights.now(), insights.usesAi(), insights.mayRun(viewer), insights.lastRun(viewer).orElse(null),
                 insights.list(viewer, status.name()));
     }
 

@@ -42,7 +42,7 @@ class InsightApiController {
         Status status = request.getInsight() == null || request.getInsight().getStatus() == null ? Status.OPEN : request.getInsight().getStatus();
         List<Insight> found = insights.list(viewer, status.name()).stream().map(InsightMapper::insight).toList();
         return ResponseEntity.ok(InsightBulkResponse.builder().responseInfo(ResponseInfoFactory.createResponseInfo(request.getRequestInfo(), true))
-                .totalCount((long) found.size()).aiOn(insights.usesClaude()).mayRun(insights.mayRun(viewer))
+                .totalCount((long) found.size()).aiOn(insights.usesAi()).mayRun(insights.mayRun(viewer))
                 .lastRun(insights.lastRun(viewer).map(InsightMapper::run).orElse(null)).insights(found).build());
     }
 

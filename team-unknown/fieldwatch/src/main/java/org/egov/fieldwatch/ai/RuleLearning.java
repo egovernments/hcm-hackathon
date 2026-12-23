@@ -109,12 +109,18 @@ public class RuleLearning {
         newest.forEach((id, m) -> rules.search(Set.of(id), Set.of(Status.DRAFT), false).stream()
                 .filter(v -> v.rule().version() == m.rule().version()).findFirst().ifPresent(draft -> {
                     try {
-                        rules.decide(id, m.rule().version(), RuleService.Decision.ACTIVATE, "Accepted after campaign " + m.learnedFrom(), draft.createdBy());
+                        // Recorded as the engine's own step, with who accepted it, so the history never shows a person doing what the engine did.
+                        rules.decide(id, m.rule().version(), RuleService.Decision.ACTIVATE,
+                                "Switched on by the engine at the start of this campaign. Accepted by " + draft.createdBy() + " after campaign " + m.learnedFrom(),
+                                SYSTEM);
                     } catch (ApiException e) {
                         log.warn("{} version {} was accepted, but stays a draft: {}", id, m.rule().version(), e.getMessage());
                     }
                 }));
     }
+
+    /** Who switched on a rule that a campaign manager accepted after an earlier campaign. */
+    static final String SYSTEM = "fieldwatch-engine";
 
     public static boolean mayDecide(Viewer viewer) {
         return viewer.assignments().stream().anyMatch(a -> a.level() >= 3);

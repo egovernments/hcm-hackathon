@@ -1,7 +1,9 @@
 # AI insights
 
-Claude reads the flag history of a district and points out what is easy to miss one flag at a time, while the campaign is
-still running. Supervisors accept or reject each insight, and the next run is told what they decided.
+The AI reads the flag history of a district, through the AI agent below, and points out what is easy to miss one flag at a time, while
+the campaign is still running. Supervisors accept or reject each insight, and the next run is told what they decided. The engine never
+calls a model itself and holds no model key. Without the agent, or with `FIELDWATCH_AI_ENABLED=false`, the engine makes the standard
+insights by counting, labelled `STANDARD`.
 
 | Insight | What it means |
 |---|---|
@@ -17,11 +19,12 @@ An insight never changes a flag by itself. "Learning" means that past decisions 
 
 ## Try it on a laptop
 
-This starts a throw-away database with **made-up** flags. It never touches a real one. `ANTHROPIC_API_KEY` must be in `.env`.
+This starts a throw-away database with **made-up** flags. It never touches a real one. Start the agent first (see
+`../fieldwatch-agent/README.md`), then put its address and this tenant's token (`aa`) in `.env`.
 
 ```sh
 set -a; . ./.env; set +a
-FIELDWATCH_AI_ENABLED=true mvn spring-boot:test-run -Dspring-boot.run.main-class=org.egov.fieldwatch.ai.AiLocalDemo
+FIELDWATCH_AI_ENABLED=true FIELDWATCH_AGENT_URL=http://localhost:8095 mvn spring-boot:test-run -Dspring-boot.run.main-class=org.egov.fieldwatch.ai.AiLocalDemo
 ```
 
 Open `http://localhost:8090/docs` and sign in as `d` with the password `demo`. Call `POST /api/insights/run`, wait about half a
@@ -37,17 +40,18 @@ minute, then `GET /api/insights`. Sign in as `s1` or `s2` to see what a field su
 
 ```
               masked fields, this state's token
-   Engine  ─────────────────────────────────────>  AI agent  ──>  Claude (default)
+   Engine  ─────────────────────────────────────>  AI agent  ──>  our own model (default), or Claude once approved
  counts, masks,                                  no database,
  checks, saves  <─────────────────────────────────  no memory
               labels (F1, A1, S1, C1), choices, short texts
 ```
 
 The agent is a service of its own, `../fieldwatch-agent`. Only the engine calls it, with masked data of one tenant, and the engine checks every
-answer. It does three jobs:
+answer. It does four jobs:
 
 | Job | When | What the supervisor sees |
 |---|---|---|
+| Insights | Every 30 minutes, or when a district supervisor asks | "AI insights", accepted or rejected by supervisors |
 | Rule suggestions | After a campaign | "Learned rules", for the campaign manager |
 | Advice for the day | Once each morning, from 06:00 | "Before you start today", at the top of the home page |
 | Flag order | Every 10 minutes, for new flags | "Look at first" beside a flag, and a switch between "Suggested" and "By severity" |
@@ -81,6 +85,7 @@ The calls between engine and agent carry masked fields only, so they have no `Re
 | `POST /fieldwatch-agent/flag/v1/_prioritize` | `MaskedFlags` | A priority and reasons for each flag |
 | `POST /fieldwatch-agent/advice/v1/_create` | `MaskedDay` | One or two pieces of advice for each area |
 | `POST /fieldwatch-agent/rule/v1/_suggest` | `MaskedBrief` | Which offered rules to take, and why |
+| `POST /fieldwatch-agent/insight/v1/_create` | `Facts` | Insights about one district, with the labels of their flags |
 
 The dashboard asks the engine, in the style of the HCM services (see `README.md`):
 
@@ -98,6 +103,9 @@ The older `GET /api/flags?sort=suggested` gives the same order.
 | `FIELDWATCH_AGENT_TOKEN` | | This tenant's token, the same as in the agent's `AGENT_TOKENS`. Only in `.env` or `secrets/engine.env`. |
 | `FIELDWATCH_AGENT_SHOW_FLAG_ORDER` | `false` | Show the suggested order to supervisors |
 | `FIELDWATCH_AGENT_EVERY` | `10m` | How often new flags are sent |
+| `FIELDWATCH_AI_ENABLED` | `false` | Also ask the agent for insights |
+| `FIELDWATCH_AGENT_KEEP` | `90d` | What was sent to the AI, its answers and the record of calls are removed after this long |
+| `FIELDWATCH_AGENT_TIMEOUT`, `FIELDWATCH_AGENT_RETRIES`, `FIELDWATCH_AGENT_MAX_ANSWER_SIZE` | `120s`, `2s,10s,30s`, `256KB` | Waits, tries, and the largest answer that is read |
 
 ## End-of-campaign analysis
 
@@ -135,10 +143,10 @@ The agent gets one text for each job: `MaskedBrief`, `MaskedDay` or `MaskedFlags
 | Number of worker days, rounded to 10 | Single records and what supervisors wrote |
 
 A count of 1 to 4 is sent as "under 5". The exact text is kept with the analysis, and the manager can read it under "What the AI was given".
-Totals are still campaign data, and masking lowers the risk without making it zero. So the agent is off by default. When it is on, the
-masked data goes to Claude, an outside service. Before using it with a real campaign, get approval and have
-zero data retention (ZDR) switched on for our Anthropic organization: without that agreement Anthropic may keep data for up to 30 days. With
-`AGENT_MODEL_PROVIDER=OWN` the agent uses a model on our own network instead, and refuses any other address.
+Totals are still campaign data, and masking lowers the risk without making it zero. So the agent is off by default, and it uses a model on
+our own network (`AGENT_MODEL_PROVIDER=OWN`) unless Claude is chosen. Claude, an outside service, starts only with
+`AGENT_OUTSIDE_MODEL_APPROVED=true`. Before using it with a real campaign, get approval and have zero data retention (ZDR) switched on for
+our Anthropic organization: without that agreement Anthropic may keep data for up to 30 days.
 
 ### Memory
 
@@ -199,21 +207,41 @@ mvn spring-boot:test-run -Dspring-boot.run.main-class=org.egov.fieldwatch.ai.Rul
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `FIELDWATCH_AI_ENABLED` | `false` | Call Claude, every 30 minutes and on request. When off, a request gives standard insights. |
-| `ANTHROPIC_API_KEY` | | Read by the Claude client. Only in `.env` or `secrets/engine.env`. |
-| `FIELDWATCH_AI_SEND_NOTES` | `false` | Also send what supervisors wrote. Their words can hold names, so ask for approval first. |
-| `FIELDWATCH_AI_MODEL`, `FIELDWATCH_AI_EFFORT` | `claude-opus-5-6`, `medium` | |
+| `FIELDWATCH_AI_ENABLED` | `false` | Ask the AI agent for insights, every 30 minutes and on request. When off, or without an agent, a request gives standard insights. |
 | `FIELDWATCH_AI_EVERY_MS`, `FIELDWATCH_AI_HISTORY_DAYS`, `FIELDWATCH_AI_MAX_FLAGS` | 30 minutes, 30, 300 | |
+
+The model, its key and its effort are settings of the agent, not of the engine: see `../fieldwatch-agent/README.md`.
 
 ## Safeguards
 
-- **What Claude sees:** rules, counts, times and choices from lists. Workers, supervisors and areas are replaced by labels made for
-  that run. No names, worker references, area codes, GPS points or beneficiary data. Notes only when switched on.
+- **What the AI sees:** rules, counts, times and choices from lists. Workers, supervisors and areas are replaced by labels made for
+  that run. No names, worker references, area codes, GPS points, beneficiary data or anything supervisors wrote: only whether a finding
+  or an outcome was written.
 - **What is checked:** an insight is dropped if it names a flag that was not sent, uses a number that is not in the data, shows a
   label, or uses accusing words. This does not catch every mistake, so a person always decides.
 - **Supervisors:** `SUPPORT_NEEDED` needs at least 3 of the supervisor's own flags. Only levels 2 and 3 see it, never the supervisor
   it is about. It suggests help, not a penalty. Field workers are never judged.
-- **Without Claude:** the engine uses its own simple counting. These insights say `source: STANDARD`, and `last_run.problem` says why.
+- **Without the AI:** the engine uses its own simple counting. These insights say `source: STANDARD`, and `last_run.problem` says why.
+  Insights from the agent say `source: AI`.
 - **Cost:** nothing is sent when no flag or decision has changed.
-- `claude-opus-5-6` needs 30-day data retention at Anthropic. Confirm that this is allowed before using real data.
-- If a safety check declines a request, the API tries once more on another Claude model.
+- No fallback to another model: the agent asks one model, and the engine decides what happens without an answer.
+
+## Security
+
+Every way to the AI goes through one door: the engine masks, the agent checks, and only the agent talks to a model.
+
+| Risk | What stops it | Where |
+|---|---|---|
+| Personal data reaches the model | The engine sends fixed, masked fields only. The agent refuses any unknown field, and any text that looks like a phone number, an email, a link, a long id or hash, a place on a map or markup (`SENSITIVE_DATA`). What supervisors wrote is never sent | `Masked*`, `FactCollector`, agent `DataGuard`, `Contract` |
+| Data goes outside our network by mistake | The agent uses our own model by default. Claude starts only with `AGENT_OUTSIDE_MODEL_APPROVED=true`, and only to an https host in `AGENT_CLAUDE_HOSTS`. The key is read from `ANTHROPIC_API_KEY` by the agent only | agent `ChatModels`, `ClaudeChat` |
+| One state sees another's data | The tenant comes from the agent token, never from the request. Every AI query reads its own tenant's flags exactly; older flags without a tenant get the engine's tenant at start | `TokenFilter`, `FlagTenants`, AI queries |
+| Somebody else calls the agent | One secret token per tenant, at least 32 characters, compared in constant time; the agent is not routed through the dashboard; calls per minute are limited | `TokenFilter`, nginx |
+| The AI's words harm or mislead | Answers must keep the contract's limits and hold no link, markup, email or phone number. The engine checks them again: unknown labels, untrue reasons, blaming words and invented numbers are dropped | agent `DataGuard`, `FlagOrder`, `DayAdvice`, `RuleLearning`, `InsightChecker` |
+| The AI acts alone | It cannot change, close or hide a flag, or switch on a rule. A campaign manager accepts each rule; the engine switches it on at the next campaign and records that as its own step | `RuleLearning` |
+| A huge or endless answer | The engine reads at most `FIELDWATCH_AGENT_MAX_ANSWER_SIZE`; the agent reads at most `AGENT_MAX_REQUEST_SIZE` | `AgentClient`, `TokenFilter` |
+| Nobody knows what was used | Every call is recorded in `ai_call`: job, model, size, outcome. Never what was sent or answered | `AgentCallStore` |
+| Data is kept too long | What was sent, flag orders, advice and the call record are removed after `FIELDWATCH_AGENT_KEEP` (90 days) | `AgentCallStore.cleanUp` |
+
+On the sandbox every service gets a public address, so the token is what protects the agent there. Where a NetworkPolicy can be set, let only
+the engine reach the agent, and only the agent reach Anthropic.
+

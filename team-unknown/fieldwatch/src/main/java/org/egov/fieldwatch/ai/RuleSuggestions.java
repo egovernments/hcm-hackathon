@@ -73,7 +73,7 @@ public class RuleSuggestions {
         return db.sql("""
                 SELECT f.rule_id, f.worker_ref, f.day, f.measured, f.status,
                        (SELECT e.reason_code FROM flag_event e WHERE e.flag_id = f.id AND e.to_status = 'DISMISSED' ORDER BY e.id DESC LIMIT 1) AS reason
-                FROM flag f WHERE f.campaign = ? AND coalesce(f.tenant, ?) = ?""").params(campaign, tenant, tenant)
+                FROM flag f WHERE f.campaign = ? AND f.tenant = ?""").params(campaign, tenant)
                 .query((rs, n) -> new RuleOptions.PastFlag(rs.getString(1), rs.getString(2),
                 rs.getObject(3, LocalDate.class), rs.getBigDecimal(4), switch (rs.getString(5)) {
                     case "VALIDATED", "ACTION", "CLOSED" -> Boolean.TRUE;

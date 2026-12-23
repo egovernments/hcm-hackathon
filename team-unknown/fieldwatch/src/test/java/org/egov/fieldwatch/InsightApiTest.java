@@ -72,8 +72,9 @@ class InsightApiTest {
         summary = "This is worth checking.";
         supervisor = null;
         reset(claude);
-        when(claude.analyse(any(), any())).thenAnswer(call -> {
-            String facts = call.getArgument(1);
+        when(claude.isOn()).thenReturn(true);
+        when(claude.analyse(any())).thenAnswer(call -> {
+            String facts = call.getArgument(0);
             sent.add(facts);
             List<String> refs = new ArrayList<>();
             mapper.readTree(facts).path("flags").forEach(f -> { if (flagsToName.test(f)) refs.add(f.path("ref").asText()); });
@@ -114,8 +115,8 @@ class InsightApiTest {
     @Test
     void anInsightReachesOnlyTheSupervisorsOfItsArea() throws Exception {
         run();
-        insights("d").andExpect(jsonPath("$.ai_on").value(true)).andExpect(jsonPath("$.last_run.source").value("CLAUDE"))
-                .andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.items[0].source").value("CLAUDE"))
+        insights("d").andExpect(jsonPath("$.ai_on").value(true)).andExpect(jsonPath("$.last_run.source").value("AI"))
+                .andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.items[0].source").value("AI"))
                 .andExpect(jsonPath("$.items[0].area_path").value("d1/b1/a1/")).andExpect(jsonPath("$.items[0].flag_ids.length()").value(6));
         insights("s1").andExpect(jsonPath("$.items.length()").value(1));
         insights("s2").andExpect(jsonPath("$.items.length()").value(0));
@@ -198,14 +199,15 @@ class InsightApiTest {
     void unchangedFlagsAreNotSentAgain() throws Exception {
         run();
         run();
-        verify(claude, times(1)).analyse(any(), any());
+        verify(claude, times(1)).analyse(any());
         insights("d").andExpect(jsonPath("$.items.length()").value(1));
     }
 
     @Test
     void withoutClaudeTheStandardInsightsAreShownAndLabelled() throws Exception {
         reset(claude);
-        when(claude.analyse(any(), any())).thenThrow(new InsightModel.Unavailable("Claude answered with error 529", null));
+        when(claude.isOn()).thenReturn(true);
+        when(claude.analyse(any())).thenThrow(new InsightModel.Unavailable("Claude answered with error 529", null));
         run();
         String body = insights("d").andExpect(jsonPath("$.last_run.problem").value("Claude answered with error 529"))
                 .andReturn().getResponse().getContentAsString();
@@ -219,6 +221,6 @@ class InsightApiTest {
     void aFieldSupervisorCannotStartARun() throws Exception {
         as("s1", post("/api/insights/run")).andExpect(status().isForbidden());
         mvc.perform(get("/api/insights")).andExpect(status().isUnauthorized());
-        verify(claude, never()).analyse(any(), any());
+        verify(claude, never()).analyse(any());
     }
 }

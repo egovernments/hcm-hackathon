@@ -92,6 +92,15 @@ function Decided({ title, rows, empty }) {
 }
 
 /** The analysis runs in the engine. This only shows how far it is. */
+/** The brief as indented JSON. A brief that is not JSON is shown as it is, so the page never breaks on it. */
+export function readable(brief) {
+  try {
+    return JSON.stringify(JSON.parse(brief), null, 2);
+  } catch {
+    return String(brief);
+  }
+}
+
 function LastRun({ run }) {
   if (!run) return null;
   const counted = `${plural(run.workerDays, "working day")} of workers on ${plural(run.days, "campaign day")}`;
@@ -112,7 +121,7 @@ function LastRun({ run }) {
       {run.brief && (
         <details>
           <summary>What the AI was given</summary>
-          <pre className="fw-learned-brief" tabIndex={0}>{JSON.stringify(JSON.parse(run.brief), null, 2)}</pre>
+          <pre className="fw-learned-brief" tabIndex={0}>{readable(run.brief)}</pre>
         </details>
       )}
     </>

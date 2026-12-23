@@ -23,6 +23,16 @@ server {
         proxy_read_timeout 1h;
     }
 
+    # The engine's API pages are not served on the dashboard's address.
+    location ~ ^/fieldwatch/(docs|swagger-ui|v3/api-docs) {
+        return 404;
+    }
+
+    # The AI agent is never reached through the dashboard: only the engine calls it, inside our network.
+    location /fieldwatch-agent/ {
+        return 404;
+    }
+
     # The calls in the style of the HCM services. One of them is a live stream too.
     location /fieldwatch/ {
         proxy_pass ${FIELDWATCH_ENGINE_URL};

@@ -47,4 +47,24 @@ class DetachableAiTest {
                 + "\"limit_now\":20,\"typical\":7,\"confirmed\":0,\"dismissed\":12,\"dismissal_reasons\":{\"BULK_ENTRY\":11,\"GPS_ERROR\":\"under 5\"},"
                 + "\"limits\":[{\"limit\":26,\"would_flag\":5,\"false_alarms_avoided\":\"under 5\",\"confirmed_kept\":0}]}]}");
     }
+
+    /** Only the AI agent talks to a model. The engine holds no model client, key or address, so no data can leave it except to the agent. */
+    @Test
+    void theEngineNeverTalksToAModelItself() throws IOException {
+        try (Stream<Path> files = Files.walk(Path.of("src/main"))) {
+            for (Path file : files.filter(Files::isRegularFile).toList()) {
+                assertThat(Files.readString(file)).as(file.toString()).doesNotContain("com.anthropic", "anthropic.com", "ANTHROPIC_API_KEY", "openai.com");
+            }
+        }
+        assertThat(Files.readString(Path.of("pom.xml"))).doesNotContain("anthropic");
+    }
+
+    /** Every AI setting can be set from the environment, and none holds a secret. */
+    @Test
+    void everyAiSettingComesFromTheEnvironment() throws IOException {
+        List<String> lines = Files.readAllLines(Path.of("src/main/resources/application.properties")).stream()
+                .filter(l -> l.startsWith("fieldwatch.ai.") || l.startsWith("fieldwatch.agent.")).toList();
+        assertThat(lines).isNotEmpty().allSatisfy(l -> assertThat(l).matches("[a-z.-]+=\\$\\{[A-Z_]+:?[^}]*}"));
+        assertThat(TestSettings.get("fieldwatch.agent.token", String.class)).isEqualTo("${FIELDWATCH_AGENT_TOKEN:}");
+    }
 }

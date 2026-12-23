@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ToastProvider } from "../src/components/ui.jsx";
-import LearnedRules from "../src/pages/employee/LearnedRules.jsx";
+import LearnedRules, { readable } from "../src/pages/employee/LearnedRules.jsx";
 import { FieldWatchService as S } from "../src/services/fieldwatch/FieldWatchService.js";
 import { ApiError } from "../src/services/errors.js";
 
@@ -77,4 +77,12 @@ test("shows what the AI was given, earlier campaigns and a failed analysis", asy
   S.learning.mockResolvedValue({ ...DATA, lastRun: { ...DATA.lastRun, status: "FAILED", problem: "The engine was restarted" } });
   show();
   expect(await screen.findByText(/The engine was restarted/)).toBeTruthy();
+});
+
+test("a brief that is not JSON is shown as it is and does not break the page", async () => {
+  expect(readable('{"worker_days":100}')).toContain('"worker_days": 100');
+  expect(readable("not json")).toBe("not json");
+  S.learning.mockResolvedValue({ ...DATA, lastRun: { ...DATA.lastRun, brief: "not json" } });
+  show();
+  expect(await screen.findByText("Made-up rule")).toBeTruthy();
 });

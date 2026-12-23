@@ -98,6 +98,54 @@ paths:
                 rules:
                   - {ref: C1, limit: 9, severity: medium, reason: "The usual day is 7 hours. A limit of 9 would have flagged 12 of 400 working days."}
         default: {$ref: "#/components/responses/Error"}
+  /fieldwatch-agent/insight/v1/_create:
+    post:
+      summary: Find what the flags of one district say together, for its supervisors
+      description: |
+        Workers, supervisors and areas are labels made for this one request (W1, S1, A1). What supervisors wrote is never sent.
+        The engine checks every insight again before anyone sees it.
+      operationId: findInsights
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/InsightRequest"}
+            example:
+              rules:
+                - {rule: R-SYNC-01, title: Records synced long after they were made, innocent_reason: The tablet had no network for a while., flags: 3, open: 2, closed: 1, dismissed: 0, dismissal_reasons: {}}
+              areas:
+                - {area: A1, flags: 3}
+                - {area: A2, inside: A1, flags: 3}
+              supervisors:
+                - {supervisor: S1, flags: 3, finished: 1, dismissed: 0, review_started_late: 0, finished_late: 0, finished_without_contact: 0}
+              flags:
+                - {ref: F1, rule: R-SYNC-01, severity: medium, level: 1, worker: W1, area: A2, supervisor: S1, days_ago: 0, hour: 21, measured: 30, limit: 12, status: NEW, review_started_late: false, finished_late: false}
+                - {ref: F2, rule: R-SYNC-01, severity: medium, level: 1, worker: W1, area: A2, supervisor: S1, days_ago: 1, hour: 20, measured: 26, limit: 12, status: NEW, review_started_late: false, finished_late: false}
+                - {ref: F3, rule: R-SYNC-01, severity: medium, level: 1, worker: W2, area: A2, supervisor: S1, days_ago: 2, hour: 19, measured: 14, limit: 12, status: CLOSED, review_started_late: false, finished_late: false, minutes_to_review: 30, minutes_to_finish: 90, contact_made: PHONE, action_type: NO_ACTION, finding_written: true, outcome_written: true}
+              older_flags_left_out: 0
+              earlier_insights: []
+      responses:
+        "200":
+          description: The insights, most important first. Empty when nothing is worth a supervisor's time
+          headers:
+            X-Agent-Model: {schema: {type: string}, description: The model that answered}
+            X-Agent-Input-Tokens: {schema: {type: integer}}
+            X-Agent-Output-Tokens: {schema: {type: integer}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/InsightResponse"}
+              example:
+                insights:
+                  - type: FREQUENT
+                    title: Records of one worker reach the server late
+                    summary: Two flags on two days show the same worker's records arriving hours late in the evening.
+                    likely_cause: The tablet may have had no network during the day. It may also be synced only at home.
+                    suggested_action: Ask the worker when the tablet has network, and agree on a time to sync each day.
+                    coaching: Syncing once at midday keeps records safe if a tablet is lost.
+                    confidence: MEDIUM
+                    flags: [F1, F2]
+                    supervisor: ""
+        default: {$ref: "#/components/responses/Error"}
   /health:
     get:
       summary: Whether the agent can take work. Does not call the model
@@ -108,12 +156,12 @@ paths:
           description: Ready
           content:
             application/json:
-              schema:
-                type: object
-                required: [status, contract]
-                properties:
-                  status: {type: string, enum: [ready]}
-                  contract: {type: string, example: "1.0"}
+              schema: {$ref: "#/components/schemas/Health"}
+        "503":
+          description: Not ready, such as Claude without a key. Never says which key or address
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Health"}
 components:
   securitySchemes:
     serviceToken:
@@ -124,8 +172,9 @@ components:
     Error:
       description: |
         No result. The engine keeps its own order, words or counting, and shows no error to the supervisor.
-        400 the request does not match this contract, 401 unknown token, 413 too large, 422 the model declined: the engine does not try again.
-        408, 429, 502 the model's answer was not usable, 503 the model cannot be reached: the engine tries again three times, after 2, 10 and
+        400 the request does not match this contract, 401 unknown token, 413 too large, 422 the model declined or a text looked like personal
+        data or a link (SENSITIVE_DATA, nothing was sent to the model): the engine does not try again.
+        408, 429, 502 the model's answer was not usable or broke the contract's limits, 503 the model cannot be reached: the engine tries again three times, after 2, 10 and
         30 seconds, or after Retry-After when that is longer. The agent itself never tries again.
       headers:
         Retry-After:
@@ -136,10 +185,23 @@ components:
           schema:
             type: object
             additionalProperties: false
-            required: [code, message]
+            description: As in other DIGIT services
+            required: [ResponseInfo, Errors]
             properties:
-              code: {type: string, enum: [BAD_REQUEST, UNAUTHORIZED, TOO_LARGE, NO_ANSWER, BUSY, BAD_ANSWER, MODEL_UNAVAILABLE]}
-              message: {type: string, description: Never holds request data or model output}
+              ResponseInfo:
+                type: object
+                properties:
+                  status: {type: string, enum: [failed]}
+              Errors:
+                type: array
+                minItems: 1
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [code, message]
+                  properties:
+                    code: {type: string, enum: [BAD_REQUEST, UNAUTHORIZED, TOO_LARGE, NO_ANSWER, SENSITIVE_DATA, BUSY, BAD_ANSWER, MODEL_UNAVAILABLE]}
+                    message: {type: string, description: Never holds request data or model output. SENSITIVE_DATA names the field, never its value}
   schemas:
     Count:
       description: An exact count, or "under 5" for 1 to 4
@@ -312,3 +374,128 @@ components:
               limit: {type: integer, description: One of the limits that were sent}
               severity: {$ref: "#/components/schemas/Severity"}
               reason: {type: string, maxLength: 400}
+    Health:
+      type: object
+      required: [status, contract, provider]
+      properties:
+        status: {type: string, enum: [ready, not_ready]}
+        contract: {type: string, example: "1.1"}
+        provider: {type: string, enum: [OWN, CLAUDE]}
+    InsightRequest:
+      type: object
+      additionalProperties: false
+      required: [rules, areas, supervisors, flags, older_flags_left_out, earlier_insights]
+      properties:
+        rules:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [rule, flags, open, closed, dismissed]
+            properties:
+              rule: {type: string, pattern: "^[A-Za-z0-9_.-]{1,40}$"}
+              title: {type: string, maxLength: 200}
+              explanation: {type: string, maxLength: 500}
+              innocent_reason: {type: string, maxLength: 300}
+              flags: {type: integer, minimum: 0}
+              open: {type: integer, minimum: 0}
+              closed: {type: integer, minimum: 0}
+              dismissed: {type: integer, minimum: 0}
+              dismissal_reasons: {type: object, additionalProperties: {type: integer, minimum: 0}, description: By reason code. Never a note}
+        areas:
+          type: array
+          maxItems: 5000
+          items:
+            type: object
+            additionalProperties: false
+            required: [area, flags]
+            properties:
+              area: {type: string, pattern: "^A\\d{1,4}$"}
+              inside: {type: string, pattern: "^A\\d{1,4}$"}
+              flags: {type: integer, minimum: 0}
+        supervisors:
+          type: array
+          maxItems: 2000
+          items:
+            type: object
+            additionalProperties: false
+            required: [supervisor, flags, finished, dismissed, review_started_late, finished_late, finished_without_contact]
+            properties:
+              supervisor: {type: string, pattern: "^S\\d{1,4}$"}
+              flags: {type: integer, minimum: 0}
+              finished: {type: integer, minimum: 0}
+              dismissed: {type: integer, minimum: 0}
+              review_started_late: {type: integer, minimum: 0}
+              finished_late: {type: integer, minimum: 0}
+              finished_without_contact: {type: integer, minimum: 0}
+        flags:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            type: object
+            additionalProperties: false
+            description: No date, time of record, id, name, place or note. Only labels, counts and codes
+            required: [ref, rule, severity, level, days_ago, hour, status, review_started_late, finished_late]
+            properties:
+              ref: {type: string, pattern: "^F\\d{1,4}$"}
+              rule: {type: string}
+              severity: {$ref: "#/components/schemas/Severity"}
+              level: {type: integer, minimum: 0, maximum: 9}
+              worker: {type: string, pattern: "^W\\d{1,5}$"}
+              area: {type: string, pattern: "^A\\d{1,4}$"}
+              supervisor: {type: string, pattern: "^S\\d{1,4}$"}
+              days_ago: {type: integer, minimum: 0}
+              hour: {type: integer, minimum: 0, maximum: 23}
+              measured: {type: number}
+              limit: {type: number}
+              status: {type: string}
+              review_started_late: {type: boolean}
+              finished_late: {type: boolean}
+              minutes_to_review: {type: integer, minimum: 0}
+              minutes_to_finish: {type: integer, minimum: 0}
+              dismissal_reason: {type: string, description: A reason code}
+              contact_made: {type: string, description: A code}
+              action_type: {type: string, description: A code}
+              finding_written: {type: boolean, description: Whether a finding was written. Its words are never sent}
+              outcome_written: {type: boolean, description: Whether an outcome was written. Its words are never sent}
+        older_flags_left_out: {type: integer, minimum: 0}
+        earlier_insights:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [type, decision, similar_flags_since]
+            properties:
+              type: {$ref: "#/components/schemas/InsightType"}
+              title: {type: string, maxLength: 200}
+              area: {type: string, pattern: "^A\\d{1,4}$"}
+              rules: {type: array, items: {type: string}}
+              decision: {type: string, enum: [ACCEPTED, REJECTED]}
+              reason: {type: string, description: A reason code. Never a note}
+              similar_flags_since: {type: integer, minimum: 0}
+    InsightType:
+      type: string
+      enum: [FREQUENT, COMPLEX_CASE, SIMILAR_OR_DUPLICATE, WEAK_CLOSURE, SUPPORT_NEEDED, EARLY_WARNING, FALSE_ALARM_PATTERN]
+    InsightResponse:
+      type: object
+      required: [insights]
+      properties:
+        insights:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [type, title, summary, likely_cause, suggested_action, coaching, confidence, flags, supervisor]
+            properties:
+              type: {$ref: "#/components/schemas/InsightType"}
+              title: {type: string, maxLength: 120}
+              summary: {type: string, maxLength: 600}
+              likely_cause: {type: string, maxLength: 400}
+              suggested_action: {type: string, maxLength: 300}
+              coaching: {type: string, maxLength: 300}
+              confidence: {type: string, enum: [LOW, MEDIUM, HIGH]}
+              flags: {type: array, maxItems: 300, items: {type: string, pattern: "^F\\d{1,4}$"}}
+              supervisor: {type: string, pattern: "^(S\\d{1,4})?$", description: Only for SUPPORT_NEEDED. Empty otherwise}

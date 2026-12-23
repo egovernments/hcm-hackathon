@@ -120,7 +120,8 @@ public class FlagOrder {
             Look look = a == null ? null : byRef.remove(a.ref()); // removed, so a second answer for the same flag does nothing
             if (look != null) checked.put(look, check(a, look));
         }
-        // No usable answer for a line is saved as well. Otherwise the same question would be asked, and paid for, at every round.
+        // No usable answer for a line is saved as well, for these flags only. Otherwise the same question would be asked, and paid for,
+        // at every round. It is not reused for later flags, see known().
         lines.forEach(look -> checked.putIfAbsent(look, new Suggested(Priority.NORMAL, List.of())));
         return checked;
     }
@@ -164,7 +165,7 @@ public class FlagOrder {
     private List<Open> flags() {
         return db.sql("""
                 SELECT id, status = 'NEW', rule_id, severity, measured, threshold, worker_ref, area_path, day FROM flag
-                WHERE campaign = ? AND coalesce(tenant, ?) = ? ORDER BY id""").params(properties.campaign(), properties.tenant(), properties.tenant())
+                WHERE campaign = ? AND tenant = ? ORDER BY id""").params(properties.campaign(), properties.tenant())
                 .query((rs, n) -> new Open(rs.getLong(1), rs.getBoolean(2), rs.getString(3), rs.getString(4), rs.getBigDecimal(5), rs.getBigDecimal(6),
                         rs.getString(7), rs.getString(8), rs.getObject(9, LocalDate.class))).list();
     }
@@ -178,9 +179,15 @@ public class FlagOrder {
                 .query((rs, n) -> new Decided(rs.getString(1), rs.getBigDecimal(2), rs.getBoolean(3), rs.getString(4))).list();
     }
 
+    /**
+     * Answers that can be reused for new flags that look the same. A line the AI left out, or answered without a true reason, is saved
+     * for its own flags but not reused: a later flag that looks the same is asked about again, so one gap does not stick all campaign.
+     */
     private Map<String, Suggested> known() {
         Map<String, Suggested> known = new HashMap<>();
-        db.sql("SELECT DISTINCT ON (look) look, priority, because FROM flag_order WHERE tenant = ? AND campaign = ? ORDER BY look, assessed_at DESC")
+        db.sql("""
+                SELECT DISTINCT ON (look) look, priority, because FROM flag_order
+                WHERE tenant = ? AND campaign = ? AND cardinality(because) > 0 ORDER BY look, assessed_at DESC""")
                 .params(properties.tenant(), properties.campaign()).query(rs -> {
                     Array because = rs.getArray(3);
                     List<Because> reasons = new ArrayList<>();

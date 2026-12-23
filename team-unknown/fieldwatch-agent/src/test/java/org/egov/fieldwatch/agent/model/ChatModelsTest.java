@@ -1,4 +1,4 @@
-package org.egov.fieldwatch.agent;
+package org.egov.fieldwatch.agent.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,7 +13,10 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import org.egov.fieldwatch.agent.AgentProperties.Provider;
+import java.util.List;
+import org.egov.fieldwatch.agent.config.AgentProperties;
+import org.egov.fieldwatch.agent.config.AgentProperties.Provider;
+import org.egov.fieldwatch.agent.web.models.Contract;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,8 +51,14 @@ class ChatModelsTest {
         server.stop(0);
     }
 
+    static AgentProperties.Model settings(Provider provider, String name, String ownUrl, String claudeUrl) {
+        return new AgentProperties.Model(provider, name, "medium", Duration.ofSeconds(5), Duration.ofSeconds(5), true,
+                new AgentProperties.Claude("made-up-key", claudeUrl, List.of("api.anthropic.com"), "claude-opus-5-5", 32_000),
+                new AgentProperties.Own(ownUrl, "qwen3.5:9b", 4000));
+    }
+
     private AgentProperties.Model settings(Provider provider, String url) {
-        return new AgentProperties.Model(provider, "claude-opus-5-5", url, "medium", Duration.ofSeconds(5));
+        return settings(provider, "claude-opus-5-5", url, "https://api.anthropic.com");
     }
 
     private String url() {
@@ -81,16 +90,16 @@ class ChatModelsTest {
     @Test
     void claudeAnswersInTheFixedFormat() throws IOException {
         answer = stream(TEXT, "end_turn");
-        assertThat(claude().ask(Contract.Assessments.class, "the instructions", "the data").assessments()).singleElement()
+        assertThat(claude().ask(Contract.Assessments.class, "the instructions", "the data").value().assessments()).singleElement()
                 .satisfies(a -> assertThat(a.priority()).isEqualTo(Contract.Priority.FIRST));
         assertThat(request.path("messages").toString()).contains("the data");
         assertThat(request.path("output_config").path("format").toString()).contains("priority", "MANY_NEARBY");
         assertThat(request.at("/output_config/format/schema/properties/assessments/items/properties").fieldNames()).toIterable()
                 .as("the flag is named before it is judged").containsExactly("ref", "priority", "because");
         answer = stream("{\"advice\":[]}", "end_turn");
-        assertThat(claude().ask(Contract.DayAdvice.class, "i", "d").advice()).isEmpty();
+        assertThat(claude().ask(Contract.DayAdvice.class, "i", "d").value().advice()).isEmpty();
         answer = stream("{\"rules\":[]}", "end_turn");
-        assertThat(claude().ask(Contract.RuleChoices.class, "i", "d").rules()).isEmpty();
+        assertThat(claude().ask(Contract.RuleChoices.class, "i", "d").value().rules()).isEmpty();
     }
 
     @Test
@@ -116,7 +125,7 @@ class ChatModelsTest {
     void ourOwnModelGetsTheSchema() throws IOException {
         OwnChat own = new OwnChat(settings(Provider.OWN, url() + "/"), json);
         answer = "{\"choices\":[{\"message\":{\"content\":" + json.writeValueAsString(TEXT) + "}}]}";
-        assertThat(own.ask(Contract.Assessments.class, "i", "d").assessments()).hasSize(1);
+        assertThat(own.ask(Contract.Assessments.class, "i", "d").value().assessments()).hasSize(1);
         JsonNode item = request.at("/response_format/json_schema/schema/properties/assessments/items");
         assertThat(item.path("required").toString()).isEqualTo("[\"ref\",\"priority\",\"because\"]");
         assertThat(item.at("/properties/priority/enum").toString()).isEqualTo("[\"FIRST\",\"NORMAL\",\"LATER\"]");
@@ -132,13 +141,51 @@ class ChatModelsTest {
 
     @Test
     void withoutANameEachProviderHasItsUsualModel() {
-        assertThat(new AgentProperties.Model(Provider.OWN, "", url(), "medium", Duration.ofSeconds(5)).name()).isEqualTo("qwen3.5:9b");
-        assertThat(new AgentProperties.Model(Provider.CLAUDE, null, "", "medium", Duration.ofSeconds(5)).name()).isEqualTo("claude-opus-5-5");
+        assertThat(settings(Provider.OWN, "", url(), "https://api.anthropic.com").chosen()).isEqualTo("qwen3.5:9b");
+        assertThat(settings(Provider.CLAUDE, null, "", "https://api.anthropic.com").chosen()).isEqualTo("claude-opus-5-5");
+        assertThat(settings(Provider.CLAUDE, " claude-sonnet-5-5 ", "", "https://api.anthropic.com").chosen()).isEqualTo("claude-sonnet-5-5");
     }
 
     @Test
     void anAddressOutsideOurNetworkGetsNothing() {
         assertThat(statusOf(new OwnChat(settings(Provider.OWN, "https://8.8.8.8"), json))).isEqualTo(422);
         assertThatThrownBy(() -> new OwnChat(settings(Provider.OWN, ""), json)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void claudeSaysWhichModelAnsweredAndHowLarge() throws IOException {
+        answer = stream(TEXT, "end_turn");
+        ChatModel.Answer<Contract.Assessments> got = claude().ask(Contract.Assessments.class, "i", "d");
+        assertThat(got.model()).isEqualTo("claude-opus-5-5");
+        assertThat(got.inputTokens()).isEqualTo(11);
+        assertThat(got.outputTokens()).isEqualTo(22);
+    }
+
+    /** The address cannot be moved by another environment variable: only https and an allowed host. */
+    @Test
+    void claudeOnlyGoesToAnAllowedHttpsHost() {
+        for (String bad : new String[] {"http://api.anthropic.com", "https://example.com", "https://api.anthropic.com.example.com", "", "not a url"}) {
+            assertThatThrownBy(() -> new ClaudeChat(settings(Provider.CLAUDE, "m", "", bad))).as(bad).isInstanceOf(RuntimeException.class);
+        }
+        assertThat(new ClaudeChat(settings(Provider.CLAUDE, "m", "", "https://API.anthropic.com")).ready()).isTrue();
+    }
+
+    @Test
+    void withoutAKeyClaudeIsNotReadyAndSendsNothing() {
+        AgentProperties.Model s = settings(Provider.CLAUDE, "claude-opus-5-5", "", "https://api.anthropic.com");
+        AgentProperties.Model noKey = new AgentProperties.Model(s.provider(), s.name(), s.effort(), s.timeout(), s.connectTimeout(), true,
+                new AgentProperties.Claude(" ", s.claude().url(), s.claude().hosts(), s.claude().model(), s.claude().maxTokens()), s.own());
+        ClaudeChat claude = new ClaudeChat(noKey, () -> AnthropicOkHttpClient.builder().apiKey("x").baseUrl(url()).maxRetries(0).build());
+        assertThat(claude.ready()).isFalse();
+        assertThat(statusOf(claude)).isEqualTo(422);
+        assertThat(calls).isZero();
+    }
+
+    @Test
+    void ourOwnModelSaysHowLarge() throws IOException {
+        answer = "{\"choices\":[{\"message\":{\"content\":" + json.writeValueAsString(TEXT) + "}}],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3}}";
+        ChatModel.Answer<Contract.Assessments> got = new OwnChat(settings(Provider.OWN, url()), json).ask(Contract.Assessments.class, "i", "d");
+        assertThat(got.inputTokens()).isEqualTo(7);
+        assertThat(got.outputTokens()).isEqualTo(3);
     }
 }

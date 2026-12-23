@@ -39,7 +39,7 @@ class InsightStore {
 
     /** True when Claude has already seen exactly these facts, so asking again would only cost money. */
     boolean alreadyAnalysed(String scope, String hash) {
-        return db.sql("SELECT source = 'CLAUDE' AND facts_hash = ? FROM ai_run WHERE scope_path = ? AND status = 'DONE' ORDER BY id DESC LIMIT 1")
+        return db.sql("SELECT source IN ('AI', 'CLAUDE') AND facts_hash = ? FROM ai_run WHERE scope_path = ? AND status = 'DONE' ORDER BY id DESC LIMIT 1")
                 .params(hash, scope).query(Boolean.class).optional().orElse(false);
     }
 

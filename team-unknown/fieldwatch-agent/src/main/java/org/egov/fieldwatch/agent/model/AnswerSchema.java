@@ -1,4 +1,4 @@
-package org.egov.fieldwatch.agent;
+package org.egov.fieldwatch.agent.model;
 
 import jakarta.validation.constraints.NotEmpty;
 import java.lang.reflect.ParameterizedType;
@@ -10,11 +10,11 @@ import java.util.List;
 import java.util.Map;
 
 /** The JSON schema of an answer, with its fields in the order of the record. A model writes them in that order, so it matters. */
-final class AnswerSchema {
+public final class AnswerSchema {
     private AnswerSchema() {}
 
     /** For texts, whole numbers, enums, lists and other records. */
-    static Map<String, Object> of(Type type) {
+    public static Map<String, Object> of(Type type) {
         if (type instanceof ParameterizedType list) return Map.of("type", "array", "items", of(list.getActualTypeArguments()[0]));
         Class<?> c = (Class<?>) type;
         if (c == String.class) return Map.of("type", "string");

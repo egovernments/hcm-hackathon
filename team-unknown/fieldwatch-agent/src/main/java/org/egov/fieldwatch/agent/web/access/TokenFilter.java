@@ -1,4 +1,4 @@
-package org.egov.fieldwatch.agent;
+package org.egov.fieldwatch.agent.web.access;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
@@ -11,13 +11,15 @@ import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.egov.fieldwatch.agent.config.AgentProperties;
+import org.egov.fieldwatch.agent.web.models.Contract;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Lets only engines in. The token says which tenant a call belongs to, and each tenant has its own number of calls a minute. */
 @Component
-class TokenFilter extends OncePerRequestFilter {
-    static final String TENANT = "agent.tenant";
+public class TokenFilter extends OncePerRequestFilter {
+    public static final String TENANT = "agent.tenant";
     private static final int MIN_TOKEN = 32;
     private static final long MINUTE = 60_000;
 
@@ -28,7 +30,7 @@ class TokenFilter extends OncePerRequestFilter {
     private final AgentProperties properties;
     private final ObjectMapper json;
 
-    TokenFilter(AgentProperties properties, ObjectMapper json) {
+    public TokenFilter(AgentProperties properties, ObjectMapper json) {
         this.properties = properties;
         this.json = json;
         for (String entry : properties.tokens().split(",")) {
@@ -84,6 +86,6 @@ class TokenFilter extends OncePerRequestFilter {
     private void refuse(HttpServletResponse response, int status, String code, String message) throws IOException {
         response.setStatus(status);
         response.setContentType("application/json");
-        json.writeValue(response.getOutputStream(), new Contract.ErrorBody(code, message));
+        json.writeValue(response.getOutputStream(), Contract.ErrorBody.of(code, message));
     }
 }

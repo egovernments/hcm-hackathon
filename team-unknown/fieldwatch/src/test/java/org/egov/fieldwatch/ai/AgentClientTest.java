@@ -16,7 +16,9 @@ import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
+import java.util.ArrayList;
 import org.egov.fieldwatch.TestSettings;
+import org.springframework.util.unit.DataSize;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +30,9 @@ class AgentClientTest {
     private int calls;
     private String token;
     private String retryAfter;
+    private String answer = "{\"rules\":[],\"later\":1}";
+    private final List<AgentCalls.Call> recorded = new ArrayList<>();
+    static final String TOKEN = "made-up-token-of-at-least-32-characters";
 
     @BeforeEach
     void start() throws IOException {
@@ -36,8 +41,10 @@ class AgentClientTest {
             calls++;
             token = exchange.getRequestHeaders().getFirst("Authorization");
             exchange.getRequestBody().readAllBytes();
-            byte[] body = "{\"rules\":[],\"later\":1}".getBytes(StandardCharsets.UTF_8);
+            byte[] body = answer.getBytes(StandardCharsets.UTF_8);
             if (retryAfter != null) exchange.getResponseHeaders().add("Retry-After", retryAfter);
+            exchange.getResponseHeaders().add("X-Agent-Model", "made-up-model");
+            exchange.getResponseHeaders().add("X-Agent-Input-Tokens", "12");
             exchange.sendResponseHeaders(statuses.isEmpty() ? 200 : statuses.poll(), body.length);
             exchange.getResponseBody().write(body);
             exchange.close();
@@ -51,8 +58,12 @@ class AgentClientTest {
     }
 
     private AgentClient client(String url) {
-        return new AgentClient(new AgentProperties(url, "made-up", Duration.ofSeconds(5), List.of(SHORT, SHORT, SHORT), SHORT, true, LocalTime.of(6, 0), 9),
-                new ObjectMapper());
+        return client(url, TOKEN);
+    }
+
+    private AgentClient client(String url, String token) {
+        return new AgentClient(new AgentProperties(url, token, Duration.ofSeconds(5), List.of(SHORT, SHORT, SHORT), SHORT, true, LocalTime.of(6, 0), 9,
+                DataSize.ofKilobytes(1), Duration.ofDays(90)), new ObjectMapper(), recorded::add);
     }
 
     private LearningModel.Picks ask() {
@@ -64,7 +75,7 @@ class AgentClientTest {
         statuses.addAll(List.of(503, 502, 429));
         assertThat(ask().rules()).isEmpty();
         assertThat(calls).isEqualTo(4);
-        assertThat(token).isEqualTo("Bearer made-up");
+        assertThat(token).isEqualTo("Bearer " + TOKEN);
         assertThat(TestSettings.get("fieldwatch.agent.retries", String[].class)).as("the real setting").hasSize(3);
     }
 
@@ -103,5 +114,36 @@ class AgentClientTest {
         }
         assertThatThrownBy(() -> client("agent:8080")).isInstanceOf(IllegalStateException.class);
         assertThat(client("").isOn()).isFalse();
+    }
+
+    @Test
+    void aShortTokenStopsTheStart() {
+        assertThatThrownBy(() -> client("http://localhost:1", "short")).isInstanceOf(IllegalStateException.class).hasMessageContaining("32");
+        assertThatThrownBy(() -> client("http://localhost:1", null)).isInstanceOf(IllegalStateException.class);
+    }
+
+    /** A huge answer is not read into memory or used. */
+    @Test
+    void aTooLargeAnswerIsNotUsed() {
+        answer = "{\"rules\":[],\"x\":\"" + "y".repeat(2000) + "\"}";
+        assertThatThrownBy(this::ask).isInstanceOf(InsightModel.Unavailable.class).hasMessageContaining("larger than");
+    }
+
+    /** Every call is recorded, with the model and its size, never with what was sent or answered. */
+    @Test
+    void everyCallIsRecordedWithoutItsData() {
+        ask();
+        statuses.add(422);
+        answer = "{\"ResponseInfo\":{\"status\":\"failed\"},\"Errors\":[{\"code\":\"SENSITIVE_DATA\",\"message\":\"Field rules[0].title looks like personal data\"}]}";
+        assertThatThrownBy(this::ask).hasMessageContaining("SENSITIVE_DATA");
+        assertThat(recorded).hasSize(2);
+        assertThat(recorded.get(0)).satisfies(c -> {
+            assertThat(c.outcome()).isEqualTo("OK");
+            assertThat(c.model()).isEqualTo("made-up-model");
+            assertThat(c.inputTokens()).isEqualTo(12);
+            assertThat(c.requestBytes()).isEqualTo(2);
+        });
+        assertThat(recorded.get(1).outcome()).isEqualTo("SENSITIVE_DATA");
+        assertThat(recorded.get(1).toString()).doesNotContain("rules[0]", "personal");
     }
 }

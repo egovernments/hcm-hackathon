@@ -1,4 +1,4 @@
-package org.egov.fieldwatch.agent;
+package org.egov.fieldwatch.agent.model;
 
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
@@ -17,37 +17,45 @@ import com.anthropic.models.beta.messages.MessageCreateParams;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.function.Supplier;
+import org.egov.fieldwatch.agent.config.AgentProperties;
 
 /**
- * Claude, an outside service. Use it with campaign data only when sending the masked fields to it has been approved. The request uses only
- * features that Anthropic lists for zero data retention, so no files, batches, code execution or fallback to another model.
+ * Claude, an outside service. It is used only when sending the masked fields to it has been approved (AGENT_OUTSIDE_MODEL_APPROVED). The
+ * request uses only features that Anthropic lists for zero data retention, so no files, batches, code execution or fallback to another model.
+ * The key and the address come from our own settings, never from other environment variables, and the address must be an allowed host.
  */
-class ClaudeChat implements ChatModel {
-    private static final long MAX_TOKENS = 32_000; // thinking counts towards this too
-
+public class ClaudeChat implements ChatModel {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final AgentProperties.Model settings;
     private final Supplier<AnthropicClient> connect;
     private AnthropicClient client;
 
-    ClaudeChat(AgentProperties.Model settings) {
+    public ClaudeChat(AgentProperties.Model settings) {
         // No tries of its own: the engine counts them, and each one costs money.
-        this(settings, () -> AnthropicOkHttpClient.builder().fromEnv().timeout(settings.timeout()).maxRetries(0).build());
+        this(settings, () -> AnthropicOkHttpClient.builder().apiKey(settings.claude().key()).baseUrl(settings.claude().checkedUrl().toString())
+                .timeout(settings.timeout()).maxRetries(0).build());
     }
 
-    ClaudeChat(AgentProperties.Model settings, Supplier<AnthropicClient> connect) {
+    public ClaudeChat(AgentProperties.Model settings, Supplier<AnthropicClient> connect) {
         this.settings = settings;
         this.connect = connect;
+        settings.claude().checkedUrl(); // fails at start, not at the first call
     }
 
     @Override
-    public <T> T ask(Class<T> format, String instructions, String data) {
+    public boolean ready() {
+        return settings.claude().key() != null && !settings.claude().key().isBlank();
+    }
+
+    @Override
+    public <T> Answer<T> ask(Class<T> format, String instructions, String data) {
+        if (!ready()) throw AgentException.refused("Claude is not set up: ANTHROPIC_API_KEY is empty", null);
         BetaJsonOutputFormat.Schema.Builder schema = BetaJsonOutputFormat.Schema.builder();
         // Our own schema, because the client's sorts the fields by name.
         AnswerSchema.of(format).forEach((name, value) -> schema.putAdditionalProperty(name, JsonValue.from(value)));
         MessageCreateParams request = MessageCreateParams.builder()
-                .model(settings.name()).maxTokens(MAX_TOKENS)
+                .model(settings.chosen()).maxTokens(settings.claude().maxTokens())
                 .system(instructions)
                 .addUserMessage(data)
                 .outputConfig(BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.of(settings.effort()))
@@ -58,7 +66,9 @@ class ClaudeChat implements ChatModel {
             try (StreamResponse<BetaRawMessageStreamEvent> stream = client().beta().messages().createStreaming(request)) {
                 stream.stream().forEach(parts::accumulate);
             }
-            return JSON.readValue(read(parts.message()), format);
+            BetaMessage message = parts.message();
+            T value = JSON.readValue(read(message), format);
+            return new Answer<>(value, message.model().toString(), message.usage().inputTokens(), message.usage().outputTokens());
         } catch (AnthropicServiceException e) {
             boolean passing = e.statusCode() == 408 || e.statusCode() == 409 || e.statusCode() == 429 || e.statusCode() >= 500;
             String message = "Claude answered with error " + e.statusCode();
@@ -70,7 +80,7 @@ class ClaudeChat implements ChatModel {
         } catch (AnthropicException e) {
             throw AgentException.unavailable("Claude could not be reached", e);
         } catch (IllegalStateException e) {
-            throw AgentException.refused("Claude is not set up. Is the key set?", e);
+            throw AgentException.refused("Claude is not set up", e);
         }
     }
 

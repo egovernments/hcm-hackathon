@@ -47,8 +47,8 @@ public class DayAdviceStore {
     List<RuleDay> flags(LocalDate day) {
         return db.sql("""
                 SELECT rule_id, area_path, severity, count(*), count(*) FILTER (WHERE status = 'NEW') FROM flag
-                WHERE campaign = ? AND coalesce(tenant, ?) = ? AND day = ? GROUP BY rule_id, area_path, severity ORDER BY rule_id, area_path""")
-                .params(properties.campaign(), properties.tenant(), properties.tenant(), day)
+                WHERE campaign = ? AND tenant = ? AND day = ? GROUP BY rule_id, area_path, severity ORDER BY rule_id, area_path""")
+                .params(properties.campaign(), properties.tenant(), day)
                 .query((rs, n) -> new RuleDay(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4), rs.getInt(5))).list();
     }
 
