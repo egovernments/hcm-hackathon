@@ -98,6 +98,17 @@ class EngineRunnerTest {
         verify(source, times(1)).loadDay();
     }
 
+    /** At speed 0 the clock stands still, but an approved rule has to run at once. */
+    @Test
+    void aChangedRuleRunsWithoutWaitingForTheClock() {
+        assertThat(statesAfter(2)).containsExactly("ready", "ready");
+        verify(rules, times(1)).run(any(), any());
+        Rule changed = FINDING.rule().toBuilder().version(2).build();
+        when(rules.enabled()).thenReturn(List.of(changed));
+        assertThat(statesAfter(2)).containsExactly("ready", "ready");
+        verify(rules, times(1)).run(eq(changed), any());
+    }
+
     @Test
     void oneFailingCheckDoesNotHoldBackTheOthers() {
         Rule broken = rule("R-0");

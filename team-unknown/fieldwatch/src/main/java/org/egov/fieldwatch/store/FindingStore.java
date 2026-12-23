@@ -9,13 +9,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.egov.fieldwatch.checks.Finding;
-import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The engine's side of the flag store: rules, new flags, fresh evidence, queued alerts. */
+/** The engine's side of the flag store: new flags, fresh evidence, queued alerts. */
 @Repository
 public class FindingStore {
     private final JdbcClient db;
@@ -28,13 +27,6 @@ public class FindingStore {
         this.mapper = mapper;
         this.properties = properties;
         this.timers = timers;
-    }
-
-    public void saveRules(List<Rule> rules) {
-        for (Rule r : rules) {
-            db.sql("INSERT INTO rule_version (rule_id, version, body) VALUES (?, ?, ?::jsonb) ON CONFLICT DO NOTHING")
-                    .params(r.id(), r.version(), json(r)).update();
-        }
     }
 
     /** Fails when the flag store is gone, for example after its container restarted empty. */

@@ -10,9 +10,10 @@ import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.engine.CampaignDay;
-import org.egov.fieldwatch.store.FindingStore;
+import org.egov.fieldwatch.store.RuleStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,7 +44,7 @@ class MetricsApiTest {
     }
 
     @Autowired MockMvc mvc;
-    @Autowired FindingStore findings;
+    @Autowired RuleStore store;
     @Autowired RuleBook rules;
     @Autowired JdbcClient db;
     @MockitoSpyBean CampaignDay day;
@@ -52,10 +53,9 @@ class MetricsApiTest {
 
     @BeforeEach
     void empty() throws Exception {
-        db.sql("TRUNCATE outbox, flag_event, flag, assignment").update();
-        db.sql("DELETE FROM rule_version WHERE version > 1").update();
+        db.sql("TRUNCATE outbox, flag_event, flag, assignment, rule_version").update();
         db.sql("INSERT INTO assignment VALUES ('s1','d1/b1/a1/',1,'s1@example.org'), ('s10','d1/b1/a10/',1,'s10@example.org'), ('d','d1/',2,'d@example.org')").update();
-        findings.saveRules(rules.rules());
+        store.seed(rules.rules());
         token = TestUsers.signIn(mvc, "d");
     }
 
@@ -147,7 +147,7 @@ class MetricsApiTest {
 
     @Test
     void aNewRuleVersionKeepsOneRowWithTheNewestTitle() throws Exception {
-        db.sql("INSERT INTO rule_version VALUES (?, 99, '{\"title\":\"New title\",\"severity\":\"medium\"}')").param(RATE).update();
+        store.seed(List.of(TestRules.real(RATE).toBuilder().version(99).title("New title").severity("medium").build()));
         flag(RATE, DAY, "NEW", null, null);
         metrics("").andExpect(jsonPath("$.by_rule.length()").value(1)).andExpect(jsonPath("$.by_rule[0].flags").value(1))
                 .andExpect(jsonPath("$.by_rule[0].title").value("New title")).andExpect(jsonPath("$.by_rule[0].severity").value("medium"));

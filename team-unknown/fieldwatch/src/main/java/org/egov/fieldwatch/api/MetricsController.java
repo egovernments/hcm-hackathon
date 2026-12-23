@@ -61,7 +61,7 @@ class MetricsController {
                    newest.body->>'title' AS title, newest.body->>'severity' AS severity
             FROM counts c
             LEFT JOIN (
-              SELECT DISTINCT ON (rule_id) rule_id, body FROM rule_version ORDER BY rule_id, version DESC) newest USING (rule_id)
+              SELECT rule_id, body FROM rule_version WHERE status IN ('ACTIVE','PAUSED')) newest USING (rule_id)
             ORDER BY rule_id, area_path""";
 
     /**

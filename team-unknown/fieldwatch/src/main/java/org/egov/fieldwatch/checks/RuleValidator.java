@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -67,13 +68,18 @@ public class RuleValidator {
 
     private static void conditions(List<String> problems, Rule rule, SignalInfo signal) {
         if (rule.when().isEmpty()) problems.add("when needs at least one condition");
-        if (rule.skipWhen().stream().anyMatch(List::isEmpty)) problems.add("A group in skipWhen has no condition");
+        if (rule.skipWhen().stream().anyMatch(group -> group == null || group.isEmpty())) {
+            problems.add("A group in skipWhen has no condition");
+            return;
+        }
         Map<String, SignalInfo.Metric> known = signal.metrics().stream().collect(Collectors.toMap(SignalInfo.Metric::name, m -> m));
         List<Condition> all = new ArrayList<>(rule.when());
         rule.skipWhen().forEach(all::addAll);
         for (Condition c : all) {
-            SignalInfo.Metric metric = c.metric() == null ? null : known.get(c.metric());
-            if (metric == null) {
+            SignalInfo.Metric metric = c == null || c.metric() == null ? null : known.get(c.metric());
+            if (c == null) {
+                problems.add("A condition is empty");
+            } else if (metric == null) {
                 problems.add(signal.code() + " does not measure " + c.metric());
             } else if (c.op() == null) {
                 problems.add("The condition on " + c.metric() + " needs op: GT, GTE, LT or LTE");
@@ -86,7 +92,7 @@ public class RuleValidator {
     private static void placeholders(List<String> problems, Rule rule) {
         Set<String> known = new HashSet<>(rule.params().keySet());
         known.addAll(List.of("measured", "threshold"));
-        rule.when().forEach(c -> known.add(c.metric()));
+        rule.when().stream().filter(Objects::nonNull).forEach(c -> known.add(c.metric()));
         Matcher found = PLACEHOLDER.matcher(rule.explanation() == null ? "" : rule.explanation());
         while (found.find()) {
             if (!known.contains(found.group(1))) problems.add("The explanation cannot fill in {" + found.group(1) + "}");

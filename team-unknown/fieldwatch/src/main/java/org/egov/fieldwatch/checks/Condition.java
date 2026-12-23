@@ -1,9 +1,11 @@
 package org.egov.fieldwatch.checks;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 /** One comparison of a rule, such as deliveries_in_window GT 20. With a subject it applies only to readings about a worker, or an area. */
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record Condition(String metric, Op op, BigDecimal limit, Subject subject) {
     public enum Op {
         GT, GTE, LT, LTE;
