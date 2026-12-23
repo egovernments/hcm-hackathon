@@ -243,6 +243,20 @@ The service starts, reads and stops asynchronous runs through `WorkflowPort`. `A
 - `checkUserEndDate` refuses a user `endDate` after the campaign end (`INVALID_REQUEST`, `field` and `campaignEndDate` in `params`); it is for create time.
 - `pastEnd(run, end, zone)` is true when the run's date in the schedule's timezone is after the end date. The end date is inclusive: a run on the end date, in that timezone, is allowed. The end applies to repeating schedules only; the caller decides which.
 
+## Schedules
+
+`core.run`: `ScheduleCreation`, `ScheduleSearch`, `ScheduleCancellation` (behind `schedules/_create`, `_search`, `_cancel`) and `ScheduleDispatcher` (behind `internal/schedules/_dispatch`).
+
+- Create resolves the caller's scope and spec, needs the `SCHEDULE` feature, checks the template's schedule types and channels, validates the timing and stores the first run time. Same key and body returns the first schedule; same key and another body is `IDEMPOTENCY_KEY_CONFLICT`. Audited as `SCHEDULE_CREATED`.
+- Search returns the caller's schedules, and those with the same scope key when the role's `historyVisibility` is `SCOPE`. Without `contextId` it covers every campaign the caller can resolve.
+- Cancel is for the owner only. A schedule the caller cannot see is `NOT_FOUND`; one they can see but do not own is `FEATURE_NOT_ALLOWED`. Audited as `SCHEDULE_CANCELLED`.
+- Dispatch takes due schedules with `FOR UPDATE SKIP LOCKED` and handles each in its own savepoint, so one failure leaves the others alone. For each it resolves the owner's scope again (S-9) and re-reads the campaign end:
+  - no scope, or the role lost the feature or the report: `SUSPENDED`, audited as `SCOPE_REFUSED` with the owner as actor;
+  - scope source down: left as it is for the next call;
+  - past the effective end: `ENDED`, logged only;
+  - otherwise one `QUEUED` run, unique per schedule and due time. Missed due times give one run for the latest, then the schedule moves to its first due time after `dueBefore`. `NOW` and `ONCE` become `ENDED` with their run.
+- Pending (rulebook A-9): `OwnerRoles` returns the role stored at create time until the user directory lookup is merged, and scheduled runs leave out personal-data columns until then.
+
 ## Metadata store
 
 Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migration` at start-up. Repositories live in `org.egov.hcm.report.store` and use `JdbcClient` with bound parameters only.

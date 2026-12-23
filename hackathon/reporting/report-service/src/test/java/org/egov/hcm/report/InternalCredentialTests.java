@@ -1,6 +1,7 @@
 package org.egov.hcm.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -14,6 +15,7 @@ import org.egov.hcm.report.api.InternalApi;
 import org.egov.hcm.report.api.InternalController;
 import org.egov.hcm.report.api.InternalCredential;
 import org.egov.hcm.report.api.MetaApi;
+import org.egov.hcm.report.core.run.ScheduleDispatcher;
 import org.egov.hcm.report.error.ApiExceptionHandler;
 import org.egov.hcm.report.model.ContextSearchRequest;
 import org.egov.hcm.report.model.ExecuteRunRequest;
@@ -51,6 +53,7 @@ class InternalCredentialTests {
 
     static final String INTERNAL = "/report-service-internal/v1";
     static final String EXECUTE = "/internal/runs/_execute";
+    static final String DISPATCH = "/internal/schedules/_dispatch";
 
     @Autowired
     MockMvc mvc;
@@ -85,10 +88,12 @@ class InternalCredentialTests {
 
     @Test
     void rightCredentialReachesEveryInternalOperation() throws Exception {
-        for (String path : List.of(EXECUTE, "/internal/schedules/_dispatch", "/internal/insights/_refresh")) {
+        for (String path : List.of(EXECUTE, "/internal/insights/_refresh")) {
             call(INTERNAL + path, "Bearer " + credential, ReportServiceApplicationTests.requestExample(path, null))
                     .andExpect(status().isNotImplemented());
         }
+        call(INTERNAL + DISPATCH, "Bearer " + credential, ReportServiceApplicationTests.requestExample(DISPATCH, null))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.dispatched").isArray());
         execute("bearer " + credential).andExpect(status().isNotImplemented());
     }
 
@@ -109,6 +114,14 @@ class InternalCredentialTests {
                     .andReturn().getResponse().getContentAsString();
             assertThat(withoutVolatile(json.readTree(body))).isEqualTo(withoutVolatile(json.readTree(unknown)));
             assertThat(body).doesNotContain(credential);
+        }
+    }
+
+    @Test
+    void wrongCredentialNeverDispatches() throws Exception {
+        for (String authorization : Arrays.asList(null, "Bearer " + UUID.randomUUID(), credential)) {
+            call(INTERNAL + DISPATCH, authorization, ReportServiceApplicationTests.requestExample(DISPATCH, null))
+                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.Errors[0].code").value("NOT_FOUND"));
         }
     }
 
@@ -136,7 +149,7 @@ class InternalCredentialTests {
     @Test
     void configuredCredentialIsTrimmed() throws Exception {
         InternalCredential guard = new InternalCredential("  " + credential + "\n");
-        HandlerMethod internal = new HandlerMethod(new InternalController(),
+        HandlerMethod internal = new HandlerMethod(new InternalController(mock(ScheduleDispatcher.class)),
                 InternalApi.class.getMethod("executeRun", ExecuteRunRequest.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer " + credential);
