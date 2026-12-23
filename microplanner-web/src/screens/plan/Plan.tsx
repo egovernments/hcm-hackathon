@@ -13,7 +13,6 @@ import { BuildingsPanel, MapCard } from "./Buildings";
 import { IssueFilters, ShowMore, SiteSearch, useShown } from "./Filters";
 import { DecidedList, IssueCard } from "./IssueCard";
 import { NumberDrawer } from "./NumberDrawer";
-import { OverviewCard } from "./Overview";
 import { OutsideData } from "./OutsideData";
 import { AddPlace } from "./PlanEdits";
 import { RatesPanel } from "./RatesPanel";
@@ -47,13 +46,21 @@ function population(place: Location): number {
   return typeof value === "number" ? value : 0;
 }
 
-export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Promise<void> }) {
+/** `area`: open with the sites of this health area (from the districts overview). */
+export function Plan({ plan, area, onChange }: { plan: Microplan; area?: string; onChange: () => Promise<void> }) {
   const [data, setData] = useState<PlanData | null>(null);
   const [before, setBefore] = useState<Total[] | null>(null);
   const [lastChange, setLastChange] = useState<string | null>(null);
   const [version, setVersion] = useState(0); // bumps on every change, so the map and side panels reload
   const [drawer, setDrawer] = useState<{ locationId: string; field: string } | null>(null);
-  const [siteFilter, setSiteFilter] = useState<SiteFilter>({ query: "", areaId: "" });
+  const [siteFilter, setSiteFilter] = useState<SiteFilter>({ query: "", areaId: area ?? "" });
+  const loaded = data !== null;
+  // Opened from the districts overview: show that health area's sites, once they are on the page.
+  useEffect(() => {
+    if (!area || !loaded) return;
+    setSiteFilter({ query: "", areaId: area });
+    document.getElementById("sites")?.scrollIntoView({ block: "start" });
+  }, [area, loaded]);
   const [issueFilter, setIssueFilter] = useState<IssueFilter>({ query: "", severity: "all", rule: "" });
   const [sitesShown, moreSites] = useShown(30, JSON.stringify(siteFilter));
   const [issuesShown, moreIssues] = useShown(25, JSON.stringify(issueFilter));
@@ -115,6 +122,9 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
             Click any underlined number to see where it comes from.
           </p>
         </div>
+        <button className="s" onClick={() => go({ page: "overview", id: plan.id })}>
+          Where to look first
+        </button>
         {editable && (
           <button className="q" disabled={action.busy} onClick={() => void reopen()}>
             Go back to the files
@@ -144,17 +154,6 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
       )}
 
       <TotalTiles totals={summary.totals} before={before} />
-      {dashboard.areas.length > 0 && (
-        <div className="spaced">
-          <OverviewCard
-            dashboard={dashboard}
-            onPickArea={(areaId) => {
-              setSiteFilter({ query: "", areaId });
-              document.getElementById("sites")?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-          />
-        </div>
-      )}
 
       <div className="cols">
         <div className="main stack">

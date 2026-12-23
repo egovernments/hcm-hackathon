@@ -632,3 +632,6 @@ main {
 .nowrap {
   white-space: nowrap;
 }
+.light {
+  font-weight: 400;
+}

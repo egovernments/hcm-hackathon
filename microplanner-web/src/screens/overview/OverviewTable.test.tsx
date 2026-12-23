@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AreaFigures, Dashboard } from "../../api/types";
-import { OverviewCard, SourceCell } from "./Overview";
+import { OverviewCard, SourceCell } from "./OverviewTable";
 
 function area(overrides: Partial<AreaFigures>): AreaFigures {
   return {

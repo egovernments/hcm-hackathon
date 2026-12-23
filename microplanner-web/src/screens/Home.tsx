@@ -1,24 +1,20 @@
-import { useMemo } from "react";
 import { api } from "../api/client";
-import type { Dashboard, Microplan } from "../api/types";
 import { go } from "../route";
 import { Chip, ErrorNote, Spinner, useLoad } from "../components/ui";
-import { formatNumber, plural, STATUS_LABEL, when } from "../labels";
-import { AttentionChip, SourceCell } from "./plan/Overview";
-
-const BUILT = new Set(["issue_review", "final"]);
+import { STATUS_LABEL, when } from "../labels";
 
 export function Home() {
   const plans = useLoad(() => api.microplans(), []);
   const templates = useLoad(() => api.templates(), []);
-  // The same array between renders, so the overview below loads once and not on every render.
-  const built = useMemo(() => plans.data?.filter((p) => BUILT.has(p.status)) ?? null, [plans.data]);
   const templateName = (id: string) => templates.data?.find((t) => t.id === id)?.label ?? "";
 
   return (
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 28 }}>
-        <h1>Campaign planning</h1>
+        <h1 className="grow">Campaign planning</h1>
+        <button className="s" onClick={() => go({ page: "overview", id: null })}>
+          Districts overview
+        </button>
         <button className="b" onClick={() => go({ page: "new" })}>
           + New microplan
         </button>
@@ -66,86 +62,6 @@ export function Home() {
           );
         })}
       </div>
-      {built && <Districts plans={built} />}
     </>
-  );
-}
-
-/** Every built plan's district next to the outside sources: which district needs someone first. */
-function Districts({ plans }: { plans: Microplan[] }) {
-  const boards = useLoad(
-    () => Promise.all(plans.map((p) => api.dashboard(p.id).then((d): [Microplan, Dashboard] => [p, d]))),
-    [plans],
-  );
-  if (!plans.length) return null;
-  const order: Record<string, number> = { act: 0, check: 1, fine: 2 };
-  const rows = [...(boards.data ?? [])].sort(
-    ([, a], [, b]) => (order[a.total.attention] ?? 3) - (order[b.total.attention] ?? 3),
-  );
-  return (
-    <div className="c pad gap-above-lg">
-      <h2 className="flush">Districts overview</h2>
-      <p className="muted small sub">
-        Each plan's district next to last campaign's households, WorldPop and the buildings. Those that need someone
-        come first.
-      </p>
-      <ErrorNote error={boards.error} />
-      {!boards.data && !boards.error && <Spinner label="Comparing the districts…" />}
-      {boards.data && (
-        <div className="scroll">
-          <table className="t">
-            <thead>
-              <tr>
-                <th>Plan</th>
-                <th>Needs</th>
-                <th className="r">People</th>
-                <th className="r">Last campaign</th>
-                <th className="r">WorldPop</th>
-                <th className="r">Buildings → people</th>
-                <th className="r">Areas to act on</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(([plan, board]) => {
-                const t = board.total;
-                const acting = board.areas.filter((a) => a.attention === "act").length;
-                return (
-                  <tr key={plan.id}>
-                    <th scope="row">
-                      <button className="q nowrap" onClick={() => go({ page: "plan", id: plan.id, step: "plan" })}>
-                        {plan.name}
-                      </button>
-                      <div className="muted small">{plan.boundary_name}</div>
-                    </th>
-                    <td>
-                      <AttentionChip attention={t.attention} />
-                      {t.reasons.length > 0 && <div className="muted small">{t.reasons.join(" · ")}</div>}
-                    </td>
-                    <td className="r">{formatNumber(t.people)}</td>
-                    <td className="r">
-                      <SourceCell source={t.registered} limit={board.gap_limit_percent} />
-                    </td>
-                    <td className="r">
-                      <SourceCell source={t.worldpop} limit={board.gap_limit_percent} />
-                    </td>
-                    <td className="r">
-                      {t.buildings === null ? (
-                        <span className="muted">—</span>
-                      ) : (
-                        <>
-                          {formatNumber(t.buildings)} →{" "}
-                          <SourceCell source={t.building_people} limit={board.gap_limit_percent} />
-                        </>
-                      )}
-                    </td>
-                    <td className="r">{acting ? plural(acting, "area") : "—"}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
   );
 }

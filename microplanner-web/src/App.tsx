@@ -7,6 +7,7 @@ import { Files } from "./screens/Files";
 import { Home } from "./screens/Home";
 import { Output } from "./screens/output/Output";
 import { Places } from "./screens/Places";
+import { OverviewPage } from "./screens/overview/OverviewPage";
 import { Plan } from "./screens/plan/Plan";
 import { Setup } from "./screens/Setup";
 import { go, readHash, STEPS, type Route, type Step } from "./route";
@@ -97,6 +98,7 @@ export function App() {
       <main>
         {route.page === "home" && <Home />}
         {route.page === "new" && <Setup />}
+        {route.page === "overview" && <OverviewPage id={route.id} />}
         {route.page === "plan" && (
           <>
             <ErrorNote error={error} />
@@ -104,7 +106,7 @@ export function App() {
             {plan && step === "files" && <Files plan={plan} onChange={refreshPlan} />}
             {plan && step === "columns" && <Columns plan={plan} onChange={refreshPlan} />}
             {plan && step === "places" && <Places plan={plan} onChange={refreshPlan} />}
-            {plan && step === "plan" && <Plan plan={plan} onChange={refreshPlan} />}
+            {plan && step === "plan" && <Plan plan={plan} area={route.area} onChange={refreshPlan} />}
             {plan && step === "output" && <Output plan={plan} onChange={refreshPlan} />}
           </>
         )}

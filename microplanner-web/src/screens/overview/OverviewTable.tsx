@@ -99,12 +99,12 @@ export function OverviewCard({
   return (
     <div className="c pad">
       <div className="row">
-        <h2 className="grow flush">Where to look first</h2>
+        <h2 className="grow flush">By health area</h2>
         <span className="muted small">A difference above {limit}% needs a look</span>
       </div>
       <p className="muted small sub">
-        Every health area next to last campaign's households, WorldPop and the buildings. Click an area to see its
-        sites.
+        Every health area next to last campaign's households, WorldPop and the buildings. Click an area to open its
+        sites in the plan.
       </p>
       <div className="scroll">
         <table className="t">
