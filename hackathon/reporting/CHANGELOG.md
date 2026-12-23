@@ -4,6 +4,13 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Generic report templates
+- `../hcm_report_templates.json` is now version 2.0: 10 generic base templates and the 19 known reports as presets that extend them, with shared libraries for columns, filters, value sets and datasets.
+- Area columns are one `boundary` column repeated per hierarchy level; derived figures are structured measures; templates carry access, output, schedule, delivery, alert and insight settings.
+- `../hcm_report_templates.schema.json`: JSON Schema for the file. `../scripts/check_report_templates.py`: checks the schema and every reference.
+- Six templates are disabled until their dataset has a source. Localization messages for the label codes are not written yet.
+- `docs/DESIGN.md` section 8 and `docs/PLAN.md` step 2.2 describe the template file.
+
 ### Report service design and build plan
 - `docs/DESIGN.md`: high-level design of the new report service: components, ports and adapters, API resources, flows, access control, data model, configuration, LLM task profiles, insights, large reports, export and scale, failure handling. Nothing is built yet.
 - `docs/PLAN.md`: build plan in three phases (contracts for the UI, working demo on Java, integration) with the demo cut line and verification checks. It replaces `plan.md` and `plan/` where they differ.

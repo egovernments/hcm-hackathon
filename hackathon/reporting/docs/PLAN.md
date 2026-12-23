@@ -73,7 +73,7 @@ Folder: `report-service/` (Maven, Java 25, Spring Boot 4.2, own Dockerfile).
 | Step | What | Reference to port from |
 |---|---|---|
 | 2.1 | Skeleton generated from the contract, `.gitignore` with `target/`, CI job (build, test, secret scan) | `.github/workflows/unifyhack-reporting.yml` |
-| 2.2 | Config model: `application.yml`, dataset catalog, role mapping, limits, formats, LLM tasks | `../hcm_report_templates.json`, `backend/app/report_map.yaml`, `backend/app/catalog.py` |
+| 2.2 | Config model: `application.yml`, dataset catalog, role mapping, limits, formats, LLM tasks | `../hcm_report_templates.json` and its schema `../hcm_report_templates.schema.json`, `backend/app/report_map.yaml`, `backend/app/catalog.py` |
 | 2.3 | Scope: identity from `RequestInfo`, staff-table adapter, role mapping, assignment fixture, fail closed | `backend/app/scope.py` |
 | 2.4 | Query engine: spec validation, bound parameters, scope predicate, unscoped-SQL guard | `backend/app/spec.py`, `report.py`, `stock.py`, `lists.py` |
 | 2.5 | Postgres metadata and migrations | — |
