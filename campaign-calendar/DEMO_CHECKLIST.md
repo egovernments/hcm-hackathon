@@ -55,7 +55,7 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 - **Say:** "It does not only find the problem. It suggests the smallest change that fixes it, and people decide."
 
 ### 6. Alerts without a login
-- [ ] **Show:** the phone with the alert, then **My district** and **Follow** with the district's name.
+- [ ] **Show:** the phone with the alert, then **My district** and **Get alerts for** the district.
 - **Say:** "This district officer has never signed in. They can also add the calendar to Google, Outlook or Apple."
 - [ ] **Show:** the link in the alert, "Will some of these dates not work?". Choose a campaign and "School exams or holidays". It appears on the campaign and on **Overlaps**.
 - **Say:** "The district does not only receive news. It can answer, without an account."
@@ -68,7 +68,8 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 
 - [ ] **Meeting**, a switch on **Overlaps**: the agenda writes itself: what to decide now and next, who decides, by when, and dates still to change. **Print or save as PDF**.
 - [ ] **Why would a partner join?** Sign out and choose **Add campaign**: the form shows clashes and clear dates before any account. **Say:** "They get something back before they give us anything."
-- [ ] **Their own sheet:** as a partner, choose your name, then **Link a sheet**. **Say:** "They keep planning where they plan today. We read it every day." Prepare a sheet that anyone with the link can view.
+- [ ] **Their own sheet:** as a partner, open **Import**, then **Link a sheet**. **Say:** "They keep planning where they plan today. We read it every day." Prepare a sheet that anyone with the link can view.
+- [ ] **Their own calendar:** on **Import**, use **Link your calendar** with an address that ends in .ics. Choose which events are campaigns. **Say:** "They move it in their calendar, and ours follows the next day."
 - [ ] **Asking for a change:** as the coordinator, open a partner's campaign and choose **Ask for a change** with a reason. As the partner, choose **Keep my dates** and say why. The coordinator sees the reason under **Overlaps**.
 - [ ] **Ask AI adds a campaign:** type "Add a polio campaign in Bellary", then "10 to 14 March 2027". It warns about a clash and offers clear dates; choose them, choose the name, check the summary, then **Create campaign**. This adds a real entry to the calendar. **Say:** "It asks only for what is missing, and warns about the clash before the campaign exists. A person presses Create."
 - [ ] **Ask AI compares:** type "Which campaigns could be combined in January?"
