@@ -369,6 +369,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | Bhaswat builds the three app APIs from a contract file in the repo, `APP_API_CONTRACT.md`. | USER |
 | 2026-12-23 | The API contract stays short and flexible: it says what the app needs, and whoever builds the APIs chooses how (engine, tables, service, error codes). | USER |
 | 2026-12-23 | The whole team is building, each member on their own parts. Replaces "we are the only ones building" where it was read as one person doing everything. | USER |
+| 2026-12-23 | The console's severity rulesets page edits the campaign's ruleset of `recommendation-engine` (MDMS `HCM.NBA_RULES`), not the `insights-engine` one. Default rules are defined per campaign type. | USER |
+| 2026-12-23 | The page makes the campaign's copy of the default itself when none exists, and refuses to save over a newer version. | CLAUDE |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
