@@ -8,7 +8,7 @@ codebase, identically, for all nine teams.
 
 Writes docs/scores.json. Judges decide; this is an input, not a result.
 """
-import json, os, re, subprocess, sys, urllib.request
+import json, os, re, shutil, subprocess, sys, tempfile, urllib.request
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -72,8 +72,17 @@ PII = [
     # Hyphens are excluded as separators and as neighbours: with them in, the
     # pattern matched UUID segments in SQL seed data (0000-0000-4000-8000-...)
     # and reported them as identity numbers.
-    ("Aadhaar-like 12-digit id", re.compile(r"(?<![\w-])\d{4}\s?\d{4}\s?\d{4}(?![\w-])")),
-    ("Indian mobile number",     re.compile(r"(?<![\w-])(\+91[ -]?)?[6-9]\d{9}(?![\w-])")),
+    # A real Aadhaar never begins with 0 or 1, and no real one is a single
+    # repeated digit. Without those two rules the pattern read the padding id
+    # in ("/api/runs/000000000000", None, "national", 404) as a citizen's
+    # number and cost that team ten points.
+    ("Aadhaar-like 12-digit id",
+     re.compile(r"(?<![\w.-])(?!(\d)\1{11})[2-9]\d{3}\s?\d{4}\s?\d{4}(?![\w.-])")),
+    # The dot matters: the old boundary allowed a match to start straight
+    # after a decimal point, so the OKLab coefficient 0.6806995451 in a colour
+    # utility was reported as somebody's mobile number.
+    ("Indian mobile number",
+     re.compile(r"(?<![\w.-])(\+91[ -]?)?[6-9]\d{9}(?![\w.-])")),
     # Needs a plausible local part and domain. The looser version flagged
     # placeholders like x@y.org sitting in test fixtures.
     ("real-looking email",       re.compile(r"[\w.+-]{3,}@(?!example|test|sample|dummy|"
@@ -86,6 +95,89 @@ PLATFORM = re.compile(r"(?i)(egov|digit|health-?campaign|hcm|mdms|project-?facto
                       r"individual|household|boundary|campaign-?manager)")
 HARDCODED = re.compile(r"https?://(?!localhost|127\.0\.0\.1|example)[\w.-]+"
                        r"(egov|digit|azmk8s|amazonaws)[\w./-]*")
+
+
+def git(*args, cwd=ROOT):
+    r = subprocess.run(["git", *args], capture_output=True, text=True, cwd=cwd, timeout=240)
+    return r.stdout if r.returncode == 0 else None
+
+
+def git_files(slug):
+    """The team's changed files, from local git rather than the compare API.
+
+    GitHub's compare endpoint returns at most 300 files. Two teams are past
+    that: Exception Handlers at 443 and Null Junction at 631, so a third and a
+    half of their work respectively was invisible to every area of the rubric,
+    not only to the secret scan. Local git has no such ceiling.
+    """
+    names = git("diff", "--name-only", "--diff-filter=d", f"{BASE}...origin/{slug}")
+    if names is None:
+        return None
+    stat = git("diff", "--numstat", "--diff-filter=d", f"{BASE}...origin/{slug}") or ""
+    counts = {}
+    for line in stat.splitlines():
+        parts = line.split("\t")          # additions, deletions, path (path may hold tabs)
+        if len(parts) < 3:
+            continue
+        a, d = parts[0], parts[1]
+        counts["\t".join(parts[2:])] = (int(a) if a.isdigit() else 0,
+                                        int(d) if d.isdigit() else 0)
+    out = []
+    for fn in names.splitlines():
+        if not fn:
+            continue
+        patch = git("diff", "--unified=0", f"{BASE}...origin/{slug}", "--", fn) or ""
+        a, d = counts.get(fn, (0, 0))
+        out.append({"filename": fn, "additions": a, "deletions": d, "patch": patch})
+    return out
+
+
+def trivy_secrets(slug, authored):
+    """Real secret scan over the lines this team added.
+
+    Replaces a hand-written regex that a CTO would reasonably challenge. Only
+    added lines are written out, so a team is never charged for a credential
+    that was already in the eGov snapshot they inherited.
+
+    Misconfiguration findings are deliberately NOT scored. Trivy raises five
+    CRITICALs on The Daily Dozen's Dockerfile.template, a file whose whole
+    purpose is to keep secrets out of the image -- scoring raw severity would
+    punish the most careful handling of secrets in the event.
+    """
+    if not shutil.which("trivy"):
+        return None
+    tmp = tempfile.mkdtemp(prefix=f"scan-{slug}-")
+    try:
+        wrote = 0
+        for f in authored:
+            lines = added_lines(f.get("patch"))
+            if not lines:
+                continue
+            dest = Path(tmp) / f["filename"]
+            try:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text("\n".join(lines), errors="ignore")
+                wrote += 1
+            except (OSError, ValueError):
+                continue
+        if not wrote:
+            return []
+        r = subprocess.run(["trivy", "fs", "--scanners", "secret", "--format", "json",
+                            "--quiet", "--no-progress", tmp],
+                           capture_output=True, text=True, timeout=300)
+        if r.returncode != 0:
+            return None
+        found = []
+        for res in (json.loads(r.stdout or "{}").get("Results") or []):
+            for sec in (res.get("Secrets") or []):
+                found.append({"kind": "secret", "what": sec.get("Title") or sec.get("RuleID"),
+                              "file": res.get("Target", "").replace(tmp + "/", ""),
+                              "severity": sec.get("Severity")})
+        return found
+    except (subprocess.TimeoutExpired, json.JSONDecodeError, OSError):
+        return None
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def published_board():
@@ -154,9 +246,14 @@ def score_team(slug, name, usecase):
     cmp = gh(f"repos/{REPO}/compare/{BASE}...{slug}")
     if cmp is None:
         return None
-    files = cmp.get("files") or []
+    # Commits stay on the API: only it carries the GitHub login each commit
+    # must be matched to. The file list comes from git, which has no 300 cap.
     commits = [c for c in (cmp.get("commits") or [])
                if ((c.get("author") or {}).get("login") or "") not in BOTS]
+    files = git_files(slug)
+    if files is None:
+        files = cmp.get("files") or []
+        print(f"  {slug}: no local branch, falling back to the API's 300-file window")
 
     authored = [f for f in files
                 if not JUNK.search(f["filename"]) and not LOCKFILE.search(f["filename"])]
@@ -165,13 +262,21 @@ def score_team(slug, name, usecase):
     adds = sum(f.get("additions", 0) for f in authored)
 
     # ---- red flags: scan only lines this team added -------------------
-    flags = []
+    # Credentials come from trivy where it is installed. PII stays on the
+    # regex either way: no scanner looks for Aadhaar numbers or Indian mobile
+    # numbers, and beneficiary data in a health campaign system must be
+    # synthetic. If trivy is missing we fall back to the old regex rather than
+    # award everyone a clean sheet by default.
+    scanned = trivy_secrets(slug, authored)
+    flags = list(scanned) if scanned is not None else []
     for f in authored:
         for line in added_lines(f.get("patch")):
-            for label, rx in SECRETS:
-                if rx.search(line):
-                    flags.append({"kind": "secret", "what": label, "file": f["filename"]})
-                    break
+            if scanned is None:
+                for label, rx in SECRETS:
+                    if rx.search(line):
+                        flags.append({"kind": "secret", "what": label,
+                                      "file": f["filename"]})
+                        break
             if not PII_SAFE.search(line) and not DOC.search(f["filename"]):
                 for label, rx in PII:
                     if rx.search(line):
@@ -358,6 +463,7 @@ def score_team(slug, name, usecase):
         "next": [{"do": d, "worth": w}
                  for d, w in sorted(tips, key=lambda x: -x[1])[:3] if w > 0],
         "stats": {"commits": len(commits), "files": len(authored), "added": adds},
+        "scan": "trivy" if scanned is not None else "regex fallback",
         "why_unranked": None if ranked else
             f"needs {MIN_COMMITS} commits with code ({len(commits)} so far)",
     }

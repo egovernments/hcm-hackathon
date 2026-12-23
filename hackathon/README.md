@@ -82,7 +82,7 @@ every team.
 |---|---|---|
 | Code quality | 20 | tests alongside code. The lint half is not scored until a linter actually runs and reports issues — a config file on its own is not code quality |
 | Builds | 15 | share of the team's own CI runs that pass. **Counted only when it helps you**: adopting CI can never lower your score |
-| Security & privacy | 20 | **10** for being clean — no committed credentials, synthetic data only. **10** for evidence you actually check: a dependency or secret scan running in CI (gitleaks, osv-scanner, pip-audit, trivy, semgrep…), or a written privacy note |
+| Security & privacy | 20 | **10** for being clean — credentials are checked by **trivy**, run over the lines you added; personal data by pattern, because no scanner looks for Aadhaar or Indian mobile numbers. **10** for evidence you actually check: a dependency or secret scan running in CI (gitleaks, osv-scanner, pip-audit, trivy, semgrep…), or a written privacy note |
 | Reusability | 15 | a real call or import against an HCM/DIGIT service in your own code — a path containing "hcm" is not integration; settings externalised; no hardcoded environment URLs |
 | Commit quality | 10 | structured messages, focused commits, issue references |
 | Hygiene | 10 | no build output or huge files committed, work goes through a PR |
@@ -92,6 +92,21 @@ every team.
 raises a flag for a judge to review. Health campaign data must be synthetic.
 Patterns are deliberately narrow: a false accusation on a wall display is
 worse than a missed one.
+
+**Credentials are scanned, not guessed.** `trivy fs --scanners secret` runs
+over the lines each team added. A hand-written regex decided this before, and
+it missed a JWT sitting in a committed Postman collection.
+
+**Misconfiguration findings are reported, never scored.** Trivy raises five
+CRITICALs on a `Dockerfile.template` whose entire purpose is to keep secrets
+out of the image. Scoring raw severity would have handed the largest penalty
+in the event to the most careful handling of secrets in it. Treat them as a
+to-do list, not a verdict.
+
+**The whole diff is measured.** The file list comes from git, not from
+GitHub's compare API, which returns at most 300 files — it was hiding 143 of
+one team's files and 334 of another's from every area of the rubric at once,
+tests and hygiene included, not just from the secret scan.
 
 **Scores are points earned out of 100, not a percentage of what happens to be
 measurable.** Rescaling put teams on different denominators — 89 out of 90 and

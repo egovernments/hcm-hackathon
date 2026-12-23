@@ -42,7 +42,20 @@ jobs:
             hackathon
             docs
           sparse-checkout-cone-mode: true
-          fetch-depth: 1
+          # The scorer reads each team's diff from git rather than the compare
+          # API, which caps at 300 files and hid 143 of Exception Handlers' and
+          # 334 of Null Junction's. Full history is needed for the merge-bases.
+          fetch-depth: 0
+
+      - name: Fetch team branches
+        run: git fetch --quiet --no-tags origin "+refs/heads/*:refs/remotes/origin/*"
+
+      # Secrets are scored by a real scanner, not by a hand-written regex.
+      - name: Install trivy
+        uses: aquasecurity/setup-trivy@v0.2.3
+        with:
+          version: v0.58.1
+          cache: true
 
       - uses: actions/setup-python@v5
         with:
