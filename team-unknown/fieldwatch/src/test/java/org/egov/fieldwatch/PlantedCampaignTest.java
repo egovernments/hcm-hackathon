@@ -201,15 +201,6 @@ class PlantedCampaignTest {
         for (int i = 0; i < count; i++) one(worker, START + 18 * HOUR + i * apart);
     }
 
-    /** Children who had their first dose from someone else six hours before this worker gave them another one. */
-    private static void givenAgain(String worker, int count, String first) {
-        for (int i = 0; i < count; i++) {
-            long at = START + 15 * HOUR + i * 5 * MINUTE;
-            task(first, "f1", worker + "-" + i, GIVEN, at - 6 * HOUR, at - 5 * HOUR, "1", 1);
-            task(worker, "f1", worker + "-" + i, GIVEN, at, at + HOUR, "1", 1);
-        }
-    }
-
     /** One delivery today that used this many packs. */
     private static String gave(String name, int packs, String... rules) {
         task(named(name, rules), "f1", name, GIVEN, START + 9 * HOUR, START + 10 * HOUR, "1", packs);
@@ -220,6 +211,15 @@ class PlantedCampaignTest {
         long at = START - daysAgo * DAY + 9 * HOUR;
         task(named(name, rules), "f1", name, GIVEN, at, at + HOUR, "1", packs);
         return name;
+    }
+
+    /** Children who had their first dose from someone else six hours before this worker gave them another one. */
+    private static void givenAgain(String worker, int count, String first) {
+        for (int i = 0; i < count; i++) {
+            long at = START + 15 * HOUR + i * 5 * MINUTE;
+            task(first, "f1", worker + "-" + i, GIVEN, at - 6 * HOUR, at - 5 * HOUR, "1", 1);
+            task(worker, "f1", worker + "-" + i, GIVEN, at, at + HOUR, "1", 1);
+        }
     }
 
     private static void cover(String area, int visited, String... rules) {
