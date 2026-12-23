@@ -360,6 +360,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | Engine fixes: any number of `preconditions`; a repeated `ruleId` fails only those rules, not the run; assigned teams with no records count as 0; `params` must be more than 0 (engine and schema). Tested with 46 variations of the ruleset, on made-up data. | USER |
 | 2026-12-23 | Accept / reject is once per supervisor, per rule, per version. A suggestion can be sent any time after deciding. Three app APIs: fetch, decide, suggest. | USER |
 | 2026-12-23 | Nothing of ours goes in a `hackathon` folder: the whole repo exists for the hackathon, so each part goes in the repo folder it belongs to. Engine, ruleset (`mdms/`) and our docs (`docs/`) are in `health-campaign-services/insights-engine/`; `CLAUDE.md` and the `/verify-answer` command (`.claude/skills/`) are at the repo root; the app screens stay in the field app. Moved 2026-12-23. | USER |
+| 2026-12-23 | Merged the team branch locally. It also has teammates' `recommendation-engine/` (with feedback, app API and a penalty model) and `health-campaign-services/utilities/airflow-dags/dags/supervisor_nba/`. | Event |
+| 2026-12-23 | `insights-engine` is basically a query generator and `recommendation-engine` is different. Leave both as they are for now; no merging or choosing between them. | USER |
 | 2026-12-23 | No Undo after accept / reject. On a grouped card, each rule has its own buttons. | USER |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)

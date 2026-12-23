@@ -1,6 +1,6 @@
 # Hackathon: The Daily Dozen, Supervisor Next Best Action
 
-Snapshot of 2026-12-22. Originals: `health-campaign-field-worker-app/hackathon/HACKATHON_CONTEXT.md` (scope, decisions)
+Snapshot of 2026-12-22. Originals: `health-campaign-services/insights-engine/docs/HACKATHON_CONTEXT.md` (scope, decisions)
 and `HACKATHON_GUIDELINES.md` (rules, official brief). Read those for detail; re-check this status against the code.
 
 ## Must-follow
