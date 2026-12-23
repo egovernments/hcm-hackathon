@@ -72,7 +72,12 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
    plain -- not a hue per position. Colour by position would repaint rows on
    every scoring run and say nothing a reader could learn. */
 .lb.podium{background:var(--podium);border-width:3px}
-.lb .rk{font-weight:850;font-size:20px;min-width:1.6em;font-variant-numeric:tabular-nums}
+.lb .rk{font-weight:850;font-size:20px;min-width:2.5em;font-variant-numeric:tabular-nums;
+ display:inline-flex;align-items:baseline;gap:.18em}
+/* Direction is the glyph, not the colour: these rows sit on four different
+   surfaces across the two themes, and an arrow that relied on hue would have
+   to clear all four. currentColor clears them by construction. */
+.lb .mv{font-size:.52em;font-weight:800;opacity:.72;letter-spacing:-.02em}
 .lb .nmwrap{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .lb .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lb .next{font-size:11.5px;opacity:.8;overflow:hidden;text-overflow:ellipsis;
@@ -447,7 +452,13 @@ function renderBoard(){
       ? `<span class="flag" title="${esc(t.flags.map(f=>f.what+" in "+f.file).join("; "))}">
            ⚑ ${t.flags.length} to review</span>` : "";
     return `<li class="lb${t.rank===1?" lead":t.rank<=3?" podium":""}">
-      <span class="rk">${t.rank}</span>${logoOf(t.slug)}
+      <span class="rk">${t.rank}${(() => {
+        const d = t.delta || 0;
+        if (!d) return "";
+        const since = scores.movement_since ? ago(scores.movement_since) : "earlier";
+        return `<i class="mv" title="${esc(`was #${t.was_rank} ${since}`)}">` +
+               `${d > 0 ? "\u25b2" : "\u25bc"}${Math.abs(d)}</i>`;
+      })()}</span>${logoOf(t.slug)}
       <span class="nmwrap"><span class="nm">${esc(t.name)}</span>${
         (() => {
           const n = (t.next||[]).find(x => !sharedSet.has(x.do)) || (t.next||[])[0];

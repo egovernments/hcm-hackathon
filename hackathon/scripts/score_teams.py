@@ -8,9 +8,9 @@ codebase, identically, for all nine teams.
 
 Writes docs/scores.json. Judges decide; this is an input, not a result.
 """
-import json, os, re, subprocess, sys
+import json, os, re, subprocess, sys, urllib.request
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import yaml
 
@@ -31,6 +31,14 @@ AREAS = [("code_quality", 20, "code quality", "quality"),
          ("hygiene", 10, "hygiene", "hygiene"),
          ("progress", 10, "steady progress", "pace")]
 MIN_COMMITS = 5          # agreed bar: "5 commits + 1 build"
+# Rank movement. The cron runs every five minutes, so comparing against the
+# previous run would make arrows flicker on and off all day; six hours is long
+# enough that an arrow means something happened.
+PAGES = "https://egovernments.github.io/hcm-hackathon/scores.json"
+HIST_BUCKET_MIN = 30     # at most one history entry per half hour
+HIST_WINDOW_H = 24       # how much history to carry forward
+LOOKBACK_H = 6           # arrows compare against roughly this far back
+MIN_LOOKBACK_MIN = 45    # below this there is too little history to claim movement
 # Kickoff, 10:00 IST on 22 Dec. Steady progress is measured against this.
 START = datetime(2026, 12, 22, 4, 30, tzinfo=timezone.utc)
 REQUIRE_BUILD = False    # see README: would bar every team until CI exists
@@ -78,6 +86,53 @@ PLATFORM = re.compile(r"(?i)(egov|digit|health-?campaign|hcm|mdms|project-?facto
                       r"individual|household|boundary|campaign-?manager)")
 HARDCODED = re.compile(r"https?://(?!localhost|127\.0\.0\.1|example)[\w.-]+"
                        r"(egov|digit|azmk8s|amazonaws)[\w./-]*")
+
+
+def published_board():
+    """The board as currently deployed.
+
+    The workflow has contents:read, so it cannot commit state back to the
+    repo. The published file is therefore where rank history lives between
+    runs: each run reads it, appends a snapshot, and republishes. A failure
+    here costs the arrows until history rebuilds, nothing more.
+    """
+    try:
+        with urllib.request.urlopen(PAGES, timeout=20) as r:
+            return json.loads(r.read())
+    except Exception as e:
+        print(f"  no published board to compare against ({e})")
+        return {}
+
+
+def rank_movement(ranked, now):
+    """Carry rank history forward and return (history, anchor) for this run."""
+    def when(h):
+        return datetime.fromisoformat(h["at"])
+
+    bucket = now.replace(minute=now.minute - now.minute % HIST_BUCKET_MIN,
+                         second=0, microsecond=0).isoformat(timespec="seconds")
+    hist = []
+    for h in published_board().get("history", []):
+        try:
+            if isinstance(h.get("ranks"), dict) and h["at"] != bucket \
+               and (now - when(h)).total_seconds() < HIST_WINDOW_H * 3600:
+                hist.append(h)
+        except (AttributeError, TypeError, ValueError):
+            continue
+    hist.sort(key=lambda h: h["at"])
+    hist.append({"at": bucket, "ranks": {t["slug"]: t["rank"] for t in ranked}})
+
+    past = [h for h in hist[:-1] if when(h) <= now - timedelta(hours=LOOKBACK_H)]
+    anchor = past[-1] if past else (hist[0] if len(hist) > 1 else None)
+    if anchor and (now - when(anchor)).total_seconds() < MIN_LOOKBACK_MIN * 60:
+        anchor = None
+
+    for t in ranked:
+        was = (anchor or {}).get("ranks", {}).get(t["slug"])
+        # Positive means the team climbed: rank 5 to rank 2 is +3.
+        t["delta"] = was - t["rank"] if was else 0
+        t["was_rank"] = was if t["delta"] else None
+    return hist, anchor
 
 
 def gh(path, default=None):
@@ -321,10 +376,17 @@ def main():
     ranked = sorted([t for t in out if t["ranked"]], key=lambda x: -x["total"])
     for i, t in enumerate(ranked, 1):
         t["rank"] = i
+    now = datetime.now(timezone.utc)
+    hist, anchor = rank_movement(ranked, now)
+    moved = sum(1 for t in ranked if t["delta"])
+    print(f"  rank movement: {moved} team(s) moved"
+          + (f" since {anchor['at']}" if anchor else " — not enough history yet"))
     DOCS.mkdir(exist_ok=True)
     (DOCS / "scores.json").write_text(json.dumps({
-        "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated": now.isoformat(timespec="seconds"),
         "repo": REPO, "base": BASE, "min_commits": MIN_COMMITS,
+        "movement_since": anchor["at"] if anchor else None,
+        "history": hist,
         "rubric": [{"key": k, "label": short, "max": w} for k, w, _, short in AREAS],
         "teams": out,
     }, separators=(",", ":")))
