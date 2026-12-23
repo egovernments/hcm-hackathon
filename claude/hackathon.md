@@ -21,7 +21,7 @@ ready before the 18:00 meeting. Shown in Superset. Added scope: push + insight c
 | # | Deliverable | State |
 |---|---|---|
 | 1 | Scheduled daily run | DAG `supervisor_next_best_action_daily`, hourly; each campaign runs in the two hours before its own meeting time |
-| 2 | Recommendations table in analytics store | `insights-engine/schema.sql`, in **Postgres**, not ClickHouse; insert-only through Kafka and egov-persister |
+| 2 | Recommendations table in analytics store | `insights-engine/schema.sql`, in **Postgres**, not ClickHouse; insert-only, written by the DAG itself |
 | 3 | Penalty model | Not built (engine README: not defined yet) |
 | 4 | Attribution by boundary (location) | Records placed in the carré their GPS point falls in; needs real carré outlines in the campaign file |
 | 5 | Versioned rule config | MDMS `HCM-INSIGHTS.Ruleset`; schema and default ruleset in `insights-engine/mdms/` |

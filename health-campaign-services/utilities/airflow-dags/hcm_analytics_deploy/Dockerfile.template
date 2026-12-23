@@ -3,13 +3,15 @@
 # stage/ is assembled by build.sh: stage/dags = upstream DAGs + our patch + our DAG files; stage/ddl = the
 # ClickHouse DDL that pg_to_bronze.ensure_schema applies when ClickHouse is empty (PIPELINE_DDL_DIR).
 FROM apache/airflow:3.0.6-python3.12
-RUN pip install --no-cache-dir "clickhouse-connect>=0.8,<0.9" psycopg2-binary
+# psycopg + confluent-kafka: supervisor_next_best_action_daily and the insights engine it runs
+RUN pip install --no-cache-dir "clickhouse-connect>=0.8,<0.9" psycopg2-binary "psycopg[binary]>=3.1,<4" "confluent-kafka>=2.3,<3"
 COPY --chown=airflow:root stage/dags/ /opt/airflow/dags/
+COPY --chown=airflow:root stage/insights-engine/ /opt/airflow/insights-engine/
 COPY --chown=airflow:root stage/ddl/ /opt/airflow/ddl/
 COPY --chown=airflow:root start.sh /opt/airflow/start.sh
 ENV AIRFLOW__CORE__LOAD_EXAMPLES=False \
     AIRFLOW__CORE__EXECUTOR=LocalExecutor \
-    AIRFLOW__CORE__PARALLELISM=1 \
+    AIRFLOW__CORE__PARALLELISM=3 \
     AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG=1 \
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=False \
     AIRFLOW__CORE__DAG_IGNORE_FILE_SYNTAX=glob \
@@ -27,6 +29,7 @@ ENV AIRFLOW__CORE__LOAD_EXAMPLES=False \
     AIRFLOW_VAR_TASK_ORCHESTRATOR_SCHEDULE=None \
     AIRFLOW_VAR_TASK_ORCHESTRATOR_MAX_ACTIVE_TASKS=1 \
     AIRFLOW_VAR_TASK_ORCHESTRATOR_TASK_TIMEOUT_MINUTES=300 \
+    AIRFLOW_VAR_MART_REFRESH_POLL_SECONDS=2 \
     BOUNDARY_LEVELS_FROM_CLICKHOUSE=1 \
     EGOV_MDMS_SEARCH_PATH=/mdms-v2/v1/_search \
     PIPELINE_DDL_DIR=/opt/airflow/ddl

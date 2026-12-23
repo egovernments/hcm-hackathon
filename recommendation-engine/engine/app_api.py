@@ -15,6 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
+from . import access
 from .brief import brief, millis
 from .mdms import login, post
 from .score import REASONS
@@ -68,7 +69,7 @@ def hcm(path, **body):
             raise ApiError(503, "SERVICE_UNAVAILABLE", "the login cannot be checked now") from None
 
 
-def user(token, local_user) -> dict:
+def user(token, local_user, api) -> dict:
     """Who is asking. The app cannot choose this itself: it comes from the DIGIT login, never from RequestInfo.userInfo."""
     tenant = os.environ["HCM_TENANT_ID"]
     if not os.environ.get("HCM_BASE_URL"):
@@ -79,27 +80,32 @@ def user(token, local_user) -> dict:
         raise ApiError(401, "UNAUTHORIZED", "login is needed")
     u = hcm(f"/user/_details?access_token={quote(token, safe='')}&tenantId={tenant}")
     roles = sorted({r["code"] for r in u.get("roles", [])})
-    if not any("SUPERVISOR" in r for r in roles):
-        raise ApiError(403, "FORBIDDEN", "only supervisors may use this")
+    here = {r["code"] for r in u.get("roles", []) if r.get("tenantId") == tenant}      # as the gateway: a role counts only in its own tenant
+    if not here & access.roles(hcm, tenant)[api]:
+        raise ApiError(403, "FORBIDDEN", "your role may not use this")
     return {"id": u["uuid"], "tenant": u["tenantId"], "roles": ",".join(roles)}
 
 
-def check_boundary(who, campaign, *boundaries):
-    """A supervisor sees and answers only what lies in a project of this campaign that is assigned to them."""
-    if who["roles"] == "LOCAL" or os.environ.get("NBA_SKIP_BOUNDARY_CHECK") == "1":
+def check_boundary(who, campaign, kind, *boundaries):
+    """A supervisor sees and answers only what lies in a project of this campaign that is assigned to them.
+    Older projects have a number of their own, so there only the campaign type can tell, as in facts.campaign_filter."""
+    if who["roles"] == "LOCAL":      # laptop mode only; no setting switches this off for a DIGIT login
         return
     q = f"?tenantId={quote(who['tenant'])}&limit=100&offset=0"
     ids = {s["projectId"] for s in hcm("/project/staff/v1/_search" + q, ProjectStaff={"staffId": [who["id"]]}).get("ProjectStaff") or []}
-    projects = hcm("/project/v1/_search" + q, Projects=[{"id": i, "tenantId": who["tenant"]} for i in sorted(ids)]).get("Project") or [] if ids else []
-    if not {(p.get("address") or {}).get("boundary") for p in projects if p.get("referenceID") == campaign} & set(boundaries):
+    find = lambda *asked: hcm("/project/v1/_search" + q, Projects=[{"tenantId": who["tenant"], **a} for a in asked]).get("Project") or []
+    here = [p for p in (find(*({"id": i} for i in sorted(ids))) if ids else []) if (p.get("address") or {}).get("boundary") in boundaries]
+    if any(p.get("referenceID") == campaign for p in here):
+        return
+    if not (kind and any(p.get("projectType") == kind for p in here)) or find({"referenceID": campaign}):
         raise ApiError(*FORBIDDEN)
 
 
 class Body(BaseModel):
     RequestInfo: dict = {}
 
-    def who(self, local_user):
-        return user(self.RequestInfo.get("authToken"), local_user)
+    def who(self, local_user, api):
+        return user(self.RequestInfo.get("authToken"), local_user, api)
 
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
@@ -131,16 +137,16 @@ def health():
     return {"status": "UP"}
 
 
-@app.post("/insights/v1/_search")
+@app.post(access.SEARCH)
 def search(q: Search, x_user_id: str = Header("")):
     """The newest list of the facility, or only the cards of one community."""
-    who, parent = q.who(x_user_id), q.boundaryCode.rsplit("_", 1)[0]
+    who, parent = q.who(x_user_id, access.SEARCH), q.boundaryCode.rsplit("_", 1)[0]
     with connect() as pg:
         day = pg.execute("SELECT max(day) AS day FROM nba.facility_day WHERE tenant_id = %s AND campaign_number = %s", (who["tenant"], q.campaignNumber)).fetchone()["day"]
-        head = pg.execute("""SELECT f.facility, f.facility_name, f.day, f.saved_at, f.day - (u.rules ->> 'startDate')::date + 1 AS campaign_day
+        head = pg.execute("""SELECT f.facility, f.facility_name, u.campaign_type, f.day, f.saved_at, f.day - (u.rules ->> 'startDate')::date + 1 AS campaign_day
             FROM nba.facility_day f JOIN nba.run u USING (run_id) WHERE f.tenant_id = %s AND f.campaign_number = %s AND f.day = %s AND f.facility IN (%s, %s)
             ORDER BY f.facility = %s DESC LIMIT 1""", (who["tenant"], q.campaignNumber, day, q.boundaryCode, parent, q.boundaryCode)).fetchone()
-        check_boundary(who, q.campaignNumber, q.boundaryCode, *([head["facility"]] if head else []))
+        check_boundary(who, q.campaignNumber, head and head["campaign_type"], q.boundaryCode, *([head["facility"]] if head else []))
         if day and not head:
             raise ApiError(404, "BOUNDARY_NOT_FOUND", "this boundary is not in the list of this campaign")
         rows = pg.execute("""SELECT r.*, d.decision FROM nba.recommendation r LEFT JOIN nba.decision d ON d.campaign_number = r.campaign_number AND d.question = r.question AND d.decided_by = %s
@@ -153,7 +159,7 @@ def insight(pg, who, insight_id) -> dict:
     r = pg.execute("SELECT * FROM nba.recommendation WHERE recommendation_id = %s AND tenant_id = %s", (insight_id, who["tenant"])).fetchone()
     if not r:
         raise ApiError(404, "INSIGHT_NOT_FOUND", "this insight is not known")
-    check_boundary(who, r["campaign_number"], r["facility"], *r["areas"])
+    check_boundary(who, r["campaign_number"], r["campaign_type"], r["facility"], *r["areas"])
     return r
 
 
@@ -161,10 +167,10 @@ def decided(pg, who, r) -> dict | None:
     return pg.execute("SELECT * FROM nba.decision WHERE campaign_number = %s AND question = %s AND decided_by = %s", (r["campaign_number"], r["question"], who["id"])).fetchone()
 
 
-@app.post("/insights/v1/decision/_create")
+@app.post(access.DECIDE)
 def decide(d: Decision, x_user_id: str = Header("")):
     """Accept or reject. Each supervisor answers a version of a rule once, and the answer is final. It never changes the rules or that day's list."""
-    who = d.who(x_user_id)
+    who = d.who(x_user_id, access.DECIDE)
     reason, code = (d.reason or None, d.reasonCode) if d.decision == "REJECTED" else (None, None)
     if d.decision == "REJECTED" and not reason and code in (None, "OTHER"):
         raise ApiError(400, "REASON_REQUIRED", "A reason is needed to reject")
@@ -179,10 +185,10 @@ def decide(d: Decision, x_user_id: str = Header("")):
     return {"decision": {"insightId": saved["recommendation_id"], "ruleId": r["rule_id"], "ruleVersion": r["rule_version"], "decision": saved["decision"], "reason": saved["reason"], "decidedAt": millis(saved["decided_at"])}}
 
 
-@app.post("/insights/v1/suggestion/_create")
+@app.post(access.SUGGEST)
 def suggest(s: Suggestion, x_user_id: str = Header("")):
     """What the supervisor would do instead: at any time after accepting or rejecting the rule, as often as they like."""
-    who = s.who(x_user_id)
+    who = s.who(x_user_id, access.SUGGEST)
     with connect() as pg:
         r = insight(pg, who, s.insightId)
         if not decided(pg, who, r):

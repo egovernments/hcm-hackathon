@@ -33,6 +33,7 @@ In this folder:
 |---|---|
 | `pg_to_bronze.py` | DAG. Copies the HCM Postgres tables of one tenant into bronze, then triggers silver for exactly the window it loaded. |
 | `boundary_levels_from_clickhouse.py` | Optional replacement for the boundary-service lookup (see below). |
+| `clickhouse_dump_restore.py` | DAGs `clickhouse_dump` / `clickhouse_restore` (manual): move all ClickHouse data through this container, e.g. to resize a ClickHouse without a persistent volume. |
 | `.airflowignore` | Keeps the helper modules out of DAG discovery (glob syntax). |
 
 Fetched from `airflow-godeep` by `build.sh`:

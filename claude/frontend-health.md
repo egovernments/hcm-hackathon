@@ -90,7 +90,8 @@ Commits `09deef8`, `44fdb80`, `9c97f9d`. All under `W/packages/modules/campaign-
 
 | File | Role |
 |---|---|
-| `src/pages/employee/NewCampaignCreate/SeverityRulesets.js` | The screen: load, form, save |
+| `src/pages/employee/NewCampaignCreate/SeverityRulesets.js` | The screen: form, checks, messages |
+| `src/utils/severityRulesetApi.js` | Loads the campaign's ruleset (its own, else a copy of the default) and saves it; does not save over a newer version |
 | `src/pages/employee/NewCampaignCreate/CampaignDetails.js` | Card with "Configure severity rulesets" button -> `severity-rulesets?campaignNumber&tenantId` |
 | `src/pages/employee/index.js` | Lazy route `severity-rulesets` + breadcrumb |
 | `src/utils/i18nKeyConstants.js` | `I18N_KEYS.SEVERITY_RULESETS.*`, `CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_{HEADING,DESC,BUTTON}` |
@@ -103,14 +104,14 @@ Commits `09deef8`, `44fdb80`, `9c97f9d`. All under `W/packages/modules/campaign-
 - A changed rule gets `version` + 1: supervisors answer each version of a rule once.
 - The campaign's dates and status are copied at the first save only. Later changes are filled in by `engine/autofill.py`, which does not write to a shared environment.
 - If someone saved a newer version meanwhile, nothing is saved and the page says so.
-- Logic: `src/utils/severityRulesets.js`; `copyForCampaign` must stay like `fill()` in `recommendation-engine/engine/autofill.py`. Test, from the module folder: `node --test src/utils/severityRulesets.test.mjs` (reads the engine's AZT file). No CI job runs it yet.
-- Needs in the tenant's MDMS: the schema, one default record per campaign type (only AZT has a file), and create/update rights for the role.
+- Logic: `src/utils/severityRulesets.js`; `copyForCampaign` must stay like `fill()` in `recommendation-engine/engine/autofill.py`. Test, from the module folder: `node --test "src/**/*.test.mjs"` (reads the default rules files of the engine). CI: `.github/workflows/console.yml` runs every `src/**/*.test.mjs` of this module; it does not build the console.
+- Needs in the tenant's MDMS: the schema, one default record per campaign type (files so far: AZT, Bednet, MR-DN, POLIO), and create/update rights for the role.
 
-**Deploying the console:** `W/Dockerfile`, `W/.dockerignore` and `W/docker/nginx.deploy.conf.template` serve `/workbench-ui/` and forward everything else to `HCM_URL` (required). Not deployed yet.
+**Deploying the console:** `W/Dockerfile`, `W/.dockerignore` and `W/docker/nginx.deploy.conf.template` serve `/workbench-ui/` and forward everything else to `HCM_URL` (required). Deployed on the hackathon server with `hack-deploy console` (default size is enough). New version: `git pull`, then the same command in `W`.
 
-**Backend that exists** (`health-campaign-services/`): engine `insights-engine/`, DAG `utilities/airflow-dags/dags/supervisor_next_best_action_daily.py` (+ `supervisor_next_best_action/kafka_store.py`), `utilities/airflow-dags/persister/supervisor-nba-insights-persister.yml`, tables and views in `insights-engine/schema.sql`.
+**Backend that exists** (`health-campaign-services/`): engine `insights-engine/`, DAG `utilities/airflow-dags/dags/supervisor_next_best_action_daily.py` (+ `supervisor_next_best_action/db_store.py`), `utilities/airflow-dags/persister/supervisor-nba-recommendation-persister.yml`, tables and views in `insights-engine/schema.sql`.
 - Reads rules from MDMS v2 schema `HCM-INSIGHTS.Ruleset`: one record per campaign (`campaignNumber`, `rules[]`), else the `DEFAULT` record. Rule fields: `ruleId, version, isActive, severity, group, subject (BOUNDARY|TEAM), condition {metric, operator, threshold, unit}, params, preconditions, title, evidence, action`. The schema is `insights-engine/mdms/ruleset-schema.json`; default rules are `insights-engine/mdms/default-ruleset.json`.
-- Writes Postgres `insights_run`, `insights_run_rule`, `insights`, `insights_run_finish` through Kafka + egov-persister; reads go through views `insights_current` and `insights_cards`.
+- Writes Postgres `recommendation`, `insights_run`, `insights_run_rule`, `insights_run_finish` directly. It no longer fills `insights`, so the views `insights_current` and `insights_cards` show only older runs.
 - No frontend code reads those insights.
 
 **Gap to close when wiring (model mismatch):**

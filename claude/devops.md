@@ -97,14 +97,14 @@ Config YAMLs are **not in this repo**. A git-sync init container clones them int
 
 ## 6. Team DAG: `health-campaign-services/utilities/airflow-dags/` (repo root)
 - `dags/supervisor_next_best_action_daily.py` (`dag_id=supervisor_next_best_action_daily`, hourly, each campaign before its own meetingTime) + package
-  `dags/supervisor_next_best_action/` (`kafka_store.py`, `campaigns.py`, `clickhouse_retry.py`). The engine it runs is `health-campaign-services/insights-engine/`.
-- `persister/supervisor-nba-insights-persister.yml`: topics `insights-rule` and `insights-run-finish` -> Postgres `insights_run`,
-  `insights_run_rule`, `insights`, `insights_run_finish` (insert-only). Tables and views: `insights-engine/schema.sql`.
+  `dags/supervisor_next_best_action/` (`db_store.py`, `nba_reads.py`, `campaigns.py`, `clickhouse_retry.py`). The engine it runs is `health-campaign-services/insights-engine/`.
+- `run_engine` inserts into Postgres `recommendation`, `insights_run`, `insights_run_rule`, `insights_run_finish` itself (`INSIGHTS_DB_*` or `INSIGHTS_DATABASE_URL`,
+  a login with SELECT and INSERT). `persister/supervisor-nba-recommendation-persister.yml` is not used now (kept for the commented Kafka way). Tables and views: `insights-engine/schema.sql`.
 - Rules come from MDMS schema `HCM-INSIGHTS.Ruleset`; queries read ClickHouse; one campaign JSON file per campaign in `NBA_CAMPAIGNS_DIR`.
   The DAG uses an Airflow pool `ch_analytics`, created once.
 - **Deploy gap:** it imports `airflow.sdk` (Airflow 3 task SDK); the fallback covers only the exception classes, so it
   **will not import on the chart's Airflow 2.1.4 (inf)**. To deploy, someone must still: provide Airflow 3, point DAG sync
-  here, install the engine's `requirements.txt`, set env vars/connections, create pool `ch_analytics`, apply `insights-engine/schema.sql`, and register the persister file with egov-persister.
+  here, install the engine's `requirements.txt`, set env vars/connections, create pool `ch_analytics`, and apply `insights-engine/schema.sql`.
 - **Analytics pipeline** (`dags/hcm_analytics/`, branch `the-daily-dozen-pipeline`): also Airflow 3. Deployed with
   `hcm_analytics_deploy/build.sh` as one Airflow 3.0.6 container (LocalExecutor, SQLite, no volume); secrets from a
   git-ignored `secrets.env`; upstream DAGs and DDL fetched at pinned commits plus `hcm_analytics.patch`. To run it on the devops chart instead,
@@ -128,10 +128,12 @@ No root is named for a health environment; which one provisions `health-dev` is 
 |---|---|---|
 | `.github/workflows/pulse.yml` (repo root) | push to `main`, cron 5 min, manual | builds the hackathon board from `main` (`hackathon/scripts`, `docs`), deploys Pages |
 | `.github/workflows/pulse-trigger.yml` | push to any non-`main` branch | dispatches `pulse.yml` on `main` |
+| `.github/workflows/recommendation-engine.yml` | pull request, push to `the-daily-dozen`, when the engine or the DAGs change | lint, tests, pip-audit, gitleaks, CodeQL |
+| `.github/workflows/console.yml` | the same, when `campaign-manager` or `recommendation-engine/mdms` changes | tests of the campaign-manager module |
 | `health-campaign-devops/.github/workflows/create_cluster.yaml` | push `master`/`kubernetes-1.27`, manual | terraform apply + DIGIT install on AWS |
 | `health-campaign-devops/.github/workflows/scorecard.yml` | push, weekly | OpenSSF Scorecard |
 
-- **No workflow builds, tests or deploys application code here.**
+- No workflow builds or deploys application code here. Only the engine, the DAGs and the campaign-manager module are tested.
 - The nested `.github/` is not at the repo root, so GitHub does not run it in this monorepo.
 - `create_cluster.yaml` and root `README.md` reference paths that do not exist (`terraform/sample-aws`,
   `terraform/scripts`, `config-as-code/`, `deploy-as-code/deployer`): stale, do not rely on them.
