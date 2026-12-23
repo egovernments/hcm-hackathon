@@ -145,8 +145,8 @@ Resolution (`ScopeResolver`, DESIGN section 6):
 - `_download` resolves the caller's scope again for the run's campaign and gives one `downloadPath` per part, valid for `downloadLinkLifetime` of `limits.json`. Each call writes one `REPORT_DOWNLOADED` audit row with the part numbers; fetching a link writes none.
 - An unknown run, a run the caller may not see, or an unknown part answers `NOT_FOUND`. A run that is not `COMPLETED` answers `RUN_NOT_READY`. A completed run without files answers `FILE_EXPIRED`.
 - An owner whose scope key changed since the run (other areas or role) gets `OUT_OF_SCOPE`, audited as `SCOPE_REFUSED`.
-- The link holds tenant, run, part, user, the role chosen at `_download` and the expiry, signed with HMAC-SHA256 and compared in constant time. It never holds the file store reference. It is encoded, not encrypted.
-- The `GET` checks the signature and expiry, then resolves the scope and visibility of the user in the link once more. A changed or expired link, or lost access, answers `NOT_FOUND`. A file the store no longer has answers `FILE_EXPIRED`.
+- The link holds tenant, run, part, user and the expiry, signed with HMAC-SHA256 and compared in constant time. It never holds the file store reference. It is encoded, not encrypted.
+- The `GET` checks the signature and expiry, then resolves the scope and visibility of the user in the link once more, with the roles the user has now in the platform database. A changed or expired link, or lost access, answers `NOT_FOUND`. A file the store no longer has answers `FILE_EXPIRED`.
 - The file is streamed as an attachment with `nosniff` and `no-store`. When the store fails after the first bytes, the connection is dropped, so a cut file never looks complete.
 - Limit: a `GET` carries no `RequestInfo`, so the service cannot compare the user who fetches with the user in the link. The gateway must require the user's token on this path. Until the service can check that token's user, another signed-in user who holds the link can fetch the file until it expires. Treat links as secrets: the service never logs them, and the gateway should not log this path.
 

@@ -17,6 +17,7 @@ import org.egov.hcm.report.model.AuditEvent.OutcomeEnum;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.port.ConfigPort;
 import org.egov.hcm.report.port.FileStorePort;
+import org.egov.hcm.report.port.UserDirectoryPort;
 import org.egov.hcm.report.store.RunRepository;
 import org.egov.hcm.report.store.RunRepository.Run;
 import org.egov.hcm.report.store.RunRepository.StoredFile;
@@ -42,15 +43,17 @@ public class Downloads {
     private final FileStorePort files;
     private final ConfigPort config;
     private final DownloadLinks links;
+    private final UserDirectoryPort directory;
 
     public Downloads(RunRepository runs, ScopeResolver scopes, Audit audit, FileStorePort files, ConfigPort config,
-            DownloadLinks links) {
+            DownloadLinks links, UserDirectoryPort directory) {
         this.runs = runs;
         this.scopes = scopes;
         this.audit = audit;
         this.files = files;
         this.config = config;
         this.links = links;
+        this.directory = directory;
     }
 
     public List<Link> links(Identity identity, UUID runId, Integer part) {
@@ -59,7 +62,7 @@ public class Downloads {
         ResolvedScope scope = access.scope();
         Instant expiresAt = Instant.now().plus(config.limits().downloadLinkLifetime()).truncatedTo(ChronoUnit.SECONDS);
         List<Link> made = parts.stream().map(file -> new Link(file, links.sign(new DownloadLinks.Target(scope.tenantId(),
-                runId, file.part(), UUID.fromString(scope.userUuid()), scope.role().role(), expiresAt)), expiresAt)).toList();
+                runId, file.part(), UUID.fromString(scope.userUuid()), expiresAt)), expiresAt)).toList();
         audit.record(scope, AuditAction.REPORT_DOWNLOADED, ObjectTypeEnum.REPORT_RUN, runId.toString(),
                 OutcomeEnum.SUCCESS, null, List.of(), Map.of("parts", parts.stream().map(StoredFile::part).toList()));
         return made;
@@ -69,7 +72,8 @@ public class Downloads {
         DownloadLinks.Target target = links.verify(token, Instant.now()).orElseThrow(Downloads::notFound);
         StoredFile file;
         try {
-            Access access = access(new Identity(target.user().toString(), target.tenantId(), List.of(target.role())),
+            Access access = access(new Identity(target.user().toString(), target.tenantId(),
+                    directory.roles(target.tenantId(), target.user().toString())),
                     target.runId());
             file = parts(access.run(), target.part()).getFirst();
         } catch (ReportException e) {

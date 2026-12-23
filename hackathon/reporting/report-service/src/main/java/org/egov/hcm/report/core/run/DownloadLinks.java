@@ -22,7 +22,7 @@ public class DownloadLinks {
     private static final int MAC_BYTES = 32;
     private static final int FIXED_BYTES = 44;
 
-    public record Target(String tenantId, UUID runId, int part, UUID user, String role, Instant expiresAt) {
+    public record Target(String tenantId, UUID runId, int part, UUID user, Instant expiresAt) {
     }
 
     private final SecretKeySpec key;
@@ -37,11 +37,11 @@ public class DownloadLinks {
     }
 
     public String sign(Target target) {
-        byte[] names = (target.tenantId() + "|" + target.role()).getBytes(StandardCharsets.UTF_8);
-        byte[] body = ByteBuffer.allocate(FIXED_BYTES + names.length)
+        byte[] tenant = target.tenantId().getBytes(StandardCharsets.UTF_8);
+        byte[] body = ByteBuffer.allocate(FIXED_BYTES + tenant.length)
                 .putLong(target.runId().getMostSignificantBits()).putLong(target.runId().getLeastSignificantBits())
                 .putLong(target.user().getMostSignificantBits()).putLong(target.user().getLeastSignificantBits())
-                .putLong(target.expiresAt().getEpochSecond()).putInt(target.part()).put(names).array();
+                .putLong(target.expiresAt().getEpochSecond()).putInt(target.part()).put(tenant).array();
         return Base64.getUrlEncoder().withoutPadding().encodeToString(
                 ByteBuffer.allocate(body.length + MAC_BYTES).put(body).put(mac(body)).array());
     }
@@ -63,9 +63,9 @@ public class DownloadLinks {
         UUID user = new UUID(body.getLong(), body.getLong());
         Instant expiresAt = Instant.ofEpochSecond(body.getLong());
         int part = body.getInt();
-        String[] names = StandardCharsets.UTF_8.decode(body).toString().split("\\|", 2);
+        String tenantId = StandardCharsets.UTF_8.decode(body).toString();
         return now.isBefore(expiresAt)
-                ? Optional.of(new Target(names[0], runId, part, user, names[1], expiresAt)) : Optional.empty();
+                ? Optional.of(new Target(tenantId, runId, part, user, expiresAt)) : Optional.empty();
     }
 
     private byte[] mac(byte[] body) {

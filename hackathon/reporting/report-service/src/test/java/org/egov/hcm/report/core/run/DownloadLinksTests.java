@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 class DownloadLinksTests {
 
     static final Instant NOW = Instant.parse("2030-01-01T00:00:00Z");
-    static final Target TARGET = new Target("tenant.a", UUID.randomUUID(), 2, UUID.randomUUID(), "ROLE_A", NOW.plusSeconds(60));
+    static final Target TARGET = new Target("tenant.a", UUID.randomUUID(), 2, UUID.randomUUID(), NOW.plusSeconds(60));
 
     final DownloadLinks links = new DownloadLinks("a".repeat(32));
 

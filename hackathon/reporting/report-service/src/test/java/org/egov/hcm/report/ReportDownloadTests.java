@@ -34,6 +34,8 @@ import org.egov.hcm.report.core.scope.TestScopes;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.port.FileStorePort;
+import org.egov.hcm.report.core.scope.Identity;
+import org.egov.hcm.report.port.UserDirectoryPort;
 import org.egov.hcm.report.store.RunRepository;
 import org.egov.hcm.report.store.RunRepository.NewRun;
 import org.egov.hcm.report.store.RunRepository.StoredFile;
@@ -82,12 +84,16 @@ class ReportDownloadTests {
     @MockitoBean
     FileStorePort files;
 
+    @MockitoBean
+    UserDirectoryPort directory;
+
     final String tenant = "t" + UUID.randomUUID().toString().replace("-", "");
     final ResolvedScope scope = scope("BND_A");
 
     @BeforeEach
     void inScope() {
         when(resolver.resolve(any(), eq("CTX-A"))).thenReturn(scope);
+        when(directory.roles(tenant, USER.toString())).thenReturn(List.of("ROLE_A"));
     }
 
     ResolvedScope scope(String code) {
@@ -189,10 +195,20 @@ class ReportDownloadTests {
     }
 
     @Test
+    void aRoleTakenAwayAfterTheLinkWasMadeStopsTheLink() throws Exception {
+        String path = path(run(USER, true), 1);
+        when(directory.roles(tenant, USER.toString())).thenReturn(List.of("ROLE_LEFT"));
+        when(resolver.resolve(new Identity(USER.toString(), tenant, List.of("ROLE_LEFT")), "CTX-A")).thenThrow(
+                new ReportException(ErrorCode.SCOPE_DENIED, "You have no reporting access.", "None.", Map.of()));
+        missing(mvc.perform(get(path)));
+        verifyNoInteractions(files);
+    }
+
+    @Test
     void anExpiredOrChangedLinkDoesNotExist() throws Exception {
         UUID id = run(USER, true);
         missing(mvc.perform(get("/report-service/v1/files/" + links.sign(new DownloadLinks.Target(tenant, id, 1, USER,
-                "ROLE_A", Instant.now().minusSeconds(1))))));
+                Instant.now().minusSeconds(1))))));
         String path = path(id, 1);
         int at = path.length() - 10;
         missing(mvc.perform(get(path.substring(0, at) + (path.charAt(at) == 'A' ? 'B' : 'A') + path.substring(at + 1))));
