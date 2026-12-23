@@ -288,7 +288,13 @@ function tick(){
   const start = new Date(data.start), end = new Date(data.end), now = Date.now();
   const span = end - start, done = Math.min(Math.max(now - start, 0), span);
   document.getElementById("prog").style.width = (100*done/span).toFixed(2) + "%";
-  const dayN = Math.min(3, Math.max(1, Math.floor((now - start)/86400000) + 1));
+  // Calendar days in IST, not 24-hour blocks since kickoff. Kickoff is 10:00
+  // IST, so counting blocks left the board reading "Day 1" until mid-morning
+  // on the 23rd while everyone in the room was already calling it Day 2.
+  // Only the label rolls at midnight — the countdown, the progress bar and
+  // the scored progress area all still key off real elapsed time.
+  const istDay = t => Math.floor((+t + 5.5*3600000) / 86400000);
+  const dayN = Math.min(3, Math.max(1, istDay(now) - istDay(+start) + 1));
   document.getElementById("day").textContent =
     now < start ? "Not started" : now > end ? "Finished" : "Day " + dayN;
 
