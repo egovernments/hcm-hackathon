@@ -22,10 +22,10 @@ export const fromHcm = (c, { timeZone, districtLevel, districts: known }) => {
 };
 
 /** Signs in, and returns a function that calls HCM as that user. */
-const connect = async (hcm) => {
+export const connect = async (hcm) => {
   const call = async (path, init) => {
     const res = await fetch(hcm.baseUrl + path, { ...init, method: "POST", signal: AbortSignal.timeout(30000) });
-    if (!res.ok) throw Object.assign(new Error(`HCM answered ${res.status} for ${path.split("?")[0]}`), { codes: ((await res.json().catch(() => null))?.Errors || []).map((x) => x.code) });
+    if (!res.ok) throw Object.assign(new Error(`HCM answered ${res.status} for ${path.split("?")[0]}`), { status: res.status, codes: ((await res.json().catch(() => null))?.Errors || []).map((x) => x.code) });
     return res.json();
   };
   const login = await call("/user/oauth/token", {
@@ -53,13 +53,21 @@ export const fetchHcm = async (hcm = config.hcm) => {
   if (!districts.length) throw new Error("HCM returned no districts");
 
   const campaigns = [];
+  const search = (extra) => post("/project-factory/v1/project-type/search", { CampaignDetails: { tenantId: hcm.tenantId, isActive: true, ...extra, pagination: { sortBy: "id", sortOrder: "asc", limit: PAGE, offset: campaigns.length } } });
+  // Dates changed after launch are saved on HCM's project, so ask for those. An older HCM refuses fields it does not know
+  const ways = [{ isOverrideDatesFromProject: true, includeBoundaries: true }, { isOverrideDatesFromProject: true }, {}];
   let page;
   do {
     // isActive makes this a valid search on its own; id order keeps the pages stable
-    page = (await post("/project-factory/v1/project-type/search", { CampaignDetails: { tenantId: hcm.tenantId, isActive: true, pagination: { sortBy: "id", sortOrder: "asc", limit: PAGE, offset: campaigns.length } } })).CampaignDetails;
+    try { page = (await search(ways[0])).CampaignDetails; } catch (e) {
+      if (e.status !== 400 || ways.length === 1) throw e;
+      ways.shift();
+      page = null;
+      continue;
+    }
     if (!Array.isArray(page)) throw new Error("HCM returned no campaign list");
     campaigns.push(...page);
-  } while (page.length === PAGE);
+  } while (!page || page.length === PAGE);
   return { districts, campaigns };
 };
 
