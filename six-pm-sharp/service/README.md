@@ -34,6 +34,9 @@ docker run -p 8080:8080 six-pm-sharp
 | `PUT /api/days/{day}/plan` | The supervisor's changes: `{"adjust": {"T2": 10}, "moves": [{"from": "T4", "to": "T1", "n": 73}]}` |
 | `POST /api/days/{day}/plan/validate` | Check a plan without saving it: problems, warnings and a better split |
 | `POST /api/days/{day}/plan/confirm` | Confirm the plan as a new version. Refused while a problem stands |
+| `/rules.html` | Rules for this campaign: on/off, thresholds, reset, and the hourly alerts ([../docs/rules-catalogue.md](../docs/rules-catalogue.md)) |
+| `GET /api/rules/config`, `PUT /api/rules/config/{rule}`, `POST /api/rules/config/reset` | The rule set of the campaign's type; switch a rule off or change a threshold for this campaign; back to the default |
+| `POST /api/days/{day}/check`, `GET /api/days/{day}/alerts` | The hourly check as of an hour, and the alerts it raised for the supervisor |
 | `POST /api/days/{day}/reset` | Start the day again, for repeating a demo. Always allowed on sample data; on real data only with `DEMO_RESET=1` |
 | `GET /api/days/{day}/summary` | What went well, what went badly, what was decided and what is still open |
 | `GET /api/campaign/summary` | Reach per day, each team's total, risks raised and decided, the projected finish day. Days and teams are as of each day's own run; the campaign total also counts records that arrived after a day's run (`arrived_later`) |
@@ -64,6 +67,8 @@ Read from environment variables. None are needed to start.
 | `CLICKHOUSE_DATABASE` | Database name | `analytics` |
 | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE` | Read-only login for the shared Postgres database. With host, database, user and password set, the service reads real aggregates for the campaign in `campaign.json` (needs `pip install -r requirements.txt`). See [../docs/read-layer.md](../docs/read-layer.md) | not set |
 | `USE_DATABASE_URL` | Set to `1` on the hackathon platform: the Postgres login is then taken from the `DATABASE_URL` the platform gives each service. Without it `DATABASE_URL` is ignored, so a plain start stays on sample data |
+| `CAMPAIGN_TYPE` | Which prepared rule set the campaign gets: `SMC`, `AZT`, `BEDNET` or `IRS`. Empty: the type in the campaign file, else the default set |
+| `HOURLY_CHECK` | Set to `1` to run the hourly check for today in the background, on the hour. Without it the check runs only when the rules page asks for it |
 | `DEMO_RESET` | Set to `1` to let `POST /api/days/{day}/reset` (the screen's `/?reset=1`) clear today on real data, for rehearsing the demo. Sample data can always be reset |
 | `HCM_URL`, `HCM_LOGIN_TENANT`, `REQUIRE_LOGIN`, `LOGIN_ROLES`, `HCM_CONSOLE_URL` | Sign-in with an HCM account and the link back to the HCM Console: see [hcm-integration.md](../docs/hcm-integration.md). Without `HCM_URL` there is no sign-in |
 | `TODAY` | The campaign day treated as today when reading the shared database | `2` |

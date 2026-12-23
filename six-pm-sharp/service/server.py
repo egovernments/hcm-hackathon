@@ -13,6 +13,7 @@ from .settings import Settings
 from .store import Store
 
 DAY = re.compile(r"^/api/days/(\d{1,3})(/[a-z/]*)?$")
+RULE = re.compile(r"^[a-z_]{1,40}$")
 MAX_BODY = 64 * 1024
 
 
@@ -130,6 +131,15 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
         def _route(self, method, path, query):
             if days is not None and (method, path.rstrip("/")) == ("GET", "/api/campaign/summary"):
                 return days.campaign()
+            if days is not None and path.rstrip("/").startswith("/api/rules/config"):
+                rest = path.rstrip("/")[len("/api/rules/config"):].lstrip("/")
+                if (method, rest) == ("GET", ""):
+                    return days.rules_config()
+                if (method, rest) == ("POST", "reset"):
+                    return days.reset_rules(self._body().get("rule"))
+                if method == "PUT" and RULE.match(rest):
+                    return days.set_rule(rest, self._body(), by=(self.user or {}).get("id", ""))
+                raise Refused("not found", 404)
             m = DAY.match(path)
             if not m or days is None:
                 raise Refused("not found", 404)
@@ -143,6 +153,12 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                 return days.summary(day)
             if (method, rest) == ("POST", "/reset"):
                 return days.reset(day)
+            if (method, rest) == ("POST", "/check"):
+                return days.check(day, body.get("hour"))
+            if (method, rest) == ("GET", "/alerts"):
+                return days.alerts(day)
+            if (method, rest) == ("POST", "/alerts/seen"):
+                return days.alerts_seen(day)
             if (method, rest) == ("POST", "/runs"):
                 return days.run(day, include_late=body.get("include_late") is True)
             if (method, rest) == ("POST", "/decisions"):
@@ -170,13 +186,21 @@ def build(settings: Settings) -> ThreadingHTTPServer:
     if settings.data_source == "postgres":
         from . import campaign as campaign_mod
         from . import live, pg, read
-        layer = read.ReadLayer(campaign_mod.load(settings.campaign_path), pg.runner(settings))
+        c = campaign_mod.load(settings.campaign_path)
+        layer = read.ReadLayer(c, pg.runner(settings))
         days = Days(Store(settings.store_path), rules, facts_for=layer.day_facts, today=settings.today, known_days=layer.days,
-                    live_for=lambda day: live.postgres_live(layer, day), allow_reset=settings.demo_reset)
+                    live_for=lambda day: live.postgres_live(layer, day), allow_reset=settings.demo_reset,
+                    campaign=dict(key=c["campaign_id"], name=c.get("campaign_name", c["campaign_id"]), type=settings.campaign_type or c.get("project_type", "")),
+                    hour_facts_for=lambda day, hour: layer.day_facts(day, as_of_hour=hour))
     elif settings.data_source == "clickhouse":
         reader = Reader(settings)
         days = Days(Store(settings.store_path), rules, facts_for=reader.day_facts, today=reader.today, known_days=reader.days,
-                    live_for=None, allow_reset=settings.demo_reset)
+                    live_for=None, allow_reset=settings.demo_reset,
+                    campaign=dict(key=settings.campaign_number, name=settings.campaign_number, type=settings.campaign_type), hour_facts_for=None)
     else:
-        days = Days(Store(settings.store_path), rules)
+        days = Days(Store(settings.store_path), rules,
+                    campaign=dict(key="sample-smc", name="Sample campaign", type=settings.campaign_type or "SMC"))
+    if settings.hourly_check and days.hour_facts_for is not None:
+        from . import hourly
+        hourly.start(days)
     return ThreadingHTTPServer((settings.host, settings.port), make_handler(settings, rules, days))

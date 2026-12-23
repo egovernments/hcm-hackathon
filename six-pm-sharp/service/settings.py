@@ -30,6 +30,8 @@ class Settings:
     require_login: bool = False  # when set, the day API answers only to a signed-in HCM user
     login_roles: tuple = ()  # HCM role codes that may sign in; empty means any HCM employee login
     hcm_console_url: str = ""  # where the screen's 'HCM Console' link goes
+    campaign_type: str = ""  # which prepared rule set the campaign gets; empty means: from the campaign file, else the default set
+    hourly_check: bool = False  # run the hourly check for today in the background, on the hour
     demo_reset: bool = False  # lets POST /reset clear a day on real data, for rehearsing the demo
     today: int = 2  # the campaign day the demo treats as today, when reading the shared database
     clickhouse_port: int = 443
@@ -89,6 +91,8 @@ def load(env=None) -> Settings:
         pg_sslmode=env.get("PGSSLMODE", "require"),
         today=int(env.get("TODAY", "2")),
         demo_reset=env.get("DEMO_RESET") == "1",
+        campaign_type=env.get("CAMPAIGN_TYPE", "").strip().upper(),
+        hourly_check=env.get("HOURLY_CHECK") == "1",
         hcm_url=env.get("HCM_URL", ""),
         login_tenant=env.get("HCM_LOGIN_TENANT", "kb"),
         require_login=env.get("REQUIRE_LOGIN") == "1",

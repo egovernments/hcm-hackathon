@@ -18,6 +18,12 @@ CREATE TABLE IF NOT EXISTS decision (
 CREATE TABLE IF NOT EXISTS plan_change (day INTEGER PRIMARY KEY, at TEXT NOT NULL, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS plan_version (
   day INTEGER NOT NULL, version INTEGER NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (day, version));
+CREATE TABLE IF NOT EXISTS rule_setting (
+  campaign TEXT NOT NULL, rule_id TEXT NOT NULL, enabled INTEGER NOT NULL, thresholds TEXT NOT NULL, at TEXT NOT NULL,
+  changed_by TEXT NOT NULL DEFAULT '', PRIMARY KEY (campaign, rule_id));
+CREATE TABLE IF NOT EXISTS alert (
+  day INTEGER NOT NULL, key TEXT NOT NULL, hour INTEGER NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL,
+  seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, key));
 """
 
 
@@ -79,7 +85,7 @@ class Store:
         """Forget everything stored for a day. For starting a demo again on sample data."""
         with closing(self._open()) as c, c:
             c.execute("DELETE FROM recommendation WHERE run_id IN (SELECT id FROM run WHERE day = ?)", (day,))
-            for table in ("run", "own_recommendation", "decision", "plan_change", "plan_version"):
+            for table in ("run", "own_recommendation", "decision", "plan_change", "plan_version", "alert"):
                 c.execute(f"DELETE FROM {table} WHERE day = ?", (day,))  # noqa: S608 - table names are fixed above
 
     def earlier_days(self, day, key):
@@ -130,3 +136,34 @@ class Store:
     def versions(self, day):
         return [dict(version=x["version"], at=x["at"], **json.loads(x["body"]))
                 for x in self._rows("SELECT * FROM plan_version WHERE day = ? ORDER BY version", (day,))]
+
+    # rule settings for one campaign
+    def rule_settings(self, campaign):
+        return {x["rule_id"]: dict(enabled=bool(x["enabled"]), thresholds=json.loads(x["thresholds"]), at=x["at"], by=x["changed_by"])
+                for x in self._rows("SELECT * FROM rule_setting WHERE campaign = ?", (campaign,))}
+
+    def set_rule_setting(self, campaign, rule_id, enabled, thresholds, by=""):
+        self._write("INSERT INTO rule_setting (campaign, rule_id, enabled, thresholds, at, changed_by) VALUES (?,?,?,?,?,?) "
+                    "ON CONFLICT(campaign, rule_id) DO UPDATE SET enabled = excluded.enabled, thresholds = excluded.thresholds, "
+                    "at = excluded.at, changed_by = excluded.changed_by", (campaign, rule_id, int(enabled), json.dumps(thresholds), _now(), by))
+
+    def reset_rule_settings(self, campaign, rule_id=None):
+        """Back to the defaults of the campaign type: for one rule, or for all of them."""
+        if rule_id is None:
+            self._write("DELETE FROM rule_setting WHERE campaign = ?", (campaign,))
+        else:
+            self._write("DELETE FROM rule_setting WHERE campaign = ? AND rule_id = ?", (campaign, rule_id))
+
+    # alerts raised by the hourly check
+    def add_alert(self, day, hour, body):
+        """Keep an alert once a day for each key. True when it is new."""
+        with closing(self._open()) as c, c:
+            cur = c.execute("INSERT OR IGNORE INTO alert (day, key, hour, at, body) VALUES (?,?,?,?,?)", (day, body["key"], hour, _now(), json.dumps(body)))
+            return cur.rowcount == 1
+
+    def alerts(self, day):
+        return [dict(json.loads(x["body"]), at=x["at"], seen=bool(x["seen"]))
+                for x in self._rows("SELECT * FROM alert WHERE day = ? ORDER BY hour DESC, rowid DESC", (day,))]
+
+    def mark_alerts_seen(self, day):
+        self._write("UPDATE alert SET seen = 1 WHERE day = ?", (day,))

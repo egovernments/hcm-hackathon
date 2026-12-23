@@ -86,12 +86,16 @@ class ReadLayer:
     def _q(self, name, **params):
         return self.run(QUERIES[name].format(s=self.c["tenant"]), params)
 
-    def day_facts(self, day, include_late=False):
-        """Facts for one campaign day as the run saw them. With include_late, everything that has arrived since is counted."""
+    def day_facts(self, day, include_late=False, as_of_hour=None):
+        """Facts for one campaign day as the run saw them. With include_late, everything that has arrived since is counted.
+
+        With as_of_hour, the day as it stood at that hour: used by the hourly check. Stock and out-of-area figures
+        come from daily views and are not cut to the hour.
+        """
         if day not in self.dates:
             raise KeyError(day)
         d, first = self.dates[day], self.dates[1]
-        run_ms = _ms(d, *self.run_at)
+        run_ms = _ms(d, *self.run_at) if as_of_hour is None else _ms(d, as_of_hour)
         cut = int(self.now().timestamp() * 1000) if include_late else run_ms
         ids = sorted(self.by_project)
         span = dict(ids=ids, cut=cut, from_ms=_ms(first), to_ms=_ms(d + timedelta(days=1)))

@@ -1,154 +1,401 @@
 {
-  "version": 4,
-  "note": "Thresholds are assumed values for the team and the SMEs to agree. Every recommendation records the rule id and version that produced it.",
-  "rules": [
+ "version": 4,
+ "note": "Thresholds are assumed values for the team and the SMEs to agree. Every recommendation records the rule id and version that produced it.",
+ "rules": [
+  {
+   "id": "nothing_received",
+   "version": 1,
+   "name": "Planned work, nothing received",
+   "severity": "critical",
+   "inputs": [
+    "dm_targets_base",
+    "dm_user_sync"
+   ],
+   "when": "A team had a target for the day and no records have reached the server.",
+   "thresholds": {
+    "min_planned": 1
+   },
+   "evidence": [
+    "records",
+    "planned",
+    "hours since last data"
+   ],
+   "risk": "Tomorrow is planned without knowing what the team did.",
+   "actions": [
     {
-      "id": "nothing_received",
-      "version": 1,
-      "name": "Planned work, nothing received",
-      "severity": "critical",
-      "inputs": ["dm_targets_base", "dm_user_sync"],
-      "when": "A team had a target for the day and no records have reached the server.",
-      "thresholds": {"min_planned": 1},
-      "evidence": ["records", "planned", "hours since last data"],
-      "risk": "Tomorrow is planned without knowing what the team did.",
-      "actions": [
-        {"label": "Notify team to sync", "tell_team": "Sync your device tonight", "check_by": "19:00"},
-        {"label": "Call the team lead", "check_by": "19:30"},
-        {"label": "Stand down the team and share its work", "effect": "share_target"},
-        {"label": "Raise to district supervisor", "up": "district_supervisor"}
-      ]
+     "label": "Notify team to sync",
+     "tell_team": "Sync your device tonight",
+     "check_by": "19:00"
     },
     {
-      "id": "missed_children",
-      "version": 1,
-      "name": "Missed children",
-      "severity": "high",
-      "inputs": ["dm_missed_children_daily_by_node"],
-      "when": "Children outstanding in a village are above a share of those visited.",
-      "thresholds": {"missed_share": 0.2, "min_missed": 20},
-      "evidence": ["missed", "share of visited", "days running"],
-      "risk": "These children stay unprotected for this cycle.",
-      "actions": [
-        {"label": "Revisit tomorrow with the same team", "effect": "add_to_target", "tell_team": "Revisit before 09:00"},
-        {"label": "Give the revisit to another team", "effect": "add_to_other_team"},
-        {"label": "Leave open for tomorrow"}
-      ]
+     "label": "Call the team lead",
+     "check_by": "19:30"
     },
     {
-      "id": "coverage_below_plan",
-      "version": 2,
-      "name": "Coverage below plan",
-      "severity": "high",
-      "inputs": ["dm_targets_base", "dm_campaign_daily_progress"],
-      "when": "A team is under its day target by more than the buffer and the gap does not fit into tomorrow. A team under the low share of its target is raised at medium severity even when the gap fits, so the cause is looked at.",
-      "thresholds": {"buffer": 0.05, "capacity_factor": 1.28, "low_share": 0.6},
-      "evidence": ["share of target", "short", "tomorrow as is"],
-      "risk": "The gap carries into tomorrow and may be above what a team can do in a day.",
-      "actions": [
-        {"label": "Move part of its area to a team that is ahead", "effect": "move_between_teams"},
-        {"label": "Add a person to the team", "effect": "raise_capacity"},
-        {"label": "Keep with the team"},
-        {"label": "Escalate for an extra team", "up": "district_supervisor"}
-      ],
-      "actions_when_it_fits": [
-        {"label": "Call the team lead to find the cause", "check_by": "19:30"},
-        {"label": "Add a person to the team", "effect": "raise_capacity"},
-        {"label": "Keep with the team"}
-      ]
+     "label": "Stand down the team and share its work",
+     "effect": "share_target"
     },
     {
-      "id": "outside_assigned_area",
-      "version": 1,
-      "name": "Work outside the assigned area",
-      "severity": "high",
-      "inputs": ["project_task_entity"],
-      "when": "Records by a team fall in a village that is not on its list for any day.",
-      "thresholds": {"min_records": 10},
-      "evidence": ["records", "people", "minutes"],
-      "risk": "The work may be paid twice, or the village may be skipped by the team that owns it.",
-      "actions": [
-        {"label": "Refer for enquiry", "tell_team": "Explain the records outside your area", "up": "district_supervisor"},
-        {"label": "Accept as valid help"},
-        {"label": "Suggest excluding from payment", "sensitive": true, "needs_confirmation": true}
-      ]
-    },
-    {
-      "id": "refusals",
-      "version": 1,
-      "name": "Refusals",
-      "severity": "medium",
-      "inputs": ["project_task_entity"],
-      "when": "Refusals cluster in one place.",
-      "thresholds": {"refusal_rate": 0.1, "min_households": 5},
-      "evidence": ["households", "refusal rate", "places"],
-      "risk": "Refusals can spread if nobody talks to the community.",
-      "actions": [
-        {"label": "Send the community mobiliser", "tell_team": "Mobiliser visits before you return"},
-        {"label": "Escalate to district", "up": "district_supervisor"}
-      ]
-    },
-    {
-      "id": "stock_count_gap",
-      "version": 1,
-      "name": "Stock count gap",
-      "severity": "medium",
-      "inputs": ["dm_stock_reconciliation"],
-      "when": "Issued minus returned differs from the doses recorded.",
-      "thresholds": {"gap_share": 0.02},
-      "evidence": ["units", "share of issued", "days"],
-      "risk": "A small gap today becomes a stock-out or an unexplained loss later.",
-      "actions": [
-        {"label": "Recount before the next issue"},
-        {"label": "Leave open for tomorrow"}
-      ]
-    },
-    {
-      "id": "another_team_here",
-      "version": 1,
-      "name": "Another team working here",
-      "severity": "medium",
-      "inputs": ["project_task_entity"],
-      "when": "Records in a village come from a different supervisor's team.",
-      "thresholds": {"min_records": 10},
-      "evidence": ["records", "days running", "other teams"],
-      "risk": "Some houses may be visited twice while others are skipped.",
-      "actions": [
-        {"label": "Agree with the other supervisor who covers it"},
-        {"label": "Leave open for tomorrow"}
-      ]
-    },
-    {
-      "id": "will_not_finish",
-      "version": 1,
-      "name": "Will not finish on time",
-      "severity": "high",
-      "inputs": ["dm_targets_base", "dm_campaign_daily_progress"],
-      "when": "At the pace so far the work runs past the planned end date.",
-      "thresholds": {"days_late": 1},
-      "evidence": ["share of target so far", "finish at this pace", "planned end"],
-      "risk": "Children are left unreached when the campaign closes.",
-      "actions": [
-        {"label": "Request one more day", "up": "campaign_manager", "effect": "request_extra_day"},
-        {"label": "Keep the end date"}
-      ]
-    },
-    {
-      "id": "person_no_data",
-      "version": 1,
-      "name": "Person with no data",
-      "severity": "high",
-      "inputs": ["dm_user_sync"],
-      "when": "One person has sent nothing for several days while the rest of the team has.",
-      "thresholds": {"days_silent": 3},
-      "evidence": ["days since last data", "records that may be on the phone", "team members synced"],
-      "risk": "Records may be sitting on one phone. If it is lost or reset, that work is gone.",
-      "actions": [
-        {"label": "Call the person", "check_by": "19:00"},
-        {"label": "Send a message to sync", "tell_team": "Sync your phone today", "check_by": "19:00"},
-        {"label": "Ask the team lead to bring the phone", "check_by": "08:00 next day"},
-        {"label": "Raise to district supervisor", "up": "district_supervisor"}
-      ]
+     "label": "Raise to district supervisor",
+     "up": "district_supervisor"
     }
-  ]
+   ]
+  },
+  {
+   "id": "missed_children",
+   "version": 1,
+   "name": "Missed children",
+   "severity": "high",
+   "inputs": [
+    "dm_missed_children_daily_by_node"
+   ],
+   "when": "Children outstanding in a village are above a share of those visited.",
+   "thresholds": {
+    "missed_share": 0.2,
+    "min_missed": 20
+   },
+   "evidence": [
+    "missed",
+    "share of visited",
+    "days running"
+   ],
+   "risk": "These children stay unprotected for this cycle.",
+   "actions": [
+    {
+     "label": "Revisit tomorrow with the same team",
+     "effect": "add_to_target",
+     "tell_team": "Revisit before 09:00"
+    },
+    {
+     "label": "Give the revisit to another team",
+     "effect": "add_to_other_team"
+    },
+    {
+     "label": "Leave open for tomorrow"
+    }
+   ]
+  },
+  {
+   "id": "coverage_below_plan",
+   "version": 2,
+   "name": "Coverage below plan",
+   "severity": "high",
+   "inputs": [
+    "dm_targets_base",
+    "dm_campaign_daily_progress"
+   ],
+   "when": "A team is under its day target by more than the buffer and the gap does not fit into tomorrow. A team under the low share of its target is raised at medium severity even when the gap fits, so the cause is looked at.",
+   "thresholds": {
+    "buffer": 0.05,
+    "capacity_factor": 1.28,
+    "low_share": 0.6
+   },
+   "evidence": [
+    "share of target",
+    "short",
+    "tomorrow as is"
+   ],
+   "risk": "The gap carries into tomorrow and may be above what a team can do in a day.",
+   "actions": [
+    {
+     "label": "Move part of its area to a team that is ahead",
+     "effect": "move_between_teams"
+    },
+    {
+     "label": "Add a person to the team",
+     "effect": "raise_capacity"
+    },
+    {
+     "label": "Keep with the team"
+    },
+    {
+     "label": "Escalate for an extra team",
+     "up": "district_supervisor"
+    }
+   ],
+   "actions_when_it_fits": [
+    {
+     "label": "Call the team lead to find the cause",
+     "check_by": "19:30"
+    },
+    {
+     "label": "Add a person to the team",
+     "effect": "raise_capacity"
+    },
+    {
+     "label": "Keep with the team"
+    }
+   ]
+  },
+  {
+   "id": "outside_assigned_area",
+   "version": 1,
+   "name": "Work outside the assigned area",
+   "severity": "high",
+   "inputs": [
+    "project_task_entity"
+   ],
+   "when": "Records by a team fall in a village that is not on its list for any day.",
+   "thresholds": {
+    "min_records": 10
+   },
+   "evidence": [
+    "records",
+    "people",
+    "minutes"
+   ],
+   "risk": "The work may be paid twice, or the village may be skipped by the team that owns it.",
+   "actions": [
+    {
+     "label": "Refer for enquiry",
+     "tell_team": "Explain the records outside your area",
+     "up": "district_supervisor"
+    },
+    {
+     "label": "Accept as valid help"
+    },
+    {
+     "label": "Suggest excluding from payment",
+     "sensitive": true,
+     "needs_confirmation": true
+    }
+   ],
+   "check": "hourly"
+  },
+  {
+   "id": "refusals",
+   "version": 1,
+   "name": "Refusals",
+   "severity": "medium",
+   "inputs": [
+    "project_task_entity"
+   ],
+   "when": "Refusals cluster in one place.",
+   "thresholds": {
+    "refusal_rate": 0.1,
+    "min_households": 5
+   },
+   "evidence": [
+    "households",
+    "refusal rate",
+    "places"
+   ],
+   "risk": "Refusals can spread if nobody talks to the community.",
+   "actions": [
+    {
+     "label": "Send the community mobiliser",
+     "tell_team": "Mobiliser visits before you return"
+    },
+    {
+     "label": "Escalate to district",
+     "up": "district_supervisor"
+    }
+   ],
+   "check": "hourly"
+  },
+  {
+   "id": "stock_count_gap",
+   "version": 1,
+   "name": "Stock count gap",
+   "severity": "medium",
+   "inputs": [
+    "dm_stock_reconciliation"
+   ],
+   "when": "Issued minus returned differs from the doses recorded.",
+   "thresholds": {
+    "gap_share": 0.02
+   },
+   "evidence": [
+    "units",
+    "share of issued",
+    "days"
+   ],
+   "risk": "A small gap today becomes a stock-out or an unexplained loss later.",
+   "actions": [
+    {
+     "label": "Recount before the next issue"
+    },
+    {
+     "label": "Leave open for tomorrow"
+    }
+   ]
+  },
+  {
+   "id": "another_team_here",
+   "version": 1,
+   "name": "Another team working here",
+   "severity": "medium",
+   "inputs": [
+    "project_task_entity"
+   ],
+   "when": "Records in a village come from a different supervisor's team.",
+   "thresholds": {
+    "min_records": 10
+   },
+   "evidence": [
+    "records",
+    "days running",
+    "other teams"
+   ],
+   "risk": "Some houses may be visited twice while others are skipped.",
+   "actions": [
+    {
+     "label": "Agree with the other supervisor who covers it"
+    },
+    {
+     "label": "Leave open for tomorrow"
+    }
+   ],
+   "check": "hourly"
+  },
+  {
+   "id": "will_not_finish",
+   "version": 1,
+   "name": "Will not finish on time",
+   "severity": "high",
+   "inputs": [
+    "dm_targets_base",
+    "dm_campaign_daily_progress"
+   ],
+   "when": "At the pace so far the work runs past the planned end date.",
+   "thresholds": {
+    "days_late": 1
+   },
+   "evidence": [
+    "share of target so far",
+    "finish at this pace",
+    "planned end"
+   ],
+   "risk": "Children are left unreached when the campaign closes.",
+   "actions": [
+    {
+     "label": "Request one more day",
+     "up": "campaign_manager",
+     "effect": "request_extra_day"
+    },
+    {
+     "label": "Keep the end date"
+    }
+   ]
+  },
+  {
+   "id": "person_no_data",
+   "version": 1,
+   "name": "Person with no data",
+   "severity": "high",
+   "inputs": [
+    "dm_user_sync"
+   ],
+   "when": "One person has sent nothing for several days while the rest of the team has.",
+   "thresholds": {
+    "days_silent": 3
+   },
+   "evidence": [
+    "days since last data",
+    "records that may be on the phone",
+    "team members synced"
+   ],
+   "risk": "Records may be sitting on one phone. If it is lost or reset, that work is gone.",
+   "actions": [
+    {
+     "label": "Call the person",
+     "check_by": "19:00"
+    },
+    {
+     "label": "Send a message to sync",
+     "tell_team": "Sync your phone today",
+     "check_by": "19:00"
+    },
+    {
+     "label": "Ask the team lead to bring the phone",
+     "check_by": "08:00 next day"
+    },
+    {
+     "label": "Raise to district supervisor",
+     "up": "district_supervisor"
+    }
+   ]
+  }
+ ],
+ "campaign_types": {
+  "DEFAULT": {
+   "name": "Any campaign",
+   "rules": [
+    "nothing_received",
+    "missed_children",
+    "coverage_below_plan",
+    "outside_assigned_area",
+    "refusals",
+    "stock_count_gap",
+    "another_team_here",
+    "will_not_finish",
+    "person_no_data"
+   ]
+  },
+  "SMC": {
+   "name": "Seasonal malaria chemoprevention",
+   "rules": [
+    "nothing_received",
+    "missed_children",
+    "coverage_below_plan",
+    "outside_assigned_area",
+    "refusals",
+    "stock_count_gap",
+    "another_team_here",
+    "will_not_finish",
+    "person_no_data"
+   ]
+  },
+  "AZT": {
+   "name": "Azithromycin mass drug administration",
+   "rules": [
+    "nothing_received",
+    "missed_children",
+    "coverage_below_plan",
+    "outside_assigned_area",
+    "refusals",
+    "stock_count_gap",
+    "another_team_here",
+    "will_not_finish",
+    "person_no_data"
+   ]
+  },
+  "BEDNET": {
+   "name": "Bed net distribution",
+   "rules": [
+    "nothing_received",
+    "coverage_below_plan",
+    "outside_assigned_area",
+    "refusals",
+    "stock_count_gap",
+    "another_team_here",
+    "will_not_finish",
+    "person_no_data"
+   ],
+   "thresholds": {
+    "stock_count_gap": {
+     "gap_share": 0.01
+    }
+   }
+  },
+  "IRS": {
+   "name": "Indoor residual spraying",
+   "rules": [
+    "nothing_received",
+    "coverage_below_plan",
+    "outside_assigned_area",
+    "refusals",
+    "stock_count_gap",
+    "another_team_here",
+    "will_not_finish",
+    "person_no_data"
+   ],
+   "thresholds": {
+    "refusals": {
+     "refusal_rate": 0.05
+    }
+   }
+  }
+ },
+ "campaign_types_note": "Which rules are prepared for each campaign type, and any threshold that differs. Assumed, for the programme team to agree. Every prepared rule is on by default; a supervisor can switch one off or change a threshold for the campaign."
 }

@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 SEVERITIES = ("critical", "high", "medium")
+CHECKS = ("daily", "hourly")  # hourly rules are also checked during the day and raise an alert
 REQUIRED = ("id", "version", "name", "severity", "inputs", "when", "thresholds", "evidence", "risk", "actions")
 
 
@@ -41,6 +42,20 @@ def validate(doc: dict) -> dict:
             # A penalty or payment action is only ever a suggestion the supervisor confirms.
             if action.get("sensitive") and not action.get("needs_confirmation"):
                 raise RulesError(f"{where}: action '{action['label']}' must need confirmation")
+        if rule.get("check", "daily") not in CHECKS:
+            raise RulesError(f"{where}: check must be one of {', '.join(CHECKS)}")
+    by_id = {r["id"]: r for r in doc["rules"]}
+    for name, entry in (doc.get("campaign_types") or {}).items():
+        where = f"campaign type {name}"
+        if not entry.get("name") or not isinstance(entry.get("rules"), list):
+            raise RulesError(f"{where}: needs a name and a list of rules")
+        for rid in list(entry["rules"]) + list(entry.get("thresholds", {})):
+            if rid not in by_id:
+                raise RulesError(f"{where}: there is no rule '{rid}'")
+        for rid, values in entry.get("thresholds", {}).items():
+            for key, value in values.items():
+                if key not in by_id[rid]["thresholds"] or isinstance(value, bool) or not isinstance(value, (int, float)):
+                    raise RulesError(f"{where}: threshold '{key}' of '{rid}' must be a number the rule has")
     return doc
 
 

@@ -2,9 +2,10 @@
 import math
 
 from . import evaluate as evaluate_mod
+from . import hourly as hourly_mod
 from . import live as live_mod
 from . import plan as plan_mod
-from . import sample
+from . import ruleset, sample
 
 
 class Refused(Exception):
@@ -16,9 +17,67 @@ class Refused(Exception):
 
 
 class Days:
-    def __init__(self, store, rules, facts_for=sample.day_facts, today=sample.TODAY, known_days=sample.days, live_for=live_mod.sample_live, allow_reset=False):
+    def __init__(self, store, rules, facts_for=sample.day_facts, today=sample.TODAY, known_days=sample.days, live_for=live_mod.sample_live, allow_reset=False,
+                 campaign=None, hour_facts_for=hourly_mod.sample_hour_facts):
         self.store, self.rules, self.facts_for, self.today, self.known_days = store, rules, facts_for, today, known_days
         self.live_for, self.allow_reset = live_for, allow_reset
+        # key: which campaign the rule settings belong to. type: which prepared rule set it gets.
+        self.campaign_of = campaign or dict(key="sample-smc", name="Sample campaign", type="SMC")
+        self.hour_facts_for = hour_facts_for
+
+    # the rules of this campaign
+    def _rules(self):
+        return ruleset.effective(self.rules, self.campaign_of["type"], self.store.rule_settings(self.campaign_of["key"]))
+
+    def rules_config(self):
+        key, entry = ruleset.type_of(self.rules, self.campaign_of["type"])
+        listed = ruleset.describe(self.rules, self.campaign_of["type"], self.store.rule_settings(self.campaign_of["key"]))
+        return dict(campaign=self.campaign_of["name"], campaign_type=key, campaign_type_name=entry["name"], rules_version=self.rules["version"],
+                    hourly_check=self.hour_facts_for is not None, today=self.today, applies="from the next run and the next hourly check",
+                    rules=listed, on=sum(1 for r in listed if r["enabled"]), off=sum(1 for r in listed if not r["enabled"]))
+
+    def set_rule(self, rule_id, body, by=""):
+        """Switch one rule on or off, or change its thresholds, for this campaign."""
+        current = self.store.rule_settings(self.campaign_of["key"]).get(rule_id)
+        try:
+            s = ruleset.clean(self.rules, self.campaign_of["type"], rule_id, body, current)
+        except ruleset.SettingRefused as e:
+            raise Refused(str(e), 400) from None
+        if s["enabled"] and not s["thresholds"]:
+            self.store.reset_rule_settings(self.campaign_of["key"], rule_id)  # same as the default: keep nothing
+        else:
+            self.store.set_rule_setting(self.campaign_of["key"], rule_id, s["enabled"], s["thresholds"], by)
+        return self.rules_config()
+
+    def reset_rules(self, rule_id=None):
+        if rule_id is not None and rule_id not in ruleset.defaults(self.rules, self.campaign_of["type"]):
+            raise Refused("This rule is not part of the set for this campaign type.", 400)
+        self.store.reset_rule_settings(self.campaign_of["key"], rule_id)
+        return self.rules_config()
+
+    # the hourly check
+    def check(self, day, hour=None):
+        """Evaluate the hourly rules on what has arrived by the hour. A new finding becomes one alert for the supervisor."""
+        if self.hour_facts_for is None:
+            raise Refused("The hourly check is not available on this data source.", 404)
+        self._editable(day)
+        try:
+            hour = hourly_mod.clamp(hourly_mod.DAY_END if hour is None else hour)
+        except (TypeError, ValueError):
+            raise Refused("'hour' must be a whole number.", 400) from None
+        rules = self._rules()
+        hourly = dict(rules, rules=[r for r in rules["rules"] if r.get("check") == "hourly"])
+        recs = evaluate_mod.evaluate(hourly, self.hour_facts_for(day, hour))
+        new = [a for a in (hourly_mod.alert(r, hour) for r in recs) if self.store.add_alert(day, hour, a)]
+        return dict(day=day, hour=f"{hour:02d}:00", checked=[r["id"] for r in hourly["rules"]], new=new, **self.alerts(day))
+
+    def alerts(self, day):
+        found = self.store.alerts(self._day(day))
+        return dict(alerts=found, unseen=sum(1 for a in found if not a["seen"]))
+
+    def alerts_seen(self, day):
+        self.store.mark_alerts_seen(self._day(day))
+        return self.alerts(day)
 
     def live(self, day):
         """Today so far: where each team and person stands part-way through the day. Read each time, not stored."""
@@ -39,7 +98,7 @@ class Days:
     def run(self, day, include_late=False):
         """Read the day, evaluate the rules and store the result. Decisions are kept, by recommendation key."""
         facts = self.facts_for(self._day(day), include_late=include_late)
-        recs = evaluate_mod.evaluate(self.rules, facts)
+        recs = evaluate_mod.evaluate(self._rules(), facts)
         self.store.add_run(day, facts, recs, self.rules["version"], include_late)
         return self.view(day)
 
