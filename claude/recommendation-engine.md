@@ -26,14 +26,15 @@ MDMS <- autofill (Kafka campaign topics: copies the type's default rules per cam
 | `engine/store.py`, `engine/app_api.py`, `engine/brief.py` | Postgres reads and writes; the three app calls; the list in the shape the app reads |
 | `engine/learn.py` | One AI call per campaign and day: feedback changes the campaign's rules inside fixed limits, and suggests changes to the default rules |
 | `engine/postgres_tables.sql` | DDL with the Superset views, applied by `store.setup()` |
-| `mdms/rules/azt-default.json`, `mdms/HCM.NBA_RULES.schema.json`, `mdms/load_rules.py` | only rule data: AZT default |
+| `mdms/rules/*-default.json`, `mdms/HCM.NBA_RULES.schema.json`, `mdms/load_rules.py` | default rules of the console's 4 campaign types: AZT, MR-DN (SMC), Bednet, POLIO. Limits from past campaigns (POLIO: taken from AZT) |
 | `tests/` | see Tests |
 
 ## Rule record (MDMS `HCM.NBA_RULES`, key `code` = `<campaignType>.<campaignNumber|DEFAULT>`)
 MDMS schema only requires `code`, `additionalProperties: true`; the real contract is `ruleset.check` (`ruleset.py:53-107`).
-- Top: `tenantId, version, timezone, targetType, ageMonths[2], status{given,notGiven,excluded,notRefusalReasons}, penalty{...11 keys}, groupAbove, maxAiSuggestions, rules[]`; campaign copies add `startDate, plannedDays, previousRounds`.
+- Top: `tenantId, version, timezone, targetType, ageMonths[2], status{given,notGiven,excluded,notRefusalReasons,laterDoses?}, penalty{...11 keys}, groupAbove, maxAiSuggestions, rules[]`; campaign copies add `startDate, plannedDays, previousRounds`.
 - `rules[]`: **exactly the 13 hard-coded ruleIds, all present** (`ruleset.py:11-26`): TEAMS_NOT_SYNCED, COVERAGE_BELOW_PLAN, NO_DELIVERIES, MISSED_CHILDREN, REFUSALS_TODAY, REFUSALS_TO_DATE, REPEAT_DELIVERIES, MANY_ENTRIES_PER_MINUTE, OUTSIDE_ASSIGNED_AREA, LATE_FIRST_DELIVERY, LATE_SYNC, STOCK_RECON_GAP, STOCK_WASTAGE.
 - Per rule: `version` (whole number from 1, raised at every change of that rule), `enabled, severity, levels[{severity,when}], params` (fixed key set per rule), `issue, groupIssue, detail, planOfAction, effect 0..1, teamHours, plansByCause[{id,when,planOfAction,effect,teamHours}], lowerWhenTargetMet, lowerWhenCommon, name, changeNote`. Unknown keys rejected.
+- `status.laterDoses` (optional): records that are not visits, left out in `sql/tasks.sql`. SMC saves the doses for day 2 and 3 as `DELIVERED` together with dose 1.
 - `when` = AND of `<fact>_min` / `<fact>_max` over that rule's whitelisted facts. Templates may use only whitelisted `{placeholders}`.
 - **Free-form:** only the message texts. A new rule, metric, operator or data source needs Python + SQL. There are no free jsonb factors.
 - Editing by the campaign manager = editing the MDMS record; no UI here.
@@ -111,20 +112,20 @@ The app calls follow its contract (see API). The rule sets are still two differe
 | Action | one text | `planOfAction`, `plansByCause`, `effect`, `teamHours` for the plan score |
 | Version | per rule | per rule (same since 23 Dec) |
 
-| Theirs | Ours | Limit theirs / ours |
+| Theirs | Ours | Limit theirs / ours (AZT) |
 |---|---|---|
-| R01 | NO_DELIVERIES | none today / no visit yet or none today in a community where 50 or more children are expected, while the facility gave 20 or more |
+| R01 | NO_DELIVERIES | none today / no visit yet or none today in a community where 100 or more children are expected, while the facility gave 20 or more |
 | R02 | none | planned zones: no data in the sandbox |
-| R03 | REFUSALS_TODAY | 10 / 5 and 10% |
-| R04 | REFUSALS_TO_DATE | 15 / 15 and 5% |
-| R05 | COVERAGE_BELOW_PLAN | 15 points behind / below 80% of the planned pace |
-| R06 | STOCK_WASTAGE | 25% / 5% and 50 units |
+| R03 | REFUSALS_TODAY | 10 / 2 |
+| R04 | REFUSALS_TO_DATE | 15 / 3 |
+| R05 | COVERAGE_BELOW_PLAN | 15 points behind / below 70% of the planned pace |
+| R06 | STOCK_WASTAGE | 25% / 10% and 100 units |
 | R07 | none | planned blocks: no data in the sandbox |
-| R08 | MISSED_CHILDREN | 30 / 20 and 5% |
+| R08 | MISSED_CHILDREN | 30 / 30 and 10% |
 | R09 | LATE_SYNC | first sync from 15:00 / half of the records later than 24 hours |
 | R10 | MANY_ENTRIES_PER_MINUTE | 1 such minute / 5 such minutes |
 | R11 | OUTSIDE_ASSIGNED_AREA | 1 record / 5 and 5% |
-| R12 | LATE_FIRST_DELIVERY | after 09:00 / after 12:00 |
+| R12 | LATE_FIRST_DELIVERY | after 09:00 / after 13:00 |
 | none | TEAMS_NOT_SYNCED, REPEAT_DELIVERIES, STOCK_RECON_GAP | |
 
 ## Fit with the planned design
@@ -132,7 +133,7 @@ The app calls follow its contract (see API). The rule sets are still two differe
 |---|---|---|---|
 | 1 | Data synced ~17:00-17:30 | partial | Sync is external; engine handles late data with as-of/partial logic (`run.py:20-22`, `facts.py:63`, `sql/team_sync.sql`). No 17:30 freeze or trigger |
 | 2 | DAG runs, updates dashboards | partial | No DAG for this engine; manual CLI (`run.py:63`). Results land in Postgres views. DAG `supervisor_next_best_action_daily` runs the other engine (`insights-engine`) |
-| 3 | Dynamic ruleset per campaign type, predefined factors | partial | Per type/campaign records (`mdms.py:1-5`, `autofill.py:29-52`); fixed 13 rules and params (`ruleset.py:11-26,105`); only AZT data |
+| 3 | Dynamic ruleset per campaign type, predefined factors | partial | Per type/campaign records (`mdms.py:1-5`, `autofill.py:29-52`); fixed 13 rules and params (`ruleset.py:11-26,105`); default rules for AZT, SMC, bed nets and polio |
 | 4 | Superset KPI dashboard | missing | Only backing views (`postgres_tables.sql`); no dashboard or chart export |
 | 5 | ClickHouse under Superset | changed | Our results stay in Postgres and Superset reads them there (decided 23 Dec: one source of truth); needs `psycopg2-binary` in Superset. Campaign data charts still read ClickHouse |
 | 6 | jsonb factors + LLM generates and runs SQL | missing | SQL is fixed files (`ruleset.py:1`, `facts.py:58-77`); unknown keys rejected (`ruleset.py:76-77`); AI only rewrites a fact sheet (`ai.py:20-51`) |

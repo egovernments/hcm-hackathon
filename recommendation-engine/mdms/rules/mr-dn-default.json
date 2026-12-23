@@ -1,0 +1,290 @@
+{
+  "code": "MR-DN.DEFAULT",
+  "campaignType": "MR-DN",
+  "campaignNumber": "DEFAULT",
+  "version": 2,
+  "tenantId": "kb",
+  "timezone": "Asia/Kolkata",
+  "targetType": "INDIVIDUAL",
+  "ageMonths": [3, 59],
+  "groupAbove": 2,
+  "maxAiSuggestions": 2,
+  "status": {
+    "given": ["ADMINISTRATION_SUCCESS"],
+    "notGiven": ["BENEFICIARY_REFUSED"],
+    "notRefusalReasons": ["VOMITING"],
+    "excluded": ["BENEFICIARY_REFERRED", "BENEFICIARY_INELIGIBLE", "INELIGIBLE", "BENEFICIARY_DIED", "BENEFICIARY_MIGRATED"],
+    "laterDoses": ["DELIVERED"]
+  },
+  "penalty": {
+    "weights": {"critical": 100, "high": 60, "medium": 30, "low": 10},
+    "moreEachDay": 0.1,
+    "moreDaysAtMost": 3,
+    "teamHour": 3,
+    "suitability": 10,
+    "repeat": [0, 2, 5],
+    "wrongTime": 5,
+    "startGood": 4,
+    "startBad": 1,
+    "changePlanAbove": 0.5,
+    "examplesForAi": 3
+  },
+  "rules": [
+    {
+      "ruleId": "TEAMS_NOT_SYNCED",
+      "version": 1,
+      "name": "Teams that have not synced today",
+      "enabled": true,
+      "severity": "high",
+      "params": {"min_synced_share": 0.75},
+      "issue": "{waiting} of {teams} teams have not synced today",
+      "detail": "Only {synced_pct}% of the teams have synced today, so the list for this facility is not complete.",
+      "planOfAction": "Ask {who} to sync now, during the meeting. Then open the list again.",
+      "effect": 0.5,
+      "teamHours": 0
+    },
+    {
+      "ruleId": "COVERAGE_BELOW_PLAN",
+      "version": 2,
+      "name": "Coverage behind plan",
+      "enabled": true,
+      "severity": "high",
+      "params": {"min_target": 20, "pace_factor": 0.8, "from_day": 2},
+      "issue": "Coverage {coverage}%, plan {plan}%",
+      "detail": "{given} of {target} children reached. At this pace about {end_short} children will be left at the end.",
+      "planOfAction": "Move a second team in, or extend hours",
+      "effect": 0.25,
+      "teamHours": 4,
+      "plansByCause": [
+        {
+          "id": "not-reached-with-free-team",
+          "when": {"unreached_pct_min": 40, "spare_min": 0},
+          "planOfAction": "Send teams first to the communities not reached yet: {places}. About {unreached} children are expected there. Ask {spare_team} first, it had only {spare} children today.",
+          "effect": 0.6,
+          "teamHours": 0
+        },
+        {
+          "id": "not-reached",
+          "when": {"unreached_pct_min": 40},
+          "planOfAction": "Send teams first to the communities not reached yet: {places}. About {unreached} children are expected there.",
+          "effect": 0.5,
+          "teamHours": 1
+        },
+        {
+          "id": "not-reached-and-more-time",
+          "when": {"unreached_min": 50},
+          "planOfAction": "First visit {places} (about {unreached} children). This alone is not enough: about {team_days} more team-days are needed at {per_team} children a day. Ask the LGA supervisor today for a team or an extra day.",
+          "effect": 0.55,
+          "teamHours": 3
+        },
+        {
+          "id": "start-early",
+          "when": {"late_teams_min": 2},
+          "planOfAction": "Start all teams before 09:00 tomorrow: {late_teams} teams started late today. About {team_days} more team-days are needed to reach the target.",
+          "effect": 0.2,
+          "teamHours": 0
+        },
+        {
+          "id": "slow-team",
+          "when": {"spare_min": 0},
+          "planOfAction": "Ask {spare_team} why it had only {spare} children today, and give it the area with the most children left. About {team_days} more team-days are needed to reach the target.",
+          "effect": 0.2,
+          "teamHours": 0
+        }
+      ],
+      "changeNote": "Most facilities keep to the plan. Below 80% on day 3: 3 to 4% of facilities, and 40 to 80% of them ended below 80%."
+    },
+    {
+      "ruleId": "NO_DELIVERIES",
+      "version": 2,
+      "name": "No children treated today",
+      "enabled": true,
+      "severity": "critical",
+      "lowerWhenTargetMet": true,
+      "params": {"min_hf_deliveries": 20, "min_expected": 50, "from_day": 4},
+      "issue": "No deliveries {today}, about {missing} children left",
+      "groupIssue": "{n} communities with no deliveries {today}, about {total} children left",
+      "detail": "{given} of about {expected} expected children reached, none {today}.",
+      "planOfAction": "Call the team tonight; confirm SPAQ stock and an on-time start",
+      "effect": 0.2,
+      "teamHours": 0,
+      "plansByCause": [
+        {
+          "id": "never-reached-with-free-team",
+          "when": {"given_max": 0, "spare_min": 0},
+          "planOfAction": "Visit {places} first tomorrow. Ask {spare_team} to go, it had only {spare} children today. If a community is not in this round's plan, mark it so.",
+          "effect": 0.6,
+          "teamHours": 0
+        },
+        {
+          "id": "never-reached",
+          "when": {"given_max": 0},
+          "planOfAction": "Visit {places} first tomorrow and name the team that will go. If a community is not in this round's plan, mark it so.",
+          "effect": 0.5,
+          "teamHours": 1
+        }
+      ],
+      "changeNote": "From day 4: about 85% of the communities without a visit by day 3 are visited on the last day."
+    },
+    {
+      "ruleId": "MISSED_CHILDREN",
+      "version": 2,
+      "name": "Registered children with no dose yet",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"min_rate": 0.1, "min_count": 40},
+      "issue": "{missed} registered children have no dose",
+      "detail": "{missed} of {registered} registered children of the right age have no dose yet ({pct}%).",
+      "planOfAction": "Revisit these children first tomorrow; each needs the first SPAQ dose in this round",
+      "effect": 0.6,
+      "teamHours": 2,
+      "changeNote": "Lists about 1 in 10 facilities. Most children are registered in an earlier round, so the numbers are smaller than the campaign."
+    },
+    {
+      "ruleId": "REPEAT_DELIVERIES",
+      "version": 2,
+      "name": "Children with a repeat dose in this round",
+      "enabled": true,
+      "severity": "medium",
+      "levels": [{"severity": "high", "when": {"repeats_min": 50, "pct_min": 20}}],
+      "params": {"min_rate": 0.15, "min_count": 50},
+      "issue": "{repeats} children recorded with a second dose",
+      "detail": "{repeats} of {children} children recorded today already had a dose record in this round ({pct}%).",
+      "planOfAction": "Compare the lists of the teams that recorded these children. If a child really got two doses, follow the campaign safety guidance. Divide the areas clearly between teams tomorrow.",
+      "effect": 0.4,
+      "teamHours": 0,
+      "changeNote": "Repeats are common in SMC records: 1 in 10 facilities has more than 12 to 25%."
+    },
+    {
+      "ruleId": "MANY_ENTRIES_PER_MINUTE",
+      "version": 2,
+      "name": "Too many entries in one minute",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"entries_in_a_minute": 3, "min_burst_minutes": 8},
+      "issue": "{minutes} minutes with many entries",
+      "groupIssue": "{n} teams with many entries per minute",
+      "detail": "{burst_records} of {visits} records were made in {minutes} busy minutes, up to {most} in one minute.",
+      "planOfAction": "Ask how entries were made; check the paper tally",
+      "effect": 0.4,
+      "teamHours": 1,
+      "changeNote": "About 1 in 10 facilities has such a team. The earlier limit (4 entries, 3 times) found almost none."
+    },
+    {
+      "ruleId": "REFUSALS_TODAY",
+      "version": 2,
+      "name": "Refusals today",
+      "enabled": true,
+      "severity": "high",
+      "params": {"min_rate": 0, "min_count": 2},
+      "issue": "{refused} refusals today",
+      "groupIssue": "Refusals in {n} communities today",
+      "detail": "{refused} of {visits} visits refused ({pct}%).",
+      "planOfAction": "Send the community mobiliser with a local leader tomorrow morning",
+      "effect": 0.5,
+      "teamHours": 1,
+      "changeNote": "Refusals are rare in the records: a community with any has mostly one. A redose after vomiting is not a refusal."
+    },
+    {
+      "ruleId": "REFUSALS_TO_DATE",
+      "version": 2,
+      "name": "Refusals since day 1",
+      "enabled": true,
+      "severity": "high",
+      "params": {"min_rate": 0, "min_count": 3},
+      "issue": "{refused} refusals to date",
+      "groupIssue": "Refusals to date in {n} communities",
+      "detail": "{refused} of {visits} visits refused since day 1 ({pct}%).",
+      "planOfAction": "Target the mobiliser visit where refusals cluster on the map",
+      "effect": 0.4,
+      "teamHours": 0,
+      "changeNote": "Refusals are rare in the records: 3 in one community is already among the highest."
+    },
+    {
+      "ruleId": "STOCK_WASTAGE",
+      "version": 1,
+      "name": "SPAQ stock lost or wasted",
+      "enabled": true,
+      "severity": "high",
+      "params": {"min_qty": 50, "max_rate": 0.25},
+      "issue": "{lost} units of stock lost",
+      "groupIssue": "Stock lost for {n} products",
+      "detail": "{product}: {lost} of {moved} units wasted or received short ({pct}%).",
+      "planOfAction": "Count the SPAQ packs with the team; compare with children treated and packs returned",
+      "effect": 0.4,
+      "teamHours": 0,
+      "plansByCause": [
+        {
+          "id": "check-entry",
+          "when": {"pct_min": 100},
+          "planOfAction": "The loss is bigger than the stock that moved, so first check the entry in the app. Then compare with the waybill.",
+          "effect": 0.5,
+          "teamHours": 0
+        }
+      ]
+    },
+    {
+      "ruleId": "STOCK_RECON_GAP",
+      "version": 2,
+      "name": "Stock count does not match the records",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"min_abs": 100, "max_rate": 0.1},
+      "issue": "Stock count differs by {gap}",
+      "groupIssue": "{n} stock counts do not match",
+      "detail": "{product}: counted {counted}, records say {expected}.",
+      "planOfAction": "Count the store again and compare with the stock movements of the day.",
+      "effect": 0.5,
+      "teamHours": 0,
+      "changeNote": "Few counts are recorded with a gap, and those gaps are above 1,000 units."
+    },
+    {
+      "ruleId": "OUTSIDE_ASSIGNED_AREA",
+      "version": 1,
+      "name": "Records in another facility's area",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"min_rate": 0, "min_count": 1},
+      "issue": "{outside} records outside the area",
+      "groupIssue": "{n} teams recorded outside their area",
+      "detail": "{outside} of {visits} records are in another facility's area ({pct}%).",
+      "planOfAction": "Check for double coverage with the host team",
+      "effect": 0.4,
+      "teamHours": 0
+    },
+    {
+      "ruleId": "LATE_FIRST_DELIVERY",
+      "version": 2,
+      "name": "Late first dose of the day",
+      "enabled": true,
+      "severity": "low",
+      "lowerWhenTargetMet": true,
+      "lowerWhenCommon": 0.4,
+      "params": {"latest_start": "14:00", "min_records": 10},
+      "issue": "First dose at {first}",
+      "groupIssue": "{n} teams started after {limit}",
+      "detail": "First dose at {first}, after {limit}.",
+      "planOfAction": "Ask what delayed the start: SPAQ stock, transport or distance",
+      "effect": 0.4,
+      "teamHours": 0,
+      "changeNote": "About 1 in 4 facilities has a team that starts after 14:00. In SMC a start before 13:00 made almost no difference to the number of children."
+    },
+    {
+      "ruleId": "LATE_SYNC",
+      "version": 2,
+      "name": "Records synced late",
+      "enabled": true,
+      "severity": "medium",
+      "lowerWhenTargetMet": true,
+      "lowerWhenCommon": 0.4,
+      "params": {"max_p50_lag_s": 86400, "min_records": 10},
+      "issue": "Records arrived {hours} hours late",
+      "groupIssue": "{n} teams synced more than a day late",
+      "detail": "Half of {records} records took more than {hours} hours to arrive.",
+      "planOfAction": "Ask the team to sync before the evening meeting",
+      "effect": 0.4,
+      "teamHours": 0,
+      "changeNote": "3 to 11% of facilities have a team later than 24 hours. At 18 hours it was 12 to 35%."
+    }
+  ]
+}

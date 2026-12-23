@@ -1,4 +1,4 @@
--- One row per task (the source holds each task twice). {{asof}} keeps only records that had reached the server.
+-- One row per task (the source holds each task twice). {{asof}} keeps only records that had reached the server. {{later_doses}} leaves out doses that the family gives later.
 SELECT task_id,
        argMax(boundary_code, last_modified_time) AS area,
        any(created_by) AS worker,
@@ -12,4 +12,4 @@ SELECT task_id,
 FROM project_task_entity
 WHERE tenant_id = {{tenant}} {{campaign}} AND toDate(task_dates) BETWEEN toDate({{start}}) - 1 AND toDate({{day}}) + 1 {{asof}}
 GROUP BY task_id
-HAVING d BETWEEN {{start}} AND {{day}}
+HAVING d BETWEEN {{start}} AND {{day}} {{later_doses}}

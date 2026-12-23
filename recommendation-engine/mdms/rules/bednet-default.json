@@ -1,0 +1,297 @@
+{
+  "code": "Bednet.DEFAULT",
+  "campaignType": "Bednet",
+  "campaignNumber": "DEFAULT",
+  "version": 2,
+  "tenantId": "kb",
+  "timezone": "Asia/Kolkata",
+  "targetType": "HOUSEHOLD",
+  "ageMonths": [0, 1200],
+  "groupAbove": 2,
+  "maxAiSuggestions": 2,
+  "status": {
+    "given": ["ADMINISTRATION_SUCCESS"],
+    "notGiven": ["BENEFICIARY_REFUSED"],
+    "excluded": ["BENEFICIARY_INELIGIBLE", "INELIGIBLE", "BENEFICIARY_MIGRATED"],
+    "notRefusalReasons": ["CLOSED_HOUSEHOLD", "ABSENT"]
+  },
+  "penalty": {
+    "weights": {"critical": 100, "high": 60, "medium": 30, "low": 10},
+    "moreEachDay": 0.1,
+    "moreDaysAtMost": 3,
+    "teamHour": 3,
+    "suitability": 10,
+    "repeat": [0, 2, 5],
+    "wrongTime": 5,
+    "startGood": 4,
+    "startBad": 1,
+    "changePlanAbove": 0.5,
+    "examplesForAi": 3
+  },
+  "rules": [
+    {
+      "ruleId": "TEAMS_NOT_SYNCED",
+      "version": 1,
+      "name": "Teams that have not synced today",
+      "enabled": true,
+      "severity": "high",
+      "params": {"min_synced_share": 0.75},
+      "issue": "{waiting} of {teams} teams have not synced today",
+      "detail": "Only {synced_pct}% of the teams have synced today, so the list for this facility is not complete.",
+      "planOfAction": "Ask {who} to sync now, during the meeting. Then open the list again.",
+      "effect": 0.5,
+      "teamHours": 0
+    },
+    {
+      "ruleId": "COVERAGE_BELOW_PLAN",
+      "version": 2,
+      "name": "Coverage behind plan",
+      "enabled": true,
+      "severity": "medium",
+      "levels": [{"severity": "critical", "when": {"day_min": 3, "forecast_max": 60}}, {"severity": "high", "when": {"day_min": 3, "forecast_max": 70}}],
+      "params": {"min_target": 20, "pace_factor": 0.8, "from_day": 3},
+      "issue": "Coverage {coverage}%, plan {plan}%",
+      "detail": "{given} of {target} households reached. At this pace about {end_short} households will be left at the end.",
+      "planOfAction": "No single cause stands out, so more team time is needed: about {team_days} team-days at {per_team} households a day. Ask the LGA supervisor for a team or an extra day, and check that the target is right.",
+      "effect": 0.25,
+      "teamHours": 4,
+      "plansByCause": [
+        {
+          "id": "not-reached-with-free-team",
+          "when": {"unreached_pct_min": 40, "spare_min": 0},
+          "planOfAction": "Send teams first to the communities not reached yet: {places}. About {unreached} households are expected there. Ask {spare_team} first, it had only {spare} households today.",
+          "effect": 0.6,
+          "teamHours": 0
+        },
+        {
+          "id": "not-reached",
+          "when": {"unreached_pct_min": 40},
+          "planOfAction": "Send teams first to the communities not reached yet: {places}. About {unreached} households are expected there.",
+          "effect": 0.5,
+          "teamHours": 1
+        },
+        {
+          "id": "not-reached-and-more-time",
+          "when": {"unreached_min": 50},
+          "planOfAction": "First visit {places} (about {unreached} households). This alone is not enough: about {team_days} more team-days are needed at {per_team} households a day. Ask the LGA supervisor today for a team or an extra day.",
+          "effect": 0.55,
+          "teamHours": 3
+        },
+        {
+          "id": "start-early",
+          "when": {"late_teams_min": 2},
+          "planOfAction": "Start all teams before 09:00 tomorrow: {late_teams} teams started late today. About {team_days} more team-days are needed to reach the target.",
+          "effect": 0.2,
+          "teamHours": 0
+        },
+        {
+          "id": "slow-team",
+          "when": {"spare_min": 0},
+          "planOfAction": "Ask {spare_team} why it had only {spare} households today, and give it the area with the most households left. About {team_days} more team-days are needed to reach the target.",
+          "effect": 0.2,
+          "teamHours": 0
+        }
+      ],
+      "changeNote": "A place works about 8 days and ends at 86% of the target. Below 80% of the plan on day 3: 2 in 10 places, and 62% of them ended below 80%."
+    },
+    {
+      "ruleId": "NO_DELIVERIES",
+      "version": 2,
+      "name": "No nets given today",
+      "enabled": true,
+      "severity": "medium",
+      "levels": [
+        {"severity": "critical", "when": {"day_min": 4, "given_max": 0, "missing_min": 200}},
+        {"severity": "high", "when": {"given_max": 0, "missing_min": 150}}
+      ],
+      "lowerWhenTargetMet": true,
+      "params": {"min_hf_deliveries": 20, "min_expected": 50, "from_day": 6},
+      "issue": "No nets given {today}, about {missing} households left",
+      "groupIssue": "{n} communities with no nets given {today}, about {total} households left",
+      "detail": "{given} of about {expected} expected households reached, none {today}.",
+      "planOfAction": "Ask the team of {places} if the community is finished. If not, finish it tomorrow.",
+      "effect": 0.2,
+      "teamHours": 0,
+      "plansByCause": [
+        {
+          "id": "never-reached-with-free-team",
+          "when": {"given_max": 0, "spare_min": 0},
+          "planOfAction": "Visit {places} first tomorrow. Ask {spare_team} to go, it had only {spare} households today. If a community is not in this round's plan, mark it so.",
+          "effect": 0.6,
+          "teamHours": 0
+        },
+        {
+          "id": "never-reached",
+          "when": {"given_max": 0},
+          "planOfAction": "Visit {places} first tomorrow and name the team that will go. If a community is not in this round's plan, mark it so.",
+          "effect": 0.5,
+          "teamHours": 1
+        }
+      ],
+      "changeNote": "The campaign takes about 8 working days, so many communities are not due before day 6."
+    },
+    {
+      "ruleId": "MISSED_CHILDREN",
+      "version": 1,
+      "name": "Registered households with no net yet",
+      "enabled": false,
+      "severity": "medium",
+      "levels": [{"severity": "high", "when": {"missed_min": 50, "pct_min": 10}}],
+      "params": {"min_rate": 0.05, "min_count": 20},
+      "issue": "{missed} registered households have no net",
+      "detail": "{missed} of {registered} registered households have no net yet ({pct}%).",
+      "planOfAction": "Go back to these households tomorrow with the list. Start with {places}.",
+      "effect": 0.6,
+      "teamHours": 2
+    },
+    {
+      "ruleId": "REPEAT_DELIVERIES",
+      "version": 2,
+      "name": "Households recorded twice in this round",
+      "enabled": true,
+      "severity": "medium",
+      "levels": [{"severity": "high", "when": {"repeats_min": 50, "pct_min": 20}}],
+      "params": {"min_rate": 0.02, "min_count": 5},
+      "issue": "{repeats} households recorded twice",
+      "detail": "{repeats} of {children} households recorded today already had a net record in this round ({pct}%).",
+      "planOfAction": "Compare the lists of the teams that recorded these households. Correct the double entries, or find out who got the extra nets. Divide the areas clearly between teams tomorrow.",
+      "effect": 0.4,
+      "teamHours": 0,
+      "changeNote": "Almost no household is recorded twice (about 15 in 900,000), so 5 in one place is not normal."
+    },
+    {
+      "ruleId": "MANY_ENTRIES_PER_MINUTE",
+      "version": 2,
+      "name": "Too many entries in one minute",
+      "enabled": true,
+      "severity": "medium",
+      "levels": [{"severity": "high", "when": {"minutes_min": 10}}],
+      "params": {"entries_in_a_minute": 3, "min_burst_minutes": 5},
+      "issue": "{minutes} minutes with many entries",
+      "groupIssue": "{n} teams with many entries per minute",
+      "detail": "{burst_records} of {visits} records were made in {minutes} busy minutes, up to {most} in one minute.",
+      "planOfAction": "Visit a few of the households recorded in the busy minutes with {who}. See if the nets are there, and ask when the records were entered.",
+      "effect": 0.4,
+      "teamHours": 1,
+      "changeNote": "One record is a whole household, so 4 in a minute almost never happens. This limit lists up to 3% of places."
+    },
+    {
+      "ruleId": "REFUSALS_TODAY",
+      "version": 2,
+      "name": "Refusals today",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"min_rate": 0, "min_count": 2},
+      "issue": "{refused} refusals today",
+      "groupIssue": "Refusals in {n} communities today",
+      "detail": "{refused} of {visits} visits refused ({pct}%).",
+      "planOfAction": "Send a community mobiliser or leader to {places} to explain the use of nets, and plan a revisit.",
+      "effect": 0.5,
+      "teamHours": 1,
+      "changeNote": "No refusal is recorded in past bed net campaigns. Limit taken from AZT and SMC."
+    },
+    {
+      "ruleId": "REFUSALS_TO_DATE",
+      "version": 2,
+      "name": "Refusals since day 1",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"min_rate": 0, "min_count": 3},
+      "issue": "{refused} refusals to date",
+      "groupIssue": "Refusals to date in {n} communities",
+      "detail": "{refused} of {visits} visits refused since day 1 ({pct}%).",
+      "planOfAction": "Ask the LGA supervisor for a sensitisation visit to {places} before the mop-up.",
+      "effect": 0.4,
+      "teamHours": 0,
+      "changeNote": "No refusal is recorded in past bed net campaigns. Limit taken from AZT and SMC."
+    },
+    {
+      "ruleId": "STOCK_WASTAGE",
+      "version": 1,
+      "name": "Bed nets lost or received short",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"min_qty": 50, "max_rate": 0.05},
+      "issue": "{lost} nets lost or short",
+      "groupIssue": "Nets lost or short for {n} products",
+      "detail": "{product}: {lost} of {moved} nets lost or received short ({pct}%).",
+      "planOfAction": "Count the bales and nets, and compare with the waybill and the nets given.",
+      "effect": 0.4,
+      "teamHours": 0,
+      "plansByCause": [
+        {
+          "id": "check-entry",
+          "when": {"pct_min": 100},
+          "planOfAction": "The loss is bigger than the stock that moved, so first check the entry in the app. Then compare with the waybill.",
+          "effect": 0.5,
+          "teamHours": 0
+        }
+      ]
+    },
+    {
+      "ruleId": "STOCK_RECON_GAP",
+      "version": 2,
+      "name": "Stock count does not match the records",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"min_abs": 50, "max_rate": 0.1},
+      "issue": "Stock count differs by {gap}",
+      "groupIssue": "{n} stock counts do not match",
+      "detail": "{product}: counted {counted}, records say {expected}.",
+      "planOfAction": "Count the nets in the store again and compare with the nets given and moved today.",
+      "effect": 0.5,
+      "teamHours": 0,
+      "changeNote": "Where a count did not match, the gap was 300 nets or more."
+    },
+    {
+      "ruleId": "OUTSIDE_ASSIGNED_AREA",
+      "version": 1,
+      "name": "Records in another facility's area",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"min_rate": 0.05, "min_count": 5},
+      "issue": "{outside} records outside the area",
+      "groupIssue": "{n} teams recorded outside their area",
+      "detail": "{outside} of {visits} records are in another facility's area ({pct}%).",
+      "planOfAction": "Ask {who} why. Correct the team's area, or show how to choose the right place in the app.",
+      "effect": 0.4,
+      "teamHours": 0
+    },
+    {
+      "ruleId": "LATE_FIRST_DELIVERY",
+      "version": 2,
+      "name": "Late first net of the day",
+      "enabled": true,
+      "severity": "low",
+      "levels": [{"severity": "medium", "when": {"days_in_a_row_min": 2, "forecast_max": 80}}],
+      "lowerWhenTargetMet": true,
+      "lowerWhenCommon": 0.4,
+      "params": {"latest_start": "12:00", "min_records": 10},
+      "issue": "First net at {first}",
+      "groupIssue": "{n} teams started after {limit}",
+      "detail": "First net given at {first}, after {limit}.",
+      "planOfAction": "Ask {who} what delayed the start (nets, transport, distance) and fix it tonight.",
+      "effect": 0.4,
+      "teamHours": 0,
+      "changeNote": "6 to 11% of places start after 12:00."
+    },
+    {
+      "ruleId": "LATE_SYNC",
+      "version": 2,
+      "name": "Records synced late",
+      "enabled": true,
+      "severity": "low",
+      "levels": [{"severity": "medium", "when": {"days_in_a_row_min": 2}}],
+      "lowerWhenTargetMet": true,
+      "lowerWhenCommon": 0.4,
+      "params": {"max_p50_lag_s": 43200, "min_records": 10},
+      "issue": "Records arrived {hours} hours late",
+      "groupIssue": "{n} teams synced more than 12 hours late",
+      "detail": "Half of {records} records took more than {hours} hours to arrive.",
+      "planOfAction": "Ask {who} to sync before the evening meeting and check the phone's network.",
+      "effect": 0.4,
+      "teamHours": 0,
+      "changeNote": "7 to 8% of places are later than 12 hours, and then the evening list is not complete."
+    }
+  ]
+}
