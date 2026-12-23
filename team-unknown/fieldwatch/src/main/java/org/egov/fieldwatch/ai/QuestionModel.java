@@ -66,7 +66,11 @@ public interface QuestionModel {
      * @param countOnly only the number is asked for, so no rows are shown
      */
     record Choice(Show show, List<String> rules, State state, Severity severity, boolean escalated, boolean overdue, int days, int daysAgo, int limit,
-                  Sort sort, boolean same, boolean countOnly) {}
+                  Sort sort, boolean same, boolean countOnly) {
+        Choice during(AskedDays.Back back) {
+            return new Choice(show, rules, state, severity, escalated, overdue, back.days(), back.ago(), limit, sort, same, countOnly);
+        }
+    }
 
     boolean isOn();
 

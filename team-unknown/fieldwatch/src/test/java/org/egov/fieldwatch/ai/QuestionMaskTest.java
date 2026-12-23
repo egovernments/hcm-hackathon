@@ -67,4 +67,12 @@ class QuestionMaskTest {
         assertThat(m.hidden()).containsExactly("Ramesh");
         assertThat(new QuestionMask(List.of(), List.of(), TITLES).mask("flags in d1").text()).isEqualTo("flags in {HIDDEN}");
     }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"flags from yesterday | 1 | 1", "flags since yesterday | 2 | 0", "Yesterday's flags | 1 | 1", "today and yesterday | 2 | 0", "is it better than yesterday? | 2 | 0",
+        "Night visits last week | 7 | 7", "last week and this week | 14 | 0", "This week | 7 | 0", "the past 3 days | 3 | 0", "until yesterday | 0 | 0",
+        "What should I do today? | 0 | 0", "and the open ones? | 0 | 0"})
+    void plainWordsForDaysAreRead(String question, int days, int ago) {
+        assertThat(AskedDays.back(question).orElse(new AskedDays.Back(0, 0))).isEqualTo(new AskedDays.Back(days, ago));
+    }
 }

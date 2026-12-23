@@ -106,7 +106,8 @@ public class Asker {
                     String.join(", ", now.unknownCodes()) + " is not in your areas. " + DOWNWARD);
         }
         List<QuestionMask.Masked> before = earlier.stream().map(mask::mask).toList();
-        Choice choice = model.choose(now.text(), before.stream().map(QuestionMask.Masked::text).toList(), rules);
+        Choice chosen = model.choose(now.text(), before.stream().map(QuestionMask.Masked::text).toList(), rules);
+        Choice choice = AskedDays.back(now.text()).map(chosen::during).orElse(chosen);
         String sent = before.isEmpty() ? now.text() : "Earlier questions:\n"
                 + before.stream().map(q -> "- " + q.text() + "\n").collect(Collectors.joining()) + "Question now: " + now.text();
         // The engine remembers who or where the talk is about. The AI only says that it is the same.
@@ -124,11 +125,12 @@ public class Asker {
         // A rule that the AI made up is left out. Without any known one, the question was not understood.
         List<RuleName> rules = oneFlag || c.rules() == null ? List.of() : known.stream().filter(r -> c.rules().contains(r.rule())).toList();
         if (!oneFlag && c.rules() != null && !c.rules().isEmpty() && rules.isEmpty()) return notUnderstood(masked);
+        if (rules.size() > 1 && rules.size() == known.size()) rules = List.of(); // every rule is no choice
         Limits.Ai limits = Limits.current().ai();
         int rows = c.limit() < 1 ? limits.askRows() : Math.min(c.limit(), limits.askMaxRows());
         Search search = new Search(show, rules, state, oneFlag || c.severity() == null ? Severity.ANY : c.severity(), !oneFlag && c.escalated(),
                 !oneFlag && c.overdue(), oneFlag ? Period.ALWAYS : period(c, masked, viewer), rows,
-                c.sort() == null ? Sort.USUAL : c.sort(), masked.workers(), masked.flags(), masked.areas());
+                sort(c, show), masked.workers(), masked.flags(), masked.areas());
         Found found = show == Show.FLAGS ? lookup.flags(search, viewer) : lookup.groups(search, viewer);
         // A flag that is named is shown, also when only a number was asked for.
         if (c.countOnly() && !oneFlag) {
@@ -136,6 +138,11 @@ public class Asker {
         }
         return new Answer(masked.text(), masked.hidden(), show, understood(search), text(search, found), found.total(), firstRows(c, search), found.flags(), found.groups(),
                 ReadyMade.next(show, !masked.workers().isEmpty(), viewer.hasSupervisorsBelow(), found, known));
+    }
+
+    /** LARGEST is only for flags and FEWEST only for the rest. Elsewhere they change nothing, so they are not named in the answer. */
+    private static Sort sort(Choice c, Show show) {
+        return c.sort() == null || c.sort() == (show == Show.FLAGS ? Sort.FEWEST : Sort.LARGEST) ? Sort.USUAL : c.sort();
     }
 
     private static int firstRows(Choice c, Search search) {

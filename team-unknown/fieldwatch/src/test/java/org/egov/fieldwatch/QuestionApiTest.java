@@ -148,6 +148,16 @@ class QuestionApiTest {
         ask("d", "the 5 newest flags").andExpect(jsonPath("$.Answer.first").value(5)).andExpect(jsonPath("$.Answer.flags.length()").value(5));
     }
 
+    /** The engine puts right what a small model often gets wrong. */
+    @Test
+    void yesterdayIsYesterdayAndEveryRuleIsNoChoice() throws Exception {
+        aiChooses(Show.FLAGS, State.ANY, 1, rules().stream().map(RuleName::rule).toArray(String[]::new)); // one day, counted from today
+        JsonNode understood = answer("d", "All flags from yesterday").path("understood");
+        assertThat(understood).extracting(JsonNode::asText).containsExactly("All flags", "Only 2026-01-16");
+        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.WORKERS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 0, Sort.LARGEST, false, false));
+        assertThat(answer("d", "Who has the most?").path("understood")).extracting(JsonNode::asText).containsExactly("All flags", "By worker");
+    }
+
     @Test
     void whatIsNotAboutFlagsIsRefusedPlainly() throws Exception {
         aiChooses(Show.NOTHING, State.ANY, 0);
