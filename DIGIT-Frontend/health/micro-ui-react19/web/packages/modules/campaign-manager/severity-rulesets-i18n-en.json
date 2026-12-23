@@ -85,5 +85,6 @@
  "HCM_SEVERITY_IF_GAP_MIN": "the difference is at least {value} units",
  "HCM_SEVERITY_RULESETS_HEADING": "Severity rulesets",
  "HCM_SEVERITY_RULESETS_DESC": "Define the rules that classify the severity of cases for this campaign.",
- "HCM_SEVERITY_RULESETS_BUTTON": "Configure severity rulesets"
+ "HCM_SEVERITY_RULESETS_BUTTON": "Configure severity rulesets",
+ "HCM_SEVERITY_RULESETS_EDIT_BUTTON": "Edit severity rulesets"
 }

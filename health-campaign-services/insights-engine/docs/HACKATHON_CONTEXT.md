@@ -440,6 +440,7 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | How: a special severity of a rule (`levels`) is the least that a problem gets. | CLAUDE |
 | 2026-12-23 | `recommendation-engine`: the second standard deviation decides whether a problem is considered. | USER |
 | 2026-12-23 | How: used only for the four rules about how a team works, together with the limit, and only with 30 teams or more. Not for coverage, children, doses and stock: on the real days it would have left out most facilities that ended below 80% coverage. | CLAUDE |
+| 2026-12-23 | The severity rulesets card works like the other cards of a campaign: after a save the page goes back to the campaign, and the button then says "Edit severity rulesets". | USER |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
