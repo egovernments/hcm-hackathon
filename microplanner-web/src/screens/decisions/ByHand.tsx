@@ -7,7 +7,7 @@ import type { Issue, Location } from "../../api/types";
 import { ErrorNote, useAction } from "../../components/ui";
 import { placesToEnter, type PlaceToEnter } from "../../lib/byHand";
 import { parseCount, parseNumber, parsePosition } from "../../lib/parse";
-import { codeLabel, plural } from "../../labels";
+import { ACCESS_CODES, codeLabel, plural } from "../../labels";
 import { ShowMore, useShown } from "../plan/Filters";
 import { SitePlace } from "../plan/PlanEdits";
 import { PositionFields } from "../plan/PositionFields";
@@ -62,15 +62,25 @@ function Line({ row, children }: { row: PlaceToEnter; children: ReactNode }) {
   );
 }
 
-/** One value for each place, saved together: a vehicle, or a distance. */
+/** What to ask for each place, by the field the question is about. */
+const ENTER: Record<string, { words: (name: string) => string; codes?: true }> = {
+  transport_mode: { words: (name) => `Vehicle for ${name}`, codes: true },
+  access: { words: (name) => `Access to ${name}`, codes: true },
+  depot_distance_km: { words: (name) => `Kilometres from the depot to ${name}` },
+  distance_to_site_km: { words: (name) => `Kilometres from ${name} to its site` },
+};
+
+/** One value for each place, saved together: a vehicle, an access, or a distance. */
 function Values({ planId, issue, vehicles, reason, onChanged, rows }: ByHandProps & { rows: PlaceToEnter[] }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const action = useAction();
-  const isVehicle = issue.rule === "default_value_used";
-  const field = issue.field ?? (isVehicle ? "transport_mode" : "distance_to_site_km");
+  const field = issue.field ?? (issue.rule === "default_value_used" ? "transport_mode" : "distance_to_site_km");
+  const ask = ENTER[field] ?? { words: (name: string) => name };
+  const choices = field === "access" ? ACCESS_CODES : vehicles;
+  const isSite = issue.rule === "default_value_used";
   const entered = rows.flatMap(({ key }) => {
     const text = values[key] ?? "";
-    const value = isVehicle ? text || null : parseNumber(text);
+    const value = ask.codes ? text || null : parseNumber(text);
     return value === null || (typeof value === "number" && value < 0) ? [] : [{ id: key, value }];
   });
   const set = (id: string) => (e: { target: { value: string } }) => setValues({ ...values, [id]: e.target.value });
@@ -80,18 +90,18 @@ function Values({ planId, issue, vehicles, reason, onChanged, rows }: ByHandProp
       for (const { id, value } of entered) await api.changeNumber(planId, id, field, { value, reason });
       return true;
     });
-    if (ok) await onChanged(`Saved for ${plural(entered.length, isVehicle ? "site" : "village")}`);
+    if (ok) await onChanged(`Saved for ${plural(entered.length, isSite ? "site" : "village")}`);
   };
 
   return (
     <div className="by-hand">
       {rows.map(({ key, name }) => (
         <label key={key} className="row tight divided">
-          <span className="grow">{isVehicle ? `Vehicle for ${name}` : `Kilometres from ${name} to its site`}</span>
-          {isVehicle ? (
+          <span className="grow">{ask.words(name)}</span>
+          {ask.codes ? (
             <select className="i auto" value={values[key] ?? ""} onChange={set(key)}>
               <option value="">Choose…</option>
-              {vehicles.map((v) => (
+              {choices.map((v) => (
                 <option key={v} value={v}>
                   {codeLabel(v)}
                 </option>

@@ -60,3 +60,20 @@ export function changeWords(totals: TotalChange[], currency: string | null): str
       : `${t.label}: ${formatNumber(t.before)} → ${formatNumber(t.after)}`,
   );
 }
+
+export interface CostPart {
+  field: string;
+  label: string;
+  value: number;
+  /** Of the total cost, 0–100. */
+  share: number;
+}
+
+/** The parts of the total cost (transport, staff, nets), biggest first. Empty: the plan has no cost. */
+export function costParts(totals: { field: string; label: string; value: number }[]): CostPart[] {
+  const total = totals.find((t) => t.field === "total_cost")?.value ?? 0;
+  return totals
+    .filter((t) => COST_FIELDS.includes(t.field) && t.field !== "total_cost")
+    .map((t) => ({ field: t.field, label: t.label, value: t.value, share: total > 0 ? (100 * t.value) / total : 0 }))
+    .sort((a, b) => b.value - a.value);
+}

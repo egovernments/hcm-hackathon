@@ -33,7 +33,7 @@ export function FirstPlan({ plan, area, onChange }: { plan: Microplan; area?: st
   }, [area, loaded]);
 
   if (!data) return error ? <ErrorNote error={error} /> : <Spinner label="Loading the plan…" />;
-  const { summary, places, issues, story, vehicles } = data;
+  const { summary, places, issues, story } = data;
   const sites = places.filter((p) => p.level === "site");
   const villages = places.filter((p) => p.level === "settlement");
   const areas = places.filter((p) => p.level === "health_area");
@@ -137,7 +137,7 @@ export function FirstPlan({ plan, area, onChange }: { plan: Microplan; area?: st
           planId={plan.id}
           locationId={drawer.locationId}
           field={drawer.field}
-          vehicles={vehicles}
+          codes={data.codes}
           editable={false}
           onClose={() => setDrawer(null)}
           onChanged={nothingChanges}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { Dashboard, Issue, Location, PlanSummary, Rate, StoryEntry } from "../../api/types";
 import { useAction } from "../../components/ui";
+import { ACCESS_CODES, AREA_TYPES } from "../../labels";
 
 export interface PlanData {
   summary: PlanSummary;
@@ -12,8 +13,12 @@ export interface PlanData {
   issues: Issue[];
   rates: Rate[];
   vehicles: string[];
+  /** The codes a user can choose from, per field: vehicles, access, area types. */
+  codes: Record<string, string[]>;
   story: StoryEntry[];
 }
+
+const CHOICES: Record<string, string[]> = { transport_mode: [], access: ACCESS_CODES, residence_type: AREA_TYPES };
 
 async function loadPlan(planId: string): Promise<PlanData> {
   const [summary, dashboard, places, issues, rates, mapping, story] = await Promise.all([
@@ -22,11 +27,15 @@ async function loadPlan(planId: string): Promise<PlanData> {
     api.allLocations(planId),
     api.issues(planId),
     api.rates(planId),
-    api.mapping(planId), // only for the vehicle codes of "use your own vehicle"
+    api.mapping(planId), // only for the codes of "use your own vehicle", access and area type
     api.story(planId),
   ]);
-  const vehicles = mapping.fields.find((f) => f.field === "transport_mode")?.codes ?? [];
-  return { summary, dashboard, places, issues, rates, vehicles, story };
+  const codesOf = (field: string) => mapping.fields.find((f) => f.field === field)?.codes ?? [];
+  const codes = Object.fromEntries(
+    Object.entries(CHOICES).map(([field, known]) => [field, codesOf(field).length ? codesOf(field) : known]),
+  );
+  const vehicles = codes.transport_mode ?? [];
+  return { summary, dashboard, places, issues, rates, vehicles, codes, story };
 }
 
 export function usePlanData(planId: string) {

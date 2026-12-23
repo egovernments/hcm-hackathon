@@ -1,10 +1,16 @@
-// One distribution site: its numbers, where it is, and the villages it serves.
+// One distribution site: its numbers and cost, its access and depot, where it is, and the villages it serves.
 
 import { useEffect, useState } from "react";
+import { api } from "../../api/client";
 import type { Location } from "../../api/types";
+import { PREVIEW_REASON } from "../../components/ChangePreview";
+import { useCurrency } from "../../components/Currency";
 import { Chip } from "../../components/ui";
+import { FACT_SOURCE_WORDS, factSource } from "../../lib/facts";
+import { COST_FIELDS, formatMoney } from "../../lib/money";
 import { codeLabel, formatNumber, plural } from "../../labels";
 import { RemoveSite, SitePlace, VillageActions } from "./PlanEdits";
+import { VehicleOptions } from "./VehicleOptions";
 
 type OnNumber = (locationId: string, field: string) => void;
 type Changed = (what: string) => Promise<void>;
@@ -12,16 +18,31 @@ type Changed = (what: string) => Promise<void>;
 /** A number that opens "where does this come from?". ✎ marks a value a person changed. */
 function N({ place, field, onNumber }: { place: Location; field: string; onNumber: OnNumber }) {
   const n = place.numbers[field];
+  const currency = useCurrency();
   if (!n) return <span className="muted">—</span>;
+  const money = COST_FIELDS.includes(field) && typeof n.final_value === "number";
   return (
     <button
       className="n"
       onClick={() => onNumber(place.id, field)}
       title={n.chosen === "user" ? "Your change" : undefined}
     >
-      {formatNumber(n.final_value)}
+      {money ? formatMoney(n.final_value as number, currency) : formatNumber(n.final_value)}
       {n.chosen === "user" && " ✎"}
     </button>
+  );
+}
+
+/** A fact with where it comes from: "Dirt road (assumed: nobody said)". Click to see it or correct it. */
+function Fact({ place, field, unit, onNumber }: { place: Location; field: string; unit?: string; onNumber: OnNumber }) {
+  const source = factSource(field, place.numbers[field]);
+  if (!source) return <span className="muted">not known</span>;
+  return (
+    <>
+      <N place={place} field={field} onNumber={onNumber} />
+      {unit && ` ${unit}`}{" "}
+      <span className={source === "assumed" ? "small amber-text" : "muted small"}>({FACT_SOURCE_WORDS[source]})</span>
+    </>
   );
 }
 
@@ -61,6 +82,7 @@ export function SiteCard({
   onChanged,
 }: SiteCardProps) {
   const [open, setOpen] = useState(expand);
+  const [vehicles, setVehicles] = useState(false);
   useEffect(() => {
     if (expand) setOpen(true);
   }, [expand]);
@@ -105,7 +127,59 @@ export function SiteCard({
           <N place={site} field="trips" onNumber={onNumber} /> {word(site, "trips", "trip")} by{" "}
           <N place={site} field="transport_mode" onNumber={onNumber} />
         </span>
+        {site.numbers.team_days && (
+          <span>
+            <N place={site} field="team_days" onNumber={onNumber} /> team days
+          </span>
+        )}
       </div>
+      {site.numbers.total_cost && (
+        <div className="row small site-numbers">
+          <span>
+            Cost <N place={site} field="total_cost" onNumber={onNumber} />
+          </span>
+          <span className="muted">
+            transport <N place={site} field="transport_cost" onNumber={onNumber} /> · staff{" "}
+            <N place={site} field="staff_cost" onNumber={onNumber} /> · nets{" "}
+            <N place={site} field="commodity_cost" onNumber={onNumber} />
+          </span>
+        </div>
+      )}
+      {(site.numbers.access || site.numbers.depot_distance_km) && (
+        <div className="row small site-numbers">
+          <span>
+            Access: <Fact place={site} field="access" onNumber={onNumber} />
+          </span>
+          <span>
+            Depot <Fact place={site} field="depot_distance_km" unit="km away" onNumber={onNumber} />
+          </span>
+          <button className="q small" aria-expanded={vehicles} onClick={() => setVehicles(!vehicles)}>
+            {vehicles ? "Hide the vehicles" : "Vehicle options"}
+          </button>
+        </div>
+      )}
+      {vehicles && (
+        <div className="site-section rise">
+          <VehicleOptions
+            planId={planId}
+            siteId={site.id}
+            choice={
+              editable
+                ? {
+                    preview: async (v) =>
+                      (await api.previewNumber(planId, site.id, "transport_mode", { value: v, reason: PREVIEW_REASON }))
+                        .totals,
+                    confirm: async (v, reason) => {
+                      await api.changeNumber(planId, site.id, "transport_mode", { value: v, reason });
+                      await onChanged(`${site.name}: vehicle = ${codeLabel(v).toLowerCase()}`);
+                      return true;
+                    },
+                  }
+                : undefined
+            }
+          />
+        </div>
+      )}
       {editable && (
         <div className="site-section">
           <SitePlace planId={planId} site={site} villages={allVillages} areaCode={areaCode} onChanged={onChanged} />
@@ -152,6 +226,7 @@ function VillageTable({
   onChanged: Changed;
 }) {
   if (!villages.length) return null;
+  const typed = villages.some((v) => v.numbers.residence_type); // plans made before L9 have no area type
   return (
     <table className="t rise site-section">
       <thead>
@@ -161,6 +236,7 @@ function VillageTable({
           <th className="r">Households</th>
           <th className="r">Nets</th>
           <th className="r">Distance (km)</th>
+          {typed && <th>Area type</th>}
           <th>HCM</th>
           {editable && <th />}
         </tr>
@@ -188,6 +264,11 @@ function VillageTable({
             <td className="r">
               <N place={v} field="distance_to_site_km" onNumber={onNumber} />
             </td>
+            {typed && (
+              <td>
+                <Fact place={v} field="residence_type" onNumber={onNumber} />
+              </td>
+            )}
             <td>
               {v.boundary_code ? (
                 <span className="muted small">{v.boundary_code}</span>

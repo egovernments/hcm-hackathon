@@ -51,9 +51,11 @@ export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () =>
 
   return (
     <ReviewFrame review={review} data={data}>
-      <h1 className="big">
-        {open.length ? `${plural(open.length, "question")} for you` : "Every question is answered ✓"}
-      </h1>
+      <div className="row page-head">
+        <h1 className="big grow flush">
+          {open.length ? `${plural(open.length, "question")} for you` : "Every question is answered ✓"}
+        </h1>
+      </div>
       <p className="lead">
         You can answer these now, at your desk. Each one says what we found, how we know it, and what your answer
         changes. Undo takes an answer back.

@@ -1,10 +1,13 @@
-// The totals of the first plan next to the final ones: what all the answers together changed.
+// The totals of the first plan next to the final ones: what all the answers together changed, the cost in money.
 
 import type { PlanSummary } from "../../api/types";
+import { useCurrency } from "../../components/Currency";
 import { formatNumber } from "../../labels";
+import { costFirst, formatAmount, formatMoneyChange, isMoney } from "../../lib/money";
 
 export function FirstAndNow({ summary }: { summary: PlanSummary }) {
   const first = summary.first?.totals ?? null;
+  const currency = useCurrency();
   return (
     <div className="c scroll">
       <table className="t">
@@ -17,7 +20,7 @@ export function FirstAndNow({ summary }: { summary: PlanSummary }) {
           </tr>
         </thead>
         <tbody>
-          {summary.totals.map((t) => {
+          {costFirst(summary.totals).map((t) => {
             const was = first?.[t.field];
             const diff = was === undefined ? null : t.value - was;
             return (
@@ -25,15 +28,17 @@ export function FirstAndNow({ summary }: { summary: PlanSummary }) {
                 <th scope="row" className={diff ? undefined : "light"}>
                   {t.label}
                 </th>
-                {first && <td className="r">{was === undefined ? "—" : formatNumber(was)}</td>}
-                <td className="r">{formatNumber(t.value)}</td>
+                {first && <td className="r">{was === undefined ? "—" : formatAmount(was, t.unit, currency)}</td>}
+                <td className="r">{formatAmount(t.value, t.unit, currency)}</td>
                 {first && (
                   <td className="r">
                     {diff === null
                       ? "—"
                       : diff === 0
                         ? "same"
-                        : `${diff > 0 ? "+" : "−"}${formatNumber(Math.abs(diff))}`}
+                        : isMoney(t.unit)
+                          ? formatMoneyChange(diff, currency)
+                          : `${diff > 0 ? "+" : "−"}${formatNumber(Math.abs(diff))}`}
                   </td>
                 )}
               </tr>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { categoryLabel, rateLabel, unitLabel } from "../labels";
-import { changeWords, costFirst, formatAmount, formatMoney, formatMoneyChange } from "./money";
+import { changeWords, costFirst, costParts, formatAmount, formatMoney, formatMoneyChange } from "./money";
 
 describe("money", () => {
   it("shows whole amounts with the currency after", () => {
@@ -55,5 +55,24 @@ describe("words for the standard figures", () => {
     expect(unitLabel("km", "XAF")).toBe("km");
     expect(unitLabel(null)).toBe("");
     expect(categoryLabel("cost")).toBe("Unit costs");
+  });
+});
+
+describe("the parts of the cost", () => {
+  it("gives each part its share of the total, biggest first", () => {
+    const parts = costParts([
+      { field: "population", label: "Population", value: 2110 },
+      { field: "transport_cost", label: "Transport cost", value: 25_000 },
+      { field: "commodity_cost", label: "Cost of the nets", value: 75_000 },
+      { field: "total_cost", label: "Total cost", value: 100_000 },
+    ]);
+    expect(parts.map((p) => [p.field, p.share])).toEqual([
+      ["commodity_cost", 75],
+      ["transport_cost", 25],
+    ]);
+  });
+
+  it("is empty for a plan without cost", () => {
+    expect(costParts([{ field: "nets", label: "Nets", value: 10 }])).toEqual([]);
   });
 });
