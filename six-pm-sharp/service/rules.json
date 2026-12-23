@@ -113,6 +113,11 @@
      "up": "district_supervisor"
     }
    ],
+   "actions_when_no_team_has_room": [
+     {"label": "Add a person to the team", "effect": "raise_capacity"},
+     {"label": "Escalate for an extra team", "up": "district_supervisor"},
+     {"label": "Keep with the team"}
+   ],
    "actions_when_it_fits": [
     {
      "label": "Call the team lead to find the cause",

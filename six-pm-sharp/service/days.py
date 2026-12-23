@@ -149,20 +149,47 @@ class Days:
     def _arrears(self, day):
         """Each team's children planned on the days before this one and not reached: what it still owes from earlier.
         A day above plan pays earlier arrears off; a team never has less than none. A day a team sent no data for is
-        left out: what it did that day is not known."""
-        owed = {}
+        unknown on its own evening, not a zero. Once a later day has started and still nothing has arrived for it,
+        the day counts as not reached: otherwise that work would be asked of nobody."""
+        owed, missing = {}, self._never_arrived(day)
         for d in [d for d in self.known_days() if d < day]:
             for t in self._state(d)[0]["facts"]["teams"]:
-                if t.get("sync") == "none":  # nothing received for that day: the gap is unknown, not the whole plan
-                    owed.setdefault(t["id"], 0)
+                if t.get("sync") == "none":
+                    owed[t["id"]] = owed.get(t["id"], 0) + (t["planned"] if d in missing.get(t["id"], []) else 0)
                     continue
                 owed[t["id"]] = owed.get(t["id"], 0) + t["planned"] - t["done"]
         return {tid: max(0, n) for tid, n in owed.items()}
 
+    def _never_arrived(self, day):
+        """For each team the earlier days whose data had not arrived at that day's run and has not arrived since."""
+        found = {}
+        for d in [d for d in self.known_days() if d < day]:
+            silent = [t["id"] for t in self._state(d)[0]["facts"]["teams"] if t.get("sync") == "none"]
+            if not silent:
+                continue
+            now = self._sync_now(d)
+            if now is None:
+                continue
+            for tid in silent:
+                if now.get(tid) == "none":
+                    found.setdefault(tid, []).append(d)
+        return found
+
+    def _sync_now(self, d):
+        """Each team's sync state for a day as the source has it now: late records may have come in without a new run
+        of that day. None when the source cannot be read just now: then no day is counted as lost."""
+        try:
+            return {t["id"]: t.get("sync") for t in self.facts_for(d, include_late=True)["teams"]}
+        except Exception:
+            return None
+
     def _owed(self, day, facts):
         """For tomorrow's plan: what each team still owes from the days before this one, and the days left after it."""
         left = (facts.get("total_days") or 0) - day
-        return {tid: dict(arrears=n, days=left) for tid, n in self._arrears(day).items()} if left > 0 else None
+        if left <= 0:
+            return None
+        missing = self._never_arrived(day)
+        return {tid: dict(arrears=n, days=left, missing=missing.get(tid, [])) for tid, n in self._arrears(day).items()}
 
     def _spread(self, day):
         """After an extension: each team's children still to reach, spread evenly over the days left after this day."""
@@ -265,6 +292,7 @@ class Days:
             decisions = {k: d for k, d in decisions.items() if last and last["decisions"].get(k) == d["action"]}
             changes = last["changes"] if last else dict(adjust={}, moves=[])
         spread, ext = self._spread(day), self.store.extension_for(day)
+        last_day = bool(facts.get("total_days")) and day >= facts["total_days"]
         current = bool(last) and last.get("total_days", facts.get("total_days")) == facts.get("total_days")
         shown = [dict(r, decision=decisions.get(r["key"]), follow_up=_follow_up(r, decisions.get(r["key"]), run["run_no"])) for r in recs]
         teams = plan_mod.build(facts, recs, decisions, changes, spread=spread, owed=self._owed(day, facts))
@@ -305,6 +333,8 @@ class Days:
                       # A plan confirmed before the campaign was extended no longer holds: its targets were worked out for the old end.
                       outdated=bool(last) and not current,
                       waiting=published and not (last and current),
+                      # The last day has no next day: what is still to reach can only be planned by adding days.
+                      last_day=last_day, left=self.campaign()["left"] if last_day else None,
                       published=dict(version=last["version"], at=last["at"], total=last["total"], not_synced=last.get("not_synced", [])) if last else None,
                       new_data=dict(version=last["version"], teams=moved) if moved else None,
                       sent=_sent(self.store.notices(day), last["version"]) if last else None,
@@ -509,6 +539,8 @@ class Days:
         and to every team. The notices are kept here and shown on the screens; nothing is sent to a phone."""
         self._editable(day)
         run, recs, decisions, changes = self._state(day)
+        if run["facts"].get("total_days") and day >= run["facts"]["total_days"]:
+            raise Refused(f"Day {day} is the last day of the campaign, so there is no next day to plan. Add days to plan the children still to reach.", 409)
         spread = self._spread(day)
         check = plan_mod.check(run["facts"], recs, decisions, changes, spread=spread, owed=self._owed(day, run["facts"]))
         if check["problems"]:

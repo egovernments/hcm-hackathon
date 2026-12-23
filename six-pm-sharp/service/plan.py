@@ -57,6 +57,9 @@ def build(facts, recs, decisions, changes=None, with_changes=True, spread=None, 
             v += take
             if take:
                 why += f", plus {take} of the {ow['arrears']} still owed from earlier days"
+                if ow.get("missing"):
+                    days = " and ".join(f"Day {d}" for d in ow["missing"])
+                    why += f" ({days} counted as not reached: its data never arrived)"
             if gap >= 0:
                 # The column starts from today's target (the day's plan with the arrears on top) less what was done,
                 # then says how much of that goes into tomorrow and how much stays for the later days.

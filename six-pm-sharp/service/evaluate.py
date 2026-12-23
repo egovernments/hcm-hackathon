@@ -33,6 +33,20 @@ def _best_other(facts, tid):
     return max(others, key=lambda t: t["done"])["id"] if others else None
 
 
+def _room(t, buffer):
+    """What a team can take on tomorrow on top of its own day. A team that is itself behind today has none."""
+    if t["sync"] == "none" or t["planned"] - t["done"] > buffer * t["planned"]:
+        return 0
+    return max(0, t["capacity"] - t["planned"] - max(0, t["planned"] - t["done"]))
+
+
+def _receiver(facts, tid, buffer, given):
+    """The team with the most room left for tomorrow, other than tid, after what this run has already given it."""
+    left = {t["id"]: _room(t, buffer) - given.get(t["id"], 0) for t in facts["teams"] if t["id"] != tid}
+    best = max(left, key=left.get, default=None)
+    return (best, left[best]) if best and left[best] > 0 else (None, 0)
+
+
 def nothing_received(rule, th, facts):
     for t in facts["teams"]:
         if t["sync"] == "none" and t["planned"] >= th["min_planned"]:
@@ -57,17 +71,25 @@ def missed_children(rule, th, facts):
 
 
 def coverage_below_plan(rule, th, facts):
+    given = {}  # what the move actions of this run already put on each receiving team
     for t in facts["teams"]:
         if t["sync"] == "none":
             continue
         gap = t["planned"] - t["done"]
         tomorrow = t["planned"] + gap
         if gap > th["buffer"] * t["planned"] and tomorrow > t["capacity"]:
-            over, best = tomorrow - t["capacity"], _best_other(facts, t["id"])
-            yield _rec(rule, t["name"], f"{t['name']} reached {t['done']} of {t['planned']} today.",
-                       [f"{round(t['done'] / t['planned'] * 100)}%", gap, tomorrow],
-                       _acts(rule, {0: dict(fx={t["id"]: -over, best: over}, team=best) if best else {},
-                                    1: dict(cap={t["id"]: 90}, team=t["id"])}), key=t["id"], stake=(gap, "children short today"))
+            best, room = _receiver(facts, t["id"], th["buffer"], given)
+            what, ev = f"{t['name']} reached {t['done']} of {t['planned']} today.", [f"{round(t['done'] / t['planned'] * 100)}%", gap, tomorrow]
+            if best:  # move only what the receiving team has room for
+                over = min(tomorrow - t["capacity"], room)
+                given[best] = given.get(best, 0) + over
+                acts = _acts(rule, {0: dict(fx={t["id"]: -over, best: over}, team=best), 1: dict(cap={t["id"]: 90}, team=t["id"])})
+                yield _rec(rule, t["name"], what, ev, acts, key=t["id"], stake=(gap, "children short today"))
+            else:
+                # No team is ahead with room for more: moving work would only move the gap. Offer people and escalation.
+                none = dict(rule, actions=rule["actions_when_no_team_has_room"])
+                yield _rec(none, t["name"], what + " No other team has room to take part of its work tomorrow.", ev,
+                           _acts(none, {0: dict(cap={t["id"]: 90}, team=t["id"])}), key=t["id"], stake=(gap, "children short today"))
         elif t["done"] < th.get("low_share", 0) * t["planned"]:
             # The gap fits into tomorrow, so the plan absorbs it. A team this far under its day is still worth a question.
             low = dict(rule, severity="medium", actions=rule["actions_when_it_fits"],

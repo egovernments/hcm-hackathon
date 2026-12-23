@@ -287,6 +287,13 @@
     const p = v.plan, viewer = v.role === 'viewer', pub = p.published, x = v.extension, next = DAY + 1;
     const row = (kind, bold, text, ...kids) => { const r = mk('div', {className: kind}, mk('span', {className: 'grow'}, mk('b', {textContent: bold + ' '}), text), ...kids); r.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap'; return r; };
     const rows = [];
+    // The last day has no next day: say what is still to reach and that only more days can plan it.
+    document.documentElement.classList.toggle('sps-last', !!p.last_day);
+    if (p.last_day) {
+      rows.push(row(p.left ? 'warn' : 'strip', 'Day ' + DAY + ' is the last day of the campaign.', p.left
+        ? p.left.toLocaleString('en-US') + ' children are still to reach. There is no next day to plan them on: ' + (viewer ? 'the district supervisor can add days.' : 'add days below, or the campaign closes with them unreached.')
+        : 'Every child of the target has been reached. There is nothing left to plan.'));
+    }
     if (x) {
       rows.push(row('strip', 'Campaign extended by ' + x.extra_days + (x.extra_days === 1 ? ' day.' : ' days.'), 'It now ends on Day ' + x.total_days + ', not Day ' + x.planned_days +
         '. The target is the same. What is left is spread over the days left, so the targets for Day ' + next + ' changed.' + (x.reason ? ' Reason: ' + x.reason : ''),
