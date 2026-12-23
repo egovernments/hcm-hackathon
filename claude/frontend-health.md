@@ -107,10 +107,16 @@ Commits `09deef8`, `44fdb80`, `9c97f9d`. All under `W/packages/modules/campaign-
 
 **Deploying the console:** `W/Dockerfile`, `W/.dockerignore` and `W/docker/nginx.deploy.conf.template` serve `/workbench-ui/` and forward everything else to `HCM_URL` (required). Not deployed yet.
 
-**Older backend** (`health-campaign-services/utilities/airflow-dags/`): DAG `dags/supervisor_nba_daily.py`, engine `dags/supervisor_nba/engine.py` (+ optional LLM wording `advisor.py`), `campaign.yaml`, `sql/schema.sql`, `persister/supervisor-nba-persister.yml`.
-- Reads rules from MDMS v2 schema `HCM-SUPERVISOR-NBA.rules` (tenant from `MDMS_TENANT`); record fields: `ruleId, version, campaignNumber ('*' or specific), enabled, severity, level, metric, operator, threshold, evidenceTemplate, action`.
-- Writes Postgres `supervisor_recommendation` / `nba_run_log` (directly or via Kafka + persister).
-- No frontend code reads those recommendations.
+**Backend that exists** (`health-campaign-services/`): engine `insights-engine/`, DAG `utilities/airflow-dags/dags/supervisor_next_best_action_daily.py` (+ `supervisor_next_best_action/kafka_store.py`), `utilities/airflow-dags/persister/supervisor-nba-insights-persister.yml`, tables and views in `insights-engine/schema.sql`.
+- Reads rules from MDMS v2 schema `HCM-INSIGHTS.Ruleset`: one record per campaign (`campaignNumber`, `rules[]`), else the `DEFAULT` record. Rule fields: `ruleId, version, isActive, severity, group, subject (BOUNDARY|TEAM), condition {metric, operator, threshold, unit}, params, preconditions, title, evidence, action`. The schema is `insights-engine/mdms/ruleset-schema.json`; default rules are `insights-engine/mdms/default-ruleset.json`.
+- Writes Postgres `insights_run`, `insights_run_rule`, `insights`, `insights_run_finish` through Kafka + egov-persister; reads go through views `insights_current` and `insights_cards`.
+- No frontend code reads those insights.
+
+**Gap to close when wiring (model mismatch):**
+- Engine rule has **one severity and one threshold** per `ruleId` (ids look like `R01`). The UI holds four thresholds/actions per numeric rule. Agree on one model first (e.g. distinct `ruleId` per severity, or change the engine).
+- UI records lack `condition.metric`, `operator`, `unit`, `subject`, `group`, `evidence`, `version`; UI ids are not known to match MDMS `ruleId`s. Preserve those fields on update. The engine rejects a changed rule that keeps its `version`, so an edit must raise `version`.
+- Likely shape (inferred): read/write MDMS v2 `HCM-INSIGHTS.Ruleset` filtered by `campaignNumber` (one record per campaign, `rules` array), with `useCustomAPIHook` as `CampaignDetails.js` does for reports config; also check the tenant the DAG reads equals the one the UI writes.
+- `/mdms-v2` is already in the dev proxy. A new recommendations API would need adding to the `webpack.dev.js` proxy list.
 
 ## Run, build, test (from `W`)
 
