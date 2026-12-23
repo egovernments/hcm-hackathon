@@ -39,6 +39,7 @@ class PlantedCampaignTest {
     private static EmbeddedPostgres postgres;
     private static final List<Object[]> PLACES = new ArrayList<>();
     private static final List<Object[]> HOMES = new ArrayList<>();
+    private static final List<Object[]> EDITED = new ArrayList<>();
     private static final Map<String, List<String>> EXPECTED = new TreeMap<>();
     private static final List<Object[]> TASKS = new ArrayList<>(), PACKS = new ArrayList<>(), STOCK = new ArrayList<>();
 
@@ -93,6 +94,16 @@ class PlantedCampaignTest {
             task(other, "other", "other-" + i, GIVEN, at, at + HOUR, "1", 1);
             task(clock, "f1", "clock-" + i, GIVEN, at, at - HOUR, "1", 0);
         }
+
+        // Ages changed before the dose: more than 4. The children got P1 four weeks ago, which is for 3 to 11 months.
+        String older = worker("made 5 children older just before the dose", "R-AGE-01"), colleague = worker("someone else made 5 children older");
+        edited(older, 5, 24, MINUTE, older);
+        edited(colleague, 5, 24, MINUTE, older);
+        String fourOlder = worker("made only 4 children older"), early = worker("made 5 children older 11 minutes before the dose");
+        edited(fourOlder, 4, 24, MINUTE, fourOlder);
+        edited(early, 5, 24, 11 * MINUTE, early);
+        String corrected = worker("changed 5 birth dates inside the range");
+        edited(corrected, 5, 9, MINUTE, corrected);
 
         // Unusual hours: more than 4 before 05:00 or from 22:00
         String late = worker("5 after ten at night", "R-HOURS-01"), four = worker("exactly 4 after ten at night");
@@ -194,6 +205,16 @@ class PlantedCampaignTest {
 
     private static void burst(String worker, int count, long apart) {
         for (int i = 0; i < count; i++) one(worker, START + 18 * HOUR + i * apart);
+    }
+
+    /** Children who are this many months old after this person edited them, with a dose four weeks ago and one today. */
+    private static void edited(String worker, int count, int months, long beforeDose, String editor) {
+        for (int i = 0; i < count; i++) {
+            long at = START + 14 * HOUR + i * 5 * MINUTE;
+            one(worker, at);
+            task(worker, "f1", worker + at, GIVEN, at - 28 * DAY, at - 28 * DAY + HOUR, "1", 1);
+            EDITED.add(new Object[] {worker + at, LocalDate.of(2026, 1, 15).minusMonths(months), START - 60 * DAY, at - beforeDose, editor});
+        }
     }
 
     /** One delivery today that used this many packs. */
@@ -300,7 +321,11 @@ class PlantedCampaignTest {
                     receivertype text, receiverid text, senderid text, quantity bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean,
                     lastmodifiedtime bigint, waybillnumber text, clientreferenceid text);
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
-                INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{}'), ('other', 'aa', 'root2.other', '{}');
+                CREATE TABLE aa.individual (clientreferenceid text, dateofbirth date, clientcreatedtime bigint, clientlastmodifiedtime bigint,
+                    clientlastmodifiedby text);
+                INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{"projectType": {"cycles": [{"deliveries": [{"doseCriteria": [
+                    {"condition": "3<=ageandage<=11", "ProductVariants": [{"productVariantId": "P1", "quantity": 1}]}]}]}]}}'),
+                    ('other', 'aa', 'root2.other', '{}');
                 INSERT INTO aa.project_address VALUES ('other', 'f1');
                 CREATE TABLE aa.stock_reconciliation_log (tenantid text, referenceidtype text, referenceid text, facilityid text,
                     productvariantid text, calculatedcount int, physicalrecordedcount int, createdtime bigint, isdeleted boolean);
@@ -321,6 +346,7 @@ class PlantedCampaignTest {
                     clientcreatedtime, createdtime, additionaldetails) VALUES (?, 'aa', ?, ?, ?, ?, ?, ?, ?::jsonb)""", TASKS);
         db.update("UPDATE aa.project_task SET createdby = clientcreatedby");
         plantPlaces(db);
+        db.batchUpdate("INSERT INTO aa.individual VALUES (?, ?, ?, ?, ?)", EDITED);
         db.batchUpdate("""
                 INSERT INTO aa.task_resource (taskid, tenantid, productvariantid, isdelivered, quantity, createdtime, createdby)
                 VALUES (?, 'aa', 'P1', true, ?, ?, ?)""", PACKS);
