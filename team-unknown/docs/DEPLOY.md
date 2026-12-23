@@ -21,7 +21,7 @@ and rolled back, so the schema is empty until the engine first starts on it.
 Do this once. The old and the new engine run side by side meanwhile, so the dashboard never goes dark.
 
 1. Put our schema's login in `~/fieldwatch-private/engine.env` (step 1 below). Keep `FIELDWATCH_SALT` as it is.
-2. Deploy the engine as `fieldwatch` (step 2) and wait until its `/health` shows `"data":"ready"` (step 3).
+2. Deploy the engine as `fieldwatch` (step 2) and wait until its `/fieldwatch/health` shows `"data":"ready"` (step 3).
 3. Deploy the dashboard with `--env FIELDWATCH_ENGINE_URL=http://fieldwatch:8080` (step 4) and sign in once.
 4. Change the engine's address in `SUBMISSION.md` (two places) to `fieldwatch-unknown.hack.digit.org`, through a pull request.
 5. Only when that is merged, remove the old `fieldwatch-engine` service. Keep the old `db` service until the team agrees to drop it.
@@ -87,7 +87,7 @@ cd team-unknown/docs
    timeout -s INT 15 hack-logs fieldwatch   # the engine's log; hack-logs follows until stopped
    ```
 
-3. **Check it:** open the address that `hack-list` shows for `fieldwatch`. `/health` should show `"data":"ready"`. `/docs` lists every call.
+3. **Check it:** open the address that `hack-list` shows for `fieldwatch`, with `/fieldwatch` behind it: `/fieldwatch/health` should show `"data":"ready"`. `/docs` lists every call.
    Sign in with `POST /api/login` in `/docs`, as `tester` with the published password; `GET /api/me` shows the tester's block.
    Check that the published password does not open `cm`.
    The demo supervisors are made when the day first loads, only if the `assignment` table is empty.
