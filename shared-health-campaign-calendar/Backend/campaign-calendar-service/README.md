@@ -316,9 +316,12 @@ Each result gives the program, its places, dates, `campaignType` or `typeChoices
 the same checks and the same save as `addToCalendar`, so overlaps are flagged and emailed the same way. Totals:
 `programs`, `added`, `alreadyInCalendar`, `needsChoice`, `failed`.
 
-Try it on the public DHIS2 demo (`https://play.im.dhis2.org/dev`, user `admin`, password `district`; it is reset
-from time to time). Its programs are health programs, not campaigns, so most need a type. Its upcoming events are in
-December 2026.
+Try it on the public DHIS2 demo (`https://play.im.dhis2.org/dev`, user `admin`, password `district`; there is no
+sign-up, and it is reset from time to time). Its programs are health programs, not campaigns, so most need a type.
+Its upcoming events are in December 2026 (use `fromDate` 20 Dec and `toDate` 31 Dec 2026). The demo's country,
+Sierra Leone, and its 13 districts (as DHIS2 names them) are loaded at start, so its campaigns get country
+`sierra leone` and are compared with HCM's and partners' campaigns there. Set the partner's organisation in their
+profile (`POST /v1/auth/me`) first: it is the campaign's "run by".
 
 ### `POST /v1/campaign/_search`
 
@@ -518,6 +521,8 @@ codes are then looked up, and partners pick names. Without an area list, campaig
 The area list can come from OpenStreetMap instead of an HCM upload, so external partners can pick places for any
 country and campaigns from HCM and from partners land on the same places. **Nigeria is loaded at start** (database
 migration): the country, its 37 states as `Province` and its 773 LGAs as `District`, fetched on 2026-12-23.
+Two more lists load at start: **India / Karnataka** and its 21 LGAs from HCM's boundary export for tenant `kb` (with
+HCM's codes), and **Sierra Leone** and its 13 districts as the DHIS2 demo names them (for DHIS2 campaigns).
 
 - `POST /v1/areas/_fetchOsm` `{"countryCode": "KE", "levels": [{"adminLevel": 4, "name": "County"}, {"adminLevel": 6,
   "name": "Sub-county"}]}` reads the country (OSM admin level 2) and the levels asked, each place inside its parent,
