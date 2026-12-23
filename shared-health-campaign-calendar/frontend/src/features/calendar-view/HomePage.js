@@ -16,6 +16,7 @@ import { useCalendarText } from "./text";
 import { useCampaigns, useCountries } from "./useCalendarData";
 import "./calendarView.css";
 import "./planner.css";
+import { namesOnly } from "../../localization/enDigitLibrary";
 
 /**
  * The globe and its key (as in the prototype): each disease in the key shows only that disease on the globe,
@@ -199,7 +200,7 @@ const HomePage = () => {
                   select={(o) => goCountry(o.key)}
                   isSearchable
                   ariaLabel={t("SHCC_FIND_COUNTRY_TITLE")}
-                  t={(x) => x}
+                  t={namesOnly(t)}
                 />
                 {isLoading && <p className="pl-find-note">{t("SHCC_LOADING_CAMPAIGNS")}</p>}
                 {isError && (

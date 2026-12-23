@@ -27,7 +27,8 @@ var globalConfigs = (function () {
     HCM_CONSOLE_URL: "https://unified-qa.digit.org/workbench-ui",
     // Google OAuth client id for partner sign-in (the same one the calendar service has in GOOGLE_CLIENT_IDS).
     // Add this site's address to its authorised JavaScript origins. Empty turns partner sign-in off.
-    GOOGLE_CLIENT_ID: "",
+    // The sandbox client id (public, not a secret); the same one the deployed calendar uses.
+    GOOGLE_CLIENT_ID: "209993281405-kg29dk40kea3g8vgpmep5fvm81kbh4l4.apps.googleusercontent.com",
 
     // --- Telemetry ---
     // Google Analytics 4 measurement ID, e.g. "G-XXXXXXXXXX". Empty turns Google Analytics off.

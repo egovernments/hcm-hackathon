@@ -7,76 +7,73 @@
  *     stage: "planned" | "confirmed", rounds: [{ s, e }] (day numbers), areas: string[],
  *     areaCount, campaignNumber, planUrl, reported?: [{ s, e, what }] }
  */
+import { masterData } from "../../config/masterData";
 import { isoOf } from "./dates";
 
-/** Disease groups, the prototype's colours. "other" holds anything that matches none of them. */
-export const DISEASES = Object.freeze([
-  { key: "polio", label: "SHCC_DISEASE_POLIO", short: "SHCC_DISEASE_POLIO_SHORT", colour: "#1D6FB8", tint: "#E6F0FA", map: "#5aa9e6" },
-  { key: "measles", label: "SHCC_DISEASE_MEASLES", short: "SHCC_DISEASE_MEASLES_SHORT", colour: "#B4237A", tint: "#FBE9F3", map: "#e77bb6" },
-  { key: "malaria", label: "SHCC_DISEASE_MALARIA", short: "SHCC_DISEASE_MALARIA_SHORT", colour: "#0F7B5F", tint: "#E3F4EE", map: "#3fb58e" },
-  { key: "ntd", label: "SHCC_DISEASE_NTD", short: "SHCC_DISEASE_NTD_SHORT", colour: "#6B46A8", tint: "#F0EBF8", map: "#9b82db" },
-  { key: "vita", label: "SHCC_DISEASE_VITA", short: "SHCC_DISEASE_VITA_SHORT", colour: "#9A5200", tint: "#FCF0E1", map: "#eab04f" },
-  { key: "other", label: "SHCC_DISEASE_OTHER", short: "SHCC_DISEASE_OTHER_SHORT", colour: "#4B5154", tint: "#EEF0F1", map: "#a7b0b5" },
-]);
-export const diseaseOf = (key) => DISEASES.find((d) => d.key === key) || DISEASES[DISEASES.length - 1];
+/**
+ * Disease groups, campaign types, platforms and statuses come from ../master-data (see config/masterData.js):
+ * the services keep the codes, the website shows the names and colours. A campaign here keeps a short key
+ * per group ("polio", "vita": the group's icon) and per platform ("hcm", "paper": its code in lower case).
+ */
+const byOrder = (a, b) => a.order - b.order;
 
-// Checked in this order: "Vitamin A and deworming" is a vitamin A campaign.
+/** Disease groups in their order. "other" holds anything that matches none of them. */
+export const DISEASES = Object.freeze(
+  masterData.DiseaseGroups.filter((g) => g.active)
+    .sort(byOrder)
+    .map((g) => Object.freeze({ key: g.icon, code: g.code, label: g.labelKey, short: g.shortLabelKey, colour: g.colour, tint: g.tint, map: g.mapColour })),
+);
+const OTHER_DISEASE = DISEASES.find((d) => d.code === "OTHER");
+export const diseaseOf = (key) => DISEASES.find((d) => d.key === key) || OTHER_DISEASE;
+const diseaseKeyOfCode = (code) => DISEASES.find((d) => d.code === code)?.key || null;
+
+// Words that name a group when a source gives no known type. Checked in this order: "Vitamin A and deworming" is vitamin A.
 const DISEASE_WORDS = [
-  ["polio", /polio|\b[nb]?opv\d?\b|\bipv\b/],
-  ["measles", /measles|rubella|\bmr\b|\bmmr\b|\bmcv\d?\b/],
-  ["vita", /vitamin\s*a|\bvit\s*a\b|\bvas\b/],
-  ["malaria", /malaria|\bsmc\b|\bitn\b|\bllin|bed\s*-?nets?|\birs\b|\br21\b|rts,?s/],
-  ["ntd", /\bntds?\b|deworm|albendazole|mebendazole|ivermectin|praziquantel|azithromycin|trachoma|schisto|lymphatic|\blf\b|oncho|filaria/],
+  ["POLIO", /polio|\b[nb]?opv\d?\b|\bipv\b/],
+  ["MEASLES_RUBELLA", /measles|rubella|\bmr\b|\bmmr\b|\bmcv\d?\b/],
+  ["VITAMIN_A", /vitamin\s*a|\bvit\s*a\b|\bvas\b/],
+  ["MALARIA", /malaria|\bsmc\b|\bitn\b|\bllin|bed\s*-?nets?|\birs\b|\br21\b|rts,?s/],
+  ["NTD", /\bntds?\b|deworm|albendazole|mebendazole|ivermectin|praziquantel|azithromycin|trachoma|schisto|lymphatic|\blf\b|oncho|filaria/],
 ];
 
 /**
- * Disease group of campaign-calendar-service's campaign type codes (its calendar_campaign_type list).
+ * Disease group of a campaign type code (master-data CampaignTypes: its code or one of its aliases).
  * The code decides when it is known: word matching would read the SMC alias "MR-DN" as measles-rubella.
  */
-const TYPE_DISEASE = Object.freeze({
-  SMC: "malaria",
-  BEDNET: "malaria",
-  IRS: "malaria",
-  POLIO: "polio",
-  MEASLES_RUBELLA: "measles",
-  VITAMIN_A: "vita",
-  DEWORMING: "ntd",
-  NTD_ONCHO: "ntd",
-  NTD_LF: "ntd",
-  NTD_SCHISTO: "ntd",
-  YELLOW_FEVER: "other",
-  MENINGITIS: "other",
-  CHOLERA: "other",
-});
-export const diseaseForType = (code) => TYPE_DISEASE[String(code || "").trim().toUpperCase()] || null;
+const TYPE_DISEASE = new Map(
+  masterData.CampaignTypes.flatMap((t) => [t.code, ...t.aliases].map((code) => [code, diseaseKeyOfCode(t.disease)])),
+);
+export const diseaseForType = (code) => TYPE_DISEASE.get(String(code || "").trim().toUpperCase()) || null;
+
+/** Disease group of a DiseaseGroups code the service sends (campaign.disease), or null when it is not one. */
+export const diseaseForCode = (code) => diseaseKeyOfCode(String(code || "").trim().toUpperCase());
 
 /** Disease group from whatever describes the campaign (type name, tags, name). */
 export const diseaseFor = (...texts) => {
   const text = texts.flat().filter(Boolean).join(" ").toLowerCase().replace(/_/g, " ");
   const hit = DISEASE_WORDS.find(([, re]) => re.test(text));
-  return hit ? hit[0] : "other";
+  return hit ? diseaseKeyOfCode(hit[0]) : OTHER_DISEASE.key;
 };
 
-/** Where a campaign is run. "paper" is entered by hand (non-digital). */
-export const SOURCES = Object.freeze([
-  { key: "hcm", label: "SHCC_SOURCE_NAME_HCM", short: "SHCC_SOURCE_SHORT_HCM" },
-  { key: "dhis2", label: "SHCC_SOURCE_NAME_DHIS2", short: "SHCC_SOURCE_NAME_DHIS2" },
-  { key: "commcare", label: "SHCC_SOURCE_NAME_COMMCARE", short: "SHCC_SOURCE_NAME_COMMCARE" },
-  { key: "reveal", label: "SHCC_SOURCE_NAME_REVEAL", short: "SHCC_SOURCE_NAME_REVEAL" },
-  { key: "other", label: "SHCC_SOURCE_NAME_OTHER", short: "SHCC_SOURCE_NAME_OTHER" },
-  { key: "paper", label: "SHCC_SOURCE_NAME_PAPER", short: "SHCC_SOURCE_SHORT_PAPER" },
-]);
-export const sourceOf = (key) => SOURCES.find((s) => s.key === key) || SOURCES.find((s) => s.key === "other");
+/** Where a campaign is run (master-data Platforms). "paper" is entered by hand (non-digital). */
+export const SOURCES = Object.freeze(
+  masterData.Platforms.filter((p) => p.active)
+    .sort(byOrder)
+    .map((p) => Object.freeze({ key: p.code.toLowerCase(), code: p.code, label: p.labelKey, short: p.shortLabelKey, systems: p.sourceSystems })),
+);
+const OTHER_SOURCE = SOURCES.find((s) => s.code === "OTHER");
+export const sourceOf = (key) => SOURCES.find((s) => s.key === key) || OTHER_SOURCE;
 
-/** Source from the calendar service's sourceSystem, following its own SourceKind rules. */
+/** Source from the calendar service's sourceSystem: none is HCM, an unknown one is "other". */
 export const sourceFor = (sourceSystem) => {
-  const s = String(sourceSystem || "").trim().toUpperCase();
-  if (s === "" || s === "HCM") return "hcm";
-  if (["MANUAL", "PAPER", "FORM", "SELF_REPORTED", "CALENDAR"].includes(s)) return "paper";
-  if (s === "DHIS2") return "dhis2";
-  if (s === "COMMCARE") return "commcare";
-  if (s === "REVEAL") return "reveal";
-  return "other";
+  const s = String(sourceSystem || "").trim().toUpperCase() || "HCM";
+  return (SOURCES.find((p) => p.systems.includes(s)) || OTHER_SOURCE).key;
+};
+
+/** Campaign statuses the public calendar leaves out (master-data CampaignStatuses: cancelled, drafts). */
+export const isShownStatus = (status) => {
+  const code = String(status || "").trim().toUpperCase();
+  return !masterData.CampaignStatuses.some((s) => s.code === code && !s.showOnPublicCalendar);
 };
 
 /** HCM calls its rounds cycles. */

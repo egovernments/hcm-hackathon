@@ -1,11 +1,13 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import SignInPage from "./SignInPage";
 import { renderGoogleButton } from "./googleSignIn";
 import { getToken, setToken } from "./session";
 import { ME_KEY } from "./useConsole";
 import { calendarApi } from "../../services/calendarApi";
 import { track } from "../../telemetry";
-import { renderAt } from "../../../tests/features/console/helpers";
+import { renderAt, Where } from "../../../tests/features/console/helpers";
 
 jest.mock("./googleSignIn", () => ({ renderGoogleButton: jest.fn() }));
 jest.mock("../../services/calendarApi", () => ({ calendarApi: { signInWithGoogle: jest.fn() } }));
@@ -41,8 +43,30 @@ describe("SignInPage", () => {
     renderAt(<SignInPage />, { path: "/sign-in" });
     expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_SIGN_IN_OFF");
     expect(renderGoogleButton).not.toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: "SHCC_CS_BACK_TO_CALENDAR" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("heading", { level: 1, name: "SHCC_CS_SIGN_IN_TITLE" })).toBeInTheDocument();
+    expect(screen.getByText("SHCC_CS_SIGN_IN_OFF_TITLE")).toBeInTheDocument();
     expect(document.title).toBe("SHCC_CS_SIGN_IN_TITLE · SHCC_APP_TITLE");
+  });
+
+  it("goes home with Back when the sign-in page was opened directly", () => {
+    renderAt(<SignInPage />, { path: "/sign-in" });
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_BACK" }));
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+  });
+
+  it("goes back to the page before with Back", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/all", "/sign-in"]} initialIndex={1}>
+          <Routes>
+            <Route path="/sign-in" element={<SignInPage />} />
+            <Route path="*" element={<Where />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_BACK" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/all");
   });
 
   it("signs in with Google and goes to the console", async () => {
@@ -96,11 +120,27 @@ describe("SignInPage", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_SIGN_IN_FAILED");
   });
 
+  it("shows our DIGIT Button under Google's button, which takes the click and is the one keyboards reach", async () => {
+    withClientId();
+    const { container } = await open();
+    const hit = renderGoogleButton.mock.calls[0][0];
+    expect(hit).toHaveClass("gsi-hit");
+    expect(hit).toBeVisible();
+    const face = container.querySelector(".gsi-face");
+    expect(face).toHaveAttribute("aria-hidden", "true");
+    expect(face).toHaveAttribute("inert");
+    const digit = within(face).getByRole("button", { hidden: true, name: "SHCC_CS_CONTINUE_WITH_GOOGLE" });
+    expect(digit).toHaveAttribute("data-variation", "primary");
+    await waitFor(() => expect(digit).toBeEnabled());
+  });
+
   it("says when Google's button cannot load", async () => {
     withClientId();
     renderGoogleButton.mockRejectedValue(new Error("blocked"));
-    renderAt(<SignInPage />, { path: "/sign-in" });
+    const { container } = renderAt(<SignInPage />, { path: "/sign-in" });
     expect(await screen.findByRole("alert")).toHaveTextContent("SHCC_CS_SIGN_IN_NO_GOOGLE");
+    expect(container.querySelector(".gsi-hit")).not.toBeVisible();
+    expect(within(container.querySelector(".gsi-face")).getByRole("button", { hidden: true })).toBeDisabled();
   });
 
   it("skips the page for a partner already signed in", () => {

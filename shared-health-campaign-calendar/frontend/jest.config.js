@@ -14,6 +14,7 @@ module.exports = {
     "^@egovernments/digit-ui-libraries$": "<rootDir>/tests/__mocks__/digitUiLibraries.js",
     "^react-i18next$": "<rootDir>/tests/__mocks__/reactI18next.js",
     "\\.css$": "<rootDir>/tests/__mocks__/style.js",
+    "^@master-data/(.*)$": "<rootDir>/../master-data/$1",
   },
   coverageProvider: "v8",
   collectCoverageFrom: ["src/**/*.js", "!src/**/*.test.js", "!src/index.js"],

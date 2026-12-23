@@ -77,6 +77,12 @@ const Globe = ({ world, countries, info, picked, hover, onHover, onPick, tip, tu
       }
 
       const r = (size / 2 - 6) * dpr;
+      // No room to draw (the canvas is 0px wide while the page lays out or leaves): wait for the next frame,
+      // as a negative radius makes the canvas throw.
+      if (r <= 0) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const proj = geoOrthographic()
         .scale(r)
         .translate([(size * dpr) / 2, (size * dpr) / 2])

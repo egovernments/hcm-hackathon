@@ -1,0 +1,35 @@
+{
+  "moduleName": "campaign-calendar",
+  "OrganisationTypes": [
+    {
+      "code": "NGO",
+      "name": "NGO",
+      "active": true
+    },
+    {
+      "code": "GOVERNMENT",
+      "name": "Ministry of health or government",
+      "active": true
+    },
+    {
+      "code": "UN_AGENCY",
+      "name": "UN agency",
+      "active": true
+    },
+    {
+      "code": "DONOR",
+      "name": "Donor or foundation",
+      "active": true
+    },
+    {
+      "code": "RESEARCH",
+      "name": "Research or academic",
+      "active": true
+    },
+    {
+      "code": "OTHER",
+      "name": "Other",
+      "active": true
+    }
+  ]
+}

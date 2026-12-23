@@ -1,14 +1,14 @@
 /* Signed-in console (design prototype: app.css .sh-*, shell.css, home.css, my.css, Connect).
    Prefix cs-. DIGIT tokens: Roboto, #C84C0E (primary), #A33E0B, #0B4B66 (secondary), #363636, #505A5F, #D6D5D4. */
 
-.cs, .cs-signin { min-height: 100vh; background: #f5f5f5; font-family: "Roboto", sans-serif; color: #363636; }
-.cs *, .cs-signin * { box-sizing: border-box; }
-.cs h1, .cs h2, .cs-signin h1 { color: #0b4b66; }
+.cs { min-height: 100vh; background: #f5f5f5; font-family: "Roboto", sans-serif; color: #363636; }
+.cs *, .su * { box-sizing: border-box; }
+.cs h1, .cs h2 { color: #0b4b66; }
 .cs h1:focus, .cs h2:focus { outline: none; }
 .cs-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .cs-skip { position: absolute; left: 16px; top: -60px; z-index: 100; padding: 10px 16px; border-radius: 4px; background: #0b4b66; color: #fff; font-weight: 500; }
 .cs-skip:focus { top: 12px; }
-.cs a:focus-visible, .cs-signin a:focus-visible { outline: 2px solid #0b4b66; outline-offset: 2px; }
+.cs a:focus-visible { outline: 2px solid #0b4b66; outline-offset: 2px; }
 
 /* top bar */
 .cs-top { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 64px; padding: 0 24px; background: #fff; border-bottom: 1px solid #d6d5d4; }
@@ -59,13 +59,51 @@
 .cs-two { display: grid; grid-template-columns: repeat(2, minmax(0, 260px)); gap: 16px; }
 
 /* sign in */
-.cs-signin { display: grid; place-items: center; padding: 24px; }
-.cs-signin-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; width: min(480px, 100%); padding: 32px; border-radius: 12px; background: #fff; box-shadow: 0 12px 40px rgb(16 24 40 / 0.12); }
-.cs-signin-logo { height: 24px; width: auto; }
-.cs-signin-card h1 { margin: 8px 0 0; font: 700 28px/1.2 "Roboto", sans-serif; }
-.cs-signin-card p { margin: 0; font-size: 16px; line-height: 1.4; color: #505a5f; }
-.cs-google { min-height: 44px; margin: 8px 0; }
-.cs-signin-small { font-size: 14px !important; }
+/* Sign-in (prototype "#/login", setup.css "su" and "gsi" rules, values as the browser computes them). */
+.su { position: relative; display: flex; flex-direction: column; min-height: 100vh; overflow: hidden; background: #fafafa; font: 400 16px/1.5 "Roboto", sans-serif; color: #363636; }
+.su-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #fafafa; }
+.su-glow { position: absolute; width: 720px; height: 720px; border-radius: 50%; filter: blur(110px); }
+.su-glow.is-orange { right: -260px; top: -320px; background: #c84c0e; opacity: .13; }
+.su-glow.is-teal { left: -280px; bottom: -340px; background: #0b4b66; opacity: .12; }
+.su-dots {
+  position: absolute; inset: 0;
+  background-image: radial-gradient(circle, rgb(11 75 102 / .13) 1px, transparent 1.4px); background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(ellipse 60% 60% at 50% 45%, transparent 28%, #000 62%, transparent 100%);
+  mask-image: radial-gradient(ellipse 60% 60% at 50% 45%, transparent 28%, #000 62%, transparent 100%);
+}
+.su-top .digit-header-wrap { margin: 0; }
+.su-top { position: relative; z-index: 3; display: flex; flex-shrink: 0; align-items: center; height: 64px; padding: 0 40px; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .16); }
+.su-logo { display: block; width: 104px; height: auto; }
+.su-main { position: relative; z-index: 2; flex: 1; display: grid; justify-items: center; align-items: center; padding: 72px 16px; }
+.su-stack { position: relative; display: flex; flex-direction: column; gap: 12px; width: min(480px, 100%); }
+/* Back hangs above the card without pushing it down: a DIGIT link button in plain orange, no underline. */
+.su .su-back.digit-button-link { position: absolute; left: 0; bottom: calc(100% + 12px); z-index: 1; height: 32px; min-width: 0; gap: 6px; padding: 0; }
+.su .su-back h2 { font: 500 16px/1.5 "Roboto", sans-serif !important; color: #a33e0b !important; text-decoration: none !important; }
+.su .su-back .icon-label-container { gap: 6px; }
+.su .su-back svg { width: 20px; height: 20px; fill: #a33e0b; }
+.su .su-back:hover h2 { text-decoration: underline !important; }
+.su .su-back:focus-visible { outline: 2px solid #0b4b66; outline-offset: 2px; }
+.su .su-card.digit-card-component { display: block; gap: 0; padding: 0; width: 100%; border: 1px solid rgb(11 75 102 / .08); border-radius: 12px; background: #fff; box-shadow: 0 1px 2px rgb(16 24 40 / .04), 0 12px 24px -6px rgb(16 24 40 / .08), 0 40px 80px -20px rgb(11 75 102 / .22); }
+.su-inner { padding: 44px 48px 36px; }
+.gsi-head { display: flex; flex-direction: column; align-items: center; margin-bottom: 24px; text-align: center; }
+.gsi-mark { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 16px; border: 1px solid #d6d5d4; border-radius: 50%; background: #fff; }
+.su h1 { margin: 0 0 8px; font: 700 30px/1.25 "Roboto", sans-serif; letter-spacing: -.01em; color: #0b4b66; }
+.su .gsi-sub { margin: 0; font-size: 16px; line-height: 1.37; text-align: center; color: #505a5f; }
+/* Google's own button, the card's full width (Google draws it in an iframe). */
+/* "Continue with Google": the DIGIT Button, full width as the prototype's; Google's button lies over it at opacity 0
+   and takes the click, so the DIGIT Button shows hover and focus for it. */
+.gsi-cta { position: relative; }
+.gsi-face .digit-button-primary { width: 100%; }
+.gsi-hit { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; opacity: 0; }
+.gsi-hit[hidden] { display: none; }
+.gsi-cta:has(.gsi-hit:hover) .digit-button-primary:not(.disabled) { box-shadow: inset 0 -2px 0 0 #363636; }
+.gsi-cta:has(.gsi-hit:focus-within) .digit-button-primary { outline: 2px solid #0b4b66; outline-offset: 2px; }
+.su .cs-alert-card { width: 100%; max-width: none; }
+.su .cs-loader, .su .digit-error-message { margin-top: 12px; }
+@media (max-width: 640px) {
+  .su-top { padding: 0 16px; }
+  .su-inner { padding: 32px 24px 24px; }
+}
 
 /* home */
 .cs-day { margin: 0 0 6px; font-size: 15px; font-weight: 500; color: #a33e0b; }

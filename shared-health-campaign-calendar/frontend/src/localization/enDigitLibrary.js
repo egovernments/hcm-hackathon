@@ -16,4 +16,10 @@ const enDigitLibrary = {
   SELECTED: "selected",
 };
 
+/**
+ * The `t` for a DIGIT Dropdown whose options are names (countries, places): names show as they are,
+ * and only the Dropdown's own keys ("No results found") are translated.
+ */
+export const namesOnly = (t) => (key) => (key in enDigitLibrary ? t(key) : key);
+
 export default enDigitLibrary;

@@ -667,6 +667,7 @@ module.exports = {
   FileUpload,
   FilterCard,
   Footer,
+  HeaderBar: ({ start, main, end }) => h("div", { className: "digit-header-wrap" }, start, main, end),
   HeaderComponent: Box("h1"),
   LabelFieldPair: Box("div"),
   Loader,
@@ -677,6 +678,8 @@ module.exports = {
   RadioButtons,
   Stepper,
   SummaryCard,
+  // The library's icon set: any icon, drawn as an empty svg that names itself.
+  SVG: new Proxy({}, { get: (_, name) => (props) => h("svg", { "data-icon": String(name), "aria-hidden": "true", width: props?.width, height: props?.height }) }),
   Switch,
   Tab,
   TableBody: Box("tbody"),

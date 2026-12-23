@@ -1,0 +1,11 @@
+{
+  "moduleName": "campaign-calendar",
+  "ClashDefaults": [
+    {
+      "code": "DEFAULT",
+      "name": "Default clash check",
+      "boundaryLevel": "District",
+      "windowDays": 14
+    }
+  ]
+}

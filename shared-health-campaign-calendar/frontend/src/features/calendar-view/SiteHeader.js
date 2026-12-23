@@ -3,6 +3,7 @@ import { Button, Dropdown } from "@egovernments/digit-ui-components";
 import { BASENAME } from "../../config/appConfig";
 import { ROUTES } from "../../config/routes";
 import { useCalendarText } from "./text";
+import { namesOnly } from "../../localization/enDigitLibrary";
 
 /**
  * The public pages' header (design prototype "#/view"): the calendar's name (home), a country switch on
@@ -30,7 +31,7 @@ const SiteHeader = ({ countryPicker = null }) => {
               select={(o) => countryPicker.onPick(o.key)}
               isSearchable
               ariaLabel={t("SHCC_CHANGE_COUNTRY")}
-              t={(x) => x}
+              t={namesOnly(t)}
             />
           </div>
         )}

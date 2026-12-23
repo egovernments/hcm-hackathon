@@ -8,6 +8,7 @@
  */
 import { geoCentroid } from "d3-geo";
 import { BASENAME } from "../../config/appConfig";
+import { masterData } from "../../config/masterData";
 
 let worldPromise = null;
 
@@ -33,35 +34,8 @@ export const nameKey = (name) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-// Official or common names that differ from the map's short names.
-const ALIASES = {
-  "democratic republic of the congo": "COD",
-  "dr congo": "COD",
-  drc: "COD",
-  "republic of the congo": "COG",
-  "congo brazzaville": "COG",
-  "united republic of tanzania": "TZA",
-  "cote d ivoire": "CIV",
-  "ivory coast": "CIV",
-  "south sudan": "SSD",
-  "central african republic": "CAF",
-  "equatorial guinea": "GNQ",
-  eswatini: "SWZ",
-  swaziland: "SWZ",
-  "the gambia": "GMB",
-  gambia: "GMB",
-  "guinea bissau": "GNB",
-  "western sahara": "ESH",
-  "united states": "USA",
-  "united kingdom": "GBR",
-  "dominican republic": "DOM",
-  "bosnia and herzegovina": "BIH",
-  "solomon islands": "SLB",
-  "lao pdr": "LAO",
-  laos: "LAO",
-  "north korea": "PRK",
-  "south korea": "KOR",
-};
+// Official or common names that differ from the map's short names (master-data Countries aliases).
+const ALIASES = Object.fromEntries(masterData.Countries.flatMap((c) => c.aliases.map((name) => [nameKey(name), c.code])));
 
 /**
  * Builds a resolver from the world features: key → { key, code, name, lat, lng } or a fallback

@@ -1,0 +1,35 @@
+{
+  "moduleName": "campaign-calendar",
+  "CampaignStatuses": [
+    {
+      "code": "DRAFT",
+      "name": "Draft",
+      "showOnPublicCalendar": false
+    },
+    {
+      "code": "PLANNED",
+      "name": "Planned",
+      "showOnPublicCalendar": true
+    },
+    {
+      "code": "ACTIVE",
+      "name": "Active",
+      "showOnPublicCalendar": true
+    },
+    {
+      "code": "COMPLETED",
+      "name": "Completed",
+      "showOnPublicCalendar": true
+    },
+    {
+      "code": "CANCELLED",
+      "name": "Cancelled",
+      "showOnPublicCalendar": false
+    },
+    {
+      "code": "FAILED",
+      "name": "Failed",
+      "showOnPublicCalendar": true
+    }
+  ]
+}
