@@ -1,14 +1,11 @@
 package org.egov.hcm.report.core.run;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.egov.hcm.report.core.Idempotency;
 import org.egov.hcm.report.core.audit.Audit;
 import org.egov.hcm.report.core.config.RoleAccess.HistoryVisibility;
 import org.egov.hcm.report.core.export.ReportWriters;
@@ -37,7 +34,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -50,6 +46,9 @@ public class RunService {
     public record Visible(Run run, ResolvedScope scope) {
     }
 
+    public record Found(Page<Run> page, String scopeKey) {
+    }
+
     private final ReportPlanner planner;
     private final ScopeResolver scopes;
     private final RunSettings settings;
@@ -58,10 +57,10 @@ public class RunService {
     private final WorkflowPort workflow;
     private final Audit audit;
     private final JsonMapper json;
-    private final JsonMapper canonical;
+    private final Idempotency idempotency;
 
     public RunService(ReportPlanner planner, ReportWriters writers, RunRepository runs, WorkflowPort workflow, Audit audit,
-            JsonMapper json, ScopeResolver scopes, RunSettings settings) {
+            JsonMapper json, Idempotency idempotency, ScopeResolver scopes, RunSettings settings) {
         this.scopes = scopes;
         this.settings = settings;
         this.planner = planner;
@@ -70,11 +69,12 @@ public class RunService {
         this.workflow = workflow;
         this.audit = audit;
         this.json = json;
-        this.canonical = json.rebuild().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
+        this.idempotency = idempotency;
     }
 
     public Run create(Identity identity, RunCreateRequest request) {
-        String hash = hash(request);
+        String hash = idempotency.hash(request.getSpec(), Boolean.TRUE.equals(request.getAcknowledgeLarge()),
+                Boolean.TRUE.equals(request.getPrivate()));
         Optional<Run> first = runs.findByKey(identity.tenantId(), UUID.fromString(identity.uuid()), request.getIdempotencyKey());
         if (first.isPresent()) {
             return replayed(first.get(), hash);
@@ -113,9 +113,7 @@ public class RunService {
 
     private Run replayed(Run run, String hash) {
         if (!hash.equals(run.requestHash())) {
-            throw new ReportException(ErrorCode.IDEMPOTENCY_KEY_CONFLICT,
-                    "This request key was already used for a different request.",
-                    "Use a new idempotencyKey for a new request.", Map.of("idempotencyKey", run.idempotencyKey()));
+            throw Idempotency.conflict(run.idempotencyKey());
         }
         if (RunStatus.QUEUED.getValue().equals(run.status())) {
             trigger(run);
@@ -123,19 +121,21 @@ public class RunService {
         return run;
     }
 
-    public Page<Run> search(Identity identity, RunSearchRequestCriteria criteria, int limit, int offset) {
+    public Found search(Identity identity, RunSearchRequestCriteria criteria, int limit, int offset) {
         ResolvedScope scope = criteria.getContextId() == null ? null : scopes.resolve(identity, criteria.getContextId());
-        return runs.search(new Query(identity.tenantId(), criteria.getContextId(), UUID.fromString(identity.uuid()),
-                scope == null ? null : scope.scopeKey(),
+        String scopeKey = scope == null ? null : scope.scopeKey();
+        return new Found(runs.search(new Query(identity.tenantId(), criteria.getContextId(), UUID.fromString(identity.uuid()),
+                scopeKey,
                 scope == null ? HistoryVisibility.OWN : scope.role().historyVisibility(), criteria.getIds(),
                 criteria.getStatus() == null ? null : criteria.getStatus().stream().map(RunStatus::getValue).toList(),
                 criteria.getTemplateCode(), criteria.getScheduleId(), Boolean.TRUE.equals(criteria.getMine()),
                 criteria.getCreatedFrom() == null ? null : criteria.getCreatedFrom().toInstant(),
-                criteria.getCreatedTo() == null ? null : criteria.getCreatedTo().toInstant(), limit, offset));
+                criteria.getCreatedTo() == null ? null : criteria.getCreatedTo().toInstant(), limit, offset)), scopeKey);
     }
 
-    public Run get(Identity identity, UUID id) {
-        return refreshed(visible(identity, id).run());
+    public Visible get(Identity identity, UUID id) {
+        Visible found = visible(identity, id);
+        return new Visible(refreshed(found.run()), found.scope());
     }
 
     public Run cancel(Identity identity, UUID id) {
@@ -228,15 +228,5 @@ public class RunService {
     // The key schedule_dispatcher falls back to, so a run is never started twice under two names.
     static String workflowKey(Run run) {
         return "report__" + run.id();
-    }
-
-    private String hash(RunCreateRequest request) {
-        byte[] body = canonical.writeValueAsString(List.of(request.getSpec(), Boolean.TRUE.equals(request.getAcknowledgeLarge()),
-                Boolean.TRUE.equals(request.getPrivate()))).getBytes(StandardCharsets.UTF_8);
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

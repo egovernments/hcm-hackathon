@@ -17,6 +17,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.UnaryOperator;
 import org.egov.hcm.report.model.ColumnType;
 import org.springframework.stereotype.Component;
 
@@ -101,7 +102,7 @@ public class CsvWriter implements ReportWriter {
             cells = new Cell[columns.size()];
             String[] header = new String[columns.size()];
             for (int i = 0; i < cells.length; i++) {
-                cells[i] = new Cell(columns.get(i), options);
+                cells[i] = new Cell(columns.get(i), options, CsvWriter::guarded);
                 header[i] = guarded(columns.get(i).label());
             }
             try {
@@ -190,16 +191,18 @@ public class CsvWriter implements ReportWriter {
         }
     }
 
-    private static final class Cell {
+    static final class Cell {
 
         private final Column column;
         private final Options options;
+        private final UnaryOperator<String> guard;
         private final DateTimeFormatter dateFormat;
         private final DecimalFormat numberFormat;
 
-        Cell(Column column, Options options) {
+        Cell(Column column, Options options, UnaryOperator<String> guard) {
             this.column = column;
             this.options = options;
+            this.guard = guard;
             String pattern = column.format();
             boolean temporal = column.type() == ColumnType.DATE || column.type() == ColumnType.DATETIME;
             boolean numeric = column.type() == ColumnType.INTEGER || column.type() == ColumnType.DECIMAL || column.type() == ColumnType.PERCENT;
@@ -211,7 +214,7 @@ public class CsvWriter implements ReportWriter {
         String text(Object value) {
             return switch (value) {
                 case null -> "";
-                case String s -> guarded(s);
+                case String s -> guard.apply(s);
                 case Boolean b -> b.toString();
                 case BigDecimal d -> numberFormat != null ? numberFormat.format(d) : d.toPlainString();
                 case Double d -> finite(d) ? number(BigDecimal.valueOf(d)) : "";
@@ -223,7 +226,7 @@ public class CsvWriter implements ReportWriter {
                 case OffsetDateTime t -> temporal(t.atZoneSameInstant(options.zone()));
                 case ZonedDateTime t -> temporal(t.withZoneSameInstant(options.zone()));
                 default -> {
-                    yield guarded(value.toString());
+                    yield guard.apply(value.toString());
                 }
             };
         }

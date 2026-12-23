@@ -3,6 +3,7 @@ package org.egov.hcm.report.store;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,9 +17,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Repository
 public class TemplateRepository {
-
-    private static final String VISIBLE = "tenant_id = :tenant AND context_id = :context"
-            + " AND (owner_uuid = :caller OR (visibility = 'TEAM' AND scope_key = :scopeKey))";
 
     public record NewTemplate(
             String code, String tenantId, String contextId, UUID owner, String visibility, List<String> roleCodes,
@@ -39,8 +37,11 @@ public class TemplateRepository {
     public record Inserted(Template template, boolean created, boolean sameBody) {
     }
 
+    public record Area(String contextId, String scopeKey, List<String> baseTemplateCodes) {
+    }
+
     public record Query(
-            String tenantId, String contextId, UUID caller, String scopeKey,
+            String tenantId, UUID caller, List<Area> areas,
             List<String> codes, List<String> visibilities, String dataset, int limit, int offset) {
     }
 
@@ -79,12 +80,22 @@ public class TemplateRepository {
     }
 
     public Page<Template> search(Query q) {
-        StringBuilder where = new StringBuilder(VISIBLE);
+        List<Area> areas = q.areas().stream().filter(area -> !area.baseTemplateCodes().isEmpty()).toList();
+        if (areas.isEmpty()) {
+            return new Page<>(List.of(), 0);
+        }
         Map<String, Object> params = new HashMap<>();
         params.put("tenant", q.tenantId());
-        params.put("context", q.contextId());
         params.put("caller", q.caller());
-        params.put("scopeKey", q.scopeKey());
+        List<String> visible = new ArrayList<>();
+        for (int i = 0; i < areas.size(); i++) {
+            visible.add("(context_id = :context" + i + " AND base_template_code IN (:bases" + i + ")"
+                    + " AND (owner_uuid = :caller OR (visibility = 'TEAM' AND scope_key = :scopeKey" + i + ")))");
+            params.put("context" + i, areas.get(i).contextId());
+            params.put("bases" + i, areas.get(i).baseTemplateCodes());
+            params.put("scopeKey" + i, areas.get(i).scopeKey());
+        }
+        StringBuilder where = new StringBuilder("tenant_id = :tenant AND (" + String.join(" OR ", visible) + ")");
         if (q.codes() != null && !q.codes().isEmpty()) {
             where.append(" AND code IN (:codes)");
             params.put("codes", q.codes());

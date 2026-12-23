@@ -26,6 +26,11 @@ final class RegistrationAnomaliesBuilder implements DatasetBuilder {
     }
 
     @Override
+    public Set<String> notAdditive() {
+        return Set.of("max_registrations_in_1_minute", "max_registrations_within_radius");
+    }
+
+    @Override
     public String relation(QueryBuilder.Build build) {
         FilterSetting radius = build.filter(RADIUS);
         if (radius != null && radius.explicit()) {

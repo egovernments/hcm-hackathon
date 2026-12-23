@@ -17,8 +17,6 @@ import org.egov.hcm.report.model.RunCreateRequest;
 import org.egov.hcm.report.model.RunResponse;
 import org.egov.hcm.report.model.RunSearchRequest;
 import org.egov.hcm.report.model.RunSearchResponse;
-import org.egov.hcm.report.store.Page;
-import org.egov.hcm.report.store.RunRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -58,17 +56,19 @@ public class ReportsController implements ReportsApi {
     @Override
     public ResponseEntity<RunSearchResponse> searchReports(RunSearchRequest request) {
         Identity identity = Identity.of(request.getRequestInfo(), request.getCriteria().getTenantId());
-        Page<RunRepository.Run> page = runs.search(identity, request.getCriteria(),
+        RunService.Found found = runs.search(identity, request.getCriteria(),
                 request.getLimit() == null ? 20 : request.getLimit(), request.getOffset() == null ? 0 : request.getOffset());
         return ResponseEntity.ok(new RunSearchResponse(Responses.ok(request.getRequestInfo()),
-                page.items().stream().map(mapper::run).toList(), Math.toIntExact(page.totalCount())));
+                found.page().items().stream().map(run -> mapper.run(run, found.scopeKey())).toList(),
+                Math.toIntExact(found.page().totalCount())));
     }
 
     @Override
     public ResponseEntity<RunResponse> getReport(IdRequest request) {
         Identity identity = Identity.of(request.getRequestInfo(), request.getTenantId());
+        RunService.Visible found = runs.get(identity, request.getId());
         return ResponseEntity.ok(new RunResponse(Responses.ok(request.getRequestInfo()),
-                mapper.run(runs.get(identity, request.getId()))));
+                mapper.run(found.run(), found.scope().scopeKey())));
     }
 
     @Override
