@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.cache import TreeCache
+from app.db import ReadOnlyDatabase
 from app.errors import CrosswalkError
 from app.hcm import HcmSource
 from app.records import Observer, SeedRecords
@@ -16,15 +17,22 @@ from app.schemas import CompareRequest, FootprintRequest, LocateRequest, Transla
 from app.service import Crosswalk
 from app.settings import Settings, load_settings
 from app.sources import BoundarySource, SeedSource
+from app.tree_db import DatabaseTrees, RoutedSource
 
 
 def create_app(settings: Settings | None = None, source: BoundarySource | None = None) -> FastAPI:
     settings = settings or load_settings()
     logging.basicConfig(level=settings.log_level)
-    if source is None:
-        source = HcmSource(settings) if settings.live else SeedSource(settings.seed_dir)
+    database = ReadOnlyDatabase(settings)
+    if source is None and settings.live:
+        source = HcmSource(settings)
+        if settings.database_tenants:
+            source = RoutedSource(settings, source, DatabaseTrees(settings, database, source))
+    source = source or SeedSource(settings.seed_dir)
     cache = TreeCache(settings.tree_cache_max_trees, settings.tree_cache_seconds)
-    records = PostgresRecords(settings) if settings.live else SeedRecords(settings.seed_dir)
+    records = (
+        PostgresRecords(settings, database) if settings.live else SeedRecords(settings.seed_dir)
+    )
     service = Crosswalk(settings, source, cache, Observer(settings, records))
     app = FastAPI(title="Boundary crosswalk", version="0.1.0")
 

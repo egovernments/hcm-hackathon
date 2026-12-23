@@ -5,17 +5,13 @@ codes, groups in SQL and runs under a time limit. No row, id or exact coordinate
 
 from __future__ import annotations
 
-import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 
-import psycopg
 from psycopg import sql
 
-from app.errors import CrosswalkError
+from app.db import ReadOnlyDatabase
 from app.records import Bin
 from app.settings import Settings
-
-log = logging.getLogger(__name__)
 
 _SUMMARY = sql.SQL(
     "SELECT localitycode,"
@@ -29,35 +25,18 @@ _SUMMARY = sql.SQL(
 class PostgresRecords:
     name = "database"
 
-    def __init__(self, settings: Settings, connect: Callable = psycopg.connect) -> None:
+    def __init__(self, settings: Settings, database: ReadOnlyDatabase) -> None:
         self._settings = settings
-        self._connect = connect
+        self._database = database
 
     def has(self, tenant: str) -> bool:
-        return bool(self._settings.database_url) and tenant in self._settings.records_schemas
+        return tenant in self._settings.database_tenants
 
     def bins(self, tenant: str, codes: list[str]) -> Iterable[Bin]:
         settings = self._settings
         query = _SUMMARY.format(
             decimals=sql.Literal(settings.records_bin_decimals),
-            schema=sql.Identifier(settings.records_schemas[tenant]),
+            schema=sql.Identifier(settings.database_tenants[tenant]),
             table=sql.Identifier(settings.records_table),
         )
-        limit_ms = int(settings.records_query_timeout_seconds * 1000)
-        options = f"-c statement_timeout={limit_ms} -c default_transaction_read_only=on"
-        try:
-            with self._connect(
-                settings.database_url, connect_timeout=15, options=options
-            ) as connection:
-                return connection.execute(query, (codes,)).fetchall()
-        except psycopg.errors.QueryCanceled:
-            log.warning("records summary timed out: codes=%d", len(codes))
-            raise CrosswalkError(
-                504, "RECORDS_TIMEOUT", "the records query took too long; ask about a smaller area"
-            ) from None
-        except psycopg.Error as error:
-            # The message can hold the connection address or the codes: log the type only.
-            log.warning("records summary failed: error=%s", type(error).__name__)
-            raise CrosswalkError(
-                502, "RECORDS_UNAVAILABLE", "the records database could not be read"
-            ) from None
+        return self._database.rows(query, (codes,), "the records summary")

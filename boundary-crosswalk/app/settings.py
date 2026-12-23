@@ -48,7 +48,10 @@ class Settings:
     records_enabled: bool
     household_search_path: str
     database_url: str
-    records_schemas: dict[str, str]
+    database_tenants: dict[str, str]
+    access_home_tenant: str
+    boundary_schema: str
+    boundary_table: str
     records_table: str
     records_cell_resolution: int
     records_bin_decimals: int
@@ -89,14 +92,20 @@ BIN_TO_CELL_RATIO = 3  # the rounding step must be at least this many times smal
 
 def _schemas(values: Mapping[str, str]) -> dict[str, str]:
     try:
-        schemas = json.loads(values["RECORDS_SCHEMAS"] or "{}")
+        schemas = json.loads(values["DATABASE_TENANTS"] or "{}")
     except ValueError as error:
-        raise SettingsError("RECORDS_SCHEMAS must be a JSON object") from error
-    names = [values["RECORDS_TABLE"], *(schemas.values() if isinstance(schemas, dict) else [""])]
+        raise SettingsError("DATABASE_TENANTS must be a JSON object") from error
+    tables = [values[key] for key in ("RECORDS_TABLE", "BOUNDARY_SCHEMA", "BOUNDARY_TABLE")]
+    names = [*tables, *(schemas.values() if isinstance(schemas, dict) else [""])]
     if not isinstance(schemas, dict) or not all(
         isinstance(name, str) and _IDENTIFIER.fullmatch(name) for name in names
     ):
-        raise SettingsError("RECORDS_SCHEMAS and RECORDS_TABLE must hold plain database names")
+        raise SettingsError(
+            "DATABASE_TENANTS and the table settings must hold plain database names"
+        )
+    needed = ("HCM_URL", "DATABASE_URL", "ACCESS_HOME_TENANT")
+    if schemas and not all(values[key] for key in needed):
+        raise SettingsError(f"DATABASE_TENANTS needs {', '.join(needed)}: HCM must check callers")
     return schemas
 
 
@@ -136,7 +145,10 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         records_enabled=_switch(values, "RECORDS_ENABLED"),
         household_search_path=values["HOUSEHOLD_SEARCH_PATH"],
         database_url=values["DATABASE_URL"],
-        records_schemas=_schemas(values),
+        database_tenants=_schemas(values),
+        access_home_tenant=values["ACCESS_HOME_TENANT"],
+        boundary_schema=values["BOUNDARY_SCHEMA"],
+        boundary_table=values["BOUNDARY_TABLE"],
         records_table=values["RECORDS_TABLE"],
         records_cell_resolution=resolution,
         records_bin_decimals=decimals,

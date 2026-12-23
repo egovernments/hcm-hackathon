@@ -2,6 +2,13 @@ import pytest
 
 from app.settings import ROOT, SettingsError, load_settings, read_defaults
 
+COPY = {
+    "DATABASE_TENANTS": '{"t1": "schema_one"}',
+    "HCM_URL": "https://<hcm-host>",
+    "DATABASE_URL": "postgresql://<database-host>/records",
+    "ACCESS_HOME_TENANT": "home",
+}
+
 
 def test_defaults_name_no_environment():
     settings = load_settings({})
@@ -34,23 +41,31 @@ def test_defaults_file_holds_no_secret_looking_names():
 
 
 def test_records_mode_is_off_until_a_tenant_is_given_a_schema():
-    assert load_settings({}).records_schemas == {}
+    assert load_settings({}).database_tenants == {}
     assert load_settings({}).database_url == ""
-    settings = load_settings({"RECORDS_SCHEMAS": '{"t1": "schema_one"}'})
-    assert settings.records_schemas == {"t1": "schema_one"}
+    settings = load_settings(COPY)
+    assert settings.database_tenants == {"t1": "schema_one"}
+    assert settings.access_home_tenant == "home"
+
+
+@pytest.mark.parametrize("missing", ["HCM_URL", "DATABASE_URL", "ACCESS_HOME_TENANT"])
+def test_a_copied_tenant_needs_hcm_to_check_callers(missing):
+    with pytest.raises(SettingsError, match="HCM must check callers"):
+        load_settings({key: value for key, value in COPY.items() if key != missing})
 
 
 @pytest.mark.parametrize(
     "env",
     [
-        {"RECORDS_SCHEMAS": "not json"},
-        {"RECORDS_SCHEMAS": '["a"]'},
-        {"RECORDS_SCHEMAS": '{"t1": "a; drop table x"}'},
+        {"DATABASE_TENANTS": "not json"},
+        {"DATABASE_TENANTS": '["a"]'},
+        {**COPY, "DATABASE_TENANTS": '{"t1": "a; drop table x"}'},
         {"RECORDS_TABLE": "a.b"},
+        {"BOUNDARY_SCHEMA": "public; x"},
     ],
 )
 def test_database_names_must_be_plain(env):
-    with pytest.raises(SettingsError, match="RECORDS_"):
+    with pytest.raises(SettingsError, match="DATABASE_TENANTS|database names"):
         load_settings(env)
 
 
