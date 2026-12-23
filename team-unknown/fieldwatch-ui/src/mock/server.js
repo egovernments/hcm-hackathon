@@ -979,6 +979,7 @@ route("POST", /^\/api\/suggestions\/(\d+)\/decision$/, ([id], _, body) => {
   if (!user.permissions.edit_rules) fail(403, "READ_ONLY", "Only a rules owner can decide on a suggestion.");
   if (s.decision) fail(409, "CHANGED", "This suggestion has already been decided.");
   if (!["APPROVE", "REJECT"].includes(body?.decision)) fail(422, "INVALID", "Choose approve or reject.", { fields: ["decision"] });
+  if (body.decision === "REJECT" && blank(body.note)) fail(422, "MISSING_FIELD", "Say why you reject this suggestion.", { fields: ["note"] });
   let rule = null;
   if (body.decision === "APPROVE") {
     if (s.proposed_value == null) fail(422, "MOVE_NOT_ALLOWED", "There is no safe value to approve.");
@@ -986,7 +987,7 @@ route("POST", /^\/api\/suggestions\/(\d+)\/decision$/, ([id], _, body) => {
     createVersion(user, target, { base_version: target.version, params: { [s.param]: s.proposed_value }, note: body.note || `Approved suggestion ${s.id}.` }, { suggestion_id: s.id });
     rule = ruleOut(user, target);
   }
-  Object.assign(s, { decision: body.decision, decided_by: user.user_id, decided_at: iso(db.now) });
+  Object.assign(s, { decision: body.decision, decided_by: user.user_id, decided_at: iso(db.now), decision_note: blank(body.note) ? null : body.note.trim() });
   return { suggestion: clone(s), rule };
 });
 route("GET", /^\/api\/metrics$/, () => metrics(requireUser()));
