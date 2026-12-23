@@ -227,7 +227,7 @@ class PlantedCampaignTest {
                     createdtime bigint, createdby text, isdeleted boolean);
                 CREATE TABLE aa.stock (tenantid text, productvariantid text, referenceidtype text, transactiontype text, referenceid text, sendertype text,
                     receivertype text, receiverid text, senderid text, quantity bigint, createdtime bigint, additionaldetails jsonb, isdeleted boolean,
-                    lastmodifiedtime bigint, waybillnumber text);
+                    lastmodifiedtime bigint, waybillnumber text, clientreferenceid text);
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
                 INSERT INTO aa.project VALUES ('root', 'aa', NULL, '{}'), ('other', 'aa', 'root2.other', '{}');
                 INSERT INTO aa.project_address VALUES ('other', 'f1');
