@@ -1,10 +1,13 @@
 from fastapi.testclient import TestClient
 
-from app import report
+from app import main, report
 from app.main import app
 
 
-def test_other_host_names_are_refused_and_headers_are_set():
+def test_other_host_names_are_refused_and_headers_are_set(monkeypatch, tmp_path):
+    # The real page is built from ../frontend, which these tests do not need.
+    (tmp_path / "index.html").write_text("<!doctype html>")
+    monkeypatch.setattr(main, "STATIC", tmp_path)
     assert TestClient(app, base_url="http://attacker.example").get("/").status_code == 400
     response = TestClient(app, base_url="http://localhost").get("/")
     assert response.status_code == 200

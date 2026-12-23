@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Checks
+- The backend tests no longer need the screen to be built first.
+
 ### Added (frontend)
 - React project in `frontend/`, set up with the DIGIT UI components, lint, formatting and tests. See `frontend/README.md`.
 - One API client and hooks for the campaign and the conversation, with tests.
