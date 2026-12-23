@@ -2,26 +2,59 @@
 
 Turns messy microplanning spreadsheets into a clean, explained, reviewable microplan for eGov DIGIT HCM.
 
-**Start here → [ARCHITECTURE.md](ARCHITECTURE.md)**: architecture, decisions, standards and ownership.
+* **How we work, layer by layer → [TEAM_PLAN.md](TEAM_PLAN.md)**
+* **The database, one table at a time → [docs/database.md](docs/database.md)** (diagram: [docs/database.dbml](docs/database.dbml))
+* Architecture and decisions → [ARCHITECTURE.md](ARCHITECTURE.md)
+* Security, privacy and known gaps → [SECURITY.md](SECURITY.md)
+* Engineering standard every change follows → [agent_quality.md](agent_quality.md)
 
 ## Quickstart
+
+Needs Docker (for Postgres + PostGIS) and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 cd microplanner
 uv sync
-cp .env.example .env
+cp .env.example .env              # sets MP_DATABASE_URL to the local Docker database
 
-# PowerShell: $env:MP_ENV="test"; uv run pytest -q
-MP_ENV=test uv run pytest -q
+docker compose up -d db          # Postgres + PostGIS on localhost:5433
+uv run alembic upgrade head      # create the tables
 
-uv run microplanner run tests/fixtures/messy_microplan.csv \
-    --boundaries tests/fixtures/boundaries.json --scope TST_DIST --out var/package.json
+uv run pytest                    # uses its own database, microplanner_test
+uv run python scripts/demo_L0.py # the current layer's demo (its own database, microplanner_demo)
 
 uv run uvicorn app.api.main:app --reload   # http://localhost:8000/docs
 ```
 
-## Before every push
+The original in-memory pipeline still runs end to end while the layers replace it:
 
 ```bash
-uv run ruff format . && uv run ruff check . && uv run mypy app && MP_ENV=test uv run pytest -q
+uv run microplanner run tests/fixtures/messy_microplan.csv \
+    --boundaries tests/fixtures/boundaries.json --scope TST_DIST --out var/package.json
+```
+
+## Before every push (CI runs the same)
+
+```bash
+uv run ruff format . && uv run ruff check . && uv run mypy app tests migrations scripts && uv run pytest
+uv run alembic check             # models and migrations agree
+uv build                         # the package builds
+```
+
+Security scans (CI runs them too; Docker for gitleaks):
+
+```bash
+uv export --no-hashes --no-emit-project --format requirements-txt > requirements.audit.txt
+uvx pip-audit -r requirements.audit.txt --disable-pip --no-deps && rm requirements.audit.txt
+docker run --rm -v "$PWD:/scan" zricethezav/gitleaks:v8.30.1 dir /scan --no-banner --redact   # flags in .venv/ are third-party code
+```
+
+## Database changes
+
+Every table change is an Alembic migration, one per layer, in `migrations/versions/`:
+
+```bash
+uv run alembic revision --autogenerate -m "l1 upload"   # draft it from the models, then review by hand
+uv run alembic upgrade head
+uv run alembic downgrade -1                             # must work too
 ```
