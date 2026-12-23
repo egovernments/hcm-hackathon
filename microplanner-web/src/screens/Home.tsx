@@ -12,6 +12,9 @@ export function Home() {
     <>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 28 }}>
         <h1 className="grow">Campaign planning</h1>
+        <button className="s" onClick={() => go({ page: "masterData" })}>
+          Standard figures
+        </button>
         <button className="s" onClick={() => go({ page: "overview", id: null })}>
           Districts overview
         </button>

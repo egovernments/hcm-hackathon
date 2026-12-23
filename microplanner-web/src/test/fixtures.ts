@@ -8,12 +8,15 @@ import type {
   Dashboard,
   Issue,
   Location,
+  MasterData,
   Microplan,
   PlanNumber,
   PlanSummary,
   Preview,
   Rate,
   StoryEntry,
+  Tried,
+  VehicleOption,
 } from "../api/types";
 
 export function makeIssue(overrides: Partial<Issue> = {}): Issue {
@@ -78,6 +81,7 @@ export function makePlan(overrides: Partial<Microplan> = {}): Microplan {
   return {
     id: "mp_test",
     campaign_template_id: "llin_mass_campaign_v5",
+    master_data_id: "md_example",
     tenant_id: "kb",
     name: "LLIN 2026 – Test District",
     boundary_code: "TST_DIST",
@@ -225,4 +229,96 @@ export function makeCheck(overrides: Partial<Check> = {}): Check {
     ran_at: "2026-12-23T12:00:00Z",
     ...overrides,
   };
+}
+
+/** The example standard figures of the backend (app/master_data/example_standard_figures.json), cut down. */
+export function makeMasterData(overrides: Partial<MasterData> = {}): MasterData {
+  return {
+    id: "md_example",
+    code: "example_standard_figures",
+    version: 1,
+    label: "Example standard figures",
+    currency: "XAF",
+    note: "EXAMPLE figures until the programme confirms its own.",
+    is_active: true,
+    tables: {
+      area_norm: {
+        category: "workforce",
+        columns: ["households_per_team_day", "walk_km"],
+        rows: { urban: [90, 1], rural_sparse: [40, 5] },
+        units: { households_per_team_day: "households", walk_km: "km" },
+        roads: {},
+      },
+      vehicle: {
+        category: "logistics",
+        columns: ["bales_per_trip", "cost_per_km"],
+        rows: { motorbike: [2, 150], truck_6t: [110, 1000], canoe: [15, 400] },
+        units: { bales_per_trip: "bales", cost_per_km: "money" },
+        roads: { motorbike: ["paved", "dirt_road"], truck_6t: ["paved", "dirt_road"], canoe: [] },
+      },
+      road: {
+        category: "logistics",
+        columns: ["distance_factor", "cost_factor"],
+        rows: { dirt_road: [1.4, 1.3] },
+        units: {},
+        roads: {},
+      },
+      area_class: {
+        category: "facts",
+        columns: ["min_buildings_per_km2"],
+        rows: { urban: [1500], rural_sparse: [0] },
+        units: { min_buildings_per_km2: "buildings" },
+        roads: {},
+      },
+    },
+    rates: [
+      { key: "net_cost", value: 1250, category: "cost", unit: "money", note: "one net, delivered to the district" },
+      { key: "teams_per_supervisor", value: 5, category: "workforce", unit: "teams", note: null },
+    ],
+    ...overrides,
+  };
+}
+
+/** Site Alpha 1 with a tricycle: 2 trips and not 12, and 31,200 XAF less for transport. */
+export function makeTried(overrides: Partial<Tried> = {}): Tried {
+  return {
+    totals: [
+      { field: "trips", label: "Transport trips", unit: "trips", before: 12, after: 2 },
+      { field: "total_cost", label: "Total cost", unit: "money", before: 1_500_000, after: 1_468_800 },
+      { field: "transport_cost", label: "Transport cost", unit: "money", before: 45_000, after: 13_800 },
+      { field: "population", label: "Population", unit: "people", before: 2110, after: 2110 },
+    ],
+    areas: [
+      {
+        location_id: "loc_ha_a",
+        name: "HA Alpha",
+        totals: [{ field: "total_cost", label: "Total cost", unit: "money", before: 900_000, after: 868_800 }],
+      },
+    ],
+    sites: [
+      {
+        location_id: "loc_site_a1",
+        name: "Site Alpha 1",
+        health_area_id: "loc_ha_a",
+        changes: [{ field: "transport_cost", before: 45_000, after: 13_800 }],
+      },
+    ],
+    currency: "XAF",
+    ...overrides,
+  };
+}
+
+export function makeVehicleOptions(): VehicleOption[] {
+  return [
+    { vehicle: "tricycle", trips: 1, transport_cost: 19_500, allowed: true, reason: null, is_current: false },
+    { vehicle: "motorbike", trips: 11, transport_cost: 107_250, allowed: true, reason: null, is_current: true },
+    {
+      vehicle: "canoe",
+      trips: null,
+      transport_cost: null,
+      allowed: false,
+      reason: "not on a dirt road",
+      is_current: false,
+    },
+  ];
 }

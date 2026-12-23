@@ -768,3 +768,64 @@ main {
   margin: 0 0 18px;
   padding-left: 20px;
 }
+
+/* L9: money, standard figures, "Try it out" */
+.tile .v.money {
+  font-size: 26px;
+}
+.cost-parts li {
+  margin-bottom: 8px;
+}
+.share {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+  margin-top: 3px;
+}
+.share > div {
+  height: 100%;
+  background: var(--blue);
+}
+.t tr.not-allowed td {
+  color: var(--muted);
+}
+.t tr.is-now td {
+  font-weight: 600;
+}
+.moved {
+  background: var(--amber-soft);
+}
+.better {
+  color: var(--green-dark);
+  font-weight: 600;
+}
+.worse {
+  color: var(--red);
+  font-weight: 600;
+}
+.figure-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  align-items: center;
+}
+.scenarios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.amber-text {
+  color: var(--amber);
+}
+.try-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .try-grid {
+    grid-template-columns: 1fr;
+  }
+}

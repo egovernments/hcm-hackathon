@@ -99,6 +99,13 @@ const ASK: Record<string, string> = {
 };
 
 /** Not answered with a click: the user enters something, inside the question. The words are for "go on without it". */
+/** A value the file did not give, so the template's default counts: what it is about, by field. */
+const ASSUMED_WHAT: Record<string, { ask: string; says: string }> = {
+  transport_mode: { ask: "Which vehicle do these sites use?", says: "which vehicle" },
+  access: { ask: "What road leads to these sites?", says: "what road access" },
+  depot_distance_km: { ask: "How far is the depot from these sites?", says: "how far from the depot" },
+};
+
 const BY_HAND: Record<string, string> = {
   coordinates_far_away: "Go on without their places",
   default_value_used: "Keep the usual vehicle for all",
@@ -261,14 +268,17 @@ export function questionOf(issue: Issue, places: Location[]): Question {
     }
     case "default_value_used": {
       const sites = Array.isArray(e.location_ids) ? e.location_ids.map((id) => name(text(id))).filter(Boolean) : [];
-      const assumed = text(e.assumed);
+      const assumed = typeof e.assumed === "number" ? `${formatNumber(e.assumed)} km` : text(e.assumed);
       if (!sites.length || !assumed) break;
+      const what = ASSUMED_WHAT[issue.field ?? ""] ?? ASSUMED_WHAT.transport_mode;
+      const them = sites.length === 1 ? sites[0] : plural(sites.length, "site");
+      const shown = typeof e.assumed === "number" ? assumed : codeLabel(assumed).toLowerCase();
       return {
-        ask: ASK.default_value_used as string,
+        ask: what?.ask ?? (ASK.default_value_used as string),
         found:
-          `Your file does not say which vehicle ${sites.length === 1 ? sites[0] : plural(sites.length, "site")} ` +
-          `${sites.length === 1 ? "has" : "have"}. The plan uses ${codeLabel(assumed).toLowerCase()} until you say more.`,
-        yes: `Keep ${codeLabel(assumed).toLowerCase()} for ${sites.length === 1 ? "it" : "all"}`,
+          `Your file does not say ${what?.says ?? "which vehicle"} ${them} ${sites.length === 1 ? "has" : "have"}. ` +
+          `The plan uses ${shown} until you say more.`,
+        yes: `Keep ${shown} for ${sites.length === 1 ? "it" : "all"}`,
         no: "",
         onlyNote: true,
       };

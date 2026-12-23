@@ -2,6 +2,7 @@
 
 import type { Action, NumberChange, StoryEntry, TotalChange } from "../api/types";
 import { fieldLabel, formatNumber, rateLabel } from "../labels";
+import { changeWords, COST_FIELDS, formatMoney } from "./money";
 
 export function actionWords(a: Action): string {
   const place = a.place ?? "A place";
@@ -28,15 +29,18 @@ export function actionWords(a: Action): string {
 }
 
 /** What a planner cares about most comes first. */
-const ORDER = ["trips", "bales", "teams", "nets", "population", "days", "agents", "households"];
+const ORDER = ["total_cost", "trips", "bales", "teams", "nets", "population", "days", "agents", "households"];
 
 export function topNumbers(numbers: NumberChange[], most = 3): NumberChange[] {
   const rank = (n: NumberChange) => (ORDER.indexOf(n.field) + ORDER.length + 1) % (ORDER.length + 1);
   return [...numbers].sort((x, y) => rank(x) - rank(y)).slice(0, most);
 }
 
-export function numberWords(n: NumberChange): string {
-  return `${n.place}: ${fieldLabel(n.field).toLowerCase()} ${formatNumber(n.before)} → ${formatNumber(n.after)}`;
+/** `currency`: amounts of the cost fields are money. */
+export function numberWords(n: NumberChange, currency: string | null = null): string {
+  const show = (v: unknown) =>
+    COST_FIELDS.includes(n.field) && typeof v === "number" ? formatMoney(v, currency) : formatNumber(v);
+  return `${n.place}: ${fieldLabel(n.field).toLowerCase()} ${show(n.before)} → ${show(n.after)}`;
 }
 
 /** What was done, or that nothing was. */
@@ -46,11 +50,9 @@ export function headline(entry: StoryEntry): string {
   return others.length ? `${first}, and ${others.length} more` : (first ?? "");
 }
 
-/** "Transport trips: 15 → 8", for each total that moves. */
-export function totalWords(totals: TotalChange[]): string[] {
-  return totals
-    .filter((t) => t.before !== t.after)
-    .map((t) => `${t.label}: ${formatNumber(t.before)} → ${formatNumber(t.after)}`);
+/** "Transport trips: 15 → 8", for each total that moves; the cost first, in money. */
+export function totalWords(totals: TotalChange[], currency: string | null = null): string[] {
+  return changeWords(totals, currency);
 }
 
 /** Why each place looks as it does, for the map: every answer and change that touched it. */

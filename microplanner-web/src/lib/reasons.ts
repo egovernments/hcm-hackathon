@@ -152,6 +152,20 @@ export function reasonOf(issue: Issue, buildings: string | null = null): Reason 
         loss: "These villages stay without the place of the file.",
       };
     case "default_value_used":
+      if (issue.field === "access")
+        return {
+          source: "Your file does not say what road leads to these sites, so the plan assumes the usual one.",
+          estimate: false,
+          matters: "The road decides which vehicles can reach a site, and what a trip costs.",
+          loss: "",
+        };
+      if (issue.field === "depot_distance_km")
+        return {
+          source: "Your file does not say how far the depot is, so the plan assumes the usual distance.",
+          estimate: false,
+          matters: "The distance from the depot decides what bringing the bales costs.",
+          loss: "",
+        };
       return {
         source: "Your file has no vehicle we know for these sites, so the plan uses the usual one of this campaign.",
         estimate: false,

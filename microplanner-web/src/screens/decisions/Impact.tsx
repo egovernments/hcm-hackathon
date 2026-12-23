@@ -5,6 +5,7 @@ import type { Preview } from "../../api/types";
 import { useLoad } from "../../components/ui";
 import { actionWords, numberWords, topNumbers, totalWords } from "../../lib/story";
 import { plural } from "../../labels";
+import { useCurrency } from "../../components/Currency";
 
 export function Impact({ planId, issueId, no }: { planId: string; issueId: string; no: string }) {
   const preview = useLoad(() => api.previewDecision(planId, issueId, "accepted"), [planId, issueId]);
@@ -32,9 +33,10 @@ export function Impact({ planId, issueId, no }: { planId: string; issueId: strin
 
 function Changes({ preview }: { preview: Preview }) {
   const { entry, totals, closes } = preview;
-  const lines = totalWords(totals);
-  // The totals say it best; single places only when no total moves.
-  const places = lines.length ? [] : topNumbers(entry.numbers).map(numberWords);
+  const currency = useCurrency();
+  // The totals say it best, the cost first and in money; single places only when no total moves.
+  const lines = totalWords(totals, currency);
+  const places = lines.length ? [] : topNumbers(entry.numbers).map((n) => numberWords(n, currency));
   return (
     <ul className="list small">
       {lines.map((l) => (
