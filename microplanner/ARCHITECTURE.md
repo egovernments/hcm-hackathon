@@ -164,13 +164,14 @@ stateDiagram-v2
 | Plan | changes numbers, rates, villages and sites | `services/planning/` | Ch 7 to 9 |
 | Issues | accepts, edits or rejects each one | `services/issues/`, `planning/fixes.py` | Ch 11 |
 | Outside data | loads last campaign's households (WorldPop needs no action) | `services/outside_data/` | Ch 10 |
+| Buildings | says where the sites are, loads outlines, switches buildings on; decides about gaps and camps | `services/buildings/`, `planning/positions.py` | Ch 10.9 |
 | Final | finalises, downloads the files | `services/microplans/finalise.py`, `integrity/`, `export/` | Ch 13 |
 
 ---
 
 ## 6. Data model
 
-The 18 tables are described one by one in [docs/database.md](docs/database.md). The ideas behind them:
+The 20 tables are described one by one in [docs/database.md](docs/database.md). The ideas behind them:
 
 ### Places
 
@@ -244,7 +245,8 @@ microplanner/
 ├── docs/database.md         ← the spec: every table, with one story from start to end
 ├── docker-compose.yml       ← local Postgres + PostGIS
 ├── migrations/              ← Alembic, one migration per layer
-├── scripts/                 ← demo_L0.py … demo_L8.py: each layer, compared with the spec; demo_L6_score.py
+├── scripts/                 ← demo_L0.py … demo_L8.py: each layer, compared with the spec; demo_L6_score.py, demo_L7_score.py;
+│                              cut_buildings.py: the plan's area out of Google's file
 ├── app/
 │   ├── api/                 ← FastAPI: routes, schemas, dependencies
 │   ├── services/            ← BUSINESS LOGIC
@@ -257,6 +259,7 @@ microplanner/
 │   │   ├── calculation/     ← formulas (safe evaluator), the three slots and the winner
 │   │   ├── suggestions/     ← better vehicles
 │   │   ├── outside_data/    ← last campaign's households and WorldPop next to the plan
+│   │   ├── buildings/       ← whose is every roof, gaps between villages, better places for camps
 │   │   ├── issues/          ← raise, close and decide issues
 │   │   ├── integrity/       ← the nine checks before a plan is final
 │   │   ├── export/          ← the package, the Excel file, downloads, HCM's campaign file
@@ -514,10 +517,11 @@ ant auth login        # or set ANTHROPIC_API_KEY in your shell
 
 ## 18. Status & roadmap
 
-Done: L0 to L6 and L8, from the messy file to the final package and HCM's campaign file. What each layer holds is in
+Done: L0 to L8, from the messy file to the final package and HCM's campaign file. What each layer holds is in
 [TEAM_PLAN.md](TEAM_PLAN.md). Next:
 
 - Resolve places by map, aliases for old names.
+- Roads, rivers and travel time instead of straight lines for camps.
 - HCM login: the user from the auth token, roles, live households, rates and terrain to HCM's services.
 - Chat copilot (its own layer): Claude with read-only tools plus "propose a command", which the user confirms.
 

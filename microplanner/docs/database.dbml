@@ -162,6 +162,7 @@ Table location {
   parent_id text [ref: > location.id, note: 'the area it sits in; empty: the area of the plan']
   served_by_id text [ref: > location.id, note: 'settlements: the site that serves it']
   located_in_id text [ref: > location.id, note: 'sites: the village the site is in']
+  is_temporary bool [not null, default: false, note: 'sites: a camp for this campaign']
   boundary_code text
   boundary_match_id text [ref: > boundary_match.id]
   sheet_row_id text [ref: > sheet_row.id]
@@ -217,7 +218,7 @@ Table plan_assumption {
 Table reference_dataset {
   id text [pk, note: 'ds_...']
   microplan_id text [not null, ref: > microplan.id]
-  source text [not null, note: 'hcm_golden_set | worldpop']
+  source text [not null, note: 'hcm_golden_set | worldpop | boundary_shapes | google_open_buildings']
   label text [not null]
   data_year int [not null]
   record_count int [not null, note: 'households, or grid squares with people']
@@ -236,6 +237,33 @@ Table reference_point {
   people int [not null, note: 'more than 0']
   point geometry(Point,4326) [note: 'rounded to about 100 m']
   indexes { reference_dataset_id }
+}
+
+Table boundary_shape {
+  id text [pk, note: 'bs_...']
+  reference_dataset_id text [not null, ref: > reference_dataset.id]
+  boundary_code text [not null]
+  boundary_name text [not null, note: 'outside the plan: the code']
+  boundary_type text [note: 'empty: outside the plan']
+  path jsonb [note: 'HCM boundary type -> code, down to this one; empty: outside the plan']
+  shape geometry(MultiPolygon,4326) [not null]
+  indexes { (reference_dataset_id, boundary_code) [unique] }
+}
+
+Table building {
+  id bigint [pk, increment]
+  reference_dataset_id text [not null, ref: > reference_dataset.id]
+  point geometry(Point,4326) [not null]
+  area_m2 numeric [not null]
+  confidence numeric(4,3) [not null, note: 'how sure Google is that it is a roof']
+  shape_code text [note: 'the outline it is in, if any']
+  status text [not null, note: 'covered | too_far | site_unknown | not_in_plan | outside_plan | gap | owner_unknown']
+  location_id text [ref: > location.id, note: 'its village, if the plan has it']
+  indexes {
+    reference_dataset_id
+    location_id
+    point
+  }
 }
 
 Table reference_value {
