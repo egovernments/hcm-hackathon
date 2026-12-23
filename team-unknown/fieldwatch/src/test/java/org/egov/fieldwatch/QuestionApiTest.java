@@ -130,13 +130,13 @@ class QuestionApiTest {
     void howManyGetsANumberAndOtherQuestionsStartWithThreeRows() throws Exception {
         when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.ANY, Severity.HIGH, false, false, 0, 0, 0, Sort.USUAL, false, true));
         int high = count("severity = 'high'");
-        ask("d", "How many high flags are there?").andExpect(jsonPath("$.Answer.text").value(high + " flags.")).andExpect(jsonPath("$.Answer.total").value(high))
+        ask("d", "How many high flags are there?").andExpect(jsonPath("$.Answer.text").value(high + " high flags.")).andExpect(jsonPath("$.Answer.total").value(high))
                 .andExpect(jsonPath("$.Answer.flags").isEmpty()).andExpect(jsonPath("$.Answer.next").isEmpty());
         long one = db.sql("SELECT min(id) FROM flag").query(Long.class).single();
         ask("d", "How many times was flag " + one + " looked at?").andExpect(jsonPath("$.Answer.flags.length()").value(1)); // one flag is always shown
         when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.WORKERS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 0, Sort.USUAL, false, true));
         ask("d", "How many workers have flags?").andExpect(jsonPath("$.Answer.text").value(
-                db.sql("SELECT count(DISTINCT worker_ref) FROM flag").query(Integer.class).single() + " workers, with " + count("true") + " matching flags."))
+                db.sql("SELECT count(DISTINCT worker_ref) FROM flag").query(Integer.class).single() + " workers."))
                 .andExpect(jsonPath("$.Answer.groups").isEmpty());
         ask("other", "How many workers have flags?").andExpect(jsonPath("$.Answer.text").value("None in your areas."));
 
@@ -147,9 +147,14 @@ class QuestionApiTest {
         when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 5, Sort.NEWEST, false, false));
         ask("d", "the 5 newest flags").andExpect(jsonPath("$.Answer.first").value(5)).andExpect(jsonPath("$.Answer.flags.length()").value(5));
         when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.WORKERS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 1, Sort.USUAL, false, false));
-        int workers = answer("d", "Which worker has the most flags?").path("groups").size();
-        assertThat(workers).isGreaterThan(1); // one is shown, the others can be opened
-        ask("d", "Which worker has the most flags?").andExpect(jsonPath("$.Answer.first").value(1)).andExpect(jsonPath("$.Answer.total").value(workers));
+        JsonNode most = answer("d", "Which worker has the most flags?"); // a name, and the others can be opened
+        assertThat(most.path("first").asInt()).isZero();
+        assertThat(most.path("groups").size()).isGreaterThan(1);
+        assertThat(most.path("text").asText()).isEqualTo(most.at("/groups/0/name").asText() + ", with " + most.at("/groups/0/flags").asText() + " flags.");
+        ask("d", "Which workers have the most flags?").andExpect(jsonPath("$.Answer.first").value(3)); // also when the model chose one
+        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.OPEN, Severity.ANY, false, false, 0, 0, 1, Sort.NEWEST, false, false));
+        ask("d", "the newest open flag").andExpect(jsonPath("$.Answer.first").value(1))
+                .andExpect(jsonPath("$.Answer.text").value("The newest of " + count("status NOT IN ('DISMISSED', 'CLOSED')") + " open flags."));
     }
 
     /** The engine puts right what a small model often gets wrong. */

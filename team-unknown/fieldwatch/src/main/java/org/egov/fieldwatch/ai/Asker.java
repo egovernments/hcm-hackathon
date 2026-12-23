@@ -7,8 +7,10 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.egov.fieldwatch.ai.AskedDays.Period;
@@ -48,7 +50,7 @@ public class Asker {
      * @param hidden     words that were not sent and could not be used in the lookup
      * @param understood the lookup in plain words, so a wrong choice is easy to see
      * @param total      how many rows match, also those not listed
-     * @param first      how many rows to show at first. The others wait for a click
+     * @param first      how many rows to show at first, 0 when the text says it all. The others wait for a click
      * @param next       questions that look closer at this answer. They need no AI
      */
     @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
@@ -68,10 +70,15 @@ public class Asker {
         }
     }
 
-    record Found(long total, long flagCount, List<FlagRow> flags, List<GroupRow> groups) {}
+    record Found(long total, List<FlagRow> flags, List<GroupRow> groups) {}
 
     /** A few rows of these would hide what the question is about, such as whether it gets better. */
     private static final Set<Show> WHOLE = Set.of(Show.DAYS, Show.STATUSES, Show.SEVERITIES);
+    /** What a sentence can call by its name. */
+    private static final Set<Show> NAMED = Set.of(Show.WORKERS, Show.AREAS, Show.SUBAREAS, Show.PROBLEMS);
+    private static final Map<Sort, String> FIRST = Map.of(Sort.USUAL, "most urgent", Sort.NEWEST, "newest", Sort.OLDEST, "oldest",
+            Sort.LARGEST, "farthest from its limit", Sort.FEWEST, "most urgent");
+    private static final Pattern MORE_THAN_ONE = Pattern.compile("(?i)\\b(which|what) (workers|areas|teams|supervisors|problems|days|flags)\\b");
     private static final String DOWNWARD = "You can ask about this campaign in your own areas, and about the areas, workers and supervisors below you. "
             + "Supervisors at your level or above, other areas and other campaigns are not shown.";
 
@@ -127,8 +134,9 @@ public class Asker {
         if (!oneFlag && c.rules() != null && !c.rules().isEmpty() && rules.isEmpty()) return notUnderstood(masked);
         if (rules.size() > 1 && rules.size() == known.size()) rules = List.of(); // every rule is no choice
         Limits.Ai limits = Limits.current().ai();
-        // When one is asked for, one is shown and the rest is behind "Show more".
-        int rows = c.limit() <= 1 ? limits.askRows() : Math.min(c.limit(), limits.askMaxRows());
+        int asked = askedRows(c, masked);
+        // When one is asked for, the others can still be opened.
+        int rows = asked <= 1 ? limits.askRows() : Math.min(asked, limits.askMaxRows());
         Search search = new Search(show, rules, state, oneFlag || c.severity() == null ? Severity.ANY : c.severity(), !oneFlag && c.escalated(),
                 !oneFlag && c.overdue(), oneFlag ? Period.ALWAYS : period(c, masked, viewer), rows,
                 sort(c, show), masked.workers(), masked.flags(), masked.areas());
@@ -137,7 +145,8 @@ public class Asker {
         if (c.countOnly() && !oneFlag) {
             return new Answer(masked.text(), masked.hidden(), show, understood(search), number(search, found), found.total(), 0, List.of(), List.of(), List.of());
         }
-        return new Answer(masked.text(), masked.hidden(), show, understood(search), text(search, found), found.total(), firstRows(c, search), found.flags(), found.groups(),
+        return new Answer(masked.text(), masked.hidden(), show, understood(search), text(search, found, asked), found.total(),
+                firstRows(asked, search, found), found.flags(), found.groups(),
                 ReadyMade.next(show, !masked.workers().isEmpty(), viewer.hasSupervisorsBelow(), found, known));
     }
 
@@ -146,9 +155,15 @@ public class Asker {
         return c.sort() == null || c.sort() == (show == Show.FLAGS ? Sort.FEWEST : Sort.LARGEST) ? Sort.USUAL : c.sort();
     }
 
-    private static int firstRows(Choice c, Search search) {
-        if (c.limit() == 1 && !WHOLE.contains(search.show())) return 1;
-        return c.limit() > 0 || WHOLE.contains(search.show()) ? search.limit() : Limits.current().ai().askFirstRows();
+    /** "Which workers have the most?" asks for more than one, although a small model often reads it as one. */
+    private static int askedRows(Choice c, QuestionMask.Masked masked) {
+        return c.limit() == 1 && MORE_THAN_ONE.matcher(masked.text()).find() ? 0 : c.limit();
+    }
+
+    private static int firstRows(int asked, Search search, Found found) {
+        if (isOneName(search, found, asked)) return 0; // the sentence says it all
+        if (asked == 1 && search.show() == Show.FLAGS) return 1;
+        return asked > 1 || WHOLE.contains(search.show()) ? search.limit() : Limits.current().ai().askFirstRows();
     }
 
     /** Today is the newest day with flags. */
@@ -185,24 +200,36 @@ public class Asker {
         return parts;
     }
 
-    private static String text(Search s, Found found) {
+    /** Only what was asked for, in one sentence. It names the kind of flags, so a wrong lookup is easy to see. */
+    private static String text(Search s, Found found, int asked) {
         if (found.total() == 0) return "Nothing matches in your areas.";
-        if (s.show() == Show.FLAGS) {
-            return count(found.total(), s.show().noun) + (found.total() == 1 ? " matches." : " match." + (s.sort() == Sort.USUAL ? " The most urgent come first." : ""));
-        }
-        GroupRow first = found.groups().get(0);
-        String what = s.show().noun;
-        if (s.show() == Show.SUPERVISORS) return count(found.total(), what) + " below you. The first in the list has "
-                + count(first.open(), "open flag") + ", " + first.overdue() + " overdue.";
-        if (found.total() == 1) return "1 " + what + ", with " + count(found.flagCount(), "matching flag") + ".";
-        return count(found.total(), what) + ", with " + count(found.flagCount(), "matching flag") + ". The first in the list has " + first.flags() + ".";
+        if (isOneName(s, found, asked)) return found.groups().get(0).name() + ", with " + flags(s, found.groups().get(0).flags()) + ".";
+        if (s.show() == Show.FLAGS && asked == 1 && found.total() > 1) return "The " + FIRST.get(s.sort()) + " of " + flags(s, found.total()) + ".";
+        return number(s, found);
     }
 
-    /** One sentence, without a word about rows that are not shown. */
+    /** "Which worker has the most?" is answered with a name, unless two have as many. */
+    private static boolean isOneName(Search s, Found found, int asked) {
+        List<GroupRow> rows = found.groups();
+        return asked == 1 && NAMED.contains(s.show()) && !rows.isEmpty() && (rows.size() == 1 || rows.get(0).flags() != rows.get(1).flags());
+    }
+
     private static String number(Search s, Found found) {
         if (found.total() == 0) return "None in your areas.";
-        String rows = count(found.total(), s.show().noun);
-        return s.show() == Show.FLAGS ? rows + "." : rows + ", with " + count(found.flagCount(), "matching flag") + ".";
+        if (s.show() == Show.FLAGS) return flags(s, found.total()) + ".";
+        return count(found.total(), s.show().noun) + (s.show() == Show.SUPERVISORS ? " below you." : ".");
+    }
+
+    /** Such as "3 overdue high open flags" or "1 flag in review". */
+    private static String flags(Search s, long n) {
+        String kind = (s.escalated() ? "escalated " : "") + (s.overdue() ? "overdue " : "")
+                + (s.severity() == Severity.ANY ? "" : s.severity().name().toLowerCase(Locale.ROOT) + " ");
+        return switch (s.state()) {
+            case ANY -> count(n, kind + "flag");
+            case IN_REVIEW -> count(n, kind + "flag") + " in review";
+            case NOT_STARTED -> count(n, kind + "flag") + " nobody has started";
+            default -> count(n, kind + s.state().name().toLowerCase(Locale.ROOT) + " flag");
+        };
     }
 
     private static String count(long n, String what) {

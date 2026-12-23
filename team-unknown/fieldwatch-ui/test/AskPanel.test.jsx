@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const INFO = { typed: true, Questions: [{ id: "WORKERS", text: "Which workers have the most open flags?" }] };
 const ANSWER = {
-  sentToAi: "Flags of {WORKER} and {HIDDEN}", hidden: ["Asha"], show: "WORKERS", understood: ["Open flags", "By worker"], text: "1 worker, with 3 matching flags.", total: 1,
+  sentToAi: "Flags of {WORKER} and {HIDDEN}", hidden: ["Asha"], show: "WORKERS", understood: ["Open flags", "By worker"], text: "1 worker.", total: 1,
   flags: [], groups: [{ name: "W-TEST", flags: 3, open: 3, high: 1, overdue: 2, problems: ["Made-up problem"], flagIds: [7, 8] }],
   next: [{ id: "WORKER:W-TEST", text: "What happened with W-TEST?" }],
 };
@@ -35,27 +35,35 @@ test("shows the answer, what the AI read and which words were left out", async (
   expect(screen.getByRole("button", { name: INFO.Questions[0].text })).toBeTruthy();
   expect(screen.queryByText("Ready-made questions")).toBeNull();
   type("Flags of W-TEST and Asha");
-  expect(await screen.findByText("1 worker, with 3 matching flags.")).toBeTruthy();
+  expect(await screen.findByText("1 worker.")).toBeTruthy();
   expect(screen.getByText("Ready-made questions").closest("details").open).toBe(false);
   expect(S.answer).toHaveBeenCalledWith({ text: "Flags of W-TEST and Asha" });
-  expect(screen.getByText("Flags of {WORKER} and {HIDDEN}")).toBeTruthy();
+  expect(screen.getByText("Flags of {WORKER} and {HIDDEN}").closest("details").open).toBe(false); // there, but not in the way
+  expect(screen.queryByText("Made-up problem")).toBeNull(); // nobody asked what for
   expect(screen.getByText(/^Asha:/)).toBeTruthy();
   type("only the high ones");
   await vi.waitFor(() => expect(S.answer).toHaveBeenLastCalledWith({ text: "only the high ones", earlier: ["Flags of W-TEST and Asha"] }));
   fireEvent.click(screen.getByRole("button", { name: "New topic" }));
-  expect(screen.queryByText("1 worker, with 3 matching flags.")).toBeNull();
+  expect(screen.queryByText("1 worker.")).toBeNull();
   expect(screen.queryByText("Ready-made questions")).toBeNull();
   expect(screen.getByRole("heading", { name: "What would you like to know?" })).toBeTruthy();
   type("Flags of W-TEST and Asha");
-  await screen.findByText("1 worker, with 3 matching flags.");
+  await screen.findByText("1 worker.");
   expect(S.answer).toHaveBeenLastCalledWith({ text: "Flags of W-TEST and Asha" });
-  expect(screen.getByRole("link", { name: "Flag 7" }).getAttribute("href")).toBe("/flags/7");
+  const flag = { id: 7, title: "Made-up problem", severity: "high", status: "NEW", workerRef: "W-TEST", areaPath: "d1/", day: "2026-01-16", measured: 9, threshold: 4, innocentReason: "Made-up reason" };
+  S.answer.mockResolvedValueOnce({ ...ANSWER, show: "FLAGS", text: "2 flags.", total: 2, groups: [], flags: [flag, { ...flag, id: 8 }] });
+  type("flags of W-TEST");
+  expect((await screen.findByRole("link", { name: /#7/ })).getAttribute("href")).toBe("/flags/7");
+  expect(screen.queryByText(/Made-up reason/)).toBeNull();
+  S.answer.mockResolvedValueOnce({ ...ANSWER, show: "FLAGS", text: "1 flag.", total: 1, groups: [], flags: [{ ...flag, id: 9 }] });
+  type("flag 9");
+  expect(await screen.findByText(/Made-up reason/)).toBeTruthy(); // one flag is shown whole
   // On a small screen the panel makes way for the flag, and the talk is still there afterwards.
   window.innerWidth = 400;
-  fireEvent.click(screen.getByRole("link", { name: "Flag 7" }));
+  fireEvent.click(screen.getByRole("link", { name: /#9/ }));
   expect(screen.queryByRole("heading", { name: "Ask FieldWatch" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Ask FieldWatch" }));
-  expect(screen.getByText("1 worker, with 3 matching flags.")).toBeTruthy();
+  expect(screen.getByText("1 worker.")).toBeTruthy();
 });
 
 test("starts with a few rows, and shows the others on a click", async () => {
@@ -65,17 +73,23 @@ test("starts with a few rows, and shows the others on a click", async () => {
   show();
   fireEvent.click(await screen.findByRole("button", { name: "Ask FieldWatch" }));
   type("Which workers have flags?");
-  expect(await screen.findByText("Showing 3 of 12.")).toBeTruthy();
+  expect(await screen.findByText("W-TEST-3")).toBeTruthy();
   expect(screen.queryByText("W-TEST-4")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
   expect(screen.getByText("W-TEST-5")).toBeTruthy();
-  expect(screen.getByText("Showing 5 of 12.")).toBeTruthy();
+  expect(screen.getByText("The first 5 of 12.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^Show \d/ })).toBeNull();
   // Only a number: no rows and no button.
   S.answer.mockResolvedValueOnce({ ...ANSWER, text: "12 workers.", total: 12, first: 0, groups: [], next: [] });
   type("How many workers?");
   expect(await screen.findByText("12 workers.")).toBeTruthy();
-  expect(screen.queryByText(/^Showing 0/)).toBeNull();
+  expect(screen.getAllByText(/^The first/)).toHaveLength(1); // only of the answer before
+  // One name: the sentence says it, and the others can be opened.
+  S.answer.mockResolvedValueOnce({ ...ANSWER, text: "W-TEST-1, with 3 flags.", total: 5, first: 0, groups });
+  type("Who has the most?");
+  expect(await screen.findByText("W-TEST-1, with 3 flags.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show the list" }));
+  expect(screen.getAllByRole("region", { name: "Result" })).toHaveLength(2);
   // Refused: no word about names, because nothing was looked up.
   S.answer.mockResolvedValueOnce({ ...ANSWER, show: "NOTHING", text: "I only have information about this campaign's flags.", hidden: ["Paris"], understood: [], total: 0, first: 0, groups: [], next: [] });
   type("Is Paris nice?");

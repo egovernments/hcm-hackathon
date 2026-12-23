@@ -35,7 +35,8 @@ function useNamed() {
   return (text) => withAreaNames(text, names);
 }
 
-function Flags({ flags }) {
+/** What was measured and why it may be innocent is for a question about one flag. In a list, the link leads to it. */
+function Flags({ flags, one }) {
   const nameOf = useAreaName();
   return (
     <ul className="fw-ask-flags">
@@ -44,9 +45,9 @@ function Flags({ flags }) {
           <Link to={`/flags/${f.id}`}>{f.title} <span className="fw-num">#{f.id}</span></Link>
           <div className="tags"><SeverityTag severity={f.severity} /> <StatusTag status={f.status} /></div>
           <div className="fw-small">
-            {f.workerName || f.workerRef || "Whole area"} · {nameOf(f.areaPath)} · {formatDate(f.day)} · measured <b>{f.measured}</b>, limit {f.threshold}
+            {f.workerName || f.workerRef || "Whole area"} · {nameOf(f.areaPath)} · {formatDate(f.day)}{one && <> · measured <b>{f.measured}</b>, limit {f.threshold}</>}
           </div>
-          <div className="fw-small fw-muted">Possible innocent reason: {f.innocentReason}</div>
+          {one && <div className="fw-small fw-muted">Possible innocent reason: {f.innocentReason}</div>}
         </li>
       ))}
     </ul>
@@ -55,25 +56,19 @@ function Flags({ flags }) {
 
 function Groups({ show, groups }) {
   const nameOf = useAreaName();
-  // What each is flagged for, unless it is the same one thing all the way down.
-  const kinds = ["WORKERS", "AREAS", "SUBAREAS"].includes(show) && (groups.length === 1 || new Set(groups.map((g) => g.problems.join("; "))).size > 1);
+  const late = show === "SUPERVISORS"; // that question is about who is falling behind
   return (
     <div className="fw-table-wrap" tabIndex={0} role="region" aria-label="Result">
       <table className="fw-table">
-        <thead><tr><th scope="col">{GROUP_HEAD[show]}</th><th scope="col" className="r">Flags</th><th scope="col" className="r">High</th><th scope="col" className="r">Overdue</th></tr></thead>
+        <thead><tr><th scope="col">{GROUP_HEAD[show]}</th><th scope="col" className="r">Flags</th>{late && <th scope="col" className="r">Overdue</th>}</tr></thead>
         <tbody>
           {groups.map((g) => (
             <tr key={g.name}>
               <th scope="row">
                 {groupName[show]?.(g.name) ?? (GROUP_HEAD[show] === "Area" ? nameOf(g.name) : g.name)}
-                {kinds && <div className="fw-small fw-muted">{g.problems.join("; ")}</div>}
-                {g.flagIds.length > 0 && (
-                  <div className="open fw-small">Open {g.flagIds.slice(0, 3).map((id) => <Link key={id} to={`/flags/${id}`} aria-label={`Flag ${id}`}>#{id}</Link>)}</div>
-                )}
               </th>
               <td className="r">{g.flags}</td>
-              <td className="r">{g.high}</td>
-              <td className="r">{g.overdue ?? 0}</td>
+              {late && <td className="r">{g.overdue ?? 0}</td>}
             </tr>
           ))}
         </tbody>
@@ -99,7 +94,8 @@ function Answer({ a, next }) {
   const rows = a.flags.length + a.groups.length;
   const first = all ? rows : Math.min(a.first ?? rows, rows);
   const body = useRef(null);
-  const showAll = () => { setAll(true); body.current?.focus(); }; // the button goes away with the click
+  const showAll = () => setAll(true);
+  useEffect(() => { if (all) body.current?.focus(); }, [all]); // the button goes away with the click
   return (
     <>
       {a.hidden.length > 0 && a.show !== "NOTHING" && (
@@ -108,19 +104,20 @@ function Answer({ a, next }) {
         </Notice>
       )}
       <p className="text">{named(a.text)}</p>
-      {a.understood.length > 0 && <p className="fw-small fw-muted">Looked up: {named(a.understood.join(" · "))}</p>}
-      {rows > 0 && (
+      {first > 0 && (
         <div ref={body} className="rows" tabIndex={-1}>
-          {a.flags.length > 0 && <Flags flags={a.flags.slice(0, first)} />}
+          {a.flags.length > 0 && <Flags flags={a.flags.slice(0, first)} one={a.total === 1} />}
           {a.groups.length > 0 && <Groups show={a.show} groups={a.groups.slice(0, first)} />}
         </div>
       )}
-      {a.total > first && rows > 0 && <p className="fw-small fw-muted">Showing {first} of {a.total}.</p>}
-      {rows > first && <div><Button size="small" label={`Show ${rows - first} more`} onClick={showAll} /></div>}
-      <p className="fw-ask-sent">
-        {a.sentToAi == null ? "No AI was used for this answer." : <>The AI read only this, and the names of our rules: <q>{a.sentToAi}</q></>}
-      </p>
-      {next}
+      {rows > first && <div><Button size="small" label={first ? `Show ${rows - first} more` : "Show the list"} onClick={showAll} /></div>}
+      {rows === first && a.total > rows && rows > 0 && <p className="fw-small fw-muted">The first {rows} of {a.total}.</p>}
+      <details className="fw-ask-about">
+        <summary>About this answer</summary>
+        {a.understood.length > 0 && <p>Looked up: {named(a.understood.join(" · "))}</p>}
+        <p>{a.sentToAi == null ? "No AI was used for this answer." : <>The AI read only this, and the names of our rules: <q>{a.sentToAi}</q></>}</p>
+        {next}
+      </details>
     </>
   );
 }

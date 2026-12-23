@@ -130,10 +130,11 @@ count or result ever goes to the AI:**
    count (problem, state, severity, escalated, overdue, days), in which order, and whether only a number is asked for. It cannot write a query of its own.
 3. The engine runs the lookup in the user's own areas and writes the answer. The answer never goes back to the AI, and no question is kept.
 
-The answer shows how the question was understood, exactly what the AI read (`sentToAi`), and which words were not used. The lookups only read.
+The answer says which words were not used. "About this answer" opens how the question was understood and exactly what the AI read (`sentToAi`). The lookups only read.
 A new rule can be asked about at once, without a change in the code.
 
-**Short answers.** "How many ..." gets one sentence. Other answers start with three rows (`FIELDWATCH_ASK_FIRST_ROWS`), and a click shows the rest, up to ten.
+**Only what was asked.** "How many ..." gets one sentence, such as "3 high open flags.", and "Which worker has the most?" gets the name.
+A list shows each flag or name with its count. Measured values and the possible innocent reason are shown only for a single flag. Other answers start with three rows (`FIELDWATCH_ASK_FIRST_ROWS`), and a click shows the rest, up to ten.
 Days, statuses and severities are shown whole.
 
 **Nothing but this campaign.** A model knows a lot from its own training, and that cannot be cleared. It is never used: the agent can only name a lookup, and

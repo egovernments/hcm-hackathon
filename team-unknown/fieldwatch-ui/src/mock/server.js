@@ -1147,13 +1147,12 @@ function answerReadyMade(user, asked) {
     }));
     const workers = kind === "WORKER" ? [] : [...new Set(rows.map((f) => f.workerRef).filter(Boolean))].slice(0, 3);
     return {
-      ...answer, total: flags.length, text: flags.length ? `${plural(flags.length, "flag")} match. The most urgent come first.` : "Nothing matches in your areas.", flags: rows,
+      ...answer, total: flags.length, text: flags.length ? `${plural(flags.length, { "Open flags": "open flag" }[q.what] ?? "flag")}.` : "Nothing matches in your areas.", flags: rows,
       next: workers.map((w) => question("WORKER", w)),
     };
   }
   const groups = groupBy(flags, (f) => q.key(f, user));
-  const total = groups.reduce((n, g) => n + g.flags, 0);
-  const text = groups.length ? `${plural(groups.length, q.noun)}, with ${plural(total, "matching flag")}.` : "Nothing matches in your areas.";
+  const text = groups.length ? `${plural(groups.length, q.noun)}${q.show === "SUPERVISORS" ? " below you" : ""}.` : "Nothing matches in your areas.";
   const closer = { WORKERS: "WORKER", AREAS: "AREA" }[q.show];
   return { ...answer, total: groups.length, text, groups: groups.slice(0, 10).map((g) => ({ ...g, name: workerName(g.name) ?? g.name })), next: closer ? groups.slice(0, 3).map((g) => question(closer, g.name)) : [] };
 }

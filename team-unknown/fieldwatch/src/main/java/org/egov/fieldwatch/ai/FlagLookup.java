@@ -107,7 +107,7 @@ class FlagLookup {
                             rs.getBigDecimal("measured"),
                             rs.getBigDecimal("threshold"), rs.getString("innocent_reason"));
                 }).list();
-        return new Found(total[0], total[0], rows, List.of());
+        return new Found(total[0], rows, List.of());
     }
 
     Found groups(Search search, Viewer viewer) {
@@ -122,19 +122,18 @@ class FlagLookup {
             case SEVERITIES -> "SELECT f.severity AS name";
             default -> "SELECT " + DISMISSAL_REASON + " AS name";
         };
-        long[] totals = {0, 0};
+        long[] total = {0};
         List<GroupRow> rows = select("SELECT g.name, count(*) AS flags, count(*) FILTER (WHERE " + OPEN + ") AS open, count(*) FILTER (WHERE f.severity = 'high') AS high,"
                 + " count(*) FILTER (WHERE " + OPEN + " AND " + OVERDUE + ") AS overdue,"
                 + " array_agg(DISTINCT r.body->>'title') AS titles, (array_agg(f.id ORDER BY f.day DESC, f.id))[1 : " + Limits.current().ai().lookupSample() + "] AS ids,"
-                + " count(*) OVER () AS all_groups, sum(count(*)) OVER () AS all_flags"
+                + " count(*) OVER () AS all_groups"
                 + " FROM flag f" + WITH_RULE + " JOIN LATERAL (" + name + ") g ON g.name IS NOT NULL",
                 " GROUP BY g.name ORDER BY " + order(search), search, viewer).query((rs, n) -> {
-                    totals[0] = rs.getLong("all_groups");
-                    totals[1] = rs.getLong("all_flags");
+                    total[0] = rs.getLong("all_groups");
                     return new GroupRow(rs.getString("name"), rs.getLong("flags"), rs.getLong("open"), rs.getLong("high"), rs.getLong("overdue"),
                             List.of((String[]) array(rs, "titles")), List.of((Long[]) array(rs, "ids")));
                 }).list();
-        return new Found(totals[0], totals[1], List.of(), rows);
+        return new Found(total[0], List.of(), rows);
     }
 
     private static Object array(ResultSet rs, String column) throws SQLException {
