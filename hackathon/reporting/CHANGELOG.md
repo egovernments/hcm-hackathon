@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Demo plan
+- `docs/DEMO.md`: self-score against the judging criteria, demo script and what not to claim.
+
 ### Report Assistant in the HCM dashboard
 - The chat shows a report preview in a large window over the page, with its buttons and a box to ask for changes.
 - On screen: the summary of a finished report, the query behind a preview, sharing by employee code, a threshold alert, and a demo start time.
