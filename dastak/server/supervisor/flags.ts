@@ -87,6 +87,7 @@ export function flagsFor(
     if (!flags.some((f) => f.code === code && f.words === flag.words)) flags.push(flag);
   };
   const dosed = visit.children.filter((c) => c.status === 'delivered');
+  const doseShown = doseEvidence(visit, rules.no_pack_seen.evidenceSteps ?? []);
 
   if (visit.kind === 'visit' && visit.minutes !== null && visit.minutes < rules.short_visit.minMinutes!) {
     add('short_visit', { minutes: visit.minutes, minMinutes: rules.short_visit.minMinutes! });
@@ -107,7 +108,7 @@ export function flagsFor(
     if (child.given && child.due && child.given !== child.due) {
       add('wrong_pack', { ...childValues(child, visit.children), given: child.given, due: child.due });
     }
-    if (!child.packSeen) add('no_pack_seen', childValues(child, visit.children));
+    if (!child.packSeen && !doseShown) add('no_pack_seen', childValues(child, visit.children));
   }
 
   if (visit.children.some((c) => c.status === 'refused' && !c.refusalReasonGiven)) add('refusal_no_reason');
@@ -161,6 +162,16 @@ export function flagsFor(
 
   // Critical first, then in the order checked above (sort is stable).
   return flags.sort((a, b) => Number(b.severity === 'critical') - Number(a.severity === 'critical'));
+}
+
+/**
+ * The brain's own evidence that the dose was given: one of `steps` covered
+ * (the worker said the dose or the tablets were given) or partial (a clear
+ * photo of the pack being handed over). The same evidence the brain needs
+ * before it records a child as dosed.
+ */
+export function doseEvidence(visit: VisitEvidence, steps: readonly string[]): boolean {
+  return (visit.sop ?? []).some((step) => steps.includes(step.id) && step.status !== 'missed');
 }
 
 function localDayOf(evidence: VisitEvidence, timezone: string): string {

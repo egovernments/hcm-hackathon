@@ -31,6 +31,12 @@
     "no_pack_seen": {
       "enabled": true,
       "severity": "warning",
+      "//": "Fires only when the brain had no evidence of the dose either: no pack named for the child, and none of evidenceSteps covered (the worker said the dose or tablets were given) or partial (a clear photo of the pack being handed over).",
+      "evidenceSteps": [
+        "normal.watch_dose",
+        "normal.handover",
+        "away.watch_dose"
+      ],
       "words": "Child {child} ({age}) was recorded as dosed, but no pack was seen or mentioned.",
       "why": "The dose may not have been given.",
       "now": "Ask the worker.",

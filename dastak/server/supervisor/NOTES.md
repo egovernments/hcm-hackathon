@@ -71,7 +71,7 @@ its age band. Never a name.
 | `sick_child_dosed` | The brain's existing `sick child dosed` breach, once per sick child dosed | **critical** |
 | `short_visit` | A visit (not a skip) took less than `minMinutes` | 2 min, **critical** |
 | `wrong_pack` | A dosed child's pack names a product, and it is not the one for the child's age band | **critical** |
-| `no_pack_seen` | A child marked delivered with no `packGiven` | |
+| `no_pack_seen` | A child marked delivered with no `packGiven`, and none of the rule's `evidenceSteps` (dose watched, tablets handed over) covered or partial: the brain had neither the worker's words nor a clear photo of the pack | |
 | `key_message_missed` | A child was dosed and the brain's SOP check has one of the `messages` step ids as `missed` | |
 | `no_caregiver_voice` | Nobody but the worker was heard (see below) | |
 | `doorway_reused` | Doorway dHash within `maxHammingDistance` bits of another visit's, in `lookbackDays` | 6 bits, 7 days |

@@ -95,6 +95,29 @@ test('children are numbered among the children only, never by place in the house
   );
 });
 
+test('no pack seen only when the brain had no evidence of the dose either', () => {
+  const unnamed = [child({ packSeen: false, given: null })];
+  const withSop = (sop: Array<{ id: string; status: 'covered' | 'partial' | 'missed' }>) =>
+    codes(evidence({ children: unnamed, sop })).filter((code) => code === 'no_pack_seen');
+  // The worker said the dose was given and watched.
+  assert.deepEqual(withSop([{ id: 'normal.watch_dose', status: 'covered' }]), []);
+  // A clear photo of the pack handed over, with the worker asking for the dose.
+  assert.deepEqual(withSop([{ id: 'normal.watch_dose', status: 'partial' }]), []);
+  // The worker said the tablets were handed over.
+  assert.deepEqual(withSop([{ id: 'normal.handover', status: 'covered' }]), []);
+  assert.deepEqual(withSop([{ id: 'away.watch_dose', status: 'covered' }]), []);
+  // Neither said nor shown: flagged.
+  assert.deepEqual(
+    withSop([
+      { id: 'normal.watch_dose', status: 'missed' },
+      { id: 'normal.handover', status: 'missed' },
+      { id: 'normal.health_talk', status: 'covered' },
+    ]),
+    ['no_pack_seen'],
+  );
+  assert.deepEqual(withSop([]), ['no_pack_seen']);
+});
+
 test('an unknown age says so rather than guessing', () => {
   const [flag] = flagsFor(evidence({ children: [child({ packSeen: false, ageBand: null, ageBandMonths: null })] }), [], config);
   assert.equal(flag!.words, 'Child 1 of 1 (age not recorded) was recorded as dosed, but no pack was seen or mentioned.');
