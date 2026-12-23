@@ -72,6 +72,10 @@ export const FieldWatchService = {
   // Advice for the start of the day
   dayAdvice: () => digit("/advice/v1/_search"),
 
+  // Ask FieldWatch: { text, earlier } for a typed question, or { readyMade }
+  questions: () => digit("/question/v1/_search"),
+  answer: async (question) => (await digit("/question/v1/_answer", { Question: question })).Answer,
+
   // Scoreboard
   metrics: async (criteria = {}) => (await digit("/metrics/v1/_search", { Metrics: criteria })).Metrics,
   brief: () => api("GET", "/api/brief"), // mock only

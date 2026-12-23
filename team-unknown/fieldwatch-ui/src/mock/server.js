@@ -1047,6 +1047,48 @@ function brief(user) {
   return { day: CAMPAIGN.day, text: parts.join(" "), source: "template", open: s.open, highOpen: s.high, closed, dismissed, overdue: s.overdue };
 }
 
+// ---------------------------------------------------------- Ask FieldWatch
+// The mock has no AI, so it answers only the ready-made questions, by counting.
+
+const isOpen = (f) => !FINAL.has(f.status);
+const READY_MADE = [
+  { id: "FIRST", text: "What should I check first?", show: "FLAGS", what: "Open flags", keep: isOpen },
+  { id: "WORKERS", text: "Which workers have the most open flags?", show: "WORKERS", what: "Open flags", by: "By worker", noun: "worker", keep: isOpen, key: (f) => f.workerRef },
+  { id: "AREAS", text: "Which areas have the most open flags?", show: "AREAS", what: "Open flags", by: "By area", noun: "area", keep: isOpen, key: (f) => f.areaPath },
+  { id: "PROBLEMS", text: "Which problems come up most?", show: "PROBLEMS", what: "All flags", by: "By problem", noun: "problem", keep: () => true, key: (f) => f.title },
+  {
+    id: "REASONS", text: "Why are flags dismissed?", show: "DISMISSAL_REASONS", what: "Dismissed flags", by: "By reason for dismissing", noun: "reason",
+    keep: (f) => f.status === "DISMISSED", key: (f) => f.trail.filter((e) => e.toStatus === "DISMISSED").at(-1)?.reasonCode,
+  },
+];
+
+function answerReadyMade(user, asked) {
+  if (asked.readyMade == null) {
+    if (blank(asked.text)) fail(400, "MISSING_FIELD", MISSING, { fields: ["Question.text"] });
+    fail(503, "AI_OFF", "Typed questions are switched off. Please choose a ready-made question.");
+  }
+  const q = READY_MADE.find((r) => r.id === asked.readyMade) || fail(400, "INVALID_ENTITY", INVALID, { fields: ["Question.readyMade"] });
+  const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+  const flags = visibleFlags(user).filter(q.keep).map((f) => detail(f, user)).sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.level - a.level || a.id - b.id);
+  const answer = { sentToAi: null, hidden: [], show: q.show, understood: [q.what, q.by].filter(Boolean), flags: [], groups: [] };
+  if (!q.key) {
+    const rows = flags.slice(0, 10).map((f) => ({
+      id: f.id, title: f.title, severity: f.severity, status: f.status, level: f.level, workerRef: f.workerRef, areaPath: f.areaPath, day: f.day,
+      measured: f.measured, threshold: f.threshold, innocentReason: f.innocentReason,
+    }));
+    return { ...answer, total: flags.length, text: flags.length ? `${count(flags.length, "flag")} match. The most urgent come first.` : "Nothing matches in your areas.", flags: rows };
+  }
+  const by = new Map();
+  for (const f of flags) if (q.key(f)) by.set(q.key(f), [...(by.get(q.key(f)) || []), f]);
+  const groups = [...by].map(([name, list]) => ({
+    name, flags: list.length, open: list.filter(isOpen).length, high: list.filter((f) => f.severity === "high").length,
+    problems: [...new Set(list.map((f) => f.title))], flagIds: list.map((f) => f.id).slice(0, 12),
+  })).sort((a, b) => b.flags - a.flags || b.high - a.high);
+  const total = groups.reduce((n, g) => n + g.flags, 0);
+  const text = groups.length ? `${count(groups.length, q.noun)}, with ${count(total, "matching flag")}.` : "Nothing matches in your areas.";
+  return { ...answer, total: groups.length, text, groups: groups.slice(0, 10) };
+}
+
 // ---------------------------------------------------------------- router
 
 const routes = [];
@@ -1087,6 +1129,11 @@ call("/flag/activity/v1/_search", (_, __, body) => {
   if (body.Activity?.flagId == null) fail(400, "MISSING_FIELD", MISSING, { fields: ["Activity.flagId"] });
   return { Activity: activity(visibleFlag(user, body.Activity.flagId), user) };
 });
+call("/question/v1/_search", () => {
+  requireUser();
+  return { typed: false, Questions: READY_MADE.map(({ id, text }) => ({ id, text })) };
+});
+call("/question/v1/_answer", (_, __, body) => ({ Answer: answerReadyMade(requireUser(), body.Question || {}) }));
 call("/metrics/v1/_search", (_, __, body) => metrics(requireUser(), body.Metrics || {}));
 call("/rule/v1/_search", (_, __, body) => {
   requireUser();
