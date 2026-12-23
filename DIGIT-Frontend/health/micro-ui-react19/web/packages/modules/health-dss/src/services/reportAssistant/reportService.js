@@ -1,5 +1,5 @@
 /**
- * Calls to the report service (hackathon/reporting/openapi/report-service.yaml).
+ * The client of the report service (hackathon/reporting/openapi/report-service.yaml).
  * The service is used only when the global configuration gives its address in
  * REPORT_SERVICE_URL; without one the screen keeps to its sample data.
  */
@@ -7,39 +7,69 @@
 /** The address of the service, without a trailing slash; empty when none is configured. */
 export const reportServiceUrl = (globalConfigs) => (globalConfigs?.getConfig("REPORT_SERVICE_URL") || "").replace(/\/+$/, "");
 
-/** A campaign of the service's context search, as the screen lists campaigns. */
-export const toCampaign = (context, names = {}) => ({
-  number: context.contextId,
-  name: names[context.contextId] || context.contextId,
-  start: context.campaignStartDate,
-  end: context.campaignEndDate,
-});
-
-/** The service gives campaign numbers only; HCM's campaign search has their names. */
-const campaignNames = async (tenantId) => {
-  try {
-    const response = await Digit.CustomService.getResponse({
-      url: "/project-factory/v1/project-type/search",
-      body: { CampaignDetails: { tenantId, pagination: { limit: 100, offset: 0 } } },
-    });
-    return Object.fromEntries((response?.CampaignDetails || []).map((item) => [item.campaignNumber, item.campaignName]));
-  } catch {
-    // The list still works with numbers in place of names.
-    return {};
+/** An error answer of the service, or a failure to reach it (code "UNREACHABLE"). */
+export class ReportError extends Error {
+  constructor(code, message, correlationId) {
+    super(message || code);
+    this.code = code;
+    this.correlationId = correlationId;
   }
+}
+
+/** Only what the service needs to know the caller: no names, phone numbers or e-mail. */
+const identity = (user) =>
+  user && { uuid: user.uuid, tenantId: user.tenantId, roles: (user.roles || []).map(({ code, tenantId }) => ({ code, tenantId })) };
+
+const failure = async (response) => {
+  const body = await response.json().catch(() => ({}));
+  const error = body.Errors?.[0];
+  return new ReportError(error?.code || "UNREACHABLE", error?.message, body.ResponseInfo?.correlationId);
 };
 
-/** The campaigns the signed-in user may report on. */
-export const searchCampaigns = async (baseUrl, tenantId) => {
-  const token = Digit.UserService.getUser()?.access_token;
-  const [response, names] = await Promise.all([
-    Digit.CustomService.getResponse({
-      url: `${baseUrl}/meta/context/_search`,
-      body: { criteria: { tenantId }, limit: 100 },
-      headers: { "auth-token": token },
-      useCache: false,
-    }),
-    campaignNames(tenantId),
-  ]);
-  return (response?.contexts || []).map((context) => toCampaign(context, names));
+/**
+ * @param baseUrl address of the service
+ * @param session returns { token, user } of the signed-in user
+ * @param fetcher stands in for fetch in tests
+ */
+export const createReportClient = (baseUrl, session, fetcher = (...args) => fetch(...args)) => {
+  const request = async (url, init) => {
+    const response = await fetcher(url, init).catch(() => {
+      throw new ReportError("UNREACHABLE");
+    });
+    if (!response.ok) throw await failure(response);
+    return response;
+  };
+
+  const post = async (path, body) => {
+    const { token, user } = session();
+    const response = await request(`${baseUrl}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "auth-token": token },
+      body: JSON.stringify({ RequestInfo: { apiId: "hcm-report-ui", authToken: token, userInfo: identity(user) }, ...body }),
+    });
+    return response.json();
+  };
+
+  return {
+    contexts: (tenantId) => post("/meta/context/_search", { criteria: { tenantId }, limit: 100 }),
+    boundaries: (criteria) => post("/meta/boundaries/_search", { criteria, limit: 100 }),
+    templates: (tenantId, contextId) => post("/templates/_search", { criteria: { tenantId, contextId }, limit: 100 }),
+    template: (tenantId, code) => post("/templates/_get", { tenantId, code }),
+    preview: (spec) => post("/reports/_preview", { spec }),
+    create: (spec, idempotencyKey, acknowledgeLarge) => post("/reports/_create", { spec, idempotencyKey, acknowledgeLarge }),
+    runs: (tenantId, contextId) => post("/reports/_search", { criteria: { tenantId, contextId, mine: true }, limit: 50 }),
+    cancel: (tenantId, id) => post("/reports/_cancel", { tenantId, id }),
+    download: (tenantId, id) => post("/reports/_download", { tenantId, id }),
+    saveTemplate: (name, spec, idempotencyKey) => post("/templates/_create", { idempotencyKey, template: { name, visibility: "USER", spec } }),
+    schedules: (tenantId, contextId) => post("/schedules/_search", { criteria: { tenantId, contextId, status: ["ACTIVE"] }, limit: 50 }),
+    schedule: (schedule, idempotencyKey) => post("/schedules/_create", { idempotencyKey, schedule }),
+    cancelSchedule: (tenantId, id) => post("/schedules/_cancel", { tenantId, id }),
+    notifications: (tenantId) => post("/notifications/_search", { criteria: { tenantId }, limit: 20 }),
+    acknowledge: (tenantId, ids) => post("/notifications/_acknowledge", { tenantId, ids }),
+    /** A file named by download(). Its path already holds the service's base path. */
+    file: async (downloadPath) => {
+      const url = new URL(downloadPath, new URL(baseUrl, window.location.origin)).href;
+      return (await request(url, { headers: { "auth-token": session().token } })).blob();
+    },
+  };
 };

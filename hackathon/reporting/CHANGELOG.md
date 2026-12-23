@@ -25,6 +25,12 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Notifications is now a labelled button at the right of the campaign card.
 - A deployment can set REPORT_TENANT_ID to ask for another tenant's reports than the signed-in user's.
 - The campaign list comes from the report service's context search when REPORT_SERVICE_URL is set.
+- A client for the report service: one place for calls, the caller's identity and error codes.
+- With REPORT_SERVICE_URL set, the screen uses the service for campaigns, areas, templates, preview, creation, history, cancel and download.
+- The connected screen lists reports under the same headings and tiles as the sample screen.
+- On the report service the screen uses the sample assistant's components: chat, preview beside it, reports table, schedules and notifications.
+- The area question skips single-area levels and shows names.
+- Saved templates preview and run; scheduling is offered only while a campaign runs.
 
 ### Report service on Java
 - Chat: sessions and messages. The model proposes in one strict call per step; the server checks scope, works out every figure and audits every turn.

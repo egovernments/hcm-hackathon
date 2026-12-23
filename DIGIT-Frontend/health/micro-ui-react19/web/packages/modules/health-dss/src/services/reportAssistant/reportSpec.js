@@ -1,0 +1,53 @@
+/** What a report request is made of, and how the screen words the service's codes. */
+
+export const ACTIVE_STATUSES = ["QUEUED", "RUNNING"];
+
+/**
+ * The request for preview and create. Only what the user chose is sent; the service fills in
+ * the rest. Columns are sent only when changed, and then for every sheet, in the template's order.
+ */
+export const buildSpec = ({ tenantId, contextId, template, format, locale, areaCode, cycle, from, to, hidden = {} }) => {
+  const filters = {
+    ...(cycle && { cycle: { values: [Number(cycle)] } }),
+    ...((from || to) && { date_range: { ...(from && { from }), ...(to && { to }) } }),
+  };
+  const changed = Object.values(hidden).some((columns) => columns.length);
+  return {
+    tenantId,
+    contextId,
+    templateCode: template.code,
+    format,
+    locale,
+    ...(areaCode && { boundaryCodes: [areaCode] }),
+    ...(Object.keys(filters).length && { filters }),
+    ...(changed && {
+      sheets: template.sheets.map(({ key, columns }) => ({ key, columns: columns.filter((code) => !(hidden[key] || []).includes(code)) })),
+    }),
+  };
+};
+
+/** A suggestion for a large report: objects merge, arrays replace. */
+export const applyPatch = (spec, patch) => {
+  const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
+  return Object.entries(patch).reduce(
+    (next, [key, value]) => ({ ...next, [key]: isObject(value) && isObject(next[key]) ? applyPatch(next[key], value) : value }),
+    { ...spec },
+  );
+};
+
+/** "HCM_REPORT_COLUMN_COVERAGE_PCT" reads "Coverage pct" while HCM has no message for it. */
+export const readable = (code = "") => {
+  const words = code
+    .replace(/^HCM_REPORT_(COLUMN_|SHEET_|TAG_|SUGGESTION_)?/, "")
+    .replace(/_(TITLE|DESCRIPTION|LOGIC)$/, "")
+    .replace(/_/g, " ")
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+export const labelOf = (t, code) => {
+  const text = t(code);
+  return text === code ? readable(code) : text;
+};
+
+export const templateName = (t, template) => template.name || labelOf(t, template.titleCode || template.code);

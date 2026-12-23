@@ -29,7 +29,7 @@ const ScheduleForm = ({ onSchedule }) => {
     event.preventDefault();
     const parts = [t(REPEATS[form.repeat]), form.date, form.time];
     if (repeating) parts.push(`${t(RA.UNTIL)} ${form.until}`);
-    onSchedule(parts.join(" · "));
+    onSchedule(parts.join(" · "), form);
   };
 
   return (

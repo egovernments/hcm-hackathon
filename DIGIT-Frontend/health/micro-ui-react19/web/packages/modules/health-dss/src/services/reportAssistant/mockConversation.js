@@ -69,9 +69,9 @@ export const interpret = (sentence, report, t) => {
   const answers = {};
   report.prompts.forEach((prompt) => {
     // A choice typed exactly, else a known phrase.
-    const exact = prompt.options.find((option) => plain(t(option)) === text);
+    const exact = prompt.options.find((option) => plain(t(option)) === text || (prompt.id === "area" && text.includes(plain(t(option)))));
     const phrase = (PHRASES[prompt.id] || []).find(([pattern]) => pattern.test(text));
-    const value = exact || (phrase && phrase[1]);
+    const value = exact || (phrase && prompt.options.includes(phrase[1]) && phrase[1]);
     if (value) answers[prompt.id] = value;
   });
 

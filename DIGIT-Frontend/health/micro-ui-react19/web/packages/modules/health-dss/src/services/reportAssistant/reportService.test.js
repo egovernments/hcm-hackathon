@@ -1,16 +1,38 @@
 import { expect, test } from "vitest";
-import { reportServiceUrl, toCampaign } from "./reportService";
+import { createReportClient, reportServiceUrl } from "./reportService";
 
 const config = (value) => ({ getConfig: () => value });
+const session = () => ({
+  token: "token-1",
+  user: { uuid: "u-1", tenantId: "demo", name: "Not sent", roles: [{ code: "R", tenantId: "demo", name: "Not sent" }] },
+});
+const answer = (status, body) => ({ ok: status < 400, status, json: async () => body });
 
 test("there is no service address unless one is configured", () => {
   expect(reportServiceUrl(undefined)).toBe("");
-  expect(reportServiceUrl(config(undefined))).toBe("");
-  expect(reportServiceUrl(config("http://reports.test/v1/"))).toBe("http://reports.test/v1");
+  expect(reportServiceUrl(config("/report-service/v1/"))).toBe("/report-service/v1");
 });
 
-test("a campaign takes its HCM name, or its number when there is none", () => {
-  const context = { contextId: "CMP-1", campaignStartDate: "2026-11-01", campaignEndDate: "2027-01-31" };
-  expect(toCampaign(context, { "CMP-1": "Bednets" })).toEqual({ number: "CMP-1", name: "Bednets", start: "2026-11-01", end: "2027-01-31" });
-  expect(toCampaign(context).name).toBe("CMP-1");
+test("a call carries the token and only what identifies the caller", async () => {
+  const calls = [];
+  const client = createReportClient("/svc", session, async (url, init) => {
+    calls.push([url, init]);
+    return answer(200, { contexts: [] });
+  });
+  await client.contexts("demo");
+  const [url, init] = calls[0];
+  expect(url).toBe("/svc/meta/context/_search");
+  expect(init.headers["auth-token"]).toBe("token-1");
+  expect(JSON.parse(init.body).RequestInfo.userInfo).toEqual({ uuid: "u-1", tenantId: "demo", roles: [{ code: "R", tenantId: "demo" }] });
+});
+
+test("an error answer keeps the service's code and support reference", async () => {
+  const body = { Errors: [{ code: "OUT_OF_SCOPE", message: "Outside" }], ResponseInfo: { correlationId: "c-1" } };
+  const client = createReportClient("/svc", session, async () => answer(403, body));
+  await expect(client.runs("demo", "c")).rejects.toMatchObject({ code: "OUT_OF_SCOPE", correlationId: "c-1" });
+});
+
+test("a service that cannot be reached is reported as such", async () => {
+  const client = createReportClient("/svc", session, async () => Promise.reject(new TypeError("offline")));
+  await expect(client.templates("demo", "c")).rejects.toMatchObject({ code: "UNREACHABLE" });
 });

@@ -63,7 +63,8 @@ hackathon/reporting/frontend/node_modules/.bin/vitest run --root DIGIT-Frontend/
 
 ## Report service
 
-Set `REPORT_SERVICE_URL` in the global configuration to the base address of the report service
-(the mock: `http://localhost:4010`). The campaign list then comes from `meta/context/_search`,
-with names from HCM's campaign search. Without the setting the screen uses sample campaigns.
-Reports, templates and notifications are still sample data.
+Set `REPORT_SERVICE_URL` in the global configuration to the base address of the report service,
+or to a path the web server forwards to it (the service sends no CORS headers). The screen then
+takes campaigns, areas, templates, preview, creation, history, cancel and download from the
+service. Schedules, chat and notifications are hidden until the service offers them. Without the
+setting the whole screen uses sample data.
