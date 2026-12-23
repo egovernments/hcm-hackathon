@@ -2132,6 +2132,60 @@ async function phaseC(state: SmokeState): Promise<void> {
         : `the whole VisitResult, at ${visitStorePath()} - lost on redeploy`)
     );
   });
+
+  await check('checklist answers reach the task, and only the known ones (#283)', async () => {
+    // H1's household with a second, refused child: eligibility answers for
+    // both, the delivery checklist for the dosed one only. Made-up names. A
+    // visit id of its own, so the tasks are created with the answers rather
+    // than found from an earlier run without them.
+    const fixture = readFixture('h01_normal_delivery_sop_followed');
+    const visitId = `${VISIT_ID}-chk`;
+    const base = resultFromFixture(fixture);
+    const dosed = base.delivery[0];
+    assert(dosed, 'H1 has no delivery line');
+    const refusedIndex = base.individuals.length;
+    const result: VisitResult = {
+      ...base,
+      individuals: [...base.individuals, { name: 'Meena Testchild', isHead: false, age: 2 }],
+      household: { ...base.household, memberCount: base.household.memberCount + 1 },
+      delivery: [...base.delivery, { individualIndex: refusedIndex, product: 'SPAQ 2', status: 'refused' }],
+      hcmOutcome: 'delivered',
+      eligibility: [
+        { individualIndex: dosed.individualIndex, sick: false, fever: false, spaqRecently: false },
+        { individualIndex: refusedIndex, sick: false, fever: null, spaqRecently: true },
+      ],
+      sop: [
+        { item: 'Give the health talk', kind: 'action', status: 'covered' },
+        { item: 'Hand over the tablets for days 2 and 3', kind: 'action', status: 'covered' },
+      ],
+    };
+    await client.writeVisit({ ...fixture.capture, visitId }, result);
+
+    const refs = [dosed.individualIndex, refusedIndex].map((i) => clientRef(visitId, REF_SUFFIX.task(i)));
+    const body = await client.rawPost<{ Tasks?: Array<{ clientReferenceId: string; additionalFields?: { fields?: Array<{ key: string; value: string }> } }> }>(
+      HCM_PATHS.taskSearch,
+      { Task: { clientReferenceId: refs } },
+      'smoke checklist read-back',
+      { tenantId: TENANT(), limit: refs.length, offset: 0, includeDeleted: false },
+    );
+    const fieldsOf = (ref: string) =>
+      Object.fromEntries(
+        (body.Tasks?.find((t) => t.clientReferenceId === ref)?.additionalFields?.fields ?? [])
+          .filter((f) => /^(ec\d|ACTION\d)$/.test(f.key))
+          .map((f) => [f.key, f.value] as const)
+          .sort(([a], [b]) => a.localeCompare(b)),
+      );
+    const [dosedFields, refusedFields] = refs.map(fieldsOf);
+    const want = (got: Record<string, string>, expected: Record<string, string>, who: string) =>
+      assert(
+        JSON.stringify(got) === JSON.stringify(expected),
+        `${who}: HCM holds ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`,
+      );
+    want(dosedFields!, { ACTION1: 'true', ACTION3: 'true', ec1: 'NO', ec2: 'NO', ec3: 'YES' }, 'dosed child');
+    // fever unknown: left out. SPAQ given recently: ec3 NO. No delivery checklist for a refusal.
+    want(refusedFields!, { ec1: 'NO', ec3: 'NO' }, 'refused child');
+    return `dosed ${JSON.stringify(dosedFields)}; refused ${JSON.stringify(refusedFields)} (visit ${visitId})`;
+  });
 }
 
 // ---------------------------------------------------------------------------
