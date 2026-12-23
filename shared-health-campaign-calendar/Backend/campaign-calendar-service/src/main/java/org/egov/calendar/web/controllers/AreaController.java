@@ -46,6 +46,74 @@ public class AreaController {
 
     private final AreaService areaService;
     private final AdminKeyGuard adminKeyGuard;
+    private final org.egov.calendar.service.area.OsmImportService osmImport;
+    private final org.egov.calendar.service.area.AreaMatchService areaMatches;
+
+    /**
+     * Fetch a country's area list from OpenStreetMap, once: {"countryCode": "NG", "levels"?, "refresh"?}. Partners pick
+     * places from it, and campaigns from HCM and elsewhere are matched to it. Administrator only.
+     */
+    @PostMapping(value = "/_fetchOsm", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<org.egov.calendar.web.models.AreaFetchResult> fetchOsm(
+            @RequestBody org.egov.calendar.web.models.AreaFetchRequest request,
+            @RequestHeader(name = AdminKeyGuard.HEADER, required = false) String adminKey) {
+        adminKeyGuard.require(adminKey);
+        return ResponseEntity.ok(osmImport.fetch(request));
+    }
+
+    /**
+     * Place names from campaigns for the administrator to check: waiting for a place (NEEDS_MATCHING) and corrected
+     * ones (CORRECTED) by default. ?country=Nigeria&status=NEEDS_MATCHING,CORRECTED,CONFIRMED,MATCHED&limit&offset
+     */
+    @GetMapping(value = "/matches", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Object>> matches(
+            @RequestParam(name = "country", required = false) String country,
+            @RequestParam(name = "status", required = false) List<String> status,
+            @RequestParam(name = "limit", defaultValue = "100") int limit,
+            @RequestParam(name = "offset", defaultValue = "0") int offset,
+            @RequestHeader(name = AdminKeyGuard.HEADER, required = false) String adminKey) {
+        adminKeyGuard.require(adminKey);
+        List<Map<String, Object>> list = areaMatches.search(country, status, limit, offset).stream().map(AreaController::view).toList();
+        return ResponseEntity.ok(Map.of("ResponseInfo", ResponseInfoFactory.create(null, true), "Matches", list));
+    }
+
+    /** The administrator's decision on a name: {"id", "areaKey"? | "areaPath"? | "accept": true}. */
+    @PostMapping(value = "/matches/_decide", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Object>> decide(@RequestBody Map<String, Object> body,
+                                                      @RequestHeader(name = AdminKeyGuard.HEADER, required = false) String adminKey) {
+        adminKeyGuard.require(adminKey);
+        Object id = body == null ? null : body.get("id");
+        java.util.UUID uuid;
+        try {
+            uuid = java.util.UUID.fromString(String.valueOf(id));
+        } catch (IllegalArgumentException e) {
+            throw new CustomException(ErrorCodes.INVALID_AREA_MATCH, "id is required: a match id from GET /v1/areas/matches");
+        }
+        Object key = body.get("areaKey");
+        Object path = body.get("areaPath");
+        List<String> areaPath = path instanceof List<?> l ? l.stream().map(String::valueOf).toList() : null;
+        var decided = areaMatches.decide(uuid, key == null ? null : String.valueOf(key), areaPath,
+                Boolean.TRUE.equals(body.get("accept")));
+        return ResponseEntity.ok(Map.of("ResponseInfo", ResponseInfoFactory.create(null, true), "Match", view(decided)));
+    }
+
+    private static Map<String, Object> view(org.egov.calendar.repository.AreaMatchRepository.AreaMatch m) {
+        Map<String, Object> v = new java.util.LinkedHashMap<>();
+        v.put("id", m.id());
+        v.put("country", m.countryKey());
+        v.put("source", m.source());
+        if (!m.hierarchyType().isEmpty()) {
+            v.put("hierarchyType", m.hierarchyType());
+        }
+        v.put("given", m.given());
+        v.put("name", m.givenName());
+        v.put("parentKey", m.parentKey());
+        v.put("areaKey", m.areaKey());
+        v.put("method", m.method());
+        v.put("status", m.status());
+        v.put("lastModifiedTime", m.lastModifiedTime());
+        return v;
+    }
 
     /** Upload HCM's boundary export (.xlsx or .csv) for one hierarchy type. */
     @PostMapping(value = "/_upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)

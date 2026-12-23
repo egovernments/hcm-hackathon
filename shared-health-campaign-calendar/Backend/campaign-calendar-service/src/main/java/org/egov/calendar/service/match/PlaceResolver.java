@@ -41,6 +41,7 @@ public class PlaceResolver {
 
     private final AreaRepository areas;
     private final AreaService areaService;
+    private final org.egov.calendar.service.area.AreaMatchService areaMatches;
 
     /** One listed place: its key and level (level 0 for a code in code mode). */
     public record Listed(String key, int level) {
@@ -64,11 +65,19 @@ public class PlaceResolver {
         if (d.getAreas() != null && !d.getAreas().isEmpty()) {
             Map<String, String> errors = new LinkedHashMap<>();
             List<AreaRow> rows = new ArrayList<>();
+            List<String> notes = new ArrayList<>();
             for (int i = 0; i < d.getAreas().size(); i++) {
                 AreaPathInput in = d.getAreas().get(i);
                 try {
                     rows.add(areaService.resolvePath(in == null ? null : in.getPath()));
                 } catch (CustomException e) {
+                    // a name written differently ("Jamaare" for Jama'Are) is corrected, with a note
+                    var corrected = e.getErrors().containsKey(ErrorCodes.AREA_NOT_FOUND) && in != null
+                            ? areaMatches.correctPath(in.getPath(), notes) : java.util.Optional.<AreaRow>empty();
+                    if (corrected.isPresent()) {
+                        rows.add(corrected.get());
+                        continue;
+                    }
                     int n = i;
                     e.getErrors().forEach((code, msg) -> errors.putIfAbsent(code, "CampaignDetails.areas[" + n + "]: " + msg));
                 }
@@ -76,19 +85,27 @@ public class PlaceResolver {
             if (!errors.isEmpty()) {
                 throw new CustomException(errors);
             }
-            return fromAreas(rows, checkLevelName, new ArrayList<>());
+            return fromAreas(rows, checkLevelName, notes);
         }
         List<BoundaryRef> boundaries = d.getBoundaries() == null ? List.of() : d.getBoundaries();
         List<String> codes = boundaries.stream().map(b -> b.getCode().trim()).distinct().toList();
-        Map<String, AreaRow> found = areas.findByCodes(AreaService.normaliseHierarchy(d.getHierarchyType()), codes);
-        if (!found.isEmpty()) {
-            List<String> warnings = new ArrayList<>();
-            int unknown = codes.size() - found.size();
-            if (unknown > 0) {
-                warnings.add(unknown + " boundary code(s) are not in the area list for hierarchy " + d.getHierarchyType()
-                        + " and were left out");
+        String hierarchy = hierarchyOf(d.getHierarchyType(), codes);
+        Map<String, AreaRow> found = areas.findByCodes(hierarchy, codes);
+        List<String> matchNotes = new ArrayList<>();
+        if (found.size() < codes.size() && hierarchy != null) {
+            // codes not met before: read each as a name and find it in the area list (only this campaign's codes)
+            var matched = areaMatches.matchCodes(hierarchy, codes, found);
+            if (!matched.places().isEmpty()) {
+                found = matched.places();
+                matchNotes.addAll(matched.warnings());
             }
-            return fromAreas(new ArrayList<>(found.values()), checkLevelName, warnings);
+        }
+        if (!found.isEmpty()) {
+            if (matchNotes.isEmpty() && found.size() < codes.size()) {
+                matchNotes.add((codes.size() - found.size()) + " boundary code(s) are not in the area list for hierarchy "
+                        + d.getHierarchyType() + " and were left out");
+            }
+            return fromAreas(new ArrayList<>(found.values()), checkLevelName, matchNotes);
         }
         // code mode: no area list for these codes
         List<String> checkCodes = boundaries.stream()
@@ -101,6 +118,15 @@ public class PlaceResolver {
         }
         return new Places(false, null, checkCodes.stream().map(c -> new Listed(CODE_PREFIX + c, 0)).toList(),
                 checkCodes.stream().map(c -> CODE_PREFIX + c).toList(), warnings);
+    }
+
+    /** The hierarchy type codes are remembered under: as sent, else the codes' first word (NIGERIA in NIGERIA_NI_...). */
+    static String hierarchyOf(String hierarchyType, List<String> codes) {
+        if (hierarchyType != null && !hierarchyType.isBlank()) {
+            return AreaService.normaliseHierarchy(hierarchyType);
+        }
+        return codes.isEmpty() ? null : AreaService.normaliseHierarchy(
+                org.egov.calendar.service.area.HcmBoundaryCode.parse(codes.get(0)).firstWord());
     }
 
     /** The places of a saved campaign: its listed area keys, or its codes in code mode. */
