@@ -128,10 +128,12 @@ No root is named for a health environment; which one provisions `health-dev` is 
 |---|---|---|
 | `.github/workflows/pulse.yml` (repo root) | push to `main`, cron 5 min, manual | builds the hackathon board from `main` (`hackathon/scripts`, `docs`), deploys Pages |
 | `.github/workflows/pulse-trigger.yml` | push to any non-`main` branch | dispatches `pulse.yml` on `main` |
+| `.github/workflows/recommendation-engine.yml` | pull request, push to `the-daily-dozen`, when the engine or the DAGs change | lint, tests, pip-audit, gitleaks, CodeQL |
+| `.github/workflows/console.yml` | the same, when `campaign-manager` or `recommendation-engine/mdms` changes | tests of the campaign-manager module |
 | `health-campaign-devops/.github/workflows/create_cluster.yaml` | push `master`/`kubernetes-1.27`, manual | terraform apply + DIGIT install on AWS |
 | `health-campaign-devops/.github/workflows/scorecard.yml` | push, weekly | OpenSSF Scorecard |
 
-- **No workflow builds, tests or deploys application code here.**
+- No workflow builds or deploys application code here. Only the engine, the DAGs and the campaign-manager module are tested.
 - The nested `.github/` is not at the repo root, so GitHub does not run it in this monorepo.
 - `create_cluster.yaml` and root `README.md` reference paths that do not exist (`terraform/sample-aws`,
   `terraform/scripts`, `config-as-code/`, `deploy-as-code/deployer`): stale, do not rely on them.

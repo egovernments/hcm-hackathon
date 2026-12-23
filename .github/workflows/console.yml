@@ -1,0 +1,33 @@
+name: Console
+
+# Tests of the web console's own logic. They use only Node's built-in test runner, so nothing is installed.
+# A new src/**/*.test.mjs file in the campaign-manager module runs here without a change.
+on:
+  pull_request:
+    paths:
+      - "DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager/**"
+      - "recommendation-engine/mdms/**"      # the tests read the engine's schema and default rules
+      - ".github/workflows/console.yml"
+  push:
+    branches: [the-daily-dozen]
+    paths:
+      - "DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager/**"
+      - "recommendation-engine/mdms/**"      # the tests read the engine's schema and default rules
+      - ".github/workflows/console.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test "src/**/*.test.mjs"

@@ -102,7 +102,7 @@ const RulesetForm = ({ loaded, tr }) => {
             {/* same classes as the cycle-dates card on setup-campaign (key=7) */}
             <Card className="campaign-counter-container">
               <HeaderComponent className="cycle-configuration-heading heading-l">{name}</HeaderComponent>
-              <Switch label={tr(K.ENABLED)} isLabelFirst={true} isCheckedInitially={value.enabled} onToggle={(enabled) => change(r.ruleId, { enabled })} />
+              <Switch label={tr(K.ENABLED)} ariaLabel={`${name}: ${tr(K.ENABLED)}`} isLabelFirst={true} isCheckedInitially={value.enabled} onToggle={(enabled) => change(r.ruleId, { enabled })} />
               <LabelFieldPair>
                 <CardLabel className="cycleBold" style={LABEL}>{tr(K.TRIGGER_SEVERITY)}</CardLabel>
                 {/* fit-content stops the radio group spreading (it is space-between) so the options sit left like the fields */}
@@ -110,6 +110,7 @@ const RulesetForm = ({ loaded, tr }) => {
                   <div style={{ width: "fit-content" }}>
                     <RadioButtons
                       name={`severity-${r.ruleId}`}
+                      label={`${name}: ${tr(K.TRIGGER_SEVERITY)}`}
                       options={severityOptions}
                       optionsKey="code"
                       selectedOption={severityOptions.find((o) => o.severity === value.severity)}
@@ -129,6 +130,8 @@ const RulesetForm = ({ loaded, tr }) => {
                     <div className="date-field-container" style={{ gridTemplateColumns: "10rem", width: "100%" }}>
                       <TextInput
                         {...input}
+                        id={`${r.ruleId}-${limit}`}
+                        ariaLabel={`${name}: ${tr(K[limit.toUpperCase()])}`}
                         value={value.limits[limit]}
                         onChange={(e) => change(r.ruleId, { limits: { ...value.limits, [limit]: e.target.value } })}
                       />
@@ -142,6 +145,7 @@ const RulesetForm = ({ loaded, tr }) => {
                   <div className="date-field-container" style={{ gridTemplateColumns: "39.5rem", width: "100%" }}>
                     <TextArea
                       style={ACTION_FIELD}
+                      id={`${r.ruleId}-action-${id}`}
                       ariaLabel={`${name}: ${tr(K.NEXT_BEST_ACTION)}${i ? ` (${id})` : ""}`}
                       value={value.actions[id]}
                       onChange={(e) => change(r.ruleId, { actions: { ...value.actions, [id]: e.target.value } })}

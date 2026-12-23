@@ -1,7 +1,7 @@
 // Run from the campaign-manager folder: node --test src/utils/severityRulesets.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { I18N_KEYS } from "./i18nKeyConstants.js";
 import { applyForm, copyForCampaign, errorOf, LIMITS, limitsOf, plansOf, SCHEMA_CODE, SEVERITIES, toForm } from "./severityRulesets.js";
 
@@ -9,7 +9,9 @@ const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "
 const texts = read("../../severity-rulesets-i18n-en.json");
 const ENGINE = "../../../../../../../../../recommendation-engine/mdms/";
 const file = read(`${ENGINE}rules/azt-default.json`);
-const base = { ...file, rules: file.rules.map((r) => ({ version: 1, ...r })) };
+// The tests need these values. Fixed here, so that new default limits do not break them.
+const FIXED = { REFUSALS_TODAY: { min_rate: 0.1 }, TEAMS_NOT_SYNCED: { min_synced_share: 0.75 }, LATE_SYNC: { max_p50_lag_s: 86400 } };
+const base = { ...file, rules: file.rules.map((r) => ({ ...r, version: 1, params: { ...r.params, ...FIXED[r.ruleId] } })) };
 const byId = (id, data = base) => data.rules.find((r) => r.ruleId === id);
 const edit = (id, change) => {
   const form = toForm(base.rules);
@@ -21,13 +23,16 @@ const action = (id, text) => (f) => ({ actions: { ...f.actions, [id]: text } });
 
 test("the schema code is the engine's", () => assert.equal(SCHEMA_CODE, read(`${ENGINE}HCM.NBA_RULES.schema.json`).code));
 
-test("the default rules have no mistakes, every limit is shown, and nothing changes without an edit", () => {
-  const form = toForm(base.rules);
-  base.rules.forEach((r) => {
-    assert.equal(errorOf(r, form[r.ruleId]), null, r.ruleId);
-    assert.deepEqual(limitsOf(r), Object.keys(r.params), r.ruleId);
+test("the default rules of every campaign type have no mistakes, every limit is shown, and nothing changes without an edit", () => {
+  readdirSync(new URL(`${ENGINE}rules/`, import.meta.url)).forEach((name) => {
+    const defaults = read(`${ENGINE}rules/${name}`);
+    const form = toForm(defaults.rules);
+    defaults.rules.forEach((r) => {
+      assert.equal(errorOf(r, form[r.ruleId]), null, `${name} ${r.ruleId}`);
+      assert.deepEqual(limitsOf(r), Object.keys(r.params), `${name} ${r.ruleId}`);
+    });
+    assert.equal(applyForm(defaults, form), defaults, name);
   });
-  assert.equal(applyForm(base, form), base);
 });
 
 test("limits are shown as percent and hours, and saved as the engine reads them", () => {
@@ -46,6 +51,10 @@ test("only the changed rule changes, and gets a new version", () => {
   const { version, ...old } = byId("LATE_SYNC");
   const plain = applyForm({ rules: [old] }, { LATE_SYNC: { ...toForm([old]).LATE_SYNC, severity: "high" } });
   assert.equal("version" in plain.rules[0], false);
+});
+
+test("the same number typed in another way is not a change", () => {
+  for (const value of ["10.0", "010", "1e1"]) assert.equal(applyForm(base, edit("REFUSALS_TODAY", limit("min_rate", value))), base, value);
 });
 
 test("the action for one cause changes without the others", () => {

@@ -403,6 +403,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | A limit should list about 1 in 10 facilities, or facilities that mostly ended badly. The data has no past polio campaign, so POLIO takes the AZT limits; its 20% stock loss is a planning number for 50-dose vials. `MISSED_CHILDREN` is off for Bednet. | CLAUDE: to be confirmed |
 | 2026-12-23 | Finding, on totals of past campaigns: `VISITED` with vomiting or redose is a new dose, because these children also have a dose record. Only `BENEFICIARY_REFUSED` counts as a refusal in `HCM.NBA_RULES`. | Event |
 | 2026-12-23 | Finding, not built: polio refusals can be saved as `ADMINISTRATION_FAILED` with the reason `REFUSED`. The POLIO default rules do not count them yet. | CLAUDE: open |
+| 2026-12-23 | The console's tests run in CI, in their own workflow `console.yml`, so a console change does not start the engine's database and scans. | USER asked for the tests in CI; the separate file is to be confirmed |
+| 2026-12-23 | The score check (`check_score.py`) gets no test file. | USER |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
