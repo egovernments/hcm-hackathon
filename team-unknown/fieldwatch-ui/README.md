@@ -149,9 +149,8 @@ The day is 12 June 2026 (synthetic, shown in IST). The full mock opens at 11:00
 with some flags already handled. Use **Play** in the replay bar to run the
 clock (up to 15 campaign minutes per second); escalations and new flags arrive
 as it runs. **Reset day** goes back to 05:00. The engine-calls mock starts with
-the whole day processed. Both mocks switch rules on and off as the engine's
-`rules.yaml` does, so the sample day has no flags from R-AREA-01. R-DUP-01 is on, but the
-sample day has no repeats.
+the whole day processed. Both mocks have the rules of the engine's
+`rules.yaml`. R-DUP-01 is on, but the sample day has no repeats.
 
 Both mocks use the engine's rule ids, signals, explanations, error codes and
 their order, times in milliseconds and worker pseudonyms (`W-` and 10 hex digits) with a demo account name (`distributor_12`). All the

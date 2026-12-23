@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.egov.fieldwatch.api.RuleService;
 import org.egov.fieldwatch.checks.Rule;
@@ -86,10 +87,14 @@ class LearningApiTest {
         sent.clear();
     }
 
-    /** Each test starts with the rules of the file. A version cannot be deleted, so the table is emptied. */
+    /**
+     * Each test starts with the rules of the file. A version cannot be deleted, so the table is emptied. Working hours are longer here,
+     * or the rule about them would find the same workers as a suggestion about long days, which is then left out.
+     */
     void startingRules() {
         db.sql("TRUNCATE rule_version CASCADE").update();
-        app.getBean(RuleStore.class).seed(book.rules());
+        app.getBean(RuleStore.class).seed(book.rules().stream().map(r -> !r.id().equals("R-HOURS-01") ? r
+                : r.toBuilder().params(Map.of("start_hour", 5, "end_hour", 22)).build()).toList());
     }
 
     ResultActions as(String user, String call, String rest) throws Exception {

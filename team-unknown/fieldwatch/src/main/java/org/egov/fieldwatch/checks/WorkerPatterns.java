@@ -2,7 +2,6 @@ package org.egov.fieldwatch.checks;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
-import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -20,9 +19,8 @@ import org.egov.fieldwatch.checks.Condition.Op;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
-import org.yaml.snakeyaml.Yaml;
 
-/** The patterns that may become a rule, from patterns.yaml. Refuses to start when one of them could not run. */
+/** The patterns that may become a rule, from the rules file. Refuses to start when one of them could not run. */
 @Component
 public class WorkerPatterns {
     /** The setting of a signal that leaves short days out. */
@@ -44,16 +42,12 @@ public class WorkerPatterns {
     private final Map<String, Signal> signals;
     private final int minDeliveries;
 
-    WorkerPatterns(ObjectMapper mapper, RuleRunner runner, RuleValidator validator, @Value("${fieldwatch.learning.patterns-file}") Resource file,
+    WorkerPatterns(ObjectMapper mapper, RuleRunner runner, RuleValidator validator, @Value("${fieldwatch.rules-file}") Resource file,
                    @Value("${fieldwatch.learning.min-deliveries}") int minDeliveries) throws IOException {
         this.signals = runner.signals().stream().collect(Collectors.toMap(s -> s.info().code(), s -> s));
         this.minDeliveries = minDeliveries;
-        Entry[] entries;
-        try (InputStream in = file.getInputStream()) {
-            entries = mapper.convertValue(new Yaml().load(in), Entry[].class);
-        }
         Set<String> ids = new HashSet<>();
-        for (Entry e : entries == null ? new Entry[0] : entries) {
+        for (Entry e : RulesFile.read(file, mapper).patterns()) {
             Map<String, Object> params = new LinkedHashMap<>(e.params() == null ? Map.of() : e.params());
             Signal signal = signals.get(e.signal());
             // So that the rule leaves out the same short days as the analysis.

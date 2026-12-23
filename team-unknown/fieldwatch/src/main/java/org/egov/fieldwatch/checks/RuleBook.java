@@ -3,14 +3,11 @@ package org.egov.fieldwatch.checks;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
-import java.io.InputStream;
-import java.util.Arrays;
 import java.util.List;
 import org.egov.fieldwatch.store.RuleStore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
-import org.yaml.snakeyaml.Yaml;
 
 /**
  * The rules file (fieldwatch.rules-file, rules.yaml inside the jar by default) is the starting set. After that the stored versions decide,
@@ -26,9 +23,7 @@ public class RuleBook {
             throws IOException {
         this.runner = runner;
         this.store = store;
-        try (InputStream in = file.getInputStream()) {
-            this.rules = Arrays.asList(mapper.convertValue(new Yaml().load(in), Rule[].class));
-        }
+        this.rules = RulesFile.read(file, mapper).rules();
         for (Rule rule : rules.stream().filter(Rule::enabled).toList()) {
             List<String> problems = validator.problems(rule);
             if (!problems.isEmpty()) throw new IllegalStateException("Rule " + rule.id() + " cannot run: " + String.join(". ", problems));

@@ -42,7 +42,7 @@ class DeliveriesOutsideHoursTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"04:59:59,true", "05:00:00,false", "21:59:59,false", "22:00:00,true"})
+    @CsvSource({"07:59:59,true", "08:00:00,false", "16:59:59,false", "17:00:00,true"})
     void workingHoursRunFromTheStartHourUpToTheEndHour(String clock, boolean flagged) {
         assertThat(!run(deliveries(LIMIT + 1, "W-1", "2026-01-15T" + clock), INDIA).isEmpty()).isEqualTo(flagged);
     }
@@ -60,7 +60,7 @@ class DeliveriesOutsideHoursTest {
             assertThat(f.eventAt()).isEqualTo(time("2026-01-15T23:30")); // the fifth of the six
             assertThat(f.areaPath()).isEqualTo("d1/b1/23:30/");
             assertThat(f.evidence()).isEqualTo(Map.of("outside_hours", 6, "earliest", time("2026-01-15T00:20").toString(),
-                    "latest", time("2026-01-15T23:50").toString(), "working_hours", "05:00 to 22:00"));
+                    "latest", time("2026-01-15T23:50").toString(), "working_hours", "08:00 to 17:00"));
         });
     }
 
@@ -74,8 +74,8 @@ class DeliveriesOutsideHoursTest {
 
     @Test
     void hoursAreInTheCampaignsTimeZone() {
-        List<Delivery> list = deliveries(LIMIT + 1, "W-1", "2026-01-15T22:30:00");
+        List<Delivery> list = deliveries(LIMIT + 1, "W-1", "2026-01-15T17:30:00");
         assertThat(run(list, INDIA)).singleElement().satisfies(f -> assertThat(f.day()).hasToString("2026-01-15"));
-        assertThat(run(list, ZoneId.of("Africa/Maputo"))).isEmpty(); // 19:00 there
+        assertThat(run(list, ZoneId.of("Africa/Maputo"))).isEmpty(); // 14:00 there
     }
 }

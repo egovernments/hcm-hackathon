@@ -57,11 +57,14 @@ public class FindingStore {
                 .param("now", at(now)).param("ack", at(ackDue)).param("close", at(closeDue))
                 .query(Long.class).optional().orElse(null);
         if (id == null) {
-            // A finished flag keeps the numbers the supervisor decided on.
+            // A finished flag keeps the numbers the supervisor decided on. One that nobody opened follows a newer version of its rule,
+            // so a list never shows two limits for the same rule.
             db.sql("""
-                    UPDATE flag SET measured = ?, evidence = ?::jsonb
-                    WHERE fingerprint = ? AND rule_version = ? AND status NOT IN ('CLOSED', 'DISMISSED')""")
-                    .params(f.measured(), JsonText.of(mapper, f.evidence()), f.fingerprint(), f.rule().version()).update();
+                    UPDATE flag SET measured = :measured, evidence = :evidence::jsonb, rule_version = :version, threshold = :threshold
+                    WHERE fingerprint = :fp AND (rule_version = :version AND status NOT IN ('CLOSED', 'DISMISSED')
+                                                 OR rule_version < :version AND status = 'NEW')""")
+                    .param("measured", f.measured()).param("evidence", JsonText.of(mapper, f.evidence())).param("fp", f.fingerprint())
+                    .param("version", f.rule().version()).param("threshold", f.threshold()).update();
             return false;
         }
         db.sql("INSERT INTO flag_event (flag_id, actor, action, to_status, at) VALUES (?, 'engine', 'RAISED', 'NEW', ?)")

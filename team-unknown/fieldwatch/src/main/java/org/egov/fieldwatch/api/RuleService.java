@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * How a rule gets better: anyone allowed to may save a draft, also the AI layer, and only a person makes it run.
- * Nothing is deleted, and a flag that already exists is never changed by a new version.
+ * Nothing is deleted, and a flag that somebody opened is never changed by a new version.
  */
 @Slf4j
 @Service
