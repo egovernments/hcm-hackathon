@@ -120,18 +120,49 @@ escalated (`FIELDWATCH_ESCALATION_*`), and more. Who may make which call is in `
 
 ## Ask FieldWatch
 
-A supervisor asks anything about the flags of the campaign, such as "Which of my supervisors left serious flags waiting since 12 June?". **No flag,
+A supervisor asks anything about the flags and numbers of the campaign, such as "Which of my supervisors left serious flags waiting since 12 June?". **No flag,
 count or result ever goes to the AI:**
 
 1. The engine takes worker codes, flag numbers, areas and days out of the question, and also other codes, long numbers and capitalised words that
    may be names. They become `{WORKER}`, `{FLAG}`, `{AREA}`, `{DATE}` and `{HIDDEN}`.
-2. The agent gets that text, up to three earlier questions treated the same way, and the names of the rules. It builds one lookup: what to list
+2. The agent gets that text, up to three earlier questions treated the same way, and the names of the rules and of the campaign's numbers. It builds one lookup: what to list
    (flags, workers, areas, their own areas or the areas inside one, supervisors below, problems, days, statuses, severities or dismissal reasons), which flags
-   count (problem, state, severity, escalated, overdue, days), and in which order. It cannot write a query of its own.
+   count (problem, state, severity, escalated, overdue, days), in which order, and whether only a number is asked for. It cannot write a query of its own.
 3. The engine runs the lookup in the user's own areas and writes the answer. The answer never goes back to the AI, and no question is kept.
 
-The answer shows how the question was understood, exactly what the AI read (`sentToAi`), and which words were not used. The lookups only read.
+The answer says which words were not used. "About this answer" opens how the question was understood and exactly what the AI read (`sentToAi`). The lookups only read.
 A new rule can be asked about at once, without a change in the code.
+
+**Only what was asked.** "How many ..." gets one sentence, such as "3 high open flags.", and "Which worker has the most?" gets the name.
+A list shows each flag or name with its count. Measured values and the possible innocent reason are shown only for a single flag.
+Other answers start with three rows (`FIELDWATCH_ASK_FIRST_ROWS`), and a click shows the rest, up to ten.
+Days, statuses and severities are shown whole.
+
+**Numbers of the campaign.** Questions such as "How many home visits were recorded?", "Where do most families refuse?" and "How much stock was sent to
+the workers?" are answered from `campaign_figure`: one number for each figure, area and day, and nothing about a worker or child. What can be asked is a
+list in `src/main/resources/figures/*.yaml`, not code. Each entry has a code, a title and how the answer calls it, and each file has one SELECT that
+says where the numbers are in HCM. The AI gets only the codes and titles, and picks one.
+
+| File | Figures |
+|---|---|
+| `visit_results.yaml` | All visits, and those with medicine given, without medicine, refused, absent, referred and not eligible |
+| `worker_stock.yaml` | Units sent to field workers, and returned by them |
+
+- **A new number** is a new entry or file, without new code. `FIELDWATCH_FIGURE_FILES=file:/config/figures/*.yaml` uses a folder of your own. The engine does
+  not start with a file that cannot run. Test a new query on HCM first: all teams share that database.
+- **When they are read:** once the day has loaded, then every 30 minutes (`FIELDWATCH_FIGURES_EVERY`) while the campaign clock moves. Earlier days are added
+  after the end-of-campaign analysis. A failed read never holds back a check, and a day that was not read is never shown as zero.
+- **What they count:** one visit is one child for each worker and day, not one home. What single workers recorded is known only for the loaded day and only for
+  medicine given, and stays in memory.
+- **What is not there** is said plainly, "I have no numbers for that.": targets, coverage, stock that is left, households, registrations. The engine checks the words of the
+  question too, so a wrong choice of the AI does not turn into a wrong number.
+- The last campaign can be asked about only when it ran on the same FieldWatch database.
+
+**Nothing but this campaign.** A model knows a lot from its own training, and that cannot be cleared. It is never used: the agent can only name a lookup, and
+keeps nothing between calls. When no lookup fits, the engine says "I only have information about this campaign: its flags and its numbers,
+such as how many visits were recorded. I don't have any other context."
+`fieldwatch-agent/src/test/resources/questions.json` holds 88 made-up questions with the right lookup for each, 36 of them on other subjects. Run them after each
+change of the instructions or the model.
 
 **Only downwards.** `FlagScope` adds the state, the campaign and the user's own areas to every query, whatever the question or the AI says:
 
@@ -139,7 +170,8 @@ A new rule can be asked about at once, without a change in the code.
 |---|---|
 | Their own areas, and the areas and workers below | Yes |
 | Supervisors below them, for district supervisors and campaign managers | Yes: the next level, or everyone below in an area that the question names |
-| Supervisors at their own level or above, other areas, other campaigns | No, and the answer says so. A code that is not in their areas stops before the AI is asked |
+| Numbers of the last campaign, in their own areas | Yes |
+| Supervisors at their own level or above, other areas, flags of other campaigns | No, and the answer says so. A code that is not in their areas stops before the AI is asked |
 
 **The ready-made questions change with the flags.** They name the worker, problem and area with the most open flags in the user's own areas, and
 offer overdue flags, supervisors or days only when there is something to see. Each answer brings up to three `next` questions that look closer.

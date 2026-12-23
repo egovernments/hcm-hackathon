@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class AgentQuestionModel implements QuestionModel {
     /** Everything that is sent. A field that is not here cannot reach the AI. */
-    record Masked(String question, List<String> earlier, List<RuleName> rules) {}
+    record Masked(String question, List<String> earlier, List<RuleName> rules, List<FigureName> figures) {}
 
     private final AgentClient agent;
     private final AskProperties properties;
@@ -23,7 +23,7 @@ class AgentQuestionModel implements QuestionModel {
     }
 
     @Override
-    public Choice choose(String question, List<String> earlier, List<RuleName> rules) {
-        return agent.once("/fieldwatch-agent/question/v1/_interpret", JsonText.of(json, new Masked(question, earlier, rules)), Choice.class, properties.timeout());
+    public Choice choose(String question, List<String> earlier, List<RuleName> rules, List<FigureName> figures) {
+        return agent.once("/fieldwatch-agent/question/v1/_interpret", JsonText.of(json, new Masked(question, earlier, rules, figures)), Choice.class, properties.timeout());
     }
 }

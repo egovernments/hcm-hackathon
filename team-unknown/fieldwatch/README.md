@@ -23,7 +23,7 @@ Every setting is in [`src/main/resources/application.properties`](src/main/resou
 default, like the HCM services. Nothing is fixed in the code. Change a value there, or set it in the environment without a
 new image: Spring reads `fieldwatch.tuning.stock.lookback-days` from `FIELDWATCH_TUNING_STOCK_LOOKBACKDAYS` (upper case,
 dots to underscores, dashes dropped). The rule thresholds are in `rules.yaml`; `FIELDWATCH_RULES_FILE=file:/path/rules.yaml`
-uses another file. What the rules measure is in the folder `signals`; `FIELDWATCH_SIGNAL_FILES=file:/path/signals/*.yaml` uses another one. Passwords, the salt and hashes never go in that file: set them in the environment only.
+uses another file. What the rules measure is in the folder `signals`; `FIELDWATCH_SIGNAL_FILES=file:/path/signals/*.yaml` uses another one. The campaign's numbers that can be asked about are in the folder `figures` (see [AI.md](AI.md)). Passwords, the salt and hashes never go in that file: set them in the environment only.
 
 ## Sign-in and areas
 

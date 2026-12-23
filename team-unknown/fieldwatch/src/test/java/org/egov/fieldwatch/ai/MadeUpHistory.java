@@ -3,6 +3,11 @@ package org.egov.fieldwatch.ai;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.egov.fieldwatch.checks.Delivery;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -24,6 +29,41 @@ public final class MadeUpHistory {
 
     public static void load(JdbcClient db) {
         new MadeUpHistory(db).load();
+        figures(db);
+    }
+
+    /** Twelve workers on the newest day. d1/b2/a5/ has visits and no flag. */
+    static List<Delivery> newestDay() {
+        LocalDate day = DAY.plusDays(2);
+        return IntStream.rangeClosed(1, 12).boxed().flatMap(w -> {
+            String area = w == 1 || w > 9 ? "d1/b1/a1/" : w == 2 ? "d1/b1/a2/" : w == 3 ? "d1/b2/a3/" : w <= 6 ? "d1/b2/a4/" : "d1/b2/a5/";
+            return IntStream.range(0, 20 + w).mapToObj(n -> at(day, 8).plusMinutes(12L * n).toInstant()).map(t -> new Delivery("W-made-up-" + w, area, t, t.plusSeconds(60)));
+        }).toList();
+    }
+
+    /** This campaign's five days, and three days of the one before it. */
+    private static void figures(JdbcClient db) {
+        Map<String, Long> newest = newestDay().stream().collect(Collectors.groupingBy(Delivery::areaPath, Collectors.counting()));
+        newest.forEach((area, visits) -> {
+            for (int ago = 0; ago < 5; ago++) figures(db, "made-up", DAY.plusDays(2).minusDays(ago), area, visits - ago);
+            for (int ago = 0; ago < 3; ago++) figures(db, "made-up-before", DAY.minusMonths(7).minusDays(ago), area, visits - 10);
+        });
+        figures(db, "made-up", DAY.plusDays(2), "d2/b9/a9/", 500);
+    }
+
+    /** The other numbers follow from how many got medicine. Most refusals are in a4, and only a5 returned stock. */
+    private static void figures(JdbcClient db, String campaign, LocalDate day, String area, long given) {
+        long refused = area.endsWith("a4/") ? 6 : area.endsWith("a5/") ? 0 : 1, absent = given / 20, referred = given / 60, notEligible = given / 30;
+        long without = refused + absent + referred + notEligible;
+        Map.of("visits", given + without, "given", given, "not_given", without, "refused", refused, "absent", absent, "referred", referred,
+                "not_eligible", notEligible, "stock_sent", given + 20, "stock_returned", area.endsWith("a5/") ? 4L : 0L).forEach((figure, amount) -> {
+                    save(db, campaign, day, figure, "", 0); // this day was read
+                    if (amount > 0) save(db, campaign, day, figure, area, amount);
+                });
+    }
+
+    private static void save(JdbcClient db, String campaign, LocalDate day, String figure, String area, long amount) {
+        db.sql("INSERT INTO campaign_figure VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING").params(TENANT, campaign, day, figure, area, amount).update();
     }
 
     private void load() {

@@ -41,9 +41,9 @@ class FlagLookup {
     /** Past the time to start or to finish. */
     private static final String OVERDUE = "LEAST(f.ack_due_at, f.close_due_at) <= :now";
     /** The areas that the question names, as p. */
-    private static final String ASKED = "FROM unnest(CAST(:places AS text[])) AS p(place) WHERE strpos('/' || lower(f.area_path), '/' || p.place || '/') > 0";
+    static final String ASKED = "FROM unnest(CAST(:places AS text[])) AS p(place) WHERE strpos('/' || lower(f.area_path), '/' || p.place || '/') > 0";
     /** The area of a flag one level below the area that was asked about. Without one: the user's own area, or one level below when it is the only one. */
-    private static final String ONE_DOWN = "SELECT left(f.area_path, b.base) || CASE WHEN length(f.area_path) > b.base"
+    static final String ONE_DOWN = "SELECT left(f.area_path, b.base) || CASE WHEN length(f.area_path) > b.base"
             + " AND (cardinality(CAST(:areas AS text[])) = 1 OR cardinality(CAST(:places AS text[])) > 0)"
             + " THEN split_part(substr(f.area_path, b.base + 1), '/', 1) || '/' ELSE '' END AS name"
             + " FROM (SELECT coalesce((SELECT max(strpos('/' || lower(f.area_path), '/' || p.place || '/') + length(p.place)) " + ASKED + "),"
@@ -107,7 +107,7 @@ class FlagLookup {
                             rs.getBigDecimal("measured"),
                             rs.getBigDecimal("threshold"), rs.getString("innocent_reason"));
                 }).list();
-        return new Found(total[0], total[0], rows, List.of());
+        return new Found(total[0], rows, List.of());
     }
 
     Found groups(Search search, Viewer viewer) {
@@ -122,19 +122,18 @@ class FlagLookup {
             case SEVERITIES -> "SELECT f.severity AS name";
             default -> "SELECT " + DISMISSAL_REASON + " AS name";
         };
-        long[] totals = {0, 0};
+        long[] total = {0};
         List<GroupRow> rows = select("SELECT g.name, count(*) AS flags, count(*) FILTER (WHERE " + OPEN + ") AS open, count(*) FILTER (WHERE f.severity = 'high') AS high,"
                 + " count(*) FILTER (WHERE " + OPEN + " AND " + OVERDUE + ") AS overdue,"
                 + " array_agg(DISTINCT r.body->>'title') AS titles, (array_agg(f.id ORDER BY f.day DESC, f.id))[1 : " + Limits.current().ai().lookupSample() + "] AS ids,"
-                + " count(*) OVER () AS all_groups, sum(count(*)) OVER () AS all_flags"
+                + " count(*) OVER () AS all_groups"
                 + " FROM flag f" + WITH_RULE + " JOIN LATERAL (" + name + ") g ON g.name IS NOT NULL",
                 " GROUP BY g.name ORDER BY " + order(search), search, viewer).query((rs, n) -> {
-                    totals[0] = rs.getLong("all_groups");
-                    totals[1] = rs.getLong("all_flags");
+                    total[0] = rs.getLong("all_groups");
                     return new GroupRow(rs.getString("name"), rs.getLong("flags"), rs.getLong("open"), rs.getLong("high"), rs.getLong("overdue"),
                             List.of((String[]) array(rs, "titles")), List.of((Long[]) array(rs, "ids")));
                 }).list();
-        return new Found(totals[0], totals[1], List.of(), rows);
+        return new Found(total[0], List.of(), rows);
     }
 
     private static Object array(ResultSet rs, String column) throws SQLException {
@@ -176,7 +175,7 @@ class FlagLookup {
         return scope.query(columns + where + order + " LIMIT :limit", viewer).params(params);
     }
 
-    private static List<String> lower(List<String> values) {
+    static List<String> lower(List<String> values) {
         return values.stream().map(v -> v.toLowerCase(Locale.ROOT)).toList();
     }
 }

@@ -78,7 +78,7 @@ class DetachableAiTest {
     void theSmallestCountCannotGoBelowFive() {
         Limits.Ai ai = Limits.current().ai();
         assertThat(ai.smallestCount()).isEqualTo(Limits.PRIVACY_FLOOR);
-        assertThatThrownBy(() -> new Limits.Ai(4, 5, 60, 5, 12, 3, 2, Duration.ofSeconds(10), 40, 3, 700, Duration.ofMinutes(1), 10, 50, 365, 3, 400,
+        assertThatThrownBy(() -> new Limits.Ai(4, 5, 60, 5, 12, 3, 2, Duration.ofSeconds(10), 40, 3, 700, Duration.ofMinutes(1), 10, 3, 50, 365, 3, 400,
                 1.25, 20, 100, 5, 10, 2, 3, 32)).hasMessageContaining("never below 5");
     }
 }

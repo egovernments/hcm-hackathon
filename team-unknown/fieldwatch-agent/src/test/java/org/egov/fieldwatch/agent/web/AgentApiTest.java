@@ -121,8 +121,9 @@ class AgentApiTest {
 
     @Test
     void aLookupWithAMissingFieldIsNotPassedOn() throws Exception {
-        when(model.ask(any(), any(), any())).thenAnswer(c -> answer(new Contract.Lookup(Contract.Show.FLAGS, List.of(), null, Contract.HowSerious.ANY, false, false,
-                0, 0, 0, Contract.Sort.USUAL, false)));
+        when(model.ask(any(), any(), any())).thenAnswer(c -> answer(new Contract.Lookup("refused",
+                Contract.Show.FLAGS, List.of(), null, Contract.HowSerious.ANY, false, false,
+                0, 0, 0, Contract.Sort.USUAL, false, false, false)));
         String request = example("/fieldwatch-agent/question/v1/_interpret").toString();
         call("/fieldwatch-agent/question/v1/_interpret", ONE, request).andExpect(status().isBadGateway()).andExpect(jsonPath("$.Errors[0].code").value("BAD_ANSWER"));
     }
