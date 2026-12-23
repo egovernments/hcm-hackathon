@@ -36,6 +36,7 @@ Some programs also have an older name of their own, such as `WRITER_LENS`, `SHAR
 |---|---|
 | `HOST`, `PORT` | App, console, front door, share, files service, SQL page, bridge, data service |
 | `WRITER_HOST`, `WRITER_PORT`; `EXPORT_HOST`, `EXPORT_PORT`; `ACCESS_HOST`, `ACCESS_PORT` | Report writer; export; access console |
+| `FIELD_HOST`, `FIELD_PORT` | Field simulation, 18595 unless set |
 | `TASKS_PORT` | Background tasks, served by the files service |
 | `BIND` with `IDENTITY_PORT`, `SUPERSET_PORT`, `CLICKHOUSE_PORT`, `S3_PORT`, `INBOX_PORT` | Ports of the containers |
 | `S3_ADMIN_PORT`, `SMTP_PORT` | On this machine only, whatever `BIND` says |
