@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api/client";
+import type { AreaFound } from "../api/types";
+import { AreaPicker } from "../components/AreaPicker";
 import { go } from "../route";
 import { ErrorNote, NotYet, useAction, useLoad } from "../components/ui";
 
@@ -7,7 +9,7 @@ export function Setup() {
   const templates = useLoad(() => api.templates(), []);
   const [name, setName] = useState("");
   const [templateId, setTemplateId] = useState("");
-  const [area, setArea] = useState("");
+  const [area, setArea] = useState<AreaFound | null>(null);
   const action = useAction();
 
   useEffect(() => {
@@ -16,8 +18,9 @@ export function Setup() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!area) return;
     const plan = await action.run(() =>
-      api.createMicroplan({ name: name.trim(), campaign_template_id: templateId, boundary_code: area.trim() }),
+      api.createMicroplan({ name: name.trim(), campaign_template_id: templateId, boundary_code: area.code }),
     );
     if (plan) go({ page: "plan", id: plan.id, step: "files" });
   };
@@ -50,30 +53,18 @@ export function Setup() {
               ))}
             </select>
           </label>
-          <label className="f">
-            Area (HCM boundary code)
-            <span className="hint">The district the plan covers, as HCM names it, e.g. TST_DIST.</span>
-            <input
-              className="i"
-              value={area}
-              onChange={(e) => setArea(e.target.value)}
-              required
-              pattern="[A-Za-z0-9_.:\-]+"
-              maxLength={64}
-              placeholder="TST_DIST"
-            />
-          </label>
+          <div className="f">
+            <span id="area-label">Area</span>
+            <span className="hint">The district or health zone the plan covers, as HCM has it.</span>
+            <AreaPicker value={area} onChange={setArea} />
+          </div>
           <ErrorNote error={action.error ?? templates.error} />
-          <button className="b" disabled={action.busy || !templateId}>
+          <button className="b" disabled={action.busy || !templateId || !area}>
             {action.busy ? "Creating…" : "Create and add files"}
           </button>
         </div>
       </form>
       <aside className="side stack">
-        <NotYet title="Pick the area from a list or map">
-          The backend checks the code against HCM when the plan is created, but has no endpoint to browse the boundary
-          tree before a plan exists.
-        </NotYet>
         <NotYet title="Strategy defaults from the last campaign">
           Rates come from the campaign template. You can change them on the plan screen. Past-campaign defaults are not
           stored yet.

@@ -635,3 +635,44 @@ main {
 .light {
   font-weight: 400;
 }
+.c.issue-group {
+  padding: 14px 18px;
+}
+.group-head {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  min-height: 36px;
+}
+.area-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.area-result {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  background: #fff;
+  padding: 10px 14px;
+}
+.area-result:hover:not(:disabled) {
+  background: var(--blue-soft);
+}
+.area-result:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.area-chosen {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--blue-soft);
+}
