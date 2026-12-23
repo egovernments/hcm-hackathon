@@ -38,6 +38,7 @@ import path from 'node:path';
 
 import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
 import { SICK_CHILD_DOSED, sickChildrenDosed } from '../brain/breach';
+import { clientRef, REF_SUFFIX } from '../hcm/refs';
 
 // ---------------------------------------------------------------------------
 // What is stored
@@ -81,7 +82,26 @@ export interface StoredVisit {
   result: VisitResult | null;
   /** What the write left behind in HCM, by `clientReferenceId`. */
   hcmRefs: Record<string, string>;
+  /**
+   * Every `clientReferenceId` this visit was pushed with, by entity, whether or
+   * not HCM acknowledged it. `hcmRefs` only holds what came back, so a record
+   * that never landed is absent from it; this is what the HCM check page looks
+   * up to tell "never saved" from "saved". Empty for rows filed before it
+   * existed.
+   */
+  sentRefs: SentRefs;
 }
+
+export const SENT_ENTITIES = [
+  'household',
+  'individual',
+  'member',
+  'beneficiary',
+  'task',
+  'referral',
+] as const;
+export type SentEntity = (typeof SENT_ENTITIES)[number];
+export type SentRefs = Partial<Record<SentEntity, string[]>>;
 
 // ---------------------------------------------------------------------------
 // Where the file lives
@@ -116,7 +136,8 @@ const SCHEMA = `
     sop_json            text not null default '[]',
     result_json         text,
     hcm_refs_json       text not null default '{}',
-    sop_breaches_json   text not null default '[]'
+    sop_breaches_json   text not null default '[]',
+    sent_refs_json      text not null default '{}'
   );
   create index if not exists visits_recorded_at on visits (recorded_at);
 `;
@@ -168,6 +189,9 @@ export function openVisitStore(): SqliteLike | null {
     if (!columns.some((c) => c.name === 'sop_breaches_json')) {
       opened.exec("alter table visits add column sop_breaches_json text not null default '[]'");
     }
+    if (!columns.some((c) => c.name === 'sent_refs_json')) {
+      opened.exec("alter table visits add column sent_refs_json text not null default '{}'");
+    }
     db = opened;
     return db;
   } catch (err) {
@@ -211,8 +235,8 @@ export function saveVisit(record: StoredVisit): boolean {
       `insert into visits (
          visit_id, kind, worker_id, recorded_at, lat, lng, scenario_id, hcm_outcome,
          skip_reason, skip_spoken_reason, head_name, children_json, sop_json,
-         result_json, hcm_refs_json, sop_breaches_json
-       ) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         result_json, hcm_refs_json, sop_breaches_json, sent_refs_json
+       ) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        on conflict(visit_id) do update set
          kind=excluded.kind, worker_id=excluded.worker_id,
          recorded_at=excluded.recorded_at, lat=excluded.lat, lng=excluded.lng,
@@ -222,7 +246,8 @@ export function saveVisit(record: StoredVisit): boolean {
          head_name=excluded.head_name, children_json=excluded.children_json,
          sop_json=excluded.sop_json, result_json=excluded.result_json,
          hcm_refs_json=excluded.hcm_refs_json,
-         sop_breaches_json=excluded.sop_breaches_json`,
+         sop_breaches_json=excluded.sop_breaches_json,
+         sent_refs_json=excluded.sent_refs_json`,
     )
     .run(
       record.visitId,
@@ -241,6 +266,7 @@ export function saveVisit(record: StoredVisit): boolean {
       record.result ? JSON.stringify(record.result) : null,
       JSON.stringify(record.hcmRefs),
       JSON.stringify(record.sopBreaches),
+      JSON.stringify(record.sentRefs),
     );
   return true;
 }
@@ -262,6 +288,7 @@ interface VisitRow {
   result_json: string | null;
   hcm_refs_json: string;
   sop_breaches_json: string;
+  sent_refs_json: string;
 }
 
 function toStored(row: VisitRow): StoredVisit {
@@ -282,6 +309,7 @@ function toStored(row: VisitRow): StoredVisit {
     result: row.result_json ? (JSON.parse(row.result_json) as VisitResult) : null,
     hcmRefs: JSON.parse(row.hcm_refs_json) as Record<string, string>,
     sopBreaches: JSON.parse(row.sop_breaches_json) as string[],
+    sentRefs: JSON.parse(row.sent_refs_json || '{}') as SentRefs,
   };
 }
 
@@ -346,6 +374,7 @@ export function visitRecord(
     sopBreaches: sickChildrenDosed(result).length ? [SICK_CHILD_DOSED] : [],
     result,
     hcmRefs,
+    sentRefs: visitSentRefs(capture.visitId, result),
   };
 }
 
@@ -371,5 +400,48 @@ export function skipRecord(
     sopBreaches: [],
     result: null,
     hcmRefs,
+    sentRefs: skipSentRefs(skip.visitId),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The references a push uses
+// ---------------------------------------------------------------------------
+
+/**
+ * The `clientReferenceId`s `writeVisit` uses for a result, by the rules in
+ * `server/hcm/NOTES.md`: every individual is a member; every child with a
+ * delivery line other than `not_due` is a beneficiary; then a task, or for
+ * `referred` a referral and no task. Refused/absent children with a reason are
+ * not given a referral by `write.ts`, and are not expected here either.
+ */
+export function visitSentRefs(visitId: string, result: VisitResult): SentRefs {
+  const indices = result.individuals.map((_, index) => index);
+  const lines = result.delivery.filter((line) => line.status !== 'not_due');
+  return {
+    household: [clientRef(visitId, REF_SUFFIX.household)],
+    individual: indices.map((i) => clientRef(visitId, REF_SUFFIX.individual(i))),
+    member: indices.map((i) => clientRef(visitId, REF_SUFFIX.member(i))),
+    beneficiary: lines.map((l) => clientRef(visitId, REF_SUFFIX.beneficiary(l.individualIndex))),
+    task: lines
+      .filter((l) => l.status !== 'referred')
+      .map((l) => clientRef(visitId, REF_SUFFIX.task(l.individualIndex))),
+    // A referral is written for `referred`, and also for a `delivered` child
+    // who carries a referral reason (a sick child dosed anyway).
+    referral: lines
+      .filter((l) => l.status === 'referred' || (l.status === 'delivered' && l.referralReason))
+      .map((l) => clientRef(visitId, REF_SUFFIX.referral(l.individualIndex))),
+  };
+}
+
+/** A skip is five records: household, head, member, beneficiary, closed-household task. */
+export function skipSentRefs(visitId: string): SentRefs {
+  return {
+    household: [clientRef(visitId, REF_SUFFIX.household)],
+    individual: [clientRef(visitId, REF_SUFFIX.individual(0))],
+    member: [clientRef(visitId, REF_SUFFIX.member(0))],
+    beneficiary: [clientRef(visitId, REF_SUFFIX.beneficiary(0))],
+    task: [clientRef(visitId, REF_SUFFIX.task(0))],
+    referral: [],
   };
 }
