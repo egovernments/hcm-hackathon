@@ -12,9 +12,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param times    when they go out, in the campaign's time zone. None: the same as switched off
  * @param lateness how long after its time one may still go out, for example after a restart. Then the next one covers it
  * @param rules    most kinds of new flags listed in one email
+ * @param areas    most areas named in one email, the rest are counted
  */
 @ConfigurationProperties("fieldwatch.summary")
-public record SummaryProperties(boolean enabled, List<LocalTime> times, Duration lateness, int rules) {
+public record SummaryProperties(boolean enabled, List<LocalTime> times, Duration lateness, int rules, int areas) {
     public SummaryProperties {
         times = times == null ? List.of() : List.copyOf(times);
     }

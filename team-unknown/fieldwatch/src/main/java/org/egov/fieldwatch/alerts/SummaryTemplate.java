@@ -13,24 +13,25 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.MailProperties;
+import org.egov.fieldwatch.config.SummaryProperties;
 import org.springframework.stereotype.Component;
 
 /** Writes a summary as an email. The layout is templates/summary-mail.mustache, which escapes every value, and the look is fieldwatch.mail. */
 @Component
 class SummaryTemplate {
-    private static final int MOST_AREAS = 3;
-
     /** One line with a number. */
     private record Line(String label, String value, String detail) {}
 
     private final Template template;
     private final MailProperties mail;
+    private final int mostAreas;
     private final String link;
     private final ZoneId zone;
 
-    SummaryTemplate(Mustache.Compiler compiler, MailProperties mail, AlertProperties alerts, FieldWatchProperties properties) {
+    SummaryTemplate(Mustache.Compiler compiler, MailProperties mail, SummaryProperties summary, AlertProperties alerts, FieldWatchProperties properties) {
         this.template = compiler.emptyStringIsFalse(true).loadTemplate("summary-mail");
         this.mail = mail;
+        this.mostAreas = summary.areas();
         this.link = alerts.dashboardUrl().replaceAll("/+$", "") + "/";
         this.zone = properties.timezone();
     }
@@ -48,7 +49,7 @@ class SummaryTemplate {
                 Map.entry("hasKinds", !summary.kinds().isEmpty()), Map.entry("kinds", summary.kinds())));
     }
 
-    private static String lead(SummaryMail summary) {
+    private String lead(SummaryMail summary) {
         SummaryMail.Counts counts = summary.counts();
         String areas = areas(summary);
         if (counts.mine() > 0) return flags(counts.mine(), "flag") + " in " + areas + (counts.mine() == 1 ? " is" : " are") + " waiting for your review.";
@@ -87,9 +88,9 @@ class SummaryTemplate {
         return number + " " + name + (number == 1 ? "" : "s");
     }
 
-    private static String areas(SummaryMail summary) {
-        String some = summary.areas().stream().limit(MOST_AREAS).collect(Collectors.joining(", "));
-        int more = summary.areas().size() - MOST_AREAS;
+    private String areas(SummaryMail summary) {
+        String some = summary.areas().stream().limit(mostAreas).collect(Collectors.joining(", "));
+        int more = summary.areas().size() - mostAreas;
         return more > 0 ? some + " and " + more + " more" : some;
     }
 

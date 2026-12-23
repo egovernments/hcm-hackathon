@@ -5,11 +5,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.samskivert.mustache.Mustache;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.MailProperties;
+import org.egov.fieldwatch.config.SummaryProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.mustache.MustacheResourceTemplateLoader;
 
@@ -23,7 +25,7 @@ class SummaryTemplateTest {
                 new MailProperties.Text("Good morning", "Good evening", "Hello,", "In short", "Do first", "By kind", "Go", note), "#445566", "#778899", support,
                 "The Care Team", new MailProperties.Footer(logo, "Made-up Ministry", "No replies"));
         return new SummaryTemplate(Mustache.compiler().withLoader(new MustacheResourceTemplateLoader("classpath:/templates/", ".mustache")), mail,
-                new AlertProperties("https://watch.example.org//", List.of(), 1, 1), properties);
+                new SummaryProperties(true, List.of(), Duration.ofHours(6), 3, 3), new AlertProperties("https://watch.example.org//", List.of(), 1, 1), properties);
     }
 
     private static SummaryMail summary(String... areas) {

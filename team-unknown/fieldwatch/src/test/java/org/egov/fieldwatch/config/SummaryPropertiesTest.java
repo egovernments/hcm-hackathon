@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 class SummaryPropertiesTest {
     private static boolean isOn(boolean enabled, List<LocalTime> times) {
-        return new SummaryProperties(enabled, times, Duration.ofHours(6), 3).isOn();
+        return new SummaryProperties(enabled, times, Duration.ofHours(6), 3, 3).isOn();
     }
 
     @Test
