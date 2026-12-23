@@ -19,6 +19,18 @@
   explanation: "{measured}% of deliveries were far from the area centre. The limit is {threshold}%."
   innocent_reason: The phone may have had a poor GPS signal.
   enabled: false
+# A spot is a square of about 11 metres. Homes are counted, not children, so a big family counts once.
+- id: R-SPOT-01
+  version: 1
+  check: one_spot
+  title: Many homes recorded without moving
+  severity: medium
+  # A block of min_block_workers or more where the usual worker does the same gives medicine at fixed points, so it is skipped.
+  # A phone that repeated one position is skipped too, unless the homes came faster than min_seconds_per_home.
+  params: {max_homes: 20, max_spot_share_pct: 50, min_block_workers: 5, min_seconds_per_home: 90}
+  explanation: "{measured} homes were recorded at one spot, more than {max_spot_share_pct}% of this worker's day. The limit is {threshold}."
+  innocent_reason: The medicine may have been given at a fixed point such as a school, or families came together there.
+  enabled: true
 # Stock per worker and product, from the start of the campaign: received and accepted, against given out plus returned.
 # A gap counts only when it is over max_unaccounted_pct of what was received and at least min_units packs.
 # A product the worker never received at all is flagged from the first pack they give out.
