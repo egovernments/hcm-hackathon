@@ -428,6 +428,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | The penalty and AI layers are changed after the review of the engine: the list is saved before the AI writes, the most urgent facilities come first, missing AI texts are written in `nba.run`, and the AI's sentences are checked, not only their numbers. | USER (bhaswatmandal-egov) asked for the change; the details are CLAUDE, to be confirmed |
 | 2026-12-23 | The learning step never changes a value that the campaign manager wrote, never makes `REPEAT_DELIVERIES` less important, and may take one change back but not go back and forth. Whether it may change rules without approval is still open. | CLAUDE, to be confirmed |
 | 2026-12-23 | Days in a row survive one missed run, and each stock product has its own count and its own row. | CLAUDE, to be confirmed |
+| 2026-12-23 | The DAG can be configured with one JSON Airflow Variable, `supervisor_nba_config`. It wins over the environment. `MDMS_SCHEMA_CODE` can be set in either (default `HCM-INSIGHTS.Ruleset`). | USER |
+| 2026-12-23 | Passwords are refused in that variable and stay in the environment, because everyone who can open the Variables page can read it. | CLAUDE |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 

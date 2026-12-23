@@ -113,7 +113,7 @@ ORDER BY (hf_code, cycle_no, campaign_day, team)
 EMPTY AS
 SELECT t.id AS task_id,
        t.individual_id AS individual_id,
-       concat('TM-', substring(hex(cityHash64(t.user_name)), 1, 8)) AS team,
+       concat('Team ', left(t.created_by, 8)) AS team,
        t.status AS status,
        t.level_two_code AS state_code,
        t.level_three_code AS lga_code,
@@ -139,7 +139,7 @@ TO analytics.su_azt_task
 EMPTY AS
 SELECT t.id AS task_id,
        t.individual_id AS individual_id,
-       concat('TM-', substring(hex(cityHash64(t.user_name)), 1, 8)) AS team,
+       concat('Team ', left(t.created_by, 8)) AS team,
        t.status AS status,
        t.level_two_code AS state_code,
        t.level_three_code AS lga_code,
@@ -214,7 +214,7 @@ WITH
         GROUP BY cycle_no, team, campaign_day
     ),
     stock AS (
-        SELECT d.cycle_no AS cycle_no, concat('TM-', substring(hex(cityHash64(s.user_name)), 1, 8)) AS team, d.campaign_day AS campaign_day,
+        SELECT d.cycle_no AS cycle_no, concat('Team ', left(s.created_by, 8)) AS team, d.campaign_day AS campaign_day,
                sumIf(s.physical_count, s.event_type = 'RECEIVED') AS stock_issued,
                sumIf(s.physical_count, s.event_type = 'DISPATCHED') AS stock_returned
         FROM analytics.stock_entity AS s FINAL
@@ -314,7 +314,7 @@ WITH
         GROUP BY cycle_no, team, campaign_day
     ),
     stock AS (
-        SELECT d.cycle_no AS cycle_no, concat('TM-', substring(hex(cityHash64(s.user_name)), 1, 8)) AS team, d.campaign_day AS campaign_day,
+        SELECT d.cycle_no AS cycle_no, concat('Team ', left(s.created_by, 8)) AS team, d.campaign_day AS campaign_day,
                sumIf(s.physical_count, s.event_type = 'RECEIVED') AS stock_issued,
                sumIf(s.physical_count, s.event_type = 'DISPATCHED') AS stock_returned
         FROM analytics.stock_entity AS s FINAL

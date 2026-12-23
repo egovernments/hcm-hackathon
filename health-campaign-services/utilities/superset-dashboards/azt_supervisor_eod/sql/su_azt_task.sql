@@ -1,11 +1,11 @@
 -- AZT supervisor dashboard: one row per AZT task on a campaign day (silver project_task_entity, deduplicated
 -- with FINAL), with round / day, the boundary path and local times. Base for the other su_azt_* tables.
 -- Team = the community distributor's app login (user_name). Sandbox logins are anonymised hashes, so the team is shown
--- as a short stable code from the login: TM- + 8 hex characters of cityHash64(user_name) (temporary, user decision). Times are India Standard Time (Asia/Kolkata, UTC+5:30).
+-- as 'Team ' + the first 8 characters of the distributor's user id, the same name the supervisor next-best-action job uses. Times are India Standard Time (Asia/Kolkata, UTC+5:30).
 -- status: ADMINISTRATION_SUCCESS = treated; VISITED = visited, not treated; BENEFICIARY_REFERRED = referred.
 SELECT t.id AS task_id,
        t.individual_id AS individual_id,
-       concat('TM-', substring(hex(cityHash64(t.user_name)), 1, 8)) AS team,
+       concat('Team ', left(t.created_by, 8)) AS team,
        t.status AS status,
        t.level_two_code AS state_code,
        t.level_three_code AS lga_code,

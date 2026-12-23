@@ -247,12 +247,27 @@ diff -u a/sql_based_dags/side_effect_transformation.py b/sql_based_dags/side_eff
 diff -u a/sql_based_dags/sql_flatten_common.py b/sql_based_dags/sql_flatten_common.py
 --- a/sql_based_dags/sql_flatten_common.py
 +++ b/sql_based_dags/sql_flatten_common.py
-@@ -53,3 +53,3 @@
+@@ -51,7 +51,7 @@
+ import os
+ import sys
  import time
 -from dataclasses import dataclass, field
 +from dataclasses import dataclass
  from typing import Callable
-@@ -1364 +1364,10 @@
+ 
+ import pendulum
+@@ -112,7 +112,7 @@
+     "max_memory_usage": 3_000_000_000,
+     "join_use_nulls": 0,
+     "join_algorithm": "hash",
+-    "max_execution_time": 900,
++    "max_execution_time": 300,  # the shared ClickHouse caps it at 300 s
+     # exact float parsing, so a "14.6978646" read out of JSON prints back as Python does
+     "precise_float_parsing": 1,
+     # <entity>_campaign_field: a NULL value_* column is stored as its DDL DEFAULT
+@@ -1362,3 +1362,12 @@
+         transform_bronze_to_silver_sql(parse_time_window())
+ 
      return sql_dag()
 +
 +
