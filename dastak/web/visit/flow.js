@@ -66,6 +66,7 @@ export class VisitFlow {
     voiceStatus = 'stopped';
     heard = '';
     said = '';
+    saidHeard = null;
     lastSave = '';
     timings;
     constructor(deps) {
@@ -83,6 +84,14 @@ export class VisitFlow {
             this.changed();
         });
         voice.on('error', (sentence) => void this.say(sentence));
+        voice.on('said', ({ text, heard }) => {
+            if (!heard)
+                this.visit?.unheard.push(text);
+            if (text !== this.said)
+                return;
+            this.saidHeard = heard;
+            this.changed();
+        });
         voice.on('status', (status) => (this.voiceStatus = status));
         camera.onError(({ spoken }) => this.cameraProblem(spoken));
     }
@@ -93,6 +102,7 @@ export class VisitFlow {
             round: this.visit?.round ?? 0,
             heard: this.heard,
             said: this.said,
+            saidHeard: this.saidHeard,
             lastSave: this.lastSave,
         };
     }
@@ -227,6 +237,7 @@ export class VisitFlow {
             warnings: [],
             warned: new Set(),
             said: [],
+            unheard: [],
         };
         this.visit = visit;
         voice.clearTranscript();
@@ -424,6 +435,7 @@ export class VisitFlow {
             doorwayFrame: visit.doorwayFrame,
             frames: visit.frames,
             said: visit.said,
+            unheard: visit.unheard,
             result: visit.confirmable?.result ?? visit.previous,
             receipt: answer.body,
         });
@@ -582,6 +594,7 @@ export class VisitFlow {
     }
     say(text) {
         this.said = text;
+        this.saidHeard = null;
         this.visit?.said.push(text);
         this.changed();
         return this.deps.voice.speak(text);

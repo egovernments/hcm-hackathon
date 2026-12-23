@@ -648,3 +648,29 @@ test('after "could not process", confirm asks for "done" again', async (t) => {
   await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
   assert.equal(s.voice.spoken.at(-1), SAY.doneAgain);
 });
+
+test('a line the earphone could not say is marked on the screen and listed in the test log', async (t) => {
+  const good = result();
+  const s = await shift(t, { '/api/visit/analyse': [[200, good]], '/api/visit/confirm': [SAVED] });
+  const filed = [];
+  s.flow.deps.log = { start() {}, dropped() {}, filed: (log) => filed.push(log) };
+  // "Checking" goes unheard; the readback is heard.
+  const speak = s.voice.speak.bind(s.voice);
+  s.voice.speak = async (text) => {
+    await speak(text);
+    if (text === SAY.checking) s.voice.emit('said', { text, heard: false });
+  };
+  const shown = [];
+  const onChange = s.flow.deps.onChange;
+  s.flow.deps.onChange = (screen) => {
+    onChange?.(screen);
+    if (screen.said === SAY.checking) shown.push(screen.saidHeard);
+  };
+  await s.run('dastak', say(TALK), 'dastak_done');
+  assert.ok(shown.includes(null), 'not marked while being said');
+  assert.equal(shown.at(-1), false);
+  assert.equal(s.flow.screen.said, good.summarySpoken);
+  assert.equal(s.flow.screen.saidHeard, true);
+  await s.run('dastak_confirm');
+  assert.deepEqual(filed[0].unheard, [SAY.checking]);
+});
