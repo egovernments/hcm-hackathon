@@ -67,9 +67,6 @@ services:
       REPORT_RUN_POLL_SECONDS: 5
       AIRFLOW__API__WORKERS: 1
       AIRFLOW__CORE__PARALLELISM: 2
-    volumes:
-      # schedule_dispatcher calls an operation that still answers 501; remove this line once it is built
-      - /dev/null:/opt/airflow/dags/schedule_dispatcher.py:ro
     ports:
       - "127.0.0.1:18081:8080"
     healthcheck:
