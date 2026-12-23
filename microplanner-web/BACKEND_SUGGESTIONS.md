@@ -55,7 +55,8 @@ most. Each item says what the web app does today.
 
 ## Later (Layer 6 and beyond)
 
-11. **Outside sources / denominator dashboard.** _Done in L6 and L7_ (golden set, WorldPop, outlines, buildings,
+11. **Outside sources / denominator dashboard.** _Done: L6, L7, and `GET /dashboard` (Ch 10.12, added on
+    `microplan-web`)_ (golden set, WorldPop, outlines, buildings,
     `/comparison`, `/camps`); the plan screen shows them. Still open: a per-area summary row (today the browser counts
     the rows of `/comparison`).
 12. **Field tasks and notifications** ("send for field check").
@@ -85,7 +86,8 @@ most. Each item says what the web app does today.
 20. **Issues on the map.** `issue.map_point` is stored (camps, missed settlements) but `IssueOut` does not return it.
     The fix often has the position, but not every issue has a fix. Suggest: `latitude`/`longitude` on `IssueOut`.
 
-21. **The gap limit, from the API.** The comparison highlights differences above `MP_SOURCE_GAP_PERCENT`, but the
+21. **The gap limit, from the API.** _Done: `/dashboard` reports `gap_limit_percent`; the web app uses it and
+    no longer has its own setting._ Was: The comparison highlights differences above `MP_SOURCE_GAP_PERCENT`, but the
     API does not say what that is. _Web app today:_ `VITE_SOURCE_GAP_PERCENT` (default 15) must be kept equal by
     hand. Suggest: return it with `/comparison` (or on `DatasetOut`).
 
