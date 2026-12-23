@@ -93,9 +93,12 @@ raises a flag for a judge to review. Health campaign data must be synthetic.
 Patterns are deliberately narrow: a false accusation on a wall display is
 worse than a missed one.
 
-**Anything not yet measurable is dropped from the denominator**, so a team is
-never punished for a check that has not started. Teams without CI show
-"not counted" for Builds rather than zero.
+**Scores are points earned out of 100, not a percentage of what happens to be
+measurable.** Rescaling put teams on different denominators — 89 out of 90 and
+68 out of 75 both displayed in the nineties — so the numbers were not
+comparable, and a quarter of the rubric going unmeasured still read as near
+perfect. Points that cannot be earned yet are simply not earned; nothing is
+deducted, so adopting CI remains purely additive.
 
 **Not yet ranked.** A team needs 5 commits containing code. The agreed bar is
 "5 commits + 1 build"; the build half is not enforced because no team has CI

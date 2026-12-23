@@ -59,8 +59,10 @@ PII = [
     # and reported them as identity numbers.
     ("Aadhaar-like 12-digit id", re.compile(r"(?<![\w-])\d{4}\s?\d{4}\s?\d{4}(?![\w-])")),
     ("Indian mobile number",     re.compile(r"(?<![\w-])(\+91[ -]?)?[6-9]\d{9}(?![\w-])")),
-    ("real-looking email",       re.compile(r"[\w.+-]+@(?!example\.|test\.|localhost)"
-                                            r"[\w-]+\.[a-z]{2,}")),
+    # Needs a plausible local part and domain. The looser version flagged
+    # placeholders like x@y.org sitting in test fixtures.
+    ("real-looking email",       re.compile(r"[\w.+-]{3,}@(?!example|test|sample|dummy|"
+                                            r"localhost|foo|bar)[\w-]{3,}\.[a-z]{2,}")),
 ]
 PII_SAFE = re.compile(r"(?i)(example|sample|dummy|fake|mock|test|fixture|placeholder|lorem)")
 
@@ -247,19 +249,18 @@ def score_team(slug, name, usecase):
     area("progress", 10, pr_pts,
          f"active in {active} of {available} three-hour blocks since you started")
 
-    possible = sum(a["max"] for a in areas.values())
-    got = sum(a["score"] for a in areas.values())
-    with_builds = round(100 * got / possible) if possible else 0
-    # Without Builds, so that switching CI on can only ever help. Scored as a
-    # plain area it punished adoption: a strong team diluted its average by
-    # adding an area it could not yet score well, and only broke even around
-    # a 76% pass rate.
-    wo_p = possible - areas["builds"]["max"]
-    wo_g = got - areas["builds"]["score"]
-    without_builds = round(100 * wo_g / wo_p) if wo_p else 0
-    total = max(with_builds, without_builds)
-    if areas["builds"]["max"] and with_builds < without_builds:
-        areas["builds"]["note"] += " — not counted, it would lower your score"
+    # Points earned out of the full 100, NOT rescaled to what each team
+    # happens to have measurable. Rescaling put teams on different
+    # denominators -- 89/90 and 68/75 both displayed as "99" and "91" -- so
+    # the numbers were not comparable between teams, and a quarter of the
+    # rubric going unmeasured still read as near perfect.
+    #
+    # Unearnable points are simply not earned. Nothing is deducted, so
+    # adopting CI is purely additive and can still only help.
+    total = sum(a["score"] for a in areas.values())
+    attainable = sum(w for k, w, _ in AREAS
+                     if areas.get(k, {}).get("max") or k == "builds")
+    attainable = sum(a["max"] for a in areas.values())
     counted = sum(1 for a in areas.values() if a["max"])
 
     ranked = len(commits) >= MIN_COMMITS and adds > 0 \
@@ -269,6 +270,7 @@ def score_team(slug, name, usecase):
         "ranked": ranked, "total": total if ranked else None,
         "areas": areas, "flags": flags,
         "counted_areas": counted, "total_areas": len(AREAS),
+        "attainable": attainable, "rubric_max": sum(w for _, w, _ in AREAS),
         "next": [{"do": d, "worth": w}
                  for d, w in sorted(tips, key=lambda x: -x[1])[:3] if w > 0],
         "stats": {"commits": len(commits), "files": len(authored), "added": adds},

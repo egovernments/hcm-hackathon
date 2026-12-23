@@ -76,7 +76,7 @@ ul,ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:
 .lb .next b{font-weight:800}
 .lb .tot{font-family:var(--mono);font-weight:850;font-size:20px;
  font-variant-numeric:tabular-nums}
-.lb .tot sup{font-size:.55em;opacity:.65;font-weight:700}
+.lb .tot small{font-size:.5em;opacity:.55;font-weight:700}
 .bars{display:flex;gap:8px;flex:none;margin-right:14px}
 .bars div{width:50px}
 .bars span{display:block;height:7px;background:currentColor;border-radius:2px;opacity:.28}
@@ -430,10 +430,10 @@ function renderBoard(){
           return n ? `<span class="next">↑ ${esc(n.do)} <b>+${n.worth}</b></span>` : "";
         })()}</span>${flag}
       <span class="bars">${bars}</span>
-      <span class="tot">${t.total}${
-        t.counted_areas && t.counted_areas < t.total_areas
-          ? `<sup title="scored across ${t.counted_areas} of ${t.total_areas} areas; the rest are not counted yet">*</sup>`
-          : ""}</span></li>`;
+      <span class="tot">${t.total}<small title="${
+        t.attainable < (t.rubric_max||100)
+          ? `${t.rubric_max - t.attainable} points are not reachable yet — see the rubric`
+          : "the whole rubric is in play"}">/${t.rubric_max||100}</small></span></li>`;
   }).join("");
 
   const tail = rest.length
@@ -444,10 +444,12 @@ function renderBoard(){
   const note = shared.length
     ? `<li class="lb shared"><span class="nm">Everyone can gain:
         ${esc(shared.join(" · "))}</span></li>` : "";
-  const foot = partial
-    ? `<li class="lb shared"><span class="nm">* scored across the areas we can
-        measure today — areas not yet in play are left out rather than
-        counted as zero</span></li>` : "";
+  const lowest = Math.min(...ranked.map(t => t.attainable || 100));
+  const foot = lowest < 100
+    ? `<li class="lb shared"><span class="nm">Out of 100. Up to ${100 - lowest}
+        points are not reachable yet: lint is not scored until a linter runs,
+        and Builds needs your own CI. Nothing is deducted for either —
+        they are simply not earned.</span></li>` : "";
   el.innerHTML = note + rows + tail + foot;
 }
 
