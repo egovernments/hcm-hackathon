@@ -219,6 +219,11 @@ function refsFromSkip(receipt: SkipReceipt): Record<string, string> {
   return refs;
 }
 
+/** The phone chose this text, so it may not start a log line of its own. */
+function oneLine(id: string): string {
+  return id.replace(/\n|\r/g, '');
+}
+
 /** Safe to log and safe to read out: no names, no frames, no transcript. */
 function summarise(receipt: VisitReceipt): string {
   const byStatus = new Map<string, number>();
@@ -344,7 +349,7 @@ export async function confirmVisitHandler(req: Request, res: Response): Promise<
   try {
     receipt = await getHcmClient().writeVisit(capture, result);
   } catch (err) {
-    console.error(`visit ${capture.visitId} could not be filed to HCM:`, errorLogDetail('file-visit', err));
+    console.error('visit %s could not be filed to HCM:', oneLine(capture.visitId), errorLogDetail('file-visit', err));
     res
       .status(502)
       .json({ visitId: capture.visitId, error: HCM_SAVE_FAILED, spoken: HCM_SAVE_FAILED });
@@ -391,7 +396,7 @@ export async function skipVisitHandler(req: Request, res: Response): Promise<voi
   try {
     receipt = await getHcmClient().writeSkip(skip);
   } catch (err) {
-    console.error(`skip ${skip.visitId} could not be filed to HCM:`, errorLogDetail('file-skip', err));
+    console.error('skip %s could not be filed to HCM:', oneLine(skip.visitId), errorLogDetail('file-skip', err));
     res.status(502).json({ visitId: skip.visitId, error: HCM_SAVE_FAILED, spoken: HCM_SAVE_FAILED });
     return;
   }

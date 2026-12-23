@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { getHcmClient, HcmError, resetHcmClient } from '../hcm';
 import { createApp } from '../index';
 
-const skip = { visitId: 'v-log', lat: 1, lng: 2, reason: 'closed' };
+const skip = { visitId: 'v-%s\r\nlog', lat: 1, lng: 2, reason: 'closed' };
 
 for (const [name, thrown, logged] of [
   [
@@ -41,7 +41,7 @@ for (const [name, thrown, logged] of [
 
     assert.equal(res.status, 502);
     assert.deepEqual(log.mock.calls.map((c) => c.arguments), [
-      ['skip v-log could not be filed to HCM:', logged],
+      ['skip %s could not be filed to HCM:', 'v-%slog', logged],
     ]);
   });
 }
