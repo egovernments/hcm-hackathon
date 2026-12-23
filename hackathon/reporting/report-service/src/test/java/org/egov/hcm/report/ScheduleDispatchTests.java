@@ -91,6 +91,8 @@ class ScheduleDispatchTests extends ScheduleTestSupport {
                 .param("id", id).query(String.class).single();
         assertThat(outcome).isEqualTo("REFUSED:SCOPE_DENIED:" + owner);
         assertThat(listed(dispatch("2031-01-05T09:00:00Z"), "suspended", id)).isFalse();
+        assertThat(jdbc.sql("SELECT count(*) FROM notification WHERE recipient_uuid = :o AND object_id = :id AND event_type = 'SCHEDULE_SUSPENDED'")
+                .param("o", UUID.fromString(owner)).param("id", UUID.fromString(id)).query(Long.class).single()).isEqualTo(1);
     }
 
     @Test

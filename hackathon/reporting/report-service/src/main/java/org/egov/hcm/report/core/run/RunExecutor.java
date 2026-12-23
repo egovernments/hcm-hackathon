@@ -96,6 +96,7 @@ public class RunExecutor {
     private final ErrorCatalogue catalogue;
     private final RunSettings settings;
     private final JsonMapper json;
+    private final RunNotifier notifier;
     private final Semaphore slots;
     private final ScheduledExecutorService heartbeats = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("run-heartbeat").factory());
@@ -103,7 +104,9 @@ public class RunExecutor {
     public RunExecutor(RunRepository runs, ReportPlanner planner, ScopeService scopes, SpecResolver specs,
             UserDirectoryPort directory, QueryBuilder builder, AnalyticsStorePort store, ReportWriters writers,
             ExportSettings export, ExportTemp temp, FileStorePort files, ConfigPort config,
-            ObjectProvider<LocalizationPort> localization, ErrorCatalogue catalogue, RunSettings settings, JsonMapper json) {
+            ObjectProvider<LocalizationPort> localization, ErrorCatalogue catalogue, RunSettings settings, JsonMapper json,
+            RunNotifier notifier) {
+        this.notifier = notifier;
         this.runs = runs;
         this.planner = planner;
         this.scopes = scopes;
@@ -182,6 +185,7 @@ public class RunExecutor {
         } finally {
             beating.cancel(false);
         }
+        notifier.finished(tenantId, id);
     }
 
     private void attempt(Run run, Watch watch) {

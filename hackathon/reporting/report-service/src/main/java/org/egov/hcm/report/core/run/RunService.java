@@ -58,9 +58,14 @@ public class RunService {
     private final Audit audit;
     private final JsonMapper json;
     private final Idempotency idempotency;
+    private final RunAccess access;
+    private final RunNotifier notifier;
 
     public RunService(ReportPlanner planner, ReportWriters writers, RunRepository runs, WorkflowPort workflow, Audit audit,
-            JsonMapper json, Idempotency idempotency, ScopeResolver scopes, RunSettings settings) {
+            JsonMapper json, Idempotency idempotency, ScopeResolver scopes, RunSettings settings, RunAccess access,
+            RunNotifier notifier) {
+        this.access = access;
+        this.notifier = notifier;
         this.scopes = scopes;
         this.settings = settings;
         this.planner = planner;
@@ -171,8 +176,7 @@ public class RunService {
                 }
                 throw e;
             }
-            return runs.findVisible(id, identity.tenantId(), run.contextId(), UUID.fromString(identity.uuid()), scope.scopeKey(),
-                    scope.role().historyVisibility()).map(seen -> new Visible(seen, scope));
+            return access.find(id, scope).map(seen -> new Visible(seen.run(), scope));
         }).orElseThrow(() -> new ReportException(ErrorCode.NOT_FOUND, "Not found.",
                 "No report run with this id is visible to you.", Map.of("id", id.toString())));
     }
@@ -210,6 +214,7 @@ public class RunService {
         }
         ErrorCode code = queued ? ErrorCode.WORKFLOW_UNAVAILABLE : ErrorCode.EXPORT_FAILED;
         runs.fail(run.id(), run.tenantId(), run.attempt(), code.getValue(), "The report stopped before it was finished.", true, Instant.now());
+        notifier.finished(run.tenantId(), run.id());
         log.warn("run={} failed after its workflow ended state={}", run.id(), state);
     }
 

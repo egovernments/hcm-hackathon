@@ -25,10 +25,10 @@ public final class FakeScopes {
             Identity identity = call.getArgument(0);
             if (CONTEXT.equals(call.getArgument(1)) && TENANT.equals(identity.tenantId())) {
                 if (identity.roles().contains(NATIONAL)) {
-                    return TestScopes.of(TENANT, CONTEXT, config.role(NATIONAL).orElseThrow(), "SMC", 1, "BND_COUNTRY_A");
+                    return TestScopes.forUser(identity.uuid(), TENANT, CONTEXT, config.role(NATIONAL).orElseThrow(), "SMC", 1, "BND_COUNTRY_A");
                 }
                 if (identity.roles().contains(DISTRICT)) {
-                    return TestScopes.of(TENANT, CONTEXT, config.role(DISTRICT).orElseThrow(), "SMC", 3, "BND_DISTRICT_A1");
+                    return TestScopes.forUser(identity.uuid(), TENANT, CONTEXT, config.role(DISTRICT).orElseThrow(), "SMC", 3, "BND_DISTRICT_A1");
                 }
             }
             throw new ReportException(ErrorCode.SCOPE_DENIED, "You have no reporting access for this campaign.", "Test.", Map.of());
