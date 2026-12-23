@@ -14,7 +14,7 @@ export function Output({ plan, onChange }: { plan: Microplan; onChange: () => Pr
     () =>
       Promise.all([
         api.plan(plan.id),
-        api.locations(plan.id),
+        api.allLocations(plan.id),
         api.issues(plan.id),
         api.rates(plan.id),
         api.changeLog(plan.id),

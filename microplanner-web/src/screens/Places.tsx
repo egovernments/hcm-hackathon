@@ -13,16 +13,16 @@ const DIFFERS: Record<string, string> = {
 };
 
 export function Places({ plan, onChange }: { plan: Microplan; onChange: () => Promise<void> }) {
-  const places = useLoad(() => api.places(plan.id), [plan.id]);
+  const places = useLoad(() => api.allPlaces(plan.id), [plan.id]);
   const action = useAction();
   const [showDone, setShowDone] = useState(false);
 
+  /** An answer of these routes holds only the first page of places: load them all again after it. */
   const apply = async (call: () => Promise<PlacesData>) => {
     const next = await action.run(call);
-    if (next) {
-      places.setData(next);
-      await onChange();
-    }
+    if (!next) return;
+    await places.reload();
+    await onChange();
   };
 
   const build = async () => {

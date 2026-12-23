@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError } from "./client";
+import { allPages, api, ApiError } from "./client";
 
 function answer(status: number, body: unknown) {
   return vi.fn().mockResolvedValue(new Response(body === null ? null : JSON.stringify(body), { status }));
@@ -50,5 +50,59 @@ describe("the API client", () => {
   it("says so when the API cannot be reached", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     await expect(api.microplans()).rejects.toThrow("Cannot reach the microplanner API");
+  });
+});
+
+describe("paging", () => {
+  it("asks for page after page until one comes back short", async () => {
+    const pages = [[1, 2], [3, 4], [5]];
+    const page = vi.fn((offset: number) => Promise.resolve(pages[offset / 2] ?? []));
+    await expect(allPages(page, 2)).resolves.toEqual([1, 2, 3, 4, 5]);
+    expect(page.mock.calls.map((c) => c[0])).toEqual([0, 2, 4]);
+  });
+
+  it("asks once more when the last page is exactly full", async () => {
+    const page = vi.fn((offset: number) => Promise.resolve(offset === 0 ? [1, 2] : []));
+    await expect(allPages(page, 2)).resolves.toEqual([1, 2]);
+    expect(page).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads every place of a large plan, 500 at a time", async () => {
+    const place = (n: number) => ({ id: `loc_${n}` });
+    const fetch = vi.fn((url: string) => {
+      const offset = Number(new URL(url, "http://x").searchParams.get("offset"));
+      const count = Math.max(0, Math.min(500, 588 - offset));
+      return Promise.resolve(new Response(JSON.stringify(Array.from({ length: count }, (_, i) => place(offset + i)))));
+    });
+    vi.stubGlobal("fetch", fetch);
+    const places = await api.allLocations("mp_1");
+    expect(places).toHaveLength(588);
+    expect(fetch.mock.calls.map((c) => c[0])).toEqual([
+      "/api/microplans/mp_1/plan/locations?offset=0&limit=500",
+      "/api/microplans/mp_1/plan/locations?offset=500&limit=500",
+    ]);
+  });
+
+  it("loads every place of the files using the total the API gives", async () => {
+    const fetch = vi.fn((url: string) => {
+      const offset = Number(new URL(url, "http://x").searchParams.get("offset"));
+      const count = Math.min(500, 588 - offset);
+      const places = Array.from({ length: count }, (_, i) => ({ id: `m_${offset + i}` }));
+      return Promise.resolve(new Response(JSON.stringify({ total: 588, counts: {}, places })));
+    });
+    vi.stubGlobal("fetch", fetch);
+    const all = await api.allPlaces("mp_1");
+    expect(all.places).toHaveLength(588);
+    expect(all.total).toBe(588);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("buildings around a place", () => {
+  it("asks only for the buildings within some km of the place", async () => {
+    const fetch = answer(200, { total: 0, statuses: [], points: [] });
+    vi.stubGlobal("fetch", fetch);
+    await api.buildingPoints("mp_1", { locationId: "loc_9", km: 3 });
+    expect(fetch.mock.calls[0]?.[0]).toBe("/api/microplans/mp_1/buildings/points?around=loc_9&km=3&limit=20000");
   });
 });

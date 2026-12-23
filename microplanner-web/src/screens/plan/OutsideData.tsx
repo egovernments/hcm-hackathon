@@ -41,7 +41,7 @@ export function OutsideData({
   version: number;
   onChanged: (what: string) => Promise<void>;
 }) {
-  const data = useLoad(() => Promise.all([api.datasets(planId), api.comparison(planId)]), [planId], version);
+  const data = useLoad(() => Promise.all([api.datasets(planId), api.allComparison(planId)]), [planId], version);
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState<"households" | "outlines" | null>(null);
   const action = useAction();
@@ -108,6 +108,7 @@ export function OutsideData({
                   .join(", ")}`}
               {" · "}
               {when(d.loaded_at)}
+              {d.licence && <> · {d.licence}</>}
             </div>
           </div>
         ))}

@@ -111,6 +111,25 @@ function campaignForm(file: File, columns?: Record<string, string | null>): Form
   return form;
 }
 
+/** The API's largest page for list routes (`limit` is at most 500). */
+export const MAX_PAGE = 500;
+
+/**
+ * Every item of a paged list route: asks for one page after the other until a page comes back short.
+ * `page(offset, limit)` asks for one page.
+ */
+export async function allPages<T>(
+  page: (offset: number, limit: number) => Promise<T[]>,
+  size = MAX_PAGE,
+): Promise<T[]> {
+  const items: T[] = [];
+  for (;;) {
+    const next = await page(items.length, size);
+    items.push(...next);
+    if (next.length < size) return items;
+  }
+}
+
 const plan = (id: string) => `/microplans/${encodeURIComponent(id)}`;
 const q = (params: Record<string, string | number | boolean | undefined | null>) => {
   const s = new URLSearchParams();
@@ -162,8 +181,19 @@ export const api = {
   ignoreSheet: (id: string, sheetId: string, reason?: string) =>
     request<Mapping>("POST", `${plan(id)}/sheets/${sheetId}/ignore`, { reason: reason || null }),
 
-  places: (id: string, toDecide = false, offset = 0, limit = 500) =>
+  places: (id: string, toDecide = false, offset = 0, limit = MAX_PAGE) =>
     request<Places>("GET", `${plan(id)}/boundaries${q({ to_decide: toDecide, offset, limit })}`),
+  /** Every place of the files, with the counts of the first answer (they are of all places). */
+  allPlaces: async (id: string): Promise<Places> => {
+    const first = await api.places(id);
+    const places = [...first.places];
+    while (places.length < first.total) {
+      const next = await api.places(id, false, places.length, MAX_PAGE);
+      if (!next.places.length) break; // the list shrank meanwhile: what we have is all there is
+      places.push(...next.places);
+    }
+    return { ...first, places };
+  },
   matchPlaces: (id: string, levelMap?: { health_area?: string; settlement?: string }) =>
     request<Places>("POST", `${plan(id)}/boundaries`, levelMap ?? null),
   boundaryTypes: (id: string) => request<string[]>("GET", `${plan(id)}/boundaries/types`),
@@ -175,8 +205,15 @@ export const api = {
   plan: (id: string) => request<PlanSummary>("GET", `${plan(id)}/plan`),
   buildPlan: (id: string) => request<PlanSummary>("POST", `${plan(id)}/plan`),
   reopenPlan: (id: string) => request<PlanSummary>("POST", `${plan(id)}/plan/reopen`),
-  locations: (id: string, filter: { level?: LocationLevel; parent_id?: string; served_by_id?: string } = {}) =>
-    request<Location[]>("GET", `${plan(id)}/plan/locations${q({ ...filter, limit: 500 })}`),
+  locations: (
+    id: string,
+    filter: { level?: LocationLevel; parent_id?: string; served_by_id?: string } = {},
+    offset = 0,
+    limit = MAX_PAGE,
+  ) => request<Location[]>("GET", `${plan(id)}/plan/locations${q({ ...filter, offset, limit })}`),
+  /** Every place of the plan, however many pages that takes. */
+  allLocations: (id: string, filter: { level?: LocationLevel; parent_id?: string; served_by_id?: string } = {}) =>
+    allPages((offset, limit) => api.locations(id, filter, offset, limit)),
   location: (id: string, locationId: string) =>
     request<LocationDetail>("GET", `${plan(id)}/plan/locations/${locationId}`),
   changeNumber: (
@@ -234,11 +271,17 @@ export const api = {
   buildingsOn: (id: string) => request<Buildings>("POST", `${plan(id)}/buildings`),
   buildingsOff: (id: string) => request<Buildings>("DELETE", `${plan(id)}/buildings`),
   camps: (id: string, extra = 5) => request<Camps>("GET", `${plan(id)}/camps${q({ extra })}`),
-  buildingPoints: (id: string, limit = 20000) =>
-    request<MapPoints>("GET", `${plan(id)}/buildings/points${q({ limit })}`),
+  /** The buildings themselves; `around` one place: only those within `km` of it. */
+  buildingPoints: (id: string, around: { locationId: string; km: number } | null = null, limit = 20000) =>
+    request<MapPoints>(
+      "GET",
+      `${plan(id)}/buildings/points${q({ around: around?.locationId, km: around?.km, limit })}`,
+    ),
   outlines: (id: string) => request<Outline[]>("GET", `${plan(id)}/boundary-shapes`),
-  comparison: (id: string, source?: ReferenceSource, offset = 0, limit = 200) =>
+  comparison: (id: string, source?: ReferenceSource, offset = 0, limit = MAX_PAGE) =>
     request<Comparison[]>("GET", `${plan(id)}/comparison${q({ source, offset, limit })}`),
+  allComparison: (id: string, source?: ReferenceSource) =>
+    allPages((offset, limit) => api.comparison(id, source, offset, limit)),
 
   // L8: HCM's campaign file. Never stored on our side: it also has the campaign's users.
   hcmPreview: (id: string, file: File, columns?: Record<string, string | null>) =>
