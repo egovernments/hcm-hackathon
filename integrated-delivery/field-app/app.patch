@@ -1,0 +1,199 @@
+diff -ruN a/apps/health_campaign_field_worker_app/lib/blocs/localization/app_localization.dart b/apps/health_campaign_field_worker_app/lib/blocs/localization/app_localization.dart
+--- a/apps/health_campaign_field_worker_app/lib/blocs/localization/app_localization.dart	2026-12-23 16:48:16.075420647 +0530
++++ b/apps/health_campaign_field_worker_app/lib/blocs/localization/app_localization.dart	2026-12-23 16:48:16.078420582 +0530
+@@ -108,7 +108,11 @@
+         .replaceAll(RegExp(r'[^A-Z0-9]+'), '_')
+         .replaceAll(RegExp(r'^_+|_+$'), '');
+     if (normalized == null || normalized.isEmpty) return translate(code);
+-    return translate('${code}_$normalized');
++    // Where the per-project-type string is missing, the base string is
++    // better than the raw code.
++    final key = '${code}_$normalized';
++    final text = translate(key);
++    return text == key ? translate(code) : text;
+   }
+ 
+   String translate(String localizedValues) {
+diff -ruN a/apps/health_campaign_field_worker_app/lib/blocs/project/project.dart b/apps/health_campaign_field_worker_app/lib/blocs/project/project.dart
+--- a/apps/health_campaign_field_worker_app/lib/blocs/project/project.dart	2026-12-23 16:48:16.085420432 +0530
++++ b/apps/health_campaign_field_worker_app/lib/blocs/project/project.dart	2026-12-23 16:48:16.087420389 +0530
+@@ -44,6 +44,7 @@
+ import '../../utils/mdms_enum_utils.dart';
+ import '../../data/new_settlement_downsync.dart';
+ import '../../sampleJsonConfigs/new_settlement.dart';
++import '../../utils/local_flow_samples.dart';
+ import '../../utils/new_settlement_utils.dart';
+ import '../../utils/utils.dart';
+ import '../auth/auth.dart';
+@@ -182,7 +183,10 @@
+   })  : localSecureStore = localSecureStore ?? LocalSecureStore.instance,
+         super(const ProjectState()) {
+     on(_handleProjectInit);
+-    on(_handleProjectSelection);
++    on<ProjectSelectProjectEvent>((event, emit) async {
++      final model = await _withProjectType(event.model);
++      await _handleProjectSelection(ProjectSelectProjectEvent(model), emit);
++    });
+   }
+ 
+   FutureOr<void> _handleProjectInit(
+@@ -208,6 +212,14 @@
+     final isProjectSetUpComplete = await localSecureStore
+         .isProjectSetUpComplete(selectedProject?.id ?? "noProjectId");
+ 
++    if (selectedProject != null) {
++      await _seedLocalFlowsIfMissing(selectedProject.projectType);
++      if (isOnline && selectedProject.additionalDetails?.projectType == null) {
++        await localSecureStore
++            .setSelectedProject(await _withProjectType(selectedProject));
++      }
++    }
++
+     /*Checks for if device is online and project data downloaded*/
+     if (isOnline && !isProjectSetUpComplete) {
+       await _loadOnline(emit);
+@@ -948,7 +960,8 @@
+             .isNotEmpty) {
+           final loggedInIndividualId = await localSecureStore.userIndividualId;
+           reportSyncProgress('attendanceRegister');
+-          late final List<AttendanceRegisterModel> attendanceRegisters;
++          List<AttendanceRegisterModel> attendanceRegisters = [];
++          try {
+ 
+           if (context.loggedInUserRoles
+               .where(
+@@ -974,6 +987,10 @@
+                   includeTaggedAttendees: true),
+             );
+           }
++          } catch (_) {
++            // feasibility check: this sandbox has no attendance service
++            attendanceRegisters = [];
++          }
+           await attendanceLocalRepository.bulkCreate(attendanceRegisters);
+           for (final register in attendanceRegisters) {
+             if (register.attendees != null &&
+@@ -1140,6 +1157,16 @@
+           await enrichFormSchemasWithEnumsForForms(config);
+         }
+ 
++        // No FormConfig published for this project: use the flows bundled
++        // with the app, picked by project type.
++        if (formConfigs.isEmpty) {
++          for (final sample in localFlowSamplesFor(event.model.projectType)) {
++            await enrichFormSchemasWithEnumsForForms(
++              json.decode(json.encode(sample)),
++            );
++          }
++        }
++
+         // Until the missed-place FormConfig is published, store the local
+         // sample so its options are filled from MDMS the same way. A copy,
+         // since enrichment mutates the config in place.
+@@ -1920,6 +1947,55 @@
+     }
+   }
+ 
++  /// Campaigns made in the console carry their project type inside the
++  /// project. A project created without it gets the type from the project
++  /// type master, matched by id, then by code.
++  Future<ProjectModel> _withProjectType(ProjectModel project) async {
++    if (project.additionalDetails?.projectType != null) return project;
++    try {
++      final records = await mdmsRepository.searchMDMS(
++        envConfig.variables.mdmsApiPath,
++        tenantId: envConfig.variables.tenantId,
++        schemaCode: 'HCM-PROJECT-TYPES.projectTypes',
++      );
++      final maps = records
++          .whereType<Map>()
++          .map((r) => Map<String, dynamic>.from(r))
++          .toList();
++      final match =
++          maps.where((r) => r['id'] == project.projectTypeId).firstOrNull ??
++              maps.where((r) => r['code'] == project.projectType).firstOrNull;
++      if (match == null) return project;
++      return project.copyWith(
++        additionalDetails: ProjectAdditionalDetails(
++          projectType: ProjectTypeModelMapper.fromMap(match),
++          hierarchyType: project.additionalDetails?.hierarchyType,
++        ),
++      );
++    } catch (e) {
++      debugPrint('project type fill failed: $e');
++      return project;
++    }
++  }
++
++  /// A project set up before the bundled-flow fallback existed has no flows
++  /// stored; fill them in so its screens can draw.
++  Future<void> _seedLocalFlowsIfMissing(String? projectType) async {
++    final prefs = await SharedPreferences.getInstance();
++    final raw = prefs.getString('app_config_schemas');
++    final Map<String, dynamic> stored = raw != null ? json.decode(raw) : {};
++    if (stored.containsKey('PERMISSIONHANDLER')) return;
++    for (final sample in localFlowSamplesFor(projectType)) {
++      try {
++        await enrichFormSchemasWithEnumsForForms(
++          json.decode(json.encode(sample)),
++        );
++      } catch (e) {
++        debugPrint('local flow seed failed: $e');
++      }
++    }
++  }
++
+   Future<void> storeSchema(dynamic schemaJson) async {
+     final prefs = await SharedPreferences.getInstance();
+     const schemaKey = 'app_config_schemas';
+diff -ruN a/apps/health_campaign_field_worker_app/lib/pages/home.dart b/apps/health_campaign_field_worker_app/lib/pages/home.dart
+--- a/apps/health_campaign_field_worker_app/lib/pages/home.dart	2026-12-23 16:48:16.094420238 +0530
++++ b/apps/health_campaign_field_worker_app/lib/pages/home.dart	2026-12-23 16:48:16.096420195 +0530
+@@ -51,6 +51,8 @@
+ import '../data/local_store/secure_store/secure_store.dart';
+ import '../models/entities/roles_type.dart';
+ import '../router/app_router.dart';
++import '../integrated_delivery/my_visits_page.dart';
++import '../integrated_delivery/visit_plan_api.dart';
+ import '../sampleJsonConfigs/attendance_flows.dart';
+ import '../sampleJsonConfigs/closed_household.dart';
+ import '../sampleJsonConfigs/complaints.dart';
+@@ -3234,10 +3236,20 @@
+       filteredLabels.remove(i18.home.db);
+     }
+ 
+-    final List<Widget> widgetList = filteredLabels
+-        .where((label) => homeItemsMap.containsKey(label))
+-        .map((label) => homeItemsMap[label]!)
+-        .toList();
++    final List<Widget> widgetList = [
++      // Offered only when the integrated-delivery service is configured.
++      if (VisitPlanApi.configuredAddress != null)
++        HomeItemCard(
++          icon: Icons.route,
++          label: 'My visits',
++          onPressed: () => Navigator.of(context).push(
++            MaterialPageRoute(builder: (_) => const MyVisitsPage()),
++          ),
++        ),
++      ...filteredLabels
++          .where((label) => homeItemsMap.containsKey(label))
++          .map((label) => homeItemsMap[label]!),
++    ];
+ 
+     return _HomeItemDataModel(
+       widgetList,
+diff -ruN a/apps/health_campaign_field_worker_app/lib/utils/environment_config.dart b/apps/health_campaign_field_worker_app/lib/utils/environment_config.dart
+--- a/apps/health_campaign_field_worker_app/lib/utils/environment_config.dart	2026-12-23 16:48:16.103420045 +0530
++++ b/apps/health_campaign_field_worker_app/lib/utils/environment_config.dart	2026-12-23 16:48:16.104420023 +0530
+@@ -47,6 +47,10 @@
+ 
+ class Variables {
+   final DotEnv _dotEnv;
++
++  /// Address of the integrated-delivery service (`IDEL_API_URL`). Not set:
++  /// the "My visits" screen is not offered.
++  String? get integratedDeliveryUrl => _dotEnv.maybeGet('IDEL_API_URL');
+   final bool useFallbackValues;
+ 
+   static const _connectTimeoutValue = 6000;

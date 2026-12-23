@@ -1,0 +1,2 @@
+# The assembled app: a copy of the field app source with the visit plan added. Made by assemble.sh.
+build/
