@@ -5,7 +5,7 @@ Every evening it reads the campaign data, applies the campaign's rules, lets the
 ```
 17:00 job: rules of the campaign (MDMS) -> queries on ClickHouse -> penalty and AI -> Postgres -> Superset
                                                                                                -> app service -> APK
-supervisor accepts, changes or rejects -> app service -> Postgres -> penalty of the next day
+supervisor accepts, rejects or suggests -> app service -> Postgres -> penalty of the next day
                                                                   -> AI changes the campaign's own rules in MDMS
                                                                   -> AI suggests changes to the default rules -> dashboard -> campaign manager
 ```
@@ -18,7 +18,7 @@ supervisor accepts, changes or rejects -> app service -> Postgres -> penalty of 
 | Priority of each problem, penalty and score of each plan | `engine/score.py`, `engine/feedback.py` |
 | Find the cause, choose the plan, set severity and order | `engine/evaluate.py` |
 | AI: one call per facility. Code checks every number, place and team in the answer; if the check fails, the plan from the rules stays | `engine/ai.py` |
-| Save in Postgres, serve the app | `engine/store.py`, `engine/postgres_tables.sql`, `engine/app_api.py` |
+| Save in Postgres, serve the app | `engine/store.py`, `engine/postgres_tables.sql`, `engine/app_api.py`, `engine/brief.py` |
 | Learn from the feedback: change the campaign's rules, suggest changes to the default rules | `engine/learn.py` |
 
 Postgres is the only place where our results are kept. Nothing is copied to ClickHouse or Kafka, so the dashboard, the app and the penalty always read the same rows. ClickHouse holds the campaign data and is only read.
@@ -40,6 +40,7 @@ penalty of a plan     = 10 x (1 - suitability) + shown again (0, 2 or 5) + wrong
 ```
 
 - The plan with the best score is used. Problems of one severity are sorted by score. Without feedback every plan has the same suitability (0.8), so the rules decide.
+- Each supervisor answers a version of a rule once, so one supervisor counts once per version.
 - Only the reason `UNSUITABLE_ACTION` counts against a plan. `NO_RESOURCES` leaves the plan out for one day, `WRONG_TIME` costs points for one day. The points for "shown again" and "wrong time" are not used for critical problems. The AI sees all reasons.
 - A plan is left out when its own facility just rejected it as unsuitable, or when suitability falls below 0.5. If no other plan fits, it stays with a warning for the AI, so a problem is never hidden.
 - Feedback never changes that day's list, and a supervisor cannot change a rule. A plan with a new text in MDMS starts without a penalty.
@@ -52,13 +53,13 @@ The AI gets no names, logins or GPS points. Workers are "Team A", "Team B". Phon
 
 With `--learn-model` the job first reads what supervisors said about the lists of the days before, and one AI call per campaign proposes changes. The code decides what is allowed:
 
-- A rule needs at least 5 answers from 3 facilities since its last change. At most 3 changes a day, and only once a day.
+- A rule needs at least 5 answers from 3 facilities about its present version. At most 3 changes a day, and only once a day.
 - The AI changes only the severity and the action. It never changes a limit and never switches a rule off, so an alert can become less important, but supervisors cannot make it disappear by rejecting it.
 - Severity moves one step at a time and stays at most one step from the default of the campaign type. Only people give or take away `critical`.
 - A new plan text has no new numbers, no new placeholders, no phone numbers or links, and says nothing new about medicine.
 - What the campaign manager set after an AI change is never changed again. If the manager edits the rules at the same moment, the AI change is dropped.
 
-Each change is used at once: it is a new version of the campaign's record in MDMS, with the reason in `changeNote`. The console shows the new severity and action already filled in, and the campaign manager can change them. Postgres (`nba.rule_change`) keeps the old value, the new value and the number of answers.
+Each change is used at once: the rule gets a new `version` in the campaign's record in MDMS, with the reason in `changeNote`, and supervisors are asked about it again. The console shows the new severity and action already filled in, and the campaign manager can change them. The console must also raise the rule's `version` with each change, or supervisors are not asked again. Postgres (`nba.rule_change`) keeps the old value, the new value and the number of answers.
 
 The default rules of a campaign type are never changed by the AI. AI changes that are in force in a campaign become suggestions (`nba.rule_suggestion`). When the campaign manager takes one over into the default rules, it disappears from the list.
 
@@ -83,7 +84,7 @@ Settings come from the environment, never from a file in this repo:
 | `MDMS_URL`, or `HCM_BASE_URL, HCM_USERNAME, HCM_PASSWORD`; and `HCM_TENANT_ID` | rules |
 | `KAFKA_BOOTSTRAP` | only `engine.autofill`: news about new campaigns |
 | `NBA_PG` | our Postgres: recommendations, the supervisors' feedback, rule changes and suggestions |
-| `USER_URL` | DIGIT user service, checks the login of the app user (`NBA_LOCAL=1` on a laptop) |
+| `HCM_BASE_URL, HCM_USERNAME, HCM_PASSWORD, HCM_TENANT_ID` | also for the app service: it asks HCM who the app user is (`NBA_LOCAL=1` on a laptop) |
 | `ANTHROPIC_API_KEY` | only when `--ai-model` or `--learn-model` is used |
 
 ## Superset
@@ -102,8 +103,19 @@ GRANT SELECT ON nba.action_list, nba.facility_list, nba.rule_change, nba.rule_su
 
 ## App calls
 
-- `GET /nba/v1/recommendations?campaignNumber=&day=&facility=` gives the summary, the main numbers and the ranked list.
-- `POST /nba/v1/decisions` takes a list of decisions: `ACCEPTED`, `CHANGED` or `REJECTED`. Changed and rejected need a `reasonCode` (`UNSUITABLE_ACTION`, `NO_RESOURCES`, `WRONG_TIME`, `INACCURATE_EVIDENCE`, `ALREADY_DONE`, `DUPLICATE`, `OUTSIDE_RESPONSIBILITY`, `OTHER_PRIORITY`, `OTHER`); `reason` is free text, needed only for `OTHER`; `finalAction` is the supervisor's own action, needed for `CHANGED`. A severity cannot be sent. Sending twice is safe.
+Three calls, as written in the team's contract (`health-campaign-services/insights-engine/docs/APP_API_CONTRACT.md`, with examples). Each body has `RequestInfo.authToken`. The supervisor is taken from this login, never from the message.
+
+| Call | Body | What it does |
+|---|---|---|
+| `POST /insights/v1/_search` | `campaignNumber`, `boundaryCode` | The newest list of a health facility, or only the cards of one community |
+| `POST /insights/v1/decision/_create` | `insightId`, `decision` (`ACCEPTED`, `REJECTED`), `reason`, `reasonCode` | Saves the answer, once per supervisor, rule and version of the rule. It is final |
+| `POST /insights/v1/suggestion/_create` | `insightId`, `suggestion`, `id` | Saves the supervisor's own idea, as often as wanted after the answer |
+
+- `campaignDay` is `null`: the list is not ready yet. `insights` is empty and `campaignDay` is set: no issues.
+- The contract leaves the reason open (words, a code, or both). We take both, and one is needed to reject. **The penalty counts only codes**; words reach only the AI. Codes: `UNSUITABLE_ACTION`, `NO_RESOURCES`, `WRONG_TIME`, `INACCURATE_EVIDENCE`, `ALREADY_DONE`, `DUPLICATE`, `OUTSIDE_RESPONSIBILITY`, `OTHER_PRIORITY`, `OTHER` (needs words too).
+- Also ours: `evidence` for each rule of a card, and an optional `id` (UUID) for a suggestion. If the phone makes the `id`, sending twice saves it once.
+- Errors: `{"Errors": [{"code": "...", "message": "..."}]}` with `INVALID_REQUEST` or `REASON_REQUIRED` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `BOUNDARY_NOT_FOUND` or `INSIGHT_NOT_FOUND` (404), `ALREADY_DECIDED` or `DECISION_REQUIRED` (409), `SERVICE_UNAVAILABLE` (503). The same decision sent again is not an error.
+- A supervisor sees only boundaries of projects assigned to them in that campaign. The service asks HCM for this with its own login. `NBA_SKIP_BOUNDARY_CHECK=1` switches the check off, only for a demo login without a project.
 
 ## Known limits
 
@@ -113,3 +125,4 @@ GRANT SELECT ON nba.action_list, nba.facility_list, nba.rule_change, nba.rule_su
 - In the evening many records are still on the phones (on one past day only 37% had arrived at 18:00). So a live run judges coverage, unreached communities and missed children up to yesterday, and only where at least 75% of the teams have synced today (`TEAMS_NOT_SYNCED`, limit in MDMS). Other facilities are first told which teams must sync. Run it several times in the evening, for example every 30 minutes, so the list gets complete as teams sync.
 - At 18:00 most lists are therefore only partly complete. What they show agreed with the complete data in about 6 to 9 of 10 cases on two past days.
 - The app service checks who the user is, but not yet whether the facility is theirs.
+- Tables from before 23 December have no place for the new answers. Drop the schema `nba` and run the job again; there was no real feedback yet.

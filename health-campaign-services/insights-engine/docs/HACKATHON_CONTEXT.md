@@ -125,7 +125,7 @@ The newer official brief lists "a penalty model" as baseline deliverable 3, with
 | MDMS schema, and loading rulesets into MDMS | Schema written; loading to do |
 | Insights engine, or rules job (`health-campaign-services/insights-engine/`) | Built; tested on made-up data only; 10 of 12 rules |
 | Real campaign, facility and team assignments | To do; a sample file stands in |
-| Insights and feedback API for the app | To do; contract in `APP_API_CONTRACT.md` |
+| Insights and feedback API for the app | 2026-12-23: built in `recommendation-engine/` (its `README.md`, "App calls") from `APP_API_CONTRACT.md`; to deploy and connect to the app |
 | Insights page in the field app | Basic UI built on sample data; to be updated and connected |
 | Feedback per rule, replacing the Reject popup | To do |
 | Feedback engine and the campaign manager's report | To do |
@@ -369,6 +369,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | Bhaswat builds the three app APIs from a contract file in the repo, `APP_API_CONTRACT.md`. | USER |
 | 2026-12-23 | The API contract stays short and flexible: it says what the app needs, and whoever builds the APIs chooses how (engine, tables, service, error codes). | USER |
 | 2026-12-23 | The whole team is building, each member on their own parts. Replaces "we are the only ones building" where it was read as one person doing everything. | USER |
+| 2026-12-23 | The three app APIs are built in `recommendation-engine/`, on its own Postgres tables, so that the answers reach its penalty and AI. Its rules now have a version each. | USER (bhaswatmandal-egov) |
+| 2026-12-23 | A reject may send words, a reason code, or both. The penalty counts only codes. | CLAUDE: a proposal, to be confirmed |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
