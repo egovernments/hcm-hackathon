@@ -82,7 +82,7 @@ public class InsightRefresher {
             throw new ReportException(ErrorCode.NOT_FOUND, "Not found.", "No such campaign.", Map.of());
         }
         Result total = new Result(0, 0);
-        ReportException failed = null;
+        RuntimeException failed = null;
         for (ResolvedScope campaign : campaigns) {
             for (Set<InsightRuleCode> together : List.of(Set.of(InsightRuleCode.BOUNDARIES_BEHIND_TARGET, InsightRuleCode.FORECAST_TO_TARGET),
                     Set.of(InsightRuleCode.STOCK_RISK))) {
@@ -92,8 +92,9 @@ public class InsightRefresher {
                 try {
                     Computed computed = together.contains(InsightRuleCode.STOCK_RISK) ? stock(campaign) : coverage(campaign);
                     total = total.plus(transaction.execute(status -> store(campaign, computed, together, boundaryCode)));
-                } catch (ReportException e) {
-                    log.warn("insights context={} rules={} left as they were code={}", campaign.contextId(), together, e.code());
+                } catch (RuntimeException e) {
+                    log.warn("insights context={} rules={} left as they were cause={}", campaign.contextId(), together,
+                            e instanceof ReportException known ? known.code() : e.getMessage());
                     failed = together.contains(InsightRuleCode.STOCK_RISK) ? failed : e;
                 }
             }
