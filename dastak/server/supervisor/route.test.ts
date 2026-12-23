@@ -21,7 +21,7 @@ const get = (url: string, passcode?: string) =>
   fetch(`${base}${url}`, { headers: passcode === undefined ? {} : { [PASSCODE_HEADER]: passcode } });
 
 before(async () => {
-  closeVisitStore();
+  await closeVisitStore();
   process.env.DASTAK_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dastak-route-')), 'v.db');
   // Offline: Overpass "fails", so the cached file is used.
   setBuildingsFetcher(async () => {
@@ -32,9 +32,9 @@ before(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
-after(() => {
+after(async () => {
   server.close();
-  closeVisitStore();
+  await closeVisitStore();
   clearBuildingsCache();
   delete process.env.DASTAK_DB_PATH;
   delete process.env.SUPERVISOR_PASSCODE;
@@ -98,10 +98,10 @@ test('live: today\'s flagged visits only, critical first', async () => {
   const sameDay = (iso: string) => localDay(iso, timezone) === localDay(new Date(now), timezone);
   const times = [0.5, 1, 1.5].map(at).filter(sameDay);
   if (times.length < 3) return;
-  saveEvidence(evidence({ visitId: 'live-clean', startedAt: times[2]!, lat: 1 }));
-  saveEvidence(evidence({ visitId: 'live-gps', startedAt: times[1]!, accuracyM: 80, lat: 2 }));
-  saveEvidence(evidence({ visitId: 'live-short', startedAt: times[2]!, minutes: 1, lat: 3 }));
-  saveEvidence(skip({ visitId: 'live-yesterday', endedAt: '2000-01-01T05:00:00Z', skipReasonGiven: false }));
+  await saveEvidence(evidence({ visitId: 'live-clean', startedAt: times[2]!, lat: 1 }));
+  await saveEvidence(evidence({ visitId: 'live-gps', startedAt: times[1]!, accuracyM: 80, lat: 2 }));
+  await saveEvidence(evidence({ visitId: 'live-short', startedAt: times[2]!, minutes: 1, lat: 3 }));
+  await saveEvidence(skip({ visitId: 'live-yesterday', endedAt: '2000-01-01T05:00:00Z', skipReasonGiven: false }));
 
   const res = await get('/api/supervisor/live', PASSCODE);
   assert.equal(res.status, 200);
@@ -112,8 +112,8 @@ test('live: today\'s flagged visits only, critical first', async () => {
 });
 
 test('day: every door with its card, and the map with the cached buildings', async () => {
-  saveEvidence(evidence({ visitId: 'day-1', startedAt: '2026-11-02T05:00:00Z', minutes: 1 }));
-  saveEvidence(skip({ visitId: 'day-2', endedAt: '2026-11-02T06:00:00Z', lat: 12.937, lng: 77.622 }));
+  await saveEvidence(evidence({ visitId: 'day-1', startedAt: '2026-11-02T05:00:00Z', minutes: 1 }));
+  await saveEvidence(skip({ visitId: 'day-2', endedAt: '2026-11-02T06:00:00Z', lat: 12.937, lng: 77.622 }));
 
   const res = await get('/api/supervisor/day?date=2026-11-02', PASSCODE);
   assert.equal(res.status, 200);

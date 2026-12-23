@@ -11,7 +11,7 @@ import { saveEvidence } from './store';
 
 async function keep(build: () => Promise<VisitEvidence>): Promise<VisitEvidence | null> {
   try {
-    return saveEvidence(await build());
+    return await saveEvidence(await build());
   } catch (err) {
     console.error('visit evidence not built:', err instanceof Error ? err.message : 'unknown error');
     return null;

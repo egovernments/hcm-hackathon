@@ -2,17 +2,30 @@
 
 Two different databases, and the difference matters.
 
-**`DATABASE_URL` — read-only Postgres, synthetic data.** Intended for the
-duplicate check: "which households were already served near this point?".
-Never written to.
+**`DATABASE_URL` — read-only Postgres, synthetic data (the HCM copy).**
+Intended for the duplicate check: "which households were already served near
+this point?". Never written to, and nothing in this folder reads it.
 
-**SQLite inside the container — Dastak's own state.** `visits.ts`. The record
-of every door Dastak filed, holding what HCM has no field for.
+**Dastak's own state — the record of every door Dastak filed, holding what
+HCM has no field for.** It lives in one of two places:
+
+| `TEAMDB_URL` | Where | Survives a redeploy |
+|---|---|---|
+| set (deployed) | The team's permanent Postgres 16 (host `teamdb`, reachable only from deployed services), through a `pg` pool of at most 5 | Yes |
+| unset (laptop, tests) | SQLite inside the container, `DASTAK_DB_PATH` (default `$TMPDIR/dastak-visits.sqlite`), exactly as before | No |
 
 | File | What it is |
 |---|---|
-| `visits.ts` | Dastak's own record. `saveVisit`, `getVisit`, `recentVisits`. |
-| `visit_evidence` table | The supervisor's evidence: hashes and facts, no images. Kept by `server/supervisor/store.ts` in the same file. |
+| `backend.ts` | Picks the backend, opens it once, creates every registered table (`create table if not exists`), retries a failed Postgres open after 15 s, `pingTeamDb` for `/api/health`. |
+| `visits.ts` | Dastak's own record. `saveVisit`, `getVisit`, `recentVisits` — all async. |
+| `pgConfig.ts` | TLS settings for any Postgres URL (`sslmode` handling). |
+| `fakePg.test-helpers.ts` | An in-process stand-in for a `pg.Pool` over in-memory SQLite, and `useBackend` to run a suite on either backend. |
+| `visit_evidence` table | The supervisor's evidence: hashes and facts, no images. Kept by `server/supervisor/store.ts` in the same store. |
+
+Both tables have the same columns on both backends. One type differs: `lat`
+and `lng` are `double precision` on Postgres, because Postgres `real` is four
+bytes and rounds a longitude by about a metre. The SQL is written once with
+`?` placeholders; the Postgres backend numbers them.
 
 ## What is in it, and why it has to be
 
@@ -35,27 +48,23 @@ One thing is **not** here on purpose: **no frame is ever
 stored.** Images of real doorways and real children go to the brain and
 nowhere else — not to disk, not to a log.
 
-## It is lost on redeploy
+## Redeploys
 
-`hack-deploy` replaces the container, and the container is where the file
-lives — `specs/sandbox-deploy.md` §6: "Data a service stores in its container
-(for example SQLite) is lost when the service is deployed again."
-`DATABASE_URL` is read-only, so there is nowhere else to put it today.
+`hack-deploy` replaces the container. **With `TEAMDB_URL` set, nothing here is
+lost**: the record and the evidence are on the team Postgres. Without it, they
+are in the container's SQLite file and are lost on every redeploy
+(`specs/sandbox-deploy.md` §6), while the HCM records survive — so the campaign
+would still know a child was refused, and no longer know why.
 
-**So after a redeploy the campaign still knows a child was refused, and no
-longer knows why.** The HCM records survive; the reasons do not. That is the
-sharp edge of this folder and it is why the trade-off is written at the top of
-`visits.ts` as well as here.
+`TEAMDB_URL` holds a password: it is set in the server's `dastak/.env` only,
+never committed. `.env.example` carries it empty.
 
-`DASTAK_DB_PATH` points the store at a volume the day there is one. That is
-the entire fix — one environment variable — and
-`specs/sandbox-deploy.md` already carries the open question to the organisers:
-*can a service have storage that survives a redeploy?*
+`/api/health` reports both, status only, never a host or user:
 
-`/api/health` reports the store as a dependency alongside HCM and Postgres,
-as `ok` or `unreachable` only.
+- `teamDb`: `ok` (answers `select 1`), `unreachable`, or `not set`.
+- `dastakRecord`: `ok` or `unreachable` — whether the tables could be opened.
 
-## Why `node:sqlite`
+## Why `node:sqlite` (the laptop backend)
 
 It ships with Node, so there is no native build and no compiler in the runtime
 image. The cost is a floor of Node 22 (the Dockerfile runs `node:24-alpine`,
@@ -63,21 +72,34 @@ where it needs no flag) and an experimental-API warning on stderr. The
 alternative, `better-sqlite3`, is a bigger change to the deployable than the
 feature is.
 
-A store that cannot be opened is reported and swallowed, never thrown: losing
-Dastak's own record is bad, and refusing to file a visit to HCM because a
-local file would not open is worse.
+A store that cannot be opened, or a write that fails, is reported and
+swallowed, never thrown: losing Dastak's own record is bad, and refusing to
+file a visit to HCM because of it is worse. Postgres failures are logged as an
+error code only (`ECONNREFUSED`, `28P01`): pg's messages carry the host and
+the user name.
 
 ## How to run
 
 Nothing to run. `saveVisit` is called by `POST /api/visit/confirm` and
-`POST /api/visit/skip`.
+`POST /api/visit/skip`. On start the server opens the store and creates the
+tables, logging `dastak record: team database, tables ready` (or `SQLite in
+the container`). If the team database has no TLS, add `?sslmode=disable` to
+`TEAMDB_URL`; the log then says `server has no TLS` instead.
 
 ## How to test
 
 ```bash
+npm test             # visits.test.ts and backend.test.ts run on SQLite and on the fake pool
 npm run test:hcm     # Phase C ends with a round-trip through the store
-curl -s localhost:8080/api/health | jq .dependencies.dastakRecord
+curl -s localhost:8080/api/health | jq '.dependencies | {teamDb, dastakRecord}'
 ```
+
+The live team database is reachable only from deployed services, so it is
+never tested from a laptop or CI. The Postgres path is tested through
+`fakePgPool`, which takes `$n` placeholders, refuses `?` and `pragma`, and
+stores into SQLite. It is not Postgres: a Postgres-only syntax or type error
+would get through it. The first deploy with `TEAMDB_URL` is the real test —
+check `teamDb: ok` and the start-up log line.
 
 ## What the duplicate check still wants from here
 
@@ -101,16 +123,22 @@ candidates are unchanged:
 
 ## Known issues
 
-- **Everything above is lost on redeploy.** Said twice because it is the one
-  thing somebody will be surprised by.
+- **Without `TEAMDB_URL`, everything above is lost on redeploy.** Set it on
+  the server.
+- **Not yet run against the real team database** (unreachable from a laptop).
+  Tested on the fake pool only.
+- **No copy across.** Visits already in a container's SQLite file stay there
+  and are gone at the next redeploy; nothing moves them to Postgres.
+- **A failed Postgres open is retried at most every 15 s**, on the next call.
+  Visits in that window are filed to HCM with `dastakRecordSaved: false`.
 - **Open question 1 in `specs/SUMMARY.md` is still open**: does `DATABASE_URL`
   reflect records written through `HCM_URL` during the event, or is it a static
   snapshot? Still not probed — `DATABASE_URL` is empty in the local `.env` and
   only the sandbox injects it. The probe is one line, and there are now plenty
   of things to look for: `H-2026-12-22-20413692` through `…96` were all written
   through `HCM_URL` today.
-- **`/api/health` now opens the store on every call.** It is a local file and
-  the handle is cached after the first open.
+- **`/api/health` opens the store on every call**, and with `TEAMDB_URL`
+  also runs `select 1` on the pool. The handle and the pool are cached.
 - The four traps in `SUMMARY.md` section e still apply to any SQL written
   against `DATABASE_URL`: the resource table is `task_resource`, `address` is
   one physical table shared by three services, household-to-address is

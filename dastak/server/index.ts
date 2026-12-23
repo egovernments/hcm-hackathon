@@ -12,9 +12,27 @@ import {
 import { mountSupervisor } from './supervisor/route';
 import { voiceTokenHandler } from './voice/route';
 import { WEB_ROOT } from './paths';
-import { getHcmClient, hcmClientReason } from './hcm';
+import { closeStore, openStore, storeKind } from './db/backend';
+import { getHcmClient, hcmClientReason, type HcmClient } from './hcm';
+import { errorLogDetail } from './log-detail';
 import { loadDotEnv } from './hcm/env';
 import { currentTenantId, loadTenantConfig } from '../config';
+
+/** The routes that take a body. Any other path is the caller's own text, so it is not logged. */
+const BODY_ROUTES = ['/api/duplicate/check', '/api/visit/analyse', '/api/visit/confirm', '/api/visit/skip'];
+
+/** Express's own handler would log the parse error, which quotes the body. */
+function rejectInvalidJson(
+  err: unknown,
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+): void {
+  if ((err as { type?: unknown } | null)?.type !== 'entity.parse.failed') return next(err);
+  const route = BODY_ROUTES.find((known) => known === req.path) ?? 'other';
+  console.error('request rejected: route=%s status=400 code=INVALID_JSON', route);
+  res.status(400).json({ error: 'request body is not valid JSON' });
+}
 
 /**
  * The whole HTTP surface, as a value.
@@ -28,6 +46,7 @@ export function createApp(options: { debug?: DebugDeps } = {}): express.Express 
 
   // Visits carry base64 frames, so the default 100kb body limit is far too small.
   app.use(express.json({ limit: '25mb' }));
+  app.use(rejectInvalidJson);
 
   // Always-on liveness + dependency report. Mounted before the static handler so
   // a stray web/api-health file can never shadow it.
@@ -59,6 +78,14 @@ export function createApp(options: { debug?: DebugDeps } = {}): express.Express 
   return app;
 }
 
+/** Log in ahead of the first door. Says neither who logged in nor HCM's error text. */
+export function mintToken(client: Pick<HcmClient, 'getToken'>): Promise<void> {
+  return client
+    .getToken()
+    .then(() => console.log('hcm token: ready'))
+    .catch((err) => console.error('hcm token:', errorLogDetail('login', err)));
+}
+
 /** Only when run directly — importing this module must not open a socket. */
 if (require.main === module) {
   // The sandbox injects HCM_URL and the credentials; on a laptop they are in
@@ -86,6 +113,14 @@ if (require.main === module) {
       console.error(`tenant config for "${tenant}" failed to load:`, err);
     }
 
+    // Dastak's own record: create its tables now, not at the first door. The
+    // kind only, never the URL. Never fatal: a failed Postgres open is retried
+    // at the next visit, and /api/health reports it as teamDb.
+    const kind = storeKind();
+    void openStore().then((store) => {
+      if (store) console.log(`dastak record: ${kind === 'postgres' ? 'team database' : 'SQLite in the container'}, tables ready`);
+    });
+
     // Which HCM client this process will use, and why. Never prints a credential
     // — only which variables are absent.
     const reason = hcmClientReason();
@@ -96,10 +131,7 @@ if (require.main === module) {
     // where that second is least affordable. Never fatal: /api/health reports
     // a failed login, and the duplicate check fails open regardless.
     if (reason === 'live') {
-      getHcmClient()
-        .getToken()
-        .then((token) => console.log(`hcm token: ready for ${token.userInfo.userName}`))
-        .catch((err) => console.error('hcm token:', err instanceof Error ? err.message : err));
+      void mintToken(getHcmClient());
     }
   });
 
@@ -108,7 +140,9 @@ if (require.main === module) {
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.on(signal, () => {
       console.log(`${signal} received, shutting down`);
-      server.close(() => process.exit(0));
+      server.close(() => {
+        void closeStore().finally(() => process.exit(0));
+      });
     });
   }
 }

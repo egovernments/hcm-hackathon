@@ -152,7 +152,7 @@ export async function checkVisits(hcm: HcmSearcher, visits: StoredVisit[]): Prom
 
 export interface CheckDeps {
   searcher: () => HcmSearcher | null;
-  visits: (limit: number) => StoredVisit[];
+  visits: (limit: number) => StoredVisit[] | Promise<StoredVisit[]>;
 }
 
 export const defaultCheckDeps: CheckDeps = { searcher: liveSearcher, visits: recentVisits };
@@ -169,7 +169,7 @@ export function checkHandler(deps: CheckDeps = defaultCheckDeps) {
       return;
     }
     try {
-      res.json({ visits: await checkVisits(hcm, deps.visits(limit)) });
+      res.json({ visits: await checkVisits(hcm, await deps.visits(limit)) });
     } catch (err) {
       console.error(`hcm-check: ${safeLogDetail(err)}`);
       res.status(502).json({ error: LOOKUP_FAILED });

@@ -27,8 +27,8 @@ as given.
 
 **HCM first, Dastak's own record second.** If only one of the two can be
 written it has to be HCM: that is what the campaign is counted from and what
-another team's service can read, while `db/` is a local SQLite file that a
-redeploy wipes.
+another team's service can read, while `db/` is Dastak's own: the team
+Postgres when `TEAMDB_URL` is set, else a SQLite file that a redeploy wipes.
 
 So an HCM failure is a `502` and the visit is not filed, while a failed local
 save comes back as `dastakRecordSaved: false` in a `200` and the visit *is*

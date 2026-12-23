@@ -29,9 +29,9 @@ const result: VisitResult = {
   summarySpoken: '',
 };
 
-async function until<T>(read: () => T | null): Promise<T> {
+async function until<T>(read: () => Promise<T | null>): Promise<T> {
   for (let i = 0; i < 50; i++) {
-    const value = read();
+    const value = await read();
     if (value) return value;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
@@ -39,12 +39,12 @@ async function until<T>(read: () => T | null): Promise<T> {
 }
 
 test('confirm and skip save evidence through the visit routes', async (t) => {
-  closeVisitStore();
+  await closeVisitStore();
   process.env.DASTAK_HCM_CLIENT = 'fixture';
   process.env.DASTAK_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dastak-hook-')), 'v.db');
   resetHcmClient();
-  t.after(() => {
-    closeVisitStore();
+  t.after(async () => {
+    await closeVisitStore();
     delete process.env.DASTAK_DB_PATH;
   });
 
@@ -91,6 +91,6 @@ test('confirm and skip save evidence through the visit routes', async (t) => {
   assert.equal(skip.stage, 'skipped');
   assert.equal(skip.skipReasonGiven, false);
   assert.equal(skip.workerId, 'w-2', 'a skip keeps who skipped it');
-  assert.equal(getVisit('hook-skip-1')?.workerId, 'w-2', "and so does Dastak's own record");
+  assert.equal((await getVisit('hook-skip-1'))?.workerId, 'w-2', "and so does Dastak's own record");
   assert.match(skip.hcmHouseholdId ?? '', /\S/);
 });
