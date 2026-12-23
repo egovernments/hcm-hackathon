@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from app.cache import TreeCache
 from app.db import ReadOnlyDatabase
 from app.errors import CrosswalkError
+from app.geometry import outlines
 from app.hcm import HcmSource
 from app.records import Observer, RoutedRecords, SeedRecords
 from app.records_db import PostgresRecords
@@ -93,6 +94,8 @@ def create_app(settings: Settings | None = None, source: BoundarySource | None =
 
     def marked(request: Signed | ExamplesRequest, answer: dict) -> dict:
         """Every answer about a seed tenant says first that nothing in it is real."""
+        if getattr(request, "includeOutlines", False) and getattr(request, "includeAtoms", False):
+            answer = {**answer, "outlines": outlines(answer)}
         return {"dataIs": MADE_UP, **answer} if request.tenantId in made_up else answer
 
     # Plain functions, not coroutines: the HCM client blocks, so each runs on a worker thread.

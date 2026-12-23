@@ -224,3 +224,30 @@ def contains(shape: Shape, latitude: float, longitude: float) -> bool:
         if not any(_in_ring(hole, latitude, longitude) is True for hole in holes):
             return True
     return False
+
+
+def outlines(body: object) -> dict[str, list[list[float]]]:
+    """The outline of every H3 cell an answer already lists, as [latitude, longitude] corners.
+
+    It adds nothing to what the answer releases: a cell's outline follows from its id, and
+    only cells that are listed are drawn. Cells that were left out, for a cap or for being
+    below the minimum count, have no outline here either."""
+    cells: set[str] = set()
+    todo = [body]
+    while todo:
+        part = todo.pop()
+        if isinstance(part, dict):
+            listed = part.get("atoms")
+            if isinstance(listed, list):
+                cells.update(atom for atom in listed if isinstance(atom, str))
+            todo.extend(part.values())
+        elif isinstance(part, list):
+            todo.extend(part)
+    return {
+        cell: [
+            [round(latitude, 5), round(longitude, 5)]
+            for latitude, longitude in h3.cell_to_boundary(cell)
+        ]
+        for cell in sorted(cells)
+        if h3.is_valid_cell(cell)
+    }

@@ -82,6 +82,8 @@ class FootprintRequest(Signed):
     window: Window | None = None
     pointRadiusMetres: float | None = Radius
     includeAtoms: bool = False
+    # With includeAtoms: the outline of each cell listed, so a page can draw it.
+    includeOutlines: bool = False
 
 
 class CompareRequest(Signed):
@@ -91,6 +93,8 @@ class CompareRequest(Signed):
     recordsKind: RecordsKind = "all"
     pointRadiusMetres: float | None = Radius
     includeAtoms: bool = False
+    # With includeAtoms: the outline of each cell listed, so a page can draw it.
+    includeOutlines: bool = False
 
 
 class LocateRequest(Signed):
