@@ -163,18 +163,25 @@ def trivy_secrets(slug, authored):
         if not wrote:
             return []
         r = subprocess.run(["trivy", "fs", "--scanners", "secret", "--format", "json",
-                            "--quiet", "--no-progress", tmp],
-                           capture_output=True, text=True, timeout=300)
-        if r.returncode != 0:
+                            "--quiet", "--no-progress", "--skip-version-check", tmp],
+                           capture_output=True, text=True, timeout=600)
+        # A non-zero exit with parseable output still carries real findings --
+        # trivy returns non-zero for per-file read errors. Only give up when
+        # there is nothing to read, and say why: a silent fallback here let
+        # one team's score rise when the scan had actually failed.
+        if not (r.stdout or "").strip():
+            print(f"  {slug}: trivy produced no output (rc={r.returncode}) "
+                  f"{(r.stderr or '').strip()[-300:]}")
             return None
         found = []
-        for res in (json.loads(r.stdout or "{}").get("Results") or []):
+        for res in (json.loads(r.stdout).get("Results") or []):
             for sec in (res.get("Secrets") or []):
                 found.append({"kind": "secret", "what": sec.get("Title") or sec.get("RuleID"),
                               "file": res.get("Target", "").replace(tmp + "/", ""),
                               "severity": sec.get("Severity")})
         return found
-    except (subprocess.TimeoutExpired, json.JSONDecodeError, OSError):
+    except (subprocess.TimeoutExpired, json.JSONDecodeError, OSError) as e:
+        print(f"  {slug}: trivy scan failed ({type(e).__name__}: {str(e)[:160]})")
         return None
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
