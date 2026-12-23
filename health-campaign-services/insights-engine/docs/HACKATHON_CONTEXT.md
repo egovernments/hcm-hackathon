@@ -454,6 +454,7 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | `recommendation-engine` starts by itself every evening, as its own service (`engine.daily`), for every campaign that runs today. The Airflow job is not changed. | USER |
 | 2026-12-23 | A campaign without its own rules in MDMS uses the default rules of its type. | USER |
 | 2026-12-23 | How: HCM's campaign search says which campaigns run today; the lists are made at 17:30 and again at 17:50; the copy of the default rules is used only for the run and not saved. | CLAUDE |
+| 2026-12-24 | The DAG names a team by its login (`user_name`), not by the user UUID. An encrypted login becomes the same `TM-` code as in Superset, also in the text and evidence of the card. | USER |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 

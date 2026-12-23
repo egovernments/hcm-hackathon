@@ -47,9 +47,29 @@ def number(text) -> float:
         return 0
 
 
+# The code is made in ClickHouse, with the expression of recommendation-engine/engine/sql/teams.sql.
+TEAM_CODES = """SELECT login, concat('TM-', substring(hex(cityHash64(login)), 1, 8)) AS code
+FROM (
+    SELECT DISTINCT toString(user_name) AS login FROM project_task_entity
+    WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+      AND toDate(task_dates) BETWEEN toDate({startDate:String}) - 1 AND toDate({day:String}) + 1
+    UNION DISTINCT
+    SELECT arrayJoin({logins:Array(String)}) AS login
+)
+WHERE match(login, '^[0-9]+[|]')"""
+
+
+def name_teams(campaign, query) -> int:
+    """Give every encrypted login of the campaign, from its file and from its visits, the code as its team name."""
+    rows = query(TEAM_CODES, {"tenant": campaign.tenant, "campaign": campaign.number, "startDate": campaign.data["startDate"],
+                       "day": campaign.day.isoformat(), "logins": sorted(campaign.team_names)})
+    campaign.team_names.update({r["login"]: r["code"] for r in rows})
+    return len(rows)
+
+
 def shown_login(c, login: str) -> str:
-    """The login name, which the app and Superset show. Some sources keep it encrypted ("key number|text"): then the team's
-    name from the campaign file."""
+    """The login name, which the app and Superset show. Some sources keep it encrypted ("key number|text"): then the
+    TM- code that name_teams() gave the team."""
     return c.team_names.get(login, "") if re.match(r"\d+\|", login) else login
 
 

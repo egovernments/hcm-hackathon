@@ -225,3 +225,21 @@ def test_a_card_names_the_carres_that_are_solved_while_others_are_not(store):
     save(s)
     [card] = cards_of(saved)
     assert card["areas"] == ["C1"] and card["detail"] == "C1: 12 refused. Solved since yesterday: C2"
+
+
+def test_encrypted_logins_get_the_code_and_plain_ones_stay():
+    from supervisor_next_best_action.db_store import TEAM_CODES, name_teams
+
+    asked = {}
+    campaign = NS(tenant="kb", number="CMP-1", day=dt.date(2026, 2, 13), data={"startDate": "2026-02-12"},
+                               team_names={"team_1": "Team 1", "9|abc": "Team 2"})
+
+    def query(sql, params):
+        asked.update(params, sql=sql)
+        return [{"login": "9|abc", "code": "TM-AAAAAAAA"}, {"login": "9|new", "code": "TM-BBBBBBBB"}]
+
+    assert name_teams(campaign, query) == 2
+    assert campaign.team_names == {"team_1": "Team 1", "9|abc": "TM-AAAAAAAA", "9|new": "TM-BBBBBBBB"}
+    assert asked.pop("sql") == TEAM_CODES
+    assert asked.pop("logins") == ["9|abc", "team_1"]      # also a team that has no visits yet
+    assert asked == {"tenant": "kb", "campaign": "CMP-1", "startDate": "2026-02-12", "day": "2026-02-13"}
