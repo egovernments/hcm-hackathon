@@ -87,6 +87,8 @@ class Crosswalk:
             "source": SOURCE_RECORDS,
             "atomKind": ATOM_CELL,
             "weightedBy": "households" if request.recordsKind == "households" else "records",
+            # /translate replaces this with a split; /compare keeps it.
+            "sharesAre": "overlap: a cell counts in full for every subject with records in it",
             "recordsKind": request.recordsKind,
             "cellResolution": self.settings.records_cell_resolution,
             "minimumCount": self.settings.records_min_count,

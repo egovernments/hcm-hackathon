@@ -63,7 +63,7 @@ class Settings:
     records_max_codes: int
     records_max_scan_codes: int
     records_scan_batch_codes: int
-    records_scan_timeout_seconds: float
+    records_total_timeout_seconds: float
     records_cache_seconds: float
     records_cache_max_codes: int
     log_level: str
@@ -166,7 +166,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         records_max_codes=_positive(values, "RECORDS_MAX_CODES"),
         records_max_scan_codes=_positive(values, "RECORDS_MAX_SCAN_CODES"),
         records_scan_batch_codes=_positive(values, "RECORDS_SCAN_BATCH_CODES"),
-        records_scan_timeout_seconds=_positive(values, "RECORDS_SCAN_TIMEOUT_SECONDS", float),
+        records_total_timeout_seconds=_positive(values, "RECORDS_TOTAL_TIMEOUT_SECONDS", float),
         records_cache_seconds=_positive(values, "RECORDS_CACHE_SECONDS", float),
         records_cache_max_codes=_positive(values, "RECORDS_CACHE_MAX_CODES"),
         log_level=values["LOG_LEVEL"].upper(),

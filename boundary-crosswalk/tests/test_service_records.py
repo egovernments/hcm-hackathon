@@ -176,18 +176,42 @@ def test_a_facility_is_restated_in_the_units_of_a_tree_that_shares_no_code():
     service, _ = make()
     result = translate(service, FACILITY, "WATER", "WATER_SCHEME")
     assert (result["source"], result["comparable"]) == ("records", True)
-    assert (result["targetCodesLookedThrough"], result["targetCodesSharingCells"]) == (3, 2)
-    (scheme,) = result["units"]  # SCHEME_B has records, but none in the facility's cells
-    assert scheme == {
-        "code": "SCHEME_A",
-        "boundaryType": "WATER_SCHEME",
-        "sharedUnits": 2,
-        "unitSize": 3,
-        "shareOfSubjectInUnit": round(40 / 60, 4),
-        "shareOfUnitInSubject": round(16 / 21, 4),
-        "records": {"subject": 40, "unit": 16},
-    }
-    assert (result["subjectUnits"], result["subjectUnitsInNoTargetUnit"]) == (3, 1)
+    assert result["sharesAre"].startswith("split")
+    assert (result["targetCodesLookedThrough"], result["targetCodesSharingCells"]) == (3, 3)
+    # facility: 20 records in each of three cells. V01's cell holds only scheme A (9); V02's
+    # holds A (7) and B (14) and is split 1 to 2; V03's holds no scheme.
+    by_code = {row["code"]: row for row in result["units"]}
+    assert by_code["SCHEME_A"]["shareOfSubjectInUnit"] == round((20 + 20 / 3) / 60, 4)
+    assert by_code["SCHEME_B"]["shareOfSubjectInUnit"] == round((40 / 3) / 60, 4)
+    assert result["unplaced"] == {"share": round(1 / 3, 4), "cells": 1, "records": 20}
+    assert result["placedShare"] == round(2 / 3, 4)
+    # the overlap reading is still there, under its own names, and counts V02's cell twice
+    scheme_a = by_code["SCHEME_A"]
+    assert (scheme_a["cellsInCommon"], scheme_a["unitCells"]) == (2, 3)
+    assert (scheme_a["overlapShareOfSubject"], scheme_a["overlapShareOfUnit"]) == (
+        round(40 / 60, 4),
+        round(16 / 21, 4),
+    )
+    assert scheme_a["recordsInCommonCells"] == {"subject": 40, "unit": 16}
+    overlap = sum(row["overlapShareOfSubject"] for row in result["units"])
+    split = sum(row["shareOfSubjectInUnit"] for row in result["units"])
+    assert overlap == pytest.approx(1.0, abs=1e-3) and split == pytest.approx(2 / 3, abs=1e-3)
+
+
+def test_shares_sum_to_one_when_every_cell_of_the_subject_has_a_target_unit():
+    service, _ = make()
+    result = translate(service, FACILITY, "LOGISTICS", "DISTRIBUTION_HUB", mode="records")
+    shares = {row["code"]: row["shareOfSubjectInUnit"] for row in result["units"]}
+    assert shares == {"HUB_1": round(40 / 60, 4), "HUB_2": round(20 / 60, 4)}
+    assert sum(shares.values()) == pytest.approx(1.0, abs=1e-3)
+    assert result["unplaced"]["records"] == 0 and result["placedShare"] == 1.0
+
+
+def test_compare_by_records_says_its_shares_are_overlap_not_a_split():
+    service, _ = make()
+    assert compare(service, [FACILITY, SCHEME])["sharesAre"].startswith("overlap")
+    hub = {"hierarchyType": "LOGISTICS", "code": "HUB_1", "label": "hub"}
+    assert "sharesAre" not in compare(service, [FACILITY, hub])
 
 
 def test_translating_by_records_is_gated_and_checked_like_the_other_calls():

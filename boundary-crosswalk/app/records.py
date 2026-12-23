@@ -163,7 +163,9 @@ class Observer:
                 if entry and now - entry[0] < settings.records_cache_seconds:
                     found[code] = entry[1]
         missing = [code for code in codes if code not in found]
+        deadline = self._clock() + settings.records_total_timeout_seconds
         for start in range(0, len(missing), settings.records_batch_codes):
+            self._in_time(deadline)
             batch = missing[start : start + settings.records_batch_codes]
             fresh = summarise(
                 self._source.bins(tenant, batch),
@@ -178,6 +180,14 @@ class Observer:
                 while len(self._kept) > settings.records_cache_max_codes:
                     self._kept.popitem(last=False)
         return {code: kinds[kind] for code, kinds in found.items()}
+
+    def _in_time(self, deadline: float) -> None:
+        """Codes differ greatly in size, so time, not their number, is what bounds a read.
+        What was read before the limit stays cached, so asking again gets further."""
+        if self._clock() > deadline:
+            raise CrosswalkError(
+                504, "DATABASE_TIMEOUT", "reading records took too long; ask about a smaller area"
+            )
 
     def codes_near(self, tenant: str, codes: list[str], cells: frozenset[str]) -> set[str]:
         """Which of these codes have any record in the given cells. The codes of a whole tree
@@ -194,12 +204,9 @@ class Observer:
         latitudes, longitudes = [c[0] for c in corners], [c[1] for c in corners]
         box = (min(latitudes), max(latitudes), min(longitudes), max(longitudes))
         found: set[str] = set()
-        deadline = self._clock() + settings.records_scan_timeout_seconds
+        deadline = self._clock() + settings.records_total_timeout_seconds
         for start in range(0, len(codes), settings.records_scan_batch_codes):
-            if self._clock() > deadline:
-                raise CrosswalkError(
-                    504, "DATABASE_TIMEOUT", "looking for records near the subject took too long"
-                )
+            self._in_time(deadline)
             batch = codes[start : start + settings.records_scan_batch_codes]
             for code, latitude, longitude in self._source.near(tenant, batch, box):
                 cell = h3.latlng_to_cell(
@@ -248,29 +255,48 @@ def observed_footprint(intended: Footprint, summaries: dict[str, CodeSummary]) -
 
 
 def restate(subject: Footprint, units: dict[str, dict[str, int]], boundary_type: str) -> dict:
-    """An observed footprint in another tree's units: which of them have records in the
-    subject's cells, and what share of each side's records those shared cells hold."""
-    total, rows, touched = subject.weight(), [], set()
+    """An observed footprint in another tree's units.
+
+    Each of the subject's cells is split among the target units that have records in it, in
+    proportion to their own counts there, so the shares over the units add up to at most 1.
+    What is left is unplaced: the subject's cells where no target unit has records shown.
+    The plain overlap figures are returned beside the split, under their own names."""
+    total = subject.weight()
+    present: dict[str, int] = {}  # cell -> records of all target units together
+    for cells in units.values():
+        for cell, records in cells.items():
+            if cell in subject.atoms:
+                present[cell] = present.get(cell, 0) + records
+    rows = []
     for code, cells in units.items():
-        shared = frozenset(cells) & subject.atoms
-        if not shared:
+        common = frozenset(cells) & subject.atoms
+        if not common:
             continue
-        touched |= shared
-        mine, theirs = subject.weight(shared), sum(cells[cell] for cell in shared)
+        split = sum(subject.weight(frozenset({c})) * cells[c] / present[c] for c in common)
+        mine, theirs = subject.weight(common), sum(cells[cell] for cell in common)
         rows.append(
             {
                 "code": code,
                 "boundaryType": boundary_type,
-                "sharedUnits": len(shared),
-                "unitSize": len(cells),
-                "shareOfSubjectInUnit": round(mine / total, 4) if total else None,
-                "shareOfUnitInSubject": round(theirs / sum(cells.values()), 4),
-                "records": {"subject": mine, "unit": theirs},
+                "shareOfSubjectInUnit": round(split / total, 4),
+                "subjectRecordsSplitToUnit": round(split, 1),
+                "cellsInCommon": len(common),
+                "unitCells": len(cells),
+                "overlapShareOfSubject": round(mine / total, 4),
+                "overlapShareOfUnit": round(theirs / sum(cells.values()), 4),
+                "recordsInCommonCells": {"subject": mine, "unit": theirs},
             }
         )
-    rows.sort(key=lambda row: (-row["records"]["subject"], row["code"]))
+    rows.sort(key=lambda row: (-row["shareOfSubjectInUnit"], row["code"]))
+    alone = subject.atoms - frozenset(present)
     return {
+        "sharesAre": "split: each cell of the subject is divided among the target units in it",
         "units": rows,
-        "subjectUnits": len(subject.atoms),
-        "subjectUnitsInNoTargetUnit": len(subject.atoms - touched),
+        "subjectCells": len(subject.atoms),
+        "placedShare": round(subject.weight(frozenset(present)) / total, 4) if total else None,
+        "unplaced": {
+            "share": round(subject.weight(alone) / total, 4) if total else None,
+            "cells": len(alone),
+            "records": subject.weight(alone),
+        },
     }

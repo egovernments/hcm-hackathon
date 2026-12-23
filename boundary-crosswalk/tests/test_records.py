@@ -2,7 +2,8 @@ import h3
 import pytest
 
 from app.errors import CrosswalkError
-from app.records import Observer, SeedRecords, summarise
+from app.footprint import Footprint
+from app.records import Observer, SeedRecords, restate, summarise
 from app.settings import load_settings
 from tests.conftest import TENANT
 
@@ -144,7 +145,7 @@ def test_looking_through_too_many_codes_is_refused():
 
 def test_the_whole_look_through_has_one_time_limit():
     settings = load_settings(
-        {"RECORDS_SCAN_BATCH_CODES": "1", "RECORDS_SCAN_TIMEOUT_SECONDS": "10"}
+        {"RECORDS_SCAN_BATCH_CODES": "1", "RECORDS_TOTAL_TIMEOUT_SECONDS": "10"}
     )
     source = Counting(settings.seed_dir)
     now = [0.0]
@@ -157,3 +158,51 @@ def test_the_whole_look_through_has_one_time_limit():
     with pytest.raises(CrosswalkError) as error:
         watch.codes_near(TENANT, ["V01", "V02", "V03", "V04"], frozenset({cell(LAT, LON)}))
     assert (error.value.status, len(source.batches)) == (504, 1)
+
+
+def test_reading_many_codes_stops_at_the_time_limit_and_keeps_what_it_read():
+    settings = load_settings({"RECORDS_BATCH_CODES": "1", "RECORDS_TOTAL_TIMEOUT_SECONDS": "10"})
+    source = Counting(settings.seed_dir)
+    now = [0.0]
+
+    def clock():
+        now[0] += 3
+        return now[0]
+
+    watch = Observer(settings, source, clock)
+    with pytest.raises(CrosswalkError) as error:
+        watch.observe(TENANT, ["V01", "V02", "V03", "V04", "V05", "V06"])
+    assert error.value.status == 504 and 0 < len(source.batches) < 6
+    assert load_settings({}).records_max_codes >= 1000  # a loose cap: time is the guard
+
+
+def subject_of(weights):
+    return Footprint("s", "boundary", frozenset(weights), "H3 cell", "records", weights=weights)
+
+
+def test_a_cell_with_two_target_units_is_split_by_their_counts():
+    result = restate(subject_of({"c1": 30}), {"U1": {"c1": 10}, "U2": {"c1": 20, "c9": 5}}, "L")
+    by_code = {row["code"]: row for row in result["units"]}
+    assert by_code["U1"]["shareOfSubjectInUnit"] == round(1 / 3, 4)
+    assert by_code["U2"]["shareOfSubjectInUnit"] == round(2 / 3, 4)
+    assert by_code["U2"]["subjectRecordsSplitToUnit"] == 20.0
+    # the overlap reading counts the cell in full for both units
+    assert by_code["U1"]["overlapShareOfSubject"] == by_code["U2"]["overlapShareOfSubject"] == 1.0
+    assert by_code["U2"]["overlapShareOfUnit"] == 0.8
+    assert result["unplaced"] == {"share": 0.0, "cells": 0, "records": 0}
+
+
+def test_shares_add_up_to_one_less_what_is_unplaced():
+    subject = subject_of({"c1": 30, "c2": 50, "c3": 20})
+    units = {
+        "U1": {"c1": 10, "c2": 5},
+        "U2": {"c1": 20},
+        "U3": {"c2": 15, "c8": 40},
+        "U4": {"c7": 9},
+    }
+    result = restate(subject, units, "L")
+    assert [row["code"] for row in result["units"]] == ["U3", "U1", "U2"]  # U4 shares no cell
+    placed = sum(row["shareOfSubjectInUnit"] for row in result["units"])
+    assert placed == pytest.approx(0.8, abs=1e-3) and result["placedShare"] == 0.8
+    assert result["unplaced"] == {"share": 0.2, "cells": 1, "records": 20}
+    assert sum(row["overlapShareOfSubject"] for row in result["units"]) > 1
