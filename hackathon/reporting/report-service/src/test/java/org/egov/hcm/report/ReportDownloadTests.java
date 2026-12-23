@@ -105,8 +105,8 @@ class ReportDownloadTests {
                 json.readTree("{}"), "USER", null, null, "CSV", null, null, false, false, null, null,
                 UUID.randomUUID().toString(), "h", Instant.now())).run().id();
         if (completed) {
-            runs.claim(id, tenant, null, Instant.now(), 60);
-            runs.complete(id, tenant, FILES, 2, null, Instant.now());
+            UUID attempt = runs.claim(id, tenant, null, Instant.now(), 60).orElseThrow();
+            runs.complete(id, tenant, attempt, FILES, 2, null, Instant.now());
         }
         return id;
     }
