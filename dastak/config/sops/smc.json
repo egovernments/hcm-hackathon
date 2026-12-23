@@ -65,6 +65,14 @@
         "spoken": "Reminders:",
         "draft": true
       },
+      "moreOne": {
+        "spoken": "One more reminder after this.",
+        "draft": true
+      },
+      "moreMany": {
+        "spoken": "{count} more reminders after this.",
+        "draft": true
+      },
       "allGood": {
         "spoken": "All good.",
         "draft": true
