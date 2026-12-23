@@ -11,7 +11,7 @@ import org.springframework.util.unit.DataSize;
 public record AgentProperties(String tokens, DataSize maxRequestSize, int callsPerMinute, Model model) {
     /** The name is the model used when AGENT_MODEL_NAME is empty. */
     public enum Provider {
-        OWN("qwen3.5:9b"), CLAUDE("claude-opus-5-6");
+        OWN("qwen3.5:9b"), CLAUDE("claude-opus-5-5");
 
         private final String usualModel;
 

@@ -7,7 +7,6 @@ import com.anthropic.errors.AnthropicException;
 import com.anthropic.errors.AnthropicInvalidDataException;
 import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.helpers.BetaMessageAccumulator;
-import com.anthropic.models.beta.AnthropicBeta;
 import com.anthropic.models.beta.messages.BetaOutputConfig;
 import com.anthropic.models.beta.messages.BetaRawMessageStreamEvent;
 import com.anthropic.models.beta.messages.BetaStopReason;
@@ -16,7 +15,10 @@ import com.anthropic.models.beta.messages.StructuredMessage;
 import com.anthropic.models.beta.messages.StructuredMessageCreateParams;
 import java.util.function.Supplier;
 
-/** Claude, an outside service. Use it with campaign data only when sending the masked fields to it has been approved. */
+/**
+ * Claude, an outside service. Use it with campaign data only when sending the masked fields to it has been approved. The request uses only
+ * features that Anthropic lists for zero data retention, so no files, batches, code execution or fallback to another model.
+ */
 class ClaudeChat implements ChatModel {
     private static final long MAX_TOKENS = 32_000; // thinking counts towards this too
 
@@ -40,8 +42,6 @@ class ClaudeChat implements ChatModel {
                 .model(settings.name()).maxTokens(MAX_TOKENS)
                 .system(instructions)
                 .addUserMessage(data)
-                // If a safety check declines the request, the API tries it once on another Claude model.
-                .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01).fallbacksDefault()
                 .outputConfig(format, BetaOutputConfig.Effort.of(settings.effort()))
                 .build();
         BetaMessageAccumulator parts = BetaMessageAccumulator.create();

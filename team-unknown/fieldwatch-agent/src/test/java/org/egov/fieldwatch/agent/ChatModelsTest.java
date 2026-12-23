@@ -49,7 +49,7 @@ class ChatModelsTest {
     }
 
     private AgentProperties.Model settings(Provider provider, String url) {
-        return new AgentProperties.Model(provider, "claude-opus-5-6", url, "medium", Duration.ofSeconds(5));
+        return new AgentProperties.Model(provider, "claude-opus-5-5", url, "medium", Duration.ofSeconds(5));
     }
 
     private String url() {
@@ -62,7 +62,7 @@ class ChatModelsTest {
 
     private String stream(String text, String stop) throws IOException {
         return event("message_start", "{\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"type\":\"message\",\"role\":\"assistant\","
-                + "\"model\":\"claude-opus-5-6\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":11,\"output_tokens\":1}}}")
+                + "\"model\":\"claude-opus-5-5\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":11,\"output_tokens\":1}}}")
                 + event("content_block_start", "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\",\"citations\":null}}")
                 + event("content_block_delta", "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":" + json.writeValueAsString(text) + "}}")
                 + event("content_block_stop", "{\"type\":\"content_block_stop\",\"index\":0}")
@@ -131,7 +131,7 @@ class ChatModelsTest {
     @Test
     void withoutANameEachProviderHasItsUsualModel() {
         assertThat(new AgentProperties.Model(Provider.OWN, "", url(), "medium", Duration.ofSeconds(5)).name()).isEqualTo("qwen3.5:9b");
-        assertThat(new AgentProperties.Model(Provider.CLAUDE, null, "", "medium", Duration.ofSeconds(5)).name()).isEqualTo("claude-opus-5-6");
+        assertThat(new AgentProperties.Model(Provider.CLAUDE, null, "", "medium", Duration.ofSeconds(5)).name()).isEqualTo("claude-opus-5-5");
     }
 
     @Test

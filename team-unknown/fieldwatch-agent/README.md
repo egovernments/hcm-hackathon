@@ -17,10 +17,10 @@ AGENT_TOKENS="$TENANT:$TOKEN" PORT=8095 java -jar target/fieldwatch-agent.jar
 | Variable | Default | Meaning |
 |---|---|---|
 | `AGENT_TOKENS` | | `tenant:token,tenant:token`. The tenant is taken from the token, never from the request. |
-| `AGENT_MODEL_PROVIDER` | `CLAUDE` | `CLAUDE` is an outside service: get approval before sending data of a real campaign, even masked. `OWN` is a model on our own network. |
+| `AGENT_MODEL_PROVIDER` | `CLAUDE` | `CLAUDE` is an outside service: before sending data of a real campaign, even masked, get approval and have zero data retention switched on for our Anthropic organization. `OWN` is a model on our own network. |
 | `ANTHROPIC_API_KEY` | | Needed for `CLAUDE` |
 | `AGENT_MODEL_URL` | | Needed for `OWN`: a server with the OpenAI chat format, such as Ollama or vLLM. An address outside our network is refused. |
-| `AGENT_MODEL_NAME` | `claude-opus-5-6`, or `qwen3.5:9b` for `OWN` | That Claude model needs 30-day data retention at Anthropic |
+| `AGENT_MODEL_NAME` | `claude-opus-5-5`, or `qwen3.5:9b` for `OWN` | Do not use Claude Opus 5.6 or a Fable model: Anthropic must keep their data for 30 days |
 | `AGENT_MODEL_EFFORT`, `AGENT_MODEL_TIMEOUT` | `medium`, `100s` | Keep the timeout below the engine's 120 seconds |
 
 Give the service an internal address only. Tokens and keys belong in the environment, never in Git.

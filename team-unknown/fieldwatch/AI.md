@@ -136,7 +136,8 @@ The agent gets one text for each job: `MaskedBrief`, `MaskedDay` or `MaskedFlags
 
 A count of 1 to 4 is sent as "under 5". The exact text is kept with the analysis, and the manager can read it under "What the AI was given".
 Totals are still campaign data, and masking lowers the risk without making it zero. So the agent is off by default. When it is on, the
-masked data goes to Claude, an outside service that keeps it for 30 days. Get approval before using it with a real campaign. With
+masked data goes to Claude, an outside service. Before using it with a real campaign, get approval and have
+zero data retention (ZDR) switched on for our Anthropic organization: without that agreement Anthropic may keep data for up to 30 days. With
 `AGENT_MODEL_PROVIDER=OWN` the agent uses a model on our own network instead, and refuses any other address.
 
 ### Memory
