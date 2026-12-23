@@ -164,6 +164,8 @@
     "- whenSopCovered: SOP step ids (config/sops/<sop>.json); saved as 'true',",
     "  the value the reference app stores for a ticked checkbox, only when one",
     "  of the steps is covered. Never saved as false.",
+    "- A referred child has no task: its eligibility answers go on the referral's",
+    "  additionalFields instead, in the referral create request.",
     "- A question with shownWhen is saved only when its gate was saved with",
     "  that value.",
     "No save: Dastak has nothing to fill it from (ec4: no side-effect answer",
@@ -191,7 +193,7 @@
       "questions": [
         { "code": "ACTION1", "question": "Give 2 AQ tablets to caregiver", "answerType": "Checkbox", "required": true, "save": { "whenSopCovered": ["normal.handover"] } },
         { "code": "ACTION2", "question": "Have you written the ID for the child in the child card (to be used in the next cycle)", "answerType": "Checkbox", "required": true },
-        { "code": "ACTION3", "question": "Given health talk on the use of SPAQ on day 2 and day 3", "answerType": "Checkbox", "required": true, "save": { "whenSopCovered": ["normal.health_talk"] } }
+        { "code": "ACTION3", "question": "Given health talk on the use of SPAQ on day 2 and day 3", "answerType": "Checkbox", "required": true, "save": { "whenSopCovered": ["normal.health_talk", "away.health_talk"] } }
       ]
     }
   ]

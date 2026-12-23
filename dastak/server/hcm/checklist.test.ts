@@ -83,3 +83,8 @@ test('every question code saved is one the check page knows', () => {
   );
   assert.ok(Object.keys(out).every((k) => codes.has(k)), Object.keys(out).join(', '));
 });
+
+test("the head-away visit's health talk counts for ACTION3 too", () => {
+  const sop = [step('Give the health talk and ask the adult to pass it on')];
+  assert.deepEqual(checklistFields(plan, visit({}, sop), 1, true), { ACTION3: 'true' });
+});
