@@ -179,7 +179,7 @@ export function useScoped(app: App, spec: Spec): Scoped | null {
       const got = new Map(d.spec.sections.map((s) => [s.id, s])), notes = (d.notes ?? []).map((n: any) => typeof n === "string" ? n : n.message ?? n.plain ?? "").filter(Boolean) as string[];
       const by = new Map(spec.sections.map((s) => [s.id, !s.query.kind ? s : got.has(s.id) ? { ...s, query: got.get(s.id)!.query } : without(s, notes.find((n) => n.startsWith(`"${s.title}"`))?.slice((s.title || "").length + 2))]));
       if (live) set({ k, role: app.role, by, covers: d.covers, notes: notes.filter((n) => !/is hidden (for your role|in a partner)/.test(n)) });
-    }).catch(() => { scopes.delete(k); if (live) set({ k, role: app.role, by: new Map(), notes: ["The area limits for this role could not be applied just now, so nothing is shown. Try again in a moment."] }); });
+    }).catch((e) => { scopes.delete(k); if (live) set({ k, role: app.role, by: new Map(), notes: [e instanceof ShareError && e.status === 422 ? e.message : "The area limits for this role could not be applied just now, so nothing is shown. Try again in a moment."] }); });
     return () => { live = false; };
   }, [k]);
   if (!k) return null;

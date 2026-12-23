@@ -239,9 +239,11 @@ export type Answer = { said?: string; ask: Ask; plan: Plan; value: number | null
 
 /** Same rule as the area checks: 10 points, 3 standard errors, 30 records. */
 export const MIN = 30, POINTS = 0.1, SAME = 0.01;
+/** The distance between two shares as they are written, so that it always fits the two figures beside it: 85.2% is 14.8 points from 100%. */
+export const apart = (c: Pick<Ctx, "s" | "lang">, a: number, b: number) => { const n = Math.round(Math.abs((percentValue(a) ?? 0) - (percentValue(b) ?? 0)) * 10) / 10; return n === 1 ? c.s.answer.point : fill(c.s.answer.points, { n: n.toLocaleString(c.lang === "fr" ? "fr-FR" : "en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }); };
 /** "Down 6 points" beside an earlier time, "6 points below" beside another place. Under one point is "about the same". */
-export function gapWords(c: Ctx, v: Verdict | undefined, d: number | null, overTime: boolean): string | undefined {
-  if (!v || d == null) return undefined; const w = c.s.verdict, n = Math.round(Math.abs(d) * 100), gap = n === 1 ? c.s.answer.point : fill(c.s.answer.points, { n: num(c.lang, n) });
+export function gapWords(c: Ctx, v: Verdict | undefined, now: number | null | undefined, ref: number | null | undefined, overTime: boolean): string | undefined {
+  if (!v || now == null || ref == null) return undefined; const w = c.s.verdict, d = now - ref, gap = apart(c, now, ref);
   if (v === "few" || v === "same") return w[v]; const t = fill(overTime ? (d > 0 ? w.up : w.down) : d > 0 ? w.over : w.under, { d: gap }); return v === "better" || v === "worse" ? `${w[v]}: ${t}` : cap(t);
 }
 export function judge(x: MeasureInfo, v: number | null, n: number, ref: number | null, refN?: number): Verdict | undefined {
@@ -276,13 +278,13 @@ export async function answer(c: Ctx, a: Ask, run: (q: Query) => Promise<string[]
     else if (prevMode) row.verdict = row.prev == null ? undefined : judge(x, r.v, r.n, row.prev, r.n);
     else if (a.compare === "average" && a.by !== "day") row.verdict = judge(x, r.v, r.n, refV);
     if (a.compare === "target") row.band = band(x, r.v, r.n);
-    const from = a.compare === "last_cycle" || prevMode ? row.prev : refV; if (row.verdict) row.said = gapWords(c, row.verdict, r.v != null && from != null ? r.v - from : null, a.compare !== "average");
+    const from = a.compare === "last_cycle" || prevMode ? row.prev : refV; if (row.verdict) row.said = gapWords(c, row.verdict, r.v, from, a.compare !== "average");
     return row;
   }) : [];
   if (a.by !== "day" && share) { const few = (r: Row) => r.value == null || r.n < (hasTarget(x) ? 10 : MIN) ? 1 : 0; rows = rows.map((r, i) => [r, i] as const).sort((p, q) => few(p[0]) - few(q[0]) || p[1] - q[1]).map((p) => p[0]); }
   if (a.by !== "day" && !share && dim(c.m, a.by)?.role !== "place") rows = rows.filter((r) => !(r.label === c.s.none && !r.value));
   const verdict = a.compare === "target" || (a.compare === "average" && !inside(c, a.area)) ? undefined : judge(x, value, n, refV, prevMode ? n : undefined);
-  return { said: gapWords(c, verdict, value != null && refV != null ? value - refV : null, a.compare !== "average"), ask: a, plan: p, value, n, of: t?.of, ref: refV, refKey: a.compare, rows, minN: hasTarget(x) ? 10 : MIN,
+  return { said: gapWords(c, verdict, value, refV, a.compare !== "average"), ask: a, plan: p, value, n, of: t?.of, ref: refV, refKey: a.compare, rows, minN: hasTarget(x) ? 10 : MIN,
     verdict: a.compare === "target" || (a.compare === "average" && !inside(c, a.area)) ? undefined : judge(x, value, n, refV, prevMode ? n : undefined), band: a.compare === "target" ? band(x, value, n) : undefined };
 }
 
@@ -298,7 +300,7 @@ export function headline(c: Ctx, r: Answer): { main: string; rest: string[] } {
   else if (r.ref != null && a.compare !== "none" && !(a.compare === "average" && !inside(c, a.area))) {
     const d = r.value - r.ref, ref = refName(c, a.compare), rv = show(c, x, r.ref);
     if (isShare(x)) {
-      const pts = Math.round(Math.abs(d) * 100), gap = pts === 1 ? s.point : fill(s.points, { n: num(c.lang, pts) });
+      const gap = apart(c, r.value, r.ref);
       rest.push(Math.abs(d) < SAME ? fill(s.same, { ref, v: rv }) : fill(d > 0 ? s.above : s.below, { d: gap, ref, v: rv }));
     } else if (r.ref) { const pc = Math.round(Math.abs(d / r.ref) * 100); rest.push(pc === 0 ? fill(s.same, { ref, v: rv }) : fill(d > 0 ? s.above : s.below, { d: fill(s.pct, { n: num(c.lang, pc) }), ref, v: rv })); }
   }

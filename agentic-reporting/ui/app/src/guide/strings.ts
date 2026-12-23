@@ -9,7 +9,7 @@ const en = {
   tabs: { today: "Home", ask: "Ask", all: "See all the data", reports: "Reports", dashboards: "Dashboards", data: "Data" },
   skip: "Skip to the content",
   loading: "Getting the data", starting: "Reading the campaign data for the first time. It takes about half a minute.",
-  offline: "Can't reach the data right now. Your report is safe on this phone.", retry: "Try again",
+  offline: "Can't reach the data right now. Your reports are safe.", retry: "Try again",
   close: "Close", back: "Back", done: "Done", cancel: "Cancel", more: "Show {n} more", less: "Show fewer",
   simulated: "Test only", compareOwn: "compared with all of {x}", allOf: "all of {x}", notYet: "Not yet", newVersion: "New data has arrived.", refresh: "Show it",
 
@@ -113,7 +113,7 @@ const fr: Strings = {
   under10: "moins de 10", notConnected: "Pas encore relié : ces données vont ensemble, mais le lien n’est pas en place.", bothAtOnce: "Les deux campagnes ensemble", bothWhy: "L’une compte des enfants, l’autre des ménages : les additionner serait faux.",
   app: "Rapports de campagne", tabs: { today: "Accueil", ask: "Demander", all: "Voir toutes les données", reports: "Rapports", dashboards: "Tableaux", data: "Données" },
   skip: "Aller au contenu", loading: "Chargement des données", starting: "Lecture des données de la campagne pour la première fois. Comptez une demi-minute.",
-  offline: "Données inaccessibles pour le moment. Votre rapport est conservé sur ce téléphone.", retry: "Réessayer",
+  offline: "Données inaccessibles pour le moment. Vos rapports sont conservés.", retry: "Réessayer",
   close: "Fermer", back: "Retour", done: "Terminé", cancel: "Annuler", more: "Voir {n} de plus", less: "Voir moins", simulated: "Simulation", compareOwn: "par rapport à l’ensemble de {x}", allOf: "l’ensemble de {x}", notYet: "Pas encore", newVersion: "De nouvelles données sont arrivées.", refresh: "Afficher",
   signOut: "Se déconnecter", frontDoor: "Retour à la première page", you: "Vous êtes", chooseRole: "Qui êtes-vous ?", often: "Demandé souvent", roleNote: "Ceci est une simulation, pas une connexion. Chacun peut choisir n’importe quel rôle. Elle montre comment chaque personne verrait sa propre zone.",
   roles: { national: "Responsable national du programme", state: "Responsable régional du programme", district: "Responsable des données du district", supervisor: "Superviseur de terrain", partner: "Partenaire", analyst: "Analyste de données" },

@@ -41,8 +41,8 @@ function Root() {
   // One person, campaign and theme for the whole app, kept in one place.
   const person = g.person.value, theme = g.theme.value, me = g.me.value;
   const toast = useCallback((t: string) => g.toast(t), []);
-  const [tries, setTries] = useState(0); // while the data can't be reached: asked again by itself, a little later each time
-  const load = (quiet = false) => { const who = g.person.value.id, same = () => who === g.person.value.id; if (!quiet) setErr(""); loadPack().then((x) => { if (same()) { setPack(x); setErr(""); setTries(0); } }).catch((e) => { if (same()) { setErr(e.message); setTries((n) => n + 1); } }); };
+  const [none, setNone] = useState(""), [tries, setTries] = useState(0); // none: this role has no reports at all, so nothing to try again. tries: while the data can't be reached it is asked again by itself, a little later each time
+  const load = (quiet = false) => { const who = g.person.value.id, same = () => who === g.person.value.id; if (!quiet) { setErr(""); setNone(""); } loadPack().then((x) => { if (same()) { setPack(x); setErr(""); setTries(0); } }).catch((e) => { if (!same()) return; if (e.none) { setErr(""); setNone(e.message); } else { setErr(e.message); setTries((n) => n + 1); } }); };
   useEffect(() => { if (!err) return; const t = setTimeout(() => load(true), Math.min(3000 + 1000 * tries, 15000)); return () => clearTimeout(t); }, [err, tries]);
   const recheck = useCallback(() => { getJson("/studio/services").then((s) => setSvc({ formats: s.formats ? readFormats(s.formats) : null, share: !!s.roles, roles: s.roles?.roles?.length ? s.roles.roles : FALLBACK_ROLES, checked: true })).catch(() => setSvc((o) => ({ ...o, checked: true }))); g.loadServices(); }, []);
   // The editor's description of the data waits until Home or Ask has what it needs: on a slow phone the first figure comes first.
@@ -118,7 +118,7 @@ function Root() {
   const opening = <div className="boot"><p>Laying out the reports…</p></div>;
   return <AppCtx.Provider value={app}>
     <Shell at={at}>
-      {at === "home" ? <HomePlace /> : at === "ask" ? <AskPlace /> : at === "dashboards" ? <Suspense fallback={null}><Dashboards key={person.id} /></Suspense> : !pack ? opening : <PackCtx.Provider value={pack}>
+      {at === "home" ? <HomePlace /> : none ? <div className="boot"><h1>You have no reports to see here.</h1><p>{none}</p><a className="btn" href="#/">Go to the start page</a></div> : at === "ask" ? <AskPlace /> : at === "dashboards" ? <Suspense fallback={null}><Dashboards key={person.id} /></Suspense> : !pack ? opening : <PackCtx.Provider value={pack}>
         <Suspense fallback={opening}>{at === "data" ? g.model.value?.home ? opening : <DataPage key={person.id} thing={thing} /> : at === "reports" && lost ? <NoDraft lost={lost} who={person.label || person.role} onAgain={() => draftFrom(lost.id)} onList={() => setLost(null)} /> : at === "reports" ? <Gallery key={person.id} draft={draft} onDraft={() => draft && edit(draft, null, false)} onUse={use} onOpen={(s) => edit(s.spec, s, false)} />
           : open ? <Editor key={open.key} start={open.spec} savedStart={open.saved} fresh={open.fresh} send={open.send} onHome={() => g.go("reports")} onDraft={setDraft} onKeep={(s, saved) => { openRef.kept = s; if (openRef.current) openRef.current.saved = saved; }} /> : opening}</Suspense>
       </PackCtx.Provider>}

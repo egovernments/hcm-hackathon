@@ -8,7 +8,8 @@ import { cap, clone, extrasFor, forAudience, uid, usePack, useSection } from "./
 import { Dialog } from "./Popover";
 import { sendError } from "./Send";
 import { credentials, may } from "./access.ts";
-import { fits, listSaved, newSpec, toContract, useApp, versionsOf, useScoped, versionSpec, type Saved } from "./store";
+import { fits, listSaved, newSpec, toContract, useApp, useScoped, type Saved } from "./store";
+import { HistoryList } from "./History";
 import type { Report, Section, Spec } from "./types";
 
 export function Borrow({ spec, onClose, onTake }: { spec: Spec; onClose: () => void; onTake: (s: Section) => void }) {
@@ -42,9 +43,8 @@ export function SaveDialog({ spec, saved, template, onClose, onSave }: { spec: S
       {err && <p className="err" role="alert">{err}</p>}<button hidden /></form></Dialog>;
 }
 export function Versions({ saved, onClose, onPick }: { saved: Saved; onClose: () => void; onPick: (s: Spec, n: number) => void }) {
-  const app = useApp(), [v, set] = useState<Awaited<ReturnType<typeof versionsOf>> | null>(null), [err, setErr] = useState("");
-  useEffect(() => { versionsOf(app, saved).then(set).catch((e) => setErr(e.message)); }, []);
-  return <Dialog title="Earlier versions" size="small" onClose={onClose}>{err && <p className="err">{err}</p>}<ol className="versions">{v?.map((x) => <li key={x.n}><div><b>Version {x.n}</b> <span>{x.at ? new Date(x.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</span><p>{x.note || "No note"}</p></div>{x.n === saved.version ? <span className="hint">Latest</span> : <button className="btn small quiet" onClick={async () => { try { onPick(await versionSpec(app, saved, x), x.n); } catch (e: any) { setErr(e.message); } }}>Bring back</button>}</li>)}</ol><p className="hint">Bringing one back changes the page. Nothing is replaced until you save.</p></Dialog>;
+  const app = useApp();
+  return <Dialog title="History" size="small" onClose={onClose}><HistoryList app={app} saved={saved} onPick={onPick} /></Dialog>;
 }
 
 export async function exportFile(app: ReturnType<typeof useApp>, spec: Spec, format: string) {

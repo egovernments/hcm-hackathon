@@ -5,11 +5,12 @@ import { convert, mapPlaces, retitle, swapMeasure, waysToShow, type Ways } from 
 import { Icon } from "./icons";
 import { CheckedBox, ClaimList, useClaims } from "./claims/ClaimsUi";
 import { draft } from "./claims/claims.ts";
-import { AREA, areaFilters, areaOf, BANDS, cap, closedWords, dLabel, day, entityOf, explain, filterWords, fmt, friendly, human, isCoverage, isQuality, isRatio, low, mLabel, outOf, ratioOf, limitsOf, periodDates, periodWords, runSection, useOptions, usePack, useValid, type Explained, type Place, type Sectional } from "./lib";
+import { AREA, BANDS, cap, closedWords, dLabel, day, entityOf, explain, filterWords, fmt, friendly, human, isCoverage, isQuality, isRatio, low, mLabel, outOf, ratioOf, limitsOf, periodDates, periodWords, runSection, useOptions, usePack, useValid, type Explained, type Sectional } from "./lib";
+import { AreaSlot } from "./AreaSlot";
 import { Choices, Slot, type Opt } from "./Popover";
 import { DatesSlot } from "./Dates";
 import { datesIn, followReport, FOR_THESE_DAYS, forPartners, ownDates, PARTNER_DATES, ruleOf, saying, setDates, timeOf } from "./dates";
-import { scopeNow, share, toCampaign, useApp } from "./store";
+import { scopeNow, toCampaign, useApp } from "./store";
 import type { Filter, Pack, Query, Section, Show, Spec } from "./types";
 
 const why = (pack: Pack, q: Query, v?: { code?: string; error?: string }) => v?.error ? friendly(pack, { ok: false, code: v.code ?? "", error: v.error }, q).why || friendly(pack, { ok: false, code: v.code ?? "", error: v.error }, q).title : undefined;
@@ -222,14 +223,6 @@ export function ReportPanel({ spec, onSpec, say }: { spec: Spec; onSpec: (p: Par
     <div className="seg" role="group" aria-label="Paper direction">{(["portrait", "landscape"] as const).map((o) => <button key={o} aria-pressed={(spec.orientation ?? "portrait") === o} onClick={() => onSpec({ orientation: o })}>{o === "portrait" ? "Upright A4" : "Sideways A4"}</button>)}</div>
     <p className="hint">Sideways suits tables with many columns.</p>
   </div>;
-}
-/* Only areas this role can see: the sharing service lists them. */
-function AreaSlot({ spec, onPick }: { spec: Spec; onPick: (f: Filter[]) => void }) {
-  const app = useApp(), lgas = useOptions(app.share ? undefined : "lga"), [ps, set] = useState<Place[] | null>(null);
-  useEffect(() => { if (!app.share) return; let on = true; share(app.role, "/options").then((d) => on && set(d.areas ?? [])).catch(() => on && set([])); return () => { on = false; }; }, [app.role, app.share]);
-  const now = areaOf(spec.filters), own = app.me?.area && app.me.area.code !== "*" ? app.me.area.label : "everywhere";
-  const list: Opt[] | null = app.share ? ps && ps.filter((p) => p.code !== "*" && p.code !== app.me?.area?.code).map((p) => ({ key: p.code, label: p.name, plain: p.label === p.name ? undefined : p.label, group: p.level })) : lgas && lgas.filter((x) => x.value !== "(none)").map((x) => ({ key: "lga:" + x.value, label: String(x.value), group: "District" }));
-  return <Slot label={now.at(-1) ?? own} aria="Area" wide>{(close) => <Choices search value={now.join("|")} options={list && [{ key: "", label: cap(own), plain: "Everything this role can see" }, ...list]} onPick={(k) => { close(); onPick(!k ? [] : k.startsWith("lga:") ? [mk("lga", [k.slice(4)])] : areaFilters(k)); }} />}</Slot>;
 }
 function CampaignList({ value, onPick }: { value: string[]; onPick: (v: string[]) => void }) {
   const o = useOptions("campaign");

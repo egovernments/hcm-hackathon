@@ -592,7 +592,8 @@ export async function read(req, res, rest, u) {
     const s = e instanceof Say ? e : new Say(500, "Something went wrong on our side", "Try again in a minute. Your reports are safe.");
     if (res.headersSent) return res.end();
     if (rest === "campaigns.json" || quick || rest.startsWith("files/") || u.searchParams.has("drill")) return send(req, res, s.status, JSON.stringify({ error: s.message }), "application/json");
-    page(req, res, s.status, u, r, { title: s.title, body: messagePage(s.title, s.message) });
+    const back = s.status === 503 && req.method === "GET"; if (back) res.setHeader("refresh", "6"); // a service that is starting: the page asks again by itself
+    page(req, res, s.status, u, r, { title: s.title, body: messagePage(s.title, s.message + (back ? " This page tries again by itself." : "")) });
   }
 }
 

@@ -72,7 +72,8 @@ export function Gallery({ onUse, onOpen, onDraft, draft }: { onUse: (s: Spec) =>
       {all && !wanted && <div className="g-pick"><p className="sentence big">Show reports for <Slot label={who === "any" ? "anyone" : WHO[who] ?? who} aria="Who it's for">{(c) => <Choices value={who} options={opt(whos, WHO, "anyone")} onPick={(k) => { setWho(k); c(); }} />}</Slot>, used <Slot label={when === "any" ? "at any time" : WHEN[when] ?? when} aria="When">{(c) => <Choices value={when} options={opt(whens, WHEN, "at any time")} onPick={(k) => { setWhen(k); c(); }} />}</Slot>.</p>
         <span className="count" role="status">{countWords(list.length, full)}</span></div>}
       <ul className="rl rl-cards">{cards.map((r) => card(r))}</ul>
-      {!wanted && <p className="rl-foot">{!all ? <button className="g-link" onClick={() => setAll(true)}>All {countWords(list.length, list.length)}</button> : <button className="g-link" onClick={() => { setAll(false); setWho("any"); setWhen("any"); scrollTo(0, 0); }}>Show fewer</button>}</p>}
+      {!list.length && !wanted && !all && <p className="hint">No ready-made reports for your role. What people send you is in your <a className="g-link" href="/r/inbox">inbox</a>.</p>}
+      {!wanted && (all || list.length > 0) && <p className="rl-foot">{!all ? <button className="g-link" onClick={() => setAll(true)}>All {countWords(list.length, list.length)}</button> : <button className="g-link" onClick={() => { setAll(false); setWho("any"); setWhen("any"); scrollTo(0, 0); }}>Show fewer</button>}</p>}
       {import.meta.env.VITE_SUPERSET_REPORTS === "1" && all && inHouse && app.role !== "partner" && <p className="hint">Start from a Superset dashboard: <a className="g-link" href={(import.meta.env.VITE_SUPERSET_URL ?? "http://127.0.0.1:8517") + "/dashboard/list/"} target="_blank" rel="noopener">open one</a> and press Make a report, top right.</p>}
     </section>
     {!wanted && yours}

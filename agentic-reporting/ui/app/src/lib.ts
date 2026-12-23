@@ -30,7 +30,7 @@ const keep = (s: any) => Object.fromEntries(Object.entries(s).filter(([k]) => !R
 const notice = (s: any) => { if ((import.meta as any).env?.DEV) for (const k of Object.keys(s)) if (!KNOWN.has(k) && !told.has(k)) { told.add(k); console.warn(`catalogue: this app doesn't use "${k}" of a report part yet`); } };
 export async function loadPack(): Promise<Pack> {
   const [p, c] = await Promise.all([getJson("/studio/pack"), getJson("/studio/catalogue").catch(() => null)]);
-  if (!p?.catalogue) throw new Error(p?.error ?? "The data service did not answer.");
+  if (!p?.catalogue) throw Object.assign(new Error(p?.error ?? "The data service did not answer."), { none: p?.code === "NOT_PERMITTED" });
   const cm = new Map<string, any>((c?.measures ?? []).map((m: any) => [m.key, m]));
   const ce = new Map<string, any>((c?.entities ?? []).map((e: any) => [e.key, e]));
   const cf = new Map<string, any>();
