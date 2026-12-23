@@ -226,6 +226,9 @@ class IntegratedVisitService {
     final enrolments = <ProjectBeneficiaryModel>[];
     final tasks = <TaskModel>[];
     final enrolmentByProject = <String, Map<String, ProjectBeneficiaryModel>>{};
+    // A family's delivery is saved on the head's enrolment, and must still be
+    // found when that person has since been removed from the family.
+    final householdByEnrolment = <String, String>{};
     for (final projectId in projectIds) {
       final found = await data.enrolments(projectId, beneficiaryIds);
       final byBeneficiary = enrolmentByProject[projectId] = {};
@@ -235,15 +238,24 @@ class IntegratedVisitService {
         byBeneficiary.putIfAbsent(beneficiaryId, () => enrolment);
       }
       enrolments.addAll(found);
+      if (perPerson) {
+        for (final past in await data.enrolmentsEver(projectId, householdIds)) {
+          householdByEnrolment[past.enrolmentId] = past.householdId;
+        }
+      }
       tasks.addAll(await data.tasks(
         projectId,
-        found.map((e) => e.clientReferenceId).toList(),
+        {
+          ...found.map((e) => e.clientReferenceId),
+          ...householdByEnrolment.keys,
+        }.toList(),
       ));
     }
     final householdByBeneficiary = {
       for (final id in householdIds) id: id,
       for (final member in members)
-        member.individualClientReferenceId: member.householdClientReferenceId,
+        if (member.isDeleted != true)
+          member.individualClientReferenceId: member.householdClientReferenceId,
     };
     final beneficiaryByEnrolment = {
       for (final enrolment in enrolments)
@@ -258,7 +270,8 @@ class IntegratedVisitService {
       return ordinaryDeliveries(
         task,
         personId: perPerson ? beneficiaryId : null,
-        householdId: householdByBeneficiary[beneficiaryId],
+        householdId: householdByBeneficiary[beneficiaryId] ??
+            householdByEnrolment[task.projectBeneficiaryClientReferenceId],
       );
     });
     final deliveriesBySubject = <String, List<RecordedDelivery>>{};
