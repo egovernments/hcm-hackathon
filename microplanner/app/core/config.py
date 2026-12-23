@@ -44,7 +44,11 @@ class Settings(BaseSettings):
     # --- Storage ---
     upload_dir: Path = Path("var/uploads")
     checkpointer: Literal["memory", "postgres"] = "memory"
-    database_url: str | None = None
+    # Our own Postgres + PostGIS (D18). No default on purpose: it is environment-specific and holds a
+    # password. Local value: see .env.example. Read it through require_database_url().
+    database_url: SecretStr | None = None
+    # Tests create and drop this database. Default: database_url with "_test" added to the name.
+    test_database_url: SecretStr | None = None
 
     # --- Matching thresholds (rapidfuzz scores, 0-100) ---
     column_auto_accept: float = 90.0
@@ -54,6 +58,19 @@ class Settings(BaseSettings):
     # --- Paths to bundled data ---
     profiles_dir: Path = PACKAGE_DIR / "profiles"
     context_dir: Path = PACKAGE_DIR / "context"
+
+    def require_database_url(self) -> str:
+        """The database URL, or a clear error saying how to set it."""
+        if self.database_url is None:
+            raise ConfigurationError(
+                "MP_DATABASE_URL is not set. Copy .env.example to .env (local Postgres from "
+                "docker-compose.yml) or export MP_DATABASE_URL."
+            )
+        return self.database_url.get_secret_value()
+
+
+class ConfigurationError(RuntimeError):
+    """Required configuration is missing or wrong. Raised at startup, before any request is served."""
 
 
 @lru_cache(maxsize=1)
