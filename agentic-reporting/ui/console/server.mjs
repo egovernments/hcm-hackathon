@@ -23,6 +23,7 @@ import { load } from "../../platform/identity/lib/node/index.mjs";
 import { loadPolicy, roleRules } from "../../platform/access/lib/policy.mjs";
 import { lastDays as endingOn, withRange } from "../../services/share/ranges.mjs";
 import { chat } from "../app/server/chat.mjs";
+import { explain, marks, question } from "./explain.mjs";
 
 const { HOST = "127.0.0.1", PORT = "8540", SIGN_IN = "both", SHARE = process.env.SHARE_URL ?? "http://127.0.0.1:8515", APP = process.env.APP_URL ?? "http://127.0.0.1:8518" } = process.env;
 /** Opened on a public name? The Host is only compared with our own list; it never becomes part of a link. */
@@ -96,8 +97,8 @@ async function mustSetUp(req) { const { me } = await share(req, "/me"), can = ri
 const ROLE = { national: "National programme managers", state: "State programme managers", district: "District data officers", supervisor: "Field supervisors", partner: "Partners", analyst: "Data analysts" };
 const named = (l) => l.replace(/^([^,]+), (.+)$/, "$1 ($2)"); // "Field supervisor (Belepim, Triavizu ward)": these stand in lists
 const toWords = (to, me) => to.map((x) => (x.key === me.id ? "You" : x.key.startsWith("role:") ? ROLE[x.key.slice(5)] ?? x.label : named(x.label)));
-const sendOf = (s, me, report) => ({ id: s.id, name: s.name, reportId: s.report.id, audience: report?.audience ?? "internal", campaign: report?.campaign, when: s.when, plain: s.plain, active: s.active, channel: s.channel, format: s.format,
-  to: s.to.map((x) => x.key), toWords: toWords(s.to, me), next: s.nextRunAt, startNote: s.startNote ?? null, last: s.lastRun && { at: s.lastRun.finishedAt ?? s.lastRun.startedAt, test: s.lastRun.trigger !== "schedule", status: s.lastRun.status } });
+const sendOf = (s, me, report) => ({ id: s.id, name: s.name, reportId: s.report.id, audience: report?.audience ?? "internal", campaign: report?.campaign, when: s.when, plain: s.plain, active: s.active, channel: s.channel, format: s.format, formats: s.formats, finished: !!s.finished, status: s.status ?? null,
+  to: s.to.map((x) => x.key), toWords: toWords(s.to, me), next: s.nextRunAt, startNote: s.startNote ?? null, last: s.lastRun && { at: s.lastRun.finishedAt ?? s.lastRun.startedAt, test: s.lastRun.trigger !== "schedule", status: s.lastRun.status, why: s.lastRun.reason ?? null } });
 async function mine(req, me) {
   const [{ reports }, { schedules }] = await Promise.all([share(req, "/reports"), share(req, "/schedules")]), by = new Map(reports.map((r) => [r.id, r]));
   return { reports, sends: schedules.map((s) => ({ ...sendOf(s, me, by.get(s.report.id)), type: by.get(s.report.id)?.fromTemplate ?? null })) };
@@ -128,11 +129,11 @@ const rangeFor = (b) => { const to = lastDayOf(b.campaign), n = Number(b.last); 
 const pickedRange = (d) => { if (!d) return null; const ok = (x) => /^\d{4}-\d\d-\d\d$/.test(x ?? ""); if (!ok(d.from) || !ok(d.to) || d.from > d.to) throw new No(422, "DATES", "Those dates can't be used."); return { from: d.from, to: d.to }; };
 
 /** The figures partners may read are totals of the whole campaign, without days. With dates, the data service refuses their whole report. */
-const undatedFor = (can, b) => (can.partnerOnly ? { ...b, last: 0 } : b);
+const undatedFor = (can, b) => (can.partnerOnly || b.spec?.audience === "partner" ? { ...b, last: 0 } : b);
 
 async function types(req) {
-  const [{ me }, templates] = await Promise.all([share(req, "/me"), typesFor(req)]), { sends } = await mine(req, me);
-  return { me: small(me), can: rights(me), types: templates.map((t) => ({ id: nameOf(t), title: t.title, answers: onDates(t.answers ?? t.subtitle), by: t.status === "official" ? null : t.right === "own" ? "you" : named(t.owner.label), for: t.for ?? [], when: t.when, campaignTypes: t.campaignTypes ?? [], waiting: t.waitingForData ?? [], sends: sends.filter((s) => s.type === t.id) })) };
+  const [{ me }, templates, o] = await Promise.all([share(req, "/me"), typesFor(req), share(req, "/options")]), { sends } = await mine(req, me);
+  return { me: small(me), can: rights(me), nets: o.campaigns.find((c) => c.type === "ITN")?.id ?? null, types: templates.map((t) => ({ id: nameOf(t), title: t.title, answers: onDates(t.answers ?? t.subtitle), by: t.status === "official" ? null : t.right === "own" ? "you" : named(t.owner.label), for: t.for ?? [], when: t.when, campaignTypes: t.campaignTypes ?? [], waiting: t.waitingForData ?? [], sends: sends.filter((s) => s.type === t.id) })) };
 }
 const small = (me) => ({ id: me.id, role: me.role, label: me.label, area: me.area });
 
@@ -146,17 +147,18 @@ function lastDays(c) { // every day that can be the last one, from tomorrow to t
 const filled = (c, me) => ({ campaign: c, area: me.area?.code === "*" ? "" : me.area?.code ?? "", period: "all" });
 async function setup(req, q) {
   const asked = q.get("type") ?? "", [{ me }, o, templates] = await Promise.all([share(req, "/me"), share(req, "/options"), typesFor(req)]), can = rights(me), aud = can.partnerOnly ? "partner" : "internal";
-  const t = templates.find((x) => nameOf(x) === asked); if (!t) throw new No(404, "NOT_FOUND", "There is no such report type for you."); const id = t.id;
+  const t = templates.find((x) => nameOf(x) === asked); if (!t) throw new No(404, "NOT_FOUND", "There is no such report type for you."); const id = t.id, forPartners = t.audience === "partner"; // "Partner summary": its copies are partner reports, whoever sets them up
   const fits = o.campaigns.filter((c) => !t.campaignTypes?.length || t.campaignTypes.includes(c.type));
   const { reports, sends } = await mine(req, me), here = sends.filter((s) => s.type === id);
   const c = fits.find((x) => x.id === q.get("campaign")) ?? fits.find((x) => here.some((s) => s.campaign === x.id)) ?? fits.find((x) => x.type === "SMC") ?? fits[0];
   if (!c) throw new No(422, "NO_CAMPAIGN", "None of your campaigns can use this report type.");
   const title = `${t.title}, ${me.area?.code === "*" ? "all areas" : me.area?.label}`;
   // Their own copy: the one that is being sent, or else the one an earlier test left behind.
-  const own = reports.filter((r) => r.fromTemplate === id && r.right === "own" && r.campaign === c.id && r.audience === aud).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+  const partner = can.partnerOnly ? [] : here.filter((s) => s.audience === "partner" && s.campaign === c.id && (!forPartners || s.to.includes("role:partner")));
+  const own = reports.filter((r) => r.fromTemplate === id && r.right === "own" && r.campaign === c.id && r.audience === (forPartners ? "partner" : aud) && !partner.some((s) => s.reportId === r.id)).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
   const copy = own.find((r) => here.some((s) => s.reportId === r.id)) ?? own.find((r) => r.title === title);
   const made = copy ? await share(req, `/reports/${copy.id}`) : await share(req, `/templates/${id}/use`, { method: "POST", body: { values: filled(c.id, me), title } });
-  const partner = can.partnerOnly ? [] : here.filter((s) => s.audience === "partner" && s.campaign === c.id), internal = here.filter((s) => copy && s.reportId === copy.id);
+  const internal = here.filter((s) => copy && s.reportId === copy.id);
   const theirs = partner[0] && (await share(req, `/reports/${partner[0].reportId}`)).report.spec;
   let groups = [], names = [];
   if (can.may && can.others) {
@@ -164,9 +166,9 @@ async function setup(req, q) {
     groups = x.groups.filter((g) => g.key !== "role:partner").map((g) => ({ key: g.key, label: ROLE[g.key.slice(5)] ?? g.label, people: g.people.length }));
     names = x.people.filter((p) => p.role !== "partner").map((p) => ({ key: p.id, label: p.line ?? named(p.label), ...(p.name && { person: true }) })); // a colleague's name is only shown here, to choose; what is saved is the id
   }
-  return { type: { id: asked, real: id, title: t.title, answers: onDates(t.answers ?? t.subtitle), waiting: t.waitingForData ?? [], own: t.right === "own" && t.status === "unofficial", version: t.version, offered: t.access?.level === "everyone", usual: can.partnerOnly ? 0 : USUAL[t.when] ?? 0, cycle: t.when === "end of cycle" }, me: small(me), can, campaign: c.id, campaigns: fits.map((x) => ({ id: x.id, label: x.label })), ended: c.ended, timezone: c.timezone,
-    lastDays: lastDays(c), lastDay: lastDayOf(c.id), rounds: can.partnerOnly ? [] : roundsOf(c.id).map((p) => ({ name: p.cycle, from: p.from, to: p.to })), madeUpDays: c.cycles.filter((x) => x.madeUp), spec: made.report?.spec ?? made.spec, title, saved: copy ? { id: copy.id, version: made.report.version } : null, sends: internal, partnerSends: partner, yes: [...(theirs?.titlesForPartners ?? []), ...(theirs?.titleForPartners ? [theirs.title] : [])],
-    groups, names, channels: o.channels, asOf: o.dataAsOf, testInbox: outside(req) ? null : o.testInbox };
+  return { type: { id: asked, real: id, title: t.title, answers: onDates(t.answers ?? t.subtitle), waiting: t.waitingForData ?? [], own: t.right === "own" && t.status === "unofficial", version: t.version, offered: t.access?.level === "everyone", usual: can.partnerOnly || forPartners ? 0 : USUAL[t.when] ?? 0, cycle: t.when === "end of cycle" }, me: small(me), can, campaign: c.id, campaigns: fits.map((x) => ({ id: x.id, label: x.label })), ended: c.ended, timezone: c.timezone,
+    lastDays: lastDays(c), lastDay: lastDayOf(c.id), rounds: can.partnerOnly || forPartners ? [] : roundsOf(c.id).map((p) => ({ name: p.cycle, from: p.from, to: p.to })), madeUpDays: c.cycles.filter((x) => x.madeUp), spec: made.report?.spec ?? made.spec, title, saved: copy ? { id: copy.id, version: made.report.version } : null, sends: internal, partnerSends: partner, yes: [...(theirs?.titlesForPartners ?? []), ...(theirs?.titleForPartners ? [theirs.title] : [])],
+    groups, names, channels: o.channels, sending: o.sending ?? null, asOf: o.dataAsOf, testInbox: outside(req) ? null : o.testInbox };
 }
 
 // ---- saving: the person's own copy first, then who gets it
@@ -183,12 +185,14 @@ async function saveCopy(req, me, b) {
 /** How the email carries the report. With "link" there is no file: each reader opens it in the browser. */
 const FILES = ["link", "pdf", "docx", "xlsx"];
 const fileOf = (b, can) => { if (!FILES.includes(b.format) || can.files[b.format] === false) throw new No(422, "FORMAT", "Choose a link, PDF, Word or Excel."); return b.format; };
+/** One file goes the way it always did; several only where the sharing service puts them into one email. */
+const carried = (b, can) => { const l = [...new Set(Array.isArray(b.formats) && b.formats.length ? b.formats : [b.format])].map((format) => fileOf({ format }, can)); return l.length > 1 ? { channel: "email", formats: l } : { channels: [{ channel: "email", format: l[0] }] }; };
 async function save(req) {
   const { me, can } = await mustSetUp(req), b = undatedFor(can, await body(req)), { range: _, ...timed } = b.when ?? {}, when = { ...timed, ...(rangeFor(b) && { range: { last: Number(b.last) } }) }, to = [...new Set(b.to ?? [])].filter((k) => k !== "role:partner"), done = [];
   if (!to.length && !b.partner) throw new No(422, "NOBODY", "Choose at least one person or role to send it to.");
   if (b.partner && !can.partners) throw new No(403, "NO_PARTNERS", `${can.whyPartners ?? can.whyOthers}.`);
   if (!can.others && to.some((k) => k !== me.id)) throw new No(403, "SELF_ONLY", `${can.whyOthers}.`);
-  const one = { when, channels: [{ channel: "email", format: fileOf(b, can) }] }, saved = await saveCopy(req, me, b), theirs = { ...one, when: timed };
+  if (when.type === "once") throw new No(422, "ONCE", "Choose how often it is sent."); const one = { when, ...carried(b, can) }, saved = await saveCopy(req, me, b), theirs = { ...one, when: timed };
   const fail = (e, what) => Object.assign(e instanceof No ? e : new No(500, "FAILED", "That didn't work."), { saved, message: `${what} ${e.message}` });
   try {
     if (to.length) done.push((b.scheduleId ? await share(req, `/schedules/${encodeURIComponent(b.scheduleId)}`, { method: "PATCH", body: { ...one, to, active: true } }) : await share(req, "/schedules", { method: "POST", body: { reportId: saved.id, name: b.spec.title, to, ...one } })).schedule);
@@ -212,6 +216,39 @@ async function save(req) {
   } catch (e) { throw fail(e, to.length ? "Your own readers will get it, but partners won't yet." : "Your report is saved, but partners won't get it yet."); }
   return { saved, sends: done.map((s) => sendOf(s, me)), leftOut };
 }
+/** Kept, and nothing is sent. Who gets it and when is kept too where the sharing service can hold a paused schedule. */
+async function draft(req) {
+  const { me, can } = await mustSetUp(req), b = undatedFor(can, await body(req)), to = [...new Set(b.to ?? [])].filter((k) => k !== "role:partner"); if (!can.others && to.some((k) => k !== me.id)) throw new No(403, "SELF_ONLY", `${can.whyOthers}.`);
+  const saved = await saveCopy(req, me, { ...b, changed: true }); let plan = null;
+  try {
+    const { range: _, ...timed } = b.when ?? {}, when = { ...timed, ...(rangeFor(b) && { range: { last: Number(b.last) } }) }, one = { when, ...carried(b, can), active: false };
+    if (to.length && when.type !== "once") {
+      if (b.scheduleId) { const old = (await share(req, "/schedules")).schedules.find((s) => s.id === b.scheduleId); if (old?.active) throw new No(409, "BEING_SENT", "This report is being sent. Stop sending it first, or save your changes."); plan = (await share(req, `/schedules/${encodeURIComponent(b.scheduleId)}`, { method: "PATCH", body: { ...one, to } })).schedule; }
+      else if ((await share(req, "/options")).sending?.drafts) plan = (await share(req, "/schedules", { method: "POST", body: { reportId: saved.id, name: b.spec.title, to, ...one } })).schedule;
+    }
+  } catch (e) { throw Object.assign(e instanceof No ? e : new No(500, "FAILED", "That didn't work."), { saved }); }
+  return { saved, plan: !!plan };
+}
+/** Once: now, or on a date where the sharing service can plan that. A schedule that is running stays as it is. */
+async function once(req) {
+  const { me, can } = await mustSetUp(req), b = undatedFor(can, await body(req)), how = carried(b, can), to = [...new Set(b.to ?? [])], { type, date, time } = b.when ?? {};
+  if (!to.length) throw new No(422, "NOBODY", "Choose at least one person or role to send it to."); if (to.includes("role:partner") || b.partner) throw new No(422, "PARTNERS_LATER", "Partners get their own version, and only by schedule. Choose another cadence for them.");
+  if (!can.others && to.some((k) => k !== me.id)) throw new No(403, "SELF_ONLY", `${can.whyOthers}.`);
+  const saved = await saveCopy(req, me, b);
+  if (date) try { const { schedule: s } = await share(req, "/schedules", { method: "POST", body: { reportId: saved.id, name: b.spec.title, to, when: { type, date, time, ...(rangeFor(b) && { range: { last: Number(b.last) } }) }, ...how } }); return { saved, planned: s.nextRunAt }; } catch (e) { throw Object.assign(e, { saved }); }
+  try { const { share: s } = await share(req, "/shares", { method: "POST", body: { reportId: saved.id, channel: "email", to, ...(how.formats ? { formats: how.formats } : { format: how.channels[0].format }) } }), l = s.deliveries ?? []; return { saved, again: !!s.duplicate, sent: l.filter((d) => d.status === "sent").length, of: l.length, status: s.status, links: s.gotLink?.length ?? 0, why: [...new Set(l.filter((d) => d.status !== "sent").map((d) => d.error).filter(Boolean))].slice(0, 3) }; }
+  catch (e) { throw Object.assign(e, { saved }); }
+}
+
+// ---- where the figures come from
+/** The figures for the calculations are asked as the person, through the reports app, so nobody sees more here than in the report itself. */
+async function explained(req) {
+  const b = await body(req), { me } = await share(req, "/me"); if (!Array.isArray(b.spec?.sections)) throw new No(422, "EMPTY", "There is nothing to explain yet."); const spec = dated(b.spec, b.spec.audience === "partner" ? null : pickedRange(b.dates)), closed = b.spec.audience === "partner" || rights(me).partnerOnly /* a partner version shows a share, perhaps not the counts behind it */, ask = closed ? [] : spec.sections.map((s) => [s.id, question(s)]).filter(([, q]) => q), got = {};
+  for (let i = 0; i < ask.length; i += 20) { const l = ask.slice(i, i + 20), t = (await call(req, APP, "/studio/batch", { method: "POST", body: { queries: l.map(([, q]) => q) }, raw: true }).catch(() => "")).toString(); // without figures there are still the formula and the sources
+    for (const line of t.split("\n")) { try { const [n, a] = JSON.parse(line); if (l[n]) got[l[n][0]] = a; } catch { /* not a line of figures */ } } }
+  return { parts: spec.sections.map((s) => explain(s, { cat: catalogue(), spec, answer: got[s.id], upTo: null })) };
+}
+
 // ---- the person's own report types
 /** A type is for any campaign, place and dates, so what the report on screen was filled in with comes out again. */
 function asType(spec, me) {
@@ -257,21 +294,21 @@ let busy = 0; const turn = async (f) => { if (busy >= 2) await new Promise((r) =
 process.on("exit", () => rmSync(TMP, { recursive: true, force: true })); for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(0));
 const flat = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 async function preview(req) {
-  const b = await body(req); if (!b.spec?.sections?.length) throw new No(422, "EMPTY", "There is nothing to show yet. Add a part."); const spec = dated(b.spec, pickedRange(b.dates));
+  const b = await body(req); if (!b.spec?.sections?.length) throw new No(422, "EMPTY", "There is nothing to show yet. Add a part."); const spec = dated(b.spec, b.spec.audience === "partner" ? null : pickedRange(b.dates));
   let gone = false; req.socket.once("close", () => { gone = true; });
   return turn(async () => {
     if (gone) throw new No(499, "GONE", "Not needed any more.");
     const t0 = Date.now(), slow = () => { const s = Math.round((Date.now() - t0) / 1000); if (s > 9) console.log(`preview: the file took ${s} s, ${spec.sections.length} parts`); };
     const pdf = await share(req, "/export", { method: "POST", body: { spec, format: "pdf" }, raw: true }).finally(slow), id = randomBytes(18).toString("base64url"), dir = join(TMP, id), file = join(dir, "r.pdf");
     await mkdir(dir, { mode: 0o700 }); await writeFile(file, pdf, { mode: 0o600 });
-    const [info, text] = await Promise.all([run("pdfinfo", [file]), run("pdftotext", ["-layout", file, "-"], { maxBuffer: 2e7 })]), pages = Number(/Pages:\s+(\d+)/.exec(info.stdout)?.[1] ?? 1), size = /Page size:\s+([\d.]+) x ([\d.]+)/.exec(info.stdout);
+    const [info, text, boxes] = await Promise.all([run("pdfinfo", [file]), run("pdftotext", ["-layout", file, "-"], { maxBuffer: 2e7 }), run("pdftotext", ["-bbox-layout", file, "-"], { maxBuffer: 4e7 }).catch(() => ({ stdout: "" }))]), pages = Number(/Pages:\s+(\d+)/.exec(info.stdout)?.[1] ?? 1), size = /Page size:\s+([\d.]+) x ([\d.]+)/.exec(info.stdout);
     // Where each part starts: the page with its title as a heading of its own, not the line in the contents.
     const upTo = /Data up to ([^\n]*\d{4}[^\n]*?)\s*$/m.exec(text.stdout.split("\f")[0])?.[1] ?? null; // the file's own words, so the page can't say something else
     const lines = text.stdout.split("\f").map((p) => p.split("\n").filter((l) => !/(\. ){4}/.test(l)).map((l) => flat(l.replace(/^\s*\d+\.\s+/, "")))), where = {};
     for (const s of spec.sections) { const t = flat(s.title ?? ""); if (!t) continue; const i = lines.findIndex((l) => l.some((x) => x === t)), j = i < 0 ? lines.findIndex((l) => l.some((x) => x.includes(t))) : i; if (j >= 0) where[s.id] = j + 1; }
     files.set(id, { key: keyOf(req), dir, file, pages, made: new Map() });
     for (const [k, f] of files) { if (files.size <= 40) break; files.delete(k); rmSync(f.dir, { recursive: true, force: true }); }
-    return { id, pages, ratio: size ? Number(size[1]) / Number(size[2]) : 0.707, where, upTo, at: new Date().toISOString() };
+    return { id, pages, ratio: size ? Number(size[1]) / Number(size[2]) : 0.707, where, marks: marks(boxes.stdout, spec.sections), upTo, at: new Date().toISOString() };
   });
 }
 async function previewPart(req, res, id, what) {
@@ -294,7 +331,8 @@ async function parts(req, q) {
 const API = {
   "GET /api/people": async (req) => ({ people: (await share(req, "/roles")).roles.flatMap((r) => r.people.map((p) => ({ id: p.id, role: r.key, label: p.label, code: p.area?.code ?? null }))), canSignIn: process.env.SIGN_IN_LINK === "1" && (!outside(req) || (req.headers.host ?? "").toLowerCase() === new URL(PUBLIC).host), outside: outside(req) }),
   "GET /api/types": (req) => types(req), "GET /api/setup": (req, q) => setup(req, q), "GET /api/parts": (req, q) => parts(req, q),
-  "POST /api/preview": (req) => preview(req), "POST /api/save": (req) => save(req), "POST /api/test": (req) => test(req),
+  "POST /api/preview": (req) => preview(req), "POST /api/save": (req) => save(req), "POST /api/draft": (req) => draft(req), "POST /api/once": (req) => once(req),
+  "POST /api/links": async (req) => { const b = await body(req), { preview: p, linksOnly } = await share(req, "/preview", { method: "POST", body: { reportId: b.report, channel: "email", to: b.to } }); return { text: (linksOnly ?? p?.linksOnly)?.text ?? null }; }, "POST /api/explain": (req) => explained(req), "POST /api/test": (req) => test(req),
   "POST /api/pause": async (req) => { const { me } = await mustSetUp(req), b = await body(req), out = []; for (const id of b.ids ?? []) out.push(sendOf((await share(req, `/schedules/${encodeURIComponent(id)}`, { method: "PATCH", body: { active: !!b.active } })).schedule, me)); return { sends: out }; },
   "POST /api/type": (req) => newType(req), "POST /api/type/save": (req) => saveType(req), "POST /api/type/offer": (req) => offer(req),
   "POST /api/type/remove": async (req) => { await mustSetUp(req); const b = await body(req), t = (await typesFor(req)).find((x) => x.id === b.type); if (t?.right !== "own") throw new No(403, "NOT_YOURS", "Only its author can remove this report type.");
@@ -316,6 +354,8 @@ createServer(async (req, res) => {
     if (await door(req, res)) return;
     if (p.startsWith("/chat/")) return await chat(req, res, p.slice(6));
     if (p.startsWith("/api/")) {
+      // The page says for whom it was opened. Somebody else may have signed in since, in another tab: nothing typed by one person is saved as another.
+      const page = req.headers["x-page-person"]; if (page && req.person && page !== `${req.person.tenant}:${req.person.sub}`) throw new No(409, "OTHER_PERSON", "Somebody else has signed in since this page was opened. Nothing was saved.");
       const f = API[`${req.method} ${p}`]; if (f) { if (req.method === "POST") await body(req); /* first, so that the log can name what was refused */ const out = await f(req, u.searchParams); if (req.method === "POST") note(req, out, OWN_ID); return json(res, 200, out); }
       const m = /^\/api\/preview\/([\w-]{20,40})\/(\d{1,3}|file\.pdf)$/.exec(p); if (m && req.method === "GET") return await previewPart(req, res, m[1], m[2]);
       throw new No(404, "NOT_FOUND", "There is nothing here.");

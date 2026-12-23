@@ -3,12 +3,10 @@ import { useEffect, useState } from "preact/hooks";
 import { people, person, signedIn, switchTo } from "../../app/src/access.ts";
 import { Campaigns, Channels } from "./rest.tsx";
 import { List } from "./list.tsx";
-import { NOT_OUTSIDE, canSignIn, mustSignIn, outside, start } from "./net.ts";
+import { NOT_OUTSIDE, away, canSignIn, ended, mustSignIn, outside, start, unsaved, whoNow } from "./net.ts";
 import { SetUp } from "./setup.tsx";
 import "./app.css";
 
-/** Set by a page with changes that aren't saved. */
-export const unsaved = { current: false };
 const mayLeave = () => !unsaved.current || confirm("Leave without saving your changes?");
 addEventListener("beforeunload", (e) => { if (unsaved.current) e.preventDefault(); });
 let here = location.hash;
@@ -21,10 +19,16 @@ function SignIn({ hash }: { hash: string }) {
   return <main id="main" class="dg-main door" tabIndex={-1}><h1 class="dg-title" tabIndex={-1}>Sign in to continue</h1>
     <p>Your reports, and who gets them, are shown after you sign in.</p><a class="dg-btn dg-btn-primary" href={signInAt(hash)}>Sign In</a></main>;
 }
+const AWAY = "Sign-in is not available right now";
+function Away() {
+  return <main id="main" class="dg-main door" tabIndex={-1}><h1 class="dg-title" tabIndex={-1}>{AWAY}</h1>
+    <p>Try again shortly. Nothing is shown until we know who you are.</p><button class="dg-btn dg-btn-primary" type="button" onClick={() => location.reload()}>Try Again</button></main>;
+}
 function App() {
-  const [hash, setHash] = useState(location.hash || "#/reports"), me = person.value, closed = mustSignIn.value && !signedIn.value, m = closed ? null : /^#\/reports\/([\w-]+)/.exec(hash);
+  const [hash, setHash] = useState(location.hash || "#/reports"), me = person.value, closed = mustSignIn.value && !signedIn.value, m = closed ? null : /^#\/reports\/([\w-]+)(\/preview)?(?:\?campaign=(.+))?/.exec(hash);
   useEffect(() => { const f = () => { setHash(location.hash || "#/reports"); scrollTo(0, 0); }; addEventListener("hashchange", f); return () => removeEventListener("hashchange", f); }, []);
   useEffect(() => { document.body.classList.toggle("dg-focused", !!m); if (!hash.includes("reports/")) document.querySelector("h1")?.focus(); }, [hash]);
+  useEffect(() => { document.body.classList.toggle("ended", ended.value || away.value); }, [ended.value, away.value]);
   const on = NAV.find(([h]) => hash.startsWith(h))?.[0] ?? "#/reports", key = me?.id;
   return <>
     <a class="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to the page</a>
@@ -35,9 +39,11 @@ function App() {
             {canSignIn.value && <a class="dg-link" href={signInAt(hash)}>Sign In</a>}{outside.value && !canSignIn.value && <small class="away dg-wide-only">Sign-in: {NOT_OUTSIDE}</small>}</>}
       </div></header>
     {outside.value && !canSignIn.value && !signedIn.value && <p class="away phone">Sign-in: {NOT_OUTSIDE}</p>}
-    {closed ? <SignIn hash={hash} /> : <div class={m ? "one" : "dg-frame"}>
+    {ended.value && <div class="dg-alert over" data-kind="warning" role="alert"><strong>Your sign-in has ended</strong><p>What you typed is still here. Sign in in a new tab, then come back to this one. Until then the figures are hidden.</p><a class="dg-btn dg-btn-small" href="/auth/login?next=%2F" target="_blank" rel="noopener">Sign In in a New Tab</a></div>}
+    {away.value && signedIn.value && !ended.value && <div class="dg-alert over" data-kind="warning" role="alert"><strong>{AWAY}</strong><p>Try again shortly. What you typed is still here. Until then the figures are hidden.</p><button class="dg-btn dg-btn-small" type="button" onClick={() => void whoNow()}>Try Again</button></div>}
+    {closed && away.value ? <Away /> : closed ? <SignIn hash={hash} /> : <div class={m ? "one" : "dg-frame"}>
       {!m && <nav class="dg-nav" aria-label="Main"><ul>{NAV.map(([h, i, t]) => <li><a href={h} aria-current={h === on ? "page" : undefined}><span class="dg-i" data-i={i} />{t}</a></li>)}</ul></nav>}
-      {m ? <SetUp key={key + m[1]} id={m[1]} /> : on === "#/campaigns" ? <Campaigns key={key} /> : on === "#/integrations" ? <Channels key={key} /> : <List key={key} />}
+      {m ? <SetUp key={key + m[1] + (m[3] ?? "")} id={m[1]} look={!!m[2]} start={m[3] ? decodeURIComponent(m[3]) : ""} /> : on === "#/campaigns" ? <Campaigns key={key} /> : on === "#/integrations" ? <Channels key={key} /> : <List key={key} />}
     </div>}
   </>;
 }

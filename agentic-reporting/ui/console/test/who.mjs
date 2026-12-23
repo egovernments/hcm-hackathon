@@ -1,6 +1,6 @@
 // The made-up people of the tests, with real Keycloak tokens. Works the same before and after the demo menu ends: nothing here uses it.
 //   node test/flow.mjs [http://127.0.0.1:8540]     SHARE and IDENTITY name the services beside it.
-// For the rehearsal copy: SHARE=http://127.0.0.1:8555 IDENTITY=.../platform/identity.work/identity node test/flow.mjs http://127.0.0.1:8545
+// For the rehearsal copy: SHARE=http://127.0.0.1:8555 node test/flow.mjs http://127.0.0.1:8545
 // A token goes from the identity tool into a header only: never printed, stored or in an error.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
