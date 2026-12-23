@@ -386,9 +386,7 @@ function doTransition(f, user, step, time, simulated = false, key = null) {
     if (v === null) delete merged[k];
     else merged[k] = v;
   }
-  // The engine wants a note on every dismissal; the dashboard only for "Other".
-  const needsNote = step.action === "DISMISS" && (ENGINE || step.reasonCode === "OTHER");
-  const missing = [...move.requires, ...(needsNote ? ["workflow.comments"] : [])].filter((field) => (field.startsWith("context.") ? blank(merged[field.slice(8)]) : blank(step[field.slice(9)])));
+  const missing = move.requires.filter((field) => (field.startsWith("context.") ? blank(merged[field.slice(8)]) : blank(step[field.slice(9)])));
   if (missing.length) fail(400, "MISSING_FIELD", MISSING, { fields: missing });
 
   const from = f.status;
@@ -528,6 +526,14 @@ function evidence(f) {
   }
 }
 
+/** What is usual for the other workers nearby. The engine compares only where it reads every worker. */
+function compared(f) {
+  const kind = infoOf(f).check;
+  if (!f.workerRef || !["delivery_rate", "outside_hours"].includes(kind)) return {};
+  const h = hashOf(f.areaPath);
+  return { others_usual: kind === "delivery_rate" ? 4 + (h % 4) : h % 2, others_compared: 6 + (h % 5) };
+}
+
 const actorLabel = (actor) => {
   if (ACTORS[actor]) return ACTORS[actor];
   const u = USERS.find((x) => x.userId === actor);
@@ -558,7 +564,7 @@ function detail(f, user) {
   const flag = {
     ...listItem(f, user),
     day: f.day, ruleVersion: f.ruleVersion, explanation: explanation(f), innocentReason: versionOf(f).innocentReason,
-    measured: f.measured, threshold: f.threshold, evidence: evidence(f), context: clone(f.context),
+    measured: f.measured, threshold: f.threshold, evidence: { ...evidence(f), ...compared(f) }, context: clone(f.context),
     detectedAt: f.detectedAt, closeDueAt: f.closeDue, allowedActions: allowedActions(user, f),
     trail: f.trail.map((e) => {
       const entry = {
@@ -597,6 +603,9 @@ function activity(f, user) {
     if (kind === "delivery_rate") slot.deliveries += other.measured;
     if (kind === "outside_hours") slot.deliveries = Math.max(slot.deliveries, other.measured);
   }
+  const area = hashOf(f.areaPath);
+  const usualHours = f.workerRef ? hours.filter((x) => x.hour >= 7 && x.hour <= 18).map((x) => ({ hour: x.hour, deliveries: x.hour === 13 ? 3 : 6 + ((area + x.hour) % 3) })) : null;
+  const others = f.workerRef ? visibleFlags(user).filter((x) => x.workerRef === f.workerRef && x.id !== f.id).sort((a, b) => b.eventAt - a.eventAt) : [];
   const lastSync = infoOf(f).check === "late_sync" ? f.eventAt : db.now - ((h % 25) + 3) * MIN;
   return {
     workerRef: f.workerRef,
@@ -604,7 +613,9 @@ function activity(f, user) {
     day: f.day,
     hours: hours.filter((x) => x.hour >= 5 || x.deliveries > 0),
     lastSyncAt: Math.min(lastSync, db.now),
-    otherFlagIds: f.workerRef ? visibleFlags(user).filter((x) => x.workerRef === f.workerRef && x.id !== f.id).map((x) => x.id) : [],
+    usualHours,
+    otherFlagIds: others.map((x) => x.id),
+    otherFlags: others.map((x) => ({ id: x.id, title: x.title, status: x.status, reasonCode: x.trail.findLast((e) => e.reasonCode)?.reasonCode ?? null, eventAt: x.eventAt })),
   };
 }
 

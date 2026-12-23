@@ -35,6 +35,8 @@ export const FieldWatchService = {
     ...(await digit("/flag/v1/_search", { Flag: filters }, { limit: PAGE_SIZE, offset })),
     offset,
   }),
+  /** How many flags match: the search's own total, without the rows. */
+  countFlags: async (filters) => (await digit("/flag/v1/_search", { Flag: filters }, { limit: 1, offset: 0 })).TotalCount,
   flag: oneFlag,
   summary: async () => (await digit("/flag/summary/v1/_search")).Summary,
   activity: async (id) => (await digit("/flag/activity/v1/_search", { Activity: { flagId: Number(id) } })).Activity,

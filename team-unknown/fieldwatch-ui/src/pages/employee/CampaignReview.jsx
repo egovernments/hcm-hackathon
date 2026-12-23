@@ -6,7 +6,7 @@
 // /fieldwatch/rule/v1/_search with status DRAFT.
 
 import { Link } from "react-router-dom";
-import { Button, Card, ErrorState, Loader, Notice, SeverityTag } from "../../components/ui.jsx";
+import { AiTag, Button, Card, ErrorState, Loader, Notice, SeverityTag } from "../../components/ui.jsx";
 import { useSession } from "../../components/Shell.jsx";
 import { isMissing, useAreas, useMetrics, useReplay, useRuleDrafts, useRules, useSignals } from "../../hooks/fieldwatch/index.js";
 import { RULE_INFO } from "../../utils/constants.js";
@@ -120,11 +120,15 @@ function Outcome({ c, groups, nameOf, asOf }) {
 
 // ------------------------------------------------------------ rule review
 
-/** "AI suggestion: Deliveries in the window over 20 → over 24." */
-function draftText({ draft, current, unitOf }) {
+/** "Draft: Deliveries in the window over 20 → over 24.", with the AI tag when AI proposed it. */
+function DraftText({ draft, current, unitOf }) {
   const changes = ruleChanges(draft, current, unitOf);
-  const who = draft.proposedBy === "AI" ? "AI suggestion" : "Draft";
-  return changes.length ? `${who}: ${changes.join("; ")}.` : `${who} waiting (version ${draft.version}).`;
+  return (
+    <>
+      {draft.proposedBy === "AI" && <><AiTag /> </>}
+      {changes.length ? `Draft: ${changes.join("; ")}.` : `Draft waiting (version ${draft.version}).`}
+    </>
+  );
 }
 
 function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
@@ -189,7 +193,7 @@ function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
                     <td>
                       <span className={`fw-tag fw-step ${step.key}`}>{step.label}</span>
                       <div className="fw-small fw-muted">{step.hint}</div>
-                      {pending && <div className="fw-small">{draftText(pending)} <Link className="fw-noprint" to="/rules">Decide on the Rules page</Link></div>}
+                      {pending && <div className="fw-small"><DraftText {...pending} /> <Link className="fw-noprint" to="/rules">Decide on the Rules page</Link></div>}
                     </td>
                   </tr>
                 );
