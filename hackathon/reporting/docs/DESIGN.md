@@ -273,6 +273,10 @@ File: `../hcm_report_templates.json` (version 2.0), schema `../hcm_report_templa
 - A template is disabled while its dataset has no source.
 - A column's `personalData` is `true`, or `{when, is}` to mask only rows where another column has that value (a holder that is a person). The engine reads that column even when it is not selected, and masks every row when the dataset does not have it.
 - A dataset join must include the tenant column; the query binds the tenant on both sides.
+- Adjacent columns that repeat per the same thing expand together: all of them for cycle 1, then all for cycle 2.
+- A sheet can fix filter values with `params`, so one template can hold one sheet per stock leg.
+- Row limits name their scope: per file for PDF and CSV, per sheet for XLSX, because a split report is one workbook with many sheets.
+- The 19 presets were checked against the sample reports in use today: all 31 sample sheets give the same column sequence.
 - A saved user or team template is a preset stored in Postgres with `access.visibility` `USER` or `TEAM`.
 - The role mapping in section 6 decides which templates a role may run; `access.roles` on a template can only narrow that.
 - The file has one version. A saved template gets its own version in `report_template`.
@@ -354,7 +358,7 @@ Each profile sets provider, model, effort, token limit, timeout and fallback. Ch
 |---|---|---|
 | PDF | 1,000 rows | Table writer |
 | CSV | 1 million rows per file | Store output streamed to the file store |
-| XLSX | 1 million rows per file | Streaming workbook writer |
+| XLSX | 1 million rows per sheet | Streaming workbook writer |
 | Parquet (later) | — | Store's native output passed through |
 
 - Rows are never held in memory as a whole result.

@@ -12,6 +12,7 @@
     "boundary": {
       "note": "Columns with repeat.per = boundary_level expand to one column per level of the tenant boundary hierarchy, from the caller scope root down to the boundary_level filter. Labels come from the hierarchy."
     },
+    "repeat": {"note": "Adjacent columns that repeat per the same thing expand together: every one of them for the first value, then for the next."},
     "inheritance": {
       "note": "A preset takes every field of the template it extends. A field set on the preset replaces the base field whole. config.defaults apply when neither sets a field."
     },
@@ -19,7 +20,7 @@
       "access": {"visibility": "SYSTEM", "roles": ["*"], "minBoundaryLevel": null},
       "output": {
         "formats": ["XLSX", "CSV", "PDF"],
-        "rowLimits": {"PDF": 1000, "XLSX": 1000000, "CSV": 1000000},
+        "rowLimits": {"PDF": {"rows": 1000, "per": "file"}, "XLSX": {"rows": 1000000, "per": "sheet"}, "CSV": {"rows": 1000000, "per": "file"}},
         "zipParts": true,
         "fileNamePattern": "{templateCode}_{campaign}_{boundary}_{dateFrom}_{dateTo}",
         "timezone": "USER",
@@ -100,7 +101,7 @@
     "lower_boundary": {"labelCode": "HCM_REPORT_COLUMN_LOWER_BOUNDARY", "type": "string", "repeat": {"per": "boundary_level"}},
     "previous_boundary": {"labelCode": "HCM_REPORT_COLUMN_PREVIOUS_BOUNDARY", "type": "string", "repeat": {"per": "boundary_level"}},
     "same_boundary": {"labelCode": "HCM_REPORT_COLUMN_SAME_BOUNDARY", "type": "boolean", "repeat": {"per": "boundary_level"}},
-    "cycle": {"labelCode": "HCM_REPORT_COLUMN_CYCLE", "type": "integer"},
+    "cycle": {"labelCode": "HCM_REPORT_COLUMN_CYCLE", "type": "integer", "format": "00"},
     "target": {"labelCode": "HCM_REPORT_COLUMN_TARGET", "type": "integer"},
     "reached": {"labelCode": "HCM_REPORT_COLUMN_REACHED", "type": "integer"},
     "quantity": {"labelCode": "HCM_REPORT_COLUMN_QUANTITY", "type": "integer"},
@@ -165,12 +166,12 @@
     "registrar_name": {"labelCode": "HCM_REPORT_COLUMN_REGISTRAR_NAME", "type": "string", "personalData": true},
     "household_head_name": {"labelCode": "HCM_REPORT_COLUMN_HOUSEHOLD_HEAD_NAME", "type": "string", "personalData": true},
     "member_count": {"labelCode": "HCM_REPORT_COLUMN_MEMBER_COUNT", "type": "integer"},
-    "voucher_serial_number": {"labelCode": "HCM_REPORT_COLUMN_VOUCHER_SERIAL_NUMBER", "type": "integer"},
+    "voucher_serial_number": {"labelCode": "HCM_REPORT_COLUMN_VOUCHER_SERIAL_NUMBER", "type": "string"},
     "latitude": {"labelCode": "HCM_REPORT_COLUMN_LATITUDE", "type": "decimal", "personalData": true},
     "longitude": {"labelCode": "HCM_REPORT_COLUMN_LONGITUDE", "type": "decimal", "personalData": true},
     "created_time": {"labelCode": "HCM_REPORT_COLUMN_CREATED_TIME", "type": "datetime"},
     "synced_time": {"labelCode": "HCM_REPORT_COLUMN_SYNCED_TIME", "type": "datetime"},
-    "bednet_delivery_status": {"labelCode": "HCM_REPORT_COLUMN_BEDNET_DELIVERY_STATUS", "type": "enum", "valueSet": "delivery_status"},
+    "bednet_delivered": {"labelCode": "HCM_REPORT_COLUMN_BEDNET_DELIVERED", "type": "enum", "valueSet": "yes_no"},
     "household_id": {"labelCode": "HCM_REPORT_COLUMN_HOUSEHOLD_ID", "type": "string"},
     "household_head_date_of_birth": {"labelCode": "HCM_REPORT_COLUMN_HOUSEHOLD_HEAD_DATE_OF_BIRTH", "type": "date", "personalData": true},
     "household_head_age": {"labelCode": "HCM_REPORT_COLUMN_HOUSEHOLD_HEAD_AGE", "type": "integer"},
@@ -210,6 +211,7 @@
     "total_bednets_delivered": {"labelCode": "HCM_REPORT_COLUMN_TOTAL_BEDNETS_DELIVERED", "type": "integer"},
     "total_assigned_bednet_codes": {"labelCode": "HCM_REPORT_COLUMN_TOTAL_ASSIGNED_BEDNET_CODES", "type": "integer"},
     "required_bednets": {"labelCode": "HCM_REPORT_COLUMN_REQUIRED_BEDNETS", "type": "decimal"},
+    "bednet_delivery_status": {"labelCode": "HCM_REPORT_COLUMN_BEDNET_DELIVERY_STATUS", "type": "enum", "valueSet": "delivery_status"},
     "bednets_delivered": {"labelCode": "HCM_REPORT_COLUMN_BEDNETS_DELIVERED", "type": "integer"},
     "assigned_bednet_codes": {"labelCode": "HCM_REPORT_COLUMN_ASSIGNED_BEDNET_CODES", "type": "list"},
     "boundary_code": {"labelCode": "HCM_REPORT_COLUMN_BOUNDARY_CODE", "type": "string"},
@@ -250,7 +252,7 @@
     "device_model": {"labelCode": "HCM_REPORT_COLUMN_DEVICE_MODEL", "type": "string"},
     "device_version": {"labelCode": "HCM_REPORT_COLUMN_DEVICE_VERSION", "type": "string"},
     "individual_id": {"labelCode": "HCM_REPORT_COLUMN_INDIVIDUAL_ID", "type": "string", "personalData": true},
-    "redose_administered": {"labelCode": "HCM_REPORT_COLUMN_REDOSE_ADMINISTERED", "type": "integer"},
+    "redose_administered": {"labelCode": "HCM_REPORT_COLUMN_REDOSE_ADMINISTERED", "type": "boolean"},
     "height": {"labelCode": "HCM_REPORT_COLUMN_HEIGHT", "type": "decimal"},
     "weight": {"labelCode": "HCM_REPORT_COLUMN_WEIGHT", "type": "decimal"},
     "redose_quantity_administered": {"labelCode": "HCM_REPORT_COLUMN_REDOSE_QUANTITY_ADMINISTERED", "type": "integer"},
@@ -273,7 +275,7 @@
       "labelCode": "HCM_REPORT_COLUMN_CYCLE_N_NOT_ADMINISTERED_REASON",
       "type": "enum",
       "valuesFrom": "not_administered_reasons",
-      "repeat": {"per": "cycle", "placeholder": "{n}", "alsoPer": "not_administered_reason", "reasonPlaceholder": "{reason}"}
+      "repeat": {"per": "cycle", "placeholder": "{n}"}
     },
     "zero_dose_status": {"labelCode": "HCM_REPORT_COLUMN_ZERO_DOSE_STATUS", "type": "enum", "valueSet": "zero_dose_status"},
     "selected_vaccines": {"labelCode": "HCM_REPORT_COLUMN_SELECTED_VACCINES", "type": "list"},
@@ -305,7 +307,15 @@
     "distribution_point": {"labelCode": "HCM_REPORT_COLUMN_DISTRIBUTION_POINT", "type": "string"},
     "staff_name": {"labelCode": "HCM_REPORT_COLUMN_STAFF_NAME", "type": "string", "personalData": true},
     "adjustment_excess": {"labelCode": "HCM_REPORT_COLUMN_ADJUSTMENT_EXCESS", "type": "integer"},
-    "adjustment_less": {"labelCode": "HCM_REPORT_COLUMN_ADJUSTMENT_LESS", "type": "integer"}
+    "adjustment_less": {"labelCode": "HCM_REPORT_COLUMN_ADJUSTMENT_LESS", "type": "integer"},
+    "project_beneficiary_reference_id": {"labelCode": "HCM_REPORT_COLUMN_PROJECT_BENEFICIARY_REFERENCE_ID", "type": "string", "personalData": true},
+    "cycle_n_visited": {"labelCode": "HCM_REPORT_COLUMN_CYCLE_N_VISITED", "type": "enum", "valueSet": "yes_no", "repeat": {"per": "cycle", "placeholder": "{n}"}},
+    "cycle_n_not_administered": {
+      "labelCode": "HCM_REPORT_COLUMN_CYCLE_N_NOT_ADMINISTERED",
+      "type": "enum",
+      "valueSet": "yes_no",
+      "repeat": {"per": "cycle", "placeholder": "{n}"}
+    }
   },
   "datasets": {
     "coverage": {
@@ -399,6 +409,10 @@
         "cycle_n_product_name": "product_name",
         "cycle_n_administration_status": "statuses",
         "cycle_n_quantity_administered": "administered_quantity",
+        "project_beneficiary_reference_id": "project_beneficiary_client_reference_id",
+        "individual_id": "individual_client_reference_id",
+        "cycle_n_visited": "has(statuses, 'VISITED')",
+        "cycle_n_not_administered": "has(statuses, 'NOT_ADMINISTERED')",
         "latitude": null,
         "longitude": null,
         "height": null,
@@ -481,6 +495,7 @@
         "distributor_role": "d.role",
         "administration_status": "d.administration_status",
         "bednet_delivery_status": "d.is_delivered",
+        "bednet_delivered": "d.is_delivered",
         "product_name": "d.product_name",
         "distribution_date": "d.distribution_date",
         "distribution_time": "d.distributed_at",
@@ -858,15 +873,26 @@
           "nameCode": "HCM_REPORT_SHEET_COHORT",
           "layout": "pivot",
           "columns": [
+            "project_beneficiary_reference_id",
+            "individual_id",
             "boundary",
             "username",
             "beneficiary_name",
-            "beneficiary_id",
             "gender",
+            "registration_date",
+            "age",
             "cycle_n_date",
+            "cycle_n_age",
             "cycle_n_product_name",
             "cycle_n_administration_status",
-            "cycle_n_quantity_administered"
+            "cycle_n_visited",
+            "cycle_n_not_administered",
+            "cycle_n_not_administered_reason",
+            "cycle_n_quantity_administered",
+            "beneficiary_id",
+            "household_head_name",
+            "ineligible",
+            "referred"
           ],
           "pivotBy": "cycle",
           "splitBy": "boundary"
@@ -1206,7 +1232,7 @@
             "longitude",
             "created_time",
             "synced_time",
-            "bednet_delivery_status"
+            "bednet_delivered"
           ]
         }
       ]
@@ -1666,21 +1692,28 @@
           "nameCode": "HCM_REPORT_SHEET_COHORT",
           "layout": "pivot",
           "columns": [
+            "project_beneficiary_reference_id",
+            "individual_id",
             "boundary",
             "username",
             "beneficiary_name",
-            "household_head_name",
-            "beneficiary_id",
             "gender",
+            "registration_date",
+            "age",
             "cycle_n_date",
             "cycle_n_age",
-            "cycle_n_product_name",
             "cycle_n_administration_status",
+            "cycle_n_visited",
+            "cycle_n_not_administered",
+            "cycle_n_not_administered_reason",
             "cycle_n_quantity_administered",
-            "cycle_n_not_administered_reason"
+            "beneficiary_id",
+            "household_head_name",
+            "ineligible",
+            "referred"
           ],
-          "splitBy": "boundary",
-          "pivotBy": "cycle"
+          "pivotBy": "cycle",
+          "splitBy": "boundary"
         }
       ]
     },
@@ -1733,13 +1766,13 @@
       "descriptionCode": "HCM_REPORT_SI_STOCK_FLOW_RECONCILIATION_DESCRIPTION",
       "campaignTypes": ["ITN"],
       "dataset": "stock_leg_reconciliation",
-      "filters": ["campaign", {"key": "stock_leg", "required": true}, "boundary", "date_range"],
+      "filters": ["campaign", {"key": "stock_leg", "required": true}, "boundary", "date_range", "boundary_level"],
       "sheets": [
         {
-          "key": "reconciliation",
-          "nameCode": "HCM_REPORT_SHEET_RECONCILIATION",
+          "key": "province_to_district",
+          "nameCode": "HCM_REPORT_SHEET_PROVINCE_TO_DISTRICT",
           "layout": "aggregate",
-          "groupBy": ["boundary", "distribution_point", "staff_name"],
+          "groupBy": ["boundary"],
           "columns": [
             "boundary",
             "receiver_name",
@@ -1763,8 +1796,99 @@
             "manual_returns",
             "manual_returns_in_transit",
             "manual_returns_accepted",
+            "check_1_diff",
+            "check_3_diff",
+            "check_4_diff"
+          ],
+          "measures": [
+            {
+              "key": "check_1_diff",
+              "op": "diff",
+              "of": [
+                ["issued_first_time", "re_issued"],
+                ["received", "received_re_issue", "in_transit_first_time", "in_transit_re_issue", "rejected", "shortfall_sent_back"]
+              ]
+            },
+            {"key": "check_3_diff", "op": "diff", "of": ["shortfall_accepted_sent_qty", ["loss_accepted", "damage_accepted", "re_issued"]]},
+            {"key": "check_4_diff", "op": "diff", "of": ["manual_returns", ["manual_returns_accepted", "manual_returns_in_transit"]]}
+          ],
+          "params": {"stock_leg": "PROVINCE_TO_DISTRICT", "boundary_level": "DISTRICT"}
+        },
+        {
+          "key": "district_to_phu",
+          "nameCode": "HCM_REPORT_SHEET_DISTRICT_TO_PHU",
+          "layout": "aggregate",
+          "groupBy": ["boundary"],
+          "columns": [
+            "boundary",
+            "receiver_name",
+            "sender_name",
+            "issued_first_time",
+            "re_issued",
+            "received",
+            "received_re_issue",
+            "in_transit_first_time",
+            "in_transit_re_issue",
+            "rejected",
+            "shortfall_sent_back",
+            "shortfall_in_transit_reason",
+            "shortfall_damage_reason",
+            "shortfall_loss_reason",
+            "shortfall_pending",
+            "shortfall_accepted_sent_qty",
+            "in_transit_shortfall_accepted",
+            "loss_accepted",
+            "damage_accepted",
+            "manual_returns",
+            "manual_returns_in_transit",
+            "manual_returns_accepted",
+            "check_1_diff",
+            "check_3_diff",
+            "check_4_diff"
+          ],
+          "measures": [
+            {
+              "key": "check_1_diff",
+              "op": "diff",
+              "of": [
+                ["issued_first_time", "re_issued"],
+                ["received", "received_re_issue", "in_transit_first_time", "in_transit_re_issue", "rejected", "shortfall_sent_back"]
+              ]
+            },
+            {"key": "check_3_diff", "op": "diff", "of": ["shortfall_accepted_sent_qty", ["loss_accepted", "damage_accepted", "re_issued"]]},
+            {"key": "check_4_diff", "op": "diff", "of": ["manual_returns", ["manual_returns_accepted", "manual_returns_in_transit"]]}
+          ],
+          "params": {"stock_leg": "DISTRICT_TO_PHU", "boundary_level": "PHU"}
+        },
+        {
+          "key": "phu_to_distributor",
+          "nameCode": "HCM_REPORT_SHEET_PHU_TO_DISTRIBUTOR",
+          "layout": "aggregate",
+          "groupBy": ["boundary", "distribution_point", "staff_name"],
+          "columns": [
+            "boundary",
             "distribution_point",
             "staff_name",
+            "sender_name",
+            "issued_first_time",
+            "re_issued",
+            "received",
+            "received_re_issue",
+            "in_transit_first_time",
+            "in_transit_re_issue",
+            "rejected",
+            "shortfall_sent_back",
+            "shortfall_in_transit_reason",
+            "shortfall_damage_reason",
+            "shortfall_loss_reason",
+            "shortfall_pending",
+            "shortfall_accepted_sent_qty",
+            "in_transit_shortfall_accepted",
+            "loss_accepted",
+            "damage_accepted",
+            "manual_returns",
+            "manual_returns_in_transit",
+            "manual_returns_accepted",
             "adjustment_excess",
             "adjustment_less",
             "check_1_diff",
@@ -1783,7 +1907,7 @@
             {"key": "check_3_diff", "op": "diff", "of": ["shortfall_accepted_sent_qty", ["loss_accepted", "damage_accepted", "re_issued"]]},
             {"key": "check_4_diff", "op": "diff", "of": ["manual_returns", ["manual_returns_accepted", "manual_returns_in_transit"]]}
           ],
-          "splitBy": "stock_leg"
+          "params": {"stock_leg": "PHU_TO_DISTRIBUTOR", "boundary_level": "PHU"}
         }
       ],
       "alerts": [],
