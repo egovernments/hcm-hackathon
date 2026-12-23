@@ -19,6 +19,13 @@ Changes from v2.0 to v2.1, in plain language for product owners, QA and ops.
 - A draft update that adds or removes `OUTSIDEHOUSEHOLD` in `cycleData.deliveryMethods` generates a new template.
 - Full flow: [OUTSIDE_HOUSEHOLD_SITES.md](OUTSIDE_HOUSEHOLD_SITES.md).
 
+## Integrated campaigns
+
+- Existing campaigns of different types can be merged into one: name them in `additionalDetails.integratedCampaign.sourceCampaigns`. Rules, boundaries, dates and the tasks of each boundary are filled from them on every save.
+- Each project gets only its boundary's tasks, in `additionalDetails.interventions` (read by the field app) and `integratedTasks`. Products are mapped only where they are delivered.
+- Campaigns without the block are handled as before.
+- Format, rules and limits: [INTEGRATED_CAMPAIGNS.md](INTEGRATED_CAMPAIGNS.md).
+
 ## 1. Purpose
 
 Project Factory turns an admin clicking **"Create Campaign"** into a fully set-up campaign — boundaries, projects, facilities, workers, and products all created and linked, in the right order, behind the scenes. It is a **Node.js / TypeScript** service (not a Java/Maven service) and is the **orchestrator** of the health vertical: it owns the campaign lifecycle, validates the Excel files the admin uploads, calls every other registry to create records, and tracks status until the campaign is ready.
