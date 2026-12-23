@@ -63,7 +63,7 @@ Every campaign, from any source, has the same fields: name, category, districts,
 
 **Import** takes the plan an organisation already has. It needs no login until something is published.
 
-1. On the **Import** page, upload a file, Excel (`.xlsx`), CSV, Word (`.docx`) or PDF, up to 4 MB, or link a sheet. If an Excel or CSV file has its own column names, the calendar matches them to what it needs, and the person checks that.
+1. On the **Import** page, upload a file, Excel (`.xlsx`), CSV, Word (`.docx`) or PDF, up to 4 MB, or link a sheet or an online calendar. If an Excel or CSV file has its own column names, the calendar matches them to what it needs, and the person checks that.
 2. The calendar lists the campaigns it found: first those that need an answer, then clashes with dates that are free, then the ready ones. From a Word or PDF file, "Ballari" is matched to Bellary, and "the week after" becomes dates. What was worked out is marked to be checked, and what the plan does not say is asked, not guessed.
 3. A person corrects the rows in place, unticks what is not theirs, and publishes. What still needs an answer waits, also after a reload, until the tab is closed. New organisations join at that point.
 
@@ -81,6 +81,15 @@ An organisation that plans in a Google Sheet, or an Excel or CSV file on the web
 - The first time, a summary shows what was found, which rows cannot be read and what they overlap with. Nothing is published before you agree.
 - If many campaigns would change at once, nothing is published until the owner says so. A row that disappears does not cancel its campaign: the calendar tells the owner instead.
 - Only public `https` addresses are read. Files over 4 MB are refused.
+
+### Keep your own calendar
+
+An organisation that plans in Google Calendar, Outlook or a calendar on its own site can link that instead, with **Link your calendar** on the **Import** page. It needs the calendar's address in ICS format. One sheet or calendar can be linked at a time.
+
+- The first time, the owner chooses which events are campaigns and adds the type and the districts. `lib/events.js` suggests both from the event's text, without AI.
+- Short timed events look like meetings, so they are left out unless the owner ticks them. Repeating events are never read as campaigns. What the owner does not choose is never published.
+- After that the calendar follows the name and dates of those events once a day. A new event waits for the owner's answer. A cancelled event cancels its campaign, and a deleted one is only reported.
+- An organisation with its own planning system can send campaigns instead. The page `/connect` shows [INTEGRATION.md](INTEGRATION.md) for its developers.
 
 ## Asking for a change
 
@@ -266,7 +275,7 @@ This repo also adds a calendar page to the HCM web app, for administrators who c
 1. Open **Calendar**. HCM and partner campaigns are side by side: each type has its own colour and icon, **H** marks HCM and **P** a partner, and a red line marks the days that clash.
 2. Join as a new organisation and choose **Add campaign**. Pick a district and dates that are already taken: the overlap, its reason and the nearest clear dates appear before you save.
 3. Open **Overlaps** and choose **Merge**, or record that a date must change or there is no problem.
-4. Open **My district**, choose **Follow** with its name, and get changes by email or calendar feed.
+4. Open **My district**, choose **Get alerts for** that district, and hear about changes by email or calendar feed.
 5. On **Overlaps**, switch to **Meeting**. Then open **District load**.
 6. As the coordinator, open a partner's campaign and ask for a change. As the partner, change the dates or say why they stay.
 
