@@ -25,8 +25,9 @@ import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
 import { analyseLogDetail, analyseVisit, filingBlockers, spokenLines } from '../brain';
 import { fill } from '../brain/wording';
 import { saveVisit, skipRecord, visitRecord } from '../db/visits';
-import { getHcmClient, HcmError } from '../hcm';
+import { getHcmClient } from '../hcm';
 import type { SkipReceipt, VisitReceipt } from '../hcm';
+import { errorLogDetail } from '../log-detail';
 import { recordAnalysed, recordConfirmed, recordSkipped } from '../supervisor/record';
 
 // ---------------------------------------------------------------------------
@@ -218,6 +219,11 @@ function refsFromSkip(receipt: SkipReceipt): Record<string, string> {
   return refs;
 }
 
+/** The phone chose this text, so it may not start a log line of its own. */
+function oneLine(id: string): string {
+  return id.replace(/\n|\r/g, '');
+}
+
 /** Safe to log and safe to read out: no names, no frames, no transcript. */
 function summarise(receipt: VisitReceipt): string {
   const byStatus = new Map<string, number>();
@@ -237,18 +243,6 @@ function summarise(receipt: VisitReceipt): string {
 
 /** All the phone is told: these routes are public and the text is read aloud. */
 const HCM_SAVE_FAILED = "Couldn't save to HCM. Trying again.";
-
-/**
- * What the server log says about a failed write. With an HTTP status, the
- * error's message quotes HCM's response body, so only the step, status and code
- * are kept. Without one, the message is our own: a timeout, a refused
- * connection, a missing setting.
- */
-function logDetail(err: unknown): string {
-  if (!(err instanceof HcmError)) return String(err);
-  if (err.httpStatus === undefined) return err.message;
-  return `${err.step}: HTTP ${err.httpStatus}${err.code ? ` ${err.code}` : ''}`;
-}
 
 // ---------------------------------------------------------------------------
 // POST /api/visit/analyse
@@ -355,7 +349,7 @@ export async function confirmVisitHandler(req: Request, res: Response): Promise<
   try {
     receipt = await getHcmClient().writeVisit(capture, result);
   } catch (err) {
-    console.error(`visit ${capture.visitId} could not be filed to HCM:`, logDetail(err));
+    console.error('visit %s could not be filed to HCM:', oneLine(capture.visitId), errorLogDetail('file-visit', err));
     res
       .status(502)
       .json({ visitId: capture.visitId, error: HCM_SAVE_FAILED, spoken: HCM_SAVE_FAILED });
@@ -402,7 +396,7 @@ export async function skipVisitHandler(req: Request, res: Response): Promise<voi
   try {
     receipt = await getHcmClient().writeSkip(skip);
   } catch (err) {
-    console.error(`skip ${skip.visitId} could not be filed to HCM:`, logDetail(err));
+    console.error('skip %s could not be filed to HCM:', oneLine(skip.visitId), errorLogDetail('file-skip', err));
     res.status(502).json({ visitId: skip.visitId, error: HCM_SAVE_FAILED, spoken: HCM_SAVE_FAILED });
     return;
   }
