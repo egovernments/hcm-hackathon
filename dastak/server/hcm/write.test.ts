@@ -310,3 +310,151 @@ test("a referred child's eligibility answers ride on the referral create, with n
   assert.deepEqual(referrals[0]!.additionalFields, { ec1: 'YES' }, 'eligibility only, never the delivery checklist');
   assert.equal(referrals[1]!.additionalFields, undefined, 'no answers: no additionalFields at all');
 });
+
+// ---------------------------------------------------------------------------
+// What is sent together, and what waits (#300)
+// ---------------------------------------------------------------------------
+
+/**
+ * The same fake, but every create takes a few milliseconds and records when it
+ * starts and ends, so what ran side by side can be read off the log.
+ */
+function slowWriter(lookups: Array<VisitLookup | Error>) {
+  const fake = fakeWriter(lookups);
+  const events: string[] = [];
+  const short = (clientReferenceId: string) => clientReferenceId.split('-').pop() ?? '';
+  const slow = <I extends { clientReferenceId: string }, O>(fn: (input: I) => Promise<O>) =>
+    async (input: I): Promise<O> => {
+      events.push(`start ${short(input.clientReferenceId)}`);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const out = await fn(input);
+      events.push(`end ${short(input.clientReferenceId)}`);
+      return out;
+    };
+  const w = fake.writer;
+  w.createIndividual = slow(w.createIndividual.bind(w));
+  w.createHousehold = slow(w.createHousehold.bind(w));
+  w.addMember = slow(w.addMember.bind(w));
+  w.createBeneficiary = slow(w.createBeneficiary.bind(w));
+  w.createTask = slow(w.createTask.bind(w));
+  w.createReferral = slow(w.createReferral.bind(w));
+  return { ...fake, events };
+}
+
+/** A made-up household of three adults and two children, one dosed and one refused. */
+const family: VisitResult = {
+  ...result,
+  household: { ...result.household, memberCount: 4 },
+  individuals: [
+    { name: 'Test Head', isHead: true, age: 34 },
+    { name: 'Test Partner', isHead: false, age: 36 },
+    { name: 'Test Child', isHead: false, age: 2 },
+    { name: 'Test Child Two', isHead: false, age: 3 },
+  ],
+  delivery: [
+    { individualIndex: 3, product: 'SPAQ 2', status: 'refused' },
+    { individualIndex: 2, product: 'SPAQ 2', status: 'delivered' },
+  ],
+};
+
+const at = (events: string[], event: string) => {
+  const index = events.indexOf(event);
+  assert.ok(index >= 0, `${event} never happened`);
+  return index;
+};
+
+test('individuals and the household are sent together', async () => {
+  const { writer, events } = slowWriter([empty()]);
+  await writeVisit(writer, context, capture, family);
+  const firstEnd = events.findIndex((e) => e.startsWith('end'));
+  for (const ref of ['i0', 'i1', 'i2', 'i3', 'hh']) {
+    assert.ok(at(events, `start ${ref}`) < firstEnd, `${ref} waited for another create`);
+  }
+});
+
+test('the head member goes first, alone; the other members follow together', async () => {
+  const { writer, events } = slowWriter([empty()]);
+  await writeVisit(writer, context, capture, family);
+  // Not before both of its parents are there.
+  for (const parent of ['i0', 'i1', 'i2', 'i3', 'hh']) {
+    assert.ok(at(events, `end ${parent}`) < at(events, 'start m0'));
+  }
+  // HCM refuses any other member until the head is stored.
+  for (const other of ['m1', 'm2', 'm3']) {
+    assert.ok(at(events, 'end m0') < at(events, `start ${other}`), `${other} did not wait for the head`);
+  }
+  const firstOtherEnd = Math.min(at(events, 'end m1'), at(events, 'end m2'), at(events, 'end m3'));
+  for (const other of ['m1', 'm2', 'm3']) {
+    assert.ok(at(events, `start ${other}`) < firstOtherEnd, `${other} waited for another member`);
+  }
+});
+
+test('children are written side by side, each beneficiary before its own task', async () => {
+  const { writer, events } = slowWriter([empty()]);
+  const receipt = await writeVisit(writer, context, capture, family);
+  const lastMember = Math.max(...['m0', 'm1', 'm2', 'm3'].map((m) => at(events, `end ${m}`)));
+  assert.ok(lastMember < at(events, 'start pb2'));
+  assert.ok(at(events, 'start pb3') < at(events, 'end pb2'), 'the second child waited for the first');
+  assert.ok(at(events, 'end pb2') < at(events, 'start pt2'));
+  assert.ok(at(events, 'end pb3') < at(events, 'start pt3'));
+  // The receipt still lists everyone in `individualIndex` order.
+  assert.deepEqual(receipt.children.map((c) => c.individualIndex), [2, 3]);
+  assert.deepEqual(
+    receipt.members.map((m) => m.clientReferenceId),
+    ['m0', 'm1', 'm2', 'm3'].map((m) => ref(m)),
+  );
+});
+
+test('a failed member still lets the others land, then fails the visit for a resend', async () => {
+  const { writer, events } = slowWriter([empty()]);
+  const addMember = writer.addMember.bind(writer);
+  writer.addMember = async (input) => {
+    if (input.clientReferenceId === ref('m1')) {
+      throw new HcmError('add household member: HTTP 400 bad', 'add household member', 400);
+    }
+    return addMember(input);
+  };
+  await assert.rejects(writeVisit(writer, context, capture, family), /HTTP 400 bad/);
+  // Its siblings were not abandoned mid-flight, and no child was written.
+  assert.ok(events.includes('end m2') && events.includes('end m3'));
+  assert.ok(!events.some((e) => e.includes('pb')));
+});
+
+test('a member refused for a head HCM has not stored yet is sent again', async () => {
+  const { writer, calls } = fakeWriter([empty()]);
+  const addMember = writer.addMember.bind(writer);
+  let refusals = 0;
+  writer.addMember = async (input) => {
+    if (input.clientReferenceId === ref('m1') && refusals === 0) {
+      refusals += 1;
+      throw new HcmError(
+        'add household member: HTTP 400 HOUSEHOLD_DOES_NOT_HAVE_A_HEAD',
+        'add household member',
+        400,
+        'HOUSEHOLD_DOES_NOT_HAVE_A_HEAD',
+      );
+    }
+    return addMember(input);
+  };
+  const receipt = await writeVisit(writer, context, capture, result);
+  assert.equal(refusals, 1);
+  assert.deepEqual(receipt.members.map((m) => m.clientReferenceId), [ref('m0'), ref('m1')]);
+  assert.ok(calls.includes(`task ${ref('pt1')}`));
+});
+
+test('a skip sends its head and household together', async () => {
+  const skip: SkipRecord = {
+    visitId: 'skip-2',
+    lat: 1,
+    lng: 2,
+    doorwayFrame: '',
+    reason: 'closed',
+    spokenReason: '',
+    headName: 'Test Head',
+    hcmOutcome: 'closed',
+  };
+  const { writer, events } = slowWriter([empty()]);
+  await writeSkip(writer, context, skip, { at: 0 });
+  assert.ok(at(events, 'start hh') < at(events, 'end i0'));
+  assert.ok(at(events, 'end hh') < at(events, 'start m0') && at(events, 'end i0') < at(events, 'start m0'));
+});
