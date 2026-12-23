@@ -352,19 +352,32 @@ async function phaseOffline(): Promise<void> {
       },
       skip: { visitId: 'dastak-test-502s', reason: 'closed', ...at },
     };
+    // What must never reach the log or the phone: HCM's own error text, the
+    // HCM username (a fake one planted in the error, and the real one if set),
+    // and anything from the request body (the name and the transcript above).
+    const username = 'secret-user-dastak';
+    // Each with a fixed label: a failure message names the label, never the value.
+    const never: Array<[label: string, value: string]> = [
+      ['HCM error text', 'secret'],
+      ['the planted username', username],
+      ['the request name', 'Testhead'],
+      ['the transcript', 'test door'],
+      ['an HTTP line', 'HTTP'],
+    ];
+    if (process.env.HCM_USERNAME) never.push(['HCM_USERNAME', process.env.HCM_USERNAME]);
     const failures = [
       {
         error: new HcmError(
-          'create household: HTTP 400 VALIDATION_ERROR — secret-body-text',
+          `create household: HTTP 400 VALIDATION_ERROR — secret-body-text for user ${username}`,
           'create household',
           400,
           'VALIDATION_ERROR',
         ),
-        log: 'create household: HTTP 400 VALIDATION_ERROR',
+        log: 'step=create household status=400 code=VALIDATION_ERROR',
       },
       {
-        error: new HcmError('create household: secret-host timed out', 'create household'),
-        log: 'secret-host timed out',
+        error: new HcmError(`create household: secret-host timed out (user ${username})`, 'create household'),
+        log: 'step=create household status=none code=TIMEOUT',
       },
     ];
 
@@ -384,11 +397,12 @@ async function phaseOffline(): Promise<void> {
           assert(answer['spoken'] === "Couldn't save to HCM. Trying again.", `${route}: ${text}`);
           assert(Object.keys(answer).join() === 'visitId,error,spoken', `${route}: ${text}`);
           assert(!/secret|HTTP|household/.test(text), `${route} leaked detail: ${text}`);
-          assert(logged.join().includes(wanted), `${route}: the log lost the detail`);
-          assert(!logged.join().includes('secret-body-text'), `${route}: logged HCM's message`);
+          const log = logged.join('\n');
+          assert(log.includes(wanted), `${route}: the log lost the step, status and code (wanted "${wanted}")`);
+          for (const [label, value] of never) assert(!log.includes(value), `${route}: the log holds ${label}`);
         }
       }
-      return 'confirm and skip answer 502 with the spoken line only; status and code are logged';
+      return 'confirm and skip answer 502 with the spoken line only; the log has step, status and code, and no HCM text, username or request body';
     } finally {
       console.error = realError;
       if (forced === undefined) delete process.env.DASTAK_HCM_CLIENT;
