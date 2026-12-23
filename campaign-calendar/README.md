@@ -12,9 +12,22 @@ npm start        # http://localhost:8080
 npm test
 ```
 
-Viewing needs no login. To add campaigns, choose **Sign in or join** and enter an organisation name.
+Viewing needs no login. To add campaigns, choose **Sign in**.
 
 With Docker: `docker build -t campaign-calendar . && docker run -p 8080:8080 -v calendar:/app/data campaign-calendar`. The volume keeps the data when the container is replaced.
+
+## Sign in
+
+| Who | How |
+|---|---|
+| Partner, first time | **Join** with the organisation's name, an email and a password |
+| Partner, later | The email or the organisation's name, and the password. The organisation's staff share them |
+| Coordinator | The same way. The setup script creates the account with a first password; nobody can join as coordinator |
+
+- **The email** is private: only the organisation and coordinators see it. A partner can start before confirming it. Confirming it turns on alerts.
+- **Forgotten passwords:** a link by email, valid for one hour. It also works for an email that is not confirmed yet, and using it confirms the email. Without email, a coordinator opens **Partner organisations** under their name and makes a new password. There they can also remove an email that nobody confirmed.
+- **HCM accounts** are not used to sign in, so nobody types an HCM password here. The connection that reads HCM's campaigns is separate.
+- A sign-in lasts 7 days. For organisations that joined with an access code, the code is their password until they change it.
 
 ## Connect it to HCM
 
@@ -40,7 +53,7 @@ About once an hour the calendar also reads HCM's project service (`HCM_PROJECT_P
 
 ## See every campaign
 
-The **Calendar** tab opens to everyone, signed in or not, with every organisation's campaigns. **Month** fits one month to the window; busy weeks are taller, and the page grows when they need the room. The rest are behind **+ more**, and campaigns with an undecided clash are the last to go there. **List** shows them all in date order, with those that are over folded away. The filters work on both, and the page address keeps the choice, so a view can be shared as a link.
+The **Calendar** tab opens to everyone, signed in or not, with every organisation's campaigns. **Month** fits one month to the window; on a computer every week is equally tall. The campaigns that do not fit are behind **+ more**, and campaigns with an undecided clash are the last to go there. **List** shows them all in date order, with those that are over folded away. The filters work on both, and the page address keeps the choice, so a view can be shared as a link.
 
 ## The shared record
 
@@ -50,15 +63,15 @@ Every campaign, from any source, has the same fields: name, category, districts,
 
 **Import** takes the plan an organisation already has. It needs no login until something is published.
 
-1. Paste an email or a plan, or choose a file: Excel (`.xlsx`), Word (`.docx`), PDF or CSV, up to 4 MB.
-2. The calendar lists the campaigns it found, each with the plan's own words, its overlaps, and what is missing. "Ballari" is matched to Bellary, and "the week after" becomes dates. What was worked out is marked to be checked, and what the plan does not say is asked, not guessed.
-3. A person corrects the rows, unticks what is not theirs, and publishes. New organisations join at that point.
+1. On the **Import** page, upload a file, Excel (`.xlsx`), CSV, Word (`.docx`) or PDF, up to 4 MB, or link a sheet. If an Excel or CSV file has its own column names, the calendar matches them to what it needs, and the person checks that.
+2. The calendar lists the campaigns it found: first those that need an answer, then clashes with dates that are free, then the ready ones. From a Word or PDF file, "Ballari" is matched to Bellary, and "the week after" becomes dates. What was worked out is marked to be checked, and what the plan does not say is asked, not guessed.
+3. A person corrects the rows in place, unticks what is not theirs, and publishes. What still needs an answer waits, also after a reload, until the tab is closed. New organisations join at that point.
 
 Sending a plan again updates it. A row is matched to the organisation's own campaign by reference, or by name, start and districts, or by name in a shared district when the start moved by up to 60 days. The list says so ("Updates your campaign. It was 7 Mar 2027"), and the person can choose **It is a new one instead**.
 
-**The template** (`reference, name, category, districts, start_date, end_date, status, source_system, microplan_link`, as Excel or CSV) is read without AI. Dates are day first, unless the file can only be month first. If two states have a district with the same name, write `Name (State)`. A file can hold 200 rows and an organisation 300 campaigns.
+**The template** (`reference, name, category, districts, start_date, end_date, status, source_system, microplan_link`, as Excel or CSV) is read without AI, and so is any other Excel or CSV table (`lib/columns.js`). Dates are day first, unless the file can only be month first. If two states have a district with the same name, write `Name (State)`. A file can hold 200 rows and an organisation 300 campaigns.
 
-**Anything else** is read by Claude, which needs the same key as [Ask AI](#ask-the-calendar). It is sent the plan, today's date, and the names of districts and campaign types, never what is in the calendar. The server does not keep the plan. Claude's list is checked by the same rules as the form, and nothing is saved until a person publishes it. It reads up to 50 campaigns, 60,000 characters or about 30 PDF pages at a time. Each plan is a paid call, limited to 8 in 10 minutes for one address and `PLAN_DAILY_LIMIT` (100) a day in total.
+**Word and PDF files** are read by Claude, which needs the same key as [Ask AI](#ask-the-calendar). It is sent the plan, today's date, and the names of districts and campaign types, never what is in the calendar. The server does not keep the plan. Claude's list is checked by the same rules as the form, and nothing is saved until a person publishes it. It reads up to 50 campaigns, 60,000 characters or about 30 PDF pages at a time. Each plan is a paid call, limited to 8 in 10 minutes for one address and `PLAN_DAILY_LIMIT` (100) a day in total.
 
 ### Keep your own sheet
 
@@ -69,9 +82,11 @@ An organisation that plans in a Google Sheet, or an Excel or CSV file on the web
 - If many campaigns would change at once, nothing is published until the owner says so. A row that disappears does not cancel its campaign: the calendar tells the owner instead.
 - Only public `https` addresses are read. Files over 4 MB are refused.
 
-## Answers to plans
+## Asking for a change
 
-A partner's plan for the coming weeks waits for a coordinator, who chooses **Accept this plan** or **Ask for a change** with a reason. Everyone sees that a plan was accepted, and by whom. A request to change it is shown only to its owner and to coordinators. When the dates, districts or category change, the plan goes back for a new answer. Accepting a plan is not needed to publish it.
+A campaign is on the calendar as soon as it is added. It waits for nobody.
+
+When there is a real problem, a coordinator can open a partner's campaign and choose **Ask for a change** with a reason. The owner either changes the dates or chooses **Keep my dates** and says why. The coordinator sees **No reply yet**, **Keeping its dates** or **Changed**, and closes the request when it is settled. Only the owner and coordinators see a request, and only the owner can change the campaign.
 
 An organisation with a contact email is also told when a campaign near its own moves or is cancelled.
 
@@ -123,7 +138,7 @@ Two pages open from an email, without a login:
 - `/plans`, from the reminder about old plans: an organisation confirms or changes its dates. The link works for 30 days and only for its own campaigns. Whoever holds the email can use it, so do not forward it.
 - `/reply`, from a district alert: a follower says that a campaign's dates will not work there, and why. The owner, or a coordinator for HCM campaigns, is told and changes the dates or answers. Everyone sees the reason and the note, never the address. It goes away when the dates change.
 
-An organisation's contact email appears only in alerts to organisations whose campaigns overlap with it, so they can talk.
+An organisation can choose to show its alert email in alerts to organisations whose campaigns overlap with it, so they can talk. It is off unless they tick it.
 
 ## Coordination meetings
 
@@ -216,7 +231,7 @@ An assignment does not prove that someone took part, and past work does not prov
 |---|---|---|---|
 | Anyone | Yes, and check dates before joining | | |
 | Organisation | Yes | Yes | When one of the two campaigns is theirs |
-| Coordinator | Yes, and answer partners' plans | Yes | Any |
+| Coordinator | Yes, and ask a partner for a change | Yes | Any |
 
 HCM campaigns can only be changed in HCM. An organisation's own reference numbers are shown only to it and to coordinators.
 
@@ -232,10 +247,10 @@ This repo also adds a calendar page to the HCM web app, for administrators who c
 ## Known limits
 
 - Anyone can join under a new organisation name. A real rollout needs someone to approve organisations.
-- Coordinators are created by the seed script only. Overlaps between two HCM campaigns need one, because nobody signs in as HCM.
+- Coordinators are created by the seed script only. Overlaps between two HCM campaigns need one, because nobody signs in as HCM. A coordinator who forgets the password needs an email on the account.
 - **Who to tell** uses sample workers and sample past campaigns. Before real ones are loaded, check that every coordinator may see HCM staff.
 - Districts come from one HCM boundary hierarchy (`HCM_HIERARCHY_TYPE`). A campaign or worker recorded in another hierarchy cannot be matched to them yet.
-- A lost access code cannot be recovered.
+- Staff of one partner share one password. There are no personal accounts for them.
 - Unfinished HCM campaigns without a boundary appear on the calendar but cannot be checked for overlaps.
 - If HCM has other dates for one district only, they are shown in the campaign's details, but overlaps use the campaign's own dates.
 - Anyone who confirms an email address can follow a district and say that dates will not work there.
@@ -244,7 +259,7 @@ This repo also adds a calendar page to the HCM web app, for administrators who c
 
 ## Example data
 
-`npm run seed` fills an empty calendar with made-up districts and organisations, adds the sample workers for **Who to tell**, and prints an access code for each one, once. In a container, run `node seed/seed.js`. With HCM settings it uses the real districts, and only the partner campaigns are made up.
+`npm run seed` fills an empty calendar with made-up districts and organisations, adds the sample workers for **Who to tell**, and prints a password for each one, once. In a container, run `node seed/seed.js`. With HCM settings it uses the real districts, and only the partner campaigns are made up.
 
 ### A short tour
 
@@ -253,7 +268,7 @@ This repo also adds a calendar page to the HCM web app, for administrators who c
 3. Open **Overlaps** and choose **Merge**, or record that a date must change or there is no problem.
 4. Open **My district**, choose **Follow** with its name, and get changes by email or calendar feed.
 5. On **Overlaps**, switch to **Meeting**. Then open **District load**.
-6. As the coordinator, accept a partner's plan or ask for a change. The partner sees the answer on the campaign.
+6. As the coordinator, open a partner's campaign and ask for a change. As the partner, change the dates or say why they stay.
 
 [DEMO.md](DEMO.md) has a timed script for presenting.
 
