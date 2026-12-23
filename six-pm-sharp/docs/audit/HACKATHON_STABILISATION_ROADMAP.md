@@ -11,7 +11,7 @@ Phases 1 to 3 are done. **Phases 4 to 9 wait for approval: nothing in them has b
 
 - Every core journey passes: 197 unit tests, 17 browser checks in `tests/browser/`, CI green.
 - Bug register: 27 found; 10 fixed since the audit (B-03, B-04, B-06, B-07, B-08, B-14, B-18, B-19, B-26, B-27).
-- Open: 3 P1 (B-01, B-02, B-05), 11 P2, 6 P3.
+- Open: 17. 3 P1 (B-01, B-02, B-05), 8 P2, 6 P3.
 - The supervisor screen was redesigned from the agreed prototype. The other pages (summaries, Day 0, rules, rule
   sets, campaigns, team plans) were not, and each carries its own styles. That is the main UI/UX gap.
 
