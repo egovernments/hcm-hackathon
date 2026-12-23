@@ -40,7 +40,7 @@ afterEach(() => jest.clearAllMocks());
 const block = (extra = {}) => ({ sourceCampaigns: ['CMP-P', 'CMP-N'], ...extra });
 const merge = async (details: any = {}, existing?: any) => {
     const CampaignDetails: any = { tenantId: 'kb', additionalDetails: { integratedCampaign: block() }, ...details };
-    await mergeSourceCampaigns({ body: { CampaignDetails, ...(existing && { ExistingCampaignDetails: existing }) } } as any);
+    await mergeSourceCampaigns({ body: { RequestInfo: { userInfo: { tenantId: 'kb' } }, CampaignDetails, ...(existing && { ExistingCampaignDetails: existing }) } } as any);
     return CampaignDetails;
 };
 const failure = async (details?: any, existing?: any) => merge(details, existing).then(() => 'merged', error => error.description);
@@ -101,6 +101,23 @@ describe('mergeSourceCampaigns', () => {
             expect(taskCodes(merged, merged.boundaries)).toEqual({ ROOT: 'POLIO+NETS', B: 'POLIO+NETS', B1: 'POLIO', C: 'POLIO+NETS', D: 'POLIO' });
         });
 
+        it('gives children both tasks when only one campaign lists them below a boundary both cover fully', async () => {
+            const whole = (...children: string[]) => [{ code: 'ROOT', type: 'State', includeAllChildren: true }, ...children.map(code => ({ code, type: 'Ward', parent: 'ROOT' }))];
+            campaigns['CMP-P'].boundaries = whole('A', 'B');
+            campaigns['CMP-N'].boundaries = whole();
+            const merged = await merge();
+            expect(merged.additionalDetails.integratedCampaign.boundaryTasks.map((entry: any) => entry.boundaryCode)).toEqual(['ROOT']);
+            expect(taskCodes(merged, whole('A', 'B'))).toEqual({ ROOT: 'POLIO+NETS', A: 'POLIO+NETS', B: 'POLIO+NETS' });
+        });
+
+        it('reads the created campaign, not the change being drafted under the same number', async () => {
+            const drafted = { ...polio(), status: 'drafted', boundaries: tree('Z') };
+            searchMock.mockImplementation(async ({ campaignNumber }: any) => ({ responseData: campaignNumber === 'CMP-P' ? [drafted, campaigns['CMP-P']] : [campaigns[campaignNumber]] }) as any);
+            expect((await merge()).boundaries.map((b: any) => b.code)).toEqual(['ROOT', 'A', 'B', 'C']);
+            campaigns['CMP-P'].status = 'failed';
+            expect(await failure()).toMatch(/CMP-P has a change in progress/);
+        });
+
         it('writes a task entry only where it differs from the parent', async () =>
             expect((await merge()).additionalDetails.integratedCampaign.boundaryTasks.map((entry: any) => entry.boundaryCode)).toEqual(['ROOT', 'A', 'C']));
     });
@@ -134,6 +151,10 @@ describe('mergeSourceCampaigns', () => {
     describe('refusals', () => {
         const withBlock = (integratedCampaign: any) => ({ additionalDetails: { integratedCampaign } });
 
+        it('refuses the campaigns of a tenant other than the user\'s, before reading them', async () => {
+            expect(await failure({ tenantId: 'other' })).toMatch(/tenantId is not matching with userInfo/);
+            expect(searchMock).not.toHaveBeenCalled();
+        });
         it('refuses a wrong list of campaigns', async () => {
             expect(await failure(withBlock({ sourceCampaigns: ['CMP-P'] }))).toMatch(/sourceCampaigns/);
             expect(await failure(withBlock({ sourceCampaigns: ['CMP-P', 'CMP-P'] }))).toMatch(/named twice/);

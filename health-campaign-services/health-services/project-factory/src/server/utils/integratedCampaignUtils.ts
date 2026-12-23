@@ -126,7 +126,12 @@ function mergeTasks(current: IntegratedTask[], added: IntegratedTask[]): Integra
 type ParentMap = Map<BoundaryCode, BoundaryCode | null>;
 
 function* parentsOf(code: BoundaryCode, parentOf: ParentMap): Generator<BoundaryCode> {
-    for (let parent = parentOf.get(code); parent; parent = parentOf.get(parent)) yield parent;
+    const visited = new Set([code]);
+    for (let parent = parentOf.get(code); parent; parent = parentOf.get(parent)) {
+        if (visited.has(parent)) throw new Error(`Boundary ${parent} is its own parent`);
+        visited.add(parent);
+        yield parent;
+    }
 }
 
 /** The tasks written for each boundary entry, with their final dates and in the campaign's order. */

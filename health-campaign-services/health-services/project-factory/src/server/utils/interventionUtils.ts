@@ -5,8 +5,10 @@ const BENEFICIARY_TYPES = ["INDIVIDUAL", "HOUSEHOLD"];
 const OPERATOR = /(<=|>=|==|!=|=|<|>)/;
 const NUMBER = /^-?\d+(\.\d+)?$/;
 const OPERAND = /^-?[\w.]+$/;
+const QUOTED = /^(?:'[^']*'|"[^"]*")$/;
+const CONNECTOR = /(\s+(?:and|or)\s+|&&|\|\||[()])/i;
 /** The console lower-cases attribute names, the field app's are case-sensitive. */
-const APP_ATTRIBUTES = new Map(["memberCount", "ageInMonths", "ageInYears", "isHead"].map(name => [name.toLowerCase(), name]));
+const APP_ATTRIBUTES = new Map(["age", "gender", "memberCount", "ageInMonths", "ageInYears", "isHead"].map(name => [name.toLowerCase(), name]));
 
 interface HouseholdShare { perMembers: number; cap?: number }
 
@@ -20,23 +22,22 @@ function splitJoinedOperand(operand: string, isRange: boolean): [string, string,
         .filter(([left, , right]) => left !== "" && right !== "");
     return splits.find(([left, , right]) => left === right)
         ?? splits.find(([left]) => NUMBER.test(left))
+        ?? splits.find(([, , right]) => APP_ATTRIBUTES.has(right.toLowerCase()))
         ?? splits.find(([, word]) => word === "and")
         ?? (isRange ? null : splits[0] ?? null);
 }
 
 function toAppOperand(operand: string, operatorBefore: string | undefined): string {
+    if (QUOTED.test(operand)) return operand;
     if (!OPERAND.test(operand)) throw new Error(`"${operand}" is not a name or a number`);
     const isText = !NUMBER.test(operand) && !/^(true|false)$/i.test(operand);
     if (isText && operatorBefore && ["=", "==", "!="].includes(operatorBefore)) return `'${operand}'`;
     return APP_ATTRIBUTES.get(operand.toLowerCase()) ?? operand;
 }
 
-/** Rewrites a console or MDMS condition ("3<=ageandage<=11") in the field app's grammar ("3<=age and age<=11"). */
-export function toAppCondition(condition: string): string {
-    if (condition.trim() === "") return "";
-    if (/\w\(/.test(condition)) throw new Error("functions are not supported");
-    if (/\s(and|or)\s|&&|\|\||['"()]/i.test(condition)) return condition.trim();
-    const parts = condition.replace(/\s/g, "").split(OPERATOR);
+/** One comparison, or several the console joined without spaces. */
+function toAppComparison(text: string): string {
+    const parts = text.replace(/('[^']*'|"[^"]*")|\s+/g, (_, quoted?: string) => quoted ?? "").split(OPERATOR);
     if (parts.length < 3) throw new Error("it compares nothing");
     let result = toAppOperand(parts[0], undefined);
     for (let i = 1; i < parts.length; i += 2) {
@@ -47,6 +48,30 @@ export function toAppCondition(condition: string): string {
             ? `${toAppOperand(joined[0], operator)} ${joined[1]} ${toAppOperand(joined[2], undefined)}`
             : toAppOperand(operand, operator));
     }
+    // The app keeps isHead as 1 or 0
+    return result.replace(/\b(isHead[=!]?=)(true|false)\b/gi, (_, left: string, value: string) => left + (value.toLowerCase() === "true" ? "1" : "0"));
+}
+
+/** Rewrites a console or MDMS condition ("3<=ageandage<=11") in the field app's grammar ("3<=age and age<=11"). */
+export function toAppCondition(condition: string): string {
+    if (condition.trim() === "") return "";
+    if (/\w\(/.test(condition.replace(/\b(and|or)\(/gi, "$1 ("))) throw new Error("functions are not supported");
+    let depth = 0;
+    let isOperandNext = true;
+    let result = "";
+    for (const piece of ` ${condition} `.replace(/\b(and|or)(?=\()|(?<=\))(and|or)\b/gi, " $& ").split(CONNECTOR).filter(text => text.trim() !== "")) {
+        const token = piece.trim();
+        const isOpening = token === "(";
+        const isConnector = /^(and|or|&&|\|\|)$/i.test(token);
+        if (isOperandNext === (isConnector || token === ")")) throw new Error("its parts do not fit together");
+        if (isOpening) depth += 1;
+        if (token === ")") depth -= 1;
+        if (depth < 0) throw new Error("its brackets do not match");
+        isOperandNext = isConnector || isOpening;
+        result += isConnector ? ` ${token} ` : isOpening || token === ")" ? token : toAppComparison(token);
+    }
+    if (depth !== 0) throw new Error("its brackets do not match");
+    if (isOperandNext) throw new Error("it ends too early");
     return result;
 }
 
@@ -107,10 +132,11 @@ export function toInterventions(task: IntegratedTask): Intervention[] {
     if (!BENEFICIARY_TYPES.includes(beneficiaryType)) throw new Error(`task ${code}: beneficiaryType must be ${BENEFICIARY_TYPES.join(" or ")}`);
     const cycles = rule.cycles ?? [];
     const isMultiRound = cycles.length > 1;
+    if (isMultiRound && cycles.some(cycle => !cycle.startDate || !cycle.endDate)) throw new Error(`task ${code}: it has ${cycles.length} rounds, so each needs a startDate and an endDate`);
     return cycles.flatMap((cycle: DeliveryRuleCycle, index): Intervention[] => {
         const round = cycle.id ?? index + 1;
-        const startDate = Math.max(task.startDate, isMultiRound ? cycle.startDate ?? task.startDate : task.startDate) as EpochMs;
-        const endDate = Math.min(task.endDate, isMultiRound ? cycle.endDate ?? task.endDate : task.endDate) as EpochMs;
+        const startDate = Math.max(task.startDate, isMultiRound ? Number(cycle.startDate) : task.startDate) as EpochMs;
+        const endDate = Math.min(task.endDate, isMultiRound ? Number(cycle.endDate) : task.endDate) as EpochMs;
         const doseCriteria = readCriteria(task, cycle);
         if (startDate > endDate) return [];
         return [{

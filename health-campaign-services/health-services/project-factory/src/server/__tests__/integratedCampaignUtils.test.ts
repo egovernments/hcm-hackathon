@@ -69,6 +69,11 @@ describe('resolveBoundaryTasks', () => {
         expect(malaria.projectType.cycles![0].startDate).toBe(at(0));
     });
 
+    it('refuses a boundary that is its own parent, instead of never ending', () => {
+        const loop = [{ code: 'A', parent: 'B' }, { code: 'B', parent: 'A2' }, { code: 'A2', parent: 'A' }];
+        expect(() => resolveBoundaryTasks(campaign(), loop)).toThrow(/is its own parent/);
+    });
+
     it('refuses a lowest-level boundary with no task and a boundary outside the campaign', () => {
         expect(() => resolveBoundaryTasks(campaign(), [...boundaries, { code: 'C', parent: 'ROOT' }])).toThrow(/no task configured for boundaries: C/);
         expect(() => resolveBoundaryTasks(campaign(), boundaries.filter(b => b.code !== 'B'))).toThrow(/outside the campaign: B/);

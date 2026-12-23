@@ -85,6 +85,7 @@ function findFullyCovered(source: SourceCampaign): Set<BoundaryCode> {
         if (!boundary) return false;
         const known = covered.get(boundary.code);
         if (known !== undefined) return known;
+        covered.set(boundary.code, false);
         const result = Boolean(boundary.includeAllChildren) || isCovered(boundary.parent);
         covered.set(boundary.code, result);
         return result;
@@ -124,13 +125,19 @@ export function needsChildBoundaries(sources: SourceCampaign[]): boolean {
  */
 function mergeBoundaries(coverage: Map<BoundaryCode, BoundaryCoverage>): CampaignBoundary[] {
     return [...coverage.values()]
-        .filter(({ boundary }) => !(boundary.parent && coverage.get(boundary.parent)?.isFull))
+        .filter(entry => !isCoveredByParent(entry, coverage))
         .map(({ boundary, isFull }) => ({ ...omit(boundary, "insertedAfter"), code: boundary.code, includeAllChildren: isFull }));
+}
+
+/** Below a boundary that all its campaigns cover fully, children inherit, even those only one campaign lists by name. */
+function isCoveredByParent({ boundary }: BoundaryCoverage, coverage: Map<BoundaryCode, BoundaryCoverage>): boolean {
+    return Boolean(boundary.parent && coverage.get(boundary.parent)?.isFull);
 }
 
 /** A boundary delivers the tasks of exactly the campaigns that selected it; written only where that differs from its parent. */
 function mergeBoundaryTasks(coverage: Map<BoundaryCode, BoundaryCoverage>, tasks: MergedTask[]): IntegratedCampaignConfig["boundaryTasks"] {
     return [...coverage.values()]
+        .filter(entry => !isCoveredByParent(entry, coverage))
         .filter(({ boundary, sources }) => !boundary.parent || coverage.get(boundary.parent)?.sources.join() !== sources.join())
         .map(({ boundary, sources }) => ({ boundaryCode: boundary.code, tasks: sources.map(index => ({ code: tasks[index].code })) }));
 }

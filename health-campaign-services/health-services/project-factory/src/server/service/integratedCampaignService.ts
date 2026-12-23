@@ -56,10 +56,14 @@ function readMergeRequest({ CampaignDetails, ExistingCampaignDetails }: Campaign
     return parsed.data;
 }
 
+/** A child campaign shares its parent's number, so while a change is being drafted two rows are active; only the created one counts. */
 async function loadSource(tenantId: TenantId, campaignNumber: CampaignNumber): Promise<SourceCampaign> {
     const { responseData } = await searchProjectCampaignResourcData({ tenantId, campaignNumber });
-    const source = responseData[0] as SourceCampaign | undefined;
-    if (!source) return rejectMerge(`campaign ${campaignNumber} was not found`);
+    const rows = responseData as SourceCampaign[];
+    const candidates = rows.length > 1 ? rows.filter(row => row.status === (campaignStatuses.inprogress as CampaignStatus)) : rows;
+    if (rows.length === 0) return rejectMerge(`campaign ${campaignNumber} was not found`);
+    if (candidates.length !== 1) return rejectMerge(`campaign ${campaignNumber} has a change in progress; finish or cancel it first`);
+    const [source] = candidates;
     if (source.status === (campaignStatuses.cancelled as CampaignStatus)) return rejectMerge(`campaign ${campaignNumber} is cancelled`);
     return source;
 }
@@ -85,6 +89,7 @@ export async function mergeSourceCampaigns(request: CampaignRequest): Promise<vo
     const mergeRequest = readMergeRequest(request.body);
     if (!mergeRequest) return;
     if (!details.tenantId) return rejectMerge("tenantId is required");
+    if (details.tenantId !== requestInfo?.userInfo?.tenantId) return rejectMerge("tenantId is not matching with userInfo");
 
     const loaded: SourceCampaign[] = [];
     for (const campaignNumber of mergeRequest.sourceCampaigns) loaded.push(await loadSource(details.tenantId, campaignNumber));

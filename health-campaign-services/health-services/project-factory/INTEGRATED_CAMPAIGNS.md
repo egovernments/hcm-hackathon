@@ -38,9 +38,14 @@ do not also run a source on its own. The merge runs again on every save (also wh
 the block), so rules and boundaries always come from the sources and edits to them on the merged
 campaign are replaced. Send `"integratedCampaign": null` to stop merging.
 
-Refused with a 400: a source that is missing, cancelled, already integrated, or without boundaries or
+Refused with a 400: a tenant other than the signed-in user's; a source that is missing, cancelled, already
+integrated, being changed by an unfinished child campaign, or without boundaries or
 dates; two sources of the same type or in different hierarchies; a source that does not run between the
 given dates; a rule that would have to be guessed.
+
+Cancel or change a source only after the merged campaign is created: every save and retry reads the sources
+again, so a cancelled one blocks it, and after a partial failure an edited one gives the remaining projects
+newer rules than those already created.
 
 A create still needs its own target file, a name, and a start date in the future: if a source has already
 started, give a later `startDate`.
@@ -77,8 +82,8 @@ started, give a later `startDate`.
 
 - A boundary uses its own entry, else its nearest configured parent's. Levels above get everything below them.
 - Rejected on create: a boundary task that is not in `tasks`, a task without a delivery rule, dates
-  outside the campaign, duplicates, a rule that gives nothing, a `beneficiaryType` other than
-  `INDIVIDUAL` or `HOUSEHOLD`, and a condition the field app cannot read.
+  outside the campaign, duplicates, a rule that gives nothing, several rounds without their own dates, a
+  `beneficiaryType` other than `INDIVIDUAL` or `HOUSEHOLD`, and a condition the field app cannot read.
 - The campaign fails while creating projects if a lowest-level boundary has no task, or an entry names a
   boundary outside the campaign. These need the boundary tree, so the create call cannot check them.
 

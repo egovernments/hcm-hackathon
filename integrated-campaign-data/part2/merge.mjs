@@ -39,9 +39,10 @@ const request = {
   sourceCampaigns: [polio, nets, smc],
   tasks: [{ code: "POLIO", name: "Polio" }, { code: "Bednet", name: "Bed nets" }, { code: "MR-DN", name: "SMC" }],
 };
+const tenantId = "kb";
 const merge = async (integratedCampaign) => {
-  const CampaignDetails = { tenantId: "kb", hierarchyType: "ADMIN", campaignName: "Integrated campaign", action: "draft", additionalDetails: { integratedCampaign } };
-  await pf.mergeSourceCampaigns({ body: { CampaignDetails } });
+  const CampaignDetails = { tenantId, hierarchyType: "ADMIN", campaignName: "Integrated campaign", action: "draft", additionalDetails: { integratedCampaign } };
+  await pf.mergeSourceCampaigns({ body: { RequestInfo: { userInfo: { tenantId } }, CampaignDetails } });
   return CampaignDetails;
 };
 const refusal = (integratedCampaign) => merge(integratedCampaign).then(() => { throw new Error("should be refused"); }, ({ status, description }) => ({ status, description }));
