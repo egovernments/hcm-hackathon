@@ -1,0 +1,43 @@
+# DISPOSABLE PostgreSQL 15.17 used ONLY by the backup/restore drill. Own project, container, port and network; NO volumes
+# (data is on tmpfs). It never references the persistent database, its volume, network, port or env file.
+# Env file (a separate one, outside the repository): E:\Niramaya\secrets\niramaya-backup-test.env
+#   docker compose --env-file E:\Niramaya\secrets\niramaya-backup-test.env -p niramaya-backup-test -f data-platform/docker-compose.backup-test.yml up -d
+# Remove (this project only; the env file is needed even for down):
+#   docker compose --env-file E:\Niramaya\secrets\niramaya-backup-test.env -p niramaya-backup-test -f data-platform/docker-compose.backup-test.yml down
+name: niramaya-backup-test
+
+services:
+  backupdb:
+    image: postgres:15.17
+    container_name: niramaya-backup-test-db
+    restart: "no"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${BACKUP_TEST_PG_PASSWORD:?set BACKUP_TEST_PG_PASSWORD in the backup-test env file outside the repo}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+    command:
+      - postgres
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - log_statement=none
+      - -c
+      - fsync=off
+    ports:
+      - "127.0.0.1:55435:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    networks:
+      - niramaya_backup_test_net
+    mem_limit: 512m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+networks:
+  niramaya_backup_test_net:
+    name: niramaya_backup_test_net
