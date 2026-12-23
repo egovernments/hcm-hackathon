@@ -273,11 +273,11 @@ function RuleEditor({ rule, signal, preset, unitOf, onDone }) {
 
 const DECISIONS = {
   ACTIVATE_DRAFT: {
-    title: "Switch this change on?", description: "It applies to new records from now on. Flags already raised stay as they are.",
+    title: "Switch this change on?", description: "The whole campaign day is checked again, so it can raise flags for work already recorded. Flags already raised stay as they are.",
     button: "Switch on", missing: "Say why you switch this change on.", done: "The change runs now.",
   },
   ACTIVATE: {
-    title: "Switch this rule on?", description: "It raises flags for new records from now on.",
+    title: "Switch this rule on?", description: "The whole campaign day is checked again, so it can raise flags for work already recorded.",
     button: "Switch on", missing: "Say why you switch this rule on.", done: "The rule runs again.",
   },
   PAUSE: {
