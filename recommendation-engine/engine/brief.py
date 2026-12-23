@@ -38,8 +38,9 @@ def brief(head: dict | None, rows: list[dict]) -> dict:
         return {"campaignDay": None, "generatedAt": None, "insights": []}
     cards = {}
     for r in rows:
-        problem = GROUP[r["rule_id"]] if GROUP.get(r["rule_id"]) == "refusals" else str(r["recommendation_id"])
-        cards.setdefault((problem, *sorted(r["areas"] if problem == "refusals" else [])), []).append(r)
+        found = r.get("evidence")
+        group = found.get("group") if isinstance(found, dict) else "refusals" if GROUP.get(r["rule_id"]) == "refusals" else ""      # a dict: from the daily job, whose rules name their own group
+        cards.setdefault((group, *sorted(r["areas"])) if group else (str(r["recommendation_id"]),), []).append(r)
     ordered = sorted(cards.values(), key=lambda card: SEVERITIES.index(card[0]["severity"]))      # our own order starts with the teams that have not synced; the contract wants the most severe first
     return {
         "campaignDay": head["campaign_day"], "generatedAt": millis(head["saved_at"]),

@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS nba.run (
   run_id uuid PRIMARY KEY, campaign_number text NOT NULL, campaign_type text NOT NULL, day date NOT NULL, as_of text NOT NULL, rules_hash text NOT NULL, rule_version int NOT NULL, rules_source text NOT NULL, rules jsonb NOT NULL,
   status text NOT NULL, facilities int NOT NULL, actions int NOT NULL, ai_actions int NOT NULL, feedback_rows int NOT NULL, error text NOT NULL,      -- feedback_rows: earlier decisions used
   started_at timestamptz NOT NULL, finished_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE nba.run ADD COLUMN IF NOT EXISTS meeting_at timestamptz;      -- when the list had to be ready, for the share of days that were in time. Null: a run by hand of this engine, which does not know it
 CREATE INDEX IF NOT EXISTS run_day ON nba.run (campaign_number, day, finished_at DESC);
 -- Each community or worker found by the newest list of a day, before joining. Tomorrow's list counts the days in a row from it.
 CREATE TABLE IF NOT EXISTS nba.signal (
