@@ -117,9 +117,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .fw-rail.wide :is(a, button) { width: auto; display: flex; align-items: center; gap: 12px; padding: 0 7px; font-size: 14px; font-weight: 500; }
   .fw-rail.wide :is(a, button) span { position: static; opacity: 1; padding: 0; background: none; color: inherit; font-size: 14px; }
 }
-.fw-crumbs { display: flex; gap: 6px; font-size: 13px; line-height: 18px; color: var(--fw-ink-2); margin-bottom: 12px; }
+.fw-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--fw-ink-2); margin-bottom: 12px; }
 .fw-crumbs a { text-decoration: none; }
 .fw-crumbs a:hover { text-decoration: underline; }
+.fw-crumbs .fw-btn { margin-right: 8px; }
+.fw-crumbs .fw-btn:hover { text-decoration: none; }
 /* The chips stay on one row; when room runs out, the user's name and role line shrink instead. */
 .fw-header-status { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
 .fw-pill {

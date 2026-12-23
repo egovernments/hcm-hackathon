@@ -199,6 +199,7 @@ src/
     SignIn.jsx                demo user picker
     Home.jsx                  counters, area map or table, filters, flag table
     FlagDetails.jsx           full flag card: evidence, the day's activity, notes, trail
+    GroupDetails.jsx          a group's page: why the flags are together, the flags, one decision for them
     Rules.jsx                 one line per rule with an on/off switch; dialogs to change one; waiting changes on top
     CampaignReview.jsx        campaign manager's look back: outcome, rule review, areas for next round, CSV
     Scoreboard.jsx            response numbers, by rule, by area, brief
@@ -252,6 +253,7 @@ employee login with roles mapped to the three levels.
 
 ## Grouped flags
 
-The Home page lists single flags first. When the engine has `/case/v1/_search`, the switch above the list shows the open flags in groups. The
+The Home page lists single flags first. When the engine has `/case/v1/_search`, the switch above the list shows the open flags in groups. Each
+group has its own page, `/groups/{id}`, with its flags and one decision for all of them. The
 in-browser mock has groups too (`src/mock/groups.js`, with the engine's rules and limits), made from the sample flags in
 `src/mock/groupFlags.js`. With `VITE_MOCK_PROFILE=engine` it has none, and the list shows single flags.

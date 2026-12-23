@@ -2,10 +2,9 @@
 // filters and one row per flag; the button opens the flag's own page.
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import { AiTag, Card } from "../../components/ui.jsx";
 import { FlagFilters, FlagList, toQuery } from "../../components/FlagList.jsx";
-import { FlagGroups } from "../../components/FlagGroups.jsx";
+import { FlagGroups, lastView } from "../../components/FlagGroups.jsx";
 import { DayAdvice } from "../../components/DayAdvice.jsx";
 import { AreaMap, AreaTable } from "../../components/AreaMap.jsx";
 import { useSession } from "../../components/Shell.jsx";
@@ -141,31 +140,26 @@ function AreasStrip({ me, areas, counts = [], selectedArea, onSelectArea }) {
   );
 }
 
-/** The page last shown, so coming back from a flag does not start at the first page again. */
-let lastPage = { of: "", offset: 0 };
+/** The page last shown in each list, so coming back from a flag or a group does not start at the first page again. */
+const lastPages = {};
 
 /** Which page of the list shows. Another user, filter or order starts at the first page. */
-function usePage(userId, criteria) {
+function usePage(list, userId, criteria) {
   const of = JSON.stringify([userId, criteria]);
-  const [page, setPage] = useState(lastPage);
+  const [page, setPage] = useState(lastPages[list]);
   const show = (offset) => {
-    lastPage = { of, offset };
-    setPage(lastPage);
+    lastPages[list] = { of, offset };
+    setPage(lastPages[list]);
   };
-  return [page.of === of ? page.offset : 0, show];
+  return [page?.of === of ? page.offset : 0, show];
 }
 
-/** Who last chose the groups, so coming back from a flag shows them again. */
-let groupsFor = null;
-
-/** All flags come first. The groups show once chosen, or when the address names an open group. */
+/** All flags come first. The groups show once chosen. */
 function useWantsGroups(userId) {
-  const [params, setParams] = useSearchParams();
-  const [wants, setWants] = useState(() => groupsFor === userId || params.has("group"));
+  const [wants, setWants] = useState(() => lastView.groupsFor === userId);
   const choose = (next) => {
-    groupsFor = next ? userId : null;
+    lastView.groupsFor = next ? userId : null;
     setWants(next);
-    if (!next) setParams((p) => { p.delete("group"); return p; }, { replace: true });
   };
   return [wants, choose];
 }
@@ -174,7 +168,8 @@ export default function Home() {
   const { me, tz } = useSession();
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const criteria = toQuery(filters);
-  const [offset, showOffset] = usePage(me.userId, criteria);
+  const [offset, showOffset] = usePage("flags", me.userId, criteria);
+  const [groupOffset, showGroupOffset] = usePage("groups", me.userId, { area: filters.area });
   const query = useFlagList(criteria, offset);
   const list = useRef(null);
   const toListTop = () => list.current?.scrollIntoView({ block: "start" });
@@ -235,7 +230,9 @@ export default function Home() {
                 </div>
               </div>
             )}
-            {grouped ? <FlagGroups key={filters.area} query={groups} now={now} tz={tz} empty={emptyKind(filters)} onPage={toListTop} /> : (
+            {grouped ? (
+              <FlagGroups query={groups} now={now} tz={tz} empty={emptyKind(filters)} offset={groupOffset} onPage={(to) => { showGroupOffset(to); toListTop(); }} />
+            ) : (
               <FlagList query={query} now={now} tz={tz} empty={emptyKind(filters)}
                 order={filters.order} onOrder={(order) => setFilters((f) => ({ ...f, order }))} onPage={showPage} />
             )}

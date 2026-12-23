@@ -54,3 +54,18 @@ test("the list opens on all flags; the groups come second and stay chosen after 
   fireEvent.click((await views())[0]);
   expect(screen.queryByText("Quick check")).toBeNull();
 });
+
+test("a flag opened from a group shows the way back: flag, group, flags", async () => {
+  sessionStorage.setItem("fw_mock_session", "sup-aisha");
+  render(
+    <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/groups/1"]}><ToastProvider><App /></ToastProvider></MemoryRouter></QueryClientProvider>,
+  );
+  const path = () => screen.getByRole("navigation", { name: "Breadcrumb" }).textContent;
+  const [flag] = await screen.findAllByRole("link", { name: /^Open flag/ });
+  expect(path()).toBe("← BackFlags/Group 1");
+  fireEvent.click(flag);
+  fireEvent.click(await screen.findByRole("link", { name: "Back to group 1" }));
+  expect(await screen.findByText("Why these are together")).toBeTruthy();
+  fireEvent.click(screen.getByRole("link", { name: "Back to flags" }));
+  expect((await screen.findByRole("button", { name: "Grouped" })).getAttribute("aria-pressed")).toBe("true");
+});
