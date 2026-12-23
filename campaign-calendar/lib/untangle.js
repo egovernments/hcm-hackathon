@@ -16,7 +16,7 @@ export const nearestFree = (c, context) => {
 };
 
 /**
- * Suggests the fewest date changes that settle a month's open clashes. It only suggests: people move campaigns.
+ * Suggests a small set of date changes that settles a month's open clashes. It only suggests: people move campaigns.
  * One step at a time, it takes the move that settles most clashes, and on a tie prefers dates that are not
  * confirmed yet, then partners over HCM, then the shortest move. A new date never clashes with anything.
  *   settled  keys of pairs that people have already dealt with, so they do not count
