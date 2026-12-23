@@ -626,7 +626,7 @@ test('confirm files the dose and the referral, and records the breach', async ()
 // Checks on reported facts
 // ---------------------------------------------------------------------------
 
-test('wrong pack, count mismatch and unclear photos are fixed reminders', () => {
+test('wrong pack and count mismatch are fixed reminders; unclear photos are not read out', () => {
   const infant = makeRaw();
   infant.individuals[1] = { ...infant.individuals[1]!, name: 'Tom', ageYears: 10 / 12 };
   infant.delivery[0]!.packGiven = 'SPAQ 2';
@@ -644,7 +644,9 @@ test('wrong pack, count mismatch and unclear photos are fixed reminders', () => 
     makeCapture({ frames: ['x'] }),
     config,
   );
-  assert.deepEqual(spokenOf(blurred), ['Reminders:', 'Hold the packs up to the camera.']);
+  // At "Dastak done" the pack is already handed over: asking to hold it up is no use.
+  assert.deepEqual(spokenOf(blurred), []);
+  assert.ok(!JSON.stringify(blurred).includes('camera'), 'no reminder about the camera');
   assert.equal(blurred.allClear, true);
 });
 
