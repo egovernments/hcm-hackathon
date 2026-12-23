@@ -20,14 +20,15 @@ from dataclasses import field as dataclass_field
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import Text, any_, case, func, literal, or_, select, update
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.adapters.db.models import Issue, IssueSeverity, IssueStatus, IssueType
 from app.core.errors import ConflictError, NotFoundError
 from app.domain.actor import Actor, ActorType
-from app.services.history.change_log import record
+from app.services.history.change_log import record, record_many
 from app.utils.ids import row_id
 
 BOUNDARY_UNMATCHED = "boundary_unmatched"
@@ -61,21 +62,33 @@ _REFRESHED_ON_RERUN = (
 
 
 def raise_issue(session: Session, microplan_id: str, new: NewIssue) -> Issue:
-    values = {
-        "id": row_id("iss"),
-        "microplan_id": microplan_id,
-        "status": IssueStatus.OPEN.value,
-        "type": new.type.value,
-        "severity": new.severity.value,
-        "rule": new.rule,
-        "message": new.message,
-        "dedupe_key": new.dedupe_key,
-        "location_id": new.location_id,
-        "field": new.field,
-        "evidence": new.evidence,
-        "suggested_fix": new.suggested_fix,
-    }
-    insert = pg_insert(Issue).values(**values)
+    _raise(session, microplan_id, [new])
+    issue = find_issue(session, microplan_id, new.dedupe_key)
+    assert issue is not None
+    return issue
+
+
+def _raise(session: Session, microplan_id: str, found: Collection[NewIssue]) -> None:
+    if not found:
+        return
+    rows = [
+        {
+            "id": row_id("iss"),
+            "microplan_id": microplan_id,
+            "status": IssueStatus.OPEN,
+            "type": new.type,
+            "severity": new.severity,
+            "rule": new.rule,
+            "message": new.message,
+            "dedupe_key": new.dedupe_key,
+            "location_id": new.location_id,
+            "field": new.field,
+            "evidence": new.evidence,
+            "suggested_fix": new.suggested_fix,
+        }
+        for new in found
+    ]
+    insert = pg_insert(Issue)
     not_decided = {"status": IssueStatus.OPEN.value, "decision_note": None, "decided_by": None}
     stmt = insert.on_conflict_do_update(
         constraint="uq_issue_microplan_id_dedupe_key",
@@ -83,10 +96,7 @@ def raise_issue(session: Session, microplan_id: str, new: NewIssue) -> Issue:
         # What the user decided is left alone.
         where=or_(Issue.status == IssueStatus.OPEN.value, Issue.decided_by == Actor.system().id),
     )
-    session.execute(stmt)
-    issue = find_issue(session, microplan_id, new.dedupe_key)
-    assert issue is not None
-    return issue
+    session.connection().execute(stmt, rows)  # one batch; the ORM would split it by empty columns
 
 
 def sync_issues(
@@ -103,8 +113,7 @@ def sync_issues(
     Raises what was found and closes the rest. With ``about``: only issues with this in their
     evidence, e.g. ``{"file_sheet_id": ...}`` for one sheet.
     """
-    for new in found:
-        raise_issue(session, microplan_id, new)
+    _raise(session, microplan_id, found)
     stmt = select(Issue.id).where(
         Issue.microplan_id == microplan_id,
         Issue.rule.in_(rules),
@@ -113,8 +122,33 @@ def sync_issues(
     )
     if about is not None:
         stmt = stmt.where(Issue.evidence.contains(about))
-    for issue_id in session.scalars(stmt).all():
-        decide_issue(session, microplan_id, issue_id, "accepted", Actor.system(), note=note)
+    _close(session, microplan_id, list(session.scalars(stmt)), note)
+
+
+def _close(session: Session, microplan_id: str, issue_ids: list[str], note: str) -> None:
+    """The engine closes them itself. In bulk: one new rate can solve thousands of suggestions."""
+    if not issue_ids:
+        return
+    engine = Actor.system()
+    session.execute(
+        update(Issue)
+        .where(Issue.id == any_(literal(issue_ids, ARRAY(Text))))
+        .values(
+            status=IssueStatus.ACCEPTED,
+            decision_note=note,
+            decided_by=engine.id,
+            decided_at=datetime.now(UTC),
+        )
+        .execution_options(synchronize_session="fetch")
+    )
+    closed = {
+        "field": "status",
+        "before": IssueStatus.OPEN.value,
+        "after": IssueStatus.ACCEPTED.value,
+        "reason": note,
+    }
+    entries = [closed | {"target_id": id_, "issue_id": id_} for id_ in issue_ids]
+    record_many(session, microplan_id, engine, "decide_issue", target_table="issue", entries=entries)
 
 
 def find_issue(session: Session, microplan_id: str, dedupe_key: str) -> Issue | None:
@@ -124,14 +158,19 @@ def find_issue(session: Session, microplan_id: str, dedupe_key: str) -> Issue | 
 
 
 def list_issues(session: Session, microplan_id: str) -> list[Issue]:
-    """Open first, then blocking -> warning -> info, then oldest first (Ch 11.9)."""
+    """Open first, then blocking -> warning -> info, then oldest first (Ch 11.9).
+
+    One check raises its issues at the same moment; those are sorted by their text, so by place.
+    """
     severity_rank = case(
         {IssueSeverity.BLOCKING.value: 0, IssueSeverity.WARNING.value: 1}, value=Issue.severity, else_=2
     )
     stmt = (
         select(Issue)
         .where(Issue.microplan_id == microplan_id)
-        .order_by((Issue.status != IssueStatus.OPEN.value), severity_rank, Issue.created_at, Issue.id)
+        .order_by(
+            (Issue.status != IssueStatus.OPEN.value), severity_rank, Issue.created_at, Issue.message, Issue.id
+        )
     )
     return list(session.scalars(stmt))
 

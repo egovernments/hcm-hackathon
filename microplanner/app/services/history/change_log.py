@@ -6,6 +6,7 @@ change without a history row cannot exist, and a failed command leaves neither.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from sqlalchemy import func, select
@@ -31,29 +32,49 @@ def record(
     payload: dict[str, Any] | None = None,
 ) -> ChangeLog:
     """Append one row. ``seq`` is the next number for this plan: 1, 2, 3..."""
+    entry = {
+        "target_id": target_id,
+        "field": field,
+        "before": before,
+        "after": after,
+        "issue_id": issue_id,
+        "reason": reason,
+        "payload": payload or {},
+    }
+    [row] = record_many(session, microplan_id, actor, command, target_table=target_table, entries=[entry])
+    return row
+
+
+def record_many(
+    session: Session,
+    microplan_id: str,
+    actor: Actor,
+    command: str,
+    *,
+    target_table: str,
+    entries: Iterable[Mapping[str, Any]],
+) -> list[ChangeLog]:
+    """One row for each entry (its columns by name), for one command that changes many things."""
     # Lock the plan row, so two commands on the same plan can never get the same seq.
     session.execute(select(Microplan.id).where(Microplan.id == microplan_id).with_for_update())
-    next_seq = session.scalar(
-        select(func.coalesce(func.max(ChangeLog.seq), 0) + 1).where(ChangeLog.microplan_id == microplan_id)
+    last_seq = session.scalar(
+        select(func.coalesce(func.max(ChangeLog.seq), 0)).where(ChangeLog.microplan_id == microplan_id)
     )
-    row = ChangeLog(
-        microplan_id=microplan_id,
-        seq=next_seq,
-        actor_type=actor.type,
-        actor_id=actor.id,
-        command=command,
-        target_table=target_table,
-        target_id=target_id,
-        field=field,
-        before=before,
-        after=after,
-        issue_id=issue_id,
-        reason=reason,
-        payload=payload or {},
-    )
-    session.add(row)
+    rows = [
+        ChangeLog(
+            microplan_id=microplan_id,
+            seq=seq,
+            actor_type=actor.type,
+            actor_id=actor.id,
+            command=command,
+            target_table=target_table,
+            **entry,
+        )
+        for seq, entry in enumerate(entries, start=(last_seq or 0) + 1)
+    ]
+    session.add_all(rows)
     session.flush()
-    return row
+    return rows
 
 
 def history(session: Session, microplan_id: str) -> list[ChangeLog]:

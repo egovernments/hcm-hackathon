@@ -348,6 +348,31 @@ def test_a_check_closes_and_reopens_its_own_issues(
     assert after([one, two])["gap:1"] == ("rejected", "u_91c2")
 
 
+def test_a_check_closes_many_issues_with_one_history_row_each(
+    db: Session, llin_template: CampaignTemplate, boundaries: StaticBoundarySource
+) -> None:
+    plan = _new_plan(db, llin_template, boundaries)
+    found = [_gap_issue(dedupe_key=f"gap:{n}", message=f"Village {n}", field=None) for n in (3, 1, 2)]
+    sync_issues(db, plan.id, found, rules=[KALGOA_GAP.rule])
+    # Raised at the same moment, so sorted by their text.
+    issues = list_issues(db, plan.id)
+    assert [i.message for i in issues] == ["Village 1", "Village 2", "Village 3"]
+
+    sync_issues(db, plan.id, found[:1], rules=[KALGOA_GAP.rule], note="Solved")
+    # The same objects, so the session must know about the change as well.
+    assert [(i.message, i.status.value) for i in issues] == [
+        ("Village 1", "accepted"),
+        ("Village 2", "accepted"),
+        ("Village 3", "open"),
+    ]
+    log = history(db, plan.id)
+    assert [r.seq for r in log] == [1, 2, 3]
+    assert {r.issue_id for r in log[1:]} == {i.id for i in issues[:2]}
+    assert {(r.command, r.actor_id, r.after, r.reason) for r in log[1:]} == {
+        ("decide_issue", "engine", "accepted", "Solved")
+    }
+
+
 def test_rejected_issue_never_comes_back(
     db: Session, llin_template: CampaignTemplate, boundaries: StaticBoundarySource
 ) -> None:
