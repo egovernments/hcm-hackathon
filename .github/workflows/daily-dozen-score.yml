@@ -1,0 +1,24 @@
+name: Daily Dozen score
+
+# Our leaderboard score must not fall: every pull request into the team branch is checked before the merge.
+on:
+  pull_request:
+    branches: [the-daily-dozen]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - run: pip install pyyaml && python claude/check_score.py
+        env:
+          GH_TOKEN: ${{ github.token }}
