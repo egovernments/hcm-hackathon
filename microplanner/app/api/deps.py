@@ -9,6 +9,7 @@ from fastapi import Depends, Header, Path, Request
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.models import Microplan
+from app.adapters.db.session import transaction
 from app.adapters.hcm.boundary import BoundarySource
 from app.api.schemas import CODE_MAX, CODE_PATTERN
 from app.core.config import get_settings
@@ -20,7 +21,7 @@ from app.services.microplans.commands import get_microplan
 def get_db(request: Request) -> Iterator[Session]:
     """Commits when the route returns normally, rolls back when it raises."""
     factory: sessionmaker[Session] = request.app.state.session_factory
-    with factory() as session, session.begin():
+    with transaction(factory) as session:
         yield session
 
 
@@ -41,7 +42,9 @@ def current_user(user_id: Annotated[str, UserIdHeader]) -> Actor:
     return Actor.user(user_id)
 
 
-Db = Annotated[Session, Depends(get_db)]
+# scope="function": commit before the response is sent. The default commits after it, so a failed commit
+# would still have answered 200/201.
+Db = Annotated[Session, Depends(get_db, scope="function")]
 
 
 def tenant_plan(

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.models import IssueSeverity, IssueType
@@ -66,6 +67,23 @@ def test_create_needs_user_id_and_known_boundary(client: TestClient) -> None:
     unknown = _create(client, boundary="NOPE")
     assert unknown["status"] == 422
     assert "not found in HCM" in unknown["body"]["detail"]
+
+
+def test_answer_comes_after_the_commit(client: TestClient, session_factory: sessionmaker[Session]) -> None:
+    """201 means saved: when the commit fails, the caller must not be told that it worked."""
+
+    def refuse(_: Session) -> None:
+        raise RuntimeError("database went away")
+
+    template_id = _template_id(client)
+    body = {"name": "Not saved", "campaign_template_id": template_id, "boundary_code": "TST_DIST"}
+    quiet = TestClient(client.app, raise_server_exceptions=False)  # no startup: the app is running
+    event.listen(session_factory, "before_commit", refuse)
+    try:
+        assert quiet.post("/microplans", json=body, headers=ME).status_code == 500
+    finally:
+        event.remove(session_factory, "before_commit", refuse)
+    assert client.get("/microplans", headers=ME).json() == []
 
 
 def test_input_is_validated_at_the_boundary(client: TestClient) -> None:
