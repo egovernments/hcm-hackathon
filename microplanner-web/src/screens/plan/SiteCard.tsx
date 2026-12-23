@@ -1,6 +1,6 @@
 // One distribution site: its numbers, where it is, and the villages it serves.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Location } from "../../api/types";
 import { Chip } from "../../components/ui";
 import { codeLabel, formatNumber, plural } from "../../labels";
@@ -37,16 +37,32 @@ export interface SiteCardProps {
   sites: Location[];
   /** Every village of the plan: where a site can stand. */
   allVillages: Location[];
-  /** The villages this site serves. */
+  /** The villages of this site to show (all, or those a search found). */
   villages: Location[];
+  /** A search found the site by one of its villages: show them. */
+  expand?: boolean;
   editable: boolean;
   onNumber: OnNumber;
   onChanged: Changed;
 }
 
-export function SiteCard({ planId, site, sites, allVillages, villages, editable, onNumber, onChanged }: SiteCardProps) {
-  const [open, setOpen] = useState(false);
+export function SiteCard({
+  planId,
+  site,
+  sites,
+  allVillages,
+  villages,
+  expand = false,
+  editable,
+  onNumber,
+  onChanged,
+}: SiteCardProps) {
+  const [open, setOpen] = useState(expand);
+  useEffect(() => {
+    if (expand) setOpen(true);
+  }, [expand]);
   const vehicle = site.numbers.transport_mode?.final_value;
+  const served = allVillages.filter((v) => v.served_by_id === site.id).length;
   return (
     <div className="c site">
       <button onClick={() => setOpen(!open)} aria-expanded={open} className="row site-head">
@@ -57,7 +73,7 @@ export function SiteCard({ planId, site, sites, allVillages, villages, editable,
             {site.added_by && <Chip tone="blue">Added by you</Chip>}
           </strong>
           <span className="muted small">
-            {site.parent_name} · {plural(villages.length, "village")} · {codeLabel(String(vehicle ?? ""))}
+            {site.parent_name} · {plural(served, "village")} · {codeLabel(String(vehicle ?? ""))}
           </span>
         </span>
         <span className="link">{open ? "Hide" : "Villages"}</span>
@@ -102,7 +118,12 @@ export function SiteCard({ planId, site, sites, allVillages, villages, editable,
           onChanged={onChanged}
         />
       )}
-      {open && villages.length === 0 && (
+      {open && villages.length < served && (
+        <p className="muted small site-section">
+          {villages.length} of {served} villages match the search.
+        </p>
+      )}
+      {open && served === 0 && (
         <div className="small rise site-section">
           <span className="muted">Serves no village yet. Move a village here, or add one.</span>{" "}
           {editable && site.added_by && <RemoveSite planId={planId} site={site} onChanged={onChanged} />}

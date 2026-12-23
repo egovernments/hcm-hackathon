@@ -5,10 +5,12 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { EditFix, Issue, Location, Microplan, PlanSummary, Rate, Total } from "../../api/types";
 import { ErrorNote, NotYet, Spinner, useAction } from "../../components/ui";
+import { filterIssues, filterSites, type IssueFilter, type SiteFilter } from "../../lib/filters";
 import { DECISION_WORD, type Decision } from "../../lib/issues";
 import { formatNumber, plural } from "../../labels";
 import { go } from "../../route";
 import { BuildingsPanel, MapCard } from "./Buildings";
+import { IssueFilters, ShowMore, SiteSearch, useShown } from "./Filters";
 import { DecidedList, IssueCard } from "./IssueCard";
 import { NumberDrawer } from "./NumberDrawer";
 import { OutsideData } from "./OutsideData";
@@ -28,7 +30,7 @@ interface PlanData {
 async function loadPlan(planId: string): Promise<PlanData> {
   const [summary, places, issues, rates, mapping] = await Promise.all([
     api.plan(planId),
-    api.locations(planId),
+    api.allLocations(planId),
     api.issues(planId),
     api.rates(planId),
     api.mapping(planId), // only for the vehicle codes of "use your own vehicle"
@@ -48,6 +50,10 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
   const [lastChange, setLastChange] = useState<string | null>(null);
   const [version, setVersion] = useState(0); // bumps on every change, so the map and side panels reload
   const [drawer, setDrawer] = useState<{ locationId: string; field: string } | null>(null);
+  const [siteFilter, setSiteFilter] = useState<SiteFilter>({ query: "", areaId: "" });
+  const [issueFilter, setIssueFilter] = useState<IssueFilter>({ query: "", severity: "all", rule: "" });
+  const [sitesShown, moreSites] = useShown(30, JSON.stringify(siteFilter));
+  const [issuesShown, moreIssues] = useShown(25, JSON.stringify(issueFilter));
   const load = useAction();
   const action = useAction();
 
@@ -80,6 +86,8 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
   const editable = summary.status === "issue_review";
   const villagePeople = villages.reduce((sum, v) => sum + population(v), 0);
   const totalPeople = summary.totals.find((t) => t.field === "population")?.value ?? 0;
+  const siteMatches = filterSites(sites, villages, siteFilter);
+  const openShown = filterIssues(open, issueFilter);
   const touched = decided.length > 0 || places.some((p) => Object.values(p.numbers).some((n) => n.chosen === "user"));
 
   const decide = async (issue: Issue, decision: Decision, note?: string, edit?: EditFix) => {
@@ -137,19 +145,29 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
       <div className="cols">
         <div className="main stack">
           <h2 className="flush">Sites</h2>
-          {sites.map((site) => (
+          <SiteSearch value={siteFilter} onChange={setSiteFilter} areas={areas} />
+          {siteMatches.length < sites.length && (
+            <p className="muted small flush">
+              {siteMatches.length
+                ? `${plural(siteMatches.length, "site")} of ${sites.length}`
+                : "No site or village matches."}
+            </p>
+          )}
+          {siteMatches.slice(0, sitesShown).map(({ site, villages: shownVillages, byVillage }) => (
             <SiteCard
               key={site.id}
               planId={plan.id}
               site={site}
               sites={sites}
               allVillages={villages}
-              villages={villages.filter((v) => v.served_by_id === site.id)}
+              villages={shownVillages}
+              expand={byVillage}
               editable={editable}
               onNumber={(locationId, field) => setDrawer({ locationId, field })}
               onChanged={changed}
             />
           ))}
+          <ShowMore shown={sitesShown} total={siteMatches.length} onMore={moreSites} noun="site" />
           {editable && (
             <AddPlace planId={plan.id} areas={areas} sites={sites} villages={villages} onChanged={changed} />
           )}
@@ -173,7 +191,13 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
           <h2 className="flush">
             {open.length ? `${plural(open.length, "thing")} to look at` : "Nothing to look at ✓"}
           </h2>
-          {open.map((issue) => (
+          {open.length > 1 && <IssueFilters value={issueFilter} onChange={setIssueFilter} issues={open} />}
+          {openShown.length < open.length && (
+            <p className="muted small flush">
+              {openShown.length ? `${plural(openShown.length, "thing")} of ${open.length}` : "Nothing matches."}
+            </p>
+          )}
+          {openShown.slice(0, issuesShown).map((issue) => (
             <IssueCard
               key={issue.id}
               issue={issue}
@@ -184,6 +208,7 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
               onDecide={(decision, note, edit) => decide(issue, decision, note, edit)}
             />
           ))}
+          <ShowMore shown={issuesShown} total={openShown.length} onMore={moreIssues} noun="thing" />
           {decided.length > 0 && <DecidedList issues={decided} />}
           <RatesPanel planId={plan.id} rates={rates} areas={areas} editable={editable} onChanged={changed} />
           <OutsideData planId={plan.id} editable={editable} version={version} onChanged={changed} />
