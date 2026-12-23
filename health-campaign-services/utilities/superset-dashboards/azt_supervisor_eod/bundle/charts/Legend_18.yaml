@@ -1,0 +1,33 @@
+slice_name: Legend
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  query_mode: raw
+  all_columns:
+  - item
+  order_by_cols:
+  - '["ord", true]'
+  groupby: []
+  metrics: []
+  percent_metrics: []
+  adhoc_filters: []
+  row_limit: 20
+  server_pagination: false
+  include_search: false
+  show_cell_bars: false
+  align_pn: false
+  color_pn: false
+  allow_rearrange_columns: false
+  allow_render_html: true
+  column_config: {}
+  conditional_formatting: []
+  table_timestamp_format: smart_date
+  viz_type: table
+  datasource: 8__table
+query_context: null
+cache_timeout: 600
+uuid: cf1ce540-7926-4bcc-a4ea-8fc9d9b63707
+version: 1.0.0
+dataset_uuid: 8ddc8426-b3c3-4caf-a427-e0baa49d3ca8

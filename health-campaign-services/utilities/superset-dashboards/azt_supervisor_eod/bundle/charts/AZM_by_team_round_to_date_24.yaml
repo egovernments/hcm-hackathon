@@ -1,0 +1,84 @@
+slice_name: AZM by team, round to date
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  query_mode: aggregate
+  groupby:
+  - team
+  metrics:
+  - expressionType: SQL
+    sqlExpression: arraySum(mapValues(maxMap(map(team, stock_issued_to_date))))
+    label: Received
+    hasCustomLabel: true
+    optionName: metric_8fe47c0d141d
+  - expressionType: SQL
+    sqlExpression: arraySum(mapValues(maxMap(map(team, stock_returned_to_date))))
+    label: Returned
+    hasCustomLabel: true
+    optionName: metric_9ae4261df068
+  - expressionType: SQL
+    sqlExpression: (arraySum(mapValues(maxMap(map(team, stock_issued_to_date)))) -
+      arraySum(mapValues(maxMap(map(team, stock_returned_to_date)))))
+    label: Used or held
+    hasCustomLabel: true
+    optionName: metric_2e1288057322
+  - expressionType: SQL
+    sqlExpression: arraySum(mapValues(maxMap(map(team, treated_to_date))))
+    label: Children treated
+    hasCustomLabel: true
+    optionName: metric_a1096bd46d4c
+  - expressionType: SQL
+    sqlExpression: if((arraySum(mapValues(maxMap(map(team, stock_issued_to_date))))
+      - arraySum(mapValues(maxMap(map(team, stock_returned_to_date))))) > 0, arraySum(mapValues(maxMap(map(team,
+      treated_to_date)))) / (arraySum(mapValues(maxMap(map(team, stock_issued_to_date))))
+      - arraySum(mapValues(maxMap(map(team, stock_returned_to_date))))), NULL)
+    label: Children per unit used
+    hasCustomLabel: true
+    optionName: metric_b813da017a94
+  all_columns: []
+  percent_metrics: []
+  adhoc_filters: []
+  row_limit: 1000
+  timeseries_limit_metric:
+    expressionType: SQL
+    sqlExpression: (arraySum(mapValues(maxMap(map(team, stock_issued_to_date)))) -
+      arraySum(mapValues(maxMap(map(team, stock_returned_to_date)))))
+    label: Used order
+    hasCustomLabel: true
+    optionName: metric_6672b51c6110
+  order_desc: true
+  server_pagination: false
+  show_totals: true
+  include_search: false
+  show_cell_bars: false
+  align_pn: false
+  color_pn: false
+  allow_rearrange_columns: false
+  allow_render_html: true
+  conditional_formatting:
+  - column: Used or held
+    operator: <
+    targetValue: 0
+    colorScheme: '#FCE6E8'
+  column_config:
+    Received:
+      showCellBars: false
+    Returned:
+      showCellBars: false
+    Used or held:
+      showCellBars: false
+    Children treated:
+      showCellBars: false
+    Children per unit used:
+      d3NumberFormat: ',.1f'
+      showCellBars: false
+  table_timestamp_format: smart_date
+  viz_type: table
+  datasource: 1__table
+query_context: null
+cache_timeout: 600
+uuid: 902b776c-e445-43e7-9d44-1a6acd308ef9
+version: 1.0.0
+dataset_uuid: 16d6451d-837f-4276-9fad-28513535c5c0

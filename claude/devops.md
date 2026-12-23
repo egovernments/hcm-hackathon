@@ -9,6 +9,9 @@ Paths below are relative to `health-campaign-devops/` unless they start at repo 
 - `.github/` changes on the branch are hackathon dashboard commits (Pages build/deploy, team-branch trigger).
 - The team's deployable work is in `health-campaign-services/utilities/airflow-dags/` (section 6) and is
   **not wired into devops**: no env file mentions `airflow` or `supervisor`.
+- Branch `the-daily-dozen-pipeline` adds the HCM analytics pipeline (`airflow-dags/dags/hcm_analytics`) and the AZT
+  supervisor dashboard (`utilities/superset-dashboards/`). They are deployed by their own container
+  (`airflow-dags/hcm_analytics_deploy/`), **not through devops** either.
 
 ## 1. Layout
 ```
@@ -101,6 +104,10 @@ Config YAMLs are **not in this repo**. A git-sync init container clones them int
 - **Deploy gap:** it imports `airflow.sdk` (Airflow 3 task SDK); the fallback covers only the exception classes, so it
   **will not import on the chart's Airflow 2.1.4 (inf)**. To deploy, someone must still: provide Airflow 3, point DAG sync
   here, install the requirements, set env vars/connections, apply `schema.sql`, and (kafka sink) register the persister file.
+- **Analytics pipeline** (`dags/hcm_analytics/`, branch `the-daily-dozen-pipeline`): also Airflow 3. Deployed with
+  `hcm_analytics_deploy/build.sh` as one Airflow 3.0.6 container (LocalExecutor, SQLite, no volume); secrets from a
+  git-ignored `secrets.env`; ClickHouse DDL in `hcm_analytics_deploy/ddl/`. To run it on the devops chart instead,
+  the chart needs Airflow 3 and `dags.gitSync` pointed at `utilities/airflow-dags/dags` on this branch.
 
 ## 7. Terraform (`infra-as-code/terraform/`)
 | Root | Cloud | Notes |
@@ -141,5 +148,6 @@ No root is named for a health environment; which one provisions `health-dev` is 
 | MDMS data | `health-campaign-mdms` repo (not here) |
 | DB migration | service's `-db` image (service source code); toggle in chart `initContainers.dbMigration` |
 | DAG | this team: `health-campaign-services/utilities/airflow-dags/dags/`; devops sync source: `airflow/values.yaml` `dags.gitSync` |
+| Analytics pipeline container | `health-campaign-services/utilities/airflow-dags/hcm_analytics_deploy/` (`Dockerfile.template`, `build.sh`, `ddl/`) |
 | Kafka / ES sizing | env `kafka-v2:`, `elasticsearch-*:` blocks |
 | Cloud resources | `infra-as-code/terraform/<root>/` |
