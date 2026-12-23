@@ -90,7 +90,7 @@ python -m engine sql   --campaign campaign.json           # show every query
 python -m engine check --campaign campaign.json           # does every query run?
 ```
 
-Add `--ruleset file.json` to use a file instead of MDMS.
+Add `--ruleset file.json` to use a file instead of MDMS. The rules are read from the campaign's own tenant; set `MDMS_TENANT_ID` when one tenant holds the rules of every campaign.
 
 The daily run itself is the Airflow job `supervisor_next_best_action_daily` (`../utilities/airflow-dags`). It calls `engine.run` with its own store, which saves into the `nba` tables of `../../recommendation-engine`. The app and Superset read those. This folder has no tables of its own.
 
