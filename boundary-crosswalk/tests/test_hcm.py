@@ -178,3 +178,23 @@ def test_boundary_entities_are_asked_for_by_code_in_batches():
         {"tenantId": "demo", "codes": "a,b", "limit": "2", "offset": "0"},
         {"tenantId": "demo", "codes": "c", "limit": "1", "offset": "0"},
     ]
+
+
+def test_the_http_client_does_not_log_request_lines_with_the_address_or_codes(caplog):
+    """httpx logs each request line at INFO: host, path and query. With the service running at
+    its default level that put the HCM address, the tenant and boundary codes in the log."""
+    from app.main import create_app
+
+    create_app(load_settings({}))  # the app sets what may be logged when it starts
+
+    def handler(request):
+        return httpx.Response(200, json={"Boundary": []})
+
+    settings = load_settings({"HCM_URL": "https://<hcm-host>"})
+    client = httpx.Client(base_url=settings.hcm_url, transport=httpx.MockTransport(handler))
+    with caplog.at_level(logging.INFO):
+        HcmSource(settings, client).boundaries("tenant-x", ["CODE_ONE", "CODE_TWO"], SIGN_IN)
+        HcmSource(settings, client).confirm_records_access("tenant-x", SIGN_IN)
+    for leaked in ("CODE_ONE", "hcm-host", "tenant-x", "HTTP Request", SIGN_IN["authToken"]):
+        assert leaked not in caplog.text
+    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING

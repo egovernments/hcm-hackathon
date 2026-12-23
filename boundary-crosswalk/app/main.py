@@ -71,6 +71,10 @@ def create_app(
 ) -> FastAPI:
     settings = settings or load_settings(deploy_file=DEPLOY_FILE)
     logging.basicConfig(level=settings.log_level)
+    # The HTTP client logs every request line at INFO: the HCM address, the tenant and, for
+    # geometry, boundary codes in the query. None of that belongs in this service's log.
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     database = ReadOnlyDatabase(settings)
     seed, seed_records = SeedSource(settings.seed_dir), SeedRecords(settings.seed_dir)
     # Tenants answered from the seed files: all there are when there is no HCM, and with HCM
