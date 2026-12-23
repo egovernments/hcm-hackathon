@@ -110,7 +110,7 @@ curl $API/dashboard                                             # per health are
 
 `scripts/demo_L6_score.py` plants errors in an invented district and counts how many the comparison finds.
 
-Check the plan against buildings: villages the plan missed, and where a camp reaches more people. It needs a file
+Every plan is checked against buildings too: villages the plan missed, and where a camp reaches more people. It needs a file
 of [Google Open Buildings](https://sites.research.google/open-buildings/) on the server: cut out your district with
 `scripts/cut_buildings.py` and set `MP_BUILDINGS_FILE` and `MP_BUILDINGS_YEAR`. Other makers' buildings can be added
 to the same file; leave `confidence` empty if they give none (Microsoft). Outlines make it more exact: they come from
@@ -119,7 +119,7 @@ HCM, or from a GeoJSON file with HCM codes, which then counts instead.
 ```bash
 curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/shapes.geojson" -F "label=Outlines (synthetic)" \
     -F "data_year=2026" $API/reference-datasets/boundary-shapes
-curl -X POST -H "X-User-Id: u_91c2" $API/buildings              # on; the answer counts them by status
+curl -X POST -H "X-User-Id: u_91c2" $API/buildings              # on again after DELETE; counts them by status
 curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"located_in_id": "<village id>", "reason": "Said by the health area"}' $API/plan/locations/<site id>/position
 curl $API/plan/earlier-places                                   # HCM's facilities, to choose a place from

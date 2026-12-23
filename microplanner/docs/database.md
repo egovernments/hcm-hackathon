@@ -221,7 +221,7 @@ Every later table hangs off this one. All the rows, numbers and issues of later 
 | `boundary_name` | text | Test District | A copy for display only. HCM stays the owner; the code is what counts |
 | `status` | enum | `draft` | See below |
 | `level_map` | jsonb | `{"district":"District","health_area":"HealthArea","settlement":"Village"}` | Our level → the tenant's HCM boundary type (Ch 6) |
-| `reference_sources` | text[] | `{hcm_golden_set, worldpop}` | Which outside sources to use (Ch 10). Add `google_open_buildings` to switch on building suggestions |
+| `reference_sources` | text[] | `{hcm_golden_set, worldpop}` | Which outside sources to use (Ch 10). The first build adds `google_open_buildings` if the server has a file of buildings |
 | `created_by` | text | `u_91c2` | HCM user id. **An id, never a name** (D8) |
 | `created_at` / `updated_at` | timestamp | 2026-12-22 10:02 | |
 
@@ -1678,10 +1678,10 @@ WHERE microplan_id = 'mp_7f3a' AND value <> default_value;
 |---|---|---|---|---|
 | **HCM golden set** | Last campaign's registered households: people, GPS point, HCM boundary code | **Check village numbers.** The only source that may suggest a corrected population, because it counted real people | Village | ✅ With every build, from HCM's tables |
 | **WorldPop** | Estimated people per ~100 m grid square (a model built from the census) | **Check totals**: is a health area's sum plausible? Too rough for one small village | Health area, district | ✅ When its file is on the server (`MP_WORLDPOP_FILE`) |
-| **Google Open Buildings** (L7) | Every rooftop seen in satellite images. No people, no names | **Smart suggestions**: inhabited places the plan misses, sites that reach few people, where to add a booth | Every roof | ⚙ **Switch**: only when the user turns it on and its file is on the server (`MP_BUILDINGS_FILE`) |
+| **Google Open Buildings** (L7) | Every rooftop seen in satellite images. No people, no names | **Smart suggestions**: inhabited places the plan misses, sites that reach few people, where to add a booth | Every roof | ✅ When its file is on the server (`MP_BUILDINGS_FILE`). The user can switch it off for a plan |
 | **Outlines of boundaries** (L7) | Polygons with HCM codes, from HCM's table `boundary` or a file of the user | Say where a village ends, so a building has the right owner (10.9) | Any boundary | ✅ With every build, if HCM has them |
 
-The switch: `microplan.reference_sources` (Ch 1). The default is `{hcm_golden_set, worldpop}`. `POST /buildings` adds `google_open_buildings`, `DELETE /buildings` takes it out again.
+The switch: `microplan.reference_sources` (Ch 1). The default is `{hcm_golden_set, worldpop}`. The first build adds `google_open_buildings` if the server has a file of buildings. `DELETE /buildings` takes it out and `POST /buildings` adds it again. Once a user has decided, the build no longer changes it.
 
 ### 10.2 What happens
 
@@ -1814,7 +1814,7 @@ HA Beta's gap fits with what 10.7 found: Tikem Sud (470) is missing. 1 950 + 470
 
 ### 10.9 Buildings: every roof has one owner (L7)
 
-Only when the user switches it on (`POST /buildings`), and only if the server has the file. Google's file for the area is cut out once with `scripts/cut_buildings.py` and named in `MP_BUILDINGS_FILE`, like WorldPop's. The buildings are read again by every build, and when positions or outlines are loaded.
+Only if the server has the file, and unless the user switched it off for this plan (`DELETE /buildings`). Google's file for the area is cut out once with `scripts/cut_buildings.py` and named in `MP_BUILDINGS_FILE`, like WorldPop's. The buildings are read again by every build, and when positions or outlines are loaded.
 
 #### First: where are the sites?
 
