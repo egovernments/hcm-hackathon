@@ -8,7 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from service import rules, ruleset, settings, typesets
-from service.days import Days
+from service.days import Days, Refused
 from service.server import build
 from service.store import Store
 
@@ -69,7 +69,7 @@ class TypeSetTest(unittest.TestCase):
         self.smc.set_rule("stock_count_gap", dict(enabled=False))
         self.types.save("SMC", dict(rules={"refusals": dict(included=False)}))
         self.assertEqual(self.smc.rules_config()["on"], 7)
-        with self.assertRaises(Exception):
+        with self.assertRaises(Refused):
             self.smc.set_rule("refusals", dict(enabled=True))
 
     def test_a_value_equal_to_the_prepared_set_is_not_kept_and_reset_brings_the_set_back(self):
