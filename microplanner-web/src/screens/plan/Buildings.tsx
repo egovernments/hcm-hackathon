@@ -47,8 +47,8 @@ export function BuildingsPanel({
         {b?.is_on && <Chip tone="green">On</Chip>}
       </div>
       <p className="muted small sub">
-        Google Open Buildings: rooftops seen from space. Finds settlements the files missed and villages too far from
-        their site.
+        {b?.dataset ? datasetCredit(b.dataset) : "Buildings seen from space"}: rooftops seen from space. Finds
+        settlements the files missed and villages too far from their site.
       </p>
       <ErrorNote error={data.error ?? action.error} />
       {b?.is_on && b.dataset && (

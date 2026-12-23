@@ -62,7 +62,6 @@ const CLOSES_BY_ITSELF: Record<string, string> = {
   boundary_unmatched: "Closes when each of its places is decided.",
   calculation_failed: "Closes when the missing value or rate is set.",
   totals_mismatch: "Closes when the mapping is fixed and the plan is built again.",
-  default_value_used: "Closes when each site it names has its own vehicle: click the vehicle on the site to set it.",
 };
 
 export function closesByItself(rule: string): string | null {
@@ -216,6 +215,7 @@ export function buildEdit(fix: Fix, form: FixForm): EditFix | null {
 /** What to do about an issue without a fix, where the card alone does not say it. */
 const WHAT_TO_DO: Record<string, string> = {
   coordinates_far_away: "Mark it as handled, or put the village on the map (Place, in its site's list).",
+  default_value_used: "Click the vehicle on each site it names and set it: then it closes by itself.",
   village_without_population: "Correct the file and upload it as a replacement (Your files, Replace this file).",
 };
 
