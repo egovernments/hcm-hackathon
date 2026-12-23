@@ -87,6 +87,8 @@ export const REASON_DETAILS = {
   THRESHOLD_TOO_STRICT: "Normal work goes over the rule's limit.",
   OTHER: "A harmless cause that no other reason covers, such as no network or stock not yet accepted in the app.",
 };
+/** The reasons that stay when Claude has written some for the flag: common on any flag, or used to tune limits. */
+export const BASE_REASONS = ["BULK_ENTRY", "GPS_ERROR", "THRESHOLD_TOO_STRICT", "OTHER"];
 /** Reasons that feed threshold suggestions (engine design, section 3). */
 export const THRESHOLD_REASONS = ["THRESHOLD_TOO_STRICT", "BULK_ENTRY", "GPS_ERROR"];
 

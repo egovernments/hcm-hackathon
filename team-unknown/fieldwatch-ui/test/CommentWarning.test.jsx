@@ -133,27 +133,58 @@ test("if Claude cannot answer, the step is saved anyway", async () => {
   expect(send).toHaveBeenCalledTimes(1);
 });
 
-test("only the chosen reason's detail shows, and choosing it leaves the note alone", async () => {
+const SUGGESTED = {
+  suggestions: [{ label: "Early start agreed for the heat", code: "APPROVED_HOURS", why: "The 6 early deliveries may have been approved." }, { label: "Phone clock was wrong", code: "OTHER", why: "The time may be off." }],
+  reasons: { GPS_ERROR: "A poor position would not change the time." },
+};
+const names = () => screen.getAllByRole("radio").map((r) => r.closest("label").textContent);
+
+test("the base reasons come first, Claude's for the flag below them, and none is chosen", async () => {
   aiOn = true;
-  suggest.mockResolvedValue({ reasons: {
-    APPROVED_HOURS: "The 6 early deliveries may have been approved.",
-    GPS_ERROR: "A poor position would not change the time.",
-  } });
+  let answer;
+  suggest.mockReturnValue(new Promise((r) => { answer = r; }));
   open("DISMISS");
-  await waitFor(() => expect(suggest).toHaveBeenCalled());
-  await new Promise((r) => setTimeout(r));
+  expect(await screen.findByText(/Claude is looking for reasons/)).toBeTruthy();
+  const base = ["Recorded later in bulk", "GPS error", "Threshold too strict", "Other"];
+  expect(names()).toEqual(base); // the person need not wait
+  answer(SUGGESTED);
+  await screen.findByRole("radio", { name: "Phone clock was wrong" });
+  expect(names()).toEqual([...base, "Early start agreed for the heat", "Phone clock was wrong"]);
   expect(screen.getAllByRole("radio").some((r) => r.checked)).toBe(false);
   expect(screen.getAllByText("AI Generated")).toHaveLength(1);
-  const note = () => screen.getByRole("textbox").value;
-  fireEvent.click(screen.getByRole("radio", { name: "Approved extra hours" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Early start agreed for the heat" }));
   expect(screen.getByText("The 6 early deliveries may have been approved.")).toBeTruthy();
-  expect(screen.getAllByText("AI Generated")).toHaveLength(1);
-  expect(note()).toBe("");
-  type(/^Note/, "Team lead agreed a 04:30 start.");
+  expect(screen.getByText(/Saved as “Approved extra hours”/)).toBeTruthy();
+  expect(screen.getByRole("textbox").value).toBe("");
   fireEvent.click(screen.getByRole("radio", { name: "GPS error" }));
   expect(screen.getByText("A poor position would not change the time.")).toBeTruthy();
   expect(screen.queryByText("The 6 early deliveries may have been approved.")).toBeNull();
-  expect(note()).toBe("Team lead agreed a 04:30 start.");
+});
+
+test("one of Claude's reasons is saved as the engine's reason, with its words before the note", async () => {
+  aiOn = true;
+  suggest.mockResolvedValue(SUGGESTED);
+  askAi.mockResolvedValue({ comments: [{ field: "note", verdict: "fits", reason: "" }] });
+  const send = vi.spyOn(S, "transition").mockResolvedValue(FLAG);
+  const onClose = open("DISMISS");
+  fireEvent.click(await screen.findByRole("radio", { name: "Early start agreed for the heat" }));
+  type(/^Note/, "x".repeat(490));
+  submit();
+  expect(await screen.findByText(/Shorten the note by 23 characters/)).toBeTruthy();
+  expect(send).not.toHaveBeenCalled();
+  type(/^Note/, "Team lead agreed a 04:30 start.");
+  submit();
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(send).toHaveBeenCalledWith(FLAG, { action: "DISMISS", reasonCode: "APPROVED_HOURS", comments: "Early start agreed for the heat. Team lead agreed a 04:30 start." }, undefined);
+  expect(askAi.mock.calls[0][1]).toMatchObject({ choices: { reason: "Early start agreed for the heat" }, comments: [{ text: "Team lead agreed a 04:30 start." }] });
+});
+
+test("without Claude's reasons all seven fixed ones are offered", async () => {
+  aiOn = true;
+  suggest.mockRejectedValue(new Error("Claude is not answering."));
+  open("DISMISS");
+  await waitFor(() => expect(names()).toHaveLength(7));
+  expect(screen.queryByText("Reasons for this flag")).toBeNull();
 });
 
 test("Other needs no note either, and shows nothing written by Claude", async () => {

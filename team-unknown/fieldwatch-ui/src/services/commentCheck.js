@@ -110,7 +110,7 @@ export async function checkComments({ user, flag, action, comments, values, ai }
   const ask = comments.filter((c) => !warnings[c.field]);
   if (!ai || !ask.length) return { warnings, aiError: null, aiChecked: false };
   const choices = {
-    reason: REASONS[values.reasonCode],
+    reason: values.reasonText || REASONS[values.reasonCode],
     action_type: ACTION_TYPES[values.action_type],
     contact_made: CONTACT[values.contact_made],
     action_due: values.action_due || undefined,

@@ -130,11 +130,14 @@ the comment is for and their range of values, not which flags or workers.
 
 A dismissal needs a reason; the note is always optional, for one flag and for
 a group, in the engine (`FlagService`, `CaseService`) too.
-When the dialog opens, Claude writes a line about each reason except *Other* for
-this flag: how it could explain it, or why that is unlikely. Only the chosen reason's line shows,
-below the list, with an *AI Generated* tag beside "Reason"; without AI, a fixed description shows instead.
-Claude chooses nothing and never
-fills the note. Claude
+When the dialog opens, Claude writes up to three harmless reasons for this flag,
+below four base reasons (*Recorded later in bulk*, *GPS error*, *Threshold too
+strict*, *Other*). The engine knows seven fixed reasons, so each of Claude's is
+filed under one of them and its words are saved in front of the note; the dialog
+says so. Choosing a reason shows a line about it for this flag. While Claude is
+thinking the base reasons can already be used, and without AI all seven fixed
+reasons show. Claude chooses nothing and never fills the note box. A group's
+dialog has the seven fixed reasons only. Claude
 gets the rule, severity, measured value, limit and the counts listed in
 `src/services/dismissFacts.js`: no worker, area, flag id, product, time, note
 or other text. It runs under the same conditions as the comment check.

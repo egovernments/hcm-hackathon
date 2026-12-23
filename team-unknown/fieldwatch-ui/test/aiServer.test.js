@@ -137,7 +137,16 @@ test("in engine mode the status says off and a check is refused", async () => {
 });
 
 test("dismiss suggestions: no user data reaches Claude, whatever the browser sends", async () => {
-  const client = fakeClient({ BULK_ENTRY: "The receipt may be entered later.", GPS_ERROR: "Position does not change stock.", OTHER: "x", MADE_UP: "x" });
+  const client = fakeClient({
+    base: { BULK_ENTRY: "The receipt may be entered later.", GPS_ERROR: "Position does not change stock.", OTHER: "x", MADE_UP: "x" },
+    suggestions: [
+      { label: "Stock issue not yet accepted.", code: "OTHER", why: "It may be waiting in the app." },
+      { label: "stock issue not yet accepted", code: "OTHER", why: "A repeat." },
+      { label: "GPS error", code: "GPS_ERROR", why: "Already a base reason." },
+      { label: "Unknown code", code: "MADE_UP", why: "x" },
+      { label: "Recorded on another phone", code: "SHARED_DEVICE", why: "Two people may share one phone." },
+    ],
+  });
   const ai = fieldwatchAi(KEY, { client });
   const flag = {
     id: 987654, tenantId: "TENANT-X", ruleId: "R-LOAD-01", severity: "high", measured: 18.5, threshold: 5,
@@ -148,6 +157,10 @@ test("dismiss suggestions: no user data reaches Claude, whatever the browser sen
   const res = response();
   await ai.handle(request({ flag, comments: "SECRET" }, { url: "/dismiss" }), res, log);
   expect(res.body.reasons).toEqual({ BULK_ENTRY: "The receipt may be entered later.", GPS_ERROR: "Position does not change stock." });
+  expect(res.body.suggestions).toEqual([
+    { label: "Stock issue not yet accepted", code: "OTHER", why: "It may be waiting in the app." },
+    { label: "Recorded on another phone", code: "SHARED_DEVICE", why: "Two people may share one phone." },
+  ]);
   const params = client.beta.messages.create.mock.calls[0][0];
   expect(JSON.stringify(params)).not.toMatch(/SECRET|Asha|W-0000|987654|TENANT-X|17\.123|1781230000000|2026-06-12/);
   expect(JSON.parse(params.messages[0].content)).toEqual({

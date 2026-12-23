@@ -272,7 +272,7 @@ export function fieldwatchAi(env, { client: testClient, shared = null } = {}) {
     }
     if (!inFlight.has(hash)) {
       if (shared) {
-        if (spent >= shared.maxUsd) throw new AiFail(503, "AI_OFF", "The comment check has reached its spending limit.");
+        if (spent >= shared.maxUsd) throw new AiFail(503, "AI_OFF", "Claude has reached its spending limit here.");
         if (!byUser.has(user)) byUser.set(user, []);
         take(byUser.get(user), PER_USER_MINUTE);
       }

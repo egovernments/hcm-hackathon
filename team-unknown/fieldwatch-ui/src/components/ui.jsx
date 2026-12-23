@@ -112,26 +112,34 @@ export function Field({ label, hint, error, warning, required, children }) {
   );
 }
 
-/** Radio choices. detail: { text, ai, foot } about the chosen one is shown under the list, tinted when `ai`; `tag` marks the legend as AI Generated. */
-export function Choices({ legend, name, options, value, onChange, error, required, hint, detail }) {
+/** Radio choices. `extra` ({ title, options, loading }) is a second set below the others, made by AI. detail: { text, ai, foot } about the chosen one is shown under the list, tinted when `ai`. */
+export function Choices({ legend, name, options, value, onChange, error, required, hint, detail, extra }) {
   const id = useId();
+  const list = (of) => (
+    <div className="fw-choices">
+      {Object.entries(of).map(([code, label]) => (
+        <label className="fw-choice" key={code}>
+          <input type="radio" name={name} value={code} checked={value === code} onChange={() => onChange(code)} />
+          {label}
+        </label>
+      ))}
+    </div>
+  );
   return (
     <fieldset className={`fw-field ${error ? "invalid" : ""}`} aria-describedby={error ? `${id}-err` : undefined}>
       <legend>
         {legend}
         {required && <Required />}
-        {detail?.tag && <> <AiTag title="The details about each reason, except Other, are written by Claude from the flag's numbers. Nobody has checked them." /></>}
       </legend>
       {hint && <span className="hint">{hint}</span>}
       {error && <span className="error-text" id={`${id}-err`}>{error}</span>}
-      <div className="fw-choices">
-        {Object.entries(options).map(([code, label]) => (
-          <label className="fw-choice" key={code}>
-            <input type="radio" name={name} value={code} checked={value === code} onChange={() => onChange(code)} />
-            {label}
-          </label>
-        ))}
-      </div>
+      {list(options)}
+      {extra && (
+        <div className="fw-choices-ai" role="group" aria-labelledby={`${id}-ai`} aria-busy={!!extra.loading}>
+          <p id={`${id}-ai`}>{extra.title} <AiTag title="Written by Claude from the rule and the flag's numbers. Nobody has checked them. You decide." /></p>
+          {extra.loading ? <p className="wait" role="status">{extra.loading}</p> : list(extra.options)}
+        </div>
+      )}
       <div role="status">
         {detail?.text && (
           <div className={`fw-choice-detail ${detail.ai ? "ai" : ""}`}>

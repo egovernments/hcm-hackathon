@@ -13,15 +13,16 @@
 // (workflow.commentCheck), where the API stores it (the full mock only), for
 // the district summary on the scoreboard.
 //
-// The chosen dismiss reason shows a line about this flag, written by Claude. It
-// is told the rule and counts only (services/dismissFacts), and it chooses
-// nothing and never fills the note. "Other" has no such line: there the person
-// can explain in the note.
+// For a dismissal Claude writes up to three reasons for this flag, below the base
+// reasons, and a line about the chosen one. It is told the rule and counts only
+// (services/dismissFacts), and it chooses nothing and never fills the note box.
+// The engine knows seven fixed reasons, so each of Claude's is filed under one of
+// them and its words are saved in front of the note. Without Claude all seven show.
 
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Choices, Field, Modal, Notice, useToast } from "./ui.jsx";
-import { ACTIONS, ACTION_TYPES, CONTACT, NO_PERSONAL_DETAILS, REASONS, REASON_DETAILS, THRESHOLD_REASONS } from "../utils/constants.js";
+import { ACTIONS, ACTION_TYPES, CONTACT, BASE_REASONS, NO_PERSONAL_DETAILS, REASONS, REASON_DETAILS, THRESHOLD_REASONS } from "../utils/constants.js";
 import { useCampaignToday, useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError, FIELD_CODES, fieldName, isCode } from "../services/errors.js";
 import { aiAnswers, aiStatusQuery, askAi } from "../services/ai.js";
@@ -57,17 +58,19 @@ export const FORMS = {
 /** The values of a form, with today in a date field that nobody has touched. */
 export const withToday = (form, values, today) => ({ ...values, ...Object.fromEntries(form.filter((f) => f.kind === "date").map((f) => [f.name, values[f.name] ?? today])) });
 
-/** Claude's line about each dismiss reason for this flag: { [reasonCode]: text }. Empty while loading, or where AI is off or fails. */
+const NOTE_LENGTH = 500; // the engine's limit
+
+/** What Claude wrote for this flag: { suggestions: [{ label, code, why }], reasons: { [reasonCode]: text }, loading }. Empty where AI is off or fails. */
 function useAiReasons(flag, enabled) {
   const facts = enabled ? dismissFacts(flag) : null;
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["ai-dismiss", facts],
     queryFn: () => askAi("dismiss", { flag: facts }),
     enabled: !!facts,
     staleTime: Infinity,
     retry: false,
   });
-  return data?.reasons || {};
+  return { suggestions: data?.suggestions || [], reasons: data?.reasons || {}, loading: isLoading };
 }
 
 export function TransitionDialog({ flag, action, tz, onClose }) {
@@ -76,16 +79,19 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
   const toast = useToast();
   const mutation = useTransition(flag.id);
   const ai = aiAnswers(useQuery(aiStatusQuery).data, "dismiss");
-  const aiReasons = useAiReasons(flag, ai && action === "DISMISS");
+  const { suggestions, reasons: aiReasons, loading } = useAiReasons(flag, ai && action === "DISMISS");
   const today = useCampaignToday(tz, form.some((f) => f.kind === "date"));
   // A date nobody has set or cleared yet stays undefined, and shows today.
   const [typedIn, setValues] = useState(() =>
     Object.fromEntries(form.map((f) => [f.name, (f.ctx ? flag.context?.[f.name] : "") ?? (f.kind === "date" ? undefined : "")])),
   );
   const values = withToday(form, typedIn, today);
+  // One of Claude's reasons is chosen as "ai-0", and stands for the engine's reason it is filed under.
+  const written = suggestions.find((_, i) => values.reasonCode === `ai-${i}`);
+  const reasonCode = written?.code ?? values.reasonCode;
   const [errors, setErrors] = useState({});
   const [general, setGeneral] = useState(null);
-  const comments = useCommentCheck({ about: flag, action, form, values });
+  const comments = useCommentCheck({ about: flag, action, form, values: { ...values, reasonCode, reasonText: written?.label } });
   const { checking, anyway, shown } = comments;
   const stillAllowed = (flag.allowedActions || []).includes(action);
 
@@ -99,13 +105,22 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
     comments.changed(name);
   };
 
-  const written = aiReasons[values.reasonCode];
+  const line = written?.why || aiReasons[reasonCode];
   const reasonDetail = {
-    text: written || REASON_DETAILS[values.reasonCode],
-    ai: !!written,
-    tag: Object.keys(aiReasons).length > 0, // beside "Reason", whichever one is chosen
-    foot: THRESHOLD_REASONS.includes(values.reasonCode) && `This reason feeds threshold suggestions for this rule.`,
+    text: line || REASON_DETAILS[reasonCode],
+    ai: !!line,
+    foot: [
+      written && `Saved as “${REASONS[reasonCode]}”, with the words you chose in the note.`,
+      THRESHOLD_REASONS.includes(reasonCode) && "This reason feeds threshold suggestions for this rule.",
+    ].filter(Boolean).join(" "),
   };
+  const fewer = loading || suggestions.length > 0;
+  const reasons = Object.fromEntries(Object.entries(REASONS).filter(([code]) => !fewer || BASE_REASONS.includes(code) || code === values.reasonCode));
+  const extraReasons = fewer ? {
+    title: "Reasons for this flag",
+    loading: loading && "Claude is looking for reasons that fit this flag…",
+    options: Object.fromEntries(suggestions.map((s, i) => [`ai-${i}`, s.label])),
+  } : undefined;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -113,6 +128,8 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
     for (const f of form) {
       if (f.required && !String(values[f.name] ?? "").trim()) missing[f.name] = `${f.label} is required.`;
     }
+    const note = [written && `${written.label}.`, values.comments?.trim()].filter(Boolean).join(" ");
+    if (note.length > NOTE_LENGTH) missing.comments = `Shorten the note by ${note.length - NOTE_LENGTH} characters: the reason you chose is saved with it.`;
     if (Object.keys(missing).length) {
       setErrors(missing);
       return;
@@ -128,8 +145,8 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
     const needed = ENGINE_NEEDS[action];
     if (needed && !context[needed] && !flag.context?.[needed]?.trim()) context[needed] = NO_DETAILS;
     const workflow = { action };
-    if (values.comments?.trim()) workflow.comments = values.comments.trim();
-    if (action === "DISMISS") workflow.reasonCode = values.reasonCode;
+    if (note) workflow.comments = note;
+    if (action === "DISMISS") workflow.reasonCode = reasonCode;
     if (action === "DISMISS" && RECORDS_COMMENT_CHECK && shown.length) workflow.commentCheck = { warned: true, overridden: anyway, verdicts: shown };
     try {
       await mutation.mutateAsync({ flag, workflow, context: Object.keys(context).length ? context : undefined });
@@ -182,8 +199,8 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
         {form.map((f) => {
           if (f.kind === "choices") {
             return (
-              <Choices key={f.name} legend={f.label} name={f.name} options={f.options} value={values[f.name]} error={errors[f.name]} required={f.required} hint={f.hint}
-                onChange={(v) => set(f.name, v)} detail={f.name === "reasonCode" ? reasonDetail : undefined}
+              <Choices key={f.name} legend={f.label} name={f.name} options={f.name === "reasonCode" ? reasons : f.options} value={values[f.name]} error={errors[f.name]} required={f.required} hint={f.hint}
+                onChange={(v) => set(f.name, v)} detail={f.name === "reasonCode" ? reasonDetail : undefined} extra={f.name === "reasonCode" ? extraReasons : undefined}
               />
             );
           }

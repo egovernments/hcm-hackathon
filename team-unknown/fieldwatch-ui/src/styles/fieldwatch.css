@@ -258,6 +258,10 @@ fieldset.fw-field { border: 0; padding: 0; margin: 0 0 14px; }
 .fw-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; border-radius: var(--fw-radius); }
 .fw-choice { display: flex; align-items: center; gap: 8px; border: 1px solid var(--fw-line); border-radius: var(--fw-radius); padding: 8px 10px; cursor: pointer; background: #fff; }
 .fw-choice:last-child:nth-child(odd) { grid-column: 1 / -1; } /* no hole beside the last one */
+.fw-choices-ai { margin-top: 8px; padding: 10px; background: #f7f5fd; border: 1px solid #dcd3f7; border-radius: var(--fw-radius); }
+.fw-choices-ai p { margin: 0 0 8px; font-size: 14px; font-weight: 500; }
+.fw-choices-ai .fw-choices { grid-template-columns: 1fr; }
+.fw-choices-ai .wait { display: grid; place-items: center; min-height: 132px; margin: 0; font-weight: 400; color: var(--fw-ink-2); } /* as tall as three reasons, so what is below stays put */
 .fw-choice-detail { margin-top: 8px; padding: 10px 12px; background: var(--fw-surface-2); border-left: 3px solid var(--fw-line); font-size: 14px; line-height: 20px; }
 .fw-choice-detail.ai { background: #f7f5fd; border-left-color: #c9bdf3; }
 .fw-choice-detail p { margin: 0; }
