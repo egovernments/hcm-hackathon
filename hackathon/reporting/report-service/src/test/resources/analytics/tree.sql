@@ -99,6 +99,9 @@ INSERT INTO stg_project_task (id, tenant_id, project_id, project_beneficiary_cli
 INSERT INTO stg_project_target (id, project_id, beneficiary_type, total_no, target_no, is_deleted, last_modified_time) VALUES
     ('ta21', 'na21', 'INDIVIDUAL', 0, 10, false, 2);
 
+INSERT INTO stg_project_task (id, tenant_id, project_id, project_beneficiary_client_reference_id, additional_details, client_created_time, last_modified_time, is_deleted, status) VALUES
+    ('a111-visit', 'tenant.a', 'A111', 'a111-visit', '{"fields":[{"key":"cycleIndex","value":"01"}]}', 1767312000000, 1, false, 'VISITED');
+
 CREATE TABLE stg_task_resource (
     _ingested_at DateTime64(3) DEFAULT now64(3), id String, tenant_id LowCardinality(String), task_id String,
     quantity Float64, is_deleted Bool, last_modified_time Int64

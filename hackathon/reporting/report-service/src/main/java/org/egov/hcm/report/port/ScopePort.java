@@ -20,5 +20,7 @@ public interface ScopePort {
 
     List<Context> contexts(String tenantId, String userUuid);
 
+    List<Context> campaigns(String tenantId);
+
     Map<String, List<String>> paths(ResolvedScope scope, Collection<String> codes);
 }

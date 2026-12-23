@@ -88,7 +88,7 @@ class InternalCredentialTests {
     void rightCredentialReachesEveryInternalOperation() throws Exception {
         call(INTERNAL + "/internal/insights/_refresh", "Bearer " + credential,
                 ReportServiceApplicationTests.requestExample("/internal/insights/_refresh", null))
-                .andExpect(status().isNotImplemented());
+                .andExpect(status().isServiceUnavailable());
         call(INTERNAL + DISPATCH, "Bearer " + credential, ReportServiceApplicationTests.requestExample(DISPATCH, null))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.dispatched").isArray());
         execute("bearer " + credential).andExpect(status().isNotFound())
@@ -147,7 +147,7 @@ class InternalCredentialTests {
     @Test
     void configuredCredentialIsTrimmed() throws Exception {
         InternalCredential guard = new InternalCredential("  " + credential + "\n");
-        HandlerMethod internal = new HandlerMethod(new InternalController(null, null, null, null),
+        HandlerMethod internal = new HandlerMethod(new InternalController(null, null, null, null, null, null),
                 InternalApi.class.getMethod("executeRun", ExecuteRunRequest.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer " + credential);

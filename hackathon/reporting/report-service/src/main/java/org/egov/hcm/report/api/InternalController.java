@@ -1,7 +1,9 @@
 package org.egov.hcm.report.api;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import org.egov.hcm.report.core.insight.InsightRefresher;
 import org.egov.hcm.report.core.run.RunExecutor;
 import org.egov.hcm.report.core.run.RunMapper;
 import org.egov.hcm.report.core.run.RunNotifier;
@@ -10,6 +12,8 @@ import org.egov.hcm.report.model.DispatchRequest;
 import org.egov.hcm.report.model.DispatchResponse;
 import org.egov.hcm.report.model.DispatchResponseDispatchedInner;
 import org.egov.hcm.report.model.ExecuteRunRequest;
+import org.egov.hcm.report.model.InsightRefreshRequest;
+import org.egov.hcm.report.model.InsightRefreshResponse;
 import org.egov.hcm.report.model.RunResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -21,8 +25,13 @@ public class InternalController implements InternalApi {
     private final RunMapper mapper;
     private final ScheduleDispatcher dispatcher;
     private final RunNotifier notifier;
+    private final InsightRefresher insights;
+    private final Clock clock;
 
-    public InternalController(RunExecutor executor, RunMapper mapper, ScheduleDispatcher dispatcher, RunNotifier notifier) {
+    public InternalController(RunExecutor executor, RunMapper mapper, ScheduleDispatcher dispatcher, RunNotifier notifier,
+            InsightRefresher insights, Clock clock) {
+        this.insights = insights;
+        this.clock = clock;
         this.notifier = notifier;
         this.executor = executor;
         this.mapper = mapper;
@@ -43,5 +52,12 @@ public class InternalController implements InternalApi {
                 result.dispatched().stream().map(d -> new DispatchResponseDispatchedInner(d.scheduleId(),
                         OffsetDateTime.ofInstant(d.dueAt(), ZoneOffset.UTC), d.runId(), d.tenantId(), d.created())).toList(),
                 result.ended(), result.suspended().stream().map(ScheduleDispatcher.Suspended::id).toList()));
+    }
+
+    @Override
+    public ResponseEntity<InsightRefreshResponse> refreshInsights(InsightRefreshRequest request) {
+        InsightRefresher.Result result = insights.refresh(request.getTenantId(), request.getContextId(), request.getBoundaryCode());
+        return ResponseEntity.ok(new InsightRefreshResponse(Responses.ok(request.getRequestInfo()), result.computed(), result.stale(),
+                clock.instant().atOffset(ZoneOffset.UTC)));
     }
 }

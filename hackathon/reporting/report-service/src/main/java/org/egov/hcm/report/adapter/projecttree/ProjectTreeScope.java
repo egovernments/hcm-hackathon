@@ -62,8 +62,17 @@ public class ProjectTreeScope implements ScopePort {
         }
         boolean whole = areas.stream().anyMatch(area -> config.topLevel(area.boundaryType()));
         List<String> codes = whole ? List.of() : areas.stream().map(Jurisdiction::boundaryCode).toList();
+        return contexts(new Caller(tenantId, userUuid, null), whole, codes);
+    }
+
+    @Override
+    public List<Context> campaigns(String tenantId) {
+        return contexts(new Caller(tenantId, null, null), true, List.of());
+    }
+
+    private List<Context> contexts(Caller caller, boolean whole, List<String> codes) {
         Map<Campaign, List<List<String>>> found = new LinkedHashMap<>();
-        for (Map<String, Object> row : store.lookup(Lookup.CONTEXTS, new Caller(tenantId, userUuid, null),
+        for (Map<String, Object> row : store.lookup(Lookup.CONTEXTS, caller,
                 Map.of("whole", whole ? 1 : 0, "codes", codes))) {
             found.computeIfAbsent(new Campaign(row.get("id").toString(), row.get("number").toString(),
                     row.get("name").toString(), row.get("type").toString(),

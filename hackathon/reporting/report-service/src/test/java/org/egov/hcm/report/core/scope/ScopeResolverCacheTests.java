@@ -27,6 +27,11 @@ class ScopeResolverCacheTests {
         volatile boolean down;
         final AtomicInteger calls = new AtomicInteger();
 
+        @Override
+        public List<Context> campaigns(String tenantId) {
+            return List.of();
+        }
+
         private void check() {
             calls.incrementAndGet();
             if (down) {
