@@ -13,7 +13,7 @@ const STATUS_HELP = {
   planned: "Dates may still change. Shown with a dashed border.",
   confirmed: "Dates are fixed. Shown as a solid bar.",
   completed: "The campaign has finished. Shown as a pale bar with a tick.",
-  cancelled: "Will not take place. Shown crossed out and left out of overlaps. Followers who were emailed about it are told.",
+  cancelled: "Will not take place. Shown crossed out and left out of overlaps. Everyone who was emailed about it is told.",
 };
 const HEAVY_WEEK = 3; // this many campaigns in one district in one week is worth a look
 
@@ -313,13 +313,13 @@ const contactDialog = (then) => {
 /** Initials stand in for a logo, for example CT for Child Health Trust. */
 const avatar = (name) => { const words = name.split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w)); return el("i", { class: "avatar", "aria-hidden": "true" }, [words[0], words.length > 1 && words.at(-1)].filter(Boolean).map((w) => [...w][0].toUpperCase()).join("") || "?"); };
 const importPage = () => { if ($("dialog").open) $("dialog").close(); importing.open(); visit({ tab: "import" }); };
-/** A partner's own sheet. The calendar reads it every day, so nothing is entered twice. */
+/** A partner's own sheet or online calendar, read every day, so nothing is entered twice. */
 const sheetSetting = () => {
   const { sheet } = boot.org;
   const act = (action, message) => async (e) => { e.target.disabled = true; try { await api("POST", "/api/sheet", { action }); await refresh(); render(); profileDialog(); toast(message()); } catch (x) { e.target.disabled = false; toast(x.message); } };
-  if (!sheet) return el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Your sheet"), el("div", { class: "muted" }, "Keep planning in your own sheet. We read it every day.")), el("button", { type: "button", onclick: importPage }, "Link a sheet"));
-  return el("div", { class: "setting tall" }, el("div", {}, el("strong", {}, "Your sheet"), el("div", { class: "muted" }, "Read every day. Last read ", new Date(sheet.checked).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), ". ", el("a", { href: sheet.url, target: "_blank", rel: "noopener noreferrer" }, "Open the sheet")), notice(sheet.state === "ok" ? "good" : "warn", sheet.note)),
-    el("div", { class: "row" }, sheet.state === "held" && el("button", { type: "button", class: "primary", onclick: act("publish", () => boot.org.sheet?.note || "Published") }, "Publish the changes"), el("button", { type: "button", onclick: act("read", () => boot.org.sheet?.note || "Read") }, "Read it now"), el("button", { type: "button", onclick: importPage }, "Change the link"), el("button", { type: "button", class: "quiet", onclick: act("remove", () => "Unlinked. Your campaigns stay in the calendar.") }, "Unlink")));
+  if (!sheet) return el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Your sheet or calendar"), el("div", { class: "muted" }, "Keep planning where you plan today. We read it every day.")), el("button", { type: "button", onclick: importPage }, "Link it"));
+  return el("div", { class: "setting tall" }, el("div", {}, el("strong", {}, `Your ${sheet.kind}`), el("div", { class: "muted" }, "Read every day. Last read ", new Date(sheet.checked).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), ". ", sheet.kind === "sheet" && el("a", { href: sheet.url, target: "_blank", rel: "noopener noreferrer" }, "Open the sheet")), notice(sheet.state === "ok" ? "good" : "warn", sheet.note)),
+    el("div", { class: "row" }, sheet.waiting > 0 && el("button", { type: "button", class: "primary", onclick: async (e) => { e.target.disabled = true; try { await importing.openLink(sheet.url); importPage(); } catch (x) { e.target.disabled = false; toast(x.message); } } }, "Answer"), sheet.state === "held" && el("button", { type: "button", class: "primary", onclick: act("publish", () => boot.org.sheet?.note || "Published") }, "Publish the changes"), el("button", { type: "button", onclick: act("read", () => boot.org.sheet?.note || "Read") }, "Read it now"), el("button", { type: "button", onclick: importPage }, "Change the link"), el("button", { type: "button", class: "quiet", onclick: act("remove", () => "Unlinked. Your campaigns stay in the calendar.") }, "Unlink")));
 };
 const resendAlerts = () => el("button", { type: "button", class: "link", onclick: async (e) => { const { email, shared } = boot.org.contact; e.target.disabled = true; try { await api("POST", "/api/contact", { email, shared: Boolean(shared) }); toast(`We sent the link to ${email} again.`); } catch (x) { e.target.disabled = false; toast(x.message); } } }, "Send the link again");
 /** What the organisation has here, what waits for it, and its settings. */
@@ -339,8 +339,9 @@ const profileDialog = () => {
     coordinator && el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Partner organisations"), el("div", { class: "muted" }, "Who has joined. Give a new password to someone who forgot theirs.")), el("button", { type: "button", onclick: partnersDialog }, "Open")),
     coordinator && el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Calendar report"), el("div", { class: "muted" }, "Partners taking part, plans kept up to date and overlaps settled in time.")), el("button", { type: "button", onclick: () => { $("dialog").close(); visit({ tab: "impact" }); } }, "Open")),
     !coordinator && sheetSetting(),
-    !coordinator && el("div", { class: "setting" }, el("div", {}, el("strong", {}, "In your own calendar"), el("div", { class: "muted" }, "Your campaigns, and the ones near them.")), el("button", { type: "button", onclick: () => shareDialog(org.name) }, "Follow")),
+    !coordinator && el("div", { class: "setting" }, el("div", {}, el("strong", {}, "In your own calendar"), el("div", { class: "muted" }, "Your campaigns, and the ones near them.")), el("button", { type: "button", onclick: () => shareDialog(org.name) }, "Add")),
     el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Email and password"), el("div", { class: "muted" }, org.email ? `${org.email}${org.confirmed || !boot.emailEnabled || contact?.email === org.email ? "" : ", not confirmed yet"}` : "No email yet. Add one to reset a forgotten password.")), el("button", { type: "button", onclick: accountDialog }, org.email ? "Change" : "Add email")),
+    canFollow() && el("div", { class: "setting" }, el("div", {}, el("strong", {}, "District alerts"), el("div", { class: "muted" }, org.follows.length ? `On for ${listNames(org.follows.map(districtName), org.follows.length)}.` : "None yet. Hear about every campaign in a district.")), el("button", { type: "button", onclick: () => shareDialog() }, org.follows.length ? "Change" : "Add")),
     el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Alert email", alertsWait() && el("i", { class: "dot" })), el("div", { class: "muted" }, contact ? (contact.confirmed ? contact.email : alertsWait() ? [`Off until you confirm ${contact.email}. `, resendAlerts()] : contact.email) : boot.emailEnabled ? "Not set. Add one to hear about overlaps." : "Email is not set up on this server.")),
       (boot.emailEnabled || contact) && el("button", { type: "button", onclick: () => contactDialog() }, contact ? "Change" : "Add email")),
     el("div", { class: "setting" }, el("div", {}, el("strong", {}, "Sign out"), el("div", { class: "muted" }, "You need your password to sign in again.")),
@@ -418,7 +419,7 @@ const campaignDialog = (existing = null, preset = {}) => {
       districtPicker(c.districts, () => { touched = true; check(); })),
     el("div", { class: "side" }, result),
     el("div", {},
-      field("Status", select(boot.statuses.filter((s) => c.id || s !== "cancelled").map((s) => [s, s === "cancelled" ? "Cancelled (tells followers)" : capital(s)]), c.status, { name: "status", onchange: (e) => { statusHelp.textContent = STATUS_HELP[e.target.value]; } }), statusHelp),
+      field("Status", select(boot.statuses.filter((s) => c.id || s !== "cancelled").map((s) => [s, s === "cancelled" ? "Cancelled (tells everyone who gets alerts)" : capital(s)]), c.status, { name: "status", onchange: (e) => { statusHelp.textContent = STATUS_HELP[e.target.value]; } }), statusHelp),
       field("Planned in (tool)", el("input", { name: "source", value: c.source || "Manual entry", maxlength: 60 }), "For example DHIS2 or a spreadsheet"),
       field("Microplan link (optional)", el("input", { name: "microplan", type: "url", value: c.microplan, maxlength: 500, placeholder: "https://" }), "Only you, the organisations you merged with and coordinators see it. We save the link, never the file."),
       existing && roundsOf(c).length > 0 && notice("info", "This campaign is merged or in a joint round. If you move it far away, it becomes separate again and the others are told.")))],
@@ -442,13 +443,37 @@ const campaignDialog = (existing = null, preset = {}) => {
 /* ---------- follow ---------- */
 const feedUrl = (org) => { const p = new URLSearchParams(); if (org) p.set("org", org); else if (state.district) p.set("district", state.district); if (state.category && !org) p.set("category", state.category); return `${boot.publicUrl}/calendar.ics${p.size ? `?${p}` : ""}`; };
 /** With `org`, that organisation's campaigns and those near them. */
+/** With a confirmed email, one click is enough. Without one, or for a feed, the window with all the ways opens. */
+const canFollow = () => boot.emailEnabled && Boolean(boot.org?.alertEmail);
+const isFollowed = (district) => Boolean(boot.org?.follows?.includes(district));
+const setFollow = async (district, on) => {
+  const { email } = await api("POST", `/api/subscriptions${on ? "" : "/stop"}`, { district });
+  await refresh(); render();
+  toast(on ? `Alerts are on for ${districtName(district)}. They go to ${email}.` : `Alerts are off for ${districtName(district)}.`);
+};
+const followButton = (district) => {
+  const name = districtName(district);
+  if (!canFollow()) return el("button", { class: "primary", onclick: () => shareDialog() }, icon("bell"), `Get alerts for ${name}`);
+  return isFollowed(district) ? el("button", { onclick: () => shareDialog() }, icon("check"), `Alerts on for ${name}`)
+    : el("button", { class: "primary", onclick: async (e) => { e.target.disabled = true; try { await setFollow(district, true); } catch (x) { e.target.disabled = false; toast(x.message); } } }, icon("bell"), `Get alerts for ${name}`);
+};
+/** Following by email for an organisation whose address is known: a district is all it has to choose. */
+const followPanel = () => {
+  const { alertEmail, follows } = boot.org, box = el("section", {});
+  const act = (district, on) => async (e) => { e.target.disabled = true; try { await setFollow(district, on); box.replaceWith(followPanel()); } catch (x) { e.target.disabled = false; toast(x.message); } };
+  const pick = select([["", "Choose a district"], ...boot.districts.filter((d) => !follows.includes(d.code)).map((d) => [d.code, d.name])], follows.includes(state.district) ? "" : state.district, { "aria-label": "District" });
+  box.append(el("h3", {}, icon("bell"), "By email"), el("p", {}, "Alerts go to ", el("strong", {}, alertEmail), ". Nothing to confirm."),
+    el("div", { class: "row" }, pick, el("button", { type: "button", class: "primary", onclick: (e) => (pick.value ? act(pick.value, true)(e) : toast("Choose a district")) }, "Get alerts")),
+    ...(follows.length ? [el("p", {}, el("strong", {}, "Alerts are on for")), el("ul", { class: "follows" }, follows.map((d) => el("li", {}, districtName(d), el("button", { type: "button", class: "link", "aria-label": `Stop alerts for ${districtName(d)}`, onclick: act(d, false) }, "Stop"))))] : []));
+  return box;
+};
 const shareDialog = (org = null) => {
   const url = feedUrl(org);
   const local = /^https?:\/\/(localhost|127\.|\[::1\])/.test(url);
   const what = org ? "Your campaigns, and those near them," : state.district ? `Campaigns and overlaps in ${districtName(state.district)}` : "All campaigns";
-  const choose = org || state.district ? "" : " Choose a district first to follow only that one, with its overlaps.";
+  const choose = org || state.district ? "" : " Choose a district first to get only that one, with its overlaps.";
   // Other people's calendar apps cannot reach a server that runs only on this computer
-  openDialog({ title: org ? "Follow your campaigns" : "Follow without logging in", size: boot.emailEnabled ? "large" : "" }, el("div", { class: boot.emailEnabled ? "two panels" : "panels" },
+  openDialog({ title: org ? "Your campaigns in your own calendar" : boot.org ? "Get alerts" : "Get alerts without signing in", size: boot.emailEnabled ? "large" : "" }, el("div", { class: boot.emailEnabled ? "two panels" : "panels" },
     el("section", {}, el("h3", {}, icon("calendar"), "In your own calendar"),
       ...(local ? [
         el("p", {}, `${what.replace(/,$/, "")}, as a file for your own calendar. It is a copy of today's plan.${choose}`),
@@ -460,7 +485,7 @@ const shareDialog = (org = null) => {
         el("p", {}, el("strong", {}, "Google Calendar: "), "Other calendars, From URL, then paste this address."), copyBox(url, el("input", { readonly: true, value: url, "aria-label": "Feed address", onfocus: (e) => e.target.select() })),
         el("p", { class: "muted" }, "Your calendar app decides how often it checks for changes. This can take a day."),
       ])),
-    boot.emailEnabled ? form([el("h3", {}, icon("bell"), "By email"), el("p", { class: "muted" }, "We write when something changes in the district you choose."), field("Email", el("input", { name: "email", type: "email", required: true, autocomplete: "email" })), field("District", select([["", "Choose a district"], ...boot.districts.map((d) => [d.code, d.name])], state.district, { name: "district", required: true }))], "Send me alerts", async (f) => {
+    canFollow() ? followPanel() : boot.emailEnabled ? form([el("h3", {}, icon("bell"), "By email"), el("p", { class: "muted" }, "We write when something changes in the district you choose."), field("Email", el("input", { name: "email", type: "email", required: true, autocomplete: "email", value: boot.org?.email || undefined })), field("District", select([["", "Choose a district"], ...boot.districts.map((d) => [d.code, d.name])], state.district, { name: "district", required: true }))], "Send me alerts", async (f) => {
       await api("POST", "/api/subscriptions", { email: f.email.value, district: f.district.value });
       f.replaceChildren(el("h3", {}, icon("bell"), "By email"), notice("good", "Check your inbox and confirm. Alerts start after that."));
       touched = false;
@@ -854,7 +879,7 @@ const replyCard = (r, named = false) => {
   const answer = el("input", { required: true, maxlength: 300, placeholder: "Why the dates stay", "aria-label": "Why the dates stay" });
   return el("li", { class: "card says" }, named && campaignLine(c),
     el("p", {}, el("strong", {}, `These dates will not work in ${districtName(r.district)}: `), boot.reasons[r.reason].toLowerCase(), r.note && `. “${r.note}”`),
-    el("p", { class: "muted" }, r.by ? `Said by ${r.by}` : `Said by someone who follows ${districtName(r.district)}`),
+    el("p", { class: "muted" }, r.by ? `Said by ${r.by}` : `Said by someone who gets alerts for ${districtName(r.district)}`),
     r.answer && notice("info", `${r.answeredBy} keeps the dates: “${r.answer}”`),
     actsFor(c) && !r.answer && el("div", { class: "decide" }, c.source !== "HCM" ? el("div", { class: "row" }, el("button", { class: "primary", onclick: () => campaignDialog(c) }, "Change the dates")) : el("p", { class: "muted" }, "To change the dates, change them in HCM."),
       el("details", {}, el("summary", {}, "The dates stay"), form([answer], "Send answer", saveAnd("/api/replies/answer", () => ({ id: r.id, answer: answer.value }), "Answer saved. The district is told.")))),
@@ -1204,10 +1229,10 @@ const views = {
     const flagged = visibleOverlaps().filter((o) => o.end >= boot.today && o.decision !== "dismissed" && !o.joint.includes(code)).sort((x, y) => (y.type === "clash") - (x.type === "clash") || x.start.localeCompare(y.start));
     const together = rounds.filter((r) => isActive(r) && r.districts.includes(code)), clash = flagged.filter((o) => o.type === "clash").length, FIRST = 5;
     const [next, ...others] = upcoming, to = (id) => () => $(id).scrollIntoView({ block: "start" });
-    return [pageHead(`What is coming to ${name}`, null, el("button", { onclick: () => go({ district: "" }) }, icon("left"), "All districts"), filterButton(), el("button", { class: "primary", onclick: () => shareDialog() }, icon("bell"), `Follow ${name}`)),
+    return [pageHead(`What is coming to ${name}`, null, el("button", { onclick: () => go({ district: "" }) }, icon("left"), "All districts"), filterButton(), followButton(state.district)),
       el("div", { class: "stats" }, stat({ n: ahead, label: `${ahead === 1 ? "campaign" : "campaigns"} ahead`, name: "calendar", onclick: to("coming") }), stat({ n: clash, label: clash === 1 ? "clash" : "clashes", name: "alert", kind: clash ? "clash" : "", onclick: to("meeting") }), stat({ n: flagged.length - clash, label: flagged.length - clash === 1 ? "chance to combine" : "chances to combine", name: "link", kind: "combine", onclick: to("meeting") })),
       ...busyIn(code).map((r) => notice("warn", `No time to recover: ${busyText(r)}.`)),
-      !boot.org && boot.emailEnabled && ahead > 0 && el("p", { class: "muted" }, "Will some dates not work here? Follow this district by email, and tell the planners from there."),
+      !boot.org && boot.emailEnabled && ahead > 0 && el("p", { class: "muted" }, "Will some dates not work here? Get alerts for this district by email, and tell the planners from there."),
       el("div", { class: "columns" }, ...(([first, after, meet]) => (stacked.matches ? [first, meet, after] : [el("div", {}, first, after), meet]))([
         el("section", {}, next && next.status !== "cancelled" && [section(next.start <= boot.today ? "Running now" : "Next up"), campaignCard(next, { first: true })]), el("section", {}, section(next && next.status !== "cancelled" ? "After that" : "Campaigns", { id: "coming" }),
           (next && next.status !== "cancelled" ? others : upcoming).length ? cards((next && next.status !== "cancelled" ? others : upcoming).map((c) => campaignCard(c)), stacked.matches) : empty("calendar", next ? "Nothing else is planned" : "No upcoming campaigns match")),
@@ -1334,7 +1359,7 @@ const importing = createImport({
 const accountButtons = () => {
   const add = el("button", { class: "primary", "aria-label": "Add campaign", onclick: () => campaignDialog() }, icon("plus"), narrow.matches ? "Add" : "Add campaign");
   const who = boot.org && el("button", { class: "who", title: "Your organisation", "aria-label": alertsWait() ? `${boot.org.name}, alert email not confirmed` : narrow.matches ? boot.org.name : null, onclick: profileDialog }, avatar(boot.org.name), alertsWait() && el("i", { class: "dot" }), !narrow.matches && el("span", {}, boot.org.name));
-  const others = [!boot.org && ["Sign in", () => signInDialog(), "user"], ["Import", importPage, "upload"], ["Follow", () => shareDialog(), "bell"]].filter(Boolean);
+  const others = [!boot.org && ["Sign in", () => signInDialog(), "user"], ["Import", importPage, "upload"], !canFollow() && ["Get alerts", () => shareDialog(), "bell"]].filter(Boolean);
   if (!narrow.matches) return [who, ...others.map(([label, onclick, name]) => el("button", { onclick, "aria-label": label }, icon(name), el("span", {}, label))), add];
   const menu = el("div", { id: "menu", popover: "auto" }, others.map(([label, act, name]) => el("button", { onclick: () => { menu.hidePopover(); act(); } }, icon(name), label)));
   const open = el("button", { class: "dots square", "aria-label": "More actions", popovertarget: "menu" }, icon("dots"));
