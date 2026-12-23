@@ -4,6 +4,28 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report Assistant in the HCM dashboard
+- Translation keys with English and French wording; messages from HCM's localisation service take priority.
+- Made-up data, a stand-in for the conversation API and sample Excel, CSV and PDF files, with tests. The real APIs will replace these.
+- Hooks for the report list and the conversation, the two places that will call the APIs.
+- Reports table, report tiles, accessible drop-down and styles in HCM colours.
+- Chat button, assistant window with live preview, column editing, download and scheduling.
+- New page at dss/report-assistant with its breadcrumb.
+- A Report Assistant button on the campaign reports page, carrying the campaign over.
+- A note on the code layout, languages, how to run and test it, and what is not done: `docs/report-assistant-dashboard.md`.
+- The Report Assistant opens with a campaign already selected and shows the tenant's localised name.
+- A preview shows as soon as a report is picked, with the usual choices filled in; tags change them, and chat answers say what they answer.
+- The chat button shrinks to its icon after a few seconds and opens up when pointed at.
+- My reports has a New report button, and suggests reports when the list is empty.
+- A report just asked for is highlighted in the table, with a moving bar while it is made.
+- The new report's highlight now shows, and the chat button stays small after a report is closed.
+- The tenant is no longer shown: there is only one, and the top bar already names it.
+- The campaign dates are level with the middle of the campaign drop-down.
+- A notification bell with an unread count and a list: a report that finishes or fails appears there, opens the report when clicked, and can raise a desktop alert. Sample data, shaped like the report service contract.
+- Notifications is now a labelled button at the right of the campaign card.
+- A deployment can set REPORT_TENANT_ID to ask for another tenant's reports than the signed-in user's.
+- The campaign list comes from the report service's context search when REPORT_SERVICE_URL is set.
+
 ### Report service on Java
 - `report-service/`: the new service, Java 25 and Spring Boot 4.2. Models and API interfaces are generated from the contract at build time; an operation that is not built yet answers 501. Public and internal operations have separate base paths, both from configuration.
 - One error handler: every failure answers in the contract's error shape, with the status read from the contract's error catalogue. An unexpected failure answers `INTERNAL_ERROR` with a correlation id and no detail.

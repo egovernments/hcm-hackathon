@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Routes, Route, useLocation } from "react-router-dom";
 import { BreadCrumb } from "@egovernments/digit-ui-components";
@@ -9,6 +9,9 @@ import ViewDashboard from "./ViewDashboard";
 import Inbox from "./Inbox";
 import ReportsListPage from "./ReportsListPage";
 import ReportDetailPage from "./ReportDetailPage";
+import ReportAssistant from "./ReportAssistant";
+import { RA } from "../../configs/reportAssistant/keys";
+import { registerTranslations } from "../../configs/reportAssistant/translations";
 import UserActivity from "../../components/UserActivityTracking/UserActivity";
 
 const ProjectBreadCrumb = ({ location }) => {
@@ -44,7 +47,8 @@ const ProjectBreadCrumb = ({ location }) => {
         Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").slice(-2, -1)[0]) === "LEVEL_ONE" ||
         Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").slice(-2, -1)[0]) === "LEVEL_TWO" ||
         Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "CAMPAIGN_REPORTS" ||
-        Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "REPORT_DETAIL",
+        Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "REPORT_DETAIL" ||
+        Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "REPORT_ASSISTANT",
     },
     {
       internalLink: `/${window?.contextPath}/employee/dss/view-dashboard`,
@@ -84,12 +88,18 @@ const ProjectBreadCrumb = ({ location }) => {
       query: `campaignNumber=${Digit.SessionStorage.get("campaignSelected")?.campaignNumber}&campaignName=${Digit.SessionStorage.get("campaignSelected")?.campaignName}`,
       show:
         Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "CAMPAIGN_REPORTS" ||
-        Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "REPORT_DETAIL",
+        Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "REPORT_DETAIL" ||
+        Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "REPORT_ASSISTANT",
     },
     {
       internalLink: "",
       content: t(I18N_KEYS.NAVIGATION.HCM_REPORT_DETAIL),
       show: Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "REPORT_DETAIL",
+    },
+    {
+      internalLink: "",
+      content: t(RA.TITLE),
+      show: Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "REPORT_ASSISTANT",
     },
   ];
   return <BreadCrumb crumbs={crumbs} />;
@@ -97,6 +107,10 @@ const ProjectBreadCrumb = ({ location }) => {
 
 const App = ({ stateCode, userType, tenants }) => {
   const location = useLocation();
+  const { i18n } = useTranslation();
+
+  // Before the screens render, so that the breadcrumb and the entry button have their wording.
+  useMemo(() => registerTranslations(i18n), [i18n, i18n.language]);
 
   useEffect(() => {
     Digit.SessionStorage.del("HCM_SELECTED_TAB_INDEX");
@@ -113,6 +127,7 @@ const App = ({ stateCode, userType, tenants }) => {
         <Route path="user-activity-tracking" element={<UserActivity />} />
         <Route path="campaign-reports" element={<ReportsListPage />} />
         <Route path="report-detail" element={<ReportDetailPage />} />
+        <Route path="report-assistant" element={<ReportAssistant />} />
       </Routes>
     </div>
   );

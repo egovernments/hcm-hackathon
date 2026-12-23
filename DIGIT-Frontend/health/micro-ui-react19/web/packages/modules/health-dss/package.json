@@ -42,6 +42,7 @@
     "react-data-table-component": "7.6.2",
     "date-fns": "^2.29.3",
     "lodash": "^4.17.21",
+    "prop-types": "^15.8.1",
     "axios": "^1.6.8",
     "xlsx": "^0.18.5"
   },
