@@ -45,6 +45,7 @@ export class StubVoiceEngine extends VoiceEngine {
         this.speaking = this.speaking.then(() => {
             this.spoken.push(text);
             this.busy--;
+            this.emit('said', { text, heard: true });
         });
         return this.speaking;
     }

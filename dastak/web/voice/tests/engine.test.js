@@ -532,3 +532,37 @@ test('with the left-over guard off, a short partial is kept when the line drops'
   socket.drop();
   assert.equal(engine.transcript, 'Fever.');
 });
+
+test('each message is reported once tried, and one the phone could not say gets a tone', async (t) => {
+  const { env, engine } = await listening(t);
+  const tones = [];
+  env.tone = (kind) => tones.push(kind);
+  const said = [];
+  engine.on('said', (line) => said.push(line));
+  engine.speak('Checking');
+  engine.speak('All good');
+  await flush();
+  env.finish.shift()('spoken');
+  await flush();
+  env.finish.shift()('failed');
+  await flush();
+  assert.deepEqual(said, [
+    { text: 'Checking', heard: true },
+    { text: 'All good', heard: false },
+  ]);
+  assert.deepEqual(tones, ['unheard']);
+});
+
+test('a message cut off by stop() is not reported and gets no tone', async (t) => {
+  const { env, engine } = await listening(t);
+  const tones = [];
+  env.tone = (kind) => tones.push(kind);
+  const said = [];
+  engine.on('said', (line) => said.push(line));
+  const spoken = engine.speak('Checking');
+  await flush();
+  engine.stop();
+  await spoken;
+  assert.deepEqual(said, []);
+  assert.deepEqual(tones, []);
+});

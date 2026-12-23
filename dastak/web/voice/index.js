@@ -3,6 +3,7 @@ import { ElevenLabsVoiceEngine } from './elevenlabs.js';
 export { DEFAULT_AUDIO } from './browser.js';
 export { DEFAULT_GUARDS, ElevenLabsVoiceEngine, SPOKEN, describeGuards, } from './elevenlabs.js';
 export { VoiceEngine, } from './engine.js';
+export { ATTEMPTS, END_MS, START_MS, SpeechQueue, sayWatched } from './speaker.js';
 export { DEFAULT_GATE, VoiceGate } from './gate.js';
 export { findCommands, parseSegment, settledCommands, stripCommands } from './matcher.js';
 export { StubVoiceEngine, STUB_SCRIPT } from './stub.js';
