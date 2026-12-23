@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 from typing import Any, cast
 
@@ -9,6 +10,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -18,6 +20,7 @@ from app.adapters.storage import LocalFileStore
 from app.core.config import get_settings
 from app.core.errors import ConflictError
 from app.domain.actor import Actor
+from app.domain.package import MicroplanPackage
 from app.services.planning.build import build_plan
 from tests.api import set_status
 from tests.plans import Json, Plan
@@ -458,3 +461,26 @@ def test_data_that_arrives_while_the_build_waits_for_hcm(
 
 
 # ---------------------------------------------------------------- the files of the final plan
+def test_the_package_names_the_sources(plan: Plan, worldpop: RasterGrid) -> None:
+    plan.golden(households(("Dembe", 590)), label="LLIN 2025 registrations (synthetic)")
+    assert plan.failed() == []
+    package = plan.package()
+    MicroplanPackage.model_validate(package)
+    assert [
+        (d["source"], d["label"], d["data_year"], d["licence"]) for d in package["quality"]["outside_data"]
+    ] == [("hcm_golden_set", "LLIN 2025 registrations (synthetic)", 2025, None)]  # no positions: no WorldPop
+
+    plan.reopen_review()
+    plan.golden()
+    plan._ok(plan.decide(plan.issues(MISSING)[0], "accepted"))
+    assert plan.failed() == []
+    sources = plan.package(version=2)["quality"]["outside_data"]
+    assert [(d["source"], d["licence"]) for d in sources] == [
+        ("hcm_golden_set", None),
+        ("worldpop", "CC BY 4.0"),
+    ]
+    book = load_workbook(io.BytesIO(plan.download("xlsx", 2).content))
+    rows = list(book["Outside data"].iter_rows(values_only=True))
+    assert rows[0] == ("Source", "What", "Year", "Records", "Licence")
+    assert rows[1] == ("Hcm golden set", "LLIN 2025", 2025, 924, None)
+    assert (rows[2][0], rows[2][4]) == ("Worldpop", "CC BY 4.0")

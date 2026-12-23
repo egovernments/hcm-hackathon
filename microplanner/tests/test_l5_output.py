@@ -59,7 +59,7 @@ def test_package_of_the_story(plan: Plan) -> None:
     MicroplanPackage.model_validate(package)  # the file can be read again
     header = package["header"]
     assert (header["package_version"], header["plan_version"], header["finalised_by"]) == (
-        "2.0",
+        "2.1",
         1,
         USER,
     )
@@ -144,7 +144,7 @@ def test_no_personal_data_in_the_files(plan: Plan) -> None:
 # ---------------------------------------------------------------- the Excel file
 def test_workbook_of_the_story(plan: Plan) -> None:
     tables = _tables(plan.download("xlsx").content)
-    assert list(tables) == ["Summary", "Sites", "Villages", "Rates", "Issues", "Checks"]
+    assert list(tables) == ["Summary", "Sites", "Villages", "Rates", "Issues", "Checks", "Outside data"]
     total = tables["Summary"][-1]
     assert total[:5] == ["Total", 4891, 978, 2446, 50]
     header, *villages = tables["Villages"]

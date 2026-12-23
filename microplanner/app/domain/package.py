@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-PACKAGE_VERSION = "2.0"
+PACKAGE_VERSION = "2.1"  # 2.1: quality.outside_data
 
 Origin = Literal["file", "computed", "user"]
 
@@ -174,12 +174,24 @@ class PlanIssue(_Part):
     decided_at: datetime | None
 
 
+class OutsideData(_Part):
+    """A source the plan was compared with. What it found is in ``issues``."""
+
+    source: str
+    label: str
+    data_year: int
+    record_count: int  # households, or grid squares with people
+    licence: str | None  # name the source when you publish numbers that come from it
+    sha256: str  # of the file it was loaded from
+
+
 class Quality(_Part):
     score: float  # the share of sites and settlements that no open warning names
     coverage: dict[str, int]
     integrity_run: int
     checks: list[Check]
     issues: list[PlanIssue]
+    outside_data: list[OutsideData]
 
 
 class Source(_Part):
