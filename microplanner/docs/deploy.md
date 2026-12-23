@@ -52,6 +52,13 @@ has the invented district of the tests: use the boundary code `TST_DIST` and upl
   [SECURITY.md](../SECURITY.md).
 * No files of campaigns or places from HCM go into Git or into the image.
 
+## With HCM's tables instead of the sample district
+
+Leave `MP_HCM_BOUNDARY_FILE` out of `api.env`. The API then reads the schema `hcm` of the database and does not start
+without it (README, "HCM's tables"). Load a copy with `scripts/load_hcm_tables.py` from a computer that reaches the
+database, or let HCM's own tables be in that schema: the app only reads them, so its user needs `SELECT` there and
+nothing else.
+
 ## Try the same on your computer
 
 ```bash

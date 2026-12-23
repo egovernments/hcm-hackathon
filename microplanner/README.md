@@ -21,6 +21,7 @@ cp .env.example .env              # sets MP_DATABASE_URL to the local Docker dat
 
 docker compose up -d db          # Postgres + PostGIS on localhost:5433
 uv run alembic upgrade head      # create the tables
+uv run python scripts/load_hcm_tables.py --boundaries tests/fixtures/boundaries.json   # HCM's tables, see below
 
 uv run pytest                    # uses its own database, microplanner_test
 uv run python scripts/demo_L8.py # the current layer's demo (its own database, microplanner_demo)
@@ -80,23 +81,26 @@ curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"served_by_id": "<site id>", "reason": "Closer"}' $API/plan/locations/<village id>
 ```
 
-Compare the plan with last campaign's households: a CSV file with `boundary_code`, `latitude`, `longitude` and
-`people`. Villages that are missing or far off become issues, and accepting one corrects the plan. With WorldPop's
+The build compares the plan with last campaign's households, which it takes from HCM by itself. Villages that are
+missing or far off become issues, and accepting one corrects the plan. With WorldPop's
 GeoTIFF of the country on the server (`MP_WORLDPOP_FILE` and `MP_WORLDPOP_YEAR`, from
 [worldpop.org](https://www.worldpop.org)), the totals of the health areas are checked too.
 
 ```bash
+curl $API/comparison                                            # every source next to our numbers
+curl $API/comparison/without-past-data                          # villages HCM has no households of
+# HCM does not have them? Upload a CSV; it then counts instead of HCM's:
 curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/golden_set.csv" -F "label=LLIN 2025 (synthetic)" \
     -F "data_year=2025" $API/reference-datasets/golden-set
-curl $API/comparison                                            # every source next to our numbers
 ```
 
 `scripts/demo_L6_score.py` plants errors in an invented district and counts how many the comparison finds.
 
 Check the plan against buildings: villages the plan missed, and where a camp reaches more people. It needs a file
 of [Google Open Buildings](https://sites.research.google/open-buildings/) on the server: cut out your district with
-`scripts/cut_buildings.py` and set `MP_BUILDINGS_FILE` and `MP_BUILDINGS_YEAR`. Outlines of the boundaries (GeoJSON
-with HCM codes, also of the neighbours) make it more exact.
+`scripts/cut_buildings.py` and set `MP_BUILDINGS_FILE` and `MP_BUILDINGS_YEAR`. Other makers' buildings can be added
+to the same file; leave `confidence` empty if they give none (Microsoft). Outlines make it more exact: they come from
+HCM, or from a GeoJSON file with HCM codes, which then counts instead.
 
 ```bash
 curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/shapes.geojson" -F "label=Outlines (synthetic)" \
@@ -104,6 +108,9 @@ curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/shapes.geojson" -F "label=O
 curl -X POST -H "X-User-Id: u_91c2" $API/buildings              # on; the answer counts them by status
 curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"located_in_id": "<village id>", "reason": "Said by the health area"}' $API/plan/locations/<site id>/position
+curl $API/plan/earlier-places                                   # HCM's facilities, to choose a place from
+curl -X POST -H "X-User-Id: u_91c2" -H "Content-Type: application/json" $API/issues/decide-all \
+    -d '{"rule": "last_site_place", "decision": "accepted"}'     # every site where it was in the last campaign
 curl $API/camps                                                 # what 0, 1, 2 ... extra camps would bring
 ```
 
@@ -135,8 +142,21 @@ curl -OJ -H "X-User-Id: u_91c2" -F "file=@campaign.xlsx" $API/hcm-export       #
 
 `scripts/demo_L8.py --file campaign.xlsx` shows the target columns of a real file and nothing else of it.
 
-HCM is reached at `MP_HCM_BASE_URL` (see `.env.example`). Without a running HCM, set
-`MP_HCM_BOUNDARY_FILE=tests/fixtures/boundaries.json`: the sample tree that the demo and the tests read.
+## HCM's tables
+
+The app reads HCM's own tables, in the schema `hcm` of the same database: boundaries with their names and outlines,
+the households of the last campaign, and facilities. It only reads them, and it does not start without them. A computer
+without HCM gets a copy:
+
+```bash
+uv run python scripts/load_hcm_tables.py --help                 # which files it takes
+uv run python scripts/load_hcm_tables.py --boundaries tests/fixtures/boundaries.json   # the sample tree
+```
+
+Which area a plan is about is found by name or code: `GET /boundaries/search?q=kimpangu`. With
+`MP_HCM_BOUNDARY_FILE` the app reads only boundaries, from a JSON file, and no HCM tables: the first deployment does so.
+
+Keep files with HCM data, also anonymised, outside this repository.
 
 Claude proposes the mapping when `MP_LLM_PROVIDER=claude` and `ANTHROPIC_API_KEY` are set in `.env`. Without it,
 code alone proposes what it is sure of. `scripts/demo_L2.py --live` tries it on synthetic files and prints the cost.

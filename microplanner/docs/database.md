@@ -33,10 +33,11 @@ This chapter lists them, so later chapters can point back to them.
 
 | Thing | Where it lives | In our DB? |
 |---|---|---|
-| **HCM boundary tree** (District > Health Area > Village, with codes) | HCM boundary service (a test copy is in `tests/fixtures/boundaries.json`) | No. HCM owns it. We read it and never copy the whole tree. We only store the codes we matched to (Chapter 6). |
+| **HCM boundary tree** (District > Health Area > Village, with codes) | HCM's own tables, in the schema `hcm` of the same database (`scripts/hcm_tables.sql`; a test copy of the tree is in `tests/fixtures/boundaries.json`) | No. HCM owns it. We read it and never copy the whole tree. We only store the codes we matched to (Chapter 6). |
 | **Campaign template** (fields, formulas, default rates for an LLIN campaign) | Written as `app/profiles/llin_mass_campaign.json` in the repo | **Yes, as a copy.** When the service starts, each template file is loaded into the `campaign_template` table (Chapter 1). Plans then point to a template row. |
 | **Uploaded file bytes** (the actual .xlsx / .csv) | File storage on disk (later object storage) | Databases are bad at big binary files. The DB keeps the file's details and a fingerprint (Chapter 2). |
-| **Raw outside data** (WorldPop raster, golden-set export; later Google building files) | WorldPop: a file on the server. Golden set: uploaded, read, not kept | These are millions of rows. We read only the part around our villages and keep households of our area only (Chapter 10). |
+| **Last campaign in HCM** (households, facilities, outlines) | HCM's own tables, as above | Only what a plan needs: the households and outlines of its area, taken with every build (10.2). |
+| **Raw outside data** (WorldPop raster, files with buildings) | Files on the server. Households or outlines that HCM does not have: uploaded, read, not kept | These are millions of rows. We read only the part around our villages and keep households of our area only (Chapter 10). |
 
 ### 0.2 Our example: what the user brings
 
@@ -505,6 +506,8 @@ So the engine copies the last value seen above. It does this only for the four g
 
 **Where copying stops.** A new health area starts a new block, so a blank site below it is really missing, and is not copied from the previous health area. In the same way, a new site stops the copying of residence type and transport. If a row types a new site but leaves the health area blank, the health area is still copied.
 
+**Values on the total row.** Some files write a site's transport or facility type only on its "Total" row. It belongs to the site, so the site's village rows without a value get it, and `filled_down` names the cell of the total row. The total row itself is still skipped.
+
 **Which rows are skipped.**
 
 | `skip_reason` | When |
@@ -914,7 +917,9 @@ WHERE microplan_id = 'mp_2b10' AND code IS NULL AND is_confirmed;
 
 The file says *"Kalgoa 1"*. HCM knows it as boundary **`TST_A_V1`**. Everything that goes back to HCM (the export, the census) needs the **code**, not the name. This chapter links each place name in the file to an HCM boundary code.
 
-The engine fetches the boundary tree **below the plan's area only**, which is `microplan.boundary_code = TST_DIST` (D11), and matches **top-down**:
+The user finds the plan's area by typing a part of its name or code (`GET /boundaries/search`); small spelling mistakes are fine. The answer says whether the area has villages below it.
+
+The engine reads the boundary tree **below the plan's area only**, which is `microplan.boundary_code = TST_DIST` (D11), and matches **top-down**:
 
 1. **Health areas first.** "HA Alpha" is matched against the health areas under `TST_DIST`.
 2. **Then villages, only under their matched health area.** "Kalgoa 1" is matched only against the villages under `TST_HA_A`. If HA Beta also had a "Kalgoa 1", it could never be picked by mistake.
@@ -1671,19 +1676,21 @@ WHERE microplan_id = 'mp_7f3a' AND value <> default_value;
 
 | Source | What it is | Its job | Level | On? |
 |---|---|---|---|---|
-| **HCM golden set** | Last campaign's registered households: people, GPS point, HCM boundary code | **Check village numbers.** The only source that may suggest a corrected population, because it counted real people | Village | ✅ When the user loads it |
+| **HCM golden set** | Last campaign's registered households: people, GPS point, HCM boundary code | **Check village numbers.** The only source that may suggest a corrected population, because it counted real people | Village | ✅ With every build, from HCM's tables |
 | **WorldPop** | Estimated people per ~100 m grid square (a model built from the census) | **Check totals**: is a health area's sum plausible? Too rough for one small village | Health area, district | ✅ When its file is on the server (`MP_WORLDPOP_FILE`) |
 | **Google Open Buildings** (L7) | Every rooftop seen in satellite images. No people, no names | **Smart suggestions**: inhabited places the plan misses, sites that reach few people, where to add a booth | Every roof | ⚙ **Switch**: only when the user turns it on and its file is on the server (`MP_BUILDINGS_FILE`) |
-| **Outlines of boundaries** (L7) | Polygons with HCM codes, from a file of the user | Say where a village ends, so a building has the right owner (10.9) | Any boundary | ✅ When the user loads them |
+| **Outlines of boundaries** (L7) | Polygons with HCM codes, from HCM's table `boundary` or a file of the user | Say where a village ends, so a building has the right owner (10.9) | Any boundary | ✅ With every build, if HCM has them |
 
 The switch: `microplan.reference_sources` (Ch 1). The default is `{hcm_golden_set, worldpop}`. `POST /buildings` adds `google_open_buildings`, `DELETE /buildings` takes it out again.
 
 ### 10.2 What happens
 
-1. **The user loads the golden set** as a CSV file, before or after the build. Four columns are read: boundary code, latitude, longitude, people. Every other column is ignored, positions are rounded to about 100 m, and the file itself is not kept (D8). Households outside the plan's area are counted and skipped. (Later, L8: a live call to HCM's household service instead of the file.)
+1. **The build takes the golden set from HCM**: the households of the plan's area, with village, position, number of people and date. HCM keeps those of every campaign, so only the newest and those of the 365 days before it count. Positions are rounded to about 100 m. Nothing is loaded again when nothing has changed.
+   - **HCM does not have them?** The user loads a CSV file with four columns: boundary code, latitude, longitude, people. The file itself is not kept (D8). What a user loaded is never replaced by HCM's data; taking it out brings HCM's back with the next build. Outlines work the same way.
+   - **Coordinates of the file that can't be right** are not used: more than 50 km from where HCM knows the village, or, if HCM knows nothing, 300 km from the other villages. If latitude and longitude only changed places, accepting turns them around (`coordinates_swapped`, `coordinates_far_away`).
 2. **Place our villages.** Our file has no coordinates, so a village's point is the middle (the median) of its golden-set households. This fills an empty `location.point`, with `point_source = golden_set` (Ch 7). A point from the file or a user is never replaced.
 3. **Golden set → each HCM village.** Add up the people registered in the village's boundary code or below it. Also for villages the plan does not have.
-4. **WorldPop → each health area and the plan.** Add up the grid squares within 2 km of a village. HCM gives us no shapes of areas, so a square belongs to its nearest village, and through it to one health area. Villages of the golden set that the plan misses take part too: otherwise their people would vanish from both sides.
+4. **WorldPop → each health area and the plan.** With outlines, a square belongs to the village it touches, else to the health area it touches; the people behind the border don't count. Without an outline of the health area, add up the grid squares within 2 km of a village: a square belongs to its nearest village, and through it to one health area. Villages of the golden set that the plan misses take part too: otherwise their people would vanish from both sides.
 5. **Compare.** **Gap % = (source − ours) ÷ ours**, where "ours" is `location_value.final_value` (Ch 8). Our side is compared again after every change to the plan; the source's own numbers are worked out by the build, and when the golden set is loaded or taken out.
    - Golden-set gap above 15% → a **warning**. Only a **higher** number comes with a fix: the last campaign may have missed people, but it invented none.
    - WorldPop gap above 15% → an **information** issue, with no fix: *"look again at this area"*.
@@ -1789,6 +1796,10 @@ If the golden set is **lower** by more than 15%, there is a warning without a fi
 
 **A village HCM knows but the file doesn't:** `TST_B_V3` Tikem Sud matched no file row (Ch 6), but the golden set registered 470 people there: *"Tikem Sud (HA Beta): 470 people registered in 2025, but the plan does not have it. Accept to add it, served by Site Beta 1."* The site is the one that serves the nearest village of the same health area. The message goes on with the villages of that area HCM doesn't know (*"First make sure that it is not one of these: New Settlement"*), because the same village under another name would be planned twice.
 
+**The file has the village, but without a population:** the message says so (*"Kalgoa 2 (HA Alpha): row 3 of the file has no population for it"*), and accepting adds it with the registered number.
+
+**A village without past data** has no row here, and that is not "no difference": `GET /comparison/without-past-data` lists them.
+
 **A whole health area is missing:** the plan has nothing from it, probably because its file was not uploaded. One warning for the area, not one blocking issue per village.
 
 ### 10.8 Worked example B: areas vs WorldPop (synthetic)
@@ -1840,7 +1851,7 @@ With an outline, there. HCM usually has none, so the user can load a GeoJSON fil
 | `id` | bigint | 512 | |
 | `reference_dataset_id` | → `reference_dataset.id` | ds_goog | Source `google_open_buildings` |
 | `point` | geometry | POINT(15.2 10.1) | The middle of the roof |
-| `area_m2` / `confidence` | numeric | 41.5 / 0.86 | Below 10 m² or 0.7 a roof is not used, only counted in `skipped` |
+| `area_m2` / `confidence` | numeric | 41.5 / 0.86 | Below 10 m² or 0.7 a roof is not used, only counted in `skipped`. No confidence (Microsoft gives none): it is used |
 | `shape_code` | text | TST_A_V1 | The outline it is in, if any |
 | `status` | enum | `covered` | See below. Worked out again after every change to the plan |
 | `location_id` | → `location.id` | loc_kal1 | Its village, if the plan has it |
@@ -1894,6 +1905,8 @@ Camps are only suggested in villages or groups of buildings of the **same health
 | 3 | 3 981 | 100% | Dembe, Tikem Nord, Kalgoa 2 |
 
 How: always take the next best place, then exchange one or two of them as long as that helps; how many camps each health area gets is worked out exactly. On 900 invented health areas this was the best possible choice 899 times.
+
+**Where a site was before.** No file says where a site stands, but HCM knows many of them as a facility with an address. After a build, each site without a position whose name clearly is one of the facilities of its health area gets the suggestion `last_site_place`: accept to use that place again, edit to choose another. If HCM has no coordinates but the village, the site is suggested to stand in that village, marked as approximate. `GET /plan/earlier-places` lists all facilities to choose from.
 
 **What it does not know:** roads, rivers, hills and travel time (distances are straight lines), and how many people one site can serve in a day. The user always decides.
 
@@ -1994,11 +2007,15 @@ Every check in every chapter writes into this **one table**, so the user has one
 | Ch 7 tree | `distance_to_old_site` | A village was moved; its distance in the file is the one to its old site | problem |
 | Ch 7 build | `subtotal_differs` | A total in the file doesn't fit its villages. One issue per sheet | problem |
 | Ch 8 numbers | `population_not_positive` | Villages with 0 people. One issue lists all of them | problem |
+| Ch 3 rows | `village_without_population` | A row with a village and no number of people is left out. One issue per sheet | problem |
+| Ch 8 numbers | `default_value_used` | Sites whose file says no vehicle the plan knows ("Other"): the template's default is assumed. Only information when no file has any | problem |
 | Ch 8 numbers | `calculation_failed` | A formula lacks a value or a rate (blocking) | problem |
 | Ch 9 rates | `file_rate_differs` | The households in the file fit 5.3 people per household, the plan uses 5. One question per rate, not one per village; asked when the totals differ by more than 2% | problem |
 | Ch 10 golden set | `source_gap_golden` | Kalgoa 1 +15.6%. With a fix only if the last campaign counted more | source_gap |
 | Ch 10 golden set | `missing_from_file` | Tikem Sud (blocking) | problem |
 | Ch 10 golden set | `area_missing_from_file` | People were registered in a health area the plan has nothing from. One issue per area | problem |
+| Ch 10 positions | `coordinates_swapped` | Latitude and longitude in the wrong order. Accept to turn them around | problem |
+| Ch 10 positions | `coordinates_far_away` | Coordinates far from the village HCM knows; they are not used | problem |
 | Ch 10 WorldPop | `area_gap_worldpop` | HA Beta +22.1% | source_gap |
 | Ch 10 outlines | `boundary_overlap` | Two outlines cover the same land, by more than 1% of the smaller one | problem |
 | Ch 10 outlines | `shape_outside_plan` | Outlines whose code is not in the area of the plan; they count as neighbours | info |
@@ -2008,6 +2025,7 @@ Every check in every chapter writes into this **one table**, so the user has one
 | Ch 10 buildings | `too_few_villages_on_map` | Less than 70% of the people have a known place, so no gaps are reported | info |
 | Ch 10 sites | `site_without_position` | Nobody said where 2 sites are. One issue per plan | info |
 | Ch 10 sites | `low_site_coverage` | Less than 80% of the people live in reach of their site | info |
+| Ch 10 sites | `last_site_place` | HCM knows where this site was in an earlier campaign. One issue per site | suggestion |
 | Ch 10 sites | `closer_site` / `move_site` / `add_booth` | An extra camp in Dembe brings 600 more people within 3 km | suggestion |
 | Template suggestion rules | `transport_suggestion` | motorbike → tricycle | suggestion |
 | Ch 13 final check | `totals_mismatch` | A final check failed: the numbers don't add up (blocking). Closes with the next run that passes | problem |
@@ -2070,6 +2088,7 @@ A fix is always one of a few **commands**, the same ones the screen uses:
 | `move_settlement` | Serve a village from another site | `location.served_by_id` (Ch 7) |
 | `add_site` | Add a camp or booth in a village or at a point, and move villages to it (`serves`) | A new `site` location, `served_by_id` of its villages |
 | `set_position` | Put a site or village somewhere else | `location.point`, `located_in_id`, `is_temporary` |
+| `set_positions` | The same for many places at once: the turned-around coordinates of `coordinates_swapped` | `location.point` |
 
 Accepting and running the fix is one transaction: if the fix can't run, the issue stays open. On a final plan nothing can be decided; open the review again first (Ch 13.3).
 
@@ -2083,6 +2102,8 @@ What a `suggested_fix` holds:
  "is_temporary": true, "serves": ["loc_dembe"]}
 {"command": "set_position", "location_id": "loc_site_a1", "located_in_id": "loc_kal2"}
 ```
+
+**Many at once.** `POST /issues/decide-all` accepts or rejects every open issue of one rule, for example all `last_site_place`, in one transaction. Each issue keeps its own decision.
 
 After any command: recalculate (Ch 8), log it (Ch 12), and run the checks again. Because of `dedupe_key`, a decided issue isn't raised again. (After a rejected suggestion for a site, the next best place is suggested.) A **new** finding with a new key still appears.
 

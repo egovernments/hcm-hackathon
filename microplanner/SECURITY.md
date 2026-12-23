@@ -24,6 +24,7 @@
 | Text in Excel stays text | A village called `=HYPERLINK(...)` can't become a formula in the file we make (tested). |
 | No SQL built from input | All queries go through SQLAlchemy with bound parameters. The one f-string SQL (`recreate_database`) only accepts names matching `*_test` / `*_demo`. |
 | Errors don't leak internals | Validation errors name the field and the rule but never echo the rejected value (tested). Domain errors return a short message; unexpected errors return FastAPI's generic 500; HCM failures return "The HCM request failed" and are logged server-side only. |
+| HCM's tables are only read | Every statement on the schema `hcm` is a `SELECT`. Of a household only the village, position, number of people and date are read; `individual` and `household_member` are never touched (D8). |
 | HCM's answers are not trusted | They are checked against the expected shape before use; anything else is a 502 (tested). Place names go to HCM in no request: the tree is fetched by the plan's boundary code and compared here. |
 | History can't be rewritten | `change_log` refuses `UPDATE` with a database trigger (tested). |
 | Dependencies checked | CI runs `pip-audit` on the locked versions. Ruff's `S` (bandit) rules run on every change. |
