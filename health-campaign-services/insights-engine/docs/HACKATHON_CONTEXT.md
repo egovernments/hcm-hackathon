@@ -434,6 +434,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | How: the recommendation engine is not changed. Rules that have both `levels` and `plansByCause` keep and show both. Default conditions joined by "and" stay, with editable numbers. Severity and cause lines can still be deleted. Which measure a further severity uses, per check: `LEVEL_CONDITION` in `severityRulesets.js` (coverage: the expected final coverage; late first dose: days in a row). A new action has a short list of causes. "A team has time to spare" is not offered there, because it never holds in an evening run. A new action for a cause gets the standard effect + 0.1. | CLAUDE, to be confirmed |
 | 2026-12-23 | `recommendation-engine`: severity of a problem = importance x size x days in a row. Importance is the severity of the rule in MDMS. | USER |
 | 2026-12-23 | How: a special severity of a rule (`levels`) is the least that a problem gets. | CLAUDE |
+| 2026-12-23 | `recommendation-engine`: the second standard deviation decides whether a problem is considered. | USER |
+| 2026-12-23 | How: used only for the four rules about how a team works, together with the limit, and only with 30 teams or more. Not for coverage, children, doses and stock: on the real days it would have left out most facilities that ended below 80% coverage. | CLAUDE |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
