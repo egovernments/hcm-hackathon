@@ -38,10 +38,10 @@ Design: [DESIGN.md](DESIGN.md). Rules: [RULEBOOK.md](RULEBOOK.md).
 | 7 | Model reveals names outside the subtree | Disclosure | Chat tools run under the caller's scope; the model sees no rows | L-2 |
 | 8 | Model invents a figure in a summary | Tampering | Numbers checked against computed values; template fallback | L-5 |
 | 9 | Personal columns exported by a role that may not see them | Disclosure | Masking before any writer, from the role mapping | D-3, D-4 |
-| 10 | Download link passed to another person | Disclosure | Short-lived reference; access check on every download | S-9 |
+| 10 | Download link passed to another person | Disclosure | Link bound to the user and short-lived; file store id never returned; access check when the link is made and when it is fetched | S-9 |
 | 11 | Shared or scheduled report outlives the owner's access | Elevation | Owner's scope resolved again at run, share and download time | S-9 |
 | 12 | Shared history shows another area's runs | Disclosure | Metadata filtered by tenant, campaign and scope key; private flag | — |
-| 13 | Internal endpoint called by a user | Elevation | Service credential only; not routed through the gateway | S-10 |
+| 13 | Internal endpoint called by a user | Elevation | Service credential only; own base path with no gateway route | S-10 |
 | 14 | Same request sent twice creates two runs | Tampering | `idempotencyKey` on every `_create` | A-5 |
 | 15 | Huge report exhausts the service or the store | Denial of service | Estimate first, advisory, row limits, streaming, optional hard ceiling | D-7 |
 | 16 | Error text leaks SQL or addresses | Disclosure | One handler; catalogue code and correlation id only | S-11 |
@@ -49,6 +49,9 @@ Design: [DESIGN.md](DESIGN.md). Rules: [RULEBOOK.md](RULEBOOK.md).
 | 18 | A user denies asking for a report or a share | Repudiation | Append-only audit of runs, shares, refusals and chat turns | L-8 |
 | 19 | Secret or address committed to the public repository | Disclosure | Environment files outside the repository; secret scan in CI | S-1, S-2 |
 | 20 | Mock or test data contains real records | Disclosure | Synthetic data only; loopback-only mocks | M-1 to M-4 |
+| 21 | Share response reveals who has access to a run | Disclosure | A recipient without access looks the same as a failed delivery; no channel detail on failure | — |
+| 22 | Oversized request inflates model cost or store load | Denial of service | Bounded arrays, maps, strings and offsets in the contract | — |
+| 23 | A run id is probed to learn that it exists | Disclosure | Not visible answers `NOT_FOUND` | — |
 
 ## 4. Privacy note
 
@@ -72,6 +75,9 @@ Design: [DESIGN.md](DESIGN.md). Rules: [RULEBOOK.md](RULEBOOK.md).
 | P-1 | Retention period of generated files | Deployment |
 | P-2 | Whether the model provider's data terms fit the deployment's country rules | Deployment |
 | P-3 | Threat 2 depends on network isolation of the service | Integration phase |
+| P-4 | Share, schedule and alert can message up to 50 users; no per-user send quota yet, and recipient scope is checked for shares only | Product |
+| P-5 | An insight card computed at a parent boundary may name a sibling area; cards must be filtered to the caller's subtree | Step 2.10 |
+| P-6 | Mock images are pinned by tag, not by digest | Before production use |
 
 ## 6. Not covered
 

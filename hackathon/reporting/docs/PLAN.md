@@ -37,7 +37,13 @@ This plan replaces the staged plan in `../plan.md` and `../plan/` where they dif
 | Demo campaign with district-level rows | Step 2.3 |
 | Boundaries for the two demo district users (assignment fixture) | Step 2.3 |
 | A lookup of the users a caller may pick as recipients (share, schedule); the contract takes user ids but has no call that lists them | Share and schedule screens |
-| Trial run of openapi-generator on the contract: multi-type fields and `anyOf` with only `required` may need rewriting | Step 2.1 |
+| Trial run of openapi-generator on the contract: multi-type fields (`sampleRows`, filter values) may come out as `Object` | Step 2.1 |
+| Comparison on a measure in a report ("only below 80%"): the spec has value and date filters only | Chat refinement in the demo |
+| Dropping or reordering one level of the repeated `boundary` column | Column picker |
+| Relative date window for a repeating schedule ("last 3 days") | Daily and weekly schedules |
+| Pause and resume of a schedule; delivery status of a scheduled run | My reports screen |
+| A name for a run; paging of a long chat; the underlying query shown to the user | UI polish |
+| Per-user send quota; recipient scope check for schedules and alerts | Step 2.12 |
 
 ## Phase 0: shared documents
 
@@ -53,7 +59,7 @@ This plan replaces the staged plan in `../plan.md` and `../plan/` where they dif
 
 | Step | File | Content |
 |---|---|---|
-| 1.1 | `openapi/report-service.yaml` | Done. DIGIT-style contract with an example on every request and response |
+| 1.1 | `openapi/report-service.yaml` | Done. DIGIT-style contract with an example on every request and response; lint config in `openapi/redocly.yaml` |
 | 1.2 | `docs/UI-INTEGRATION.md` | Done. Screen to API call map, chat action contract, status lifecycle, error codes, how to verify |
 | 1.3 | `mocks/docker-compose.yml` | Done. Prism serving the contract (compose project `hcm-report-mock`) |
 | 1.4 | `mocks/README.md`, `mocks/check_mock.py` | Done. One command to start the mock, sample calls, a check that every call returns its example |
@@ -69,6 +75,7 @@ Contract must include:
 - The notification feed (`notifications/_search`, `_acknowledge`) that the UI uses for desktop notifications.
 - Synthetic sample rows and the chosen columns on `_preview`; an ordered `columns` list in every report request.
 - The end rule for repeating schedules: campaign end, or an earlier date set by the user.
+- Threshold alerts (`alerts/_create`, `_search`, `_cancel`) and the `ALERT_FIRED` notification.
 
 ## Phase 2: working demo on Java
 
@@ -117,7 +124,7 @@ Demo cut line:
 - No individual beneficiary records read; structures and totals only.
 - Mock data is synthetic and avoids anything shaped like a phone number, identity number or real email.
 - No platform addresses in committed files, including documents and the contract.
-- Work on `unifyhack`; commit only when asked; small commits with conventional messages.
+- Work on a branch from `unifyhack`, merged by pull request; commit only when asked; small commits with conventional messages.
 - Each group of source files ships with tests.
 - Local runs through Docker Compose with a named project.
 

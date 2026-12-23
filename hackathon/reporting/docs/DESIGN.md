@@ -112,7 +112,9 @@ The contract is `hackathon/reporting/openapi/report-service.yaml`.
 - Field names are neutral: `contextId` (the campaign number in HCM), `boundaryCode`.
 - Every `_create` accepts an `idempotencyKey`.
 - A report request carries an ordered `columns` list per sheet: the user chooses and reorders columns, and the file follows that order.
-- `reports/_preview` returns the chosen columns and a few made-up sample rows (count from configuration, default 5), marked `synthetic`.
+- `reports/_preview` returns the chosen columns and a few made-up sample rows (count from configuration, default 5), marked `synthetic`, with the resolved spec.
+- Something the caller may not see answers `NOT_FOUND`, the same as something that does not exist.
+- Internal calls are served under their own base path, which the gateway has no route for.
 - Errors use one shape: `ResponseInfo` + `Errors[{code, message, description, params}]`.
 
 ### Chat response contract
@@ -141,7 +143,7 @@ The contract is `hackathon/reporting/openapi/report-service.yaml`.
 6. The DAG calls the internal execute endpoint and waits on the run status.
 7. Service re-resolves the owner's scope, streams the query into the writers, stores the files.
 8. Service writes the summary, audit rows and notifications, then marks the run `COMPLETED`.
-9. UI polls `reports/_get`; `reports/_download` checks access again before serving.
+9. UI polls `reports/_get`; `reports/_download` checks access again and returns links bound to that user. The file store id is never returned; fetching a link checks access once more.
 
 Run status: `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`.
 While running, `stage` is one of `QUERYING`, `WRITING`, `PACKAGING`, `UPLOADING`, `SUMMARISING`.

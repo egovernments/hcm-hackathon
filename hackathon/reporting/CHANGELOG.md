@@ -14,6 +14,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - A preview carries the resolved `spec` and `explainCode`; a chat message can send back the spec the user edited.
 - Threshold alerts: `alerts/_create`, `_search`, `_cancel` and the `ALERT_FIRED` notification.
 - Checks: lint rejects unknown fields in examples; `check_mock.py` compares every named example of every status and reads the operations from the contract.
+- Review outcomes recorded: open items in `docs/PLAN.md`, new threats and open items in `docs/SECURITY.md`.
 
 ### Shared documents for the report service
 - `docs/RULEBOOK.md`: rules for security, data, API, configuration, LLM, mocks, tests, git and scoring, with the assumptions register.
