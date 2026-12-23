@@ -139,10 +139,10 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
           : replied.length ? (replied.at(-1).state === "kept" ? `${replied.at(-1).c.org} keeps the dates of ${replied.at(-1).c.name}` : `${replied.at(-1).c.org} changed ${replied.at(-1).c.name}`)
           : undecided.length ? `This week: ${undecided.length} campaign overlap${undecided.length === 1 ? "" : "s"} still open`
           : flagged.length ? `${flagged.length} campaign overlap${flagged.length === 1 ? "" : "s"} for ${org.name} to decide`
-          : decided.length ? `A decision about ${org.name}'s campaigns` : sheet.length ? (sheet[0].state === "ok" ? "Your sheet was read" : "Your sheet needs a look") : `${org.name}: are these dates still correct?`,
+          : decided.length ? `A decision about ${org.name}'s campaigns` : sheet.length ? `Your ${sheet[0].kind} ${sheet[0].state === "ok" ? "was read" : "needs a look"}` : `${org.name}: are these dates still correct?`,
         parts: [
           ...list("JOINT ROUNDS", joint, (n) => n.text),
-          ...list("DATES THAT WILL NOT WORK IN A DISTRICT", objections, (r) => `- ${r.campaign.name}, ${readableRange(r.campaign.start, r.campaign.end)}: ${r.by ? `${r.by} says for ${districtName(r.district)}` : `someone who follows ${districtName(r.district)} says`}: ${REASONS[r.reason].toLowerCase()}.${r.note ? ` "${r.note}"` : ""}\n  Change the dates, or answer in the calendar.`),
+          ...list("DATES THAT WILL NOT WORK IN A DISTRICT", objections, (r) => `- ${r.campaign.name}, ${readableRange(r.campaign.start, r.campaign.end)}: ${r.by ? `${r.by} says for ${districtName(r.district)}` : `someone who gets alerts for ${districtName(r.district)} says`}: ${REASONS[r.reason].toLowerCase()}.${r.note ? ` "${r.note}"` : ""}\n  Change the dates, or answer in the calendar.`),
           ...list("CHANGED NEAR YOUR CAMPAIGNS", moves, (m) => m.text),
           ...list("ASKED OF YOU", asked, (p) => `- ${p.c.name}, ${readableRange(p.c.start, p.c.end)}: ${p.by} asks for a change. "${p.reason}"
   Change the dates, or say why they stay.`),
@@ -150,7 +150,7 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
           ...list("DECISIONS BY OTHERS", decided, (o) => `${line(o)}\n  ${o.decidedBy} ${DECISIONS[o.decision]}.${o.note ? ` Note: ${o.note}` : ""}`),
           ...list("OVERLAPS WITH YOUR CAMPAIGNS", flagged.filter((o) => !still.has(o.key)), line),
           ...list("REPLIES TO YOUR REQUESTS", replied, (p) => `- ${p.c.name} (${p.c.org}), ${readableRange(p.c.start, p.c.end)}: ${p.state === "kept" ? `the dates stay. "${p.reply}"` : "changed after you asked."}`),
-          ...list("YOUR SHEET", sheet, (s) => `- ${s.note}`),
+          ...list(`YOUR ${linked?.kind === "calendar" ? "CALENDAR" : "SHEET"}`, sheet, (s) => `- ${s.note}`),
           ...list("ARE THESE DATES STILL CORRECT?", stale, (c) => `- ${c.name}: ${readableRange(c.start, c.end)}.`),
           ...(stale.length && subscriberId ? [`Confirm or change these dates without signing in (works for ${LINK_DAYS} days):\n${publicUrl}/plans?token=${store.createLink(subscriberId, LINK_DAYS)}`, ""] : []),
           !joint.length && !flagged.length && !decided.length && !undecided.length && !objections.length && !asked.length && !replied.length ? `Open the calendar: ${publicUrl}/#tab=calendar` : undecided.length ? `Go through them together: ${publicUrl}/#tab=overlaps&mode=meeting` : `Sign in and record what you agree: ${publicUrl}/#tab=${flagged.length || decided.length || joint.length || asked.length || replied.length ? "overlaps" : "overlaps&mode=meeting"}`,
