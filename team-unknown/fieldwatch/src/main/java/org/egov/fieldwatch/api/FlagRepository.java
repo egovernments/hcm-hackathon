@@ -5,6 +5,7 @@ import static org.egov.fieldwatch.store.FlagScope.MOST_URGENT;
 import static org.egov.fieldwatch.store.FlagScope.OPEN;
 import static org.egov.fieldwatch.store.FlagScope.VISIBLE;
 import static org.egov.fieldwatch.store.FlagScope.WITH_RULE;
+import static org.egov.fieldwatch.store.FlagScope.WORKER_NAME;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -62,13 +63,13 @@ class FlagRepository {
         params.put("shown", shown);
         params.put("suggested", shown && suggested);
         params.put("now", day.now().atOffset(ZoneOffset.UTC));
-        String sql = "SELECT f.*, r.body, o.priority, o.because FROM flag f" + WITH_RULE
+        String sql = "SELECT f.*, r.body, o.priority, o.because, " + WORKER_NAME + " AS worker_name FROM flag f" + WITH_RULE
                 + " LEFT JOIN flag_order o ON o.flag_id = f.id AND f.status = 'NEW' AND :shown" + where
                 + " ORDER BY CASE WHEN NOT :suggested THEN 0 WHEN f.ack_due_at <= :now THEN 0"
                 + " WHEN o.priority = 'FIRST' THEN 1 WHEN o.priority = 'LATER' THEN 3 ELSE 2 END, " + MOST_URGENT + " LIMIT :limit OFFSET :offset";
         List<Dto.FlagItem> items = scope.query(sql, viewer).params(params).query((rs, n) -> new Dto.FlagItem(rs.getLong("id"),
                 read(rs, "body").path("title").asText(), rs.getString("severity"), rs.getString("status"), rs.getInt("level"),
-                rs.getString("tenant"), rs.getString("campaign"), rs.getString("worker_ref"), rs.getString("area_path"),
+                rs.getString("tenant"), rs.getString("campaign"), rs.getString("worker_ref"), rs.getString("worker_name"), rs.getString("area_path"),
                 names.of(rs.getString("area_path")), time(rs, "event_at"), time(rs, "ack_due_at"),
                 rs.getString("rule_id"), rs.getInt("row_version"), rs.getString("priority"), texts(rs, "because"))).list();
         long next = offset + items.size();
@@ -77,7 +78,8 @@ class FlagRepository {
 
     /** Empty when the flag does not exist or lies outside the viewer's areas: callers cannot tell which. */
     Optional<Dto.Flag> find(long id, Viewer viewer) {
-        return scope.query("SELECT f.*, r.body FROM flag f" + WITH_RULE + " WHERE f.id = :id AND " + VISIBLE, viewer).param("id", id).query((rs, n) -> {
+        return scope.query("SELECT f.*, r.body, " + WORKER_NAME + " AS worker_name FROM flag f" + WITH_RULE + " WHERE f.id = :id AND "
+                + VISIBLE, viewer).param("id", id).query((rs, n) -> {
             JsonNode rule = read(rs, "body");
             String status = rs.getString("status");
             // Read-only until the flag reaches the viewer's level, so the dashboard shows no buttons.
@@ -85,7 +87,7 @@ class FlagRepository {
             BigDecimal measured = rs.getBigDecimal("measured"), threshold = rs.getBigDecimal("threshold");
             return new Dto.Flag(id, status, rs.getString("severity"), rs.getInt("level"), rs.getInt("row_version"),
                     rule.path("title").asText(), explain(rule, measured, threshold), rule.path("innocent_reason").asText(),
-                    rs.getString("tenant"), rs.getString("campaign"), rs.getString("worker_ref"), rs.getString("area_path"),
+                    rs.getString("tenant"), rs.getString("campaign"), rs.getString("worker_ref"), rs.getString("worker_name"), rs.getString("area_path"),
                     names.of(rs.getString("area_path")), rs.getObject("day", LocalDate.class),
                     new Dto.RuleInfo(rs.getString("rule_id"), rs.getInt("rule_version"), rule.path("params")),
                     measured, threshold, read(rs, "evidence"), read(rs, "context"), time(rs, "event_at"),

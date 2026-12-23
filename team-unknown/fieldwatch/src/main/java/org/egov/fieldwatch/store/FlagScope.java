@@ -26,6 +26,8 @@ public class FlagScope {
     /** Null when the flag was never dismissed. */
     public static final String DISMISSAL_REASON =
             "(SELECT e.reason_code FROM flag_event e WHERE e.flag_id = f.id AND e.to_status = 'DISMISSED' ORDER BY e.id DESC LIMIT 1)";
+    /** Null when we have no name for the worker of a flag. Only the demo team has names, because HCM's records come to us without them. */
+    public static final String WORKER_NAME = "(SELECT t.user_id FROM team_worker t WHERE t.worker_ref = f.worker_ref)";
 
     private final JdbcClient db;
     private final String tenant;

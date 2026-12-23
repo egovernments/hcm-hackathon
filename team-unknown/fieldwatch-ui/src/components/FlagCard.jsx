@@ -56,7 +56,7 @@ export function FlagMeta({ flag, tz }) {
         {flag.level > 1 && <span className="fw-tag escalated">Escalated to {LEVELS[flag.level].toLowerCase()}</span>}
       </li>
       <li>Area <b title={flag.areaPath}>{flag.areaName || areaShort(flag.areaPath)}</b></li>
-      <li>{flag.workerRef ? <>Worker <b>{flag.workerRef}</b></> : <b>Whole area, no single worker</b>}</li>
+      <li>{flag.workerRef ? <>Worker <b title={flag.workerRef}>{flag.workerName || flag.workerRef}</b></> : <b>Whole area, no single worker</b>}</li>
       <li>Happened <b>{formatDateTime(flag.eventAt, tz)}</b></li>
     </ul>
   );

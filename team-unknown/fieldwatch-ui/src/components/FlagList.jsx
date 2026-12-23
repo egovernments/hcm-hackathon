@@ -113,7 +113,7 @@ function FlagRow({ item, now, tz }) {
         </span>
       </td>
       <td data-label="Area">{item.areaName || areaShort(item.areaPath)}</td>
-      <td data-label="Worker">{item.workerRef || "Whole area"}</td>
+      <td data-label="Worker">{item.workerName || item.workerRef || "Whole area"}</td>
       <td data-label="Due">{timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : "–"}</td>
       <td className="act">
         <Link className="fw-btn small" to={`/flags/${item.id}`} aria-label={`${label} flag #${item.id}`}>

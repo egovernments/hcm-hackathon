@@ -158,7 +158,8 @@ public class CaseService {
         boolean comparable = facts.stream().map(r -> r.ruleId() + r.threshold().stripTrailingZeros()).distinct().count() == 1;
         CaseDto.Case shown = new CaseDto.Case(any.caseId(), kind == Kind.SINGLE ? any.id() : null, tenant, kind, lane, List.copyOf(rules.keySet()),
                 title(List.copyOf(rules.values())), severity, status, any.area(), kind == Kind.SINGLE ? any.day() : any.caseDay(),
-                kind == Kind.SINGLE ? any.worker() : any.caseWorker(), open.size(), open.stream().map(Row::worker).filter(Objects::nonNull).distinct().count(),
+                kind == Kind.SINGLE ? any.worker() : any.caseWorker(), kind == Kind.AREA ? null : any.workerName(), open.size(),
+                open.stream().map(Row::worker).filter(Objects::nonNull).distinct().count(),
                 escalated, comparable ? facts.stream().map(Row::measured).min(Comparator.naturalOrder()).orElse(null) : null,
                 comparable ? facts.stream().map(Row::measured).max(Comparator.naturalOrder()).orElse(null) : null, comparable ? top.threshold() : null,
                 ms(ack), ms(close), !actable.isEmpty(), actable.isEmpty() ? List.of() : Move.allowedFrom(status), settings.sampleFrom(), top.innocentReason(),
@@ -179,7 +180,7 @@ public class CaseService {
     }
 
     private static CaseDto.Item item(Row r, Viewer viewer) {
-        return new CaseDto.Item(r.id(), r.rowVersion(), r.ruleId(), r.title(), r.worker(), r.measured(), r.threshold(), r.status(),
+        return new CaseDto.Item(r.id(), r.rowVersion(), r.ruleId(), r.title(), r.worker(), r.workerName(), r.measured(), r.threshold(), r.status(),
                 r.open() && viewer.canAct(r.area(), r.level()));
     }
 

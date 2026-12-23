@@ -2,6 +2,7 @@ package org.egov.fieldwatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
@@ -13,12 +14,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.StreamSupport;
 import org.egov.fieldwatch.auth.DemoSupervisors;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.store.DemoTeam;
 import org.egov.fieldwatch.store.FindingStore;
-import org.egov.fieldwatch.web.access.WorkerNames;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,7 +54,6 @@ class DemoTeamTest {
 
     @Autowired JdbcClient db;
     @Autowired MockMvc mvc;
-    @Autowired WorkerNames names;
     @Autowired FindingStore store;
     @Autowired DemoTeam team;
     @Autowired DemoSupervisors demo;
@@ -121,24 +121,25 @@ class DemoTeamTest {
     }
 
     @Test
-    void supervisorsSeeTheNamesOfTheirDistributors() throws Exception {
-        assertThat(DigitCalls.body(DigitCalls.call(mvc, "tester", "aa", "/flag/v1/_search?limit=50&offset=0", "'Flag':{}")).toString()).contains("\"W-111\"");
+    void supervisorsSeeAndAskByTheNameOfTheirDistributors() throws Exception {
+        assertThat(search("tester", "/flag/v1/_search?limit=50&offset=0", "'Flag':{}").findValues("workerName")).isEmpty();
         setUp();
-        JsonNode flags = DigitCalls.body(DigitCalls.call(mvc, "facility_2", "aa", "/flag/v1/_search?limit=50&offset=0", "'Flag':{}"));
-        assertThat(flags.findValuesAsText("workerRef")).hasSize(9).containsOnly("null", "distributor_05", "distributor_06", "distributor_07", "distributor_08");
-        assertThat(flags.toString()).doesNotContain("W-1");
-        JsonNode answer = DigitCalls.body(DigitCalls.call(mvc, "facility_2", "aa", "/question/v1/_answer", "'Question':{'readyMade':'WORKER:distributor_06'}"));
-        assertThat(answer.path("Answer").findValuesAsText("workerRef")).hasSize(2).containsOnly("distributor_06");
+        JsonNode flags = search("facility_2", "/flag/v1/_search?limit=50&offset=0", "'Flag':{}").path("Flags");
+        assertThat(flags.findValuesAsText("workerName")).hasSize(8).containsOnly("distributor_05", "distributor_06", "distributor_07", "distributor_08");
+        JsonNode one = StreamSupport.stream(flags.spliterator(), false).filter(f -> f.path("workerName").asText().equals("distributor_06")).findFirst().orElseThrow();
+        assertThat(one.path("workerRef").asText()).isEqualTo("W-122"); // the key stays
+        assertThat(search("facility_2", "/flag/v1/_search?limit=50&offset=0", "'Flag':{'id':[" + one.path("id") + "]}").findValuesAsText("workerName"))
+                .containsOnly("distributor_06");
+        assertThat(search("facility_2", "/case/v1/_search?limit=50&offset=0", "'Case':{}").findValuesAsText("workerName")).contains("distributor_05");
+
+        JsonNode answer = search("facility_2", "/question/v1/_answer", "'Question':{'readyMade':'WORKER:distributor_06'}").path("Answer");
+        assertThat(answer.path("flags").findValuesAsText("workerName")).hasSize(2).containsOnly("distributor_06");
         // Somebody else's distributor stays out of reach, by name too.
-        answer = DigitCalls.body(DigitCalls.call(mvc, "facility_2", "aa", "/question/v1/_answer", "'Question':{'readyMade':'WORKER:distributor_01'}"));
-        assertThat(answer.path("Answer").findValuesAsText("workerRef")).isEmpty();
+        assertThat(search("facility_2", "/question/v1/_answer", "'Question':{'readyMade':'WORKER:distributor_01'}").path("Answer").path("total").asInt()).isZero();
     }
 
-    @Test
-    void aTypedNameBecomesThePseudonymBeforeTheAiSeesIt() throws IOException {
-        setUp();
-        assertThat(names.toPseudonyms("What did Distributor 5 and distributor_06 do in week 2?")).isEqualTo("What did W-121 and W-122 do in week 2?");
-        assertThat(names.toPseudonyms("distributor_99, flag 12")).isEqualTo("distributor_99, flag 12");
+    private JsonNode search(String user, String path, String body) throws Exception {
+        return DigitCalls.body(DigitCalls.call(mvc, user, "aa", path, body).andExpect(status().isOk()));
     }
 
     @Test

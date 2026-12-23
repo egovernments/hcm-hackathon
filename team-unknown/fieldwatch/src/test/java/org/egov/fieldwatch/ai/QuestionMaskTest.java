@@ -10,6 +10,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 /** What a model may read of a question. All codes and names are made up. */
 class QuestionMaskTest {
+    private static final List<String> NAMES = List.of("distributor_05", "distributor_06");
     private static final List<String> PLACES = List.of("d1", "b1", "a1", "Green Hill", "NORTH_WARD", "7");
     private static final List<String> TITLES = List.of("Home visits recorded at night");
 
@@ -29,6 +30,7 @@ class QuestionMaskTest {
         "Close Asha's flags | Close {HIDDEN} flags",
         "Call 9876543210 or a.b@example.org | {HIDDEN} {HIDDEN} or {HIDDEN}",
         "worker HH-2026-001 and/or SPAQ1 | worker {HIDDEN} and/or {HIDDEN}",
+        "What did Distributor_05 and distributor_07 do? | What did {WORKER} and {HIDDEN} do?",
         "flags on 12 June | flags on {DATE}",
         "Flags since June 3rd in d1 | Flags {DATE} in {AREA}",
         "from 12 to 14 Jan. please | {DATE}. please",
@@ -37,7 +39,7 @@ class QuestionMaskTest {
         "आज कितने फ्लैग खुले हैं? | आज कितने फ्लैग खुले हैं?",
     })
     void ourDataIsTakenOut(String question, String read) {
-        assertThat(new QuestionMask(PLACES, TITLES).mask(question).text()).isEqualTo(read);
+        assertThat(new QuestionMask(PLACES, NAMES, TITLES).mask(question).text()).isEqualTo(read);
     }
 
     @ParameterizedTest
@@ -46,23 +48,23 @@ class QuestionMaskTest {
         "12 to 14 June, 2026-06-12, 2026-06-14", "from 12 June to 14th of june, 2026-06-12, 2026-06-14", "on 30 Dec, 2025-12-30, 2025-12-30",
     })
     void daysAreReadByTheEngine(String question, LocalDate from, LocalDate to) {
-        AskedDays.Period period = AskedDays.period(new QuestionMask(PLACES, TITLES).mask(question).days(), LocalDate.parse("2026-06-17"));
+        AskedDays.Period period = AskedDays.period(new QuestionMask(PLACES, NAMES, TITLES).mask(question).days(), LocalDate.parse("2026-06-17"));
         assertThat(period).isEqualTo(new AskedDays.Period(from, to));
     }
 
     @Test
     void aCodeThatIsNotTheirsIsRecognised() {
         String question = "flags in d1/b9/ and x7 of Asha, on 31 June, call 9876543210 or a1@example.org";
-        assertThat(new QuestionMask(PLACES, TITLES).mask(question).unknownCodes()).containsExactly("d1/b9/", "x7");
+        assertThat(new QuestionMask(PLACES, NAMES, TITLES).mask(question).unknownCodes()).containsExactly("d1/b9/", "x7");
     }
 
     @Test
     void theEngineKeepsWhatWasTakenOut() {
-        QuestionMask.Masked m = new QuestionMask(PLACES, TITLES).mask("Is flag 12 of W-1A2B in Green Hill like Ramesh said?");
+        QuestionMask.Masked m = new QuestionMask(PLACES, NAMES, TITLES).mask("Is flag 12 of W-1A2B in Green Hill like Ramesh said?");
         assertThat(m.flags()).containsExactly(12L);
         assertThat(m.workers()).containsExactly("W-1A2B");
         assertThat(m.areas()).containsExactly("Green Hill");
         assertThat(m.hidden()).containsExactly("Ramesh");
-        assertThat(new QuestionMask(List.of(), TITLES).mask("flags in d1").text()).isEqualTo("flags in {HIDDEN}");
+        assertThat(new QuestionMask(List.of(), List.of(), TITLES).mask("flags in d1").text()).isEqualTo("flags in {HIDDEN}");
     }
 }

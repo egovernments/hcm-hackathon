@@ -25,7 +25,7 @@ export const range = (g) => (g.measuredMax == null ? null : g.measuredMin === g.
 /** "24 workers", "Worker W-12". */
 export function who(g) {
   if (g.kind === "AREA") return plural(g.workers, "worker");
-  return g.workerRef ? `Worker ${g.workerRef}` : "Whole area";
+  return g.workerRef ? `Worker ${g.workerName || g.workerRef}` : "Whole area";
 }
 
 function GroupLine({ group, now, tz }) {

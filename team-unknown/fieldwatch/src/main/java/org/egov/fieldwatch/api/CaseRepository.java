@@ -20,7 +20,7 @@ import org.springframework.stereotype.Repository;
 class CaseRepository {
     /** One flag. The case fields are empty for a flag that is in no case, or was taken out of one. */
     record Row(long id, String status, int rowVersion, int level, String severity, String ruleId, String title, String innocentReason, String worker,
-               String area, LocalDate day, BigDecimal measured, BigDecimal threshold, Instant ackDue, Instant closeDue,
+               String workerName, String area, LocalDate day, BigDecimal measured, BigDecimal threshold, Instant ackDue, Instant closeDue,
                Long caseId, String kind, LocalDate caseDay, String caseWorker) {
         boolean open() {
             return !Move.FINAL.contains(status);
@@ -29,7 +29,8 @@ class CaseRepository {
 
     private static final String ROWS = """
             SELECT f.id, f.status, f.row_version, f.level, f.severity, f.rule_id, r.body->>'title' AS title, r.body->>'innocent_reason' AS innocent_reason,
-                   f.worker_ref, f.area_path, f.day, f.measured, f.threshold, f.ack_due_at, f.close_due_at,
+                   f.worker_ref, """ + FlagScope.WORKER_NAME + """
+             AS worker_name, f.area_path, f.day, f.measured, f.threshold, f.ack_due_at, f.close_due_at,
                    c.id AS case_id, c.kind, c.day AS case_day, c.worker_ref AS case_worker
             FROM flag f""" + FlagScope.WITH_RULE + """
              LEFT JOIN flag_case_item i ON i.flag_id = f.id AND i.taken_out_at IS NULL
@@ -79,8 +80,9 @@ class CaseRepository {
 
     private static Row read(ResultSet rs, int n) throws SQLException {
         return new Row(rs.getLong("id"), rs.getString("status"), rs.getInt("row_version"), rs.getInt("level"), rs.getString("severity"),
-                rs.getString("rule_id"), rs.getString("title"), rs.getString("innocent_reason"), rs.getString("worker_ref"), rs.getString("area_path"),
-                rs.getObject("day", LocalDate.class), rs.getBigDecimal("measured"), rs.getBigDecimal("threshold"), time(rs, "ack_due_at"),
+                rs.getString("rule_id"), rs.getString("title"), rs.getString("innocent_reason"), rs.getString("worker_ref"),
+                rs.getString("worker_name"), rs.getString("area_path"), rs.getObject("day", LocalDate.class),
+                rs.getBigDecimal("measured"), rs.getBigDecimal("threshold"), time(rs, "ack_due_at"),
                 time(rs, "close_due_at"), rs.getObject("case_id", Long.class), rs.getString("kind"), rs.getObject("case_day", LocalDate.class),
                 rs.getString("case_worker"));
     }

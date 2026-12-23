@@ -110,7 +110,8 @@ the distributors, and keeps only the flags about that team. The engine then rais
 
 A flag is escalated up to level 3. `national_1` sees every flag of the team but never has to act on one.
 
-The database and the AI only have a pseudonym for each distributor. The API answers with the name instead, and understands it in a question.
+HCM's records come to us with a pseudonym for each worker (`workerRef`), which stays the key. The API adds `workerName` when it knows a name, here
+from `team_worker`, and Ask FieldWatch understands that name. The AI gets neither. In production the name would come from HCM's project staff.
 
 - Optional: `FIELDWATCH_DEMO_LEVELS=four,three` names the boundary levels of field and district supervisors (from
   `FIELDWATCH_AREA_LEVELS`), for a state whose hierarchy differs. Unset, the rules in the table above apply.

@@ -3,7 +3,7 @@
 --   provincial_1                    level 3  state            the same, and the last step of an escalation
 --   district_1, district_2          level 2  LGA              three health facilities each
 --   facility_1 ... facility_6       level 1  health facility  four distributors each
---   distributor_01 ... _24          no sign-in. The API shows this name, not the pseudonym
+--   distributor_01 ... _24          no sign-in. The dashboard shows this name
 -- The supervisors are made up. The flags and distributors are the ones the engine found, chosen for many kinds of flags.
 --
 -- Run it once with psql, after the engine has raised the day's flags (health says "ready"). See team-unknown/docs/DEPLOY.md.
