@@ -339,9 +339,6 @@ public class ClashService {
         List<String> notes = new ArrayList<>();
         for (MatchEngine.Side s : List.of(a, b)) {
             Stage stage = s == a ? m.stageA() : m.stageB();
-            if (stage == Stage.PLANNED) {
-                notes.add(s.name() + ": dates are not final yet (still being planned).");
-            }
             if (stage == Stage.ONGOING) {
                 notes.add(s.name() + " is ongoing: its start is never moved.");
             }

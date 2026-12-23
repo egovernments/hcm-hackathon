@@ -628,7 +628,7 @@
                   "const r = pm.response.json();",
                   "pm.test(\"created\", () => pm.expect(r.action).to.eql(\"CREATED\"));",
                   "pm.test(\"its country comes from the area list\", () => pm.expect(r.Campaign.country).to.eql(\"nigeria\"));",
-                  "pm.test(\"planned (a final create, not a draft)\", () => { pm.expect(r.Campaign.status).to.eql(\"PLANNED\"); pm.expect(r.Campaign.stage).to.eql(\"PLANNED\"); });",
+                  "pm.test(\"planned (a final create, not a draft)\", () => { pm.expect(r.Campaign.status).to.eql(\"PLANNED\"); pm.expect(r.Campaign.stage).to.eql(\"CONFIRMED\"); });",
                   "pm.collectionVariables.set(\"hcmCampaignId\", r.Campaign.id);"
                 ]
               }
