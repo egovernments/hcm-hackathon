@@ -15,6 +15,11 @@ report:
     password: reader
     connect-timeout: PT2S
     query-timeout: PT10S
+  platform-db:
+    url: jdbc:postgresql://127.0.0.1:9/none
+    user: reader
+    password: reader
+    connect-timeout: PT1S
   scope:
     assignment-fixture-file: src/test/resources/fixtures/assignment-fixture.json
   filestore:

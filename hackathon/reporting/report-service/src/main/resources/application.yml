@@ -36,6 +36,18 @@ report:
     query-timeout: ${REPORT_ANALYTICS_QUERY_TIMEOUT:PT60S}
     max-result-rows: ${REPORT_ANALYTICS_MAX_RESULT_ROWS:10000}
     retries: ${REPORT_ANALYTICS_RETRIES:2}
+  platform-db:
+    url: ${REPORT_PLATFORM_DB_URL}
+    user: ${REPORT_PLATFORM_DB_USER}
+    password: ${REPORT_PLATFORM_DB_PASSWORD}
+    pool-max: ${REPORT_PLATFORM_DB_POOL_MAX:3}
+    connect-timeout: ${REPORT_PLATFORM_DB_CONNECT_TIMEOUT:PT5S}
+    query-timeout: ${REPORT_PLATFORM_DB_QUERY_TIMEOUT:PT10S}
+    individual-table: ${REPORT_PLATFORM_DB_INDIVIDUAL_TABLE:individual}
+    employee-table: ${REPORT_PLATFORM_DB_EMPLOYEE_TABLE:eg_hrms_employee}
+    jurisdiction-table: ${REPORT_PLATFORM_DB_JURISDICTION_TABLE:eg_hrms_jurisdiction}
+    user-table: ${REPORT_PLATFORM_DB_USER_TABLE:eg_user}
+    user-role-table: ${REPORT_PLATFORM_DB_USER_ROLE_TABLE:eg_userrole_v1}
   scope:
     staff-table: ${REPORT_SCOPE_STAFF_TABLE:project_staff_entity}
     staff-user-column: ${REPORT_SCOPE_STAFF_USER_COLUMN:user_id}

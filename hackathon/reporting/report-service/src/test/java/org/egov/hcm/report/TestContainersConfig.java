@@ -20,6 +20,9 @@ public class TestContainersConfig {
             registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
             registry.add("spring.datasource.username", POSTGRES::getUsername);
             registry.add("spring.datasource.password", POSTGRES::getPassword);
+            registry.add("report.platform-db.url", TestPlatformDb::url);
+            registry.add("report.platform-db.user", TestPlatformDb::user);
+            registry.add("report.platform-db.password", TestPlatformDb::password);
         };
     }
 }
