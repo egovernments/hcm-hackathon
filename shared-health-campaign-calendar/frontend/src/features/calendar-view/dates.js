@@ -74,6 +74,10 @@ export const fmtRange = (a, b, locale) => {
 export const fmtLong = (n, locale) =>
   formatter(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(fromDay(n));
 
+/** "Mon, 1 Mar 2027", for the Date field. */
+export const fmtField = (n, locale) =>
+  formatter(locale, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(fromDay(n));
+
 /** "March 2027" */
 export const fmtMonth = (n, locale) => formatter(locale, { month: "long", year: "numeric" }).format(fromDay(n));
 

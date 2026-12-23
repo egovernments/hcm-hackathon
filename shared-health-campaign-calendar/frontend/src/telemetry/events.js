@@ -23,6 +23,11 @@ export const EVENTS = Object.freeze({
   CALENDAR_LINK_OPENED: "calendar_link_opened",
   SUBSCRIPTION_CREATED: "subscription_created",
 
+  // Partners' console (signed in)
+  LOGIN: "login",
+  CAMPAIGN_ADDED: "campaign_added",
+  CAMPAIGN_FILE_IMPORTED: "campaign_file_imported",
+
   // Telemetry itself
   TELEMETRY_CONSENT: "telemetry_consent",
 });
@@ -40,6 +45,10 @@ export const EVENT_PARAMS = Object.freeze({
   [EVENTS.CALENDAR_FILE_DOWNLOADED]: ["campaign_id", "scope"], // scope: campaign | all
   [EVENTS.CALENDAR_LINK_OPENED]: ["provider", "campaign_id"], // provider: google | outlook
   [EVENTS.SUBSCRIPTION_CREATED]: ["scope"], // area
+
+  [EVENTS.LOGIN]: ["method"], // google
+  [EVENTS.CAMPAIGN_ADDED]: ["source", "campaign_type"], // source: how it was added (manual, dhis2, ...)
+  [EVENTS.CAMPAIGN_FILE_IMPORTED]: ["outcome"], // checked | added | failed
 
   [EVENTS.TELEMETRY_CONSENT]: ["outcome"],
 });

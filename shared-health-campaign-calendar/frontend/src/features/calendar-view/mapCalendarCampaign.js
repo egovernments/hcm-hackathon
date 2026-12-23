@@ -30,8 +30,16 @@ export const mapCalendarCampaign = (c) => {
     areaCount: c.boundaryCount ?? null,
     campaignNumber: c.campaignNumber || null,
     planUrl: c.planUrl || null,
+    // What happens during the campaign, as its team told the calendar (whole days, earliest first).
+    reported: activitiesOf(c.activities),
   };
 };
+
+const activitiesOf = (list) =>
+  (Array.isArray(list) ? list : [])
+    .map((a) => ({ s: toDay(a?.startDate), e: toDay(a?.endDate), what: String(a?.what || "").trim() }))
+    .filter((a) => a.s !== null && a.e !== null && a.e >= a.s && a.what)
+    .sort((a, b) => a.s - b.s);
 
 export const mapCalendarCampaigns = (list = []) => list.map(mapCalendarCampaign).filter(Boolean);
 

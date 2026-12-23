@@ -16,7 +16,8 @@ const SPEED = 7; // degrees a second
 const prefersReducedMotion = () =>
   typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const Globe = ({ world, countries, info, picked, hover, onHover, onPick, tip }) => {
+/** turnOnHover: hovering a country (on the globe or in a list) turns it to the front. */
+const Globe = ({ world, countries, info, picked, hover, onHover, onPick, tip, turnOnHover = true }) => {
   const { t } = useCalendarText();
   const canvas = useRef(null);
   const tipRef = useRef(null);
@@ -28,10 +29,10 @@ const Globe = ({ world, countries, info, picked, hover, onHover, onPick, tip }) 
 
   // Bring the picked or hovered country to the front.
   useEffect(() => {
-    const code = hover || picked;
+    const code = (turnOnHover ? hover : null) || picked;
     const ct = code ? countries.find((c) => c.code === code) : null;
     state.current.target = ct ? [-ct.lng, -Math.max(-30, Math.min(30, ct.lat))] : null;
-  }, [hover, picked, countries]);
+  }, [hover, picked, countries, turnOnHover]);
 
   useEffect(() => {
     const cv = canvas.current;
@@ -98,6 +99,9 @@ const Globe = ({ world, countries, info, picked, hover, onHover, onPick, tip }) 
       ctx.lineWidth = dpr;
       ctx.stroke();
 
+      // Pass 1 fills every country. Pass 2 outlines the countries with campaigns on top, so a neighbour's
+      // white border drawn later never eats into their dark outline.
+      const marked = [];
       world.forEach((f) => {
         const inf = pr.info.get(f.properties.iso);
         ctx.beginPath();
@@ -114,10 +118,18 @@ const Globe = ({ world, countries, info, picked, hover, onHover, onPick, tip }) 
         ctx.fillStyle = inf.colour;
         ctx.fill();
         ctx.globalAlpha = 1;
-        ctx.strokeStyle = focus === f.properties.iso ? "#0b3d5e" : "#ffffff";
-        ctx.lineWidth = (focus === f.properties.iso ? 1.8 : 0.8) * dpr;
+        marked.push(f);
+      });
+      // Countries with campaigns get a dark outline as well as a colour, so they stand out without relying on colour.
+      ctx.lineJoin = "round";
+      marked.forEach((f) => {
+        ctx.beginPath();
+        path(f);
+        ctx.strokeStyle = "#0b3d5e";
+        ctx.lineWidth = (focus === f.properties.iso ? 2.6 : 1.4) * dpr;
         ctx.stroke();
       });
+      ctx.lineJoin = "miter";
       ctx.beginPath();
       path({ type: "Sphere" });
       ctx.strokeStyle = "rgba(11, 75, 102, .18)";
@@ -215,7 +227,8 @@ const Globe = ({ world, countries, info, picked, hover, onHover, onPick, tip }) 
         state.current.vel = [Math.max(-cap, Math.min(cap, v[0])), Math.max(-cap, Math.min(cap, v[1]))];
         return;
       }
-      const code = hit(e);
+      // Hovering may turn the hovered country to the front, sliding it out from under the pointer: use it anyway.
+      const code = hit(e) || props.current.hover;
       if (code) {
         props.current.onPick(code);
         return;

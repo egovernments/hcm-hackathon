@@ -111,6 +111,10 @@ const PATHS = {
       <path d="M17.5 14v4.5a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V8.5A1.5 1.5 0 0 1 6 7h4.5" />
     </>
   ),
+  filter: <path d="M4.5 5.5h15l-5.8 7.2v5.6l-3.4 1.7v-7.3L4.5 5.5Z" />,
+  back: <path d="M19 12H5.5M11 6l-6 6 6 6" />,
+  undo: <path d="M9 7.5 4.5 12 9 16.5M5 12h9.5a5 5 0 0 1 0 10H12" />,
+  plus: <path d="M12 5v14M5 12h14" />,
   pause: <path d="M9 6v12M15 6v12" strokeWidth={2.4} />,
   play: <path d="M8 5.5v13l10.5-6.5L8 5.5Z" fill="currentColor" />,
 };

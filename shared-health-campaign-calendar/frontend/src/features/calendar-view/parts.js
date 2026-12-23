@@ -1,4 +1,4 @@
-import { Ico } from "./icons";
+import { Tag } from "@egovernments/digit-ui-components";
 import { STATUS_LABEL } from "./model";
 import { useCalendarText } from "./text";
 
@@ -26,25 +26,28 @@ export const OrgBadge = ({ name, size = "md", label = false }) => (
   </span>
 );
 
+/** Where a campaign is planned, as a DIGIT Tag (no icon), coloured by platform. */
 export const SourceTag = ({ source, prefix = false }) => {
   const { t, source: label, sourceShort } = useCalendarText();
   return (
-    <span className={`hcal-src hcal-src--${source}`}>{prefix ? t("SHCC_SOURCE_PREFIX", { source: sourceShort(source) }) : label(source)}</span>
+    <Tag
+      className={`hcal-src hcal-src--${source}`}
+      type="monochrome"
+      stroke
+      label={prefix ? t("SHCC_SOURCE_PREFIX", { source: sourceShort(source) }) : label(source)}
+    />
   );
 };
 
+/** A campaign's status as a DIGIT Tag: a running campaign is the success style, every other status the plain one. */
 export const StatusTag = ({ status }) => {
   const { t } = useCalendarText();
-  return <span className={`hcal-status hcal-status--${status}`}>{t(STATUS_LABEL[status])}</span>;
+  return (
+    <Tag
+      className={`hcal-status hcal-status--${status}`}
+      type={status === "ongoing" ? "success" : "monochrome"}
+      showIcon={status === "ongoing"}
+      label={t(STATUS_LABEL[status])}
+    />
+  );
 };
-
-export const Check = ({ on, onChange, children, count }) => (
-  <label className={`hcal-check${on ? " is-on" : ""}`}>
-    <input type="checkbox" checked={on} onChange={onChange} />
-    <span className="hcal-check-box" aria-hidden="true">
-      {on && <Ico name="check" size={13} />}
-    </span>
-    <span className="hcal-check-label">{children}</span>
-    {count !== undefined && <span className="hcal-check-n">{count}</span>}
-  </label>
-);
