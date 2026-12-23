@@ -76,6 +76,27 @@ CREATE TABLE IF NOT EXISTS insights_run_finish (
 );
 
 -- For each rule and day, the rows from the last run in which that rule worked. Older versions stay in insights.
+-- The insights DAG's cards: one per health facility and rule, with the carrés (areas) and teams (workers) where it
+-- fired, or with cleared = true where it fired yesterday and not today. Same columns as the recommendation
+-- engine's card table (recommendation-engine/engine/postgres_tables.sql), except areas, area_names and workers:
+-- plain comma-separated text ("C28, C29") here, text[] there.
+-- Written by egov-persister (utilities/airflow-dags/persister/supervisor-nba-recommendation-persister.yml).
+CREATE TABLE IF NOT EXISTS recommendation (
+  recommendation_id uuid PRIMARY KEY, tenant_id text NOT NULL, campaign_number text NOT NULL, campaign_type text NOT NULL, day date NOT NULL, campaign_day int NOT NULL, facility text NOT NULL,
+  level_two_code text, level_three_code text, level_four_code text, level_five_code text,      -- state, LGA, ward, facility: for filters
+  rule_id text NOT NULL, rule_version int NOT NULL,      -- the version of this rule, not of the whole record
+  severity text NOT NULL, rank int NOT NULL, areas text NOT NULL, area_names text NOT NULL, workers text NOT NULL,
+  children int NOT NULL, issue text NOT NULL, detail text NOT NULL, evidence jsonb NOT NULL,
+  action text NOT NULL, standard_action text NOT NULL, action_by text NOT NULL, ai_reason text, ai_model text, prompt_version text,
+  source text NOT NULL,
+  question text NOT NULL GENERATED ALWAYS AS (CASE WHEN source = 'rule' THEN rule_id || ' v' || rule_version::text ELSE recommendation_id::text END) STORED,      -- what the supervisor accepts or rejects: a version of a rule, or one idea of the AI
+  plan_id text NOT NULL, priority real, penalty real NOT NULL, score real, score_parts jsonb NOT NULL, days_in_a_row int NOT NULL, run_id uuid NOT NULL,
+  is_current boolean NOT NULL DEFAULT true,       -- false: a later run of the same day no longer has it
+  saved_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE recommendation ADD COLUMN IF NOT EXISTS rule_limit text NOT NULL DEFAULT '';      -- the rule's limit in words
+ALTER TABLE recommendation ADD COLUMN IF NOT EXISTS cleared boolean NOT NULL DEFAULT false;     -- fired yesterday, not today
+CREATE INDEX IF NOT EXISTS recommendation_day ON recommendation (campaign_number, day, facility);
+
 CREATE OR REPLACE VIEW insights_current AS
 WITH latest AS (
   SELECT DISTINCT ON (r.tenant_id, r.campaign_number, r.campaign_day, rr.rule_id)
