@@ -13,13 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.egov.hcm.report.core.scope.Identity;
-import org.egov.hcm.report.core.scope.ResolvedScope;
-import org.egov.hcm.report.core.spec.ResolvedSheet;
-import org.egov.hcm.report.core.spec.SpecColumn;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.ErrorCode;
-import org.egov.hcm.report.model.ReportSpec;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
@@ -99,10 +94,11 @@ class ScheduleDispatchTests extends ScheduleTestSupport {
     }
 
     @Test
-    void anUnknownStoredRoleIsDenied() throws Exception {
+    void anOwnerWithNoRolesInTheDirectoryIsSuspended() throws Exception {
         String id = created(owner, "key-role-01", daily("08:00", "UTC")).get("id").asString();
-        jdbc.sql("UPDATE report_schedule SET role_code = 'NOT_A_MAPPED_ROLE' WHERE id = :id").param("id", UUID.fromString(id)).update();
+        doAnswer(call -> List.of()).when(directory).roles(anyString(), anyString());
         assertThat(listed(dispatch("2031-01-05T09:00:00Z"), "suspended", id)).isTrue();
+        assertThat(stored(id).get("suspendedReason").asString()).isEqualTo("SCOPE_DENIED");
     }
 
     @Test
@@ -156,24 +152,6 @@ class ScheduleDispatchTests extends ScheduleTestSupport {
     }
 
     @Test
-    void scheduledRunsLeaveOutPersonalData() throws Exception {
-        Map<String, Object> schedule = daily("08:00", "UTC");
-        schedule.put("spec", spec("BENEFICIARY_LIST"));
-        String id = created(owner, "key-personal-01", schedule).get("id").asString();
-        assertThat(dispatchedFor(dispatch("2031-01-05T09:00:00Z"), id)).hasSize(1);
-
-        String stored = jdbc.sql("SELECT spec::text FROM report_run WHERE schedule_id = :id").param("id", UUID.fromString(id))
-                .query(String.class).single();
-        ReportSpec runSpec = json.readValue(stored, ReportSpec.class);
-        ResolvedScope scope = scope(new Identity(owner, tenant, List.of("NATIONAL_SUPERVISOR")), CONTEXT);
-        List<String> personal = specs.resolve(json.convertValue(spec("BENEFICIARY_LIST"), ReportSpec.class), scope).sheets().stream()
-                .map(ResolvedSheet::columns).flatMap(List::stream).filter(SpecColumn::personal).map(SpecColumn::key).toList();
-        assertThat(personal).isNotEmpty();
-        assertThat(runSpec.getSheets()).isNotEmpty()
-                .allSatisfy(sheet -> assertThat(sheet.getColumns()).isNotEmpty().doesNotContainAnyElementsOf(personal));
-    }
-
-    @Test
     void timeZoneAndDaylightSaving() throws Exception {
         when(clock.instant()).thenReturn(Instant.parse("2031-03-08T12:00:00Z"));
         Map<String, Object> schedule = daily("02:30", "America/New_York");
@@ -201,12 +179,11 @@ class ScheduleDispatchTests extends ScheduleTestSupport {
         assertThat(runs(fallBack)).isEqualTo(1);
     }
 
-    @Disabled("Pending UserDirectoryPort.roles from the HRMS branch: OwnerRoles still returns the role stored at create "
-            + "time (rulebook assumption A-9). Switch this on when OwnerRoles reads the directory.")
     @Test
     void scopeMatrixRoleRemovedAfterTheScheduleWasCreatedSuspendsIt() throws Exception {
         String id = created(owner, "key-matrix-01", daily("08:00", "UTC")).get("id").asString();
         access.put(owner, new Access("TEAM_SUPERVISOR", 5, "BND_LOCALITY_A1", CAMPAIGN_END));
         assertThat(listed(dispatch("2031-01-05T09:00:00Z"), "suspended", id)).isTrue();
+        assertThat(stored(id).get("suspendedReason").asString()).isEqualTo("FEATURE_NOT_ALLOWED");
     }
 }

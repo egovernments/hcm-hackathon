@@ -82,13 +82,13 @@ class ScopeRefusalAuditTests {
     PlatformTransactionManager transactions;
 
     ResultActions narrow(String correlationId, List<String> boundaryCodes) throws Exception {
-        Map<String, Object> request = ContextSearchTests.request(DISTRICT_A1, DISTRICT_ROLE, "tenant.a", "CTX-A");
+        Map<String, Object> request = ContextSearchTests.request(DISTRICT_A1, DISTRICT_ROLE, "north", "n0");
         @SuppressWarnings("unchecked")
         Map<String, Object> requestInfo = (Map<String, Object>) request.get("RequestInfo");
         if (correlationId != null) {
             requestInfo.put("correlationId", correlationId);
         }
-        Map<String, Object> spec = new HashMap<>(Map.of("tenantId", "tenant.a", "contextId", "CTX-A",
+        Map<String, Object> spec = new HashMap<>(Map.of("tenantId", "north", "contextId", "n0",
                 "boundaryCodes", boundaryCodes));
         return mvc.perform(post("/test/narrow").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("RequestInfo", requestInfo, "spec", spec))));
@@ -101,15 +101,15 @@ class ScopeRefusalAuditTests {
     @Test
     void otherDistrictIsRefusedAndAuditedOnce() throws Exception {
         String correlationId = "corr-refusal-" + UUID.randomUUID();
-        ContextSearchTests.assertForbidden(narrow(correlationId, List.of("BND_DISTRICT_A2", "BND_DISTRICT_A1")), "OUT_OF_SCOPE");
+        ContextSearchTests.assertForbidden(narrow(correlationId, List.of("N_D2", "N_D1")), "OUT_OF_SCOPE");
         List<Map<String, Object>> rows = rows(correlationId);
         assertThat(rows).hasSize(1);
         Map<String, Object> row = rows.getFirst();
-        assertThat(row.get("tenant_id")).isEqualTo("tenant.a");
-        assertThat(row.get("context_id")).isEqualTo("CTX-A");
+        assertThat(row.get("tenant_id")).isEqualTo("north");
+        assertThat(row.get("context_id")).isEqualTo("n0");
         assertThat(row.get("actor_uuid")).isEqualTo(UUID.fromString(DISTRICT_A1));
         assertThat(row.get("role_code")).isEqualTo(DISTRICT_ROLE);
-        assertThat(row.get("scope_key")).isEqualTo("tenant.a|CTX-A|DISTRICT_SUPERVISOR|BND_DISTRICT_A1");
+        assertThat(row.get("scope_key")).isEqualTo("north|n0|DISTRICT_SUPERVISOR|N_D1");
         assertThat(row.get("action")).isEqualTo("SCOPE_REFUSED");
         assertThat(row.get("object_type")).isEqualTo("REPORT_RUN");
         assertThat(row.get("object_id")).isEqualTo("");
@@ -121,7 +121,7 @@ class ScopeRefusalAuditTests {
 
     @Test
     void auditRowCarriesTheCorrelationIdOfTheResponse() throws Exception {
-        String sent = narrow(null, List.of("BND_DISTRICT_A2")).andExpect(status().isForbidden())
+        String sent = narrow(null, List.of("N_D2")).andExpect(status().isForbidden())
                 .andReturn().getResponse().getContentAsString();
         String correlationId = json.readTree(sent).get("ResponseInfo").get("correlationId").asString();
         assertThat(rows(correlationId)).hasSize(1);
@@ -130,7 +130,7 @@ class ScopeRefusalAuditTests {
     @Test
     void allowedNarrowingWritesNoRow() throws Exception {
         String correlationId = "corr-allowed-" + UUID.randomUUID();
-        narrow(correlationId, List.of("BND_POST_A1_1")).andExpect(status().isOk());
+        narrow(correlationId, List.of("N_A11")).andExpect(status().isOk());
         narrow(correlationId, List.of()).andExpect(status().isOk());
         assertThat(rows(correlationId)).isEmpty();
     }
@@ -138,9 +138,9 @@ class ScopeRefusalAuditTests {
     @Test
     void refusalRowSurvivesTheRollbackOfTheCallerTransaction() {
         UUID marker = UUID.randomUUID();
-        Identity identity = new Identity(DISTRICT_A1, "tenant.a", List.of(DISTRICT_ROLE));
+        Identity identity = new Identity(DISTRICT_A1, "north", List.of(DISTRICT_ROLE));
         assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(status ->
-                scopes.resolve(identity, "CTX-A", List.of("BND_DISTRICT_A2"), ObjectTypeEnum.CHAT_SESSION, marker.toString())))
+                scopes.resolve(identity, "n0", List.of("N_D2"), ObjectTypeEnum.CHAT_SESSION, marker.toString())))
                 .isInstanceOfSatisfying(ReportException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.OUT_OF_SCOPE));
         assertThat(jdbc.sql("SELECT count(*) FROM audit_event WHERE object_id = :id").param("id", marker.toString())
                 .query(Long.class).single()).isEqualTo(1);
@@ -155,8 +155,8 @@ class ScopeRefusalAuditTests {
             }
         };
         ScopeService service = new ScopeService(resolver, new Audit(down, json));
-        Identity identity = new Identity(DISTRICT_A1, "tenant.a", List.of(DISTRICT_ROLE));
-        assertThatThrownBy(() -> service.resolve(identity, "CTX-A", List.of("BND_DISTRICT_A2"), ObjectTypeEnum.REPORT_RUN, null))
+        Identity identity = new Identity(DISTRICT_A1, "north", List.of(DISTRICT_ROLE));
+        assertThatThrownBy(() -> service.resolve(identity, "n0", List.of("N_D2"), ObjectTypeEnum.REPORT_RUN, null))
                 .isInstanceOfSatisfying(ReportException.class, e -> {
                     assertThat(e.code()).isEqualTo(ErrorCode.OUT_OF_SCOPE);
                     assertThat(e.getSuppressed()).hasSize(1);

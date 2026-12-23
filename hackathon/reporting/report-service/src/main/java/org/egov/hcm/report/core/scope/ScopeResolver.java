@@ -3,11 +3,11 @@ package org.egov.hcm.report.core.scope;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.egov.hcm.report.core.config.RoleAccess;
@@ -15,8 +15,7 @@ import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.port.ConfigPort;
 import org.egov.hcm.report.port.ScopePort;
-import org.egov.hcm.report.port.ScopePort.Assignment;
-import org.egov.hcm.report.port.ScopePort.Assignments;
+import org.egov.hcm.report.port.ScopePort.Context;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -25,68 +24,48 @@ public class ScopeResolver {
 
     private final ScopePort port;
     private final ConfigPort config;
-    private final boolean allowRolelessAssignments;
     private final String retryAfterSeconds;
-    private final Cache<List<String>> contexts;
-    private final Cache<Assignments> assignments;
+    private final Cache<List<Context>> contexts;
 
     public ScopeResolver(ScopePort port, ConfigPort config,
-            @Value("${report.scope.allow-roleless-assignments}") boolean allowRolelessAssignments,
             @Value("${report.scope.cache.refresh-after}") Duration refreshAfter,
             @Value("${report.scope.cache.lifetime}") Duration lifetime,
             @Value("${report.scope.cache.max-entries}") int maxEntries,
             @Value("${report.scope.retry-after}") Duration retryAfter) {
         this.port = port;
         this.config = config;
-        this.allowRolelessAssignments = allowRolelessAssignments;
         this.retryAfterSeconds = String.valueOf(retryAfter.toSeconds());
         this.contexts = new Cache<>(refreshAfter, lifetime, maxEntries, found -> !found.isEmpty());
-        this.assignments = new Cache<>(refreshAfter, lifetime, maxEntries, found -> !found.assignments().isEmpty());
     }
 
     public List<String> contexts(Identity identity) {
+        return covered(identity).stream().map(context -> context.campaign().id()).toList();
+    }
+
+    public ResolvedScope resolve(Identity identity, String contextId) {
+        Context context = covered(identity).stream().filter(c -> c.campaign().id().equals(contextId)).findFirst()
+                .orElseThrow(() -> denied(contextId));
+        int level = context.roots().stream().mapToInt(List::size).min().orElseThrow(() -> denied(contextId));
+        RoleAccess role = config.roles(identity.roles()).stream()
+                .min(Comparator.comparing((RoleAccess r) -> level(r) != level)
+                        .thenComparing(r -> -level(r)).thenComparing(RoleAccess::role))
+                .orElseThrow(() -> denied(contextId));
+        List<String> codes = context.roots().stream().filter(path -> path.size() == level).map(List::getLast)
+                .distinct().sorted().toList();
+        String scopeKey = String.join("|", identity.tenantId(), contextId, role.role(), String.join(",", codes));
+        return new ResolvedScope(identity.tenantId(), contextId, identity.uuid(),
+                level < level(role) ? role.withoutPersonalData() : role, level, boundaryType(level), codes, scopeKey,
+                context.campaign());
+    }
+
+    private List<Context> covered(Identity identity) {
         return contexts.get(List.of(identity.tenantId(), identity.uuid()),
                 () -> port.contexts(identity.tenantId(), identity.uuid()));
     }
 
-    public ResolvedScope resolve(Identity identity, String contextId) {
-        Assignments found = assignments.get(List.of(identity.tenantId(), identity.uuid(), contextId),
-                () -> port.assignments(identity.tenantId(), identity.uuid(), contextId));
-        RoleAccess chosen = null;
-        List<String> roots = List.of();
-        for (RoleAccess role : identity.roles().stream().map(config::role).flatMap(Optional::stream).toList()) {
-            List<String> eligible = found.assignments().stream()
-                    .map(assignment -> root(assignment, role))
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .sorted()
-                    .toList();
-            if (!eligible.isEmpty() && (chosen == null || deeper(role, chosen))) {
-                chosen = role;
-                roots = eligible;
-            }
-        }
-        if (chosen == null) {
-            throw denied(contextId);
-        }
-        String scopeKey = String.join("|", identity.tenantId(), contextId, chosen.role(), String.join(",", roots));
-        return new ResolvedScope(identity.tenantId(), contextId, identity.uuid(), chosen, level(chosen),
-                chosen.scopeLevel(), roots, scopeKey, found.campaign());
-    }
-
-    private String root(Assignment assignment, RoleAccess role) {
-        int level = level(role);
-        List<String> path = assignment.path();
-        if (role.role().equals(assignment.role())) {
-            return path.size() >= level && !path.get(level - 1).isBlank() ? path.get(level - 1) : null;
-        }
-        boolean roleless = assignment.role() == null || assignment.role().isBlank() || config.role(assignment.role()).isEmpty();
-        return allowRolelessAssignments && roleless && path.size() == level ? path.getLast() : null;
-    }
-
-    private boolean deeper(RoleAccess role, RoleAccess than) {
-        int byLevel = Integer.compare(level(role), level(than));
-        return byLevel > 0 || byLevel == 0 && role.role().compareTo(than.role()) < 0;
+    private String boundaryType(int level) {
+        List<String> types = config.boundaryTypes();
+        return level <= types.size() ? types.get(level - 1) : null;
     }
 
     public ResolvedScope narrow(ResolvedScope scope, Collection<String> requested) {
@@ -118,8 +97,7 @@ public class ScopeResolver {
             }
             level = path.size();
         }
-        List<String> types = config.boundaryTypes();
-        return scope.narrowed(level, level <= types.size() ? types.get(level - 1) : null, codes);
+        return scope.narrowed(level, boundaryType(level), codes);
     }
 
     private int level(RoleAccess role) {
@@ -185,7 +163,7 @@ public class ScopeResolver {
 
     private static ReportException denied(String contextId) {
         return new ReportException(ErrorCode.SCOPE_DENIED, "You have no reporting access for this campaign.",
-                "No staff assignment, mapped role or boundary was found.",
+                "No area of yours in this campaign, or no role with reporting access, was found.",
                 Map.of("contextId", Objects.requireNonNullElse(contextId, "")));
     }
 }

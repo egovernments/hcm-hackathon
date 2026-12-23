@@ -125,6 +125,13 @@ public class ConfigFileAdapter implements ConfigPort {
     }
 
     @Override
+    public List<RoleAccess> roles(Collection<String> codes) {
+        List<RoleAccess> mapped = codes.stream().filter(code -> !RoleAccess.ANY.equals(code)).map(this::role)
+                .flatMap(Optional::stream).toList();
+        return mapped.isEmpty() && !codes.isEmpty() ? role(RoleAccess.ANY).stream().toList() : mapped;
+    }
+
+    @Override
     public Limits limits() {
         return limits;
     }
@@ -142,6 +149,11 @@ public class ConfigFileAdapter implements ConfigPort {
     @Override
     public OptionalInt level(String boundaryType) {
         return hierarchy.level(boundaryType);
+    }
+
+    @Override
+    public boolean topLevel(String boundaryType) {
+        return hierarchy.topLevel(boundaryType);
     }
 
     public static JavaType listOf(Class<?> type) {

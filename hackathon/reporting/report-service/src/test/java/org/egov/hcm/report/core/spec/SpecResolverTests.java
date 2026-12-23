@@ -47,13 +47,8 @@ class SpecResolverTests {
             "BND_POST_A1_1", List.of("BND_COUNTRY_A", "BND_PROVINCE_A1", "BND_DISTRICT_A1", "BND_POST_A1_1"));
     static final ScopePort PORT = new ScopePort() {
         @Override
-        public List<String> contexts(String tenantId, String userUuid) {
+        public List<Context> contexts(String tenantId, String userUuid) {
             return List.of();
-        }
-
-        @Override
-        public Assignments assignments(String tenantId, String userUuid, String contextId) {
-            return new Assignments(List.of(), null);
         }
 
         @Override
@@ -64,7 +59,7 @@ class SpecResolverTests {
         }
     };
     static final SpecResolver RESOLVER = new SpecResolver(CONFIG,
-            new ScopeResolver(PORT, CONFIG, false, Duration.ZERO, Duration.ZERO, 10, Duration.ofSeconds(30)), "UTC");
+            new ScopeResolver(PORT, CONFIG, Duration.ZERO, Duration.ZERO, 10, Duration.ofSeconds(30)), "UTC");
     static final JsonMapper JSON = JsonMapper.builder().build();
     static final String HOSTILE = "x'); DROP TABLE t; --";
 
@@ -313,7 +308,7 @@ class SpecResolverTests {
     void aTemplateWithAMinimumBoundaryLevelIsNotRunBelowIt() {
         ConfigPort limited = withMinBoundaryLevel(2, "STOCK_MOVEMENTS", "STOCK_TRANSACTIONS");
         SpecResolver resolver = new SpecResolver(limited,
-                new ScopeResolver(PORT, limited, false, Duration.ZERO, Duration.ZERO, 10, Duration.ofSeconds(30)), "UTC");
+                new ScopeResolver(PORT, limited, Duration.ZERO, Duration.ZERO, 10, Duration.ofSeconds(30)), "UTC");
         Map<String, Object> template = spec("templateCode", "STOCK_MOVEMENTS");
         Map<String, Object> inline = spec("dataset", "stock_movements",
                 "sheets", List.of(Map.of("key", "m", "columns", List.of("record_date", "quantity"))));

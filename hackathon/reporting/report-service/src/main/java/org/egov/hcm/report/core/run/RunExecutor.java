@@ -1,0 +1,449 @@
+package org.egov.hcm.report.core.run;
+
+import com.clickhouse.client.api.data_formats.internal.BinaryStreamReader.ArrayValue;
+import jakarta.annotation.PreDestroy;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import org.egov.hcm.report.core.config.TemplateCatalog.FilterType;
+import org.egov.hcm.report.core.config.TemplateCatalog.RowLimit;
+import org.egov.hcm.report.core.config.TemplateCatalog.RowScope;
+import org.egov.hcm.report.core.export.ExportSettings;
+import org.egov.hcm.report.core.export.ExportTemp;
+import org.egov.hcm.report.core.export.FileNames;
+import org.egov.hcm.report.core.export.PartingWriter;
+import org.egov.hcm.report.core.export.PartingWriter.Finished;
+import org.egov.hcm.report.core.export.ReportWriter;
+import org.egov.hcm.report.core.export.ReportWriter.Options;
+import org.egov.hcm.report.core.export.ReportWriters;
+import org.egov.hcm.report.core.export.ZipPackager;
+import org.egov.hcm.report.core.query.OutputColumn;
+import org.egov.hcm.report.core.query.Query;
+import org.egov.hcm.report.core.query.QueryBuilder;
+import org.egov.hcm.report.core.query.QueryBuilder.Slice;
+import org.egov.hcm.report.core.query.QueryBuilder.Window;
+import org.egov.hcm.report.core.scope.Identity;
+import org.egov.hcm.report.core.scope.ResolvedScope;
+import org.egov.hcm.report.core.scope.ScopeService;
+import org.egov.hcm.report.core.spec.ResolvedSheet;
+import org.egov.hcm.report.core.spec.ResolvedSpec;
+import org.egov.hcm.report.core.spec.SpecColumn;
+import org.egov.hcm.report.core.spec.SpecResolver;
+import org.egov.hcm.report.error.ErrorCatalogue;
+import org.egov.hcm.report.error.ReportException;
+import org.egov.hcm.report.model.AuditEvent.ObjectTypeEnum;
+import org.egov.hcm.report.model.ErrorCode;
+import org.egov.hcm.report.model.ReportSpec;
+import org.egov.hcm.report.model.RunStage;
+import org.egov.hcm.report.port.AnalyticsStorePort;
+import org.egov.hcm.report.port.ConfigPort;
+import org.egov.hcm.report.port.FileStorePort;
+import org.egov.hcm.report.port.LocalizationPort;
+import org.egov.hcm.report.port.UserDirectoryPort;
+import org.egov.hcm.report.store.RunRepository;
+import org.egov.hcm.report.store.RunRepository.Run;
+import org.egov.hcm.report.store.RunRepository.StoredFile;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
+
+@Component
+public class RunExecutor {
+
+    private static final Logger log = LoggerFactory.getLogger(RunExecutor.class);
+    private static final double BYTES_PER_MB = 1024.0 * 1024.0;
+
+    private record Unit(ResolvedSheet sheet, Slice slice, int number) {
+    }
+
+    private static final class Stopped extends RuntimeException {
+        Stopped() {
+            super(null, null, false, false);
+        }
+    }
+
+    private final RunRepository runs;
+    private final ReportPlanner planner;
+    private final ScopeService scopes;
+    private final SpecResolver specs;
+    private final UserDirectoryPort directory;
+    private final QueryBuilder builder;
+    private final AnalyticsStorePort store;
+    private final ReportWriters writers;
+    private final ExportSettings export;
+    private final ExportTemp temp;
+    private final FileStorePort files;
+    private final ConfigPort config;
+    private final ObjectProvider<LocalizationPort> localization;
+    private final ErrorCatalogue catalogue;
+    private final RunSettings settings;
+    private final JsonMapper json;
+    private final Semaphore slots;
+    private final ScheduledExecutorService heartbeats = Executors.newSingleThreadScheduledExecutor(
+            Thread.ofPlatform().daemon().name("run-heartbeat").factory());
+
+    public RunExecutor(RunRepository runs, ReportPlanner planner, ScopeService scopes, SpecResolver specs,
+            UserDirectoryPort directory, QueryBuilder builder, AnalyticsStorePort store, ReportWriters writers,
+            ExportSettings export, ExportTemp temp, FileStorePort files, ConfigPort config,
+            ObjectProvider<LocalizationPort> localization, ErrorCatalogue catalogue, RunSettings settings, JsonMapper json) {
+        this.runs = runs;
+        this.planner = planner;
+        this.scopes = scopes;
+        this.specs = specs;
+        this.directory = directory;
+        this.builder = builder;
+        this.store = store;
+        this.writers = writers;
+        this.export = export;
+        this.temp = temp;
+        this.files = files;
+        this.config = config;
+        this.localization = localization;
+        this.catalogue = catalogue;
+        this.settings = settings;
+        this.json = json;
+        this.slots = new Semaphore(config.limits().runExecutorThreads());
+    }
+
+    @PreDestroy
+    void close() {
+        heartbeats.shutdownNow();
+    }
+
+    public Run execute(String tenantId, UUID runId, String workflowRunId) {
+        Run run = find(tenantId, runId);
+        boolean open = "QUEUED".equals(run.status()) || "RUNNING".equals(run.status());
+        if (!open || !slots.tryAcquire()) {
+            return run;
+        }
+        boolean started = false;
+        try {
+            Optional<UUID> attempt = runs.claim(runId, tenantId, workflowRunId, Instant.now(), settings.lease().toSeconds());
+            if (attempt.isPresent()) {
+                Thread.ofVirtual().name("run-" + runId).start(() -> {
+                    try {
+                        work(tenantId, runId, attempt.get());
+                    } catch (RuntimeException e) {
+                        log.error("run={} left to its lease cause={}", runId, e.getClass().getSimpleName());
+                    } finally {
+                        slots.release();
+                    }
+                });
+                started = true;
+            }
+        } finally {
+            if (!started) {
+                slots.release();
+            }
+        }
+        return find(tenantId, runId);
+    }
+
+    private Run find(String tenantId, UUID runId) {
+        return runs.findForExecution(runId, tenantId).orElseThrow(() -> new ReportException(ErrorCode.NOT_FOUND, "Not found.",
+                "No report run with this id exists.", Map.of("id", runId.toString())));
+    }
+
+    private void work(String tenantId, UUID id, UUID attempt) {
+        Watch watch = new Watch(id, tenantId, attempt);
+        long beat = settings.heartbeat().toMillis();
+        Future<?> beating = heartbeats.scheduleWithFixedDelay(watch::beat, beat, beat, TimeUnit.MILLISECONDS);
+        try {
+            attempt(find(tenantId, id), watch);
+        } catch (Stopped e) {
+            log.info("run={} stopped cancelled={}", id, runs.markCancelled(id, tenantId, attempt, Instant.now()));
+        } catch (RuntimeException e) {
+            ErrorCode code = e instanceof ReportException known ? known.code() : ErrorCode.INTERNAL_ERROR;
+            String reason = e instanceof ReportException ? e.getMessage() : "Something went wrong.";
+            runs.fail(id, tenantId, attempt, code.getValue(), reason, catalogue.get(code).retryable(), Instant.now());
+            if (code == ErrorCode.INTERNAL_ERROR) {
+                log.error("run={} failed code={}", id, code, e);
+            } else {
+                log.warn("run={} failed code={}", id, code);
+            }
+        } finally {
+            beating.cancel(false);
+        }
+    }
+
+    private void attempt(Run run, Watch watch) {
+        double delay = settings.retryDelay().toMillis();
+        for (int attempt = 1; ; attempt++, delay *= settings.retryMultiplier()) {
+            try {
+                generate(run, watch);
+                return;
+            } catch (ReportException e) {
+                // The file store retries its own calls.
+                if (attempt >= settings.attempts() || !catalogue.get(e.code()).retryable() || e.code() == ErrorCode.FILESTORE_UNAVAILABLE) {
+                    throw e;
+                }
+                log.warn("run={} attempt={} code={}", run.id(), attempt, e.code());
+            }
+            try {
+                Thread.sleep((long) delay);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new Stopped();
+            }
+        }
+    }
+
+    private void generate(Run run, Watch watch) {
+        watch.stage(RunStage.QUERYING);
+        List<StoredFile> stored = new ArrayList<>();
+        boolean completed = false;
+        Path dir = temp.create();
+        try {
+            ResolvedSpec spec = resolve(run);
+            ReportWriter writer = writers.get(run.format());
+            FileNames names = names(spec, run);
+            List<Finished> parts = write(spec, writer, names, dir, watch);
+            long rows = parts.stream().mapToLong(p -> p.facts().rows()).sum();
+            boolean zip = parts.size() > 1 && Boolean.TRUE.equals(planner.output(spec).zipParts());
+            if (zip) {
+                watch.stage(RunStage.PACKAGING);
+                Path target = dir.resolve("report.zip");
+                long bytes = ZipPackager.pack(parts.stream().map(p -> new ZipPackager.Entry(p.file(), p.fileName())).toList(),
+                        target, writer.compressible());
+                watch.stage(RunStage.UPLOADING);
+                stored.add(store(run, 1, target, names.zipName(), ZipPackager.CONTENT_TYPE, rows,
+                        parts.stream().mapToInt(p -> p.facts().sheets()).sum(), bytes));
+            } else {
+                watch.stage(RunStage.UPLOADING);
+                for (Finished part : parts) {
+                    watch.check();
+                    stored.add(store(run, part.part(), part.file(), part.fileName(), part.contentType(), part.facts().rows(),
+                            part.facts().sheets(), part.facts().bytes()));
+                }
+            }
+            watch.beat();
+            watch.check();
+            completed = runs.complete(run.id(), run.tenantId(), watch.attempt, stored, rows, null, Instant.now());
+            log.info("run={} completed={} rows={} files={}", run.id(), completed, rows, stored.size());
+        } finally {
+            if (!completed) {
+                stored.forEach(file -> quietly(run, () -> files.delete(run.tenantId(), file.storeRef())));
+            }
+            quietly(run, () -> temp.delete(dir));
+        }
+    }
+
+    private static void quietly(Run run, Runnable cleanup) {
+        try {
+            cleanup.run();
+        } catch (RuntimeException e) {
+            log.warn("run={} cleanup failed cause={}", run.id(), e.getClass().getSimpleName());
+        }
+    }
+
+    private StoredFile store(Run run, int part, Path file, String name, String contentType, long rows, int sheets, long bytes) {
+        double mb = BigDecimal.valueOf(bytes / BYTES_PER_MB).setScale(2, RoundingMode.UP).doubleValue();
+        return new StoredFile(part, name, contentType, rows, sheets, mb, files.put(run.tenantId(), file, name, contentType));
+    }
+
+    private ResolvedSpec resolve(Run run) {
+        List<String> roles = directory.roles(run.tenantId(), run.owner().toString());
+        if (roles.isEmpty()) {
+            throw denied(ErrorCode.SCOPE_DENIED, "The owner of the report has no reporting access.");
+        }
+        ReportSpec spec = json.treeToValue(run.spec(), ReportSpec.class);
+        ResolvedScope scope = scopes.resolve(new Identity(run.owner().toString(), run.tenantId(), roles), run.contextId(),
+                spec.getBoundaryCodes(), ObjectTypeEnum.REPORT_RUN, run.id().toString());
+        // The run is listed to everyone with its stored scope key, so its files may not come from another scope.
+        if (!run.scopeKey().equals(scope.scopeKey())) {
+            throw denied(ErrorCode.OUT_OF_SCOPE, "The access of the owner changed after the report was requested.");
+        }
+        return specs.resolve(spec, scope);
+    }
+
+    private static ReportException denied(ErrorCode code, String message) {
+        return new ReportException(code, message, "Create the report again.", Map.of());
+    }
+
+    private FileNames names(ResolvedSpec spec, Run run) {
+        Map<String, String> values = new HashMap<>();
+        values.put("templateCode", spec.templateCode() == null ? spec.datasetKey() : spec.templateCode());
+        values.put("campaign", run.contextId());
+        values.put("boundary", String.join("_", spec.scope().codes()));
+        spec.filters().values().stream().filter(f -> f.type() == FilterType.DATE_RANGE).findFirst().ifPresent(f -> {
+            values.put("dateFrom", f.from() == null ? null : f.from().toString());
+            values.put("dateTo", f.to() == null ? null : f.to().toString());
+        });
+        boolean ownFiles = planner.limit(spec).per() == RowScope.FILE || writers.get(run.format()).maxSheets() == 1;
+        boolean several = spec.sheets().size() > 1 || spec.sheets().getFirst().splitBy() != null;
+        return FileNames.of(planner.output(spec).fileNamePattern(), values, ownFiles && several);
+    }
+
+    private List<Finished> write(ResolvedSpec spec, ReportWriter writer, FileNames names, Path dir, Watch watch) {
+        Map<String, String> labels = labels(spec);
+        List<Finished> parts = new ArrayList<>();
+        RowLimit limit = planner.limit(spec);
+        PartingWriter out = new PartingWriter(writer, Options.of(spec.timezone(), config.settings().excel()), limit,
+                export.maxSheetsPerWorkbook(), names, dir, parts::add);
+        try {
+            for (Unit unit : units(spec)) {
+                sheet(spec, unit, out, Math.min(limit.rows(), writer.maxRowsPerSheet()), labels, watch);
+            }
+            out.close();
+            return parts;
+        } catch (RuntimeException e) {
+            out.abort();
+            throw e;
+        }
+    }
+
+    private List<Unit> units(ResolvedSpec spec) {
+        List<Unit> units = new ArrayList<>();
+        for (ResolvedSheet sheet : spec.sheets()) {
+            int number = 0;
+            for (Slice slice : planner.slices(spec, sheet)) {
+                units.add(new Unit(sheet, slice, ++number));
+            }
+        }
+        return units;
+    }
+
+    private void sheet(ResolvedSpec spec, Unit unit, PartingWriter out, long window, Map<String, String> labels, Watch watch) {
+        ResolvedSheet sheet = unit.sheet();
+        List<OutputColumn> columns = builder.rows(spec, sheet, unit.slice(), null).columns();
+        List<OutputColumn> shown = columns.stream().filter(c -> !c.hidden()).toList();
+        Masking masking = new Masking(spec.scope(), sheet, columns);
+        String mask = config.settings().personalData().mask();
+        out.beginSheet(header(spec, unit, shown, labels));
+        for (long offset = 0; ; offset += window) {
+            watch.check();
+            Query query = builder.rows(spec, sheet, unit.slice(), new Window(offset, window));
+            long read = store.stream(spec.scope(), query.sql(), query.params(), row -> {
+                watch.writing();
+                Object[] cells = new Object[shown.size()];
+                for (int i = 0; i < cells.length; i++) {
+                    OutputColumn column = shown.get(i);
+                    cells[i] = masking.hides(column, row) ? mask : cell(column, row.get(column.alias()), labels);
+                }
+                out.row(cells);
+                return true;
+            });
+            if (read < window) {
+                break;
+            }
+        }
+        out.endSheet();
+    }
+
+    private static Object cell(OutputColumn column, Object value, Map<String, String> labels) {
+        if (value instanceof ArrayValue list) {
+            return list.asList().stream().map(String::valueOf).collect(Collectors.joining(", "));
+        }
+        return SpecResolver.BOUNDARY.equals(column.code()) && value != null ? label(labels, value.toString()) : value;
+    }
+
+    private static ReportWriter.Sheet header(ResolvedSpec spec, Unit unit, List<OutputColumn> shown, Map<String, String> labels) {
+        List<ReportWriter.Column> columns = shown.stream().map(c -> {
+            String label = label(labels, c.labelCode());
+            boolean numbered = c.repeatValue() != null && !SpecResolver.BOUNDARY.equals(c.code());
+            return new ReportWriter.Column(c.code(), numbered ? label + " " + c.repeatValue() : label,
+                    PreviewService.type(c.type()), c.format());
+        }).toList();
+        ResolvedSheet sheet = unit.sheet();
+        String value = unit.slice().splitValue();
+        if (value == null) {
+            return new ReportWriter.Sheet(sheet.key(), label(labels, sheet.nameCode()), columns);
+        }
+        boolean hidden = !Boolean.TRUE.equals(spec.scope().role().personalData())
+                && sheet.column(sheet.splitBy()).map(SpecColumn::personal).orElse(true);
+        String name = hidden ? String.valueOf(unit.number()) : label(labels, value);
+        return new ReportWriter.Sheet(sheet.key() + "_" + name, name, columns);
+    }
+
+    private static String label(Map<String, String> labels, String code) {
+        String label = code == null ? null : labels.get(code);
+        return label == null || label.isBlank() ? code : label;
+    }
+
+    private Map<String, String> labels(ResolvedSpec spec) {
+        LocalizationPort port = localization.getIfAvailable();
+        if (port == null) {
+            return Map.of();
+        }
+        Set<String> codes = new LinkedHashSet<>(config.boundaryTypes());
+        for (ResolvedSheet sheet : spec.sheets()) {
+            if (sheet.nameCode() != null) {
+                codes.add(sheet.nameCode());
+            }
+            sheet.columns().forEach(column -> codes.add(column.definition().labelCode()));
+            if (sheet.column(SpecResolver.BOUNDARY).isPresent()) {
+                // Read before the rows: a label query inside an open row stream could wait for a store slot the stream itself holds.
+                Query query = builder.boundaries(spec, sheet);
+                store.stream(spec.scope(), query.sql(), query.params(), row -> row.get("v") == null || codes.add(row.get("v").toString()) || true);
+            }
+        }
+        try {
+            return port.labels(spec.scope().tenantId(), spec.locale(), codes);
+        } catch (ReportException e) {
+            log.warn("labels unavailable, codes are used code={}", e.code());
+            return Map.of();
+        }
+    }
+
+    private final class Watch {
+
+        private final UUID id;
+        private final String tenantId;
+        private final UUID attempt;
+        private volatile boolean stopped;
+        private boolean writing;
+
+        Watch(UUID id, String tenantId, UUID attempt) {
+            this.id = id;
+            this.tenantId = tenantId;
+            this.attempt = attempt;
+        }
+
+        void beat() {
+            try {
+                if (!runs.heartbeat(id, tenantId, attempt) || runs.findForExecution(id, tenantId).map(Run::cancelRequested).orElse(true)) {
+                    stopped = true;
+                }
+            } catch (RuntimeException e) {
+                log.warn("run={} heartbeat failed cause={}", id, e.getClass().getSimpleName());
+            }
+        }
+
+        void check() {
+            if (stopped) {
+                throw new Stopped();
+            }
+        }
+
+        void stage(RunStage stage) {
+            writing = stage == RunStage.WRITING;
+            runs.setStage(id, tenantId, attempt, stage.getValue());
+            beat();
+            check();
+        }
+
+        void writing() {
+            if (!writing) {
+                stage(RunStage.WRITING);
+            }
+            check();
+        }
+    }
+}

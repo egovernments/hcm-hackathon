@@ -1,6 +1,6 @@
 # Report service: build plan
 
-Status: approved plan. Phase 0 and Phase 1 are done. Phase 2a (building blocks) is done: steps 2.1, 2.2, 2.3, 2.4, 2.5 (stores), 2.7 (adapters), the writers, planner and zip of 2.6, and the Airflow adapter, schedule timing and DAGs of 2.8. Phase 2b is next: wiring them into the report operations (preview, create, search, get, cancel, download), masking before writers, the internal execute and dispatch calls, the schedule and template operations, and the compose stack (2.13); then steps 2.9 to 2.12. The design is in [DESIGN.md](DESIGN.md).
+Status: approved plan. Phases 0 and 1 are done. In Phase 2, steps 2.1 to 2.7 and 2.13 are done, and so is the run part of 2.8. Next: schedules and `_dispatch` (rest of 2.8), then 2.9 to 2.12. The design is in [DESIGN.md](DESIGN.md).
 This plan replaces the staged plan in `../plan.md` and `../plan/` where they differ.
 
 ## Goal and order
@@ -34,10 +34,9 @@ This plan replaces the staged plan in `../plan.md` and `../plan/` where they dif
 | Item | Needed for |
 |---|---|
 | Address of the DIGIT sandbox | Phase 3 only |
-| Demo campaign with district-level rows | Step 2.3 |
-| Boundaries for the two demo district users (assignment fixture) | Step 2.3 |
+| A gateway login whose user id is also in the platform database | UI against the real service |
+| Read access to the team workspace marts | Live data for every report except coverage |
 | A lookup of the users a caller may pick as recipients (share, schedule); the contract takes user ids but has no call that lists them | Share and schedule screens |
-| Trial run of openapi-generator on the contract: multi-type fields (`sampleRows`, filter values) may come out as `Object` | Step 2.1 |
 | Comparison on a measure in a report ("only below 80%"): the spec has value and date filters only | Chat refinement in the demo |
 | Dropping or reordering one level of the repeated `boundary` column | Column picker |
 | Relative date window for a repeating schedule ("last 3 days") | Daily and weekly schedules |
@@ -81,21 +80,21 @@ Contract must include:
 
 Folder: `report-service/` (Maven, Java 25, Spring Boot 4.2, own Dockerfile).
 
-| Step | What | Reference to port from |
-|---|---|---|
-| 2.1 | Skeleton generated from the contract, `.gitignore` with `target/`, CI job (build, test, secret scan) | `.github/workflows/unifyhack-reporting.yml` |
-| 2.2 | Config model: `application.yml`, dataset catalog, role mapping, limits, formats, LLM tasks | `../hcm_report_templates.json` and its schema `../hcm_report_templates.schema.json`, `backend/app/report_map.yaml`, `backend/app/catalog.py` |
-| 2.3 | Scope: identity from `RequestInfo`, staff-table adapter, role mapping, assignment fixture, fail closed | `backend/app/scope.py` |
-| 2.4 | Query engine: spec validation, bound parameters, scope predicate, unscoped-SQL guard | `backend/app/spec.py`, `report.py`, `stock.py`, `lists.py` |
-| 2.5 | Postgres metadata and migrations | — |
-| 2.6 | Reports: preview, output planner, advisory, streamed CSV and XLSX, zip parts, download check | `backend/app/export.py` |
-| 2.7 | File store port: S3-compatible adapter; `egov-filestore` adapter against a stub | — |
-| 2.8 | Airflow DAGs `report_generate` and `schedule_dispatcher`; run state read back | `../airflow/` |
-| 2.9 | Chat: `LlmGateway`, task profiles, scoped tools, action items, audited turns | `backend/app/agent.py` |
-| 2.10 | Insights: rule engine with three rules, first-open card | `dm_*` marts |
-| 2.11 | Run summary: numbers by code, model wording, number check, template fallback | — |
-| 2.12 | Notifications: in-app feed that the UI turns into desktop notifications, channel fan-out, email as a logged message | — |
-| 2.13 | Compose stack `hcm-report`: service, Postgres, broker, WireMock, object store | — |
+| Step | What | Reference to port from | Status |
+|---|---|---|---|
+| 2.1 | Skeleton generated from the contract, `.gitignore` with `target/`, CI job (build, test, secret scan) | `.github/workflows/unifyhack-reporting.yml` | Done |
+| 2.2 | Config model: `application.yml`, dataset catalog, role mapping, limits, formats, LLM tasks | `../hcm_report_templates.json` and its schema `../hcm_report_templates.schema.json`, `backend/app/report_map.yaml`, `backend/app/catalog.py` | Done |
+| 2.3 | Scope: identity from `RequestInfo`, area from the HRMS jurisdiction, campaigns from the project tree, role mapping, fail closed | `backend/app/scope.py` | Done |
+| 2.4 | Query engine: spec validation, bound parameters, scope predicate, unscoped-SQL guard | `backend/app/spec.py`, `report.py`, `stock.py`, `lists.py` | Done |
+| 2.5 | Postgres metadata and migrations | — | Done |
+| 2.6 | Reports: preview, output planner, advisory, streamed CSV and XLSX, zip parts, download check | `backend/app/export.py` | Done |
+| 2.7 | File store port: Postgres adapter (local default), S3-compatible adapter; `egov-filestore` adapter against a stub | — | Done |
+| 2.8 | Airflow DAGs `report_generate` and `schedule_dispatcher`; run state read back | `../airflow/` | Runs done; schedules open |
+| 2.9 | Chat: `LlmGateway`, task profiles, scoped tools, action items, audited turns | `backend/app/agent.py` | Open |
+| 2.10 | Insights: rule engine with three rules, first-open card | `dm_*` marts | Open |
+| 2.11 | Run summary: numbers by code, model wording, number check, template fallback | — | Open |
+| 2.12 | Notifications: in-app feed that the UI turns into desktop notifications, channel fan-out, email as a logged message; rows in our own Postgres, no broker | — | Open |
+| 2.13 | Compose stack `hcm-report`: service, Postgres, Airflow (`../compose/`) and its end-to-end check | — | Done |
 
 Demo cut line:
 
@@ -114,7 +113,7 @@ Demo cut line:
 
 ## Phase 3: integration
 
-- Live adapters: project staff, boundary, MDMS, localization, `egov-filestore`, notification topics.
+- Live adapters where a deployment needs them: MDMS, `egov-filestore`, notification topics. People, areas, campaigns and labels already come from the databases.
 - Gateway route and role-action entries for the new endpoints.
 - Reporting marts once the app account can read the team workspace.
 

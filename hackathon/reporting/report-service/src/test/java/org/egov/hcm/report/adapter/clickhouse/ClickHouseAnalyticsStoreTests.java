@@ -22,7 +22,7 @@ class ClickHouseAnalyticsStoreTests {
 
     private static final String LEAVES = """
             SELECT level_four_code AS code FROM dm_campaign_hierarchy
-            WHERE tenant_id = {tenant_id:String} AND campaign_number = {context_id:String}
+            WHERE tenant_id = {tenant_id:String} AND campaign_number = {campaign_number:String}
               AND has({scope_codes:Array(String)}, [level_one_code, level_two_code, level_three_code][{scope_level:UInt8}])
               AND hierarchy_type = 'ADMIN' AND level_four_code != ''
             ORDER BY code""";
@@ -57,7 +57,7 @@ class ClickHouseAnalyticsStoreTests {
     @Test
     void sqlWithoutScopeParametersIsRefusedBeforeItIsSent() {
         String unscoped = "SELECT level_four_code AS code FROM dm_campaign_hierarchy"
-                + " WHERE tenant_id = {tenant_id:String} AND campaign_number = {context_id:String}";
+                + " WHERE tenant_id = {tenant_id:String} AND campaign_number = {campaign_number:String}";
         assertThatThrownBy(() -> DEAD.list(A1, unscoped, Map.of()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("scope_codes");
         assertThatThrownBy(() -> DEAD.stream(A1, unscoped, Map.of(), row -> true))
@@ -66,10 +66,14 @@ class ClickHouseAnalyticsStoreTests {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("comment");
         assertThatThrownBy(() -> DEAD.list(A1, LEAVES, Map.of("tenant_id", "tenant.b")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("bound by the client");
+        assertThatThrownBy(() -> DEAD.list(A1, LEAVES, Map.of("campaign_number", "REF-CTX-B")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("bound by the client");
+        assertThatThrownBy(() -> DEAD.list(A1, LEAVES.replace("{campaign_number:String}", "'x'"), Map.of()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("context_id").hasMessageContaining("campaign_number");
         assertThatThrownBy(() -> DEAD.list(A1, LEAVES, Map.of("extra", "x")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not used");
-        assertThatThrownBy(() -> DEAD.register(Lookup.CONTEXTS, "SELECT 1 AS n WHERE {tenant_id:String} != ''"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("user_id");
+        assertThatThrownBy(() -> DEAD.register(Lookup.CONTEXTS, "SELECT 1 AS n WHERE {user_id:String} != ''"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("tenant_id");
     }
 
     @Test
@@ -83,7 +87,7 @@ class ClickHouseAnalyticsStoreTests {
             assertThatThrownBy(() -> store.register(Lookup.CONTEXTS, COUNT_BY_USER + " AND 1 = 1"))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("already registered");
             assertThat(store.lookup(Lookup.CONTEXTS, caller, Map.of())).hasSize(1);
-            assertThatThrownBy(() -> store.lookup(Lookup.ASSIGNMENTS, caller, Map.of()))
+            assertThatThrownBy(() -> store.lookup(Lookup.BOUNDARY_PATHS, caller, Map.of()))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("not registered");
         }
     }
@@ -92,7 +96,7 @@ class ClickHouseAnalyticsStoreTests {
     void allowListedLookupBindsTenantUserAndContext() {
         STORE.register(Lookup.BOUNDARY_PATHS, COUNT_BY_USER);
         List<Map<String, Object>> rows = STORE.lookup(Lookup.BOUNDARY_PATHS,
-                new Caller("tenant.a", "00000000-0000-4000-8000-000000000001", "CTX-A"), Map.of());
+                new Caller("tenant.a", "00000000-0000-4000-8000-000000000001", "REF-CTX-A"), Map.of());
         assertThat(rows).singleElement().satisfies(row -> {
             assertThat(row.get("user")).isEqualTo("00000000-0000-4000-8000-000000000001");
             assertThat(((Number) row.get("n")).longValue()).isEqualTo(4);
@@ -124,6 +128,22 @@ class ClickHouseAnalyticsStoreTests {
                     Map.of()))
                     .isInstanceOfSatisfying(ReportException.class,
                             e -> assertThat(e.code()).isEqualTo(ErrorCode.ANALYTICS_UNAVAILABLE));
+        }
+    }
+
+    @Test
+    void aQueryAboveTheCapWaitsThenAnswersUnavailableAndEverySlotIsGivenBack() {
+        try (ClickHouseAnalyticsStore store = AnalyticsTestStore.oneAtATime(Duration.ofMillis(200))) {
+            assertThatThrownBy(() -> store.stream(A1, LEAVES, Map.of(), row -> !store.list(A1, LEAVES, Map.of()).isEmpty()))
+                    .isInstanceOfSatisfying(ReportException.class,
+                            e -> assertThat(e.code()).isEqualTo(ErrorCode.ANALYTICS_UNAVAILABLE));
+            assertThatThrownBy(() -> store.list(A1, "SELECT missing_column AS code" + SCOPED, Map.of()))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> store.stream(A1, LEAVES, Map.of(), row -> {
+                throw new IllegalArgumentException("caller");
+            })).isInstanceOf(IllegalArgumentException.class);
+            assertThat(store.stream(A1, LEAVES, Map.of(), row -> false)).isEqualTo(1);
+            assertThat(store.list(A1, LEAVES, Map.of())).hasSize(2);
         }
     }
 

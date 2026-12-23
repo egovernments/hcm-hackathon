@@ -22,6 +22,8 @@ report:
     credential: ${REPORT_INTERNAL_CREDENTIAL}
   idempotency:
     window: ${REPORT_IDEMPOTENCY_WINDOW:PT24H}
+  download:
+    link-secret: ${REPORT_DOWNLOAD_LINK_SECRET}
   config:
     templates-file: ${REPORT_CONFIG_TEMPLATES_FILE}
     role-mapping-file: ${REPORT_CONFIG_ROLE_MAPPING_FILE}
@@ -38,13 +40,29 @@ report:
     query-timeout: ${REPORT_ANALYTICS_QUERY_TIMEOUT:PT60S}
     max-result-rows: ${REPORT_ANALYTICS_MAX_RESULT_ROWS:10000}
     retries: ${REPORT_ANALYTICS_RETRIES:2}
+    max-concurrent: ${REPORT_ANALYTICS_MAX_CONCURRENT:3}
+    max-queue-wait: ${REPORT_ANALYTICS_MAX_QUEUE_WAIT:PT30S}
+  platform-db:
+    url: ${REPORT_PLATFORM_DB_URL}
+    user: ${REPORT_PLATFORM_DB_USER}
+    password: ${REPORT_PLATFORM_DB_PASSWORD}
+    pool-max: ${REPORT_PLATFORM_DB_POOL_MAX:3}
+    connect-timeout: ${REPORT_PLATFORM_DB_CONNECT_TIMEOUT:PT5S}
+    query-timeout: ${REPORT_PLATFORM_DB_QUERY_TIMEOUT:PT10S}
+    individual-table: ${REPORT_PLATFORM_DB_INDIVIDUAL_TABLE:individual}
+    employee-table: ${REPORT_PLATFORM_DB_EMPLOYEE_TABLE:eg_hrms_employee}
+    jurisdiction-table: ${REPORT_PLATFORM_DB_JURISDICTION_TABLE:eg_hrms_jurisdiction}
+    user-table: ${REPORT_PLATFORM_DB_USER_TABLE:eg_user}
+    user-role-table: ${REPORT_PLATFORM_DB_USER_ROLE_TABLE:eg_userrole_v1}
+  tree:
+    project: ${REPORT_TREE_PROJECT_TABLE:stg_project}
+    address: ${REPORT_TREE_ADDRESS_TABLE:stg_project_address}
+    task: ${REPORT_TREE_TASK_TABLE:stg_project_task}
+  localization:
+    table: ${REPORT_LOCALIZATION_TABLE:boundary_hierarchy_localization_dim}
+    default-locale: ${REPORT_LOCALIZATION_DEFAULT_LOCALE:en_IN}
+    batch-size: ${REPORT_LOCALIZATION_BATCH_SIZE:1000}
   scope:
-    staff-table: ${REPORT_SCOPE_STAFF_TABLE:project_staff_entity}
-    staff-user-column: ${REPORT_SCOPE_STAFF_USER_COLUMN:user_id}
-    project-table: ${REPORT_SCOPE_PROJECT_TABLE:project_entity}
-    hierarchy-table: ${REPORT_SCOPE_HIERARCHY_TABLE:dm_campaign_hierarchy}
-    assignment-fixture-file: ${REPORT_SCOPE_ASSIGNMENT_FIXTURE_FILE:}
-    allow-roleless-assignments: ${REPORT_SCOPE_ALLOW_ROLELESS_ASSIGNMENTS:false}
     retry-after: ${REPORT_SCOPE_RETRY_AFTER:PT30S}
     cache:
       refresh-after: ${REPORT_SCOPE_CACHE_REFRESH_AFTER:PT5M}
@@ -66,6 +84,14 @@ report:
     dags:
       report-generate: ${REPORT_WORKFLOW_DAG_REPORT_GENERATE}
       schedule-dispatch: ${REPORT_WORKFLOW_DAG_SCHEDULE_DISPATCH}
+  run:
+    queued-check-after: ${REPORT_RUN_QUEUED_CHECK_AFTER:PT1M}
+    lease: ${REPORT_RUN_LEASE:PT2M}
+    heartbeat: ${REPORT_RUN_HEARTBEAT:PT5S}
+    attempts: ${REPORT_RUN_ATTEMPTS:3}
+    retry-delay: ${REPORT_RUN_RETRY_DELAY:PT5S}
+    retry-multiplier: ${REPORT_RUN_RETRY_MULTIPLIER:2.0}
+    leftover-age: ${REPORT_RUN_LEFTOVER_AGE:PT24H}
   filestore:
     adapter: ${REPORT_FILESTORE_ADAPTER:}
     idle-timeout: ${REPORT_FILESTORE_IDLE_TIMEOUT:60s}
@@ -88,14 +114,21 @@ report:
       download-path: ${REPORT_FILESTORE_EGOV_DOWNLOAD_PATH:/filestore/v1/files/id}
       module: ${REPORT_FILESTORE_EGOV_MODULE:report-service}
       connect-timeout: ${REPORT_FILESTORE_EGOV_CONNECT_TIMEOUT:5s}
+    db:
+      chunk-size: ${REPORT_FILESTORE_DB_CHUNK_SIZE:1MB}
   query:
     default-timezone: ${REPORT_QUERY_DEFAULT_TIMEZONE:UTC}
     max-slices: ${REPORT_QUERY_MAX_SLICES:200}
     database-overrides: {}
+    coverage:
+      delivered-statuses: ${REPORT_QUERY_COVERAGE_DELIVERED_STATUSES:ADMINISTRATION_SUCCESS}
+      beneficiary-type: ${REPORT_QUERY_COVERAGE_BENEFICIARY_TYPE:INDIVIDUAL}
+      cycle-field: ${REPORT_QUERY_COVERAGE_CYCLE_FIELD:cycleIndex}
     tables:
       individual: ${REPORT_QUERY_TABLES_INDIVIDUAL:analytics.stg_individual}
-      coverage-targets: ${REPORT_QUERY_TABLES_COVERAGE_TARGETS:analytics.dm_targets_base}
-      coverage-reached: ${REPORT_QUERY_TABLES_COVERAGE_REACHED:analytics.dm_smc_administered_by_beneficiary}
+      coverage-targets: ${REPORT_QUERY_TABLES_COVERAGE_TARGETS:analytics.stg_project_target}
+      coverage-reached: ${REPORT_QUERY_TABLES_COVERAGE_REACHED:analytics.stg_project_task}
+      coverage-resources: ${REPORT_QUERY_TABLES_COVERAGE_RESOURCES:analytics.stg_task_resource}
       household-distribution: ${REPORT_QUERY_TABLES_HOUSEHOLD_DISTRIBUTION:unifyhack_workspace.rpt_household_distribution}
       registration-cells: ${REPORT_QUERY_TABLES_REGISTRATION_CELLS:unifyhack_workspace.rpt_registration_location_cells}
   export:

@@ -24,6 +24,7 @@ import org.egov.hcm.report.core.spec.SpecResolver;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.port.ConfigPort;
+import org.egov.hcm.report.port.UserDirectoryPort;
 import org.egov.hcm.report.store.ScheduleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,6 +84,9 @@ abstract class ScheduleTestSupport {
     @MockitoBean
     Clock clock;
 
+    @MockitoBean
+    UserDirectoryPort directory;
+
     final String tenant = "t" + UUID.randomUUID().toString().replace("-", "");
     final Map<String, Access> access = new HashMap<>();
     final String owner = UUID.randomUUID().toString();
@@ -98,6 +102,10 @@ abstract class ScheduleTestSupport {
         when(resolver.narrow(any(), any())).thenAnswer(call -> call.getArgument(0));
         when(resolver.contexts(any())).thenReturn(List.of(CONTEXT));
         when(resolver.resolve(any(), anyString())).thenAnswer(call -> scope(call.getArgument(0), call.getArgument(1)));
+        when(directory.roles(anyString(), anyString())).thenAnswer(call -> {
+            Access a = access.get(call.<String>getArgument(1));
+            return a == null ? List.of() : List.of(a.role());
+        });
     }
 
     ResolvedScope scope(Identity identity, String contextId) {

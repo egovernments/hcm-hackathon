@@ -1,0 +1,59 @@
+package org.egov.hcm.report.adapter.localization;
+
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.egov.hcm.report.port.AnalyticsStorePort;
+import org.egov.hcm.report.port.AnalyticsStorePort.Caller;
+import org.egov.hcm.report.port.AnalyticsStorePort.Lookup;
+import org.egov.hcm.report.port.LocalizationPort;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.stereotype.Component;
+import org.springframework.validation.annotation.Validated;
+
+@Component
+@EnableConfigurationProperties(AnalyticsLabels.Settings.class)
+public class AnalyticsLabels implements LocalizationPort {
+
+    @Validated
+    @ConfigurationProperties("report.localization")
+    public record Settings(
+            @NotNull @Pattern(regexp = "[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?") String table,
+            @NotBlank String defaultLocale, @Min(1) int batchSize) {
+    }
+
+    private final AnalyticsStorePort store;
+    private final Settings settings;
+
+    public AnalyticsLabels(AnalyticsStorePort store, Settings settings) {
+        this.store = store;
+        this.settings = settings;
+        store.register(Lookup.LABELS, """
+                SELECT code, argMax(value, last_modified_date) AS label
+                FROM %s
+                WHERE tenant_id = {tenant_id:String} AND locale = {locale:String} AND code IN {codes:Array(String)}
+                  AND notEmpty(trimBoth(value))
+                GROUP BY code""".formatted(settings.table()));
+    }
+
+    @Override
+    public Map<String, String> labels(String tenantId, String locale, Collection<String> codes) {
+        Map<String, String> labels = new LinkedHashMap<>();
+        codes.forEach(code -> labels.put(code, code));
+        List<String> distinct = List.copyOf(labels.keySet());
+        for (int from = 0; from < distinct.size(); from += settings.batchSize()) {
+            List<String> batch = distinct.subList(from, Math.min(from + settings.batchSize(), distinct.size()));
+            store.lookup(Lookup.LABELS, new Caller(tenantId, null, null),
+                    Map.of("locale", Objects.requireNonNullElse(locale, settings.defaultLocale()), "codes", batch))
+                    .forEach(row -> labels.put(row.get("code").toString(), row.get("label").toString()));
+        }
+        return labels;
+    }
+}

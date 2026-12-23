@@ -178,13 +178,21 @@ public class SpecResolver {
 
     private List<Template> usable(ResolvedScope narrowed) {
         return config.templatesFor(narrowed.role().role()).stream()
-                .filter(t -> t.access().minBoundaryLevel() == null || narrowed.level() <= t.access().minBoundaryLevel())
+                .filter(t -> atLevel(t, narrowed))
                 .toList();
     }
 
-    private void checkCampaignType(Template template, ResolvedScope scope) {
+    public static boolean atLevel(Template template, ResolvedScope scope) {
+        return template.access().minBoundaryLevel() == null || scope.level() <= template.access().minBoundaryLevel();
+    }
+
+    public static boolean forCampaign(Template template, ResolvedScope scope) {
         String type = scope.campaign() == null ? null : scope.campaign().type();
-        if (type != null && !template.campaignTypes().contains(ANY) && !template.campaignTypes().contains(type)) {
+        return type == null || template.campaignTypes().contains(ANY) || template.campaignTypes().contains(type);
+    }
+
+    private void checkCampaignType(Template template, ResolvedScope scope) {
+        if (!forCampaign(template, scope)) {
             throw invalid("The template is not for this campaign type.", "templateCode");
         }
     }

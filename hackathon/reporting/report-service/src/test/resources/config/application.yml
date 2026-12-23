@@ -1,6 +1,8 @@
 report:
   internal:
     credential: test-only-internal-credential-not-a-secret
+  download:
+    link-secret: test-only-download-link-key-not-a-secret
   config:
     templates-file: ../../hcm_report_templates.json
     role-mapping-file: config/role-mapping.json
@@ -15,8 +17,11 @@ report:
     password: reader
     connect-timeout: PT2S
     query-timeout: PT10S
-  scope:
-    assignment-fixture-file: src/test/resources/fixtures/assignment-fixture.json
+  platform-db:
+    url: jdbc:postgresql://127.0.0.1:9/none
+    user: reader
+    password: reader
+    connect-timeout: PT1S
   filestore:
     adapter: s3
     s3:

@@ -168,7 +168,7 @@ class RunState:
         run = data.get("run") if isinstance(data, Mapping) else None
         if not isinstance(run, Mapping):
             raise ServiceError("run status: response has no run")
-        if run.get("runId") != run_id:
+        if run.get("id", run.get("runId")) != run_id:
             raise ServiceError("run status: response is for another run")
         status = run.get("status")
         if status not in RUN_STATUSES:
@@ -313,6 +313,10 @@ def _error_code(response: requests.Response) -> str | None:
     return code if isinstance(code, str) and ERROR_CODE_RE.match(code) else None
 
 
+def _ids(run_id: str, tenant_id: str | None) -> dict[str, str]:
+    return {"runId": run_id, **({"tenantId": tenant_id} if tenant_id else {})}
+
+
 class ReportServiceClient:
     """POST calls with RequestInfo to the internal endpoints, with retries and backoff.
 
@@ -384,7 +388,7 @@ class ReportServiceClient:
         assert last is not None
         raise last
 
-    def execute(self, run_id: str, workflow_run_id: str) -> bool:
+    def execute(self, run_id: str, workflow_run_id: str, tenant_id: str | None = None) -> bool:
         """Ask the service to start the run, or start it again after a retryable failure.
 
         Repeating the call for the same run is safe. Returns False on 409: the run cannot
@@ -392,15 +396,15 @@ class ReportServiceClient:
         """
         try:
             self._post("start run", self._settings.execute_path,
-                       {"runId": run_id, "workflowRunId": workflow_run_id}, workflow_run_id)
+                       {**_ids(run_id, tenant_id), "workflowRunId": workflow_run_id}, workflow_run_id)
         except ServiceError as exc:
             if exc.status == 409:
                 return False
             raise
         return True
 
-    def status(self, run_id: str, correlation_id: str) -> RunState:
-        data = self._post("run status", self._settings.status_path, {"runId": run_id}, correlation_id)
+    def status(self, run_id: str, correlation_id: str, tenant_id: str | None = None) -> RunState:
+        data = self._post("run status", self._settings.status_path, _ids(run_id, tenant_id), correlation_id)
         return RunState.from_response(data, run_id)
 
     def dispatch(self, due_before: datetime, limit: int, correlation_id: str) -> list[Any]:

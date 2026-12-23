@@ -19,7 +19,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import org.egov.hcm.report.core.scope.ResolvedScope;
 import org.egov.hcm.report.error.ReportException;
@@ -34,7 +36,7 @@ import org.springframework.stereotype.Component;
 public class ClickHouseAnalyticsStore implements AnalyticsStorePort, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(ClickHouseAnalyticsStore.class);
-    private static final Set<String> RESERVED = Set.of("tenant_id", "context_id", "scope_codes", "scope_level", "user_id");
+    private static final Set<String> RESERVED = Set.of("tenant_id", "context_id", "campaign_number", "scope_codes", "scope_level", "user_id");
     private static final List<String> COMMENTS = List.of("--", "/*", "#");
     private static final Set<Integer> UNAVAILABLE = Set.of(159, 160, 201, 202, 203, 209, 210, 241, 394);
 
@@ -43,6 +45,8 @@ public class ClickHouseAnalyticsStore implements AnalyticsStorePort, AutoCloseab
     private final Duration queryTimeout;
     private final Duration waitTimeout;
     private final int maxResultRows;
+    private final Semaphore slots;
+    private final Duration maxQueueWait;
 
     public ClickHouseAnalyticsStore(@Value("${report.analytics.host}") String host,
             @Value("${report.analytics.port}") int port,
@@ -53,7 +57,14 @@ public class ClickHouseAnalyticsStore implements AnalyticsStorePort, AutoCloseab
             @Value("${report.analytics.connect-timeout}") Duration connectTimeout,
             @Value("${report.analytics.query-timeout}") Duration queryTimeout,
             @Value("${report.analytics.max-result-rows}") int maxResultRows,
-            @Value("${report.analytics.retries}") int retries) {
+            @Value("${report.analytics.retries}") int retries,
+            @Value("${report.analytics.max-concurrent}") int maxConcurrent,
+            @Value("${report.analytics.max-queue-wait}") Duration maxQueueWait) {
+        if (maxConcurrent < 1) {
+            throw new IllegalStateException("report.analytics.max-concurrent must be at least 1");
+        }
+        this.slots = new Semaphore(maxConcurrent, true);
+        this.maxQueueWait = maxQueueWait;
         this.queryTimeout = queryTimeout;
         this.waitTimeout = queryTimeout.plus(connectTimeout);
         this.maxResultRows = maxResultRows;
@@ -83,7 +94,7 @@ public class ClickHouseAnalyticsStore implements AnalyticsStorePort, AutoCloseab
 
     @Override
     public void register(Lookup lookup, String sql) {
-        require(sql, TENANT, USER);
+        require(sql, TENANT);
         String registered = lookups.putIfAbsent(lookup, sql);
         if (registered != null && !registered.equals(sql)) {
             throw new IllegalStateException("lookup " + lookup + " is already registered with other SQL");
@@ -98,7 +109,12 @@ public class ClickHouseAnalyticsStore implements AnalyticsStorePort, AutoCloseab
         }
         Map<String, Object> bound = bind(sql, params);
         bound.put("tenant_id", caller.tenantId());
-        bound.put("user_id", caller.userUuid());
+        if (sql.contains(USER)) {
+            if (caller.userUuid() == null) {
+                throw new IllegalArgumentException("lookup " + lookup + " needs a user");
+            }
+            bound.put("user_id", caller.userUuid());
+        }
         if (sql.contains(CONTEXT)) {
             if (caller.contextId() == null) {
                 throw new IllegalArgumentException("lookup " + lookup + " needs a context");
@@ -109,10 +125,21 @@ public class ClickHouseAnalyticsStore implements AnalyticsStorePort, AutoCloseab
     }
 
     private static Map<String, Object> scoped(ResolvedScope scope, String sql, Map<String, Object> params) {
-        require(sql, TENANT, CONTEXT, SCOPE_CODES);
+        require(sql, TENANT, SCOPE_CODES);
+        if (!sql.contains(CONTEXT) && !sql.contains(CAMPAIGN)) {
+            throw new IllegalArgumentException("analytics query refused: it does not use " + CONTEXT + " or " + CAMPAIGN);
+        }
         Map<String, Object> bound = bind(sql, params);
         bound.put("tenant_id", scope.tenantId());
-        bound.put("context_id", scope.contextId());
+        if (sql.contains(CONTEXT)) {
+            bound.put("context_id", scope.contextId());
+        }
+        if (sql.contains(CAMPAIGN)) {
+            if (scope.campaign() == null || scope.campaign().number() == null || scope.campaign().number().isBlank()) {
+                throw new IllegalStateException("analytics query refused: the campaign has no number");
+            }
+            bound.put("campaign_number", scope.campaign().number());
+        }
         bound.put("scope_codes", scope.codes());
         if (sql.contains(SCOPE_LEVEL)) {
             bound.put("scope_level", scope.level());
@@ -158,6 +185,21 @@ public class ClickHouseAnalyticsStore implements AnalyticsStorePort, AutoCloseab
 
     private long run(String sql, Map<String, Object> params, Predicate<Map<String, Object>> row) {
         String queryId = UUID.randomUUID().toString();
+        try {
+            if (!slots.tryAcquire(maxQueueWait.toMillis(), TimeUnit.MILLISECONDS)) {
+                throw failure(new TimeoutException(), queryId);
+            }
+        } catch (InterruptedException e) {
+            throw failure(e, queryId);
+        }
+        try {
+            return send(queryId, sql, params, row);
+        } finally {
+            slots.release();
+        }
+    }
+
+    private long send(String queryId, String sql, Map<String, Object> params, Predicate<Map<String, Object>> row) {
         QuerySettings settings = new QuerySettings().setQueryId(queryId)
                 .setMaxExecutionTime(Math.toIntExact(queryTimeout.toSeconds()));
         long count = 0;

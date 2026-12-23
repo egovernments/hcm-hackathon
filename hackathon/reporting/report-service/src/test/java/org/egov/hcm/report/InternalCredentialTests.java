@@ -1,7 +1,6 @@
 package org.egov.hcm.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -15,7 +14,6 @@ import org.egov.hcm.report.api.InternalApi;
 import org.egov.hcm.report.api.InternalController;
 import org.egov.hcm.report.api.InternalCredential;
 import org.egov.hcm.report.api.MetaApi;
-import org.egov.hcm.report.core.run.ScheduleDispatcher;
 import org.egov.hcm.report.error.ApiExceptionHandler;
 import org.egov.hcm.report.model.ContextSearchRequest;
 import org.egov.hcm.report.model.ExecuteRunRequest;
@@ -88,13 +86,13 @@ class InternalCredentialTests {
 
     @Test
     void rightCredentialReachesEveryInternalOperation() throws Exception {
-        for (String path : List.of(EXECUTE, "/internal/insights/_refresh")) {
-            call(INTERNAL + path, "Bearer " + credential, ReportServiceApplicationTests.requestExample(path, null))
-                    .andExpect(status().isNotImplemented());
-        }
+        call(INTERNAL + "/internal/insights/_refresh", "Bearer " + credential,
+                ReportServiceApplicationTests.requestExample("/internal/insights/_refresh", null))
+                .andExpect(status().isNotImplemented());
         call(INTERNAL + DISPATCH, "Bearer " + credential, ReportServiceApplicationTests.requestExample(DISPATCH, null))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.dispatched").isArray());
-        execute("bearer " + credential).andExpect(status().isNotImplemented());
+        execute("bearer " + credential).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.Errors[0].params.id").isNotEmpty());
     }
 
     @Test
@@ -149,7 +147,7 @@ class InternalCredentialTests {
     @Test
     void configuredCredentialIsTrimmed() throws Exception {
         InternalCredential guard = new InternalCredential("  " + credential + "\n");
-        HandlerMethod internal = new HandlerMethod(new InternalController(mock(ScheduleDispatcher.class)),
+        HandlerMethod internal = new HandlerMethod(new InternalController(null, null, null),
                 InternalApi.class.getMethod("executeRun", ExecuteRunRequest.class));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer " + credential);

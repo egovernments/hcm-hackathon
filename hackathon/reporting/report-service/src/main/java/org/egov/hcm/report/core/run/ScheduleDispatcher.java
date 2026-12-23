@@ -27,6 +27,7 @@ import org.egov.hcm.report.model.ReportSpec;
 import org.egov.hcm.report.model.RunnableSpec;
 import org.egov.hcm.report.model.ScheduleParameters;
 import org.egov.hcm.report.model.ScheduleType;
+import org.egov.hcm.report.port.UserDirectoryPort;
 import org.egov.hcm.report.store.AuditRepository;
 import org.egov.hcm.report.store.AuditRepository.NewEvent;
 import org.egov.hcm.report.store.RunRepository;
@@ -73,13 +74,13 @@ public class ScheduleDispatcher {
     private final ScopeResolver resolver;
     private final SpecResolver specs;
     private final ScheduleTiming timing;
-    private final OwnerRoles ownerRoles;
+    private final UserDirectoryPort directory;
     private final JsonMapper json;
     private final Clock clock;
     private final TransactionTemplate savepoint;
 
     public ScheduleDispatcher(ScheduleRepository schedules, RunRepository runs, AuditRepository audit, ScopeResolver resolver,
-            SpecResolver specs, ScheduleTiming timing, OwnerRoles ownerRoles, JsonMapper json, Clock clock,
+            SpecResolver specs, ScheduleTiming timing, UserDirectoryPort directory, JsonMapper json, Clock clock,
             PlatformTransactionManager transactions) {
         this.schedules = schedules;
         this.runs = runs;
@@ -87,7 +88,7 @@ public class ScheduleDispatcher {
         this.resolver = resolver;
         this.specs = specs;
         this.timing = timing;
-        this.ownerRoles = ownerRoles;
+        this.directory = directory;
         this.json = json;
         this.clock = clock;
         this.savepoint = new TransactionTemplate(transactions);
@@ -139,11 +140,14 @@ public class ScheduleDispatcher {
         ResolvedSpec resolved;
         ReportSpec spec;
         try {
-            scope = resolver.resolve(new Identity(s.owner().toString(), s.tenantId(),
-                    ownerRoles.roles(s.tenantId(), s.owner(), s.roleCode())), s.contextId());
+            List<String> roles = directory.roles(s.tenantId(), s.owner().toString());
+            if (roles.isEmpty()) {
+                return suspend(s, ErrorCode.SCOPE_DENIED);
+            }
+            scope = resolver.resolve(new Identity(s.owner().toString(), s.tenantId(), roles), s.contextId());
             ScheduleViews.requireScheduleFeature(scope);
             resolved = specs.resolve(json.treeToValue(s.spec(), RunnableSpec.class), scope);
-            spec = ownerRoles.confirmed() ? resolved.toSpec() : ScheduleViews.withoutPersonalData(resolved);
+            spec = resolved.toSpec();
         } catch (ReportException e) {
             if (REFUSED.contains(e.code()) || NO_LONGER_VALID.contains(e.code())) {
                 return suspend(s, e.code());

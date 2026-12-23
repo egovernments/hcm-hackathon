@@ -163,6 +163,12 @@ def test_status_refuses_unexpected_answers(stub, answer, message):
         client(stub).status("RUN-1", "w")
 
 
+def test_contract_shape_sends_the_tenant_and_reads_the_run_id(stub):
+    stub.script(STATUS, (200, {"run": {"id": "RUN-1", "status": "COMPLETED"}}))
+    assert client(stub).status("RUN-1", "w", "xx").status == "COMPLETED"
+    assert stub.calls(STATUS)[0]["tenantId"] == "xx"
+
+
 def test_status_drops_unknown_stage_and_bad_fields():
     state = RunState.from_response({"run": {"runId": "R", "status": "RUNNING", "stage": "MINING",
                                             "attempt": True, "failureCode": "lower case"}}, "R")

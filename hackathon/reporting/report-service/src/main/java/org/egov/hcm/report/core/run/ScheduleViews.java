@@ -3,15 +3,9 @@ package org.egov.hcm.report.core.run;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.egov.hcm.report.core.scope.ResolvedScope;
-import org.egov.hcm.report.core.spec.ResolvedSheet;
-import org.egov.hcm.report.core.spec.ResolvedSpec;
-import org.egov.hcm.report.core.spec.SpecColumn;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.Channel;
 import org.egov.hcm.report.model.ErrorCode;
@@ -21,7 +15,6 @@ import org.egov.hcm.report.model.Schedule;
 import org.egov.hcm.report.model.ScheduleParameters;
 import org.egov.hcm.report.model.ScheduleStatus;
 import org.egov.hcm.report.model.ScheduleType;
-import org.egov.hcm.report.model.SheetSpec;
 import org.egov.hcm.report.store.ScheduleRepository;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -68,32 +61,6 @@ public class ScheduleViews {
 
     static ReportException notFound() {
         return new ReportException(ErrorCode.NOT_FOUND, "Not found.", "No schedule with this id.", Map.of());
-    }
-
-    static ReportSpec withoutPersonalData(ResolvedSpec resolved) {
-        ReportSpec spec = resolved.toSpec();
-        List<SheetSpec> kept = new ArrayList<>();
-        for (SheetSpec sheet : spec.getSheets()) {
-            Set<String> personal = resolved.sheet(sheet.getKey()).map(ResolvedSheet::columns).orElse(List.of()).stream()
-                    .filter(SpecColumn::personal).map(SpecColumn::key).collect(Collectors.toSet());
-            sheet.getColumns().removeAll(personal);
-            if (sheet.getColumns().isEmpty()) {
-                continue;
-            }
-            if (sheet.getSort() != null) {
-                sheet.setSort(sheet.getSort().stream().filter(k -> !personal.contains(k.getKey())).toList());
-            }
-            if (personal.contains(sheet.getSplitBy())) {
-                sheet.setSplitBy(null);
-            }
-            kept.add(sheet);
-        }
-        if (kept.isEmpty()) {
-            throw new ReportException(ErrorCode.FEATURE_NOT_ALLOWED, "This report needs personal data.",
-                    "Scheduled runs leave out personal data until the owner's roles can be read again.", Map.of());
-        }
-        spec.setSheets(kept);
-        return spec;
     }
 
     private static OffsetDateTime utc(Instant at) {

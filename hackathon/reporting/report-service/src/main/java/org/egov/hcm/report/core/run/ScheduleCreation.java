@@ -46,7 +46,6 @@ public class ScheduleCreation {
     private final ScheduleTiming timing;
     private final ScheduleRepository schedules;
     private final ScheduleViews views;
-    private final OwnerRoles ownerRoles;
     private final ConfigPort config;
     private final Audit audit;
     private final JsonMapper json;
@@ -54,14 +53,13 @@ public class ScheduleCreation {
     private final Duration idempotencyWindow;
 
     public ScheduleCreation(ScopeService scopes, SpecResolver specs, ScheduleTiming timing, ScheduleRepository schedules,
-            ScheduleViews views, OwnerRoles ownerRoles, ConfigPort config, Audit audit, JsonMapper json, Clock clock,
+            ScheduleViews views, ConfigPort config, Audit audit, JsonMapper json, Clock clock,
             @Value("${report.idempotency.window}") Duration idempotencyWindow) {
         this.scopes = scopes;
         this.specs = specs;
         this.timing = timing;
         this.schedules = schedules;
         this.views = views;
-        this.ownerRoles = ownerRoles;
         this.config = config;
         this.audit = audit;
         this.json = json;
@@ -88,9 +86,6 @@ public class ScheduleCreation {
         ScheduleViews.requireScheduleFeature(scope);
         ResolvedSpec resolved = specs.resolve(spec, scope);
         checkTypeAndChannels(resolved.templateCode(), input);
-        if (!ownerRoles.confirmed()) {
-            ScheduleViews.withoutPersonalData(resolved);
-        }
 
         ScheduleType type = input.getType();
         timing.validate(type, input.getParameters(), input.getTimezone(), now);

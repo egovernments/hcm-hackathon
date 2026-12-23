@@ -9,11 +9,12 @@ public interface AnalyticsStorePort {
 
     String TENANT = "{tenant_id:String}";
     String CONTEXT = "{context_id:String}";
+    String CAMPAIGN = "{campaign_number:String}";
     String SCOPE_CODES = "{scope_codes:Array(String)}";
     String SCOPE_LEVEL = "{scope_level:UInt8}";
     String USER = "{user_id:String}";
 
-    enum Lookup { CONTEXTS, ASSIGNMENTS, BOUNDARY_PATHS }
+    enum Lookup { CONTEXTS, BOUNDARY_PATHS, LABELS }
 
     record Caller(String tenantId, String userUuid, String contextId) {
     }

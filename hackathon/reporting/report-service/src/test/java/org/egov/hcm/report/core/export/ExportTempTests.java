@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.ErrorCode;
@@ -90,6 +93,26 @@ class ExportTempTests {
         assertThatThrownBy(() -> temp.delete(run.resolve("deeper"))).isInstanceOfAny(IllegalArgumentException.class, ReportException.class);
         assertThat(outside.resolve("sub/data.txt")).exists();
         assertThat(run).isDirectory();
+    }
+
+    @Test
+    void onlyOldRunDirectoriesAreLeftovers() throws IOException {
+        assertThat(temp.deleteOlderThan(Duration.ofHours(1))).isZero();
+        Path fresh = temp.create();
+        Path old = temp.create();
+        Files.writeString(old.resolve("f.csv"), "x");
+        Path other = Files.createDirectory(root.resolve("other"));
+        Path link = Files.createSymbolicLink(root.resolve("00000000-0000-4000-8000-000000000001"), outside);
+        FileTime past = FileTime.from(Instant.now().minus(Duration.ofHours(2)));
+        for (Path dir : new Path[] {old, other, outside}) {
+            Files.setLastModifiedTime(dir, past);
+        }
+        assertThat(temp.deleteOlderThan(Duration.ofHours(1))).isEqualTo(1);
+        assertThat(old).doesNotExist();
+        assertThat(fresh).isDirectory();
+        assertThat(other).isDirectory();
+        assertThat(link).isSymbolicLink();
+        assertThat(outside.resolve("keep.txt")).exists();
     }
 
     @Test

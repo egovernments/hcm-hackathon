@@ -26,7 +26,7 @@ public class SchedulesController implements SchedulesApi {
 
     @Override
     public ResponseEntity<ScheduleResponse> createSchedule(ScheduleCreateRequest request) {
-        return ResponseEntity.ok(new ScheduleResponse(Responses.successful(request.getRequestInfo()),
+        return ResponseEntity.ok(new ScheduleResponse(Responses.ok(request.getRequestInfo()),
                 creation.create(request.getRequestInfo(), request.getIdempotencyKey(), request.getSchedule())));
     }
 
@@ -34,13 +34,13 @@ public class SchedulesController implements SchedulesApi {
     public ResponseEntity<ScheduleSearchResponse> searchSchedules(ScheduleSearchRequest request) {
         ScheduleSearch.Found found = search.search(request.getRequestInfo(), request.getCriteria(),
                 request.getLimit(), request.getOffset());
-        return ResponseEntity.ok(new ScheduleSearchResponse(Responses.successful(request.getRequestInfo()),
+        return ResponseEntity.ok(new ScheduleSearchResponse(Responses.ok(request.getRequestInfo()),
                 found.schedules(), Math.toIntExact(found.totalCount())));
     }
 
     @Override
     public ResponseEntity<ScheduleResponse> cancelSchedule(IdRequest request) {
-        return ResponseEntity.ok(new ScheduleResponse(Responses.successful(request.getRequestInfo()),
+        return ResponseEntity.ok(new ScheduleResponse(Responses.ok(request.getRequestInfo()),
                 cancellation.cancel(request.getRequestInfo(), request.getTenantId(), request.getId())));
     }
 }
