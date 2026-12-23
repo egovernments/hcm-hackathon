@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process"; import fs from "node:fs";
 import { APP, get, lens, settled, start, words } from "./kit.mjs";
 const { page, step, end } = await start("files"), p = await page("district"); let page1 = "";
-await step("open Final coverage against target", async () => { await p.goto(APP + "#/reports"); await p.locator(".card", { hasText: "Final coverage against target" }).first().getByRole("button", { name: "Use this report" }).click(); await settled(p); page1 = await p.locator(".editor .paper").innerText(); }, p);
+await step("open Final coverage against target", async () => { await p.goto(APP + "#/reports"); await p.locator(".rl-open", { hasText: "Final coverage against target" }).first().click(); await settled(p); page1 = await p.locator(".editor .paper").innerText(); }, p);
 const v = await lens("target_achievement", "district"), pct = (v * 100).toFixed(1) + "%", treated = await lens("treated", "district").catch(() => null), nums = [pct, ...(treated ? [treated.toLocaleString("en-GB")] : [])]; console.log("      expected:", nums.join(", "));
 const sees = (t) => nums.every((n) => t.includes(n));
 await step("the page shows them", () => sees(page1));

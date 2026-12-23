@@ -161,6 +161,12 @@ const scopes = new Map<string, Promise<{ spec: Spec; notes: any[]; covers?: Cove
 /** What a partner version's figures cover, in the sharing service's own words: `what` is the campaign or certain cycles. Missing for our own staff. */
 export type Covers = { what: "campaign" | "cycle"; cycles: string[]; from: string | null; to: string | null };
 export type Scoped = { spec: Spec; notes: string[]; pending: boolean; covers?: Covers | null };
+/** The parts of a report this partner gets, by id. Asked of the sharing service with the parts left in a partner version. */
+export async function openTo(app: App, given: Spec): Promise<Set<string>> {
+  const spec = { ...given, audience: "partner" as const }, sections = forAudience(spec).sections.filter((s) => s.query.kind); const all = new Set(sections.map((s) => s.id)); if (!all.size || !app.share) return all;
+  const d = await share(app.role, "/scope", "POST", { spec: { ...spec, sections: sections.map((s) => ({ ...s, title: s.title || "Untitled", text: "" })) } }), left = new Set((d.spec.sections as { id: string }[]).map((s) => s.id));
+  return new Set([...all].filter((id) => left.has(id)));
+}
 export function useScoped(app: App, spec: Spec): Scoped | null {
   const k = app.share ? person.value.id + JSON.stringify([spec.filters, spec.audience, spec.sections.map((s) => [s.id, s.query, s.show])]) : "";
   const [v, set] = useState<{ k: string; role: string; by: Map<string, Section>; notes: string[]; covers?: Covers | null } | null>(null);

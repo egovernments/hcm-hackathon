@@ -20,13 +20,22 @@ const elsewhere = (req, res) => {
 const write = opened(process.env.OPENED ?? new URL("../state/opened", import.meta.url).pathname, { quiet: 600_000 });
 const THINGS = [[/^\/r\/([\w-]+)/, "reading page"], [/^\/export\/([\w-]*)/, "file"], [/^\/share\/reports\/([\w-]+)\/export/, "file"], [/^\/share\/(export)$/, "file"], [/^\/dashboards\/([\w-]*)/, "dashboards"], [/^\/mine\/([\w.]*)/, "unfinished work"], [/^\/(?:from-)?superset\/([\w-]*)/, "superset"], [/^\/read\/([\w-]*)/, "part of a reading page"]];
 const note = (req, res) => { const p = req.url.split("?")[0]; let hit; for (const [x, what] of THINGS) if ((hit = x.exec(p))) { res.once("finish", () => { if (req.person) write(req.person.id, what, hit[1], res.statusCode === 401 || res.statusCode === 403 || res.statusCode === 404); }); return; } };
-const signIn = createDoor({ client: load("app"), baseUrl: process.env.PUBLIC ?? process.env.APP_URL ?? "http://127.0.0.1:8518", mode: MODE, private: PRIVATE });
+const client = load("app"), KNOWN = new Set(client.issuers.map((x) => x.tenant));
+/** Sent here from Superset's own sign-in for one organisation: the address names it already, so nobody is asked for it again. Only one we know counts; otherwise the choice stays. */
+const named = (req) => {
+  if (req.method !== "GET" || !req.url.startsWith("/auth/login?")) return;
+  const q = new URL(req.url, "http://x").searchParams, t = q.has("tenant") ? null : /^\/from-superset\/moved\?to=\/superset\/login\/([\w-]+)\/?(?:[?#]|$)/.exec(q.get("next") ?? "")?.[1];
+  if (t && KNOWN.has(t)) req.url += "&tenant=" + t;
+};
+const signIn = createDoor({ client, baseUrl: process.env.PUBLIC ?? process.env.APP_URL ?? "http://127.0.0.1:8518", mode: MODE, private: PRIVATE });
 /** Without a sign-in cookie nobody can be signed in; the two named here are this app's own and have nothing to do with it. Saying so plainly keeps a 401 out of every visitor's console; everything else goes to the sign-in. */
 export const door = (req, res) => {
-  note(req, res);
+  note(req, res); named(req);
   // No demo people: what a browser says about who it is goes no further than this line, for every path. Only a sign-in counts.
   if (NO_DEMO) { for (const h of Object.keys(req.headers)) if (h.startsWith("x-demo-")) delete req.headers[h]; if (req.headers.cookie) req.headers.cookie = req.headers.cookie.split(/;\s*/).filter((c) => !c.startsWith("cr_as=")).join("; ") || undefined; if (req.headers.cookie === undefined) delete req.headers.cookie; }
+  if (req.url === "/auth/me" && process.env.WRITER) res.setHeader("x-writer", process.env.WRITER); // the address of the report writer, for the link on Reports
   if (req.url === "/auth/me" && process.env.DASHBOARDS === "1") res.setHeader("x-dashboards", "1"); // the Dashboards page shows only where it works for people
+  if (process.env.SHARED_ORIGIN === "1" && req.url === "/auth/me") res.setHeader("x-superset", "/superset"); // one address: a sign-out here ends Superset's too
   if (MODE === "token" && req.url === "/auth/me") res.setHeader("x-sign-in", "must"); // no menu of demo people here: the page goes to the sign-in
   if (req.method === "GET" && req.url === "/auth/me" && !(req.headers.cookie ?? "").split(/;\s*/).some((c) => c && !/^(cr_as|hack_bridge)=/.test(c)) && !req.headers.authorization) { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); res.end('{"person":null}'); return true; }
   return signIn(req, res).then((done) => done || elsewhere(req, res));

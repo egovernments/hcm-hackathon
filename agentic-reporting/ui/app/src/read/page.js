@@ -5,6 +5,8 @@
   // The editor remembers who you are in this browser, the server in a cookie. Keep them the same person.
   if (ME && as) { set(ME); u.searchParams.delete("as"); history.replaceState(null, "", u); }
   else if (ME) { const was = get(); if (was && was !== ME && /^[\w-]{1,40}$/.test(was) && !sessionStorage.getItem("cr.tried." + was)) { sessionStorage.setItem("cr.tried." + was, "1"); document.cookie = "cr_as=" + was + ";path=/;max-age=31536000;samesite=lax"; location.reload(); return; } if (!was) set(ME); }
+  // The app can be in French, these pages can't yet: say so.
+  try { if (JSON.parse(localStorage.getItem("cr.lang")) === "fr") document.querySelector("[data-fr]").hidden = false; } catch {}
   addEventListener("beforeprint", () => document.querySelectorAll("main details:not(.rd-get)").forEach((d) => (d.open = true)));
   // A draft still in this browser: hand it to the server, which answers with its own reading page.
   const f = document.querySelector("[data-draft]");
@@ -12,9 +14,11 @@
   // Ask about this report. Nothing of the chat is loaded before a tap.
   const ask = document.querySelector("[data-ask]");
   if (ask) { ask.hidden = false; const word = ask.querySelector("[role=status]"); let tries = 0, going = false;
-    ask.onclick = async (e) => { const b = e.target.closest("button"); if (!b || going) return; going = true; word.textContent = "Opening the chat…";
-      try { const src = ask.dataset.script + (tries ? "?again=" + tries : ""), [r] = await Promise.all([fetch(ask.dataset.ask, { headers: { accept: "application/json" } }), import(src)]); if (!r.ok) throw 0; const d = await r.json(); word.textContent = ""; dispatchEvent(new CustomEvent("cr-ask", { detail: { ...d, from: b, ask: "q" in b.dataset ? b.textContent : undefined } })); }
-      catch { tries++; word.textContent = "The chat could not be opened. The report is complete without it. Tap again to retry."; } going = false; }; }
+    const chips = document.querySelector("[data-chips]"); if (chips) chips.hidden = false;
+    const tap = async (e) => { const b = e.target.closest("button"); if (!b || going) return; going = true; word.textContent = "Opening the chat…";
+      try { const src = ask.dataset.script + (tries ? "?again=" + tries : ""), [r] = await Promise.all([fetch(ask.dataset.ask, { headers: { accept: "application/json" } }), import(src)]); if (!r.ok) throw 0; const d = await r.json(); word.textContent = ""; dispatchEvent(new CustomEvent("cr-ask", { detail: { ...d, from: b, ask: b.dataset.q } })); }
+      catch { tries++; word.textContent = "The chat could not be opened. The report is complete without it. Tap again to retry."; } going = false; };
+    ask.onclick = tap; if (chips) chips.onclick = tap; }
   // A file is made on the server while the person reads, and found again if they open another place meanwhile.
   const box = document.querySelector("[data-file]"); if (!box) return; const [say, bar, end] = box.children, KEY = "cr.file";
   const mem = (v) => { try { if (v === undefined) return JSON.parse(sessionStorage.getItem(KEY)); v ? sessionStorage.setItem(KEY, JSON.stringify(v)) : sessionStorage.removeItem(KEY); } catch {} };

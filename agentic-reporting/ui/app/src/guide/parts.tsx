@@ -3,11 +3,11 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Ask, DimInfo, MeasureInfo, Place, Section } from "./types.ts";
 import "../../../shared/pickers.js";
-import { asRange, coversOther, periodsFor, inside, refName, areaLabel, band, partCols, askTitle, byChoices, campaigns, cap, cmpLabel, compareChoices, date, dim, dLabel, followUps, headline, isInside, measure, mLabel, mPlain, num, OFTEN, ofN, pickable, settle, show, timeChoices, timeDates, timeLabel, vLabel, type Answer, type Choice, type Ctx } from "./ask.ts";
-import { Band, Bars, highLine, Line, PinMap, Silent, Vs, type Series } from "./charts.tsx";
+import { newAsk, asRange, coversOther, periodsFor, inside, refName, areaLabel, band, pairOf, partCols, askTitle, byChoices, campaigns, cap, cmpLabel, compareChoices, date, dim, dLabel, followUps, headline, isInside, measure, mLabel, mPlain, num, OFTEN, ofN, pickable, settle, show, timeChoices, timeDates, timeLabel, vLabel, type Answer, type Choice, type Ctx } from "./ask.ts";
+import { Beside, Band, Bars, highLine, Line, PlaceMap, Silent, Vs, type Series } from "./charts.tsx";
 import { fill } from "./strings.ts";
 import { ask as net } from "../net.ts";
-import { ctx, down, getAnswer, home, me, model, Refused, runQuery, s, told } from "./store.ts";
+import { askTurn, ctx, down, getAnswer, home, me, model, Refused, runQuery, s, told } from "./store.ts";
 
 // ---- sheet: one place to choose, used everywhere --------------------------------------------------------------
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
@@ -101,7 +101,7 @@ export const Problem = ({ err, retry }: { err: Error; retry: () => void }) => { 
 
 export function AnswerView({ r, view, setView, busy }: { r: Answer; view?: "chart" | "table" | "map"; setView: (v: "chart" | "table" | "map") => void; busy?: boolean }) {
   const c = ctx.value!, x = measure(c.m, r.ask.measure)!, h = headline(c, r), [how, setHow] = useState(false), a = r.ask, t = c.s.answer;
-  const empty = r.value == null && !r.rows.length, hasMap = r.rows.some((q) => q.value != null && c.m.places[a.by]?.[q.key]?.at), views: ("chart" | "table" | "map")[] = ["chart", "table", ...(hasMap ? ["map" as const] : [])];
+  const empty = r.value == null && !r.rows.length, hasMap = !c.small && r.rows.some((q) => q.value != null && c.m.places[a.by]?.[q.key]?.at), views: ("chart" | "table" | "map")[] = ["chart", "table", ...(hasMap ? ["map" as const] : [])];
   const v = view && views.includes(view) ? view : "chart", few = r.rows.filter((q) => q.n < r.minN && (q.n || !hasTarget(x))).length, refV = a.compare === "average" || a.compare === "target" ? r.ref : null;
   const own = home.value && !a.area;
   return <div class={"answer" + (busy ? " busy" : "")} aria-busy={busy}>
@@ -109,10 +109,10 @@ export function AnswerView({ r, view, setView, busy }: { r: Answer; view?: "char
       <p class="under">{r.band ? <Band c={c} band={r.band} /> : <Vs c={c} v={r.verdict} said={r.said} />}<span>{[ofN(c, x, r.value, r.n, r.of), coversOther(c, a) || timeDates(c, a.time, a.campaign)].filter(Boolean).join(", ")}</span></p>
       {own && !areaFilterOk(c, x, home.value!) && <p class="fine">{t.wholeArea}</p>}</div>
     {!empty && r.rows.length > 0 && <>
-      <div class="g-tabs" role="group" aria-label={t.view}>{views.map((k) => <button key={k} aria-pressed={v === k} onClick={() => setView(k)}>{t[k]}</button>)}</div>
-      {v === "map" ? <PinMap c={c} x={x} rows={r.rows} dim={a.by} /> : v === "table" ? <AnswerTable c={c} x={x} r={r} /> : a.by === "day"
+      <div class="g-views"><div class="g-tabs" role="group" aria-label={t.view}>{views.map((k) => <button key={k} aria-pressed={v === k} onClick={() => setView(k)}>{t[k]}</button>)}</div>{v === "chart" && a.by !== "day" && refV != null && <p class="ref-key"><i />{fill(t.refLine, { ref: cap(refName(c, r.refKey)), v: show(c, x, refV) })}</p>}</div>
+      {v === "map" ? <PlaceMap c={c} x={x} rows={r.rows} dim={a.by} onOpen={(k) => { const q = newAsk(c, x.key, { dim: a.by, value: k }, { time: a.time, compare: a.compare, campaign: a.campaign }); if (q.area?.value === k) askTurn(q); }} /> : v === "table" ? <AnswerTable c={c} x={x} r={r} /> : a.by === "day"
         ? <Line c={c} x={x} series={[{ name: mLabel(c, x), points: r.rows.map((q) => ({ t: q.key, v: q.value, n: q.n, of: q.of })) }]} refV={refV} refName={refV != null ? (a.compare === "average" && !inside(c, a.area) ? areaLabel(c, a.area) : refName(c, r.refKey)) : undefined} />
-        : <Bars c={c} x={x} rows={r.rows} refV={refV} refName={refName(c, r.refKey)} few={x.format === "percent" ? r.minN : 0} />}
+        : <Bars c={c} x={x} rows={r.rows} refV={refV} refName={refName(c, r.refKey)} few={x.format === "percent" ? r.minN : 0} own={r.band} noKey />}
       {x.format === "percent" && few > 0 && v !== "map" && a.by !== "day" && <p class="fine">{fill(t.fewRows, { n: few, min: r.minN })}</p>}
       {x.format === "percent" && a.by === "day" && few > 0 && <p class="fine">{t.dayFew}</p>}
     </>}
@@ -121,10 +121,11 @@ export function AnswerView({ r, view, setView, busy }: { r: Answer; view?: "char
   </div>;
 }
 function AnswerTable({ c, x, r }: { c: Ctx; x: MeasureInfo; r: Answer }) {
-  const t = c.s.answer, a = r.ask, before = r.rows.some((q) => q.prev !== undefined), status = r.rows.some((q) => q.band || q.verdict), [all, setAll] = useState(false), rows = all ? r.rows : r.rows.slice(0, 25), d = dim(c.m, a.by);
-  const same = x.format !== "percent";
-  return <div class="table-wrap" tabIndex={0} role="region" aria-label={t.table}><table><thead><tr><th scope="col">{a.by === "day" ? c.s.byNotes.day && cap(c.s.slots.time.replace(/\s*\?$/, "")) : cap(dLabel(c, d!))}</th><th scope="col" class="num">{mLabel(c, x)}</th>{before && <th scope="col" class="num">{t.before}</th>}{status && <th scope="col">{r.rows.some((q) => q.band) ? t.status : t.compared}</th>}{!same && <th scope="col" class="num">{t.records}</th>}</tr></thead>
-    <tbody>{rows.map((q) => <tr key={q.key}><th scope="row">{q.label}</th><td class="num">{show(c, x, q.value)}</td>{before && <td class="num">{show(c, x, q.prev)}</td>}{status && <td>{q.band ? <Band c={c} band={q.band} /> : <Vs c={c} v={q.verdict} said={q.said} />}</td>}{!same && <td class="num">{Number.isFinite(q.n) ? num(c.lang, q.n) : "–"}</td>}</tr>)}</tbody></table>
+  const t = c.s.answer, a = r.ask, before = r.rows.some((q) => q.prev !== undefined), status = r.rows.some((q) => (q.band && q.band !== r.band) || (!q.band && q.verdict)), /* said once above when every row has the same one */ [all, setAll] = useState(false), rows = all ? r.rows : r.rows.slice(0, 25), d = dim(c.m, a.by);
+  const same = x.format !== "percent" || (hasTarget(x) && !rows.some((q) => q.of)), pairs = hasTarget(x);
+  return <div class="table-wrap" tabIndex={0} role="region" aria-label={t.table}><table><thead><tr><th scope="col">{a.by === "day" ? c.s.byNotes.day && cap(c.s.slots.time.replace(/\s*\?$/, "")) : cap(dLabel(c, d!))}</th><th scope="col" class="num">{mLabel(c, x)}</th>{before && <th scope="col" class="num">{t.before}</th>}{status && <th scope="col">{r.rows.some((q) => q.band) ? t.status : t.compared}</th>}{!same && <th scope="col" class="num">{pairs ? t.ofTarget : t.records}</th>}</tr></thead>
+    <tbody>{rows.map((q) => <tr key={q.key}><th scope="row">{q.label}</th><td class="num">{show(c, x, q.value)}</td>{before && <td class="num">{show(c, x, q.prev)}</td>}{status && <td>{q.band ? <Band c={c} band={q.band} /> : <Vs c={c} v={q.verdict} said={q.said} />}</td>}{!same && <td class="num">{pairs ? ofN(c, x, q.value, q.n, q.of) || "–" : Number.isFinite(q.n) ? num(c.lang, q.n) : "–"}</td>}</tr>)}</tbody></table>
+    {a.by !== "day" && <Beside c={c} rows={r.rows} />}
     {r.rows.length > 25 && <button class="g-quiet" onClick={() => setAll(!all)}>{all ? c.s.less : fill(c.s.more, { n: r.rows.length - 25 })}</button>}{!all && a.by !== "day" && <Silent c={c} x={x} rows={r.rows.slice(25)} />}</div>;
 }
 
@@ -154,7 +155,7 @@ export function SectionView({ sec, compact }: { sec: Pick<Section, "query" | "sh
   const mOf = (h: string) => c.m.measures.find((x) => (x.raw ?? x.label) === h && [q.measure, ...(q.measures ?? [])].includes(x.key)) ?? c.m.measures.find((x) => (x.raw ?? x.label) === h);
   const dOf = (h: string): DimInfo | undefined => c.m.dims.find((x) => (x.raw ?? x.label) === h && [q.dimension, q.by, ...(q.columns ?? [])].includes(x.key));
   const x = measure(c.m, q.measure ?? ""), val = (h: string, v: string) => { const k = q.measure && h !== "Records" ? mOf(h) ?? (/^(previous period|value)$/i.test(h) ? x : undefined) : undefined, g = dOf(h); if (g) return g.role === "time" ? date(c, v) : vLabel(c, g.key, v); if (k) return show(c, k, v === "" ? null : +v); if (/^\d{4}-\d\d-\d\d/.test(v)) return date(c, v); if (/^change$|share|percent/i.test(h) && v !== "") return `${num(c.lang, +v * 100)}%`; return v !== "" && Number.isFinite(+v) ? num(c.lang, +v, Math.abs(+v) < 10 ? 1 : 0) : v || "–"; };
-  const pair = (h: string[], r: string[]): [number, number] | undefined => { const i = x ? partCols(c, x).map((k) => h.indexOf(k)) : []; return i.length === 2 && i.every((j) => j >= 0) && +r[i[1]] ? [+r[i[0]], +r[i[1]]] : undefined; }, recAt = x?.entity === "performance" && x.key !== "records" ? head.indexOf(measure(c.m, "records")?.raw ?? "") : -1, count = (r: string[]) => +(recAt >= 0 ? r[recAt] : r.at(-1)!), stat = !!x && hasTarget(x);
+  const pair = (h: string[], r: string[]): [number, number] | undefined => { const i = x ? partCols(c, x).map((k) => h.indexOf(k)) : [], at = x ? h.indexOf(x.raw ?? x.label) : -1; return i.length >= 2 && at >= 0 && i.every((j) => j >= 0) && r[at] !== "" ? pairOf(+r[at], i.map((j) => +r[j])).of : undefined; }, recAt = x?.entity === "performance" && x.key !== "records" ? head.indexOf(measure(c.m, "records")?.raw ?? "") : -1, count = (r: string[]) => +(recAt >= 0 ? r[recAt] : r.at(-1)!), stat = !!x && hasTarget(x);
   const title = (h: string) => { const k = mOf(h), g = dOf(h); return g ? cap(dLabel(c, g)) : k ? mLabel(c, k) : h === "Records" ? c.s.answer.records : h; };
   if (sec.show === "kpi" || q.kind === "value") { const v = rows[0][0] === "" ? null : +rows[0][0], rn = +rows[0].at(-1)!; return <p class="g-kpi"><b>{show(c, x, v)}</b> {x && ofN(c, x, v, rn, pair(head, rows[0])) && <span>{ofN(c, x, v, rn, pair(head, rows[0]))}</span>}</p>; }
   if (sec.show === "line" && q.kind === "series") {

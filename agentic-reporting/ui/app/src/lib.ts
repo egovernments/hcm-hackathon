@@ -1,4 +1,5 @@
 import { ask as net } from "./net";
+import { reasonName } from "./frame/words.mjs";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { AsOf, Data, Dimension, Entity, Filter, Measure, Pack, Query, Refusal, Report, Result, Section, Spec, TimeRange } from "./types";
 
@@ -18,7 +19,8 @@ const QUALITY = /duplicate|missing[ _](hh|household|head|child|gender|gps|net|co
 const unsafe = new Set<string>(); // measures the catalogue marks as not for partners
 export const isQuality = (k: string) => QUALITY.test(k) || unsafe.has(k);
 const COVERAGE = /coverage|achievement/i;
-export const isCoverage = (p: Pack, k: string) => COVERAGE.test(k) && !/change|median|treatment/i.test(k) && p.measures.get(k)?.format === "percent";
+/** Visits against the target are not coverage: no status, no target line. */
+export const isCoverage = (p: Pack, k: string) => k !== "population_coverage" && COVERAGE.test(k) && !/change|median|treatment/i.test(k) && p.measures.get(k)?.format === "percent";
 
 /** What the catalogue says about a part and this app knows how to use. The rest is passed on too, and named in the console while developing, so nothing goes missing without a word. */
 const KNOWN = new Set("title note show query text needs availability replay overRange columnLabels emptyText mayBeEmpty campaignTypes partnerSafe sentence sentenceIfNone small first rowSentence rowSentenceIfNone rowSentenceIfAll opens part dropZeros block status mapMeasure".split(" ")), RENAMED = new Set(["campaignTypes", "partnerSafe", "mayBeEmpty"]), told = new Set<string>();
@@ -195,6 +197,7 @@ export function fmt(v: unknown, m?: Measure, role?: string): string {
 export function human(s: string): string {
   if (s === "(none)" || s === "") return "Not recorded";
   if (/^\d{4}-\d\d-\d\d/.test(s)) return day(s);
+  const why = reasonName(s); if (why) return why;
   if (/^[A-Z]+(_[A-Z]+)+$/.test(s) || (/^[A-Z]{6,}$/.test(s))) return cap(s.toLowerCase().replace(/_/g, " "));
   return s;
 }
@@ -279,6 +282,8 @@ export function friendly(pack: Pack, r: Refusal, q: Query): Friendly {
     case "POSITIONS_CLOSED": return out("Exact positions of homes and visits are not shown to anyone.", "Show it by health facility or ward instead.");
     case "OUT_OF_SCOPE": return out("You can see your own area.", "This one is outside it.");
     case "TOO_HEAVY": return out("That is too much to show at once.", "Use weeks instead of days, or pick fewer areas.");
+    case "ONE_VISIT": return out("A list of single visits shows the visit result only in groups.", "Choose the grouped visit result for this list. The exact reasons are in totals.");
+    case "NO_HOUR": return out("The hour of a visit can't be used this way.", "Some visits have only their day. Show it by day, or show the hours on their own.");
     case "NOT_SUPPORTED": return out("These two cannot be combined.", "The data service can't work this out as asked. Try another split or a different number.");
     default: return out("We cannot reach the data right now.", "Your report is safe.", true);
   }
@@ -310,6 +315,7 @@ export const tidy = <T extends Spec | undefined>(spec: T): T => spec?.sections?.
 export const unwritten = (s: Section) => s.show === "text" && !s.query?.kind && !s.needs && !written(s.text).trim();
 
 /* ---------- partner copy ---------- */
+const byDay = ({ query: q }: Section) => q.kind === "series" ? (q.grain ?? "day") !== "cycle" : [q.dimension, q.by].includes("campaign_day");
 export function forAudience(spec: Spec): { sections: Section[]; droppedCols: Map<string, string[]>; droppedSections: Section[] } {
   const droppedCols = new Map<string, string[]>(), droppedSections: Section[] = [];
   if (spec.audience !== "partner") return { sections: spec.sections, droppedCols, droppedSections };
@@ -318,7 +324,8 @@ export function forAudience(spec: Spec): { sections: Section[]; droppedCols: Map
     const main = s.query.measure;
     // A row per distributor, or per anything else marked internal, can't be made partner-safe by dropping a column.
     const split = [s.query.dimension, s.query.by, s.query.color, s.query.label].some((k) => k && isQuality(k)), cols = s.query.columns ?? [];
-    if (s.internalOnly || split || (cols.length && cols.every(isQuality)) || (main && isQuality(main) && !(s.query.measures ?? []).some((k) => !isQuality(k)))) { droppedSections.push(s); continue; }
+    // Partners get no days, so a part split by day has nothing for them. Cycles stay.
+    if (s.internalOnly || byDay(s) || split || (cols.length && cols.every(isQuality)) || (main && isQuality(main) && !(s.query.measures ?? []).some((k) => !isQuality(k)))) { droppedSections.push(s); continue; }
     const drop = [main, ...(s.query.measures ?? []), ...(s.query.columns ?? [])].filter((k): k is string => !!k && isQuality(k));
     if (!drop.length) { sections.push(s); continue; }
     droppedCols.set(s.id, drop);

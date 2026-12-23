@@ -52,7 +52,7 @@ Restart after a change here: Node keeps the old code. The folder `state/` is no 
 
 ## Ask about this report
 
-A button and three questions under the headline, for a reader we know; anyone else gets "Sign in to ask". The questions come from `questions()` in `facts.mjs`, by rule and without AI.
+A button and three questions under the headline, for everyone while people are a demo menu; without the menu only signed-in people get this far. The questions come from `questions()` in `facts.mjs`, by rule and without AI.
 Nothing of the chat loads before a tap. Then `page.js` imports `ask.tsx` (its built address is read from `dist/.vite/manifest.json`; with no such build there is no button) and fetches `/r/<id>?ask`, the report cut to the place on the page. `ask.tsx` shows the app's own chat panel in a shadow root.
 The assistant applies the person's own limits again; the page never sends a role. For a sent report whose share has changed, the difference stands beside each answer.
 Test, with a stand-in and no paid calls: `PORT=<free> node src/chat/test/replay.mjs`, the app with `CHAT` pointing at it, then `APP=<app> node src/read/test-ask.mjs`.

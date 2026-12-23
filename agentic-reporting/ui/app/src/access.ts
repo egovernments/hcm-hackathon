@@ -31,12 +31,18 @@ const toSignIn = () => { location.href = "/auth/login?" + new URLSearchParams({ 
 let mustSignIn = false;
 /** Does this v1 show the Dashboards page? Its server says so with the first answer. */
 export const hasDashboards = signal(false);
+/** Where the report writer is, if this v1 has one beside it. Its server says so too (WRITER). */
+export const writer = signal("");
+/** Another tool of ours can open the chat here: ?chat=open. It leaves the address at once, so a reload doesn't open it again. */
+try { const u = new URL(location.href); if (u.searchParams.get("chat") === "open") { sessionStorage.setItem("cr.chat.open", "1"); u.searchParams.delete("chat"); history.replaceState(null, "", u.pathname + u.search + u.hash); } } catch { /* the page just opens */ }
+/** Superset's path where it shares this address, else empty. */
+let beside = "";
 /** True once it is known whether someone is signed in. Nothing may be asked in a person's name before. Without demo people and without a sign-in it stays false, and the page is on its way to the sign-in. */
 export const sure = signal(false);
 /** Asked once before the first screen, then every minute: a sign-out elsewhere or a changed role must not leave old figures on a screen. */
 export async function whoIsSignedIn() { try { await look(); } finally { sure.value = true; } }
 async function look() {
-  let r: Response; try { r = await fetch("/auth/me", { redirect: "manual" }); if (r.type === "opaqueredirect") { trouble.value = "signin"; return; } hasDashboards.value = r.headers.get("x-dashboards") === "1"; mustSignIn = r.headers.get("x-sign-in") === "must"; if (!signedIn.value && r.headers.get("x-sign-in") === "must" && (r.status === 401 || (r.ok && !(await r.clone().json()).person))) { toSignIn(); return new Promise<void>(() => {}); } if (!r.ok) await r.text(); } catch { return; }
+  let r: Response; try { r = await fetch("/auth/me", { redirect: "manual" }); if (r.type === "opaqueredirect") { trouble.value = "signin"; return; } hasDashboards.value = r.headers.get("x-dashboards") === "1"; writer.value = /^https?:\/\//.test(r.headers.get("x-writer") ?? "") ? r.headers.get("x-writer")! : ""; beside = r.headers.get("x-superset") ?? ""; mustSignIn = r.headers.get("x-sign-in") === "must"; if (!signedIn.value && r.headers.get("x-sign-in") === "must" && (r.status === 401 || (r.ok && !(await r.clone().json()).person))) { toSignIn(); return new Promise<void>(() => {}); } if (!r.ok) await r.text(); } catch { return; }
   if (r.status === 401) { if (signedIn.value) ended(); return; }
   if (!r.ok) return;
   const p = (await r.json()).person; if (!p) { if (signedIn.value) ended(); return; }
@@ -50,6 +56,13 @@ async function look() {
 const tabs = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("cr.who"); if (tabs) tabs.onmessage = () => { signedOut.value++; setTimeout(whoIsSignedIn, 1200); };
 export const signedOut = signal(0);
 export const sayGone = () => { signedOut.value++; tabs?.postMessage("out"); };
+/** Signs out here and, on one address, in Superset first: by itself Superset only notices up to two minutes later, too long on a shared computer. Superset away: we go on. */
+let leaving = false;
+export async function leave(e: { preventDefault(): void }) {
+  sayGone(); if (!beside) return; e.preventDefault(); if (leaving) return; leaving = true;
+  try { await fetch(beside + "/logout/", { redirect: "manual", signal: AbortSignal.timeout(3000) }); } catch { /* Superset is away */ }
+  location.assign("/auth/logout");
+}
 /** Goes with every request that depends on who is asking. Signed in, the server adds the token itself and the page never holds it. */
 export const credentials = (): Record<string, string> => (signedIn.value || mustSignIn ? {} : { "x-demo-role": person.value.role, "x-demo-person": person.value.id });
 /** The part of an area code two people share decides whether they work in the same district. */

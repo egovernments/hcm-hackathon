@@ -306,7 +306,8 @@ export function Body(p: BlockProps & { onQuery?: (q: Query) => void }) {
   if (s.data) return <Supplied {...p} section={s} />;
   if (s.show === "text" || !s.query.kind) return <Words section={s} />;
   const r = data.result;
-  if (!r) return <div className={"skeleton " + s.show} aria-label="Reading the data" />;
+  // Right after "Table" or Undo the figures are still those of the other shape, and a line can't be drawn from a table's rows.
+  if (!r || (data.query?.kind && data.query.kind !== s.query.kind)) return <div className={"skeleton " + s.show} aria-label="Reading the data" />;
   if (!r.ok) return <Refused data={data} onUse={p.onQuery} />;
   if (!r.rows.length) return <NoRows section={s} spec={p.spec} />;
   switch (s.show) {

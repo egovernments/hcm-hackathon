@@ -3,7 +3,7 @@
 import { Delaunay } from "d3-delaunay";
 import type { Entity, Link } from "./model";
 
-export type Town = { key: string; x: number; y: number; w: number };
+export type Town = { key: string; x: number; y: number; w: number; /** No room inside its own country: the name shows on hover and in the list. */ mute?: boolean };
 export type Country = { group: string; index: number; fill: string; coast: string; border: string; x: number; y: number };
 export type Geo = { w: number; h: number; towns: Record<string, Town>; countries: Country[]; coast: string; neighbours: [string, string][] };
 type Rect = { x: number; y: number; w: number; h: number };
@@ -25,13 +25,13 @@ function carve(items: { g: string; n: number }[], r: Rect, out: Record<string, R
 export function layout(all: Entity[], links: Link[], names: string[], width: number, minHeight: number, small = false): Geo {
   const m = { entities: all, links: links.filter((l) => all.some((e) => e.key === l.from) && all.some((e) => e.key === l.to)), groups: names };
   const phone = width < 560, n = m.entities.length, pad = phone ? 10 : 34, HEAD = small ? 46 : phone ? 40 : 44;
-  const w = width, h = Math.max(minHeight, Math.ceil((n * (small ? (phone ? 17500 : 14500) : phone ? 30500 : 22500)) / (w - pad * 2)) + pad * 2);
+  const w = width, h = Math.max(minHeight, Math.ceil((n * (small ? (phone ? 17500 : 14500) : phone ? 36000 : 28000)) / (w - pad * 2)) + pad * 2);
   const groups = m.groups.map((g) => ({ g, n: m.entities.filter((e) => e.group === g).length + 0.35, es: m.entities.filter((e) => e.group === g).map((e) => e.key) }));
   const area: Rect = { x: pad, y: pad, w: w - pad * 2, h: h - pad * 2 };
 
   // Try many arrangements and keep the one with the shortest roads and roomiest towns.
   const rand = rng(hash(m.entities.map((e) => e.key).join()));
-  let best: { score: number; pos: Record<string, { x: number; y: number; w: number }>; rects: Record<string, Rect> } | null = null;
+  type Plan = { score: number; pos: Record<string, { x: number; y: number; w: number }>; rects: Record<string, Rect> }; const good: Plan[] = [];
   const shuffle = <T,>(a: T[]) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
   for (let t = 0; t < (small ? 40 : 1400); t++) {
     const order = t ? shuffle(groups) : groups, rects: Record<string, Rect> = {};
@@ -56,9 +56,15 @@ export function layout(all: Entity[], links: Link[], names: string[], width: num
         const d = Math.hypot(a.x + u * (b.x - a.x) - p.x, (a.y + u * (b.y - a.y) - p.y) * 1.3); if (d < 62) score += (62 - d) * 9;
       }
     }
-    if (!best || score < best.score) best = { score, pos, rects };
+    if (good.length < 60 || score < good.at(-1)!.score) { good.push({ score, pos, rects }); good.sort((a, b) => a.score - b.score); if (good.length > 60) good.pop(); }
   }
-  const { pos, rects } = best!;
+  // Of the good ones, the first where every name fits inside its own country, or else the one that leaves the fewest out.
+  let kept: ReturnType<typeof settle> | null = null;
+  for (const plan of small ? good.slice(0, 1) : good) { const x = settle(plan); if (!kept || x.mute.size < kept.mute.size) kept = x; if (!kept.mute.size) break; }
+  const { pos, rects, mute, keys, land, vor, g } = kept!;
+
+  function settle({ pos: before, rects }: Plan) {
+  const pos: Plan["pos"] = Object.fromEntries(Object.entries(before).map(([k, p]) => [k, { ...p }]));
 
   // Cells around towns, with a ring of sea outside.
   const keys = Object.keys(pos), pts: [number, number][] = [], owner: string[] = [], groupOf = Object.fromEntries(m.entities.map((e) => [e.key, e.group]));
@@ -72,6 +78,27 @@ export function layout(all: Entity[], links: Link[], names: string[], width: num
   for (let y = 0; y <= h; y += step) for (const x of [-out - sea() * 16, w + out + sea() * 16]) { pts.push([x, y + sea() * 20]); owner.push("~"); }
   const vor = Delaunay.from(pts).voronoi([-400, -400, w + 400, h + 400]);
   const g = (i: number) => (i >= land ? "~" : owner[i][0] === "#" ? owner[i].slice(1) : groupOf[owner[i]]);
+
+  // A name stays inside its own country. Each town takes the widest box, nearest to its place, whose edge lies wholly on its own ground.
+  const lines = (label: string, w: number) => { let n = 1, at = 0; for (const word of label.split(" ")) { const l = word.length * 9; if (at && at + 5 + l > w) { n++; at = l; } else at += (at ? 5 : 0) + l; if (l > w) return 9; } return n; };
+  const own = (x: number, y: number, group: string) => x > 4 && x < w - 4 && y > 4 && y < h - 4 && g(vor.delaunay.find(x, y)) === group;
+  const mute = new Set<string>(), boxes: { x: number; y: number; w: number; h: number }[] = groups.map(({ g }) => ({ x: rects[g].x + rects[g].w / 2, y: rects[g].y + (phone ? 26 : 28), w: g.length * (phone ? 13 : 17), h: 24 })); // the countries' own names come first
+  if (!small) for (const e of m.entities) {
+    const p = pos[e.key]; let done = false; const tries: { x: number; y: number; w: number; cost: number }[] = [];
+    for (const bw of [176, 150, 128, 110, 94]) if (bw <= Math.max(94, p.w)) for (const dx of [0, -12, 12, -26, 26, -42, 42, -60, 60]) for (const dy of [0, -12, 12, -26, 26, -42, 42]) tries.push({ x: p.x + dx, y: p.y + dy, w: bw, cost: Math.abs(dx) + Math.abs(dy) * 1.2 + lines(e.label, bw) * 14 });
+    for (const t of tries.sort((a, b) => a.cost - b.cost)) {
+      const n = lines(e.label, t.w); if (n > 3) continue;
+      const need = Math.min(t.w, Math.max(...e.label.split(" ").map((x) => x.length * 9), n === 1 ? e.label.length * 9 : t.w)), hw = need / 2 + 8, top = t.y - 24, bottom = t.y + 20 + n * 20 + 24;
+      let ok = !boxes.some((b) => Math.abs(b.x - t.x) < (b.w + need) / 2 + 8 && Math.abs(b.y - (top + bottom) / 2) < (b.h + bottom - top) / 2 + 2);
+      for (let i = 0; ok && i <= 6; i++) { const x = t.x - hw + (hw * 2 * i) / 6; ok = own(x, bottom, e.group) && (i < 2 || i > 4 || own(x, top, e.group)); }
+      for (let i = 1; ok && i <= 4; i++) { const y = t.y + 14 + ((bottom - t.y - 14) * i) / 4; ok = own(t.x - hw, y, e.group) && own(t.x + hw, y, e.group); }
+      if (ok) { p.x = t.x; p.y = t.y; p.w = t.w + 8; boxes.push({ x: t.x, y: (top + bottom) / 2, w: need, h: bottom - top }); done = true; break; }
+    }
+    if (!done) mute.add(e.key);
+  }
+
+  return { pos, rects, mute, keys, land, vor, g };
+  }
 
   type E = { a: [number, number]; b: [number, number]; cells: number[] };
   const edges = new Map<string, E>(), id = (p: number[]) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
@@ -105,7 +132,7 @@ export function layout(all: Entity[], links: Link[], names: string[], width: num
   const cells = Array.from({ length: land }, (_, i) => shape(i));
   return {
     w, h, coast, neighbours: [...edges.values()].map(near).filter(([a, b]) => a !== b && b !== "~") as [string, string][],
-    towns: Object.fromEntries(keys.map((k) => [k, { key: k, x: pos[k].x, y: pos[k].y, w: Math.min(pos[k].w - 8, 190) }])),
+    towns: Object.fromEntries(keys.map((k) => [k, { key: k, x: pos[k].x, y: pos[k].y, w: Math.min(pos[k].w - 8, 190), mute: mute.has(k) }])),
     countries: groups.map((x) => ({ group: x.g, index: m.groups.indexOf(x.g), fill: cells.filter((_, i) => g(i) === x.g).join(""), coast: shore[x.g] ?? "", border: border[x.g] ?? "", x: rects[x.g].x + rects[x.g].w / 2, y: rects[x.g].y + (phone ? 26 : 28) })),
   };
 }

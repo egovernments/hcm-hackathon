@@ -104,8 +104,8 @@ export async function loadServices() {
   } catch { /* keep the built-in list */ }
 }
 /** Messages from trying a schedule out, and from this project's own test runs, are not news. The test inbox still has them all. */
-function tidy(l: any[]) { const seen = new Set<string>(); return l.filter((x) => { const t = x.report?.title ?? "", k = x.channel + (x.subject ?? x.text) + t; if (/^\[Test run\]/.test(x.subject ?? "") || /\btest\b|^(access|live) check/i.test(t) || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 20); }
-export async function loadMe() { if (!services.value.share) return; try { const r = await share("/me"); can.value = r.me?.can ?? null; me.value = r.me ?? null; opts.value = await share("/options"); const j = await share("/inbox"); inbox.value = tidy(j.messages ?? []).map((x: any) => ({ id: x.id, subject: x.subject ?? x.parts?.header ?? x.report?.title ?? "", text: x.text ?? x.parts?.body ?? "", at: x.at, channel: x.channel, simulated: !!x.simulated, report: x.report?.id })); } catch { can.value = null; } }
+function tidy(l: any[]) { const seen = new Set<string>(); return l.filter((x) => { const t = x.report?.title ?? "", k = x.channel + (x.subject ?? x.text) + t; if (/^\[Test run\]/.test(x.subject ?? "") || /\btest\b|^(access|live|sign-in|link) (check|proof)/i.test(t) || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 20); }
+export async function loadMe() { if (!services.value.share) return; try { const r = await share("/me"); can.value = r.me?.can ?? null; me.value = r.me ?? null; opts.value = await share("/options"); const j = await share("/inbox"); inbox.value = tidy(j.messages ?? []).map((x: any) => ({ id: x.id, title: x.report?.title, subject: x.subject ?? x.parts?.header ?? x.report?.title ?? "", text: x.text ?? x.parts?.body ?? "", at: x.at, channel: x.channel, simulated: !!x.simulated, report: x.report?.id })); } catch { can.value = null; } }
 export async function share(path: string, init: RequestInit = {}): Promise<any> {
   const r = await ((init.method ?? "GET") === "GET" ? again : fetch)("/share" + path, { ...init, headers: { ...credentials(), ...(init.body ? { "content-type": "application/json" } : {}), ...(init.headers ?? {}) } });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Refused(j.error?.message ?? j.error ?? String(r.status), j.error?.code); return j;
@@ -113,7 +113,8 @@ export async function share(path: string, init: RequestInit = {}): Promise<any> 
 
 // ---- conversation and report ------------------------------------------------------------------------------------
 export const go = (t: "home" | "ask" | "reports" | "data") => { if (location.hash !== "#/" + t) location.hash = "/" + t; };
-export function addTurn(t: Turn) { turns.value = [...turns.value.slice(-11), t]; go("ask"); requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("turn-" + t.id)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }))); }
+/** The newest question stands first on Ask, under the field. */
+export function addTurn(t: Turn) { turns.value = [...turns.value.slice(-11), t]; go("ask"); requestAnimationFrame(() => requestAnimationFrame(() => scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }))); }
 export const setTurn = (id: string, p: Record<string, unknown>) => { turns.value = turns.value.map((t) => (t.id === id ? ({ ...t, ...p } as Turn) : t)); };
 export const askTurn = (ask: Ask, from?: string, view?: "map") => addTurn({ id: uid(), kind: "ask", ask, past: [], from, view });
 export const patchTurn = (id: string, p: Partial<Extract<Turn, { kind: "ask" }>>) => { turns.value = turns.value.map((t) => (t.id === id ? ({ ...t, ...p } as Turn) : t)); };

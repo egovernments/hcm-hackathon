@@ -18,7 +18,7 @@ async function get(path: string, body?: unknown) {
   let r: Response;
   try { r = await fetch("/from-superset/" + path + (path.includes("?") ? "&" : "?") + "role=" + person.value.role, { method: body ? "POST" : "GET", headers: { ...credentials(), ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }); } catch { throw new Error("The link to Superset isn't running just now. Nothing is lost: try again in a moment."); }
   const j = await r.json().catch(() => null);
-  if (!r.ok || !j) throw new Error(j?.error ?? "That did not work. Try again in a moment.");
+  if (!r.ok || !j) throw Object.assign(new Error(j?.error ?? "That did not work. Try again in a moment."), { code: j?.code ?? "", goTo: j?.goTo });
   return j;
 }
 /** #/reports?draft=<id> was opened. */

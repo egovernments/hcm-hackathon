@@ -8,7 +8,7 @@ const days = (t) => { const m = /(\d{1,2})(?: ([A-Z][a-z]{2})[a-z]*)?(?: \d{4})?
 const one = (t) => t.replace(/\s+/g, " ").trim(), edited = async (p) => { await p.waitForSelector(".editor .doc-head"); await p.waitForTimeout(700); const h = one(await p.locator(".doc-head").first().innerText()), title = await p.locator(".bar-title input").inputValue().catch(() => ""), at = (k, to) => new RegExp(`${k} (.*?) (?:${to})`).exec(h)?.[1] ?? ""; return { title, campaign: at("Campaign", "Area"), area: at("Area", "Dates"), dates: at("Dates", "Data up to|Version"), h }; };
 const each = async (role) => {
   const x = await b.newContext({ viewport: { width: 1366, height: 900 } }); await x.addInitScript((w) => { if (location.protocol.startsWith("http")) localStorage.setItem("cr.person", JSON.stringify(w)); }, role); const p = await x.newPage(); p.setDefaultTimeout(20000);
-  const click = async () => { await p.locator("[data-edit]").click(); return edited(p); }, screen = async () => { const d = one(await p.locator(".rd-dates").first().innerText()), i = d.lastIndexOf(", ", d.search(/\d{1,2} ([A-Z]|to )/)); return { area: d.slice(0, i), dates: d.slice(i + 2) }; };
+  const click = async () => { await p.locator("a.rd-plain[data-edit]").click(); return edited(p); }, screen = async () => { const d = one(await p.locator(".rd-dates").first().innerText()), i = d.lastIndexOf(", ", d.search(/\d{1,2} ([A-Z]|to )/)); return { area: d.slice(0, i), dates: d.slice(i + 2) }; };
   // Another campaign in this browser's memory must not win over the one on the page.
   for (const [id, name] of Object.entries(CAMPS)) { const other = Object.values(CAMPS).find((c) => c !== name);
     try {

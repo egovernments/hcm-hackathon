@@ -17,17 +17,17 @@ const WAIT = 10_000;
 
 async function whoThere(s: Setup): Promise<There> {
   try {
-    const r = await fetch(`${s.superset}/api/v1/me/`, { headers: { accept: "application/json" }, redirect: "manual" }); if (r.status === 401 || r.type === "opaqueredirect") return "nobody"; if (!r.ok) return "down";
+    const r = await fetch(`${s.superset}/api/v1/me/`, { headers: { accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(15_000) }); if (r.status === 401 || r.type === "opaqueredirect") return "nobody"; if (!r.ok) return "down";
     const name = (await r.json())?.result?.username; return !name ? "nobody" : name === s.me ? "same" : "other";
   } catch { return "down"; }
 }
-async function ours(): Promise<{ known: boolean; items: Item[] }> { const r = await fetch("/dashboards/list"), d = await r.json().catch(() => null); if (!r.ok || !d) throw new Error(d?.error ?? "The list of dashboards isn't available just now."); return d; }
+async function ours(): Promise<{ known: boolean; items: Item[] }> { const r = await fetch("/dashboards/list", { signal: AbortSignal.timeout(20_000) }), d = await r.json().catch(() => null); if (!r.ok || !d) throw new Error(d?.error ?? "The list of dashboards isn't available just now."); return d; }
 async function listOf(s: Setup): Promise<{ known: boolean; items: Item[] }> {
   if (!s.shared) return ours();
   const can = ours().then((d) => new Map(d.items.map((x) => [x.id, x.make])), () => new Map<string, string | null>());
   const all: Item[] = [];
   for (let page = 0; page < 10; page++) {
-    const r = await fetch(`${s.superset}/api/v1/dashboard/?q=${encodeURIComponent(`(columns:!(id,dashboard_title),order_column:dashboard_title,order_direction:asc,page:${page},page_size:100)`)}`, { headers: { accept: "application/json" }, redirect: "manual" });
+    const r = await fetch(`${s.superset}/api/v1/dashboard/?q=${encodeURIComponent(`(columns:!(id,dashboard_title),order_column:dashboard_title,order_direction:asc,page:${page},page_size:100)`)}`, { headers: { accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(15_000) });
     if (!r.ok) throw new Error("Superset's list of dashboards isn't available just now."); const d = await r.json(); if (!Array.isArray(d?.result)) throw new Error("Superset's answer could not be read.");
     all.push(...d.result.map((x: any) => ({ id: String(x.id), title: x.dashboard_title || "Untitled dashboard", make: null }))); if (all.length >= (d.count ?? 0) || !d.result.length) break;
   }
@@ -40,10 +40,10 @@ export default function Dashboards() {
   useEffect(() => { const on = () => setId(readId()); addEventListener("hashchange", on); return () => removeEventListener("hashchange", on); }, []);
   const load = useCallback(async () => {
     setErr(""); try {
-      const r = await fetch("/dashboards/setup"); if (!r.ok) throw new Error(); const s: Setup = await r.json(); setSetup(s); if (!s.me) return;
+      const r = await fetch("/dashboards/setup", { signal: AbortSignal.timeout(15_000) }); if (!r.ok) throw new Error(); const s: Setup = await r.json(); setSetup(s); if (!s.me) return;
       if (s.shared) { const w = await whoThere(s); setThere(w); if (w !== "same") return; }
       const l = await listOf(s); setKnown(l.known); setItems(l.items);
-    } catch (e: any) { setErr(e.message || "We can't reach the dashboards just now."); }
+    } catch (e: any) { setErr(e?.name === "TimeoutError" ? "Superset is taking too long just now." : e.message || "We can't reach the dashboards just now."); }
   }, []);
   useEffect(() => { load(); }, [load]);
   // The same person still? Every minute, and when the page is looked at again. A sign-out in any tab counts at once.

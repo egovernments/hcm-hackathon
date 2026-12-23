@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Focus } from "./Blocks";
 import { makeBlock, PALETTE, type Kind } from "./change";
@@ -10,7 +10,7 @@ import { ChangePanel, CountedPanel, ReportPanel } from "./Inspector";
 import { clone, forAudience, mLabel, uid, usePack } from "./lib";
 import { GEO, Page } from "./Page";
 import { Pop } from "./Popover";
-import { may, readerUrl } from "./access";
+import { may, mayAny, readerUrl } from "./access";
 import * as g from "./guide/store.ts";
 import { saveMine, where } from "./mine.ts";
 import { openReport } from "./openReport";
@@ -31,12 +31,12 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
   const cur = spec.sections.find((s) => s.id === sel) ?? null, dirty = clean !== spec, partnerRole = app.role === "partner";
   const [wide, setWide] = useState(0), phone = !printing && wide > 0 && wide < 620 ? wide : 0;
   const geo = GEO[spec.orientation ?? "portrait"], scale = printing || phone ? 1 : zoom ?? fit;
-  const say = app.toast, mine = saved?.right !== "view"; // someone else's report: saving makes a copy
+  const say = app.toast, mine = saved?.right !== "view", maySend = mayAny("share"); // someone else's report: saving makes a copy
 
   useEffect(() => { if (dirty && (h.canUndo || !fresh)) onDraft(spec); }, [spec]);
   useEffect(() => { onKeep(spec, saved); }, [spec, saved]);
   useEffect(() => { if (partnerRole && spec.audience !== "partner") h.change((s) => wholeFor(pack, { ...s, audience: "partner" })); }, [partnerRole]);
-  useEffect(() => { const el = desk.current!; const o = new ResizeObserver(() => { setWide(el.clientWidth - 16); setFit(Math.max(.35, Math.min(1, (el.clientWidth - 56) / geo.w))); }); o.observe(el); return () => o.disconnect(); }, [geo.w]);
+  useEffect(() => { const el = desk.current!; const o = new ResizeObserver(() => { setWide(el.clientWidth - 16); setFit(Math.max(.35, Math.min(1.2, (el.clientWidth - 56) / geo.w))); }); o.observe(el); return () => o.disconnect(); }, [geo.w]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName), mod = e.ctrlKey || e.metaKey;
@@ -49,7 +49,13 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   }, [h]);
 
-  const select = useCallback((id: string | null, f?: Focus) => { setSel(id); setFocus(f ?? {}); setTab(f ? "counted" : "change"); if (id) setOpen("panel"); }, []);
+  // Tools show only for what was picked. The page makes room for them, and the picked part stays where the person clicked it.
+  const anchor = useRef<{ id: string; top: number } | null>(null), hold = (id: string | null) => { const e = id && document.querySelector(`[data-sec="${id}"]`); anchor.current = e ? { id: id!, top: e.getBoundingClientRect().top } : null; setTimeout(() => { anchor.current = null; }, 600);
+    // On a phone the tools come up from below: the picked part moves above them.
+    if (e && matchMedia("(max-width: 1000px)").matches) setTimeout(() => { const d = desk.current, r = e.isConnected && e.getBoundingClientRect(); if (d && r) d.scrollTop += r.top - d.getBoundingClientRect().top - 12; }, 260); };
+  useLayoutEffect(() => { const a = anchor.current, e = a && document.querySelector(`[data-sec="${a.id}"]`); if (a && e && desk.current) desk.current.scrollTop += e.getBoundingClientRect().top - a.top; }, [scale]);
+  const closeTools = () => { hold(sel); setOpen(""); if (matchMedia("(min-width: 1240px)").matches) setSel(null); };
+  const select = useCallback((id: string | null, f?: Focus) => { hold(id); setSel(id); setFocus(f ?? {}); setTab(f ? "counted" : "change"); if (id) setOpen("panel"); }, []);
   const onSpec = (p: Partial<Spec> | ((s: Spec) => Spec), key?: string) => h.change(typeof p === "function" ? p : (s) => ({ ...s, ...p }), key);
   const claims = useClaimCheck(spec, scoped?.spec, !!scoped && !!scoped.pending, (id, m) => { select(id, m ? { measure: m.split("|")[0] } : undefined); document.querySelector(`[data-sec="${id}"]`)?.scrollIntoView({ block: "center" }); });
   const [gate, setGate] = useState<{ what: string; go: () => void } | null>(null), fixWords = () => { setGate(null); setDlg(""); const id = [...claims.by].find(([, c]) => c.issues.length)?.[0]; if (id) { select(id); document.querySelector(`[data-sec="${id}"]`)?.scrollIntoView({ block: "center" }); } };
@@ -78,7 +84,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
     };
     const tick = () => { const b = desk.current!.getBoundingClientRect(); const v = py < b.top + 60 ? -12 : py > b.bottom - 60 ? 12 : 0; if (v) { desk.current!.scrollBy(0, v); aim(); } raf = requestAnimationFrame(tick); };
     const mv = (m: PointerEvent) => { px = m.clientX; py = m.clientY; if (!on && Math.hypot(px - x0, py - y0) > 5) { on = true; document.body.append(tag); document.body.classList.add("dragging"); raf = requestAnimationFrame(tick); } if (on) { m.preventDefault(); tag.style.transform = `translate(${px + 14}px,${py + 10}px)`; aim(); } };
-    const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); cancelAnimationFrame(raf); tag.remove(); document.body.classList.remove("dragging"); if (line.current) line.current.hidden = true; if (on && valid) drop(before); if (on) addEventListener("click", (c) => { c.stopPropagation(); c.preventDefault(); }, { capture: true, once: true }); setTimeout(() => {}, 0); };
+    const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); cancelAnimationFrame(raf); tag.remove(); document.body.classList.remove("dragging"); if (line.current) line.current.hidden = true; if (on && valid) drop(before); if (on) { const eat = (c: Event) => { c.stopPropagation(); c.preventDefault(); }; addEventListener("click", eat, { capture: true, once: true }); setTimeout(() => removeEventListener("click", eat, true), 0); /* only the click of this drop, never the next one */ } };
     addEventListener("pointermove", mv); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   };
 
@@ -86,6 +92,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
   // The sharing service knows more limits for partners (small areas, refusals by place), so its list counts too.
   const partsGone = [...cut.droppedSections, ...(spec.audience === "partner" ? scoped?.spec.sections ?? [] : []).filter((s) => s.hidden && s.hidden !== "wait" && !cut.droppedSections.some((d) => d.id === s.id))];
   const colsGone = [...new Set([...cut.droppedCols.values()].flat())];
+  const left = [...partsGone.map((s) => s.title), ...colsGone.map((k) => `${mLabel(pack, k)} (a column)`)];
   const before = useRef<{ was: Spec; to: Spec } | null>(null), forPartners = partnerRole || may("share.partner"); // the export service refuses it to everyone else
   const setCopy = (a: Spec["audience"]) => {
     if (a === spec.audience) return;
@@ -125,24 +132,25 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
   // Printing from the browser's own menu: the page has to be at its real size before the browser reads it.
   useEffect(() => { const on = () => flushSync(() => setPrinting(true)), off = () => setPrinting(false); addEventListener("beforeprint", on); addEventListener("afterprint", off); return () => { removeEventListener("beforeprint", on); removeEventListener("afterprint", off); }; }, []);
   const sizes = <div className="sizes"><span className="zoom"><button className="icon-btn tiny" aria-label="Smaller" onClick={() => setZoom(Math.max(.4, +(scale - .1).toFixed(2)))}>−</button><button className="link" onClick={() => setZoom(null)} title="Fit to width">{Math.round(scale * 100)}%</button><button className="icon-btn tiny" aria-label="Larger" onClick={() => setZoom(Math.min(1.6, +(scale + .1).toFixed(2)))}>+</button></span><span className="pages">{phone ? "Fitted to this phone. Files are A4." : `${pages} A4 ${pages === 1 ? "page" : "pages"}`}</span></div>;
+  const versions = partnerRole || (!forPartners && spec.audience !== "partner") ? null : <div className="copies" role="group" aria-label="Which version"><button aria-pressed={spec.audience === "internal"} disabled={partnerRole} title={partnerRole ? "Partners see the partner version only" : undefined} onClick={() => setCopy("internal")}>Internal version</button><button className="canary" aria-pressed={spec.audience === "partner"} onClick={() => setCopy("partner")}>Partner version</button></div>;
   const ideas = useMemo(() => suggest(pack, spec), [pack, spec]);
   const shownSection = scoped?.spec.sections.find((s) => s.id === sel) ?? cur, shownSpec = scoped ? { ...scoped.spec } : spec;
 
-  return <ClaimsCtx.Provider value={claims}>{spec.orientation === "landscape" && <style>{"@page { size: A4 landscape; }"}</style>}<div className={"editor" + (open ? " open-" + open : "") + (printing ? " printing" : "")}>
+  return <ClaimsCtx.Provider value={claims}>{spec.orientation === "landscape" && <style>{"@page { size: A4 landscape; }"}</style>}<div className={"editor" + (open ? " open-" + open : "") + (cur ? " has-part" : "") + (printing ? " printing" : "")}>
     <header className="edbar">
       <button className="icon-btn" onClick={onHome} aria-label="All reports" title="All reports"><Icon n="back" /></button>
-      <div className="bar-title"><input value={spec.title} aria-label="Report title" onChange={(e) => onSpec({ title: e.target.value }, "title")} onBlur={() => h.change((s) => wholeFor(pack, s))} /><span className="state" role="status">{!mine ? `Shared by ${saved?.by ?? saved?.owner ?? "a colleague"}. Saving makes your own report.` : saved ? dirty ? `Changed since version ${saved.version}` : `Version ${saved.version} saved${saved.where === "browser" ? (where.value === "account" ? " in your account" : " in this browser") : ""}` : h.canUndo ? where.value === "page" ? "Draft on this page only" : `Draft kept in ${where.value === "account" ? "your account" : "this browser"}` : spec.basedOn ? "Yours to change. The original stays as it is." : "Not saved yet"}</span></div>
-      <div className="bar-grp"><button className="icon-btn" disabled={!h.canUndo} onClick={h.undo} aria-label="Undo" title="Undo (Ctrl+Z)"><Icon n="undo" /></button><button className="icon-btn" disabled={!h.canRedo} onClick={h.redo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Icon n="redo" /></button></div>
-      <div className="bar-grp"><button className="btn primary phone-only" onClick={() => setDlg("share")}>Send</button><button className="btn quiet" onClick={(e) => setMenu(menu ? null : e.currentTarget)} aria-haspopup="dialog">{busy ? `Making ${busy}…` : "Download"}<Icon n="chevron" s={15} /></button><button className="btn quiet wide-only bar-extra" onClick={asReader}>See it as a reader</button><button className="btn quiet wide-only" onClick={() => setDlg("share")}>Send</button><button className="btn quiet wide-only bar-extra" onClick={() => setDlg("schedule")}>Send every…</button>
-        <button className="btn primary save-btn" onClick={() => setDlg("save")}>Save</button><button className="icon-btn" aria-label="More" aria-haspopup="dialog" onClick={(e) => setMore(more ? null : e.currentTarget)}><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg></button></div>
+      <div className="bar-title"><input value={spec.title} aria-label="Report title" onChange={(e) => onSpec({ title: e.target.value }, "title")} onBlur={() => h.change((s) => wholeFor(pack, s))} /><span className="state" role="status">{!mine ? `Shared by ${saved?.by ?? saved?.owner ?? "a colleague"}. Saving makes your own report.` : saved ? dirty ? `Changed since version ${saved.version}` : `Version ${saved.version} saved${saved.where === "browser" ? (where.value === "account" ? " in your account" : " in this browser") : ""}` : h.canUndo ? where.value === "page" ? "Draft on this page only" : `Draft kept in ${where.value === "account" ? "your account" : "this browser"}` : spec.basedOn ? "Click a part to change it, or a number to see how it was counted." : "Not saved yet"}</span></div>
+      {(h.canUndo || h.canRedo) && <div className="bar-grp"><button className="icon-btn" disabled={!h.canUndo} onClick={h.undo} aria-label="Undo" title="Undo (Ctrl+Z)"><Icon n="undo" /></button><button className="icon-btn" disabled={!h.canRedo} onClick={h.redo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Icon n="redo" /></button></div>}
+      <button className="icon-btn bar-more" aria-label="More" aria-haspopup="dialog" onClick={(e) => setMore(more ? null : e.currentTarget)}><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg></button>
+      <div className="bar-grp bar-acts"><button className="btn text wide-only" onClick={(e) => setMenu(menu ? null : e.currentTarget)} aria-haspopup="dialog">{busy ? `Making ${busy}…` : "Download"}<Icon n="chevron" s={15} /></button><button className={maySend ? "btn text save-btn" : "btn primary save-btn"} onClick={() => setDlg("save")}>Save</button>{maySend && <button className="btn primary" onClick={() => setDlg("share")}>Send</button>}</div>
       {menu && <Pop anchor={menu} label="Download" onClose={() => setMenu(null)}><div className="menu">
         {app.formats && app.share ? app.formats.map((f) => <button key={f.key} disabled={!f.ok} onClick={() => guard("download", () => doExport(f.key, f.label))}><b>{f.label}</b><small>{f.ok ? FILE[f.key] ?? "" : f.why ?? "Not available"}</small></button>) : <p className="pop-wait"><b>File downloads are not running at the moment.</b> PDF, Excel, Word and the rest will appear here when they are. You can still print this page.</p>}
         <button onClick={() => guard("print", print)}><b>Print</b><small>From this browser, exactly as shown</small></button></div></Pop>}
-      {more && <Pop anchor={more} label="More" onClose={() => setMore(null)}><div className="menu"><button onClick={() => { setMore(null); asReader(); }}><b>See it as a reader</b><small>Opens the page a person gets from your message</small></button><button onClick={() => { setMore(null); setDlg("share"); }}><b>Send</b></button><button onClick={() => { setMore(null); setDlg("schedule"); }}><b>Send every…</b><small>Each evening or week, until a date you pick</small></button><button onClick={() => { setMore(null); setDlg("template"); }}><b>Save as a template</b><small>So others can run it for their area</small></button><button disabled={!saved} onClick={() => { setMore(null); setDlg("versions"); }}><b>Earlier versions</b><small>{saved ? `${saved.version} so far` : "Save it first"}</small></button></div></Pop>}
+      {more && <Pop anchor={more} label="More" onClose={() => setMore(null)}><div className="menu"><button className="narrow-only" onClick={() => { const a = more; setMore(null); setMenu(a); }}><b>{busy ? `Making ${busy}…` : "Download"}</b></button><button onClick={() => { setMore(null); asReader(); }}><b>See it as a reader</b><small>Opens the page a person gets from your message</small></button>{mayAny("schedule") && <button onClick={() => { setMore(null); setDlg("schedule"); }}><b>Send every…</b><small>Each evening or week, until a date you pick</small></button>}<button onClick={() => { setMore(null); setDlg("template"); }}><b>Save as a template</b><small>So others can run it for their area</small></button><button disabled={!saved} onClick={() => { setMore(null); setDlg("versions"); }}><b>Earlier versions</b><small>{saved ? `${saved.version} so far` : "Save it first"}</small></button></div></Pop>}
     </header>
 
     <aside className="rail" aria-label="Parts and ideas">
-      <div className="tabs" role="tablist"><button role="tab" aria-selected={rail === "add"} onClick={() => setRail("add")}>Add</button><button role="tab" aria-selected={rail === "ideas"} onClick={() => setRail("ideas")}>Ideas{ideas.length > 0 && <span className="badge">{ideas.length}</span>}</button><button className="icon-btn drawer-x" aria-label="Close" onClick={() => setOpen("")}><Icon n="x" /></button></div>
+      <div className="tabs" role="tablist"><button role="tab" aria-selected={rail === "add"} onClick={() => setRail("add")}>Add</button><button role="tab" aria-selected={rail === "ideas"} onClick={() => setRail("ideas")}>Ideas{ideas.length > 0 && <span className="badge">{ideas.length}</span>}</button><button className="icon-btn drawer-x" aria-label="Close" onClick={closeTools}><Icon n="x" /></button></div>
       {rail === "add" ? <div className="rail-in">
         <button className="borrow-btn" onClick={() => setDlg("borrow")}><Icon n="borrow" s={22} /><span><b>Borrow from another report</b><small>Take one part, already filled in</small></span></button>
         <h3>Or add a new part</h3>
@@ -154,29 +162,27 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
       </div>}
     </aside>
 
-    <div className="desk" ref={desk} onClick={(e) => { if (e.target === e.currentTarget) { setSel(null); setOpen(""); } }}>
+    <div className="desk" ref={desk} onClick={(e) => { if (e.target === e.currentTarget) { hold(sel); setSel(null); setOpen(""); } }}>
+      <div className="desk-bar"><DatesBar spec={spec} onPick={(d) => h.change((x) => setDates(pack, x, d), "dates")}>{versions}<span className="bar-tools"><button className="btn text" aria-expanded={open === "rail"} onClick={() => { hold(sel); setOpen(open === "rail" ? "" : "rail"); }}><Icon n="plus" s={18} />Add a part</button><button className="btn text" aria-expanded={open === "panel" && !cur} onClick={() => { const on = open === "panel" && !cur; setSel(null); setOpen(on ? "" : "panel"); }}><Icon n="sliders" s={18} />Report settings</button></span>{!phone && sizes}</DatesBar></div>
       <div className="stack" style={{ width: phone || geo.w * scale }} data-audience={spec.audience}>
         <DraftLine spec={spec} />
-        <DatesBar spec={spec} onPick={(d) => h.change((x) => setDates(pack, x, d), "dates")}>{sizes}</DatesBar>
-        <div className="copies" role="group" aria-label="Which version">
-          <button aria-pressed={spec.audience === "internal"} disabled={partnerRole} title={partnerRole ? "Partners see the partner version only" : undefined} onClick={() => setCopy("internal")}>Internal version</button>
-          <button className="canary" aria-pressed={spec.audience === "partner"} disabled={!forPartners && spec.audience !== "partner"} title={forPartners ? undefined : "Only national and state officers can make a version for partners"} onClick={() => setCopy("partner")}>Partner version</button>
-          <span className="copies-note">{spec.audience === "partner" && !partnerRole && (forPartners ? "Partners get fewer parts than you see here. Download the partner version to check it before you send it. " : "Only national and state officers can make a version for partners. Go back to the internal version to save or send this. ")}{spec.audience === "partner" ? colsGone.length || partsGone.length ? <>Leaves out {[colsGone.length && `${colsGone.length} internal ${colsGone.length === 1 ? "column" : "columns"}`, partsGone.length && `${partsGone.length} ${partsGone.length === 1 ? "part" : "parts"} partners don't get`].filter(Boolean).join(" and ")}: <del>{[...colsGone.map((k) => mLabel(pack, k)), ...partsGone.map((s) => s.title)].join(", ")}</del></> : "Nothing here is internal only. Counts from 1 to 9 show as “under 10”." : ""}</span>
-        </div>
+        {!h.canUndo && phone > 0 && <p className="page-hint">Click a part of the page to change it, or a number to see how it was counted.</p>}
+        {spec.audience === "partner" && !partnerRole && <div className="copies-note">{!forPartners ? <p>Only national and state officers can make a version for partners. Go back to the internal version to save or send this.</p>
+          : left.length ? <><p>{spec.sections.length && !cut.sections.length ? "Nothing in this report is open to partners, so there is nothing to send them." : "Partners get fewer parts than you see here. Download it to check before you send it."}</p><details><summary>See which {left.length === 1 ? "one is" : `${left.length} are`} left out</summary><ul>{left.map((x, i) => <li key={i}>{x}</li>)}</ul></details></>
+          : <p>Partners get every part. Counts from 1 to 9 show as “under 10”.</p>}</div>}
         <Page spec={spec} covers={scoped?.covers} scoped={scoped?.spec} waiting={!!scoped?.pending} phone={phone} mode="edit" scale={scale} selected={sel} dropping={dropping} final={printing} sheetGap={printing ? 0 : 30} onSelect={select} onPages={setPages}
           onQuery={(id, q) => { const s = spec.sections.find((x) => x.id === id); if (s) setSec({ ...s, query: q }); }} onGrab={(id, e) => drag(e, spec.sections.find((s) => s.id === id)?.title ?? "", (b) => moveBefore(id, b), id)} onKeyMove={move} />
         {scoped && scoped.notes.length > 0 && <p className="desk-note">{scoped.notes.slice(0, 2).join(" ")}</p>}
         {app.theme === "night" && <p className="desk-note">Shown dark on this screen. Files and paper come out black on white.</p>}
       </div>
     </div>
-    <div className="desk-foot"><button className="fab" onClick={() => setOpen(open === "rail" ? "" : "rail")}><Icon n="plus" />Add</button><button className="fab" onClick={() => setOpen(open === "panel" ? "" : "panel")}><Icon n="sliders" />{cur ? "Change" : "Report"}</button></div>
 
     <aside className="panel" aria-label={cur ? "This part" : "This report"}>
       {cur ? <>
-        <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === "change"} onClick={() => setTab("change")}>Change</button>{cur.show !== "text" && <button role="tab" aria-selected={tab === "counted"} onClick={() => setTab("counted")}>How is this counted?</button>}<button className="icon-btn drawer-x" aria-label="Close" onClick={() => setOpen("")}><Icon n="x" /></button></div>
+        <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === "change"} onClick={() => setTab("change")}>Change</button>{cur.show !== "text" && <button role="tab" aria-selected={tab === "counted"} onClick={() => setTab("counted")}>How is this counted?</button>}<button className="icon-btn drawer-x" aria-label="Close" onClick={closeTools}><Icon n="x" /></button></div>
         <div className="panel-in" key={cur.id + tab}>{tab === "change" || cur.show === "text" ? <ChangePanel section={cur} spec={spec} onChange={setSec} onSpec={onSpec} say={say} /> : cur.data ? <SuppliedCounted section={cur} focus={focus} /> : <CountedPanel section={shownSection!} spec={shownSpec} focus={focus} onFocus={setFocus} />}</div>
         <div className="panel-foot"><button className="icon-btn" aria-label="Move up" title="Move up" disabled={spec.sections[0]?.id === cur.id} onClick={() => move(cur.id, -1)}><Icon n="up" /></button><button className="icon-btn" aria-label="Move down" title="Move down" disabled={spec.sections.at(-1)?.id === cur.id} onClick={() => move(cur.id, 1)}><Icon n="down" /></button><button className="icon-btn" aria-label="Duplicate" title="Duplicate" onClick={() => insert({ ...clone(cur), id: uid() })}><Icon n="copy" /></button><button className="btn small quiet danger" onClick={() => { h.change((x) => ({ ...x, sections: x.sections.filter((s) => s.id !== cur.id) })); setSel(null); setOpen(""); say(`Removed "${cur.title || "a part"}". Undo brings it back.`); }}><Icon n="trash" s={16} />Remove</button></div>
-      </> : <><div className="tabs"><h2>This report</h2><button className="icon-btn drawer-x" aria-label="Close" onClick={() => setOpen("")}><Icon n="x" /></button></div><div className="panel-in"><p className="lead-hint">Click any part of the page to change it. Click a number to see how it was counted.</p><ReportPanel spec={spec} onSpec={onSpec} say={say} /></div></>}
+      </> : <><div className="tabs"><h2>This report</h2><button className="icon-btn drawer-x" aria-label="Close" onClick={closeTools}><Icon n="x" /></button></div><div className="panel-in"><ReportPanel spec={spec} onSpec={onSpec} say={say} /><p className="hint">Records that came in later are included.</p></div></>}
     </aside>
     <div className="scrim" onClick={() => setOpen("")} />
     <div className="drop-line" ref={line} hidden />
@@ -188,4 +194,4 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
     {gate && <ClaimGate what={gate.what} onClose={() => setGate(null)} onFix={fixWords} onGo={() => { const g = gate.go; setGate(null); g(); }} />}
   </div></ClaimsCtx.Provider>;
 }
-const FILE: Record<string, string> = { pdf: "The pages as they are here", xlsx: "Every table on its own sheet", docx: "To keep writing in Word", pptx: "One slide for each part", csv: "Only the numbers", superset: "To import into Superset" };
+const FILE: Record<string, string> = { pdf: "Laid out for printing", xlsx: "Every table on its own sheet", docx: "To keep writing in Word", pptx: "One slide for each part", csv: "Only the numbers", superset: "To import into Superset" };

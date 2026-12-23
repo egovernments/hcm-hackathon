@@ -7,7 +7,7 @@ import { Icon } from "./icons";
 import { cap, clone, extrasFor, forAudience, uid, usePack, useSection } from "./lib";
 import { Dialog } from "./Popover";
 import { sendError } from "./Send";
-import { credentials } from "./access.ts";
+import { credentials, may } from "./access.ts";
 import { fits, listSaved, newSpec, toContract, useApp, versionsOf, useScoped, versionSpec, type Saved } from "./store";
 import type { Report, Section, Spec } from "./types";
 
@@ -50,6 +50,8 @@ export function Versions({ saved, onClose, onPick }: { saved: Saved; onClose: ()
 export async function exportFile(app: ReturnType<typeof useApp>, spec: Spec, format: string) {
   // The partner copy is cut down here as well, so nothing internal is even in the request.
   const body = toContract(spec, forAudience(spec).sections);
+  // Whoever may not make partner versions gets their own copy, also of a partner report shared with them.
+  if (body.audience === "partner" && app.role !== "partner" && !may("share.partner")) body.audience = "internal";
   // Only through the sharing service, so role limits apply and the download is recorded.
   if (!app.share) throw new Error("Downloads need the sharing service, which is not running at the moment. You can still print this page.");
   let r: Response; try { r = (await suppliedFile(spec, format)) ?? await ask("/share/export", { method: "POST", headers: { "content-type": "application/json", ...credentials() }, body: JSON.stringify({ spec: body, format, role: app.role }) }); } catch { throw new Error("The file wasn't made. Check your connection and try again."); }

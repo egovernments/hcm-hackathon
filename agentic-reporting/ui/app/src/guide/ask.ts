@@ -3,6 +3,7 @@
 import { applyRange, periodOf } from "../../../../app/catalogue/ranges.mjs";
 import type { Ask, CatSection, DimInfo, Filter, MeasureInfo, Model, Place, Query, TimeRange } from "./types.ts";
 import { fill, type Strings } from "./strings.ts";
+import { reasonName } from "../frame/words.mjs";
 
 // ---- names ----------------------------------------------------------------------------------------------------
 export type Ctx = { own?: Place | null; m: Model; s: Strings; lang: string; camp?: string; small?: boolean; };
@@ -10,7 +11,7 @@ export type Ctx = { own?: Place | null; m: Model; s: Strings; lang: string; camp
 export const limits = { low: 0.7, high: 0.9 };
 export const measure = (m: Model, key: string) => m.measures.find((x) => x.key === key);
 export const dim = (m: Model, key: string) => m.dims.find((x) => x.key === key);
-export const mLabel = (c: Ctx, x: { key: string; label: string }) => c.s.measures[x.key]?.[0] ?? x.label;
+export const mLabel = (c: Ctx, x: { key: string; label: string }) => c.s.measures[x.key]?.[0] ?? reasonName(x.key, c.lang) ?? x.label;
 export const mPlain = (c: Ctx, x: { key: string; plain?: string }) => c.s.measures[x.key]?.[1] ?? x.plain ?? "";
 export const dLabel = (c: Ctx, x: { key: string; label: string }) => c.s.dims[x.key] ?? low(x.label);
 export const low = (t: string) => /^[A-Z][A-Z]/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
@@ -19,6 +20,7 @@ export const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** Turns codes into words people can read. Real names pass through unchanged. */
 export function vLabel(c: Ctx, dimKey: string, v: string): string {
   if (!v || v === "(none)" || /^no .* recorded$/i.test(v)) return c.s.none;
+  const why = reasonName(v, c.lang); if (why) return why;
   let r = /^NG_ST_LGA(\d+)(?:_W(\d+))?(?:_L(\d+))?$/.exec(v);
   if (r) return r[3] ? `Community ${r[3]}` : r[2] ? `Ward ${r[2]}` : `LGA ${r[1]}`;
   if ((r = /^W(\d+)$/.exec(v))) return `Ward ${r[1]}`;
@@ -205,10 +207,15 @@ function where(m: Model, x: MeasureInfo, a: Ask, area: Place | null, time = a.ti
 export type Plan = { main: Query; total: Query; ref?: Query; prevRows?: Query };
 /** The two counts behind a share, where the data has both. Shown only when they really divide to the share. */
 const PARTS: Record<string, [string, string]> = { target_achievement: ["treated", "target"], population_coverage: ["records", "target"], treatment_coverage: ["treated", "records"], net_coverage: ["nets_distributed", "target_nets"], household_coverage: ["itn_households_visited", "target_households"], people_coverage: ["people_covered", "target_people"], sync_rate: ["days_synced", "sync_days_due"], accountability_rate: ["distributor_accounted", "distributor_received"], record_issue_rate: ["records_with_issue", "records"], full_course_rate: ["children_all_cycles", "children_enrolled"] };
+/** Counted where there was no target, so not in the share. Someone who may not see this count gets neither of the two parts either: side by side with the share they would give it away. */
+const OUTSIDE: Record<string, string> = { target_achievement: "treated_without_target", net_coverage: "nets_without_target" };
+export const partsOf = (m: Model, x: MeasureInfo): string[] => OUTSIDE[x.key] && !has(m, OUTSIDE[x.key], x.entity) ? [] : [...(PARTS[x.key] ?? []), ...(OUTSIDE[x.key] ? [OUTSIDE[x.key]] : [])];
+/** "12,116 of 13,755" from a row, only where it really divides to the share, and what was counted beside it. */
+export const pairOf = (v: number | null, l: (number | null)[]): { of?: [number, number]; beside?: number } => { const [a, b, o] = l; if (v == null || a == null || !b) return {}; const done = a - (o ?? 0); return Math.abs(done / b - v) < 1e-4 ? { of: [done, b], beside: o || undefined } : {}; };
 export const has = (m: Model, k: string, e?: string) => m.measures.some((x) => x.key === k && x.availability === "now" && (!e || x.entity === e));
-export const partCols = (c: Ctx, x: MeasureInfo) => (PARTS[x.key] ?? []).map((k) => measure(c.m, k)?.raw ?? k);
+export const partCols = (c: Ctx, x: MeasureInfo) => partsOf(c.m, x).map((k) => measure(c.m, k)?.raw ?? k);
 /** Extra counts to fetch with a number: its two parts, and visit records where the rows are not visits. */
-export const extras = (m: Model, x: MeasureInfo) => [...new Set([...(PARTS[x.key] ?? []).filter((k) => has(m, k, x.entity)), ...(x.entity === "performance" && has(m, "records", x.entity) ? ["records"] : [])])].filter((k) => k !== x.key);
+export const extras = (m: Model, x: MeasureInfo) => [...new Set([...partsOf(m, x).filter((k) => has(m, k, x.entity)), ...(x.entity === "performance" && has(m, "records", x.entity) ? ["records"] : [])])].filter((k) => k !== x.key);
 export function plan(m: Model, a: Ask, own: Place | null = null): Plan {
   const x = measure(m, a.measure)!, w = where(m, x, a, a.area), ex = extras(m, x), more = ex.length ? { measures: ex } : {}, prev = a.compare === "prev" ? { compare: "previous_period" as const } : {};
   const total: Query = { kind: "value", measure: x.key, ...more, ...prev, ...w };
@@ -222,7 +229,7 @@ export function plan(m: Model, a: Ask, own: Place | null = null): Plan {
 /** Problems first: lowest when higher is better, highest otherwise. */
 export const worstFirst = (x: MeasureInfo): "asc" | "desc" => isShare(x) && x.good === "up" ? "asc" : "desc";
 
-export type Row = { /** The verdict in words, with the points. */ said?: string; key: string; label: string; value: number | null; n: number; of?: [number, number]; prev?: number | null; verdict?: Verdict; band?: string };
+export type Row = { /** The verdict in words, with the points. */ said?: string; key: string; label: string; value: number | null; n: number; of?: [number, number]; /** Counted where there is no target. */ beside?: number; prev?: number | null; verdict?: Verdict; band?: string };
 export type Verdict = "worse" | "better" | "same" | "few" | "up" | "down";
 export type Answer = { said?: string; ask: Ask; plan: Plan; value: number | null; n: number; of?: [number, number]; ref: number | null; refKey: string; rows: Row[]; verdict?: Verdict; band?: string; minN: number };
 
@@ -241,7 +248,7 @@ export function judge(x: MeasureInfo, v: number | null, n: number, ref: number |
   return x.good === "none" ? (diff > 0 ? "up" : "down") : (diff > 0) === (x.good === "up") ? "better" : "worse";
 }
 export function band(x: MeasureInfo, v: number | null, n: number): string | undefined {
-  if (!hasTarget(x)) return undefined;
+  if (!hasTarget(x) || x.key === "population_coverage") return undefined;
   if (n === 0) return "NOT REPORTED"; if (n < 10) return "LOW ACTIVITY"; if (v == null) return "NO TARGET";
   return v < limits.low ? "LOW" : v < limits.high ? "MODERATE" : "HIGH";
 }
@@ -249,17 +256,17 @@ const f = (v: string | null | undefined) => v == null || v === "" ? null : Numbe
 
 export async function answer(c: Ctx, a: Ask, run: (q: Query) => Promise<string[][]>): Promise<Answer> {
   const x = measure(c.m, a.measure)!, p = plan(c.m, a, c.own), share = isShare(x);
-  const raw = (k: string) => { const y = measure(c.m, k); return y?.raw ?? y?.label ?? k; }, parts = PARTS[x.key]?.map(raw), recs = x.entity === "performance" ? raw("records") : "";
+  const raw = (k: string) => { const y = measure(c.m, k); return y?.raw ?? y?.label ?? k; }, parts = partsOf(c.m, x).map(raw), recs = x.entity === "performance" ? raw("records") : "";
   /** Reads columns by their heading, because extra counts and comparisons change the order. */
-  const read = (t: string[][]) => { const h = t[0] ?? [], at = (n: string) => h.indexOf(n), iv = at(raw(x.key)), ip = at("Previous period"), ir = at(recs), io = parts?.map(at);
-    return t.slice(1).map((r) => { const v = f(r[iv]), cnt = f(ir >= 0 ? r[ir] : x.key === "records" ? r[iv] : r.at(-1)), of = io && io.every((i) => i >= 0) ? [f(r[io[0]]) ?? 0, f(r[io[1]]) ?? 0] as [number, number] : undefined;
-      return { key: r[0], v, n: cnt ?? (share && v ? Infinity : 0) /* a share without its count: held back, not zero */, prev: ip >= 0 ? f(r[ip]) : undefined, of: of && v != null && of[1] && Math.abs(of[0] / of[1] - v) < 1e-4 ? of : undefined }; }); };
+  const read = (t: string[][]) => { const h = t[0] ?? [], at = (n: string) => h.indexOf(n), iv = at(raw(x.key)), ip = at("Previous period"), ir = at(recs), io = parts.map(at);
+    return t.slice(1).map((r) => { const v = f(r[iv]), cnt = f(ir >= 0 ? r[ir] : x.key === "records" ? r[iv] : r.at(-1)), pair = io.length && io.every((i) => i >= 0) ? pairOf(v, io.map((i) => f(r[i]) ?? 0)) : {};
+      return { key: r[0], v, n: cnt ?? (share && v ? Infinity : 0) /* a share without its count: held back, not zero */, prev: ip >= 0 ? f(r[ip]) : undefined, ...pair }; }); };
   const [tot, main, ref, prevRows] = await Promise.all([run(p.total), p.main === p.total ? null : run(p.main), p.ref ? run(p.ref) : null, p.prevRows ? run(p.prevRows) : null]);
   const t = read(tot)[0], n = t?.n ?? 0, value = n === 0 && share ? null : t?.v ?? null, prevMode = a.compare === "prev";
   const refV = prevMode ? t?.prev ?? null : a.compare === "target" ? 1 : ref ? read(ref)[0]?.v ?? null : a.compare === "average" ? value : null;
   const old = new Map(prevRows ? read(prevRows).map((r) => [r.key, r] as const) : []);
   let rows: Row[] = main ? read(main).map((r) => {
-    const row: Row = { key: r.key, label: a.by === "day" ? date(c, r.key) : vLabel(c, a.by, r.key), value: r.v, n: r.n, of: r.of };
+    const row: Row = { key: r.key, label: a.by === "day" ? date(c, r.key) : vLabel(c, a.by, r.key), value: r.v, n: r.n, of: r.of, beside: r.beside };
     if (prevMode && a.by !== "day") row.prev = r.prev;
     if (a.compare === "last_cycle" && old.size) { const o = old.get(r.key); row.prev = o?.v ?? null; row.verdict = o ? judge(x, r.v, r.n, o.v, o.n) : undefined; }
     else if (prevMode) row.verdict = row.prev == null ? undefined : judge(x, r.v, r.n, row.prev, r.n);
@@ -280,7 +287,7 @@ export const refName = (c: Ctx, k: string) => k === "average" && c.own ? fill(c.
 export function headline(c: Ctx, r: Answer): { main: string; rest: string[] } {
   const a = r.ask, x = measure(c.m, a.measure)!, s = c.s.answer, area = areaLabel(c, a.area);
   if (r.value == null || (r.n === 0 && !r.value)) return c.small && r.value == null ? { main: s.held, rest: [s.heldHelp] } : { main: s.none, rest: [s.noneHelp] };
-  const v = show(c, x, r.value), say = c.s.say[x.key];
+  const v = show(c, x, r.value), say = (a.area ? undefined : c.s.sayAll[x.key]) ?? c.s.say[x.key];
   const main = say ? fill(say, { v, area: a.area ? area : c.s.allAreas }) : a.area ? fill(s.is, { label: mLabel(c, x), area, v }) : fill(s.isAll, { label: mLabel(c, x), v });
   const rest: string[] = [], few = isShare(x) && r.n < r.minN;
   if (few) rest.push(fill(s.few, { n: num(c.lang, r.n) }));
@@ -313,7 +320,7 @@ export function followUps(c: Ctx, r: Answer): Follow[] {
   if (dim(m, a.by)?.role !== "reason") {
     const reason = m.dims.filter((d) => d.role === "reason" && /reason/.test(d.key)); let best: [MeasureInfo, DimInfo] | null = null;
     if (x.good !== "none") for (const d of reason) for (const y of liveMeasures(m)) if (y.nature === "adds" && y.dims.includes(d.key) && y.good === "down" && (!best || y.entity === x.entity)) best = [y, d];
-    if (best) go(x.good === "up" ? (r.verdict === "worse" || r.band === "LOW" ? s.whyLow : s.why) : isShare(x) ? s.whyHigh : s.why, { measure: best[0].key, by: best[1].key, compare: "none" });
+    if (best) go(x.good === "up" ? (r.verdict === "worse" || r.band === "LOW" ? s.whyLow : s.why) : isShare(x) && r.verdict === "worse" ? s.whyHigh : s.reasons, { measure: best[0].key, by: best[1].key, compare: "none" });
   }
   const team = m.dims.find((d) => d.role === "team" && x.dims.includes(d.key)); if (team && a.by !== team.key) go(s.teams, { by: team.key });
   // Look inside the place that stands out.

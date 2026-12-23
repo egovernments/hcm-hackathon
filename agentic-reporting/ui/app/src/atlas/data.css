@@ -25,6 +25,7 @@
 .pin.big { width: 56px; height: 56px; }
 .town:hover .pin { background: color-mix(in oklab, var(--c) 25%, var(--surface)); }
 .town.sel .pin { background: var(--text); color: var(--surface); border-color: var(--text); scale: 1.12; }
+.town.mute :is(.name, .count) { visibility: hidden; } .town.mute:is(:hover, :focus-visible, .sel) { z-index: 2; } .town.mute:is(:hover, :focus-visible, .sel) :is(.name, .count) { visibility: visible; }
 .town.faint { opacity: .42; } .town.faint:hover, .town.faint:focus-visible { opacity: 1; }
 .town.later .pin { width: 30px; height: 30px; border-style: dashed; border-width: 2px; } .town.later .name { font-weight: 400; font-size: var(--text-sm); }
 .country.wild-name { letter-spacing: 0; font-size: var(--text-base); opacity: 1; white-space: normal; width: 90%; text-align: center; }
@@ -68,3 +69,18 @@
 .atlas-data .techlist { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-4); font-size: var(--text-sm); background: var(--surface-2); padding: var(--space-3) var(--space-4); overflow-wrap: anywhere; } .atlas-data .techlist dt { color: var(--text-muted); }
 .atlas-data .reports li { border-bottom: 1px solid var(--border); } .atlas-data .reports button { width: 100%; text-align: left; background: none; border: 0; padding: var(--space-3) var(--space-1); display: grid; } .atlas-data .reports strong { color: var(--link); }
 @media (max-width: 860px) { .atlas-data { display: block; height: auto; } .atlas-data > section { display: block; } .atlas-data > aside { position: fixed; inset: 0; width: auto; z-index: 30; border: 0; } .atlas-data .panel-body { padding: var(--space-4) var(--space-4) var(--space-8); } }
+
+/* The list: under each question the things that answer it, what they can say, and how many there are */
+.atlas-data .gazetteer { padding: var(--card); background: var(--surface); }
+.gz-cols, .gazetteer .entry { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) 6rem; column-gap: var(--space-5); } .gz-cols { font-size: var(--text-sm); color: var(--text-muted); } .gz-cols span:last-child, .gazetteer .entry-count { text-align: right; }
+.gazetteer .gz + .gz { margin-top: var(--space-6); } .atlas-data .gz h2 { margin-top: var(--space-4); padding: 0 0 var(--space-2); border-bottom: 1px solid var(--border-control); font-size: var(--text-lg); color: var(--heading, var(--text)); }
+.gazetteer .entry { row-gap: 0; width: auto; align-items: center; padding: var(--space-1) 0; border-bottom: 1px solid var(--border); } .gazetteer .entry:hover { background: none; } .gazetteer .entry.sel { background: var(--selected); }
+.gazetteer .entry-main { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--space-3); align-items: center; padding: var(--space-2) 0; text-align: left; background: none; border: 0; } .entry-main > svg { color: var(--text-2); } .entry-main > span { display: grid; } .entry-main:hover strong { color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+.entry-can { display: flex; flex-wrap: wrap; column-gap: var(--space-4); } .atlas-data .entry-can button { min-height: 32px; padding: 0; background: none; border: 0; color: var(--link); text-align: left; } .entry-can button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.gazetteer .entry-count { font-size: var(--text-base); font-weight: 600; }
+.gz-later { margin-top: var(--space-5); line-height: 1.5; color: var(--text-2); font-size: var(--text-sm); } .map .gz-later { margin: 0; padding: var(--space-2) var(--card); background: var(--surface); }
+.gz-later summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; list-style: none; } .gz-later summary::-webkit-details-marker { display: none; } .gz-later u { color: var(--link); } .gz-later ul { columns: 2; column-gap: var(--space-5); } .gz-later li { break-inside: avoid; padding: var(--space-1) 0; }
+@media (max-width: 860px) { .gz-cols { display: none; } .gazetteer .entry { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-3); } .gazetteer .entry-can { grid-area: 2 / 1 / auto / -1; padding-left: calc(20px + var(--space-3)); }  .atlas-data .entry-can button { min-height: 40px; } .gazetteer .gz:first-of-type h2 { margin-top: 0; } .gz-later ul { columns: 1; } }
+@media (max-width: 860px) { .atlas-data .entry-can button { min-height: 44px; } }
+.gazetteer .unit { display: none; font-weight: 400; } @media (max-width: 860px) { .gazetteer .unit { display: inline; } }
+.atlas-data .looked-for { margin: var(--space-3) 0 var(--space-5); border-bottom: 1px solid var(--border); }

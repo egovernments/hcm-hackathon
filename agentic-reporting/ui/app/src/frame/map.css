@@ -1,0 +1,13 @@
+/* The coloured map (map.mjs), on Home and on the reading pages. Tokens only. */
+.areas { display: block; max-width: 100%; height: auto; overflow: visible; } .areas + .areas { margin-top: var(--space-4); }
+.areas a { cursor: pointer; text-decoration: none; }
+.ar-cell { fill: var(--surface-sunk); stroke: var(--surface); stroke-width: 3; }
+.areas a[data-status="LOW"] .ar-cell { fill: var(--status-low-mark); }
+.areas a[data-status="MODERATE"] .ar-cell { fill: var(--status-moderate-bg); }
+.areas a[data-status="HIGH"] .ar-cell { fill: var(--status-high-bg); }
+@supports (color: color-mix(in srgb, red, blue)) { .areas a[data-status="MODERATE"] .ar-cell { fill: color-mix(in srgb, #f0c800 34%, var(--status-moderate-bg)); } .areas a[data-status="HIGH"] .ar-cell { fill: color-mix(in srgb, var(--status-high-mark) 34%, var(--surface)); } }
+.areas a[data-status="LOW ACTIVITY"] .ar-cell { fill: var(--status-low-activity-bg); }
+.areas text { text-anchor: middle; font: 400 14px var(--font-sans); fill: var(--text); pointer-events: none; } .areas a[data-status="LOW"] text { fill: var(--surface); }
+.areas .ar-value { font-size: 18px; font-weight: 700; } .areas .ar-word { font-weight: 700; } .areas .ar-group { font-weight: 700; fill: var(--heading, var(--text)); }
+.areas .ar-out text { text-anchor: start; } .areas .ar-west text { text-anchor: end; } .ar-out path { stroke: var(--text-2); stroke-width: 1; }
+.areas a:hover .ar-cell { stroke: var(--heading, var(--text)); stroke-width: 2; } .areas a:focus-visible { outline: none; box-shadow: none; } .areas a:focus-visible .ar-cell { stroke: var(--link); stroke-width: 4; }

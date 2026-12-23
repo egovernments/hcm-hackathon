@@ -11,12 +11,12 @@ export function Slot({ label, children, aria, empty, wide }: { label: string; ch
     {open && <Pop anchor={btn.current!} onClose={close} wide={wide} label={aria}>{children(close)}</Pop>}
   </>;
 }
-export function Pop({ anchor, onClose, children, wide, label }: { anchor: HTMLElement; onClose: () => void; children: ReactNode; wide?: boolean; label: string }) {
+export function Pop({ anchor, onClose, children, wide, tall, label }: { anchor: HTMLElement; onClose: () => void; children: ReactNode; wide?: boolean; /** Uses the whole height of the window. */ tall?: boolean; label: string }) {
   const ref = useRef<HTMLDivElement>(null), [at, setAt] = useState<React.CSSProperties>({ visibility: "hidden" });
   useLayoutEffect(() => {
     const place = () => {
       const a = anchor.getBoundingClientRect(), w = Math.min(wide ? 380 : 300, innerWidth - 16), below = innerHeight - a.bottom - 12, above = a.top - 12, up = below < 260 && above > below;
-      setAt({ width: w, left: Math.max(8, Math.min(a.left, innerWidth - w - 8)), maxHeight: Math.min(560, up ? above : below), ...(up ? { bottom: innerHeight - a.top + 4 } : { top: a.bottom + 4 }) });
+      setAt({ width: w, left: Math.max(8, Math.min(a.left, innerWidth - w - 8)), maxHeight: Math.min(tall ? 9999 : 560, up ? above : below), ...(up ? { bottom: innerHeight - a.top + 4 } : { top: a.bottom + 4 }) });
     };
     place(); addEventListener("resize", place); return () => removeEventListener("resize", place);
   }, []);

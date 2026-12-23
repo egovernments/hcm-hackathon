@@ -6,6 +6,7 @@ import { bestDims, dot, fmt, nf, useAsync } from "./util";
 
 /** Everything the page for one thing needs. Buttons whose callback is left out are not shown. */
 export type ThingProps = {
+  /** The number somebody looked for: it stands first, with its figure. */ first?: string;
   m: Model; k: string; counts: Counts; campaign: string; detail: boolean;
   ask?: Ask; // one question, for the campaign and area in view; left out until those are known
   onPick: (thing: string) => void; onMeasure: (measure: string, split?: string) => void;
@@ -27,10 +28,11 @@ function MeasureRow({ P, k }: { P: ThingProps; k: string }) {
 export function ThingPanel(P: ThingProps) {
   const { m, k, counts, detail, campaign } = P, e = m.byKey[k], [more, setMore] = useState(false), [allD, setAllD] = useState(false), [allS, setAllS] = useState(false);
   if (!e) return <div className="panel-body"><h1>That isn’t on the map</h1><p>It may be hidden for your role.</p>{P.onHome && <button type="button" onClick={P.onHome}>Back to the map</button>}</div>;
-  const base = baseMeasure(m, k), ms = [...measuresOf(m, k)].sort((x, y) => +(y === base) - +(x === base)), soon = Object.values(m.measures).filter((x) => x.entity === k && !x.now), ds = dimsOf(m, k), n = countText(counts, k), links = m.links.filter((l) => l.from === k || l.to === k);
+  const base = baseMeasure(m, k), lead = P.first && m.measures[P.first]?.entity === k ? P.first : undefined, ms = measuresOf(m, k).filter((x) => x.key !== lead).sort((x, y) => +(y === base) - +(x === base)), soon = Object.values(m.measures).filter((x) => x.entity === k && !x.now), ds = dimsOf(m, k), n = countText(counts, k), links = m.links.filter((l) => l.from === k || l.to === k);
   const split = bestDims(m, splitsOf(m, k), campaign), with_ = fitsWith(m, k);
   const reps = m.reports.filter((r) => uses(r, m, k)), waits = e.fields.filter((f) => !f.now), needs = reps.flatMap((r) => r.sections.filter((s) => s.needs && s.availability !== "now").map((s) => ({ t: s.title, n: s.needs })));
   return <div className="panel-body thing" style={{ ["--c" as any]: `var(--chart-${tint(m, e.group)})` }}>
+    {lead && <ul className="measures looked-for"><MeasureRow P={P} k={lead} /></ul>}
     <header className="thing-head"><span className="pin big"><Icon name={e.icon} size={26} /></span><div><h1>{e.label}</h1><p>{dot(e.plain)}</p></div></header>
     {e.now ? <p className="thing-count">{n ? <><b>{n}</b> recorded so far{e.hasTime ? "" : ". These have no dates"}.</> : counts?.[k]?.hidden ? "The number is hidden for your role." : ""}</p> : <p className="msg"><strong>Not connected yet.</strong> Campaigns record this, but this data does not include it.</p>}
     {detail && <dl className="techlist"><dt>Key</dt><dd>{e.key}</dd><dt>One row is</dt><dd>{e.grain}</dd><dt>Source</dt><dd>{Object.entries(e.source).filter(([, v]) => v).map(([a, v]) => `${a}: ${v}`).join("; ") || "not given"}</dd><dt>Has</dt><dd>{[e.hasTime && "dates", e.hasLocation && "map positions"].filter(Boolean).join(", ") || "neither dates nor map positions"}</dd><dt>Joins</dt><dd>{links.map((l) => `${l.from} ${l.type.replace(/_/g, " ")} ${l.to}`).join("; ") || "none in the catalogue"}</dd></dl>}

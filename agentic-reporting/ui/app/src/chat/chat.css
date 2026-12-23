@@ -1,9 +1,11 @@
 /* Colours, type and shapes come from ui/shared. Orange (primary) is only for things to press, so no mark uses it. */
 @import "../../../shared/digit.css";
+:root { --ch-w: 480px; } @media (min-width: 1600px) { :root { --ch-w: 560px; } }
+@media (max-width: 1599px) { :root:has(.editor) { --ch-w: 440px; } } /* the page being written needs the room more */
 .ch-slot { display: contents; }
 .ch-launch { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-3); font-weight: 600; font-size: var(--text-sm); white-space: nowrap; color: inherit; border: 1px solid var(--cover-line); border-radius: var(--radius-control); }
 .ch-launch:hover { background: var(--cover-dark); } .ch-launch[aria-expanded="true"] { box-shadow: inset 0 -3px 0 currentColor; }
-.ch-panel { position: fixed; z-index: 25; top: var(--ch-top, var(--bar-h)); right: 0; bottom: 0; width: 400px; display: flex; flex-direction: column; background: var(--surface); color: var(--text); border-left: 1px solid var(--border-control); font: var(--text-base)/1.45 var(--font-sans); overflow-wrap: anywhere; }
+.ch-panel { position: fixed; z-index: 25; top: var(--ch-top, var(--bar-h)); right: 0; bottom: 0; width: var(--ch-w); display: flex; flex-direction: column; background: var(--surface); color: var(--text); border-left: 1px solid var(--border-control); font: var(--text-base)/1.45 var(--font-sans); overflow-wrap: anywhere; }
 @media (max-width: 1239px) { .ch-panel { box-shadow: var(--shadow-pop); } }
 .ch-panel[hidden] { display: none; }
 .ch-panel :focus-visible, .ch-decide :focus-visible { outline: none; box-shadow: var(--focus-ring); } .ch-panel h2:focus, .ch-log:focus:not(:focus-visible) { outline: none; box-shadow: none; }
@@ -11,10 +13,10 @@
 .ch-head { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: 54px; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); border-bottom: 1px solid var(--border); } .ch-head h2 { font: 700 var(--text-lg)/1.2 var(--font-head); color: var(--heading, var(--text)); margin-right: auto; }
 .ch-head > * { white-space: nowrap; } .ch-small { padding: 1px var(--space-2); font-size: var(--text-sm); } .ch-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; color: var(--text-2); }
 .ch-log { container-type: size; flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4); display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); overscroll-behavior: contain; }
-.ch-hello { display: grid; gap: var(--space-3); } .ch-hello section { margin-top: var(--space-3); } .ch-hello h3 { font-size: var(--text-sm); font-weight: 600; color: var(--text-2); }
-.ch-q { width: 100%; min-height: 44px; padding: var(--space-2) 0; text-align: left; line-height: 1.35; color: var(--link); border-bottom: 1px solid var(--border); } .ch-q:hover { text-decoration: underline; }
+.ch-hello { display: grid; gap: var(--space-4); } .ch-hello h3 { font: 700 var(--text-lg)/1.3 var(--font-head); color: var(--heading, var(--text)); } .ch-hello ul { display: grid; gap: var(--space-2); }
+.ch-q { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: 56px; padding: var(--space-3) var(--space-4); text-align: left; line-height: 1.35; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); } .ch-q svg { flex: none; color: var(--link); } .ch-q:hover { border-color: var(--border-control); background: var(--surface-2); }
 .ch-last { min-height: calc(100cqh - 24px); align-content: start; } .ch-turn { display: grid; grid-auto-rows: max-content; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); } .ch-me { justify-self: end; max-width: 88%; padding: var(--space-2) var(--space-3); background: var(--surface-sunk); border-radius: var(--radius-control); white-space: pre-wrap; max-height: 5.6em; overflow: auto; }
-.ch-words { display: grid; gap: var(--space-2); } .ch-words li { margin-left: 1.1em; list-style: disc; }
+.ch-words { display: grid; gap: var(--space-2); } .ch-words li { margin-left: 1.1em; list-style: disc; } .ch-words strong { font-weight: 600; }
 /* What the check said. The words carry it; colour only helps. */
 .ch-tick { display: inline-grid; place-items: center; width: 24px; height: 24px; margin: calc(-1 * var(--space-1)) 0 calc(-1 * var(--space-1)) 1px; vertical-align: middle; font-size: 13px; color: var(--ok-text); border-radius: 50%; }
 .ch-mark { --m: var(--text-2); --mb: var(--surface-2); display: inline-block; min-height: 24px; margin: 0 2px 0 var(--space-1); padding: 0 var(--space-2); font: 600 var(--text-xs)/22px var(--font-sans); color: var(--m); background: var(--mb); border: 1px solid; border-radius: 4px; } .ch-mark[data-r="unchecked"] { border-style: dashed; }
@@ -44,12 +46,11 @@
 /* Room to scroll the last one clear of the bar. */ .ch-ghost::after { content: ""; position: absolute; top: 100%; left: 0; width: 1px; height: 150px; pointer-events: none; }
 .ch-prev { font-size: var(--text-sm); } .ch-prev h3 { margin-bottom: var(--space-2) !important; font: 700 1rem/1.3 var(--font-head); color: var(--heading, var(--text)); } .ch-prev + .ch-prev { margin-top: var(--space-4); }
 .ch-decide { grid-area: desk; align-self: end; justify-self: center; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); width: min(620px, 100% - 24px); margin-bottom: var(--space-3); padding: var(--space-3) var(--space-3); background: var(--surface); border: 2px solid var(--focus); border-radius: var(--radius-control); box-shadow: var(--shadow-pop); } .ch-decide > div { flex: 1 1 220px; line-height: 1.3; } .ch-decide small { display: block; color: var(--text-muted); font-size: var(--text-sm); } .ch-decide .dg-btn { min-height: 44px; }
-.editor:has(.ch-decide) .desk-foot { visibility: hidden; }
-@media (min-width: 1240px) { .ch-open #main { margin-right: 400px; } }
+@media (min-width: 1240px) { .ch-open #main { margin-right: var(--ch-w); } }
 /* Beside an open report the chat takes the place of the "This part" column. */
-@media (min-width: 1240px) and (max-width: 1799px) { .ch-open .editor { grid-template-columns: 272px minmax(0, 1fr) 0; } .ch-open .editor > .panel { visibility: hidden; overflow: hidden; border: 0; } }
+@media (min-width: 1240px) and (max-width: 1799px) { .ch-open .editor > .panel { display: none !important; } }
 @media (max-width: 1000px) { .ch-launch span { display: none; } .ch-launch { width: 44px; padding: 0; justify-content: center; } }
-@media (max-width: 760px) { .ch-decide > div { flex-basis: 100%; } .ch-decide .dg-btn { flex: 1 0 auto; padding-inline: var(--space-2); white-space: nowrap; } .ch-panel { inset: 0; width: auto; z-index: 60; border: 0; } .ch-foot .dg-btn, .ch-choices .dg-btn { min-height: 44px; } .ch-box textarea { font-size: max(16px, var(--text-base)); } .ch-tick { width: 32px; height: 32px; margin-block: calc(-1 * var(--space-2)); } .ch-mark { line-height: 28px; } }
+@media (max-width: 760px) { .ch-send { width: 44px; height: 44px; right: 0; bottom: 0; } .ch-stop { min-height: 40px !important; } .ch-make { flex: 1 1 100%; } .ch-decide > div { flex-basis: 100%; } .ch-decide .dg-btn { flex: 1 0 auto; padding-inline: var(--space-2); white-space: nowrap; } .ch-panel { inset: 0; width: auto; z-index: 60; border: 0; } .ch-foot .dg-btn, .ch-choices .dg-btn { min-height: 44px; } .ch-box textarea { font-size: max(16px, var(--text-base)); } .ch-tick { width: 32px; height: 32px; margin-block: calc(-1 * var(--space-2)); } .ch-mark { line-height: 28px; } }
 @media (prefers-reduced-motion: reduce) { .ch-line i, .ch-lit { animation: none; } }
 @media print { .ch-panel, .ch-launch, .ch-layer, .ch-decide { display: none !important; } .ch-open #main { margin-right: 0; } }
 /* A column the question asked for is never behind "Show 2 more columns": the table scrolls sideways instead. */
@@ -57,3 +58,26 @@
 .ch-notice { flex: none; margin: 0; padding: var(--space-2) 16px; font-size: var(--text-sm); color: var(--warn-text); background: var(--warn-bg); border-bottom: 1px solid currentColor; }
 .ch-asked .t-chunk table { table-layout: auto; width: max-content; min-width: 100% !important; } .ch-asked .t-chunk col { width: auto !important; } .ch-asked .t-chunk th, .ch-asked .t-chunk td { padding: 6px 8px; white-space: nowrap; overflow-wrap: normal; word-break: normal; } .ch-asked .t-chunk thead th { max-width: 7.5rem; white-space: normal; hyphens: none; vertical-align: bottom; }
 .ch-asked .t-chunk :is(th, td):first-child { position: sticky; left: 0; z-index: 3; background: var(--surface); }
+
+.ch-else { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); font-size: var(--text-sm); } .ch-else a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); }
+
+/* A figure folds under its name. */
+.ch-card h3 { margin: calc(-1 * var(--space-3)); } .ch-card[data-open="true"] h3 { margin-bottom: calc(-1 * var(--space-3)); } .ch-ask h3 { margin: 0 !important; }
+.ch-fold { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 48px; padding: var(--space-3); text-align: left; font: inherit; color: inherit; } .ch-fold > span:first-child { flex: 1; } .ch-fold .dg-i { flex: none; font-size: 16px; color: var(--text-2); transition: transform var(--motion-fast); } .ch-fold[aria-expanded="true"] .dg-i { transform: rotate(180deg); } .ch-fold:hover { background: var(--surface-2); border-radius: var(--radius-panel); }
+.ch-card > h3 + .ch-scope { margin-top: 0; }
+/* The one thing to do with an answer, then where it comes from. */
+.ch-next { display: grid; gap: var(--space-3); } .ch-make { min-height: 44px !important; } .ch-src { gap: var(--space-2); } .ch-ok { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ok-text); font-weight: 400; } .ch-ok { font-size: var(--text-sm); }
+.ch-how ul, .ch-how ol { display: grid; gap: var(--space-1); margin: 0; padding: 0 0 0 1.2em; } .ch-how ul { list-style: none; padding: 0; } .ch-how li { min-height: 28px; }
+/* While it works */
+.ch-wait { display: grid; gap: var(--space-2); } .ch-wait li { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-muted); } .ch-wait li .dg-i { flex: none; width: 16px; color: var(--ok-text); } .ch-wait .ch-line { position: static; padding: 0; }
+.ch-soon { display: grid; gap: var(--space-2); margin-top: var(--space-3); } .ch-soon :is(i, b) { display: block; height: 12px; border-radius: 4px; background: var(--surface-sunk); } .ch-soon i:nth-child(2) { width: 92%; } .ch-soon i:nth-child(3) { width: 60%; } .ch-soon b { height: 176px; margin-top: var(--space-2); border-radius: var(--radius-panel); background: var(--surface-2); border: 1px solid var(--border); }
+.ch-box > div:not(.ch-sees) { position: relative; } .ch-box textarea { padding-right: 52px; } .ch-send { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); color: var(--link); } .ch-send:hover:not([disabled]) { background: var(--selected); } .ch-send[disabled] { color: var(--disabled-text); } .ch-stop { position: absolute; right: 4px; bottom: 4px; min-height: 36px !important; } .ch-box:has(.ch-stop) textarea { padding-right: 84px; }
+.ch-card > .ch-foot .dg-btn-text:first-child { margin-left: calc(-1 * var(--space-3)); } .ch-next .ch-foot { gap: var(--space-2) var(--space-3); } .ch-next .ch-foot .ch-src { padding-inline: var(--space-1); }
+/* Tables: narrow heads that wrap, names on the left, and a shade at the edge while there is more to the side. */
+.ch-asked .t-chunk thead th { max-width: 5.75rem !important; padding: 6px !important; } .ch-asked .t-chunk :is(th, td):first-child { text-align: left !important; padding-left: 0 !important; } .ch-asked .t-chunk td { padding: 6px !important; }
+.ch-asked .t-chunk { background: linear-gradient(to left, var(--surface) 30%, transparent) right / 32px 100% local no-repeat, linear-gradient(to left, rgb(0 0 0 / .16), transparent) right / 12px 100% scroll no-repeat; }
+/* The card's own title names the figure and what it is split by, so the bars don't say it again. */ .ch-card .bars-head { display: none; }
+.ch-sees { grid-template-columns: minmax(0, 1fr); } .ch-at { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-sql summary { min-height: 32px; padding: var(--space-1) 0; color: var(--link); cursor: pointer; } .ch-sql pre { max-height: 220px; margin: 0; padding: var(--space-3); overflow: auto; font: var(--text-xs)/1.5 var(--font-code); white-space: pre-wrap; background: var(--surface); border: 1px solid var(--border); }
+.ch-sum { display: grid; gap: var(--space-1); justify-items: start; } .ch-sum p:empty { display: none; } .ch-uncheck, .ch-cols { min-height: 40px; justify-self: start; font-size: var(--text-sm); } .ch-panel .ch-unlist { padding: var(--space-3); justify-self: stretch; }
+@media (min-width: 761px) { .ch-wide { width: min(1040px, 100vw - 48px); box-shadow: var(--shadow-pop); } }

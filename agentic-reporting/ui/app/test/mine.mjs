@@ -1,7 +1,7 @@
 // Unfinished work: on the server for someone signed in, never one person's in another's, and nothing private left in the browser.
 // Signs in with a test token for two made-up people. APP must be a copy of v1 whose MINE folder is a throwaway one.
 import { execFileSync } from "node:child_process";
-import { launch } from "./browser.mjs";
+import { launch } from "./browser.mjs"; import { behind } from "./kit.mjs";
 const A = (process.env.APP ?? "http://127.0.0.1:18596").replace(/\/$/, ""), D = process.env.IDENTITY ?? new URL("../../../platform/identity", import.meta.url).pathname;
 if (/:8518$/.test(A)) throw new Error("not on the live app");
 const token = (who) => execFileSync("./identity", ["token", "HCMDEMO", who], { cwd: D, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().split(/\s+/).at(-1);
@@ -32,15 +32,15 @@ let base;
   const { x, p } = await open("a"); await p.goto(A + "/?template=t_daily-progress"); await p.waitForSelector(".editor .sec"); await p.waitForTimeout(2500);
   const box = p.locator(".bar-title input"); await box.fill("Mine alone 1"); await p.waitForTimeout(1500);
   base = (await vals("a")).draft; ok((await vals("a")).draft?.title === "Mine alone 1", "a change in the editor reaches the account"); ok(!(await left(p)).length, "nothing private in the browser", (await left(p)).join());
-  await box.fill("Mine alone 2"); const [r] = await Promise.all([x.waitForEvent("page"), p.getByRole("button", { name: "See it as a reader" }).click()]); await r.waitForURL(/\/r\/d_/); { const t = await r.locator("body").innerText(); ok(t.includes("Mine alone 2"), "a change just before “See it as a reader” is on the reading page", r.url() + " " + t.slice(0, 200).replace(/\n/g, " ")); } await r.close();
+  await box.fill("Mine alone 2"); const [r] = await Promise.all([x.waitForEvent("page"), behind(p, "See it as a reader")]); await r.waitForURL(/\/r\/d_/); { const t = await r.locator("body").innerText(); ok(t.includes("Mine alone 2"), "a change just before “See it as a reader” is on the reading page", r.url() + " " + t.slice(0, 200).replace(/\n/g, " ")); } await r.close();
   await p.goto(A + "/#/reports"); await p.reload(); await p.waitForSelector(".carry"); ok(/Mine alone 2.*account/.test(await p.locator(".carry").innerText()), "after a reload the draft is offered again");
   await p.goto(A + "/#/ask"); await p.waitForTimeout(3000); ok(!(await left(p)).length, "nor after a question in Ask");
   // The next person in the same browser
-  const q = (await open("b", null, x)).p; await q.goto(A + "/#/reports"); await q.waitForSelector(".cards, .card, .gallery, main"); await q.waitForTimeout(3000); ok(!(await q.locator("main").innerText()).includes("Mine alone"), "the next person in this browser doesn't see it"); await q.goto(A + "/r/draft"); ok((await q.locator("body").innerText()).includes("There is no draft of yours"), "nor on the reading page"); await x.close();
+  const q = (await open("b", null, x)).p; await q.goto(A + "/#/reports"); await q.waitForSelector(".gallery, main"); await q.waitForTimeout(3000); ok(!(await q.locator("main").innerText()).includes("Mine alone"), "the next person in this browser doesn't see it"); await q.goto(A + "/r/draft"); ok((await q.locator("body").innerText()).includes("There is no draft of yours"), "nor on the reading page"); await x.close();
 }
 { // the server can't take it
   const { x, p } = await open("a"); await p.goto(A + "/#/edit"); await p.waitForSelector(".editor .sec"); await p.route("**/mine/draft", (r) => r.abort()); const box = p.locator(".bar-title input"); await box.fill("Mine alone 3"); await p.waitForSelector(".notice.bad"); ok(true, "a failed save is said", (await p.locator(".notice.bad").innerText()).slice(0, 60));
-  await p.getByRole("button", { name: "See it as a reader" }).click(); await p.waitForTimeout(1500); ok(await box.inputValue() === "Mine alone 3" && x.pages().length === 1, "and the page stays"); await p.unroute("**/mine/draft"); await p.waitForSelector(".notice.bad", { state: "detached", timeout: 40000 }); ok((await vals("a")).draft?.title === "Mine alone 3", "then it is saved by itself");
+  await behind(p, "See it as a reader"); await p.waitForTimeout(1500); ok(await box.inputValue() === "Mine alone 3" && x.pages().length === 1, "and the page stays"); await p.unroute("**/mine/draft"); await p.waitForSelector(".notice.bad", { state: "detached", timeout: 40000 }); ok((await vals("a")).draft?.title === "Mine alone 3", "then it is saved by itself");
   await p.route("**/mine/draft", (r) => r.fulfill({ status: 302, headers: { location: "https://github.com/login" } })); await box.fill("Mine alone 4"); await p.waitForSelector(".notice.bad"); ok(/sign-in has ended/.test(await p.locator(".notice.bad").innerText()), "an ended sign-in is said, with what was typed still there"); await p.screenshot({ path: (process.env.SHOTS ?? "/tmp") + "/mine-signin.png" }); await p.unroute("**/mine/draft"); await x.close();
 }
 { // work from before signing in

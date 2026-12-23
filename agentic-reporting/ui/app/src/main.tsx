@@ -1,9 +1,13 @@
 import "./styles.css";
+import "./frame/frame.css";
+import "./frame/map.css";
 import "./layout.css";
 import "./guide/guide.css";
+import "./guide/home.css";
 import "./data.css";
 import "./shell.css";
 import "./digit.css";
+import "./reports.css";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { getJson, loadPack, PackCtx, uid } from "./lib";
@@ -13,6 +17,7 @@ import { AppCtx, FALLBACK_ROLES, fromReport, newSpec, reportsFor, openSaved, rea
 import { AskPlace, HomePlace, Shell, type At } from "./Shell";
 import { openPlace } from "./openReport";
 import { openDraft } from "./supersetParts";
+import { NoDraft, type Lost } from "./NoDraft";
 import { campFor } from "./guide/ask.ts";
 import { hasDashboards, whoIsSignedIn } from "./access.ts";
 import { startMine } from "./mine.ts";
@@ -79,7 +84,9 @@ function Root() {
 
   useEffect(() => { openPlace.value = { at, thing, campaign: camp }; }, [at, thing, camp]);
   // A draft another tool made: #/reports?draft=<id>. Parts that brought their own figures stay internal unless told otherwise.
-  const draftFrom = () => { const id = /^#\/reports\?(?:.*&)?draft=([\w.-]+)/.exec(location.hash)?.[1]; if (!id) return; history.replaceState(null, "", "#/reports"); openDraft(id).then((s) => edit({ ...newSpec(), ...s, id: "", sections: s.sections.map((x) => ({ ...x, id: uid(), query: x.query ?? {}, internalOnly: x.data ? x.internalOnly ?? true : x.internalOnly })) }, null, true)).catch((e) => toast(e.message)); };
+  const [lost, setLost] = useState<Lost | null>(null);
+  useEffect(() => { if (at !== "reports") setLost(null); }, [at]);
+  const draftFrom = (again?: string) => { const id = again ?? /^#\/reports\?(?:.*&)?draft=([\w.-]+)/.exec(location.hash)?.[1]; if (!id) return; setLost(null); history.replaceState(null, "", "#/reports"); openDraft(id).then((s) => edit({ ...newSpec(), ...s, id: "", sections: s.sections.map((x) => ({ ...x, id: uid(), query: x.query ?? {}, internalOnly: x.data ? x.internalOnly ?? true : x.internalOnly })) }, null, true)).catch((e) => setLost({ id, code: e.code ?? "", text: e.message, goTo: e.goTo })); };
   const openRef = useRef<Open | null>(null) as { current: Open | null; kept?: Spec; id: (id: string) => void; edit: (s: Spec) => void; draft: Spec | null };
   if (openRef.current?.key !== open?.key) openRef.kept = undefined;
   openRef.current = open; openRef.id = openId; openRef.edit = (s) => edit(s, null, false); openRef.draft = draft;
@@ -109,7 +116,7 @@ function Root() {
   return <AppCtx.Provider value={app}>
     <Shell at={at}>
       {at === "home" ? <HomePlace /> : at === "ask" ? <AskPlace /> : at === "dashboards" ? <Suspense fallback={null}><Dashboards key={person.id} /></Suspense> : !pack ? opening : <PackCtx.Provider value={pack}>
-        <Suspense fallback={opening}>{at === "data" ? g.model.value?.home ? opening : <DataPage key={person.id} thing={thing} /> : at === "reports" ? <Gallery key={person.id} draft={draft} onDraft={() => draft && edit(draft, null, false)} onUse={use} onOpen={(s) => edit(s.spec, s, false)} />
+        <Suspense fallback={opening}>{at === "data" ? g.model.value?.home ? opening : <DataPage key={person.id} thing={thing} /> : at === "reports" && lost ? <NoDraft lost={lost} who={person.label || person.role} onAgain={() => draftFrom(lost.id)} onList={() => setLost(null)} /> : at === "reports" ? <Gallery key={person.id} draft={draft} onDraft={() => draft && edit(draft, null, false)} onUse={use} onOpen={(s) => edit(s.spec, s, false)} />
           : open ? <Editor key={open.key} start={open.spec} savedStart={open.saved} fresh={open.fresh} send={open.send} onHome={() => g.go("reports")} onDraft={setDraft} onKeep={(s, saved) => { openRef.kept = s; if (openRef.current) openRef.current.saved = saved; }} /> : opening}</Suspense>
       </PackCtx.Provider>}
     </Shell>

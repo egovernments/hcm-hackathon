@@ -37,7 +37,7 @@ export function useCounts(m: Model, ask: Ask | undefined, partner = false): Coun
 /** Answers one question as rows of text: the split, the number, then how many records it came from. */
 export type Ask = (q: Query) => Promise<{ rows: string[][] }>;
 
-export function MapView({ m, counts, lit, onPick, pickLabel }: { m: Model; counts: Counts; lit: Lit; onPick: (k: string) => void; pickLabel: string }) {
+export function MapView({ m, counts, lit, onPick, pickLabel, partner, say }: { partner?: boolean; say: ListWords; m: Model; counts: Counts; lit: Lit; onPick: (k: string) => void; pickLabel: string }) {
   const box = useRef<HTMLDivElement>(null), [size, setSize] = useState<{ w: number; h: number } | null>(null), [over, setOver] = useState<string>();
   useEffect(() => {
     const el = box.current!; let t: any;
@@ -45,9 +45,8 @@ export function MapView({ m, counts, lit, onPick, pickLabel }: { m: Model; count
     read(); const o = new ResizeObserver(() => { clearTimeout(t); t = setTimeout(read, 120); }); o.observe(el); return () => { o.disconnect(); clearTimeout(t); };
   }, []);
   const phone = (size?.w ?? 999) < 560;
-  const here = useMemo(() => m.entities.filter((e) => e.now), [m]), later = useMemo(() => m.entities.filter((e) => !e.now), [m]);
-  const g = useMemo(() => { if (!size) return null; const x = layout(here, m.links, [...new Set(here.map((e) => e.group))], size.w, phone ? 0 : size.h - (later.length ? 66 : 0)); paint(m, x.neighbours); return x; }, [m, size?.w, phone ? 0 : size?.h]);
-  const g2 = useMemo(() => (size && later.length ? layout(later.map((e) => ({ ...e, group: "Not here yet" })), [], ["Not here yet"], size.w, 0, true) : null), [m, size?.w]);
+  const here = useMemo(() => m.entities.filter((e) => e.now), [m]), later = useMemo(() => partner ? [] : m.entities.filter((e) => !e.now), [m, partner]);
+  const g = useMemo(() => { if (!size) return null; const x = layout(here, m.links, [...new Set(here.map((e) => e.group))], size.w, phone ? 0 : size.h - (later.length ? 60 : 0)); paint(m, x.neighbours); return x; }, [m, size?.w, phone ? 0 : size?.h]);
   const near = lit.focus ?? over, route = lit.route ?? [];
   const roads = useMemo(() => m.links.filter((l) => m.byKey[l.from].now && m.byKey[l.to].now).map((l) => {
     const by = splitsOf(m, l.from), ds = dimsOf(m, l.to); return { ...l, open: !by.length || !ds.length || ds.some((d) => by.includes(d.key)) }; // a real link the data service can't follow yet is drawn as a track
@@ -55,7 +54,7 @@ export function MapView({ m, counts, lit, onPick, pickLabel }: { m: Model; count
   useEffect(() => { if (lit.focus && !phone) document.getElementById(`town-${lit.focus}`)?.scrollIntoView({ block: "nearest" }); }, [lit.focus, g, phone]);
   const town = (geo: Geo, e: Model["entities"][0], small = false) => {
     const t = geo.towns[e.key], dim = lit.bright && !lit.bright.has(e.key) && e.key !== lit.focus && e.key !== lit.second && !route.includes(e.key), sel = e.key === lit.focus || e.key === lit.second || route.includes(e.key);
-    return <button key={e.key} id={`town-${e.key}`} type="button" className={`town ${sel ? "sel" : ""} ${dim ? "faint" : ""} ${small ? "later" : ""}`} style={{ left: t.x, top: t.y, maxWidth: t.w, ["--c" as any]: small ? "var(--border-control)" : `var(--chart-${tint(m, e.group)})` }}
+    return <button key={e.key} id={`town-${e.key}`} type="button" className={`town ${t.mute ? "mute" : ""} ${sel ? "sel" : ""} ${dim ? "faint" : ""} ${small ? "later" : ""}`} style={{ left: t.x, top: t.y, maxWidth: t.w, ["--c" as any]: small ? "var(--border-control)" : `var(--chart-${tint(m, e.group)})` }}
       aria-pressed={sel} onClick={() => onPick(e.key)} onMouseEnter={() => setOver(e.key)} onMouseLeave={() => setOver(undefined)} onFocus={() => setOver(e.key)} onBlur={() => setOver(undefined)} title={e.plain}>
       <span className="pin"><Icon name={e.icon} size={small ? 15 : 18} /></span><span className="name">{e.label}</span>{!small && (countText(counts, e.key) != null ? <span className="count">{countText(counts, e.key)}</span> : counts?.[e.key] && <span className="count none">{counts[e.key].hidden ? "Hidden for your role" : "No count for one area"}</span>)}
       <span className="visually-hidden">{small ? "Not available yet." : ""} {dim ? "Can’t be combined; choose to see why." : pickLabel}</span></button>;
@@ -91,26 +90,31 @@ export function MapView({ m, counts, lit, onPick, pickLabel }: { m: Model; count
         {!near && !route.length && roads.length > 0 && <p className="map-note">Short marks are links. Choose a thing to see what it links to.</p>}
         {signs.map((s) => <div key={s.t} className="signpost" style={{ left: s.x, top: s.y }} aria-hidden="true">{s.t}</div>)}
       </div>}
-      {g2 && <div className="map-sheet" style={{ width: g2.w, height: g2.h }}>
-        <svg width={g2.w} height={g2.h} aria-hidden="true"><defs><pattern id="wild" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" className="wild-a" /><path d="M0 0V10" className="wild-b" /></pattern></defs>{art(g2, true)}</svg>
-        <div className="country wild-name" style={{ left: g2.countries[0].x, top: g2.countries[0].y }}>Not here yet: {later.length} more things a campaign records</div>
-        {later.map((e) => town(g2, e, true))}
-      </div>}
+      <Later l={later} say={say} />
     </div>);
 }
 
-export function ListView({ m, counts, lit, onPick, detail }: { m: Model; counts: Counts; lit: Lit; onPick: (k: string) => void; detail: boolean }) {
-  const later = m.entities.filter((e) => !e.now);
-  const entry = (e: Model["entities"][0]) => { const ls = m.links.filter((l) => l.from === e.key && m.byKey[l.to].now === e.now);
-    return <li key={e.key}><button type="button" className={`entry ${lit.focus === e.key || lit.second === e.key ? "sel" : ""} ${e.now ? "" : "later"}`} aria-pressed={lit.focus === e.key} onClick={() => onPick(e.key)}>
-      <span className="pin"><Icon name={e.icon} size={18} /></span>
-      <span className="entry-main"><strong>{e.label}</strong><span>{e.plain}</span>
-        {e.now && ls.length > 0 && <span className="entry-links">{ls.map((l) => l.plain).join("; ")}</span>}
-        {detail && <span className="tech">{e.key}, {e.grain}{e.source?.postgres ? `, table ${e.source.postgres}` : ""}</span>}</span>
-      <span className="entry-count num">{e.now ? countText(counts, e.key) ?? (counts?.[e.key] ? <small>{counts[e.key].hidden ? "Hidden for your role" : "No count for one area"}</small> : "") : ""}</span>
-    </button></li>; };
+export type ListWords = { unit: string[]; cols: string[]; open: string; hidden: string; noCount: string; later: string; laterShow: string; groups: Record<string, string> };
+/** The catalogue's eleven groups, under the five questions people come with. A new group lands under "Other" until it is given a place here. */
+const UNDER: Record<string, string> = { Results: "reach", Targets: "reach", Plan: "reach", Delivery: "visits", People: "visits", Places: "visits", Supplies: "supplies", Safety: "safety", Checks: "trust", "Data quality": "trust" }, ORDER = ["reach", "visits", "supplies", "safety", "trust", "other"];
+/** What campaigns record and this data does not hold: one line, open for the whole list. */
+function Later({ l, say }: { l: Model["entities"]; say: ListWords }) {
+  const low = (t: string) => t.charAt(0).toLowerCase() + t.slice(1); if (!l.length) return null;
+  return <details className="gz-later"><summary><span>{say.later.replace("{n}", String(l.length)).replace("{list}", l.slice(-3).map((e) => low(e.label)).join(", "))} <u>{say.laterShow}</u></span></summary><ul>{l.map((e) => <li key={e.key}><strong>{e.label}</strong> <small>{e.plain}</small></li>)}</ul></details>;
+}
+/** Known to hold nothing here. "Held back" is not nothing, and is never said to be. */
+const empty = (c: Counts, k: string) => c?.[k]?.n === 0;
+export function ListView({ m, counts, lit, onPick, detail, partner, say, answers, onMeasure }: { /** What a partner may not see is left out without a word: "not here yet" would be untrue. */ partner?: boolean; m: Model; counts: Counts; lit: Lit; onPick: (k: string) => void; detail: boolean; say: ListWords; answers: (k: string) => { key: string; label: string }[]; onMeasure: (k: string) => void }) {
+  const later = partner ? [] : m.entities.filter((e) => !e.now || empty(counts, e.key)), shown = (e: Model["entities"][number]) => e.now && (partner || !empty(counts, e.key));
+  const entry = (e: Model["entities"][0]) => { const ls = m.links.filter((l) => l.from === e.key && m.byKey[l.to].now === e.now), can = answers(e.key), n = countText(counts, e.key);
+    return <li key={e.key} className={`entry ${lit.focus === e.key ? "sel" : ""}`}>
+      <button type="button" id={`entry-${e.key}`} className="entry-main" aria-pressed={lit.focus === e.key} onClick={() => onPick(e.key)}><Icon name={e.icon} size={20} /><span><strong>{e.label}</strong><small>{e.plain}</small>
+        {detail && ls.length > 0 && <small>{ls.map((l) => l.plain).join("; ")}</small>}{detail && <small className="tech">{e.key}, {e.grain}{e.source?.postgres ? `, table ${e.source.postgres}` : ""}</small>}</span></button>
+      <span className="entry-can">{can.length ? can.map((x) => <button key={x.key} type="button" onClick={() => onMeasure(x.key)}>{x.label}</button>) : <button type="button" onClick={() => onPick(e.key)}>{say.open}</button>}</span>
+      <span className="entry-count num">{n ? <>{n}<small className="unit"> {say.unit[n === "1" ? 0 : 1]}</small></> : (counts?.[e.key] ? <small>{counts[e.key].hidden ? say.hidden : say.noCount}</small> : "")}</span></li>; };
   return <div className="gazetteer">
-    {m.groups.map((g) => { const es = m.entities.filter((e) => e.group === g && e.now); return es.length > 0 && <section key={g} style={{ ["--c" as any]: `var(--chart-${tint(m, g)})` }}><h2>{g}</h2><ul>{es.map(entry)}</ul></section>; })}
-    {later.length > 0 && <section className="later" style={{ ["--c" as any]: "var(--border-control)" }}><h2>Not here yet</h2><p>Campaigns record these too, but this data does not include them.</p><ul>{later.map(entry)}</ul></section>}
+    <p className="gz-cols" aria-hidden="true">{say.cols.map((x) => <span key={x}>{x}</span>)}</p>
+    {ORDER.map((o) => { const es = m.entities.filter((e) => shown(e) && (UNDER[e.group] ?? (partner ? "reach" : "other")) === o); return es.length > 0 && <section key={o} className="gz"><h2>{say.groups[o]}</h2><ul>{es.map(entry)}</ul></section>; })}
+    <Later l={later} say={say} />
   </div>;
 }

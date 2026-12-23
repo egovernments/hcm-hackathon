@@ -3,7 +3,8 @@
 
 import { placeState, together } from "../../../../app/catalogue/place-state.mjs";
 
-export const REASONS = { refused: "Refused", absent: "Away from home", house_closed: "House closed", no_stock: "Nothing left to give", ineligible: "Not eligible", referred: "Sent for care", migrated: "Moved away", failed: "Vomited or failed" };
+import { REASONS } from "../frame/words.mjs"; // one set of names for the pages and the app
+export { REASONS };
 export const LEVEL = { all: "Whole campaign", state: "State", lga: "District", ward: "Ward", facility: "Health facility" };
 export const WORD = { all: ["area", "areas"], state: ["state", "states"], lga: ["district", "districts"], ward: ["ward", "wards"], facility: ["health facility", "health facilities"] };
 export const STATUS = { LOW: "Low", MODERATE: "Moderate", HIGH: "High", "NO TARGET": "No target", "LOW ACTIVITY": "Low activity", "NOT REPORTED": "Not reported" };
@@ -19,6 +20,7 @@ export const KINDS = {
 };
 
 // What to consider next, and which role usually can. A theme that is not here still shows, in the issue log's own words.
+const ORDERED = Object.keys(REASONS);
 const STEP = {
   "Out of stock": ["Was too little planned, or did it arrive late? Compare the plan with the stock card.", "District stores"],
   "Not reported": ["Find the phones and sync them. This may be missing data, not missing work.", "Supervisor"],
@@ -102,7 +104,7 @@ export function makeFacts(data, { partner = false, whole: everything = false } =
     const l = Object.entries(REASONS).map(([k, label]) => ({ key: k, label, count: p[k] ?? 0, held: p[k] === null })).filter((r) => r.count || r.held).sort((a, b) => b.count - a.count), died = p.died ?? 0, total = l.reduce((a, r) => a + r.count, 0) + died; // deaths are in the total, and never in a list of reasons
     // One hidden small count could be worked out from the rest and the total, so the total goes too.
     const hide = partner && (p.died === null || l.some((r) => r.count < SMALLEST) || (died > 0 && died < SMALLEST));
-    return { total: hide ? null : total, list: l.map((r) => ({ ...r, small: partner && r.count < SMALLEST, share: hide ? null : r.count / total })) }; };
+    return { total: hide ? null : total, list: l.map((r) => ({ ...r, small: partner && (r.held || r.count < SMALLEST), share: hide ? null : r.count / total })).sort((a, b) => a.small - b.small || (a.small ? ORDERED.indexOf(a.key) - ORDERED.indexOf(b.key) : 0)) }; }; // held back: last, in the catalogue's order, so the place says nothing about the size
 
   const pathOf = (i) => [i.state, i.lga, i.ward, i.facility].filter(Boolean).join("/");
   function say(i) {
@@ -122,7 +124,7 @@ export function makeFacts(data, { partner = false, whole: everything = false } =
       case "Records worth checking": { const [what, who] = f.split(":"), k = who?.match(/\d+/)?.[0]; return k ? `Some records${c} look unusual (${lower(what)}), from ${k} distributor${k === "1" ? "" : "s"}. A reason to ask, not proof of a mistake.` : own(); }
       case "No target": return `${kind === KINDS.SMC ? "Treated children" : "Gave out nets"}, but no target was set.`;
       case "Not reported": return `Nothing arrived${c}. This does not mean zero.`;
-      case "Duplicate records": return num ? `${n(num)} duplicate records on one day${c}.` : own();
+      case "Duplicate records": { const d = /(\d{4}-\d\d-\d\d)/.exec(f)?.[1]; return num ? `${n(num)} duplicate records on ${d ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(d)) : "one day"}${c}.` : own(); }
       case "Stock does not add up": { const m = f.match(/(\d+) expected, (\d+) counted/); return m ? `${n(+m[1])} ${K.unit} should be left in the store, but ${n(+m[2])} were counted.` : own(); }
       case "Net codes not scanned": { const m = f.match(/(\d+) of (\d+)/); return m ? `${n(+m[1])} of ${n(+m[2])} nets had their code typed by hand, or no code.` : own(); }
       default: return own(); }
@@ -139,16 +141,38 @@ export function makeFacts(data, { partner = false, whole: everything = false } =
   const unstarted = (k) => { const c = +(/\d+$/.exec(data.quiet?.cycle ?? "")?.[0] ?? 0), l = k.level === "facility" && missing(k).includes(c) ? quiet(k).map((x) => placeState(x, data.upTo).state) : []; return l.length > 4 && l.every((s) => ["waiting", "postponed", "later"].includes(s) && !few(k, s)); };
   /** Each reason with the number of communities it is true of, so two reasons are never read as true of all of them. */
   const each = (l) => { const m = new Map(); for (const s of l) m.set(s.sentence, (m.get(s.sentence) ?? 0) + (s.many ?? 1)); return [...m].sort((a, b) => b[1] - a[1]).map(([t, k]) => `${n(k)} ${k === 1 ? "community" : "communities"}${t.startsWith("Postponed") ? " " : ": "}${lower(t)}`); };
-  /** Everything found in one place, deeper places folded in: [{ theme, where, text, more }]. */
-  function found(p) {
+  /** Everything found in one place, deeper places folded in: [{ theme, where, text, more }]. `own`: only what is said about the place itself. */
+  function found(p, own = false) {
     if (partner) return [];
-    const all = data.issues.filter((i) => inside(pathOf(i), p.path)), out = [];
+    const all = data.issues.filter((i) => own ? pathOf(i) === p.path : inside(pathOf(i), p.path)), out = [];
     for (const theme of themes) {
       const same = all.filter((i) => i.issue_theme === theme); if (!same.length || (SAID[theme] ?? []).some((x) => out.some((g) => g.theme === x))) continue;
       const i = same.at(-1), wait = ["Not reported", "Not syncing"].includes(theme) ? notStarted(i) : null; if (wait && out.some((g) => g.text === wait)) continue;
       out.push({ theme, where: pathOf(i) === p.path ? "" : i.issue_place, text: wait ?? say(i), more: new Set(same.map(pathOf)).size - 1, step: wait ? START : STEP[theme] ?? [String(i.issue_next_step ?? "Ask what happened.").replace(/([^.!?])$/, "$1."), "Supervisor"] });
     }
     return out;
+  }
+  /** Every line of the problem log inside `p`, in the same words as found(), under the place just below it (a district for the whole campaign). The places come in the order of look(). */
+  function checks(p) {
+    if (partner) return [];
+    const depth = p.level === "all" ? 2 : p.path.split("/").length + 1, first = look(p).list.map((x) => x.place.path), rows = new Map();
+    for (const i of data.issues) { const path = pathOf(i); if (inside(path, p.path)) rows.set(i.issue_theme + "|" + path, { i, path }); } // the last cycle that has it
+    const groups = new Map(); for (const { i, path } of rows.values()) { const g = path.split("/").slice(0, depth).join("/"); if (!groups.has(g)) groups.set(g, []); const wait = ["Not reported", "Not syncing"].includes(i.issue_theme) ? notStarted(i) : null, step = wait ? START : STEP[i.issue_theme] ?? [String(i.issue_next_step ?? "Ask what happened."), "Supervisor"]; if (wait && groups.get(g).some((x) => x.path === path && x.text === wait)) continue; groups.get(g).push({ theme: i.issue_theme, path, name: i.issue_place, text: wait ?? say(i), who: step[1], step: step[0] }); }
+    const at = (g) => { const k = first.indexOf(g); return k < 0 ? 999 : k; };
+    return [...groups].sort((a, b) => at(a[0]) - at(b[0]) || a[0].localeCompare(b[0])).map(([path, items]) => ({ place: get(path), path, items: items.sort((a, b) => themes.indexOf(a.theme) - themes.indexOf(b.theme) || a.name.localeCompare(b.name)) }));
+  }
+  /** Fell by 5 points or more from the first cycle to the last, with records in all of them. */
+  const fell = (p) => { const s = shares(p); return s.length > 1 && s.every((x) => x !== null) && !missing(p).length && s[0] - s.at(-1) >= .05; };
+  /** Only a place that is neither Low, silent nor falling may read "nothing stands out". */
+  const calm = (p) => !["LOW", "NOT REPORTED", "LOW ACTIVITY"].includes(status(p)) && !fell(p);
+  /** A finding about the area around a place, said as that. */
+  const around = (a, f) => { const m = /^(Households never visited|Visits refused|Visits that ended without treatment): (\d+%) \(([^)]*)\)(.*)\.$/.exec(f.text), what = m && { H: "of households were never visited", r: "of visits were refused", t: "of visits ended without treatment" }[m[1][0] === "H" ? "H" : /refused/.test(m[1]) ? "r" : "t"]; return { ...f, where: "", text: m ? `In ${a.name}, ${m[2]} ${what} (${m[3]})${m[4]}.` : `In ${a.name}: ${lower(f.text)}`, more: 0 }; };
+  /** What is known about one place: its own findings; where it is Low or fell and the log says nothing, what is missing and what the log says about the area around it. */
+  function known(p, own = false) {
+    if (partner || data.unchecked) return []; const l = found(p, own); if (l.length || calm(p) || !p.records) return l.slice(0, 3);
+    const c = counted(p), up = []; for (let q = p; q?.parent != null && q.path;) { q = get(q.parent); if (q && q.path) up.push(...found(q, true).filter((f) => !["Low coverage", "Falling coverage", "Not reported"].includes(f.theme)).map((f) => around(q, f))); }
+    const s = shares(p), first = { theme: fell(p) ? "Falling coverage" : "Low coverage", where: "", more: 0, text: [c.short > 0 ? `${n(c.short)} ${K.still}.` : "", fell(p) ? `The share fell from ${pct(s[0])} to ${pct(s.at(-1))} over the cycles.` : "", "The problem log gives no reason for this place."].filter(Boolean).join(" "), step: STEP[fell(p) ? "Falling coverage" : "Low coverage"] };
+    return [first, ...up].slice(0, 3);
   }
   /** Why a place with no records shows none, as far as the data can tell. The words are the catalogue's, shared by the page, files and messages. */
   const quiet = (p) => partner ? [] : (data.quiet?.of ?? []).filter((x) => !p.path || x.path === p.path || x.path.startsWith(p.path + "/"));
@@ -187,5 +211,5 @@ export function makeFacts(data, { partner = false, whole: everything = false } =
     const top = reasons(p, { judged: true }).list[0]; if (top && !top.small) q.push(top.label === "Refused" ? "Where were most visits refused?" : `Where was “${top.label}” most common?`);
     return [...q, "What does this report show?", "What did we reach, and what is left?", "How is the share of the target worked out?"].slice(0, 3);
   }
-  return { data, K, root, get, kids, counted, status, answer, trend, cycleLine, missing, unstarted, noneIn, shares, reasons, found, look, silent, quiet, quietList, few, questions, noTarget, outside, unseen, partner, whole: everything, places: () => data.places.filter((p) => deepest.includes(p.level)) };
+  return { data, K, root, get, kids, counted, status, answer, trend, cycleLine, missing, unstarted, noneIn, shares, reasons, found, known, calm, checks, look, silent, quiet, quietList, few, questions, noTarget, outside, unseen, partner, whole: everything, places: () => data.places.filter((p) => deepest.includes(p.level)), places0: (level) => deepest.includes(level) ? data.places.filter((p) => p.level === level) : [] };
 }

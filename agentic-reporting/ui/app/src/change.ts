@@ -1,4 +1,4 @@
-import { clone, dLabel, explain, isQuality, low, mLabel, periodWords, validFor } from "./lib";
+import { AREA, clone, dLabel, explain, isQuality, low, mLabel, periodWords, validFor } from "./lib";
 import type { Pack, Query, Section, Show } from "./types";
 
 const PLACE = [/^(district|lga|county)$/, /^ward$/, /^facility$/, /^(locality|area|community)$/, /^(state|city)$/];
@@ -48,7 +48,9 @@ export async function convert(pack: Pack, s: Section, show: Show): Promise<Secti
   if (show === "kpi") query = { kind: "value", measure, ...(q.measures ? { measures: q.measures } : {}), ...keep };
   if (show === "line") query = { kind: "series", measure, grain: q.grain ?? "day", ...(q.by ? { by: q.by } : {}), ...keep };
   if (show === "bar" || show === "table") {
-    const d = await bestDimension(pack, measure, q.dimension ?? q.color);
+    // A part about one ward would give one row by district, so split it by what lies inside the ward.
+    const at = Math.max(-1, ...(q.filters ?? []).map((f) => f.op === "eq" ? AREA.indexOf(f.dimension) : -1)), inside = at < 0 ? undefined : AREA[at + 1];
+    const d = await bestDimension(pack, measure, q.dimension ?? q.color ?? inside);
     query = { kind: "breakdown", dimension: d ?? "", measure, limit: show === "bar" ? Math.min(q.limit ?? 10, 20) : Math.max(q.limit ?? 50, 50), ...(q.sort ? { sort: q.sort } : {}), ...(q.measures ? { measures: q.measures } : {}), ...(show === "bar" && q.by ? { by: q.by } : {}), ...keep };
     if (show === "bar") delete query.measures;
   }

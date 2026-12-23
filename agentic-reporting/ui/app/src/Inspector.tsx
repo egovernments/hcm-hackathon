@@ -1,3 +1,4 @@
+import { named } from "./names.mjs";
 import { useEffect, useState } from "react";
 import { ISSUE_COLS, parseIssues, Refused, writeIssues, type Focus } from "./Blocks";
 import { convert, mapPlaces, retitle, swapMeasure, waysToShow, type Ways } from "./change";
@@ -98,7 +99,7 @@ export function ChangePanel({ section: s, spec, onChange, onSpec, say }: { secti
     {spec.range && !mine && rule === "to-end" && forDays && pack.measures.has(forDays) && <p className="hint">This compares the work so far with the full target. <button className="link" onClick={() => pickMeasure(forDays)}>Compare with the target for these days</button></p>}
     {s.needs && <p className="hint">This part needs data that isn't loaded yet: {s.needs}</p>}
     {s.show === "text" && (s.block === "issues" ? <Issues s={s} spec={spec} onChange={onChange} /> : <Writer s={s} spec={spec} onChange={onChange} />)}
-    <label className="field">Title<input value={s.title} maxLength={120} onChange={(ev) => onChange({ ...s, title: ev.target.value, auto: false } as Section, s.id + "title")} /></label>
+    <label className="field">Title<input value={named(s.title)} maxLength={120} onChange={(ev) => onChange({ ...s, title: ev.target.value, auto: false } as Section, s.id + "title")} /></label>
     {s.show !== "text" && <label className="field">Note under it<textarea rows={2} value={s.note ?? ""} placeholder="Anything the reader should know" onChange={(ev) => onChange({ ...s, note: ev.target.value }, s.id + "note")} /></label>}
     <label className="tick"><input type="checkbox" checked={!!s.internalOnly} onChange={(ev) => onChange({ ...s, internalOnly: ev.target.checked })} /> Leave this out of the partner version</label>
     {s.from && <p className="hint">Borrowed from "{s.from}". The original has not changed.</p>}

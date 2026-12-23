@@ -24,6 +24,6 @@ function DatesPick({ of, value, onPick, close }: { of: Of; value?: Dates; onPick
 export function DatesBar({ spec, onPick, children }: { spec: Spec; onPick: (d: Dates | undefined) => void; children?: ReactNode }) {
   const pack = usePack(); if (!periodsOf(pack, campOf(spec)).length) return <div className="daybar">{children}</div>; const s = saying(pack, spec);
   if (spec.audience === "partner") return <div className="daybar"><span className="hint">{PARTNER_DATES}</span>{children}</div>;
-  return <div className="daybar" role="group" aria-label="The dates this report is about"><b>Dates</b><DatesSlot of={spec} value={spec.range} onPick={onPick} label={s.main} /><small>{s.hint}</small><span className="hint">Records that came in later are included.</span>{children}</div>;
+  return <div className="daybar" role="group" aria-label="The dates this report is about"><b>Dates</b><DatesSlot of={spec} value={spec.range} onPick={onPick} label={s.main} /><small>{s.hint}</small>{children}</div>;
 }
 export { words };

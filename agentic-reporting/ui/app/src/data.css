@@ -9,3 +9,9 @@
 .data .atlas-data .town { background: none; border: 0; } .atlas-data .count { white-space: nowrap; }
 @media (max-width: 860px) { .data { display: block; height: auto; } .data-found { padding: 0 var(--edge) var(--space-7); } .data .atlas-data > aside { inset: var(--bar-h) 0 calc(58px + env(safe-area-inset-bottom)); z-index: 5; } }
 @media (max-width: 560px) { .data-tools { width: 100%; } .find { flex: 1 1 100%; } .find input { width: 100%; } }
+/* The list is a page and scrolls like one; only the drawn map fills the window. The thing in view stays beside it. */
+.data.as-list, .data.as-found { display: block; height: auto; padding-bottom: var(--space-5); } .as-list > .atlas-data { height: auto; overflow: visible; background: none; align-items: start; } .as-list .gazetteer { border-radius: var(--radius-panel); overflow: visible; }
+@media (min-width: 861px) { .as-list > .atlas-data > aside { position: sticky; top: var(--bar-h); max-height: calc(100dvh - var(--bar-h)); } .as-list.has-thing .gz-cols, .as-list.has-thing .gazetteer .entry { grid-template-columns: minmax(0, 1fr) 6rem; } .as-list.has-thing :is(.entry-can, .gz-cols span:nth-child(2)) { display: none; } }
+.gz-wait { display: grid; gap: var(--space-4); margin: 0 var(--edge); padding: var(--card); background: var(--surface); border-radius: var(--radius-panel); } .gz-wait i { height: 40px; background: var(--surface-sunk); border-radius: 4px; }
+/* As wide as the other screens: 1280 px of content, in the middle. */
+.data { --edge: max(var(--gutter), calc((100vw - 80rem) / 2)); }

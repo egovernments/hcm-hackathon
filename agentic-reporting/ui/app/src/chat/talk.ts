@@ -4,6 +4,7 @@ import { person, sure } from "../access.ts";
 import { freshMine, mine, saveMine } from "../mine.ts";
 import * as g from "../guide/store.ts";
 import { openPlace, openReport } from "../openReport";
+import { newSpec } from "../store";
 import type { Section, Spec } from "../types";
 import * as api from "./api.ts";
 import { ChatError, type Confirm, type Context, type Event, type Proposal, type Status } from "./api.ts";
@@ -95,6 +96,16 @@ export async function ask(message: string, replace?: string) {
     fail(e.code === "OFFLINE" ? t().offline : e.code === "CUT" ? t().cut : e.message || t().failed, e.retry || e.code === "BUSY");
   } finally { clearInterval(watch); if (run === c) run = null; }
 }
+/** Whether this person can ask now. Reads a signal, so a part of the page that calls it while drawing follows it by itself. */
+export const canAsk = () => !!status.value?.on;
+/** Words put into the panel's box from elsewhere, for the person to send. */
+export const draftText = signal("");
+/** A question typed somewhere else on the page: opens the panel and asks it in the open conversation. What can't be sent now waits in the box. */
+export async function askChat(text: string) {
+  text = text.trim(); if (!text) return; isOpen.value = true; aside.value = false;
+  if (!status.value?.on) await loadStatus(); if (!status.value?.on || busy() || text.length > 2000) { draftText.value = text; return; }
+  await ask(text);
+}
 export function stop() { const id = talk(); if (!run) return; run.abort(); if (id) api.stopTalk(id); }
 
 /* ---------- what the person decides ---------- */
@@ -148,13 +159,30 @@ export async function confirm(x: Confirm) {
 }
 export function cancel(x: Confirm) { setFate(x.id, { state: "cancelled" }); api.cancel(x.id); }
 
-/** Opens a whole report in the editor. The app offers `bridge.start` for this; until it does, a ready-made report is opened and replaced. */
+const notYet = g.bridge.start;
+/** Opens a whole report in the editor. On Home the editor isn't loaded yet, and going to Reports loads it. */
 function startReport(spec: Spec) {
-  carry = Date.now() + 8000;
+  carry = Date.now() + 15000;
+  if (g.bridge.start === notYet) { g.go("reports"); const until = Date.now() + 15000, wait = () => { if (g.bridge.start !== notYet) { carry = Date.now() + 8000; g.bridge.start(spec); } else if (Date.now() < until) setTimeout(wait, 80); else g.toast(t().failed); }; setTimeout(wait, 80); return; }
   const b = g.bridge as typeof g.bridge & { start?: (s: Spec) => void }; if (b.start) return b.start(spec);
   const key = g.model.value?.reports.find((r) => r.availability === "now")?.key, old = openReport.value; if (!key) return;
   b.template(key, null, spec.campaign); const until = Date.now() + 5000;
   const wait = () => { const r = openReport.value; if (r && r !== old && r.savedId === null && r.spec.basedOn === key) r.change(() => ({ ...spec, id: "" })); else if (Date.now() < until) setTimeout(wait, 60); }; setTimeout(wait, 60);
+}
+const campOf = (s: Section) => { const v = s.query.filters?.find((f) => f.dimension === "campaign")?.value; return typeof v === "string" ? v : ""; };
+/** The figures of one answer that can stand in one report: all about the same campaign, the open report's own if there is one. */
+export function together(l: Section[]): Section[] { const camp = (!reading.value && openReport.value?.spec.campaign) || l.map(campOf).find(Boolean); return camp ? l.filter((s) => campOf(s) === camp) : []; }
+/** What a part keeps of its own limits, once the report gives the campaign and the person's area. */
+function own(sec: Section, given: Spec["filters"]) { const area = new Set((person.value.code ?? "").split("|")), l = (sec.query.filters ?? []).filter((f) => f.dimension !== "campaign" && !area.has(String(f.value)) && !given.some((o) => o.dimension === f.dimension && JSON.stringify(o.value) === JSON.stringify(f.value))); const { filters: _, ...q } = sec.query; return { ...sec, id: g.uid(), note: sec.note ?? "", query: l.length ? { ...q, filters: l } : q, ...(sec.query.time ? { ownDates: true } : {}) } as Section; }
+const asReport = (l: Section[]) => { const camp = campOf(l[0]); return newSpec({ title: `${camp}, ${l[0].title}`, campaign: camp, audience: person.value.role === "partner" ? "partner" : "internal", filters: [{ dimension: "campaign", op: "eq", value: camp }], sections: l.map((s) => own(s, [])) }); };
+/** From a reading page: the answer's figures become a draft of the person's own, opened in the editor with the chat beside it. False: they kept the draft they had. */
+export async function makeDraft(l: Section[]) { if (!await mayReplace()) return false; try { sessionStorage.setItem("cr.chat.open", "1"); } catch { /* the panel then opens with one more tap */ } await toDraft(asReport(l)); return true; }
+/** The whole answer becomes a report, or goes into the open one. No AI: the same figures, asked for again by the report itself. */
+export function makeReport(l: Section[]): "in" | "new" {
+  const r = openReport.value, camp = campOf(l[0]);
+  if (r && r.spec.campaign === camp) { const [id] = r.add(l.map((s) => own(s, r.spec.filters)), r.selected); requestAnimationFrame(() => document.querySelector(`[data-sec="${id}"]`)?.scrollIntoView({ block: "center" })); return "in"; }
+  startReport(asReport(l));
+  if (covers()) isOpen.value = false; return "new";
 }
 /** An answer becomes a part. The report's own campaign and area are added there, so they are left out here. */
 export function addAnswer(sec: Section): "in" | "new" {

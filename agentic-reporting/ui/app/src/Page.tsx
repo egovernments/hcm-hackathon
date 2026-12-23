@@ -1,3 +1,4 @@
+import { named } from "./names.mjs";
 import { saying } from "./dates";
 import { Component, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Body, MAP_H, MAP_MIN, MapRoom, Paper, scopeLine, type Focus } from "./Blocks";
@@ -137,10 +138,10 @@ export function Page({ spec, scoped, covers, mode, scale = 1, selected, sheetGap
 }
 
 /* One part going wrong must not take the page with it. */
-class Guard extends Component<{ children: ReactNode; k: string }, { bad: string | null }> {
+class Guard extends Component<{ children: ReactNode; k: string; of?: unknown }, { bad: string | null }> {
   state = { bad: null as string | null };
   static getDerivedStateFromError() { return { bad: "yes" }; }
-  componentDidUpdate(p: { k: string }) { if (p.k !== this.props.k && this.state.bad) this.setState({ bad: null }); }
+  componentDidUpdate(p: { k: string; of?: unknown }) { if ((p.k !== this.props.k || p.of !== this.props.of) && this.state.bad) this.setState({ bad: null }); }
   render() { return this.state.bad ? <div className="refused"><strong>This part can't be drawn.</strong> The rest of the report is not affected. Try another way of showing it.</div> : this.props.children; }
 }
 type SecProps = { waiting: boolean; section: Section; shown: Section; spec: Spec; mode: PageProps["mode"]; selected: boolean; going: boolean; splits?: number[]; breaks?: { after: number; h: number }[]; on: Omit<PageProps, "spec" | "mode">; };
@@ -156,11 +157,11 @@ function Sec({ waiting, section: s, shown, spec, mode, selected, going, splits, 
         onPointerDown={(e) => on.onGrab?.(s.id, e)} onClick={(e) => { e.stopPropagation(); on.onSelect?.(s.id); }}
         onKeyDown={(e) => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); on.onKeyMove?.(s.id, e.key === "ArrowUp" ? -1 : 1); } }}><Grip /></button>}
       <div className="sec-head">
-        {s.title && (edit ? <T><button className="sec-title" aria-pressed={selected} onClick={(e) => { e.stopPropagation(); on.onSelect?.(s.id); }}>{s.title}</button></T> : <T>{s.title}</T>)}
+        {s.title && (edit ? <T><button className="sec-title" aria-pressed={selected} onClick={(e) => { e.stopPropagation(); on.onSelect?.(s.id); }}>{named(s.title)}</button></T> : <T>{named(s.title)}</T>)}
         {line && <p className="sec-scope">{line}</p>}
         {old && <span className="updating">Updating</span>}
       </div>
-      <Guard k={JSON.stringify([s.show, s.query])}>{s.hidden && s.hidden !== "wait" ? <div className="empty"><strong>This detail is not open to your role.</strong> {s.hidden[0].toUpperCase() + s.hidden.slice(1)}</div> : <Body section={s} spec={spec} data={data} live={mode !== "thumb"} splits={splits} breaks={breaks}
+      <Guard k={JSON.stringify([s.show, s.query])} of={data.result}>{s.hidden && s.hidden !== "wait" ? <div className="empty"><strong>This detail is not open to your role.</strong> {s.hidden[0].toUpperCase() + s.hidden.slice(1)}</div> : <Body section={s} spec={spec} data={data} live={mode !== "thumb"} splits={splits} breaks={breaks}
         onFocus={mode === "thumb" || !on.onSelect ? undefined : (f) => on.onSelect?.(s.id, f)} onQuery={edit ? (q) => on.onQuery?.(shown.id, { ...shown.query, measure: q.measure, measures: q.measures, dimension: q.dimension }) : undefined} />}</Guard>
       {s.note && <p className="sec-note">{s.note}</p>}
       {limitsOf(data.notNarrowed).length > 0 && <p className="sec-note warn">Not limited to {limitsOf(data.notNarrowed).map((f) => filterWords(pack, f)).join(", ")}: these records don't carry that detail.</p>}

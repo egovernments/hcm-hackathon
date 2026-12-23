@@ -8,10 +8,7 @@
   & h1, & h2, & h3 { color: var(--heading); }
   & .g-top h1, & .data-top h1, & .at-ask h1, & .doc-head h1 { font-family: var(--font-title); }
   & .g-top h1, & .data-top h1 { font-size: var(--text-2xl); }
-  & .top { border-bottom: 1px solid var(--border); box-shadow: var(--shadow-panel); }
-  & .b-back { fill: #f3b89c; } & .b-front, & .b-back { stroke: var(--heading); } & .b-ink { stroke: var(--primary); }
-  & .nav-top a { color: var(--text-2); } & .nav-top a[aria-current] { color: var(--link); border-color: var(--primary); }
-  & .top :focus-visible, & .door :focus-visible, & .g-blank:focus-visible { box-shadow: var(--focus-ring); }
+  & .door :focus-visible, & .g-blank:focus-visible { box-shadow: var(--focus-ring); }
   /* second choice: orange outline; first choice: solid orange */
   & .btn:not(.primary, .quiet, .danger, :disabled), & .door .acts button:not(.g-primary, .g-quiet), & .gd .chalk { color: var(--link); border-color: var(--primary-border); font-weight: 500; }
   & .btn:not(.primary):hover:not(:disabled), & .door .acts button:not(.g-primary, .g-quiet):hover, & .gd .chalk:hover { background: var(--selected); }
@@ -23,7 +20,7 @@
   & .data-found section { border-radius: var(--radius-panel); }
   & .rail, & .panel, & .edbar { border-color: var(--border); }
   & .door .acts .g-primary { background: var(--primary); color: var(--primary-text); border-color: var(--primary-border); } & .door .acts .g-primary:hover { background: var(--primary-hover); }
-  & .demo-mark { background: var(--info-bg); color: var(--info-text); } & .gd button:not(.g-primary, .g-quiet, .inline, .g-opt, .g-blank, .slot, :disabled) { color: var(--link); border-color: var(--primary-border); }
+  & .gd button:not(.g-primary, .g-quiet, .inline, .g-opt, .g-blank, .slot, .h-card, :disabled) { color: var(--link); border-color: var(--primary-border); }
   & .door .acts .g-quiet, & .door .g-quiet-link { color: var(--link); font-weight: 400; }
   & .g-sentence { color: var(--heading); }
 }

@@ -23,7 +23,9 @@ const WORDS = {
   down: "The link to Superset isn't running just now. Nothing is lost: try again in a moment.",
   odd: "Superset's answer could not be read, so nothing was changed.",
 };
-class Say extends Error { constructor(status, code, text) { super(text ?? WORDS[code]); this.status = status; this.code = code; } }
+class Say extends Error { constructor(status, code, text, goTo) { super(text ?? WORDS[code]); this.status = status; this.code = code; this.goTo = goTo; } }
+/** The bridge's way back in for one draft; no other address is passed on. */
+const BACK = /^(https?:\/\/[\w.:-]+)?(\/superset)?\/report-bridge\/update\/r[a-f0-9]{40}$/;
 const send = (res, status, body) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 
 /** Who is asking: the usual headers, and the bridge's own ticket. No other cookie leaves this server. */
@@ -41,6 +43,8 @@ async function ask(req, path, kind, body) {
   if (r.ok) return j;
   // Which of our own sentences fits; the bridge's code says more than its status does.
   const code = String(j?.error?.code ?? j?.code ?? "");
+  // This draft can still be opened after a sign-in, so the bridge's own words and its way back stay.
+  if (code === "sign_in_again" && kind === "draft" && typeof j.error?.message === "string") throw new Say(401, code, j.error.message.slice(0, 400), BACK.test(j.error.goTo ?? j.goTo ?? "") ? j.error.goTo ?? j.goTo : undefined);
   if (r.status === 401) throw new Say(401, kind === "draft" ? "sign_in" : "again");
   if (r.status === 410 || /expired/.test(code)) throw new Say(410, kind === "file" ? "too_long" : "expired");
   // The bridge's own sentence says which part can't go into the file, and why.
@@ -89,6 +93,6 @@ export async function superset(req, res, rest, u) {
     throw new Say(404, "missing");
   } catch (e) {
     if (!(e instanceof Say)) console.error("superset:", e?.message);
-    send(res, e.status ?? 500, { error: e instanceof Say ? e.message : WORDS.odd, code: e.code ?? "odd" });
+    send(res, e.status ?? 500, { error: e instanceof Say ? e.message : WORDS.odd, code: e.code ?? "odd", ...(e.goTo ? { goTo: e.goTo } : {}) });
   }
 }

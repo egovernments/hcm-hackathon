@@ -1,9 +1,10 @@
 /** @jsxImportSource preact */
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { Ctx } from "./ask.ts";
-import { cap, date, hasTarget, limits, num, ofN, show, type Row, type Verdict } from "./ask.ts";
+import { cap, date, dim, dLabel, hasTarget, mLabel, limits, num, ofN, show, type Row, type Verdict } from "./ask.ts";
 import type { MeasureInfo, Model } from "./types.ts";
 import { fill } from "./strings.ts";
+import { areasSvg } from "../frame/map.mjs";
 
 export const Band = ({ c, band }: { c: Ctx; band?: string }) => band ? <span class="status" data-status={band}>{c.s.bands[band]}</span> : null;
 export const Vs = ({ v, said }: { c: Ctx; v?: Verdict; said?: string }) => v && said ? <span class="vs" data-v={v}>{said}</span> : null;
@@ -14,17 +15,22 @@ export function Silent({ c, x, rows }: { c: Ctx; x?: MeasureInfo; rows: Row[] })
   const t = c.s.answer, l = !x || !hasTarget(x) ? [] : rows.filter((r) => !r.n && r.value == null && r.label !== c.s.none).map((r) => r.label).sort((a, b) => a.localeCompare(b)), more = l.length - 3;
   return l.length ? <p class="fine">{fill(t.silentRows, { n: l.length, names: l.slice(0, 3).join(", ") + (more > 0 ? " " + (more === 1 ? t.other1 : fill(t.others, { n: more })) : "") })}</p> : null;
 }
-export function Bars({ c, x, rows, refV, refName, max = 8, few = 0 }: { c: Ctx; x?: MeasureInfo; rows: Row[]; refV?: number | null; refName?: string; max?: number; few?: number }) {
-  const [all, setAll] = useState(false);
+/** What was given where there was no target: real work, but not in the percentage, so it is said and not added in. */
+export const Beside = ({ c, rows }: { c: Ctx; rows: Row[] }) => { const l = rows.filter((r) => r.beside); return l.length ? <p class="fine">{fill(c.s.answer.beside, { list: l.slice(0, 4).map((r) => `${r.label}: ${num(c.lang, r.beside!)}`).join(", ") + (l.length > 4 ? ` +${l.length - 4}` : "") })}</p> : null; };
+export function Bars({ c, x, rows, refV, refName, max: most = 8, few = 0, own, noKey }: { /** The word already said about the whole: a row says it only when it differs. */ own?: string; c: Ctx; x?: MeasureInfo; rows: Row[]; refV?: number | null; refName?: string; max?: number; few?: number; /** The line for the target is explained beside the switch. */ noKey?: boolean }) {
+  const [all, setAll] = useState(false), max = rows.length === most + 1 ? rows.length : most; // never one row alone behind a button
   const shown = all ? rows : rows.slice(0, max), top = Math.max(...rows.map((r) => r.value ?? 0), refV ?? 0, 1e-9);
   const scale = x?.format === "percent" && top <= 1 ? (top > 0.5 ? 1 : top * 1.15) : top * 1.08;
+  const alike = rows.length > 1 && rows.every((r) => !r.band && r.verdict === rows[0].verdict); // the same word on every row says nothing
   return <div class="g-bars">
-    {refV != null && refName && <p class="ref-key"><i />{fill(c.s.answer.refLine, { ref: refName.charAt(0).toUpperCase() + refName.slice(1), v: show(c, x, refV) })}</p>}
+    {!noKey && refV != null && refName && <p class="ref-key"><i />{fill(c.s.answer.refLine, { ref: refName.charAt(0).toUpperCase() + refName.slice(1), v: show(c, x, refV) })}</p>}
     <ul>{shown.map((r) => <li key={r.key} class={r.n < few ? "few" : ""}>
-      <div class="bar-head"><span class="bar-name">{r.label}</span><span class="bar-val num">{show(c, x, r.value)}</span></div>
+      <span class="bar-name">{r.label}{r.band && r.band !== own ? <Band c={c} band={r.band} /> : !r.band && !alike && <Vs c={c} v={r.verdict} said={r.said} />}</span>
       <div class="track">{r.value != null && <div class="fill" style={{ width: `${Math.max(0, Math.min(1, r.value / scale)) * 100}%` }} />}{refV != null && <i class="ref" style={{ left: `${(refV / scale) * 100}%` }} />}</div>
-      <div class="bar-foot">{r.band ? <Band c={c} band={r.band} /> : <Vs c={c} v={r.verdict} said={r.said} />}<span>{x && ofN(c, x, r.value, r.n, r.of) || (x?.format !== "percent" || !Number.isFinite(r.n) ? "" : fill(c.s.answer.total, { n: num(c.lang, r.n) }))}</span></div>
+      <span class="bar-val num">{show(c, x, r.value)}</span>
+      <span class="bar-of num">{x && ofN(c, x, r.value, r.n, r.of) || (x?.format !== "percent" || hasTarget(x) || !Number.isFinite(r.n) || rows.some((q) => q.of) ? "" : fill(c.s.answer.total, { n: num(c.lang, r.n) }))}</span>
     </li>)}</ul>
+    <Beside c={c} rows={rows} />
     {rows.length > max && <button class="g-quiet" onClick={() => setAll(!all)}>{all ? c.s.less : fill(c.s.more, { n: rows.length - max })}</button>}
     {!all && <Silent c={c} x={x} rows={rows.slice(max)} />}
   </div>;
@@ -64,6 +70,18 @@ export function Line({ c, x, series, refV, refName }: { c: Ctx; x?: MeasureInfo;
 
 const SHAPE: Record<string, string> = { LOW: "M-8 -7H8L0 8Z", HIGH: "", worse: "M-8 -7H8L0 8Z" };
 const km = (la1: number, lo1: number, la2: number, lo2: number) => { const r = Math.PI / 180, h = Math.sin(((la2 - la1) * r) / 2) ** 2 + Math.cos(la1 * r) * Math.cos(la2 * r) * Math.sin(((lo2 - lo1) * r) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+/** Few enough areas to hold their figures: the same filled map as on Home and in the reports. Clinics, communities and longer lists stay pins. */
+export function PlaceMap(p: { c: Ctx; x: MeasureInfo; rows: Row[]; dim: string; onOpen?: (key: string) => void }) {
+  const { c, x, rows, dim: by, onOpen } = p, box = useRef<HTMLDivElement>(null), [W, setW] = useState(0), l = c.m.places[by] ?? {}, t = c.s.answer;
+  useEffect(() => { const e = box.current; if (!e) return; const o = new ResizeObserver(() => setW(Math.floor(e.clientWidth))); o.observe(e); return () => o.disconnect(); }, []);
+  const pins = rows.filter((r) => l[r.key]?.at && r.label !== c.s.none); if (c.small || !pins.length) return null; // no positions for partners, so no map either
+  if (pins.length > 24 || /facility|community|locality/.test(by)) return <PinMap c={c} x={x} rows={rows} dim={by} />;
+  const top = Math.max(...pins.map((r) => r.value ?? 0)), judged = pins.some((r) => r.band), shade = (v: number | null) => v == null || !top ? "" : `shade-${Math.max(1, Math.ceil((v / top) * 4))}`, ups = c.m.dims.filter((d) => d.role === "place" && !d.coded).map((d) => d.key), up = by === ups[0] ? "" : ups[0];
+  const svg = W ? areasSvg({ width: W, title: `${mLabel(c, x)}, ${dLabel(c, dim(c.m, by)!)}`, places: pins.map((r) => { const v = r.value == null ? "–" : show(c, x, r.value), said = r.band ? c.s.bands[r.band] : r.said, pair = ofN(c, x, r.value, r.n, r.of); return { name: r.label, group: up ? l[r.key].in?.[up] : undefined, at: l[r.key].at, status: r.band ?? shade(r.value), value: v, href: "#/ask/" + encodeURIComponent(r.key), label: fill(t.openArea, { place: r.label, v: [v, pair, said].filter(Boolean).join(", ") }) }; }) }) : "";
+  const press = (e: MouseEvent) => { const a = (e.target as Element).closest("a"); if (!a) return; e.preventDefault(); onOpen?.(decodeURIComponent(a.getAttribute("href")!.slice(6))); };
+  const kinds = [...new Set(pins.map((r) => r.band).filter(Boolean))] as string[];
+  return <figure class="g-areas"><div ref={box} onClick={press} dangerouslySetInnerHTML={{ __html: svg }} />{kinds.length > 0 && <p class="g-legend">{kinds.map((k) => <Band key={k} c={c} band={k} />)}</p>}<p class="fine">{t.areaNote}{!judged && ` ${t.shades}`}</p><Beside c={c} rows={rows} /></figure>;
+}
 export function PinMap({ c, x, rows, dim }: { c: Ctx; x: MeasureInfo; rows: Row[]; dim: string }) {
   const m: Model = c.m, pins = rows.flatMap((r) => { const at = m.places[dim]?.[r.key]?.at; return at && r.value != null ? [{ ...r, la: at[0], lo: at[1] }] : []; });
   const [sel, setSel] = useState<string | null>(null); if (!pins.length) return null;

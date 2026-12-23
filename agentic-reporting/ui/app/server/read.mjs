@@ -24,7 +24,7 @@ import { mineOf } from "./mine.mjs";
 import { fromModel, mayRead } from "../src/superset/draft.ts";
 import { canDraw } from "../src/read/map.mjs";
 import { KINDS, REASONS, STATUS, WORD, makeFacts, n, pct } from "../src/read/facts.mjs";
-import { anomalyCard, campaignsPage, day, firstFigure, frame, messagePage, moment, partList, placeHref, placePage, reportPage, shortSpan, span, unread } from "../src/read/html.mjs";
+import { anomalyCard, askBox, campaignPicture, campaignsPage, day, firstFigure, firstPlaces, allChecks, frame, messagePage, moment, partList, placeHref, placePage, reportPage, shortSpan, span, unread } from "../src/read/html.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), own = path.resolve(here, "../src/read"), shared = path.resolve(here, "../../shared");
 const V1 = { "x-app": "v1" }; // the sharing service asks which app is calling
@@ -81,7 +81,7 @@ async function readCampaign({ name, type }, r, scope) {
   // The second lock: the service has already limited the answer, and this drops anything outside the person's area all the same.
   const mine = (p) => !r.area || p === r.area || p.startsWith(r.area + "/"), pathOf = (i) => PLACES.map((k) => i[k]).filter(Boolean).join("/"), over = kept.places.filter((p) => !mine(p.path) && !r.area.startsWith(p.path + "/")).length;
   if (over) console.error(`read: the data service gave ${r.me.role} ${over} places outside their area; dropped`);
-  return { campaign: name, type, ...kept, ...(scope?.from ? { scoped: true, from: scope.from, upTo: scope.to } : {}), ...(scope?.places ? { about: several(scope.places, kept.places) } : {}), places: kept.places.filter((p) => mine(p.path)).sort((a, b) => a.path < b.path ? -1 : 1), issues: kept.issues.filter((i) => mine(pathOf(i))), ...(kept.quiet ? { quiet: { ...kept.quiet, of: kept.quiet.of.filter((x) => mine(x.path)) } } : {}) };
+  return { campaign: name, type, ...kept, ...(scope?.from ? { scoped: true, from: scope.from, upTo: scope.to } : {}), ...(scope?.places ? { about: several(scope.places, kept.places) } : {}), places: kept.places.filter((p) => mine(p.path)).sort((a, b) => a.path < b.path ? -1 : 1), issues: kept.issues.filter((i) => mine(pathOf(i))), ...(kept.spots ? { spots: kept.spots.filter((x) => mine(x.path)) } : {}), ...(kept.quiet ? { quiet: { ...kept.quiet, of: kept.quiet.of.filter((x) => mine(x.path)) } } : {}) };
 
   async function byFacility() {
     // Which communities sent nothing in the last cycle, and why, once the data service has it for this person. Its own state says if someone signed in; the date of a login is never asked for.
@@ -90,6 +90,8 @@ async function readCampaign({ name, type }, r, scope) {
     const wanted = [...new Set([...counts, ...cycles.flatMap((c) => ["target_cycle_" + c, "treated_cycle_" + c]), ...inside])], groups = chunks(wanted, 5);
     // On its own: when this list is refused, only its card is missing.
     const still = states ? questions({ quiet: { kind: "rows", entity: "sync_cycles", columns: ["facility", ...STATE_COLUMNS], limit: 1000, filters: [...where, { dimension: "cycle", op: "eq", value: cycle }, { dimension: "place_state", op: "neq", value: STATES.data }] } }, LATER, r.key).catch((e) => ({ quiet: { error: e.message } })) : null;
+    // Where the health facilities are, for the map. Asked on its own: without it only the map is missing. Partners never come here, and the service refuses it to them as well.
+    const pins = questions({ pins: { kind: "points", entity: "facility_cycles", label: "facility", color: "check_share_band_campaign", limit: 1000, filters: where } }, LATER, r.key).then((x) => must(x.pins, "map").records).catch((e) => { console.error("read: map:", e.message); return null; });
     const a = await questions({
       where: { kind: "rows", entity: "facility_cycles", columns: PLACES, limit: 1000, filters: where },
       ...(checked ? { issues: { kind: "rows", entity: "issues", columns, limit: 1000, filters: scope?.from ? [...where, { dimension: "cycle", op: "in", value: scope.cycles }] : where } } : {}),
@@ -109,10 +111,11 @@ async function readCampaign({ name, type }, r, scope) {
     // Once the data leaves places with no target out of its own share, ours has to be the same number.
     if (extra.length && total.value && Math.abs((sum("treated") - sum("outside")) / sum("target") - total.values[K.share]) > .0005) throw new Error("our share of the target is not the service's");
     const order = (i) => columns.map((k) => i[k] ?? "").join("|");
-    a.quiet = (await still)?.quiet;
+    a.quiet = (await still)?.quiet; const at = new Map(((await pins) ?? []).filter((x) => spots.has(x.facility) && typeof x.lat === "number" && typeof x.lon === "number").map((x) => [x.facility, x])); // the place only; the colour comes from the same share as the page
+    const mapped = at.size ? { spots: [...at].map(([f, x]) => ({ path: spots.get(f).join("/"), lat: x.lat, lon: x.lon })) } : {};
     if (states && !a.quiet?.ok) console.error("read: places without records:", a.quiet?.error);
     const quiet = states && a.quiet?.ok ? { cycle, of: a.quiet.data.records.filter((x) => spots.has(x.facility)).map((x) => ({ path: spots.get(x.facility).join("/"), records: 0, startDate: x.place_start_date, movedTo: x.place_start_moved_to, firstLogin: x.place_state === STATES.silent ? "2000-01-01" : null, loginsKnown: x.place_logins_known === "Yes" })) } : null;
-    return { ...daysOf(), quiet, places: all, ...(checked ? {} : { unchecked: true }), issues: !checked ? [] : must(a.issues, "issues").records.sort((x, y) => x.cycle.localeCompare(y.cycle) || order(x).localeCompare(order(y))) };
+    return { ...daysOf(), ...mapped, quiet, places: all, ...(checked ? {} : { unchecked: true }), issues: !checked ? [] : must(a.issues, "issues").records.sort((x, y) => x.cycle.localeCompare(y.cycle) || order(x).localeCompare(order(y))) };
     function daysOf() { const d = must(a.days, "days").rows.map((x) => String(x.group).slice(0, 10)).sort(); return { from: d[0], upTo: d.at(-1) }; }
   }
   /** Someone who gets totals only: states and districts, no days and no issue log. A count that is too small to show comes as null, and stays null: it is not zero. */
@@ -175,13 +178,14 @@ async function ask(who, p, body) {
   if (r.ok) return d;
   throw new Say(r.status, r.status === 404 ? "This report isn't open to you" : r.status === 401 ? "Sign in to read this" : "This report can't be opened", r.status === 404 ? "It was not shared with you, or it no longer exists. Ask the person who sent it." : d.error?.message ?? "Try again in a minute.");
 }
+// While people are a menu, a fresh browser is the district officer here as in the app, and may ask like them. Without the menu only a signed-in person gets this far.
 async function reader(req, u) {
   if (NO_DEMO && !req.person) throw new Say(401, "Sign in to read this", "Reports open for people who are signed in.");
   const list = await people(), sent = passOn(req), cookie = /(?:^|;\s*)cr_as=([\w-]{1,40})/.exec(req.headers.cookie ?? "")?.[1], as = u.searchParams.get("as");
   // A real sign-in or our own app's headers win. Without them the page is a simulation, like the rest: the address or the cookie says who.
   if (!sent.authorization && !sent["x-demo-role"]) { const p = list.find((x) => x.id === as) ?? list.find((x) => x.id === cookie) ?? list.find((x) => x.id === "district"); if (p) Object.assign(sent, { "x-demo-role": p.role, "x-demo-person": p.id }); }
   const [{ me }, key] = await Promise.all([ask(sent, "/me"), whoAsks({ headers: sent }).catch((e) => { throw e instanceof NoOne ? e.status === 503 ? DOWN() : new Say(e.status, "This isn't open to you", e.message) : e; })]);
-  return { who: sent, key, me, area: me.area.code === "*" ? "" : me.area.code.replaceAll("|", "/"), list: sent.authorization ? [] : list, cookie: as === me.id ? me.id : null, known: !!sent.authorization || !!passOn(req)["x-demo-role"] || as === me.id || cookie === me.id };
+  return { who: sent, key, me, area: me.area.code === "*" ? "" : me.area.code.replaceAll("|", "/"), list: sent.authorization ? [] : list, cookie: as === me.id ? me.id : null, known: !NO_DEMO || !!sent.authorization };
 }
 
 // ---- the report's own parts, limited by the sharing service before anything is asked
@@ -341,8 +345,17 @@ async function find(id, r) {
 async function versionAt(id, at, r) { const { versions = [] } = await ask(r.who, `/reports/${id}/versions`).catch(() => ({})); return versions.filter((v) => v.at <= at).map((v) => v.version).sort((a, b) => b - a)[0] ?? null; }
 
 const within = (a, b) => b === "" || a === b || a.startsWith(b + "/");
+const sends = new Map();
+/** Is there anyone this person may send a report to? If the list can't be read the button stays: the Send window explains what is wrong. */
+async function canSend(r) {
+  if (!Object.entries(r.me.can ?? {}).some(([k, v]) => v && /^share(\.|$)/.test(k))) return false;
+  const hit = sends.get(r.key.key + r.me.id); if (hit && Date.now() - hit.at < 60e3) return hit.v;
+  const l = await ask(r.who, "/people?for=send&audience=internal").catch(() => null); if (!Array.isArray(l?.people)) return true;
+  return store(sends, r.key.key + r.me.id, { at: Date.now(), v: l.people.length > 0 }).v;
+}
 async function readPage(id, rest, r, u) {
   const may = rest.length ? [] : filesFor(r), report = await find(id, r), also = report.spec || rest.length ? null : anomalies(report, r), scope = report.scope, source = report.why ? { refused: report.why } : await current(report.campaign, r, scope), base = `/r/${id}`;
+  report.maySend = await canSend(r);
   if (source.refused) return bare(report, source.refused, rest, r, base, await may, u);
   const F = makeFacts(source.data, { partner: r.me.role === "partner", whole: !r.area });
   const mine = F.get(r.area);
@@ -350,7 +363,7 @@ async function readPage(id, rest, r, u) {
   // The place its figures are about. When that can't be told, or isn't theirs, no other place's result stands in for it.
   const about = source.data.about ? source.data.about.path : report.spec && report.at.length ? pathFrom(report.at, F) : report.area, root = about === null || !within(about, r.area) ? within(r.area, about ?? "-") ? mine : null : F.get(about);
   if (!root) return bare(report, F.partner ? "It is about places smaller than a district, and partner figures stop there." : "We can't tell which place it is about.", rest, r, base, await may, u);
-  const order = u.searchParams.get("order") === "most" ? "most" : undefined;
+  const order = u.searchParams.get("order") === "low" ? "low" : undefined;
   const find1 = u.searchParams.get("find")?.trim().toLowerCase();
   if (find1) { const l = F.places().filter((p) => within(p.path, root.path)), hit = l.find((p) => p.name.toLowerCase() === find1) ?? l.find((p) => p.name.toLowerCase().startsWith(find1)); if (!hit) throw new Say(404, "No place has that name here", "Go back and try the first letters. You can only open places in your own area."); return { go: hit === root ? base : placeHref(base, hit) }; }
   const p = rest.length ? F.get(rest.join("/")) : root;
@@ -360,13 +373,13 @@ async function readPage(id, rest, r, u) {
   const asking = { name: p.name || "All areas", dates: span(F.data.from, F.data.upTo), questions: F.questions(p), changed: p === root && sent?.kind === "changed" && sent.now !== sent.then ? `The share of the target was ${sent.then} when this was sent. Today it is ${sent.now}. Answers use today's figures.` : "" };
   if (u.searchParams.has("ask")) return { json: askJson(report, r, p, root, asking, report.spec ? null : asSpec(report, F, p, F.partner, p === root ? await also : null)) };
   report.asks = asksOf(report, r, p === root ? base : placeHref(base, p), asking);
-  if (p !== root) return { title: `${p.name}, ${report.title}`, stale, link, body: placePage({ F, p, root, base, here: link, order, report, source, was, cover: await coverOf(F, p, report.campaign, r), parts: await partsFor(p, report, r, source, F.partner) }) };
+  if (p !== root) return { title: `${p.name}, ${report.title}`, stale, link, ask: askBox(report), body: placePage({ F, p, root, base, here: link, order, report, source, was, cover: await coverOf(F, p, report.campaign, r), parts: await partsFor(p, report, r, source, F.partner) }) };
   // Before the data left places with no target out of its own share, a file could say another number than this page. Then the button says so.
   report.files = await may; const all = root.outside === undefined && root.target && report.sections.some((s) => [s.query?.measure, ...(s.query?.measures ?? [])].includes(F.K.share)) ? root.treated / root.target : null;
   if (report.spec && all !== null && pct(all) !== pct(F.counted(root).share)) report.fileNote = `It also counts places with no target, so its share is ${pct(all)}.`;
   const { seen, res, w } = await partsOf(report, r, root, source.data.upTo);
   const notes = report.notes.slice(0, 3).concat(seen.length < report.sections.length ? ["Some parts hold figures from outside your area, so they are left out."] : []);
-  return { title: [F.answer(p), report.title].join(" "), stale, link, body: reportPage({ F, p, base, here: link, order, report, lead: leadOf(seen, res, F, p), parts: partList(seen, res, { ...w, partner: F.partner }), also: (await also)?.card, cover: await coverOf(F, p, report.campaign, r), notes, source, sent, was }) };
+  return { title: [F.answer(p), report.title].join(" "), stale, link, ask: askBox(report), body: reportPage({ F, p, base, here: link, order, report, lead: leadOf(seen, res, F, p), parts: partList(seen, res, { ...w, partner: F.partner }), also: (await also)?.card, cover: await coverOf(F, p, report.campaign, r), notes, source, sent, was }) };
 }
 /** Coverage of the whole target and coverage where the campaign has started, over the whole campaign and in the last cycle: only when some of it hasn't started.
     `word` goes beside the status, so a low share that comes from work not yet begun doesn't read as a judgement. */
@@ -441,16 +454,16 @@ async function bare(report, why, rest, r, base, files, u) {
   const asking = { name: r.me.area.label, dates: report.dates ? span(report.dates.from, report.dates.to) : "", questions: ["What does this report show?", ...seen.filter((s) => s.query?.kind && s.title).slice(0, 2).map((s) => `Explain “${s.title}”`)] };
   if (u.searchParams.has("ask")) return { json: askJson(report, r, null, null, asking, report.spec) };
   report.asks = asksOf(report, r, base, asking);
-  return { title: report.title, stale: "", link: base, body: unread({ report, why, area: r.me.area.label, parts: partList(seen, res, { ...w, partner }), first: firstFigure(seen, res, { ...w, partner }), partner, here: base }) };
+  return { title: report.title, stale: "", link: base, ask: askBox(report), body: unread({ report, why, area: r.me.area.label, parts: partList(seen, res, { ...w, partner }), first: firstFigure(seen, res, { ...w, partner }), partner, here: base }) };
 }
 
 /** Finished campaigns this person can see, with the result line. A campaign has finished when its real rounds are over; made-up ones don't count. */
-async function completed(r) {
+async function completed(r, pictures = false) {
   const { campaigns: rounds = [], dataAsOf } = await ask(r.who, "/options"), out = [];
   for (const c of await campaigns(r)) {
     const real = (rounds.find((x) => x.id === c.name)?.cycles ?? []).filter((x) => !x.madeUp), end = real.map((x) => x.to).sort().at(-1); if (!end || end >= dataAsOf.slice(0, 10)) continue;
-    const { data } = await current(c, r), F = makeFacts(data, { partner: r.me.role === "partner" }), p = F.get(r.area); if (!p) continue;
-    out.push({ id: c.id, name: c.name, type: F.K.type, start: day(real[0].from), end: day(end), cycles: real.length, area: p.name, status: F.status(p), statusWord: STATUS[F.status(p)], line: [F.answer(p), F.trend(p)].filter(Boolean).join(" "), href: "/r/" + c.id });
+    const { data } = await current(c, r), F = makeFacts(data, { partner: r.me.role === "partner", whole: !r.area }), p = F.get(r.area); if (!p) continue;
+    out.push({ id: c.id, name: c.name, type: F.K.type, start: day(real[0].from), end: day(end), cycles: real.length, area: p.name, status: F.status(p), statusWord: STATUS[F.status(p)], line: [F.answer(p), F.trend(p)].filter(Boolean).join(" "), href: "/r/" + c.id, first: firstPlaces(F, p, "/r/" + c.id), ...allChecks(F, p), ...(pictures ? { picture: campaignPicture(F, p, "/r/" + c.id) } : {}) });
   }
   return out;
 }
@@ -500,13 +513,13 @@ const size = (b) => b < 1e6 ? Math.max(1, Math.round(b / 1000)) + " KB" : (b / 1
 let style = { at: 0, text: "" };
 /** Only the tokens the DIGIT look needs, put in the page itself. The three fonts come later and the page doesn't wait for them. */
 function css() {
-  const files = [path.join(shared, "tokens.css"), path.join(own, "read.css"), path.join(own, "completed.css"), path.join(own, "page.js")], at = Math.max(...files.map((f) => statSync(f).mtimeMs));
+  const files = [path.join(shared, "tokens.css"), path.join(own, "../frame/frame.css"), path.join(own, "../frame/map.css"), path.join(own, "read.css"), path.join(own, "completed.css"), path.join(own, "page.js")], at = Math.max(...files.map((f) => statSync(f).mtimeMs));
   if (style.at !== at) {
-    const [tokens, mine, part, js] = files.map((f) => readFileSync(f, "utf8"));
+    const [tokens, bar, map, mine, part, js] = files.map((f) => readFileSync(f, "utf8"));
     const faces = (tokens.match(/@font-face\{[^}]*\}/g) ?? []).filter((f) => /roboto-(latin-(400|700)|condensed-latin-700)/.test(f)).map((f) => f.replace(/url\("fonts\//g, 'url("/shared/fonts/'));
     const root = /:root \{[\s\S]*?\n\}/.exec(tokens)?.[0] ?? "", digit = /\[data-theme="digit"\] \{[\s\S]*?\n\}\n@media[^\n]*/.exec(tokens)?.[0] ?? "", parts = tokens.slice(tokens.indexOf("/* ---- The few shared parts"));
     const small = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s*\n\s*/g, "").replace(/;\s+/g, ";").replace(/: +/g, ":").replace(/ \{ ?/g, "{");
-    style = { at, text: faces.join("") + small(root + digit + parts) + small(mine + part), js: js.replace(/^\s*\/\/.*$/gm, "").replace(/\n\s*/g, "\n") };
+    style = { at, text: faces.join("") + small(root + digit + parts) + small(bar + map + mine + part), js: js.replace(/^\s*\/\/.*$/gm, "").replace(/\n\s*/g, "\n") };
   }
   return style;
 }
@@ -516,9 +529,9 @@ function send(req, res, status, body, type = "text/html; charset=utf-8", more = 
   res.writeHead(status, { "content-type": type, "cache-control": "no-store", vary: "accept-encoding, cookie", "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "content-length": out.length, ...(br ? { "content-encoding": "br" } : gz ? { "content-encoding": "gzip" } : {}), ...more });
   res.end(req.method === "HEAD" ? undefined : out);
 }
-function page(req, res, status, u, r, { title, body, stale, link }) {
+function page(req, res, status, u, r, { title, body, stale, link, ask }) {
   const s = css(), nonce = randomBytes(12).toString("base64");
-  send(req, res, status, frame({ title, body, css: s.text, js: s.js, nonce, me: r?.me, people: r?.list, here: link ?? u.pathname, stale }), undefined, {
+  send(req, res, status, frame({ title, body, css: s.text, js: s.js, nonce, me: r?.me, people: r?.list, here: link ?? u.pathname, stale, ask }), undefined, {
     "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}' 'self'; font-src 'self'; img-src data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'self'`,
     ...(r?.cookie ? { "set-cookie": `cr_as=${r.cookie}; Path=/; Max-Age=31536000; SameSite=Lax` } : {}) });
 }
@@ -536,8 +549,9 @@ async function draft(req, res, u, r, id) {
   }
   if (req.method === "POST") {
     if (!["same-origin", undefined].includes(req.headers["sec-fetch-site"])) throw new Say(403, "This draft can't be opened from here", "Open it in the editor.");
-    let spec; try { spec = JSON.parse((await form(req)).get("spec")); } catch (e) { if (e instanceof Say) throw e; } if (!spec || !Array.isArray(spec.sections)) throw new Say(422, "This draft could not be read", "Open it in the editor.");
-    return go(res, keep(r, spec, "/#/edit"));
+    let spec, from = ""; try { const f = await form(req); from = f.get("from") ?? ""; spec = JSON.parse(f.get("spec")); } catch (e) { if (e instanceof Say) throw e; } if (!spec || !Array.isArray(spec.sections)) throw new Say(422, "This draft could not be read", "Open it in the editor.");
+    // `from`: a ready-made report nobody has changed yet. "Edit" opens that report, not whatever draft this browser has.
+    return go(res, keep(r, spec, /^t_[\w-]{1,80}$/.test(from) ? "/?" + new URLSearchParams({ template: from, campaign: slug(String(spec.campaign ?? "")) }) : "/#/edit"));
   }
   // Signed in, the draft is on our server. Reading it changes nothing there.
   if (req.person) {
@@ -561,7 +575,7 @@ export async function read(req, res, rest, u) {
     const v = u.searchParams.get("v"); if (req.method === "GET" && /^r_[\w-]{1,60}$/.test(id) && /^\d{1,6}$/.test(v ?? "")) { const q = new URLSearchParams(u.searchParams); q.delete("v"); return go(res, `/r/${id}@${v}${rest.slice(id.length)}${q.size ? "?" + q : ""}`); }
     r = await reader(req, u); if (ready) return go(res, await aboutOne(id, r, u));
     if (id === "campaigns.json") return send(req, res, 200, JSON.stringify({ simulation: "Demo roles, made-up data.", area: r.me.area.label, campaigns: await completed(r) }), "application/json");
-    if (id === "campaigns") return page(req, res, 200, u, r, { title: "Completed campaigns", body: campaignsPage(await completed(r), r.me.area.label) });
+    if (id === "campaigns") return page(req, res, 200, u, r, { title: "Completed campaigns", body: campaignsPage(await completed(r, true), r.me.area.label) });
     if (id === "draft") return await draft(req, res, u, r, u.searchParams.get("from") ?? more[0]);
     if (id === "files") {
       const j = jobs.get(more[0]); if (!j || j.person !== r.me.id || Date.now() - j.at > 6e5) return json(req, res, 404, { error: "This file is no longer here. Make it again." });

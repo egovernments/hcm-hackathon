@@ -1,0 +1,17 @@
+// A draft from Superset that can't be opened is said on the page and stays there. A stand-in bridge gives the answers.
+import { createServer } from "node:http"; import { spawn } from "node:child_process"; import { launch } from "./browser.mjs";
+const BACK = `${process.env.SUPERSET_URL ?? "http://127.0.0.1:8517"}/report-bridge/update/r` + "c".repeat(40), ANSWERS = { a: [404, { error: { code: "missing", message: "x" } }], b: [410, { error: { code: "expired", message: "x" } }], c: [401, { error: { code: "sign_in_again", message: "Your sign-in has run out. Sign in again and carry on: nothing you wrote is lost.", goTo: BACK } }], d: [403, { error: { code: "not_yours", message: "x" } }], e: [401, { error: { code: "sign_in_again", message: "Sign in again.", goTo: "https://evil.example.org/report-bridge/x" } }], f: [500, {}] };
+const bridge = createServer((q, r) => { const [s, j] = ANSWERS[/drafts\/(\w)/.exec(q.url)?.[1]] ?? [404, {}]; r.writeHead(s, { "content-type": "application/json" }).end(JSON.stringify(j)); }).listen(17671, "127.0.0.1");
+const k = spawn(process.execPath, ["server/server.mjs"], { cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, HOST: "127.0.0.1", PORT: "17672", BRIDGE: "http://127.0.0.1:17671", DIST: process.env.DIST ?? "dist.trial", MINE: process.env.MINE ?? "/tmp/hcm-app/mine" }, stdio: "ignore" });
+for (let i = 0; i < 90; i++) { if (await fetch("http://127.0.0.1:17672/healthz").then((r) => r.json()).then((j) => j.model, () => false)) break; await new Promise((r) => setTimeout(r, 1000)); }
+const b = await launch(); let bad = 0; const ok = (x, w, m = "") => { bad += !x; console.log(x ? "ok  " : "FAIL", w, x ? "" : m); };
+const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage(), open = async (c) => { await p.goto("about:blank"); await p.goto("http://127.0.0.1:17672/#/reports?draft=" + c.repeat(40)); await p.locator(".boot[role=alert]").waitFor({ timeout: 60000 }); await p.waitForTimeout(500); return (await p.locator(".boot[role=alert]").innerText()).replace(/\s+/g, " "); };
+const again = /This draft can't be opened here Go back to Superset and press “Make a report” again\./; let t;
+for (const c of ["a", "b"]) ok(again.test(t = await open(c)), "missing or expired: go back and press again", t);
+await p.waitForTimeout(9000); ok(await p.locator(".boot[role=alert]").count() === 1, "and it stays"); ok(/You aren't signed in here.*made-up person: .*District/.test(t), "whose pages these are, in words", t); await p.screenshot({ path: "/tmp/hcm-app/lost.png" });
+ok(/Sign in again to open this draft.*nothing you wrote is lost/.test(t = await open("c")), "a sign-in that ran out keeps the bridge's words", t); ok(await p.getByRole("link", { name: "Sign in again" }).getAttribute("href") === BACK, "and its way back");
+ok(/made by someone else/.test(t = await open("d")), "someone else's draft", t);
+await open("e"); ok(!(await p.getByRole("link", { name: "Sign in again" }).count()), "a foreign address is not passed on");
+ok(/just now/.test(t = await open("f")) && await p.getByRole("button", { name: "Try again" }).count() === 1, "bridge down: try again", t);
+await p.getByRole("button", { name: "Show the list of reports" }).click(); await p.waitForTimeout(1500); ok(!(await p.locator(".boot[role=alert]").count()), "the list is one press away");
+await b.close(); k.kill(); bridge.close(); console.log(bad ? bad + " wrong" : "all right"); process.exit(bad ? 1 : 0);

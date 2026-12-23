@@ -13,7 +13,7 @@ export type Model = { /** The short version that Home starts with. */ home?: boo
 export type Place = { dim: string; value: string };
 export type Ask = { measure: string; by: string; area: Place | null; time: string; compare: string; campaign?: string };
 export type Section = { id: string; title: string; note: string; show: string; query: Query; text?: string; ask?: Ask; scoped?: Query };
-export type Message = { id: string; subject: string; text: string; at: string; channel: string; simulated: boolean; report?: string };
+export type Message = { id: string; subject: string; text: string; at: string; channel: string; simulated: boolean; report?: string; /** The report's own name. */ title?: string };
 /** One step of the conversation. AI chat will add { kind: "assistant", text, asks } here; the thread already renders any mix. */
 export type Turn = { id: string } & ({ kind: "ask"; ask: Ask; past: Ask[]; changed?: (keyof Ask)[]; view?: "chart" | "table" | "map"; from?: string } | { kind: "report"; key: string; area?: Place | null; campaign?: string } | { kind: "message"; msg: Message } | { kind: "search"; q: string });
 export type Spec = { id: string; title: string; subtitle: string; campaign: string; audience: "internal" | "partner"; filters: Filter[]; sections: Section[]; theme: string; createdBy: string; createdAt: string };

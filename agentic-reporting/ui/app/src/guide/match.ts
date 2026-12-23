@@ -3,17 +3,17 @@ import type { Ask, CatReport, MeasureInfo, Place } from "./types.ts";
 import { fill } from "./strings.ts";
 import { lead, whyNot, areaFilter, byChoices, dLabel, dim, pickable, mLabel, mPlain, measure, newAsk, qText, vLabel, type Ctx } from "./ask.ts";
 
-const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9+ ]+/g, " ").replace(/\s+/g, " ").trim();
-const stem = (w: string) => w.length > 4 ? w.replace(/(ies)$/, "y").replace(/(ing|ed|es|s)$/, "") : w;
+import { norm, plainly, stem, wordsOf } from "./find.ts";
+
 const same = (a: string, b: string) => a === b || (a.length > 3 && stem(a) === stem(b)) || (a.length > 5 && b.length > 5 && Math.abs(a.length - b.length) < 2 && oneOff(a, b));
 function oneOff(a: string, b: string) { let i = 0; while (a[i] === b[i] && i < a.length) i++; let j = 0; while (a.at(-1 - j) === b.at(-1 - j) && j < a.length - i) j++; return Math.max(a.length, b.length) - i - j <= 1; }
 export type Suggestion = { kind: "ask"; label: string; ask: Ask } | { kind: "report"; label: string; key: string };
 export type Match = { q: string; ask?: Ask; report?: string; matched: string[]; ignored: string[]; later?: string; past?: boolean; cant?: string; unsure?: string; others: Suggestion[] };
 
 export function match(c: Ctx, q: string, home: Place | null, campaign?: string): Match {
-  const text = norm(q), stop = new Set(c.s.stop.map(norm)), words = text.split(" ").filter(Boolean), used = new Set<string>();
+  const text = plainly(q), stop = new Set(c.s.stop.map(norm)), words = text.split(" ").filter(Boolean), used = new Set<string>();
   const content = words.filter((w) => !stop.has(w));
-  const hit = (hay: string) => { const hs = norm(hay).split(" "); return content.filter((w) => hs.some((h) => same(w, h))); };
+  const hit = (hay: string) => { const hs = wordsOf(hay); return content.filter((w) => hs.some((h) => same(w, h))); };
 
   // When, where and how to split come out first, so they don't count as the topic.
   let time: string | undefined; for (const [k, re] of Object.entries(c.s.timeWords)) { const r = new RegExp(`\\b(${norm2(re)})`).exec(text); if (r) { time = k; r[0].split(" ").forEach((w) => used.add(w)); break; } }
@@ -30,7 +30,7 @@ export function match(c: Ctx, q: string, home: Place | null, campaign?: string):
   if (/\b(trend|daily|day by day|each day|every day|over time|jour par jour|evolution)\b/.test(text)) { by = "day"; words.filter((w) => /trend|daily|day|time|jour|evolution/.test(w)).forEach((w) => used.add(w)); }
 
   const score = (x: MeasureInfo) => { const a = hit(mLabel(c, x) + " " + x.label), b = hit((c.s.words[x.key] ?? "") + " " + x.synonyms.join(" ")), d = hit(mPlain(c, x)); const all = new Set([...a, ...b, ...d]); return { x, words: [...all], n: a.length * 3 + b.length * 2.5 + d.length * 0.6 + (all.size ? all.size / Math.max(1, content.length) : 0) }; };
-  const live = pickable(c.m).map(score).filter((r) => r.n > 0).sort((a, b) => b.n - a.n), later = c.m.measures.filter((x) => x.availability !== "now").map(score).filter((r) => r.n >= 3).sort((a, b) => b.n - a.n)[0];
+  const main = lead(c, area).key, live = pickable(c.m).map(score).filter((r) => r.n > 0).map((r) => r.x.key === main ? { ...r, n: r.n + 3.5 } : r) /* "coverage" and "target" mean the main figure of this campaign */.sort((a, b) => b.n - a.n), later = c.m.measures.filter((x) => x.availability !== "now").map(score).filter((r) => r.n >= 3).sort((a, b) => b.n - a.n)[0];
   const reps = c.m.questions.map((k) => ({ k, r: c.m.reports.find((r) => r.key === k.report) })).filter((k): k is { k: typeof k.k; r: CatReport } => !!k.r && k.r.availability === "now")
     .map((k) => ({ ...k, words: hit(`${qText(c, k.k)} ${k.k.ask} ${k.r.title} ${k.r.answers}`), exact: norm(qText(c, k.k)) === text || norm(k.k.ask) === text })).map((k) => ({ ...k, n: k.exact ? 99 : hit(`${qText(c, k.k)} ${k.k.ask}`).length * 2 + k.words.length * 0.5 })).filter((k) => k.n > 0).sort((a, b) => b.n - a.n);
 

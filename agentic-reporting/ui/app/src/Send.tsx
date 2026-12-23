@@ -1,6 +1,6 @@
 /* Send a report now, or again and again, or only when something falls below a limit. The sharing service decides who may get what; this shows
    its words before anything leaves. Nobody is ticked in advance, and nothing is saved or sent until a button that says so is pressed. */
-import { useEffect, useMemo, useState } from "react";
+import { useRef, useEffect, useMemo, useState } from "react";
 import { ShareExtra } from "./supersetParts";
 import { ClaimSummary, useClaims } from "./claims/ClaimsUi";
 import { Dialog } from "./Popover";
@@ -18,6 +18,8 @@ type Condition = { measure: string; per: string; op: "below" | "above"; value: n
 type Titles = { question: string | null; titles: { title: string; instead: string }[]; notShown: { title: string; instead: string; why: string }[] };
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"], cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 const PER: [string, string][] = [["state", "state"], ["lga", "district"], ["ward", "ward"], ["facility", "health facility"]];
+/** Whole teams, in words people use. A team we have no words for keeps the service's own. */
+const TEAM: Record<string, string> = { "role:national": "All national managers", "role:state": "All state managers", "role:district": "All district officers", "role:supervisor": "All field supervisors", "role:partner": "All partners", "role:analyst": "All data analysts" };
 const FILE: Record<string, string> = { pdf: "PDF", xlsx: "Excel", docx: "Word", pptx: "PowerPoint", link: "No file, only the link" };
 /** What went wrong, in words that say what to do. The browser's own message never reaches a person. */
 export function sendError(e: unknown, what = "The report wasn't sent.") {
@@ -32,7 +34,10 @@ export function SendDialog({ kind, spec, saved, mine, onClose, ensureSaved, show
   const [ch, setCh] = useState(sched ? "email" : "app"), [to, setTo] = useState<string[]>([]), [format, setFormat] = useState("pdf"), [note, setNote] = useState(""), [noteOk, setNoteOk] = useState<boolean | null>(null);
   const [when, setWhen] = useState("daily"), [time, setTime] = useState("07:00"), [weekday, setWeekday] = useState("monday"), [monthDay, setMonthDay] = useState("1"), [ends, setEnds] = useState(""), [last, setLast] = useState(spec.range && "last" in spec.range ? String(spec.range.last) : ""), [cond, setCond] = useState<Condition | null>(null);
   const [titles, setTitles] = useState<Titles | null>(null), [titlesOk, setTitlesOk] = useState<boolean | null>(null);
-  const [prev, setPrev] = useState<any>(null), [plan, setPlan] = useState<any>(null), [msg, setMsg] = useState<{ ok: boolean; t: string; link?: string; more?: string[]; again?: string } | null>(null), [busy, setBusy] = useState(false), [list, setList] = useState<any[]>([]);
+  const [prev, setPrev] = useState<any>(null), [plan, setPlan] = useState<any>(null), [msg, setMsg] = useState<{ ok: boolean; t: string; short?: string; link?: string; more?: string[]; again?: string } | null>(null), [busy, setBusy] = useState(false), [list, setList] = useState<any[]>([]);
+  const saved_ = useRef<Saved | null>(null), told = useRef<HTMLSpanElement>(null);
+  // The answer to a press stands beside the button, on every height of screen, and the keyboard goes there.
+  useEffect(() => { if (msg?.ok) told.current?.focus(); }, [msg]); useEffect(() => { setMsg((m) => (m?.ok ? null : m)); }, [when, time, weekday, monthDay, ends, last, cond]);
   useEffect(() => { cl?.settled().then(() => setRead(true)); }, []);
   useEffect(() => { if (!app.share || !can) return;
     share<People>(app.role, `/people?for=${sched ? "schedule" : "send"}&${rep ? `reportId=${rep.id}` : `audience=${partner ? "partner" : "internal"}`}`).then((d) => { setWho(d); setWhoErr(""); }).catch((e) => setWhoErr(sendError(e, "The list of people can't be read.")));
@@ -59,16 +64,18 @@ export function SendDialog({ kind, spec, saved, mine, onClose, ensureSaved, show
   }, 300); return () => { on = false; clearTimeout(h); }; }, [rep?.id, checked, rule, to.join()]);
 
   if (!app.share) return <Dialog title={sched ? "Send every…" : "Send"} size="small" onClose={onClose}><p><strong>Sending is not running at the moment.</strong> Nothing can be sent. Your report is safe: save it, and come back to this when the service is on.</p></Dialog>;
+  saved_.current = rep;
   const ask1 = titles?.question && titlesOk === null, noteAsk = !!note.trim() && toPartner && noteOk === null;
-  const keep = async () => { setBusy(true); setMsg(null); try { setRep(await ensureSaved(partner && titles ? (titlesOk ? titles.titles.map((t) => t.title) : []) : undefined)); } catch (e) { setMsg({ ok: false, t: sendError(e, "The report wasn't saved.") }); } setBusy(false); };
+  const keep = async () => { setBusy(true); setMsg(null); let r: Saved | null = null; try { r = await ensureSaved(partner && titles ? (titlesOk ? titles.titles.map((t) => t.title) : []) : undefined); setRep(r); } catch (e) { setMsg({ ok: false, t: sendError(e, "The report wasn't saved.") }); } setBusy(false); return r; };
+  const names = to.map((k) => k === "me" ? "you" : TEAM[k]?.replace(/^All/, "all") ?? groups.find((x) => x.key === k)?.label ?? byId.get(k)?.line ?? byId.get(k)?.label ?? k).join("; ");
   const go = async () => {
-    if (!rep) return; setBusy(true); setMsg(null);
+    const rep = saved_.current ?? await keep(); if (!rep) return; setBusy(true); setMsg(null);
     const extra = { ...(note.trim() ? { note: note.trim(), ...(toPartner ? { noteForPartners: noteOk === true } : {}) } : {}) };
     try {
-      if (sched) { const s = (await share(app.role, "/schedules", "POST", { reportId: rep.id, name: spec.title, when: rule, channel: ch, to, format, ...extra })).schedule; setMsg({ ok: true, link: readerLink(rep.id), t: `Set. ${s?.plain ?? ""}`, more: [s?.startNote, s?.ifNoRecords].filter(Boolean) }); }
+      if (sched) { const s = (await share(app.role, "/schedules", "POST", { reportId: rep.id, name: spec.title, when: rule, channel: ch, to, format, ...extra })).schedule; setMsg({ ok: true, link: readerLink(rep.id), short: `Set. It goes to ${names}.`, t: `Set. ${s?.plain ?? ""}`, more: [s?.startNote, s?.ifNoRecords].filter(Boolean) }); }
       else {
         const d = await share(app.role, "/shares", "POST", ch === "app" ? { reportId: rep.id, channel: "app", with: to.map((x) => x.startsWith("role:") ? { role: x.slice(5) } : { person: x }), ...(note.trim() ? { note: note.trim(), ...(toPartner ? { noteForPartners: noteOk === true } : {}) } : {}) } : { reportId: rep.id, channel: ch, to, format, ...extra }), s = d.share ?? d;
-        setMsg({ ok: true, link: readerLink(rep.id), t: s.summary ?? (ch === "app" ? "Shared. They can open it here, for their own area." : "Sent."), again: s.canTryAgain ? s.runId : undefined,
+        setMsg({ ok: true, short: (s.leftOut ?? []).length + (s.withoutFile ?? []).length || s.canTryAgain ? "Sent, but not everything. See above." : `${ch === "app" ? "Shared with" : "Sent to"} ${names}.`, link: readerLink(rep.id), t: s.summary ?? (ch === "app" ? "Shared. They can open it here, for their own area." : "Sent."), again: s.canTryAgain ? s.runId : undefined,
           more: [ch === "email" && "It went to the test inbox. No real person got it.", ...(s.leftOut ?? []).map((x: any) => `${x.label} was left out: ${x.why}`), ...(s.withoutFile ?? []).map((x: any) => `${x.label}: ${x.why}`)].filter(Boolean) });
       }
       refresh(rep.id);
@@ -78,9 +85,8 @@ export function SendDialog({ kind, spec, saved, mine, onClose, ensureSaved, show
   const tryAgain = async (run: string) => { setBusy(true); try { const d = await share(app.role, `/runs/${run}/try-again`, "POST", {}), s = d.share ?? d.run ?? d; setMsg((m) => ({ ...m!, t: s.summary ?? "Sent again.", again: s.canTryAgain ? s.runId : undefined, more: [] })); } catch (e) { setMsg({ ok: false, t: sendError(e) }); } setBusy(false); };
   const tick = (key: string, on: boolean) => { const g = groups.find((x) => x.key === key); setMsg(null); setTo(on ? [...to.filter((x) => !g?.people.includes(x)), key] : to.filter((x) => x !== key)); };
   const text = prev && (prev.text ?? prev.body ?? prev.message), left = !to.length ? "Choose who gets it." : noteAsk ? "Say if partners may read your message." : preview ? `${channel?.label} is not connected, so nothing can be sent this way.` : "";
-  const nobody = !sched && noMail && !!who && !groups.length, foot = !checked || !can || nobody ? undefined : !rep
-    ? <><span className="hint">{ask1 ? "First answer the question about the titles." : partner ? "Sending needs a saved report. This saves the partner version, without the parts partners don't get."
-      : mine ? "Sending needs a saved report. Only you can open it until you send it." : "This is someone else's report. Yours is saved beside it, and theirs doesn't change."}</span><button className="btn primary" disabled={busy || !!ask1} onClick={keep}>{busy ? "Saving…" : mine ? "Save the report" : "Save as a new report"}</button></>
+  const nobody = !sched && noMail && !!who && !groups.length, foot = !checked || !can || nobody ? undefined : msg ? <><span className={"told " + (msg.ok ? "ok" : "err")} role={msg.ok ? "status" : "alert"} tabIndex={-1} ref={told}>{msg.ok ? msg.short ?? msg.t : msg.t}</span>{msg.ok ? <><button className="btn text" onClick={onClose}>Close</button><button className="btn primary" disabled>{sched ? "Set" : "Sent"}</button></> : <button className="btn primary" disabled={busy || !!left} onClick={go}>{busy ? "Working…" : rep ? sched ? "Start sending" : "Send" : sched ? "Save and start sending" : "Save and send"}</button>}</> : !rep
+    ? <><span className="hint">{ask1 ? "First answer the question about the titles." : left || (partner ? "This also saves the partner version, without the parts partners don't get." : mine ? "This also saves the report." : "This is someone else's report. Yours is saved beside it, and theirs doesn't change.")}</span><button className="btn text" disabled={busy || !!ask1} onClick={keep}>{sched ? "See the days first" : "See the message first"}</button><button className="btn primary" disabled={busy || !!ask1 || !!left} onClick={go}>{busy ? "Working…" : sched ? "Save and start sending" : "Save and send"}</button></>
     : <><span className="hint">{left || (ch === "app" ? "People open it in this tool." : "Test only: this goes to the test inbox, not to real people.")}</span><button className="btn primary" disabled={busy || !!left} onClick={go}>{busy ? "Working…" : sched ? "Start sending" : "Send"}</button></>;
 
   return <Dialog title={sched ? "Send this every…" : "Send this report"} size="mid" onClose={onClose} foot={foot}>
@@ -95,7 +101,7 @@ export function SendDialog({ kind, spec, saved, mine, onClose, ensureSaved, show
         <fieldset><legend>How</legend><div className="seg">{[...(sched ? [] : [{ key: "app", label: "In this tool" }]), ...(chans.length ? chans : [{ key: "email", label: "Email" }])].map((c: any) => <button key={c.key} aria-pressed={ch === c.key} disabled={c.key === "email" && noMail} title={c.key === "email" && noMail ? "Your role sends in this tool only" : undefined} onClick={() => { setCh(c.key); setMsg(null); }}>{c.label}{c.connected === false && <small>Preview only</small>}</button>)}</div>{ch !== "app" && channel && <p className="hint">{channel.notice}</p>}</fieldset>
         <fieldset><legend>Who</legend>{whoErr ? <p className="err">{whoErr}</p> : !who ? <p className="hint">Reading the list of people…</p> : <>
           {(sched || ch !== "app") && <label className="tick"><input type="checkbox" checked={to.includes("me")} onChange={(e) => tick("me", e.target.checked)} />Me</label>}
-          {groups.map((g) => <div className="who-group" key={g.key}><label className="tick"><input type="checkbox" checked={to.includes(g.key)} onChange={(e) => tick(g.key, e.target.checked)} />{g.label}</label>
+          {groups.map((g) => <div className="who-group" key={g.key}><label className="tick"><input type="checkbox" checked={to.includes(g.key)} onChange={(e) => tick(g.key, e.target.checked)} />{TEAM[g.key] ?? g.label}</label>
             <div className="ticks">{g.people.map((id) => byId.get(id)!).filter(Boolean).map((p) => <label key={p.id} className="tick" title={p.why}><input type="checkbox" disabled={!p.inReport || to.includes(g.key)} checked={to.includes(p.id) || (inGroup(p.id) && p.inReport)} onChange={(e) => tick(p.id, e.target.checked)} /><span>{p.line ?? p.label}{!p.inReport && <small>Not about their area</small>}</span></label>)}</div></div>)}
           {who.note && <p className="hint">{who.note}</p>}
           {signedIn.value && <p className="hint">You can send to people in this list only. Someone outside it can't get the report by email.</p>}
@@ -116,7 +122,7 @@ export function SendDialog({ kind, spec, saved, mine, onClose, ensureSaved, show
         {!!note.trim() && toPartner && <fieldset><legend>May partners read your message too?</legend><div className="seg"><button aria-pressed={noteOk === true} onClick={() => setNoteOk(true)}>Yes</button><button aria-pressed={noteOk === false} onClick={() => setNoteOk(false)}>No, leave it out for them</button></div></fieldset>}
         {to.length > 0 && (rep ? prev && <fieldset><legend>What will arrive</legend>{prev.linksOnly?.text && !sched && <p className="links-only"><strong>{prev.linksOnly.text}</strong></p>}{(ch !== "app" || prev.error) && <div className="msg">{prev.error ?? <>{prev.subject && <b>{prev.subject}</b>}<p>{text}</p></>}</div>}{ch === "app" && !prev.error && !prev.linksOnly?.text && <p className="hint">Each person sees the figures for their own area.</p>}</fieldset>
           : <p className="hint">{!sched && who?.linkNote ? who.linkNote + " " : ""}You see the exact message once the report is saved.</p>)}
-        {msg && <div className={msg.ok ? "ok" : "err"} role="status"><p>{msg.t}{msg.link && <> Readers open it here: <a href={msg.link} target="_blank" rel="noreferrer">{msg.link}</a></>}</p>{msg.more?.map((x) => <p key={x}>{x}</p>)}{msg.again && <button className="btn small" disabled={busy} onClick={() => tryAgain(msg.again!)}>Try the file again</button>}</div>}
+        {msg && <div className={msg.ok ? "ok" : "err"}><p>{msg.t}{msg.link && <> Readers open it here: <a href={msg.link} target="_blank" rel="noreferrer">{msg.link}</a></>}</p>{msg.more?.map((x) => <p key={x}>{x}</p>)}{msg.again && <button className="btn small" disabled={busy} onClick={() => tryAgain(msg.again!)}>Try the file again</button>}</div>}
         {list.length > 0 && <div className="done"><h4>{sched ? "Being sent regularly" : "Already sent"}</h4><ul>{list.slice(0, 6).map((x) => <li key={x.id}><span>{sched ? <>{x.plain ?? x.name}{x.startNote && <small>{x.startNote}</small>}</> : `${{ app: "In this tool", email: "Email", sms: "SMS", whatsapp: "WhatsApp" }[x.channel as string] ?? x.channel}${x.withLabel ? ", " + x.withLabel : ""}${x.at || x.createdAt ? ", " + new Date(x.at ?? x.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : ""}`}</span>{(sched || x.channel === "app") && <button className="link" onClick={async () => { try { await share(app.role, `/${sched ? "schedules" : "shares"}/${x.id}`, "DELETE"); if (rep) refresh(rep.id); } catch (e) { setMsg({ ok: false, t: sendError(e, sched ? "It wasn't stopped." : "It wasn't taken back.") }); } }}>{sched ? "Stop" : "Take back"}</button>}</li>)}</ul></div>}
       </div>}
     {!checked && msg && <p className="err">{msg.t}</p>}
