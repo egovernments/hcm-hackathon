@@ -1,0 +1,124 @@
+"""Sign-in pass-through for the page.
+
+The right design is for the HCM gateway to accept the page's origin, so that the browser
+signs in to HCM itself and no password passes through this service. This is the fallback for
+where that is not available: HCM refuses requests from another origin, so the page cannot
+call its token endpoint directly.
+
+What it holds to: it forwards only to the token endpoint of the HCM this service is set up
+with; it returns the token, its lifetime, and the user's name, roles and tenant, and nothing
+else; it keeps nothing; it never logs or repeats the username, the password or the token;
+its errors are its own words, never HCM's; and it limits attempts."""
+
+from __future__ import annotations
+
+import base64
+import logging
+import threading
+import time
+from collections import OrderedDict
+from collections.abc import Callable
+
+import httpx
+
+from app.errors import CrosswalkError
+from app.settings import Settings
+
+log = logging.getLogger(__name__)
+_MOST_KEYS = 10_000
+
+
+class AttemptLimit:
+    """At most so many attempts per key in a window of time. Every attempt counts, allowed or
+    not, so guessing cannot continue at the edge of the limit."""
+
+    def __init__(self, most: int, window: float, clock: Callable[[], float] = time.monotonic):
+        self._most, self._window, self._clock = most, window, clock
+        self._lock = threading.Lock()
+        self._seen: OrderedDict[str, list[float]] = OrderedDict()
+
+    def allow(self, key: str) -> bool:
+        now = self._clock()
+        with self._lock:
+            recent = [at for at in self._seen.pop(key, []) if now - at < self._window]
+            recent.append(now)
+            self._seen[key] = recent[-(self._most + 1) :]
+            while len(self._seen) > _MOST_KEYS:
+                self._seen.popitem(last=False)
+            return len(recent) <= self._most
+
+
+def refused() -> CrosswalkError:
+    return CrosswalkError(
+        401, "SIGN_IN_REFUSED", "That username, password or tenant was not accepted"
+    )
+
+
+class SignIn:
+    def __init__(
+        self,
+        settings: Settings,
+        client: httpx.Client | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._settings = settings
+        self._client = client
+        window = settings.signin_window_seconds
+        # The address can be forged behind a proxy; the limit per username is the one that holds.
+        self._per_user = AttemptLimit(settings.signin_attempts_per_user, window, clock)
+        self._per_address = AttemptLimit(settings.signin_attempts_per_address, window, clock)
+
+    @property
+    def available(self) -> bool:
+        return self._settings.live and self._settings.signin_enabled
+
+    def sign_in(self, username: str, password: str, tenant: str, address: str) -> dict:
+        settings = self._settings
+        if not self.available:
+            raise CrosswalkError(404, "SIGN_IN_OFF", "Sign-in is not available on this service")
+        by_user = self._per_user.allow(f"{tenant}\n{username.casefold()}")
+        by_address = self._per_address.allow(address)
+        if not (by_user and by_address):
+            raise CrosswalkError(429, "TOO_MANY_ATTEMPTS", "Too many attempts. Wait a few minutes")
+        client = self._client or httpx.Client(
+            base_url=settings.hcm_url, timeout=settings.hcm_timeout_seconds
+        )
+        basic = base64.b64encode(f"{settings.hcm_client_id}:".encode()).decode()
+        form = {
+            "username": username,
+            "password": password,
+            "tenantId": tenant,
+            "grant_type": "password",
+            "scope": "read",
+            "userType": settings.hcm_user_type,
+        }
+        try:
+            # The destination is fixed by settings: nothing in the request can choose it.
+            answer = client.post(
+                settings.hcm_signin_path, data=form, headers={"Authorization": f"Basic {basic}"}
+            )
+        except httpx.HTTPError as error:
+            log.warning("sign-in could not reach HCM: error=%s", type(error).__name__)
+            raise CrosswalkError(502, "HCM_UNREACHABLE", "HCM could not be reached") from None
+        if answer.status_code >= 500:
+            log.warning("sign-in failed at HCM: status=%s", answer.status_code)
+            raise CrosswalkError(502, "HCM_ERROR", "HCM could not sign anyone in just now")
+        try:
+            body = answer.json() if answer.status_code == 200 else {}
+        except ValueError:
+            body = {}
+        token = body.get("access_token") if isinstance(body, dict) else None
+        if not token:
+            raise refused()  # HCM's own text is never passed on: it can repeat the username
+        user = body.get("UserRequest") or {}
+        return {
+            "token": token,
+            "expiresInSeconds": body.get("expires_in"),
+            "user": {
+                "name": user.get("name"),
+                "tenantId": user.get("tenantId") or tenant,
+                "roles": sorted(
+                    {role.get("code") for role in user.get("roles") or [] if role.get("code")}
+                ),
+            },
+        }

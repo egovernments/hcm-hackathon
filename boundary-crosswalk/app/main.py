@@ -23,12 +23,14 @@ from app.schemas import (
     FootprintRequest,
     LocateRequest,
     Signed,
+    SignInRequest,
     TenantsRequest,
     TranslateRequest,
     describe_rejection,
 )
 from app.service import Crosswalk
 from app.settings import DEPLOY_FILE, ROOT, Settings, load_settings
+from app.signin import SignIn
 from app.sources import BoundarySource, RoutedSource, SeedSource, seed_tenants
 from app.tree_db import DatabaseTrees
 
@@ -48,7 +50,25 @@ PAGE_HEADERS = {
 MADE_UP = "made up: seed data for demonstration, no real place, project, person or count"
 
 
-def create_app(settings: Settings | None = None, source: BoundarySource | None = None) -> FastAPI:
+def same_origin(request: Request) -> bool:
+    """A sign-in may come only from this service's own page: not from another site's script
+    or form. A browser says where a request comes from; a caller that says nothing is not a
+    browser page and is let through to the other checks."""
+    site = request.headers.get("sec-fetch-site")
+    if site and site not in ("same-origin", "none"):
+        return False
+    origin = request.headers.get("origin")
+    if not origin:
+        return True
+    host = request.headers.get("host", "")
+    return origin.split("://", 1)[-1] == host
+
+
+def create_app(
+    settings: Settings | None = None,
+    source: BoundarySource | None = None,
+    sign_in: SignIn | None = None,
+) -> FastAPI:
     settings = settings or load_settings(deploy_file=DEPLOY_FILE)
     logging.basicConfig(level=settings.log_level)
     database = ReadOnlyDatabase(settings)
@@ -71,6 +91,8 @@ def create_app(settings: Settings | None = None, source: BoundarySource | None =
     cache = TreeCache(settings.tree_cache_max_trees, settings.tree_cache_seconds)
     service = Crosswalk(settings, source, cache, Observer(settings, records))
     service.seed_tenants = frozenset(made_up)
+    sign_in = sign_in or SignIn(settings)
+    service.sign_in_available = sign_in.available
     app = FastAPI(title="Boundary crosswalk", version="0.1.0")
 
     @app.exception_handler(CrosswalkError)
@@ -133,6 +155,17 @@ def create_app(settings: Settings | None = None, source: BoundarySource | None =
     @app.post("/compare")
     def compare(request: CompareRequest) -> dict:
         return marked(request, service.compare(request))
+
+    @app.post("/signin")
+    def signin(request: Request, body: SignInRequest) -> JSONResponse:
+        if not request.headers.get("content-type", "").startswith("application/json"):
+            raise CrosswalkError(415, "JSON_ONLY", "Send the sign-in as JSON")
+        if not same_origin(request):
+            raise CrosswalkError(403, "OTHER_ORIGIN", "Sign in from this service's own page")
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        address = forwarded or (request.client.host if request.client else "unknown")
+        answer = sign_in.sign_in(body.username, body.password, body.tenantId, address)
+        return JSONResponse(answer, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
 
     @app.post("/tenants")
     def tenants(request: TenantsRequest) -> dict:

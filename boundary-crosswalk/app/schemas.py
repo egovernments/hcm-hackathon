@@ -115,6 +115,12 @@ class LocateRequest(Signed):
         return self
 
 
+class SignInRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=256)
+    tenantId: str = Name
+
+
 class TenantsRequest(BaseModel):
     """No tenant is named: the answer is the list. The sign-in is optional."""
 

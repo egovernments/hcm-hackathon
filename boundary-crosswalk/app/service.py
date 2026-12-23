@@ -64,6 +64,7 @@ class Crosswalk:
         self.geometry = GeometryStore(settings, source)
         # Tenants answered from the made-up seed files; the app sets it when it starts.
         self.seed_tenants: frozenset[str] = frozenset()
+        self.sign_in_available = False
 
     def _open(self, request: Signed) -> _Call:
         return _Call(self, request)
@@ -442,7 +443,7 @@ class Crosswalk:
             )
         answer = {
             "tenants": listed,
-            "signInAvailable": settings.live,
+            "signInAvailable": self.sign_in_available,
             "maxSubjects": settings.max_subjects,
             "recordsMode": settings.records_enabled,
         }

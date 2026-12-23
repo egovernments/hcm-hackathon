@@ -37,6 +37,15 @@ def read_defaults(path: Path = DEFAULTS_FILE) -> dict[str, str]:
 class Settings:
     hcm_url: str
     hcm_timeout_seconds: float
+    signin_enabled: bool
+    hcm_signin_path: str
+    hcm_client_id: str
+    hcm_user_type: str
+    signin_attempts_per_user: int
+    signin_attempts_per_address: int
+    signin_window_seconds: float
+    suggest_min_leaves: int
+    suggest_max_leaves: int
     seed_dir: Path
     seed_with_hcm: bool
     definitions_path: str
@@ -197,6 +206,15 @@ def load_settings(
     return Settings(
         hcm_url=values["HCM_URL"].rstrip("/"),
         hcm_timeout_seconds=_positive(values, "HCM_TIMEOUT_SECONDS", float),
+        signin_enabled=_switch(values, "SIGNIN_ENABLED"),
+        hcm_signin_path=values["HCM_SIGNIN_PATH"],
+        hcm_client_id=values["HCM_CLIENT_ID"],
+        hcm_user_type=values["HCM_USER_TYPE"],
+        signin_attempts_per_user=_positive(values, "SIGNIN_ATTEMPTS_PER_USER"),
+        signin_attempts_per_address=_positive(values, "SIGNIN_ATTEMPTS_PER_ADDRESS"),
+        signin_window_seconds=_positive(values, "SIGNIN_WINDOW_SECONDS", float),
+        suggest_min_leaves=_positive(values, "SUGGEST_MIN_LEAVES"),
+        suggest_max_leaves=_positive(values, "SUGGEST_MAX_LEAVES"),
         seed_dir=seed_dir if seed_dir.is_absolute() else ROOT / seed_dir,
         seed_with_hcm=_switch(values, "SEED_WITH_HCM"),
         definitions_path=values["BOUNDARY_DEFINITIONS_PATH"],

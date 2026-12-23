@@ -15,6 +15,7 @@ COPIES = {
     "ACCESS_HOME_TENANT": "home",
     "RECORDS_ENABLED": "true",
     "SEED_WITH_HCM": "true",
+    "SIGNIN_ENABLED": "true",
 }
 
 
@@ -101,3 +102,9 @@ def test_the_answer_holds_no_schema_name_address_or_other_secret(hcm):
         "allowed",
     ):
         assert hidden not in answer
+
+
+def test_sign_in_is_offered_only_where_the_setting_turns_it_on(hcm):
+    off = {key: value for key, value in COPIES.items() if key != "SIGNIN_ENABLED"}
+    assert tenants(TestClient(main.create_app(load_settings(off))))["signInAvailable"] is False
+    assert tenants(TestClient(main.create_app(load_settings(COPIES))))["signInAvailable"] is True
