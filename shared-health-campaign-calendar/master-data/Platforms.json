@@ -60,6 +60,18 @@
       "active": true
     },
     {
+      "code": "SPREADSHEET",
+      "name": "CSV or Excel file",
+      "labelKey": "SHCC_SOURCE_NAME_SPREADSHEET",
+      "shortLabelKey": "SHCC_SOURCE_NAME_SPREADSHEET",
+      "sourceKind": "FILE",
+      "sourceSystems": [
+        "CSV"
+      ],
+      "order": 6,
+      "active": true
+    },
+    {
       "code": "PAPER",
       "name": "Paper or entered by hand",
       "labelKey": "SHCC_SOURCE_NAME_PAPER",
@@ -72,7 +84,7 @@
         "SELF_REPORTED",
         "CALENDAR"
       ],
-      "order": 6,
+      "order": 7,
       "active": true
     }
   ]

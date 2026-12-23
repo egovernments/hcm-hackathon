@@ -159,6 +159,13 @@ public class AreaService {
         if (matches.size() == 1) {
             return matches.get(0);
         }
+        // the full path as given wins: "Nigeria / Bauchi" is the state, not the Bauchi inside it
+        String exact = AreaNames.pathKey(clean);
+        for (AreaRow m : matches) {
+            if (m.key().equals(exact)) {
+                return m;
+            }
+        }
         String given = AreaNames.displayPath(clean);
         if (matches.isEmpty()) {
             List<String> close = repository.searchByName(countryKey, last.length() > 3 ? last.substring(0, 3) : last, 5)

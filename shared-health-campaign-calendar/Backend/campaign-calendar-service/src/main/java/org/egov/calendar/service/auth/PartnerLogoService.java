@@ -1,6 +1,7 @@
 package org.egov.calendar.service.auth;
 
 import lombok.RequiredArgsConstructor;
+import org.egov.calendar.domain.StoredCampaign;
 import org.egov.calendar.exception.CustomException;
 import org.egov.calendar.exception.ErrorCodes;
 import org.egov.calendar.repository.PartnerLogoRepository;
@@ -16,6 +17,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -83,11 +85,25 @@ public class PartnerLogoService {
         return logos.find(userId).map(l -> path(userId, l.updatedTime())).orElse(null);
     }
 
-    /** The logo paths of these partners, for their campaigns; partners without one are left out. */
-    public Map<UUID, String> urls(Collection<UUID> userIds) {
+    /**
+     * The logo path of each of these campaigns, by campaign id. Only campaigns of the partner's own organisation have
+     * one: a partner can also add other organisations' campaigns (from a file), and those never carry this logo.
+     */
+    public Map<UUID, String> urlsOf(Collection<StoredCampaign> campaigns) {
+        Map<UUID, PartnerLogoRepository.Owner> owners = logos.owners(
+                campaigns.stream().map(StoredCampaign::getCreatedBy).filter(Objects::nonNull).toList());
         Map<UUID, String> out = new HashMap<>();
-        logos.updatedTimes(userIds).forEach((id, time) -> out.put(id, path(id, time)));
+        for (StoredCampaign c : campaigns) {
+            PartnerLogoRepository.Owner o = c.getCreatedBy() == null ? null : owners.get(c.getCreatedBy());
+            if (o != null && sameOrganisation(o.organisation(), c.getOrganisationName())) {
+                out.put(c.getId(), path(c.getCreatedBy(), o.updatedTime()));
+            }
+        }
         return out;
+    }
+
+    private static boolean sameOrganisation(String a, String b) {
+        return a != null && b != null && !a.isBlank() && a.trim().equalsIgnoreCase(b.trim());
     }
 
     public static String path(UUID userId, long updatedTime) {
