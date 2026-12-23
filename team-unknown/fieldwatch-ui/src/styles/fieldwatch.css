@@ -382,6 +382,8 @@ button.fw-counter[aria-pressed="true"] { border-color: var(--fw-header); box-sha
 .fw-flagcard h2 { margin: 2px 0 8px; }
 .fw-flagcard .tags { display: flex; gap: 6px 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .fw-flagcard .explain { font-size: 17px; margin-bottom: 8px; }
+.fw-flagcard .ai-note { font-size: 15px; background: #f7f5fd; border-left: 3px solid #c9bdf3; padding: 6px 10px; border-radius: 0 var(--fw-radius) var(--fw-radius) 0; margin-bottom: 8px; }
+.fw-flagcard .ai-note p { margin: 4px 0 0; }
 .fw-flagcard .innocent { color: var(--fw-ink-2); font-size: 15px; background: var(--fw-surface-2); border-left: 3px solid var(--fw-line); padding: 6px 10px; border-radius: 0 var(--fw-radius) var(--fw-radius) 0; }
 .fw-facts { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; font-size: 14px; margin: 12px 0 0; }
 .fw-facts dt { color: var(--fw-ink-2); }

@@ -120,10 +120,10 @@ function Outcome({ c, groups, nameOf, asOf }) {
 
 // ------------------------------------------------------------ rule review
 
-/** "Draft by the AI: Deliveries in the window over 20 → over 24." */
+/** "AI suggestion: Deliveries in the window over 20 → over 24." */
 function draftText({ draft, current, unitOf }) {
   const changes = ruleChanges(draft, current, unitOf);
-  const who = draft.proposedBy === "AI" ? "Draft by the AI" : "Draft";
+  const who = draft.proposedBy === "AI" ? "AI suggestion" : "Draft";
   return changes.length ? `${who}: ${changes.join("; ")}.` : `${who} waiting (version ${draft.version}).`;
 }
 

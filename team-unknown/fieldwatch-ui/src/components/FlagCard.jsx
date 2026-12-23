@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Button, Card, ErrorState, Loader, Notice, SeverityTag, StatusTag } from "./ui.jsx";
+import { AiTag, Button, Card, ErrorState, Loader, Notice, SeverityTag, StatusTag } from "./ui.jsx";
 import { MeasureBar, Trail } from "./FlagParts.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
 import { ACTIONS, ACTION_ORDER, CHECKS, FINAL_STATUSES, LEVELS, RULE_INFO, STATUS_ORDER, STATUS } from "../utils/constants.js";
@@ -52,10 +52,18 @@ export function FlagSummary({ flag, tz, now, variant = "panel" }) {
         {timer && <span className={`fw-timer ${timer.tone}`}>{timer.text}</span>}
       </div>
       <StepTrack status={flag.status} />
-      <p className="explain">
-        {flag.explanation}{" "}
-        {flag.explanationSource === "ai" && <span className="fw-tag ai" title="Written by AI from the flag's facts; the rule decided the flag">AI-written</span>}
-      </p>
+      <p className="explain">{flag.explanation}</p>
+      {flag.aiExplanation?.text && (
+        <div className="ai-note" role="note" aria-label="AI suggestion">
+          <AiTag title="Made by AI from the flag's facts. The rule's sentence above raised the flag; you decide what to do." />
+          <p>{flag.aiExplanation.text}</p>
+          {flag.aiExplanation.nextStep && (
+            <p>
+              <b>Next step:</b> {flag.aiExplanation.nextStep}
+            </p>
+          )}
+        </div>
+      )}
       <p className="innocent">
         <b>Possible innocent reason:</b> {flag.innocentReason}
       </p>

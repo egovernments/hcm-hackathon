@@ -136,7 +136,7 @@ function newFlag(def) {
     released: false, suppressed: false, status: "NEW", level: 1, rowVersion: 1, context: {}, trail: [],
     ackDue: null, closeDue: null, escNext: null, closeEscalated: false, closedAt: null, reviewedAt: null,
     emailAt: null, emailed: false, applied: new Set(), commentChecks: [],
-    explanationSource: def.id === 1004 && !ENGINE ? "ai" : "template",
+    aiSample: def.id === 1004 && !ENGINE,
   };
 }
 
@@ -446,12 +446,21 @@ function readOnlyReason(user, f) {
 const infoOf = (f) => RULE_INFO[f.ruleId] || {};
 const versionOf = (f) => db.rules.get(f.ruleId).versions.find((v) => v.version === f.ruleVersion);
 
+/**
+ * Made-up sample of the AI design's "Why this flag" text, for flag 1004
+ * (R-LOAD-01), in the shape of its planned explanation/v1 answer. It comes
+ * beside the rule's own sentence and never replaces it.
+ */
+function aiExplanation(f) {
+  if (!f.aiSample) return null;
+  return {
+    text: "The most likely cause is a shipment that reached this worker but was not yet accepted in the app, so the stock they hold looks smaller than it is.",
+    nextStep: "Before calling, check whether a shipment to them is still waiting to be accepted.",
+  };
+}
+
 /** The rule's explanation template filled in, as the engine does. */
 function explanation(f) {
-  if (f.explanationSource === "ai") {
-    // Sample of an AI-written explanation, for flag 1004 (R-LOAD-01).
-    return `${f.workerRef} has given out or returned ${f.measured}% more of one product than they received, against a limit of ${f.threshold}%. Before calling, check whether a shipment to them is still waiting to be accepted in the app.`;
-  }
   const values = { ...f.ruleParams, measured: f.measured, threshold: f.threshold };
   return versionOf(f).explanation.replace(/\{(\w+)\}/g, (all, key) => (key in values ? String(values[key]) : all));
 }
@@ -560,7 +569,7 @@ function detail(f, user) {
   };
   if (ENGINE) return flag;
   return {
-    ...flag, explanationSource: f.explanationSource, readOnlyReason: canAct(user, f) ? null : readOnlyReason(user, f),
+    ...flag, aiExplanation: aiExplanation(f), readOnlyReason: canAct(user, f) ? null : readOnlyReason(user, f),
   };
 }
 

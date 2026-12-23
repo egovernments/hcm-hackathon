@@ -50,3 +50,9 @@ test("a stale flag is reloaded, and the typed text is kept", async () => {
   expect(screen.getByLabelText(/What you found/).value).toBe("My text");
   expect(onClose).not.toHaveBeenCalled();
 });
+
+test("every free-text box asks not to type names or phone numbers", () => {
+  open("CONFIRM");
+  // "What you found" and "Note": both text boxes, and not the contact choice.
+  expect(screen.getAllByText(/Do not type names or phone numbers\./)).toHaveLength(2);
+});

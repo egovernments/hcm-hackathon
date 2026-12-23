@@ -36,6 +36,16 @@ export function StatusTag({ status }) {
   return <span className={`fw-tag fw-status ${status}`}>{STATUS[status]?.label || status}</span>;
 }
 
+/**
+ * The one label for anything AI made, as the AI design asks: "AI suggestion".
+ * Show the rule's own words beside it; a person decides.
+ */
+export const AiTag = ({ suffix = "", title = "Made by AI. It decides nothing: a person does." }) => (
+  <span className="fw-tag ai" title={title}>
+    AI suggestion{suffix}
+  </span>
+);
+
 export const Loader = ({ label = "Loading" }) => (
   <div className="fw-loader" role="status">
     {label}…

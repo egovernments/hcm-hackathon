@@ -4,7 +4,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Card } from "../../components/ui.jsx";
+import { AiTag, Card } from "../../components/ui.jsx";
 import { FlagFilters, FlagList, toQuery } from "../../components/FlagList.jsx";
 import { AreaMap, AreaTable } from "../../components/AreaMap.jsx";
 import { FlagPanel } from "../../components/FlagCard.jsx";
@@ -59,7 +59,7 @@ function Overview({ summary, brief, filters, onFilter }) {
       {brief !== null && (
         <section className="fw-brief" aria-live="polite" aria-label="Day so far">
           <header>
-            Day so far {brief?.source === "ai" && <span className="fw-tag ai">AI-written</span>}
+            Day so far {brief?.source === "ai" && <AiTag />}
           </header>
           <p>{brief ? brief.text : "…"}</p>
         </section>

@@ -39,7 +39,7 @@ test("a draft says what it changes against the version that runs", async () => {
   await open();
   expect(screen.getByText("Deliveries in the window over 20 deliveries → over 24 deliveries")).toBeTruthy();
   expect(screen.getByText(/draft v4/)).toBeTruthy();
-  expect(screen.getByText("AI draft")).toBeTruthy();
+  expect(screen.getByText("AI suggestion")).toBeTruthy();
 });
 
 test("reject asks why and sends nothing until it is given", async () => {

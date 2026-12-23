@@ -3,7 +3,7 @@
 // numbers only: real data has no confirmed anomalies, so there is no
 // accuracy score; SMEs review a sample of flags instead.
 
-import { Card, ErrorState, Loader, Notice } from "../../components/ui.jsx";
+import { AiTag, Card, ErrorState, Loader, Notice } from "../../components/ui.jsx";
 import { useSession } from "../../components/Shell.jsx";
 import { isMissing, useBrief, useMetrics } from "../../hooks/fieldwatch/index.js";
 import { formatDuration, formatPct, formatTime, plural } from "../../utils/format.js";
@@ -191,7 +191,7 @@ export default function Scoreboard() {
         {!isMissing(brief) && (
           <Card aria-labelledby="brief-h">
             <h2 id="brief-h" className="fw-section-title">
-              End-of-day brief {brief.data?.source === "ai" && <span className="fw-tag ai">AI-written</span>}
+              End-of-day brief {brief.data?.source === "ai" && <AiTag />}
             </h2>
             {brief.isLoading ? <Loader /> : brief.error ? <ErrorState error={brief.error} onRetry={brief.refetch} /> : <p>{brief.data?.text}</p>}
           </Card>

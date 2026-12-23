@@ -16,7 +16,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Choices, Field, Modal, Notice, useToast } from "./ui.jsx";
-import { ACTIONS, ACTION_TYPES, CONTACT, REASONS, THRESHOLD_REASONS } from "../utils/constants.js";
+import { ACTIONS, ACTION_TYPES, CONTACT, NO_PERSONAL_DETAILS, REASONS, THRESHOLD_REASONS } from "../utils/constants.js";
 import { useMe, useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError, FIELD_CODES, fieldName, isCode } from "../services/errors.js";
 import { aiStatusQuery } from "../services/ai.js";
@@ -188,7 +188,7 @@ export function TransitionDialog({ flag, action, onClose }) {
             <Field
               key={f.name}
               label={f.label}
-              hint={f.hint}
+              hint={f.kind === "textarea" ? [f.hint, NO_PERSONAL_DETAILS].filter(Boolean).join(" ") : f.hint}
               error={errors[f.name]}
               warning={warnings[f.name] && { title: VERDICT_LABELS[warnings[f.name].verdict], text: warnings[f.name].reason }}
               required={f.required}

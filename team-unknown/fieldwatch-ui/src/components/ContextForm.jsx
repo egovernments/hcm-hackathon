@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Notice, useToast } from "./ui.jsx";
-import { ACTION_TYPES, CONTACT, FINAL_STATUSES } from "../utils/constants.js";
+import { ACTION_TYPES, CONTACT, FINAL_STATUSES, NO_PERSONAL_DETAILS } from "../utils/constants.js";
 import { useUpdateContext } from "../hooks/fieldwatch/index.js";
 import { FIELD_CODES, fieldName, isCode } from "../services/errors.js";
 
@@ -81,7 +81,7 @@ export function ContextForm({ flag, otherFlags = [] }) {
             </select>
           )}
         </Field>
-        <Field label="What you found" hint="Up to 500 characters." error={errors.finding}>
+        <Field label="What you found" hint={`Up to 500 characters. ${NO_PERSONAL_DETAILS}`} error={errors.finding}>
           {(p) => <textarea {...p} className="fw-textarea" maxLength={500} value={values.finding} onChange={(e) => set("finding", e.target.value)} />}
         </Field>
         <div className="fw-form-row">
@@ -97,7 +97,7 @@ export function ContextForm({ flag, otherFlags = [] }) {
             {(p) => <input {...p} type="date" className="fw-input" value={values.action_due} onChange={(e) => set("action_due", e.target.value)} />}
           </Field>
         </div>
-        <Field label="Outcome" hint="What changed. Up to 500 characters." error={errors.outcome}>
+        <Field label="Outcome" hint={`What changed. Up to 500 characters. ${NO_PERSONAL_DETAILS}`} error={errors.outcome}>
           {(p) => <textarea {...p} className="fw-textarea" maxLength={500} value={values.outcome} onChange={(e) => set("outcome", e.target.value)} />}
         </Field>
         {otherFlags.length > 0 && (

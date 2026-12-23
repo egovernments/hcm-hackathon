@@ -31,3 +31,17 @@ test("a finished flag is finished, not read only", () => {
   expect(screen.getByText("Closed. No further steps.")).toBeTruthy();
   expect(screen.queryByText("Read only")).toBeNull();
 });
+
+test("AI text is labelled AI suggestion and comes beside the rule's own sentence", () => {
+  show({ explanation: "The rule's sentence.", aiExplanation: { text: "Likely a late shipment.", nextStep: "Check the shipment." } });
+  expect(screen.getByText("The rule's sentence.")).toBeTruthy();
+  const note = screen.getByRole("note", { name: "AI suggestion" });
+  expect(note.textContent).toContain("AI suggestion");
+  expect(note.textContent).toContain("Likely a late shipment.");
+  expect(note.textContent).toContain("Next step: Check the shipment.");
+});
+
+test("without AI text there is no AI box", () => {
+  show({});
+  expect(screen.queryByRole("note", { name: "AI suggestion" })).toBeNull();
+});

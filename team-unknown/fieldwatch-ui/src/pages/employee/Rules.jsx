@@ -7,7 +7,7 @@
 //   /rule/v1/_preview and /rule/v1/_update (ACTIVATE, PAUSE, REJECT).
 
 import { useEffect, useRef, useState } from "react";
-import { Button, Card, ErrorState, Field, Loader, Modal, Notice, SeverityTag, useToast } from "../../components/ui.jsx";
+import { AiTag, Button, Card, ErrorState, Field, Loader, Modal, Notice, SeverityTag, useToast } from "../../components/ui.jsx";
 import { useSession } from "../../components/Shell.jsx";
 import {
   isMissing, useCreateRule, useDecideRule, useDraftRule, useMetrics, usePreviewRule, useRuleDrafts, useRuleVersions, useRules, useSignals,
@@ -416,7 +416,7 @@ function VersionHistory({ ruleId, unitOf, tz }) {
                   {v.severity && <> · <SeverityTag severity={v.severity} /></>}
                 </td>
                 <td className="fw-small">
-                  {v.proposedBy === "AI" ? <span className="fw-tag ai">AI draft</span> : "A person"}
+                  {v.proposedBy === "AI" ? <AiTag /> : "A person"}
                   {v.basedOnVersion != null && <span className="fw-muted"> from v{v.basedOnVersion}</span>}
                   {v.reason && <div>{v.reason}</div>}
                 </td>
@@ -511,7 +511,7 @@ export function RuleDrafts({ canEdit, rules = [], unitOf = () => "", onEdit }) {
           <div key={`${d.id}-${d.version}`} className="fw-suggestion">
             <div className="fw-small fw-muted">
               {d.id} · {d.title} · draft v{d.version}
-              {d.basedOnVersion != null && <> from v{d.basedOnVersion}</>} {d.proposedBy === "AI" && <span className="fw-tag ai">AI draft</span>}
+              {d.basedOnVersion != null && <> from v{d.basedOnVersion}</>} {d.proposedBy === "AI" && <AiTag />}
             </div>
             {changes.length ? (
               <ul className="change fw-num">
@@ -568,7 +568,7 @@ function DraftRule({ rules = [], unitOf, onUseDraft }) {
       {d && (
         <div className="fw-editor">
           <div className="fw-small fw-muted">
-            Draft for {d.rule.id} ({d.rule.title}) <span className="fw-tag ai">AI draft: check it</span>
+            Draft for {d.rule.id} ({d.rule.title}) <AiTag suffix=": check it" />
           </div>
           <ul className="fw-small fw-num">
             {ruleChanges(d.rule, current, unitOf).map((c) => <li key={c}>{c}</li>)}

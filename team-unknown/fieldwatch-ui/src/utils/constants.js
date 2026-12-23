@@ -65,6 +65,9 @@ export const ACTION_TYPES = {
   OTHER: "Other",
 };
 
+/** Hint under every free-text box of a flag: notes are kept and read by others (AI design, privacy). */
+export const NO_PERSONAL_DETAILS = "Do not type names or phone numbers.";
+
 export const CONTEXT_FIELDS = {
   contact_made: "Contact made",
   finding: "What you found",
