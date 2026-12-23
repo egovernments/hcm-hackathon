@@ -28,7 +28,7 @@ Say it first and last. Everything else in the demo is evidence for it.
 | You know which data each tab is on | **Say what `/health` shows; never say "real data" on a tab that says `sample`** |
 | A clean start | Decisions and plan versions are now stored and come back on reload, so a reload does not clear them. Start each day again before the demo: open `/?reset=1` on the local address and on the deployed address |
 | Browser | One window, zoom 100%. Tab 1: local, Day 2. Tab 2: the deployed address, Close the day, Day 2. A third tab at phone width if you show step 9 |
-| Tests | `python3 -m unittest discover -s tests` passes (117 tests on 23 December) |
+| Tests | `python3 -m unittest discover -s tests` passes (134 tests on 23 December) |
 | Fallback | A recording of this walk-through is open in another window (§5) |
 
 One person speaks, one person clicks. The person who clicks does not speak.
@@ -49,9 +49,9 @@ One person speaks, one person clicks. The person who clicks does not speak.
 | **3:10** | Click **Confirm plan and notify teams** | "Confirmed, as Version 2. Every run, recommendation, decision and plan version is kept, so anyone can ask later what was known and who decided." |
 | **3:25** | Click **Day summary**, then **Campaign summary** | "The day ends with what went well, what went badly and what was done about it. The same record builds the end-of-campaign view." |
 | **3:40** | Scroll to **Mobile app** | "And this is what a team lead receives. These twelve phone screens are pictures of the design, not a working app." |
-| **3:50** | Switch to tab 2: the deployed address, **Close the day**, Day 2 | "The same service, deployed, reading the shared database read-only: one ward of a campaign in Punjab, six teams, aggregates only. On this day it raises three risks, ranked: at this pace the campaign will not finish on time, Team 4 is below its plan, and Team 3 is far under its day. `[changes]` Two of the nine rules, missed children and another team in the area, are not read on real data yet. The same screen is also a page inside the HCM Console. Nine rules, stored decisions, a checked plan, 117 tests." Then the one sentence from §1. |
+| **3:50** | Switch to tab 2: the deployed address, **Close the day**, Day 2 | "The same service, deployed, reading the shared database read-only: one ward of a campaign in Punjab, six teams, aggregates only. On this day it raises three risks, ranked: at this pace the campaign will not finish on time, Team 4 is below its plan, and Team 3 is far under its day. `[changes]` Two of the nine rules, missed children and another team in the area, are not read on real data yet. The same screen is also a page inside the HCM Console. Nine rules, stored decisions, a checked plan, 134 tests." Then the one sentence from §1. |
 
-**If you have 3 minutes,** drop 0:25 and 3:25. **If you have 5,** add Day 1 after 0:45: click **Day 1**, show the "view only" note and the starting plan, and say that earlier days can be read but not changed.
+**If you have 3 minutes,** drop 0:25 and 3:25. **If you have 5,** add Day 1 after 0:45: click **Day 1**, show the "view only" note and the starting plan, and say that earlier days can be read but not changed. **Or, for the rules (about 40 seconds, sample tab):** click **Settings**. Say: "Each campaign type gets a prepared set of rules, all on. A supervisor switches off what does not apply or changes a threshold, and can reset it." Choose **16:00**, click **Run the hourly check**: "Some rules are also checked every hour. Refusals in Village 7 passed ten percent at four o'clock, so the supervisor got one alert with the suggested action. It is not repeated." Run `/?reset=1` first, so no alert is already there.
 
 ## 4. What we say, and what we do not
 
@@ -74,7 +74,9 @@ One person speaks, one person clicks. The person who clicks does not speak.
 | Does it change anything in HCM? | No. It reads aggregates and writes only to its own store. Targets, instructions and notifications stay there. |
 | Is it part of HCM? | The screen is a page of the HCM Console's dashboard module in our build of the console, and reuses the console login. The home card is in our build only. |
 | Who decided? | Each decision stores the HCM user who made it. Sign-in on the service's own address was tested against a stand-in for HCM only. |
-| Would it work for another campaign? | The campaign, its days, the team mapping and the thresholds are configuration. Not yet shown on a second campaign. `[changes]` |
+| Would it work for another campaign? | The campaign, its days, the team mapping and the thresholds are configuration. The rules file prepares a set for each campaign type; the sets for bed nets and spraying are assumed and not run on such a campaign. `[changes]` |
+| Can a programme change the rules? | Yes, per campaign: switch a rule off or change a threshold on the rules page, and reset it. The change is stored with who made it and applies from the next run. Adding a new rule still needs code. |
+| Does the supervisor have to wait until six? | Three rules are also checked every hour and raise one alert when the threshold is reached. Shown on sample data; the real demo day raises none. Alerts are stored and shown on the rules page; nothing is sent to a phone. `[changes]` |
 | Why no map? | The shared data has no boundary shapes, and household location is restricted. |
 
 ## 5. When something breaks
@@ -98,6 +100,7 @@ Do not fix anything in front of the audience.
 | 1:50 "here I press the button" | W2-01 is built in the service. Not yet rehearsed on the screen | If a second run on the screen reopens the risk in rehearsal: "The next run reopened it by itself", and start a run instead of pressing No reply |
 | 3:25 summaries | W2-02 and W2-03 are built in the service. On real data both summaries are drawn from the API | No change to the words |
 | 3:50 "three risks" and "two of the nine rules are not read" | A rules change, or missed children or another team's area is read on real data | Read the risks that are on the screen |
+| Rules page and hourly alert | The deployed service is redeployed with it; an alert shows on the main screen | Show it on the deployed tab; drop "on the rules page" |
 | 3:50 figures | Any change to the read layer or the rules | Read what the screen shows. Recount the tests |
 | 0:25 and 0:45 "Today so far" | **Done 23 December (W1-11).** On real data it reads the service, as of 14:00 | No change: the walk-through shows it on the sample tab |
 
