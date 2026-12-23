@@ -104,7 +104,7 @@
         echoCancellation: !off('ec'),
         autoGainControl: !off('agc'),
       };
-      const voice = stub ? new StubVoiceEngine({ loop: true }) : createVoice({ audio });
+      const voice = stub ? new StubVoiceEngine({ loop: true }) : createVoice({ audio, gate: !off('gate') });
       if (stub) $('mode').textContent = 'STUB: no microphone, fake commands.';
 
       const fields = createFields($('who'), 'voice');

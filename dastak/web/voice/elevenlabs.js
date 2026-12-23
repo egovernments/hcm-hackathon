@@ -2,6 +2,8 @@ import { VoiceEngine } from './engine.js';
 import { parseSegment, partsAfter, settledCommands } from './matcher.js';
 import { audioMessage, readMessage, scribeUrl } from './scribe.js';
 import { SpeechQueue } from './speaker.js';
+import { VoiceGate } from './gate.js';
+import { trustCommitted, trustUncommitted } from './trust.js';
 export const SPOKEN = {
     signalLost: 'Signal lost, reconnecting',
     noSignal: 'No signal yet, still trying',
@@ -21,6 +23,8 @@ export const STABLE_MS = 10_000;
 export const SILENT_MIC_MS = 4000;
 /** A bare "Dastak" this long unchanged in a partial is not followed by "done". Matches the server's pause. */
 export const SETTLE_MS = 800;
+/** The scored copy of a commit follows at once; without it, short text is dropped. */
+export const SCORES_WAIT_MS = 1000;
 export const ECHO_TAIL_MS = 300;
 export const MEDIA_KEY_DEBOUNCE_MS = 800;
 const TICK_MS = 250;
@@ -51,9 +55,12 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
     lastCommand = null;
     pressedAt = -Infinity;
     releaseMediaKey;
-    constructor(env) {
+    gate;
+    /** `gate: false` sends the microphone as it is, room noise included. */
+    constructor(env, options = {}) {
         super();
         this.env = env;
+        this.gate = options.gate === false ? null : new VoiceGate();
         this.speaker = new SpeechQueue((text) => env.say(text), () => env.hush(), (busy) => {
             this.speaking = busy;
             if (!busy)
@@ -141,7 +148,10 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
             return;
         // Silence rather than nothing: the server closes an idle socket after 15 s.
         const muted = this.speaking || this.audioAt < this.mutedUntil;
-        session.socket?.send(audioMessage(muted ? new Int16Array(pcm.length) : pcm));
+        if (muted)
+            this.gate?.reset();
+        const sent = muted ? new Int16Array(pcm.length) : (this.gate?.push(pcm) ?? pcm);
+        session.socket?.send(audioMessage(sent));
     }
     async connect() {
         const attempt = ++this.attempt;
@@ -225,24 +235,53 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
             session.partial = '';
             session.fired = 0;
             this.emit('partial', '');
-            this.commit(event.text, fired);
+            const scored = session.scored;
+            session.scored = undefined;
+            if (scored?.text === event.text)
+                this.commit(event.text, fired, scored.words);
+            else
+                session.pending = { text: event.text, fired, at: Date.now() };
+        }
+        else if (event.type === 'scored') {
+            const pending = session.pending;
+            if (pending?.text === event.text) {
+                session.pending = undefined;
+                this.commit(pending.text, pending.fired, event.words);
+            }
+            else {
+                session.scored = { text: event.text, words: event.words };
+            }
         }
         else if (event.type === 'failed') {
             console.warn('speech service:', event.reason);
             this.lost();
         }
     }
-    /** `fired` commands at the start of the segment were already acted on from partials. */
-    commit(segment, fired = 0) {
+    /**
+     * `fired` commands at the start of the segment were already acted on from
+     * partials. Short text that was not confidently heard is dropped; commands
+     * in the same segment still count.
+     */
+    commit(segment, fired, words) {
         if (!segment.trim())
             return;
         this.emit('heard', segment);
-        for (const part of partsAfter(parseSegment(segment), fired)) {
+        const parts = partsAfter(parseSegment(segment), fired);
+        const text = parts.flatMap((part) => ('text' in part ? [part.text] : [])).join(' ');
+        const trusted = trustCommitted(text, words);
+        for (const part of parts) {
             if ('command' in part)
                 this.command(part.command);
-            else
+            else if (trusted)
                 this.keep(part.text);
         }
+    }
+    flushPending(session) {
+        const pending = session.pending;
+        if (!pending)
+            return;
+        session.pending = undefined;
+        this.commit(pending.text, pending.fired, undefined);
     }
     /**
      * Acts on commands in the partial that can no longer change, without waiting
@@ -283,13 +322,16 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
         this.session = null;
         clearTimeout(session.connectTimer);
         clearTimeout(session.stableTimer);
-        // Words received but never committed are still part of the visit.
+        this.flushPending(session);
+        // Words received but never committed are still part of the visit, unless
+        // they are a lone guess the recogniser has been repeating in the quiet.
         if (session.partial) {
             this.emit('partial', '');
-            for (const part of partsAfter(parseSegment(session.partial), session.fired)) {
-                if ('text' in part)
-                    this.keep(part.text);
-            }
+            const text = partsAfter(parseSegment(session.partial), session.fired)
+                .flatMap((part) => ('text' in part ? [part.text] : []))
+                .join(' ');
+            if (trustUncommitted(text))
+                this.keep(text);
         }
         session.socket?.close();
         session.settle(false);
@@ -334,6 +376,8 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
             this.lost();
             return;
         }
+        if (session.pending && now - session.pending.at >= SCORES_WAIT_MS)
+            this.flushPending(session);
         if (session.partial && now - session.partialAt >= SETTLE_MS)
             this.early(session, true);
     }

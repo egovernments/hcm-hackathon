@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { DEFAULT_GATE } from '../gate.js';
 import {
   CONNECT_TIMEOUT_MS,
   ElevenLabsVoiceEngine,
   QUIET_RECONNECT_MS,
   RETRY_MS,
+  SCORES_WAIT_MS,
   SETTLE_MS,
   SILENT_SERVER_MS,
   SPOKEN,
@@ -14,6 +16,15 @@ import {
 const flush = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
+
+/** The words of `text` as the server scores them, spaces between. */
+const scored = (text, logprob) =>
+  text
+    .split(' ')
+    .flatMap((word, i) => [
+      ...(i ? [{ text: ' ', type: 'spacing', start: i, end: i, logprob: 0 }] : []),
+      { text: word, type: 'word', start: i, end: i + 1, logprob },
+    ]);
 
 function fakeEnv() {
   const env = {
@@ -42,7 +53,12 @@ function fakeEnv() {
         receive: (message_type, more = {}) =>
           handlers.message(JSON.stringify({ message_type, ...more })),
         ready: () => socket.receive('session_started', { session_id: 's', config: {} }),
-        commit: (text) => socket.receive('committed_transcript', { text }),
+        // As the server sends it: the text, then the same text scored word by word.
+        commit: (text, logprob = -0.4) => {
+          socket.receive('committed_transcript', { text });
+          socket.receive('committed_transcript_with_timestamps', { text, words: scored(text, logprob) });
+        },
+        commitPlain: (text) => socket.receive('committed_transcript', { text }),
         drop: () => handlers.closed(),
       };
       env.sockets.push(socket);
@@ -51,7 +67,7 @@ function fakeEnv() {
     async openMic(onAudio, onLost) {
       if (env.micError) throw env.micError;
       env.mics++;
-      env.audio = () => onAudio(new Int16Array(1600).fill(1000));
+      env.audio = (pcm = new Int16Array(1600).fill(1000)) => onAudio(pcm);
       env.loseMic = onLost;
       return { description: 'fake mic', close: () => env.micClosed++ };
     },
@@ -73,11 +89,15 @@ function fakeEnv() {
   return env;
 }
 
-async function listening(t) {
+/**
+ * Most tests feed a steady tone, which the voice gate would rightly silence as
+ * room noise, so it is off unless a test asks for it.
+ */
+async function listening(t, options = { gate: false }) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000 });
   t.mock.method(console, 'warn', () => {});
   const env = fakeEnv();
-  const engine = new ElevenLabsVoiceEngine(env);
+  const engine = new ElevenLabsVoiceEngine(env, options);
   const seen = { commands: [], errors: [], transcripts: [], statuses: [], order: [] };
   engine.on('command', (c) => (seen.commands.push(c), seen.order.push(c)));
   engine.on('transcript', (text) => (seen.transcripts.push(text), seen.order.push(text)));
@@ -392,4 +412,81 @@ test('stop releases everything and nothing reconnects', async (t) => {
   await flush();
   assert.equal(env.sockets.length, 1);
   assert.deepEqual(seen.errors, []);
+});
+
+// --- Silence and noise: nothing nobody said may reach the transcript. ---
+
+/** Hiss at `level` RMS, as auto gain makes of a quiet room. */
+const hiss = (level, seed) => {
+  let state = seed;
+  return Int16Array.from({ length: 1600 }, () => {
+    state = (state * 1103515245 + 12345) % 2 ** 31;
+    return Math.round((state / 2 ** 31 - 0.5) * 2 * level * Math.sqrt(3));
+  });
+};
+const tone = () => Int16Array.from({ length: 1600 }, (_, i) => Math.round(4000 * Math.sin(i / 7)));
+const loudest = (message) => Math.max(...decode(message).map(Math.abs));
+
+test('with the gate on, a silent or hissing room reaches the server as silence', async (t) => {
+  const { env, socket } = await listening(t, {});
+  for (let i = 0; i < 100; i++) env.audio(hiss(900, i + 1));
+  for (let i = 0; i < 3; i++) env.audio(tone());
+  for (let i = 0; i < 100; i++) env.audio(new Int16Array(1600));
+  const sent = socket.sent.map(loudest);
+  assert.equal(sent.length, 203, 'a block for every block: the line stays alive');
+  assert.ok(sent.slice(0, 100).every((level) => level === 0), 'hiss');
+  assert.ok(sent.slice(100, 104).every((level) => level > 0), 'a voice gets through');
+  assert.ok(sent.slice(110).every((level) => level === 0), 'silence');
+});
+
+test('a room that gets louder is learnt within three seconds', async (t) => {
+  const { env, socket } = await listening(t, {});
+  for (let i = 0; i < 50; i++) env.audio(hiss(30, i + 1));
+  const before = socket.sent.length;
+  for (let i = 0; i < 100; i++) env.audio(hiss(900, i + 1));
+  const sent = socket.sent.slice(before).map(loudest);
+  // Plus the hold after the last block that still counted as loud.
+  assert.ok(sent.slice(DEFAULT_GATE.window + DEFAULT_GATE.hold + 2).every((level) => level === 0));
+});
+
+test('a phantom word the recogniser repeats in the quiet is not kept when the line drops', async (t) => {
+  const { env, socket, engine, seen } = await listening(t);
+  // The server repeats its last partial with every keepalive.
+  for (let i = 0; i < 20; i++) {
+    socket.receive('partial_transcript', { text: 'Fever.' });
+    await run(t, env, 1600);
+  }
+  socket.drop();
+  assert.equal(engine.transcript, '');
+  assert.deepEqual(seen.transcripts, []);
+});
+
+test('a short committed phantom is dropped unless confidently heard', async (t) => {
+  const { env, socket, engine } = await listening(t);
+  socket.commit('Fever.', -2.5);
+  socket.commit('SPAQ', -1.4);
+  socket.commitPlain('Dose.');
+  await run(t, env, SCORES_WAIT_MS);
+  assert.equal(engine.transcript, '', 'phantoms');
+  socket.commit('No fever.', -0.4);
+  socket.commit('He has had a fever since yesterday.', -1.8);
+  assert.equal(engine.transcript, 'No fever. He has had a fever since yesterday.');
+});
+
+test('a command in a weakly heard segment still counts; its stray word does not', async (t) => {
+  const { socket, engine, seen } = await listening(t);
+  socket.commit('Fever. Dastak skip.', -1.5);
+  assert.deepEqual(seen.commands, ['dastak_skip']);
+  assert.equal(engine.transcript, '');
+});
+
+test('the scored copy may come first, and a commit without one is kept after a wait', async (t) => {
+  const { env, socket, engine } = await listening(t);
+  socket.receive('committed_transcript_with_timestamps', { text: 'No.', words: [{ text: 'No.', type: 'word', logprob: -0.2 }] });
+  socket.commitPlain('No.');
+  assert.equal(engine.transcript, 'No.');
+  socket.commitPlain('The mother is at the market.');
+  assert.equal(engine.transcript, 'No.', 'waits for the scores');
+  await run(t, env, SCORES_WAIT_MS);
+  assert.equal(engine.transcript, 'No. The mother is at the market.');
 });

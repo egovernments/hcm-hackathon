@@ -3,6 +3,8 @@
  * https://elevenlabs.io/docs/api-reference/speech-to-text/v-1-speech-to-text-realtime
  */
 
+import type { ScoredWord } from './trust.js';
+
 export const SCRIBE_URL = 'wss://api.elevenlabs.io/v1/speech-to-text/realtime';
 export const MODEL_ID = 'scribe_v3_live';
 export const SAMPLE_RATE = 16_000;
@@ -33,6 +35,8 @@ export function scribeUrl(token: string, keyTerms: readonly string[]): string {
     commit_strategy: 'vad',
     vad_silence_threshold_secs: String(VAD_SILENCE_SECS),
     keepalive_interval_ms: String(KEEPALIVE_MS),
+    // Each committed segment is followed by its words with a confidence each.
+    include_timestamps: 'true',
   });
   for (const term of limitKeyTerms(keyTerms)) query.append('keyterms', term);
   return `${SCRIBE_URL}?${query}`;
@@ -56,6 +60,7 @@ export type ScribeEvent =
   | { type: 'ready' }
   | { type: 'partial'; text: string }
   | { type: 'committed'; text: string }
+  | { type: 'scored'; text: string; words: ScoredWord[] }
   | { type: 'failed'; reason: string }
   | { type: 'ignore' };
 
@@ -66,7 +71,7 @@ export type ScribeEvent =
 const HARMLESS = new Set(['warning', 'keyterms_update_rejected']);
 
 export function readMessage(data: string): ScribeEvent {
-  let message: { message_type?: unknown; text?: unknown; error?: unknown };
+  let message: { message_type?: unknown; text?: unknown; error?: unknown; words?: unknown };
   try {
     message = JSON.parse(data);
   } catch {
@@ -77,7 +82,18 @@ export function readMessage(data: string): ScribeEvent {
   if (kind === 'session_started') return { type: 'ready' };
   if (kind === 'partial_transcript') return { type: 'partial', text };
   if (kind === 'committed_transcript') return { type: 'committed', text };
+  if (kind === 'committed_transcript_with_timestamps') return { type: 'scored', text, words: scoredWords(message.words) };
   // Every error type carries `error`; new ones should be treated the same way.
   if (typeof message?.error === 'string' && !HARMLESS.has(kind)) return { type: 'failed', reason: kind };
   return { type: 'ignore' };
+}
+
+/** Words only, not the spaces between them. A word without a usable score keeps none. */
+function scoredWords(words: unknown): ScoredWord[] {
+  if (!Array.isArray(words)) return [];
+  return words.flatMap((word: { type?: unknown; text?: unknown; logprob?: unknown } | null) => {
+    if (word?.type !== 'word' || typeof word.text !== 'string') return [];
+    const logprob = typeof word.logprob === 'number' && Number.isFinite(word.logprob) ? word.logprob : undefined;
+    return [{ text: word.text, ...(logprob === undefined ? {} : { logprob }) }];
+  });
 }

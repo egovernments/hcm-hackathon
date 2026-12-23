@@ -10,9 +10,15 @@ export {
   type VoiceEvents,
   type VoiceStatus,
 } from './engine.js';
+export { DEFAULT_GATE, VoiceGate, type GateSettings } from './gate.js';
 export { findCommands, parseSegment, settledCommands, stripCommands } from './matcher.js';
 export { StubVoiceEngine, STUB_SCRIPT, type StubStep } from './stub.js';
 
-export function createVoice(options: { audio?: Partial<AudioSettings> } = {}): ElevenLabsVoiceEngine {
-  return new ElevenLabsVoiceEngine(browserEnv({ ...DEFAULT_AUDIO, ...options.audio }));
+/** `gate: false` turns the voice gate off, for testing (`?gate=0` on the test page). */
+export function createVoice(
+  options: { audio?: Partial<AudioSettings>; gate?: boolean } = {},
+): ElevenLabsVoiceEngine {
+  return new ElevenLabsVoiceEngine(browserEnv({ ...DEFAULT_AUDIO, ...options.audio }), {
+    gate: options.gate,
+  });
 }
