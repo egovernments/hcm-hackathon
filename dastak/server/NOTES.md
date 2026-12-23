@@ -17,6 +17,12 @@ exist before 22. The Dockerfile runs `node:24-alpine`, where it needs no flag.
 | `POST /api/visit/analyse` | `VisitCapture` → `VisitResult`, through `brain/`. A proposal. | no |
 | `POST /api/visit/confirm` | `{capture, result}` → HCM records, then Dastak's own record. | **yes** |
 | `POST /api/visit/skip` | `SkipRecord` → a closed household, then Dastak's own record. | **yes** |
+| `GET /api/debug/hcm-check`, `GET /api/debug/hcm-raw` | The read-only HCM check page's data. **404 without the `CHECK_PASSWORD` session cookie.** See `debug/NOTES.md`. | no |
+| `POST /hcm-check/login`, `/hcm-check/logout` | Password screen for the page above. | no |
+
+**To open the HCM check page:** set `CHECK_PASSWORD`, then go to `/hcm-check/`
+(deployed: `https://dastak-spare2.hack.digit.org/hcm-check/`) and enter it.
+It is a Dastak-only password, not an HCM login.
 
 `analyse` and `confirm` are two calls on purpose. `analyse` runs when the
 worker says "Dastak done" and may run several times as gaps are filled;
@@ -76,7 +82,7 @@ this module is run directly.
 
 ## Known issues
 
-- **No auth on any endpoint.** `POST /api/visit/confirm` now writes to a live
+- **No auth on the visit endpoints.** (The `/api/debug` routes are behind `CHECK_PASSWORD`.) `POST /api/visit/confirm` now writes to a live
   campaign on behalf of an unauthenticated caller. This was a worry when the
   service only read; it is a real hole now.
 - **`express.json` is capped at 25 MB** to allow base64 frames. A long visit
