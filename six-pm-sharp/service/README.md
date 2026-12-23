@@ -21,11 +21,11 @@ docker run -p 8080:8080 six-pm-sharp
 
 | Path | Returns |
 |---|---|
-| `/` | The supervisor screen (the frozen mock, on sample figures) |
-| `/health` | Status, data source (`sample` or `clickhouse`), rules version, number of rules |
+| `/` | The supervisor screen. On sample data it shows the frozen mock's figures; with a database login its four views show the API's figures |
+| `/health` | Status, data source (`sample`, `postgres` or `clickhouse`), rules version, number of rules |
 | `/api/rules` | The rules file: nine rules with thresholds, evidence, risk and actions |
-| `GET /api/days/{day}` | The day: teams, recommendations with their decisions, tomorrow's plan, the plan check, plan versions |
-| `GET`, `POST`, `DELETE /api/session` | Who is signed in; sign in with an HCM user name and password (checked by HCM, not kept); sign out |
+| `GET /api/days/{day}` | The day: teams, recommendations with their decisions, tomorrow's plan, the plan check, plan versions. Recommendations are ranked: each has a `rank` and what is `at_stake` (a number and its unit); the order is severity, then the number at stake. Each team in the plan has a `next` list: what it does tomorrow, in plain words |
+| `GET`, `POST`, `DELETE /api/session` | Who is signed in; sign in with an HCM user name and password, or with the login the HCM Console already holds (`{"token", "user"}`); both are checked by HCM and not kept; sign out |
 | `GET /api/days/{day}/live` | Today so far: each team and person as of 14:00, the share of the field day that has passed, and the work done before the day. Read each time, not stored |
 | `POST /api/days/{day}/runs` | Run the rules again. `{"include_late": true}` counts data that arrived late. Decisions are kept |
 | `POST /api/days/{day}/decisions` | `{"key", "action", "note"}`. A payment exclusion also needs `"confirmed": true` |
@@ -34,9 +34,9 @@ docker run -p 8080:8080 six-pm-sharp
 | `PUT /api/days/{day}/plan` | The supervisor's changes: `{"adjust": {"T2": 10}, "moves": [{"from": "T4", "to": "T1", "n": 73}]}` |
 | `POST /api/days/{day}/plan/validate` | Check a plan without saving it: problems, warnings and a better split |
 | `POST /api/days/{day}/plan/confirm` | Confirm the plan as a new version. Refused while a problem stands |
-| `POST /api/days/{day}/reset` | Start the day again. Sample data only; for repeating a demo |
+| `POST /api/days/{day}/reset` | Start the day again, for repeating a demo. Always allowed on sample data; on real data only with `DEMO_RESET=1` |
 | `GET /api/days/{day}/summary` | What went well, what went badly, what was decided and what is still open |
-| `GET /api/campaign/summary` | Reach per day, each team's total, risks raised and decided, the projected finish day |
+| `GET /api/campaign/summary` | Reach per day, each team's total, risks raised and decided, the projected finish day. Days and teams are as of each day's own run; the campaign total also counts records that arrived after a day's run (`arrived_later`) |
 
 Follow-up: a decision whose action has a check time shows `follow_up.status` `waiting`. If the next run still raises the risk it becomes `no_reply` and names the next step. A decided risk that a later run no longer raises is listed under `resolved`.
 
@@ -44,7 +44,14 @@ Lifecycle: each recommendation has a `state` (`open`, `decided`, `waiting` or `c
 
 Day 1 is closed: it can be read, not changed. Day 2 is today.
 
-With no database settings it runs on made-up sample data ([sample.py](sample.py)). With the settings below it reads the shared HCM analytics database ([clickhouse.py](clickhouse.py)): read-only, aggregates only, one campaign, one supervisor's area, one cycle. A "team" is then one sub-area under the supervisor's area, shown as Area 1, Area 2 and so on; a team's daily plan is its target divided by the days of the cycle; people appear only as a short code computed in the database. On that data six of the nine rules can fire: the tables we read hold nothing for refusals, work outside the assigned area, or another supervisor's team. The screen's figures are still the mock's in both modes. The Close-the-day screen stores decisions and plan changes through the API ([../mock/api-bridge.js](../mock/api-bridge.js)), but its figures still come from the mock. Both are the next changes in [../docs/plan.md](../docs/plan.md).
+With no database settings it runs on made-up sample data ([sample.py](sample.py)). There are two real sources, both read-only and aggregates only:
+
+- **Postgres** (the demo source, [../docs/read-layer.md](../docs/read-layer.md)): the campaign, ward and six teams in `campaign.json`. Seven of the nine rules can fire: missed children and another team working in the area are not read.
+- **ClickHouse** (the fallback, [clickhouse.py](clickhouse.py)): one campaign, one supervisor's area, one cycle. A "team" is one sub-area under the supervisor's area, shown as Area 1, Area 2 and so on; a team's daily plan is its target divided by the days of the cycle. Six of the nine rules can fire. Today so far is not built on this source.
+
+Postgres is used when both logins are set. People appear only as a short code computed in the database.
+
+On a real source the screen's four views (Today so far, Close the day, Day summary, Campaign summary) draw the API's figures, and decisions and plan changes are stored through the API ([../mock/api-bridge.js](../mock/api-bridge.js)). On sample data decisions and plan changes are also stored through the API, but the figures and wording on screen are the mock's.
 
 ## Settings
 
