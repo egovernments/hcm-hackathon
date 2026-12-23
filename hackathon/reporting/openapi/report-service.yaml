@@ -31,6 +31,8 @@ tags:
     description: System templates and saved user or team templates.
   - name: Schedules
     description: Repeating or one-off report runs.
+  - name: Alerts
+    description: Threshold alerts on one measure of a template.
   - name: Chat
     description: Report assistant. The model proposes; the server enforces scope and limits.
   - name: Insights
@@ -1143,6 +1145,164 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /alerts/_create:
+    post:
+      tags: [Alerts]
+      operationId: createAlert
+      summary: Create a threshold alert
+      description: |
+        Watches one measure of a template and notifies the recipients when a row in the caller's scope crosses the threshold.
+        Checked each time the campaign's figures are refreshed. Fires once per crossing, not on every check.
+        Stops at the campaign end date, like a repeating schedule. Recipients outside the alert's scope receive nothing.
+        The notification says that the alert fired and links to it; it carries no figures.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertCreateRequest' }
+            examples:
+              lowCoverage:
+                summary: Tell me when a district falls below 80 percent coverage
+                value:
+                  RequestInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-alert-create-01 }
+                  idempotencyKey: ui-alert-coverage-01
+                  alert:
+                    spec: { tenantId: demo, contextId: CMP-DEMO-01, templateCode: COVERAGE_BY_BOUNDARY, boundaryCodes: [BND_PROVINCE_A], filters: { boundary_level: { values: [DISTRICT] } } }
+                    measure: coverage_pct
+                    op: LT
+                    value: 80
+                    recipients: [3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1]
+                    channels: [IN_APP]
+      responses:
+        '200':
+          description: The stored alert.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertResponse' }
+              examples:
+                lowCoverage:
+                  summary: Active alert
+                  value:
+                    ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-alert-create-01, resMsgId: res-alert-create-01, status: successful }
+                    alert:
+                      id: 5a7c9e1b-3d5f-4a7c-9e1b-3d5f7a9c1e3d
+                      tenantId: demo
+                      contextId: CMP-DEMO-01
+                      spec: { tenantId: demo, contextId: CMP-DEMO-01, templateCode: COVERAGE_BY_BOUNDARY, boundaryCodes: [BND_PROVINCE_A], filters: { boundary_level: { values: [DISTRICT] } } }
+                      measure: coverage_pct
+                      op: LT
+                      value: 80
+                      owner: 3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1
+                      recipients: [3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1]
+                      channels: [IN_APP]
+                      effectiveEndDate: '2027-01-31'
+                      status: ACTIVE
+                      createdAt: '2026-12-20T08:00:00Z'
+        '400': { $ref: '#/components/responses/SpecRejected' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/IdempotencyConflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /alerts/_search:
+    post:
+      tags: [Alerts]
+      operationId: searchAlerts
+      summary: Search alerts
+      description: Returns the caller's alerts, and those of the same scope when the role's history visibility allows it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertSearchRequest' }
+            examples:
+              activeAlerts:
+                summary: Active alerts of the campaign
+                value:
+                  RequestInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-alert-search-01 }
+                  criteria: { tenantId: demo, contextId: CMP-DEMO-01, status: [ACTIVE] }
+                  limit: 20
+                  offset: 0
+      responses:
+        '200':
+          description: Matching alerts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertSearchResponse' }
+              examples:
+                activeAlerts:
+                  summary: One alert that fired once
+                  value:
+                    ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-alert-search-01, resMsgId: res-alert-search-01, status: successful }
+                    alerts:
+                      - id: 5a7c9e1b-3d5f-4a7c-9e1b-3d5f7a9c1e3d
+                        tenantId: demo
+                        contextId: CMP-DEMO-01
+                        spec: { tenantId: demo, contextId: CMP-DEMO-01, templateCode: COVERAGE_BY_BOUNDARY, boundaryCodes: [BND_PROVINCE_A], filters: { boundary_level: { values: [DISTRICT] } } }
+                        measure: coverage_pct
+                        op: LT
+                        value: 80
+                        owner: 3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1
+                        recipients: [3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1]
+                        channels: [IN_APP]
+                        effectiveEndDate: '2027-01-31'
+                        status: ACTIVE
+                        lastCheckedAt: '2026-12-21T06:00:00Z'
+                        lastFiredAt: '2026-12-21T06:00:00Z'
+                        createdAt: '2026-12-20T08:00:00Z'
+                    totalCount: 1
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /alerts/_cancel:
+    post:
+      tags: [Alerts]
+      operationId: cancelAlert
+      summary: Cancel an alert
+      description: Stops further checks. Cancelling a cancelled or ended alert returns it unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IdRequest' }
+            examples:
+              cancelLowCoverage:
+                summary: Cancel the coverage alert
+                value:
+                  RequestInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-alert-cancel-01 }
+                  tenantId: demo
+                  id: 5a7c9e1b-3d5f-4a7c-9e1b-3d5f7a9c1e3d
+      responses:
+        '200':
+          description: The cancelled alert.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertResponse' }
+              examples:
+                cancelLowCoverage:
+                  summary: Cancelled
+                  value:
+                    ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-alert-cancel-01, resMsgId: res-alert-cancel-01, status: successful }
+                    alert:
+                      id: 5a7c9e1b-3d5f-4a7c-9e1b-3d5f7a9c1e3d
+                      tenantId: demo
+                      contextId: CMP-DEMO-01
+                      spec: { tenantId: demo, contextId: CMP-DEMO-01, templateCode: COVERAGE_BY_BOUNDARY, boundaryCodes: [BND_PROVINCE_A], filters: { boundary_level: { values: [DISTRICT] } } }
+                      measure: coverage_pct
+                      op: LT
+                      value: 80
+                      owner: 3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1
+                      recipients: [3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1]
+                      channels: [IN_APP]
+                      effectiveEndDate: '2027-01-31'
+                      status: CANCELLED
+                      createdAt: '2026-12-20T08:00:00Z'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /chat/sessions/_create:
     post:
       tags: [Chat]
@@ -1947,6 +2107,7 @@ paths:
       description: |
         Service credential only. Never routed through the gateway. Not for the UI.
         Called by the `insight_refresh` workflow. Computes cards per campaign and boundary from the configured rules and stores them. Cards whose source data is stale are marked `stale`.
+        The same pass checks every active alert and notifies its recipients on a new crossing.
       security:
         - serviceCredential: []
       requestBody:
@@ -2368,7 +2529,7 @@ components:
       enum: [ACTIVE, SUSPENDED, CANCELLED, ENDED]
     NotificationEventType:
       type: string
-      enum: [REPORT_READY, REPORT_FAILED, SCHEDULE_SUSPENDED, REPORT_SHARED, INSIGHT]
+      enum: [REPORT_READY, REPORT_FAILED, SCHEDULE_SUSPENDED, REPORT_SHARED, INSIGHT, ALERT_FIRED]
     ReportFormat:
       type: string
       enum: [CSV, XLSX, PDF]
@@ -2394,7 +2555,7 @@ components:
       enum: [NOW, ONCE, DAILY, WEEKLY, MONTHLY]
     Feature:
       type: string
-      enum: [SCHEDULE, SHARE, CHAT, AUDIT]
+      enum: [SCHEDULE, SHARE, CHAT, AUDIT, ALERT]
 
     FilterValue:
       type: object
@@ -2986,6 +3147,94 @@ components:
           items: { $ref: '#/components/schemas/Schedule' }
         totalCount: { $ref: '#/components/schemas/TotalCount' }
 
+    AlertInput:
+      type: object
+      required: [spec, measure, op, value, recipients, channels]
+      properties:
+        spec:
+          description: What to watch. Needs `tenantId`, `contextId` and `templateCode` or `specRef`. `boundaryCodes` and `filters` narrow it.
+          allOf:
+            - $ref: '#/components/schemas/ReportSpec'
+        measure: { type: string, maxLength: 64, description: "Code of a numeric column of the template." }
+        op: { type: string, enum: [LT, LTE, GT, GTE] }
+        value: { type: number }
+        recipients:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: '#/components/schemas/Uuid' }
+        channels:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Channel' }
+    Alert:
+      type: object
+      required: [id, tenantId, contextId, spec, measure, op, value, owner, recipients, channels, status, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        tenantId: { $ref: '#/components/schemas/TenantId' }
+        contextId: { $ref: '#/components/schemas/ContextId' }
+        spec: { $ref: '#/components/schemas/ReportSpec' }
+        measure: { type: string }
+        op: { type: string, enum: [LT, LTE, GT, GTE] }
+        value: { type: number }
+        owner: { $ref: '#/components/schemas/Uuid' }
+        scopeKey: { type: string }
+        recipients:
+          type: array
+          items: { $ref: '#/components/schemas/Uuid' }
+        channels:
+          type: array
+          items: { $ref: '#/components/schemas/Channel' }
+        effectiveEndDate: { type: string, format: date, description: "The campaign end date; read again at each check." }
+        status: { $ref: '#/components/schemas/AlertStatus' }
+        lastCheckedAt: { type: string, format: date-time }
+        lastFiredAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    AlertStatus:
+      type: string
+      enum: [ACTIVE, CANCELLED, ENDED]
+    AlertCreateRequest:
+      type: object
+      required: [RequestInfo, idempotencyKey, alert]
+      properties:
+        RequestInfo: { $ref: '#/components/schemas/RequestInfo' }
+        idempotencyKey: { $ref: '#/components/schemas/IdempotencyKey' }
+        alert: { $ref: '#/components/schemas/AlertInput' }
+    AlertResponse:
+      type: object
+      required: [ResponseInfo, alert]
+      properties:
+        ResponseInfo: { $ref: '#/components/schemas/ResponseInfo' }
+        alert: { $ref: '#/components/schemas/Alert' }
+    AlertSearchRequest:
+      type: object
+      required: [RequestInfo, criteria]
+      properties:
+        RequestInfo: { $ref: '#/components/schemas/RequestInfo' }
+        criteria:
+          type: object
+          required: [tenantId]
+          properties:
+            tenantId: { $ref: '#/components/schemas/TenantId' }
+            contextId: { $ref: '#/components/schemas/ContextId' }
+            status:
+              type: array
+              maxItems: 3
+              items: { $ref: '#/components/schemas/AlertStatus' }
+            mine: { type: boolean }
+        limit: { $ref: '#/components/schemas/Limit' }
+        offset: { $ref: '#/components/schemas/Offset' }
+    AlertSearchResponse:
+      type: object
+      required: [ResponseInfo, alerts, totalCount]
+      properties:
+        ResponseInfo: { $ref: '#/components/schemas/ResponseInfo' }
+        alerts:
+          type: array
+          items: { $ref: '#/components/schemas/Alert' }
+        totalCount: { $ref: '#/components/schemas/TotalCount' }
     ButtonActionCode:
       type: string
       enum: [GENERATE_REPORT, SAVE_TEMPLATE, SCHEDULE, OPEN_REPORT, SHARE]
@@ -3248,7 +3497,7 @@ components:
           type: object
           required: [type, id]
           properties:
-            type: { type: string, enum: [REPORT_RUN, SCHEDULE, INSIGHT] }
+            type: { type: string, enum: [REPORT_RUN, SCHEDULE, INSIGHT, ALERT] }
             id: { $ref: '#/components/schemas/Uuid' }
         createdAt: { type: string, format: date-time }
         readAt: { type: string, format: date-time }
@@ -3447,7 +3696,7 @@ components:
         totalCount: { $ref: '#/components/schemas/TotalCount' }
     AuditAction:
       type: string
-      enum: [REPORT_CREATED, REPORT_DOWNLOADED, REPORT_SHARED, REPORT_CANCELLED, LARGE_REPORT_ACKNOWLEDGED, SCOPE_REFUSED, SCHEDULE_CREATED, SCHEDULE_CANCELLED, TEMPLATE_CREATED, CHAT_TURN, INSIGHT_ACKNOWLEDGED]
+      enum: [REPORT_CREATED, REPORT_DOWNLOADED, REPORT_SHARED, REPORT_CANCELLED, LARGE_REPORT_ACKNOWLEDGED, SCOPE_REFUSED, SCHEDULE_CREATED, SCHEDULE_CANCELLED, TEMPLATE_CREATED, CHAT_TURN, INSIGHT_ACKNOWLEDGED, ALERT_CREATED, ALERT_CANCELLED, ALERT_FIRED]
     AuditEvent:
       type: object
       required: [id, at, actor, action, objectType, objectId, scopeKey, outcome]
@@ -3456,7 +3705,7 @@ components:
         at: { type: string, format: date-time }
         actor: { $ref: '#/components/schemas/Uuid' }
         action: { $ref: '#/components/schemas/AuditAction' }
-        objectType: { type: string, enum: [REPORT_RUN, SCHEDULE, TEMPLATE, CHAT_SESSION, INSIGHT] }
+        objectType: { type: string, enum: [REPORT_RUN, SCHEDULE, TEMPLATE, CHAT_SESSION, INSIGHT, ALERT] }
         objectId: { type: string }
         scopeKey: { type: string }
         recipients:

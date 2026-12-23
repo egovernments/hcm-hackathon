@@ -6,7 +6,7 @@ import yaml
 
 OPS = """/reports/_preview /reports/_create /reports/_search /reports/_get /reports/_cancel
 /reports/_download /reports/_share /templates/_create /templates/_search /templates/_get
-/schedules/_create /schedules/_search /schedules/_cancel /chat/sessions/_create /chat/sessions/_get
+/schedules/_create /schedules/_search /schedules/_cancel /alerts/_create /alerts/_search /alerts/_cancel /chat/sessions/_create /chat/sessions/_get
 /chat/messages/_create /insights/_search /insights/_acknowledge /notifications/_search
 /notifications/_acknowledge /meta/datasets/_search /meta/context/_search /meta/audit/_search
 /internal/runs/_execute /internal/schedules/_dispatch /internal/insights/_refresh""".split()

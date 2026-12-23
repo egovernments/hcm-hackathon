@@ -102,6 +102,7 @@ The contract is `hackathon/reporting/openapi/report-service.yaml`.
 | Reports | `_preview`, `_create`, `_search`, `_get`, `_cancel`, `_download`, `_share` |
 | Templates | `_create`, `_search`, `_get` |
 | Schedules | `_create`, `_search`, `_cancel` |
+| Alerts | `_create`, `_search`, `_cancel` |
 | Chat | `sessions/_create`, `messages/_create`, `sessions/_get` |
 | Insights | `_search`, `_acknowledge` |
 | Notifications | `_search`, `_acknowledge` |
@@ -156,6 +157,16 @@ While running, `stage` is one of `QUERYING`, `WRITING`, `PACKAGING`, `UPLOADING`
 
 Schedule types are a table of "next run" functions: `NOW`, `ONCE`, `DAILY`, `WEEKLY`, `MONTHLY`. A new type is one entry.
 
+### Threshold alerts
+
+1. `alerts/_create` stores a template, a measure, a comparison, a value, recipients and channels.
+2. The `insight_refresh` DAG checks every active alert under the owner's scope, resolved again at that time.
+3. A new crossing writes one notification per recipient (`ALERT_FIRED`); it fires once per crossing, not on every check.
+4. The notification links to the alert and carries no figures. Opening it previews the alert's spec.
+5. An alert stops at the campaign end date or on `alerts/_cancel`.
+
+A template's `alerts` are suggested defaults for this call, not alerts that already run.
+
 ### Chat turn
 
 1. UI calls `chat/messages/_create`.
@@ -173,7 +184,7 @@ Schedule types are a table of "next run" functions: `NOW`, `ONCE`, `DAILY`, `WEE
 
 ### Notifications
 
-Events that notify: report ready, report failed, schedule suspended, report shared with me, new high-rank insight.
+Events that notify: report ready, report failed, schedule suspended, report shared with me, new high-rank insight, alert fired.
 
 | Channel | How it is delivered | Status |
 |---|---|---|
@@ -221,7 +232,7 @@ Role mapping (MDMS-shaped config), per role:
 | `templates` | Template codes the role may run |
 | `personalData` | Whether masked columns may be shown |
 | `historyVisibility` | Own runs or runs of the same scope key |
-| `features` | Schedule, share, chat, audit |
+| `features` | Schedule, share, chat, audit, alert |
 
 DIGIT has no standard master that maps a role to a boundary level, so this mapping is ours.
 
@@ -231,6 +242,7 @@ DIGIT has no standard master that maps a role to a boundary level, so this mappi
 |---|---|
 | `report_template` | Owner or system, visibility, role codes, scope key, dataset, spec, title code, version |
 | `report_run` | Template and version, resolved spec, scope key, owner, trigger, format, locale, timezone, workflow run id, status, stage, row counts, file references, summary, failure code, idempotency key |
+| `alert` | Owner, scope key, spec, measure, comparison, value, recipients, channels, status, last checked, last fired |
 | `report_schedule` | Template, owner, scope key, type, parameters, timezone, next run, recipients, channels, status |
 | `chat_session` | User, tenant, campaign, scope key |
 | `chat_turn` | Append-only: input, tool calls, spec, outcome, refusal reason, model, latency |
