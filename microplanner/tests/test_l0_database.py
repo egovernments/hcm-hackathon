@@ -30,7 +30,7 @@ from app.core.config import get_settings
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.actor import Actor, ActorType
 from app.services.history.change_log import history, record
-from app.services.issues.commands import NewIssue, decide_issue, list_issues, raise_issue
+from app.services.issues.commands import NewIssue, decide_issue, list_issues, raise_issue, sync_issues
 from app.services.microplans.commands import change_status, create_microplan
 from app.services.templates.sync import (
     TemplateChangedError,
@@ -319,6 +319,29 @@ def test_same_finding_twice_is_one_issue_refreshed_while_open(
     assert again.id == first.id
     assert again.message.endswith("(+16.7%)")
     assert db.scalar(select(func.count()).select_from(Issue)) == 1
+
+
+def test_a_check_closes_and_reopens_its_own_issues(
+    db: Session, llin_template: CampaignTemplate, boundaries: StaticBoundarySource
+) -> None:
+    plan = _new_plan(db, llin_template, boundaries)
+    one = _gap_issue(dedupe_key="gap:1", evidence={"place": "Kalgoa 1"})
+    two = _gap_issue(dedupe_key="gap:2", evidence={"place": "Kalgoa 2"})
+
+    def after(
+        found: list[NewIssue], about: dict[str, str] | None = None
+    ) -> dict[str, tuple[str, str | None]]:
+        sync_issues(db, plan.id, found, rules=[one.rule], about=about)
+        return {i.dedupe_key: (i.status.value, i.decided_by) for i in list_issues(db, plan.id)}
+
+    assert after([one, two]) == {"gap:1": ("open", None), "gap:2": ("open", None)}
+    # Only what the check looked at is closed.
+    assert after([], {"place": "Kalgoa 1"}) == {"gap:1": ("accepted", "engine"), "gap:2": ("open", None)}
+    assert after([one, two]) == {"gap:1": ("open", None), "gap:2": ("open", None)}
+
+    issue = next(i for i in list_issues(db, plan.id) if i.dedupe_key == "gap:1")
+    decide_issue(db, plan.id, issue.id, "rejected", USER)
+    assert after([one, two])["gap:1"] == ("rejected", "u_91c2")
 
 
 def test_rejected_issue_never_comes_back(

@@ -3,7 +3,8 @@
 * :func:`raise_issue` is what every check calls. Same ``dedupe_key`` = same finding:
   - new key -> a new open issue
   - key of an **open** issue -> that issue is refreshed (the numbers behind it may have changed)
-  - key of a **decided** issue -> nothing changes, so a rejected issue never comes back
+  - key of an issue the **user** decided -> nothing changes, so a rejected issue never comes back
+  - key of an issue the engine closed itself (:func:`sync_issues`) -> open again: the problem is back
 * :func:`decide_issue` records the user's decision and logs it.
 
 Not yet in L0: running ``suggested_fix`` on Accept, and the Edit button (it needs the user's own value).
@@ -12,12 +13,13 @@ Both arrive in L5, once the commands they run (``set_override``, ``set_assumptio
 
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -69,15 +71,45 @@ def raise_issue(session: Session, microplan_id: str, new: NewIssue) -> Issue:
         "suggested_fix": new.suggested_fix,
     }
     insert = pg_insert(Issue).values(**values)
+    not_decided = {"status": IssueStatus.OPEN.value, "decision_note": None, "decided_by": None}
     stmt = insert.on_conflict_do_update(
         constraint="uq_issue_microplan_id_dedupe_key",
-        set_={col: insert.excluded[col] for col in _REFRESHED_ON_RERUN},
-        where=Issue.status == IssueStatus.OPEN.value,  # decided issues are left alone
+        set_={col: insert.excluded[col] for col in _REFRESHED_ON_RERUN} | not_decided | {"decided_at": None},
+        # What the user decided is left alone.
+        where=or_(Issue.status == IssueStatus.OPEN.value, Issue.decided_by == Actor.system().id),
     )
     session.execute(stmt)
     issue = find_issue(session, microplan_id, new.dedupe_key)
     assert issue is not None
     return issue
+
+
+def sync_issues(
+    session: Session,
+    microplan_id: str,
+    found: list[NewIssue],
+    *,
+    rules: Collection[str],
+    about: Mapping[str, str] | None = None,
+    note: str = "The problem is gone",
+) -> None:
+    """Make the open issues of these rules match what a check found just now.
+
+    Raises what was found and closes the rest. With ``about``: only issues with this in their
+    evidence, e.g. ``{"file_sheet_id": ...}`` for one sheet.
+    """
+    for new in found:
+        raise_issue(session, microplan_id, new)
+    stmt = select(Issue.id).where(
+        Issue.microplan_id == microplan_id,
+        Issue.rule.in_(rules),
+        Issue.status == IssueStatus.OPEN.value,
+        Issue.dedupe_key.not_in([new.dedupe_key for new in found]),
+    )
+    if about is not None:
+        stmt = stmt.where(Issue.evidence.contains(about))
+    for issue_id in session.scalars(stmt).all():
+        decide_issue(session, microplan_id, issue_id, "accepted", Actor.system(), note=note)
 
 
 def find_issue(session: Session, microplan_id: str, dedupe_key: str) -> Issue | None:
