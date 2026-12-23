@@ -118,6 +118,12 @@
     "door in the district a possible match."
   ],
   "duplicateRadiusM": 30,
+  "_duplicateRecordHoursComment": [
+    "How far back the duplicate check also reads Dastak's own record of filed",
+    "doors, alongside HCM's household search (#300). It is the answer when",
+    "HCM's search fails or is slow; one working day covers a worker's rounds."
+  ],
+  "duplicateRecordHours": 24,
   "_hcmOutcomesComment": [
     "How each household-level hcmOutcome becomes a project task. Since the",
     "delivery went per child (delivery[].status), the real outcomes live on",

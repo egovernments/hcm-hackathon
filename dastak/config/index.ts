@@ -134,6 +134,8 @@ export interface TenantConfig {
   quantityRule: QuantityRule;
   /** Metres. A household already served inside this radius is a possible match. */
   duplicateRadiusM: number;
+  /** Hours. How far back the duplicate check reads Dastak's own record. */
+  duplicateRecordHours: number;
   hcmOutcomes: Record<OutcomeId, OutcomeMapping>;
   referral: ReferralConfig;
   mandatoryFields: MandatoryField[];
@@ -218,6 +220,7 @@ function assertUsable(config: TenantConfig, file: string): void {
   if (!Array.isArray(config.products)) missing.push('products');
   if (!config.quantityRule) missing.push('quantityRule');
   if (typeof config.duplicateRadiusM !== 'number') missing.push('duplicateRadiusM');
+  if (typeof config.duplicateRecordHours !== 'number') missing.push('duplicateRecordHours');
   if (!config.hcmOutcomes) missing.push('hcmOutcomes');
   if (!config.referral) missing.push('referral');
   if (!Array.isArray(config.mandatoryFields)) missing.push('mandatoryFields');

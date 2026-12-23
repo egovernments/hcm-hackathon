@@ -20,6 +20,12 @@
  * check that confidently says "clear" at a door we served this morning is
  * worse than no check at all.
  *
+ * Dastak's own record of the doors it filed (`server/db/visits.ts`) is asked
+ * too, in parallel and inside the same budget (#300). Measured on 23 Dec, HCM
+ * already finds a household 50 ms after its save, so this is not about lag:
+ * it is the answer when HCM's search fails or runs out of budget, which used
+ * to be a silent "clear" at a door filed minutes ago.
+ *
  * A radius search scoped to a boundary answers in 50 ms; the same search
  * unscoped takes 5.5 seconds, which does not fit in the budget. So the answer
  * always comes from scoped searches: the tenant's own boundary, where every
@@ -32,6 +38,7 @@ import type { DuplicateCheckRequest, DuplicateCheckResponse } from '../../contra
 import { tenantBoundaryCode, type HcmClient, type NearbyHousehold } from '../hcm';
 import { loadTenantConfig } from '../../config';
 import { loadBrainConfig } from '../brain/config';
+import { recentDoorsNear, type RecordedDoor } from '../db/visits';
 import { boundaryHints, learnBoundary } from './hints';
 
 /**
@@ -49,6 +56,9 @@ export interface DuplicateCheckDeps {
   /** Metres. Defaults to the tenant's `duplicateRadiusM`. */
   radiusM?: number;
   budgetMs?: number;
+  /** Dastak's own record of filed doors. Defaults to the visit store. */
+  recordedDoors?: typeof recentDoorsNear;
+  now?: () => number;
 }
 
 /**
@@ -90,44 +100,80 @@ export async function checkDuplicate(
   request: DuplicateCheckRequest,
   deps: DuplicateCheckDeps,
 ): Promise<DuplicateCheckResponse> {
+  const startedAt = Date.now();
   const config = loadTenantConfig();
   const radiusM = deps.radiusM ?? config.duplicateRadiusM;
   const budgetMs = deps.budgetMs ?? DUPLICATE_BUDGET_MS;
   const searchRadiusM = effectiveRadiusM(radiusM, request.accuracyM);
+  const now = deps.now?.() ?? Date.now();
+  const since = new Date(now - config.duplicateRecordHours * 3_600_000).toISOString();
+  const recordedDoors = deps.recordedDoors ?? recentDoorsNear;
 
   // `null` is "we never got an answer", which is not the same as "no matches"
   // and must not be read out as "clear, go ahead" without a caveat.
-  let nearby: NearbyHousehold[] | null;
-  try {
-    nearby = await withBudget(search(request, searchRadiusM, deps.client), budgetMs, null);
-  } catch {
+  const [nearby, recorded] = await Promise.all([
     // Deliberately swallowed: the reason belongs in the server log, not in a
     // worker's ear, and the answer is the same either way.
-    nearby = null;
+    withBudget(search(request, searchRadiusM, deps.client), budgetMs, null).catch(() => null),
+    withBudget(
+      recordedDoors(request.lat, request.lng, searchRadiusM, since),
+      budgetMs,
+      null,
+    ).catch(() => null),
+  ]);
+
+  const answer = decide(nearby, recorded);
+  // Step, status and counts only: never a position, an id or a name.
+  console.log(
+    `duplicate check: status=${answer.logStatus} hcm=${nearby ? nearby.length : 'failed'} ` +
+      `record=${recorded ? recorded.length : 'failed'} ms=${Date.now() - startedAt}`,
+  );
+  if (nearby) learnFrom(request.lat, request.lng, nearby);
+  return answer.response;
+}
+
+/**
+ * One answer from both sources.
+ *
+ * A door either one found is a possible match. With nothing found, "clear" is
+ * only said when HCM answered: Dastak's record knows only Dastak's doors, so
+ * its silence says nothing about a door another app filed.
+ */
+function decide(
+  nearby: NearbyHousehold[] | null,
+  recorded: RecordedDoor[] | null,
+): { response: DuplicateCheckResponse; logStatus: string } {
+  const fromHcm = nearby?.[0];
+  const fromRecord = recorded?.[0];
+
+  if (!fromHcm && !fromRecord) {
+    if (nearby === null) {
+      return {
+        response: { status: 'clear', spoken: duplicateLines().couldNotCheck },
+        logStatus: 'could_not_check',
+      };
+    }
+    return { response: { status: 'clear', spoken: duplicateLines().clear }, logStatus: 'clear' };
   }
 
-  if (nearby === null) {
-    return { status: 'clear', spoken: duplicateLines().couldNotCheck };
-  }
-
-  learnFrom(request.lat, request.lng, nearby);
-
-  const closest = nearby[0];
-  if (!closest) {
-    return { status: 'clear', spoken: duplicateLines().clear };
-  }
-
+  // HCM's id is the one a revisit reads; the record's is the same household
+  // when the save returned it.
+  const householdId =
+    (fromHcm && (fromHcm.id || fromHcm.clientReferenceId)) || fromRecord?.householdId || 'unknown';
   return {
-    status: 'possible_match',
-    match: {
-      householdId: closest.id || closest.clientReferenceId || 'unknown',
-      // Household search does not carry the delivery date. Until the task
-      // lookup is wired, say when we know and stay silent when we do not —
-      // inventing a date at a door would be worse than omitting it.
-      servedOn: '',
-      delivered: [],
+    response: {
+      status: 'possible_match',
+      match: {
+        householdId,
+        // Household search does not carry the delivery date. Until the task
+        // lookup is wired, say when we know and stay silent when we do not —
+        // inventing a date at a door would be worse than omitting it.
+        servedOn: '',
+        delivered: [],
+      },
+      spoken: duplicateLines().match,
     },
-    spoken: spokenForMatch(closest),
+    logStatus: fromHcm ? 'possible_match' : 'possible_match_record_only',
   };
 }
 
