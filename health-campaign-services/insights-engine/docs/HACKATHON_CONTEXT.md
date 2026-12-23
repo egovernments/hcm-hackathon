@@ -460,6 +460,11 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-24 | The default rules of all four campaign types use easier, common words ("repeat dose" is now "double dose", "to date" is "since day 1", "team-days" is "extra time needed, in days of work for one team"). Limits and severities stay the same; the versions go up by 1. For bed nets it stays "recorded twice". | USER asked for easier words and gave "double dose"; the other words are CLAUDE, to be confirmed |
 | 2026-12-24 | A run can cover every health facility of the campaign, not only the areas listed in its file. | USER |
 | 2026-12-24 | How: a campaign file with an empty `boundaries` list takes its areas from the campaign's targets and visits in ClickHouse. A team without an area in the file gets the one with most of its visits so far, an estimate, so R11 (records in another team's carré) is weaker there. | CLAUDE |
+| 2026-12-24 | AZT dashboard: only 15 fixed campaign days, the 5 with the most treatments in each round (15–19 Feb 2025, 5–9 Sep 2025, 12–16 Feb 2026); silver keeps every day. | USER |
+| 2026-12-24 | The AZT data has no HCM campaign number, so it gets the synthetic `CMP-2026-02-12-999001`: in silver `campaign_number` of every AZT row, and as a column of every `su_azt_*` mart (from `su_azt_days.sql`). Bronze stays a plain copy of Postgres. Documented in `azt_supervisor_eod/DATA.md`. | USER |
+| 2026-12-24 | AZT dashboards show only round 3 (Feb 2026, the round with next-best-action cards) of campaign `CMP-2026-02-12-999001`: every dataset is limited to it and the Round filter is removed, so the Campaign day filter lists 5 days. | USER |
+| 2026-12-24 | AZT next-best-action tables: actions show one row per card with all its teams (the Team filter matches any of them) and community names instead of codes; repeated recommendations split a card per team, count up to the picked day and show the rule's name and severity; rule feedback lists every rule of the campaign, read from the job's latest run, with "Recommendations made". | USER |
+| 2026-12-24 | nba_to_bronze copies nba.run by default (NBA_TABLES recommendation,decision,run), so the rule-feedback chart can list every rule and threshold of the latest run from stg_nba_run. | USER |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 

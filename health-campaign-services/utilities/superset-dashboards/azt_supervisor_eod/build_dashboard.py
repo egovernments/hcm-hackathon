@@ -15,7 +15,8 @@ Re-running updates everything in place. Chart ids are kept in chart_ids.json (gi
 the Superset instance is new.
 
 Environment: SUPERSET_URL, SUPERSET_PASSWORD (admin), USER_PASSWORD, CH_URL / CH_USER / CH_PASSWORD (to write
-the login -> facility mapping), optional TEST_SUPERVISORS (number, default 3).
+the login -> facility mapping), optional TEST_SUPERVISORS (number, default 3), optional AZT_CAMPAIGN_NUMBER and
+AZT_ROUND (the campaign and round every dataset is limited to; defaults below).
 """
 import http.cookiejar
 import json
@@ -39,6 +40,11 @@ OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 RLS_NAME = "AZT supervisor: own health facility"
 RLS_CLAUSE = ("hf_code IN (SELECT hf_code FROM analytics.su_azt_user_facility FINAL "
               "WHERE username = '{{ current_username() }}')")
+# The dashboards show one campaign and one round: the synthetic campaign number of the AZT data (see DATA.md) and
+# round 3, the round that has next-best-action cards. There is no Round filter, so the Campaign day filter lists 5 days.
+CAMPAIGN_NUMBER = os.environ.get("AZT_CAMPAIGN_NUMBER", "CMP-2026-02-12-999001")
+ROUND = int(os.environ.get("AZT_ROUND", "3"))
+SCOPE = f"campaign_number = '{CAMPAIGN_NUMBER}' AND cycle_no = {ROUND}"
 
 op = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl.create_default_context()),
                                  urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -137,10 +143,16 @@ SELECT t.round_label AS round_label, t.cycle_no AS cycle_no, t.state AS state, t
        toDateTime(t.event_date) AS trend_ts,
        t.treated AS treated, t.treated_to_date AS treated_to_date, t.team_target AS team_target,
        t.daily_target AS daily_target, t.not_treated AS not_treated, t.referred AS referred,
-       t.missed_not_reached AS missed_not_reached, t.stock_issued AS stock_issued, t.stock_returned AS stock_returned
+       t.missed_not_reached AS missed_not_reached, t.stock_issued AS stock_issued, t.stock_returned AS stock_returned,
+       t.campaign_number AS campaign_number
 FROM analytics.su_azt_team_day AS t
 INNER JOIN analytics.su_azt_days AS a ON a.cycle_no = t.cycle_no
-WHERE t.campaign_day <= a.campaign_day"""
+WHERE t.campaign_day <= a.campaign_day AND t.""" + SCOPE.replace(" AND ", " AND t.")
+
+
+def scoped_sql(table):
+    """A mart limited to the dashboards' campaign and round, as a virtual dataset named like the table."""
+    return f"-- {table}, only campaign {CAMPAIGN_NUMBER}, round {ROUND}.\nSELECT * FROM analytics.{table} WHERE {SCOPE}"
 
 PILL_HTML = ('<span style="display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px 8px;'
              'background:{bg};color:{fg}">{label}</span>')
@@ -196,15 +208,6 @@ LEGEND_ROWS = [(1, DOT.format(c="#1FA8C9") + "Child treated", "Visits"),
 LEGEND_SQL = ("-- Map legend rows (table chart keeps the colours) and the list of map layers for the Map layers filter.\n"
               "SELECT ord, item, map_layer FROM VALUES('ord UInt8, item String, map_layer String',\n  "
               + ",\n  ".join("(%d, '%s', '%s')" % (o, i.replace("'", "\\'"), m) for o, i, m in LEGEND_ROWS) + ")")
-
-
-def upsert_physical(table):
-    ds_id = find("dataset", "table_name", table)
-    if not ds_id:
-        ds_id = api("POST", "dataset/", {"database": DB_ID, "schema": SCHEMA, "table_name": table})["id"]
-    api("PUT", f"dataset/{ds_id}/refresh")
-    print(f"dataset {table}: id {ds_id}")
-    return ds_id
 
 
 def upsert_virtual(name, sql):
@@ -533,7 +536,7 @@ DESC = "<div style='font-size:12px;color:light-dark(#666666,#A6A6A6);margin:-4px
 DEF_ROWS = [
     ("Treated (team, day)", "su_azt_team_day", "distinct children with a successful AZM administration (status ADMINISTRATION_SUCCESS), by team and campaign day"),
     ("Team", "su_azt_team_day", "community distributor's app login; the team's health facility = where it recorded most of its work in the round"),
-    ("Round / campaign day", "su_azt_days", "days with 1,000+ treatments; a gap of 30+ days starts a new round; day 1 = first day of the round"),
+    ("Campaign day", "su_azt_days", "round 3 (Feb 2026) only, its 5 days with the most treatments; day 1 = first of them; campaign number CMP-2026-02-12-999001 is synthetic (see DATA.md)"),
     ("Daily target / target", "su_azt_team_day", "health facility project's INDIVIDUAL target (children 1–59 months, per round) ÷ the facility's teams ÷ 4 days, on days 1–4; mop-up days (5+): 0, results counted; several days selected: their targets add up"),
     ("% of target", "su_azt_team_day", "treated ÷ target of the selected day(s)"),
     ("Coverage to date", "su_azt_team_day", "treated this round up to the selected day ÷ round target; plan = min(day, 4) ÷ 4"),
@@ -641,10 +644,10 @@ def filters(ds, chart_ids, no_filter, map_id, defaults):
                 "cascadeParentIds": [f"NATIVE_FILTER-sup-{parent}"] if parent else [],
                 "scope": {"rootPath": ["ROOT_ID"], "excluded": ex},
                 "chartsInScope": sorted(set(chart_ids) - set(ex)), "tabsInScope": []}
-    return [f("round", "Round", "round_label", default=defaults["round"], asc=False, multi=False, required=True),
-            f("lga", "LGA", "lga", "round"), f("ward", "Ward", "ward", "lga"),
+    # no Round filter: every dataset is limited to ROUND (SCOPE)
+    return [f("lga", "LGA", "lga"), f("ward", "Ward", "ward", "lga"),
             f("facility", "Health facility", "health_facility", "ward"), f("team", "Team", "team", "facility"),
-            f("day", "Campaign day", "day_label", "round", default=defaults["day"], asc=False),
+            f("day", "Campaign day", "day_label", default=defaults["day"], asc=False),
             f("layers", "Map layers", "map_layer", target_ds=ds["legend"], default=MAP_LAYERS_DEFAULT,
               extra_no_filter=False, excluded=[cid for cid in chart_ids if cid != map_id])]
 
@@ -796,18 +799,18 @@ def main():
     password = os.environ["USER_PASSWORD"]
     n_sup = int(os.environ.get("TEST_SUPERVISORS", "3"))
 
-    ds = {k: upsert_physical(f"su_azt_{k}") for k in ("team_day", "sync_hour", "locality", "points", "routes")}
+    ds = {k: upsert_virtual(f"su_azt_{k}", scoped_sql(f"su_azt_{k}")) for k in ("team_day", "sync_hour", "locality", "points", "routes")}
     ds["card"] = upsert_virtual("su_azt_card_trend", CARD_TREND_SQL)
     ds["actions"] = upsert_virtual("su_azt_actions", ACTIONS_SQL)
     ds["legend"] = upsert_virtual("su_azt_map_legend", LEGEND_SQL)
     for k, d in ds.items():
         set_columns(d, {"map_layer": "'Team routes'"} if k == "routes" else {"trend_date": "trend_ts"} if k == "card" else None)
 
-    # default day = the latest round's last day with a target (day 4): mop-up days after it are small
+    # default day = the round's last day with a target (day 4): the mop-up day after it is small
     latest = run_sql("SELECT round_label, argMaxIf(day_label, campaign_day, campaign_day <= 4) AS day_label, "
                      "median(latitude) AS lat, median(longitude) AS lon FROM analytics.su_azt_points "
-                     "WHERE cycle_no = (SELECT max(cycle_no) FROM analytics.su_azt_days) GROUP BY round_label")[0]
-    defaults = {"round": latest["round_label"], "day": latest["day_label"]}
+                     f"WHERE {SCOPE} GROUP BY round_label")[0]
+    defaults = {"day": latest["day_label"]}
     view = {"latitude": latest["lat"], "longitude": latest["lon"], "zoom": 9, "bearing": 0, "pitch": 0}
     c = build_charts(ds, view)
     dash_id = upsert_dashboard(c, ds, defaults)
@@ -819,9 +822,9 @@ def main():
     api("PUT", f"dashboard/{dash_id}", {"roles": [sup, mgr]})
 
     user(MANAGER, "AZT", "Campaign Manager", [mgr], password)
-    # test supervisors: the facilities with most treatments in the latest round, one login each
+    # test supervisors: the facilities with most treatments in the round, one login each
     hfs = run_sql(f"SELECT hf_code, any(health_facility) AS name, sum(treated) AS n FROM analytics.su_azt_team_day "
-                  f"WHERE cycle_no = (SELECT max(cycle_no) FROM analytics.su_azt_days) GROUP BY hf_code "
+                  f"WHERE {SCOPE} GROUP BY hf_code "
                   f"ORDER BY n DESC LIMIT {n_sup}")
     rows = []
     for h in hfs:

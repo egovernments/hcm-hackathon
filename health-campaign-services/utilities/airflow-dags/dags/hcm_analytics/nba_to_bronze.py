@@ -2,7 +2,7 @@
 nba_to_bronze -- copy the supervisor next-best-action results from Postgres into ClickHouse bronze.
 
 The next-best-action job (supervisor_next_best_action_daily) saves its cards in the team's Postgres, schema nba.
-This DAG copies the tables and views named in NBA_TABLES (default: recommendation,decision) into ClickHouse as
+This DAG copies the tables and views named in NBA_TABLES (default: recommendation,decision,run) into ClickHouse as
 stg_nba_<name>, so the dashboards can read them next to the HCM data (area names, rounds, teams) with one database.
 
 How:
@@ -17,7 +17,8 @@ How:
 Settings:
     Postgres: INSIGHTS_DATABASE_URL, or INSIGHTS_DB_HOST / _PORT / _NAME / _USER / _PASSWORD (the same settings as
     the next-best-action DAG); schema NBA_SOURCE_SCHEMA (default nba); NBA_TABLES, comma-separated names of the
-    tables or views to copy (default recommendation,decision).
+    tables or views to copy (default recommendation,decision,run; run holds the rules and thresholds of each
+    run, which the rule-feedback chart lists).
     Airflow Variable nba_to_bronze_schedule (default every 5 minutes; a run takes seconds).
 """
 from __future__ import annotations
@@ -38,7 +39,7 @@ from clickhouse_utils import get_clickhouse_client  # noqa: E402
 log = logging.getLogger(__name__)
 
 SCHEMA = os.environ.get("NBA_SOURCE_SCHEMA", "nba")
-TABLES = [t.strip() for t in os.environ.get("NBA_TABLES", "recommendation,decision").split(",") if t.strip()]
+TABLES = [t.strip() for t in os.environ.get("NBA_TABLES", "recommendation,decision,run").split(",") if t.strip()]
 PREFIX = "stg_nba_"
 BATCH = 20_000
 

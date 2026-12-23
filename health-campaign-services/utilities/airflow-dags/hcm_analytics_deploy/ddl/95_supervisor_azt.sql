@@ -13,26 +13,18 @@ SELECT toUInt8(cycle_no) AS cycle_no,
        concat('Round ', toString(cycle_no), ' · ', formatDateTime(round_start, '%b %Y')) AS round_label,
        concat('R', toString(cycle_no), ' · Day ', leftPad(toString(campaign_day), 2, '0'), ' · ',
               formatDateTime(event_date, '%d %b %Y')) AS day_label,
-       toUInt8(campaign_day <= 4) AS is_target_day
+       toUInt8(campaign_day <= 4) AS is_target_day,
+       'CMP-2026-02-12-999001' AS campaign_number
 FROM (
     SELECT cycle_no, event_date,
            row_number() OVER (PARTITION BY cycle_no ORDER BY event_date) AS campaign_day,
            min(event_date) OVER (PARTITION BY cycle_no) AS round_start
     FROM (
-        SELECT event_date,
-               sum(new_round) OVER (ORDER BY event_date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cycle_no
-        FROM (
-            SELECT event_date,
-                   if(dateDiff('day', lagInFrame(event_date, 1, toDate32('1970-01-01'))
-                          OVER (ORDER BY event_date ROWS BETWEEN 1 PRECEDING AND CURRENT ROW), event_date) > 30, 1, 0) AS new_round
-            FROM (
-                SELECT task_dates AS event_date, count() AS tasks
-                FROM analytics.project_task_entity
-                WHERE project_name = 'AZT' AND status = 'ADMINISTRATION_SUCCESS'
-                GROUP BY event_date
-                HAVING tasks >= 1000
-            )
-        )
+        SELECT toUInt8(r.1) AS cycle_no, toDate32(r.2) AS event_date
+        FROM (SELECT arrayJoin([
+            (1, '2025-02-15'), (1, '2025-02-16'), (1, '2025-02-17'), (1, '2025-02-18'), (1, '2025-02-19'),
+            (2, '2025-09-05'), (2, '2025-09-06'), (2, '2025-09-07'), (2, '2025-09-08'), (2, '2025-09-09'),
+            (3, '2026-02-12'), (3, '2026-02-13'), (3, '2026-02-14'), (3, '2026-02-15'), (3, '2026-02-16')]) AS r)
     )
 );
 
@@ -46,26 +38,18 @@ SELECT toUInt8(cycle_no) AS cycle_no,
        concat('Round ', toString(cycle_no), ' · ', formatDateTime(round_start, '%b %Y')) AS round_label,
        concat('R', toString(cycle_no), ' · Day ', leftPad(toString(campaign_day), 2, '0'), ' · ',
               formatDateTime(event_date, '%d %b %Y')) AS day_label,
-       toUInt8(campaign_day <= 4) AS is_target_day
+       toUInt8(campaign_day <= 4) AS is_target_day,
+       'CMP-2026-02-12-999001' AS campaign_number
 FROM (
     SELECT cycle_no, event_date,
            row_number() OVER (PARTITION BY cycle_no ORDER BY event_date) AS campaign_day,
            min(event_date) OVER (PARTITION BY cycle_no) AS round_start
     FROM (
-        SELECT event_date,
-               sum(new_round) OVER (ORDER BY event_date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cycle_no
-        FROM (
-            SELECT event_date,
-                   if(dateDiff('day', lagInFrame(event_date, 1, toDate32('1970-01-01'))
-                          OVER (ORDER BY event_date ROWS BETWEEN 1 PRECEDING AND CURRENT ROW), event_date) > 30, 1, 0) AS new_round
-            FROM (
-                SELECT task_dates AS event_date, count() AS tasks
-                FROM analytics.project_task_entity
-                WHERE project_name = 'AZT' AND status = 'ADMINISTRATION_SUCCESS'
-                GROUP BY event_date
-                HAVING tasks >= 1000
-            )
-        )
+        SELECT toUInt8(r.1) AS cycle_no, toDate32(r.2) AS event_date
+        FROM (SELECT arrayJoin([
+            (1, '2025-02-15'), (1, '2025-02-16'), (1, '2025-02-17'), (1, '2025-02-18'), (1, '2025-02-19'),
+            (2, '2025-09-05'), (2, '2025-09-06'), (2, '2025-09-07'), (2, '2025-09-08'), (2, '2025-09-09'),
+            (3, '2026-02-12'), (3, '2026-02-13'), (3, '2026-02-14'), (3, '2026-02-15'), (3, '2026-02-16')]) AS r)
     )
 );
 
@@ -128,7 +112,8 @@ SELECT t.id AS task_id,
        t.quantity AS quantity,
        d.cycle_no AS cycle_no,
        d.campaign_day AS campaign_day,
-       d.event_date AS event_date
+       d.event_date AS event_date,
+       d.campaign_number AS campaign_number
 FROM analytics.project_task_entity AS t FINAL
 INNER JOIN analytics.su_azt_days AS d ON d.event_date = t.task_dates
 WHERE t.project_name = 'AZT' AND t.user_name != '' AND t.level_five_code != '';
@@ -154,7 +139,8 @@ SELECT t.id AS task_id,
        t.quantity AS quantity,
        d.cycle_no AS cycle_no,
        d.campaign_day AS campaign_day,
-       d.event_date AS event_date
+       d.event_date AS event_date,
+       d.campaign_number AS campaign_number
 FROM analytics.project_task_entity AS t FINAL
 INNER JOIN analytics.su_azt_days AS d ON d.event_date = t.task_dates
 WHERE t.project_name = 'AZT' AND t.user_name != '' AND t.level_five_code != '';
@@ -243,7 +229,8 @@ SELECT d.round_label AS round_label, d.cycle_no AS cycle_no, d.day_label AS day_
        sum(w.missed) OVER r AS missed_to_date,
        sum(w.missed_not_reached) OVER r AS missed_not_reached_to_date,
        sum(s.stock_issued) OVER r AS stock_issued_to_date,
-       sum(s.stock_returned) OVER r AS stock_returned_to_date
+       sum(s.stock_returned) OVER r AS stock_returned_to_date,
+       d.campaign_number AS campaign_number
 FROM teams AS tm
 INNER JOIN days AS d ON d.cycle_no = tm.cycle_no
 LEFT JOIN hf_teams AS hn ON hn.cycle_no = tm.cycle_no AND hn.hf_code = tm.hf_code
@@ -343,7 +330,8 @@ SELECT d.round_label AS round_label, d.cycle_no AS cycle_no, d.day_label AS day_
        sum(w.missed) OVER r AS missed_to_date,
        sum(w.missed_not_reached) OVER r AS missed_not_reached_to_date,
        sum(s.stock_issued) OVER r AS stock_issued_to_date,
-       sum(s.stock_returned) OVER r AS stock_returned_to_date
+       sum(s.stock_returned) OVER r AS stock_returned_to_date,
+       d.campaign_number AS campaign_number
 FROM teams AS tm
 INNER JOIN days AS d ON d.cycle_no = tm.cycle_no
 LEFT JOIN hf_teams AS hn ON hn.cycle_no = tm.cycle_no AND hn.hf_code = tm.hf_code
@@ -365,7 +353,7 @@ ORDER BY (hf_code, team, cycle_no, campaign_day, hour)
 EMPTY AS
 SELECT a.round_label AS round_label, a.cycle_no AS cycle_no, a.day_label AS day_label, a.campaign_day AS campaign_day,
        a.state AS state, a.lga AS lga, a.ward AS ward, a.health_facility AS health_facility, a.hf_code AS hf_code,
-       a.team AS team, h.hour AS hour, h.records AS records
+       a.team AS team, h.hour AS hour, h.records AS records, a.campaign_number AS campaign_number
 FROM (
     SELECT cycle_no, campaign_day, team, concat(leftPad(toString(toHour(synced_at)), 2, '0'), 'h') AS hour, count() AS records
     FROM analytics.su_azt_task
@@ -380,7 +368,7 @@ TO analytics.su_azt_sync_hour
 EMPTY AS
 SELECT a.round_label AS round_label, a.cycle_no AS cycle_no, a.day_label AS day_label, a.campaign_day AS campaign_day,
        a.state AS state, a.lga AS lga, a.ward AS ward, a.health_facility AS health_facility, a.hf_code AS hf_code,
-       a.team AS team, h.hour AS hour, h.records AS records
+       a.team AS team, h.hour AS hour, h.records AS records, a.campaign_number AS campaign_number
 FROM (
     SELECT cycle_no, campaign_day, team, concat(leftPad(toString(toHour(synced_at)), 2, '0'), 'h') AS hour, count() AS records
     FROM analytics.su_azt_task
@@ -429,7 +417,8 @@ SELECT a.round_label AS round_label, a.cycle_no AS cycle_no, a.day_label AS day_
        ifNull(nullIf(nc.name, ''), x.community_code) AS community,
        x.teams AS teams, ifNull(tg.target, 0) AS community_target,
        least(a.campaign_day, 4) / 4 AS plan_share,
-       x.treated_to_date AS treated_to_date, x.missed_not_reached_to_date AS missed_not_reached_to_date
+       x.treated_to_date AS treated_to_date, x.missed_not_reached_to_date AS missed_not_reached_to_date,
+       a.campaign_number AS campaign_number
 FROM (
     SELECT dl.cycle_no AS cycle_no, ad.campaign_day AS as_of, dl.community_code AS community_code,
            any(dl.hf_code) AS hf_code,
@@ -494,7 +483,8 @@ SELECT a.round_label AS round_label, a.cycle_no AS cycle_no, a.day_label AS day_
        ifNull(nullIf(nc.name, ''), x.community_code) AS community,
        x.teams AS teams, ifNull(tg.target, 0) AS community_target,
        least(a.campaign_day, 4) / 4 AS plan_share,
-       x.treated_to_date AS treated_to_date, x.missed_not_reached_to_date AS missed_not_reached_to_date
+       x.treated_to_date AS treated_to_date, x.missed_not_reached_to_date AS missed_not_reached_to_date,
+       a.campaign_number AS campaign_number
 FROM (
     SELECT dl.cycle_no AS cycle_no, ad.campaign_day AS as_of, dl.community_code AS community_code,
            any(dl.hf_code) AS hf_code,
@@ -535,7 +525,8 @@ SELECT a.round_label AS round_label, a.cycle_no AS cycle_no, a.day_label AS day_
                ifNull(i.n_treated, 0) > 0, 'Missed, treated later',
                t.status = 'BENEFICIARY_REFERRED', 'Referred, not treated',
                'Visited, not treated') AS point_type,
-       if(t.status = 'ADMINISTRATION_SUCCESS', 'Visits', 'Missed children') AS map_layer
+       if(t.status = 'ADMINISTRATION_SUCCESS', 'Visits', 'Missed children') AS map_layer,
+       a.campaign_number AS campaign_number
 FROM analytics.su_azt_task AS t
 LEFT JOIN ind AS i ON i.cycle_no = t.cycle_no AND i.individual_id = t.individual_id
 INNER JOIN analytics.su_azt_team_day AS a
@@ -559,7 +550,8 @@ SELECT a.round_label AS round_label, a.cycle_no AS cycle_no, a.day_label AS day_
                ifNull(i.n_treated, 0) > 0, 'Missed, treated later',
                t.status = 'BENEFICIARY_REFERRED', 'Referred, not treated',
                'Visited, not treated') AS point_type,
-       if(t.status = 'ADMINISTRATION_SUCCESS', 'Visits', 'Missed children') AS map_layer
+       if(t.status = 'ADMINISTRATION_SUCCESS', 'Visits', 'Missed children') AS map_layer,
+       a.campaign_number AS campaign_number
 FROM analytics.su_azt_task AS t
 LEFT JOIN ind AS i ON i.cycle_no = t.cycle_no AND i.individual_id = t.individual_id
 INNER JOIN analytics.su_azt_team_day AS a
@@ -592,7 +584,7 @@ WITH
 SELECT a.round_label AS round_label, a.cycle_no AS cycle_no, a.day_label AS day_label, a.campaign_day AS campaign_day,
        a.state AS state, a.lga AS lga, a.ward AS ward, a.health_facility AS health_facility, a.hf_code AS hf_code,
        a.team AS team, r.path_json AS path_json, r.start_time AS start_time, r.end_time AS end_time, r.points AS points,
-       r.mid_lat AS latitude, r.mid_lon AS longitude
+       r.mid_lat AS latitude, r.mid_lon AS longitude, a.campaign_number AS campaign_number
 FROM (
     SELECT cycle_no, campaign_day, team,
            concat('[', arrayStringConcat(arrayMap(x -> concat('[', toString(tupleElement(x, 2)), ',', toString(tupleElement(x, 3)), ']'),
@@ -631,7 +623,7 @@ WITH
 SELECT a.round_label AS round_label, a.cycle_no AS cycle_no, a.day_label AS day_label, a.campaign_day AS campaign_day,
        a.state AS state, a.lga AS lga, a.ward AS ward, a.health_facility AS health_facility, a.hf_code AS hf_code,
        a.team AS team, r.path_json AS path_json, r.start_time AS start_time, r.end_time AS end_time, r.points AS points,
-       r.mid_lat AS latitude, r.mid_lon AS longitude
+       r.mid_lat AS latitude, r.mid_lon AS longitude, a.campaign_number AS campaign_number
 FROM (
     SELECT cycle_no, campaign_day, team,
            concat('[', arrayStringConcat(arrayMap(x -> concat('[', toString(tupleElement(x, 2)), ',', toString(tupleElement(x, 3)), ']'),
