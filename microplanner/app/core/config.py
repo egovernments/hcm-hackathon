@@ -20,10 +20,14 @@ PROJECT_DIR = Path(__file__).resolve().parents[2]  # microplanner/ (where .env l
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=PROJECT_DIR / ".env", env_prefix="MP_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=PROJECT_DIR / ".env", env_prefix="MP_", extra="ignore", hide_input_in_errors=True
+    )
 
     env: Literal["local", "test", "prod"] = "local"
     log_level: str = "INFO"
+    # Asked from every caller when set (app/api/access.py). Required with env = "prod".
+    access_password: SecretStr | None = Field(default=None, min_length=16)
 
     # --- LLM (Claude via the official Anthropic SDK) ---
     llm_provider: Literal["claude", "fake"] = "fake"
@@ -113,6 +117,15 @@ class Settings(BaseSettings):
                 "docker-compose.yml) or export MP_DATABASE_URL."
             )
         return self.database_url.get_secret_value()
+
+    def required_access_password(self) -> SecretStr | None:
+        """The shared password, None if this server asks for none. A public server can't start without."""
+        if self.access_password is None and self.env == "prod":
+            raise ConfigurationError(
+                "MP_ENV=prod needs MP_ACCESS_PASSWORD (at least 16 characters): the API has no login of "
+                "its own. Make one with: openssl rand -hex 24"
+            )
+        return self.access_password
 
 
 class ConfigurationError(RuntimeError):

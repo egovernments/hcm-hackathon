@@ -4,8 +4,9 @@ Run: ``uv run uvicorn app.api.main:app --reload`` (needs the database: ``docker 
 ``uv run alembic upgrade head``). Docs at http://localhost:8000/docs.
 
 Startup fails fast, with the fix in the message, when the database URL is missing, the database is
-unreachable or not migrated, the WorldPop or buildings file can't be used, or a template file changed
-without a new version. Then the template files are loaded into ``campaign_template`` (Ch 1).
+unreachable or not migrated, the WorldPop or buildings file can't be used, a public server has no access
+password, or a template file changed without a new version. Then the template files are loaded into
+``campaign_template`` (Ch 1).
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from app.adapters.geo import PopulationGrid, RoofSource, build_population_grid, 
 from app.adapters.hcm.boundary import BoundarySource, HcmBoundarySource, HcmResponseError
 from app.adapters.llm import LLMProvider, build_llm
 from app.adapters.storage import FileStore, LocalFileStore
+from app.api.access import SharedPassword
 from app.api.routes import boundaries as boundaries_routes
 from app.api.routes import buildings, final, hcm_export, mapping, microplans, outside_data, plan, uploads
 from app.core.config import ConfigurationError, get_settings
@@ -92,6 +94,8 @@ def create_app(
         # Refuses a larger body while it arrives; our own checks only run once all of it is read.
         max_body_size=settings.max_upload_bytes + FORM_OVERHEAD_BYTES,
     )
+    if password := settings.required_access_password():
+        app.add_middleware(SharedPassword, password=password)
     app.state.session_factory = session_factory
     app.state.boundaries = boundaries or HcmBoundarySource(settings)
     app.state.file_store = file_store or LocalFileStore(settings.storage_dir)
