@@ -38,6 +38,12 @@ class CampaignSearchTextTest {
     }
 
     @Test
+    void thePlacesAboveADistrictAreItsStateAndCountry() {
+        assertThat(CampaignRepository.placesAbove("nigeria/kano/dala")).containsExactly("nigeria/kano", "nigeria");
+        assertThat(CampaignRepository.placesAbove("nigeria")).isEmpty();
+    }
+
+    @Test
     void countryAndCountriesAreOneFilterInStoredForm() {
         CampaignSearchCriteria c = CampaignSearchCriteria.builder()
                 .country(" Nigeria ").countries(List.of("Burkina-Faso", "nigeria", " ", "Côte d'Ivoire")).build();

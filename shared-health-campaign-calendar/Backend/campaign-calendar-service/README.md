@@ -333,7 +333,7 @@ profile (`POST /v1/auth/me`) first: it is the campaign's "run by".
 
 ### `POST /v1/campaign/_search`
 
-`{"SearchCriteria": {"text"?, "area"?, "country"?, "countries"?, "tenantId"?, "ids"?, "externalIds"?, "boundaryCodes"?, "projectTypes"?, "tags"?, "sourceSystem"?, "sourceSystems"?, "organisations"?, "status"?, "fromDate"?, "toDate"?, "limit"? (1-200, default 50), "offset"?}}`
+`{"SearchCriteria": {"text"?, "area"?, "areaAndAbove"?, "country"?, "countries"?, "tenantId"?, "ids"?, "externalIds"?, "boundaryCodes"?, "projectTypes"?, "tags"?, "sourceSystem"?, "sourceSystems"?, "organisations"?, "status"?, "fromDate"?, "toDate"?, "limit"? (1-200, default 50), "offset"?}}`
 returns `Campaigns[]` and `totalCount`. Everything is optional: the calendar is shared.
 - `text` is the search box (at most 200 characters, 10 words). **Every word** must be found, in any case, in the
   campaign's id, number, name, project type, campaign type (code or name), organisation, source system, country,
@@ -350,7 +350,8 @@ returns `Campaigns[]` and `totalCount`. Everything is optional: the calendar is 
   match by name, ignoring case and surrounding spaces (`["Malaria Consortium", "PSI"]`).
 - `area` is the calendar's place filter: a name path (`Nigeria/Plateau/Jos North`) or an HCM code. It shows
   campaigns **in that place or below it, never above**: picking a district shows the campaigns listed in the
-  district or its villages, not a campaign listed only for the whole province.
+  district or its villages, not a campaign listed only for the whole province. With `"areaAndAbove": true` those are
+  shown too, since a province-wide campaign also comes to the district. The website's district filter uses this.
 - `country` (for example `Nigeria`), `tenantId` (campaigns from that tenant only).
 - `projectTypes` and `tags` match any of the values given, whatever the case.
 
