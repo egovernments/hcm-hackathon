@@ -386,6 +386,11 @@ function render(){
   const n = {live:0, recent:0, earlier:0, quiet:0};
   teams.forEach(t => n[tier(t.last && t.last.when)]++);
   const total = teams.reduce((s,t) => s + t.total, 0);
+  // Added lines, which is what the label now says. Deletions are not counted,
+  // so removing code reads as no work at all, and an edited line counts once
+  // because git models it as a delete plus an add. In this event that nuance
+  // is academic: 99.7% of the number is lines in files the team created, and
+  // three teams have not touched a pre-existing line at all.
   // Authored lines only: score_teams.py already strips vendored trees and
   // lockfiles, so this counts work rather than a dependency import.
   const loc = ((scores && scores.teams) || [])
@@ -407,7 +412,7 @@ function render(){
     <div class="tile c3"><div class="v">${total}</div>
       <div class="k">COMMITS THIS HACKATHON</div></div>
     <div class="tile c4"><div class="v">${loc.toLocaleString()}</div>
-      <div class="k">LINES WRITTEN</div></div>`;
+      <div class="k" title="Added lines across every team's own diff, excluding dependencies and build output. Deletions are not counted. Not part of the score.">LINES ADDED</div></div>`;
 
   document.getElementById("list").innerHTML = teams.map(t => {
     const k = tier(t.last && t.last.when);
