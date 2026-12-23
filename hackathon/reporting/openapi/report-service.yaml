@@ -11,7 +11,7 @@ info:
     - Scope (tenant, campaign, boundary subtree) is resolved on the server. A value in a request can only narrow it.
     - Errors use one shape: `ResponseInfo` + `Errors[{code, message, description, params}]`. Codes are listed in `x-error-catalogue`.
     - Times are ISO 8601. Times ending in `Z` are UTC. Dates are calendar dates in the run or schedule timezone.
-    - Field names are neutral: `contextId` is the campaign number in HCM, `boundaryCode` is a boundary code.
+    - Field names are neutral: `contextId` is the campaign number in HCM, `boundaryCode` is one boundary code and `boundaryCodes` a list of them.
     - Every `_create` accepts `idempotencyKey`. The same key with the same body returns the first result. The same key with a different body returns `IDEMPOTENCY_KEY_CONFLICT`. Keys are kept per user for a configured window.
     - An object the caller may not see answers `NOT_FOUND`, the same as an object that does not exist. 403 is for a campaign or feature the caller may not use, and for a requested area outside the caller's scope.
     - Every `text` field is plain text. The UI never renders one as HTML or Markdown, and emails escape them.
@@ -66,7 +66,7 @@ paths:
                     tenantId: demo
                     contextId: CMP-DEMO-01
                     templateCode: COVERAGE_BY_BOUNDARY
-                    boundaryCode: [BND_PROVINCE_A]
+                    boundaryCodes: [BND_PROVINCE_A]
                     filters:
                       boundary_level: { values: [DISTRICT] }
                       cycle: { values: [1] }
@@ -85,7 +85,7 @@ paths:
                     tenantId: demo
                     contextId: CMP-DEMO-01
                     templateCode: STOCK_MOVEMENTS
-                    boundaryCode: [BND_PROVINCE_A]
+                    boundaryCodes: [BND_PROVINCE_A]
                     filters:
                       boundary_level: { values: [DISTRICT] }
                       date_range: { from: '2026-11-01', to: '2026-12-20' }
@@ -106,80 +106,82 @@ paths:
                   summary: Small report, no advisory
                   value:
                     ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-preview-01, resMsgId: res-preview-01, status: successful }
-                    sheetKey: coverage
-                    columns:
-                      - { code: boundary, labelCode: HCM_REPORT_COLUMN_BOUNDARY, type: string, masked: false, repeatValue: PROVINCE }
-                      - { code: boundary, labelCode: HCM_REPORT_COLUMN_BOUNDARY, type: string, masked: false, repeatValue: DISTRICT }
-                      - { code: cycle, labelCode: HCM_REPORT_COLUMN_CYCLE, type: integer, masked: false }
-                      - { code: reached, labelCode: HCM_REPORT_COLUMN_REACHED, type: integer, masked: false }
-                      - { code: target, labelCode: HCM_REPORT_COLUMN_TARGET, type: integer, masked: false }
-                      - { code: coverage_pct, labelCode: HCM_REPORT_COLUMN_COVERAGE_PCT, type: percent, masked: false }
-                    sampleRows:
-                      - [BND_PROVINCE_A, BND_DISTRICT_A3, 1, 300, 480, 62.5]
-                      - [BND_PROVINCE_A, BND_DISTRICT_A1, 1, 412, 520, 79.2]
-                      - [BND_PROVINCE_A, BND_DISTRICT_A2, 1, 455, 540, 84.3]
-                      - [BND_PROVINCE_A, BND_DISTRICT_A4, 1, 600, 650, 92.3]
-                      - [BND_PROVINCE_A, BND_DISTRICT_A5, 1, 380, 400, 95.0]
-                    synthetic: true
-                    estimate: { rows: 12, exact: true }
-                    filePlan: { format: XLSX, parts: 1, sheets: 1, zipped: false, approxSizeMb: 0.1 }
+                    preview:
+                      sheetKey: coverage
+                      columns:
+                        - { code: boundary, labelCode: HCM_REPORT_COLUMN_BOUNDARY, type: string, masked: false, repeatValue: PROVINCE }
+                        - { code: boundary, labelCode: HCM_REPORT_COLUMN_BOUNDARY, type: string, masked: false, repeatValue: DISTRICT }
+                        - { code: cycle, labelCode: HCM_REPORT_COLUMN_CYCLE, type: integer, masked: false }
+                        - { code: reached, labelCode: HCM_REPORT_COLUMN_REACHED, type: integer, masked: false }
+                        - { code: target, labelCode: HCM_REPORT_COLUMN_TARGET, type: integer, masked: false }
+                        - { code: coverage_pct, labelCode: HCM_REPORT_COLUMN_COVERAGE_PCT, type: percent, masked: false }
+                      sampleRows:
+                        - [BND_PROVINCE_A, BND_DISTRICT_A3, 1, 300, 480, 62.5]
+                        - [BND_PROVINCE_A, BND_DISTRICT_A1, 1, 412, 520, 79.2]
+                        - [BND_PROVINCE_A, BND_DISTRICT_A2, 1, 455, 540, 84.3]
+                        - [BND_PROVINCE_A, BND_DISTRICT_A4, 1, 600, 650, 92.3]
+                        - [BND_PROVINCE_A, BND_DISTRICT_A5, 1, 380, 400, 95.0]
+                      synthetic: true
+                      estimate: { rows: 12, exact: true }
+                      filePlan: { format: XLSX, parts: 1, sheets: 1, zipped: false, approxSizeMb: 0.1 }
                 largeStockMovements:
                   summary: Large report with the LARGE_REPORT advisory and masked columns
                   value:
                     ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-preview-02, resMsgId: res-preview-02, status: successful }
-                    sheetKey: data
-                    columns:
-                      - { code: boundary, labelCode: HCM_REPORT_COLUMN_BOUNDARY, type: string, masked: false, repeatValue: PROVINCE }
-                      - { code: boundary, labelCode: HCM_REPORT_COLUMN_BOUNDARY, type: string, masked: false, repeatValue: DISTRICT }
-                      - { code: record_date, labelCode: HCM_REPORT_COLUMN_RECORD_DATE, type: date, masked: false }
-                      - { code: transaction_type, labelCode: HCM_REPORT_COLUMN_TRANSACTION_TYPE, type: enum, masked: false }
-                      - { code: product_name, labelCode: HCM_REPORT_COLUMN_PRODUCT_NAME, type: enum, masked: false }
-                      - { code: quantity, labelCode: HCM_REPORT_COLUMN_QUANTITY, type: integer, masked: false }
-                      - { code: sender_type, labelCode: HCM_REPORT_COLUMN_SENDER_TYPE, type: enum, masked: false }
-                      - { code: sender_name, labelCode: HCM_REPORT_COLUMN_SENDER_NAME, type: string, masked: true }
-                      - { code: username, labelCode: HCM_REPORT_COLUMN_USERNAME, type: string, masked: true }
-                    sampleRows:
-                      - [BND_PROVINCE_A, BND_DISTRICT_A1, '2026-12-02', RECEIVED, PRODUCT_A, 120, WAREHOUSE, FAC_WAREHOUSE_A, '****']
-                      - [BND_PROVINCE_A, BND_DISTRICT_A1, '2026-12-02', DISPATCHED, PRODUCT_A, 40, WAREHOUSE, FAC_WAREHOUSE_A, '****']
-                      - [BND_PROVINCE_A, BND_DISTRICT_A2, '2026-12-03', RECEIVED, PRODUCT_B, 75, STAFF, '****', '****']
-                      - [BND_PROVINCE_A, BND_DISTRICT_A2, '2026-12-04', RETURNED, PRODUCT_A, 5, STAFF, '****', '****']
-                      - [BND_PROVINCE_A, BND_DISTRICT_A3, '2026-12-05', LOSS, PRODUCT_B, 2, WAREHOUSE, FAC_WAREHOUSE_B, '****']
-                    synthetic: true
-                    estimate: { rows: 640000, exact: true }
-                    filePlan: { format: CSV, parts: 1, sheets: 0, zipped: true, approxSizeMb: 85 }
-                    advisory:
-                      code: LARGE_REPORT
-                      warnRows: 200000
-                      rows: 640000
-                      continueAllowed: true
-                      suggestions:
-                        - rank: 1
-                          kind: NARROW_DATES
-                          labelCode: HCM_REPORT_SUGGESTION_NARROW_DATES
-                          estimatedRows: 150000
-                          approxSizeMb: 20
-                          specPatch:
-                            filters:
-                              date_range: { from: '2026-12-14', to: '2026-12-20' }
-                        - rank: 2
-                          kind: SPLIT_BY_BOUNDARY
-                          labelCode: HCM_REPORT_SUGGESTION_SPLIT_BY_BOUNDARY
-                          estimatedRows: 130000
-                          approxSizeMb: 85
-                          specPatch:
-                            sheets:
-                              - key: data
-                                columns: [boundary, record_date, transaction_type, product_name, quantity, sender_type, sender_name, username]
-                                splitBy: boundary
-                        - rank: 3
-                          kind: DROP_COLUMNS
-                          labelCode: HCM_REPORT_SUGGESTION_DROP_COLUMNS
-                          estimatedRows: 640000
-                          approxSizeMb: 48
-                          specPatch:
-                            sheets:
-                              - key: data
-                                columns: [boundary, record_date, transaction_type, product_name, quantity]
+                    preview:
+                      sheetKey: data
+                      columns:
+                        - { code: boundary, labelCode: HCM_REPORT_COLUMN_BOUNDARY, type: string, masked: false, repeatValue: PROVINCE }
+                        - { code: boundary, labelCode: HCM_REPORT_COLUMN_BOUNDARY, type: string, masked: false, repeatValue: DISTRICT }
+                        - { code: record_date, labelCode: HCM_REPORT_COLUMN_RECORD_DATE, type: date, masked: false }
+                        - { code: transaction_type, labelCode: HCM_REPORT_COLUMN_TRANSACTION_TYPE, type: enum, masked: false }
+                        - { code: product_name, labelCode: HCM_REPORT_COLUMN_PRODUCT_NAME, type: enum, masked: false }
+                        - { code: quantity, labelCode: HCM_REPORT_COLUMN_QUANTITY, type: integer, masked: false }
+                        - { code: sender_type, labelCode: HCM_REPORT_COLUMN_SENDER_TYPE, type: enum, masked: false }
+                        - { code: sender_name, labelCode: HCM_REPORT_COLUMN_SENDER_NAME, type: string, masked: true }
+                        - { code: username, labelCode: HCM_REPORT_COLUMN_USERNAME, type: string, masked: true }
+                      sampleRows:
+                        - [BND_PROVINCE_A, BND_DISTRICT_A1, '2026-12-02', RECEIVED, PRODUCT_A, 120, WAREHOUSE, FAC_WAREHOUSE_A, '****']
+                        - [BND_PROVINCE_A, BND_DISTRICT_A1, '2026-12-02', DISPATCHED, PRODUCT_A, 40, WAREHOUSE, FAC_WAREHOUSE_A, '****']
+                        - [BND_PROVINCE_A, BND_DISTRICT_A2, '2026-12-03', RECEIVED, PRODUCT_B, 75, STAFF, '****', '****']
+                        - [BND_PROVINCE_A, BND_DISTRICT_A2, '2026-12-04', RETURNED, PRODUCT_A, 5, STAFF, '****', '****']
+                        - [BND_PROVINCE_A, BND_DISTRICT_A3, '2026-12-05', LOSS, PRODUCT_B, 2, WAREHOUSE, FAC_WAREHOUSE_B, '****']
+                      synthetic: true
+                      estimate: { rows: 640000, exact: true }
+                      filePlan: { format: CSV, parts: 1, sheets: 0, zipped: true, approxSizeMb: 85 }
+                      advisory:
+                        code: LARGE_REPORT
+                        warnRows: 200000
+                        rows: 640000
+                        continueAllowed: true
+                        suggestions:
+                          - rank: 1
+                            kind: NARROW_DATES
+                            labelCode: HCM_REPORT_SUGGESTION_NARROW_DATES
+                            estimatedRows: 150000
+                            approxSizeMb: 20
+                            specPatch:
+                              filters:
+                                date_range: { from: '2026-12-14', to: '2026-12-20' }
+                          - rank: 2
+                            kind: SPLIT_BY_BOUNDARY
+                            labelCode: HCM_REPORT_SUGGESTION_SPLIT_BY_BOUNDARY
+                            estimatedRows: 130000
+                            approxSizeMb: 85
+                            specPatch:
+                              sheets:
+                                - key: data
+                                  columns: [boundary, record_date, transaction_type, product_name, quantity, sender_type, sender_name, username]
+                                  splitBy: boundary
+                          - rank: 3
+                            kind: DROP_COLUMNS
+                            labelCode: HCM_REPORT_SUGGESTION_DROP_COLUMNS
+                            estimatedRows: 640000
+                            approxSizeMb: 48
+                            specPatch:
+                              sheets:
+                                - key: data
+                                  columns: [boundary, record_date, transaction_type, product_name, quantity]
         '400': { $ref: '#/components/responses/SpecRejected' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -213,7 +215,7 @@ paths:
                     tenantId: demo
                     contextId: CMP-DEMO-01
                     templateCode: COVERAGE_BY_BOUNDARY
-                    boundaryCode: [BND_PROVINCE_A]
+                    boundaryCodes: [BND_PROVINCE_A]
                     filters:
                       boundary_level: { values: [DISTRICT] }
                       cycle: { values: [1] }
@@ -235,7 +237,7 @@ paths:
                     tenantId: demo
                     contextId: CMP-DEMO-01
                     templateCode: STOCK_MOVEMENTS
-                    boundaryCode: [BND_PROVINCE_A]
+                    boundaryCodes: [BND_PROVINCE_A]
                     filters:
                       boundary_level: { values: [DISTRICT] }
                       date_range: { from: '2026-11-01', to: '2026-12-20' }
@@ -260,6 +262,7 @@ paths:
                       id: 6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d
                       tenantId: demo
                       contextId: CMP-DEMO-01
+                      spec: { tenantId: demo, contextId: CMP-DEMO-01, templateCode: COVERAGE_BY_BOUNDARY, format: XLSX }
                       templateCode: COVERAGE_BY_BOUNDARY
                       templateVersion: 1
                       scopeKey: demo|CMP-DEMO-01|PROVINCE_SUPERVISOR|BND_PROVINCE_A
@@ -282,6 +285,7 @@ paths:
                       id: 9e8d7c6b-5a4f-4e3d-a2c1-b0a9f8e7d6c5
                       tenantId: demo
                       contextId: CMP-DEMO-01
+                      spec: { tenantId: demo, contextId: CMP-DEMO-01, templateCode: STOCK_MOVEMENTS, format: CSV }
                       templateCode: STOCK_MOVEMENTS
                       templateVersion: 1
                       scopeKey: demo|CMP-DEMO-01|PROVINCE_SUPERVISOR|BND_PROVINCE_A
@@ -341,6 +345,7 @@ paths:
                       - id: 6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d
                         tenantId: demo
                         contextId: CMP-DEMO-01
+                        spec: { tenantId: demo, contextId: CMP-DEMO-01, templateCode: COVERAGE_BY_BOUNDARY, format: XLSX }
                         templateCode: COVERAGE_BY_BOUNDARY
                         templateVersion: 1
                         scopeKey: demo|CMP-DEMO-01|PROVINCE_SUPERVISOR|BND_PROVINCE_A
@@ -411,7 +416,7 @@ paths:
                         tenantId: demo
                         contextId: CMP-DEMO-01
                         templateCode: COVERAGE_BY_BOUNDARY
-                        boundaryCode: [BND_PROVINCE_A]
+                        boundaryCodes: [BND_PROVINCE_A]
                         filters:
                           boundary_level: { values: [DISTRICT] }
                           cycle: { values: [1] }
@@ -454,6 +459,7 @@ paths:
                       id: 9e8d7c6b-5a4f-4e3d-a2c1-b0a9f8e7d6c5
                       tenantId: demo
                       contextId: CMP-DEMO-01
+                      spec: { tenantId: demo, contextId: CMP-DEMO-01, templateCode: STOCK_MOVEMENTS, format: CSV }
                       templateCode: STOCK_MOVEMENTS
                       templateVersion: 1
                       scopeKey: demo|CMP-DEMO-01|PROVINCE_SUPERVISOR|BND_PROVINCE_A
@@ -478,6 +484,7 @@ paths:
                       id: 2c4e6a8b-0d1f-4b3a-8c5e-7a9b1d3f5e7c
                       tenantId: demo
                       contextId: CMP-DEMO-01
+                      spec: { tenantId: demo, contextId: CMP-DEMO-01, templateCode: USER_PERFORMANCE, format: XLSX }
                       templateCode: USER_PERFORMANCE
                       templateVersion: 1
                       scopeKey: demo|CMP-DEMO-01|PROVINCE_SUPERVISOR|BND_PROVINCE_A
@@ -538,6 +545,7 @@ paths:
                       id: 9e8d7c6b-5a4f-4e3d-a2c1-b0a9f8e7d6c5
                       tenantId: demo
                       contextId: CMP-DEMO-01
+                      spec: { tenantId: demo, contextId: CMP-DEMO-01, templateCode: STOCK_MOVEMENTS, format: CSV }
                       templateCode: STOCK_MOVEMENTS
                       owner: 3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1
                       private: true
@@ -900,7 +908,7 @@ paths:
                       tenantId: demo
                       contextId: CMP-DEMO-01
                       templateCode: COVERAGE_BY_BOUNDARY
-                      boundaryCode: [BND_PROVINCE_A]
+                      boundaryCodes: [BND_PROVINCE_A]
                       filters:
                         boundary_level: { values: [DISTRICT] }
                       sheets:
@@ -925,7 +933,7 @@ paths:
                       tenantId: demo
                       contextId: CMP-DEMO-01
                       templateCode: STOCK_RECONCILIATION
-                      boundaryCode: [BND_DISTRICT_A1]
+                      boundaryCodes: [BND_DISTRICT_A1]
                       format: CSV
                       locale: en_IN
                       timezone: UTC
@@ -1593,7 +1601,7 @@ paths:
       tags: [Meta]
       operationId: searchDatasets
       summary: Search the dataset catalog
-      description: Returns datasets with their columns and filters. `personalData` is `true`, `false`, or a condition on another column. `masked` says whether the caller's role will see masked values.
+      description: Returns datasets with their columns and filters. `personalData` says whether a column holds personal data; `personalDataWhen` narrows that to rows where another column has a value. `masked` says whether the caller's role will see masked values.
       requestBody:
         required: true
         content:
@@ -1817,6 +1825,7 @@ paths:
                       id: 6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d
                       tenantId: demo
                       contextId: CMP-DEMO-01
+                      spec: { tenantId: demo, contextId: CMP-DEMO-01, templateCode: COVERAGE_BY_BOUNDARY, format: XLSX }
                       templateCode: COVERAGE_BY_BOUNDARY
                       owner: 3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1
                       private: false
@@ -2304,6 +2313,18 @@ components:
           minItems: 1
           items: { $ref: '#/components/schemas/Error' }
 
+    ColumnType:
+      type: string
+      enum: [string, integer, decimal, percent, date, datetime, enum, boolean]
+    TemplateVisibility:
+      type: string
+      enum: [SYSTEM, TEAM, USER]
+    ScheduleStatus:
+      type: string
+      enum: [ACTIVE, SUSPENDED, CANCELLED, ENDED]
+    NotificationEventType:
+      type: string
+      enum: [REPORT_READY, REPORT_FAILED, SCHEDULE_SUSPENDED, REPORT_SHARED, INSIGHT]
     ReportFormat:
       type: string
       enum: [CSV, XLSX, PDF]
@@ -2373,8 +2394,8 @@ components:
       description: |
         What to report. Used by preview, create, templates and schedules.
         Give `templateCode`, or `dataset` with inline `sheets`, or a template with inline overrides, or `specRef`.
-        `boundaryCode` can only narrow the caller's scope; a code outside it returns `OUT_OF_SCOPE`.
-        Filters `campaign` and `boundary` are set from `contextId` and `boundaryCode` and must not be sent in `filters`.
+        `boundaryCodes` can only narrow the caller's scope; a code outside it returns `OUT_OF_SCOPE`.
+        Filters `campaign` and `boundary` are set from `contextId` and `boundaryCodes` and must not be sent in `filters`.
       properties:
         tenantId: { $ref: '#/components/schemas/TenantId' }
         contextId: { $ref: '#/components/schemas/ContextId' }
@@ -2382,7 +2403,7 @@ components:
         templateCode: { type: string, maxLength: 128 }
         templateVersion: { type: integer, minimum: 1 }
         dataset: { type: string, maxLength: 64, description: "Required when `templateCode` is absent." }
-        boundaryCode:
+        boundaryCodes:
           type: array
           maxItems: 50
           items: { $ref: '#/components/schemas/BoundaryCode' }
@@ -2403,7 +2424,7 @@ components:
       description: JSON merge patch (RFC 7386) for a `ReportSpec`. Objects merge, arrays replace whole. Apply it to the previewed spec and send the result.
       properties:
         templateCode: { type: string }
-        boundaryCode:
+        boundaryCodes:
           type: array
           items: { $ref: '#/components/schemas/BoundaryCode' }
         filters:
@@ -2414,15 +2435,11 @@ components:
           items: { $ref: '#/components/schemas/SheetSpec' }
         format: { $ref: '#/components/schemas/ReportFormat' }
     RunnableSpec:
-      description: A `ReportSpec` that can run now. Needs tenant, campaign and a format.
+      description: A `ReportSpec` that can run now. Needs tenant, campaign, a format and one of `templateCode`, `dataset` or `specRef`; without one the server answers `INVALID_SPEC`.
       allOf:
         - $ref: '#/components/schemas/ReportSpec'
         - type: object
           required: [tenantId, contextId, format]
-          anyOf:
-            - required: [templateCode]
-            - required: [dataset]
-            - required: [specRef]
 
     ColumnInfo:
       type: object
@@ -2430,7 +2447,7 @@ components:
       properties:
         code: { type: string }
         labelCode: { type: string }
-        type: { type: string, enum: [string, integer, decimal, percent, date, datetime, enum, boolean] }
+        type: { $ref: '#/components/schemas/ColumnType' }
         masked: { type: boolean, description: "True when values in this column are, or may be, masked for the caller." }
         repeatValue: { type: string, description: "For a repeated column, the value it was expanded for, such as a boundary level or a cycle." }
     Estimate:
@@ -2505,12 +2522,11 @@ components:
         spec: { $ref: '#/components/schemas/RunnableSpec' }
         sheetKey: { type: string, description: "Sheet to sample. Defaults to the first sheet." }
     PreviewResponse:
-      allOf:
-        - type: object
-          required: [ResponseInfo]
-          properties:
-            ResponseInfo: { $ref: '#/components/schemas/ResponseInfo' }
-        - $ref: '#/components/schemas/PreviewResult'
+      type: object
+      required: [ResponseInfo, preview]
+      properties:
+        ResponseInfo: { $ref: '#/components/schemas/ResponseInfo' }
+        preview: { $ref: '#/components/schemas/PreviewResult' }
 
     RunFile:
       type: object
@@ -2530,7 +2546,7 @@ components:
         source: { type: string, enum: [MODEL, TEMPLATE], description: "TEMPLATE when the model was unavailable." }
     Run:
       type: object
-      required: [id, tenantId, contextId, owner, trigger, format, status, createdAt]
+      required: [id, tenantId, contextId, spec, owner, trigger, format, status, createdAt]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         tenantId: { $ref: '#/components/schemas/TenantId' }
@@ -2719,7 +2735,7 @@ components:
         code: { type: string }
         version: { type: integer, minimum: 1 }
         tenantId: { $ref: '#/components/schemas/TenantId' }
-        visibility: { type: string, enum: [SYSTEM, TEAM, USER] }
+        visibility: { $ref: '#/components/schemas/TemplateVisibility' }
         extends: { type: string, description: "Base template code for a preset." }
         titleCode: { type: string, description: "Label code. System templates only." }
         descriptionCode: { type: string }
@@ -2769,9 +2785,6 @@ components:
                 - $ref: '#/components/schemas/ReportSpec'
                 - type: object
                   required: [tenantId, contextId]
-                  anyOf:
-                    - required: [templateCode]
-                    - required: [specRef]
     TemplateResponse:
       type: object
       required: [ResponseInfo, template]
@@ -2795,7 +2808,7 @@ components:
               items: { type: string, maxLength: 128 }
             visibility:
               type: array
-              items: { type: string, enum: [SYSTEM, TEAM, USER] }
+              items: { $ref: '#/components/schemas/TemplateVisibility' }
             dataset: { type: string }
             tagCodes:
               type: array
@@ -2877,7 +2890,7 @@ components:
         nextRunAt: { type: string, format: date-time, description: "UTC. Absent when no run is due." }
         lastRunId: { $ref: '#/components/schemas/Uuid' }
         lastRunAt: { type: string, format: date-time }
-        status: { type: string, enum: [ACTIVE, SUSPENDED, CANCELLED, ENDED] }
+        status: { $ref: '#/components/schemas/ScheduleStatus' }
         suspendedReason: { $ref: '#/components/schemas/ErrorCode' }
         createdAt: { type: string, format: date-time }
     ScheduleCreateRequest:
@@ -2910,7 +2923,7 @@ components:
               items: { $ref: '#/components/schemas/Uuid' }
             status:
               type: array
-              items: { type: string, enum: [ACTIVE, SUSPENDED, CANCELLED, ENDED] }
+              items: { $ref: '#/components/schemas/ScheduleStatus' }
             mine: { type: boolean }
         limit: { $ref: '#/components/schemas/Limit' }
         offset: { $ref: '#/components/schemas/Offset' }
@@ -3069,9 +3082,7 @@ components:
     ChatMessageCreateRequest:
       type: object
       required: [RequestInfo, idempotencyKey, tenantId, sessionId]
-      anyOf:
-        - required: [text]
-        - required: [reply]
+      description: Send `text` or `reply`. A message with neither answers `INVALID_REQUEST`.
       properties:
         RequestInfo: { $ref: '#/components/schemas/RequestInfo' }
         idempotencyKey: { $ref: '#/components/schemas/IdempotencyKey' }
@@ -3177,7 +3188,7 @@ components:
       required: [id, eventType, titleCode, text, objectRef, createdAt]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
-        eventType: { type: string, enum: [REPORT_READY, REPORT_FAILED, SCHEDULE_SUSPENDED, REPORT_SHARED, INSIGHT] }
+        eventType: { $ref: '#/components/schemas/NotificationEventType' }
         titleCode: { type: string }
         text: { type: string, maxLength: 200 }
         objectRef:
@@ -3202,7 +3213,7 @@ components:
             since: { type: string, format: date-time, description: "Only rows created after this time." }
             eventTypes:
               type: array
-              items: { type: string, enum: [REPORT_READY, REPORT_FAILED, SCHEDULE_SUSPENDED, REPORT_SHARED, INSIGHT] }
+              items: { $ref: '#/components/schemas/NotificationEventType' }
         limit: { $ref: '#/components/schemas/Limit' }
         offset: { $ref: '#/components/schemas/Offset' }
     NotificationSearchResponse:
@@ -3241,16 +3252,15 @@ components:
       properties:
         code: { type: string }
         labelCode: { type: string }
-        type: { type: string, enum: [string, integer, decimal, percent, date, datetime, enum, boolean] }
-        personalData:
-          description: True, false, or masked only on rows where another column has a value.
-          oneOf:
-            - type: boolean
-            - type: object
-              required: [when, is]
-              properties:
-                when: { type: string }
-                is: { type: string }
+        type: { $ref: '#/components/schemas/ColumnType' }
+        personalData: { type: boolean, description: "True when the column holds personal data on every row or on some rows." }
+        personalDataWhen:
+          type: object
+          description: Present when the column is personal data only on rows where another column has this value.
+          required: [column, is]
+          properties:
+            column: { type: string }
+            is: { type: string }
         masked: { type: boolean, description: "Whether the caller's role sees this column masked." }
         repeatPer: { type: string, description: "Expands to one column per value of this, such as `boundary_level`." }
     DatasetFilter:
