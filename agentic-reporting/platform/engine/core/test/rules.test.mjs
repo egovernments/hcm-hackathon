@@ -1,7 +1,7 @@
 // Access rules published while the engine runs, with a new reader the running engine doesn't have. In a copy of all files.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -16,6 +16,7 @@ test("rules and reader published together: refused, said so, restarted by itself
   for (const d of [join(access, "compiled"), engine, share]) mkdirSync(d, { recursive: true });
   for (const f of ["index.mjs", "package.json", "core", "gate", "agents", "ui"]) cpSync(join(HOME, f), join(engine, f), { recursive: true });
   for (const f of ["package.json", "policy.yaml", "policy.schema.json", "lib", "compiled/share-rights.json"].filter((x) => existsSync(join(CASE, "platform/access", x)))) cpSync(join(CASE, "platform/access", f), join(access, f), { recursive: true });
+  chmodSync(join(access, "policy.yaml"), 0o600); // the live one may be write-protected, and the copy takes that over
   for (const f of readdirSync(join(CASE, "services/share")).filter((f) => f.endsWith(".mjs"))) cpSync(join(CASE, "services/share", f), join(share, f));
   symlinkSync(join(HOME, "node_modules"), join(engine, "node_modules")); symlinkSync(join(CASE, "platform/access/node_modules"), join(access, "node_modules"));
   symlinkSync(join(CASE, "platform/identity"), join(box, "platform/identity")); symlinkSync(join(CASE, "ui"), join(box, "ui"));

@@ -1,6 +1,10 @@
 // The only file that calls a connector. `action.started` is stored first, in the same step that read the mode; the result follows.
 // If the process dies in between, start() finds a start without a result and says "unsure". Nothing is sent a second time.
-const LIMIT_MS = 5000;
+import { notReadable } from "./readable.mjs";
+
+const LIMIT_MS = 5000, NOT_SENT = "The connector said that it wasn't sent.", LATE = "The connector didn't answer in time. It may or may not have been sent.", BROKE = "The connection broke. It may or may not have been sent.";
+/** The same message by email as well, where the directory says so (`also`) and email really goes to the test inbox. Part of the same action: it is asked, counted and written down once. */
+const copyTo = async (ctx, connector, to) => (connector !== "email" && ctx.connectors.email?.test_inbox === true && ctx.directory.find(to.role, to.place)?.also === "email" ? ctx.connectors.email : null);
 
 /** Inside a transaction: writes action.started and lines the call up for after the commit. Actions on our own list are done at once. */
 export function startInside(ctx, id, data, causes) {
@@ -24,12 +28,17 @@ export async function deliver(ctx, started) {
   try {
     if (!c) { end("action.failed", "There is no such connector."); return; }
     const late = new Promise((r) => { timer = setTimeout(r, ctx.sendLimitMs ?? LIMIT_MS, { late: true }); });
-    let answer;
-    try { answer = await Promise.race([c.send({ key: id, to: to.id, body: text }), late]); }
-    catch (e) { ctx.say(`connector ${connector}: ${e.message}`); answer = { broken: true }; }
-    if (answer?.ok === true) end("action.done", null, { receipt: String(answer.id ?? "").slice(0, 80) });
-    else if (answer?.ok === false) end("action.failed", "The connector said that it wasn't sent.");
-    else end("action.unsure", answer?.late ? "The connector didn't answer in time. It may or may not have been sent." : "The connection broke. It may or may not have been sent.");
+    /** An email that really leaves goes only to somebody who may read all of it, as the policy says at this moment (readable.mjs). */
+    const ask = async (line, name) => { try {
+      const why = name === "email" && line.stand_in !== true && notReadable(ctx, id); if (why) return { ok: false, reason: why };
+      return await Promise.race([line.send({ key: id, to: to.id, body: text, place: started.place }), late]);
+    } catch (e) { ctx.say(`connector ${name}: ${e.message}`); return { broken: true }; } };
+    const [answer, copy] = await Promise.all([ask(c, connector), copyTo(ctx, connector, to).then((line) => line && ask(line, "email"))]);
+    const also = copy && { also: [copy.ok === true ? { connector: "email", result: "done", receipt: String(copy.id ?? "").slice(0, 80) } : { connector: "email", result: copy.ok === false ? "failed" : "unsure", reason: copy.reason ?? (copy.ok === false ? NOT_SENT : copy.late ? LATE : BROKE) }] };
+    if (copy?.ok === false) ctx.say(`connector email: ${id} not sent: ${copy.reason ?? NOT_SENT}`);
+    if (answer?.ok === true) end("action.done", null, { receipt: String(answer.id ?? "").slice(0, 80), ...also });
+    else if (answer?.ok === false) { ctx.say(`connector ${connector}: ${id} not sent${answer.reason ? `: ${answer.reason}` : ""}`); end("action.failed", answer.reason ?? NOT_SENT, also); }
+    else end("action.unsure", answer?.late ? LATE : BROKE, also);
   } catch (e) { ctx.problem(`The result of ${id} couldn't be stored: ${e.message}`); }
   finally { clearTimeout(timer); }
 }

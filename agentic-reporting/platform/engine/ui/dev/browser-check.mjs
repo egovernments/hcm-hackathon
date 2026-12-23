@@ -183,6 +183,10 @@ for (const width of [1366, 390]) await check(`emails to the test inbox: previews
   for (let i = 0; i < 2; i++) await dev("side");
   await p.reload(); await p.locator(".rows .row").first().waitFor(); const links = await p.locator('.rows a[href*="#/story/"], .urgent a[href*="#/story/"]').evaluateAll((all) => [...new Set(all.map((x) => x.getAttribute("href")))]); let words = "";
   for (const x of links.slice(0, 6)) { await p.goto(base + "/" + x); await p.locator(".step-text").first().waitFor(); await p.waitForTimeout(300); const here = await p.locator("main").innerText(); words += here; if (/The email wasn't sent/.test(here) && process.env.PICS) await p.screenshot({ path: `${process.env.PICS}/mail-${width}.png`, fullPage: true }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+  // Opened by its link, the story can be there before the engine's status: it must not say meanwhile that a preview was sent.
+  await p.route("**/api/status", async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+  let direct = ""; for (const x of links.slice(0, 6)) { await p.goto(base + "/" + x); await p.reload(); await p.waitForTimeout(700); assert.doesNotMatch(await p.locator("main").innerText(), /got a message by|Also sent by email\./); await p.locator(".step-text").first().waitFor(); direct += await p.locator("main").innerText(); }
+  await p.unroute("**/api/status"); assert.doesNotMatch(direct, /got a message by WhatsApp|Also sent by email\./); assert.match(direct, /Preview only: it is shown here/);
   assert.match(words, /Preview only: it is shown here and wasn't sent this way\./); assert.match(words, /The email wasn't sent: The test inbox didn't answer\./); assert.match(words, /Also sent by email, to our test inbox\./); assert.doesNotMatch(words, /got a message by WhatsApp|reach nobody/);
 });
 await browser.close(); console.log(failed ? `${failed} failed` : "all well"); process.exit(failed ? 1 : 0);

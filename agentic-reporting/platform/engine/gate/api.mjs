@@ -1,15 +1,23 @@
 // The gate as Core uses it (CONTRACT.md, sections 9 and 12): one gate on Core's log, and errors in the form for the pages.
 // Inside the engine and in tests, createGate() of gate.mjs gives the plain events instead.
-// Settings: ENGINE_STATE, ENGINE_RULES, ENGINE_ASK_EXPIRES_SECONDS, ENGINE_CONNECTOR_DELAY_MS
+// Settings: ENGINE_EMAIL=test-inbox (off without it) with ENGINE_EMAIL_KEY_FILE, and ENGINE_EMAIL_AT for a trial's share service, ENGINE_STATE, ENGINE_RULES, ENGINE_ASK_EXPIRES_SECONDS, ENGINE_CONNECTOR_DELAY_MS
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import * as core from "../core/api.mjs";
 import * as agents from "../agents/api.mjs";
+import { emailConnector } from "./email.mjs";
 import { createGate } from "./gate.mjs";
 export { personId } from "./rights.mjs";
 
 let gate = null;
 const the = () => gate ?? fail(503, "not_ready", "The engine is still starting.");
+/** Anything but the exact word is a mistake and says so; it never quietly means "on". */
+export function emailFrom(env) {
+  if (!env.ENGINE_EMAIL || env.ENGINE_EMAIL === "off") return undefined;
+  if (env.ENGINE_EMAIL !== "test-inbox") throw new Error("ENGINE_EMAIL can only be test-inbox or off.");
+  if (!env.ENGINE_EMAIL_KEY_FILE) throw new Error("ENGINE_EMAIL needs ENGINE_EMAIL_KEY_FILE, the file with the engine's own key for the share service.");
+  return emailConnector({ at: env.ENGINE_EMAIL_AT || undefined, keyFile: env.ENGINE_EMAIL_KEY_FILE });
+}
 const number = (env, name) => { if (!env[name]) return undefined; const n = Number(env[name]); if (!(n > 0)) throw new Error(`${name} must be a number above 0.`); return n; };
 /** An error the server may show: status, code, a sentence without foreign places, and the request as it is now. */
 const fail = (status, code, text, request) => { throw Object.assign(new Error(text), { status, code, ...(request && { request }) }); };
@@ -18,7 +26,7 @@ const STATUS = { form: 400, role: 403, own: 403, area: 404 }; // everything else
 export function start({ env = process.env, places = core.places(), timeZone, targets } = {}) {
   const state = env.ENGINE_STATE ?? join(import.meta.dirname, "../state");
   mkdirSync(state, { recursive: true });
-  gate = createGate({ core, agents, places, timeZone, targets, rulesDir: env.ENGINE_RULES || undefined, outbox: join(state, "outbox.jsonl"), askExpiresSeconds: number(env, "ENGINE_ASK_EXPIRES_SECONDS"), connectorDelayMs: number(env, "ENGINE_CONNECTOR_DELAY_MS") });
+  gate = createGate({ core, agents, places, timeZone, targets, rulesDir: env.ENGINE_RULES || undefined, outbox: join(state, "outbox.jsonl"), email: emailFrom(env), askExpiresSeconds: number(env, "ENGINE_ASK_EXPIRES_SECONDS"), connectorDelayMs: number(env, "ENGINE_CONNECTOR_DELAY_MS") });
   gate.start();
 }
 export const tick = () => the().tick();

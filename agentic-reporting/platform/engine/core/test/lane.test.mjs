@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 import { start } from "../engine.mjs";
+import { within } from "../../gate/test/within.mjs";
 import { pick } from "./port.mjs";
 
 const load = () => `load ${loadavg()[0].toFixed(0)}`; // a limit missed above 30 is measured once more below 20 before it counts as a fault
@@ -21,11 +22,11 @@ async function flooded(t) {
   const until = async (report, fits, most) => { for (;;) { const x = e.core.read({ after: report.seq, limit: 5000 }).find(fits); if (x) return Date.parse(x.recorded_at) - sentAt; assert.ok(Date.now() - sentAt < most, `nothing after ${most} ms`); await new Promise((r) => setTimeout(r, 20)); } };
   return { e, send, until, behind: () => e.core.subscriptions.state().find((s) => s.name === "gate").behind };
 }
-test("300 reports wait: one with a word of the health list has its message on the way within 2 seconds", async (t) => {
-  const { e, send, until, behind } = await flooded(t), waiting = behind(), report = await send("a boy has fever and is vomiting"), ms = await until(report, (x) => x.type === "action.started" && x.chain === report.id && ABOUT.test(x.data.rule), 20_000);
-  t.diagnostic(`${ms} ms, ${waiting} events were waiting, ${load()}`); assert.ok(waiting > 100, "there really was a queue"); assert.ok(ms <= 2000, `${ms} ms, ${load()}`);
+test("300 reports wait: one with a word of the health list has its message on the way within 2 seconds", { timeout: 300_000 }, (t) => within(2000, t, async ({ after, start }) => {
+  const { e, send, until, behind } = await flooded({ after }), waiting = behind(), stop = start(), report = await send("a boy has fever and is vomiting"); await until(report, (x) => x.type === "action.started" && x.chain === report.id && ABOUT.test(x.data.rule), 60_000); stop();
+  t.diagnostic(`${waiting} events were waiting`); assert.ok(waiting > 100, "there really was a queue");
   await new Promise((r) => setTimeout(r, 1500)); assert.equal(e.core.read({ chain: report.id, type: "action.started", limit: 100 }).filter((x) => ABOUT.test(x.data.rule)).length, 1, "once, although both lines see the report");
-});
+}));
 test("300 reports wait: one that only the judge can tell has an outcome within 10 seconds", async (t) => {
   const { send, until, behind } = await flooded(t), waiting = behind(), report = await send("Amina is lying on the floor");
   const ms = await until(report, (x) => ((x.type === "agent.answered" || x.type === "agent.failed") && x.data.for === report.id && ABOUT.test(x.data.rule)) || (x.chain === report.id && x.type === "action.proposed" && x.data.health), 30_000), told = await until(report, (x) => x.chains.includes(report.id) && x.type === "action.started" && x.data.health, 30_000);

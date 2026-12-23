@@ -21,7 +21,7 @@ Ask for a campaign report in plain words, check how each number was counted, cha
 - **Sharing, schedules, alerts and an audit trail.** Email goes to a test inbox only. WhatsApp and SMS are previews.
 - **One access policy** for every tool, by role and area: `platform/access/policy.yaml`.
 - **Superset:** dashboards for each role, under the same access policy. Turning a dashboard into a report, and back, isn't in this copy yet.
-- **Event log and replay:** a past campaign runs again as if it were live; rules and system agents propose actions, and one gate decides. Every channel is a stand-in, nothing is sent: [platform/engine](platform/engine/README.md).
+- **Event log and replay:** a past campaign runs again as if it were live; rules and system agents propose actions, and one gate decides. Every channel is a stand-in; only email can go to a test inbox, if you switch it on: [platform/engine](platform/engine/README.md).
 - **A report writer** that drafts by fixed rules and checks each sentence against the figures. A model can suggest wording; a person accepts or refuses it.
 
 **Try it in nine steps:** [SUBMISSION.md](SUBMISSION.md). **What happens to data:** [PRIVACY.md](PRIVACY.md).

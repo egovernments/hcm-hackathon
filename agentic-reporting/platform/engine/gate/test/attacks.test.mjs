@@ -86,5 +86,8 @@ test("nobody calls a connector except deliver.mjs, and nobody starts an action e
   assert.deepEqual(has(/\.send\s*\(\s*\{/), ["gate/deliver.mjs"], "who sends");
   assert.deepEqual(has(/\bstartInside\s*\(/), ["gate/answers.mjs", "gate/deliver.mjs", "gate/propose.mjs"], "who starts an action");
   assert.deepEqual(has(/["']action\.(started|approved|done)["'],\s*\{/), ["gate/answers.mjs", "gate/deliver.mjs"].filter((f) => has(/["']action\.(started|approved|done)["'],\s*\{/).includes(f)), "who writes these events");
-  for (const f of files.filter((x) => x.startsWith("gate/"))) assert.doesNotMatch(readFileSync(join(root, f), "utf8"), /\bfetch\s*\(|node:(net|http|https|dgram|tls|child_process)/, f);
+  // One file may open a connection: email.mjs, to one address of our share service. Only the start of the engine makes it, and only deliver.mjs uses it.
+  const mail = readFileSync(join(root, "gate/email.mjs"), "utf8"); assert.equal(mail.match(/\bfetch\s*\(/g).length, 1); assert.match(mail, /fetch\(new URL\("\/mail\/from-engine", line\.at\)/); assert.doesNotMatch(mail, /node:(net|http|https|dgram|tls|child_process)/);
+  assert.deepEqual(has(/email\.mjs["']/), ["gate/api.mjs"], "who imports the email line");
+  for (const f of files.filter((x) => x.startsWith("gate/") && x !== "gate/email.mjs")) assert.doesNotMatch(readFileSync(join(root, f), "utf8"), /\bfetch\s*\(|node:(net|http|https|dgram|tls|child_process)/, f);
 });

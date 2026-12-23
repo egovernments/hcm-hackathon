@@ -8,6 +8,7 @@ export function loadDirectory({ file = join(import.meta.dirname, "directory.yaml
   const { roles, holders = {}, languages = {}, vacant = [] } = data;
   for (const [id, r] of Object.entries(roles)) {
     if (!(r.level in LEVELS)) throw new Error(`directory.yaml: ${id} has the unknown level "${r.level}"`);
+    if (r.also && r.also !== "email") throw new Error(`directory.yaml: ${id} has "also: ${r.also}"; only email is possible`);
     if (r.up && !Object.hasOwn(roles, r.up)) throw new Error(`directory.yaml: ${id} names "${r.up}", which is no role`);
   }
   /** The holder of a role for a place: at the place itself or, if it is smaller, at the one around it. null when there is nobody. */
@@ -16,7 +17,7 @@ export function loadDirectory({ file = join(import.meta.dirname, "directory.yaml
     const r = roles[role], at = placeAt(place, r.level);
     if (!at || !known.has(at)) return null;
     const id = `${role}@${at}`;
-    return vacant.includes(id) ? null : { id, role, role_label: r.label, place: at, holder: holders?.[id] ?? 1, channel: r.channel, language: languages?.[id] ?? r.language ?? "en" };
+    return vacant.includes(id) ? null : { id, role, role_label: r.label, place: at, holder: holders?.[id] ?? 1, channel: r.channel, ...(r.also && { also: r.also }), language: languages?.[id] ?? r.language ?? "en" };
   }
   return {
     find,

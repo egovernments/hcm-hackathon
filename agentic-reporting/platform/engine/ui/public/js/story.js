@@ -111,6 +111,7 @@ export function story(root, { feed, me, draft }, chain) {
   const details = (e) => h("dl", { class: "tech-item", "data-id": e.id }, h("div", { class: "tech-head" }, h("dt", { class: "visually-hidden" }, "Step"), h("dd", null, e.foreign ? "A step outside your area" : e.type)), !e.foreign && [code("Time", moment(e.at)), code("From", e.source), code("Rule", e.data?.rule), code("Agent", e.data?.agent),
     code("Level", e.data?.level && `${LEVELS[e.data.level] ?? e.data.level}${e.data.decided_by ? `, set by ${DECIDED[e.data.decided_by] ?? e.data.decided_by}` : ""}`), code("Place", e.place), code("Follows from", (e.causes ?? [e.cause]).filter(Boolean).join(", ")), code("Id", e.id)]);
 
+  let held = false;
   async function load() {
     let r;
     try { r = await get("/api/chain/" + encodeURIComponent(chain)); }
@@ -119,7 +120,9 @@ export function story(root, { feed, me, draft }, chain) {
       say(title, e.status === 404 ? "This story can't be shown" : "The story can't be loaded");
       return void set(body, card(h("p", null, e.message), h("div", null, h("a", { class: "dg-btn", href: "#/live" }, "Back to Live"))));
     }
-    if (!alive) return; // from here on a fault is a fault of this page and must show up, not vanish in a catch
+    if (!alive) return;
+    if (!feed.status) return void (held = true); // which ways only preview is said by the status; without it a step would claim more than was sent
+    held = false; // from here on a fault is a fault of this page and must show up, not vanish in a catch
     replies = new Set(me.may.capture ? r.can_reply ?? [] : []);
     feed.book.whole(chain, r.events);
     if (!body.firstChild) set(body, h("div", { class: "split story" }, card(line), h("div", { class: "stack-wide" }, card(stand, careBox, glance), h("details", { class: "dg-card" }, h("summary", null, h("b", { class: "sum" }, "Details for specialists"), icon("down")), tech))));
@@ -131,6 +134,7 @@ export function story(root, { feed, me, draft }, chain) {
   return {
     stories: (e) => { if (e.detail?.fresh || feed.book.stories.get(chain)?.includes(e.detail?.event) || e.detail?.event?.data?.joined?.chain === chain) { clearTimeout(timer); timer = setTimeout(load, 150); } },
     draft: () => { const all = [...typed].map(([id, read]) => [id, read()]).filter(([, v]) => v); return all.length ? Object.fromEntries(all) : null; },
+    status: () => { if (held) { held = false; load(); } },
     link: () => { if (drawn.length) draw(drawn); },
     end: () => { alive = false; clearTimeout(timer); clearTimeout(soon); },
   };

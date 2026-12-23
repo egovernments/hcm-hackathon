@@ -2,7 +2,7 @@
 
 Something happens in the field: a place reports that a medicine ran out, or that a child became ill after a dose. The engine writes it into one log, checks it against rules and facts, asks a system agent where a rule says so, and proposes an action. One gate decides whether that action is refused, only logged, told to somebody, asked for or done.
 
-Everything here is made up. A past campaign is replayed as if it were live. SMS, WhatsApp, calls, email and HCM are stand-ins: they show the finished message on the page and send nothing.
+Everything here is made up. A past campaign is replayed as if it were live. SMS, WhatsApp, calls, email and HCM are stand-ins: they show the finished message on the page and send nothing. Email can also go to the sharing service's test inbox, if you switch it on (below). Nothing can reach a real address.
 
 ## Start
 
@@ -38,6 +38,20 @@ node --test --test-concurrency=1 "core/test/*.test.mjs" "gate/test/*.test.mjs" "
 | `ui/` | the pages |
 
 What people may see and do comes from the same access policy as the app: `platform/access`.
+
+## Email into the test inbox
+
+Off unless you set it. The sharing service must run on the same machine, with sign-in and its test inbox. From this folder, make a key for the engine and start it with the key:
+
+```
+mkdir -p ../../services/share/state/keys
+(umask 077; openssl rand -hex 32 > ../../services/share/state/keys/engine.key)
+ENGINE_EMAIL=test-inbox ENGINE_EMAIL_KEY_FILE=../../services/share/state/keys/engine.key node index.mjs
+```
+
+- Emails go only to made-up accounts, found by role and place, and only through our sharing service on this machine.
+- Before each one, the engine asks the access policy whether this person may read everything in the message. If not, or if that can't be checked, nothing is sent and the story says why.
+- Text written by a model never goes out by email, only fixed sentences.
 
 ## Known limits
 

@@ -54,7 +54,7 @@ test("a yes that a limit doesn't let through closes the request with the reason,
 });
 test("higher limits only while everything is simulated, and never for messages about somebody's health", async () => {
   const send = async () => ({ ok: true, id: "x" }), real = Object.fromEntries(["sms", "whatsapp", "call", "email", "hcm"].map((n) => [n, { stand_in: n !== "sms", send }]));
-  assert.throws(() => world({ rulesDir: DEMO, connectors: real }), /only possible for a demo, while every connector is a stand-in/); assert.ok(world({ connectors: real }));
+  assert.throws(() => world({ rulesDir: DEMO, connectors: real }), /only possible for a demo, while every connector is a stand-in or our test inbox/); assert.ok(world({ connectors: real }));
   const dir = mkdtempSync(join(tmpdir(), "gate-limits-")); for (const f of readdirSync(RULES)) writeFileSync(join(dir, f), readFileSync(join(RULES, f), "utf8"));
   for (const bad of ["messages_per_person: 21", "actions_per_agent: 61", "health: 100", "urgent: 100"]) { writeFileSync(join(dir, "limits.yaml"), bad); assert.throws(() => world({ rulesDir: dir }), /limits\.yaml/, bad); }
   const w = start(DEMO); for (let i = 0; i < 25; i++) w.add("report.received", { text: `a child vomited ${i}` }, person(i)); await w.rest(); assert.equal(w.of("message.staff", "action.done").filter((e) => e.data.health && !e.data.flood && e.data.to.role === "district").length, 20);

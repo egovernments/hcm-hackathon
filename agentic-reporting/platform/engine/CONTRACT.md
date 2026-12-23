@@ -4,7 +4,7 @@ Version 1.1, 23 December 2026. **Section 12 holds the decisions of 1.1 and wins 
 
 **In one sentence:** everything that happens is an event in one append-only log; rules and system agents react to events and propose actions; one gate decides whether an action is not allowed, logged, alerted, asked for or done.
 
-First version: made-up data only, one tenant, every channel to the outside is a stand-in. Nothing reaches a real person.
+First version: made-up data only, one tenant, every channel to the outside is a stand-in, except that email can go to our own test inbox (`ENGINE_EMAIL=test-inbox`). Nothing reaches a real person.
 
 ## 1. Shape
 
@@ -110,7 +110,7 @@ One YAML file for each rule set in `gate/rules/`. A change is an event with the 
 Version 1: `message.staff` (max act), `call.staff` (ask), `report.make` (act), `report.send` (ask), `stock.request` (ask), `task.create` (act, in our own list), `followup.set` (act), `message.partner` (ask), `hcm.write` (never; later), `data.delete` (never).
 
 - **Recipients** are a role and a place. The gate looks the person up in the made-up directory. An address or number from a model, a message or a rule is refused.
-- **Connectors:** `sms`, `whatsapp`, `call`, `email`, `hcm`. All stand-ins: they show the finished message on the page and send nothing, marked `stand_in: true`. One interface: `send({key, to, body}) → {ok, id}` with a time limit, so that a real provider can replace one of them.
+- **Connectors:** `sms`, `whatsapp`, `call`, `email`, `hcm`. All stand-ins: they show the finished message on the page and send nothing, marked `stand_in: true`. With `ENGINE_EMAIL=test-inbox`, `email` goes to our test inbox instead (`gate/email.mjs`, marked `test_inbox: true`), and a role with `also: email` in `directory.yaml` gets the same message there too, as part of the same action. One interface: `send({key, to, body}) → {ok, id}` with a time limit, so that a real provider can replace one of them.
 - **Exactly once as far as possible:** `action.started` is written before the connector is called, `action.done` after it, with the same key. After a crash in between, the action becomes `action.unsure`; it is shown to a person and never repeated by itself.
 
 ## 7. System agent

@@ -1,6 +1,6 @@
 // Rights, always asked of the access policy at the moment they are needed. Any problem means no.
 import { readFileSync } from "node:fs";
-import { POLICY_FILE, parsePolicy, resolve, canDo, covers } from "../../access/lib/policy.mjs";
+import { POLICY_FILE, parsePolicy, resolve, canDo, canSee, covers } from "../../access/lib/policy.mjs";
 import { EVERYWHERE } from "./places.mjs";
 
 /** Accounts of system agents and rules. They may propose; they never answer, change the mode or mark anything as seen. */
@@ -37,8 +37,14 @@ export function createRights({ tenant = "HCMDEMO", file = POLICY_FILE, own = () 
     if (place === EVERYWHERE ? who.places !== "all" : !covers(who, place)) return no("AREA", "The place is outside their area.");
     return { ok: true, code: null, text: can.text };
   }
+  /** May this person see this figure of the policy, here, in this campaign? For whoever reads, not for whoever acts. -> { ok, text } */
+  function maySee(claims, measure, place, campaign = null) {
+    const who = person(claims); if (!who.ok) return no(who.code, who.text);
+    if (place === EVERYWHERE && who.places !== "all") return no("AREA", "The place is outside their area.");
+    return canSee(policy(), who, { measure, place, campaign });
+  }
   return {
-    person, may,
+    person, may, maySee,
     /** Claims for a system agent or a rule: its one role, its one place. */
     claimsFor: ({ id, role, place }) => ({ tenant, preferred_username: `${AGENT}${id}`, realm_access: { roles: [role] }, areas: [place], campaigns: ["*"] }),
     /** Rights towards the engine itself, until the policy knows them (actions.yaml, `rights`). */

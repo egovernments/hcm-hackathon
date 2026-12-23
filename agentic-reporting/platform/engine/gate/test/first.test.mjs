@@ -5,22 +5,22 @@ import { mkdtempSync } from "node:fs";
 import { loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCore } from "../../core/core.mjs";
+import { within } from "./within.mjs";
 import { BELOZU, START, people, world } from "./world.mjs";
 
 const person = { trust: "untrusted", actor: { kind: "person", id: "supervisor", role: "supervisor" }, place: BELOZU };
 const onDisk = () => createCore({ file: join(mkdtempSync(join(tmpdir(), "gate-first-")), "log.db"), at: START, say() {}, pauses: [5, 5, 5, 5] });
 const about = (w, e) => w.all("action.started").find((x) => x.data.health && x.chain === e.chain);
-const started = async (w, e, ms) => { for (const end = Date.now() + ms; Date.now() < end;) { const a = about(w, e); if (a) return Date.parse(a.recorded_at) - Date.parse(e.recorded_at); await new Promise((r) => setTimeout(r, 20)); } return null; };
+const started = async (w, e, ms) => { for (const end = Date.now() + ms; Date.now() < end;) { if (about(w, e)) return true; await new Promise((r) => setTimeout(r, 20)); } return false; };
 
-test("a word is found with 300 reports queued: the message starts within 2 s, and each report has its outcome once", { timeout: 120_000 }, async (t) => {
+test("a word is found with 300 reports queued: the message starts within 2 s, and each report has its outcome once", { timeout: 300_000 }, (t) => within(2000, t, async ({ start }) => {
   let model = 0; const w = world({ core: onDisk(), judge: async (q) => { model++; await new Promise((r) => setTimeout(r, 5)); return /health/.test(q) ? "no" : "yes"; } }); w.balance(12);
   for (let i = 0; i < 300; i++) w.add("stock.reported_out", { text: `no medicine ${i}` }, person);
-  const child = w.add("report.received", { text: "a boy has fever and is vomiting" }, person), ms = await started(w, child, 10_000);
-  t.diagnostic(`${ms} ms, load ${loadavg()[0].toFixed(0)}`); assert.ok(ms !== null && ms < 2000, `${ms} ms at load ${loadavg()[0].toFixed(0)}`);
+  const stop = start(), child = w.add("report.received", { text: "a boy has fever and is vomiting" }, person); assert.ok(await started(w, child, 60_000), "the message starts"); stop();
   await w.rest(90_000); const all = w.all("action.done").filter((e) => e.chain === child.chain && e.data.action === "message.staff"); // one about the child's health, and one that a request about the same report waits (contract 59): each exactly once
   assert.deepEqual(all.map((e) => w.all("action.proposed").find((x) => x.data.action_id === e.data.action_id).data).map((d) => [d.rule, d.pattern]).sort(), [["message-about-health", "maybe-health"], ["message-about-shortage", "request-waits"]]);
   assert.equal(w.core.read({ type: "rule.matched", limit: 5000 }).filter((e) => e.data.event === child.id && e.data.rule === "message-about-health").length, 1); assert.ok(model >= 300);
-});
+}));
 // Contract 55 promises that the question is answered or given up within 10 s of arrival. The engine gives it up after 7 s (HEALTH_LIMIT_MS); the allowance is the 3 s it keeps for what follows (HEALTH_GRACE_MS).
 // What follows waits in a line: some 240 questions are given up in the same moment, and their outcomes are written one after the other, the newest report's last. How long that takes depends on the computing power
 // (up to about 3 s with enough, up to 25 s measured with overloaded cores), so when the message with the count goes out and when the outcome is stored are printed, not limited. That both happen, and once, is checked.

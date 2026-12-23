@@ -45,6 +45,8 @@ function toRead(ctx, r, who) {
   // Whoever is responsible wrote it: what isn't clear stands here for the next boss up, and for them only if there is none; anything else they know, and it is in the story.
   const own = wrote(r.event, boss), up = boss && ctx.directory.up(boss);
   if (r.unclear || (own && r.unchecked)) return (own && up ? isOne(up) : isOne(boss) || (up && isOne(up))) ? { event: r.event, why: "unclear", text: "Not clear whether it is about a child's health.", responsible: own && up ? { role: up.role, role_label: up.role_label, place: up.place } : responsible, health: true } : null;
+  // The message was for the next boss up when the boss wrote the report (57). If it didn't arrive, it stands at the top for them, not for the one who wrote it.
+  if (health && own && up) return isOne(up) ? { event: r.event, why: "nobody", responsible: { role: up.role, role_label: up.role_label, place: up.place }, ...health } : null;
   if (health) return !boss || isOne(boss) ? { event: r.event, why: "nobody", responsible, ...health } : null;
   const told = r.told?.data.told;
   if (told) return isOne(told) ? { event: r.event, why: "told", text: r.told.data.text, responsible: told } : null;

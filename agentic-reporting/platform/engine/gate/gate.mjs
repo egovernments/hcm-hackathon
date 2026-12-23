@@ -24,14 +24,17 @@ const problem = (code, text) => Object.assign(new Error(text), { code });
  * core: Core's functions. agents: { handle, judge, agents, textProblems, render }. places: every place of the campaign.
  * connectors: only for tests and later for real ones; without it they are stand-ins that write to `outbox`.
  */
-export function createGate({ core, agents, places, targets, timeZone = "Africa/Lagos", rulesDir, outbox, connectors, tenant, policyFile, actionsFile, directoryFile, askExpiresSeconds, connectorDelayMs, sendLimitMs, agentLimitMs, realNow = Date.now, say = console.error }) {
-  const lines = connectors ?? standIns({ outbox, delayMs: connectorDelayMs });
+export function createGate({ core, agents, places, targets, timeZone = "Africa/Lagos", rulesDir, outbox, connectors, email, tenant, policyFile, actionsFile, directoryFile, askExpiresSeconds, connectorDelayMs, sendLimitMs, agentLimitMs, realNow = Date.now, say = console.error }) {
+  const lines = { ...(connectors ?? standIns({ outbox, delayMs: connectorDelayMs })), ...(email && { email }) };
   if ((askExpiresSeconds || connectorDelayMs) && Object.values(lines).some((c) => !c.stand_in)) throw problem("TEST_SETTINGS", "The test settings are only possible while every connector is a stand-in.");
   const rights = createRights({ tenant, file: policyFile, own: () => actions.rights }), actions = loadActions({ file: actionsFile, knows: rights.knows }), directory = loadDirectory({ file: directoryFile, places }), ledger = createLedger(core);
   const facts = createFacts({ core, ledger, rights, targets, timeZone });
   const rules = loadRules({ dir: rulesDir, actions, directory, factNames: facts.names, agents: agents.agents() });
   const simulated = Object.values(lines).every((c) => c.stand_in === true); // nothing really goes out
-  if (allowsMore(rules) && !simulated) throw problem("DEMO_LIMITS", "The rules in use allow more messages than usual. That is only possible for a demo, while every connector is a stand-in. Use the normal rules (gate/rules), or stand-in connectors.");
+  /** Nobody real can get anything: each channel is a stand-in, or it is email to our own test inbox, which proves that itself (email.mjs). */
+  const nobodyReal = Object.entries(lines).every(([name, c]) => c.stand_in === true || (name === "email" && c.test_inbox === true && c === email));
+  if (allowsMore(rules) && !nobodyReal) throw problem("DEMO_LIMITS", "The rules in use allow more messages than usual. That is only possible for a demo, while every connector is a stand-in or our test inbox. Use the normal rules (gate/rules), or stand-in connectors.");
+  email?.check();
   /** Rules with a short time for a demo, so that the pages can say so. */
   const demoRules = rules.list.filter((r) => r.once_per?.after_answer_minutes || r.reports_per_hour).map((r) => ({ rule: r.id, ...(r.once_per?.after_answer_minutes && { after_answer_minutes: r.once_per.after_answer_minutes }), ...(r.reports_per_hour && { reports_per_hour: r.reports_per_hour }) }));
   const busy = new Set(), queue = []; let depth = 0, halted = null, working = 0, lastProblem = null;
@@ -167,7 +170,7 @@ export function createGate({ core, agents, places, targets, timeZone = "Africa/L
     held: (id, who) => heldIn(ctx, id, who),
     rules: () => rules.list, actions: () => ({ actions: actions.list(), facts: facts.list(), roles: directory.roles() }),
     mayEngine: rights.mayEngine, personId,
-    status: () => ({ handling: working + queue.length, delivering: busy.size, last_problem: lastProblem, halted, policy_problem: rights.trouble(), simulated, ...(demoRules.length && { demo_rules: demoRules }), ...(Object.keys(rules.limits).length && { demo_limits: rules.limits }), test_settings: { ...(askExpiresSeconds && { ENGINE_ASK_EXPIRES_SECONDS: askExpiresSeconds }), ...(connectorDelayMs && { ENGINE_CONNECTOR_DELAY_MS: connectorDelayMs }) } }),
+    status: () => ({ handling: working + queue.length, delivering: busy.size, last_problem: lastProblem, halted, policy_problem: rights.trouble(), simulated, nobody_real: nobodyReal, /* what becomes of a message: only shown here, in our test inbox, or really sent */ channels: Object.fromEntries(Object.entries(lines).map(([name, c]) => [name, c.stand_in === true ? "preview" : c.test_inbox === true ? "test_inbox" : "real"])), ...(demoRules.length && { demo_rules: demoRules }), ...(Object.keys(rules.limits).length && { demo_limits: rules.limits }), test_settings: { ...(askExpiresSeconds && { ENGINE_ASK_EXPIRES_SECONDS: askExpiresSeconds }), ...(connectorDelayMs && { ENGINE_CONNECTOR_DELAY_MS: connectorDelayMs }) } }),
     /** Until nothing of ours is under way. For tests and for a clean end. */
     async idle() { while (busy.size) await Promise.allSettled([...busy]); },
   };

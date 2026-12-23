@@ -35,7 +35,7 @@ export function world(o = {}) {
   const send = (name) => ({ stand_in: true, async send(m) { sent.push({ connector: name, ...m }); return o.send ? o.send(m, name) : { ok: true, id: "x" }; } });
   const agents = { agents: () => (o.rules ? (o.agents ?? [stockAgent, coordinator]) : everyKind(o.agents ?? [stockAgent, coordinator])), handle: o.handle ?? (async () => goodAnswer), judge: o.judge ?? (async (question) => (/health/.test(question) ? "no" : "yes")), textProblems, render };
   const gate = createGate({ core: o.guard?.(core) ?? core, agents, places: PLACES, rulesDir: o.rulesDir ?? (o.rules ? rulesDir(o.rules) : undefined), connectors: o.connectors ?? Object.fromEntries(["sms", "whatsapp", "call", "email", "hcm"].map((n) => [n, send(n)])),
-    realNow: () => Date.now() + time.offset, say: o.say ?? (() => {}), sendLimitMs: o.sendLimitMs, agentLimitMs: o.agentLimitMs, policyFile: o.policyFile, directoryFile: o.directoryFile, actionsFile: o.actionsFile });
+    realNow: () => Date.now() + time.offset, say: o.say ?? (() => {}), email: o.email, sendLimitMs: o.sendLimitMs, agentLimitMs: o.agentLimitMs, policyFile: o.policyFile, directoryFile: o.directoryFile, actionsFile: o.actionsFile });
   let n = 0;
   const w = {
     core, gate, sent, time,
