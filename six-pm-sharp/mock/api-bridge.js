@@ -219,7 +219,8 @@
     camp = await call('GET', '/api/campaign/summary');
     campAt = Date.now();
     keysOf();
-    show(DAY);
+    const want = Number(new URLSearchParams(location.search).get('day'));
+    show(days.includes(want) ? want : DAY);
     if (S.view === 'live' && !liveOn) S.view = 'close';
     document.getElementById('days').innerHTML = days.map((d) => '<button data-d="' + d + '">Day ' + d + '</button>').join('');
     const label = document.querySelector('#daywrap .small');
@@ -444,6 +445,15 @@
     node.replaceWith(rest[0], a, rest.slice(1).join('HCM Console'));
   }
 
+  // The plan before Day 1 comes first in the row of days. It is its own page.
+  function planTab() {
+    const days = document.getElementById('days');
+    if (!days || document.getElementById('sps-plantab')) return;
+    const a = el('a', {id: 'sps-plantab', href: 'plan.html' + (CAMP ? '?c=' + CAMP : ''), textContent: 'Plan', title: 'The plan before Day 1: how the campaign is meant to go and what is not ready'});
+    a.style.cssText = 'display:inline-flex;align-items:center;padding:0 14px;height:36px;border-radius:10px;border:1px solid #D3DAE6;background:#fff;color:#1A2550;font:600 13.5px/1 "DM Sans",system-ui,sans-serif;text-decoration:none;margin-right:6px';
+    days.before(a);
+  }
+
   async function load() {
     let health;
     try {
@@ -464,6 +474,7 @@
       await askSignIn();
     }
     showWho();
+    planTab();
     real = health.data_source !== 'sample';
     try {
       await (real ? loadReal(health) : loadSample());

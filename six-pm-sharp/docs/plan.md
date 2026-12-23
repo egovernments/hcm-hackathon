@@ -87,6 +87,8 @@ Anything in Wave 2 that is not built by the evening of 23 December is shown from
 
 **W2-08 (added 23 December; owner: Hari). The district supervisor prepares, the health facility supervisor sees the confirmed plan, notices go out.** Done. With `PLANNER_ROLES` set, only a signed-in user holding one of those HCM roles decides, changes and confirms the plan. Another signed-in user sees the plan as last confirmed and nothing of the one in preparation. Confirming stores one notice for the health facility supervisor and one for each team. The notices are kept in the service and shown on the screen; nothing is sent to a phone and nothing is written to HCM.
 
+**W2-09 (added 23 December; owner: Hari). The plan before Day 1.** Done. A Plan tab is the first option beside the day buttons. It shows how the campaign is meant to go and what is not ready: a team without people, a team short of people, a day plan above what a team can do, stock not issued. Each open point comes with what to do, and the page suggests a day plan that allows for them. Details: [plan-before-day-1.md](plan-before-day-1.md).
+
 **Wave 3 owner: Pradeep Kumar C M**, claimed 22 December for W3-01 to W3-05.
 
 | ID | Status 22 Dec |

@@ -7,7 +7,7 @@
   const dir = location.pathname.replace(/[^/]*$/, ''), camp = (q.get('c') || '').replace(/[^a-z0-9-]/g, '');
   const here = location.pathname.slice(dir.length) || 'index.html';
   const withCamp = (page) => page + '?embed=1' + (camp ? '&c=' + camp : '');
-  const items = [['index.html', 'Supervisor screen', withCamp('./')], ['campaigns.html', 'Campaigns', 'campaigns.html?embed=1'],
+  const items = [['index.html', 'Supervisor screen', withCamp('./')], ['plan.html', 'Campaign plan', withCamp('plan.html')], ['campaigns.html', 'Campaigns', 'campaigns.html?embed=1'],
     ['rule-sets.html', 'Rule sets by campaign type', 'rule-sets.html?embed=1'], ['rules.html', 'Rules for this campaign', withCamp('rules.html')]];
   document.addEventListener('DOMContentLoaded', () => {
     const nav = document.createElement('nav');
