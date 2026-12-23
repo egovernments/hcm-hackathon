@@ -78,29 +78,30 @@ MDMS schema only requires `code`, `additionalProperties: true`; the real contrac
 - `ruleset.check` does not validate `latest_start`, `timezone`, `status`, `groupAbove`, `maxAiSuggestions`.
 
 ## Scheduling and deployment
-Scheduled by `supervisor_nba_daily` when `NBA_ENGINE=recommendation-engine`. CI: `.github/workflows/recommendation-engine.yml` (ruff, pytest, tests of the Airflow job, pip-audit, gitleaks, CodeQL). No Dockerfile or Helm chart. `run.py` requires explicit dates; README suggests an external job every 30 minutes in the evening. `autofill` and `app_api` are long-running processes.
+Not scheduled: the old DAG `supervisor_nba_daily` that ran it is removed. CI: `.github/workflows/recommendation-engine.yml` (ruff, pytest, tests of `utilities/airflow-dags`, pip-audit, gitleaks, CodeQL). No Dockerfile or Helm chart. `run.py` requires explicit dates; README suggests an external job every 30 minutes in the evening. `autofill` and `app_api` are long-running processes.
 
 ## Tests
 pytest: `test_rules.py` (rules, fact sheet, escaping), `test_score.py` (priority, penalty, feedback), `test_app_login.py` (who may use the app service), `test_mdms.py`, `test_load_rules.py`, `test_run_command.py` (days and AI limit of the job), `test_ai.py` (checker, retry, cache, fallback), `test_autofill.py` (fake MDMS), `test_flow.py` (engine to decision to next day). Needs `NBA_PG`. `test_learn.py` covers rule changes and suggestions, `test_facts.py` runs the source SQL on made-up tables (in-process `chdb`) with three campaigns in one place.
 
-## Versus `health-campaign-services/utilities/airflow-dags/dags/supervisor_nba` (older)
+## Versus `health-campaign-services/insights-engine` + DAG `supervisor_next_best_action_daily`
 Two independent implementations of the same feature; no shared code, different MDMS schemas, tables and topics.
-| | recommendation-engine | supervisor_nba DAG |
+| | recommendation-engine | insights-engine + DAG |
 |---|---|---|
-| Completeness | end to end, SQL included, tests | missing extract SQL files; tests for rules, days and roll-ups; needs `HCM_URL` in its settings |
-| Schedule | none | Airflow, 17:00 IST (`supervisor_nba_daily.py:55`) |
-| Rules | 13 coded rules, rich params/plans | generic metric/operator/threshold records, any boundary level |
+| Completeness | end to end, SQL included, tests | end to end, tests; 4 of 12 metric SQL files not yet checked against the real columns |
+| Schedule | none (manual CLI) | Airflow DAG `supervisor_next_best_action_daily`: hourly, each campaign before its own meeting time |
+| Rules | 13 coded rules, rich params/plans | MDMS `HCM-INSIGHTS.Ruleset`: rule = metric, operator, threshold, params, preconditions; metric = one SQL file |
+| Subjects | health facility | BOUNDARY (carré) or TEAM; level codes one to nine saved per insight |
 | Output | Postgres | Postgres (direct or persister) |
-| Levels | facility only | facility and above (roll-ups) |
 | Feedback / API | yes / yes | no / no |
-| AI | per facility, validated, retried | optional wording |
-Recommendation (judgement): build on this one; borrow the old DAG's scheduling and level roll-ups.
+| AI | per facility, validated, retried | none |
+| Tests | yes | `insights-engine/tests/test_engine.py` (needs ClickHouse and Postgres) |
+Not compared here: which is more complete on real data (neither was run). Judgement: keep one engine; the DAG already supplies scheduling.
 
 ## Fit with the planned design
 | # | Item | Rating | Evidence |
 |---|---|---|---|
 | 1 | Data synced ~17:00-17:30 | partial | Sync is external; engine handles late data with as-of/partial logic (`run.py:20-22`, `facts.py:63`, `sql/team_sync.sql`). No 17:30 freeze or trigger |
-| 2 | DAG runs, updates dashboards | partial | No DAG here; manual CLI (`run.py:63`). Results land in Postgres views. Old DAG `supervisor_nba_daily.py:55` runs the other engine |
+| 2 | DAG runs, updates dashboards | partial | No DAG for this engine; manual CLI (`run.py:63`). Results land in Postgres views. DAG `supervisor_next_best_action_daily` runs the other engine (`insights-engine`) |
 | 3 | Dynamic ruleset per campaign type, predefined factors | partial | Per type/campaign records (`mdms.py:1-5`, `autofill.py:29-52`); fixed 13 rules and params (`ruleset.py:11-26,105`); only AZT data |
 | 4 | Superset KPI dashboard | missing | Only backing views (`postgres_tables.sql`); no dashboard or chart export |
 | 5 | ClickHouse under Superset | changed | Our results stay in Postgres and Superset reads them there (decided 23 Dec: one source of truth); needs `psycopg2-binary` in Superset. Campaign data charts still read ClickHouse |

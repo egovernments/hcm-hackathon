@@ -9,7 +9,7 @@ One git repo, a flat snapshot of six eGov repos: no submodules, no upstream link
 | [hackathon.md](hackathon.md) | **Start here**: team goal, status, blockers | `hackathon/`, `docs/` (dashboard) |
 | [plan.md](plan.md) | The design being built and recommendations | |
 | [recommendation-engine.md](recommendation-engine.md) | **Newest NBA engine** (merged into the team branch) | `recommendation-engine/` |
-| [backend-services.md](backend-services.md) | Services, Kafka/persister, NBA engine and DAG, analytics pipeline and AZT dashboard (section 11) | `health-campaign-services/` |
+| [backend-services.md](backend-services.md) | Services, Kafka/persister, NBA insights engine, DAG and persister mapping | `health-campaign-services/` |
 | [frontend-health.md](frontend-health.md) | Web console (React 19), severity rulesets UI | `DIGIT-Frontend/` |
 | [ui-libraries-and-core.md](ui-libraries-and-core.md) | Component libraries, core micro-ui | `DIGIT-UI-LIBRARIES/`, `DIGIT-Frontend-core/` |
 | [field-worker-app.md](field-worker-app.md) | Flutter mobile app | `health-campaign-field-worker-app/` |
