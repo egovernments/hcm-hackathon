@@ -17,7 +17,7 @@
 - id: R-DOSE-01
   version: 1
   check: medicine_age
-  title: Medicine or dose does not match the child's age
+  title: Children may have been given the wrong dose for their age
   severity: high
   params: {max_children: 4, tolerance_months: 1}
   explanation: "{measured} children were given a medicine or a dose that is not meant for their age. The limit is {threshold}."
