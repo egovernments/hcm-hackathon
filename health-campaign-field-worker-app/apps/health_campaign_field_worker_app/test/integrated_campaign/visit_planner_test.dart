@@ -375,6 +375,23 @@ void main() {
       );
     });
 
+    test('an undecided rule is not skipped for a later one', () {
+      final json = sampleConfigJson();
+      final criteria =
+          (json[0] as Map<String, dynamic>)['doseCriteria'] as List<dynamic>;
+      criteria.insert(0, {
+        ...criteria.first as Map<String, dynamic>,
+        'condition': 'isPregnant==true',
+      });
+      final undecided =
+          VisitPlanner(IntegratedCampaignConfig.parse(json).config!);
+      final line = lineOf(undecided.plan(household: deviFamily(), now: dec22),
+          'POLIO', 'IND-BABY');
+
+      expect(line.status, VisitLineStatus.needsInfo);
+      expect(line.missingInfo, 'isPregnant');
+    });
+
     test('an unknown name is reported', () {
       expect(
         VisitPlanner(withCondition(0, 'weight<10')).checkConditions().single,

@@ -11,12 +11,13 @@ selection. No network is needed in the field.
 
 ## What changes on the server
 
-No service code changes. One list is added to the existing project record,
+project-factory writes the list when it creates the projects of an integrated
+campaign; see `INTEGRATED_CAMPAIGNS.md` in that service. One list is added to the existing project record,
 under `additionalDetails.interventions`, next to the existing `projectType`.
 The project service stores `additionalDetails` as free JSON, so the list is
 saved and returned as is.
 
-To add it: search the project (`POST /project/v1/_search`), add the list to
+To add it to a project by hand: search the project (`POST /project/v1/_search`), add the list to
 `additionalDetails` of the returned project, and send the project back with
 `POST /project/v1/_update` (`{"RequestInfo": {...}, "Projects": [project]}`).
 Do this on each boundary's project. This step was not run against a live
@@ -71,13 +72,14 @@ It uses the names the existing cycles use (`beneficiaryType`, `startDate`,
 | In the list | The intervention is registered for in this boundary. Not in the list: it does not exist here. |
 | `startDate`, `endDate` | Delivery is open from the start date to the end date, read from the phone's clock. Epoch milliseconds, or `YYYY-MM-DD` (an end date given this way runs to the end of that day). Before the start: registered, no Deliver button. After the end: closed. Either may be left out. |
 | `beneficiaryType` | `INDIVIDUAL`: one delivery per eligible person. `HOUSEHOLD`: one per family. |
-| `condition` | Who is eligible. Values: `age` / `ageInMonths` (months), `ageInYears`, `memberCount`, `gender`, `isHead`. Operators: `< <= > >= == !=`, ranges like `3<=age<60`, `&&`, `\|\|`, brackets. The first matching entry of `doseCriteria` is used. |
-| Extra registration answers | Any additional field saved on the individual at registration can be used by name, for example `gender=='FEMALE' && pregnant==true`. If the answer is missing the line says so instead of guessing. |
+| `condition` | Who is eligible. Values: `age` / `ageInMonths` (months), `ageInYears`, `memberCount`, `gender`, `isHead`. Operators: `< <= > >= == !=`, ranges like `3<=age<60`, `&&`, `\|\|`, brackets. The first matching entry of `doseCriteria` is used; an entry that cannot be decided stops the search. |
+| Extra registration answers | Any additional field saved on the individual at registration can be used by name, for example `gender=='FEMALE' && isPregnant==true`. If the answer is missing the line says so instead of guessing. |
 | `perMembers` | Household only: quantity is multiplied by members ÷ this number, rounded up (5 members, `perMembers` 2 → 3). |
 | `productVariantId` | A real product variant id of the project. It is saved on the delivery record. |
 
 A wrong entry is skipped and logged; the rest of the list still works. An
-entry with an unreadable date is skipped, so a typo never opens delivery.
+entry with an unreadable date is skipped, so a typo never opens delivery. A
+condition that cannot be read makes nobody eligible, and is logged.
 
 ## What the app does
 
@@ -136,11 +138,19 @@ starts next, and the cases where dates overlap.
 
 - Stock is not checked or reduced by these deliveries.
 - One delivery per person (or family) per intervention. Repeated rounds of
-  the same intervention are not supported.
+  the same intervention are not supported; project-factory writes each round
+  as an intervention of its own (`SMC-C1`, `SMC-C2`).
+- Deliver on this screen, not in the normal registration flow. A delivery
+  made there counts here when its product and date fit an intervention. The
+  other way round the normal flow looks only at status, cycle and dose, so
+  it can show a person as done after any delivery made here.
+- In a project that enrols people, a family's delivery is saved on the head's
+  enrolment. If the head is removed from the family it shows as due again.
 - Deliveries differ per boundary only when workers select the boundary's own
   project.
 - Screen text is English until the `INTEGRATED_*` codes in
-  `integrated_strings.dart` are added to the localization service.
+  `integrated_strings.dart` are added to the localization service. Error
+  messages have no codes yet.
 - Eligibility by age needs the date of birth; without it the line says which
   detail is missing instead of guessing.
 - Not yet run on a phone against a live server.

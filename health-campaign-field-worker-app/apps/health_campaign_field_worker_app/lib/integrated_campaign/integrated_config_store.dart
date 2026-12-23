@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'integrated_config.dart';
+import 'visit_planner.dart';
 
 /// What happened when the settings were refreshed from the server.
 enum IntegratedRefreshOutcome {
@@ -189,7 +190,12 @@ class IntegratedConfigStore {
     }
 
     final result = await save(projectId, block, now: now);
-    for (final problem in result.problems) {
+    final config = result.config;
+    // Names of extra registration answers are not known here, so a rule that
+    // uses one is logged too.
+    final ruleNotes =
+        config == null ? <String>[] : VisitPlanner(config).checkConditions();
+    for (final problem in [...result.problems, ...ruleNotes]) {
       debugPrint('[IntegratedCampaign] settings: $problem');
     }
     if (!result.isUsable) {

@@ -213,8 +213,27 @@ class IntegratedVisitService {
       context.projectId,
       enrolments.map((e) => e.clientReferenceId).toList(),
     );
-    final deliveries =
-        tasks.map(deliveryFromTask).whereType<RecordedDelivery>();
+    final householdByBeneficiary = {
+      for (final id in householdIds) id: id,
+      for (final member in members)
+        member.individualClientReferenceId: member.householdClientReferenceId,
+    };
+    final beneficiaryByEnrolment = {
+      for (final enrolment in enrolments)
+        enrolment.clientReferenceId: enrolment.beneficiaryClientReferenceId,
+    };
+    final deliveries = tasks.expand((task) {
+      final tagged = deliveryFromTask(task);
+      if (tagged != null) return [tagged];
+      final beneficiaryId =
+          beneficiaryByEnrolment[task.projectBeneficiaryClientReferenceId];
+
+      return ordinaryDeliveries(
+        task,
+        personId: perPerson ? beneficiaryId : null,
+        householdId: householdByBeneficiary[beneficiaryId],
+      );
+    });
     final deliveriesBySubject = <String, List<RecordedDelivery>>{};
     for (final delivery in deliveries) {
       deliveriesBySubject
@@ -412,7 +431,9 @@ class IntegratedVisitService {
       projectId: context.projectId,
       tenantId: context.tenantId,
       projectBeneficiaryClientReferenceId: enrolment.clientReferenceId,
-      projectBeneficiaryId: enrolment.id,
+      // The server id is left out on purpose. It is known only for families
+      // that came from the server, and the server checks a whole batch by the
+      // first task's id field, so a mixed batch would be refused.
       createdBy: context.userUuid,
       status: integratedDeliveredStatus,
       rowVersion: 1,
@@ -488,15 +509,58 @@ class IntegratedVisitService {
     return task;
   }
 
+  static bool _isDelivered(TaskModel task) =>
+      task.isDeleted != true &&
+      (task.status == integratedDeliveredStatus || task.status == 'DELIVERED');
+
+  static int _deliveredAt(TaskModel task) =>
+      task.clientAuditDetails?.createdTime ??
+      task.createdDate ??
+      task.auditDetails?.createdTime ??
+      0;
+
+  /// What a delivery saved by the app's normal screens counts for here: every
+  /// intervention that gives one of its products and was open at that time.
+  /// Without this the same dose would be offered a second time.
+  List<RecordedDelivery> ordinaryDeliveries(
+    TaskModel task, {
+    String? personId,
+    String? householdId,
+  }) {
+    final fields = task.additionalFields?.fields ?? const <AdditionalField>[];
+    final isTagged =
+        fields.any((f) => f.key == IntegratedTaskFields.interventionCode);
+    if (isTagged || !_isDelivered(task)) return const [];
+    final given = {
+      for (final resource in task.resources ?? const <TaskResourceModel>[])
+        if (resource.isDelivered != false) resource.productVariantId,
+    };
+    final deliveredAt = _deliveredAt(task);
+
+    return [
+      for (final intervention in interventions)
+        if (intervention.phaseAt(deliveredAt) == InterventionPhase.live &&
+            intervention.criteria
+                .expand((criterion) => criterion.products)
+                .any((product) => given.contains(product.productVariantId)))
+          if ((intervention.target == InterventionTarget.household
+                  ? householdId
+                  : personId)
+              case final String subjectId)
+            RecordedDelivery(
+              interventionCode: intervention.code,
+              round: 1,
+              subjectId: subjectId,
+              deliveredAt: deliveredAt,
+            ),
+    ];
+  }
+
   /// Reads an integrated delivery back from a saved task. Returns null for
   /// tasks of the ordinary flow and for tasks that are not a delivery
   /// (refused, absent and so on).
   static RecordedDelivery? deliveryFromTask(TaskModel task) {
-    if (task.isDeleted == true) return null;
-    if (task.status != integratedDeliveredStatus &&
-        task.status != 'DELIVERED') {
-      return null;
-    }
+    if (!_isDelivered(task)) return null;
     final fields = <String, dynamic>{
       for (final field
           in task.additionalFields?.fields ?? const <AdditionalField>[])
@@ -509,16 +573,12 @@ class IntegratedVisitService {
           fields[IntegratedTaskFields.interventionRound]?.toString() ?? '',
         ) ??
         1;
-    final deliveredAt = task.clientAuditDetails?.createdTime ??
-        task.createdDate ??
-        task.auditDetails?.createdTime ??
-        0;
 
     return RecordedDelivery(
       interventionCode: code,
       round: round,
       subjectId: subjectId,
-      deliveredAt: deliveredAt,
+      deliveredAt: _deliveredAt(task),
     );
   }
 

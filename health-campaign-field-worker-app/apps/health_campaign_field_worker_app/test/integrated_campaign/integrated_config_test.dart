@@ -186,6 +186,29 @@ void main() {
       expectPolioSkipped(parseWith((p) => p['endDate'] = 'soon'), 'endDate');
     });
 
+    test('a mistyped date skips the entry instead of opening delivery', () {
+      for (final slip in [
+        '20270122', // no dashes
+        1801000000, // seconds, not milliseconds
+        '2027-02-31',
+        '2027-13-01',
+      ]) {
+        expectPolioSkipped(
+            parseWith((p) => p['startDate'] = slip), 'startDate');
+      }
+    });
+
+    test('perMembers does not multiply a dose given per person', () {
+      final result = parseWith((p) {
+        final rule = (p['doseCriteria'] as List<dynamic>).first;
+        (rule as Map<String, dynamic>)['perMembers'] = 2;
+      });
+
+      expect(result.config!.intervention('POLIO')!.criteria.single.perMembers,
+          isNull);
+      expect(result.problems.single, contains('perMembers'));
+    });
+
     test('an end date before the start date skips the entry', () {
       expectPolioSkipped(
         parseWith((p) {

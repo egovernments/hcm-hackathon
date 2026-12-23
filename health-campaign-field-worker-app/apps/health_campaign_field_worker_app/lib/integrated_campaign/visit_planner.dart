@@ -298,7 +298,6 @@ class VisitPlanner {
     }
 
     InterventionCriterion? matched;
-    String? missing;
     for (final criterion in intervention.criteria) {
       try {
         if (ConditionEvaluator.evaluate(criterion.condition, variables)) {
@@ -306,7 +305,12 @@ class VisitPlanner {
           break;
         }
       } on MissingVariableError catch (error) {
-        missing ??= error.variable;
+        // The first match decides what is given, so a later rule must not be
+        // used while an earlier one is undecided.
+        return line(
+          VisitLineStatus.needsInfo,
+          missingInfo: error.variable,
+        );
       } on ConditionSyntaxError {
         // A broken rule never makes anyone eligible. The configuration
         // check reports it; here it is skipped.
@@ -314,11 +318,7 @@ class VisitPlanner {
       }
     }
 
-    if (matched == null) {
-      return missing != null
-          ? line(VisitLineStatus.needsInfo, missingInfo: missing)
-          : line(VisitLineStatus.notEligible);
-    }
+    if (matched == null) return line(VisitLineStatus.notEligible);
 
     final multiplier = matched.perMembers == null
         ? 1

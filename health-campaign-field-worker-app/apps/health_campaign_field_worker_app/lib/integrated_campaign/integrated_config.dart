@@ -335,12 +335,19 @@ class IntegratedCampaignConfig {
         );
         continue;
       }
-      final perMembers = _toInt(item['perMembers']);
+      var perMembers = _toInt(item['perMembers']);
       if (perMembers != null && perMembers < 1) {
         problems.add(
           '$where ($code): doseCriteria[$i] "perMembers" must be 1 or more.',
         );
         continue;
+      }
+      if (perMembers != null && target == InterventionTarget.individual) {
+        problems.add(
+          '$where ($code): doseCriteria[$i] "perMembers" is for households; '
+          'it is ignored, so each person gets the plain quantity.',
+        );
+        perMembers = null;
       }
       final condition = item['condition']?.toString().trim();
       criteria.add(InterventionCriterion(
@@ -376,16 +383,23 @@ class IntegratedCampaignConfig {
 
   /// Accepts epoch milliseconds (number or digits) or an ISO date such as
   /// `2027-01-22`. A plain date means the start of that day in the device's
-  /// time zone, or its last millisecond when [endOfDay] is set.
+  /// time zone, or its last millisecond when [endOfDay] is set. Anything that
+  /// looks like a slip is null: a day that does not exist, or a number too
+  /// small to be milliseconds (seconds, or `20270122`).
   static int? parseDate(Object? value, {bool endOfDay = false}) {
     if (value == null) return null;
-    if (value is num) return value.toInt();
+    if (value is num) return _epochMillis(value.toInt());
     final text = value.toString().trim();
     if (text.isEmpty) return null;
     final asInt = int.tryParse(text);
-    if (asInt != null) return asInt;
+    if (asInt != null) return _epochMillis(asInt);
     final parsed = DateTime.tryParse(text);
-    if (parsed == null) return null;
+    final day = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
+    if (parsed == null || day == null) return null;
+    // DateTime turns 31 February into 3 March.
+    final written = [for (var i = 1; i <= 3; i++) int.parse(day.group(i)!)];
+    final real = DateTime(written[0], written[1], written[2]);
+    if (real.month != written[1] || real.day != written[2]) return null;
     final isDateOnly = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(text);
     if (isDateOnly && endOfDay) {
       return DateTime(parsed.year, parsed.month, parsed.day, 23, 59, 59, 999)
@@ -394,4 +408,7 @@ class IntegratedCampaignConfig {
 
     return parsed.millisecondsSinceEpoch;
   }
+
+  /// 1e11 ms is in 1973; the same digits in seconds reach the year 5138.
+  static int? _epochMillis(int value) => value < 100000000000 ? null : value;
 }

@@ -218,7 +218,6 @@ void main() {
   final record = Platform.environment['RECORD_INTEGRATED'] == '1';
 
   testWidgets('recording: one video per village', (tester) async {
-    if (!record) return;
     await tester.runAsync(_loadFonts);
     debugDisableShadows = false;
     tester.view.physicalSize = const Size(420, 960);
@@ -579,5 +578,5 @@ void main() {
     r.end();
 
     debugDisableShadows = true;
-  });
+  }, skip: !record);
 }

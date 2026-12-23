@@ -480,6 +480,78 @@ void main() {
     });
   });
 
+  group('deliveries saved by the normal screens', () {
+    Future<HouseholdVisit> visitAfter(
+      String product, {
+      required String to,
+      DateTime? at,
+      String status = 'ADMINISTRATION_SUCCESS',
+    }) async {
+      final service = serviceFor('RAMPUR');
+      await service.ensureEnrolled((await service.loadHousehold('HH-DEVI'))!);
+      final enrolment = data.enrolmentRecords
+          .firstWhere((e) => e.beneficiaryClientReferenceId == to);
+      data.taskRecords.add(TaskModel(
+        clientReferenceId: 'NORMAL',
+        projectId: 'PROJECT-1',
+        projectBeneficiaryClientReferenceId: enrolment.clientReferenceId,
+        status: status,
+        createdDate: (at ?? dec22).millisecondsSinceEpoch,
+        resources: [
+          TaskResourceModel(
+            clientReferenceId: 'NORMAL-R',
+            productVariantId: product,
+            isDelivered: true,
+          ),
+        ],
+      ));
+
+      return (await service.loadHousehold('HH-DEVI'))!;
+    }
+
+    test('count for the person who got the product, and nobody else', () async {
+      final visit = await visitAfter('PVAR-OPV', to: 'IND-BABY');
+
+      expect(lineOf(visit, 'POLIO', 'IND-BABY').status, VisitLineStatus.done);
+      expect(lineOf(visit, 'POLIO', 'IND-CHILD').status, VisitLineStatus.due);
+      expect(lineOf(visit, 'BEDNET', 'HH-DEVI').status, VisitLineStatus.due);
+    });
+
+    test('count for the whole family when the product is per family', () async {
+      final visit = await visitAfter('PVAR-NET', to: 'IND-MOTHER');
+
+      expect(lineOf(visit, 'BEDNET', 'HH-DEVI').status, VisitLineStatus.done);
+    });
+
+    test('do not count before the start date or when refused', () async {
+      final early = await visitAfter('PVAR-OPV',
+          to: 'IND-BABY', at: DateTime(2026, 11, 1));
+      expect(lineOf(early, 'POLIO', 'IND-BABY').status, VisitLineStatus.due);
+
+      data.taskRecords.clear();
+      final refused = await visitAfter('PVAR-OPV',
+          to: 'IND-BABY', status: 'BENEFICIARY_REFUSED');
+      expect(lineOf(refused, 'POLIO', 'IND-BABY').status, VisitLineStatus.due);
+    });
+  });
+
+  test('a delivery never carries the server id, which would split a sync batch',
+      () async {
+    final service = serviceFor('RAMPUR');
+    await service.ensureEnrolled((await service.loadHousehold('HH-DEVI'))!);
+    data.enrolmentRecords.setAll(
+        0, [for (final e in data.enrolmentRecords) e.copyWith(id: 'PTB-1')]);
+    final visit = (await service.loadHousehold('HH-DEVI'))!;
+    final task = await service.recordDelivery(
+      visit,
+      lineOf(visit, 'POLIO', 'IND-BABY'),
+      const DeliveryEntry(quantities: {'PVAR-OPV': 1}),
+    );
+
+    expect(task.projectBeneficiaryId, isNull);
+    expect(task.projectBeneficiaryClientReferenceId, isNotNull);
+  });
+
   group('reading deliveries back from tasks', () {
     TaskModel task({
       String status = 'ADMINISTRATION_SUCCESS',
