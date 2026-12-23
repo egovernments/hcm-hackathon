@@ -84,6 +84,10 @@ curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
 curl -X POST -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"decision": "accepted"}' $API/issues/<issue id>/preview  # what the answer would change
 curl -X POST -H "X-User-Id: u_91c2" $API/issues/<issue id>/undo # take a decision back
+curl -X POST -H "X-User-Id: u_91c2" -H "Content-Type: application/json" $API/issues/ask-team \
+    -d '{"issue_ids": ["<issue id>"]}'                          # the field team checks it; the plan stays as it is
+curl -X DELETE -H "X-User-Id: u_91c2" $API/issues/<issue id>/ask-team   # the team is done
+curl -OJ $API/field-checks                                      # Excel list of what to check on the ground
 curl $API/story                                                 # what people changed and what came of it
 curl -X POST -H "X-User-Id: u_91c2" $API/plan/reopen            # back to the mapping; build again after it
 ```

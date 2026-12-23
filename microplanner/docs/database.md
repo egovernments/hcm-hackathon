@@ -2113,6 +2113,7 @@ Every check in every chapter writes into this **one table**, so the user has one
 | `status` | enum | `accepted` | `open` / `accepted` / `edited` / `rejected` |
 | `decision_note` | text | "Golden set is more recent" | The user's reason |
 | `decided_by` / `decided_at` | text / timestamp | u_91c2 | |
+| `asked_team_by` / `asked_team_at` | text / timestamp | u_91c2 | Who asked the field team to check it, and when (11.10). Both or none; empty again when the team is done |
 | `dedupe_key` | text | `source_gap_golden:loc_kal1:population:1040` | Same key = same finding. **Unique per plan**. With the source's number: newer data that says something else is a new finding |
 | `created_at` | timestamp | | |
 
@@ -2157,6 +2158,8 @@ What a `suggested_fix` holds:
 ```
 
 **Look first.** `POST /issues/{id}/preview` takes the same body as the decision and answers with what it would do: the totals before and after, the numbers that change, the questions it would close, and what the plan would ask next. The engine really decides, reads the result and takes the whole transaction back, so the preview can't differ from the decision.
+
+**The user does not know.** With `ask_team: true` the answer counts for now, and the field team checks it (11.10).
 
 **Take it back.** `POST /issues/{id}/undo` opens the issue again and puts back what its fix changed (12.6).
 
@@ -2215,7 +2218,46 @@ SELECT rule, message, decision_note FROM issue
 WHERE microplan_id = 'mp_7f3a' AND status = 'rejected';
 ```
 
-### 11.10 Not here (on purpose)
+### 11.10 Decisions, suggestions and the field team
+
+The user meets an issue at one of two steps. The line between them: **can the planner answer it at the desk, without calling or visiting anyone?**
+
+| | Decision | Suggestion |
+|---|---|---|
+| **What it is** | A question about the files, or about data we have | Something that rests on an estimate, or on what a place is really like |
+| **Rules** | All others | `missed_settlement`, `village_not_in_plan`, `add_booth`, `move_site`, `closer_site`, `low_site_coverage`, `transport_suggestion`, `area_gap_worldpop`, `distance_to_old_site` |
+| **Who** | The planner | The supervisor and the field team |
+| **Can it stop the plan?** | Yes, when it is `blocking` | Never |
+
+The step is not a column: it follows from the rule (`app/services/issues/guide.py`), next to the question for the team. The API returns both with each issue, as `step` and `find_out`.
+
+**Ask the team.** `POST /issues/ask-team` with a list of issues marks them (`asked_team_by`, `asked_team_at`). Nothing in the plan changes. A decision can be marked too: the user answers "for now", and the mark stays on the answered issue.
+
+**What the user sees** is read from the status and the mark:
+
+| | `status` | `asked_team_at` |
+|---|---|---|
+| New | `open` | empty |
+| With the team | any | set |
+| Confirmed | `accepted` / `edited` | empty |
+| Not needed | `rejected` | empty |
+
+**The team is done.** The user enters what the team found, as an answer to the issue: that also takes the mark away. If the answer for now was right, `DELETE /issues/{id}/ask-team` takes only the mark away. Undo takes it away too, and so does the engine when the problem is gone.
+
+**The list to take along.** `GET /field-checks` is an Excel file of everything still to check: open suggestions and everything with the team. It has the place, its point, what we found and what to find out, and empty columns for the answers. The user enters the answers on the screen; the file is not read back in.
+
+**On a final plan** nothing can be marked. The package keeps the open ones (`step`, `asked_team_at`), so the reader sees what is still to check on the ground. When the team comes back, the user opens the review again and the next final plan is version 2 (13.3).
+
+```sql
+-- Still to check on the ground
+SELECT message, asked_team_at FROM issue
+WHERE microplan_id = 'mp_7f3a'
+  AND (asked_team_at IS NOT NULL
+       OR status = 'open' AND rule IN ('missed_settlement', 'village_not_in_plan', 'add_booth', 'move_site', 'closer_site',
+                                       'low_site_coverage', 'transport_suggestion', 'area_gap_worldpop', 'distance_to_old_site'));
+```
+
+### 11.11 Not here (on purpose)
 
 | Not here | Where it goes |
 |---|---|
@@ -2223,7 +2265,7 @@ WHERE microplan_id = 'mp_7f3a' AND status = 'rejected';
 | Who changed what, step by step | Ch 12 `change_log` |
 | The raw comparison numbers | Ch 10 `reference_value` (the issue points to them in `evidence`) |
 
-### 11.11 The database so far
+### 11.12 The database so far
 
 ```
  FILE SIDE                                  PLAN SIDE                         OUTSIDE DATA
@@ -2302,6 +2344,7 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | `read_buildings` | system | `building` (Ch 10.9) |
 | `decide_issue` | user, or system when the problem is gone | `issue` (Ch 11) |
 | `undo_decision` | user | `issue` (Ch 11): it is open again |
+| `ask_team` / `team_is_done` | user | `issue.asked_team_by`, `asked_team_at` (Ch 11.10) |
 | `restore_value` / `restore_rate` / `restore_position` | user | `location_value`, `plan_assumption`, `location`: what an undone decision had changed (12.6) |
 | `recalculate` | system | `location_value.computed_value` (Ch 8) |
 | `finalise` | user | `integrity_check` (Ch 13), also when the run is blocked |
@@ -2502,7 +2545,7 @@ Result: **passed** → `microplan.status = final`.
 
 #### What's inside the package (`format = package_json`)
 
-The structure is the same for every campaign (`app/domain/package.py`, version 2.3; new: a settlement has `extras`, the columns the user keeps (4.8b)). Campaign words appear only as codes, which `dictionary` explains.
+The structure is the same for every campaign (`app/domain/package.py`, version 2.4; new: an issue has `step` and `asked_team_at` (11.10)). Campaign words appear only as codes, which `dictionary` explains.
 
 | Section | Holds | From |
 |---|---|---|

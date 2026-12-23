@@ -306,6 +306,8 @@ Table issue {
   decision_note text
   decided_by text
   decided_at timestamptz
+  asked_team_by text [note: 'who asked the field team to check it']
+  asked_team_at timestamptz [note: 'set together with asked_team_by']
   dedupe_key text [not null]
   created_at timestamptz [not null, default: `now()`]
   indexes { (microplan_id, dedupe_key) [unique] }
