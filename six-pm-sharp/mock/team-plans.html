@@ -88,9 +88,11 @@ h1 em{font-style:normal;color:#C2500F}
     }
     const sent = p.confirmed || (viewer && pub);
     $('lead').innerHTML = sent ? teams.length + ' team plans are with the teams: <em>' + fmt(total) + '</em> children on Day ' + forDay + '.'
-      : 'Draft: ' + teams.length + ' team plans for Day ' + forDay + ', <em>' + fmt(total) + '</em> children.';
+      : past ? 'Day ' + forDay + ': ' + teams.length + ' team plans, <em>' + fmt(total) + '</em> children.'
+        : 'Not sent yet: ' + teams.length + ' team plans for Day ' + forDay + ', <em>' + fmt(total) + '</em> children.';
     $('sub').textContent = sent ? 'Version ' + pub.version + ', confirmed at ' + clock(pub.at) + '. Each team lead got this as a notice.'
       : pub ? 'Version ' + pub.version + ' is with the teams. What you see here has changed since and is not sent yet.'
+        : past ? 'Worked out from the figures of Day ' + v.day + '. No plan was confirmed that evening, so no notice went to the team leads: brief them in this meeting.'
         : 'Built from the day\u2019s figures and from what has been decided so far. The plans change with each decision and go out when the plan is confirmed.';
     const notes = [];
     if (nodata) notes.push('<div class="strip warn"><span><b>Built on ' + (teams.length - nodata) + ' of ' + teams.length + ' teams.</b> ' + (nodata === 1 ? 'One team has' : nodata + ' teams have') +
@@ -98,16 +100,16 @@ h1 em{font-style:normal;color:#C2500F}
     if (!sent && !viewer && !past) notes.push('<div class="strip"><span>' + v.open + ' of ' + v.recommendations.length + ' risks still have no next action.</span><a href="' + back(v.day) + '">Go to End of day to decide and confirm</a></div>');
     $('note').innerHTML = notes.join('');
     $('cards').innerHTML = teams.map((t) => {
-      const over = t.target > t.capacity, gap = t.sync === 'none' ? 0 : t.planned - t.done, lines = order(t.next || []);
+      const over = t.target > t.capacity, gap = t.sync === 'none' ? 0 : t.planned - t.done, lines = order(t.next || []).map((l) => past ? l.replace(/\btoday\b/g, 'on Day ' + v.day) : l);
       if (gap > t.planned * 0.05) lines.push('Start with the households missed on Day ' + v.day + ': ' + fmt(gap) + ' children were not reached.');
       if (over) lines.push('Tell the supervisor by midday if the target will not be reached: it is above what a team usually does.');
       lines.push('Sync every device before leaving the field, so the evening run counts the day.');
-      return '<article class="tplan"><header><h2>' + esc(t.name) + '</h2><span class="tag ' + (sent ? 'good' : '') + '">' + (sent ? 'Sent, version ' + pub.version : 'Draft') + '</span></header>' +
+      return '<article class="tplan"><header><h2>' + esc(t.name) + '</h2><span class="tag ' + (sent ? 'good' : '') + '">' + (sent ? 'Sent, version ' + pub.version : past ? 'Not sent as a notice' : 'Not sent yet') + '</span></header>' +
         '<div class="tnum"><div><b class="' + (over ? 'over' : '') + '">' + fmt(t.target) + '</b><span>target, Day ' + forDay + '</span></div>' +
         '<div><b>' + fmt(t.capacity) + '</b><span>capacity</span></div>' +
         '<div><b>' + (t.sync === 'none' ? 'no data' : fmt(t.done) + ' of ' + fmt(t.planned)) + '</b><span>reached, Day ' + v.day + '</span></div></div>' +
         '<ol>' + lines.map((l) => '<li><span>' + esc(l) + '</span></li>').join('') + '</ol>' +
-        '<footer>' + (sent ? 'Notice sent to the team lead at ' + clock(pub.at) + '.' : 'Goes to the team lead when the plan is confirmed.') + (over ? ' Above what a team can usually do in a day.' : '') + '</footer></article>';
+        '<footer>' + (sent ? 'Notice sent to the team lead at ' + clock(pub.at) + '.' : past ? 'Brief the team lead in the meeting.' : 'Goes to the team lead when the plan is confirmed.') + (over ? ' Above what a team can usually do in a day.' : '') + '</footer></article>';
     }).join('');
   }
 
