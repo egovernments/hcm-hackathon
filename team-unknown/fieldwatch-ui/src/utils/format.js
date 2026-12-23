@@ -79,6 +79,15 @@ export function timerFor(flag, now, tz = DEFAULT_TZ) {
 /** Last part of an area path, for when no name is known: "d1/b1/a1/" to "a1". */
 export const areaShort = (path) => (path || "").split("/").filter(Boolean).pop() || path;
 
+/** A text with each known area path written as its name. `names` maps paths ("d1/b1/") to names. */
+export function withAreaNames(text, names) {
+  const paths = Object.keys(names).sort((a, b) => b.length - a.length); // the longest first: "d1/b1/" also holds "d1/"
+  return paths.reduce((out, path) => {
+    const code = path.replace(/^\/+|\/+$/g, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return code ? out.replace(new RegExp(`(?<![\\w/-])${code}(?:/(?![\\w-])|(?![\\w/-]))`, "g"), () => names[path]) : out;
+  }, text);
+}
+
 // The engine should never send these. This is a second guard, on the words in an evidence key.
 const PRIVATE_WORDS = new Set(
   ("name names lat latitude lon lng long longitude gps geo location locations coordinate coordinates point points child children " +

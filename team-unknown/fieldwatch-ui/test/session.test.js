@@ -40,7 +40,7 @@ test("signs in with a form, then sends the token in RequestInfo only", async () 
   const me = await signIn();
   expect(me).toMatchObject({
     userId: "s1", role: "FIELD_SUPERVISOR", level: 1, tenantId: "st",
-    areas: [{ areaPath: "d1/b1/", name: "d1/b1/" }], permissions: { editRules: false, replay: false },
+    areas: [{ areaPath: "d1/b1/", name: "b1" }], permissions: { editRules: false, replay: false },
   });
   answers["/fieldwatch/flag/summary/v1/_search"] = () => reply(200, { Summary: { open: 1, high: 0, escalated: 0, areas: [] } });
   expect(await S.summary()).toMatchObject({ open: 1 });

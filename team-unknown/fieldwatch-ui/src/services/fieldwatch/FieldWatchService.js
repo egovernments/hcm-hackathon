@@ -36,7 +36,12 @@ export const FieldWatchService = {
   /** How many flags match: the search's own total, without the rows. */
   countFlags: async (filters) => (await digit("/flag/v1/_search", { Flag: filters }, { limit: 1, offset: 0 })).TotalCount,
   flag: oneFlag,
-  summary: async () => (await digit("/flag/summary/v1/_search")).Summary,
+  /** Flags of one page in full. The engine's list leaves out the numbers and the closing deadline. */
+  flagsInFull: async (ids) => (await digit("/flag/v1/_search", { Flag: { id: ids } }, { limit: ids.length, offset: 0 })).Flags,
+  summary: async () => {
+    const { Summary } = await digit("/flag/summary/v1/_search");
+    return { ...Summary, areas: (Summary.areas || []).map((a) => ({ ...a, name: a.name ?? a.areaName })) };
+  },
   activity: async (id) => (await digit("/flag/activity/v1/_search", { Activity: { flagId: Number(id) } })).Activity,
 
   // workflow: { action, reasonCode, comments }; context: only the fields that change (null clears one).

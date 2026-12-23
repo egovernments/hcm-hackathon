@@ -9,9 +9,12 @@ import { ActivityChart, EvidenceTable, Trail } from "../../components/FlagParts.
 import { ContextForm } from "../../components/ContextForm.jsx";
 import { AreaMap } from "../../components/AreaMap.jsx";
 import { useSession } from "../../components/Shell.jsx";
-import { useActivity, useAreas, useCampaignNow, useFlag, useRuleVersions } from "../../hooks/fieldwatch/index.js";
+import { useActivity, useAreas, useCampaignNow, useFlag, useFlagsInFull, useRuleVersions } from "../../hooks/fieldwatch/index.js";
 import { CHECKS, REASONS, RULE_INFO } from "../../utils/constants.js";
 import { areaShort, conditionText, formatDateTime, formatTime, paramList, paramValue } from "../../utils/format.js";
+
+/** How many of a worker's other flags are read in full when the engine sends only their ids. */
+const OTHERS = 20;
 
 /** Evidence the page already shows elsewhere. Anything more, and the details open by themselves. */
 const SHOWN_ABOVE = new Set(["window_start", "window_end", "deliveries", "others_usual", "others_compared"]);
@@ -56,6 +59,9 @@ export default function FlagDetails() {
   const flag = useFlag(id);
   const activity = useActivity(flag.data ? id : null);
   const areas = useAreas();
+  // An older engine sends only the ids of the worker's other flags, so read the first ones.
+  const bare = activity.data && !activity.data.otherFlags ? (activity.data.otherFlagIds || []).slice(0, OTHERS).map((o) => ({ id: o })) : [];
+  const known = new Map(useFlagsInFull(bare).data?.map((o) => [o.id, o]));
 
   if (flag.isLoading) return <Loader label="Loading flag" />;
   if (flag.error) {
@@ -66,8 +72,10 @@ export default function FlagDetails() {
   const f = flag.data;
   const focusHour = Number(formatTime(f.eventAt, tz).slice(0, 2));
   const others = activity.data?.otherFlagIds || [];
-  // An older engine sends the ids only.
-  const history = activity.data?.otherFlags || others.map((o) => ({ id: o }));
+  const history = activity.data?.otherFlags || others.map((o) => {
+    const { title, status, eventAt, trail = [] } = known.get(o) || {};
+    return { id: o, title, status, eventAt, reasonCode: status === "DISMISSED" ? trail.findLast((t) => t.action === "DISMISS")?.reasonCode : null };
+  });
   const areaLabel = f.areaName || areaShort(f.areaPath);
 
   return (
@@ -95,7 +103,7 @@ export default function FlagDetails() {
           {history.length > 0 && (
             <Card aria-labelledby="others-h">
               <h2 id="others-h" className="fw-section-title">Other flags for this worker</h2>
-              <ul className={`fw-flag-links${activity.data.otherFlags ? " rows" : ""}`}>
+              <ul className={`fw-flag-links${history.some((o) => o.title) ? " rows" : ""}`}>
                 {history.map((o) => (
                   <li key={o.id}>
                     <Link to={`/flags/${o.id}`}>{o.title || "Flag"} #{o.id}</Link>

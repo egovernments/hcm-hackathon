@@ -4,10 +4,11 @@
 
 import { Link } from "react-router-dom";
 import { ErrorState, Loader, SeverityTag } from "./ui.jsx";
+import { useAreaName } from "../hooks/fieldwatch/index.js";
 import { EmptyFlags } from "./EmptyFlags.jsx";
 import { Pager } from "./Pager.jsx";
 import { PAGE_SIZE, rowLabel } from "../utils/constants.js";
-import { areaShort, plural, timerFor } from "../utils/format.js";
+import { plural, timerFor } from "../utils/format.js";
 import "../styles/groups.css";
 
 /** Who last looked at groups, so coming back from a flag or a group shows them again. */
@@ -28,7 +29,7 @@ export function who(g) {
   return g.workerRef ? `Worker ${g.workerName || g.workerRef}` : "Whole area";
 }
 
-function GroupLine({ group, now, tz }) {
+function GroupLine({ group, now, tz, nameOf }) {
   const timer = timerFor(group, now, tz);
   const single = group.kind === "SINGLE";
   return (
@@ -37,7 +38,7 @@ function GroupLine({ group, now, tz }) {
         <span className="name">
           <b>{!single && <><span className="fw-tag group">Group</span> </>}{group.title}</b>
           <span className="fw-small fw-muted">
-            {who(group)} · Area {areaShort(group.areaPath)}{range(group) && ` · ${range(group)}, limit ${group.threshold}`}
+            {who(group)} · Area {nameOf(group.areaPath)}{range(group) && ` · ${range(group)}, limit ${group.threshold}`}
           </span>
         </span>
         <span className="count fw-num">{single ? "1 flag" : plural(group.openFlags, "flag")}</span>
@@ -52,6 +53,7 @@ function GroupLine({ group, now, tz }) {
 /** The groups, a page of lines at a time. */
 export function FlagGroups({ query, now, tz, empty, offset, onPage }) {
   const { data, error, isLoading, refetch } = query;
+  const nameOf = useAreaName();
   if (isLoading) return <Loader label="Loading groups" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
   const groups = data.Cases;
@@ -74,7 +76,7 @@ export function FlagGroups({ query, now, tz, empty, offset, onPage }) {
             <span className="fw-small fw-num total">{plural(cases, "line")} · {plural(flags, "flag")}</span>
           </header>
           <ul>
-            {page.filter((g) => g.lane === lane).map((g) => <GroupLine key={g.id ? `g${g.id}` : `f${g.flagId}`} group={g} now={now} tz={tz} />)}
+            {page.filter((g) => g.lane === lane).map((g) => <GroupLine key={g.id ? `g${g.id}` : `f${g.flagId}`} group={g} now={now} tz={tz} nameOf={nameOf} />)}
           </ul>
         </section>
       ))}

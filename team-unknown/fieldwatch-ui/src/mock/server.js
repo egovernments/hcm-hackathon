@@ -1025,6 +1025,9 @@ function dismissReasons(flags) {
 // are today's fields in camelCase. Names, supervisors, open counts per rule
 // and dismissal reasons are the full mock's proposals.
 function metrics(user, criteria = {}) {
+  // The engine refuses a field it does not know.
+  const unknown = Object.keys(criteria).filter((k) => !["fromDay", "toDay"].includes(k));
+  if (unknown.length) fail(400, "INVALID_ENTITY", INVALID, { fields: unknown.map((k) => `Metrics.${k}`) });
   const flags = visibleFlags(user).filter((f) => (!criteria.fromDay || f.day >= criteria.fromDay) && (!criteria.toDay || f.day <= criteria.toDay));
   const byRule = [...db.rules.values()].map((store) => {
     const mine = flags.filter((f) => f.ruleId === store.id);

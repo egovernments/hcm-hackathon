@@ -10,9 +10,9 @@ import { StepTrack } from "../../components/FlagCard.jsx";
 import { lastView, range, who } from "../../components/FlagGroups.jsx";
 import { GroupDialog } from "../../components/GroupDialog.jsx";
 import { useSession } from "../../components/Shell.jsx";
-import { useCampaignNow, useGroup, useGroupDecision, useGroups } from "../../hooks/fieldwatch/index.js";
+import { useAreaName, useCampaignNow, useGroup, useGroupDecision, useGroups } from "../../hooks/fieldwatch/index.js";
 import { ACTIONS, ACTION_ORDER, FINAL_STATUSES, RULE_INFO } from "../../utils/constants.js";
-import { areaShort, formatDate, formatDateTime, plural, timerFor } from "../../utils/format.js";
+import { formatDate, formatDateTime, plural, timerFor } from "../../utils/format.js";
 import "../../styles/groups.css";
 
 const ASK = {
@@ -77,6 +77,7 @@ function useNextGroup(id) {
 
 function Group({ group, tz, now }) {
   const decision = useGroupDecision();
+  const nameOf = useAreaName();
   const toast = useToast();
   const heading = useRef(null);
   const nextId = useNextGroup(group.id);
@@ -127,7 +128,7 @@ function Group({ group, tz, now }) {
             {group.escalated && <span className="fw-tag escalated">Escalated</span>}
           </li>
           <li><b>{plural(flags.length, finished ? "flag" : "open flag")}</b></li>
-          <li>Area <b title={group.areaPath}>{areaShort(group.areaPath)}</b></li>
+          <li>Area <b title={group.areaPath}>{nameOf(group.areaPath)}</b></li>
           {!finished && <li><b>{who(group)}</b></li>}
           {range(group) && <li>Measured <b>{range(group)}</b>, limit <b>{group.threshold}</b></li>}
         </ul>

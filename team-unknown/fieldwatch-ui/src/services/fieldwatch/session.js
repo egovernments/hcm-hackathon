@@ -7,6 +7,7 @@
 
 import { USE_MOCK, api, apiBase, hasToken, logoutCall, oauthToken, setTenant, setToken, digit } from "../http.js";
 import { ApiError } from "../errors.js";
+import { areaShort } from "../../utils/format.js";
 
 const TZ = import.meta.env.VITE_CAMPAIGN_TIMEZONE || "Asia/Kolkata";
 const ENGINE_CAMPAIGN = { id: null, name: "Campaign data from the FieldWatch engine", day: null, tz: TZ, synthetic: false };
@@ -27,10 +28,11 @@ export function toMe(s) {
   const seen = new Set();
   const areas = assignments
     .filter((a) => !seen.has(a.areaPath) && seen.add(a.areaPath))
-    .map((a) => ({ areaPath: a.areaPath, name: a.areaName || a.areaPath }));
+    .map((a) => ({ areaPath: a.areaPath, name: a.areaName || areaShort(a.areaPath) }));
   const role = top?.role ?? roles[0] ?? null;
   return {
     userId: s.userName,
+    assignments: assignments.map(({ areaPath, level }) => ({ areaPath, level })),
     displayName: s.displayName || s.userName,
     role,
     level: top?.level ?? null,

@@ -5,9 +5,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useAnswer, useQuestions } from "../hooks/fieldwatch/index.js";
+import { useAnswer, useAreaName, useAreaNames, useQuestions } from "../hooks/fieldwatch/index.js";
 import { REASONS } from "../utils/constants.js";
-import { formatDate } from "../utils/format.js";
+import { formatDate, withAreaNames } from "../utils/format.js";
 import { Button, Notice, SeverityTag, StatusTag } from "./ui.jsx";
 import "../styles/ask.css";
 
@@ -20,7 +20,14 @@ const groupName = {
   STATUSES: (name) => <StatusTag status={name} />, SEVERITIES: (name) => <SeverityTag severity={name} />,
 };
 
+/** The engine writes areas as codes; people know them by name. */
+function useNamed() {
+  const names = useAreaNames();
+  return (text) => withAreaNames(text, names);
+}
+
 function Flags({ flags }) {
+  const nameOf = useAreaName();
   return (
     <ul className="fw-ask-flags">
       {flags.map((f) => (
@@ -28,7 +35,7 @@ function Flags({ flags }) {
           <Link to={`/flags/${f.id}`}>#{f.id} {f.title}</Link>
           <div className="tags"><SeverityTag severity={f.severity} /> <StatusTag status={f.status} /></div>
           <div className="fw-small">
-            {f.workerName || f.workerRef || "Whole area"} · {f.areaPath} · {formatDate(f.day)} · measured <b>{f.measured}</b>, limit {f.threshold}
+            {f.workerName || f.workerRef || "Whole area"} · {nameOf(f.areaPath)} · {formatDate(f.day)} · measured <b>{f.measured}</b>, limit {f.threshold}
           </div>
           <div className="fw-small fw-muted">Possible innocent reason: {f.innocentReason}</div>
         </li>
@@ -38,6 +45,7 @@ function Flags({ flags }) {
 }
 
 function Groups({ show, groups }) {
+  const nameOf = useAreaName();
   const kinds = ["WORKERS", "AREAS", "SUBAREAS"].includes(show);
   return (
     <div className="fw-table-wrap" tabIndex={0} role="region" aria-label="Result">
@@ -47,7 +55,7 @@ function Groups({ show, groups }) {
           {groups.map((g) => (
             <tr key={g.name}>
               <th scope="row">
-                {groupName[show]?.(g.name) ?? g.name}
+                {groupName[show]?.(g.name) ?? (GROUP_HEAD[show] === "Area" ? nameOf(g.name) : g.name)}
                 {kinds && <div className="fw-small fw-muted">{g.problems.join("; ")}</div>}
               </th>
               <td className="r">{g.flags}</td>
@@ -63,14 +71,16 @@ function Groups({ show, groups }) {
 }
 
 function Buttons({ questions, disabled, pick }) {
+  const named = useNamed();
   return (
     <div className="fw-ask-ready">
-      {questions.map((s) => <button key={s.id} type="button" className="fw-btn small" disabled={disabled} onClick={() => pick(s)}>{s.text}</button>)}
+      {questions.map((s) => <button key={s.id} type="button" className="fw-btn small" disabled={disabled} onClick={() => pick(s)}>{named(s.text)}</button>)}
     </div>
   );
 }
 
 function Answer({ a, next }) {
+  const named = useNamed();
   const rows = a.flags.length + a.groups.length;
   return (
     <>
@@ -79,8 +89,8 @@ function Answer({ a, next }) {
           {a.hidden.join(", ")}: this may be a name or a code we do not know, so the AI did not get it and the answer is not limited to it. Use a worker code, area or flag number.
         </Notice>
       )}
-      <p><b>{a.text}</b></p>
-      {a.understood.length > 0 && <p className="fw-small fw-muted">Looked up: {a.understood.join(" · ")}</p>}
+      <p><b>{named(a.text)}</b></p>
+      {a.understood.length > 0 && <p className="fw-small fw-muted">Looked up: {named(a.understood.join(" · "))}</p>}
       {a.flags.length > 0 && <Flags flags={a.flags} />}
       {a.groups.length > 0 && <Groups show={a.show} groups={a.groups} />}
       {a.total > rows && rows > 0 && <p className="fw-small fw-muted">Showing {rows} of {a.total}.</p>}
@@ -98,6 +108,7 @@ function AskPanel({ info, refresh, talk, setTalk, onClose }) {
   const last = useRef(null);
   const ready = useRef(null);
   const ask = useAnswer();
+  const named = useNamed();
   const { typed } = info;
 
   useEffect(() => { input.current?.focus(); refresh(); }, []); // the ready-made questions follow the flags, so they are read again each time
@@ -145,8 +156,8 @@ function AskPanel({ info, refresh, talk, setTalk, onClose }) {
       <div className="fw-ask-talk" aria-live="polite">
         <p className="fw-small">{typed ? "The AI reads only your question and the names of our rules. It never sees flags or answers." : "Typed questions are switched off. The questions below work without AI."}</p>
         {talk.map((t, i) => (
-          <article key={t.key} ref={i === talk.length - 1 ? last : null} aria-label={t.text}>
-            <p className="you"><span className="fw-sr">You asked: </span>{t.text}</p>
+          <article key={t.key} ref={i === talk.length - 1 ? last : null} aria-label={named(t.text)}>
+            <p className="you"><span className="fw-sr">You asked: </span>{named(t.text)}</p>
             {t.answer ? <Answer a={t.answer} next={i === talk.length - 1 && t.answer.next?.length > 0 && <Buttons questions={t.answer.next} disabled={ask.isPending} pick={pick} />} />
               : t.error ? <Notice tone="error">{t.error}</Notice> : <p className="fw-muted">Looking it up…</p>}
           </article>

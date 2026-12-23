@@ -74,7 +74,11 @@ export function FlagFilters({ filters, onChange, onReset, rules = [], areas = []
   );
 }
 
-function FlagRow({ item, now, tz }) {
+/** The engine's list does not say who may act: someone with the area, once the flag has reached their level. */
+const mayAct = (item, me) => item.canAct
+  ?? me?.assignments?.some((a) => item.areaPath?.startsWith(a.areaPath) && a.level <= item.level) ?? true;
+
+function FlagRow({ item, now, tz, me, nameOf }) {
   const navigate = useNavigate();
   const href = useHref(`/flags/${item.id}`);
   // The whole row opens the flag, for the mouse. The button stays the way in for keyboards and screen readers.
@@ -85,7 +89,8 @@ function FlagRow({ item, now, tz }) {
   };
   const timer = timerFor(item, now, tz);
   const m = measureText(item);
-  const label = rowLabel(item.status, item.canAct);
+  const canAct = mayAct(item, me);
+  const label = rowLabel(item.status, canAct);
   return (
     <tr className={item.severity === "high" ? "alert" : undefined} onClick={openFlag}>
       <td data-label="Flag">
@@ -107,12 +112,12 @@ function FlagRow({ item, now, tz }) {
         <span className="fw-tags">
           <StatusTag status={item.status} />
           {item.level > 1 && <span className="fw-tag escalated" title={`Escalated to ${LEVELS[item.level].toLowerCase()}`}>Escalated</span>}
-          {item.canAct === false && <span className="fw-tag readonly" title="You can read this flag but not change it">Read only</span>}
+          {!canAct && OPEN_STATUSES.includes(item.status) && <span className="fw-tag readonly" title="You can read this flag but not change it">Read only</span>}
         </span>
       </td>
-      <td data-label="Area">{item.areaName || areaShort(item.areaPath)}</td>
+      <td data-label="Area">{item.areaName || nameOf(item.areaPath)}</td>
       <td data-label="Worker">{item.workerName || item.workerRef || "Whole area"}</td>
-      <td data-label="Due">{timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : "–"}</td>
+      <td data-label="Due">{timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : OPEN_STATUSES.includes(item.status) ? <span className="fw-small fw-muted">No deadline</span> : "–"}</td>
       <td className="act">
         <Link className="fw-btn small" to={`/flags/${item.id}`} aria-label={`${label}: flag #${item.id}`}>
           {label}
@@ -123,7 +128,7 @@ function FlagRow({ item, now, tz }) {
 }
 
 /** The flag queue: one page of rows, most urgent first or in the engine's suggested order. `onPage` gets the offset to show. */
-export function FlagList({ query, now, tz, empty, order, onOrder, onPage }) {
+export function FlagList({ query, now, tz, me, nameOf = areaShort, empty, order, onOrder, onPage }) {
   const { data, error, isLoading, refetch, isPlaceholderData } = query;
   if (isLoading) return <Loader label="Loading flags" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
@@ -160,7 +165,7 @@ export function FlagList({ query, now, tz, empty, order, onOrder, onPage }) {
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => <FlagRow key={item.id} item={item} now={now} tz={tz} />)}
+              {items.map((item) => <FlagRow key={item.id} item={item} now={now} tz={tz} me={me} nameOf={nameOf} />)}
             </tbody>
           </table>
         </div>
