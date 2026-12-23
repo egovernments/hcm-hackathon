@@ -22,6 +22,9 @@ export function formatDateTime(time, tz = DEFAULT_TZ) {
   return fmt(tz, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(time));
 }
 
+/** The YYYY-MM-DD date of a moment, as a date field takes it. */
+export const isoDay = (time, tz = DEFAULT_TZ) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(time));
+
 /** "13 Jun 2026" for a YYYY-MM-DD date. */
 export function formatDate(date) {
   if (!date) return "–";

@@ -16,6 +16,7 @@ function open(action) {
   const qc = new QueryClient();
   const reload = vi.spyOn(qc, "invalidateQueries");
   const onClose = vi.fn();
+  vi.spyOn(S, "replay").mockResolvedValue({ now: Date.parse("2026-06-13T20:00:00Z") }); // already 14 June in India
   render(<QueryClientProvider client={qc}><TransitionDialog flag={FLAG} action={action} onClose={onClose} /></QueryClientProvider>);
   return { reload, onClose };
 }
@@ -24,7 +25,7 @@ const submit = () => fireEvent.submit(document.getElementById("fw-transition"));
 
 test.each([
   ["CONFIRM", () => type(/What you found/, "Entered together"), {}, { finding: "Entered together" }],
-  ["RECORD_ACTION", () => fireEvent.click(screen.getByLabelText("Visit")), {}, { action_type: "VISIT" }],
+  ["RECORD_ACTION", () => fireEvent.click(screen.getByLabelText("Visit")), {}, { action_type: "VISIT", action_due: "2026-06-14" }],
   ["CLOSE", () => type(/Outcome/, "Done"), {}, { outcome: "Done" }],
   ["DISMISS", () => { fireEvent.click(screen.getByLabelText("GPS error")); type(/Note/, "Checked"); }, { reasonCode: "GPS_ERROR", comments: "Checked" }, undefined],
 ])("%s asks for its field and sends the flag's row version", async (action, fill, workflow, context) => {
@@ -34,10 +35,29 @@ test.each([
   expect(send).not.toHaveBeenCalled();
   expect(screen.getAllByText(/is required/).length).toBeGreaterThan(0);
   fill();
+  if (action === "RECORD_ACTION") await waitFor(() => expect(screen.getByLabelText(/Finish by/).value).toBe("2026-06-14"));
   submit();
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   // The whole flag goes to the service, which sends only its key (id, tenantId, rowVersion).
   expect(send).toHaveBeenCalledWith(FLAG, { action, ...workflow }, context);
+});
+
+test.each([["another date is kept", "2026-06-20", { action_type: "VISIT", action_due: "2026-06-20" }], ["a cleared date stays empty", "", { action_type: "VISIT" }]])("the finish date starts at today; %s", async (_, date, context) => {
+  const send = vi.spyOn(S, "transition").mockResolvedValue(FLAG);
+  open("RECORD_ACTION");
+  await waitFor(() => expect(screen.getByLabelText(/Finish by/).value).toBe("2026-06-14"));
+  fireEvent.click(screen.getByLabelText("Visit"));
+  type(/Finish by/, date);
+  submit();
+  await waitFor(() => expect(send).toHaveBeenCalledWith(FLAG, { action: "RECORD_ACTION" }, context));
+});
+
+test("without a replay the engine's own time gives the date", async () => {
+  vi.spyOn(S, "metrics").mockResolvedValue({ asOf: Date.parse("2026-06-15T06:00:00Z") });
+  const qc = new QueryClient();
+  vi.spyOn(S, "replay").mockRejectedValue(new ApiError(404, { code: "INVALID", message: "There is no such call." }));
+  render(<QueryClientProvider client={qc}><TransitionDialog flag={FLAG} action="RECORD_ACTION" onClose={() => {}} /></QueryClientProvider>);
+  await waitFor(() => expect(screen.getByLabelText(/Finish by/).value).toBe("2026-06-15"));
 });
 
 test("a stale flag is reloaded, and the typed text is kept", async () => {

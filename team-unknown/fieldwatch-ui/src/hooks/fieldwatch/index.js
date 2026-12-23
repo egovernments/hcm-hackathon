@@ -7,7 +7,7 @@ import { FieldWatchService as S } from "../../services/fieldwatch/FieldWatchServ
 import { openStream } from "../../services/fieldwatch/stream.js";
 import { CHANGED_CODES, isCode, isStatus, notBuilt } from "../../services/errors.js";
 import { USE_MOCK, apiBase } from "../../services/http.js";
-import { areaShort } from "../../utils/format.js";
+import { areaShort, isoDay } from "../../utils/format.js";
 
 export const keys = {
   me: ["me"],
@@ -235,6 +235,18 @@ export function useReplayControl() {
 
 /** Campaign "now" in epoch ms, from the replay clock (full mock only). */
 export const useCampaignNow = () => useReplay().data?.now || null;
+
+/**
+ * Today in the campaign (YYYY-MM-DD), whose clock may differ from the real one: by the replay, or else by the
+ * time on the engine's metrics. The real date when neither says; "" until it is known, or while not `enabled`.
+ */
+export function useCampaignToday(tz, enabled = true) {
+  const now = useCampaignNow();
+  const metrics = useQuery({ queryKey: keys.metrics, queryFn: optional(() => S.metrics()), ...missingStays, enabled: enabled && !now });
+  if (!enabled) return "";
+  const at = now || metrics.data?.asOf || (metrics.isPending ? null : Date.now());
+  return at ? isoDay(at, tz) : "";
+}
 
 /**
  * Listen to the flag stream (POST /fieldwatch/flag/v1/_stream) while signed in. Flag events refresh the views

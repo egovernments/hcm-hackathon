@@ -149,7 +149,7 @@ export function NextStep({ flag, tz, now, autoStart = false }) {
       )}
       <Recorded flag={flag} />
       {/* On the body: the card sits in a sticky column, which would keep the dialog under the page header. */}
-      {open && createPortal(<TransitionDialog flag={flag} action={open} onClose={() => setOpen(null)} />, document.body)}
+      {open && createPortal(<TransitionDialog flag={flag} action={open} tz={tz} onClose={() => setOpen(null)} />, document.body)}
     </div>
   );
 }

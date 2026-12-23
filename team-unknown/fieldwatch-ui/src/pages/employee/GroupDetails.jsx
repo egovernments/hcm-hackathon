@@ -188,7 +188,7 @@ function Group({ group, tz, now }) {
         </div>
       </div>
       {action && createPortal(
-        <GroupDialog action={action} count={kept.length} sampleSize={sample.length} needsSample={action === "DISMISS" && kept.length >= group.sampleFrom}
+        <GroupDialog tz={tz} action={action} count={kept.length} sampleSize={sample.length} needsSample={action === "DISMISS" && kept.length >= group.sampleFrom}
           onSave={decide} onClose={() => setAction(null)} />, document.body)}
     </>
   );
