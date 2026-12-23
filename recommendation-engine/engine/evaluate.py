@@ -191,6 +191,12 @@ def signals(f: dict, rules: dict, day: str) -> tuple[list[dict], dict]:
     return out, F
 
 
+def checked(x: dict, run: dict, rules: dict, day: str) -> dict:
+    """rule -> the last day its check covers for this facility. A rule that is switched off, or a facility whose teams have not synced, was not checked: no problem found says nothing."""
+    until = str(date.fromisoformat(day) - timedelta(days=1)) if run["partial"] else day
+    return {r["ruleId"]: until if r["ruleId"] in UP_TO_YESTERDAY else day for r in rules["rules"] if r.get("enabled", True) and x["judged"]}
+
+
 def plan_id(plan: dict) -> str:
     """The text is part of the id: when the campaign manager writes a new plan, rejections of the old one do not count against it."""
     return f"{plan['id']}-{hashlib.sha256(plan['planOfAction'].encode()).hexdigest()[:6]}"
@@ -209,7 +215,7 @@ def actions(sig: list[dict], F: dict, rules: dict, previous: dict, feedback: Fee
     by = defaultdict(list)
     for (code, rid), items in groups.items():
         rule, stake, x = R[rid], STAKE.get(rid), F[code]
-        size = lambda s: s["evidence"].get(stake) or 0
+        size = lambda s, stake=stake: s["evidence"].get(stake) or 0
         items.sort(key=lambda s: (-size(s), -s["days_in_a_row"], s["area"], s["worker"]))
         for part in ([items] if len(items) > rules.get("groupAbove", 2) else [[s] for s in items]):
             n, total, streak = len(part), sum(map(size, part)), max(s["days_in_a_row"] for s in part)

@@ -95,25 +95,41 @@ def problems(ans: dict, sheet: dict, max_suggestions: int) -> list[str]:
     return bad
 
 
-def ask(client, model: str, sheet: dict, max_suggestions: int, start: float, rejected: list | None = None) -> dict:
+def client():
+    import anthropic
+    return anthropic.Anthropic(timeout=90, max_retries=1)
+
+
+def call(client, model: str, system: str, schema: dict, text: str, effort: str) -> tuple[dict, str | None]:
+    """One call. Gives its cost and problems, and the answer as text. A timeout or a refused key is a problem too, never a stop of the whole run."""
     kw = {} if "haiku" in model else {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
-    t, text = time.time(), json.dumps(sheet, ensure_ascii=False)
-    if rejected:
-        text += "\n\nAn earlier answer was not accepted: " + "; ".join(rejected) + ". Write a new one that avoids this."
-    r = client.beta.messages.create(
-        model=model, max_tokens=8000, system=SYSTEM.replace("{max}", str(max_suggestions)).replace("{start}", str(start)),
-        output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
-        messages=[{"role": "user", "content": text}], **kw)
+    t = time.time()
+    try:
+        r = client.beta.messages.create(model=model, max_tokens=8000, system=system, output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
+                                        messages=[{"role": "user", "content": text}], **kw)
+    except Exception as e:
+        return {"seconds": round(time.time() - t, 1), "tokens_in": 0, "tokens_out": 0, "usd": 0, "problems": [f"no answer: {type(e).__name__}"]}, None
     price = PRICE[model]
     res = {"seconds": round(time.time() - t, 1), "tokens_in": r.usage.input_tokens, "tokens_out": r.usage.output_tokens,
-           "usd": round((r.usage.input_tokens * price[0] + r.usage.output_tokens * price[1]) / 1e6, 5), "answer": None}
-    if r.stop_reason != "end_turn":
-        return {**res, "problems": [f"stop_reason {r.stop_reason}"]}
-    try:
-        res["answer"] = json.loads(next(b.text for b in r.content if b.type == "text"))
-        res["problems"] = problems(res["answer"], sheet, max_suggestions)
-    except (StopIteration, ValueError, KeyError, TypeError) as e:
-        res["problems"] = [f"unreadable answer: {type(e).__name__}"]
+           "usd": round((r.usage.input_tokens * price[0] + r.usage.output_tokens * price[1]) / 1e6, 5), "problems": []}
+    out = next((b.text for b in r.content if b.type == "text"), None)
+    if r.stop_reason != "end_turn" or not out:
+        return {**res, "problems": [f"stop_reason {r.stop_reason}"]}, None
+    return res, out
+
+
+def ask(client, model: str, sheet: dict, max_suggestions: int, start: float, rejected: list | None = None) -> dict:
+    text = json.dumps(sheet, ensure_ascii=False)
+    if rejected:
+        text += "\n\nAn earlier answer was not accepted: " + "; ".join(rejected) + ". Write a new one that avoids this."
+    res, out = call(client, model, SYSTEM.replace("{max}", str(max_suggestions)).replace("{start}", str(start)), SCHEMA, text, "low")
+    res["answer"] = None
+    if out:
+        try:
+            res["answer"] = json.loads(out)
+            res["problems"] = problems(res["answer"], sheet, max_suggestions)
+        except (ValueError, KeyError, TypeError) as e:
+            res["problems"] = [f"unreadable answer: {type(e).__name__}"]
     return res
 
 
@@ -125,7 +141,8 @@ def answer(results, client, model, sheet, sheet_hash, max_suggestions, budget: l
     while budget[0] > 0 and (res is None or (res["answer"] and res["problems"] and res.get("tries", 1) < 2)):     # one more try when the check found a wrong fact
         budget[0] -= 1
         res = {**ask(client(), model, sheet, max_suggestions, start, res and res["problems"]), "tries": 1 if res is None else 2}
-        results.save_answer(sheet_hash, model, PROMPT_VERSION, res)
+        if res["tokens_out"]:                              # no answer at all is not saved: the next run asks again
+            results.save_answer(sheet_hash, model, PROMPT_VERSION, res)
     return res
 
 

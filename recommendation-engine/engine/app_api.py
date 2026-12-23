@@ -1,80 +1,23 @@
-"""The app's side. A phone cannot read Kafka itself (the broker must stay private, and the phone is often offline), so this small service
-reads the topic into our Postgres and gives the list to the app. It also saves what the supervisor decided.
-Start: python -m engine.app_api   Settings: NBA_PG, KAFKA_BOOTSTRAP, and USER_URL (DIGIT user service, checks the login) or NBA_LOCAL=1 (laptop only)."""
-import json
+"""The app's side. A phone must not hold the password of our Postgres, so this small service reads the list from it for the app,
+checks who is asking, and saves what the supervisor decided.
+Start: python -m engine.app_api   Settings: NBA_PG, and USER_URL (DIGIT user service, checks the login) or NBA_LOCAL=1 (laptop only)."""
 import os
-import threading
 from contextlib import asynccontextmanager
 from datetime import date, datetime
-from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
 import psycopg
 from fastapi import Depends, FastAPI, Header, HTTPException
-from psycopg.rows import dict_row
-from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .publish import TOPIC
 from .mdms import post
 from .score import REASONS
+from .store import connect, setup
 
 PG_COLS = {"recommendation_id": "recommendationId", "campaign_day": "campaignDay", "rule_id": "ruleId", "rule_version": "ruleVersion", "severity": "severity", "rank": "rank",
            "areas": "areas", "area_names": "areaNames", "workers": "workers", "issue": "issue", "detail": "detail", "action": "action", "action_by": "actionBy",
            "ai_reason": "reason", "ai_model": "aiModel", "prompt_version": "promptVersion", "source": "source", "days_in_a_row": "daysInARow", "campaign_type": "campaignType", "plan_id": "planId", "priority": "priority", "penalty": "penalty"}
-
-
-def connect():
-    return psycopg.connect(os.environ["NBA_PG"], autocommit=True, row_factory=dict_row)
-
-
-def setup(pg):
-    with pg.transaction():
-        pg.execute("SELECT pg_advisory_xact_lock(727001)")     # two starts together must not both create the tables
-        pg.execute((Path(__file__).parent / "postgres_tables.sql").read_text())
-
-
-def save_message(pg, m: dict) -> None:
-    """One facility's newest list. Reading a message twice changes nothing. A recommendation that already has a decision keeps its old text."""
-    base = {"tenant_id": m["tenantId"], "campaign_number": m["campaignNumber"], "day": m["day"], "facility": m["facility"], "run_id": m["runId"], **m["levels"]}
-    cols = [*base, *PG_COLS]
-    ids = [r["recommendationId"] for r in m["recommendations"]]
-    with pg.transaction(), pg.cursor() as c:
-        c.execute("INSERT INTO nba.facility_day (tenant_id, campaign_number, day, facility, facility_name, summary, facts, run_id) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (campaign_number, day, facility) "
-                  "DO UPDATE SET facility_name = excluded.facility_name, summary = excluded.summary, facts = excluded.facts, run_id = excluded.run_id, saved_at = now()",
-                  (m["tenantId"], m["campaignNumber"], m["day"], m["facility"], m["facilityName"], m["summary"], Jsonb(m["facts"]), m["runId"]))
-        c.execute("UPDATE nba.recommendation SET is_current = recommendation_id = ANY(%s::uuid[]) WHERE campaign_number = %s AND day = %s AND facility = %s", (ids, m["campaignNumber"], m["day"], m["facility"]))
-        if ids:
-            c.executemany(f"INSERT INTO nba.recommendation ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) ON CONFLICT (recommendation_id) DO UPDATE SET "
-                          + ", ".join(f"{k} = excluded.{k}" for k in cols if k != "recommendation_id")
-                          + ", saved_at = now() WHERE NOT EXISTS (SELECT 1 FROM nba.decision d WHERE d.recommendation_id = nba.recommendation.recommendation_id)",
-                          [[*base.values(), *(r[v] for v in PG_COLS.values())] for r in m["recommendations"]])
-
-
-def consume(stop: threading.Event, state: dict) -> None:
-    """The place in the topic is saved only after Postgres has the list, so nothing is lost on a restart."""
-    from confluent_kafka import Consumer
-    c = Consumer({"bootstrap.servers": os.environ["KAFKA_BOOTSTRAP"], "group.id": os.environ.get("NBA_GROUP", "nba-app-api"), "auto.offset.reset": "earliest", "enable.auto.commit": False})
-    c.subscribe([TOPIC])
-    while not stop.is_set():
-        try:
-            with connect() as pg:
-                while not stop.is_set():
-                    got = [m for m in c.consume(200, 1.0) if not m.error()]
-                    for m in got:
-                        save_message(pg, json.loads(m.value()))
-                    if got:
-                        c.commit(asynchronous=False)
-                        state["read"] += len(got)
-                    state["error"] = ""
-        except Exception as e:                       # Postgres is away or a message is broken: say so in /health and try again from the last saved place
-            state["error"] = f"{type(e).__name__}: {e}"[:300]
-            c.unsubscribe(); c.subscribe([TOPIC]); stop.wait(5)
-    c.close()
-
-
-STATE = {"read": 0, "error": ""}
 
 
 @asynccontextmanager
@@ -83,14 +26,7 @@ async def life(app):
         raise RuntimeError("set USER_URL (login check), or NBA_LOCAL=1 on a laptop")
     with connect() as pg:
         setup(pg)
-    stop = threading.Event()
-    t = threading.Thread(target=consume, args=(stop, STATE), daemon=True)
-    if os.environ.get("KAFKA_BOOTSTRAP"):
-        t.start()
     yield
-    stop.set()
-    if t.is_alive():
-        t.join(10)
 
 
 app = FastAPI(title="Supervisor next best action", lifespan=life)
@@ -114,7 +50,9 @@ def user(authorization: str = Header(""), x_user_id: str = Header("")) -> dict:
 
 @app.get("/health")
 def health():
-    return STATE
+    with connect() as pg:
+        pg.execute("SELECT 1")
+    return {"status": "UP"}
 
 
 @app.get("/nba/v1/recommendations")

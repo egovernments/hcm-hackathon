@@ -1,0 +1,15 @@
+# python -m ruff check .
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "S", "UP"]      # S = security checks (bandit)
+ignore = [
+  "E501",   # the prompts, SQL and message texts are easier to read in one piece
+  "E702", "E731",   # short helpers in one line
+  "B008",   # FastAPI's own way: Depends() as a default value
+  "S608",   # SQL is put together from our own table names; every value goes through facts.lit or a parameter
+  "S310",   # urlopen gets only addresses from our own settings
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
