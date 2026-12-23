@@ -165,7 +165,7 @@ class FileOut(_FromRow):
 class SheetRowOut(_FromRow):
     id: str
     row_number: int
-    raw_cells: dict[str, Any]  # without the cells of personal_data columns
+    raw_cells: dict[str, Any]  # without personal data: see the route
     status: str
     skip_reason: str | None
     clean_values: dict[str, Any] | None

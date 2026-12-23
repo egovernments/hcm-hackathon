@@ -8,5 +8,6 @@
 * ``queries``: what the mapping screen shows
 * ``sheets``: shared by the ones above: sheets in use, clean rows, value counts, what is still open
 * ``issues``: the problems a mapping can cause, raised and closed
-* ``personal_data``: removes the cells of personal columns, and brings them back after a wrong mark
+* ``personal_data``: hides personal cells before the mapping, removes them with it, and brings them
+  back after a wrong mark
 """
