@@ -1,7 +1,8 @@
 // The full flag card: the page an alert email links to (/flags/{id}).
+// Opening it starts the review of a new flag, unless it was opened from its group.
 // Left: what happened. Right, always in view: the next step and the history.
 
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { Card, ErrorState, Loader, StatusTag } from "../../components/ui.jsx";
 import { FlagMeta, FlagSummary, NextStep, StepTrack } from "../../components/FlagCard.jsx";
 import { ActivityChart, EvidenceTable, Trail } from "../../components/FlagParts.jsx";
@@ -48,6 +49,8 @@ function RuleDetails({ flag, tz }) {
 
 export default function FlagDetails() {
   const { id } = useParams();
+  // A flag opened from its group is only being looked at: the group's one decision covers it.
+  const fromGroup = useLocation().state?.group != null;
   const { tz } = useSession();
   const now = useCampaignNow();
   const flag = useFlag(id);
@@ -115,7 +118,8 @@ export default function FlagDetails() {
         </div>
         <div className="side">
           <Card className="fw-lead fw-next-card">
-            <NextStep key={f.id} flag={f} tz={tz} now={now} />
+            {/* Not from a cached copy: its version may be old, and the engine would refuse it. */}
+            <NextStep key={f.id} flag={f} tz={tz} now={now} autoStart={!flag.isFetching && !fromGroup} />
           </Card>
           <Card aria-labelledby="trail-h">
             <h2 id="trail-h" className="fw-section-title">History</h2>

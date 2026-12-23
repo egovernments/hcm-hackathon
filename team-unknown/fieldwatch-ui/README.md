@@ -251,6 +251,12 @@ module's routes, `ui.jsx` components are replaced by
 `@egovernments/digit-ui-components`, and sign-in moves to the console's
 employee login with roles mapped to the three levels.
 
+## Opening a flag starts its review
+
+A new flag's page starts the review by itself when the user may do so, which stops the start-review
+timer and is recorded in the history. It does not when the flag was opened from its group: the group's
+one decision covers it. If the start fails, the page says why and keeps the Start review button.
+
 ## Grouped flags
 
 The Home page lists single flags first. When the engine has `/case/v1/_search`, the switch above the list shows the open flags in groups. Each
