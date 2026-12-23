@@ -294,7 +294,7 @@ many are open. Flags waiting for the reader's own review are counted apart from 
 summary or escalated are named first. It has counts, rule titles and the reader's own areas only, never a worker. It is sent as HTML through `egov-notification-mail`, in English only.
 
 - Low flags are only in the summary. High and medium flags keep an email of their own, because they move up when nobody opens them, and their supervisor must hear of them first.
-- It has the look of HCM's campaign emails (`project-factory`). The banner, headings, colours, logos, help address, signature and footer are the settings `fieldwatch.mail.*` in
+- It is laid out as HCM's campaign emails (`project-factory`), in the colours of HCM's screens. The banner, headings, colours, logos, help address, signature and footer are the settings `fieldwatch.mail.*` in
   `application.properties`, or environment variables such as `FIELDWATCH_MAIL_BANNER_TITLE`. `EMAIL_NOTIFICATION_ID` and `EGOV_LOGO_LINK` are read as in `project-factory`.
   An empty logo or help address is left out.
 - The layout is `templates/summary-mail.mustache`, which escapes every value. `SPRING_MUSTACHE_PREFIX=file:/some/folder/` takes it from another place.

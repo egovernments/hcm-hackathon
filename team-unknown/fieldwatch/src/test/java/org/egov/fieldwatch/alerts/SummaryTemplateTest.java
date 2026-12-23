@@ -36,7 +36,7 @@ class SummaryTemplateTest {
         SummaryTemplate template = template("https://logo.example.org/a.png", "help@example.org");
         assertThat(template.subject(summary("North"))).isEqualTo("Watch & Care - Good morning, 15 Jan: 1 new, 1 open");
         assertThat(template.html(summary("North"))).contains("Watch &amp; Care", "src=\"https://logo.example.org/a.png\"", "alt=\"Our logo\"", "background:#112233",
-                "Good morning", "Hello,", "In short", "Do first", "By kind", ">Go</a>", "color:#445566", "2px solid #778899", "mailto:help@example.org",
+                "Good morning", "Hello,", "In short", "Do first", "By kind", ">Go</a>", "color:#445566", "background:#778899", "mailto:help@example.org",
                 "The Care Team", "Made-up Ministry", "No replies", "href=\"https://watch.example.org/\"").doesNotContain("{{");
     }
 

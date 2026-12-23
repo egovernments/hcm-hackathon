@@ -8,8 +8,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * @param banner       the bar at the top
  * @param text         the headings and the words on the button
- * @param headingColor of the title
- * @param buttonColor  of the button's words and border
+ * @param headingColor of the title, the headings and the links
+ * @param buttonColor  of the button
  * @param support      address for help
  * @param signature    who signs
  * @param footer       the bar at the bottom, in the colour of the banner
