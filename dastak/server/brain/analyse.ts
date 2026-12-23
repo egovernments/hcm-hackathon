@@ -12,7 +12,8 @@ import type { VisitCapture, VisitResult } from '../../contracts';
 import { anthropicApiKey, brainModel } from './env';
 import { loadBrainConfig, type BrainTenantConfig } from './config';
 import { buildSystemPrompt, buildUserContent, cachedSystem } from './prompt';
-import { MODEL_OUTPUT_SCHEMA, ParseError, parseModelOutput, type RawModelResult } from './schema';
+import { buildCompactSchema, parseCompactOutput } from './compact';
+import { ParseError, type RawModelResult } from './schema';
 import { safeFallbackResult, toVisitResult } from './rules';
 import { analyseLogDetail } from './log';
 import { reportTiming, type CallMeter } from './timing';
@@ -63,7 +64,7 @@ async function callClaude(
     // keeps the single call inside the latency budget.
     output_config: {
       effort: 'low',
-      format: { type: 'json_schema', schema: MODEL_OUTPUT_SCHEMA as unknown as Record<string, unknown> },
+      format: { type: 'json_schema', schema: buildCompactSchema(loadBrainConfig()) },
     },
     system: cachedSystem(system),
     messages,
@@ -95,7 +96,7 @@ async function callClaude(
 
 /** Parse + sanity-check the model output; throws with a quotable reason. */
 export function validateRaw(text: string, config: BrainTenantConfig): RawModelResult {
-  const raw = parseModelOutput(text);
+  const raw = parseCompactOutput(text, config);
   if (!config.sopScenarios.some((s) => s.id === raw.scenario.id)) {
     throw new ParseError(
       `scenario.id "${raw.scenario.id}" is not one of: ${config.sopScenarios.map((s) => s.id).join(', ')}`,
