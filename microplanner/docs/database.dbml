@@ -1,9 +1,9 @@
 // Microplanner database, v4: 18 tables. Paste into https://dbdiagram.io to see the diagram.
 // The story behind every table, with sample rows: database.md (chapter numbers below).
 // Conventions: text ids with a table prefix (mp_..., iss_...); microplan_id on every table except
-// campaign_template; enums are text + CHECK; timestamps are timestamptz; no personal data (D8).
-// Built so far: L0 (campaign_template, microplan, issue, change_log) and L1 (uploaded_file, file_sheet,
-// sheet_row). The rest is the agreed design.
+// campaign_template; enums are text + CHECK; timestamps are timestamptz; cells of personal columns are removed (D8).
+// Built so far: L0 (campaign_template, microplan, issue, change_log), L1 (uploaded_file, file_sheet,
+// sheet_row) and L2 (column_mapping, value_mapping). The rest is the agreed design.
 
 Project microplanner {
   database_type: 'PostgreSQL'
@@ -46,7 +46,7 @@ Table uploaded_file {
   id text [pk]
   microplan_id text [not null, ref: > microplan.id]
   original_name text [not null]
-  file_type text [note: 'csv | xlsx; empty for any other type (failed)']
+  file_type text [note: 'csv (also .tsv, .txt) | xlsx; empty for any other type (failed)']
   size_bytes int [not null]
   sha256 text [not null, note: 'same bytes uploaded twice -> warn']
   storage_path text [note: 'empty when failed: those bytes are not kept']
@@ -84,7 +84,7 @@ Table sheet_row {
   microplan_id text [not null, ref: > microplan.id]
   file_sheet_id text [not null, ref: > file_sheet.id]
   row_number int [not null, note: 'as in Excel: first row is 1']
-  raw_cells jsonb [not null, note: 'moment A: non-empty cells by column letter, exactly as typed']
+  raw_cells jsonb [not null, note: 'moment A: non-empty cells by column letter, exactly as typed; cells of personal_data columns are removed']
   status text [not null, note: 'pending -> kept | skipped (moment B)']
   skip_reason text [note: 'above_header | header | empty | subtotal | no_settlement_or_population']
   clean_values jsonb [note: 'moment B: field -> clean value, kept rows only']
@@ -100,7 +100,7 @@ Table column_mapping {
   file_sheet_id text [not null, ref: > file_sheet.id]
   column_letter text [not null]
   header_text text
-  field text [not null, note: 'THE DECISION: a template field | not_needed | unmapped']
+  field text [not null, note: 'THE DECISION: a template field | personal_data | not_needed | unmapped. One column per field and sheet']
   ai_field text
   ai_confidence numeric [note: '0-1']
   ai_reason text

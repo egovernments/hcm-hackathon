@@ -9,8 +9,8 @@
 > | Layer | Builds the tables of | Status |
 > |---|---|---|
 > | L0 Foundation | Ch 1 `campaign_template`, `microplan` · Ch 11 `issue` · Ch 12 `change_log` | built |
-> | L1 Upload | Ch 2 `uploaded_file`, `file_sheet` · Ch 3 `sheet_row` (raw) | next |
-> | L2 Mapping | Ch 3 `sheet_row` (clean) · Ch 4 `column_mapping` · Ch 5 `value_mapping` | |
+> | L1 Upload | Ch 2 `uploaded_file`, `file_sheet` · Ch 3 `sheet_row` (raw) | built |
+> | L2 Mapping | Ch 3 `sheet_row` (clean) · Ch 4 `column_mapping` · Ch 5 `value_mapping` | built |
 > | L3 Boundaries | Ch 6 `boundary_match` (and `microplan.level_map`) | |
 > | L4 Plan | Ch 7 `location` · Ch 8 `location_value` · Ch 9 `plan_assumption` | |
 > | L5 Review + output | Ch 13 `integrity_check`, `microplan_output` (and running issue fixes) | |
@@ -74,7 +74,7 @@ Here's what's messy about it. Each mess will be handled by a later chapter:
 | Title and blank rows above the header | rows 1–2 | 3 |
 | Merged-looking cells (blank means "same as above") | rows 5–6 have no Health Area | 3 |
 | A total row mixed in with the data | row 7 | 3 |
-| A "Contact Person" column | "Test Person" | 4 (marked as not needed; real sheets carry no personal data) |
+| A "Contact Person" column | "Test Person" | 4 (marked as personal data, and its cells are removed) |
 | Headers in the user's own words | "Village" means our `settlement` | 4 |
 | The same thing spelled two ways | "Motorbike" / "Motor bike" | 5 |
 | Names that differ slightly from HCM | "Dembe" vs "Dembé", "Tikem Nord" vs "Tikem-Nord" | 6 |
@@ -91,7 +91,7 @@ These hold for all 18 tables, so later chapters won't repeat them.
 | **`id`** | Every table has a text id: a short prefix for the table plus random hex, e.g. `mp_3f9a1c2b7d4e`, `iss_…` (the story shortens them to `mp_7f3a`) | Safe to create anywhere, and you can tell the table from the id |
 | **`microplan_id` everywhere** | Every table has it, except `campaign_template` (shared by all plans) and `microplan` itself | "Give me everything for this plan" and "delete this plan" are one query each |
 | **`created_at`** | Every table has a timestamp | Ordering and auditing |
-| **No personal data** | Sheets hold counts per place, not data about people. Users are stored as HCM ids, never names (D8) | Privacy |
+| **No personal data** | We need counts per place, not data about people. Real sheets do have columns with names and phone numbers: once such a column is recognised, its cells are removed (3.1). Users are stored as HCM ids, never names (D8) | Privacy |
 | **AI never writes a number** | AI only says which column or code something is; code computes every number (D2) | Every number can be traced to a file cell or a formula |
 | **Names** | Singular, snake_case, plain English (`location`, not `entities`) | Anyone can read the schema |
 
@@ -310,7 +310,7 @@ The rows inside a tab aren't read yet. That's Chapter 3.
 | `id` | text | `F1` | |
 | `microplan_id` | → `microplan.id` | `mp_7f3a` | |
 | `original_name` | text | messy_microplan.csv | The name on the user's computer |
-| `file_type` | enum `csv` / `xlsx` | csv | Which reader opens it (`app/adapters/file_readers/`). Empty for any other type |
+| `file_type` | enum `csv` / `xlsx` | csv | Which reader opens it (`app/adapters/file_readers/`). `csv` also covers `.tsv` and `.txt`: text with commas, semicolons or tabs, including Excel's "Unicode Text". Empty for any other type |
 | `size_bytes` | int | 392 | |
 | `sha256` | text | `58d4…d1` | Fingerprint of the exact bytes |
 | `storage_path` | text | uploads/mp_7f3a/F1.csv | Where the bytes are kept. Empty when `failed`: those bytes are not kept |
@@ -325,7 +325,7 @@ The rows inside a tab aren't read yet. That's Chapter 3.
 | id | microplan_id | original_name | file_type | sha256 | status | error_message | replaces_file_id |
 |---|---|---|---|---|---|---|---|
 | **`F1`** | mp_7f3a | messy_microplan.csv | csv | 58d4…d1 | opened | | |
-| `F2` | mp_7f3a | photo_of_register.jpg | — | 44d0…12 | failed | Only .csv and .xlsx are supported | |
+| `F2` | mp_7f3a | photo_of_register.jpg | — | 44d0…12 | failed | Only .csv, .tsv, .txt and .xlsx are supported | |
 | `F7` | mp_2b10 | ha_beta_2025.xlsx | xlsx | b3f9…0c | opened | | |
 | `F8` | mp_2b10 | ha_beta_2025_fixed.xlsx | xlsx | 51aa…e4 | opened | | F7 |
 
@@ -366,7 +366,7 @@ The relationship chain becomes **file → sheet → rows / column mappings**: ea
 | `total_rows` | int | 11 | Rows in the tab, including title and blank rows | Ch 2 |
 | `total_columns` | int | 8 | | Ch 2 |
 | `status` | enum | `pending` | `pending` → `used` or `ignored` | Ch 2 → 4 |
-| `ignore_reason` | text | | e.g. "No header found" | Ch 4 |
+| `ignore_reason` | text | | "No header found", "No column for settlement", "Column B holds numbers, not village names", "No village rows below the header", or the user's own words | Ch 4 |
 | `header_row_number` | int | *(empty for now)* → `3` | Which row holds the headers | Ch 4 |
 | `rows_kept` / `rows_skipped` | int | *(empty for now)* → `6` / `5` | | Ch 3 |
 | `created_at` | timestamp | 2026-12-22 10:05 | | Ch 2 |
@@ -440,7 +440,7 @@ Why two moments: we can't tell a data row from a title row until we know where t
 - the AI gets sample values from the DB (Ch 5)
 - if the user changes a mapping, moment B is simply run again on the stored rows
 
-Sheets hold population and household counts per place, never data about individual people. So raw rows can be stored as they are.
+**The one exception: personal data.** Raw cells are never changed, except in a column marked `personal_data` (Ch 4). The cells below the header are then removed from `raw_cells`; the header stays, so the user sees what was removed. Between the upload and the mapping these cells are still in the table. The original file stays on disk, so if the mark was wrong and the user picks another field, the cells are read back from it.
 
 ### 3.2 Why we need this table
 
@@ -463,7 +463,7 @@ v3 had two tables, `ingest_record` (kept) and `excluded_row` (skipped). One tabl
 | `row_number` | int | 5 | As in Excel: the first row is 1 | A |
 | `raw_cells` | jsonb | `{"C":"Kalgoa 2","D":"831","F":"2"}` | Non-empty cells by column letter, exactly as typed. A csv holds only text; numbers in an xlsx stay numbers (`831`) and dates become ISO text | A |
 | `status` | enum | `kept` | `pending` → `kept` / `skipped` | B |
-| `skip_reason` | enum | | `above_header`, `header`, `empty`, `subtotal`, `no_settlement_or_population` | B |
+| `skip_reason` | enum | | `above_header`, `header` (also when the header is repeated further down), `empty`, `subtotal`, `no_settlement_or_population` | B |
 | `clean_values` | jsonb | see below | Standard field → clean value. Only on `kept` rows | B |
 | `filled_down` | jsonb | `{"health_area":"A4","site":"B4",…}` | Which values were copied from a cell above | B |
 | `created_at` | timestamp | | | A |
@@ -484,7 +484,7 @@ v3 had two tables, `ingest_record` (kept) and `excluded_row` (skipped). One tabl
 | Step | Example (row 5) | Uses |
 |---|---|---|
 | 1. Column letter → field | `C` → `settlement`, `D` → `population` | Ch 4 `column_mapping` |
-| 2. Text → number | `"831"` → `831`, `"1 200"` → `1200` | template says `population` is a number |
+| 2. Text → number | `"831"` → `831`, `"1 200"` and `"1,200"` → `1200` | template says `population` is a number |
 | 3. Text → allowed code | `"Urban"` → `urban`, `"Motor bike"` → `motorbike` | Ch 5 `value_mapping` |
 | 4. Blank → value from above | Health Area blank → `HA Alpha` (from `A4`) | the fill-down rule below |
 
@@ -499,6 +499,17 @@ row 6           |              | Dembe    | 600 |       |
 ```
 
 So the engine copies the last value seen above. It does this only for the four group fields: `health_area`, `site`, `residence_type`, `transport_mode`. It never does it for `settlement` or `population`: a blank population is missing, not "same as above".
+
+**Where copying stops.** A new health area starts a new block, so a blank site below it is really missing, and is not copied from the previous health area. In the same way, a new site stops the copying of residence type and transport. If a row types a new site but leaves the health area blank, the health area is still copied.
+
+**Which rows are skipped.**
+
+| `skip_reason` | When |
+|---|---|
+| `subtotal` | The village, site or health area contains the **whole word** "total", "totals" or "subtotal". The village "Totalpur" is kept |
+| `no_settlement_or_population` | There is no village name, or no population we can read |
+
+**Numbers we can't read** ("about 900") are never guessed. If it's the population, the row is skipped; any other number is left out of `clean_values` and the row is kept. Both raise one `unreadable_number` issue per sheet and field, which names the cells (Ch 11). One known limit: a single "1.250" is read as 1.25, because it may be a distance.
 
 **`filled_down`** records every value that was copied, and the cell it was copied from: `{"health_area": "A4", "site": "B4", "residence_type": "E4", "transport_mode": "G4"}`. This keeps the proof honest. When Chapter 8 says "Kalgoa 2 is in HA Alpha", it can show **"copied from A4"** instead of claiming the value was typed in row 5. If the user disagrees ("row 6 should be HA Beta"), they can see exactly which copy to correct.
 
@@ -534,7 +545,7 @@ Points worth noticing:
 - **Row 4 is Kalgoa 1**: its population `900` is cell `D4`. Chapter 8 will point back to exactly this.
 - **Row 7 isn't lost**: the user can see it was a subtotal. Chapter 13 can even check 900 + 831 + 600 = 2331.
 - **Row 8 "Motor bike"** became the same `motorbike` code as row 4 "Motorbike" (Ch 5).
-- **Column H "Contact Person"** is in `raw_cells`, but it's mapped as "not needed" (Ch 4), so it never reaches `clean_values`.
+- **Column H "Contact Person"** is personal data (Ch 4). The table shows row 4 as uploaded; once the column is marked, `"H"` is removed from `raw_cells`, and it never reaches `clean_values`.
 - **Row 10 "New Settlement"** is kept here. It's a real row in the file. Whether HCM knows this place is Chapter 6's question.
 
 ### 3.5 What you can now answer
@@ -576,13 +587,15 @@ WHERE file_sheet_id = 'S1' AND filled_down IS NOT NULL;
 
 The rows of `S1` are stored (Ch 3, moment A). Now the engine works out **what the sheet means**:
 
-1. **Find the header row.** It checks the first 30 rows and picks the one with the most cells that look like template field names or hints, scoring 90 or more. At least 2 such cells are needed. Row 3 has all 8, so `file_sheet.header_row_number = 3`.
+1. **Find the header row.** It checks the first 30 rows and picks the one with the most cells that contain a template field name or hint, scoring 90 or more. At least 2 such cells are needed. Row 3 has all 8, so `file_sheet.header_row_number = 3`. If it's wrong, the user names the row and the sheet is mapped again.
 2. **Map every header to a standard field**, AI first with a code cross-check (D16):
-   - **AI** gets the headers and the template's field descriptions, and answers with a *field name* for each header, never a number (D2). A field the template doesn't have is thrown away.
-   - **Code** fuzzy-matches each header against the field names and `hints` in the template.
+   - **AI** gets the headers and the template's field descriptions, and answers with a *field name* for each column letter, never a number (D2). It sees the headers only, never the cells. A field the template doesn't have is thrown away.
+   - **Code** fuzzy-matches each header against the field names and `hints` in the template. It is strict: the **whole** header must match, so "Transport cost" is not a transport column (78.6).
    - Code is a **quiet check**: the user never sees it as a step. The AI's answer is what's shown; code only decides whether that answer is ticked automatically, and keeps things working when the AI is unavailable.
    - The two answers are combined (see 4.4).
-3. **The user sees the mapping screen.** Confirmed columns are ticked; the rest need a click. When everything is confirmed, the plan moves on to Ch 5.
+3. **Check the cells.** A `settlement` column that mostly holds numbers is a count ("Villages: 12"), and a category column with more than 50 different values is not a category. Such a column becomes `unmapped`.
+4. **Propose which sheets to use.** A sheet without villages and population (a summary, a budget, notes) becomes `ignored`, with the reason. The user can switch any sheet on or off.
+5. **The user sees the mapping screen.** Confirmed columns are ticked; the rest need a click. Each sheet needs one *Confirm* from the user, even when everything is ticked. A sheet can be confirmed once its columns **and** values (Ch 5) are ticked; moment B of Ch 3 then runs.
 
 ### 4.2 Why we need this table
 
@@ -603,7 +616,7 @@ The rows of `S1` are stored (Ch 3, moment A). Now the engine works out **what th
 | `file_sheet_id` | → `file_sheet.id` | S1 | |
 | `column_letter` | text | C | Matches the keys in `sheet_row.raw_cells` |
 | `header_text` | text | Village | As typed in the header row |
-| `field` | text | `settlement` | **The decision**: a template field, `not_needed`, or `unmapped` |
+| `field` | text | `settlement` | **The decision**: a template field, `personal_data`, `not_needed`, or `unmapped`. A field belongs to one column per sheet |
 | `ai_field` | text | settlement | What the AI said (empty if the AI was not available) |
 | `ai_confidence` | numeric 0–1 | 0.97 | The AI's own confidence |
 | `ai_reason` | text | "Village is a settlement name" | Short reason, shown on the screen |
@@ -615,12 +628,13 @@ The rows of `S1` are stored (Ch 3, moment A). Now the engine works out **what th
 | `confirmed_at` | timestamp | | |
 | `created_at` | timestamp | | |
 
-The three special values of `field`:
+The possible values of `field`:
 
 | Value | Meaning | Example |
 |---|---|---|
 | a template field | This column feeds that field | Village → `settlement` |
-| `not_needed` | Recognised, but deliberately not used | Contact Person |
+| `personal_data` | Names or phone numbers of people. The cells are removed (3.1) | Contact Person |
+| `not_needed` | Recognised, but deliberately not used. Chosen by the user | Cost |
 | `unmapped` | Nothing fits; the column is ignored | "Remarks" |
 
 ### 4.4 How the AI and code answers are combined
@@ -629,10 +643,19 @@ The three special values of `field`:
 |---|---|---|---|---|
 | X | X, confident | X | `ai_and_rule` | **Yes**: two independent sources agree |
 | X | Y, or not confident | X | `ai` | **No**, the user checks. The screen shows both X and Y |
-| "nothing fits" | Y, confident | Y | `rule` | **No**, the user checks |
+| "nothing fits" | Y, confident | nothing (`unmapped`) | `ai` | **No**, the user checks. The screen shows Y |
+| "nothing fits" | not confident | nothing (`unmapped`) | `ai` | **Yes** |
+| *(answered, but not for this column, or not validly)* | Y, confident | Y | `rule` | **No**, the user checks |
 | *(AI not available)* | Y, confident | Y | `rule` | Yes |
 | *(AI not available)* | not confident | nothing | `rule` | **No**, the user picks |
 | *(anything)* | *(anything)* | the user's pick | `user` | Yes, by that user |
+
+A code guess never overrules an answer of the AI. Two rules come on top of the table:
+
+- **Personal data needs one source only.** If either the AI or code recognises it, the column is `personal_data` and its cells are removed. If they disagree, it isn't ticked.
+- **Two columns want the same field.** The more trusted method wins (`ai_and_rule`, then `ai`, then `rule`), then the better score. The other column becomes `unmapped`. If both are equally trusted, the winner isn't ticked either: the user chooses.
+
+If the AI can't be reached, it isn't asked again in the same request. Everything goes on with code alone.
 
 ### 4.5 Sample rows: sheet `S1`
 
@@ -647,7 +670,7 @@ The headers in our file are easy, so AI and code agree on all 8. The AI confiden
 | S1:E | Residence Type | residence_type | 0.95 | residence_type | 100 | **residence_type** | ai_and_rule | ✔ |
 | S1:F | Distance (km) | distance_to_site_km | 0.93 | distance_to_site_km | 100 | **distance_to_site_km** | ai_and_rule | ✔ |
 | S1:G | Transport | transport_mode | 0.94 | transport_mode | 100 | **transport_mode** | ai_and_rule | ✔ |
-| S1:H | Contact Person | not_needed | 0.96 | not_needed | 100 | **not_needed** | ai_and_rule | ✔ |
+| S1:H | Contact Person | personal_data | 0.96 | personal_data | 100 | **personal_data** | ai_and_rule | ✔ |
 
 So **Kalgoa 1's `900` in `D4`** means: column D → `population`, row 4 → kept. Chapter 8 will store it as that proof.
 
@@ -659,25 +682,33 @@ This is where the table earns its place:
 |---|---|---|---|---|---|---|---|---|---|
 | S7:A | Health facility | health_area | 0.92 | health_area | 100 | **health_area** | ai_and_rule | ✔ | |
 | S7:C | Locality | settlement | 0.95 | settlement | 100 | **settlement** | ai_and_rule | ✔ | |
-| S7:D | Pop. 2025 (est.) | population | 0.90 | *(none)* | 62 | **population** | **ai** | ✘ → ✔ | u_91c2 |
-| S7:F | Km to post | distance_to_site_km | 0.71 | site | 74 | **distance_to_site_km** | **user** | ✔ | u_91c2 |
-| S7:H | Remarks | unmapped | 0.99 | *(none)* | 30 | **unmapped** | ai | ✔ | |
+| S7:D | Pop. 2025 (est.) | population | 0.90 | bales | 52.2 | **population** | **ai** | ✘ → ✔ | u_91c2 |
+| S7:F | Km to post | distance_to_site_km | 0.71 | distance_to_site_km | 55.2 | **distance_to_site_km** | **ai** | ✘ → ✔ | u_91c2 |
+| S7:H | Remarks | unmapped | | residence_type | 37.5 | **unmapped** | ai | ✔ | |
 
-- **D**: the AI was right, but code couldn't confirm it. The user ticked it (`confirmed_by` is set).
-- **F**: AI and code disagreed. The user chose, so the method is `user`.
-- **H**: ignored on purpose. Nothing from it reaches `clean_values`.
+- **D**: the AI was right, but code couldn't confirm it: its best guess, `bales`, is far below 90. The user ticked it (`confirmed_by` is set).
+- **F**: AI and code name the same field, but code isn't confident, so this one needs a click too.
+- Ticking keeps the method, so the table still shows who proposed it. Only a **different** choice makes the method `user`.
+- **H**: the AI says nothing fits, and code has no confident guess. Nothing from it reaches `clean_values`.
 
 ### 4.7 Required fields
 
-The template says every sheet must have `health_area`, `settlement` and `population`. If no confirmed column maps to one of them, the sheet can't be confirmed. The screen shows *"No column for population"*.
+The template says every sheet must have `health_area`, `settlement` and `population`. If no column maps to one of them, the sheet can't be confirmed. The screen shows *"No column for population"*.
+
+A sheet with villages and population but no `health_area` waits for the user (`pending`). A sheet without a village or population column is proposed as `ignored`.
 
 This is **not stored**: it's always worked out from `column_mapping` and the template, so it can never be out of date.
 
 ### 4.8 When the user changes a mapping
 
-1. The row is updated: `field` = the new choice, `method = user`, `confirmed_by`, `confirmed_at`.
-2. The change is written to `change_log` (Ch 12).
-3. Ch 3 moment B runs again on the stored rows. No need to re-read the file.
+1. The row is updated: `field` = the new choice, `method = user`, `confirmed_by`, `confirmed_at`. If another column had that field, it becomes `unmapped`.
+2. If the sheet was already confirmed, it goes back to `pending`: its clean rows are cleared and its issues closed. The user confirms it again.
+3. The change is written to `change_log` (Ch 12).
+4. On confirm, Ch 3 moment B runs again on the stored rows. No need to re-read the file.
+
+Mapping a whole sheet again (e.g. with another header row) replaces all earlier choices for its columns. When a file is replaced by a newer one (Ch 2), its sheets leave the plan and their issues are closed.
+
+All of this is possible only while the plan is in `mapping_review`.
 
 ### 4.9 What you can now answer
 
@@ -734,31 +765,33 @@ motorbike · tricycle · pickup · truck_6t · cart · canoe
 
 and the file says `Motorbike` in row 4 and `Motor bike` in row 8. Chapter 8's formulas look up *"bales per trip for a motorbike"*, so every value must become exactly one allowed code first.
 
-This applies only to **category fields** (`type: enum` in the template). Today those are `residence_type` and `transport_mode`. Numbers and names don't need it.
+This applies only to **category fields** (`type: enum` in the template). They are listed in 5.1b. Numbers and names don't need it.
 
 The steps:
 1. For each category column, collect the **distinct** values from the kept rows' `raw_cells` (Ch 3): `{Motorbike, Motor bike}`.
    Before comparing, each value is **lowercased, trimmed, and has repeated spaces collapsed**, so `Motorbike`, `MOTORBIKE` and ` motorbike ` become one row (`raw_value = motorbike`). `Motor bike` stays separate, because the space is a real difference the AI and code must judge. What the user really typed stays in `sheet_row.raw_cells`.
 2. **AI** gets the allowed codes and the distinct values, and answers with a code for each, or `unknown`. A code that isn't allowed is thrown away.
-3. **Code quietly checks** with a fuzzy match against the allowed codes (the same pattern as Ch 4).
+3. **Code quietly checks** with a fuzzy match against the allowed codes (the same table as in 4.4, with one difference: "no code fits" is never ticked automatically).
 4. The **mapping screen** shows the values under their column. Uncertain ones need a click.
-5. When everything is confirmed, Ch 3 moment B builds `clean_values`.
+5. When the user confirms the sheet, Ch 3 moment B builds `clean_values`.
 
 ### 5.1b Which fields are category fields (HCM)
 
-The template will hold these 5 category fields for the hackathon. Each has its own allowed list, and a file value is only ever matched against its own field's list.
+The template holds these 5 category fields since version 3. Each has its own allowed list, and a file value is only ever matched against its own field's list.
 
 | Field | HCM MDMS master (`hcm-microplanning`) | Allowed codes | Status |
 |---|---|---|---|
 | `transport_mode` | `VehicleDetails` | motorbike, tricycle, pickup, truck_6t, cart, canoe | In the template |
 | `residence_type` | *(none in HCM)* | urban, rural, rural_dense, rural_sparse, refugee_camp, nomadic_camp | In the template |
-| `terrain` | `villageTerrain` | plain, hilly, mountainous, forest, riverine_swamp, desert | To add. Suggested codes |
-| `road_condition` | `villageRoadCondition` | paved, dirt_road, seasonal_only, no_road_footpath | To add. Suggested codes |
-| `facility_type` | `facilityType` | central_warehouse, district_warehouse, satellite_warehouse, health_facility, health_post, distribution_point | To add. Suggested codes |
+| `terrain` | `villageTerrain` | plain, hilly, mountainous, forest, riverine_swamp, desert | In the template. Suggested codes |
+| `road_condition` | `villageRoadCondition` | paved, dirt_road, seasonal_only, no_road_footpath | In the template. Suggested codes |
+| `facility_type` | `facilityType` | central_warehouse, district_warehouse, satellite_warehouse, health_facility, health_post, distribution_point | In the template. Suggested codes |
 
 - **"Suggested"** means the codes are ours until we read the tenant's real MDMS values. The HCM UI loads these lists from MDMS, and they aren't in our repo.
 - **HCM stores `terrain` and `roadCondition` per village** in `census.additionalDetails.accessibilityDetails`, so the HCM export knows where they go.
 - **Strategy choices are never file values** (D10), so they're **not** in this table: distribution strategy (`FIXED_POST` / `HOUSE_TO_HOUSE` / `MIXED`), registration with distribution together or separately, and campaign type. They come from the template and the user.
+
+Version 3 also reads three **number** fields that many files already contain: `households`, `nets` and `bales`, as submitted. They are kept in `clean_values`. Comparing them with our own results is Chapter 8's job.
 
 ### 5.2 Why we need this table
 
@@ -775,7 +808,7 @@ A value means the same thing in every sheet of a plan: "Motor bike" is `motorbik
 
 `row_count` says how many kept rows use the value, so the screen can show *"Motor bike: 4 villages"*.
 
-(The code today maps values per sheet. Moving to per-plan is a small change when we build the database.)
+Only sheets that aren't ignored count.
 
 ### 5.4 Columns
 
@@ -784,7 +817,7 @@ A value means the same thing in every sheet of a plan: "Motor bike" is `motorbik
 | `id` | text | `vm_07` | |
 | `microplan_id` | → `microplan.id` | mp_7f3a | |
 | `field` | text | `transport_mode` | Which category field |
-| `raw_value` | text | Motor bike | As typed (trimmed) |
+| `raw_value` | text | motor bike | Lowercased, trimmed, spaces collapsed |
 | `code` | text | `motorbike` | **The decision**: one allowed code, or empty if none fits |
 | `ai_code` | text | motorbike | What the AI said |
 | `ai_confidence` | numeric 0–1 | 0.96 | |
@@ -793,7 +826,7 @@ A value means the same thing in every sheet of a plan: "Motor bike" is `motorbik
 | `method` | enum | `ai_and_rule` | `rule` / `ai` / `ai_and_rule` / `user` |
 | `is_confirmed` | bool | true | |
 | `confirmed_by` / `confirmed_at` | text / timestamp | | When a person decided |
-| `row_count` | int | 4 | Kept rows using this value |
+| `row_count` | int | 3 | Kept rows using this value, filled-down ones included. 0 once no sheet uses it any more |
 | `created_at` | timestamp | | |
 
 **Unique:** (`microplan_id`, `field`, `raw_value`).
@@ -817,18 +850,18 @@ The `row_count` includes filled-down rows: "Motorbike" is typed once, in row 4, 
 
 | id | field | raw_value | ai_code | ai_conf. | rule_code | rule_score | **code** | method | confirmed | confirmed_by |
 |---|---|---|---|---|---|---|---|---|---|---|
-| vm_21 | transport_mode | boat | canoe | 0.88 | *(none)* | 40 | **canoe** | **ai** | ✘ → ✔ | u_91c2 |
-| vm_22 | transport_mode | bicycle | unknown | 0.90 | cart | 52 | *(empty)* | **user** | ✔ | u_91c2 |
-| vm_23 | residence_type | camp | refugee_camp | 0.62 | nomadic_camp | 71 | **refugee_camp** | **user** | ✔ | u_91c2 |
+| vm_21 | transport_mode | boat | canoe | 0.88 | cart | 50 | **canoe** | **ai** | ✘ → ✔ | u_91c2 |
+| vm_22 | transport_mode | bicycle | unknown | 0.90 | tricycle | 80 | *(empty)* | **ai** | ✘ → ✔ | u_91c2 |
+| vm_23 | residence_type | camp | refugee_camp | 0.62 | refugee_camp | 50 | **nomadic_camp** | **user** | ✔ | u_91c2 |
 
 - **Boat**: the AI is right, but code can't confirm it, so the user ticks it.
-- **Bicycle**: none of the allowed codes fit. The user confirms "no code". The villages keep the raw text, and Ch 11 raises an issue: *"4 villages use Bicycle, which has no transport capacity. Choose a vehicle or add one to the template."*
-- **Camp**: two plausible codes, so the user picks.
+- **Bicycle**: none of the allowed codes fit. The user confirms "no code". The villages keep the raw text, and Ch 11 raises a warning: *"4 village row(s) use "bicycle", which is not one of the known transport_mode codes. Choose a code, or add one to the template."*
+- **Camp**: two codes are plausible. The user knows it's a nomadic camp and corrects the AI, so the method is `user`.
 
 ### 5.7 When the user changes a value
 
 1. The row is updated (`code`, `method = user`, who, when) and the change is logged (Ch 12).
-2. Ch 3 moment B rebuilds `clean_values` for the rows that use the value.
+2. Ch 3 moment B rebuilds `clean_values` at once for the confirmed sheets that use the value. They stay confirmed.
 3. Ch 8's numbers that depend on it (trips) are recalculated.
 
 ### 5.8 What you can now answer
@@ -866,7 +899,7 @@ WHERE microplan_id = 'mp_2b10' AND code IS NULL AND is_confirmed;
                                   └───────────────┘
 ```
 
-**End of the "upload" part.** The plan's status moves from `mapping_review` to `engine_running`. From Chapter 6 on, the engine works without the user, until the issues in Chapter 11.
+**End of the "upload" part.** Once every sheet is confirmed or ignored and at least one is in use, the mapping is *ready*. This is always worked out, never stored. The plan stays in `mapping_review` until the engine of Chapter 6 starts, and then moves to `engine_running`. From Chapter 6 on, the engine works without the user, until the issues in Chapter 11.
 
 ---
 
@@ -1819,7 +1852,10 @@ Every check in every chapter writes into this **one table**, so the user has one
 
 | Raised by | `rule` | Example | Type |
 |---|---|---|---|
-| Ch 2 upload | `formula_without_value` | Cell B2 holds a formula but no saved result, so it reads as blank | problem |
+| Ch 2 upload | `formula_without_value` | 12 cells in 2 sheets hold a formula but no saved result, so they read as blank. One issue per file | problem |
+| Ch 3 clean rows | `no_rows_kept` | A confirmed sheet has no usable village row (blocking) | problem |
+| Ch 3 clean rows | `unreadable_number` | Cell C3 says "about 900" | problem |
+| Ch 3 clean rows | `repeated_settlements` | The same villages are in two sheets in use | problem |
 | Ch 5 values | `value_no_code` | "bicycle" has no transport code (old plan) | problem |
 | Ch 6 matching | `boundary_unmatched` | New Settlement isn't in HCM | problem |
 | Ch 7 tree | `duplicate_settlement` | the same village twice in a file | problem |
@@ -1890,6 +1926,8 @@ A fix is always one of a few **commands**, the same ones the screen uses:
 | `add_site` | Add a booth at a point | A new `site` location *(a new command)* |
 
 After any command: recalculate (Ch 8), log it (Ch 12), and run the checks again. Because of `dedupe_key`, a decided issue isn't raised again. A **new** finding with a new key still appears.
+
+When a problem is gone (the user picks another code, or ignores the sheet), the engine closes the open issue itself, with `decided_by = engine`. If the problem comes back, the engine opens that same issue again. It never reopens what a **user** decided.
 
 ### 11.6 Sample rows: our plan `mp_7f3a`
 
@@ -2012,7 +2050,8 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | `receive_files` | user | `uploaded_file`, `file_sheet`, `sheet_row` (Ch 2–3). One row per file |
 | `change_status` | whoever caused it | `microplan.status` (Ch 1) |
 | `map_column` / `map_value` | agent, then user | `column_mapping`, `value_mapping` (Ch 4–5) |
-| `confirm_mapping` | user | the same, `is_confirmed = true` |
+| `confirm_mapping` | user | the same, `is_confirmed = true`; `sheet_row` and `file_sheet` (moment B) |
+| `ignore_sheet` | user | `file_sheet.status` (Ch 4) |
 | `resolve_boundary` | system or user | `boundary_match` (Ch 6) |
 | `create_plan_from_ingest` | system | `location`, `location_value` (Ch 7–8) |
 | `set_assumption` | user | `plan_assumption` (Ch 9) |
@@ -2029,7 +2068,7 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 |---|---|---|---|---|---|---|---|
 | 1 | user u_91c2 | create_microplan | microplan mp_7f3a | status | → draft | | |
 | 2 | user u_91c2 | receive_files | uploaded_file F1 | | → messy_microplan.csv | | |
-| 3 | agent claude | map_column | column_mapping S1:C | field | → settlement | | "Village is a settlement name" |
+| 3 | agent claude | map_column, then map_value | file_sheet S1, value_mapping | | → 8 columns, → 4 values | | |
 | 4 | user u_91c2 | confirm_mapping | file_sheet S1 | | 8 columns, 4 values | | |
 | 5 | system engine | resolve_boundary | boundary_match bm_02 | boundary_code | → TST_A_V1 | | score 100 |
 | 6 | user u_91c2 | resolve_boundary | boundary_match bm_08 | status | unmatched → new_settlement | iss_01 | "New village, not in HCM yet" |
@@ -2047,6 +2086,8 @@ Every status move is logged too, as its own `change_status` row (e.g. `draft →
 seq 2). Those rows are left out of the table above to keep the story short.
 
 This matches what the code's pipeline records today: `receive_files → resolve_boundary → create_plan_from_ingest → recalculate → decide_issue → set_override → … → recalculate`.
+
+A proposal is one `map_column` row per sheet and one `map_value` row, with the details in `payload`. (They are two rows in the real table; the story counts them as one.) What a user changes is one row per column or value, with before and after. Without the AI, the actor is `engine`.
 
 A `recalculate` row summarises what it changed rather than adding one row per number. The detail is in `payload`: `{"changed": [{"location": "loc_site_a1", "field": "bales", "before": 24, "after": 25}, …]}`.
 
@@ -2384,16 +2425,16 @@ Result: rows 3–5 **kept**, rows 1, 2, 6 **skipped** (`above_header`, `header`,
 | PHC Name | health_area | health_area (100) | health_area | ai_and_rule ✔ |
 | Village Name | settlement | settlement (100) | settlement | ai_and_rule ✔ |
 | Total Population | population | population (100) | population | ai_and_rule ✔ |
-| **0-5 Yrs** | target_children | *(weak)* | target_children | **ai**, the user ticks it |
-| Booth Location | site | site | site | ai_and_rule ✔ |
+| **0-5 Yrs** | target_children | *(weak: 33.3)* | target_children | **ai**, the user ticks it |
+| **Booth Location** | site | *(weak: 58.3)* | site | **ai**, the user ticks it |
 
 ### A.5 `value_mapping`
 
 | field | raw_value | code | method | Why |
 |---|---|---|---|---|
-| transport_mode | two wheeler | motorbike | ai_and_rule | Indian English |
+| transport_mode | **two wheeler** | motorbike | **ai**, the user ticks it | Indian English. Code alone scores 31.6 |
 | transport_mode | **auto** | tricycle | **ai**, the user ticks it | An auto-rickshaw is a tricycle; fuzzy matching can't know that |
-| transport_mode | **by walk** | *(none)* | user | No code yet. The polio template should add `on_foot` |
+| transport_mode | **by walk** | *(none)* | **ai**, the user ticks it | No code yet. The polio template should add `on_foot` |
 | road_condition | **pucca** / **kutcha** | paved / dirt_road | **ai**, the user ticks them | Words fuzzy matching will never connect |
 
 ### A.6 `boundary_match` (real scores)

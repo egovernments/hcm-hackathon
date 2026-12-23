@@ -21,7 +21,7 @@ docker compose up -d db          # Postgres + PostGIS on localhost:5433
 uv run alembic upgrade head      # create the tables
 
 uv run pytest                    # uses its own database, microplanner_test
-uv run python scripts/demo_L1.py # the current layer's demo (its own database, microplanner_demo)
+uv run python scripts/demo_L2.py # the current layer's demo (its own database, microplanner_demo)
 
 uv run uvicorn app.api.main:app --reload   # http://localhost:8000/docs
 ```
@@ -33,6 +33,19 @@ curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/messy_microplan.csv" \
     http://localhost:8000/microplans/<plan id>/files
 curl "http://localhost:8000/microplans/<plan id>/sheets/<sheet id>/rows?limit=100"
 ```
+
+Then let the tool propose what the columns and values mean, change what is wrong, and confirm the sheet:
+
+```bash
+API=http://localhost:8000/microplans/<plan id>
+curl -X POST -H "X-User-Id: u_91c2" $API/mapping                # propose; answers with the mapping screen
+curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
+    -d '{"field": "population"}' $API/sheets/<sheet id>/columns/D
+curl -X POST -H "X-User-Id: u_91c2" $API/sheets/<sheet id>/confirm   # builds the clean rows
+```
+
+Claude proposes the mapping when `MP_LLM_PROVIDER=claude` and `ANTHROPIC_API_KEY` are set in `.env`. Without it,
+code alone proposes what it is sure of. `scripts/demo_L2.py --live` tries it on synthetic files and prints the cost.
 
 The original in-memory pipeline still runs end to end while the layers replace it:
 

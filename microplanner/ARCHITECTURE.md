@@ -83,7 +83,7 @@ Full discussion is in `docs/LAYER_DESIGN.md` (kept locally, not in git; ask Vans
 | D2 | **AI never writes numbers.** It returns pointers (column → field, name → code). A reconciliation **gate** proves every number traces back to an uploaded cell. | `checks/gate.py`, structured-output schemas contain no numeric data fields |
 | D3 | One predefined canonical structure. | `domain/models.py`, `domain/package.py` |
 | D4–D7 | Files may be combined or separate; keep both submitted and computed values and show the comparison; no linking to external IDs at ingest. | `FieldValue.submitted/computed`, `mismatch` flag |
-| D8 | **Drop PII** (names, phones) at extraction. Count it, never store it. | `services/ingestion/record_extraction.py`, `pii_dropped` issue |
+| D8 | **Drop PII** (names, phones) as soon as a column is recognised as personal. Its cells are removed from the stored rows. | `services/mapping/personal_data.py`; in the in-memory pipeline `services/ingestion/record_extraction.py` |
 | D9 | Synthetic test data only. Real microplans never enter git. | `tests/fixtures/` |
 | D10 | Uploaded files contain **only ground data**. Strategy (assumptions, formulas) comes from the profile + the user. | `profiles/*.json`, `set_assumption` command |
 | D11 | Boundary matching: user picks a scope → fuzzy match top-down inside it → human resolves the rest. | `services/boundary_matching/matcher.py`, `resolve_boundaries` |
@@ -91,7 +91,7 @@ Full discussion is in `docs/LAYER_DESIGN.md` (kept locally, not in git; ask Vans
 | D13 | Product flow above; our package is the primary goal. | §2 |
 | D14 | **LangGraph** orchestrates; nodes call plain functions (no lock-in). | `pipeline/` |
 | D15 | **Self-explanatory folders:** `services/` (business logic), `adapters/` (outside world), `utils/` (generic helpers), `core/` (settings), `pipeline/` (flow). | §4, §7 |
-| D16 | **AI-first mapping, checked by code.** The AI maps every column and every category value (pointers only). Code cross-checks; agreement means auto-confirmed, disagreement goes to the human. If the AI is unavailable, code alone decides and the human confirms the rest. | `services/ingestion/column_mapping.py` |
+| D16 | **AI-first mapping, checked by code.** The AI maps every column and every category value (pointers only). Code cross-checks; agreement means auto-confirmed, disagreement goes to the human. If the AI is unavailable, code alone decides and the human confirms the rest. A code guess never overrules an AI answer. | `services/mapping/matching.py`, `services/mapping/ai.py` |
 | D17 | **Input data is in English.** No French or other synonyms; profile `hints` are optional English examples. | profiles, fixtures |
 | D18 | **Own database** for the microplanner (Postgres + PostGIS). The eGov DB is read-only and is only used through HCM APIs. | planned: `adapters/db/` |
 
@@ -250,7 +250,7 @@ Accepting a suggestion in `review` executes exactly that command.
 Data, not code. It contains:
 | Key | Question it answers | Example |
 |---|---|---|
-| `columns` | Which fields can a row have? (the AI's target list) | `population`: `{type: number, description: "Number of people…"}`; `transport_mode`: `{type: enum, values: [motorbike, tricycle, …], default: motorbike}`; `pii`: `{type: drop}` |
+| `columns` | Which fields can a row have? (the AI's target list) | `population`: `{type: number, description: "Number of people…"}`; `transport_mode`: `{type: enum, values: [motorbike, tricycle, …], default: motorbike}`; `personal_data`: `{type: drop}` |
 | `required_columns` | Without which fields can't we plan? | health_area, settlement, population |
 | `assumptions` | Which strategy numbers? (**examples**, the user confirms) | people_per_net = 2 |
 | `lookups` | Which reference tables? | vehicle → bales_per_trip: motorbike 2, tricycle 22 |
@@ -300,7 +300,8 @@ microplanner/
 │   ├── api/main.py                ← FastAPI (thin)
 │   ├── pipeline/                  ← LangGraph: state, deps, builder (the flow), nodes/
 │   ├── services/                  ← BUSINESS LOGIC (pure)
-│   │   ├── ingestion/             ← column_mapping (AI-first + code check), record_extraction
+│   │   ├── mapping/               ← what columns and values mean (AI-first + code check), clean rows, confirm
+│   │   ├── ingestion/             ← the in-memory pipeline's entry to the same mapping rules
 │   │   ├── boundary_matching/     ← matcher (fuzzy, top-down inside the scope)
 │   │   ├── planning/              ← build_plan (records → entities + field values)
 │   │   ├── calculation/           ← formulas (safe evaluator), recalculate
@@ -352,7 +353,7 @@ microplanner/
 AI is used only where rules can't do the job, and it never owns a number.
 
 1. **AI first, checked by code (D16).** The AI proposes, code cross-checks, a human settles disagreements.
-   For example, `services/ingestion/column_mapping.py` asks the AI for every column; a column is only
+   For example, `services/mapping/ai.py` asks the AI for every column; a column is only
    auto-confirmed when code independently reaches the same answer.
 2. **Pointers, not numbers (D2).** Output schemas return choices from an allowed list, such as a field name, a boundary code or a row index. They have no free-form numeric data. Validate the answer against the allowed list, and drop anything outside it.
 3. **AI answers alone are never final.** An AI answer that code doesn't confirm goes to a human checkpoint.
