@@ -813,3 +813,7 @@ When AI is on, the call opts into Anthropic's server-side refusal fallback (`fal
   only the public Overpass server is used (set `OSM_OVERPASS_URL` for a mirror).
 - Connectors: CommCare and Reveal. DHIS2 campaigns are not updated from DHIS2 after publishing, and the server name is
   checked once before the calls, not pinned for them. A DHIS2 with many programs takes a while: two calls per program.
+
+## License
+
+MIT, see [LICENSE](../../LICENSE). Place names loaded from OpenStreetMap stay under the Open Database Licence (ODbL).
