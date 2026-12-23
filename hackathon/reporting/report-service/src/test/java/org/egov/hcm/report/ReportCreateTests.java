@@ -72,6 +72,14 @@ class ReportCreateTests extends ReportFixture {
     }
 
     @Test
+    void theStoredHashOfARequestStaysTheSameAcrossReleases() throws Exception {
+        Map<String, Object> spec = spec("filters", Map.of("date_range", Map.of("from", "2026-03-01"), "cycle", Map.of("values", List.of(1))));
+        String id = body(create(DISTRICT, key(), spec).andExpect(status().isOk())).at("/run/id").asString();
+        assertThat(jdbc.sql("SELECT request_hash FROM report_run WHERE id = :id").param("id", UUID.fromString(id))
+                .query(String.class).single()).isEqualTo("a0a2303f8694967d5921ed9d103895c8d763d0b4dd849631b14f2d3f08eee17e");
+    }
+
+    @Test
     void aLargeReportNeedsAnAcknowledgementWhichIsAudited() throws Exception {
         create(NATIONAL, key(), spec()).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.Errors[0].code").value("LARGE_REPORT_NOT_ACKNOWLEDGED"))
