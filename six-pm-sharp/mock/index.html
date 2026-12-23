@@ -258,6 +258,7 @@ details .log{padding:0 16px 12px}
 .mvf select,.mvf input{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font:400 13px var(--body);background:var(--surface);color:var(--ink)}
 .ro input:disabled,.ro select:disabled{opacity:.6}
 .ro #stage .own{display:none}
+.say{padding:16px;display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line)}
 .vbox{border-radius:16px;box-shadow:inset 0 0 0 1px var(--line);padding:14px 16px;display:flex;flex-direction:column;gap:9px}
 .vi{display:flex;gap:10px;align-items:center;border-radius:12px;padding:9px 12px;font-size:13px;border-left:4px solid var(--brand);background:var(--brand-soft)}
 .vi.bad{background:var(--high-soft);border-color:var(--high)} .vi.warn{background:var(--med-soft);border-color:var(--med)} .vi.ok{background:var(--ok-soft);border-color:var(--ok)}
@@ -634,8 +635,8 @@ function target(t){ // tomorrow = planned + carried gap (outside buffer) − wor
 }
 const arr=t=>RX&&RX.arrears?RX.arrears(t):0; // planned on earlier days and not reached
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const ownBlock=()=>`${S.own.length?`<span class="label">${RX&&RX.viewer?'Added by the district supervisor':'Added by you'} (${S.own.length})</span>`+S.own.map((o,i)=>`<div class="ddone" style="background:var(--brand-soft)"><span class="dir">${o.to[0]==='u'?'↑':'↓'} ${TO[o.to]}</span><span class="grow">${esc(o.text)}</span><span class="pill p-info">Supervisor</span><button class="btn" data-ownx="${i}">Remove</button></div>`).join(''):''}
-    <div class="own"><span class="label">Add your own recommendation, upward or to a team</span><div class="row wrapr"><select id="own-to" aria-label="Send to"><optgroup label="Above you"><option value="up2">↑ Campaign manager</option></optgroup><optgroup label="Below you">${T.map(t=>`<option value="${t.id}">↓ ${t.n}</option>`).join('')}</optgroup></select><input id="own-text" class="grow" aria-label="Recommendation" placeholder="What do you recommend?" value="${esc(S.ownText)}"><button class="btn brand" data-own="1">Add</button></div></div>`;
+const ownBlock=(sfx='')=>`${S.own.length?`<span class="label">${RX&&RX.viewer?'Added by the district supervisor':'Added by you'} (${S.own.length})</span>`+S.own.map((o,i)=>`<div class="ddone" style="background:var(--brand-soft)"><span class="dir">${o.to[0]==='u'?'↑':'↓'} ${TO[o.to]}</span><span class="grow">${esc(o.text)}</span><span class="pill p-info">Supervisor</span><button class="btn" data-ownx="${i}">Remove</button></div>`).join(''):''}
+    <div class="own"><span class="label">Add your own recommendation, upward or to a team</span><div class="row wrapr"><select id="own-to${sfx}" data-ownf="to" aria-label="Send to"><optgroup label="Above you"><option value="up2">↑ Campaign manager</option></optgroup><optgroup label="Below you">${T.map(t=>`<option value="${t.id}">↓ ${t.n}</option>`).join('')}</optgroup></select><input id="own-text${sfx}" data-ownf="text" class="grow" aria-label="Recommendation" placeholder="What do you recommend?" value="${esc(S.ownText)}"><button class="btn brand" data-own="1">Add</button></div></div>`;
 function draw(){
   const tot=T.reduce((s,t)=>s+done(t),0), pct=Math.round(tot/(PT())*100);
   const miss=T.filter(t=>syncOf(t)==='none').length, late=T.filter(t=>syncOf(t)==='late').length;
@@ -659,7 +660,7 @@ function draw(){
       <div><span class="label">Teams behind</span><span class="big">${T.filter(t=>syncOf(t)!=='none'&&pl(t)-done(t)>bf(t)).length}</span><span class="small">More than 5% under the day's plan</span></div></div>
     ${T.map(t=>{const d=done(t),p=Math.min(100,Math.round(d/pl(t)*100)),s=syncOf(t);const k=s==='none'?['p-low','No data','var(--muted)']:d>=pl(t)?['p-ok','Ahead','var(--ok)']:pl(t)-d<=bf(t)?['p-ok','Achieved','var(--ok)']:p<60?['p-high','Far behind','var(--high)']:['p-med','Behind','var(--med)'];
       return `<div><div class="row between" style="margin-bottom:5px"><span class="strong">${t.n}</span><span class="row"><span class="small num">${d} of ${pl(t)}${arr(t)?' · arrears '+arr(t):''}</span><span class="pill ${k[0]}">${k[1]}</span></span></div><div class="track" title="${t.n}: ${d} of ${pl(t)} children, ${p}%" style="--f:${k[2]}"><i style="width:${p}%"></i></div></div>`}).join('')}</div>
-    <div class="foot"><span class="small grow">Within 5% of the day's plan counts as achieved. Arrears from earlier days are shown beside it and are not part of this figure.</span><button class="btn brand" data-go="2">Decide</button></div>`;
+    <div class="foot"><span class="small grow">Within 5% of the day's plan counts as achieved. Arrears from earlier days are shown beside it and are not part of this figure.</span>${RO()?'':'<button class="btn brand" data-go="2">Decide</button>'}</div>`;
   } else if(S.step===2){
     const tr=r=>S.tried[r.id]||[],sv={crit:0,high:1,med:2},open=R.filter(r=>S.dec[r.id]===undefined).sort((x,y)=>sv[x.sev]-sv[y.sev]||(tr(y).length*10+(y.pri||0))-(tr(x).length*10+(x.pri||0))), dn=R.filter(r=>S.dec[r.id]!==undefined), medOpen=open.filter(r=>r.sev==='med').length;
     const card=(r,n)=>{const t=tr(r),ord=r.acts.map((a,i)=>i).filter(i=>!t.includes(i)),f=ord[0],a0=r.acts[f],one=String(r.risk).split(/(?<=\.)\s/)[0];return `<div class="dcard s-${r.sev}">
@@ -684,7 +685,7 @@ function draw(){
   const tells=t=>R.map(r=>{const a=r.acts[S.dec[r.id]];return a&&a.tell&&a.tell[t.id]}).filter(Boolean).concat(S.own.filter(o=>o.to===t.id).map(o=>o.text));
   const ups=R.map(r=>{const a=r.acts[S.dec[r.id]];return a&&a.up?[a.upTo||'District supervisor',a.up]:null}).filter(Boolean).concat(S.own.filter(o=>o.to[0]==='u').map(o=>[TO[o.to],o.text]));
   const upBlock=`<div class="upbox"><span class="label">Going up from you (${ups.length})</span>${ups.length?ups.map(u=>`<div class="tell up"><span><b>${u[0]}:</b> ${u[1]}</span></div>`).join(''):'<span class="small">Nothing raised yet.</span>'}</div>`;
-  queueMicrotask(()=>{const s=$('own-to');if(s)s.value=S.ownTo;});
+  queueMicrotask(()=>{document.querySelectorAll('[data-ownf=to]').forEach(s=>{s.value=S.ownTo;});});
   const over=T.filter(t=>target(t).v>cap(t));
   const xd=extraDay()?`<div class="warn" style="background:var(--brand-soft);border-left-color:var(--brand)">${ic('cal')}<span>One more day requested. Waiting for the campaign manager.</span></div>`:'';
   $('plan').innerHTML=xd+(miss?`<div class="warn">${ic('info')}<span>Based on incomplete data: ${miss} team has not synced.</span></div>`:'')+(over.length?`<div class="warn" style="background:var(--high-soft);border-left-color:var(--high)">${ic('alert')}<span>${over.map(t=>t.n).join(', ')} over capacity for one day.</span></div>`:'')+
@@ -742,6 +743,7 @@ function drawLive(){
     </div>
   </div>
   <table class="lt"><thead><tr><th>Team / person</th><th>Done so far</th><th class="c">Per hour</th><th class="c">End of day at this pace</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
+  ${RO()?'':`<div class="say">${ownBlock('-live')}</div>`}
   <div class="foot"><span class="small grow">Click a team to see its people. The mark on each bar is where it should be by ${at}. People are shown by code only.</span></div>`;
   const beh=T.filter(t=>!off(t)&&L.so[t.id]<pl(t)*now*.95),far=beh.filter(t=>L.so[t.id]<pl(t)*now*.6),mid=beh.filter(t=>!far.includes(t));
   const today=far.map(t=>`<li><b>${t.n}</b> needs ${Math.ceil((pl(t)-L.so[t.id])/hl)} an hour to reach ${pl(t)} today and has done ${Math.round(L.so[t.id]/hn)} an hour. It will not catch up today: ${beh.length<T.length-L.off.length?`move part of its afternoon area to ${best.n}.`:'plan its gap into the days left.'}</li>`).join('')+(mid.length?`<li><b>${mid.map(t=>t.n).join(', ')}</b> ${mid.length>1?'are':'is'} behind by less. ${mid.length>1?'Each needs':'It needs'} ${Math.min(...mid.map(t=>Math.ceil((pl(t)-L.so[t.id])/hl)))} to ${Math.max(...mid.map(t=>Math.ceil((pl(t)-L.so[t.id])/hl)))} an hour for the rest of the day. Call the team leads and check what is slowing them.</li>`:'');
@@ -769,7 +771,7 @@ function drawLive(){
     <div class="opt"><div class="row between"><span class="strong">Add a person to the two slowest teams</span><span class="pill p-info">Needs people</span></div><span>${slow.map(t=>t.n).join(' and ')} get one more distributor each (about +90 a day each, assumed). ${RX?'All teams together then need':'The other teams then need'} <b>${fmt(need2)}</b> a day.</span></div>
     ${L.off.length?`<div class="opt"><div class="row between"><span class="strong">Get ${L.off.map(i=>TO[i]).join(', ')} synced first</span><span class="pill p-med">Unknown</span></div><span>Up to ${fmt(offMax)} children may already be done. These figures change once the data arrives.</span></div>`:''}
   </div>
-  <div class="foot"><button class="btn brand grow" data-toclose="1">Decide these in Close the day${ic('arrow')}</button></div>`;
+  <div class="foot"><button class="btn brand grow" data-toclose="1">${RO()?'See the end of day':'Decide these at End of day'}${ic('arrow')}</button></div>`;
 }
 const gbl=(cls,title,items)=>`<div class="gbc ${cls}"><h4>${ic(cls==='g'?'check':'alert')}${title}</h4>${items.map(x=>`<div class="gbi"><span class="mk2">${cls==='g'?'✓':'!'}</span><span><b>${x[0]}</b> ${x[1]}</span></div>`).join('')}</div>`;
 function drawSum(){
@@ -809,7 +811,7 @@ function drawSum(){
       return `<div><div class="row between" style="margin-bottom:5px"><span class="strong">${t.n}</span><span class="row"><span class="small num">${o?'nothing received':d+' of '+pl(t)}</span><span class="pill ${k[0]}">${k[1]}</span></span></div><div class="track" title="${t.n}: ${d} of ${pl(t)}" style="--f:${k[2]}"><i style="width:${pp}%"></i></div></div>`}).join('')}</div></div>
     <div class="panel"><div class="ph"><h3 class="grow">What you did about it</h3><span class="small">${nd} decisions</span></div><div class="pb">${nd?R.filter(r=>S.dec[r.id]!==undefined).map(r=>`<div class="tell"><span><b>${r.place}:</b> ${r.acts[S.dec[r.id]].l}</span></div>`).join(''):'<span class="small">No decisions yet. Open Close the day and choose the next actions.</span>'}
       ${R.length-nd?`<div class="warn">${ic('info')}<span>${R.length-nd} risks are still open and go into tomorrow.</span></div>`:''}</div>
-      <div class="foot"><button class="btn brand grow" data-toclose="1">${RO()?'See the closed day':'Open Close the day'}${ic('arrow')}</button></div></div></div>`;
+      <div class="foot"><button class="btn brand grow" data-toclose="1">${RO()?'See the closed day':'Open End of day'}${ic('arrow')}</button></div></div></div>`;
   } else if(RX&&RX.campaign){
     const c=RX.campaign();$('runinfo').textContent=c.runinfo;$('statusline').innerHTML=c.status;$('sumv').innerHTML=c.html;
   } else {
@@ -859,7 +861,8 @@ function drawView(){
 }
 $('views').onclick=e=>{const b=e.target.closest('[data-v]');if(b){S.view=b.dataset.v;save();draw();}};
 $('days').onclick=e=>{const b=e.target.closest('[data-d]');if(b){setDay(+b.dataset.d);save();draw();}};
-$('live').onclick=e=>{if(e.target.closest('[data-toclose]')){S.view='close';S.step=2;save();draw();return;}const r=e.target.closest('[data-exp]');if(r){S.exp[r.dataset.exp]=!S.exp[r.dataset.exp];save();draw();}};
+$('live').oninput=e=>$('stage').oninput(e);
+$('live').onclick=e=>{if(e.target.closest('[data-own],[data-ownx]'))return $('stage').onclick(e);if(e.target.closest('[data-toclose]')){S.view='close';S.step=2;save();draw();return;}const r=e.target.closest('[data-exp]');if(r){S.exp[r.dataset.exp]=!S.exp[r.dataset.exp];save();draw();}};
 $('sumv').onclick=e=>{if(e.target.closest('[data-toclose]')){S.view='close';S.step=2;save();draw();}};
 $('live').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-exp]')){e.preventDefault();e.target.click();}};
 // ---- plan check: rules run on every change; Validate shows the full result ----
@@ -893,7 +896,7 @@ function confirmPlan(){if(S.confirmed||RO()||check().nb)return;S.confirmed=true;
 function notify(id){if(!S.notified.includes(id)){S.notified.push(id);log('Sync reminder sent to '+T.find(t=>t.id===id).n);}}
 $('steps').onclick=e=>{const b=e.target.closest('[data-s]');if(b){S.step=+b.dataset.s;save();draw();}};
 $('refresh').onclick=refresh; $('confirm').onclick=confirmPlan; $('plan').onclick=e=>$('stage').onclick(e);
-$('stage').oninput=e=>{if(RO())return;const k=e.target.dataset.rm;if(k){S.rm[k]=e.target.value;save();}else if(e.target.id==='own-text'){S.ownText=e.target.value;save();}else if(e.target.id==='own-to'){S.ownTo=e.target.value;save();}};
+$('stage').oninput=e=>{if(RO())return;const k=e.target.dataset.rm;if(k){S.rm[k]=e.target.value;save();}else if(e.target.dataset.ownf==='text'){S.ownText=e.target.value;save();}else if(e.target.dataset.ownf==='to'){S.ownTo=e.target.value;save();}};
 $('stage').onchange=e=>{const id=e.target.dataset.tgt;if(!id||S.confirmed||RO())return;const t=T.find(x=>x.id===id),tv=target(t).v,nv=Math.max(0,Math.round(+e.target.value||0));if(nv===tv)return;S.adj[id]=(S.adj[id]||0)+nv-tv;log(t.n+' · target set to '+nv+' by supervisor');save();draw();};
 $('stage').onclick=e=>{const d=e.target.closest('button');if(!d)return;const ds=d.dataset;if(RO()&&!ds.go)return;
   if(ds.go){S.step=+ds.go;}

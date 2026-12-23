@@ -18,6 +18,17 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   ok(!/Next:/.test(all), 'no "Next:" buttons in the old order');
   ok(!/Refresh with late data|Refresh to include/.test(all), 'the late-data run has one name');
   ok(!/marts\.|has no rows/.test(all), 'no table names on the screen');
+  // During the day the supervisor can send a suggestion of their own; it is kept by the service like one added at End of day.
+  await p.goto(B + '/'); await p.waitForSelector('#views [data-v="live"]'); await p.waitForTimeout(1500);
+  await p.click('#views [data-v="live"]', { force: true }); await p.waitForTimeout(600);
+  if (await p.locator('#own-text-live').count()) {
+    const day = await p.evaluate(() => S.day), words = 'Start with the far villages after lunch';
+    await p.selectOption('#own-to-live', { index: 1 }); await p.fill('#own-text-live', words); await p.click('#lmain [data-own]'); await p.waitForTimeout(2500);
+    const own = async () => (await (await p.request.get(B + '/api/days/' + day)).json()).recommendations.filter((r) => r.rule_id === 'own' && r.what === words).length;
+    ok((await p.innerText('#lmain')).includes(words) && await own() === 1, 'During the day: a suggestion of your own is added and kept by the service');
+    await p.click('#lmain [data-ownx]'); await p.waitForTimeout(2500);
+    ok(await own() === 0, 'During the day: it can be removed again');
+  } else ok(false, 'During the day offers "add your own recommendation"');
   await p.goto(B + '/team-plans.html?day=2'); await p.waitForTimeout(2000);
   const go = p.locator('#note a', { hasText: 'End of day' });
   if (await go.count()) ok((await go.getAttribute('href')).includes('view=close'), 'Team plans: the End of day link asks for End of day');
