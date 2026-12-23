@@ -1,8 +1,10 @@
 package org.egov.hcm.report.api;
 
+import java.time.ZoneOffset;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.egov.hcm.report.core.config.TemplateCatalog;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterRef;
@@ -11,12 +13,17 @@ import org.egov.hcm.report.core.scope.Identity;
 import org.egov.hcm.report.core.scope.ResolvedScope;
 import org.egov.hcm.report.core.scope.ScopeResolver;
 import org.egov.hcm.report.core.spec.SpecResolver;
+import org.egov.hcm.report.core.template.TemplateService;
+import org.egov.hcm.report.core.template.TemplateService.Found;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.Channel;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.model.ReportFormat;
+import org.egov.hcm.report.model.ReportSpec;
 import org.egov.hcm.report.model.ScheduleType;
+import org.egov.hcm.report.model.SheetSpec;
 import org.egov.hcm.report.model.Template;
+import org.egov.hcm.report.model.TemplateCreateRequest;
 import org.egov.hcm.report.model.TemplateGetRequest;
 import org.egov.hcm.report.model.TemplateResponse;
 import org.egov.hcm.report.model.TemplateSearchRequest;
@@ -25,8 +32,10 @@ import org.egov.hcm.report.model.TemplateSearchResponse;
 import org.egov.hcm.report.model.TemplateSheet;
 import org.egov.hcm.report.model.TemplateVisibility;
 import org.egov.hcm.report.port.ConfigPort;
+import org.egov.hcm.report.store.TemplateRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 public class TemplatesController implements TemplatesApi {
@@ -36,9 +45,21 @@ public class TemplatesController implements TemplatesApi {
     private final ScopeResolver resolver;
     private final ConfigPort config;
 
-    public TemplatesController(ScopeResolver resolver, ConfigPort config) {
+    private final TemplateService templates;
+    private final JsonMapper json;
+
+    public TemplatesController(ScopeResolver resolver, ConfigPort config, TemplateService templates, JsonMapper json) {
         this.resolver = resolver;
         this.config = config;
+        this.templates = templates;
+        this.json = json;
+    }
+
+    @Override
+    public ResponseEntity<TemplateResponse> createTemplate(TemplateCreateRequest request) {
+        Identity identity = Identity.of(request.getRequestInfo(), request.getTemplate().getSpec().getTenantId());
+        return ResponseEntity.ok(new TemplateResponse(Responses.ok(request.getRequestInfo()),
+                detail(templates.create(identity, request))));
     }
 
     @Override
@@ -95,15 +116,36 @@ public class TemplatesController implements TemplatesApi {
     }
 
     private static Template detail(TemplateCatalog.Template t, String tenantId) {
-        return summary(t, tenantId)
-                .filters(t.filters().stream().map(FilterRef::key).toList())
-                .sheets(t.sheets().stream().map(sheet -> new TemplateSheet(sheet.key(),
-                        sheet.columns().stream().filter(c -> !Boolean.FALSE.equals(c.visible())).map(SheetColumn::key).toList()).nameCode(sheet.nameCode())
-                        .layout(TemplateSheet.LayoutEnum.fromValue(sheet.layout().name().toLowerCase()))).toList())
-                .formats(MetaController.known(t.output().formats(), ReportFormat::fromValue))
-                .scheduleTypes(MetaController.known(t.schedule().types(), ScheduleType::fromValue))
-                .channels(MetaController.known(t.delivery().channels(), Channel::fromValue))
+        return resolved(summary(t, tenantId), t, Map.of())
                 .explainCode(t.logic() == null ? null : t.logic().explainCode());
+    }
+
+    private static Template summary(Found found) {
+        TemplateRepository.Template t = found.saved();
+        return new Template(t.code(), t.version(), t.tenantId(), TemplateVisibility.fromValue(t.visibility()), t.dataset(),
+                found.base().enabled())._extends(t.baseTemplateCode()).name(t.name()).tagCodes(found.base().tagCodes()).owner(t.owner());
+    }
+
+    private Template detail(Found found) {
+        ReportSpec spec = json.treeToValue(found.saved().spec(), ReportSpec.class);
+        Map<String, List<String>> chosen = spec.getSheets() == null ? Map.of() : spec.getSheets().stream()
+                .filter(sheet -> sheet.getColumns() != null)
+                .collect(Collectors.toMap(SheetSpec::getKey, sheet -> List.copyOf(sheet.getColumns())));
+        return resolved(summary(found), found.base(), chosen).scopeKey(found.saved().scopeKey()).spec(spec)
+                .createdAt(found.saved().createdAt().atOffset(ZoneOffset.UTC));
+    }
+
+    private static Template resolved(Template template, TemplateCatalog.Template base, Map<String, List<String>> chosen) {
+        return template
+                .filters(base.filters().stream().map(FilterRef::key).toList())
+                .sheets(base.sheets().stream().map(sheet -> new TemplateSheet(sheet.key(),
+                        chosen.getOrDefault(sheet.key(), sheet.columns().stream()
+                                .filter(c -> !Boolean.FALSE.equals(c.visible())).map(SheetColumn::key).toList()))
+                        .nameCode(sheet.nameCode())
+                        .layout(TemplateSheet.LayoutEnum.fromValue(sheet.layout().name().toLowerCase()))).toList())
+                .formats(MetaController.known(base.output().formats(), ReportFormat::fromValue))
+                .scheduleTypes(MetaController.known(base.schedule().types(), ScheduleType::fromValue))
+                .channels(MetaController.known(base.delivery().channels(), Channel::fromValue));
     }
 
     private static boolean blank(List<?> filter) {
