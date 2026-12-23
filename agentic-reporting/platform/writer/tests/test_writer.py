@@ -26,14 +26,14 @@ from writer.gather import gather
 from writer.improve import NotSent, may_send, offer
 from writer.layout import compile_pdf, finished
 from writer.look import look
-from writer.outline import outline
+from writer.outline import outline, status
 from writer.person import Unknown, demo, person_of
 from writer.provider import Ledger, ModelProblem, Recorded
 from writer.run import NotAllowed, from_dashboard, make
 from writer.types import Brief
 from writer.word import document
 from writer.words import fill
-from writer.write import write
+from writer.write import Rules, write
 
 
 def draft(rows=None, **b):
@@ -84,6 +84,51 @@ class DayFigures(unittest.TestCase):
             with self.subTest(t):         # true, and still nobody confirms every word: a doubt, never a contradiction
                 self.assertFalse([f.why for f in check_plain(t, self.k)[0].failures if untrue(f)])
         self.passes("81,5 % de la cible du jour a été atteinte.", "fr")
+
+
+class Bands(unittest.TestCase):
+    """Low is under 70%, high starts at 95%. The same line in every part of a document, and in the check of its words."""
+    LINES = ((0.699, "low"), (0.70, "moderate"), (0.949, "moderate"), (0.95, "high"))
+
+    @classmethod
+    def setUpClass(cls):
+        cls.b = Brief(design="campaign-review", campaign=SMC)
+        cls.k = gather(cls.b, FixtureSource(smc(rate=0.8)))
+        cls.cov = cls.overall(find(cls.b, cls.k.model_copy(deep=True))).slots["cov"][7:-2]
+
+    @staticmethod
+    def overall(found):
+        return next(x for x in found if x.id == "overall")
+
+    def at(self, share):
+        """The facts of a report whose main result is exactly this share, and what was found in them."""
+        k = self.k.model_copy(deep=True)
+        k.facts[self.cov].value = share
+        return k, find(self.b, k)
+
+    def test_charts_and_tables(self):
+        for share, want in self.LINES:
+            with self.subTest(share):
+                self.assertEqual(status(self.at(share)[0].facts[self.cov]), want)
+
+    def test_the_main_finding(self):
+        for share, want in self.LINES:
+            with self.subTest(share):
+                self.assertEqual(self.overall(self.at(share)[1]).kind, "overall_" + want)
+
+    def test_the_word_in_a_sentence(self):
+        for share, want in self.LINES:
+            with self.subTest(share):
+                k, f = self.at(share)
+                self.assertEqual(Rules(self.b, k, f).words(self.overall(f))["band"], want.capitalize())
+
+    def test_the_check_of_that_word(self):
+        for share, want in self.LINES:
+            k, _ = self.at(share)
+            for word in ("low", "moderate", "high"):
+                with self.subTest(share=share, word=word):
+                    r, _ = check_plain(f"{share:.1%} of the target was reached ({word.capitalize()}).", k)
+                    self.assertEqual(any(x.check == "11 bands" for x in r.failures), word != want, [(x.check, x.why) for x in r.failures])
 
 
 class OwnWords(unittest.TestCase):
