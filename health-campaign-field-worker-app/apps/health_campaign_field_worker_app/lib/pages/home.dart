@@ -45,10 +45,13 @@ import '../blocs/app_initialization/app_initialization.dart';
 import '../blocs/auth/auth.dart';
 import '../blocs/localization/localization.dart';
 import '../blocs/stock_downsync/stock_downsync.dart';
+import '../data/insights/api_insights_repository.dart';
+import '../data/insights/sample_insights_repository.dart';
 import '../data/local_store/app_shared_preferences.dart';
 import '../data/local_store/no_sql/schema/app_configuration.dart';
 import '../data/local_store/no_sql/schema/service_registry.dart';
 import '../data/local_store/secure_store/secure_store.dart';
+import '../data/remote_client.dart';
 import '../models/entities/roles_type.dart';
 import '../router/app_router.dart';
 import '../sampleJsonConfigs/attendance_flows.dart';
@@ -115,6 +118,27 @@ class HomePage extends LocalizedStatefulWidget {
 }
 
 class _HomePageState extends LocalizedState<HomePage> {
+  void _openInsights() {
+    final boundary = context.boundaryOrNull;
+    final url = envConfig.variables.insightsApiUrl;
+    final repository = url.isEmpty
+        ? SampleInsightsRepository()
+        : ApiInsightsRepository(
+            dio: DioClient().dio,
+            url: url,
+            campaignNumber: context.selectedProject.referenceID,
+            boundaryCode: boundary?.code,
+          );
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => InsightsBriefPage(
+          repository: repository,
+          place: boundary?.name ?? boundary?.code ?? '',
+        ),
+      ),
+    );
+  }
+
   bool skipProgressBar = false;
   final storage = const FlutterSecureStorage();
   late StreamSubscription<List<ConnectivityResult>> subscription;
@@ -2213,9 +2237,7 @@ class _HomePageState extends LocalizedState<HomePage> {
       i18.home.insightsLabel: HomeItemCard(
         icon: Icons.insights,
         label: i18.home.insightsLabel,
-        onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const InsightsBriefPage()),
-        ),
+        onPressed: _openInsights,
       ),
       i18.home.fileComplaint:
           homeShowcaseData.distributorFileComplaint.buildWith(

@@ -52,6 +52,7 @@ jobs:
           echo "HIERARCHY_TYPE=${{ vars.HIERARCHY_TYPE }}" >> apps/health_campaign_field_worker_app/.env
           echo "ENV_NAME=${{ vars.ENV_NAME }}" >> apps/health_campaign_field_worker_app/.env
           echo "FACE_AUTH_ENABLED=${{ vars.FACE_AUTH_ENABLED }}" >> apps/health_campaign_field_worker_app/.env
+          echo "INSIGHTS_API_URL=${{ vars.INSIGHTS_API_URL }}" >> apps/health_campaign_field_worker_app/.env
 
       - name: Verify .env file
         run: |

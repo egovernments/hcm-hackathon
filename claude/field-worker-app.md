@@ -18,7 +18,7 @@ Root: `health-campaign-field-worker-app/` (all paths below are relative to it). 
   - Both refer to an `ARCHITECTURE.md` that is not in this repo checkout.
 - Repo root `../hackathon/` is separate (team/use-case registry).
 
-**Planned app work (not yet in code)**: push "Insights received", insights page with one card per recommendation, accept/reject (reject asks alternative + reason), decision sent to a small API over ClickHouse. Role `HEALTH_FACILITY_SUPERVISOR`. Offline handling of decisions is still an open question.
+**Supervisor insights page (in code)**: home tile (role code contains `SUPERVISOR`) -> `LIB/pages/insights/insights_brief.dart`. Calls: `LIB/data/insights/api_insights_repository.dart` (contract: `health-campaign-services/insights-engine/docs/APP_API_CONTRACT.md`). Sends the project's `referenceID` as campaign and the selected boundary. `.env` `INSIGHTS_API_URL`: full address or path on `BASE_URL`; empty = labelled sample data. Each rule of a card has its own action, Accept / Reject, then Suggest; a rejection always sends a reason code. Online only, nothing saved on the phone. Still planned: the push "Insights received".
 
 ## 3. Packages (`PKG/`)
 | Package | Does |

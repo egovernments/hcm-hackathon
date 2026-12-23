@@ -130,6 +130,13 @@ class Variables {
     'false',
   );
 
+  /// Address of the supervisor insights API: full, or a path on BASE_URL.
+  /// Empty: the insights page shows its sample data.
+  static const _insightsApiUrl = EnvEntry(
+    'INSIGHTS_API_URL',
+    '',
+  );
+
   const Variables({
     this.useFallbackValues = false,
     required DotEnv dotEnv,
@@ -162,6 +169,11 @@ class Variables {
   String get dumpErrorApiPath => useFallbackValues
       ? _dumpErrorApi.value
       : _dotEnv.get(_dumpErrorApi.key, fallback: _dumpErrorApi.value);
+
+  String get insightsApiUrl => (useFallbackValues
+          ? _insightsApiUrl.value
+          : _dotEnv.get(_insightsApiUrl.key, fallback: _insightsApiUrl.value))
+      .trim();
 
   int get connectTimeout => useFallbackValues
       ? int.tryParse(_connectTimeout.value) ?? _connectTimeoutValue

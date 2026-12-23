@@ -1,123 +1,182 @@
-// Models for the supervisor insights brief (use case 03, Supervisor Next
-// Best Action). One InsightRecommendation is one stored row of the daily
-// run: keyed by campaign, boundary code, campaign day and rule.
+// The supervisor's list, in the shape of the insights API
+// (health-campaign-services/insights-engine/docs/APP_API_CONTRACT.md).
 //
-// The text fields (issue, evidence, action) arrive already written by the
-// rules engine, so they are data, not localization keys.
+// The texts (issue, evidence, action) arrive already written by the rules
+// engine, so they are data, not localization keys.
 
 enum InsightSeverity { critical, high, medium, low }
 
-/// withdrawn is written when the supervisor taps Undo: the log stays
-/// append-only and the latest row for a recommendation counts.
-enum InsightDecisionStatus { accepted, rejected, withdrawn }
+enum InsightDecision { accepted, rejected }
 
-class InsightEvidence {
-  /// One line for the list, written by the rule, e.g. "18 refusals today".
-  final String summary;
+/// Reasons the API knows. The penalty of an action counts only these codes,
+/// so the app always sends one with a rejection. [other] needs words too.
+enum InsightRejectReason {
+  unsuitableAction('UNSUITABLE_ACTION'),
+  noResources('NO_RESOURCES'),
+  wrongTime('WRONG_TIME'),
+  inaccurateEvidence('INACCURATE_EVIDENCE'),
+  alreadyDone('ALREADY_DONE'),
+  duplicate('DUPLICATE'),
+  outsideResponsibility('OUTSIDE_RESPONSIBILITY'),
+  otherPriority('OTHER_PRIORITY'),
+  other('OTHER');
 
-  /// The measured value, shown large in the detail, e.g. "18".
-  final String actual;
+  final String code;
 
-  /// What the value measures, e.g. "refusals today".
-  final String unit;
-
-  /// The rule threshold as written, e.g. "Threshold 10".
-  final String threshold;
-
-  /// Extra context from the rule, e.g. "54 since day 1".
-  final String? context;
-
-  const InsightEvidence({
-    required this.summary,
-    required this.actual,
-    required this.unit,
-    required this.threshold,
-    this.context,
-  });
+  const InsightRejectReason(this.code);
 }
 
-class InsightRecommendation {
-  final String id;
+/// One rule behind a card. The supervisor answers each rule on its own, once
+/// per version of the rule.
+class InsightRule {
+  final String insightId;
   final String ruleId;
-  final String rulesetVersion;
-  final InsightSeverity severity;
-
-  /// Level 5 boundary (carré) the records fall in. This is the key, not the
-  /// team login.
-  final String boundaryCode;
-  final String locality;
-
-  /// The team login is an attribute of the row only.
-  final String team;
-  final String issue;
-  final InsightEvidence evidence;
+  final int ruleVersion;
+  final String evidence;
   final String action;
 
-  /// Consecutive campaign days this rule has fired for this boundary,
-  /// including today. 1 means new today.
-  final int daysFlagged;
+  /// This supervisor's own answer; null when not answered yet.
+  final InsightDecision? decision;
 
-  const InsightRecommendation({
-    required this.id,
+  const InsightRule({
+    required this.insightId,
     required this.ruleId,
-    required this.rulesetVersion,
+    required this.ruleVersion,
+    required this.evidence,
+    required this.action,
+    this.decision,
+  });
+
+  factory InsightRule.fromJson(
+    Map<String, dynamic> json, {
+    required String cardEvidence,
+    required String cardAction,
+  }) {
+    final decision = json['decision'] as String?;
+    return InsightRule(
+      insightId: json['insightId'] as String,
+      ruleId: json['ruleId'] as String,
+      ruleVersion: json['ruleVersion'] as int,
+      evidence: json['evidence'] as String? ?? cardEvidence,
+      action: json['action'] as String? ?? cardAction,
+      decision: decision == null
+          ? null
+          : InsightDecision.values.byName(decision.toLowerCase()),
+    );
+  }
+
+  InsightRule answered(InsightDecision decision) => InsightRule(
+        insightId: insightId,
+        ruleId: ruleId,
+        ruleVersion: ruleVersion,
+        evidence: evidence,
+        action: action,
+        decision: decision,
+      );
+}
+
+/// One problem in one place, with one or more rules that found it.
+class InsightCard {
+  final String id;
+  final InsightSeverity severity;
+  final String locality;
+
+  /// The team's login is only a label; empty when the problem is about a place.
+  final String team;
+  final String issue;
+
+  /// Days in a row this problem was found, including today. 1 is new today.
+  final int daysFlagged;
+  final List<InsightRule> rules;
+
+  const InsightCard({
+    required this.id,
     required this.severity,
-    required this.boundaryCode,
     required this.locality,
     required this.team,
     required this.issue,
-    required this.evidence,
-    required this.action,
+    required this.rules,
     this.daysFlagged = 1,
   });
 
-  bool get isRecurring => daysFlagged > 1;
-}
-
-/// One row of the append-only decision log. If a supervisor changes their
-/// mind, a new row is added and the latest one counts.
-class InsightDecision {
-  final String recommendationId;
-  final String rulesetVersion;
-  final InsightDecisionStatus status;
-  final DateTime decidedAt;
-
-  /// Reject only: what the supervisor will do instead.
-  final String? alternative;
-
-  /// Reject only: why they changed it.
-  final String? reason;
-
-  const InsightDecision({
-    required this.recommendationId,
-    required this.rulesetVersion,
-    required this.status,
-    required this.decidedAt,
-    this.alternative,
-    this.reason,
-  });
+  factory InsightCard.fromJson(Map<String, dynamic> json) => InsightCard(
+        id: json['id'] as String,
+        severity: InsightSeverity.values
+            .byName((json['severity'] as String).toLowerCase()),
+        locality: json['locality'] as String,
+        team: json['team'] as String? ?? '',
+        issue: json['issue'] as String,
+        daysFlagged: json['daysFlagged'] as int? ?? 1,
+        rules: [
+          for (final rule in json['rules'] as List)
+            InsightRule.fromJson(
+              rule as Map<String, dynamic>,
+              cardEvidence: json['evidence'] as String,
+              cardAction: json['action'] as String,
+            ),
+        ],
+      );
 }
 
 class InsightsBrief {
-  final String campaign;
-  final int campaignDay;
+  /// Null while today's list is not made yet. With a day and no [cards],
+  /// there is no problem today.
+  final int? campaignDay;
+  final DateTime? generatedAt;
 
-  /// Level 4 boundary (CS) the brief rolls up to.
-  final String healthFacility;
-  final DateTime generatedAt;
-  final DateTime meetingAt;
-  final List<InsightRecommendation> recommendations;
+  /// In the order of the API: the most urgent first.
+  final List<InsightCard> cards;
 
-  /// True while the brief comes from bundled sample data, not the API.
+  /// True for the bundled sample data, not from the API.
   final bool isSample;
 
   const InsightsBrief({
-    required this.campaign,
     required this.campaignDay,
-    required this.healthFacility,
     required this.generatedAt,
-    required this.meetingAt,
-    required this.recommendations,
+    required this.cards,
     this.isSample = false,
   });
+
+  factory InsightsBrief.fromJson(Map<String, dynamic> json) {
+    final generatedAt = json['generatedAt'] as int?;
+    return InsightsBrief(
+      campaignDay: json['campaignDay'] as int?,
+      generatedAt: generatedAt == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(generatedAt),
+      cards: [
+        for (final card in json['insights'] as List)
+          InsightCard.fromJson(card as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  bool get isReady => campaignDay != null;
+
+  int get unanswered => cards
+      .expand((card) => card.rules)
+      .where((rule) => rule.decision == null)
+      .length;
+
+  InsightsBrief answered(String insightId, InsightDecision decision) =>
+      InsightsBrief(
+        campaignDay: campaignDay,
+        generatedAt: generatedAt,
+        isSample: isSample,
+        cards: [
+          for (final card in cards)
+            InsightCard(
+              id: card.id,
+              severity: card.severity,
+              locality: card.locality,
+              team: card.team,
+              issue: card.issue,
+              daysFlagged: card.daysFlagged,
+              rules: [
+                for (final rule in card.rules)
+                  rule.insightId == insightId ? rule.answered(decision) : rule,
+              ],
+            ),
+        ],
+      );
 }

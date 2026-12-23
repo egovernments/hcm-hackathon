@@ -107,7 +107,7 @@ Commits `09deef8`, `44fdb80`, `9c97f9d`. All under `W/packages/modules/campaign-
 - The campaign's dates and status are copied at the first save only. Later changes are filled in by `engine/autofill.py`, which does not write to a shared environment.
 - If someone saved a newer version meanwhile, nothing is saved and the page says so.
 - Logic: `src/utils/severityRulesets.js`; `copyForCampaign` must stay like `fill()` in `recommendation-engine/engine/autofill.py`. Test, from the module folder: `node --test "src/**/*.test.mjs"` (reads the default rules files and `ruleset.py` of the engine). CI: `.github/workflows/console.yml` runs every `src/**/*.test.mjs` of this module; it does not build the console.
-- Needs in the tenant's MDMS: the schema, one default record per campaign type (files so far: AZT, Bednet, MR-DN, POLIO), and create/update rights for the role.
+- Needs in the tenant's MDMS: the schema, one default record per campaign type (files so far: AZT, Bednet, MR-DN, POLIO in `recommendation-engine/mdms/rules/`; none for Immunisation, CO-DELIVERY and Oncho, which also have campaign templates), and create/update rights for the role.
 
 **Deploying the console:** `W/Dockerfile`, `W/.dockerignore` and `W/docker/nginx.deploy.conf.template` serve `/workbench-ui/` and forward everything else to `HCM_URL` (required). Deployed on the hackathon server with `hack-deploy console` (default size is enough). New version: `git pull`, then the same command in `W`.
 

@@ -235,7 +235,7 @@ These are requests for access, data and answers. We build the whole product ours
 - **Run time.** Settled on 22 Dec: a cron job step starts the engine at 17:00 local time. It must finish before 18:00.
 - **AI.** The brief doesn't ask for AI, but the guidelines encourage it where it adds value. The Q&A document leaves how to combine the two open (question 23).
 - **Licence.** The repo has no licence at its root. Deliverable 10 needs an open one.
-- **Which environment.** Three are mentioned: the hackathon sandbox (tenant `kb`), `health-demo` and `unified-qa`. The bot's checks expect sandbox data.
+- **Which environment.** Three are mentioned: the hackathon sandbox (tenant `kb`), `health-demo` and `unified-qa`. **Decided 2026-12-23: the sandbox, tenant `kb`**, as the briefing deck says. The bot's checks expect sandbox data.
 
 ## 10. Who to ask
 

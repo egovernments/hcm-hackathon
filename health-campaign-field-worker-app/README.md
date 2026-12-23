@@ -1439,7 +1439,12 @@ Installation
     HIERARCHY_TYPE="MICROPLAN"
     CHECK_BANDWIDTH_API="/project/check/bandwidth"
     ENV_NAME="DEMO"
+    INSIGHTS_API_URL=
     ```
+
+    `INSIGHTS_API_URL` is the address of the supervisor insights API: a full
+    address, or a path on `BASE_URL` (`/` for none). Empty: the insights page
+    shows sample data.
 
 5.  Run the app:
 

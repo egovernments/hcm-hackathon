@@ -1,361 +1,343 @@
 import 'package:digit_ui_components/digit_components.dart';
 import 'package:digit_ui_components/theme/digit_extended_theme.dart';
-import 'package:digit_ui_components/theme/ComponentTheme/digit_tab_bar_theme.dart';
-import 'package:digit_ui_components/widgets/atoms/digit_tab.dart';
 import 'package:digit_ui_components/widgets/atoms/digit_tag.dart';
-import 'package:digit_ui_components/widgets/molecules/show_pop_up.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../data/insights/insights_repository.dart';
 import '../../models/insights/insight_models.dart';
 import '../../utils/i18_key_constants.dart' as i18;
 import '../../widgets/header/back_navigation_help_header.dart';
+import '../../widgets/insights/insight_forms.dart';
 import '../../widgets/insights/insight_widgets.dart';
 import '../../widgets/localized.dart';
 
-/// Supervisor insights brief: tonight's next best actions for the CS,
-/// grouped by severity, each accepted or rejected before the meeting.
+/// Tonight's next best actions for the place the supervisor selected, most
+/// urgent first. Needs a connection: nothing is kept on the phone.
 ///
-/// Opened from the home tile today; the INSIGHTS push notification handler
-/// will open the same page once the daily run sends it.
+/// One list, without a "done" tab: an answer counts for the rule on all days,
+/// so tomorrow's card of an answered rule must still be seen.
 class InsightsBriefPage extends LocalizedStatefulWidget {
-  final InsightsRepository? repository;
+  final InsightsRepository repository;
 
-  const InsightsBriefPage({super.key, super.appLocalizations, this.repository});
+  /// Name of the selected place, for the header.
+  final String place;
+
+  const InsightsBriefPage({
+    super.key,
+    super.appLocalizations,
+    required this.repository,
+    required this.place,
+  });
 
   @override
   State<InsightsBriefPage> createState() => _InsightsBriefPageState();
 }
 
 class _InsightsBriefPageState extends LocalizedState<InsightsBriefPage> {
-  late final InsightsRepository _repository =
-      widget.repository ?? SampleInsightsRepository();
-  late Future<InsightsBrief> _briefFuture = _repository.fetchBrief();
+  InsightsBrief? _brief;
+  InsightsException? _error;
+  String? _busyInsightId;
 
-  /// Latest decision per recommendation id. The repository keeps the full
-  /// append-only log; the page only needs the one that counts.
-  final Map<String, InsightDecision> _decisions = {};
-  int _tab = 0;
-
-  Future<void> _record(
-    InsightRecommendation recommendation,
-    InsightDecisionStatus status, {
-    String? alternative,
-    String? reason,
-  }) async {
-    final decision = InsightDecision(
-      recommendationId: recommendation.id,
-      rulesetVersion: recommendation.rulesetVersion,
-      status: status,
-      decidedAt: DateTime.now(),
-      alternative: alternative,
-      reason: reason,
-    );
-    await _repository.saveDecision(decision);
-    if (!mounted) return;
-
-    setState(() {
-      if (status == InsightDecisionStatus.withdrawn) {
-        _decisions.remove(recommendation.id);
-      } else {
-        _decisions[recommendation.id] = decision;
-      }
-    });
-
-    if (status == InsightDecisionStatus.withdrawn) return;
-    Toast.showToast(
-      context,
-      message: localizations.translate(
-        status == InsightDecisionStatus.accepted
-            ? i18.insights.acceptedToast
-            : i18.insights.rejectedToast,
-      ),
-      type: ToastType.success,
-    );
+  @override
+  void initState() {
+    super.initState();
+    _load();
   }
 
-  void _accept(InsightRecommendation recommendation) =>
-      _record(recommendation, InsightDecisionStatus.accepted);
+  Future<void> _load() async {
+    try {
+      final brief = await widget.repository.fetchBrief();
+      if (mounted) setState(() => _brief = brief);
+    } on InsightsException catch (error) {
+      // A list that is already on the screen stays there.
+      if (mounted) setState(() => _error = error);
+    }
+  }
 
-  void _undo(InsightRecommendation recommendation) =>
-      _record(recommendation, InsightDecisionStatus.withdrawn);
+  void _retry() {
+    setState(() {
+      _brief = null;
+      _error = null;
+    });
+    _load();
+  }
 
-  void _openRejectDialog(InsightRecommendation recommendation) {
-    showCustomPopup(
-      context: context,
-      builder: (popupContext) => InsightRejectForm(
-        recommendation: recommendation,
-        onSubmit: (alternative, reason) {
-          Navigator.of(popupContext).pop();
-          _record(
-            recommendation,
-            InsightDecisionStatus.rejected,
-            alternative: alternative,
+  /// Returns what went wrong, or null when nothing is left to do.
+  Future<String?> _decide(
+    InsightRule rule,
+    InsightDecision decision, {
+    InsightRejectReason? reasonCode,
+    String? reason,
+  }) async {
+    try {
+      await widget.repository.decide(
+        rule.insightId,
+        decision,
+        reasonCode: reasonCode,
+        reason: reason,
+      );
+    } on InsightsException catch (error) {
+      if (error.code != InsightsException.alreadyDecided) {
+        return _saveError(error);
+      }
+      // Answered on another phone: show that answer.
+      await _load();
+      _toast(i18.insights.alreadyDecided, ToastType.error);
+      return null;
+    }
+    if (!mounted) return null;
+    setState(() => _brief = _brief?.answered(rule.insightId, decision));
+    _toast(
+      decision == InsightDecision.accepted
+          ? i18.insights.acceptedToast
+          : i18.insights.rejectedToast,
+      ToastType.success,
+    );
+    // The answer counts for every card with this version of the rule.
+    await _load();
+    return null;
+  }
+
+  Future<void> _accept(InsightRule rule) async {
+    if (_busyInsightId != null) return;
+    setState(() => _busyInsightId = rule.insightId);
+    final error = await _decide(rule, InsightDecision.accepted);
+    if (!mounted) return;
+    setState(() => _busyInsightId = null);
+    if (error != null) {
+      Toast.showToast(context, message: error, type: ToastType.error);
+    }
+  }
+
+  void _openReject(InsightRule rule) => _openForm(
+        InsightRejectForm(
+          rule: rule,
+          onSubmit: (code, reason) => _decide(
+            rule,
+            InsightDecision.rejected,
+            reasonCode: code,
             reason: reason,
-          );
+          ),
+        ),
+      );
+
+  void _openSuggest(InsightRule rule) {
+    // The same words sent again after a lost answer keep their id, so the
+    // API saves them once.
+    var id = '';
+    var sent = '';
+    _openForm(
+      InsightSuggestForm(
+        rule: rule,
+        onSubmit: (suggestion) async {
+          if (suggestion != sent) id = const Uuid().v4();
+          sent = suggestion;
+          try {
+            await widget.repository.suggest(
+              id: id,
+              insightId: rule.insightId,
+              suggestion: suggestion,
+            );
+          } on InsightsException catch (error) {
+            return _saveError(error);
+          }
+          _toast(i18.insights.suggestedToast, ToastType.success);
+          return null;
         },
       ),
     );
   }
 
-  void _openDetail(InsightsBrief brief, InsightRecommendation recommendation) {
-    final colors = Theme.of(context).colorTheme;
+  void _openForm(Widget form) => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        backgroundColor: Theme.of(context).colorTheme.paper.primary,
+        builder: (_) => form,
+      );
 
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: colors.paper.primary,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(radius4)),
-      ),
-      builder: (sheetContext) {
-        // Every button closes the sheet first, so the list underneath is
-        // what shows the result.
-        void closeThen(VoidCallback action) {
-          Navigator.of(sheetContext).pop();
-          action();
-        }
+  void _toast(String code, ToastType type) {
+    if (!mounted) return;
+    Toast.showToast(context,
+        message: localizations.translate(code), type: type);
+  }
 
-        return InsightDetailSheet(
-          recommendation: recommendation,
-          decision: _decisions[recommendation.id],
-          generatedAt: brief.generatedAt,
-          onAccept: () => closeThen(() => _accept(recommendation)),
-          onReject: () => closeThen(() => _openRejectDialog(recommendation)),
-          onUndo: () => closeThen(() => _undo(recommendation)),
-        );
-      },
-    );
+  String _saveError(InsightsException error) =>
+      localizations.translate(_accessError(error) ?? i18.insights.saveFailed);
+
+  String? _accessError(InsightsException error) {
+    switch (error.code) {
+      case InsightsException.unauthorized:
+        return i18.insights.loginNeeded;
+      case InsightsException.forbidden:
+        return i18.insights.noAccess;
+      case InsightsException.boundaryNotFound:
+        return i18.insights.boundaryNotFound;
+      case InsightsException.noBoundary:
+        return i18.insights.noBoundary;
+    }
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    const header = BackNavigationHelpHeaderWidget(showHelp: false);
-
     return Scaffold(
-      backgroundColor: theme.colorTheme.generic.background,
-      body: FutureBuilder<InsightsBrief>(
-        future: _briefFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const ScrollableContent(
-              header: header,
-              children: [
-                Padding(
-                  padding: EdgeInsets.all(spacer8),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-              ],
-            );
-          }
-
-          if (snapshot.hasError || snapshot.data == null) {
-            return ScrollableContent(
-              header: header,
-              children: [
-                _Message(
-                  icon: Icons.cloud_off,
-                  title: localizations.translate(i18.insights.loadFailed),
-                  description: '${snapshot.error ?? ''}',
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: spacer4),
-                  child: DigitButton(
-                    label: localizations.translate(i18.common.coreCommonRetry),
-                    type: DigitButtonType.secondary,
-                    size: DigitButtonSize.large,
-                    mainAxisSize: MainAxisSize.max,
-                    onPressed: () => setState(
-                      () => _briefFuture = _repository.fetchBrief(),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          }
-
-          return ScrollableContent(
-            header: header,
-            children: _buildBrief(context, snapshot.data!),
-          );
-        },
+      backgroundColor: Theme.of(context).colorTheme.generic.background,
+      body: ScrollableContent(
+        header: const BackNavigationHelpHeaderWidget(showHelp: false),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              spacer4,
+              spacer2,
+              spacer4,
+              spacer6,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _buildContent(context),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  List<Widget> _buildBrief(BuildContext context, InsightsBrief brief) {
-    final theme = Theme.of(context);
-    final textTheme = theme.digitTextTheme(context);
-
-    final ranked = [...brief.recommendations]..sort((a, b) {
-        final bySeverity = a.severity.index.compareTo(b.severity.index);
-        if (bySeverity != 0) return bySeverity;
-        // Within a severity, repeat problems first.
-        return b.daysFlagged.compareTo(a.daysFlagged);
-      });
-    final pending =
-        ranked.where((r) => !_decisions.containsKey(r.id)).toList();
-    final done = ranked.where((r) => _decisions.containsKey(r.id)).toList()
-      ..sort((a, b) =>
-          _decisions[b.id]!.decidedAt.compareTo(_decisions[a.id]!.decidedAt));
-
-    InsightRow row(InsightRecommendation r) => InsightRow(
-          key: ValueKey(r.id),
-          recommendation: r,
-          decision: _decisions[r.id],
-          onOpen: () => _openDetail(brief, r),
-          onAccept: () => _accept(r),
-          onReject: () => _openRejectDialog(r),
-          onUndo: () => _undo(r),
-        );
-
-    final meeting = formatInsightsTime(brief.meetingAt);
-
-    return [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(spacer4, spacer2, spacer4, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              localizations.translate(i18.insights.title),
-              style: textTheme.headingXl.copyWith(
-                color: theme.colorTheme.primary.primary2,
-              ),
-            ),
-            const SizedBox(height: spacer1),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    [
-                      brief.healthFacility,
-                      fillInsightsText(
-                        localizations.translate(i18.insights.day),
-                        {'day': '${brief.campaignDay}'},
-                      ),
-                      fillInsightsText(
-                        localizations.translate(i18.insights.meetingAt),
-                        {'time': meeting},
-                      ),
-                    ].join(' · '),
-                    style: textTheme.bodyS.copyWith(
-                      color: theme.colorTheme.text.secondary,
-                    ),
-                  ),
-                ),
-                if (brief.isSample)
-                  Tag(
-                    label: localizations.translate(i18.insights.sampleData),
-                    type: TagType.monochrome,
-                  ),
-              ],
-            ),
-            const SizedBox(height: spacer4),
-            // DigitTabBar sizes tabs from the screen width; give it the
-            // width inside the page padding. (No LayoutBuilder: the
-            // ScrollableContent around this asks for intrinsic sizes.)
-            Builder(
-              builder: (context) => DigitTabBar(
-                tabBarThemeData:
-                    DigitTabBarThemeData.defaultTheme(context).copyWith(
-                  tabWidth:
-                      (MediaQuery.of(context).size.width - 2 * spacer4) / 2,
-                ),
-                tabs: [
-                  fillInsightsText(
-                    localizations.translate(i18.insights.tabToReview),
-                    {'count': '${pending.length}'},
-                  ),
-                  fillInsightsText(
-                    localizations.translate(i18.insights.tabDone),
-                    {'count': '${done.length}'},
-                  ),
-                ],
-                initialIndex: _tab,
-                onTabSelected: (index) => setState(() => _tab = index),
-              ),
-            ),
-          ],
+  List<Widget> _buildContent(BuildContext context) {
+    final brief = _brief;
+    final error = _error;
+    if (brief == null && error == null) {
+      return const [
+        Padding(
+          padding: EdgeInsets.all(spacer8),
+          child: Center(child: CircularProgressIndicator()),
         ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(spacer4, 0, spacer4, spacer6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: _tab == 0
-              ? _buildToReview(ranked, pending, row, meeting)
-              : _buildDone(done, row),
-        ),
-      ),
-    ];
-  }
-
-  List<Widget> _buildToReview(
-    List<InsightRecommendation> all,
-    List<InsightRecommendation> pending,
-    InsightRow Function(InsightRecommendation) row,
-    String meeting,
-  ) {
-    if (all.isEmpty) {
+      ];
+    }
+    if (brief == null) {
       return [
+        _Message(
+          icon: Icons.cloud_off,
+          title: localizations
+              .translate(_accessError(error!) ?? i18.insights.loadFailed),
+        ),
+        _retryButton(),
+      ];
+    }
+    return [
+      _buildHeader(context, brief),
+      if (!brief.isReady) ...[
+        _Message(
+          icon: Icons.schedule,
+          title: localizations.translate(i18.insights.notReadyTitle),
+          description:
+              localizations.translate(i18.insights.notReadyDescription),
+        ),
+        _retryButton(),
+      ] else if (brief.cards.isEmpty)
         _Message(
           icon: Icons.check_circle_outline,
+          success: true,
           title: localizations.translate(i18.insights.emptyTitle),
           description: localizations.translate(i18.insights.emptyDescription),
-        ),
-      ];
-    }
-    if (pending.isEmpty) {
-      return [
-        _Message(
-          icon: Icons.check_circle,
-          success: true,
-          title: localizations.translate(i18.insights.allReviewedTitle),
-          description: fillInsightsText(
-            localizations.translate(i18.insights.allReviewedDescription),
-            {'time': meeting},
+        )
+      else
+        for (final severity in InsightSeverity.values)
+          ..._buildSection(
+            severity,
+            brief.cards.where((card) => card.severity == severity).toList(),
           ),
-        ),
-      ];
-    }
+    ];
+  }
 
+  List<Widget> _buildSection(
+      InsightSeverity severity, List<InsightCard> cards) {
+    if (cards.isEmpty) return const [];
     return [
-      for (final severity in InsightSeverity.values)
-        if (pending.any((r) => r.severity == severity)) ...[
-          InsightSectionHeader(
-            severity: severity,
-            count: pending.where((r) => r.severity == severity).length,
+      InsightSectionHeader(severity: severity, count: cards.length),
+      for (final card in cards)
+        InsightCardView(
+          key: ValueKey(card.id),
+          card: card,
+          busyInsightId: _busyInsightId,
+          onAccept: _accept,
+          onReject: _openReject,
+          onSuggest: _openSuggest,
+        ),
+    ];
+  }
+
+  Widget _buildHeader(BuildContext context, InsightsBrief brief) {
+    final theme = Theme.of(context);
+    final textTheme = theme.digitTextTheme(context);
+    final generatedAt = brief.generatedAt;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          localizations.translate(i18.insights.title),
+          style: textTheme.headingXl.copyWith(
+            color: theme.colorTheme.primary.primary2,
           ),
-          InsightGroup(
-            rows: [
-              for (final r in pending.where((r) => r.severity == severity))
-                row(r),
-            ],
+        ),
+        const SizedBox(height: spacer1),
+        Text(
+          [
+            if (widget.place.isNotEmpty) widget.place,
+            if (brief.isReady)
+              fillInsightsText(
+                localizations.translate(i18.insights.day),
+                {'day': '${brief.campaignDay}'},
+              ),
+            if (generatedAt != null)
+              fillInsightsText(
+                localizations.translate(i18.insights.generatedAt),
+                // With the date: before today's run the API gives the list
+                // of the day before.
+                {'time': DateFormat('d MMM, HH:mm').format(generatedAt)},
+              ),
+          ].join(' · '),
+          style: textTheme.bodyS.copyWith(
+            color: theme.colorTheme.text.secondary,
+          ),
+        ),
+        if (brief.cards.isNotEmpty) ...[
+          const SizedBox(height: spacer1),
+          Text(
+            brief.unanswered == 0
+                ? localizations.translate(i18.insights.allAnswered)
+                : fillInsightsText(
+                    localizations.translate(i18.insights.toAnswer),
+                    {'count': '${brief.unanswered}'},
+                  ),
+            style: textTheme.bodyS.copyWith(
+              color: theme.colorTheme.text.primary,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ],
-    ];
+        if (brief.isSample) ...[
+          const SizedBox(height: spacer2),
+          Tag(
+            label: localizations.translate(i18.insights.sampleData),
+            type: TagType.monochrome,
+          ),
+        ],
+      ],
+    );
   }
 
-  List<Widget> _buildDone(
-    List<InsightRecommendation> done,
-    InsightRow Function(InsightRecommendation) row,
-  ) {
-    if (done.isEmpty) {
-      return [
-        _Message(
-          icon: Icons.inbox_outlined,
-          title: localizations.translate(i18.insights.noneDone),
-        ),
-      ];
-    }
-    return [
-      const SizedBox(height: spacer5),
-      InsightGroup(rows: [for (final r in done) row(r)]),
-    ];
-  }
+  Widget _retryButton() => DigitButton(
+        label: localizations.translate(i18.common.coreCommonRetry),
+        type: DigitButtonType.secondary,
+        size: DigitButtonSize.large,
+        mainAxisSize: MainAxisSize.max,
+        onPressed: _retry,
+      );
 }
 
 /// Centred icon, title and optional line, for empty and finished states.
