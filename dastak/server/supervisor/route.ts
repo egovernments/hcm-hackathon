@@ -11,7 +11,8 @@
  * in a URL where it would land in an access log.
  */
 
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 
 import express, { type NextFunction, type Request, type Response } from 'express';
@@ -35,13 +36,18 @@ export function supervisorPasscode(): string | null {
   return process.env.SUPERVISOR_PASSCODE?.trim() || null;
 }
 
-function digest(value: string): Buffer {
-  return createHash('sha256').update(value).digest();
-}
-
-/** Constant-time: hashing first makes the lengths equal. */
+/**
+ * Constant-time for a guess of the right length. A wrong length still does
+ * one comparison, so only the length can leak, never a character.
+ */
 export function passcodeMatches(given: string, expected: string): boolean {
-  return timingSafeEqual(digest(given), digest(expected));
+  const a = Buffer.from(given, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) {
+    timingSafeEqual(b, b);
+    return false;
+  }
+  return timingSafeEqual(a, b);
 }
 
 /** Test seam. */
@@ -115,10 +121,13 @@ function dayHandler(req: Request, res: Response): void {
 
 /** Mount the page and the API. Call before the static handler, so a disabled page is a 404. */
 export function mountSupervisor(app: express.Express): void {
-  const page = path.join(WEB_ROOT, 'supervisor', 'index.html');
+  // Read once: the page holds no data, and serving it from memory means a
+  // request can never cost a disk read.
+  let page: string | null = null;
   app.get(['/supervisor', '/supervisor/', '/supervisor/index.html'], (_req, res) => {
     if (!supervisorPasscode()) return disabled(res);
-    res.set('cache-control', 'no-store').sendFile(page);
+    page ??= fs.readFileSync(path.join(WEB_ROOT, 'supervisor', 'index.html'), 'utf8');
+    res.set('cache-control', 'no-store').type('html').send(page);
   });
   // The page's scripts: also hidden while the page is disabled.
   app.use('/supervisor', (_req, res, next) => (supervisorPasscode() ? next() : disabled(res)));

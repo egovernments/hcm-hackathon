@@ -64,6 +64,14 @@ test('with no passcode set, the page and the API do not exist', async () => {
   assert.equal((await get('/api/supervisor/session', '   ')).status, 404);
 });
 
+test('with a passcode set, the page is served', async () => {
+  const res = await get('/supervisor');
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type') ?? '', /html/);
+  assert.match(await res.text(), /Dastak supervisor/);
+  assert.equal((await get('/supervisor/view.js')).status, 200);
+});
+
 test('the API needs the passcode, in a header', async () => {
   assert.equal((await get('/api/supervisor/session')).status, 401);
   assert.equal((await get('/api/supervisor/session', 'wrong')).status, 401);
