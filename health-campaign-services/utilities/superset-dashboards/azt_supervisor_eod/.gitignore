@@ -1,0 +1,5 @@
+# Chart ids of one Superset instance, written by build_dashboard.py.
+chart_ids.json
+# Bundle zipped for import.
+*.zip
+__pycache__/

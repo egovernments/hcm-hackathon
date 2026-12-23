@@ -106,7 +106,7 @@ Config YAMLs are **not in this repo**. A git-sync init container clones them int
   here, install the requirements, set env vars/connections, apply `schema.sql`, and (kafka sink) register the persister file.
 - **Analytics pipeline** (`dags/hcm_analytics/`, branch `the-daily-dozen-pipeline`): also Airflow 3. Deployed with
   `hcm_analytics_deploy/build.sh` as one Airflow 3.0.6 container (LocalExecutor, SQLite, no volume); secrets from a
-  git-ignored `secrets.env`; ClickHouse DDL in `hcm_analytics_deploy/ddl/`. To run it on the devops chart instead,
+  git-ignored `secrets.env`; upstream DAGs and DDL fetched at pinned commits plus `hcm_analytics.patch`. To run it on the devops chart instead,
   the chart needs Airflow 3 and `dags.gitSync` pointed at `utilities/airflow-dags/dags` on this branch.
 
 ## 7. Terraform (`infra-as-code/terraform/`)

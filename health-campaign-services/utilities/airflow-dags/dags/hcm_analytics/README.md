@@ -5,8 +5,10 @@ bronze (`analytics.stg_*`) → silver (`*_entity`, `*_campaign_field`) → gold 
 
 The layout follows `utilities/airflow-dags/dags/hcm_analytics` on the
 [`airflow-godeep`](https://github.com/egovernments/health-campaign-services/tree/airflow-godeep/utilities/airflow-dags)
-branch. The silver and gold DAGs are the same. This folder adds `pg_to_bronze`, a bronze loader that
-reads Postgres directly, for deployments without Kafka.
+branch. This folder holds only what this team wrote: `pg_to_bronze`, a bronze loader that reads
+Postgres directly for deployments without Kafka, and its helpers. The silver and gold DAGs are not
+copied here: [`build.sh`](../../hcm_analytics_deploy/build.sh) fetches them from `airflow-godeep` at a
+pinned commit and applies our changes from [`hcm_analytics.patch`](../../hcm_analytics_deploy/hcm_analytics.patch).
 
 ```
                     HCM Postgres (one tenant schema + public)
@@ -25,19 +27,26 @@ reads Postgres directly, for deployments without Kafka.
 
 ## Files
 
+In this folder:
+
 | File | What it is |
 |---|---|
 | `pg_to_bronze.py` | DAG. Copies the HCM Postgres tables of one tenant into bronze, then triggers silver for exactly the window it loaded. |
+| `boundary_levels_from_clickhouse.py` | Optional replacement for the boundary-service lookup (see below). |
+| `.airflowignore` | Keeps the helper modules out of DAG discovery (glob syntax). |
+
+Fetched from `airflow-godeep` by `build.sh`:
+
+| File | What it is |
+|---|---|
 | `sql_based_dags/bronze_to_silver_task_orchestrator.py` | DAG. Runs every entity transformation as a task of one run, for a `{start_time, end_time}` window. |
 | `sql_based_dags/*_transformation.py` | One DAG per silver entity (unscheduled; the orchestrator runs them). Built from a SPEC by `sql_flatten_common.py`. |
 | `silver_to_gold_mart_refresh.py` | DAG. Refreshes the gold marts one at a time after each silver run. |
 | `raw_event_bronze_config.py` | Postgres column → bronze column mapping per table. It is shared with the Kafka path, so bronze looks the same whichever way rows arrive. |
 | `clickhouse_utils.py`, `egov_api_utils.py` | ClickHouse client and eGov service lookups (user, MDMS). |
-| `boundary_levels_from_clickhouse.py` | Optional replacement for the boundary-service lookup (see below). |
-| `.airflowignore` | Keeps the helper modules out of DAG discovery (glob syntax). |
 
 The Kafka path of the upstream branch (`raw_event_to_bronze_orchestrator.py`,
-`raw_event_bronze_processor.py`) is not included. Copy those files in if the deployment has Kafka.
+`raw_event_bronze_processor.py`) is not fetched. Add those files to `build.sh` if the deployment has Kafka.
 Deployment files (Dockerfile, start script, ClickHouse DDL) are in
 [`../../hcm_analytics_deploy`](../../hcm_analytics_deploy).
 
@@ -92,7 +101,7 @@ docstrings.
 | `EGOV_USER_SERVICE_BASE_URL`, `EGOV_MDMS_SERVICE_BASE_URL`, `EGOV_MDMS_SEARCH_PATH` | eGov lookups in silver |
 | `DATABASE_URL` | Only the checklist loader: read-only Postgres URL |
 
-## Changes to the shared silver code
+## Changes to the shared silver code (`hcm_analytics.patch`)
 
 | Change | Why |
 |---|---|
@@ -102,6 +111,8 @@ docstrings.
 
 ## Checks
 
+- Tests: `python -m pytest utilities/airflow-dags/tests` (the team CI runs them on every push).
+  They replace Airflow, pendulum and ClickHouse with stand-ins (`tests/hcm_analytics_fakes.py`).
 - `ruff check --select E,F,W,B --line-length 120` reports only long lines (SQL text).
 - The refactored `pg_to_bronze.py` was compared with the deployed version using a recording fake
   ClickHouse client. It generates the same statements for a first load, an incremental run and a

@@ -210,15 +210,17 @@ Gotchas:
 | NBA message wording | `advisor.py` `SYSTEM` |
 | New service image | `build/build-config.yml` |
 | Which Postgres rows reach bronze (no Kafka) | `utilities/airflow-dags/dags/hcm_analytics/pg_to_bronze.py` `PLAN` + Airflow Variables `pg_*` |
-| Silver entity logic | `dags/hcm_analytics/sql_based_dags/<entity>_transformation.py` (SPEC), shared code `sql_flatten_common.py` |
-| ClickHouse tables (empty-ClickHouse rebuild) | `utilities/airflow-dags/hcm_analytics_deploy/ddl/` |
+| Silver entity logic | Upstream `airflow-godeep` (`sql_based_dags/`), fetched by `hcm_analytics_deploy/build.sh` at a pinned commit; our changes only in `hcm_analytics_deploy/hcm_analytics.patch` |
+| ClickHouse tables (empty-ClickHouse rebuild) | Upstream DDL pinned in `hcm_analytics_deploy/build.sh`; ours in `hcm_analytics_deploy/ddl/` |
+| Tests | `utilities/airflow-dags/tests/test_pg_to_bronze_*.py` (run by team CI), `superset-dashboards/azt_supervisor_eod/tests/` |
 | AZT supervisor dashboard metric or chart | `utilities/superset-dashboards/azt_supervisor_eod/sql/` (+ `deploy_marts.py --write`), `build_dashboard.py` |
 
 ## 10. Risks to keep in mind
 | Risk | Where |
 |---|---|
 | NBA SQL files missing (section 8) | `supervisor_nba/engine.py` |
-| Silver defaults `hierarchy_type` to `'ADMIN'` when a project has none (differs from `airflow-godeep`) | `dags/hcm_analytics/sql_based_dags/*_transformation.py` |
+| Silver defaults `hierarchy_type` to `'ADMIN'` when a project has none (differs from `airflow-godeep`) | `hcm_analytics_deploy/hcm_analytics.patch` |
+| Builds fetch upstream files from GitHub; a new upstream SHA must still take the patch | `hcm_analytics_deploy/build.sh --stage-only` |
 | Superset import does not restore roles, RLS, users or map layer links; run `build_dashboard.py` | `utilities/superset-dashboards/azt_supervisor_eod/README.md` |
 
 ## 11. HCM analytics pipeline and AZT supervisor dashboard, added on `the-daily-dozen-pipeline`
@@ -228,8 +230,8 @@ team's own sandbox stack, not through `health-campaign-devops`. Each folder has 
 
 | Path | Role |
 |---|---|
-| `utilities/airflow-dags/dags/hcm_analytics/` | Layout of `airflow-godeep` (health-campaign-services). `pg_to_bronze.py`: hourly; ClickHouse reads Postgres through named collection `pg_hcm`, then triggers `bronze_to_silver_task_orchestrator` -> `silver_to_gold_mart_refresh`. Upstream Kafka DAGs (`raw_event_*`) not included |
-| `utilities/airflow-dags/hcm_analytics_deploy/` | One Airflow 3.0.6 container (`build.sh` fills `Dockerfile.template` from a git-ignored `secrets.env`) and the ClickHouse DDL that `ensure_schema` applies when ClickHouse starts empty |
+| `utilities/airflow-dags/dags/hcm_analytics/` | Our files only, in the `airflow-godeep` layout; the upstream silver/gold DAGs are fetched at build time. `pg_to_bronze.py`: hourly; ClickHouse reads Postgres through named collection `pg_hcm`, then triggers `bronze_to_silver_task_orchestrator` -> `silver_to_gold_mart_refresh`. Upstream Kafka DAGs (`raw_event_*`) not included |
+| `utilities/airflow-dags/hcm_analytics_deploy/` | One Airflow 3.0.6 container. `build.sh` fetches upstream DAGs + DDL at pinned commits, applies `hcm_analytics.patch`, adds our files into git-ignored `stage/`, fills `Dockerfile.template` from a git-ignored `secrets.env` |
 | `utilities/superset-dashboards/azt_supervisor_eod/` | Superset export `bundle/`; `deploy_marts.py` + `sql/` for the `su_azt_*` marts; `build_dashboard.py` builds dashboard, roles, RLS and users; `check_dashboard.py` checks RLS |
 
 - Load rules: every project of the tenant; other tables through their parent. A table is re-read only when its
