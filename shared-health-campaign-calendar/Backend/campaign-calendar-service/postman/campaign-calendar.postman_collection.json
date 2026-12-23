@@ -44,6 +44,22 @@
     {
       "key": "unsubscribePath",
       "value": ""
+    },
+    {
+      "key": "reasonCampaignId",
+      "value": ""
+    },
+    {
+      "key": "osmCampaignId",
+      "value": ""
+    },
+    {
+      "key": "osmPartnerExternalId",
+      "value": ""
+    },
+    {
+      "key": "osmMatchId",
+      "value": ""
     }
   ],
   "item": [
@@ -2730,6 +2746,896 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10. Campaign types and disease groups",
+      "item": [
+        {
+          "name": "01 The campaign types, each with its disease group",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/v1/campaign-types",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().CampaignTypes;",
+                  "pm.test(\"at least 14 types\", () => pm.expect(t.length).to.be.at.least(14));",
+                  "pm.test(\"every type has a disease group\", () => t.forEach(x => pm.expect(x.disease).to.be.a(\"string\")));",
+                  "const by = Object.fromEntries(t.map(x => [x.code, x.disease]));",
+                  "pm.test(\"SMC, bednets and IRS are malaria\", () => [\"SMC\",\"BEDNET\",\"IRS\"].forEach(c => pm.expect(by[c]).to.eql(\"MALARIA\")));",
+                  "pm.test(\"trachoma and deworming are NTDs\", () => [\"NTD_TRACHOMA\",\"DEWORMING\"].forEach(c => pm.expect(by[c]).to.eql(\"NTD\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Changing a type needs the admin key (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign-types/_upsert",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignType\": {\n    \"code\": \"SMC\",\n    \"name\": \"SMC\",\n    \"disease\": \"MALARIA\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"ADMIN_KEY_REQUIRED\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"ADMIN_KEY_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 An unknown disease group (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign-types/_upsert",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignType\": {\n    \"code\": \"SMC\",\n    \"name\": \"Seasonal malaria chemoprevention\",\n    \"disease\": \"NTDs\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"INVALID_DISEASE\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"INVALID_DISEASE\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "11. Reasons, delete and partner profile",
+      "item": [
+        {
+          "name": "01 HCM adds a campaign",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-postman-reason-{{runId}}\",\n    \"tenantId\": \"ng\",\n    \"campaignName\": \"Polio round (Postman, reasons)\",\n    \"projectType\": \"POLIO\",\n    \"hierarchyType\": \"NIGERIA\",\n    \"startDate\": 1809043200000,\n    \"endDate\": 1809561599999,\n    \"boundaries\": [\n      {\n        \"code\": \"NIGERIA_NI\",\n        \"type\": \"Country\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_09_PLATEAU\",\n        \"type\": \"Province\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_09_16_JOS_NORTH\",\n        \"type\": \"District\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"reasonCampaignId\", pm.response.json().Campaign.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 HCM moves it, with the reason from the edit screen",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-postman-reason-{{runId}}\",\n    \"tenantId\": \"ng\",\n    \"campaignName\": \"Polio round (Postman, reasons)\",\n    \"projectType\": \"POLIO\",\n    \"hierarchyType\": \"NIGERIA\",\n    \"startDate\": 1809129600000,\n    \"endDate\": 1809561599999,\n    \"boundaries\": [\n      {\n        \"code\": \"NIGERIA_NI\",\n        \"type\": \"Country\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_09_PLATEAU\",\n        \"type\": \"Province\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_09_16_JOS_NORTH\",\n        \"type\": \"District\"\n      }\n    ]\n  },\n  \"reason\": \"Our plans changed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 The reason is in the campaign's history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/v1/campaign/{{reasonCampaignId}}/history",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const h = pm.response.json().History;",
+                  "pm.test(\"an edit carries the reason\", () => pm.expect(h.some(x => x.changes && x.changes.reason === \"Our plans changed\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 A reason longer than 200 characters (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-postman-reason-{{runId}}\",\n    \"tenantId\": \"ng\",\n    \"campaignName\": \"Polio round (Postman, reasons)\",\n    \"projectType\": \"POLIO\",\n    \"hierarchyType\": \"NIGERIA\",\n    \"startDate\": 1809129600000,\n    \"endDate\": 1809561599999,\n    \"boundaries\": [\n      {\n        \"code\": \"NIGERIA_NI\",\n        \"type\": \"Country\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_09_PLATEAU\",\n        \"type\": \"Province\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_09_16_JOS_NORTH\",\n        \"type\": \"District\"\n      }\n    ]\n  },\n  \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"INVALID_FIELD_LENGTH\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"INVALID_FIELD_LENGTH\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Deleting needs the partner's sign-in (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/_delete",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Campaign\": {\n    \"id\": \"hcm-postman-reason-{{runId}}\"\n  },\n  \"reason\": \"Our plans changed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"SIGN_IN_REQUIRED\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"SIGN_IN_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Profile needs a sign-in (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/v1/auth/me",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Changing the profile needs a sign-in (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/auth/me",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"organisation\": \"Org\",\n  \"organisationType\": \"NGO\",\n  \"uses\": [\n    \"ADD\",\n    \"SEE\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 HCM cancels (cleans up for the next run)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-postman-reason-{{runId}}\",\n    \"tenantId\": \"ng\",\n    \"campaignName\": \"Polio round (Postman, reasons)\",\n    \"projectType\": \"POLIO\",\n    \"hierarchyType\": \"NIGERIA\",\n    \"startDate\": 1809129600000,\n    \"endDate\": 1809561599999,\n    \"boundaries\": [\n      {\n        \"code\": \"NIGERIA_NI\",\n        \"type\": \"Country\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_09_PLATEAU\",\n        \"type\": \"Province\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_09_16_JOS_NORTH\",\n        \"type\": \"District\"\n      }\n    ],\n    \"status\": \"cancelled\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"cancelled\", () => pm.expect(pm.response.json().Campaign.status).to.eql(\"CANCELLED\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "12. Connect a platform (DHIS2)",
+      "item": [
+        {
+          "name": "01 The platforms",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/v1/connectors",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const p = Object.fromEntries(pm.response.json().Platforms.map(x => [x.platform, x.supported]));",
+                  "pm.test(\"DHIS2 is supported\", () => pm.expect(p.DHIS2).to.be.true);",
+                  "pm.test(\"CommCare and Reveal are not yet\", () => { pm.expect(p.COMMCARE).to.be.false; pm.expect(p.REVEAL).to.be.false; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Finding programs needs the partner's sign-in (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/connectors/dhis2/_find",
+            "description": "Signed in (Bearer token from /v1/auth/google), this reads the DHIS2 demo's programs; see the README, Connect a platform.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Connection\": {\n    \"url\": \"https://play.im.dhis2.org/dev\",\n    \"username\": \"admin\",\n    \"password\": \"district\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"SIGN_IN_REQUIRED\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"SIGN_IN_REQUIRED\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "13. Places from OpenStreetMap and name matching",
+      "item": [
+        {
+          "name": "01 Nigeria's states, from OpenStreetMap",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/v1/areas?parent=nigeria",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const a = pm.response.json().Areas;",
+                  "pm.test(\"37 states\", () => pm.expect(a.length).to.eql(37));",
+                  "pm.test(\"named Province\", () => pm.expect(a[0].levelName).to.eql(\"Province\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Bauchi's LGAs include Jama'Are",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/v1/areas?parent=nigeria/bauchi",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Jama'Are\", () => pm.expect(pm.response.json().Areas.map(x => x.name)).to.include(\"Jama'Are\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Fetching a country needs the admin key (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/areas/_fetchOsm",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"countryCode\": \"NG\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Nigeria is already loaded: once only (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/areas/_fetchOsm",
+            "description": "With \"refresh\": true it fetches again from OpenStreetMap (needs internet). Another country: {\"countryCode\": \"KE\", \"levels\": [{\"adminLevel\": 4, \"name\": \"County\"}, {\"adminLevel\": 6, \"name\": \"Sub-county\"}]}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"countryCode\": \"NG\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"AREA_LIST_ALREADY_FETCHED\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"AREA_LIST_ALREADY_FETCHED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 A country is its two-letter code (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/areas/_fetchOsm",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"countryCode\": \"Nigeria\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"INVALID_COUNTRY_CODE\", () => pm.expect(pm.response.json().Errors.map(e => e.code)).to.include(\"INVALID_COUNTRY_CODE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 HCM adds a campaign: codes are read as names and matched",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "Codes hold the name after the numbers: NIGERIA_NI_02_01_BASSA is Bassa under 02 (Kogi), not the Bassa in Plateau. The hierarchy type is new each run, so the codes are matched afresh.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-postman-osm-{{runId}}\",\n    \"tenantId\": \"ng\",\n    \"campaignName\": \"SMC Kogi and Bauchi (Postman)\",\n    \"projectType\": \"SMC\",\n    \"hierarchyType\": \"NGPM{{runId}}\",\n    \"startDate\": 1811462400000,\n    \"endDate\": 1812326399999,\n    \"boundaries\": [\n      {\n        \"code\": \"NIGERIA_NI\",\n        \"type\": \"COUNTRY\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_02_KOGI\",\n        \"type\": \"PROVINCE\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_02_01_BASSA\",\n        \"type\": \"DISTRICT\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_02_01_01_IKENDE\",\n        \"type\": \"ADMINISTRATIVEPOST\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_01_BAUCHI\",\n        \"type\": \"PROVINCE\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_01_04_JAMAARE\",\n        \"type\": \"DISTRICT\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_01_09_XYZ_{{runId}}\",\n        \"type\": \"DISTRICT\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json(); pm.collectionVariables.set(\"osmCampaignId\", r.Campaign.id);",
+                  "const w = r.ClashCheck.warnings.join(\"\\n\");",
+                  "pm.test(\"Jamaare is read as Jama'Are\", () => pm.expect(w).to.include(\"was read as Nigeria / Bauchi / Jama'Are\"));",
+                  "pm.test(\"an unknown name waits for the administrator\", () => pm.expect(w).to.include(\"until the administrator picks its place\"));",
+                  "pm.test(\"a ward counts as its LGA\", () => pm.expect(w).to.include(\"lie below the area list\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Its places: Kogi's Bassa and Jama'Are",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/v1/campaign/{{osmCampaignId}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const a = pm.response.json().areas;",
+                  "pm.test(\"Bassa in Kogi\", () => pm.expect(a).to.include(\"nigeria/kogi/bassa\"));",
+                  "pm.test(\"not the Bassa in Plateau\", () => pm.expect(a).to.not.include(\"nigeria/plateau/bassa\"));",
+                  "pm.test(\"Jama'Are in Bauchi\", () => pm.expect(a).to.include(\"nigeria/bauchi/jama are\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 A partner adds a campaign in Kogi / Bassa: flagged with HCM's",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"campaignName\": \"SMC Bassa (Postman partner {{runId}})\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"Postman partner\",\n    \"startDate\": 1811462400000,\n    \"endDate\": 1812326399999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kogi\",\n          \"Bassa\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"MANUAL\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json(); pm.collectionVariables.set(\"osmPartnerExternalId\", r.Campaign.externalId);",
+                  "pm.test(\"flagged with the HCM campaign\", () => pm.expect(r.ClashCheck.results.map(x => x.otherCampaign.campaignName)).to.include(\"SMC Kogi and Bauchi (Postman)\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 A partner's misspelled name is corrected (check, saves nothing)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/clash/_check",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"campaignName\": \"Bednets (Postman check)\",\n    \"projectType\": \"BEDNET\",\n    \"startDate\": 1811462400000,\n    \"endDate\": 1812326399999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Bauchi\",\n          \"Jamaare\"\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"read as Jama'Are\", () => pm.expect(pm.response.json().warnings.join(\" \")).to.include(\"was read as Nigeria / Bauchi / Jama'Are\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 Names for the administrator to match",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/areas/matches?country=Nigeria&status=NEEDS_MATCHING",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const m = pm.response.json().Matches.find(x => x.given === \"NIGERIA_NI_01_09_XYZ_\" + pm.collectionVariables.get(\"runId\"));",
+                  "pm.test(\"the unknown name is listed\", () => pm.expect(m).to.be.an(\"object\"));",
+                  "if (m) pm.collectionVariables.set(\"osmMatchId\", m.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 The administrator picks its place",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/areas/matches/_decide",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{osmMatchId}}\",\n  \"areaPath\": [\n    \"Nigeria\",\n    \"Bauchi\",\n    \"Toro\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const m = pm.response.json().Match;",
+                  "pm.test(\"confirmed as Toro\", () => { pm.expect(m.status).to.eql(\"CONFIRMED\"); pm.expect(m.areaKey).to.eql(\"nigeria/bauchi/toro\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12 HCM syncs: the picked place is used",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-postman-osm-{{runId}}\",\n    \"tenantId\": \"ng\",\n    \"campaignName\": \"SMC Kogi and Bauchi (Postman)\",\n    \"projectType\": \"SMC\",\n    \"hierarchyType\": \"NGPM{{runId}}\",\n    \"startDate\": 1811462400000,\n    \"endDate\": 1812326399999,\n    \"boundaries\": [\n      {\n        \"code\": \"NIGERIA_NI\",\n        \"type\": \"COUNTRY\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_02_KOGI\",\n        \"type\": \"PROVINCE\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_02_01_BASSA\",\n        \"type\": \"DISTRICT\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_02_01_01_IKENDE\",\n        \"type\": \"ADMINISTRATIVEPOST\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_01_BAUCHI\",\n        \"type\": \"PROVINCE\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_01_04_JAMAARE\",\n        \"type\": \"DISTRICT\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_01_09_XYZ_{{runId}}\",\n        \"type\": \"DISTRICT\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"nothing left out any more\", () => pm.expect(pm.response.json().ClashCheck.warnings.join(\" \")).to.not.include(\"until the administrator\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13 Partner cancels (cleans up for the next run)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"{{osmPartnerExternalId}}\",\n    \"sourceSystem\": \"MANUAL\",\n    \"campaignName\": \"SMC Bassa (Postman partner {{runId}})\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"Postman partner\",\n    \"status\": \"cancelled\",\n    \"startDate\": 1811462400000,\n    \"endDate\": 1812326399999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kogi\",\n          \"Bassa\"\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14 HCM cancels (cleans up for the next run)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-postman-osm-{{runId}}\",\n    \"tenantId\": \"ng\",\n    \"campaignName\": \"SMC Kogi and Bauchi (Postman)\",\n    \"projectType\": \"SMC\",\n    \"hierarchyType\": \"NGPM{{runId}}\",\n    \"startDate\": 1811462400000,\n    \"endDate\": 1812326399999,\n    \"boundaries\": [\n      {\n        \"code\": \"NIGERIA_NI\",\n        \"type\": \"COUNTRY\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_02_KOGI\",\n        \"type\": \"PROVINCE\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_02_01_BASSA\",\n        \"type\": \"DISTRICT\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_02_01_01_IKENDE\",\n        \"type\": \"ADMINISTRATIVEPOST\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_01_BAUCHI\",\n        \"type\": \"PROVINCE\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_01_04_JAMAARE\",\n        \"type\": \"DISTRICT\"\n      },\n      {\n        \"code\": \"NIGERIA_NI_01_09_XYZ_{{runId}}\",\n        \"type\": \"DISTRICT\"\n      }\n    ],\n    \"status\": \"cancelled\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"cancelled\", () => pm.expect(pm.response.json().Campaign.status).to.eql(\"CANCELLED\"));"
                 ]
               }
             }
