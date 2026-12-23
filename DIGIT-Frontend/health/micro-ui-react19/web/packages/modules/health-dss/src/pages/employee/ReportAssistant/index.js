@@ -14,6 +14,7 @@ import { RA } from "../../../configs/reportAssistant/keys";
 import useNotifications from "../../../hooks/reportAssistant/useNotifications";
 import useReportJobs from "../../../hooks/reportAssistant/useReportJobs";
 import { saveReport } from "../../../services/reportAssistant/files";
+import { reportTenant } from "../../../services/reportAssistant/tenant";
 import { DEFAULT_REPORTS, SAMPLE_CAMPAIGNS, SAMPLE_TEMPLATES, reportById, sampleRows } from "../../../services/reportAssistant/mockData";
 
 /** The sample campaigns, plus the one the user came from on the campaign reports page. */
@@ -32,6 +33,8 @@ const ReportAssistant = () => {
   const query = new URLSearchParams(search);
   // The campaign the user came from, else the first one in the list.
   const [campaignNumber, setCampaignNumber] = useState(query.get("campaignNumber") || SAMPLE_CAMPAIGNS[0].number);
+  // Each report asked for records this tenant, as the report service expects.
+  const tenantId = reportTenant(window.globalConfigs, Digit.ULBService.getCurrentTenantId());
   const [tab, setTab] = useState("reports");
   const [choice, setChoice] = useState(null);
   const [templates, setTemplates] = useState(SAMPLE_TEMPLATES);
@@ -61,12 +64,12 @@ const ReportAssistant = () => {
 
   const onDownload = ({ report, name, columns, format, rows }) => {
     download(report, name, columns, format);
-    const id = add({ name, campaign: campaignNumber, state: "running", whenKey: RA.STARTED_NOW, reportId: report.id, columns, rows });
+    const id = add({ tenantId, name, campaign: campaignNumber, state: "running", whenKey: RA.STARTED_NOW, reportId: report.id, columns, rows });
     finish(`${t(RA.DOWNLOADING_NOTICE)} ${name}`, id);
   };
 
   const onSchedule = ({ name, when, reportId, columns, rows }) => {
-    const id = add({ name, campaign: campaignNumber, state: "scheduled", when, reportId, columns, rows });
+    const id = add({ tenantId, name, campaign: campaignNumber, state: "scheduled", when, reportId, columns, rows });
     finish(`${t(RA.SCHEDULED_NOTICE)} ${name} · ${when}`, id);
   };
 
