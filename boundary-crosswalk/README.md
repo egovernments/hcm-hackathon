@@ -15,14 +15,15 @@ Typical questions:
 | Part | State |
 |---|---|
 | Boundary subjects, shared-code mode, `/footprint`, `/compare`, `/locate`, `/translate` | Done |
-| Projects and campaigns as subjects, date overlap | Not built yet |
+| Projects and campaigns as subjects, date overlap, date window | Done |
 | Observed footprint from records, intended against observed | Not built yet |
 | Geometry mode (polygons and points to H3 cells), locate by latitude and longitude | Not built yet |
 
 ## Approach
 
-Everything is reduced to a **footprint**: a set of atoms. A boundary node is a **subject**
-that resolves to a footprint, and one engine compares any number of subjects.
+Everything is reduced to a **footprint**: a set of atoms. A boundary node, a project and a
+campaign are all **subjects** that resolve to a footprint, so one engine compares any mix of
+them, for any number of subjects.
 
 **The common unit is the leaf boundary code where trees share codes, and the H3 cell
 otherwise.** Only the first is built so far. The boundary service lets the same boundary code
@@ -37,7 +38,19 @@ Rules the service follows:
   units are returned. Units are counted equally (`weightedBy: units`).
 - **Zones, not only pairs.** Each atom gets a signature: the set of subjects covering it.
   Atoms with the same signature form a zone. The pairwise matrix is derived from the zones.
-- **Hierarchy type is always named** by the caller. The service never picks one.
+- **Children win for projects too.** A project holds one boundary. A campaign is a set of
+  projects, and only its projects with no child project place units. A root project usually
+  sits on the whole country, so using it would make every campaign cover everything. What
+  the root's boundary holds and no childless project covers is a "gap" finding.
+- **Hierarchy type is never guessed.** It is required for a boundary. A project does not
+  record the type it was created with, so for a project or campaign the caller names it, or
+  the service uses the single type whose tree holds every project boundary at the level the
+  project names, and says so (`hierarchyTypeFrom`). With no such type or several, the answer
+  is 422 asking for it.
+- **Dates are not part of a footprint.** Each zone and each pair carries the number of days
+  on which all its dated subjects are active together (both end days counted, UTC). A
+  boundary has no dates and is left out of that count. A project with no end date is open:
+  the count is then `null` unless another subject or the window closes it.
 - **Trees with no leaf code in common are not compared.** The answer is `comparable: false`
   with the reason, because "0% overlap" would be false. Trees that share some codes are
   compared, and each tree reports the share of its leaves the other also has, so "covers
@@ -70,8 +83,8 @@ docker run --rm -e PORT=8080 -p 8080:8080 boundary-crosswalk
 
 ### Seed dataset
 
-`seed/demo/` is **made up**. No place, code or name in it is real. It is written in the
-boundary service's own response shape (hierarchy definition search and relationship search),
+`seed/demo/` is **made up**. No place, code, project or name in it is real. It is written in
+HCM's own response shapes (hierarchy definition search, relationship search, project search),
 so the same code path reads it and a live environment. Tenant `demo` has three hierarchy types:
 
 | Hierarchy type | Levels | Leaves |
@@ -80,6 +93,15 @@ so the same code path reads it and a live environment. Tenant `demo` has three h
 | `LOGISTICS` | COUNTRY > DEPOT_REGION > DISTRIBUTION_HUB > VILLAGE | the same twelve, grouped differently |
 | `SCHOOLS` | COUNTRY > SCHOOL_ZONE > CATCHMENT > VILLAGE | five of the twelve, one village of its own, and one catchment with no villages |
 
+Projects in `seed/demo/projects.json`:
+
+| Project ids | What | Dates |
+|---|---|---|
+| `bn-root` and five below it | Bednet campaign in `HEALTH`; three facilities have a project, `HF_DOVE` has none | 1 to 31 March 2026 |
+| `smc-root` and three below it | Malaria prevention campaign in `LOGISTICS`; two of three hubs have a project | 20 March to 10 April 2026 |
+| `sch-river` | One project on a school catchment | 1 to 5 May 2026 |
+| `open-dove` | One project with no end date | from 25 March 2026 |
+
 ### Against a live environment
 
 ```bash
@@ -87,7 +109,8 @@ HCM_URL=https://<hcm-host> .venv/bin/uvicorn app.main:app --port 8080
 ```
 
 Each request must then carry the caller's own HCM sign-in as `RequestInfo` (with `authToken`).
-The service forwards it to the boundary service and keeps no login of its own. It only reads.
+The service forwards it to the boundary service and the project service and keeps no login
+of its own. It only reads.
 
 ### Sign-in and access
 
@@ -114,7 +137,11 @@ Verified on the sandbox:
 So that a caller without the definition search is still served, the order of levels is read
 from the tree itself: each node carries its boundary type. Definitions are asked for only by
 `/locate` with `"hierarchyTypes": "all"`, with the caller's own sign-in, and are never kept;
-a caller who may not list them is told to name the hierarchy types instead.
+a caller who may not list them is told to name the hierarchy types instead. The same goes
+for working out a project's hierarchy type: a caller who may not list the types names one.
+
+Projects are read from the project service with the caller's sign-in on every request and
+are never cached, so the project service decides who may see a project.
 
 ### Settings
 
@@ -126,6 +153,7 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `HCM_TIMEOUT_SECONDS` | Time allowed for one boundary service call. |
 | `SEED_DIR` | Folder of the seed dataset. |
 | `BOUNDARY_DEFINITIONS_PATH`, `BOUNDARY_RELATIONSHIPS_PATH`, `BOUNDARY_DEFINITIONS_LIMIT` | The two boundary service calls used. |
+| `PROJECT_SEARCH_PATH`, `PROJECT_SEARCH_LIMIT` | The project search, and the most ids sent in one call. |
 | `TREE_CACHE_SECONDS`, `TREE_CACHE_MAX_TREES` | How long a loaded tree is kept, and how many. |
 | `MAX_SUBJECTS` | Most subjects in one `/compare`. |
 | `MAX_ATOMS_RETURNED` | Most atoms listed in one response when `includeAtoms` is set. |
@@ -134,7 +162,15 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 ## Calls
 
 Every `POST` body takes `tenantId` and, against a live environment, `RequestInfo`.
-A subject is `{"hierarchyType": "...", "code": "...", "label": "optional name"}`.
+A subject is one of:
+
+| Kind | Fields |
+|---|---|
+| `boundary` (the default) | `hierarchyType`, `code` |
+| `project` | `projectId`, optional `hierarchyType` |
+| `campaign` | `rootProjectId` (taken with its descendants) or `projectIds`, optional `hierarchyType` |
+
+Each takes an optional `label`; labels must differ within one request.
 Atoms are listed only when `includeAtoms` is `true`.
 
 ### `POST /compare`
@@ -181,7 +217,51 @@ curl -s localhost:8080/compare -H 'content-type: application/json' -d '{
 }
 ```
 
-Any number of subjects from two up to `MAX_SUBJECTS`, from any mix of hierarchy types.
+Any number of subjects from two up to `MAX_SUBJECTS`, of any mix of kinds and hierarchy types.
+
+Two campaigns created in different trees, with a date window:
+
+```bash
+curl -s localhost:8080/compare -H 'content-type: application/json' -d '{
+  "tenantId": "demo",
+  "subjects": [
+    {"kind": "campaign", "rootProjectId": "bn-root", "hierarchyType": "HEALTH", "label": "bednets"},
+    {"kind": "campaign", "rootProjectId": "smc-root", "hierarchyType": "LOGISTICS", "label": "malaria"}
+  ],
+  "window": {"from": "2026-03-01", "to": "2026-04-30"}
+}'
+```
+
+The parts of the answer that are new for dated subjects:
+
+```json
+{
+  "zones": [
+    {"subjects": ["bednets", "malaria"], "units": 7, "datedSubjects": 2, "overlapDays": 12,
+     "overlapFrom": "2026-03-20", "overlapTo": "2026-03-31"},
+    {"subjects": ["bednets"], "units": 2, "datedSubjects": 1, "overlapDays": 31,
+     "overlapFrom": "2026-03-01", "overlapTo": "2026-03-31"}
+  ],
+  "matrix": [
+    {"a": "bednets", "b": "malaria", "sharedUnits": 7, "shareOfAInB": 0.7778,
+     "shareOfBInA": 1.0, "onlyInA": 2, "onlyInB": 0, "datedSubjects": 2, "overlapDays": 12,
+     "overlapFrom": "2026-03-20", "overlapTo": "2026-03-31"}
+  ],
+  "findings": [
+    {"kind": "gap", "count": 3, "subject": "bednets",
+     "message": "units inside the root project's boundary that no project without children covers"},
+    {"kind": "gap", "count": 5, "subject": "malaria",
+     "message": "units inside the root project's boundary that no project without children covers"}
+  ],
+  "window": {"from": "2026-03-01", "to": "2026-04-30"},
+  "outsideWindow": []
+}
+```
+
+With a `window`, a dated subject that is not active on any of its days is left out and named
+in `outsideWindow`, and overlap days are counted inside the window only. Boundaries stay in.
+Each subject in the answer also carries `activeFrom`, `activeTo`, `projects`,
+`projectsPlacingUnits` and `hierarchyTypeFrom`.
 
 ### `POST /footprint`
 
@@ -233,8 +313,16 @@ and 502 when HCM fails. HCM's own error text is never passed on or logged.
 
 ## Limits and gaps
 
-- Only boundary subjects and shared-code mode exist. Two trees with no leaf code in common
-  get `comparable: false`; the H3 modes that would answer them are not built.
+- Only shared-code mode exists. Two trees with no leaf code in common get
+  `comparable: false`; the H3 modes that would answer them are not built.
+- The project search has been tested against a stand-in and the seed data, not yet against a
+  live environment. Whether it returns descendants flat or nested, both are read.
+- A campaign's dates are the earliest start and latest end of its childless projects. When
+  they differ the answer carries a "dates differ" finding, but one period is still used.
+- A project placed above the lowest level counts every leaf under its boundary, whether or
+  not work is planned in each.
+- Working out a project's hierarchy type loads every tree of the tenant the caller can read,
+  up to `TREE_CACHE_MAX_TREES`; beyond that the type must be named.
 - Sharing a code is taken to mean sharing a place. Two trees that reuse a code for different
   places would be compared wrongly; the service cannot detect that without geometry.
 - A code that appears twice in one tree keeps its first place; the count is returned as a
