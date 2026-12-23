@@ -35,6 +35,8 @@ docker build -f report-service/Dockerfile -t report-service .
 - The image runs as a non-root user.
 - The image holds no tenant configuration. Mount the config files at run time and point the `REPORT_CONFIG_*` variables at them.
 
+To run the service with its database and Airflow, see `../compose/README.md`.
+
 ## Configuration
 
 All settings live in `src/main/resources/application.yml` and can be overridden by environment variables.

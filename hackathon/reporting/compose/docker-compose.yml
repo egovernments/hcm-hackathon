@@ -1,0 +1,75 @@
+name: hcm-report
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: report
+      POSTGRES_USER: ${REPORT_DB_USER:?}
+      POSTGRES_PASSWORD: ${REPORT_DB_PASSWORD:?}
+    volumes:
+      - report-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      retries: 12
+    mem_limit: 256m
+
+  report-service:
+    build:
+      context: ..
+      dockerfile: report-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
+      REPORT_DB_URL: jdbc:postgresql://postgres:5432/report
+      REPORT_DB_USER: ${REPORT_DB_USER:?}
+      REPORT_DB_PASSWORD: ${REPORT_DB_PASSWORD:?}
+      REPORT_INTERNAL_CREDENTIAL: ${REPORT_INTERNAL_CREDENTIAL:?}
+      REPORT_CONFIG_TEMPLATES_FILE: /config/templates.json
+      REPORT_CONFIG_ROLE_MAPPING_FILE: /config/service/role-mapping.json
+      REPORT_CONFIG_LIMITS_FILE: /config/service/limits.json
+      REPORT_CONFIG_BOUNDARY_HIERARCHY_FILE: /config/service/boundary-hierarchy.json
+      REPORT_ANALYTICS_HOST: ${REPORT_ANALYTICS_HOST:?}
+      REPORT_ANALYTICS_PORT: ${REPORT_ANALYTICS_PORT:?}
+      REPORT_ANALYTICS_SECURE: ${REPORT_ANALYTICS_SECURE:-true}
+      REPORT_ANALYTICS_DATABASE: ${REPORT_ANALYTICS_DATABASE:?}
+      REPORT_ANALYTICS_USERNAME: ${REPORT_ANALYTICS_USERNAME:?}
+      REPORT_ANALYTICS_PASSWORD: ${REPORT_ANALYTICS_PASSWORD:?}
+      REPORT_PLATFORM_DB_URL: ${REPORT_PLATFORM_DB_URL:?}
+      REPORT_PLATFORM_DB_USER: ${REPORT_PLATFORM_DB_USER:?}
+      REPORT_PLATFORM_DB_PASSWORD: ${REPORT_PLATFORM_DB_PASSWORD:?}
+      REPORT_WORKFLOW_BASE_URL: http://airflow:8080
+      REPORT_WORKFLOW_USERNAME: admin
+      REPORT_WORKFLOW_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?}
+      REPORT_WORKFLOW_DAG_REPORT_GENERATE: report_generate
+      REPORT_WORKFLOW_DAG_SCHEDULE_DISPATCH: schedule_dispatcher
+      REPORT_FILESTORE_ADAPTER: ${REPORT_FILESTORE_ADAPTER:-db}
+    volumes:
+      - ../report-service/config:/config/service:ro
+      - ../../hcm_report_templates.json:/config/templates.json:ro
+    ports:
+      - "127.0.0.1:18080:8080"
+    mem_limit: 768m
+
+  airflow:
+    build: ../../airflow
+    environment:
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?}
+      AIRFLOW_CONN_REPORT_SERVICE: '{"conn_type": "http", "host": "report-service", "schema": "http", "port": 8080, "password": "${REPORT_INTERNAL_CREDENTIAL:?}", "extra": {"base_path": "/report-service-internal/v1"}}'
+      REPORT_SERVICE_EXECUTE_PATH: /internal/runs/_execute
+      REPORT_SERVICE_STATUS_PATH: /internal/runs/_execute
+      REPORT_RUN_POLL_SECONDS: 5
+      AIRFLOW__API__WORKERS: 1
+      AIRFLOW__CORE__PARALLELISM: 2
+    volumes:
+      # schedule_dispatcher calls an operation that still answers 501; remove this line once it is built
+      - /dev/null:/opt/airflow/dags/schedule_dispatcher.py:ro
+    ports:
+      - "127.0.0.1:18081:8080"
+    mem_limit: 1800m
+
+volumes:
+  report-db:
