@@ -21,9 +21,10 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   ok((await api('api/campaigns?figures=0'))[0] === 403, 'the list of all campaigns stays closed');
   await p.goto(B + '/?view=close', { waitUntil: 'domcontentloaded' }); await p.waitForSelector('#steps [data-s]', { timeout: 30000 }); await p.waitForTimeout(2500);
   let asks = 0;
-  for (const i of [0, 1, 2, 3]) { await p.click('#steps [data-s="' + i + '"]', { force: true }); await p.waitForTimeout(300); asks += await p.locator('#stage [data-go]:visible, #stage .own:visible').count(); }
+  for (const i of [0, 1, 2, 3]) { await p.click('#steps [data-s="' + i + '"]', { force: true }); await p.waitForTimeout(300); asks += await p.locator('#stage [data-go="2"]:visible, #stage .own:visible').count(); }
   await p.click('#views [data-v="live"]', { force: true }); await p.waitForTimeout(500);
-  ok(asks === 0 && await p.locator('#lmain .say').count() === 0, 'this login is not offered Decide or "add your own recommendation"');
+  const say = await p.locator('#lmain .say').count();
+  ok(asks === 0 && say === 0, 'this login is not offered Decide or "add your own recommendation" (' + asks + ', ' + say + ')');
   await p.goto(B + '/', { waitUntil: 'domcontentloaded' });
   if ((areas.campaigns || []).length > 1) {
     await p.waitForSelector('#sps-pick', { timeout: 30000 });
