@@ -8,6 +8,8 @@
  *    the SOP file marks ifMissed "blocking";
  *  - optional fields (DOB, gender, phone, address lines) never produce a gap;
  *  - fewer names than members is itself blocking;
+ *  - a child under five who is at home and whose fever is unknown is blocking,
+ *    and the line asks only for what is missing;
  *  - a child under five with no dose, refusal, referral or absence said is
  *    blocking, and absent needs the transcript's word for it (merge.ts);
  *  - round 2+ can only supply facts, never take them back (merge.ts);
@@ -21,7 +23,7 @@
 import type { DeliveryLine, Gap, VisitCapture, VisitResult } from '../../contracts';
 import { sickChildrenDosed, type Breach } from './breach';
 import type { BrainSopScenario, BrainTenantConfig, SopStep } from './config';
-import { mergeWithPrevious, openSteps, stepSupplied } from './merge';
+import { feverNeeded, feverUnknown, mergeWithPrevious, openSteps, stepSupplied } from './merge';
 import type { RawModelResult, RawSopCheck } from './schema';
 import {
   allGoodSummary,
@@ -110,6 +112,11 @@ function stepReports(
         return [{ step, kind, status: status as RawSopCheck['status'] }];
       }
       const status = s.id === scenario?.id ? reported.get(step.id) : undefined;
+      if (status && step.needs === 'eligibility') {
+        // Decided from the recorded answers, not from the model's reading of the step.
+        const unknown = feverUnknown(raw, facts.children).length > 0;
+        return [{ step, kind, status: unknown ? ('missed' as const) : ('covered' as const) }];
+      }
       return status ? [{ step, kind, status }] : [];
     }),
   );
@@ -137,7 +144,8 @@ function sopGaps(
   config: BrainTenantConfig,
 ): Gap[] {
   return reports.flatMap(({ step, status, silent }) => {
-    if (silent) return [];
+    // The fever question has its own lines, per child (feverGaps).
+    if (silent || step.needs === 'eligibility') return [];
     const blocking = step.ifMissed === 'blocking';
     if (status === 'covered' || (status === 'partial' && !blocking)) return [];
     if (step.speakOnlyIf && facts.sick.size) return [];
@@ -152,6 +160,49 @@ function sopGaps(
       },
     ];
   });
+}
+
+/**
+ * The blocking lines for children whose fever is unknown, asking only for what
+ * is missing: "well or fever" when neither was answered, fever alone when the
+ * child is known to be well or sick.
+ */
+function feverLines(
+  who: number[],
+  individuals: Array<{ name?: string }>,
+  eligibility: Array<{ individualIndex: number; sick?: boolean | null }>,
+  config: BrainTenantConfig,
+): string[] {
+  const wellKnown = (i: number) =>
+    eligibility.some((e) => e.individualIndex === i && typeof e.sick === 'boolean');
+  const both = config.sopScenarios
+    .flatMap((s) => s.requiredActions)
+    .find((step) => step.needs === 'eligibility');
+  const names = (list: number[]) => joinNames(list.map((i) => individuals[i]?.name ?? ''));
+  const feverOnly = who.filter((i) => wellKnown(i) || !both);
+  const neither = who.filter((i) => !feverOnly.includes(i));
+  return [
+    ...(neither.length && both ? [fill(both.spoken, { child: names(neither) })] : []),
+    ...(feverOnly.length ? [fill(config.lines.fields.fever.spoken, { child: names(feverOnly) })] : []),
+  ].map((line) => mustFix(config, line));
+}
+
+function feverGaps(
+  reports: StepReport[],
+  raw: RawModelResult,
+  facts: ChildFacts,
+  config: BrainTenantConfig,
+): Gap[] {
+  const unknown = feverUnknown(raw, facts.children);
+  // A step left open last round closes only on the words that answered it.
+  const stepOpen = reports.some((r) => r.step.needs === 'eligibility' && r.status !== 'covered');
+  const who = unknown.length ? unknown : stepOpen ? feverNeeded(raw, facts.children) : [];
+  return feverLines(who, raw.individuals, raw.eligibility, config).map((spoken) => ({
+    type: 'sop' as const,
+    blocking: true,
+    priority: 1 as const,
+    spoken,
+  }));
 }
 
 /** One blocking line per dosed sick child whose referral is not yet recorded. */
@@ -260,6 +311,13 @@ export function filingBlockers(result: VisitResult, config: BrainTenantConfig): 
     if (age === null || age >= config.campaign.ageMandatoryUnderYears) return;
     if (!delivery.some((d) => d?.individualIndex === i)) lines.push(outcomeLine(person.name, config));
   });
+  // Nor is a dose filed for a child whose fever was never answered.
+  const eligibility = Array.isArray(result.eligibility) ? result.eligibility : [];
+  const unasked = delivery
+    .filter((d) => d?.status === 'delivered')
+    .map((d) => d.individualIndex)
+    .filter((i) => !eligibility.some((e) => e?.individualIndex === i && typeof e.fever === 'boolean'));
+  lines.push(...feverLines(unasked, result.individuals, eligibility, config));
   lines.push(...breachLines(sickChildrenDosed(result), result.individuals, config));
   return [...new Set(lines)];
 }
@@ -402,6 +460,7 @@ export function toVisitResult(
   const blocking = [
     ...breachLines(breaches, raw.individuals, config).map((line) => gap('sop', true, line)),
     ...steps.filter((g) => g.blocking),
+    ...feverGaps(reports, raw, facts, config),
     ...fieldGaps(raw, config, facts),
     ...outcomeGaps(raw, config, facts),
   ];

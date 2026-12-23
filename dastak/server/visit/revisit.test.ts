@@ -41,7 +41,12 @@ const result: VisitResult = {
     product: 'SPAQ 2',
     status: 'delivered' as const,
   })),
-  eligibility: [],
+  eligibility: [1, 2, 3].map((individualIndex) => ({
+    individualIndex,
+    sick: false,
+    fever: false,
+    spaqRecently: false,
+  })),
   gaps: [],
   hcmOutcome: 'delivered',
   allClear: true,

@@ -503,7 +503,8 @@ async function phaseOffline(): Promise<void> {
       scenario: { id: 'normal_delivery', confidence: 1 },
       sop: [],
       delivery: [{ individualIndex: 1, product: 'SPAQ 2', status: 'delivered' }],
-      eligibility: [],
+      // Fever answered: confirm refuses a dose for a child it was never asked about.
+      eligibility: [{ individualIndex: 1, sick: false, fever: false, spaqRecently: false }],
       gaps: [],
       hcmOutcome: 'delivered',
       allClear: true,

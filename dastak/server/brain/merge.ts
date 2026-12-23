@@ -263,9 +263,35 @@ export function openSteps(previous: VisitResult | undefined, config: BrainTenant
     .filter((step) => step.ifMissed === 'blocking' && open.has(step.item));
 }
 
+/**
+ * Children whose fever answer the visit still needs: every child under five
+ * who is at home and not refused or referred. `children` is every child known.
+ */
+export function feverNeeded(raw: RawModelResult, children: number[]): number[] {
+  const exempt = new Set(
+    raw.delivery
+      .filter((d) => d.status !== 'delivered' && d.status !== 'pending')
+      .map((d) => d.individualIndex),
+  );
+  return children.filter((i) => !exempt.has(i));
+}
+
+/** Of those, the ones whose fever is unknown: not asked, or asked and not answered. */
+export function feverUnknown(raw: RawModelResult, children: number[]): number[] {
+  return feverNeeded(raw, children).filter(
+    (i) => !raw.eligibility.some((e) => e.individualIndex === i && e.fever !== null),
+  );
+}
+
 /** Whether the merged visit now holds what an open step was asking for. */
 export function stepSupplied(step: SopStep, raw: RawModelResult, transcript: string): boolean {
   const report = raw.sop.find((s) => s.id === step.id);
+  if (step.needs === 'eligibility') {
+    // Nobody left to ask about, or the answer was really said.
+    const children = [...new Set([...raw.delivery, ...raw.eligibility].map((l) => l.individualIndex))];
+    if (feverNeeded(raw, children).length === 0) return true;
+    if (feverUnknown(raw, children).length > 0) return false;
+  }
   if (report?.status !== 'covered' || !quoted(transcript, report.quote)) return false;
 
   const lines = (status: string) => raw.delivery.filter((d) => d.status === status);
@@ -274,13 +300,6 @@ export function stepSupplied(step: SopStep, raw: RawModelResult, transcript: str
   if (step.needs === 'recipientName') {
     const dosed = lines('delivered');
     return dosed.length === 0 || dosed.some((d) => d.recipientName);
-  }
-  if (step.needs === 'eligibility') {
-    return lines('delivered').every((d) =>
-      raw.eligibility.some(
-        (e) => e.individualIndex === d.individualIndex && (e.sick !== null || e.fever !== null),
-      ),
-    );
   }
   return true;
 }
