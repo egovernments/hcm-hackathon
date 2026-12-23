@@ -60,10 +60,12 @@ class SuggestionApiController {
     }
 
     private SuggestionBulkResponse all(RequestInfo asked) {
+        // The run first: an analysis that finishes in between must not look done with its suggestions missing.
+        SuggestionBulkResponse.Run run = learning.lastRun().map(SuggestionMapper::run).orElse(null);
         List<Suggestion> found = learning.suggestions().stream().map(SuggestionMapper::suggestion).toList();
         return SuggestionBulkResponse.builder().responseInfo(ResponseInfoFactory.createResponseInfo(asked, true)).totalCount((long) found.size())
                 .campaignNumber(learning.campaign()).ready(learning.isReady()).aiOn(learning.hasAgent())
-                .lastRun(learning.lastRun().map(SuggestionMapper::run).orElse(null)).suggestions(found)
+                .lastRun(run).suggestions(found)
                 .memory(learning.memory().stream().map(SuggestionMapper::learned).toList()).build();
     }
 }
