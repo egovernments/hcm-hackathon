@@ -2,8 +2,7 @@
 
 Only our own runs count: our run log (insights_run, insights_run_rule, insights_run_finish) and the cards those runs put
 in recommendation.
-Read only; every write goes through Kafka and egov-persister.
-To be replaced by a search API (API.md) so that the DAG no longer connects to Postgres.
+Read only; the writes are in db_store.
 """
 from __future__ import annotations
 
@@ -11,11 +10,12 @@ import json
 
 
 class NbaReads:
-    def __init__(self, url: str):
+    def __init__(self, db: dict):
+        """db: see db_store.connection()."""
         import psycopg
         from psycopg.rows import dict_row
 
-        self.db = psycopg.connect(url, autocommit=True, row_factory=dict_row, connect_timeout=10)
+        self.db = psycopg.connect(**db, autocommit=True, row_factory=dict_row, connect_timeout=10)
 
     def close(self):
         self.db.close()

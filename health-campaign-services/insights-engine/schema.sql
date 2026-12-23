@@ -1,5 +1,5 @@
 -- Postgres tables written by the engine.
--- Written through Kafka and egov-persister (utilities/airflow-dags/persister/supervisor-nba-recommendation-persister.yml):
+-- Written by the DAG (utilities/airflow-dags/dags/supervisor_next_best_action/db_store.py), one transaction per run:
 -- every row is inserted once and never changed. A run's rows are shown only after its insights_run_finish row exists.
 
 -- One row per run: the readiness log.
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS insights_run_finish (
 -- fired, or with cleared = true where it fired yesterday and not today. Same columns as the recommendation
 -- engine's card table (recommendation-engine/engine/postgres_tables.sql), except areas, area_names and workers:
 -- plain comma-separated text ("C28, C29") here, text[] there.
--- Written by egov-persister (utilities/airflow-dags/persister/supervisor-nba-recommendation-persister.yml).
+-- Written by the DAG (utilities/airflow-dags/dags/supervisor_next_best_action/db_store.py).
 CREATE TABLE IF NOT EXISTS recommendation (
   recommendation_id uuid PRIMARY KEY, tenant_id text NOT NULL, campaign_number text NOT NULL, campaign_type text NOT NULL, day date NOT NULL, campaign_day int NOT NULL, facility text NOT NULL,
   level_two_code text, level_three_code text, level_four_code text, level_five_code text,      -- state, LGA, ward, facility: for filters
