@@ -268,6 +268,13 @@ class Days:
         current = bool(last) and last.get("total_days", facts.get("total_days")) == facts.get("total_days")
         shown = [dict(r, decision=decisions.get(r["key"]), follow_up=_follow_up(r, decisions.get(r["key"]), run["run_no"])) for r in recs]
         teams = plan_mod.build(facts, recs, decisions, changes, spread=spread, owed=self._owed(day, facts))
+        # A team's card says what tomorrow would be with nothing decided: that includes its share of earlier arrears.
+        taken = {t["id"]: t["owed"]["taken"] for t in teams if t.get("owed") and t["owed"]["taken"]}
+        for r in shown:
+            extra = taken.get(r["key"].split(":")[-1])
+            if extra:
+                r["evidence"] = [dict(e, value=str(int(e["value"]) + extra)) if e["label"] == "tomorrow as is" and e["value"].isdigit() else e
+                                 for e in r["evidence"]]
         same = current and last["changes"] == changes and last["decisions"] == _acts(decisions)
         # Data that arrived after the plan was confirmed can move a target. The confirmed version is then not what the
         # figures say any more: it stays with the teams, and the difference is shown until a new version is confirmed.

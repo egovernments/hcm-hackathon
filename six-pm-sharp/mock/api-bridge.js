@@ -44,7 +44,8 @@
   const signed = (n) => (n > 0 ? '+' : '−') + Math.abs(n);
   const toTeam = (t) => ({id: t.id, n: esc(t.name), done: t.done, late: t.late_done, sync: t.sync, last: esc(t.last || 'no data'), plan: t.planned, cap: t.capacity});
 
-  function toRec(r, names) {
+  function toRec(r, names, arrears) {
+    const tid = Object.keys(names).find((k) => names[k] === r.place), owes = tid && arrears ? arrears[tid] || 0 : 0; // a team's card also says what it owes from earlier days
     const acts = r.actions.map((a) => {
       const x = {l: esc(a.label)};
       if (a.check_by) x.wait = esc(a.check_by);
@@ -62,7 +63,7 @@
       return x;
     });
     return {id: r.key, key: r.key, rule: r.rule_id, sev: SEV[r.severity] || 'med', place: esc(r.place), issue: esc(r.name),
-      tag: (r.rank ? 'Priority ' + r.rank + ' · ' : '') + esc(r.history ? r.history.label : 'New today'), what: esc(r.what), ev: r.evidence.map((e) => [esc(e.value), esc(e.label)]),
+      tag: (r.rank ? 'Priority ' + r.rank + ' · ' : '') + esc(r.history ? r.history.label : 'New today'), what: esc(r.what), ev: r.evidence.map((e) => [esc(e.value), esc(e.label)]).concat(owes ? [[fmt(owes), 'owed from earlier days']] : []),
       risk: (r.at_stake && r.at_stake.value ? 'At stake: ' + fmt(r.at_stake.value) + ' ' + esc(r.at_stake.unit) + '. ' : '') + esc(r.risk), rec: 'Suggested first step: ' + acts[0].l.charAt(0).toLowerCase() + acts[0].l.slice(1) + '.', acts};
   }
 
@@ -82,7 +83,7 @@
     const names = Object.fromEntries(v.teams.map((t) => [t.id, esc(t.name)]));
     Object.assign(TO, names);
     TD[d] = v.teams.map(toTeam);
-    RD[d] = v.recommendations.filter((r) => r.rule_id !== 'own').map((r) => toRec(r, names));
+    RD[d] = v.recommendations.filter((r) => r.rule_id !== 'own').map((r) => toRec(r, names, v.arrears));
     return stateOf(v, RD[d]);
   }
 

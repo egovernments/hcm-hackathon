@@ -35,6 +35,17 @@ class ArrearsTest(unittest.TestCase):
             self.days.view(2)
         self.assertIn("has not started", str(e.exception))
 
+    def test_a_team_card_and_the_plan_give_the_same_figure_for_tomorrow(self):
+        v = self.days.view(2)
+        targets = {t["id"]: t["target"] for t in v["plan"]["teams"]}
+        seen = 0
+        for r in v["recommendations"]:
+            for e in r["evidence"]:
+                if e["label"] == "tomorrow as is":
+                    self.assertEqual(int(e["value"]), targets[r["key"].split(":")[-1]], r["key"])
+                    seen += 1
+        self.assertGreater(seen, 0)
+
     def test_arrears_are_never_negative(self):
         self.assertTrue(all(n >= 0 for n in self.days.view(2)["arrears"].values()))
 

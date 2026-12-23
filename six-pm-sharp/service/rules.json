@@ -84,14 +84,14 @@
     "dm_targets_base",
     "dm_campaign_daily_progress"
    ],
-   "when": "A team is under its day target by more than the buffer and the gap does not fit into tomorrow. A team under the low share of its target is raised at medium severity even when the gap fits, so the cause is looked at.",
+   "when": "A team is under its plan for the day by more than the buffer and the gap does not fit into tomorrow. A team under the low share of its plan is raised at medium severity even when the gap fits, so the cause is looked at.",
    "thresholds": {
     "buffer": 0.05,
     "capacity_factor": 1.28,
     "low_share": 0.6
    },
    "evidence": [
-    "share of target",
+    "of today's plan",
     "short",
     "tomorrow as is"
    ],
@@ -262,7 +262,7 @@
     "days_late": 1
    },
    "evidence": [
-    "share of target so far",
+    "of the plan so far",
     "finish at this pace",
     "planned end"
    ],
