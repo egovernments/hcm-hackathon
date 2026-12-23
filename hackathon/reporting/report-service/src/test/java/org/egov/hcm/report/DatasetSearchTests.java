@@ -110,8 +110,8 @@ class DatasetSearchTests {
     }
 
     @Test
-    void unmappedRoleGetsNothingAndAMissingUserIsDenied() throws Exception {
-        search(request("NO_SUCH_ROLE", null)).andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(0));
+    void unmappedRoleGetsCoverageAndAMissingUserIsDenied() throws Exception {
+        search(request("NO_SUCH_ROLE", null)).andExpect(status().isOk()).andExpect(jsonPath("$.datasets[*].code", contains("coverage")));
         search(request(null, null)).andExpect(status().isForbidden()).andExpect(jsonPath("$.Errors[0].code").value("SCOPE_DENIED"));
     }
 

@@ -125,6 +125,13 @@ public class ConfigFileAdapter implements ConfigPort {
     }
 
     @Override
+    public List<RoleAccess> roles(Collection<String> codes) {
+        List<RoleAccess> mapped = codes.stream().filter(code -> !RoleAccess.ANY.equals(code)).map(this::role)
+                .flatMap(Optional::stream).toList();
+        return mapped.isEmpty() && !codes.isEmpty() ? role(RoleAccess.ANY).stream().toList() : mapped;
+    }
+
+    @Override
     public Limits limits() {
         return limits;
     }

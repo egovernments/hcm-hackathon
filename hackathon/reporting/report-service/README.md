@@ -57,7 +57,7 @@ Tenant configuration is read from files at start-up. Each path has no default: a
 | Property | Environment variable | Holds |
 |---|---|---|
 | `report.config.templates-file` | `REPORT_CONFIG_TEMPLATES_FILE` | Report templates, dataset catalog, column, filter and value-set libraries, defaults (`../../hcm_report_templates.json`) |
-| `report.config.role-mapping-file` | `REPORT_CONFIG_ROLE_MAPPING_FILE` | Per role: `scopeLevel`, `templates` (codes or `*`), `personalData`, `historyVisibility` (`OWN`, `SCOPE`), `features` (`config/role-mapping.json`) |
+| `report.config.role-mapping-file` | `REPORT_CONFIG_ROLE_MAPPING_FILE` | Per role: `scopeLevel`, `templates` (codes or `*`), `personalData`, `historyVisibility` (`OWN`, `SCOPE`), `features`; the role `*` is the default entry (`config/role-mapping.json`) |
 | `report.config.limits-file` | `REPORT_CONFIG_LIMITS_FILE` | `warnRows`, optional `hardMaxRows`, `previewSampleRows`, `downloadLinkLifetime`, `runExecutorThreads` (`config/limits.json`) |
 | `report.config.boundary-hierarchy-file` | `REPORT_CONFIG_BOUNDARY_HIERARCHY_FILE` | Boundary types from top (level 1) to bottom, and `topLevelNames`, the HRMS names of the top level (`config/boundary-hierarchy.json`) |
 
@@ -70,7 +70,7 @@ Tenant configuration is read from files at start-up. Each path has no default: a
 - The files in `config/` are synthetic and tenant-neutral. Each is a JSON array of records, each record shaped like the `data` of an MDMS v2 master, so they can be uploaded unchanged.
 - Row limits per format and per file or sheet come from the templates' `output.rowLimits`; `limits.json` does not repeat them.
 - The rest of the service reads configuration through `ConfigPort`. `ConfigFileAdapter` is the only implementation; an MDMS-backed adapter replaces it at integration.
-- A role may run a template when the role mapping lists it (or `*`), the template's `access.roles` contains the role (or `*`), and the template is enabled. A role with no mapping gets no templates.
+- A role may run a template when the role mapping lists it (or `*`), the template's `access.roles` contains the role (or `*`), and the template is enabled. A user with roles of which none is mapped gets the default entry `*` (coverage only, no personal data, own history); without that entry such a user is denied. A user with no role at all is always denied.
 
 ## Scope
 
@@ -103,7 +103,7 @@ Resolution (`ScopeResolver`, DESIGN section 6):
 - Role: the mapped role of the token whose `scopeLevel` equals the area's level, else the deepest mapped role. A tie takes the first role code in alphabetical order.
 - When the area is above the role's level, the scope carries that role without personal data, whatever the mapping says.
 - `boundaryType` is the name of the area's level in `boundary-hierarchy.json`.
-- No jurisdiction, no mapped role or a campaign that is not covered answers `SCOPE_DENIED`.
+- No jurisdiction, no role entry (mapped or default) or a campaign that is not covered answers `SCOPE_DENIED`.
 - `scopeKey` = `tenant|campaign|role|root,root…` with the roots sorted.
 - Narrowing: every requested boundary code must lie on a path whose code at the scope level is one of the scope codes (checked by a scoped query, then again in Java). Any code outside, or unknown, answers `OUT_OF_SCOPE` with `boundaryCode`, `contextId` and `boundaryCount` in `params`. Inside, the scope becomes the requested codes at their own level. Codes at different levels answer `INVALID_REQUEST`.
 - Callers narrow through `ScopeService.resolve(identity, contextId, boundaryCodes, objectType, objectId)`, not `ScopeResolver.narrow` directly. On `OUT_OF_SCOPE` it writes one `SCOPE_REFUSED` audit row (outcome `REFUSED`, reason `OUT_OF_SCOPE`) with the caller, role, tenant, campaign, the caller's own scope key, the correlation id of the response and `detail` `{boundaryCount}`. The refused code is not stored: a boundary code in a request is unchecked text. `objectId` is empty when the request has no object yet.

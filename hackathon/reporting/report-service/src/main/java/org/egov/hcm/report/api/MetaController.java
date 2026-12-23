@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -136,7 +135,7 @@ public class MetaController implements MetaApi {
     @Override
     public ResponseEntity<DatasetSearchResponse> searchDatasets(DatasetSearchRequest request) {
         Identity identity = Identity.of(request.getRequestInfo(), request.getCriteria().getTenantId());
-        List<RoleAccess> roles = identity.roles().stream().map(config::role).flatMap(Optional::stream).toList();
+        List<RoleAccess> roles = config.roles(identity.roles());
         boolean personalAllowed = !roles.isEmpty() && roles.stream().allMatch(role -> Boolean.TRUE.equals(role.personalData()))
                 && resolver.contexts(identity).stream()
                         .allMatch(id -> resolver.resolve(identity, id).role().personalData());

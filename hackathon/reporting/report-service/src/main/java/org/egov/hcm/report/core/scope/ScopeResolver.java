@@ -8,7 +8,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.egov.hcm.report.core.config.RoleAccess;
@@ -47,7 +46,7 @@ public class ScopeResolver {
         Context context = covered(identity).stream().filter(c -> c.campaign().id().equals(contextId)).findFirst()
                 .orElseThrow(() -> denied(contextId));
         int level = context.roots().stream().mapToInt(List::size).min().orElseThrow(() -> denied(contextId));
-        RoleAccess role = identity.roles().stream().map(config::role).flatMap(Optional::stream)
+        RoleAccess role = config.roles(identity.roles()).stream()
                 .min(Comparator.comparing((RoleAccess r) -> level(r) != level)
                         .thenComparing(r -> -level(r)).thenComparing(RoleAccess::role))
                 .orElseThrow(() -> denied(contextId));

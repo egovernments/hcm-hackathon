@@ -121,6 +121,18 @@ class ContextSearchTests {
     }
 
     @Test
+    void anUnmappedRoleGetsCoverageOnlyAndNoRoleGetsNothing() throws Exception {
+        search(request(DISTRICT_A1, "DISTRIBUTOR", "north", "n0"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contexts[0].scopeKey").value("north|n0|*|N_D1"))
+                .andExpect(jsonPath("$.contexts[0].templates", contains("COVERAGE_BY_BOUNDARY")))
+                .andExpect(jsonPath("$.contexts[0].features").isEmpty())
+                .andExpect(jsonPath("$.contexts[0].role.personalData").value(false))
+                .andExpect(jsonPath("$.contexts[0].role.historyVisibility").value("OWN"));
+        assertForbidden(search(request(DISTRICT_A1, " ", "north", "n0")), "SCOPE_DENIED");
+    }
+
+    @Test
     void responseHasTheShapeOfTheContractExample() throws Exception {
         String body = search(request(NATIONAL, "NATIONAL_SUPERVISOR", "north", "n0"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -170,7 +182,6 @@ class ContextSearchTests {
         assertForbidden(search(request(NO_HRMS, "NATIONAL_SUPERVISOR", "north", "n0")), "SCOPE_DENIED");
         search(request(NO_HRMS, "NATIONAL_SUPERVISOR", "north", "n0"))
                 .andExpect(jsonPath("$.Errors[0].params.contextId").value("n0"));
-        assertForbidden(search(request(DISTRICT_A1, "DISTRIBUTOR", "north", "n0")), "SCOPE_DENIED");
         assertForbidden(search(request(DISTRICT_A1, "DISTRICT_SUPERVISOR", "north", "m0")), "SCOPE_DENIED");
         assertForbidden(search(request(DISTRICT_A1, "DISTRICT_SUPERVISOR", "south", "n0")), "SCOPE_DENIED");
         assertForbidden(search(request(null, null, "north", "n0")), "SCOPE_DENIED");

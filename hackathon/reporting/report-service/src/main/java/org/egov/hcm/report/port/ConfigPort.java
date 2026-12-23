@@ -33,6 +33,8 @@ public interface ConfigPort {
 
     Optional<RoleAccess> role(String role);
 
+    List<RoleAccess> roles(Collection<String> roles);
+
     Limits limits();
 
     String hierarchyType();

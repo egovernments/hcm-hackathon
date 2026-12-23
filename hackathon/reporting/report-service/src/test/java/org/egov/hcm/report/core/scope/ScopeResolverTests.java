@@ -99,6 +99,14 @@ class ScopeResolverTests {
     }
 
     @Test
+    void onlyUnmappedRolesGiveTheDefaultAccessInEitherTenant() {
+        assertThat(resolve(TestPlatformDb.DISTRICT_USER, "NO_SUCH_ROLE").scopeKey()).isEqualTo("north|n0|*|N_D1");
+        assertThat(south("FIELD_WORKER").scopeKey()).isEqualTo("south|s0|*|S_LAND");
+        assertThat(south("FIELD_WORKER").role().personalData()).isFalse();
+        assertCode(() -> south(), ErrorCode.SCOPE_DENIED);
+    }
+
+    @Test
     void requestOutsideTheSubtreeIsOutOfScope() {
         ResolvedScope scope = resolve(TestPlatformDb.DISTRICT_USER, DISTRICT_ROLE);
         for (String code : List.of("N_D2", "N_A21", "N_P1", "N_LAND", "S_P1", "UNKNOWN")) {

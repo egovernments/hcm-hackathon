@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.OptionalInt;
 import java.util.stream.Stream;
 import org.egov.hcm.report.core.config.RoleAccess.HistoryVisibility;
@@ -71,6 +72,20 @@ class RoleMappingTests {
         assertThat(config.role("ROLE_UNKNOWN")).isEmpty();
         assertThat(config.templatesFor("ROLE_UNKNOWN")).isEmpty();
         assertThat(config.templatesFor(null)).isEmpty();
+    }
+
+    @Test
+    void theDefaultEntryAppliesOnlyWhenNoRoleOfTheUserIsMapped() {
+        ConfigPort config = TemplateLoadingTests.real();
+        assertThat(config.roles(List.of("ROLE_UNKNOWN"))).singleElement().satisfies(access -> {
+            assertThat(access.role()).isEqualTo("*");
+            assertThat(config.level(access.scopeLevel())).isEqualTo(OptionalInt.of(config.boundaryTypes().size()));
+            assertThat(access.personalData()).isFalse();
+        });
+        assertThat(config.templatesFor("*")).extracting(Template::code).containsExactly("COVERAGE_BY_BOUNDARY");
+        assertThat(config.roles(List.of("ROLE_UNKNOWN", "*", "WAREHOUSE_MANAGER"))).extracting("role").containsExactly("WAREHOUSE_MANAGER");
+        assertThat(config.roles(List.of())).isEmpty();
+        assertThat(TemplateLoadingTests.minimal().roles(List.of("ROLE_UNKNOWN"))).isEmpty();
     }
 
     static Stream<Arguments> badRoleMappings() {
