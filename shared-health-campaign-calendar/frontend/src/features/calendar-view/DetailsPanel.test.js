@@ -88,6 +88,12 @@ describe("DetailsPanel", () => {
     expect(onToast).toHaveBeenCalledWith("SHCC_BOUNDARIES_DONE_MANY");
   });
 
+  it("names the places of the campaign, under their state", () => {
+    const { dialog } = renderPanel(campaign(), { areas: ["nigeria/kano/dala", "nigeria/kano/gwale"], isLoading: false });
+    expect(within(dialog).getByText("Dala, Gwale")).toHaveTextContent("Kano: Dala, Gwale");
+    expect(within(dialog).getByRole("button", { name: /SHCC_VIEW_ALL_BOUNDARIES/ })).toBeInTheDocument();
+  });
+
   it("counts the boundaries when only the number is known, or says there are none", () => {
     const { dialog, unmount } = renderPanel(campaign({ areaCount: 6 }));
     expect(dialog).toHaveTextContent("SHCC_N_AREAS_MANY");
