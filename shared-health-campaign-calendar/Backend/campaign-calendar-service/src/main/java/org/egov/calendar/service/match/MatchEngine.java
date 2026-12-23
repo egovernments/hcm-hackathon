@@ -162,7 +162,7 @@ public final class MatchEngine {
         int daysTogether = daysA + daysB - shared;
         double datesPts = shared > 0
                 ? (double) settings.datesWeight() * shared / daysTogether
-                : Math.max(1, settings.windowDays() + 1 - gap) * settings.datesWeight() / 30.0;
+                : apartPoints(gap, settings.windowDays()) * settings.datesWeight() / 30.0;
         double typePts = sameType ? settings.typeWeight() : 0;
         double exact = placePts + datesPts + typePts;
         // 7. cut-off, on the exact score
@@ -187,7 +187,9 @@ public final class MatchEngine {
                 "Place %d x %d/%d = %s. Dates %s. Type %s. (%s+%s+%s) / 100 = %d%%.",
                 settings.placeWeight(), place.shared(), smaller, num(placePts),
                 shared > 0 ? settings.datesWeight() + " x " + shared + "/" + daysTogether + " = " + num(datesPts)
-                        : (settings.windowDays() + 1) + " - " + gap + " = " + num(datesPts),
+                        : settings.windowDays() == APART_MAX ? (settings.windowDays() + 1) + " - " + gap + " = " + num(datesPts)
+                        : APART_MAX + " x (" + (settings.windowDays() + 1) + " - " + gap + ") / " + settings.windowDays()
+                          + " = " + num(datesPts),
                 sameType ? num(typePts) + " (same type)" : "0 (different types)",
                 num(placePts), num(datesPts), num(typePts), shown);
 
@@ -279,6 +281,19 @@ public final class MatchEngine {
             return Room.NEITHER;
         }
         return a.settled < b.settled ? Room.CAMPAIGN_A : Room.CAMPAIGN_B;
+    }
+
+    /** Most dates points (of 30) for campaigns with no shared day: the sheet's "15 minus the gap" at a 1-day gap. */
+    static final int APART_MAX = 14;
+
+    /**
+     * Dates points (of 30) for campaigns {@code gap} days apart with no shared day (Percentages: "15 minus the gap, at
+     * least 1" for the 14-day window). Another window is scaled to the same range, so a wider window never gives more
+     * than 14 points and the score never passes 100.
+     */
+    public static double apartPoints(int gap, int windowDays) {
+        int window = Math.max(1, windowDays);
+        return Math.max(1, (double) APART_MAX * (window + 1 - gap) / window);
     }
 
     /**

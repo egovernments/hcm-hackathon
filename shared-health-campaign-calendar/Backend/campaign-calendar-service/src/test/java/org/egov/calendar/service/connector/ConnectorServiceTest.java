@@ -89,7 +89,7 @@ class ConnectorServiceTest {
         when(campaigns.findIdBySource(anyString(), anyString())).thenReturn(Optional.empty());
         when(campaignService.prepare(any(), any())).thenAnswer(a -> new CampaignService.Unsaved(StoredCampaign.builder()
                 .name(((CampaignDetails) a.getArgument(0)).getCampaignName()).campaignType("X").build(), null));
-        when(clashService.check(isNull(), any(), eq(false))).thenReturn(ClashCheckResponse.builder().results(List.of()).build());
+        when(clashService.check(isNull(), any())).thenReturn(ClashCheckResponse.builder().results(List.of()).build());
     }
 
     private static Dhis2Client.Program program(String id, String name, String... paths) {

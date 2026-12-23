@@ -72,7 +72,7 @@ class CampaignServiceTest {
         when(repository.upsert(any(), any(), any(), anyBoolean())).thenReturn(SAVED);
         when(repository.findById(SAVED)).thenAnswer(a -> stored(status, "HCM-1").toBuilder().id(SAVED).build());
         when(mapper.toApiNow(any())).thenReturn(new CalendarCampaign());
-        when(clashService.run(any(), any(), any(), any(), anyBoolean(), anyInt()))
+        when(clashService.run(any(), any(), any(), any(), anyInt()))
                 .thenReturn(new ClashService.CheckRun(ClashCheckResponse.builder().results(new ArrayList<>()).build(), true));
         when(clashService.notChecked(any(), any(), anyString()))
                 .thenReturn(ClashCheckResponse.builder().results(new ArrayList<>()).build());
@@ -97,7 +97,7 @@ class CampaignServiceTest {
         assertThat(res.getAction()).isEqualTo(CampaignService.CREATED);
         verify(repository).lockForSave();
         verify(repository).savePlaces(eq(SAVED), eq("nigeria"), eq(PLACES.listed()), eq(PLACES.indexKeys()));
-        verify(clashService).run(any(), any(), eq(resolved), eq(SAVED), eq(false), eq(Integer.MAX_VALUE));
+        verify(clashService).run(any(), any(), eq(resolved), eq(SAVED), eq(Integer.MAX_VALUE));
         verify(notifications).onCampaignListed(any(), eq(List.of("nigeria/plateau/jos north")), any());
         verify(telemetry).record(any(), eq(TelemetryService.CAMPAIGN_ADDED), eq(SAVED), any(), eq("HCM"), any());
         verify(auditLog).campaignSaved(eq(SAVED), eq(null), any(), any(), eq("HCM"), eq("nigeria"), eq(null));
@@ -158,7 +158,7 @@ class CampaignServiceTest {
 
         service.syncToCalendar(null, details());
 
-        verify(clashService, never()).run(any(), any(), any(), any(), anyBoolean(), anyInt());
+        verify(clashService, never()).run(any(), any(), any(), any(), anyInt());
         verify(clashService).notChecked(any(), any(), eq("CANCELLED"));
         verify(savedClashService).recordForCampaign(eq(SAVED), any(), any(), eq(List.of()), eq(true));
     }

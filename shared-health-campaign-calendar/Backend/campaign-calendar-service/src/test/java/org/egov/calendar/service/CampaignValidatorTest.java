@@ -108,4 +108,19 @@ class CampaignValidatorTest {
         org.assertj.core.api.Assertions.assertThat(read.getOwnerEmail()).isEqualTo("o@example.org");
         org.assertj.core.api.Assertions.assertThat(json.writeValueAsString(read)).doesNotContain("o@example.org");
     }
+
+    @Test
+    void datesMustBeBeforeTheYear2101() {
+        long lastDayOf2100 = 4133980799999L;
+        assertThatCode(() -> validator.validateForCheck(valid().endDate(lastDayOf2100).build())).doesNotThrowAnyException();
+        for (long end : new long[]{4133980800000L, 253402300799999L, Long.MAX_VALUE}) {
+            assertThatThrownBy(() -> validator.validateForCheck(valid().endDate(end).build()))
+                    .isInstanceOf(CustomException.class)
+                    .satisfies(e -> org.assertj.core.api.Assertions.assertThat(((CustomException) e).getErrors())
+                            .containsKey("INVALID_DATES"))
+                    .hasMessageContaining("before the year 2101");
+        }
+        assertThatThrownBy(() -> validator.validateForCheck(valid().startDate(Long.MAX_VALUE).endDate(Long.MAX_VALUE).build()))
+                .isInstanceOf(CustomException.class).hasMessageContaining("before the year 2101");
+    }
 }

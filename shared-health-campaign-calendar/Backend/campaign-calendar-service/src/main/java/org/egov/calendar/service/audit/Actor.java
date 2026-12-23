@@ -18,7 +18,7 @@ public record Actor(Kind kind, UUID userId, String requestMsgId) {
         PARTNER,
         /** Someone with the shared admin key (settings, area list). */
         ADMIN,
-        /** The service itself, for example the nightly re-check. */
+        /** The service itself, for example a re-check. */
         SYSTEM,
         /** Someone using a signed link from an email (confirm a sign-up, unsubscribe, stop owner emails). */
         EMAIL_LINK
