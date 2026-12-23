@@ -54,6 +54,7 @@ error message, not in a request dump.
   larger member count stands unless a correction is quoted, people and
   "sick/fever" are not forgotten, a new name must appear in the transcript, and
   an open blocking step needs the words that did it.
+- `handover.ts` — photos as evidence of a dose (see below).
 - `breach.ts` — a sick child who was dosed: blocking until a referral is
   recorded. Shared with the confirm route and Dastak's own record.
 - `wording.ts` — fills the fixed lines; only a name from the AI can enter one,
@@ -98,15 +99,17 @@ Nothing runs standalone; S1's server imports `analyseVisit`. Needs
   dosed sick child, the four-members-three-names replay, the absent and
   no-outcome rules, the fever-unknown rule, Latin names (`latin.test.ts`) and
   the confirm route's 422.
-- `npm run eval:brain` — H1–H11, `breach01` and `live01` to `live03` against
+- `npm run eval:brain` — H1–H15, `breach01` and `live01` to `live03` against
   the real API, with the frames in `fixtures/frames/` (git-ignored; copy them
-  in first). It prints where each round's wait goes. Last runs 23 Dec 2026,
-  `claude-sonnet-5-6`, 8 photos: 15/15 scenarios and outcomes, fields and
-  names 100%, SOP misses 8/8, round 2 7/7, avg 6.0 to 6.2 s, max 9.0 to 9.9 s.
-- `fixtures/` — H1–H11 from `specs/smc-scenarios.md`; `live01` to `live03`
-  from phone test visits (`live02`: fever unanswered and no dose; `live03`:
-  names in Hindi script). Round 2 is sent as the whole transcript so far, as
-  the phone does.
+  in first). It prints where each round's wait goes. Last run 23 Dec 2026,
+  `claude-sonnet-5-6`: 19/19 scenarios and outcomes, fields and names 100%,
+  SOP misses 8/8, round 2 7/7, avg 5.7 s, max 9.1 s.
+- `fixtures/` — H1–H11 from `specs/smc-scenarios.md`; H12–H15 for how a dose
+  is known (said, photo and request, nothing, sick child); `live01` to
+  `live03` from phone test visits (`live02`: fever unanswered and no dose;
+  `live03`: names in Hindi script). H13 carries a drawn pack (`drawnFrame`,
+  SVG), so it needs no filmed frame. Round 2 is sent as the whole transcript so
+  far, as the phone does.
 
 ## Rules the code decides, not the model
 
@@ -114,6 +117,15 @@ Nothing runs standalone; S1's server imports `analyseVisit`. Needs
   not at home, and the words are really there (`merge.ts`). Otherwise the
   child is at home with nothing said (`pending`, compact code `no`): no
   delivery line in the result, and a blocking gap (`lines.fields.outcome`).
+- **A sick or feverish child is never asked about the dose.** With no outcome
+  recorded they get the referral step's line instead, in any scenario.
+- **Pack handed over** (`handover.ts`): the model reports that a photo clearly
+  shows the pack with the family (`ho`) and quotes a request to give the dose
+  (`gq`). Code counts the child as delivered only if the quote was said, the
+  pack is the one due for the age, photos are not unclear and the child is not
+  sick. Steps marked `watched` become partial and the worker hears
+  `lines.checks.confirmSwallowed` once. `unconfirmed` rides on the result until
+  a later round marks a watched step covered.
 - **Fever unknown** (not asked, or asked and not answered) blocks for every
   child under five who is at home and not refused or referred. The line asks
   only for what is missing: the eligibility step's line when neither "well"
@@ -134,6 +146,12 @@ tests have not been tried on a phone. See
 `docs/reports/2026-12-23-phone-test-fixes.md`.
 
 ## Known issues
+
+- A dose inferred from a photo is filed as administered even if the worker
+  never confirms it: the reminder does not block. "He did not swallow it" in a
+  later round may not undo it; Dastak cancel and a new visit does.
+- The photo rule has only been run on a drawing, not on phone photos. A photo
+  cannot say which of two children in the same age band a pack is for.
 
 - A referral alongside a delivery has not been written to the live sandbox.
 - A wrong pack is read out, and HCM records the pack handed over. A pack that
