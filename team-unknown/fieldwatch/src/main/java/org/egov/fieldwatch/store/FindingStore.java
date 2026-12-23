@@ -7,6 +7,7 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.JsonText;
@@ -36,6 +37,12 @@ public class FindingStore {
     /** Fails when the flag store is gone, for example after its container restarted empty. */
     public void checkAvailable() {
         db.sql("SELECT count(*) FROM rule_version").query(Long.class).single();
+    }
+
+    /** The time of the newest entry in the audit trail, or null without one. */
+    public Instant lastEvent() {
+        return db.sql("SELECT max(at) FROM flag_event").query((rs, n) -> rs.getObject(1, OffsetDateTime.class)).list().stream()
+                .filter(Objects::nonNull).map(OffsetDateTime::toInstant).findFirst().orElse(null);
     }
 
     /** Returns true for a new flag. A known fingerprint only gets fresh evidence, so a re-run never duplicates. */

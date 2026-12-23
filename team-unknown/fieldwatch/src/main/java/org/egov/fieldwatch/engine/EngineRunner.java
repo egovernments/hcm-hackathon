@@ -22,7 +22,7 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Loads the day once, then runs the rules each time the campaign clock has moved or a rule has changed. */
+/** Loads the day once, then runs the rules each time there may be new records or a rule has changed. */
 @Slf4j
 @Component
 public class EngineRunner {
@@ -73,13 +73,13 @@ public class EngineRunner {
                 log.info("Loaded {} deliveries", rows.size());
                 // Before the first flag, so it has a supervisor. An area without a single delivery needs one too.
                 demo.seed(rows.stream().map(Delivery::areaPath).toList(), hcm.areas().values());
-                day.load(rows);
+                day.load(rows, store.lastEvent());
             }
-            Instant now = day.now();
+            Instant data = day.dataTime();
             List<Rule> active = rules.enabled();
-            if (!now.equals(lastRun) || !active.equals(lastRules)) {
-                runChecks(now, active);
-                lastRun = now;
+            if (!data.equals(lastRun) || !active.equals(lastRules)) {
+                runChecks(data, active);
+                lastRun = data;
                 lastRules = active;
             }
             store.checkAvailable();
@@ -92,8 +92,9 @@ public class EngineRunner {
     }
 
     /** A check that cannot read its own data does not hold back the others. The run still counts as failed, so it is repeated. */
-    private void runChecks(Instant now, List<Rule> active) {
-        RunContext context = day.context(now);
+    private void runChecks(Instant data, List<Rule> active) {
+        RunContext context = day.context(data);
+        Instant now = day.now(); // a flag's deadlines start when it is raised, also when a rule changes long after the campaign day
         RuntimeException failure = null;
         List<Rule> order = active.stream().sorted(Comparator.comparing(r -> failedAt.getOrDefault(r.id(), Instant.MIN))).toList();
         for (Rule rule : order) {
@@ -101,7 +102,7 @@ public class EngineRunner {
                 List<Finding> findings = team.only(rules.run(rule, context));
                 long created = findings.stream().filter(f -> store.save(f, now)).count();
                 failedAt.remove(rule.id());
-                log.info("{} at {}: {} findings, {} new flags", rule.id(), now, findings.size(), created);
+                log.info("{} at {}: {} findings, {} new flags", rule.id(), data, findings.size(), created);
             } catch (HcmDatabase.RestingException e) {
                 failure = failure == null ? e : failure; // not this check's fault, so it keeps its place
             } catch (RuntimeException e) {

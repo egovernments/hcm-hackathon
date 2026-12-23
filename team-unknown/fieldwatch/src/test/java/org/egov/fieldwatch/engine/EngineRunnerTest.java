@@ -41,7 +41,7 @@ import org.mockito.InOrder;
 class EngineRunnerTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final LocalDate DAY = LocalDate.of(2026, 1, 15);
-    private static final Instant CLOCK = Instant.parse("2026-01-16T18:30:00Z"); // at speed 0 it stands at the end of the replay
+    private static final Instant CLOCK = Instant.parse("2026-01-16T18:30:00Z"); // at speed 0 the day is over at once
     private static final Delivery DELIVERY =
             new Delivery("W-1", "d1/b1/a1/", Instant.parse("2026-01-15T04:00:00Z"), Instant.parse("2026-01-15T10:00:00Z"));
     private static final Finding FINDING = new Finding(rule("R-1"),
@@ -57,6 +57,11 @@ class EngineRunnerTest {
     private final HcmDatabase hcm = mock(HcmDatabase.class);
     private final DemoTeam team = mock(DemoTeam.class, call -> call.getArgument(0)); // no team, so every finding stays
     private final EngineRunner runner = new EngineRunner(properties, source, hcm, day, rules, store, cases, demo, team, TestSettings.TUNING);
+
+    /** The clock goes on while the test runs. */
+    private static Instant since(Instant time) {
+        return argThat(at -> !at.isBefore(time));
+    }
 
     private static Rule rule(String id) {
         return Rule.builder().id(id).version(1).severity("high").enabled(true).build();
@@ -91,7 +96,7 @@ class EngineRunnerTest {
         assertThat(statesAfter(4)).containsExactly("failed", "failed", "ready", "ready");
         verify(source, times(2)).loadDay();
         verify(rules, times(2)).run(FINDING.rule(), new RunContext(List.of(DELIVERY), "CMP-1", CLOCK, DAY, ZONE));
-        verify(store, times(2)).save(FINDING, CLOCK);
+        verify(store, times(2)).save(eq(FINDING), since(CLOCK));
     }
 
     @Test
@@ -102,7 +107,7 @@ class EngineRunnerTest {
         verify(source, times(1)).loadDay();
     }
 
-    /** At speed 0 the clock stands still, but an approved rule has to run at once. */
+    /** No new record can come once the day is over, so the rules rest. But an approved rule has to run at once. */
     @Test
     void aChangedRuleRunsWithoutWaitingForTheClock() {
         assertThat(statesAfter(2)).containsExactly("ready", "ready");
@@ -119,7 +124,7 @@ class EngineRunnerTest {
         when(rules.enabled()).thenReturn(List.of(broken, FINDING.rule()));
         when(rules.run(eq(broken), any())).thenThrow(new IllegalStateException("away")).thenReturn(List.of());
         assertThat(statesAfter(1)).containsExactly("failed");
-        verify(store).save(FINDING, CLOCK);
+        verify(store).save(eq(FINDING), since(CLOCK));
         assertThat(statesAfter(1)).containsExactly("ready");
         verify(rules, times(2)).run(eq(broken), any());
     }
@@ -143,7 +148,7 @@ class EngineRunnerTest {
         verify(store, never()).save(any(), any());
         resting[0] = false; // the minute is over
         assertThat(statesAfter(1)).containsExactly("failed");
-        verify(store).save(FINDING, CLOCK);
+        verify(store).save(eq(FINDING), since(CLOCK));
     }
 
     @Test
@@ -164,7 +169,7 @@ class EngineRunnerTest {
         assertThat(statesAfter(1)).containsExactly("ready");
         InOrder order = inOrder(demo, store);
         order.verify(demo, times(2)).seed(eq(List.of("d1/b1/a1/")), argThat(areas -> areas.contains("d1/b2/a9/")));
-        order.verify(store).save(FINDING, CLOCK);
+        order.verify(store).save(eq(FINDING), since(CLOCK));
     }
 
     @Test

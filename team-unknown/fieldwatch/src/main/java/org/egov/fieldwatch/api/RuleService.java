@@ -113,7 +113,7 @@ public class RuleService {
         if (!day.isLoaded()) throw new ApiException(503, "NOT_READY", "The campaign day is still loading. Try again in a minute.");
         if (!onePreview.tryLock()) throw new ApiException(503, "BUSY", "Another preview is running. Try again in a minute.");
         try {
-            RunContext context = day.context(day.now());
+            RunContext context = day.context(day.dataTime());
             Set<String> with = fingerprints(rule, context);
             Set<String> now = store.current(rule.id()).filter(v -> v.status() == Status.ACTIVE).map(v -> fingerprints(v.rule(), context)).orElse(Set.of());
             List<String> gone = now.stream().filter(f -> !with.contains(f)).toList();

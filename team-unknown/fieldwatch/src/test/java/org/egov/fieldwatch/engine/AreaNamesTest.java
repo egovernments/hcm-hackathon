@@ -44,7 +44,7 @@ class AreaNamesTest {
         day = new CampaignDay(properties, TestSettings.TUNING);
         hcm = new HcmDatabase(properties, day, TestSettings.TUNING);
         names = new AreaNames(properties, hcm, day, "en_IN", Duration.ofHours(1));
-        day.load(List.of());
+        day.load(List.of(), null);
     }
 
     @AfterEach

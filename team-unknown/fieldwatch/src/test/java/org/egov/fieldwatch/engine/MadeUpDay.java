@@ -11,7 +11,7 @@ public final class MadeUpDay {
     private MadeUpDay() {}
 
     public static void load(CampaignDay day, List<Delivery> deliveries) {
-        day.load(deliveries);
+        day.load(deliveries, null);
     }
 
     public static CampaignDay day(FieldWatchProperties properties) {
