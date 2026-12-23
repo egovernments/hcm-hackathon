@@ -48,10 +48,11 @@ public class Asker {
      * @param hidden     words that were not sent and could not be used in the lookup
      * @param understood the lookup in plain words, so a wrong choice is easy to see
      * @param total      how many rows match, also those not listed
+     * @param first      how many rows to show at first. The others wait for a click
      * @param next       questions that look closer at this answer. They need no AI
      */
     @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
-    public record Answer(String sentToAi, List<String> hidden, Show show, List<String> understood, String text, long total,
+    public record Answer(String sentToAi, List<String> hidden, Show show, List<String> understood, String text, long total, int first,
                          List<FlagRow> flags, List<GroupRow> groups, List<Suggestion> next) {}
 
     /** A ready-made question. It needs no AI. */
@@ -69,6 +70,8 @@ public class Asker {
 
     record Found(long total, long flagCount, List<FlagRow> flags, List<GroupRow> groups) {}
 
+    /** A few rows of these would hide what the question is about, such as whether it gets better. */
+    private static final Set<Show> WHOLE = Set.of(Show.DAYS, Show.STATUSES, Show.SEVERITIES);
     private static final String DOWNWARD = "You can ask about this campaign in your own areas, and about the areas, workers and supervisors below you. "
             + "Supervisors at your level or above, other areas and other campaigns are not shown.";
 
@@ -127,8 +130,16 @@ public class Asker {
                 !oneFlag && c.overdue(), oneFlag ? Period.ALWAYS : period(c, masked, viewer), rows,
                 c.sort() == null ? Sort.USUAL : c.sort(), masked.workers(), masked.flags(), masked.areas());
         Found found = show == Show.FLAGS ? lookup.flags(search, viewer) : lookup.groups(search, viewer);
-        return new Answer(masked.text(), masked.hidden(), show, understood(search), text(search, found), found.total(), found.flags(), found.groups(),
+        // A flag that is named is shown, also when only a number was asked for.
+        if (c.countOnly() && !oneFlag) {
+            return new Answer(masked.text(), masked.hidden(), show, understood(search), number(search, found), found.total(), 0, List.of(), List.of(), List.of());
+        }
+        return new Answer(masked.text(), masked.hidden(), show, understood(search), text(search, found), found.total(), firstRows(c, search), found.flags(), found.groups(),
                 ReadyMade.next(show, !masked.workers().isEmpty(), viewer.hasSupervisorsBelow(), found, known));
+    }
+
+    private static int firstRows(Choice c, Search search) {
+        return c.limit() > 0 || WHOLE.contains(search.show()) ? search.limit() : Limits.current().ai().askFirstRows();
     }
 
     /** Today is the newest day with flags. */
@@ -141,12 +152,12 @@ public class Asker {
     }
 
     private static Answer notUnderstood(QuestionMask.Masked masked) {
-        return said(masked, Show.NOTHING, "I can only look up flags: by worker, area, supervisor, problem, day or status. "
-                + "Please ask in another way, or choose a ready-made question.");
+        return said(masked, Show.NOTHING, "I only have information about this campaign's flags. I don't have any other context. "
+                + "You can ask about flags by worker, area, supervisor, problem, day or status.");
     }
 
     private static Answer said(QuestionMask.Masked masked, Show show, String text) {
-        return new Answer(masked.text(), masked.hidden(), show, List.of(), text, 0, List.of(), List.of(), List.of());
+        return new Answer(masked.text(), masked.hidden(), show, List.of(), text, 0, 0, List.of(), List.of(), List.of());
     }
 
     private static List<String> understood(Search s) {
@@ -176,6 +187,13 @@ public class Asker {
                 + count(first.open(), "open flag") + ", " + first.overdue() + " overdue.";
         if (found.total() == 1) return "1 " + what + ", with " + count(found.flagCount(), "matching flag") + ".";
         return count(found.total(), what) + ", with " + count(found.flagCount(), "matching flag") + ". The first in the list has " + first.flags() + ".";
+    }
+
+    /** One sentence, without a word about rows that are not shown. */
+    private static String number(Search s, Found found) {
+        if (found.total() == 0) return "None in your areas.";
+        String rows = count(found.total(), s.show().noun);
+        return s.show() == Show.FLAGS ? rows + "." : rows + ", with " + count(found.flagCount(), "matching flag") + ".";
     }
 
     private static String count(long n, String what) {

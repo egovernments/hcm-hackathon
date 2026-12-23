@@ -42,7 +42,7 @@ enum ReadyMade {
     record Asked(ReadyMade question, String about) {
         Choice choice() {
             return new Choice(question.show, question == PROBLEM ? List.of(about) : List.of(), question.state, Severity.ANY, false, question == OVERDUE,
-                    0, 0, 0, Sort.USUAL, false);
+                    0, 0, 0, Sort.USUAL, false, false);
         }
 
         QuestionMask.Masked subject() {

@@ -53,6 +53,7 @@ public record Limits(Ai ai, Advice advice, Checks checks, Cases cases, Escalatio
      * @param insightMaxText      longest text of an insight
      * @param longestWait         a failed call that asked to wait longer than this is not retried
      * @param askRows             rows of an answer when the question does not say
+     * @param askFirstRows        rows of those shown at first. The others wait for a click
      * @param askMaxRows          most rows of an answer
      * @param askMaxDays          most days a question may look back
      * @param readyMadeNext       ready-made questions offered after an answer
@@ -68,7 +69,7 @@ public record Limits(Ai ai, Advice advice, Checks checks, Cases cases, Escalatio
      */
     public record Ai(int smallestCount, int historyEnough, int oftenPct, int manyNearby, int lookupSample, int standardMinFlags,
                      int standardMaxPerKind, Duration firstLook, int earlierInsights, int insightMinFlags, int insightMaxText,
-                     Duration longestWait, int askRows, int askMaxRows, int askMaxDays, int readyMadeNext, int learningMaxReason,
+                     Duration longestWait, int askRows, int askFirstRows, int askMaxRows, int askMaxDays, int readyMadeNext, int learningMaxReason,
                      double learningMinGap, int learningMaxUnusualPct, int orderLinesPerCall, int roundWorkersTo, int roundWorkerDaysTo,
                      int districtLevel, int decideFromLevel, int agentMinToken) {
         public Ai {

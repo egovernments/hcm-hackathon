@@ -95,19 +95,28 @@ function Questions({ questions, disabled, pick }) {
 
 function Answer({ a, next }) {
   const named = useNamed();
+  const [all, setAll] = useState(false);
   const rows = a.flags.length + a.groups.length;
+  const first = all ? rows : Math.min(a.first ?? rows, rows);
+  const body = useRef(null);
+  const showAll = () => { setAll(true); body.current?.focus(); }; // the button goes away with the click
   return (
     <>
-      {a.hidden.length > 0 && (
+      {a.hidden.length > 0 && a.show !== "NOTHING" && (
         <Notice tone="warn" title="Some words were not used">
           {a.hidden.join(", ")}: this may be a name or a code we do not know, so the AI did not get it and the answer is not limited to it. Use a worker code, area or flag number.
         </Notice>
       )}
       <p className="text">{named(a.text)}</p>
       {a.understood.length > 0 && <p className="fw-small fw-muted">Looked up: {named(a.understood.join(" · "))}</p>}
-      {a.flags.length > 0 && <Flags flags={a.flags} />}
-      {a.groups.length > 0 && <Groups show={a.show} groups={a.groups} />}
-      {a.total > rows && rows > 0 && <p className="fw-small fw-muted">Showing {rows} of {a.total}.</p>}
+      {rows > 0 && (
+        <div ref={body} className="rows" tabIndex={-1}>
+          {a.flags.length > 0 && <Flags flags={a.flags.slice(0, first)} />}
+          {a.groups.length > 0 && <Groups show={a.show} groups={a.groups.slice(0, first)} />}
+        </div>
+      )}
+      {a.total > first && rows > 0 && <p className="fw-small fw-muted">Showing {first} of {a.total}.</p>}
+      {rows > first && <div><Button size="small" label={`Show ${rows - first} more`} onClick={showAll} /></div>}
       <p className="fw-ask-sent">
         {a.sentToAi == null ? "No AI was used for this answer." : <>The AI read only this, and the names of our rules: <q>{a.sentToAi}</q></>}
       </p>

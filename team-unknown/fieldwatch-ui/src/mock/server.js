@@ -1139,7 +1139,7 @@ function answerReadyMade(user, asked) {
   const about = rest.join(":");
   const q = READY_MADE[kind] || fail(400, "INVALID_ENTITY", INVALID, { fields: ["Question.readyMade"] });
   const flags = visibleFlags(user).filter((f) => q.keep(f, about)).sort(mostUrgent).map((f) => ({ ...f, ...detail(f, user) }));
-  const answer = { sentToAi: null, hidden: [], show: q.show, understood: [q.what, q.by].filter(Boolean), flags: [], groups: [], next: [] };
+  const answer = { sentToAi: null, hidden: [], show: q.show, understood: [q.what, q.by].filter(Boolean), first: q.show === "DAYS" ? 10 : 3, flags: [], groups: [], next: [] };
   if (!q.key) {
     const rows = flags.slice(0, 10).map((f) => ({
       id: f.id, title: f.title, severity: f.severity, status: f.status, level: f.level, workerRef: f.workerRef, workerName: workerName(f.workerRef), areaPath: f.areaPath, day: f.day,

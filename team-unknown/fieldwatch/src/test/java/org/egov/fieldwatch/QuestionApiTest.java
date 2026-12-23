@@ -85,7 +85,7 @@ class QuestionApiTest {
     }
 
     void aiChooses(Show show, State state, int days, String... rules) {
-        when(model.choose(any(), any(), any())).thenReturn(new Choice(show, List.of(rules), state, Severity.ANY, false, false, days, 0, 0, Sort.USUAL, false));
+        when(model.choose(any(), any(), any())).thenReturn(new Choice(show, List.of(rules), state, Severity.ANY, false, false, days, 0, 0, Sort.USUAL, false, false));
     }
 
     int count(String where) {
@@ -127,17 +127,47 @@ class QuestionApiTest {
     }
 
     @Test
+    void howManyGetsANumberAndOtherQuestionsStartWithThreeRows() throws Exception {
+        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.ANY, Severity.HIGH, false, false, 0, 0, 0, Sort.USUAL, false, true));
+        int high = count("severity = 'high'");
+        ask("d", "How many high flags are there?").andExpect(jsonPath("$.Answer.text").value(high + " flags.")).andExpect(jsonPath("$.Answer.total").value(high))
+                .andExpect(jsonPath("$.Answer.flags").isEmpty()).andExpect(jsonPath("$.Answer.next").isEmpty());
+        long one = db.sql("SELECT min(id) FROM flag").query(Long.class).single();
+        ask("d", "How many times was flag " + one + " looked at?").andExpect(jsonPath("$.Answer.flags.length()").value(1)); // one flag is always shown
+        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.WORKERS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 0, Sort.USUAL, false, true));
+        ask("d", "How many workers have flags?").andExpect(jsonPath("$.Answer.text").value(
+                db.sql("SELECT count(DISTINCT worker_ref) FROM flag").query(Integer.class).single() + " workers, with " + count("true") + " matching flags."))
+                .andExpect(jsonPath("$.Answer.groups").isEmpty());
+        ask("other", "How many workers have flags?").andExpect(jsonPath("$.Answer.text").value("None in your areas."));
+
+        aiChooses(Show.FLAGS, State.ANY, 0);
+        ask("d", "flags").andExpect(jsonPath("$.Answer.first").value(3)).andExpect(jsonPath("$.Answer.flags.length()").value(10));
+        aiChooses(Show.DAYS, State.ANY, 0);
+        ask("d", "is it getting better?").andExpect(jsonPath("$.Answer.first").value(10));
+        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 5, Sort.NEWEST, false, false));
+        ask("d", "the 5 newest flags").andExpect(jsonPath("$.Answer.first").value(5)).andExpect(jsonPath("$.Answer.flags.length()").value(5));
+    }
+
+    @Test
+    void whatIsNotAboutFlagsIsRefusedPlainly() throws Exception {
+        aiChooses(Show.NOTHING, State.ANY, 0);
+        ask("d", "What is the capital of a country?")
+                .andExpect(jsonPath("$.Answer.text").value(startsWith("I only have information about this campaign's flags. I don't have any other context.")))
+                .andExpect(jsonPath("$.Answer.total").value(0)).andExpect(jsonPath("$.Answer.understood").isEmpty()).andExpect(jsonPath("$.Answer.next").isEmpty());
+    }
+
+    @Test
     void anImpossibleChoiceIsNeverRunAsSomethingElse() throws Exception {
         aiChooses(Show.FLAGS, State.ANY, 0, "R-MADE-UP");
         ask("d", "made-up problem").andExpect(jsonPath("$.Answer.show").value("NOTHING")).andExpect(jsonPath("$.Answer.total").value(0));
-        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, null, null, null, false, false, 999_999, 0, 999_999, null, true));
+        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, null, null, null, false, false, 999_999, 0, 999_999, null, true, false));
         assertThat(answer("d", "everything").path("total").asInt()).isEqualTo(count("true"));
     }
 
     @Test
     void aFollowUpKeepsTheSubjectButSendsOnlyMaskedQuestions() throws Exception {
         for (boolean same : new boolean[] {true, false}) {
-            when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 0, Sort.USUAL, same));
+            when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 0, Sort.USUAL, same, false));
             send("d", Map.of("text", "and the open ones?", "earlier", List.of("flags of W-made-up-3", "only the high ones, Asha")))
                     .andExpect(jsonPath("$.Answer.total").value(same ? 5 : count("true")))
                     .andExpect(jsonPath("$.Answer.sentToAi").value("Earlier questions:\n- flags of {WORKER}\n- only the high ones, {HIDDEN}\nQuestion now: and the open ones?"));
@@ -253,7 +283,7 @@ class QuestionApiTest {
         aiChooses(Show.DAYS, State.ANY, 0);
         assertThat(names("d", Map.of("text", "flags since 15 January"))).containsExactly("2026-01-17", "2026-01-16", "2026-01-15");
         assertThat(names("d", Map.of("text", "flags of 13 to 14 January"))).containsExactly("2026-01-14", "2026-01-13");
-        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.DAYS, List.of(), State.ANY, Severity.ANY, false, false, 0, 1, 0, Sort.USUAL, false));
+        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.DAYS, List.of(), State.ANY, Severity.ANY, false, false, 0, 1, 0, Sort.USUAL, false, false));
         assertThat(names("d", Map.of("text", "and yesterday?"))).containsExactly("2026-01-16");
     }
 
@@ -267,7 +297,7 @@ class QuestionApiTest {
                 for (State state : State.values()) {
                     boolean odd = state.ordinal() % 2 == 1;
                     when(model.choose(any(), any(), any())).thenReturn(
-                            new Choice(show, odd ? List.of() : List.of("R-RATE-01"), state, Severity.ANY, false, odd, 0, 0, 0, sort, false));
+                            new Choice(show, odd ? List.of() : List.of("R-RATE-01"), state, Severity.ANY, false, odd, 0, 0, 0, sort, false, false));
                     String text = asker.ask("anything", List.of(), s1).toString();
                     assertThat(text).as("%s %s %s", show, sort, state).doesNotContain("b2", "W-made-up-3", "s2");
                 }

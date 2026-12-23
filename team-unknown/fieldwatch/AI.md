@@ -127,11 +127,19 @@ count or result ever goes to the AI:**
    may be names. They become `{WORKER}`, `{FLAG}`, `{AREA}`, `{DATE}` and `{HIDDEN}`.
 2. The agent gets that text, up to three earlier questions treated the same way, and the names of the rules. It builds one lookup: what to list
    (flags, workers, areas, their own areas or the areas inside one, supervisors below, problems, days, statuses, severities or dismissal reasons), which flags
-   count (problem, state, severity, escalated, overdue, days), and in which order. It cannot write a query of its own.
+   count (problem, state, severity, escalated, overdue, days), in which order, and whether only a number is asked for. It cannot write a query of its own.
 3. The engine runs the lookup in the user's own areas and writes the answer. The answer never goes back to the AI, and no question is kept.
 
 The answer shows how the question was understood, exactly what the AI read (`sentToAi`), and which words were not used. The lookups only read.
 A new rule can be asked about at once, without a change in the code.
+
+**Short answers.** "How many ..." gets one sentence. Other answers start with three rows (`FIELDWATCH_ASK_FIRST_ROWS`), and a click shows the rest, up to ten.
+Days, statuses and severities are shown whole.
+
+**Nothing but this campaign.** A model knows a lot from its own training, and that cannot be cleared. It is never used: the agent can only name a lookup, and
+keeps nothing between calls. When no lookup fits, the engine says "I only have information about this campaign's flags. I don't have any other context."
+`fieldwatch-agent/src/test/resources/questions.json` holds 50 made-up questions with the right lookup for each, 27 of them on other subjects. Run them after each
+change of the instructions or the model.
 
 **Only downwards.** `FlagScope` adds the state, the campaign and the user's own areas to every query, whatever the question or the AI says:
 

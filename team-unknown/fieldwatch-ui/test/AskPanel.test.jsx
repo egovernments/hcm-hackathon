@@ -58,6 +58,31 @@ test("shows the answer, what the AI read and which words were left out", async (
   expect(screen.getByText("1 worker, with 3 matching flags.")).toBeTruthy();
 });
 
+test("starts with a few rows, and shows the others on a click", async () => {
+  S.questions.mockResolvedValue(INFO);
+  const groups = [1, 2, 3, 4, 5].map((n) => ({ ...ANSWER.groups[0], name: `W-TEST-${n}`, flagIds: [n] }));
+  S.answer.mockResolvedValueOnce({ ...ANSWER, total: 12, first: 3, groups });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Ask FieldWatch" }));
+  type("Which workers have flags?");
+  expect(await screen.findByText("Showing 3 of 12.")).toBeTruthy();
+  expect(screen.queryByText("W-TEST-4")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
+  expect(screen.getByText("W-TEST-5")).toBeTruthy();
+  expect(screen.getByText("Showing 5 of 12.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Show \d/ })).toBeNull();
+  // Only a number: no rows and no button.
+  S.answer.mockResolvedValueOnce({ ...ANSWER, text: "12 workers.", total: 12, first: 0, groups: [], next: [] });
+  type("How many workers?");
+  expect(await screen.findByText("12 workers.")).toBeTruthy();
+  expect(screen.queryByText(/^Showing 0/)).toBeNull();
+  // Refused: no word about names, because nothing was looked up.
+  S.answer.mockResolvedValueOnce({ ...ANSWER, show: "NOTHING", text: "I only have information about this campaign's flags.", hidden: ["Paris"], understood: [], total: 0, first: 0, groups: [], next: [] });
+  type("Is Paris nice?");
+  expect(await screen.findByText(/^I only have information/)).toBeTruthy();
+  expect(screen.queryByText(/^Paris:/)).toBeNull();
+});
+
 test("without a model only the ready-made questions are offered", async () => {
   S.questions.mockResolvedValue({ ...INFO, typed: false });
   S.answer.mockResolvedValue({ ...ANSWER, sentToAi: null, hidden: [] });

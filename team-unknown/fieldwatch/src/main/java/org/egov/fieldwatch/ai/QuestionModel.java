@@ -63,9 +63,10 @@ public interface QuestionModel {
      * @param days    how many days, counted back from today or from daysAgo: 1 is one day
      * @param daysAgo the last of these days: 1 is yesterday
      * @param same    the question is still about the same worker, area or flag as an earlier one, without naming it
+     * @param countOnly only the number is asked for, so no rows are shown
      */
     record Choice(Show show, List<String> rules, State state, Severity severity, boolean escalated, boolean overdue, int days, int daysAgo, int limit,
-                  Sort sort, boolean same) {}
+                  Sort sort, boolean same, boolean countOnly) {}
 
     boolean isOn();
 
