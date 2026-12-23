@@ -23,7 +23,7 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
   const districtName = (code) => store.one("SELECT name FROM districts WHERE code = ?", code)?.name || code;
   const orgOf = (topic) => (topic.startsWith("org:") ? store.one("SELECT id, name, role FROM orgs WHERE id = ?", topic.slice(4)) : null);
   const topicName = (topic) => orgOf(topic)?.name || districtName(topic);
-  const contactOf = (orgId) => store.one("SELECT email FROM subscribers WHERE district = ? AND confirmed = 1", orgTopic(orgId))?.email;
+  const contactOf = (orgId) => store.one("SELECT email FROM subscribers WHERE district = ? AND confirmed = 1 AND shared = 1", orgTopic(orgId))?.email;
   const send = (message) => mailer.sendMail({ from, ...message });
   let queue = Promise.resolve();
 
@@ -37,8 +37,11 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
       if (existing?.confirmed) return; // the page gives the same answer, so it does not reveal who subscribes
       if (existing) store.run("UPDATE subscribers SET token = ? WHERE id = ?", token, existing.id);
       else store.run("INSERT INTO subscribers (id, email, district, token) VALUES (?,?,?,?)", randomUUID(), email, district, token);
+      if (store.accountByEmail(email)?.id === orgOf(district)?.id) return void await send({ to: email, subject: "Confirm your email for the campaign calendar", text: `${topicName(district)} joined the shared campaign calendar with this address.\n\nTo confirm it, open:\n${publicUrl}/subscription?token=${token}\n\nAfter that you hear when a campaign overlaps yours, and you can reset a forgotten password.\n\nIf this was not you, ignore this email.` });
       await send({ to: email, subject: `Confirm campaign alerts for ${topicName(district)}`, text: `Someone asked to send campaign alerts for ${topicName(district)} to this address.\n\nTo confirm, open:\n${publicUrl}/subscription?token=${token}\n\nIf this was not you, ignore this email.` });
     },
+
+    sendReset: (account, token) => send({ to: account.email, subject: "Choose a new password for the campaign calendar", text: `Someone asked for a new password for ${account.name}.\n\nTo choose one, open this link within one hour:\n${publicUrl}/password?token=${token}\n\nIf this was not you, ignore this email. The password stays the same.` }),
 
     /** The message a coordinator wrote, to one worker. */
     tellWorker: (worker, campaign, message, by) => send({
@@ -115,12 +118,13 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
       const stale = campaigns.filter((c) => c.orgId === org.id && c.status === "planned" && c.start >= day && c.start <= addDays(day, STALE_AHEAD) && c.updated < Date.parse(day) - STALE_DAYS * 86400000 && !done.has(`stale:${c.id}:${c.updated}`));
       const digest = `digest:${startOfWeek(day)}`;
       const undecided = org.role === "coordinator" && !done.has(digest) ? allOverlaps.filter((o) => !o.settled && o.end >= day && o.start <= addDays(day, ESCALATE_DAYS)) : [];
-      const state = planState(store, day), plans = campaigns.map((c) => ({ c, ...state(c, org).answer }));
-      const answered = plans.filter((p) => p.c.orgId === org.id && ["accepted", "change"].includes(p.state) && !done.has(`plan:${p.c.id}:${p.at}`));
-      const waiting = org.role === "coordinator" && !done.has(digest) ? plans.filter((p) => p.state === "waiting" && p.c.orgId !== org.id) : [];
+      const state = planState(store, day), plans = campaigns.map((c) => ({ c, ...state(c, org).request })).filter((p) => p.state);
+      const asked = plans.filter((p) => p.c.orgId === org.id && p.state === "asked" && !done.has(`plan:${p.c.id}:${p.at}`));
+      const replyItem = (p) => (p.state === "kept" ? `kept:${p.c.id}:${p.repliedAt}` : `changed:${p.c.id}:${p.at}`);
+      const replied = org.role === "coordinator" ? plans.filter((p) => p.state !== "asked" && !done.has(replyItem(p))) : [];
       const linked = store.sheet(org.id), sheet = linked?.news_at && !done.has(`sheet:${linked.news_at}`) ? [linked] : [];
       const objections = store.replies(day).filter((r) => !r.answer && actsFor(org, r.campaign) && !done.has(`reply:${r.id}`));
-      if (!objections.length && !joint.length && !flagged.length && !decided.length && !stale.length && !undecided.length && !moves.length && !answered.length && !waiting.length && !sheet.length) return null;
+      if (!objections.length && !joint.length && !flagged.length && !decided.length && !stale.length && !undecided.length && !moves.length && !asked.length && !replied.length && !sheet.length) return null;
       const line = (o) => {
         const [mine, other] = o.a.orgId === org.id ? [o.a, o.b] : [o.b, o.a];
         const contact = other.orgId !== org.id && contactOf(other.orgId);
@@ -131,25 +135,27 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
         subject: joint.length ? joint.at(-1).subject
           : objections.length ? `${districtName(objections.at(-1).district)}: the dates of ${objections.at(-1).campaign.name} will not work`
           : moves.length ? (moves.length === 1 ? moves[0].what.replace(/\.$/, "") : `${moves.length} campaigns near yours changed`)
-          : answered.length ? (answered.at(-1).state === "accepted" ? `${answered.at(-1).c.name} is accepted` : `${answered.at(-1).by} asks you to change ${answered.at(-1).c.name}`)
+          : asked.length ? `${asked.at(-1).by} asks you to change ${asked.at(-1).c.name}`
+          : replied.length ? (replied.at(-1).state === "kept" ? `${replied.at(-1).c.org} keeps the dates of ${replied.at(-1).c.name}` : `${replied.at(-1).c.org} changed ${replied.at(-1).c.name}`)
           : undecided.length ? `This week: ${undecided.length} campaign overlap${undecided.length === 1 ? "" : "s"} still open`
           : flagged.length ? `${flagged.length} campaign overlap${flagged.length === 1 ? "" : "s"} for ${org.name} to decide`
-          : decided.length ? `A decision about ${org.name}'s campaigns` : waiting.length ? `${waiting.length} partner plan${waiting.length === 1 ? "" : "s"} waiting for your answer` : sheet.length ? (sheet[0].state === "ok" ? "Your sheet was read" : "Your sheet needs a look") : `${org.name}: are these dates still correct?`,
+          : decided.length ? `A decision about ${org.name}'s campaigns` : sheet.length ? (sheet[0].state === "ok" ? "Your sheet was read" : "Your sheet needs a look") : `${org.name}: are these dates still correct?`,
         parts: [
           ...list("JOINT ROUNDS", joint, (n) => n.text),
           ...list("DATES THAT WILL NOT WORK IN A DISTRICT", objections, (r) => `- ${r.campaign.name}, ${readableRange(r.campaign.start, r.campaign.end)}: ${r.by ? `${r.by} says for ${districtName(r.district)}` : `someone who follows ${districtName(r.district)} says`}: ${REASONS[r.reason].toLowerCase()}.${r.note ? ` "${r.note}"` : ""}\n  Change the dates, or answer in the calendar.`),
           ...list("CHANGED NEAR YOUR CAMPAIGNS", moves, (m) => m.text),
-          ...list("ANSWERS TO YOUR PLANS", answered, (p) => `- ${p.c.name}, ${readableRange(p.c.start, p.c.end)}: ${p.state === "accepted" ? `accepted by ${p.by}.${p.reason ? ` "${p.reason}"` : ""}` : `${p.by} asks for a change. "${p.reason}"`}`),
+          ...list("ASKED OF YOU", asked, (p) => `- ${p.c.name}, ${readableRange(p.c.start, p.c.end)}: ${p.by} asks for a change. "${p.reason}"
+  Change the dates, or say why they stay.`),
           ...list(`STILL OPEN, SECOND CAMPAIGN STARTS WITHIN ${ESCALATE_DAYS} DAYS`, undecided, (o) => `- ${readable(o.start)}: ${o.a.name} (${o.a.org}) and ${o.b.name} (${o.b.org}) in ${o.districts.length > 4 ? `${o.districts.length} districts` : o.districts.map(districtName).join(", ")}.${o.waiting ? ` ${o.decidedBy} recorded that dates must change, but they have not changed yet.` : ""}`),
           ...list("DECISIONS BY OTHERS", decided, (o) => `${line(o)}\n  ${o.decidedBy} ${DECISIONS[o.decision]}.${o.note ? ` Note: ${o.note}` : ""}`),
           ...list("OVERLAPS WITH YOUR CAMPAIGNS", flagged.filter((o) => !still.has(o.key)), line),
-          ...list("PLANS WAITING FOR YOUR ANSWER", waiting, (p) => `- ${p.c.name} (${p.c.org}), ${readableRange(p.c.start, p.c.end)}, in ${p.c.districts.length > 4 ? `${p.c.districts.length} districts` : p.c.districts.map(districtName).join(", ")}.`),
+          ...list("REPLIES TO YOUR REQUESTS", replied, (p) => `- ${p.c.name} (${p.c.org}), ${readableRange(p.c.start, p.c.end)}: ${p.state === "kept" ? `the dates stay. "${p.reply}"` : "changed after you asked."}`),
           ...list("YOUR SHEET", sheet, (s) => `- ${s.note}`),
           ...list("ARE THESE DATES STILL CORRECT?", stale, (c) => `- ${c.name}: ${readableRange(c.start, c.end)}.`),
           ...(stale.length && subscriberId ? [`Confirm or change these dates without signing in (works for ${LINK_DAYS} days):\n${publicUrl}/plans?token=${store.createLink(subscriberId, LINK_DAYS)}`, ""] : []),
-          !joint.length && !flagged.length && !decided.length && !undecided.length && !objections.length && !waiting.length ? `Open the calendar: ${publicUrl}/#tab=calendar` : undecided.length ? `Go through them together: ${publicUrl}/#tab=overlaps&mode=meeting` : `Sign in and record what you agree: ${publicUrl}/#tab=${flagged.length || decided.length || joint.length ? "overlaps" : "overlaps&mode=meeting"}`,
+          !joint.length && !flagged.length && !decided.length && !undecided.length && !objections.length && !asked.length && !replied.length ? `Open the calendar: ${publicUrl}/#tab=calendar` : undecided.length ? `Go through them together: ${publicUrl}/#tab=overlaps&mode=meeting` : `Sign in and record what you agree: ${publicUrl}/#tab=${flagged.length || decided.length || joint.length || asked.length || replied.length ? "overlaps" : "overlaps&mode=meeting"}`,
         ],
-        items: [...joint.map((n) => n.item), ...objections.map((r) => `reply:${r.id}`), ...flagged.map((o) => `overlap:${o.key}:${o.start}`), ...decided.map((o) => `decision:${o.key}:${o.decidedAt}`), ...stale.map((c) => `stale:${c.id}:${c.updated}`), ...answered.map((p) => `plan:${p.c.id}:${p.at}`), ...sheet.map((s) => `sheet:${s.news_at}`), ...(undecided.length || waiting.length ? [digest] : [])],
+        items: [...joint.map((n) => n.item), ...objections.map((r) => `reply:${r.id}`), ...flagged.map((o) => `overlap:${o.key}:${o.start}`), ...decided.map((o) => `decision:${o.key}:${o.decidedAt}`), ...stale.map((c) => `stale:${c.id}:${c.updated}`), ...asked.map((p) => `plan:${p.c.id}:${p.at}`), ...replied.map(replyItem), ...sheet.map((s) => `sheet:${s.news_at}`), ...(undecided.length ? [digest] : [])],
       };
     },
 
