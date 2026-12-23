@@ -48,6 +48,8 @@ export const calendarApi = {
     request("/v1/campaign/_search", { method: "POST", body: { RequestInfo: {}, SearchCriteria: criteria }, token }),
   // One campaign with its areas, boundaries and saved clashes.
   getCampaign: (id) => request(`/v1/campaign/${encodeURIComponent(id)}`),
+  // Saved overlaps between campaigns, both campaigns in each: { Clashes: [...], totalCount }.
+  searchOverlaps: (criteria = {}) => request("/v1/clash/_search", { method: "POST", body: { RequestInfo: {}, SearchCriteria: criteria } }),
   campaignIcsUrl: (id) => `${getConfig("CALENDAR_API_URL")}/v1/calendar/campaign/${encodeURIComponent(id)}.ics`,
   // Emails about campaigns in an area: a name path such as "Nigeria" or "Nigeria/Plateau/Jos North", or an
   // HCM boundary code. The service emails a confirmation link first; nothing is sent until it is used.

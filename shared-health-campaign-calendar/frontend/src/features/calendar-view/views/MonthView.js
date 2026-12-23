@@ -1,5 +1,7 @@
 import { fmt, fmtRange, mk, monthName, parts, weekdayName } from "../dates";
 import { diseaseOf, statusOf, STATUS_LABEL, titleOf } from "../model";
+import { OverlapMark } from "../OverlapList";
+import { sharedDaysCount } from "../overlaps";
 import { OrgBadge } from "../parts";
 import { useCalendarText } from "../text";
 
@@ -17,6 +19,7 @@ const MonthView = ({ cursor, today, list, countryName, onOpen, onDay, onWeek, on
   const start = first - parts(first).wd;
   const weeks = Math.ceil((last - start + 1) / 7);
   const rounds = list.flatMap((x) => x.rounds.map((r, i) => ({ c: x, r: i, s: r.s, e: r.e })));
+  const overlapText = (x) => sharedDaysCount(x) > 0 && n(sharedDaysCount(x), "SHCC_OVERLAPS_WITH");
   const short = (d) => `${weekdayName(parts(d).wd, locale)} ${fmt(d, locale, false)}`;
 
   return (
@@ -100,12 +103,13 @@ const MonthView = ({ cursor, today, list, countryName, onOpen, onDay, onWeek, on
                     onMouseEnter={(e) => onTip(sg.c.id, e)}
                     onMouseMove={(e) => onTip(sg.c.id, e)}
                     onMouseLeave={offTip}
-                    aria-label={[titleOf(sg.c), countryName(sg.c.countryKey), organisation(sg.c), fmtRange(sg.s, sg.e, locale), t(STATUS_LABEL[statusOf(sg.c, today)])].join(", ")}
+                    aria-label={[titleOf(sg.c), countryName(sg.c.countryKey), organisation(sg.c), fmtRange(sg.s, sg.e, locale), t(STATUS_LABEL[statusOf(sg.c, today)]), overlapText(sg.c)].filter(Boolean).join(", ")}
                   >
                     <span className="hcal-sp-text">
                       <strong>{titleOf(sg.c)}</strong>
                       <span>{countryName(sg.c.countryKey)}</span>
                     </span>
+                    <OverlapMark c={sg.c} />
                     {days > 1 && <OrgBadge name={sg.c.organisation} size="sm" />}
                   </button>
                 );

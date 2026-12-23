@@ -119,6 +119,7 @@ const FileImport = ({ onBack }) => {
       track(EVENTS.CAMPAIGN_FILE_IMPORTED, { outcome: "added" });
       await queryClient.invalidateQueries({ queryKey: MINE_KEY });
       await queryClient.invalidateQueries({ queryKey: ["calendar-campaigns"] });
+      await queryClient.invalidateQueries({ queryKey: ["calendar-overlaps"] });
     } catch (e) {
       track(EVENTS.CAMPAIGN_FILE_IMPORTED, { outcome: "failed" });
       setError(e?.message || t("SHCC_CS_FILE_FAILED"));
@@ -155,7 +156,12 @@ const FileImport = ({ onBack }) => {
             accept=".csv,.xlsx"
             className="cs-sr"
             aria-label={t("SHCC_CS_FILE_INPUT")}
-            onChange={(e) => pick(e.target.files?.[0])}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              // Emptied, so that choosing the same file again after correcting it checks it again.
+              e.target.value = "";
+              pick(f);
+            }}
           />
           <Button
             variation="secondary"

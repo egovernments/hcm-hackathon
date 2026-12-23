@@ -2,7 +2,7 @@
  * One country's calendar (/country/:countryKey), every country's (/all), and one campaign opened in the
  * all-countries calendar (/campaigns/:campaignId). Design prototype "#/view/country/…" and "#/view/all".
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { BackLink, Tag } from "@egovernments/digit-ui-components";
 import Assistant from "../../components/Assistant";
@@ -13,7 +13,7 @@ import { todayDay } from "./dates";
 import { isRunningOn } from "./model";
 import SiteHeader from "./SiteHeader";
 import { useCalendarText } from "./text";
-import { useCampaigns, useCountries } from "./useCalendarData";
+import { useCampaigns, useCountries, useOverlaps } from "./useCalendarData";
 import "./calendarView.css";
 import "./planner.css";
 
@@ -27,7 +27,11 @@ const CalendarPage = () => {
   const h1 = useRef(null);
 
   const name = countryKey ? resolve(countryKey).name : t("SHCC_ALL_COUNTRIES_TITLE");
-  const mine = countryKey ? campaigns.filter((c) => c.countryKey === countryKey) : campaigns;
+  const overlaps = useOverlaps();
+  const mine = useMemo(
+    () => (countryKey ? campaigns.filter((c) => c.countryKey === countryKey) : campaigns).map((c) => ({ ...c, overlaps: overlaps.get(c.id) || [] })),
+    [campaigns, countryKey, overlaps]
+  );
   const running = mine.filter((c) => isRunningOn(c, today)).length;
 
   useEffect(() => {

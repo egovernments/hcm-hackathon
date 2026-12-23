@@ -22,6 +22,8 @@ var globalConfigs = (function () {
     CALENDAR_DATA_SOURCE: "api",
     // "Open in HCM Console" goes to our console build on the same host.
     HCM_CONSOLE_URL: "/console",
+    // Partners sign in with Google. A client id is public, not a secret; the calendar service must accept the same one.
+    GOOGLE_CLIENT_ID: "209993281405-kg29dk40kea3g8vgpmep5fvm81kbh4l4.apps.googleusercontent.com",
     // The chat (assistant/). Empty: no chat on the page.
     ASSISTANT_URL: "https://assistant-exceptionhandlers.hack.digit.org/assistant",
 

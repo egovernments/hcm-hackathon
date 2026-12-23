@@ -160,6 +160,7 @@ const ManualForm = ({ platform = "MANUAL", organisation = "", onBack }) => {
       track(EVENTS.CAMPAIGN_ADDED, { source: platform.toLowerCase(), campaign_type: draft.type });
       await queryClient.invalidateQueries({ queryKey: MINE_KEY });
       await queryClient.invalidateQueries({ queryKey: ["calendar-campaigns"] });
+      await queryClient.invalidateQueries({ queryKey: ["calendar-overlaps"] });
       navigate(ROUTES.MY_CAMPAIGNS, { state: { added: draft.name.trim() } });
     } catch (error) {
       setSimilar(null);

@@ -8,6 +8,7 @@ jest.mock("../../telemetry", () => ({
 }));
 jest.mock("./useCalendarData", () => ({
   useCampaigns: jest.fn(),
+  useOverlaps: jest.fn(() => new Map()),
   useCountries: jest.fn(),
   useCampaignAreas: () => ({ areas: [], isLoading: false }),
 }));

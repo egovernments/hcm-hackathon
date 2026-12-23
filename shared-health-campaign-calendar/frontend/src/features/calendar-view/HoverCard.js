@@ -1,5 +1,6 @@
 import { fmtRange } from "./dates";
 import { diseaseOf, span, titleOf } from "./model";
+import { sharedDaysCount } from "./overlaps";
 import { OrgBadge, SourceTag } from "./parts";
 import { useCalendarText } from "./text";
 
@@ -14,6 +15,7 @@ const HoverCard = ({ c, x, y, today, countryName }) => {
   const below = y + 220 < window.innerHeight;
   const when = sp.e < today ? t("SHCC_FINISHED") : sp.s <= today ? t("SHCC_STATUS_ONGOING") : n(sp.s - today, "SHCC_STARTS_IN_N_DAYS");
   const title = titleOf(c);
+  const shared = sharedDaysCount(c);
   return (
     <div
       className="hcal-hover"
@@ -34,6 +36,7 @@ const HoverCard = ({ c, x, y, today, countryName }) => {
         {c.rounds.length > 1 ? ` · ${n(c.rounds.length, "SHCC_N_ROUNDS")}` : ""}
       </span>
       <span className="hcal-muted">{[c.areas?.join(", "), countryName(c.countryKey)].filter(Boolean).join(", ")}</span>
+      {shared > 0 && <span className="hcal-ov-text">{n(shared, "SHCC_OVERLAPS_WITH")}</span>}
       <SourceTag source={c.source} />
     </div>
   );

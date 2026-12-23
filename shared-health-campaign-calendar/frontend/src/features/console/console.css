@@ -239,3 +239,18 @@
   .cs-profile { flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) { .cs-camp, .cs-mycard { transition: none; } .cs-camp:hover, .cs-mycard:hover { transform: none; } }
+
+/* DIGIT button labels are h2, so ".cs h2" turned them dark and too big */
+.cs .digit-button-label { margin: 0; font: 500 16px/24px "Roboto", sans-serif; }
+.cs .digit-button-primary .digit-button-label { color: #fff; }
+.cs .digit-button-secondary .digit-button-label,
+.cs .digit-button-teritiary .digit-button-label { color: #c84c0e; }
+
+/* cards were wider than their column */
+.cs-cards > li { min-width: 0; }
+.cs-cards > li > * { flex: 1 1 0; min-width: 0; }
+.cs-camp, .cs-mycard { min-width: 0; padding: 0; }
+.cs-camp-top, .cs-mycard-band { flex-wrap: wrap; }
+
+/* the hidden "Actions" heading pushed the phone page 320px sideways */
+.cs-table-wrap { position: relative; }

@@ -101,6 +101,18 @@ describe("FileImport", () => {
     expect(queryClient.getQueryState(MINE_KEY).isInvalidated).toBe(true);
   });
 
+  it("empties the file box, so the same file can be chosen again after a correction", async () => {
+    calendarApi.validateCampaignFile.mockResolvedValue(CHECKED);
+    open();
+    const input = screen.getByLabelText("SHCC_CS_FILE_INPUT");
+    const setValue = jest.fn();
+    Object.defineProperty(input, "value", { configurable: true, get: () => "C:\\fakepath\\campaigns.csv", set: setValue });
+    const file = csv();
+    await pick(file);
+    expect(setValue).toHaveBeenCalledWith("");
+    expect(calendarApi.validateCampaignFile).toHaveBeenLastCalledWith(file, "tok");
+  });
+
   it("cannot add a file with nothing new in it", async () => {
     calendarApi.validateCampaignFile.mockResolvedValue({ results: [] });
     open();
