@@ -4,6 +4,23 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Contract and mock for the UI developer
+- `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
+- `mocks/`: a Prism mock of the contract, started with one command, and `check_mock.py`, which checks that every call returns each of its named examples.
+- `docs/UI-INTEGRATION.md`: which screen calls what, the chat action contract, the run status lifecycle and the error codes.
+- Design: preview returns the chosen columns and a few made-up sample rows; a report request carries an ordered column list; a repeating schedule stops at the campaign end or at an earlier date the user sets; a chat button `ref` travels as `spec.specRef`.
+- Contract security: download links are bound to the user and hide the file store id; a failed share recipient shows no channel detail; request sizes are bounded; internal calls have their own base path.
+- Contract shape: preview answers `{ResponseInfo, preview}`; the list of boundary codes is `boundaryCodes`; a run always carries its `spec`; repeated enums are named.
+- A preview carries the resolved `spec` and `explainCode`; a chat message can send back the spec the user edited.
+- Threshold alerts: `alerts/_create`, `_search`, `_cancel` and the `ALERT_FIRED` notification.
+- Checks: lint rejects unknown fields in examples; `check_mock.py` compares every named example of every status and reads the operations from the contract.
+- Review outcomes recorded: open items in `docs/PLAN.md`, new threats and open items in `docs/SECURITY.md`.
+
+### Shared documents for the report service
+- `docs/RULEBOOK.md`: rules for security, data, API, configuration, LLM, mocks, tests, git and scoring, with the assumptions register.
+- `docs/SECURITY.md`: threat model and privacy note.
+- `CLAUDE.md` points to the rulebook; the older plan files say where the design replaces them.
+
 ### Generic report templates
 - `../hcm_report_templates.json` is now version 2.0: 10 generic base templates and the 19 known reports as presets that extend them, with shared libraries for columns, filters, value sets and datasets.
 - Area columns are one `boundary` column repeated per hierarchy level; derived figures are structured measures; templates carry access, output, schedule, delivery, alert and insight settings.

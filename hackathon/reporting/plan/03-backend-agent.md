@@ -1,5 +1,7 @@
 # Backend 2: agent and sharing
 
+> Superseded where they differ by `docs/DESIGN.md` and `docs/PLAN.md`: chat sessions and turns are stored in Postgres, and scope comes from the verified user, never from request headers.
+
 Read `00-shared-context.md` first. You connect language to the report spec, then share results.
 
 Agent tools: find template, list datasets and columns, look up area, ask the user, propose spec. No SQL tool.

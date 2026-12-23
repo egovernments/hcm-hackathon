@@ -26,6 +26,15 @@ What each file and folder here holds. This repository is **public**: never commi
 | `airflow/` | Airflow 3.0.6 for the team sandbox, one container (`airflow standalone`). `dags/clickhouse_utils.py` builds a ClickHouse client from the Airflow Connection `clickhouse_default`; no DAGs yet. `deploy.sh` copies the folder to the sandbox and runs `hack-deploy`; `--local` only builds. See its `README.md`. | Settings live in `~/airflow/.env` on the server, never in the repository (`.env.example` lists them). Nothing is kept between restarts. |
 | `catalog/` | `data_dictionary.sql`: the data dictionary as ClickHouse tables (`catalog_tables`, `catalog_columns`) and a `catalog_column_drift` view that compares it with the real tables. | Needs a write account. Run with `clickhouse-client --database analytics --multiquery < data_dictionary.sql`. |
 
+## Report service
+
+- Rules for `reporting/`: `reporting/docs/RULEBOOK.md`. Read it before changing anything there.
+
+| Folder | What it holds | Notes |
+|---|---|---|
+| `reporting/openapi/` | `report-service.yaml`: the API contract of the report service, with an example on every request and response. | Source of truth for the UI and the Java service. Synthetic examples only. |
+| `reporting/mocks/` | Prism mock of the contract (`docker-compose.yml`, project `hcm-report-mock`) and `check_mock.py`. | Loopback only. See its `README.md`. |
+
 ## Data
 
 - The ClickHouse database `analytics` is a static snapshot with the pre-December 2026 layout. Nothing loads new data and the marts never refresh, so plan on the tables as they are.

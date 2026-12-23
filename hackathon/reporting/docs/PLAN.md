@@ -1,6 +1,6 @@
 # Report service: build plan
 
-Status: approved plan, nothing built yet. The design is in [DESIGN.md](DESIGN.md).
+Status: approved plan. Phase 0 and Phase 1 are done; Phase 2 has not started. The design is in [DESIGN.md](DESIGN.md).
 This plan replaces the staged plan in `../plan.md` and `../plan/` where they differ.
 
 ## Goal and order
@@ -36,25 +36,33 @@ This plan replaces the staged plan in `../plan.md` and `../plan/` where they dif
 | Address of the DIGIT sandbox | Phase 3 only |
 | Demo campaign with district-level rows | Step 2.3 |
 | Boundaries for the two demo district users (assignment fixture) | Step 2.3 |
+| A lookup of the users a caller may pick as recipients (share, schedule); the contract takes user ids but has no call that lists them | Share and schedule screens |
+| Trial run of openapi-generator on the contract: multi-type fields (`sampleRows`, filter values) may come out as `Object` | Step 2.1 |
+| Comparison on a measure in a report ("only below 80%"): the spec has value and date filters only | Chat refinement in the demo |
+| Dropping or reordering one level of the repeated `boundary` column | Column picker |
+| Relative date window for a repeating schedule ("last 3 days") | Daily and weekly schedules |
+| Pause and resume of a schedule; delivery status of a scheduled run | My reports screen |
+| A name for a run; paging of a long chat; the underlying query shown to the user | UI polish |
+| Per-user send quota; recipient scope check for schedules and alerts | Step 2.12 |
 
 ## Phase 0: shared documents
 
 | Step | File | Content |
 |---|---|---|
 | 0.1 | `docs/DESIGN.md` | Done |
-| 0.2 | `docs/RULEBOOK.md` | Rules for security, data, API, config, LLM, mocks, tests, git and scoring; assumptions register |
-| 0.3 | `docs/SECURITY.md` | Threat model and privacy note |
-| 0.4 | `CLAUDE.md` here and in `hackathon/` | Pointer to the rulebook, top rules, new folder rows |
-| 0.5 | `plan/*.md`, `CHANGELOG.md` | One "superseded by DESIGN.md" line where a decision changed; changelog entry |
+| 0.2 | `docs/RULEBOOK.md` | Done. Rules for security, data, API, config, LLM, mocks, tests, git and scoring; assumptions register |
+| 0.3 | `docs/SECURITY.md` | Done. Threat model and privacy note |
+| 0.4 | `CLAUDE.md` here and in `hackathon/` | Done. Pointer to the rulebook, top rules, new folder rows |
+| 0.5 | `plan/*.md`, `CHANGELOG.md` | Done. One "superseded by DESIGN.md" line where a decision changed; changelog entry |
 
 ## Phase 1: contracts for the UI developer
 
 | Step | File | Content |
 |---|---|---|
-| 1.1 | `openapi/report-service.yaml` | DIGIT-style contract with an example on every request and response |
-| 1.2 | `docs/UI-INTEGRATION.md` | Screen to API call map, chat action contract, status lifecycle, error codes, how to verify |
-| 1.3 | `mocks/docker-compose.yml` | Prism serving the contract (compose project `hcm-report-mock`) |
-| 1.4 | `mocks/README.md` | One command to start the mock, sample calls |
+| 1.1 | `openapi/report-service.yaml` | Done. DIGIT-style contract with an example on every request and response; lint config in `openapi/redocly.yaml` |
+| 1.2 | `docs/UI-INTEGRATION.md` | Done. Screen to API call map, chat action contract, status lifecycle, error codes, how to verify |
+| 1.3 | `mocks/docker-compose.yml` | Done. Prism serving the contract (compose project `hcm-report-mock`) |
+| 1.4 | `mocks/README.md`, `mocks/check_mock.py` | Done. One command to start the mock, sample calls, a check that every call returns its example |
 
 Contract must include:
 
@@ -65,6 +73,9 @@ Contract must include:
 - The `LARGE_REPORT` advisory on `_preview` and `acknowledgeLarge` on `_create`.
 - The chat action allow-list.
 - The notification feed (`notifications/_search`, `_acknowledge`) that the UI uses for desktop notifications.
+- Synthetic sample rows and the chosen columns on `_preview`; an ordered `columns` list in every report request.
+- The end rule for repeating schedules: campaign end, or an earlier date set by the user.
+- Threshold alerts (`alerts/_create`, `_search`, `_cancel`) and the `ALERT_FIRED` notification.
 
 ## Phase 2: working demo on Java
 
@@ -113,7 +124,7 @@ Demo cut line:
 - No individual beneficiary records read; structures and totals only.
 - Mock data is synthetic and avoids anything shaped like a phone number, identity number or real email.
 - No platform addresses in committed files, including documents and the contract.
-- Work on `unifyhack`; commit only when asked; small commits with conventional messages.
+- Work on a branch from `unifyhack`, merged by pull request; commit only when asked; small commits with conventional messages.
 - Each group of source files ships with tests.
 - Local runs through Docker Compose with a named project.
 
@@ -132,7 +143,7 @@ At most three agents at a time, each with a narrow file scope.
 
 | # | Check | Passes when |
 |---|---|---|
-| 1 | Contract | Validator passes; the mock returns the example for every call |
+| 1 | Contract | Lint passes with example checks as errors (`openapi/redocly.yaml`); `mocks/check_mock.py` shows the mock returns every named example |
 | 2 | Build | `mvn verify` passes in Docker; CI on `unifyhack` is green including the scan |
 | 3 | Scope matrix | National user sees the campaign; each district user sees only their district; a request for the other district returns 403 and an audit row |
 | 4 | Report run | Preview, create, status and download work for CSV and XLSX; row count matches the estimate |

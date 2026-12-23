@@ -1,0 +1,7 @@
+extends:
+  - recommended
+rules:
+  no-invalid-media-type-examples:
+    severity: error
+    allowAdditionalProperties: false
+  no-server-example.com: off

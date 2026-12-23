@@ -1,5 +1,7 @@
 # Shared context and contracts
 
+> Superseded where they differ by `docs/DESIGN.md` and `docs/PLAN.md`: Java and Spring Boot instead of Python, codes with labels per run instead of English only, one configurable output planner instead of the row tiers, and the API in `openapi/report-service.yaml`.
+
 ## Goal
 A user asks for a report in plain language and gets a correct, permitted report they can refine, save and share. Deadline: end of day, 23 December.
 

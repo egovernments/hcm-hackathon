@@ -1,5 +1,7 @@
 # Unified plan: how the team comes together
 
+> Superseded where they differ by `docs/DESIGN.md` and `docs/PLAN.md`: the backend is a new Java service, Airflow runs every background job, and the stages below describe the Python prototype.
+
 One page for the whole team. Role details are in `plan/`; contracts are in `plan/00-shared-context.md`.
 
 ## Flow of work
