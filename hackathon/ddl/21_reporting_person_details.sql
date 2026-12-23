@@ -7,6 +7,7 @@
 -- --param_campaign. Needs a write account on unifyhack_workspace. Everyone who
 -- can read that database can read this table: drop it when it is not needed.
 -- Rows of all versions are kept; take the latest with argMax(..., row_version).
+-- A deleted version is copied with its details blank, so it hides older ones.
 
 CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_individual
 (
@@ -23,7 +24,7 @@ ORDER BY (tenant_id, client_reference_id)
 COMMENT 'Reporting, PERSONAL DATA: see hackathon/ddl/21_reporting_person_details.sql';
 
 INSERT INTO unifyhack_workspace.rpt_individual (tenant_id, client_reference_id, given_name, row_version)
-SELECT tenant_id, client_reference_id, given_name, row_version
+SELECT tenant_id, client_reference_id, if(is_deleted, '', given_name), row_version
 FROM analytics.stg_individual
 WHERE tenant_id = {tenant:String}
   AND client_reference_id IN
@@ -33,7 +34,8 @@ WHERE tenant_id = {tenant:String}
   AND client_reference_id != '';
 
 INSERT INTO unifyhack_workspace.rpt_individual
-SELECT tenant_id, client_reference_id, given_name, date_of_birth, gender, mobile_number, row_version
+SELECT tenant_id, client_reference_id, if(is_deleted, '', given_name), if(is_deleted, toDate32(0), date_of_birth),
+       if(is_deleted, '', gender), if(is_deleted, '', mobile_number), row_version
 FROM analytics.stg_individual
 WHERE tenant_id = {tenant:String}
   AND client_reference_id IN
