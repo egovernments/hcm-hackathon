@@ -2,10 +2,10 @@
 import json, re
 from datetime import datetime, timedelta, timezone
 
-from zoneinfo import ZoneInfo
 from . import answer, dashboard, fmt as words_, maps, places, policy, ranges, small, supplied
 from .fmt import at, cell, clean, day, label_value, number, one_line, parse_time, printed, status_word, time_words, upto, when
 from .silent import CHANGE, COMPARED, COUNTS as RECORDS, CYCLE, FEW, LOST, NONE_SENT, SILENT, few_out
+from .lastdata import last_data, of_places
 from .lens import Denied, Lens, Listing, NotAsked, Refused, Unavailable
 
 SHOWS = ("kpi", "bar", "line", "table", "map", "text")
@@ -669,32 +669,6 @@ def asking(q, cfg):
     return {k: v for k, v in q.items() if k not in (("limit", "size") if maps.place_of(q, cfg) or not maps.homes_in(q, cfg) else ("limit", "size", "color", "label"))}
 
 
-def last_data(lens, spec, w, cfg, now_s, zone):
-    """When the newest record was made: (words, True) or None when there is none. The data service gives clock times by the hour."""
-    m = cfg["last_measure"]
-    fs = {"filters": [{"dimension": cfg["campaign_field"], "op": "eq", "value": spec["campaign"]}]} if spec.get("campaign") else {}
-    def words(at):
-        a = parse_time(at).astimezone(ZoneInfo(zone)); b = a + timedelta(hours=1)
-        t = lambda x: f"{x.hour % 12 or 12} {'am' if x.hour < 12 else 'pm'}"
-        return f"{ranges.days(a.date().isoformat(), a.date().isoformat())}, {t(a) if t(a)[-2:] != t(b)[-2:] else t(a)[:-3]} to {t(b)}"
-    try:  # the data service's own answer: the last day also counts when its visits may not show their hour
-        got = lens.ask({"kind": "data_up_to", **fs}, now_s)["data"]
-        return "" if not got["day"] else words(got["from"]) if got.get("from") else ranges.days(got["day"], got["day"])
-    except (Refused, Unavailable, KeyError, TypeError):
-        pass  # it doesn't know this question, or not for this person: worked out from the counts by hour, as before
-    if m not in w.measures:
-        return None
-    try:
-        rows = lens.ask({"kind": "series", "measure": m, "grain": "hour", "time": {"last": "14d"}, **fs}, now_s)["data"]["rows"]
-        # Midnight in every row means the hours were taken out, not that everything came at night: then only the day is named.
-        if any(r["group"][11:16] != "00:00" for r in rows):
-            return words(rows[-1]["group"])
-        rows = lens.ask({"kind": "series", "measure": m, "grain": "day", **fs}, now_s)["data"]["rows"]
-        return ranges.days(rows[-1]["group"][:10], rows[-1]["group"][:10]) if rows else ""
-    except Refused:
-        return None
-
-
 def changed(spec, cat):
     """True when someone built this report or changed its parts, so it is not a catalogue report as written.
     Another column is not a change: the catalogue gains some, and a report saved before that is still the same report."""
@@ -1078,16 +1052,16 @@ def write_out(spec, role, lens, fmt, now=None):
     if dates.mixed:
         doc["upto"] = "Data for different dates: each part says which"
     doc["mixed"] = dates.mixed
-    last = last_data(lens, {"campaign": spec["campaign"]} if spec.get("campaign") else {}, w, cfg, now_s, zone)
+    norm = lambda f: json.dumps({"op": "eq", **f}, sort_keys=True)
+    lists = [{norm(f) for f in s["query"].get("filters") or [] if isinstance(f, dict)} for s in parts]
+    shared = [json.loads(x) for x in sorted(set.intersection(*lists) if lists else [])]
+    limits = filters + [f for f in shared if norm(f) not in {norm(x) for x in filters}]
+    last = last_data(lens, spec, w, cfg, now_s, zone, limits)
     doc["last"] = last
     day_iso = (data_time - timedelta(seconds=1)).date().isoformat()
     fresh = "" if last == "" else "Data up to " + (last or ranges.days(day_iso, day_iso))
     if doc["upto"].startswith("Data up to") and fresh:
         doc["upto"] = fresh
-    norm = lambda f: json.dumps({"op": "eq", **f}, sort_keys=True)
-    lists = [{norm(f) for f in s["query"].get("filters") or [] if isinstance(f, dict)} for s in parts]
-    shared = [json.loads(x) for x in sorted(set.intersection(*lists) if lists else [])]
-    limits = filters + [f for f in shared if norm(f) not in {norm(x) for x in filters}]
     open_ = [f for f in limits if not (partner and w.internal(f["dimension"]))]
     doc["limits"] = limit_words(open_, w)
     named = place_words(open_, w) if fmt in PAGES and not doc["subtitle"] else ""
@@ -1098,7 +1072,8 @@ def write_out(spec, role, lens, fmt, now=None):
     doc["fresh"] = fresh
     # The lines under the title: which dates, how new the data is, and what the report is limited to.
     doc["under"] = list(dict.fromkeys(x for x in (doc["upto"], fresh, limit_words([f for f in open_ if not place_words([f], w)], w) if named else doc["limits"]) if x))
-    ends = f" The last data is from {last}." if last else f" This campaign has no records{' in ' + area[1] if area else ''} yet." if last == "" else ""
+    where = place_words(limits, w) or ("this report's area" if of_places(limits) else area[1] if area else "")
+    ends = f" The last data is from {last}." if last else f" This campaign has no records{' in ' + where if where else ''} yet." if last == "" else ""
     for s in todo:
         if s["status"] == "empty":
             when_ = s.get("days") if s.get("days") not in (None, ranges.NONE) else ""

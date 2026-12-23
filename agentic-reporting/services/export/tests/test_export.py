@@ -1517,7 +1517,7 @@ class BuiltAndEmpty(unittest.TestCase):
         for f in ("pdf", "docx", "pptx", "xlsx", "message"):
             with self.subTest(format=f):
                 t = self.words(s, f, "national")
-                self.assertIn("Two districts: Belepim and Kelodor", t); self.assertRegex(t, r"Data up to 31 August 2026, 8 to 9 pm")
+                self.assertIn("Two districts: Belepim and Kelodor", t); self.assertRegex(t, r"Data up to 31 August 2026, 5 to 6 pm")  # their own last visit, not the campaign's
                 a, b, c = t.index("Coverage by district"), t.index("Target achievement, 3 to 5 July"), t.index("two districts, 3 to 5 July 2026: target achievement")
                 self.assertLess(max(a, b) if f != "xlsx" else b, c)
                 if f != "xlsx":  # the workbook's front page lists single figures, then sheets

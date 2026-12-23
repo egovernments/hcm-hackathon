@@ -39,7 +39,7 @@ Errors are JSON `{"error", "message"}` with 400, 401, 403, 404, 413, 415, 429, 5
 
 ## What every file opens with
 
-**Under the title:** the dates the figures cover, "Data up to" the hour of the newest record this person can see (the data service gives clock times by the hour; partners get the day), and what the report is limited to, such as "Two districts: Belepim and Kelodor". A CSV table stays clean, so its dates are in the file name.
+**Under the title:** the dates the figures cover, "Data up to" the hour of the last visit in the report's campaign and place (the data service gives clock times by the hour; partners get the day), and what the report is limited to, such as "Two districts: Belepim and Kelodor". A CSV table stays clean, so its dates are in the file name.
 
 **A catalogue report** then gives:
 
