@@ -117,8 +117,11 @@ export const CSS = `
 .idel .idel-actions select.idel-select, .idel .idel-actions button { min-height:44px; }
 .idel .idel-pick { background:var(--info-bg); border-left:4px solid var(--info); padding:.5rem .75rem; font-size:.875rem; margin-top:.5rem; }
 @media (max-width: 560px) {
-  .idel .idel-app { padding:0 1rem 2rem; }
-  .idel .idel-crumbs { margin:.75rem 1rem 0; }
+  /* The console shell keeps 72px of padding on the left and 24px on the right at phone width, which leaves a
+     third of the screen empty. Inside the shell only, most of it is taken back. */
+  .digit-home-main .digit-home-app-wrapper .idel { margin-left:-4rem; margin-right:-1rem; }
+  .idel .idel-app { padding:0 .75rem 2rem; }
+  .idel .idel-crumbs { margin:.75rem .75rem 0; }
   .idel .idel-title h1 { font-size:2rem; }
   .idel .idel-head-right { margin-left:0; }
   .idel .idel-tabs a { padding:.5rem .6rem .4rem; }
