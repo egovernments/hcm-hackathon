@@ -2,18 +2,18 @@
 # To add a check: write a Check class, test it at its limit, then set enabled: true.
 # Raise the version whenever a value changes. Flags keep the version that raised them.
 - id: R-RATE-01
-  version: 1
+  version: 2
   check: delivery_rate
-  title: Unusually many deliveries in a short time
+  title: Visits recorded faster than a person can make them
   severity: high
   params: {window_minutes: 10, max_events: 20}
   explanation: "{measured} deliveries were recorded in {window_minutes} minutes. The limit is {threshold}."
   innocent_reason: Records may have been entered together after the visits.
   enabled: true
 - id: R-AREA-01
-  version: 1
+  version: 2
   check: outside_area
-  title: Deliveries far from the assigned area
+  title: Most visits were far outside the worker's area
   severity: high
   params: {max_distance_m: 1000, max_share_pct: 50, accuracy_multiplier: 2}
   explanation: "{measured}% of deliveries were far from the area centre. The limit is {threshold}%."
@@ -48,24 +48,24 @@
 # A product the worker never received at all is flagged from the first pack they give out.
 # A product that is not given in whole packs, such as azithromycin in millilitres, is left out.
 - id: R-LOAD-01
-  version: 3
+  version: 4
   check: load_mismatch
-  title: More stock given out than received
+  title: Worker gave out more than they received
   severity: high
   params: {mode: gave_out_more, max_unaccounted_pct: 5, min_units: 10}
   explanation: "This worker gave out or returned {measured}% more of a product than they received. The limit is {threshold}%."
   innocent_reason: The worker may not have accepted an issue in the app yet, or it was recorded on another phone.
   enabled: true
 - id: R-LOAD-02
-  version: 2
+  version: 3
   check: load_mismatch
-  title: Stock not given out or returned after the round
+  title: Leftover stock never came back
   severity: medium
   params: {mode: not_returned, max_unaccounted_pct: 20, min_units: 30, close_after_days: 7}
   explanation: "After the round closed, {measured}% of the stock this worker received was neither given out nor returned. The limit is {threshold}%."
   innocent_reason: The return may not be recorded yet, or the worker kept the stock for the next round as agreed.
   enabled: true
-# Version 3 of R-LOAD-01 and 2 of R-LOAD-02: a return counts only once the store confirmed it.
+# Since version 3 of R-LOAD-01 and 2 of R-LOAD-02, a return counts only once the store confirmed it.
 # A shipment the receiver never confirmed in the app. Counts shipments, not doses, so it covers every product and campaign.
 - id: R-LOAD-03
   version: 1
@@ -87,18 +87,18 @@
   innocent_reason: A delivery or a return may not be recorded yet, or boxes were counted instead of packs.
   enabled: true
 - id: R-HOURS-01
-  version: 1
+  version: 2
   check: outside_hours
-  title: Deliveries at unusual hours
+  title: Home visits recorded at night
   severity: medium
   params: {start_hour: 5, end_hour: 22, max_events: 4}
   explanation: "{measured} deliveries were recorded before {start_hour}:00 or after {end_hour}:00. The limit is {threshold}."
   innocent_reason: Extra hours may have been approved.
   enabled: true
 - id: R-SYNC-01
-  version: 2
+  version: 3
   check: late_sync
-  title: Records reached the server late, or not at all
+  title: Worker's records missing for a day or more
   severity: medium
   # flag_no_sync: also flag a worker who worked the day before but synced nothing all day, while others in the block worked.
   params: {max_wait_hours: 24, flag_no_sync: true}
@@ -106,9 +106,9 @@
   innocent_reason: The area may have had no network, or the worker may have had a day off.
   enabled: true
 - id: R-SKIP-01
-  version: 3
+  version: 4
   check: coverage_gap
-  title: Part of the area may not have been reached
+  title: Families in this area may have been missed
   severity: medium
   # The target is for a whole round of round_days days, so on day 2 of 5 only 40% of it is expected.
   # On the real campaign day this flags 223 of 591 areas. 123 of them had no visit at all.
@@ -122,9 +122,9 @@
 # Even one repeat gives a flag: one for each worker, at the end of the day, with the day's total.
 # On the real campaign day that is 1,228 of 2,971 workers. Off until the team agrees.
 - id: R-DUP-01
-  version: 2
+  version: 3
   check: duplicate_beneficiary
-  title: Same beneficiary recorded more than once
+  title: Child given the medicine twice in the same round
   severity: low
   params: {max_repeats: 0}
   explanation: "{measured} repeat(s) in one day: records for children who already had one. No repeat is allowed."
