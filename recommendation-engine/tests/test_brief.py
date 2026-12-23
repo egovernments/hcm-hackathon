@@ -35,14 +35,25 @@ def test_refusals_of_one_place_are_one_card_with_two_rules():
     assert cards[0]["id"] == "id-REFUSALS_TODAY-1" and cards[0]["daysFlagged"] == 3
 
 
+def test_each_rule_of_a_card_has_its_own_evidence_and_action():
+    card, = brief.brief(HEAD, [row("REFUSALS_TODAY", action="Send the mobiliser"), row("REFUSALS_TO_DATE", action="Visit the families")])["insights"]
+    assert [(r["evidence"].split(" detail")[0], r["action"]) for r in card["rules"]] == [("REFUSALS_TODAY", "Send the mobiliser"), ("REFUSALS_TO_DATE", "Visit the families")]
+    assert card["action"] == "Send the mobiliser"
+
+
+def test_the_most_severe_card_is_first():
+    """Our own order starts with the teams that have not synced, whatever their severity."""
+    rows = [row("TEAMS_NOT_SYNCED", severity="high"), row("COVERAGE_BELOW_PLAN", severity="critical"), row("STOCK_WASTAGE", severity="high"), row("LATE_SYNC", severity="low")]
+    assert [c["rules"][0]["ruleId"] for c in brief.brief(HEAD, rows)["insights"]] == ["COVERAGE_BELOW_PLAN", "TEAMS_NOT_SYNCED", "STOCK_WASTAGE", "LATE_SYNC"]
+
+
 def test_same_fields_as_the_contract():
-    """Compares with the JSON example in the team's contract. Only `evidence` per rule is added, for cards with two rules."""
+    """Compares with the JSON example in the team's contract."""
     path = Path(__file__).parents[2] / "health-campaign-services/insights-engine/docs/APP_API_CONTRACT.md"
     if not path.exists():
         pytest.skip("only in the full repository")
     want = next(x for x in map(json.loads, re.findall(r"```json\n(.*?)```", path.read_text(), re.S)) if "insights" in x)
     got = brief.brief(HEAD, [row("REFUSALS_TODAY")])
-    assert got["insights"][0]["rules"][0].pop("evidence") == got["insights"][0]["evidence"]
 
     def shape(v):
         return {k: shape(x) for k, x in v.items()} if isinstance(v, dict) else [shape(v[0])] if isinstance(v, list) else type(v)

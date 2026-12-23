@@ -2,7 +2,7 @@
 Two rules about the same problem in the same place (refusals today and to date) are one card, and each rule on it has its own accept and reject."""
 from datetime import datetime
 
-from .score import GROUP
+from .score import GROUP, SEVERITIES
 
 _pct = lambda share: f"{100 * share:g}%"
 _rate = lambda p: f"from {p['min_count']:g}" + (f", and from {_pct(p['min_rate'])}" if p["min_rate"] else "")
@@ -40,10 +40,11 @@ def brief(head: dict | None, rows: list[dict]) -> dict:
     for r in rows:
         problem = GROUP[r["rule_id"]] if GROUP.get(r["rule_id"]) == "refusals" else str(r["recommendation_id"])
         cards.setdefault((problem, *sorted(r["areas"] if problem == "refusals" else [])), []).append(r)
+    ordered = sorted(cards.values(), key=lambda card: SEVERITIES.index(card[0]["severity"]))      # our own order starts with the teams that have not synced; the contract wants the most severe first
     return {
         "campaignDay": head["campaign_day"], "generatedAt": millis(head["saved_at"]),
         "insights": [{
             "id": str(r["recommendation_id"]), "severity": r["severity"].upper(), "locality": ", ".join(r["area_names"]) or head["facility_name"], "team": ", ".join(w[:8] for w in r["workers"]),
             "issue": r["issue"], "evidence": evidence(r), "action": r["action"], "daysFlagged": max(x["days_in_a_row"] for x in card),
-            "rules": [{"insightId": str(x["recommendation_id"]), "ruleId": x["rule_id"], "ruleVersion": x["rule_version"], "evidence": evidence(x), "decision": x["decision"]} for x in card],
-        } for card in cards.values() for r in card[:1]]}
+            "rules": [{"insightId": str(x["recommendation_id"]), "ruleId": x["rule_id"], "ruleVersion": x["rule_version"], "evidence": evidence(x), "action": x["action"], "decision": x["decision"]} for x in card],
+        } for card in ordered for r in card[:1]]}
