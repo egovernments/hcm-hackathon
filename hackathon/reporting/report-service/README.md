@@ -315,6 +315,10 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 - File store references live only in the run's `files` column and are never part of a response.
 - Tests start one PostgreSQL container per test JVM (`TestContainersConfig`), so they need Docker.
 
+## Headings
+
+- A file heading or sheet name uses the message for its code. A `HCM_REPORT_` code with no message reads as words (`HCM_REPORT_COLUMN_COVERAGE_PCT` as "Coverage pct"), in every locale.
+
 ## Notifications
 
 - Other features call `NotificationService.notify(tenantId, recipients, eventType, titleCode, text, objectRef, channels)`. Everything is checked before anything is written: tenant, recipients (at most `max-recipients`, duplicates removed), event and object types from the contract, title code, a text of at most 200 characters, and channels that are enabled and registered. A failed check is `INVALID_REQUEST`.

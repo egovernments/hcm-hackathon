@@ -199,7 +199,7 @@ class ReportExecuteTests extends ReportFixture {
             assertThat(f.contentType()).isEqualTo("application/pdf");
         });
         try (PdfReader pdf = new PdfReader(content(run, 0))) {
-            assertThat(new PdfTextExtractor(pdf).getTextFromPage(1).replaceAll("\\s", "")).contains("HCM_REPORT_COLUMN_IN_HAND");
+            assertThat(new PdfTextExtractor(pdf).getTextFromPage(1).replaceAll("\\s", "")).contains("Inhand").doesNotContain("HCM_REPORT_");
         }
     }
 

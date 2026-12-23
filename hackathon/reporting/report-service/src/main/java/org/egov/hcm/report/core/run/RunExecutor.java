@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -386,9 +387,19 @@ public class RunExecutor {
         return new ReportWriter.Sheet(sheet.key() + "_" + name, name, columns);
     }
 
-    private static String label(Map<String, String> labels, String code) {
+    /** A report's own message code with no wording reads as words; any other code, such as an area's, stays as it is. */
+    static String label(Map<String, String> labels, String code) {
         String label = code == null ? null : labels.get(code);
-        return label == null || label.isBlank() ? code : label;
+        if (label != null && !label.isBlank() && !label.equals(code)) {
+            return label;
+        }
+        return code == null || !code.startsWith("HCM_REPORT_") ? code : words(code);
+    }
+
+    private static String words(String code) {
+        String words = code.replaceFirst("^HCM_REPORT_(COLUMN_|SHEET_|TAG_)?", "").replaceFirst("_(TITLE|DESCRIPTION)$", "")
+                .replace('_', ' ').toLowerCase(Locale.ROOT);
+        return words.isEmpty() ? code : Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
     private Map<String, String> labels(ResolvedSpec spec) {
