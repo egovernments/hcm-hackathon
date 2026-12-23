@@ -412,7 +412,7 @@
   function showWho() {
     const avatar = document.querySelector('.avatar');
     let box = document.getElementById('sps-who');
-    if (!box) { box = el('span', {id: 'sps-who'}); box.style.cssText = 'display:inline-flex;gap:8px;align-items:center;font-size:12.5px'; if (avatar) avatar.before(box); }
+    if (!box) { box = el('span', {id: 'sps-who'}); box.style.cssText = 'display:inline-flex;gap:8px;align-items:center;font-size:13px'; if (avatar) avatar.before(box); }
     box.textContent = '';
     if (!session || !session.available) return;
     if (EMBED) return; // inside the HCM Console the console shows who is signed in
@@ -463,7 +463,7 @@
     const days = document.getElementById('days');
     if (!days || document.getElementById('sps-plantab')) return;
     const a = el('a', {id: 'sps-plantab', href: 'plan.html' + (CAMP ? '?c=' + CAMP : ''), textContent: 'Plan', title: 'The plan before Day 1: how the campaign is meant to go and what is not ready'});
-    a.style.cssText = 'display:inline-flex;align-items:center;padding:0 14px;height:36px;border-radius:10px;border:1px solid #D3DAE6;background:#fff;color:#1A2550;font:600 13.5px/1 "DM Sans",system-ui,sans-serif;text-decoration:none;margin-right:6px';
+    a.style.cssText = 'display:inline-flex;align-items:center;padding:0 14px;height:36px;border-radius:10px;border:1px solid #D3DAE6;background:#fff;color:#1A2550;font:600 14px/1 "DM Sans",system-ui,sans-serif;text-decoration:none;margin-right:6px';
     days.before(a);
   }
 
