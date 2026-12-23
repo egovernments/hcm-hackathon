@@ -19,7 +19,7 @@ Every visit ends in one outcome per child. These eight terms are used throughout
 | Registered | Household and children registered. A child outside 3 to 59 months stays registered with no dose due. | Registration |
 | Delivered | Today’s dose is given and watched by the worker | Delivery Successful |
 | Redosed | Child vomits or spits up within 30 minutes. Rest 10 minutes, then a replacement dose. | Redose |
-| Refer and hold | Child is sick (with or without fever), vomiting at a later dose, or has an allergic reaction. The dose is held and the child is referred. It resumes at the next visit once the child is cleared. | Referral |
+| Refer and hold | Child is sick (with or without fever), vomiting at a later dose, or has an allergic reaction. The dose is held and the child is referred. A revisit will be planned. | Referral |
 | Excluded | Child is on co-trimoxazole, allergic or previously unwell on SP or AQ, or had SP, AQ or ACT recently. Not dosed, reason recorded. | Eligibility (new questions) |
 | Refused | Caregiver declines after counselling | Unable to Deliver: refused |
 | Absent | Child or caregiver not present, so revisit | Unable to Deliver: absent |
@@ -76,17 +76,17 @@ These four scenarios are the core set.
 
 | Scenario | Cues | Required actions | Messages to the family | HCM outcome | Blocking if missed |
 | --- | --- | --- | --- | --- | --- |
-| Normal delivery | Caregiver present, child 3 to 59 months, not sick | Eligibility questions. Give today’s dose for the age band (SPAQ 1 for 3 to 11 months, SPAQ 2 for 12 to 59), watched by the worker. Hand over the tablets for days 2 and 3. | SMC prevents malaria but is not 100% effective, so seek care for any fever. Don’t share medicines. Keep empty blister packs. Next visit date. | Delivered (dose 1) | Name, age in months, checklist items |
+| Normal delivery | Caregiver present, child 3 to 59 months, not sick | Eligibility questions. Give today’s dose for the age band (SPAQ 1 for 3 to 11 months, SPAQ 2 for 12 to 59), watched by the worker. Hand over the tablets for days 2 and 3. | SMC prevents malaria but is not 100% effective, so seek care for any fever. Don’t share medicines. Keep empty blister packs. | Delivered (dose 1) | Name, age in months, checklist items |
 | Refusal | “We don’t want it” | Ask and record the reason. Counsel with the four steps below, then respect the decision. | Benefits explained once. They can ask later. | Unable to Deliver: refused, plus comment | Reason missing |
 | Head of household away | Head named but not present, another adult receives | Confirm the adult is the child’s caregiver. Record the adult’s name. Watch the dose. | Ask the adult to pass on the messages | Delivered, recipient recorded | Recipient name missing |
-| Health case | Fever, “very sick”, or suspected reaction to the medicine | Don’t dose. Refer with the referral form: reason (child sick, child vomiting or allergic reaction). | Where to go and when | Refer and hold. The dose resumes at the next visit once the child is cleared. | Referral not recorded |
+| Health case | Fever, “very sick”, or suspected reaction to the medicine | Don’t dose. Refer with the referral form: reason (child sick, child vomiting or allergic reaction). | Where to go and when | Refer and hold. A revisit will be planned. | Referral not recorded |
 
 **Refusal counselling steps.** The WHO guide has none, so these four are made up for the demo:
 
 1. Ask why, and listen without arguing.
 2. Answer the specific worry. Side effects are usually mild, such as a little vomiting or tiredness, and the worker stays to watch.
 3. Explain the benefit once: the medicine protects the child from malaria through the rainy season, and it is free.
-4. Leave the door open: the family can say yes at the next visit, or ask at the health facility.
+4. Leave the door open: the family can ask at a health facility.
 
 The reason is recorded whatever the outcome. Missing the reason blocks the visit; a missed counselling step is an advisory gap.
 
@@ -337,7 +337,7 @@ The refusal counselling in H3 and H4 follows the four made-up steps under Core f
   - Eligibility: child sick yes, fever yes.
   - Delivery: none. Aarav is in the 12 to 59 months band but not dosed.
   - Referral: reason “child sick”.
-- **HCM outcome:** Refer and hold. The dose resumes at the next visit once Aarav is cleared.
+- **HCM outcome:** Refer and hold. A revisit will be planned.
 - **Gaps the earphone should read out:** none.
 
 ### H8. Health case, step missed
