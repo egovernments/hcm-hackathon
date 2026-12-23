@@ -24,7 +24,7 @@ share)
   npm ci --prefix services/share
   npm test --prefix services/share ;;
 writer)
-  node --test platform/writer/claims/test/claims.test.mjs platform/writer/claims/test/swaps.test.mjs
+  node --test platform/writer/claims/test/claims.test.mjs platform/writer/claims/test/swaps.test.mjs platform/writer/claims/test/differences.test.mjs
   python_in platform/writer
   (cd platform/writer && .venv/bin/python -m unittest tests.test_writer) ;;
 export)

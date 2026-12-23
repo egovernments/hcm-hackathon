@@ -1,4 +1,5 @@
-"""A second reader: the checker the app (ui/app/src/claims/claims.ts) uses for text typed by people. See claims/ for its tests.
+"""A second reader: the sentence checker of claims/src/claims/claims.ts, run with Node. The app checks text typed by people with its
+own, older copy (ui/app/src/claims/claims.ts), so the two can judge a sentence differently: claims/test/differences.test.mjs lists where.
 It sees only the finished English words and the figures, so a mistake in our references can't hide from it."""
 import hashlib, json, os, re, shutil, subprocess
 from pathlib import Path
@@ -8,7 +9,7 @@ from ..types import FactBook, Failure
 from ..words import show
 from .lexicon import LOW_IS_GOOD
 
-# Our corrected copy, until the app takes it over: the app's own file still lets swapped figures through (22 Dec 2026).
+# The writer's own copy, until the app takes it over.
 CLAIMS = Path(os.environ.get("WRITER_CLAIMS", Path(__file__).resolve().parents[2] / "claims/src/claims/claims.ts"))
 NODE = os.environ.get("WRITER_NODE") or shutil.which("node") or "node"
 SCRIPT = "import(process.argv[1]).then(async m=>{let s='';for await(const c of process.stdin)s+=c;const {texts,facts}=JSON.parse(s);console.log(JSON.stringify(texts.map(t=>{const r=m.check(t,facts);return {issues:r.issues.map(i=>({kind:i.kind,said:i.said,why:i.why})),sentences:(r.sentences||[]).map(v=>({result:v.result,loose:v.loose,said:t.slice(v.start,v.end)}))}})))})"
