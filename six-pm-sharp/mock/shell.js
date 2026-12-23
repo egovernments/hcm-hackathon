@@ -70,13 +70,18 @@
   const later = el('span', {id: 'sps-later', className: 'sps-node sps-later', hidden: true});
   tree.append(morning, later);
   const lead = el('div', {id: 'sps-lead'}), flag = el('div', {id: 'sps-flag', hidden: true});
-  sheet.prepend(lead, flag);
+  const sync = el('div', {id: 'sps-sync', hidden: true}), stand = el('div', {id: 'sps-stand', className: 'panel', hidden: true});
+  sheet.prepend(lead, sync, flag);
+  const side = document.getElementById('plan') && document.getElementById('plan').closest('.panel');
+  if (side) side.before(stand);
+  sync.onclick = (e) => { if (e.target.closest('button')) { S.view = 'close'; S.step = 0; window.draw(); document.getElementById('closecols').scrollIntoView({block: 'nearest'}); } };
   flag.onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.do === 'refresh') document.getElementById('refresh').click();
     if (b.dataset.do === 'plan') { S.view = 'close'; S.step = 3; window.draw(); document.getElementById('closecols').scrollIntoView({block: 'nearest'}); }
   };
+  views.addEventListener('click', (e) => { const b = e.target.closest('[data-v="close"]'); if (b && S.view !== 'close') S.step = 2; }, true); // End of day opens on the decisions
   const MOMENT = {live: ['During the day', 'Records received so far'], close: ['End of day', 'Decide and plan tomorrow'], sum: ['Day summary', 'What went well and badly'], end: ['Campaign summary', '']};
   views.querySelectorAll('button').forEach((b) => { const m = MOMENT[b.dataset.v]; if (m) b.replaceChildren(...two(m[0], m[1])); });
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -133,7 +138,7 @@
             : open ? (open === 1 ? '1 decision is waiting.' : open + ' decisions are waiting.') : 'Every risk has a next action. Check tomorrow\u2019s targets and confirm.';
       }
       const target = RX && RX.target ? RX.target() || plan * DAYS : 0, before = RX && RX.before ? RX.before() : null;
-      if (target && before !== null) {
+      if (target && before !== null && S.view !== 'close') { // at the end of the day the same figures sit beside the plan
         const pct = Math.round((before + tot) / target * 100), due = Math.round(S.day / DAYS * 100);
         bar = '<div id="sps-bar" title="' + fmt(before + tot) + ' of ' + fmt(target) + ' children reached"><span><i style="width:' + Math.min(100, pct) + '%"></i><u style="left:' + Math.min(100, due) + '%"></u></span>' +
           '<em><b>' + pct + '%</b> of the campaign reached. The plan expected ' + due + '% by the end of Day ' + S.day + '.</em></div>';
@@ -167,6 +172,37 @@
     flag.hidden = !html;
   }
 
+  function received() { // one line on which teams' data is in; the table is one step away
+    const show = S.view === 'close';
+    let html = '';
+    if (show) {
+      const st = T.map((t) => syncOf(t)), none = T.filter((t, i) => st[i] === 'none'), late = st.filter((x) => x === 'late').length, n = T.length;
+      const words = ['', 'one', 'two', 'three', 'four', 'five', 'six'], w = (k) => words[k] || String(k);
+      html = '<span class="dots">' + st.map((x) => '<i class="' + x + '"></i>').join('') + '</span><span class="grow">' +
+        (none.length ? '<b>' + (n - none.length) + ' of ' + n + ' teams received.</b> ' + esc(none.map((t) => t.n).join(', ')) + (none.length === 1 ? ' has' : ' have') + ' sent nothing: ' + (none.length === 1 ? 'its' : 'their') + ' gap is unknown, not zero.'
+          : '<b>All ' + n + ' teams received</b>' + (late ? ', ' + w(late) + ' of them late.' : '.')) + '</span><button class="btn">Team by team</button>';
+    }
+    sync.className = show && T.some((t) => syncOf(t) === 'none') ? 'part' : '';
+    if (sync.dataset.html !== html) { sync.dataset.html = html; sync.innerHTML = html; }
+    sync.hidden = !html;
+  }
+
+  function standing() { // where the campaign stands, beside tomorrow's plan
+    const tot = T.reduce((a, t) => a + done(t), 0), plan = PT();
+    const target = RX && RX.target ? RX.target() || plan * DAYS : 0, before = RX && RX.before ? RX.before() : null;
+    let html = '';
+    if (S.view === 'close' && target && before !== null) {
+      const sofar = before + tot, left = Math.max(0, target - sofar), days = DAYS - S.day, due = Math.round(S.day / DAYS * 100);
+      const row = (big, text) => '<div><b>' + big + '</b><span>' + text + '</span></div>';
+      html = '<div class="ph"><h3 class="grow">Where the campaign stands</h3></div><div id="sps-stats">' +
+        row(fmt(tot), 'reached on Day ' + S.day + ', ' + Math.round(tot / plan * 100) + '% of the ' + fmt(plan) + ' planned') +
+        row(Math.round(sofar / target * 100) + '%', 'of the campaign: ' + fmt(sofar) + ' of ' + fmt(target) + '. The plan expected ' + due + '% by now.') +
+        row(fmt(sofar / S.day), 'a day so far.' + (days > 0 ? ' Finishing on Day ' + DAYS + ' needs ' + fmt(left / days) + ' a day.' : ' ' + fmt(left) + ' are still to reach.')) + '</div>';
+    }
+    if (stand.dataset.html !== html) { stand.dataset.html = html; stand.innerHTML = html; }
+    stand.hidden = !html;
+  }
+
   function highlight() { // mark what appeared or changed since the last draw of the same view
     const now = {}, same = sig === [S.view, S.day, S.step].join();
     document.querySelectorAll('#stage .ddone [data-undo], #stage .dcard .btn.go, #plan [data-tgt], #stage [data-tgt]').forEach((x) => {
@@ -180,7 +216,7 @@
     sig = [S.view, S.day, S.step].join();
   }
 
-  function after() { try { menu(); headline(); news(); highlight(); } catch (e) { console.warn('frame:', e.message); } }
+  function after() { try { menu(); headline(); received(); standing(); news(); highlight(); } catch (e) { console.warn('frame:', e.message); } }
   const plain = window.draw;
   window.draw = function () { plain.apply(this, arguments); after(); };
   window.spsFrame = after;
