@@ -403,6 +403,18 @@ Package `org.egov.hcm.report.core.run` connects the query engine, the writers, t
 | `report.run.queued-check-after` | `REPORT_RUN_QUEUED_CHECK_AFTER` | Age at which a queued run is checked against the workflow, and the time between checks (PT1M) |
 | `report.run.leftover-age` | `REPORT_RUN_LEFTOVER_AGE` | Age at which files of an unfinished run are deleted at startup. Must be longer than the longest run (PT24H) |
 
+Run summary (`RunSummarizer`, `summary` of a completed run, `source` always `TEMPLATE`):
+
+- Figures are collected from the same rows that go to the file, in memory bounded by the number of cycles (at most `report.query.max-slices`). No extra analytics query is made. A new try starts with new figures.
+- Every summary gives the row count, or says that no data matched. The other sentences need the measure of the template's first `insights` entry as a column of an aggregate or pivot sheet; the first such sheet is used.
+- Overall value: for a `ratio`, the sum of the numerators over the sum of the denominators, only when both component columns are in the sheet. It is left out when a row has components but no value (for example a target of 0). For a `sum`, the column total. A `diff` has no overall value, because its rows may mix products.
+- Rows past the threshold use the template's alert on the same measure. The lowest and highest place are named only when each row is one area, the value is not shared and the area has a label.
+- With a `cycle` column, cycles are never added together: the figures are for the last cycle, followed by the first and last cycle's overall values.
+- Personal-data columns are never read, for any role. Columns a dataset builder lists in `notAdditive()` make their measure unusable here.
+- Numbers use the column's `format`, or else the workbook defaults. The text has at most 1200 characters; a sentence that does not fit is left out.
+- Sentences are labels in the run's locale, with English defaults in `RunSummarizer.PATTERNS`: `HCM_REPORT_SUMMARY_` plus `EMPTY`, `ROWS`, `CYCLE`, `OVERALL`, `THRESHOLD`, `LOWEST`, `HIGHEST`, `TREND`, and the comparisons `LT`, `LE`, `GT`, `GE`, `EQ`. A translation keeps the `{placeholders}` of the default.
+- A failure is logged with the run id and cause class, and the run completes without a summary.
+
 `reports/_search`, `_get`, `_cancel`:
 
 - With `contextId`, `_search` returns the caller's runs, plus the runs of the same scope key that are not private when the role's history visibility is `SCOPE`. Without `contextId` it returns the caller's own runs of every campaign.

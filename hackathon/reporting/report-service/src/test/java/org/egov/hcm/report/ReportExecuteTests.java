@@ -21,11 +21,13 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.dhatim.fastexcel.reader.ReadableWorkbook;
 import org.dhatim.fastexcel.reader.Row;
 import org.egov.hcm.report.core.export.ExportSettings;
+import org.egov.hcm.report.core.scope.TestScopes;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.port.AnalyticsStorePort;
@@ -42,6 +44,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import tools.jackson.databind.JsonNode;
 
 @TestPropertySource(properties = {"report.run.heartbeat=PT0.1S", "report.run.retry-delay=PT0.01S",
         "report.export.temp-dir=target/export-execute-tests"})
@@ -50,7 +53,7 @@ class ReportExecuteTests extends ReportFixture {
     @Value("${report.internal.credential}")
     String credential;
 
-    @Autowired
+    @MockitoSpyBean
     RunRepository runs;
 
     @Autowired
@@ -237,5 +240,63 @@ class ReportExecuteTests extends ReportFixture {
         assertThat(finished(id).status()).isEqualTo("CANCELLED");
         verify(files).delete(any(), any());
         assertThat(storedFiles()).isEqualTo(before);
+    }
+
+    JsonNode summary(Run run, String role) throws Exception {
+        return body(call("_get", OWNER, role, Map.of("tenantId", "tenant.a", "id", run.id().toString())).andExpect(status().isOk())).at("/run/summary");
+    }
+
+    @Test
+    void aCompletedRunCarriesASummaryOfItsOwnFigures() throws Exception {
+        List<String> stages = new java.util.concurrent.CopyOnWriteArrayList<>();
+        doAnswer(call -> {
+            stages.add(call.getArgument(3));
+            return call.callRealMethod();
+        }).when(runs).setStage(any(), any(), any(), any());
+        JsonNode list = summary(executed(DISTRICT, spec()), DISTRICT);
+        assertThat(list.at("/text").asString()).isEqualTo("Rows in the report: 3.");
+        assertThat(list.at("/source").asString()).isEqualTo("TEMPLATE");
+        assertThat(stages).containsExactly("QUERYING", "WRITING", "UPLOADING", "SUMMARISING");
+
+        Run stock = executed(NATIONAL, spec("templateCode", "STOCK_RECONCILIATION", "sheets", List.of()));
+        String text = summary(stock, NATIONAL).at("/text").asString();
+        long negative = new String(content(stock, 0), StandardCharsets.UTF_8).lines().skip(1)
+                .filter(line -> line.substring(line.lastIndexOf(',') + 1).startsWith("-")).count();
+        assertThat(negative).isPositive();
+        assertThat(text).isEqualTo("Rows in the report: " + stock.writtenRows() + ". Rows with HCM_REPORT_COLUMN_IN_HAND below 0: "
+                + negative + " of " + stock.writtenRows() + ".");
+    }
+
+    @Test
+    void aSecondTryCountsItsFiguresFromTheStart() throws Exception {
+        AtomicBoolean broken = new AtomicBoolean();
+        doAnswer(call -> {
+            Object read = call.callRealMethod();
+            if (call.getArgument(1, String.class).contains("part_limit") && broken.compareAndSet(false, true)) {
+                throw new ReportException(ErrorCode.ANALYTICS_UNAVAILABLE, "Report data is not available right now.", "Test", Map.of());
+            }
+            return read;
+        }).when(store).stream(any(), any(), any(), any());
+        Run run = executed(NATIONAL, spec("templateCode", "STOCK_RECONCILIATION", "sheets", List.of()));
+        assertThat(broken).isTrue();
+        assertThat(run.status()).isEqualTo("COMPLETED");
+        assertThat(summary(run, NATIONAL).at("/text").asString()).isEqualTo("Rows in the report: " + run.writtenRows()
+                + ". Rows with HCM_REPORT_COLUMN_IN_HAND below 0: 1 of " + run.writtenRows() + ".");
+    }
+
+    @Test
+    void theSummaryOfACoverageReportMatchesTheTotalsOfItsFile() throws Exception {
+        doReturn(TestScopes.of("tenant.a", "CTX-A", config.role(NATIONAL).orElseThrow(), "ITN", 2, "BND_PROVINCE_A1"))
+                .when(scopes).resolve(any(), any());
+        doReturn(Map.of("BND_DISTRICT_A1", "District One", "BND_DISTRICT_A2", "District Two",
+                "HCM_REPORT_COLUMN_PCT_HOUSEHOLD_DISTRIBUTED", "Households reached")).when(localization).labels(anyString(), any(), any());
+        Run run = executed(NATIONAL, spec("templateCode", "ITN_DISTRIBUTION_COVERAGE_BY_SITE",
+                "sheets", List.of(Map.of("key", "bednet_aggregation_results", "columns",
+                        List.of("boundary", "household_distributed", "household_registered", "pct_household_distributed")))));
+        assertThat(new String(content(run, 0), StandardCharsets.UTF_8).lines().skip(1))
+                .satisfiesExactlyInAnyOrder(line -> assertThat(line).contains("District One,1,1,100"),
+                        line -> assertThat(line).contains("District Two,2,1,200"));
+        assertThat(summary(run, NATIONAL).at("/text").asString()).isEqualTo("Rows in the report: 2. Households reached is 150.00% overall. "
+                + "Rows with Households reached below 80.00%: 0 of 2. Lowest is District One at 100.00%. Highest is District Two at 200.00%.");
     }
 }

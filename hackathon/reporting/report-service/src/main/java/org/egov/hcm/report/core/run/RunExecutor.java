@@ -62,6 +62,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
@@ -214,7 +215,11 @@ public class RunExecutor {
             ResolvedSpec spec = resolve(run);
             ReportWriter writer = writers.get(run.format());
             FileNames names = names(spec, run);
-            List<Finished> parts = write(spec, writer, names, dir, watch);
+            Map<String, String> labels = labels(spec);
+            RunSummarizer summarizer = new RunSummarizer(run.id(),
+                    spec.templateCode() == null ? null : config.template(spec.templateCode()).orElse(null),
+                    builder.notAdditive(spec.dataset()), builder.maxSlices());
+            List<Finished> parts = write(spec, writer, names, dir, labels, summarizer, watch);
             long rows = parts.stream().mapToLong(p -> p.facts().rows()).sum();
             boolean zip = parts.size() > 1 && Boolean.TRUE.equals(planner.output(spec).zipParts());
             if (zip) {
@@ -233,9 +238,9 @@ public class RunExecutor {
                             part.facts().sheets(), part.facts().bytes()));
                 }
             }
-            watch.beat();
-            watch.check();
-            completed = runs.complete(run.id(), run.tenantId(), watch.attempt, stored, rows, null, Instant.now());
+            watch.stage(RunStage.SUMMARISING);
+            completed = runs.complete(run.id(), run.tenantId(), watch.attempt, stored, rows,
+                    summarizer.summary(rows, labels).<JsonNode>map(json::valueToTree).orElse(null), Instant.now());
             log.info("run={} completed={} rows={} files={}", run.id(), completed, rows, stored.size());
         } finally {
             if (!completed) {
@@ -291,15 +296,15 @@ public class RunExecutor {
         return FileNames.of(planner.output(spec).fileNamePattern(), values, ownFiles && several);
     }
 
-    private List<Finished> write(ResolvedSpec spec, ReportWriter writer, FileNames names, Path dir, Watch watch) {
-        Map<String, String> labels = labels(spec);
+    private List<Finished> write(ResolvedSpec spec, ReportWriter writer, FileNames names, Path dir, Map<String, String> labels,
+            RunSummarizer summarizer, Watch watch) {
         List<Finished> parts = new ArrayList<>();
         RowLimit limit = planner.limit(spec);
         PartingWriter out = new PartingWriter(writer, Options.of(spec.timezone(), config.settings().excel()), limit,
                 export.maxSheetsPerWorkbook(), names, dir, parts::add);
         try {
             for (Unit unit : units(spec)) {
-                sheet(spec, unit, out, Math.min(limit.rows(), writer.maxRowsPerSheet()), labels, watch);
+                sheet(spec, unit, out, Math.min(limit.rows(), writer.maxRowsPerSheet()), labels, summarizer, watch);
             }
             out.close();
             return parts;
@@ -320,11 +325,13 @@ public class RunExecutor {
         return units;
     }
 
-    private void sheet(ResolvedSpec spec, Unit unit, PartingWriter out, long window, Map<String, String> labels, Watch watch) {
+    private void sheet(ResolvedSpec spec, Unit unit, PartingWriter out, long window, Map<String, String> labels,
+            RunSummarizer summarizer, Watch watch) {
         ResolvedSheet sheet = unit.sheet();
         List<OutputColumn> columns = builder.rows(spec, sheet, unit.slice(), null).columns();
         List<OutputColumn> shown = columns.stream().filter(c -> !c.hidden()).toList();
         Masking masking = new Masking(spec.scope(), sheet, columns);
+        summarizer.sheet(sheet, columns);
         String mask = config.settings().personalData().mask();
         out.beginSheet(header(spec, unit, shown, labels));
         for (long offset = 0; ; offset += window) {
@@ -338,6 +345,7 @@ public class RunExecutor {
                     cells[i] = masking.hides(column, row) ? mask : cell(column, row.get(column.alias()), labels);
                 }
                 out.row(cells);
+                summarizer.row(row);
                 return true;
             });
             if (read < window) {
@@ -383,6 +391,7 @@ public class RunExecutor {
             return Map.of();
         }
         Set<String> codes = new LinkedHashSet<>(config.boundaryTypes());
+        codes.addAll(RunSummarizer.PATTERNS.keySet());
         for (ResolvedSheet sheet : spec.sheets()) {
             if (sheet.nameCode() != null) {
                 codes.add(sheet.nameCode());

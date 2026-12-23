@@ -145,6 +145,11 @@ public class QueryBuilder {
         return maxSlices;
     }
 
+    public Set<String> notAdditive(Dataset dataset) {
+        DatasetBuilder builder = dataset.builder() == null ? null : builders.get(dataset.builder());
+        return builder == null ? Set.of() : builder.notAdditive();
+    }
+
     final class Build {
 
         final ResolvedSpec spec;
