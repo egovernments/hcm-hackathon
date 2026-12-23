@@ -15,12 +15,13 @@ from app.adapters.db.models import (
     ReferenceSource,
 )
 from app.adapters.file_readers import ReadLimits
-from app.adapters.geo import PopulationGrid
+from app.adapters.geo import PopulationGrid, RoofSource
 from app.adapters.hcm.boundary import BoundarySource
 from app.core.config import Settings
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.actor import Actor
 from app.services.boundary_matching.area import Area
+from app.services.buildings.load import refresh_buildings
 from app.services.history.change_log import record
 from app.services.mapping.sheets import plan_profile
 from app.services.microplans.commands import get_microplan, lock_microplan
@@ -37,15 +38,19 @@ OLDEST_YEAR, NEWEST_YEAR = 2000, 2100
 
 
 def collect(
-    session: Session, microplan_id: str, boundaries: BoundarySource, grid: PopulationGrid | None
+    session: Session,
+    microplan_id: str,
+    boundaries: BoundarySource,
+    grid: PopulationGrid | None,
+    roofs: RoofSource | None = None,
 ) -> Outside:
     """What a build compares the plan with. Call it before the plan is locked: HCM can be slow."""
     if find_dataset(session, microplan_id, ReferenceSource.GOLDEN_SET) is None:
-        return Outside(None, grid)
+        return Outside(None, grid, roofs)
     plan = get_microplan(session, microplan_id)
     if plan.level_map is None:  # the places are not matched yet, so the build will refuse anyway
-        return Outside(None, grid)
-    return Outside(Area(boundaries.descendants(plan.boundary_code), plan.level_map), grid)
+        return Outside(None, grid, roofs)
+    return Outside(Area(boundaries.descendants(plan.boundary_code), plan.level_map), grid, roofs)
 
 
 def load_golden_set(
@@ -60,16 +65,13 @@ def load_golden_set(
     data_year: int,
     boundaries: BoundarySource,
     grid: PopulationGrid | None = None,
+    roofs: RoofSource | None = None,
 ) -> ReferenceDataset:
     """The households of the last campaign. Replaces the ones loaded before.
 
     During the review the plan is compared at once, otherwise with the next build.
     """
-    label = " ".join(label.split())
-    if not label:
-        raise InvalidInputError("say in a few words what this data is")
-    if not OLDEST_YEAR <= data_year <= NEWEST_YEAR:
-        raise InvalidInputError(f"the year must be between {OLDEST_YEAR} and {NEWEST_YEAR}")
+    label = check_label(label, data_year)
     check_size(data, settings)
     seen = get_microplan(session, microplan_id)
     nodes = boundaries.descendants(seen.boundary_code)  # HCM can be slow, so not while the plan is locked
@@ -81,7 +83,7 @@ def load_golden_set(
     )
     households = read_households(file_name, data, {n.code for n in nodes}, limits)
 
-    plan = _lock(session, microplan_id)
+    plan = lock_for_data(session, microplan_id)
     old = find_dataset(session, plan.id, ReferenceSource.GOLDEN_SET)
     if old is not None:
         _remove(session, old)
@@ -105,15 +107,21 @@ def load_golden_set(
             "sha256": dataset.sha256,
         },
     )
-    _compare_again(session, plan, Outside(Area(nodes, plan.level_map) if plan.level_map else None, grid))
+    area = Area(nodes, plan.level_map) if plan.level_map else None
+    _compare_again(session, plan, Outside(area, grid, roofs))
     return dataset
 
 
 def remove_golden_set(
-    session: Session, microplan_id: str, actor: Actor, *, grid: PopulationGrid | None = None
+    session: Session,
+    microplan_id: str,
+    actor: Actor,
+    *,
+    grid: PopulationGrid | None = None,
+    roofs: RoofSource | None = None,
 ) -> None:
     """The issues it raised close by themselves; what a user accepted stays."""
-    plan = _lock(session, microplan_id)
+    plan = lock_for_data(session, microplan_id)
     old = find_dataset(session, plan.id, ReferenceSource.GOLDEN_SET)
     if old is None:
         raise NotFoundError("no golden set is loaded for this plan")
@@ -127,10 +135,21 @@ def remove_golden_set(
         target_id=old.id,
         before=old.label,
     )
-    _compare_again(session, plan, Outside(None, grid))
+    _compare_again(session, plan, Outside(None, grid, roofs))
 
 
-def _lock(session: Session, microplan_id: str) -> Microplan:
+def check_label(label: str, data_year: int) -> str:
+    """What the user calls the data, and the year it is about. Both stand in the issues and the package."""
+    label = " ".join(label.split())
+    if not label:
+        raise InvalidInputError("say in a few words what this data is")
+    if not OLDEST_YEAR <= data_year <= NEWEST_YEAR:
+        raise InvalidInputError(f"the year must be between {OLDEST_YEAR} and {NEWEST_YEAR}")
+    return label
+
+
+def lock_for_data(session: Session, microplan_id: str) -> Microplan:
+    """Outside data can change until the plan is final."""
     plan = lock_microplan(session, microplan_id)
     if plan.status in (MicroplanStatus.ENGINE_RUNNING, MicroplanStatus.FINAL):
         raise ConflictError(f"outside data can't be changed while the plan is {plan.status.value}")
@@ -193,4 +212,12 @@ def _compare_again(session: Session, plan: Microplan, outside: Outside) -> None:
     if plan.status is not MicroplanStatus.ISSUE_REVIEW:
         return
     refresh_values(session, plan, outside)
-    check_numbers(session, plan.id, PlanFields(plan_profile(session, plan)), RateBook.load(session, plan.id))
+    look_at_buildings_again(session, plan, outside.roofs)
+
+
+def look_at_buildings_again(session: Session, plan: Microplan, roofs: RoofSource | None) -> None:
+    """The area or the outlines changed. During the review only; a build does it anyway."""
+    if plan.status is MicroplanStatus.ISSUE_REVIEW:
+        refresh_buildings(session, plan, roofs)
+        fields = PlanFields(plan_profile(session, plan))
+        check_numbers(session, plan.id, fields, RateBook.load(session, plan.id))

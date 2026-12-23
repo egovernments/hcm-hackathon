@@ -12,17 +12,22 @@ from app.adapters.hcm.boundary import BoundarySource
 from app.core.errors import ConflictError, InvalidInputError
 from app.domain.actor import Actor
 from app.services.boundary_matching.area import Area
+from app.services.buildings.camp_issues import HAVE_A_NEXT_BEST
+from app.services.buildings.checks import check_buildings
 from app.services.issues.commands import Decision, decide_issue, get_issue
 from app.services.microplans.commands import lock_microplan
 from app.services.planning.commands import set_assumption, set_override
 from app.services.planning.places import (
     NewSettlement,
     NewSite,
+    Position,
     add_settlement,
     add_site,
     hcm_area,
     move_settlement,
+    set_position,
 )
+from app.services.planning.rates import RateBook
 
 # What Edit may change. The rest says what the issue is about: another place would be another change.
 EDITABLE = {
@@ -30,6 +35,7 @@ EDITABLE = {
     "set_assumption": {"value"},
     "add_settlement": {"name", "served_by_id", "population", "latitude", "longitude"},
     "add_site": {"name", "latitude", "longitude"},
+    "set_position": {"latitude", "longitude"},
     "move_settlement": {"served_by_id"},
 }
 
@@ -64,6 +70,9 @@ def decide_and_fix(
         fix = _edited(fix, edit or {})
     if fix and decision != "rejected":
         _run(session, issue, fix, actor, reason=note or issue.message, hcm=hcm)
+    look_again = decision == "rejected" and issue.rule in HAVE_A_NEXT_BEST
+    if look_again and plan.status is MicroplanStatus.ISSUE_REVIEW:
+        check_buildings(session, microplan_id, RateBook.load(session, microplan_id))
     return issue
 
 
@@ -73,6 +82,8 @@ def _edited(fix: dict[str, Any] | None, edit: Mapping[str, Any]) -> dict[str, An
     allowed = EDITABLE.get(fix["command"], set())
     if not edit or not edit.keys() <= allowed:
         raise InvalidInputError(f"this fix can be edited with: {', '.join(sorted(allowed))}")
+    if edit.keys() & {"latitude", "longitude"}:
+        fix = {k: v for k, v in fix.items() if k != "located_in_id"}  # a pin instead of the village
     return fix | dict(edit)
 
 
@@ -87,10 +98,24 @@ def _run(
         case "set_assumption":
             set_assumption(session, plan_id, actor, **values, note=reason, issue_id=issue.id)
         case "add_settlement":
+            if values["population"] is None:
+                raise InvalidInputError("nobody has counted the people here: edit it and enter a population")
             new = NewSettlement(**values)
             add_settlement(session, plan_id, actor, new, reason=reason, hcm=hcm, issue_id=issue.id)
         case "add_site":
             add_site(session, plan_id, actor, NewSite(**values), reason=reason, issue_id=issue.id)
+        case "set_position":
+            place_id = values.pop("location_id")
+            position = Position(**values)
+            set_position(
+                session,
+                plan_id,
+                actor,
+                location_id=place_id,
+                position=position,
+                reason=reason,
+                issue_id=issue.id,
+            )
         case "move_settlement":
             move_settlement(session, plan_id, actor, **values, reason=reason, issue_id=issue.id)
         case _:

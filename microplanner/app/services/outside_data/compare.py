@@ -27,7 +27,7 @@ from app.adapters.db.models import (
     ReferenceSource,
     ReferenceValue,
 )
-from app.adapters.geo import PopulationGrid
+from app.adapters.geo import PopulationGrid, RoofSource
 from app.core.config import get_settings
 from app.core.errors import ConflictError
 from app.domain.actor import Actor
@@ -47,6 +47,7 @@ class Outside:
 
     area: Area | None = None  # HCM's part of the tree; only needed for a golden set
     grid: PopulationGrid | None = None
+    roofs: RoofSource | None = None
 
 
 @dataclass(frozen=True)

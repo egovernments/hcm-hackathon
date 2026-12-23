@@ -121,6 +121,15 @@ class Plan:
     def move(self, name: str, site: str, reason: str = "test") -> Json:
         return dict(self._ok(self.patch_site_of(name, site, reason)))
 
+    def patch_position(self, name: str, /, *, village: str | None = None, **body: Any) -> Any:
+        url = f"{self.url}/plan/locations/{self.place(name)['id']}/position"
+        inside = {"located_in_id": self.place(village)["id"]} if village else {}
+        return self.client.patch(url, json={"reason": "test"} | inside | body, headers=ME)
+
+    def put(self, name: str, /, **where: Any) -> Json:
+        """Say where a site or village is: ``village="Dembe"``, or ``latitude`` and ``longitude``."""
+        return dict(self._ok(self.patch_position(name, **where)))
+
     def remove(self, name: str, reason: str | None = "test") -> Any:
         url = f"{self.url}/plan/locations/{self.place(name)['id']}"
         return self.client.delete(url, params={"reason": reason} if reason else None, headers=ME)
@@ -147,6 +156,39 @@ class Plan:
 
     def remove_golden(self) -> Any:
         return self.client.delete(f"{self.url}/reference-datasets/golden-set", headers=ME)
+
+    def post_shapes(self, data: bytes, *, name: str = "s.geojson", year: Any = 2026, **form: str) -> Any:
+        return self.client.post(
+            f"{self.url}/reference-datasets/boundary-shapes",
+            files={"file": (name, data)},
+            data={"label": "Village outlines", "data_year": str(year)} | form,
+            headers=ME,
+        )
+
+    def shapes(self, data: bytes | None = None, **form: Any) -> Json:
+        """The outlines of the boundaries; without ``data`` those of the story."""
+        response = self.post_shapes(data or (FIXTURES / "shapes.geojson").read_bytes(), **form)
+        assert response.status_code == 201, response.text
+        return dict(response.json())
+
+    def remove_shapes(self) -> Any:
+        return self.client.delete(f"{self.url}/reference-datasets/boundary-shapes", headers=ME)
+
+    def post_buildings(self) -> Any:
+        return self.client.post(f"{self.url}/buildings", headers=ME)
+
+    def check_buildings(self) -> Json:
+        return dict(self._ok(self.post_buildings()))
+
+    def buildings(self) -> Json:
+        return dict(self._ok(self.client.get(f"{self.url}/buildings")))
+
+    def colours(self) -> dict[str, int]:
+        """How many buildings have each status, without the ones nobody has."""
+        return {status: n for status, n in self.buildings()["counts"].items() if n}
+
+    def points(self, **params: Any) -> Any:
+        return self.client.get(f"{self.url}/buildings/points", params=params)
 
     def datasets(self) -> dict[str, Json]:
         return {d["source"]: d for d in self._ok(self.client.get(f"{self.url}/reference-datasets"))}

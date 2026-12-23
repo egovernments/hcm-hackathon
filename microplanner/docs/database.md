@@ -14,7 +14,8 @@
 > | L3 Boundaries | Ch 6 `boundary_match` (and `microplan.level_map`) | built |
 > | L4 Plan | Ch 7 `location` · Ch 8 `location_value` · Ch 9 `plan_assumption` | built |
 > | L5 Review + output | Ch 13 `integrity_check`, `microplan_output` (and editing an issue's fix, adding and moving places) | built |
-> | L6 Outside data | Ch 10 `reference_dataset`, `reference_point`, `reference_value` (without buildings, 10.9) | built |
+> | L6 Outside data | Ch 10 `reference_dataset`, `reference_point`, `reference_value` | built |
+> | L7 Buildings | Ch 10.9 `boundary_shape`, `building` (and positions of sites, Ch 7.4) | built |
 > | L8 HCM export | no table: Ch 13.3 fills HCM's own campaign file | built |
 >
 > The same example runs through every chapter: the village **Kalgoa 1** in **HA Alpha**.
@@ -84,7 +85,7 @@ Here's what's messy about it. Each mess will be handled by a later chapter:
 
 ### 0.3 Ground rules for every table
 
-These hold for all 18 tables, so later chapters won't repeat them.
+These hold for all 20 tables, so later chapters won't repeat them.
 
 | Rule | What it means | Why |
 |---|---|---|
@@ -1178,13 +1179,14 @@ The old `site_catchment` table is now this one column.
 | `name` | text | Kalgoa 1 | As written in the file |
 | `parent_id` | → `location.id` | loc_ha_a | The area it sits in. Empty only for the plan's own area |
 | `served_by_id` | → `location.id` | loc_site_a1 | Settlements only: the site that serves it |
-| `located_in_id` | → `location.id` | *(empty)* | Sites only: the village the site sits in ("Site Alpha 1 is in Kalgoa 1"). Gives the site a point (Ch 10) |
+| `located_in_id` | → `location.id` | *(empty)* | Sites only: the village the site sits in ("Site Alpha 1 is in Kalgoa 1"). The site follows its point (Ch 10.9) |
 | `boundary_code` | text | TST_A_V1 | HCM code. Empty for sites and for places HCM doesn't know |
 | `boundary_match_id` | → `boundary_match.id` | bm_02 | How the code was found (Ch 6) |
 | `sheet_row_id` | → `sheet_row.id` | S1:4 | The file row this place came from. Empty if it wasn't in a file |
 | `point` | geometry (PostGIS) | *(empty)* | Latitude/longitude, if known |
 | `point_source` | enum | | `file` / `hcm` / `golden_set` / `village` (a site using its village's point) / `facility` (HCM facility registry) / `user` (pinned on the map) |
 | `added_by` | text | *(empty)* | The user who added the place (HCM id). Empty: it comes from a file |
+| `is_temporary` | bool | false | Sites only: a camp for this campaign, not a health centre. Only such a site gets the suggestion to stand somewhere else (Ch 10.9) |
 | `moved_by` | text | *(empty)* | Settlements only: the user who chose `served_by_id`. Empty: the file says who serves it |
 | `created_at` | timestamp | | |
 
@@ -1209,7 +1211,7 @@ Points worth noticing:
 - **New Settlement** is planned like any village. It just has no `boundary_code`, and its match `bm_08` says `new_settlement`.
 - **Sites** come from the file's Site column. One site row is made per distinct site name inside a health area. They have no HCM code (they're facilities).
 - **The district** comes from the plan itself (Ch 1), not from the file.
-- **Where a site is** (`located_in_id`) is empty for now. The file doesn't say. Chapter 10 asks the user once per site, only if building suggestions are switched on.
+- **Where a site is** (`located_in_id`) is empty for now. The file doesn't say. Chapter 10.9 asks the user once per site, only if buildings are switched on.
 - **`point` is empty** for all of them: our test file has no coordinates. Chapter 10 can fill it from the golden set (household GPS), and `point_source` will then say `golden_set`.
 
 ### 7.6 Rules the engine follows
@@ -1234,6 +1236,7 @@ Points worth noticing:
 | The files still don't have the added village | It stays, with its numbers |
 | The corrected file has it now (same HCM code, or same health area and name) | It becomes a village of the file, with the same `id`. The user's population still counts |
 | The file now names the site the user had chosen | `moved_by` is emptied: nothing to keep |
+| A user set its position, or said in which village a site stands | It stays, and wins over the coordinates in the file |
 | Its health area or site is gone | It can't be kept. One warning (`user_changes_lost`) lists each of them |
 
 **Rules for adding.** A village needs a name, a health area, a site and a population. A name that the health area already has is refused, because a rebuild couldn't tell the two apart. An HCM code is optional; it must lie in that health area and not be used yet. A site gets its numbers with its first village. Only added places can be removed: the files decide about the others.
@@ -1538,7 +1541,7 @@ When the plan is created (Ch 1), every template rate is **copied** into `plan_as
 | *"Why does Site Alpha 1 need 24 bales?"* needs the rate that was used | The formula names the rate; this table holds its value |
 | The user must see what is a **default** and what they **chose** | `value` vs `default_value`, plus `source` |
 | Changing a rate recalculates the plan | Every `computed_value` in Ch 8 that uses the rate is rewritten |
-| Some rates come from data, not people: *people per building* from the golden set (Ch 10) | `source = golden_set_calibration` |
+| Some rates come from data, not people: for example measured in the golden set (Ch 10). Not used yet: people per building starts with a fixed value (Ch 10.9) | `source = golden_set_calibration` |
 | The HCM export needs the plan's assumptions | HCM's plan-service has the same shape: `key`, `value`, `source`, `category` |
 
 ### 9.3 Columns
@@ -1660,19 +1663,20 @@ WHERE microplan_id = 'mp_7f3a' AND value <> default_value;
 
 ## Chapter 10: Compare with outside data
 
-**New tables: `reference_dataset`, `reference_point`, `reference_value` · Tables so far: 14**
+**New tables: `reference_dataset`, `reference_point`, `reference_value`, `boundary_shape`, `building` · Tables so far: 16**
 
-> **Status: built (L6), except the buildings.** The parts about buildings (10.9 and the rows marked L7) are designed, not built. For the hackathon the golden set is **synthetic**, with planted gaps (D9).
+> **Status: built** (the buildings with L7). For the hackathon the golden set is **synthetic**, with planted gaps (D9).
 
-### 10.1 Three sources, three jobs
+### 10.1 Four sources, four jobs
 
 | Source | What it is | Its job | Level | On? |
 |---|---|---|---|---|
 | **HCM golden set** | Last campaign's registered households: people, GPS point, HCM boundary code | **Check village numbers.** The only source that may suggest a corrected population, because it counted real people | Village | ✅ When the user loads it |
 | **WorldPop** | Estimated people per ~100 m grid square (a model built from the census) | **Check totals**: is a health area's sum plausible? Too rough for one small village | Health area, district | ✅ When its file is on the server (`MP_WORLDPOP_FILE`) |
-| **Google Open Buildings** (L7) | Every rooftop seen in satellite images. No people, no names | **Smart suggestions**: inhabited places the plan misses, sites that reach few people, where to add a booth | Clusters, sites | ⚙ **Switch**: only when `microplan.reference_sources` includes it |
+| **Google Open Buildings** (L7) | Every rooftop seen in satellite images. No people, no names | **Smart suggestions**: inhabited places the plan misses, sites that reach few people, where to add a booth | Every roof | ⚙ **Switch**: only when the user turns it on and its file is on the server (`MP_BUILDINGS_FILE`) |
+| **Outlines of boundaries** (L7) | Polygons with HCM codes, from a file of the user | Say where a village ends, so a building has the right owner (10.9) | Any boundary | ✅ When the user loads them |
 
-The switch: `microplan.reference_sources` (Ch 1). The default is `{hcm_golden_set, worldpop}`. In L7, adding `google_open_buildings` turns on the suggestions in 10.9.
+The switch: `microplan.reference_sources` (Ch 1). The default is `{hcm_golden_set, worldpop}`. `POST /buildings` adds `google_open_buildings`, `DELETE /buildings` takes it out again.
 
 ### 10.2 What happens
 
@@ -1683,7 +1687,7 @@ The switch: `microplan.reference_sources` (Ch 1). The default is `{hcm_golden_se
 5. **Compare.** **Gap % = (source − ours) ÷ ours**, where "ours" is `location_value.final_value` (Ch 8). Our side is compared again after every change to the plan; the source's own numbers are worked out by the build, and when the golden set is loaded or taken out.
    - Golden-set gap above 15% → a **warning**. Only a **higher** number comes with a fix: the last campaign may have missed people, but it invented none.
    - WorldPop gap above 15% → an **information** issue, with no fix: *"look again at this area"*.
-6. **Only if buildings are switched on (L7):** the suggestions in 10.9.
+6. **Only if buildings are switched on:** every roof gets its owner, and the suggestions of 10.9 become issues.
 
 The numbers are not adjusted for growth: the message names the year of the data, and the user knows the district. The limits are settings: `MP_SOURCE_GAP_PERCENT` (15), `MP_WORLDPOP_RADIUS_KM` (2), `MP_MIN_SHARE_ON_MAP` (0.7, see 10.10).
 
@@ -1707,7 +1711,7 @@ The summary of a comparison (their number, our number, the gap) is stored on the
 |---|---|---|---|
 | `id` | text | `ds_gold` | |
 | `microplan_id` | → `microplan.id` | mp_7f3a | |
-| `source` | enum | `hcm_golden_set` | `hcm_golden_set` / `worldpop` (L7: `google_open_buildings`) |
+| `source` | enum | `hcm_golden_set` | `hcm_golden_set` / `worldpop` / `boundary_shapes` / `google_open_buildings` |
 | `label` | text | LLIN 2025 registrations (synthetic) | What the user calls it |
 | `data_year` | int | 2025 | Shown in every message |
 | `record_count` | int | 924 | Households, or grid squares with people |
@@ -1742,8 +1746,6 @@ The summary of a comparison (their number, our number, the gap) is stored on the
 | 18 | ds_gold | TST_A_V1 | 4 | 15.203, 10.098 |
 
 There are no personal fields: a golden-set household is a point, a code and a head-count. No names, and no id that leads back to HCM (D8).
-
-L7 adds what buildings need (roof size, nearest village, cluster).
 
 ---
 
@@ -1799,40 +1801,103 @@ If the golden set is **lower** by more than 15%, there is a warning without a fi
 
 HA Beta's gap fits with what 10.7 found: Tikem Sud (470) is missing. 1 950 + 470 = 2 420, close to WorldPop. **Two sources point at the same problem**, and the issue shows both. When the user adds Tikem Sud, both information issues close by themselves.
 
-### 10.9 Only with buildings switched on: smart suggestions (L7, not built)
+### 10.9 Buildings: every roof has one owner (L7)
+
+Only when the user switches it on (`POST /buildings`), and only if the server has the file. Google's file for the area is cut out once with `scripts/cut_buildings.py` and named in `MP_BUILDINGS_FILE`, like WorldPop's. The buildings are read again by every build, and when positions or outlines are loaded.
 
 #### First: where are the sites?
 
-Coverage needs a point for each site. The user is asked once per site, only if the site has no point yet:
-
-```
-Where is "Site Alpha 1"?   [ In village: Kalgoa 1 ▾ ]   [ Pin on map ]   [ HCM facility ▾ ]
-```
+A site has no coordinates in the file. The user says it once per site (`PATCH /plan/locations/{id}/position`); one issue lists the sites that are still missing:
 
 | Answer | Stored on the site's `location` row |
 |---|---|
-| In village Kalgoa 1 | `located_in_id = loc_kal1`, `point` = Kalgoa 1's point, `point_source = village` |
-| HCM facility | `point` from the facility's address, `point_source = facility` |
+| In village Kalgoa 1 | `located_in_id = loc_kal1`, `point` = Kalgoa 1's point, `point_source = village`. The site follows the village when that moves |
 | Pin on map | `point` = the pin, `point_source = user` |
 
-#### People per building (for ranking only)
+If only the outline of that village is known, the site counts as standing in the middle of the buildings there. The same call puts a pin on a village, and marks a site as a camp for this campaign (`is_temporary`). Positions set by a user stay when the plan is built again.
 
-Where the golden set and buildings overlap: people ÷ buildings, e.g. 845 ÷ 211 = 4.0 for Kalgoa 2, about **4.0** on average. It's stored as a plan rate (Ch 9, `people_per_building`, `source = golden_set_calibration`).
+#### Then: where does a village end?
 
-Roofs × 4.0 is **rough**: it fails in cities, where one block holds many families, and in compounds, where one family has several huts. So it's used **only to rank and size suggestions, never to change a population in the plan**.
+With an outline, there. HCM usually has none, so the user can load a GeoJSON file with polygons that carry the HCM code (property `boundary_code`, `hcmCode` or `code`). Outlines of neighbours (codes outside the plan) are welcome: they tell us which buildings are not ours. A village without an outline is a circle of `MP_VILLAGE_RADIUS_KM` (2) around its position, which is less exact: near the border of the plan, a neighbour's building can then look like a gap.
 
-#### The three suggestions (synthetic numbers)
+#### Table 15: `boundary_shape`
 
-| # | Suggestion | How | Example |
+| Column | Type | Example | Meaning |
 |---|---|---|---|
-| 1 | **Missed settlement** | Buildings > 2 km from every known village are grouped (PostGIS `ST_ClusterDBSCAN`) | *"42 roofs (about 168 people) 3.2 km from any village in your file, in HA Beta. Add a settlement served by Site Beta 1?"* |
-| 2 | **Low site coverage** | Share of the area's buildings within 3 km of a site (`ST_DWithin`) | *"Site Alpha 1 reaches 78% of HA Alpha's buildings. Dembe is 5 km away."* |
-| 3 | **Move a site / add a booth** | Try nearby villages and clusters **in the same health area**. Pick the one that reaches the most still-unreached roofs (a simple greedy method) | *"Add a booth in Dembe: 78% → 99% (+151 roofs, about 600 people)."* or *"Move Site Alpha 1 to Kalgoa 2: 78% → 91%, no extra booth."* |
+| `id` | text | `bs_01` | |
+| `reference_dataset_id` | → `reference_dataset.id` | ds_shapes | Source `boundary_shapes`; loading again replaces all of them |
+| `boundary_code` / `boundary_name` | text | TST_A_V1 / Kalgoa 1 | HCM's code and name. Outside the plan the name is the code |
+| `boundary_type` | text | Village | Empty: outside the plan |
+| `path` | jsonb | `{"District": "TST_DIST", "HealthArea": "TST_HA_A", "Village": "TST_A_V1"}` | Down to this boundary. A part of a village counts for the village. Empty: outside the plan |
+| `shape` | geometry | | MultiPolygon, WGS 84 |
 
-Rules:
-- Suggested spots are **existing villages or building clusters**, never a random field. Booths go in places that exist, like schools and anganwadis.
-- Distance is **straight-line**: rivers and hills aren't seen. The user always decides.
-- **Not possible from buildings:** terrain and travel time by road. Terrain comes from the file's `terrain` and `road_condition` columns (Ch 5).
+**Unique:** (`reference_dataset_id`, `boundary_code`). Shapes that contain the whole plan (a country) are skipped.
+
+#### Table 16: `building`
+
+| Column | Type | Example | Meaning |
+|---|---|---|---|
+| `id` | bigint | 512 | |
+| `reference_dataset_id` | → `reference_dataset.id` | ds_goog | Source `google_open_buildings` |
+| `point` | geometry | POINT(15.2 10.1) | The middle of the roof |
+| `area_m2` / `confidence` | numeric | 41.5 / 0.86 | Below 10 m² or 0.7 a roof is not used, only counted in `skipped` |
+| `shape_code` | text | TST_A_V1 | The outline it is in, if any |
+| `status` | enum | `covered` | See below. Worked out again after every change to the plan |
+| `location_id` | → `location.id` | loc_kal1 | Its village, if the plan has it |
+
+No people, no names, no addresses.
+
+#### One owner, one colour
+
+**All** villages and outlines are looked at together, never one village alone. A building gets the first owner that fits:
+
+1. The outline it is in. In two outlines: one of the plan before a neighbour's, then the smaller one. The overlap itself is reported once, as `boundary_overlap`.
+2. Else the nearest village without an outline, if that is not further than 2 km. Villages the last campaign knew and the plan does not have take part too.
+3. Else nobody.
+
+| `status` | Meaning | Suggested colour | Our story |
+|---|---|---|---|
+| `covered` | In a village of the plan, its site within reach (3 km, rate `site_reach_km`) | green | 766 |
+| `too_far` | In a village of the plan, its site too far away | orange | 269 |
+| `site_unknown` | In a village of the plan; nobody said where its site is | blue | 0 (1 035 before the sites were placed) |
+| `not_in_plan` | In a village HCM has and the plan does not | purple | 117 (Tikem Sud) |
+| `outside_plan` | In a neighbour's outline | grey | 60 |
+| `gap` | Nobody's | red | 48 |
+| `owner_unknown` | Nobody's, but fewer than 70% of the people live in villages with a known place, so nothing is called a gap | dark grey | 0 |
+| | | **together** | **1 260** = `record_count` |
+
+So opening one village never turns the next one red: `GET /buildings/points?around=<village>` cuts out a part of the same map. Looked at are the district's outline or, without it, everything between the villages and their circles. Far outside nobody can say whose land it is: a hamlet at the edge of the district is only seen when the district's outline is loaded.
+
+#### Gaps
+
+Buildings of nobody, each at most 200 m from the next one, are one group (`ST_ClusterDBSCAN`). From 10 buildings on, a group is one issue; single huts are only counted. Our story: 42 buildings 3.2 km south-west of Mouroum are one question, 6 single huts are none.
+
+The number of people is **an estimate to rank with, never a number of the plan**: buildings × the rate `people_per_building` (4). It fails in towns, where one roof covers many families, and in compounds, where one family has several huts. The message also says how many people per building the villages of this plan have, so the user can correct the rate. **Accepting needs a number the user has entered.** A group the user rejected stays rejected when it is built again, also if it looks a little different then (its middle moved less than 500 m).
+
+#### Better places for sites and camps
+
+A village is served by one site, and its people live in its buildings, evenly. A set of sites is worth the people it reaches. In this order, because the first two cost nothing:
+
+| # | Suggestion | When |
+|---|---|---|
+| 1 | `closer_site`: another site of the same health area reaches more of the village | at least a tenth of its people more |
+| 2 | `move_site`: a camp would reach more people of its villages somewhere else | only sites marked `is_temporary`, and at least 200 people more |
+| 3 | `add_booth`: an extra camp for what is still out of reach. Accepting adds it **and moves its villages to it**; teams, bales and trips are calculated again | every camp must bring 200 people more; at most 5 at once |
+
+Camps are only suggested in villages or groups of buildings of the **same health area**, never in an empty field, and never within 500 m of a place the user has refused. `GET /camps` shows the best 0, 1, 2 … extra camps with the people in reach, so the user can stop where another camp is no longer worth it:
+
+| Extra camps | People in reach | Share | Where |
+|---|---|---|---|
+| 0 | 2 888 | 72.5% | |
+| 1 | 3 488 | 87.6% | Dembe |
+| 2 | 3 820 | 95.9% | Dembe, Tikem Nord |
+| 3 | 3 981 | 100% | Dembe, Tikem Nord, Kalgoa 2 |
+
+How: always take the next best place, then exchange one or two of them as long as that helps; how many camps each health area gets is worked out exactly. On 900 invented health areas this was the best possible choice 899 times.
+
+**What it does not know:** roads, rivers, hills and travel time (distances are straight lines), and how many people one site can serve in a day. The user always decides.
+
+**Speed**, measured with 100 000 buildings: reading them takes about 10 seconds, once; a change to the plan about 1.5 seconds. More than 300 000 (`MP_MAX_BUILDINGS`) are refused.
 
 ### 10.10 When this can run
 
@@ -1840,8 +1905,8 @@ Rules:
 |---|---|
 | The golden set, also without positions | Village gaps and missing villages (10.7) |
 | Village positions (from the golden set, the file or a user) for villages with **at least 70% of the area's people** | WorldPop vs area totals (10.8). Below 70%, the villages we can't place would look like a gap: the numbers are listed, but not compared |
-| Buildings on + ≥ 70% of the people placed (L7) | Missed settlements |
-| Buildings on + site points (L7) | Coverage and booth suggestions |
+| Buildings on + ≥ 70% of the people in villages with a position or an outline | Missed settlements |
+| Buildings on + the position of a site | Who is in reach of it, and better places for its health area. Villages whose site has no position are left out |
 
 It is the share of the **people**, not of the villages: one hamlet HCM doesn't know changes little.
 
@@ -1868,9 +1933,9 @@ WHERE v.microplan_id = 'mp_7f3a' AND d.source = 'hcm_golden_set' AND v.location_
 | Not here | Where it goes |
 |---|---|
 | The decision: accept 1 040 or keep 900 | Ch 11 `issue`, then Ch 8 `user_value` |
-| The suggestions themselves (L7) | Ch 11 `issue` (type `suggestion`, with a map point) |
-| People per building (L7) | Ch 9 `plan_assumption` |
-| WorldPop's grid | A file on the server (0.1); its fingerprint is in `reference_dataset.sha256` |
+| The suggestions themselves | Ch 11 `issue` (type `suggestion`, with a map point) |
+| People per building, reach of a site | Ch 9 `plan_assumption` |
+| WorldPop's grid, Google's file of all buildings | Files on the server (0.1); their fingerprint is in `reference_dataset.sha256` |
 | The household file | Nowhere: only its fingerprint is kept |
 | Which sources are switched on | `microplan.reference_sources` (Ch 1) |
 | Site positions | `location.point` and `located_in_id` (Ch 7) |
@@ -1892,7 +1957,7 @@ WHERE v.microplan_id = 'mp_7f3a' AND d.source = 'hcm_golden_set' AND v.location_
 
 ## Chapter 11: Review issues
 
-**New table: `issue` · Tables so far: 15**
+**New table: `issue` · Tables so far: 17**
 
 ### 11.1 What happens
 
@@ -1935,7 +2000,15 @@ Every check in every chapter writes into this **one table**, so the user has one
 | Ch 10 golden set | `missing_from_file` | Tikem Sud (blocking) | problem |
 | Ch 10 golden set | `area_missing_from_file` | People were registered in a health area the plan has nothing from. One issue per area | problem |
 | Ch 10 WorldPop | `area_gap_worldpop` | HA Beta +22.1% | source_gap |
-| Ch 10 buildings (L7) | `missed_settlement` / `low_site_coverage` / `add_booth` | 42 roofs, 3.2 km away | suggestion |
+| Ch 10 outlines | `boundary_overlap` | Two outlines cover the same land, by more than 1% of the smaller one | problem |
+| Ch 10 outlines | `shape_outside_plan` | Outlines whose code is not in the area of the plan; they count as neighbours | info |
+| Ch 10 buildings | `buildings_not_read` | No village has a position yet, or the file has no building here | info |
+| Ch 10 buildings | `missed_settlement` | 42 buildings 3.2 km SW of Mouroum are in no village. One issue per group | suggestion |
+| Ch 10 buildings | `village_not_in_plan` | Villages known only from an outline, with 10 buildings or more. One issue per health area | problem |
+| Ch 10 buildings | `too_few_villages_on_map` | Less than 70% of the people have a known place, so no gaps are reported | info |
+| Ch 10 sites | `site_without_position` | Nobody said where 2 sites are. One issue per plan | info |
+| Ch 10 sites | `low_site_coverage` | Less than 80% of the people live in reach of their site | info |
+| Ch 10 sites | `closer_site` / `move_site` / `add_booth` | An extra camp in Dembe brings 600 more people within 3 km | suggestion |
 | Template suggestion rules | `transport_suggestion` | motorbike → tricycle | suggestion |
 | Ch 13 final check | `totals_mismatch` | A final check failed: the numbers don't add up (blocking). Closes with the next run that passes | problem |
 
@@ -1984,7 +2057,7 @@ Every check in every chapter writes into this **one table**, so the user has one
 | Button | What happens | `status` |
 |---|---|---|
 | **Accept** | `suggested_fix` is run as-is | `accepted` |
-| **Edit** | The fix is run with the user's own values (e.g. 1 000 instead of 1 040). What it is about can't be changed, only: `value`; for a village its name, site, population and point; for a site its name and point | `edited` |
+| **Edit** | The fix is run with the user's own values (e.g. 1 000 instead of 1 040). What it is about can't be changed, only: `value`; for a village its name, site, population and point; for a site its name and point. A new pin replaces "in village …" | `edited` |
 | **Reject** | Nothing changes. The reason is kept | `rejected` |
 
 A fix is always one of a few **commands**, the same ones the screen uses:
@@ -1995,7 +2068,8 @@ A fix is always one of a few **commands**, the same ones the screen uses:
 | `set_assumption` | Change a rate | `plan_assumption.value` (Ch 9) |
 | `add_settlement` | Add a village: name, point, site, population | A new `location` + its `location_value` rows (Ch 7–8) |
 | `move_settlement` | Serve a village from another site | `location.served_by_id` (Ch 7) |
-| `add_site` | Add a booth at a point | A new `site` location |
+| `add_site` | Add a camp or booth in a village or at a point, and move villages to it (`serves`) | A new `site` location, `served_by_id` of its villages |
+| `set_position` | Put a site or village somewhere else | `location.point`, `located_in_id`, `is_temporary` |
 
 Accepting and running the fix is one transaction: if the fix can't run, the issue stays open. On a final plan nothing can be decided; open the review again first (Ch 13.3).
 
@@ -2005,10 +2079,12 @@ What a `suggested_fix` holds:
 {"command": "add_settlement", "name": "Tikem Sud", "health_area_id": "loc_ha_b", "served_by_id": "loc_site_b1",
  "population": 470, "boundary_code": "TST_B_V3", "latitude": null, "longitude": null}
 {"command": "move_settlement", "location_id": "loc_dembe", "served_by_id": "loc_site_b1"}
-{"command": "add_site", "name": "Dembe booth", "health_area_id": "loc_ha_a", "latitude": 10.1, "longitude": 15.2}
+{"command": "add_site", "name": "Camp Dembe", "health_area_id": "loc_ha_a", "located_in_id": "loc_dembe",
+ "is_temporary": true, "serves": ["loc_dembe"]}
+{"command": "set_position", "location_id": "loc_site_a1", "located_in_id": "loc_kal2"}
 ```
 
-After any command: recalculate (Ch 8), log it (Ch 12), and run the checks again. Because of `dedupe_key`, a decided issue isn't raised again. A **new** finding with a new key still appears.
+After any command: recalculate (Ch 8), log it (Ch 12), and run the checks again. Because of `dedupe_key`, a decided issue isn't raised again. (After a rejected suggestion for a site, the next best place is suggested.) A **new** finding with a new key still appears.
 
 When a problem is gone (the user picks another code, or ignores the sheet), the engine closes the open issue itself, with `decided_by = engine`. If the problem comes back, the engine opens that same issue again. It never reopens what a **user** decided.
 
@@ -2024,10 +2100,10 @@ When a problem is gone (the user picks another code, or ignores the sheet), the 
 | iss_04 | source_gap | info | area_gap_worldpop | loc_ha_b | HA Beta: 1 950 vs WorldPop ≈ 2 380 (+22.1%) | *(none)* | open |
 | **iss_05** | suggestion | info | transport_suggestion | loc_site_a1 | 24 bales by motorbike = 12 trips; tricycle needs 2 | set_override transport_mode = tricycle | **accepted** |
 | iss_06 | suggestion | info | transport_suggestion | loc_site_b1 | 20 bales by motorbike = 10 trips; tricycle needs 1 | set_override transport_mode = tricycle | open |
-| iss_07 | suggestion | info | missed_settlement | loc_ha_b | 42 roofs (≈ 168 people), 3.2 km from any village | add_settlement at map_point | **rejected**: "a market, nobody lives there" |
-| iss_08 | suggestion | info | add_booth | loc_ha_a | Booth in Dembe: coverage 78% → 99% | add_site in Dembe | open |
+| iss_07 | suggestion | warning | missed_settlement | loc_ha_b | 42 buildings (≈ 168 people) 3.2 km SW of Mouroum | add_settlement at map_point, population to be entered | **rejected**: "a market, nobody lives there" |
+| iss_08 | suggestion | info | add_booth | loc_ha_a | Extra camp in Dembe: 600 more people within 3 km | add_site in Dembe, serves Dembe | open |
 
-(iss_07 and iss_08 only exist when buildings are switched on, L7.)
+(iss_07 and iss_08 only exist when buildings are switched on.)
 
 ### 11.7 What the decisions did
 
@@ -2087,7 +2163,7 @@ WHERE microplan_id = 'mp_7f3a' AND status = 'rejected';
 
 ## Chapter 12: Change history
 
-**New table: `change_log` · Tables so far: 16**
+**New table: `change_log` · Tables so far: 18**
 
 ### 12.1 What happens
 
@@ -2140,10 +2216,12 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | `resolve_boundary` | system or user | `boundary_match` (Ch 6) |
 | `create_plan_from_ingest` | system | `location`, `location_value` (Ch 7–8) |
 | `set_assumption` | user | `plan_assumption` (Ch 9) |
-| `load_reference_data` / `remove_reference_data` | user | `reference_dataset`, `reference_point` (Ch 10) |
+| `load_reference_data` / `remove_reference_data` | user | `reference_dataset`, `reference_point`, `boundary_shape` (Ch 10) |
 | `compare_sources` | system | `reference_value`, `issue` (Ch 10) |
 | `set_override` / `choose_value` | user | `location_value` (Ch 8) |
-| `add_settlement` / `move_settlement` / `add_site` / `remove_place` | user | `location` (Ch 7) |
+| `add_settlement` / `move_settlement` / `add_site` / `set_position` / `remove_place` | user | `location` (Ch 7) |
+| `set_reference_sources` | user | `microplan.reference_sources`: buildings on or off (Ch 10.9) |
+| `read_buildings` | system | `building` (Ch 10.9) |
 | `decide_issue` | user | `issue` (Ch 11) |
 | `recalculate` | system | `location_value.computed_value` (Ch 8) |
 | `finalise` | user | `integrity_check` (Ch 13), also when the run is blocked |
@@ -2234,7 +2312,7 @@ WHERE microplan_id = 'mp_7f3a' AND actor_type = 'agent';
 
 ## Chapter 13: Final check and output
 
-**New tables: `integrity_check`, `microplan_output` · Tables so far: 18**
+**New tables: `integrity_check`, `microplan_output` · Tables so far: 20**
 
 ### 13.1 What happens
 
@@ -2246,7 +2324,7 @@ The user clicks **Finalise**. Before anything leaves the system:
 
 ---
 
-### 13.2 Table 17: `integrity_check`
+### 13.2 Table 19: `integrity_check`
 
 #### Why we need it
 
@@ -2322,7 +2400,7 @@ Result: **passed** → `microplan.status = final`.
 
 ---
 
-### 13.3 Table 18: `microplan_output`
+### 13.3 Table 20: `microplan_output`
 
 #### Why we need it
 
@@ -2335,7 +2413,7 @@ Result: **passed** → `microplan.status = final`.
 
 #### What's inside the package (`format = package_json`)
 
-The structure is the same for every campaign (`app/domain/package.py`, version 2.1). Campaign words appear only as codes, which `dictionary` explains.
+The structure is the same for every campaign (`app/domain/package.py`, version 2.2; new: a site has `located_in_id` and `is_temporary`). Campaign words appear only as codes, which `dictionary` explains.
 
 | Section | Holds | From |
 |---|---|---|
@@ -2443,7 +2521,7 @@ SELECT version, format, change_log_seq, sha256, created_at FROM microplan_output
 WHERE microplan_id = 'mp_7f3a' ORDER BY version DESC;
 ```
 
-### 13.5 The complete database: 18 tables
+### 13.5 The complete database: 20 tables
 
 ```
  SETUP           campaign_template ──< microplan
@@ -2455,7 +2533,7 @@ WHERE microplan_id = 'mp_7f3a' ORDER BY version DESC;
  PLAN SIDE       location ──< location_value
  (what we           plan_assumption
   built)
- OUTSIDE DATA    reference_dataset ─< reference_point · reference_value
+ OUTSIDE DATA    reference_dataset ─< reference_point · reference_value · boundary_shape · building
  REVIEW          issue · change_log
  OUTPUT          integrity_check · microplan_output
 ```
@@ -2476,10 +2554,12 @@ WHERE microplan_id = 'mp_7f3a' ORDER BY version DESC;
 | 12 | reference_dataset | 10 | one outside source |
 | 13 | reference_point | 10 | one registered household |
 | 14 | reference_value | 10 | one outside number for one place |
-| 15 | issue | 11 | one thing needing a decision |
-| 16 | change_log | 12 | one change |
-| 17 | integrity_check | 13 | one check in one run |
-| 18 | microplan_output | 13 | one exported file |
+| 15 | boundary_shape | 10 | the outline of one HCM boundary |
+| 16 | building | 10 | one roof |
+| 17 | issue | 11 | one thing needing a decision |
+| 18 | change_log | 12 | one change |
+| 19 | integrity_check | 13 | one check in one run |
+| 20 | microplan_output | 13 | one exported file |
 
 **Kalgoa 1's journey, in one line:**
 - `sheet_row` S1:4 (cell D4 = "900")

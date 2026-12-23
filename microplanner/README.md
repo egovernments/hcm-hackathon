@@ -92,6 +92,27 @@ curl $API/comparison                                            # every source n
 
 `scripts/demo_L6_score.py` plants errors in an invented district and counts how many the comparison finds.
 
+Check the plan against buildings: villages the plan missed, and where a camp reaches more people. It needs a file
+of [Google Open Buildings](https://sites.research.google/open-buildings/) on the server: cut out your district with
+`scripts/cut_buildings.py` and set `MP_BUILDINGS_FILE` and `MP_BUILDINGS_YEAR`. Outlines of the boundaries (GeoJSON
+with HCM codes, also of the neighbours) make it more exact.
+
+```bash
+curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/shapes.geojson" -F "label=Outlines (synthetic)" \
+    -F "data_year=2026" $API/reference-datasets/boundary-shapes
+curl -X POST -H "X-User-Id: u_91c2" $API/buildings              # on; the answer counts them by status
+curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
+    -d '{"located_in_id": "<village id>", "reason": "Said by the health area"}' $API/plan/locations/<site id>/position
+curl $API/camps                                                 # what 0, 1, 2 ... extra camps would bring
+```
+
+For a map, the frontend reads `$API/buildings/points` (each building with its status; `?around=<village id>&km=3`
+for one village, in the same colours), `$API/boundary-shapes` (outlines as GeoJSON), `$API/plan/locations` and
+`$API/issues` (gaps and camps have their position in `evidence`). Show "Google Open Buildings,
+CC BY 4.0" on it. The meaning of each status is in [docs/database.md](docs/database.md), 10.9.
+
+`scripts/demo_L7_score.py` measures all of this on an invented district.
+
 Finalise when nothing blocking is open. The answer says which of the nine checks failed, or lists the files.
 
 ```bash

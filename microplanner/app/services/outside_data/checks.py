@@ -6,7 +6,6 @@ Runs after every change to the plan, so an accepted number also closes the note 
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable
 from dataclasses import dataclass, field
 from math import cos, hypot, radians
 from typing import Any
@@ -27,6 +26,7 @@ from app.adapters.db.models import (
 )
 from app.core.config import get_settings
 from app.services.issues.commands import NewIssue, sync_issues
+from app.services.issues.wording import SHOWN, some
 from app.services.outside_data.compare import POPULATION
 from app.services.planning.store import as_number
 
@@ -35,7 +35,6 @@ MISSING = "missing_from_file"
 AREA_MISSING = "area_missing_from_file"
 AREA_GAP = "area_gap_worldpop"
 RULES = (VILLAGE_GAP, MISSING, AREA_MISSING, AREA_GAP)
-SHOWN = 5  # names in a message
 
 Position = tuple[float, float]  # latitude, longitude
 
@@ -93,7 +92,7 @@ def check_sources(session: Session, microplan_id: str) -> None:
     said = _said(session, microplan_id)
     found: list[NewIssue] = []
     if said:
-        _place_villages(session, microplan_id)
+        place_villages(session, microplan_id)
         ours = _ours(session, microplan_id)
         found = _issues(said, ours)
         _save_gaps(session, said, ours)
@@ -134,7 +133,7 @@ def _position(latitude: float | None, longitude: float | None) -> Position | Non
     return None if latitude is None or longitude is None else (latitude, longitude)
 
 
-def _place_villages(session: Session, microplan_id: str) -> None:
+def place_villages(session: Session, microplan_id: str) -> None:
     """A village without a position gets the middle of its registered households."""
     stmt = (
         update(Location)
@@ -286,7 +285,7 @@ def _village_missing(s: _Said, area: _Place) -> NewIssue:
     unknown = [v.name for v in area.villages if v.code is None]
     if unknown:
         # The same village under another name would be counted twice.
-        message += f" First make sure that it is not one of these, which HCM does not know: {_some(unknown)}."
+        message += f" First make sure that it is not one of these, which HCM does not know: {some(unknown)}."
     return NewIssue(
         type=IssueType.PROBLEM,
         severity=IssueSeverity.BLOCKING,
@@ -354,7 +353,7 @@ def _area_gap(s: _Said, area: _Place, missing: list[_Said], limit: float) -> New
     )
     if missing:
         names = [f"{v.name} ({_count(v.value)} people in {v.year})" for v in missing]
-        message += f"Not in the plan: {_some(names)}."
+        message += f"Not in the plan: {some(names)}."
     elif s.value > area.people:
         message += "Check for missing villages."
     else:
@@ -383,8 +382,3 @@ def _evidence(s: _Said, ours: float | None, gap: float | None, limit: float | No
 
 def _count(people: float) -> str:
     return f"{people:,.0f}"
-
-
-def _some(names: Iterable[str]) -> str:
-    items = list(names)
-    return ", ".join(items[:SHOWN]) + (", ..." if len(items) > SHOWN else "")

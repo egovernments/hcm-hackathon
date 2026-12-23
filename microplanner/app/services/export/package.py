@@ -145,7 +145,10 @@ def _geography(
             if field not in measures
         }
         if place.level is LocationLevel.SITE:
-            geography.sites.append(p.Site(**common, serves=[]))
+            site = p.Site(
+                **common, located_in_id=place.located_in_id, is_temporary=place.is_temporary, serves=[]
+            )
+            geography.sites.append(site)
         else:
             village = p.Settlement(**common, served_by_id=place.served_by_id, moved_by=place.moved_by)
             geography.settlements.append(village)

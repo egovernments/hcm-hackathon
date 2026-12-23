@@ -55,6 +55,7 @@ class NewIssue:
     field: str | None = None
     evidence: dict[str, Any] = dataclass_field(default_factory=dict)
     suggested_fix: dict[str, Any] | None = None
+    at: tuple[float, float] | None = None  # latitude, longitude: for the map
 
 
 _REFRESHED_ON_RERUN = (
@@ -66,6 +67,7 @@ _REFRESHED_ON_RERUN = (
     "field",
     "evidence",
     "suggested_fix",
+    "map_point",
 )
 
 
@@ -93,6 +95,7 @@ def _raise(session: Session, microplan_id: str, found: Collection[NewIssue]) -> 
             "field": new.field,
             "evidence": new.evidence,
             "suggested_fix": new.suggested_fix,
+            "map_point": f"SRID=4326;POINT({new.at[1]} {new.at[0]})" if new.at else None,
         }
         for new in found
     ]

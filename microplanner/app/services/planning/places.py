@@ -1,4 +1,4 @@
-"""Add, move and remove places of a built plan (docs/database.md, Ch 7.7 and 11.5).
+"""Add, place, move and remove places of a built plan (docs/database.md, Ch 7.6 and 11.5).
 
 Like every change to the plan: one transaction, only the sites it touches are recalculated, the history
 says who and why, and the checks run again. A rebuild keeps these changes (see :mod:`.tree`).
@@ -11,10 +11,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.adapters.db.models import Location, LocationLevel, Microplan, PointSource
+from app.adapters.db.models import ChangeLog, Location, LocationLevel, Microplan
 from app.adapters.hcm.boundary import BoundarySource
 from app.core.errors import ConflictError, InvalidInputError
 from app.domain.actor import Actor
@@ -26,11 +26,11 @@ from app.services.mapping.sheets import plan_profile
 from app.services.microplans.commands import get_microplan
 from app.services.planning.build import set_facts
 from app.services.planning.commands import get_location, lock_for_review, log_recalculated, need_reason
-from app.services.planning.fields import PlanFields
+from app.services.planning.fields import LEVELS_WITH_NUMBERS, PlanFields
 from app.services.planning.issues import check_numbers
+from app.services.planning.positions import follow_villages, leave_village, put_at
 from app.services.planning.rates import RateBook
 from app.services.planning.store import Change, Numbers, load_numbers, save_changes
-from app.services.planning.tree import usable_point
 from app.utils.text import norm
 
 POPULATION = "population"
@@ -53,6 +53,19 @@ class NewSite:
     health_area_id: str
     latitude: float | None = None
     longitude: float | None = None
+    located_in_id: str | None = None  # the village it stands in, instead of a pin
+    is_temporary: bool = False  # a camp for this campaign
+    serves: Collection[str] = ()  # villages that move to it at once
+
+
+@dataclass(frozen=True)
+class Position:
+    """Where a place is, and for a site whether it could be elsewhere. Empty: stays as it is."""
+
+    located_in_id: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    is_temporary: bool | None = None
 
 
 def hcm_area(session: Session, microplan_id: str, boundaries: BoundarySource) -> Area:
@@ -124,15 +137,19 @@ def add_site(
     reason: str,
     issue_id: str | None = None,
 ) -> Location:
-    """It gets numbers as soon as a village is moved to it."""
+    """It gets numbers as soon as a village is moved to it, here or later."""
     reason = need_reason(reason)
     change = _Change(session, microplan_id)
+    villages = [_served_village(session, change.plan, id_) for id_ in dict.fromkeys(new.serves)]
     area = _health_area(session, change.plan, new.health_area_id)
     site = _new_place(session, area, LocationLevel.SITE, new)
-    site.added_by = actor.id
+    site.added_by, site.is_temporary = actor.id, new.is_temporary
+    if new.located_in_id is not None:
+        village = get_location(session, change.plan.id, new.located_in_id)
+        put_at(site, village=village, latitude=new.latitude, longitude=new.longitude)
     session.add(site)
     session.flush()
-    numbers = change.load([site.id])
+    numbers = change.load([site.id, *(v.served_by_id for v in villages if v.served_by_id)])
     set_facts(numbers.values[site.id], {}, site.level, change.fields)
     logged = record(
         session,
@@ -146,8 +163,59 @@ def add_site(
         issue_id=issue_id,
         payload={"health_area": area.name},
     )
+    for village in villages:
+        logged = change.move(village, site, actor, reason=reason, issue_id=issue_id)
     change.finish(logged.seq)
     return site
+
+
+def set_position(
+    session: Session,
+    microplan_id: str,
+    actor: Actor,
+    *,
+    location_id: str,
+    position: Position,
+    reason: str,
+    issue_id: str | None = None,
+) -> None:
+    """Where a site or a village is. It wins over the files, and stays when the plan is built again."""
+    reason = need_reason(reason)
+    change = _Change(session, microplan_id)
+    place = get_location(session, change.plan.id, location_id)
+    if place.level not in LEVELS_WITH_NUMBERS:
+        raise InvalidInputError("only a site or a village has a position")
+    if position.is_temporary is not None and place.level is not LocationLevel.SITE:
+        raise InvalidInputError("only a site can be a temporary camp")
+    if position == Position():
+        raise InvalidInputError("say where it is: in a village, or at a latitude and longitude")
+    before = _position_of(session, place)
+    inside = position.located_in_id
+    put_at(
+        place,
+        village=get_location(session, change.plan.id, inside) if inside else None,
+        latitude=position.latitude,
+        longitude=position.longitude,
+    )
+    if position.is_temporary is not None:
+        place.is_temporary = position.is_temporary
+    session.flush()
+    follow_villages(session, change.plan.id)
+    logged = record(
+        session,
+        change.plan.id,
+        actor,
+        "set_position",
+        target_table="location",
+        target_id=place.id,
+        field="point",
+        before=before,
+        after=_position_of(session, place),
+        reason=reason,
+        issue_id=issue_id,
+        payload={"name": place.name},
+    )
+    change.finish(logged.seq)
 
 
 def move_settlement(
@@ -163,31 +231,12 @@ def move_settlement(
     """Another site delivers to this village. It stays in its health area."""
     reason = need_reason(reason)
     change = _Change(session, microplan_id)
-    village = get_location(session, change.plan.id, location_id)
-    if village.level is not LocationLevel.SETTLEMENT or village.served_by_id is None:
-        raise InvalidInputError("only a village can be moved to another site")
-    old = get_location(session, change.plan.id, village.served_by_id)
-    new = _site(session, change.plan, served_by_id)
-    if old.id == new.id:
-        raise ConflictError(f"{new.name} already serves {village.name}")
-    numbers = change.load([old.id, new.id])
-    numbers.move_village(village.id, old.id, new.id)
-    village.served_by_id, village.moved_by = new.id, actor.id
-    session.flush()
-    logged = record(
-        session,
-        change.plan.id,
-        actor,
-        "move_settlement",
-        target_table="location",
-        target_id=village.id,
-        field="served_by_id",
-        before=old.id,
-        after=new.id,
-        reason=reason,
-        issue_id=issue_id,
-        payload={"name": village.name, "from_site": old.name, "to_site": new.name},
-    )
+    village = _served_village(session, change.plan, location_id)
+    site = _site(session, change.plan, served_by_id)
+    if village.served_by_id == site.id:
+        raise ConflictError(f"{site.name} already serves {village.name}")
+    change.load([village.served_by_id or "", site.id])
+    logged = change.move(village, site, actor, reason=reason, issue_id=issue_id)
     change.finish(logged.seq)
 
 
@@ -221,6 +270,7 @@ def remove_place(session: Session, microplan_id: str, actor: Actor, *, location_
             "population": population.final_value if population else None,
         },
     )
+    leave_village(session, place.id)
     session.delete(place)
     session.flush()  # its numbers go with it
     change.before.pop(place.id)
@@ -242,6 +292,29 @@ class _Change:
         self.numbers = load_numbers(self._session, self.plan.id, site_ids)
         self.before = self.numbers.snapshot()
         return self.numbers
+
+    def move(
+        self, village: Location, site: Location, actor: Actor, *, reason: str, issue_id: str | None
+    ) -> ChangeLog:
+        """Both sites are loaded."""
+        old = get_location(self._session, self.plan.id, village.served_by_id or "")
+        self.numbers.move_village(village.id, old.id, site.id)
+        village.served_by_id, village.moved_by = site.id, actor.id
+        self._session.flush()
+        return record(
+            self._session,
+            self.plan.id,
+            actor,
+            "move_settlement",
+            target_table="location",
+            target_id=village.id,
+            field="served_by_id",
+            before=old.id,
+            after=site.id,
+            reason=reason,
+            issue_id=issue_id,
+            payload={"name": village.name, "from_site": old.name, "to_site": site.name},
+        )
 
     def finish(self, after_seq: int, *, known: tuple[str, str] | None = None) -> None:
         """``known``: a (place, field) that the command has logged itself."""
@@ -267,6 +340,13 @@ def _site(session: Session, plan: Microplan, location_id: str) -> Location:
     return site
 
 
+def _served_village(session: Session, plan: Microplan, location_id: str) -> Location:
+    village = get_location(session, plan.id, location_id)
+    if village.level is not LocationLevel.SETTLEMENT:
+        raise InvalidInputError("only a village can be moved to another site")
+    return village
+
+
 def _new_place(
     session: Session, area: Location, level: LocationLevel, new: NewSettlement | NewSite
 ) -> Location:
@@ -278,12 +358,20 @@ def _new_place(
         # A rebuild recognises places by health area and name.
         raise ConflictError(f"{area.name} already has {name!r}")
     place = Location(microplan_id=area.microplan_id, level=level, name=name, parent_id=area.id)
-    if new.latitude is not None or new.longitude is not None:
-        point = usable_point(new.latitude, new.longitude)
-        if point is None:
-            raise InvalidInputError("latitude and longitude do not make a point on the map")
-        place.point, place.point_source = f"SRID=4326;POINT({point[1]} {point[0]})", PointSource.USER
+    put_at(place, village=None, latitude=new.latitude, longitude=new.longitude)
     return place
+
+
+def _position_of(session: Session, place: Location) -> dict[str, Any]:
+    """For the history."""
+    axes = select(func.ST_Y(Location.point), func.ST_X(Location.point)).where(Location.id == place.id)
+    latitude, longitude = session.execute(axes).one()
+    return {
+        "latitude": latitude,
+        "longitude": longitude,
+        "located_in_id": place.located_in_id,
+        "is_temporary": place.is_temporary,
+    }
 
 
 def _check_code(session: Session, plan: Microplan, area: Location, code: str, hcm: Area | None) -> None:

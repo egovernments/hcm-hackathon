@@ -400,6 +400,8 @@ class LocationOut(_FromRow):
     latitude: float | None = None
     longitude: float | None = None
     point_source: str | None
+    located_in_id: str | None  # a site: the village it stands in
+    is_temporary: bool  # a site: a camp for this campaign, not a health centre
     numbers: dict[str, NumberOut] = {}
 
     @staticmethod
@@ -450,16 +452,23 @@ class LocationDetailOut(LocationOut):
         return cls.model_validate(detail.row.place).model_copy(update=update)
 
 
-class AddSite(BaseModel):
+class _AddPlace(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: Name = Field(examples=["Site Alpha 2"])
+    name: Name
     health_area_id: Id
     latitude: Latitude | None = None
     longitude: Longitude | None = None
+    reason: Reason
+
+
+class AddSite(_AddPlace):
+    name: Name = Field(examples=["Site Alpha 2"])
+    located_in_id: Id | None = None  # the village it stands in, instead of latitude and longitude
+    is_temporary: bool = False  # a camp for this campaign
     reason: Reason = Field(examples=["Dembe is too far from Site Alpha 1"])
 
 
-class AddSettlement(AddSite):
+class AddSettlement(_AddPlace):
     name: Name = Field(examples=["Tikem Sud"])
     served_by_id: Id
     population: StrictInt = Field(examples=[470])
@@ -471,6 +480,17 @@ class MoveSettlement(BaseModel):
     model_config = ConfigDict(extra="forbid")
     served_by_id: Id
     reason: Reason = Field(examples=["Closer to this site"])
+
+
+class SetPosition(BaseModel):
+    """A site: ``located_in_id`` or a pin. A village: a pin. What is left out stays as it is."""
+
+    model_config = ConfigDict(extra="forbid")
+    located_in_id: Id | None = None
+    latitude: Latitude | None = None
+    longitude: Longitude | None = None
+    is_temporary: bool | None = None
+    reason: Reason = Field(examples=["The health centre stands in Kalgoa 1"])
 
 
 class ChangeValue(BaseModel):
@@ -523,7 +543,7 @@ class DatasetOut(_FromRow):
     label: str
     data_year: int
     record_count: int
-    skipped: dict[str, int]  # rows of the file that were not used, by reason
+    skipped: dict[str, int]  # rows (or shapes) of the file that were not used, by reason
     licence: str | None
     sha256: str
     loaded_by: str
@@ -542,6 +562,49 @@ class ComparisonOut(_FromRow):
     gap_percent: float | None  # of our number; empty: the two can't be compared
     method: str
     detail: dict[str, Any]
+
+
+class BuildingsOut(_FromRow):
+    is_on: bool
+    dataset: DatasetOut | None  # empty: off, not built yet, or not read; then an issue says why
+    counts: dict[str, int]  # by status; together all buildings
+    villages_without_buildings: list[str]
+
+
+class CampOut(_FromRow):
+    place: str
+    health_area: str
+    latitude: float
+    longitude: float
+    people_gained: int
+    villages: list[str]
+
+
+class CampStepOut(_FromRow):
+    extra_camps: int
+    people_in_reach: int
+    share: float
+    camps: list[CampOut]
+
+
+class CampsOut(_FromRow):
+    people: int  # in villages of which the place and the site's place are known
+    people_in_reach: int  # today
+    steps: list[CampStepOut]  # 0, 1, 2 ... extra camps; it ends when no camp helps any more
+
+
+class OutlineOut(_FromRow):
+    boundary_code: str
+    name: str
+    in_plan: bool
+    is_village: bool
+    shape: dict[str, Any]  # a GeoJSON MultiPolygon
+
+
+class MapPointsOut(_FromRow):
+    total: int
+    statuses: list[str]
+    points: list[tuple[float, float, int]]  # latitude, longitude, number of the status
 
 
 class CheckOut(_FromRow):

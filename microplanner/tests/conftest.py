@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.migrate import recreate_database, upgrade
 from app.adapters.db.models import CampaignTemplate
-from app.adapters.geo import RasterGrid
+from app.adapters.geo import OpenBuildingsFile, RasterGrid
 from app.adapters.hcm.boundary import StaticBoundarySource
 from app.adapters.llm.fake import FakeLLM
 from app.adapters.storage import LocalFileStore
@@ -110,7 +110,7 @@ def client(
     """The AI is "unavailable" until a test gives ``fake_llm`` its answers."""
     app = create_app(session_factory, boundaries, file_store, fake_llm)
     with TestClient(app) as test_client:
-        app.state.population_grid = None  # whatever the .env of this computer says
+        app.state.population_grid = app.state.roofs = None  # whatever the .env of this computer says
         yield test_client
 
 
@@ -120,6 +120,14 @@ def worldpop(client: TestClient) -> RasterGrid:
     grid = RasterGrid(FIXTURES / "worldpop.asc", 2025)
     cast(FastAPI, client.app).state.population_grid = grid
     return grid
+
+
+@pytest.fixture
+def buildings(client: TestClient) -> OpenBuildingsFile:
+    """This server has a file with buildings: the invented one of the story."""
+    roofs = OpenBuildingsFile(FIXTURES / "buildings.csv", 2023)
+    cast(FastAPI, client.app).state.roofs = roofs
+    return roofs
 
 
 @pytest.fixture

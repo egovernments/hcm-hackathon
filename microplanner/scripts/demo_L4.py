@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.adapters.db import migrate
 from app.adapters.db.models import Location, LocationLevel
 from app.adapters.db.session import make_session_factory, transaction
-from app.adapters.geo import PopulationGrid
+from app.adapters.geo import PopulationGrid, RoofSource
 from app.adapters.hcm.boundary import StaticBoundarySource
 from app.adapters.storage import LocalFileStore
 from app.core.config import PROJECT_DIR, get_settings
@@ -74,6 +74,7 @@ class Demo:
         """L0 to L3: a plan whose sheet is confirmed and whose places are decided."""
         self.sessions, self.boundaries = tools.sessions, places.boundaries
         self.grid: PopulationGrid | None = None  # L6 brings one
+        self.roofs: RoofSource | None = None  # and L7 this
         with transaction(self.sessions) as db:
             sync_templates(db, tools.settings.profiles_dir)
             self.plan_id = create_microplan(
@@ -190,7 +191,10 @@ class Demo:
     def build(self) -> None:
         self.run(
             lambda db: build_plan(
-                db, self.plan_id, USER, outside=collect(db, self.plan_id, self.boundaries, self.grid)
+                db,
+                self.plan_id,
+                USER,
+                outside=collect(db, self.plan_id, self.boundaries, self.grid, self.roofs),
             )
         )
         view = self.run(lambda db: plan_view(db, get_microplan(db, self.plan_id)))

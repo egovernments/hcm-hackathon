@@ -48,6 +48,11 @@ def template_rates(profile: Profile) -> list[dict[str, Any]]:
 
 def add_missing_rates(session: Session, microplan_id: str, profile: Profile) -> None:
     """Called when a plan is created, and before each build for plans that are older than the rates."""
+    add_rates(session, microplan_id, template_rates(profile))
+
+
+def add_rates(session: Session, microplan_id: str, rates: Iterable[dict[str, Any]]) -> None:
+    """The ones the plan already has stay as they are."""
     rows = [
         {
             "id": row_id("pa"),
@@ -57,7 +62,7 @@ def add_missing_rates(session: Session, microplan_id: str, profile: Profile) -> 
             "is_confirmed": False,
             **rate,
         }
-        for rate in template_rates(profile)
+        for rate in rates
     ]
     if rows:
         stmt = pg_insert(PlanAssumption).on_conflict_do_nothing(constraint="uq_plan_assumption_one_per_place")

@@ -18,14 +18,16 @@ from app.adapters.db.models import (
     LocationValue,
 )
 from app.domain.profile import RateCheck
+from app.services.buildings.checks import check_buildings
 from app.services.issues.commands import NOT_CALCULATED, NewIssue, raise_issue, sync_issues
+from app.services.issues.wording import finding_key, some
 from app.services.outside_data.checks import check_sources
 from app.services.planning.fields import LEVELS_WITH_NUMBERS, PlanFields
+from app.services.planning.positions import follow_villages
 from app.services.planning.rates import RateBook
 from app.services.planning.store import as_number
 from app.services.planning.tree import Tree
 from app.services.suggestions.vehicles import better_vehicle
-from app.utils.ids import sha256_bytes
 
 DUPLICATE = "duplicate_settlement"
 SITE_VALUES = "site_values_differ"
@@ -42,19 +44,8 @@ TREE_RULES = (DUPLICATE, SITE_VALUES, BAD_POINT)
 NUMBER_RULES = (NOT_POSITIVE, NOT_CALCULATED, FILE_RATE, TRANSPORT, EMPTY_SITE, OLD_DISTANCE)
 
 DISTANCE = "distance_to_site_km"
-SHOWN = 5  # examples in a message
 KEPT_IN_EVIDENCE = 100
 RATE_TOLERANCE = 0.02  # rounding each village explains less than this
-
-
-def _some(names: Iterable[str]) -> str:
-    items = list(names)
-    return ", ".join(items[:SHOWN]) + (", ..." if len(items) > SHOWN else "")
-
-
-def _key(rule: str, parts: Iterable[str]) -> str:
-    """Other places = another finding, also after the user decided about the first one."""
-    return f"{rule}:{sha256_bytes(' '.join(sorted(parts)).encode())[:12]}"
 
 
 def _warning(
@@ -65,7 +56,7 @@ def _warning(
         severity=IssueSeverity.WARNING,
         rule=rule,
         message=message,
-        dedupe_key=_key(rule, about),
+        dedupe_key=finding_key(rule, about),
         evidence=evidence,
         **more,
     )
@@ -93,7 +84,7 @@ def _duplicates(tree: Tree) -> list[NewIssue]:
         _warning(
             DUPLICATE,
             f"{len(names)} village(s) stand more than once in a sheet, so their people count more than "
-            f"once: {_some(names)}. If it is one village, remove a row and upload the file again.",
+            f"once: {some(names)}. If it is one village, remove a row and upload the file again.",
             (i for ids in tree.duplicates for i in ids),
             {"village_count": len(names), "location_ids": tree.duplicates[:KEPT_IN_EVIDENCE]},
         )
@@ -126,7 +117,7 @@ def _site_values(tree: Tree) -> list[NewIssue]:
         _warning(
             SITE_VALUES,
             f"{len(tree.site_conflicts)} site(s) have more than one value in the rows of their villages: "
-            f"{_some(names)}. Change the value of the site if another one is right.",
+            f"{some(names)}. Change the value of the site if another one is right.",
             (f"{f['location_id']}:{f['field']}:{sorted(map(str, f['in_file']))}" for f in found),
             {"site_count": len(tree.site_conflicts), "values": found[:KEPT_IN_EVIDENCE]},
         )
@@ -140,7 +131,7 @@ def _bad_points(tree: Tree) -> list[NewIssue]:
     return [
         _warning(
             BAD_POINT,
-            f"{len(names)} village(s) have coordinates that can't be right: {_some(names)}. "
+            f"{len(names)} village(s) have coordinates that can't be right: {some(names)}. "
             "They are planned without a position.",
             tree.bad_points,
             {"village_count": len(names), "location_ids": tree.bad_points[:KEPT_IN_EVIDENCE]},
@@ -159,7 +150,7 @@ def report_lost_numbers(session: Session, microplan_id: str, lost: list[dict[str
         _warning(
             LOST,
             f"{len(lost)} number(s) you set belong to places that are no longer in the files: "
-            f"{_some(names)}. Set them again if the place only has another name now.",
+            f"{some(names)}. Set them again if the place only has another name now.",
             (f"{x['location_id']}:{x['field']}" for x in lost),
             {"value_count": len(lost), "values": lost[:KEPT_IN_EVIDENCE]},
         ),
@@ -182,7 +173,7 @@ def report_lost_changes(session: Session, microplan_id: str, lost: list[dict[str
         _warning(
             LOST_CHANGES,
             f"{len(lost)} place(s) you added or moved need a health area or site that is no longer in the "
-            f"files, so the change is gone: {_some(names)}. Make it again if it is still right.",
+            f"files, so the change is gone: {some(names)}. Make it again if it is still right.",
             names,
             {"change_count": len(lost), "changes": lost[:KEPT_IN_EVIDENCE]},
         ),
@@ -202,6 +193,8 @@ def check_numbers(session: Session, microplan_id: str, fields: PlanFields, rates
     ]
     sync_issues(session, microplan_id, found, rules=NUMBER_RULES)
     check_sources(session, microplan_id)
+    follow_villages(session, microplan_id)
+    check_buildings(session, microplan_id, rates)
 
 
 def _not_positive(session: Session, microplan_id: str) -> list[NewIssue]:
@@ -222,7 +215,7 @@ def _not_positive(session: Session, microplan_id: str) -> list[NewIssue]:
     return [
         _warning(
             NOT_POSITIVE,
-            f"{len(places)} village(s) have no people: {_some(name for _, name in places)}. "
+            f"{len(places)} village(s) have no people: {some(name for _, name in places)}. "
             "They get no nets. Set the population if it is wrong.",
             (id_ for id_, _ in places),
             {"village_count": len(places), "location_ids": [id_ for id_, _ in places][:KEPT_IN_EVIDENCE]},
@@ -250,7 +243,7 @@ def _empty_sites(session: Session, microplan_id: str) -> list[NewIssue]:
         _warning(
             EMPTY_SITE,
             f"{len(sites)} site(s) serve no village, so nothing is planned there: "
-            f"{_some(name for _, name in sites)}. Move a village to each, or remove the ones you added.",
+            f"{some(name for _, name in sites)}. Move a village to each, or remove the ones you added.",
             (id_ for id_, _ in sites),
             {"site_count": len(sites), "location_ids": [id_ for id_, _ in sites][:KEPT_IN_EVIDENCE]},
         )
@@ -277,7 +270,7 @@ def _old_distances(session: Session, microplan_id: str) -> list[NewIssue]:
         _warning(
             OLD_DISTANCE,
             f"{len(places)} village(s) have another site now, but still the distance to the old one: "
-            f"{_some(name for _, name in places)}. Set the distance to the new site.",
+            f"{some(name for _, name in places)}. Set the distance to the new site.",
             (id_ for id_, _ in places),
             {"village_count": len(places), "location_ids": [id_ for id_, _ in places][:KEPT_IN_EVIDENCE]},
             field=DISTANCE,
@@ -315,10 +308,10 @@ def _not_calculated(session: Session, microplan_id: str, fields: PlanFields) -> 
             severity=IssueSeverity.BLOCKING,
             rule=NOT_CALCULATED,
             message=(
-                f"{len(missing)} number(s) can't be calculated: {_some(names)}. "
+                f"{len(missing)} number(s) can't be calculated: {some(names)}. "
                 "A value or a rate they need is missing."
             ),
-            dedupe_key=_key(NOT_CALCULATED, (f"{m['location_id']}:{m['field']}" for m in missing)),
+            dedupe_key=finding_key(NOT_CALCULATED, (f"{m['location_id']}:{m['field']}" for m in missing)),
             evidence={"value_count": len(missing), "values": missing[:KEPT_IN_EVIDENCE]},
         )
     ]

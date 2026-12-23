@@ -7,9 +7,10 @@ from typing import Annotated
 from fastapi import APIRouter, Form, Query, UploadFile, status
 
 from app.adapters.db.models import ReferenceSource
-from app.api.deps import Boundaries, CurrentUser, Db, Grid, TenantPlan
+from app.api.deps import Boundaries, CurrentUser, Db, Grid, Roofs, TenantPlan
 from app.api.schemas import NAME_MAX, ComparisonOut, DatasetOut
 from app.core.config import get_settings
+from app.services.buildings.shapes import load_shapes, remove_shapes
 from app.services.outside_data.commands import (
     NEWEST_YEAR,
     OLDEST_YEAR,
@@ -31,6 +32,7 @@ def load(
     db: Db,
     boundaries: Boundaries,
     grid: Grid,
+    roofs: Roofs,
     user: CurrentUser,
 ) -> DatasetOut:
     """The households the last campaign registered, as a CSV file with the columns ``boundary_code``,
@@ -49,14 +51,56 @@ def load(
         data_year=data_year,
         boundaries=boundaries,
         grid=grid,
+        roofs=roofs,
     )
     return DatasetOut.model_validate(dataset)
 
 
 @router.delete("/reference-datasets/golden-set", status_code=status.HTTP_204_NO_CONTENT)
-def remove(plan: TenantPlan, db: Db, grid: Grid, user: CurrentUser) -> None:
+def remove(plan: TenantPlan, db: Db, grid: Grid, roofs: Roofs, user: CurrentUser) -> None:
     """Take the households out again. Numbers and villages that were accepted from them stay."""
-    remove_golden_set(db, plan.id, user, grid=grid)
+    remove_golden_set(db, plan.id, user, grid=grid, roofs=roofs)
+
+
+@router.post(
+    "/reference-datasets/boundary-shapes", response_model=DatasetOut, status_code=status.HTTP_201_CREATED
+)
+def load_outlines(
+    *,
+    plan: TenantPlan,
+    file: UploadFile,
+    label: Annotated[str, Form(min_length=1, max_length=NAME_MAX)],
+    data_year: Annotated[int, Form(ge=OLDEST_YEAR, le=NEWEST_YEAR)],
+    licence: Annotated[str | None, Form(max_length=NAME_MAX)] = None,
+    db: Db,
+    boundaries: Boundaries,
+    roofs: Roofs,
+    user: CurrentUser,
+) -> DatasetOut:
+    """The outlines of villages, health areas or the district, as GeoJSON in latitude and longitude. Each
+    feature has its HCM code as the property ``boundary_code``. Replaces what was loaded before.
+
+    Outlines of neighbouring places are welcome: their buildings are then not taken for a gap of this plan.
+    """
+    dataset = load_shapes(
+        db,
+        get_settings(),
+        plan.id,
+        user,
+        file_name=file.filename or "",
+        data=file.file.read(),
+        label=label,
+        data_year=data_year,
+        licence=licence,
+        boundaries=boundaries,
+        roofs=roofs,
+    )
+    return DatasetOut.model_validate(dataset)
+
+
+@router.delete("/reference-datasets/boundary-shapes", status_code=status.HTTP_204_NO_CONTENT)
+def remove_outlines(plan: TenantPlan, db: Db, roofs: Roofs, user: CurrentUser) -> None:
+    remove_shapes(db, plan.id, user, roofs=roofs)
 
 
 @router.get("/reference-datasets", response_model=list[DatasetOut])

@@ -80,6 +80,27 @@ class Settings(BaseSettings):
     source_gap_percent: float = Field(default=15, gt=0)  # a larger difference becomes an issue
     max_household_rows: int = Field(default=500_000, gt=0)
 
+    # --- Buildings (Ch 10.9) ---
+    # Google Open Buildings: a CSV of the area on this server, cut out with scripts/cut_buildings.py.
+    # Unset: plans can't be checked against buildings.
+    buildings_file: Path | None = None
+    buildings_year: int | None = Field(default=None, ge=2000, le=2100)
+    buildings_min_area_m2: float = Field(default=10, ge=0)  # a smaller roof is a kiosk or a latrine
+    buildings_min_confidence: float = Field(default=0.7, ge=0, le=1)  # how sure Google is that it is a roof
+    max_buildings: int = Field(default=300_000, gt=0)  # in the area of one plan
+    # Without an outline a building belongs to the nearest village, if that is not further than this.
+    village_radius_km: float = Field(default=2, gt=0, le=20)
+    # Buildings of nobody become an issue when this many stand together, each this near to the next one.
+    gap_min_buildings: int = Field(default=10, gt=0)
+    gap_group_metres: float = Field(default=200, gt=0, le=5000)
+    # An extra camp is suggested if it brings at least this many more people within reach.
+    min_camp_people: int = Field(default=200, gt=0)
+    max_camps: int = Field(default=5, ge=0, le=20)  # suggested at the same time
+    min_site_coverage: float = Field(default=0.8, ge=0, le=1)  # less of the people in reach is worth a note
+    # First values of two rates; the user changes them per plan.
+    site_reach_km: float = Field(default=3, gt=0, le=100)
+    people_per_building: float = Field(default=4, gt=0, le=100)
+
     # --- Paths to bundled data ---
     profiles_dir: Path = PACKAGE_DIR / "profiles"
     context_dir: Path = PACKAGE_DIR / "context"
