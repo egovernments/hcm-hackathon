@@ -20,6 +20,7 @@ TABLES = {
                                    "task_dates Date, is_deleted Bool, synced_time_stamp DateTime('UTC'), project_type String, campaign_number String",
     "boundary_hierarchy_localization_dim": "code String, value String, tenant_id String, module String"}
 LOGIN = {"camp-1": "team_01", "camp-2": "6|aGVsbG8=", "camp-3": ""}      # readable, encrypted by the source, missing
+SHOWN = {"camp-1": {"w-camp-1": "team_01"}, "camp-2": {"w-camp-2": "TM-5F33CDD2"}, "camp-3": {}}      # TM-: the code the Superset dashboards make from the same login
 MS = lambda text: int(datetime.fromisoformat(text + "+05:30").timestamp() * 1000)
 
 
@@ -63,7 +64,7 @@ def numbers(f):
 def test_each_campaign_sees_only_its_own_records(source, campaign, kind, n):
     f = facts.load(source, {**RULES, "campaignNumber": campaign, "campaignType": kind}, DAY)
     assert numbers(f) == {"projects": 1, "target": n * 100, "facility": n, "area": n, "total": n, "workers": 1, "registered": n + 2, "missed": 2, "stock": n, "counted": n}
-    assert f["teams"] == ([{"worker": "w-camp-1", "login": "team_01"}] if campaign == "camp-1" else [])
+    assert {t["worker"]: t["login"] for t in f["teams"]} == SHOWN[campaign]
     assert f["places"] == [{"code": FAC, "name": "Old Town"}]
 
 
