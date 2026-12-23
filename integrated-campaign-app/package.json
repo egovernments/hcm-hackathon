@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test test/",
+    "test": "node --test",
     "e2e": "node e2e/run.mjs",
     "lint": "eslint --max-warnings 0 ."
   },
