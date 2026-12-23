@@ -3,6 +3,7 @@ package org.egov.fieldwatch.engine;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -92,16 +93,23 @@ public class AgeChangeSource {
 
     private final HcmDatabase hcm;
     private final int accountsPerQuery;
-    private List<AgeChange> changes;
+    /** By the two settings, the last used one at the end. Holds the rule that runs and the last preview. */
+    private final Map<List<Integer>, List<AgeChange>> read = new LinkedHashMap<>(4, 0.75f, true);
 
     AgeChangeSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
         this.accountsPerQuery = tuning.ages().accountsPerQuery();
     }
 
-    /** Changes up to this many minutes before the dose. Birth dates are often estimates, so an age may be some months off. Read once. */
+    /** Changes up to this many minutes before the dose. Birth dates are often estimates, so an age may be some months off. Read once for the same settings. */
     public synchronized List<AgeChange> changes(int minutesBefore, int toleranceMonths) {
-        if (changes == null) changes = List.copyOf(load(minutesBefore, toleranceMonths));
+        List<Integer> settings = List.of(minutesBefore, toleranceMonths);
+        List<AgeChange> changes = read.get(settings);
+        if (changes == null) {
+            changes = List.copyOf(load(minutesBefore, toleranceMonths));
+            if (read.size() > 1) read.remove(read.keySet().iterator().next());
+            read.put(settings, changes);
+        }
         return changes;
     }
 

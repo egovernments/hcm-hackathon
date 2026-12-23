@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
@@ -16,6 +17,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.IntStream;
+import org.egov.fieldwatch.TestRules;
 import org.egov.fieldwatch.TestSettings;
 import org.egov.fieldwatch.checks.signals.AgeChanges;
 import org.egov.fieldwatch.checks.signals.AreaCoverages;
@@ -34,6 +36,7 @@ import org.egov.fieldwatch.engine.StockSource;
 import org.egov.fieldwatch.engine.SyncSource;
 import org.egov.fieldwatch.engine.VisitSource;
 import org.egov.fieldwatch.engine.WarehouseSource;
+import org.egov.fieldwatch.store.RuleStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 
@@ -52,7 +55,9 @@ class RuleBookTest {
     }
 
     private RuleBook book(RuleRunner runner) throws IOException {
-        return new RuleBook(runner, new RuleValidator(runner), mapper, RULES);
+        RuleStore store = mock(RuleStore.class);
+        when(store.active()).thenReturn(TestRules.all().stream().filter(Rule::enabled).toList());
+        return new RuleBook(runner, new RuleValidator(runner), store, mapper, RULES);
     }
 
     @Test

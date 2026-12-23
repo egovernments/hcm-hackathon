@@ -7,3 +7,9 @@
 /fieldwatch/flag/v1/_stream: *everyone
 /fieldwatch/flag/summary/v1/_search: *everyone
 /fieldwatch/flag/activity/v1/_search: *everyone
+/fieldwatch/rule/v1/_search: *everyone
+/fieldwatch/signal/v1/_search: *everyone
+# Drafts, previews and approvals change what every supervisor sees, so only the campaign manager may use them.
+/fieldwatch/rule/v1/_create: &manager [CAMPAIGN_MANAGER]
+/fieldwatch/rule/v1/_preview: *manager
+/fieldwatch/rule/v1/_update: *manager

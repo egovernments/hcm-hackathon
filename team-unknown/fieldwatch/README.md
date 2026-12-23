@@ -55,6 +55,8 @@ and both use the same `FlagService`, so they can be mixed.
 | `/flag/v1/_search` | List flags. With `id`, each flag comes in full. `lastChangedSince` brings only what changed |
 | `/flag/v1/_update` | Move a flag with `workflow.action`, or save its `context` |
 | `/flag/summary/v1/_search`, `/flag/activity/v1/_search` | Open flags per area; the worker's day by hour |
+| `/rule/v1/_search`, `/signal/v1/_search` | Rules with their status and history; what a rule can measure, with the allowed ranges |
+| `/rule/v1/_create`, `/rule/v1/_preview`, `/rule/v1/_update` | Save a draft, try it on the loaded day, approve or pause it. Campaign manager only |
 | `/flag/v1/_stream` | Live updates |
 
 Four checks protect every call: a valid token, the user's own state, a role from
@@ -118,7 +120,7 @@ and in a comment on the pull request.
 | `checks` | Ramya, Shivam | `RuleRunner` runs every rule. `checks.signals` has one class per measurement. Copy `WorkerDeliveries` |
 | `engine`, `store`, `config` | Shivam | Reading HCM's database, campaign clock, run loop, flag store, settings |
 | `alerts` | Shivam | Decides which alert is due and hands it to HCM's mail service. Escalation is in `FindingStore` |
-| `resources/rules.yaml` | Ramya | Rules and limits |
+| `resources/rules.yaml` | Ramya | The rules and limits a new flag store starts with |
 | `resources/db/migration` | Shivam | Tables. Never edit a released file. New files: Padma V100 to V199, Shivam V200 to V299, Ramya V300 to V399 |
 
 ## Rules, and how to add one
@@ -133,12 +135,27 @@ One class, `RuleRunner`, runs every rule. A rule in `rules.yaml` is data only:
 | `skip_when` | Groups of conditions. No flag when every condition of any one group holds |
 | `title`, `explanation`, `innocent_reason` | What the supervisor reads. `explanation` can use `{measured}`, `{threshold}`, a parameter or a metric of `when` |
 
-- **Another limit, or a new rule on numbers we already measure:** change `rules.yaml` and raise the version. No code.
+- **Another limit, or a new rule on numbers we already measure:** no code. Use the calls below while the engine runs, or change
+  `rules.yaml` and raise the version.
 - **A new measurement:** write a class that implements `Signal`, with tests just below, at and just above the limit. `WorkerDeliveries`
   is the pattern. Name the evidence fields as in `EVIDENCE_LABELS` in `../fieldwatch-ui/src/utils/constants.js`, because the dashboard
   has a label for each of them. If it needs other data, read it in a source class of its own, as described below, and pass that in.
   Do not change `Delivery` or `DeliverySource`, because several rules use them. Compare arrival times with `SignalInput.now()`.
 - `RuleValidator` knows every signal's parameters, metrics and allowed ranges. The engine does not start with a rule that cannot run.
+
+### Change a rule while the engine runs
+
+1. `_create` saves a new version as `DRAFT`. It needs a `reason` and the version it is based on. Nothing changes for supervisors yet.
+2. `_preview` runs it on the loaded day and compares it with the version in use: how many flags would go or come, and how many
+   of those that go were confirmed by a supervisor. It saves nothing.
+3. `_update` with `ACTIVATE` makes it run within seconds, and the version before it becomes `REPLACED`. `REJECT` closes a draft,
+   `PAUSE` switches a rule off. Each needs a comment, and we keep who decided it.
+
+- **Nothing is deleted.** The database refuses to delete a version or to change its content. To go back, save the older content as
+  a new version. A flag keeps the version that raised it.
+- **`rules.yaml` is the starting set.** At each start the engine adds rules it does not know and versions higher than the stored
+  ones. In every other case the stored version wins, and the log says so.
+- **The AI layer may only suggest.** It calls `RuleService.draft` with `ProposedBy.AI`. A person approves.
 
 ## How the coverage gap check counts
 
