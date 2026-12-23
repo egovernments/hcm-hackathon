@@ -14,7 +14,7 @@ await small.script("sql/issues.sql");
 
 test("the small campaign has exactly these problems", () => SAME(small, "SELECT cycle, issue_place, theme, priority, finding FROM fact_issue", [
   // districts under 70% of their target
-  "Cycle 1 | Hill | Low coverage | High | Reached 38% of target (3 of 8)", "Cycle 2 | Hill | Low coverage | High | Reached 0% of target (0 of 8)", "Cycle 3 | Hill | Low coverage | High | Reached 38% of target (3 of 8)",
+  "Cycle 1 | Hill | Low coverage | High | Reached 38% of target (3 of 8)", "Cycle 2 | Hill | Not reported | High | No records", "Cycle 3 | Hill | Low coverage | High | Reached 38% of target (3 of 8)",
   "Cycle 3 | Lake | Low coverage | High | Reached 60% of target (6 of 10)", "Single round | Plain | Low coverage | High | Reached 16% of target (7 of 45 nets)",
   "All cycles | Lake | Falling coverage | High | From 95% of target in cycle 1 to 60% in cycle 3",
   "All cycles | Hill ward | Refusals | High | 30% (12 of 40); campaign: 5%",
@@ -29,7 +29,7 @@ test("the small campaign has exactly these problems", () => SAME(small, "SELECT 
   "Cycle 1 | East | Records worth checking | Medium | same place, too fast: 1 distributor. A reason to ask, not proof of a mistake"]));
 
 test("a problem shows only from the day on which it could be seen", () => SAME(small, "SELECT cycle, issue_place, theme, known_day, state_at_end FROM fact_issue WHERE theme IN ('Low coverage', 'Falling coverage', 'Not syncing', 'Out of stock', 'No target')", [
-  "Cycle 1 | Hill | Low coverage | Day 02 | Still there at the end", "Cycle 2 | Hill | Low coverage | Day 02 | Still there at the end", "Cycle 3 | Hill | Low coverage | Day 02 | Still there at the end", "Cycle 3 | Lake | Low coverage | Day 02 | Still there at the end", "Single round | Plain | Low coverage | Day 05 | Still there at the end",
+  "Cycle 1 | Hill | Low coverage | Day 02 | Still there at the end", "Cycle 3 | Hill | Low coverage | Day 02 | Still there at the end", "Cycle 3 | Lake | Low coverage | Day 02 | Still there at the end", "Single round | Plain | Low coverage | Day 05 | Still there at the end",
   "All cycles | Lake | Falling coverage | Known after the last cycle | Still there at the end", "Cycle 3 | South | No target | Day 01 | Still there at the end",
   "Cycle 1 | North | Not syncing | Day 02 | Still there at the end", "Single round | West | Not syncing | Day 05 | Still there at the end", "Cycle 1 | North | Out of stock | Day 02 | Still there at the end"]));
 
@@ -60,6 +60,9 @@ test("70% of the target isn't low, 69% is", async () => assert.deepEqual(await l
 
 test("a bed-net district is judged by its nets, not by its households", async () => assert.deepEqual(await limits([["Few nets", "Single round", 90, 100, 90, 0, 207, 0, 300], ["Few homes", "Single round", 60, 100, 60, 0, 210, 0, 300]]),
   ["Few nets district | Low coverage | Reached 69% of target (207 of 300 nets) | Day 03 | Still there at the end"]));
+
+test("a district without a single record in a cycle has no records, not 0%, and its coverage didn't fall", async () => assert.deepEqual(await limits([["Silent", C1, 90, 100, 90, 0], ["Silent", C3, 0, 100, 0, 0], ["Nobody treated", C1, 0, 100, 5, 0]]), [
+  "Nobody treated district | Low coverage | Reached 0% of target (0 of 100) | Day 03 | Still there at the end", "Silent district | Not reported | No records | Day 01 | Still there at the end"]));
 
 test("over 105% of the target asks whether the target is right, 105% doesn't", async () => assert.deepEqual(await limits([["Over", C1, 106, 100, 106, 0], ["At", C1, 105, 100, 105, 0]]), ["Over | Over 100% of target | Reached 106% of target: the target may be too low | Day 01 | Still there at the end"]));
 
