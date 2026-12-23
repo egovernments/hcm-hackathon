@@ -29,5 +29,7 @@ tables, read only. **Never commit real data.**
   Whether stock was accepted, rejected or is still in transit is only in `additionaldetails`.
 * `project_target` has an `INDIVIDUAL` and a `PRODUCT` row. `INDIVIDUAL` counts children, `PRODUCT` counts
   treatments, several per child. Compare children reached with `INDIVIDUAL`.
+* `individual` keeps only the newest birth date and the time of the last edit, not which field changed or what it was before.
+  An earlier dose shows the age range the child had then, because the app offers only the medicine for that age.
 * `user_action` is empty for our state, so there are no GPS pings. Skip a position that is missing or 0.
 * The analytics copy in ClickHouse starts its days at midnight UTC (`task_dates`), 05:30 in India. We use local midnight.

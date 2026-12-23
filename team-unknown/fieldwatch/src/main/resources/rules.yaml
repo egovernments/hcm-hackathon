@@ -2,18 +2,18 @@
 # To add a check: write a Check class, test it at its limit, then set enabled: true.
 # Raise the version whenever a value changes. Flags keep the version that raised them.
 - id: R-RATE-01
-  version: 1
+  version: 2
   check: delivery_rate
-  title: Unusually many deliveries in a short time
+  title: Visits recorded faster than a person can make them
   severity: high
   params: {window_minutes: 10, max_events: 20}
   explanation: "{measured} deliveries were recorded in {window_minutes} minutes. The limit is {threshold}."
   innocent_reason: Records may have been entered together after the visits.
   enabled: true
 - id: R-AREA-01
-  version: 1
+  version: 2
   check: outside_area
-  title: Deliveries far from the assigned area
+  title: Most visits were far outside the worker's area
   severity: high
   params: {max_distance_m: 1000, max_share_pct: 50, accuracy_multiplier: 2}
   explanation: "{measured}% of deliveries were far from the area centre. The limit is {threshold}%."
@@ -31,29 +31,41 @@
   explanation: "{measured} homes were recorded at one spot, more than {max_spot_share_pct}% of this worker's day. The limit is {threshold}."
   innocent_reason: The medicine may have been given at a fixed point such as a school, or families came together there.
   enabled: true
+# Children whose age this worker changed at most minutes_before the dose, so that the app offers the medicine for the new age.
+# HCM keeps no old birth date. The child's earlier dose shows the age before: the new age does not fit it, even with tolerance_months to spare.
+# The ages of each medicine come from the project type, so a campaign without ages, such as bednets, gets no flags.
+- id: R-AGE-01
+  version: 1
+  check: age_change
+  title: Ages changed just before the medicine was given
+  severity: high
+  params: {max_changes: 4, minutes_before: 10, tolerance_months: 1}
+  explanation: "This worker changed the age of {measured} children up to {minutes_before} minutes before giving them the medicine. The limit is {threshold}."
+  innocent_reason: The ages may have been wrong in an earlier round, and the worker corrected them.
+  enabled: true
 # Stock per worker and product, from the start of the campaign: received and accepted, against given out plus returned.
 # A gap counts only when it is over max_unaccounted_pct of what was received and at least min_units packs.
 # A product the worker never received at all is flagged from the first pack they give out.
 # A product that is not given in whole packs, such as azithromycin in millilitres, is left out.
 - id: R-LOAD-01
-  version: 3
+  version: 4
   check: load_mismatch
-  title: More stock given out than received
+  title: Worker gave out more than they received
   severity: high
   params: {mode: gave_out_more, max_unaccounted_pct: 5, min_units: 10}
   explanation: "This worker gave out or returned {measured}% more of a product than they received. The limit is {threshold}%."
   innocent_reason: The worker may not have accepted an issue in the app yet, or it was recorded on another phone.
   enabled: true
 - id: R-LOAD-02
-  version: 2
+  version: 3
   check: load_mismatch
-  title: Stock not given out or returned after the round
+  title: Leftover stock never came back
   severity: medium
   params: {mode: not_returned, max_unaccounted_pct: 20, min_units: 30, close_after_days: 7}
   explanation: "After the round closed, {measured}% of the stock this worker received was neither given out nor returned. The limit is {threshold}%."
   innocent_reason: The return may not be recorded yet, or the worker kept the stock for the next round as agreed.
   enabled: true
-# Version 3 of R-LOAD-01 and 2 of R-LOAD-02: a return counts only once the store confirmed it.
+# Since version 3 of R-LOAD-01 and 2 of R-LOAD-02, a return counts only once the store confirmed it.
 # A shipment the receiver never confirmed in the app. Counts shipments, not doses, so it covers every product and campaign.
 - id: R-LOAD-03
   version: 1
@@ -75,18 +87,18 @@
   innocent_reason: A delivery or a return may not be recorded yet, or boxes were counted instead of packs.
   enabled: true
 - id: R-HOURS-01
-  version: 1
+  version: 2
   check: outside_hours
-  title: Deliveries at unusual hours
+  title: Home visits recorded at night
   severity: medium
   params: {start_hour: 5, end_hour: 22, max_events: 4}
   explanation: "{measured} deliveries were recorded before {start_hour}:00 or after {end_hour}:00. The limit is {threshold}."
   innocent_reason: Extra hours may have been approved.
   enabled: true
 - id: R-SYNC-01
-  version: 2
+  version: 3
   check: late_sync
-  title: Records reached the server late, or not at all
+  title: Worker's records missing for a day or more
   severity: medium
   # flag_no_sync: also flag a worker who worked the day before but synced nothing all day, while others in the block worked.
   params: {max_wait_hours: 24, flag_no_sync: true}
@@ -94,9 +106,9 @@
   innocent_reason: The area may have had no network, or the worker may have had a day off.
   enabled: true
 - id: R-SKIP-01
-  version: 3
+  version: 4
   check: coverage_gap
-  title: Part of the area may not have been reached
+  title: Families in this area may have been missed
   severity: medium
   # The target is for a whole round of round_days days, so on day 2 of 5 only 40% of it is expected.
   # On the real campaign day this flags 223 of 591 areas. 123 of them had no visit at all.
@@ -112,9 +124,9 @@
 # One flag for each worker, at the end of the day, with the day's total. On the real campaign day that is 1,727 workers for 16,646 repeats.
 # Off until the team agrees.
 - id: R-DUP-01
-  version: 3
+  version: 4
   check: duplicate_beneficiary
-  title: Same beneficiary recorded more than once
+  title: Child has more than one result in the same round
   severity: low
   params: {max_repeats: 0}
   explanation: "{measured} repeat(s) in one day: children with more than one result in the same cycle. Only one redose is allowed."
