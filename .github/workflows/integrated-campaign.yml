@@ -39,7 +39,10 @@ jobs:
       - name: List known advisories, fail on critical ones
         run: |
           code=0
-          yarn audit --groups dependencies --level critical || code=$?
+          yarn audit --groups dependencies > audit.txt || code=$?
+          cat audit.txt
+          # Without this line the audit itself did not run
+          grep -q "Packages audited" audit.txt
           # yarn returns a bit mask of the severities found; 16 is critical
           [ $((code & 16)) -eq 0 ]
       - name: The merge still produces the committed result

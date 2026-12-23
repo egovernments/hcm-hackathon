@@ -11,7 +11,7 @@ All campaign data is synthetic and the families in the videos are made up.
 | `part2/merge.mjs` | Runs project-factory's own merge on `sources.json` |
 | `part2/merged.json` | The result. Generated: do not edit, run `merge.mjs` |
 | `part2/merged_output_test.dart` | Checks that the field app can use every list in `merged.json` |
-| `lists/`, `converted_lists_test.dart` | The two-campaign lists used in part 1 |
+| `lists/`, `converted_lists_test.dart` | The two-campaign lists used in part 1, converted once from the same campaigns; `part2/merge.mjs` replaced that step |
 | `record.sh`, `part2/record.sh` | Record the videos again; each says what it needs |
 
 The Dart files run inside the field app's `test/integrated_campaign/` folder. CI copies them there

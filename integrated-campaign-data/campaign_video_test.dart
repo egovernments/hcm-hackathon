@@ -1,4 +1,4 @@
-// Records the demo video of two real campaigns merged into one visit.
+// Records the demo video of two hackathon campaigns merged into one visit.
 // Does nothing in a normal test run; see record.sh.
 //
 // The village and family screens, download, planning and delivery are the
@@ -34,7 +34,7 @@ final numbers = {
 };
 final colors = {'POLIO': polioColor, 'Bednet': netColor};
 
-/// Two real wards. The nets-only ward has no Bed nets project in the
+/// Two wards of the synthetic data. The nets-only ward has no Bed nets project in the
 /// database yet (that campaign is a draft), so its project id is made up.
 class Ward {
   const Ward(this.code, this.name, this.projectId, this.list);
@@ -318,7 +318,6 @@ Widget campaignCard(Intervention i, String who, String what, String where) {
 
 void main() {
   testWidgets('campaign video', (tester) async {
-    if (Platform.environment['RECORD_CAMPAIGN'] != '1') return;
     await tester.runAsync(loadFonts);
     debugDisableShadows = false;
     tester.view.physicalSize = const Size(1280, 720);
@@ -743,5 +742,7 @@ void main() {
     s.list.writeln("file '${s.last}'");
     File('${s.out.path}/frames.txt').writeAsStringSync(s.list.toString());
     debugDisableShadows = true;
-  }, timeout: const Timeout(Duration(minutes: 8)));
+  },
+      skip: Platform.environment['RECORD_CAMPAIGN'] != '1',
+      timeout: const Timeout(Duration(minutes: 8)));
 }

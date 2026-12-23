@@ -75,7 +75,6 @@ Widget page(String title, String body, Widget child) =>
 
 void main() {
   testWidgets('merge video', (tester) async {
-    if (Platform.environment['RECORD_CAMPAIGN'] != '1') return;
     await tester.runAsync(loadFonts);
     debugDisableShadows = false;
     tester.view.physicalSize = const Size(1280, 720);
@@ -410,5 +409,7 @@ void main() {
     s.list.writeln("file '${s.last}'");
     File('${s.out.path}/frames.txt').writeAsStringSync(s.list.toString());
     debugDisableShadows = true;
-  }, timeout: const Timeout(Duration(minutes: 8)));
+  },
+      skip: Platform.environment['RECORD_CAMPAIGN'] != '1',
+      timeout: const Timeout(Duration(minutes: 8)));
 }
