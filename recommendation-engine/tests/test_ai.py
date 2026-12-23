@@ -89,3 +89,13 @@ def test_busy_clickhouse_is_tried_again(monkeypatch):
     monkeypatch.setattr("urllib.request.urlopen", fake); monkeypatch.setattr("time.sleep", lambda s: None)
     env = {f"CH_{k}": "x" for k in ("HOST", "PORT", "DATABASE", "USER", "PASSWORD")}
     assert facts.ClickHouse(env).query("SELECT 1") == [{"n": 1}] and answers == []
+
+
+def test_no_answer_from_the_ai_keeps_the_standard_action_and_is_asked_again():
+    class Down:
+        beta = NS(messages=NS(create=lambda **k: (_ for _ in ()).throw(TimeoutError())))
+    saved = []
+    results = NS(saved_answer=lambda *a: None, save_answer=lambda *a: saved.append(a))
+    sheet = {"issues": [{"rank": 1, "severity": "high"}]}
+    res = ai.answer(results, Down, "claude-opus-5-6", sheet, "h", 2, [1])
+    assert res["problems"] == ["no answer: TimeoutError"] and saved == [] and ai.apply([{"rank": 1}], "m", res, {}) == ""
