@@ -35,7 +35,7 @@ def validate(doc: dict) -> dict:
             raise RulesError(f"{where}: needs exactly three evidence figures")
         if not rule["actions"]:
             raise RulesError(f"{where}: needs a suggested action")
-        for action in rule["actions"]:
+        for action in rule["actions"] + rule.get("actions_when_it_fits", []):
             if not action.get("label"):
                 raise RulesError(f"{where}: every action needs a label")
             # A penalty or payment action is only ever a suggestion the supervisor confirms.

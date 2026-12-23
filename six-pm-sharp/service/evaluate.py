@@ -68,6 +68,14 @@ def coverage_below_plan(rule, th, facts):
                        [f"{round(t['done'] / t['planned'] * 100)}%", gap, tomorrow],
                        _acts(rule, {0: dict(fx={t["id"]: -over, best: over}, team=best) if best else {},
                                     1: dict(cap={t["id"]: 90}, team=t["id"])}), key=t["id"], stake=(gap, "children short today"))
+        elif t["done"] < th.get("low_share", 0) * t["planned"]:
+            # The gap fits into tomorrow, so the plan absorbs it. A team this far under its day is still worth a question.
+            low = dict(rule, severity="medium", actions=rule["actions_when_it_fits"],
+                       risk="The gap fits into tomorrow, but what caused it may still be there tomorrow.")
+            yield _rec(low, t["name"], f"{t['name']} reached {t['done']} of {t['planned']} today. The gap fits into tomorrow; the cause is not known.",
+                       [f"{round(t['done'] / t['planned'] * 100)}%", gap, tomorrow],
+                       _acts(low, {0: dict(team=t["id"]), 1: dict(cap={t["id"]: 90}, team=t["id"])}), key=t["id"],
+                       stake=(gap, "children short today"))
 
 
 def outside_assigned_area(rule, th, facts):

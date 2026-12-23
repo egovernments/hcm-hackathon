@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "note": "Thresholds are assumed values for the team and the SMEs to agree. Every recommendation records the rule id and version that produced it.",
   "rules": [
     {
@@ -37,12 +37,12 @@
     },
     {
       "id": "coverage_below_plan",
-      "version": 1,
+      "version": 2,
       "name": "Coverage below plan",
       "severity": "high",
       "inputs": ["dm_targets_base", "dm_campaign_daily_progress"],
-      "when": "A team is under its day target by more than the buffer.",
-      "thresholds": {"buffer": 0.05, "capacity_factor": 1.28},
+      "when": "A team is under its day target by more than the buffer and the gap does not fit into tomorrow. A team under the low share of its target is raised at medium severity even when the gap fits, so the cause is looked at.",
+      "thresholds": {"buffer": 0.05, "capacity_factor": 1.28, "low_share": 0.6},
       "evidence": ["share of target", "short", "tomorrow as is"],
       "risk": "The gap carries into tomorrow and may be above what a team can do in a day.",
       "actions": [
@@ -50,6 +50,11 @@
         {"label": "Add a person to the team", "effect": "raise_capacity"},
         {"label": "Keep with the team"},
         {"label": "Escalate for an extra team", "up": "district_supervisor"}
+      ],
+      "actions_when_it_fits": [
+        {"label": "Call the team lead to find the cause", "check_by": "19:30"},
+        {"label": "Add a person to the team", "effect": "raise_capacity"},
+        {"label": "Keep with the team"}
       ]
     },
     {

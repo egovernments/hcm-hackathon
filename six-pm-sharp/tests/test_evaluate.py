@@ -45,6 +45,18 @@ class EvaluateTest(unittest.TestCase):
         self.assertLess(after["missed_children:Village 12"], base["missed_children:Village 12"])
         self.assertLess(after["missed_children:Village 12"], after["coverage_below_plan:T4"])
 
+    def test_a_team_far_under_its_day_is_raised_even_when_the_gap_fits_tomorrow(self):
+        facts = copy.deepcopy(sample.day_facts(2))
+        t = next(t for t in facts["teams"] if t["id"] == "T1")
+        t.update(planned=210, done=93)  # 44% of the day; 210 + 117 is under what a team can do in a day
+        rec = next(r for r in evaluate.evaluate(RULES, facts) if r["key"] == "coverage_below_plan:T1")
+        self.assertEqual(rec["severity"], "medium")
+        self.assertEqual(rec["at_stake"], dict(value=117, unit="children short today"))
+        self.assertEqual(rec["actions"][0]["label"], "Call the team lead to find the cause")
+        self.assertFalse(any("fx" in a for a in rec["actions"]))  # nothing is moved: the plan already carries the gap
+        t.update(done=130)  # 62%: above the low share, and the gap still fits
+        self.assertNotIn("coverage_below_plan:T1", [r["key"] for r in evaluate.evaluate(RULES, facts)])
+
     def test_keys_are_unique_and_critical_comes_first(self):
         recs = evaluate.evaluate(RULES, sample.day_facts(2))
         self.assertEqual(len({r["key"] for r in recs}), len(recs))
