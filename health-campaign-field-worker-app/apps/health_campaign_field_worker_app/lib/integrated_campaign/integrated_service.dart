@@ -238,16 +238,19 @@ class IntegratedVisitService {
         byBeneficiary.putIfAbsent(beneficiaryId, () => enrolment);
       }
       enrolments.addAll(found);
-      if (perPerson) {
-        for (final past in await data.enrolmentsEver(projectId, householdIds)) {
-          householdByEnrolment[past.enrolmentId] = past.householdId;
-        }
+      // Only this project's past enrolments: another campaign's ids can
+      // never match a task of this one.
+      final past = perPerson
+          ? await data.enrolmentsEver(projectId, householdIds)
+          : const <HouseholdEnrolment>[];
+      for (final item in past) {
+        householdByEnrolment[item.enrolmentId] = item.householdId;
       }
       tasks.addAll(await data.tasks(
         projectId,
         {
           ...found.map((e) => e.clientReferenceId),
-          ...householdByEnrolment.keys,
+          ...past.map((e) => e.enrolmentId),
         }.toList(),
       ));
     }
