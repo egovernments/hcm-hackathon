@@ -11,8 +11,9 @@ const codeMatches = (code, stored) => {
   const [salt, hash] = stored.split(":");
   return timingSafeEqual(scryptSync(code, salt, 32), Buffer.from(hash, "hex"));
 };
-const SESSION_MS = 7 * 86400000;
-/** What a coordinator answered about. */
+const NOBODY = hashCode("nobody"); // compared when an account does not exist, so that the answer takes as long
+const SESSION_MS = 7 * 86400000, RESET_MS = 3600000;
+/** What a coordinator asked to change. */
 export const planBasis = (c) => [c.start, c.end, c.category, ...[...c.districts].sort()].join("|");
 
 export const openStore = (path) => {
@@ -45,6 +46,7 @@ export const openStore = (path) => {
     CREATE TABLE IF NOT EXISTS plan_answers (campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id) ON DELETE CASCADE, answer TEXT NOT NULL, reason TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, basis TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sheets (org_id TEXT PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE, url TEXT NOT NULL, known TEXT NOT NULL DEFAULT '[]', checked INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'ok', news_at INTEGER);
     CREATE TABLE IF NOT EXISTS past_results (id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, category TEXT NOT NULL, district TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, target INTEGER NOT NULL, reached INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '', sample INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS resets (token TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS events (at INTEGER NOT NULL, type TEXT NOT NULL, org_id TEXT, detail TEXT NOT NULL DEFAULT '{}');
   `);
   const all = (sql, ...a) => db.prepare(sql).all(...a);
@@ -57,6 +59,12 @@ export const openStore = (path) => {
   if (!all("PRAGMA table_info(workers)").some((c) => c.name === "email")) db.exec("ALTER TABLE workers ADD COLUMN email TEXT; ALTER TABLE worker_messages ADD COLUMN emailed INTEGER NOT NULL DEFAULT 0");
   // A merge is a round with a gap: how far apart its campaigns may move before they are separate again
   if (!all("PRAGMA table_info(rounds)").some((c) => c.name === "gap")) db.exec("ALTER TABLE rounds ADD COLUMN gap INTEGER; ALTER TABLE rounds ADD COLUMN split TEXT");
+  // Accounts first had only a name and a code. The code is the password until the organisation chooses its own
+  if (!all("PRAGMA table_info(orgs)").some((c) => c.name === "email")) db.exec("ALTER TABLE orgs ADD COLUMN email TEXT; ALTER TABLE orgs ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0");
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS orgs_email ON orgs(email) WHERE email IS NOT NULL");
+  // Whoever set an alert address before this column was told that organisations with overlaps see it
+  if (!all("PRAGMA table_info(plan_answers)").some((c) => c.name === "reply")) db.exec("ALTER TABLE plan_answers ADD COLUMN reply TEXT; ALTER TABLE plan_answers ADD COLUMN replied_at INTEGER");
+  if (!all("PRAGMA table_info(subscribers)").some((c) => c.name === "shared")) db.exec("ALTER TABLE subscribers ADD COLUMN shared INTEGER NOT NULL DEFAULT 1");
   const transaction = (fn) => {
     db.exec("BEGIN");
     try { const r = fn(); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; }
@@ -71,25 +79,56 @@ export const openStore = (path) => {
 
     placeDistrict: (code, lat, lng) => run("UPDATE districts SET lat = ?, lng = ? WHERE code = ?", lat, lng, code),
 
-    /** Returns the access code, which is stored only as a hash and cannot be shown again. */
-    createOrg: (name, role = "partner") => {
-      const id = randomUUID(), code = randomBytes(9).toString("base64url");
-      run("INSERT INTO orgs VALUES (?,?,?,?)", id, name, role, hashCode(code));
-      return { id, name, role, code };
+    /** Only a hash of the password is kept. Without one, a password is made up and returned as `code`, to be shown once. */
+    createOrg: (name, role = "partner", { email = null, password = randomBytes(9).toString("base64url") } = {}) => {
+      const id = randomUUID();
+      run("INSERT INTO orgs (id, name, role, code, email) VALUES (?,?,?,?,?)", id, name, role, hashCode(password), email);
+      return { id, name, role, code: password };
     },
     /** An organisation no one can sign in to: it only owns campaigns read from HCM. */
     systemOrg: (name) => {
-      run("INSERT INTO orgs VALUES (?,?,'system',NULL) ON CONFLICT(name) DO NOTHING", randomUUID(), name);
+      run("INSERT INTO orgs (id, name, role) VALUES (?,?,'system') ON CONFLICT(name) DO NOTHING", randomUUID(), name);
       return one("SELECT id, name, role FROM orgs WHERE name = ? AND role = 'system'", name);
     },
-    signIn: (name, code) => {
-      const org = one("SELECT * FROM orgs WHERE name = ?", name);
-      if (!org?.code || !codeMatches(code, org.code)) return null;
+    /** By email or by the organisation's name. */
+    signIn: (login, password) => {
+      const org = one("SELECT * FROM orgs WHERE email = ?", login.toLowerCase()) || one("SELECT * FROM orgs WHERE name = ?", login);
+      if (!codeMatches(password, org?.code || NOBODY) || !org?.code) return null;
       const token = randomBytes(32).toString("base64url");
       run("DELETE FROM sessions WHERE expires < ?", Date.now());
-      run("INSERT INTO sessions VALUES (?,?,?)", sha(token), org.id, Date.now() + SESSION_MS);
+      run("INSERT INTO sessions (token, org_id, expires) VALUES (?,?,?)", sha(token), org.id, Date.now() + SESSION_MS);
       return { token, org: { id: org.id, name: org.name, role: org.role } };
     },
+    passwordFits: (orgId, password) => { const org = one("SELECT code FROM orgs WHERE id = ?", orgId); return Boolean(org?.code) && codeMatches(password, org.code); },
+    /** Ends every other sign-in, and any reset link still open. Without a password, one is made up and returned. */
+    setPassword: (orgId, password = randomBytes(9).toString("base64url"), keep = "") => transaction(() => {
+      run("UPDATE orgs SET code = ? WHERE id = ?", hashCode(password), orgId);
+      run("DELETE FROM sessions WHERE org_id = ? AND token <> ?", orgId, sha(keep));
+      run("DELETE FROM resets WHERE org_id = ?", orgId);
+      return password;
+    }),
+    /** The address to sign in with. It is private: only its organisation and coordinators see it. */
+    account: (orgId) => one("SELECT id, name, role, email, confirmed FROM orgs WHERE id = ?", orgId),
+    accountByEmail: (email) => one("SELECT id, name, role, email, confirmed FROM orgs WHERE email = ?", email),
+    setEmail: (orgId, email) => transaction(() => {
+      run("DELETE FROM resets WHERE org_id = ?", orgId);
+      run("UPDATE orgs SET email = ?, confirmed = EXISTS (SELECT 1 FROM subscribers WHERE email = ? AND district = ? AND confirmed = 1) WHERE id = ?", email, email, `org:${orgId}`, orgId);
+    }),
+    /** The owner opened a link sent there. Alerts that waited for this start, unless they already go to another address the owner chose. */
+    confirmEmail: (orgId, email) => transaction(() => {
+      const topic = `org:${orgId}`;
+      if (!run("UPDATE orgs SET confirmed = 1 WHERE id = ? AND email = ?", orgId, email).changes) return;
+      if (one("SELECT 1 FROM subscribers WHERE district = ? AND email <> ? AND confirmed = 1", topic, email)) run("DELETE FROM subscribers WHERE district = ? AND email = ?", topic, email);
+      else run("UPDATE subscribers SET confirmed = 1 WHERE district = ? AND email = ?", topic, email);
+    }),
+    createReset: (orgId) => {
+      const token = randomBytes(24).toString("base64url");
+      run("DELETE FROM resets WHERE expires < ? OR org_id = ?", Date.now(), orgId);
+      run("INSERT INTO resets VALUES (?,?,?)", sha(token), orgId, Date.now() + RESET_MS);
+      return token;
+    },
+    orgForReset: (token) => (token ? one("SELECT o.id, o.name, o.email FROM resets r JOIN orgs o ON o.id = r.org_id WHERE r.token = ? AND r.expires > ?", sha(token), Date.now()) || null : null),
+    partners: () => all("SELECT o.id, o.name, o.email, o.confirmed, (SELECT count(*) FROM campaigns c WHERE c.org_id = o.id AND c.status <> 'cancelled') AS campaigns FROM orgs o WHERE o.role = 'partner' ORDER BY o.name"),
     orgForToken: (token) => (token ? one("SELECT o.id, o.name, o.role FROM sessions s JOIN orgs o ON o.id = s.org_id WHERE s.token = ? AND s.expires > ?", sha(token), Date.now()) || null : null),
     signOut: (token) => run("DELETE FROM sessions WHERE token = ?", sha(token)),
 
@@ -104,8 +143,11 @@ export const openStore = (path) => {
     microplans: () => new Map(all("SELECT id, microplan FROM campaigns WHERE microplan <> ''").map((r) => [r.id, r.microplan])),
 
     /** A coordinator's answer to a partner's plan. It is about those dates and places, so it lapses when they change. */
-    planAnswers: () => new Map(all("SELECT * FROM plan_answers").map((r) => [r.campaign_id, r])),
-    answerPlan: (c, answer, reason, by) => run("INSERT OR REPLACE INTO plan_answers VALUES (?,?,?,?,?,?)", c.id, answer, reason, by, Date.now(), planBasis(c)),
+    /** Requests to change a campaign. Older calendars also hold "accepted" rows here, which no longer mean anything. */
+    changeRequests: () => new Map(all("SELECT * FROM plan_answers WHERE answer = 'change'").map((r) => [r.campaign_id, r])),
+    askChange: (c, reason, by) => run("INSERT OR REPLACE INTO plan_answers (campaign_id, answer, reason, by, at, basis) VALUES (?,'change',?,?,?,?)", c.id, reason, by, Date.now(), planBasis(c)),
+    keepPlan: (id, reply) => run("UPDATE plan_answers SET reply = ?, replied_at = ? WHERE campaign_id = ?", reply, Date.now(), id),
+    closeRequest: (id) => run("DELETE FROM plan_answers WHERE campaign_id = ?", id),
 
     /** An organisation's own sheet, read once a day. The link opens the sheet, so only its owner sees it. */
     sheet: (orgId) => { const r = one("SELECT * FROM sheets WHERE org_id = ?", orgId); return r ? { ...r, known: JSON.parse(r.known) } : null; },
