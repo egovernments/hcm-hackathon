@@ -7,7 +7,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
@@ -103,15 +106,15 @@ class FiguresFromHcmTest {
     }
 
     FigureReader reader(Figures figures) {
-        return new FigureReader(figures, counts, hcm, day, properties, new ObjectMapper(), Duration.ofMinutes(30));
+        return new FigureReader(figures, counts, hcm, day, properties, new ObjectMapper(), settings(1, "", null));
     }
 
     /** What a file gives for a day, such as "refused d1/b1/v1/ 2". */
     List<String> read(String file, LocalDate date, String until) throws IOException {
         clearInvocations(counts);
-        assertThat(reader(files("classpath:figures/" + file)).read(date, at(until))).isTrue();
+        assertThat(reader(files("classpath:figures/" + file)).read("CMP-1", date, at(until))).isTrue();
         ArgumentCaptor<List<FigureReader.Row>> rows = ArgumentCaptor.captor();
-        verify(counts).save(eq(date), any(), rows.capture());
+        verify(counts).save(eq("CMP-1"), eq(date), any(), rows.capture());
         return rows.getValue().stream().map(r -> r.figure() + " " + r.area() + " " + r.amount()).toList();
     }
 
@@ -154,9 +157,8 @@ class FiguresFromHcmTest {
     void aFailedReadSavesNothing() throws IOException {
         visit("a", "p1", "ADMINISTRATION_SUCCESS");
         FigureReader broken = reader(new Figures(new Resource[] {yaml(FILE.replace("SELECT 'nets'", "SELECT no_such_column"))}));
-        assertThat(broken.read(DAY, at("2026-01-17T00:00"))).isFalse();
-        broken.earlier(List.of(DAY.minusDays(1), DAY.minusDays(2)));
-        verify(counts, never()).save(any(), any(), any());
+        assertThat(broken.read("CMP-1", DAY, at("2026-01-17T00:00"))).isFalse();
+        verify(counts, never()).save(any(), any(), any(), any());
     }
 
     private static final String FILE = """
@@ -169,13 +171,68 @@ class FiguresFromHcmTest {
         return new ByteArrayResource(text.getBytes(StandardCharsets.UTF_8));
     }
 
+    private void readAll(FigureReader reader, int saved) throws InterruptedException {
+        reader.read();
+        verify(counts, timeout(10_000).times(saved)).save(any(), any(), any(), any());
+        Thread.sleep(300); // until the reader has noted it
+    }
+
+    /** The engine's clock goes on after the campaign day, but no more records come. */
+    @Test
+    void aFinishedDayIsReadOnlyOnce() throws Exception {
+        CampaignDay finished = MadeUpDay.day(properties);
+        MadeUpDay.load(finished, List.of());
+        FigureReader reader = new FigureReader(new Figures(new Resource[] {yaml(FILE)}), counts, hcm, finished, properties, new ObjectMapper(), settings(1, "", null));
+        readAll(reader, 1);
+        readAll(reader, 1);
+        readAll(reader, 1);
+        reader.stop();
+    }
+
+    @Test
+    void theEarlierDaysAndTheLastCampaignAreReadOnceFromHcm() throws Exception {
+        visit("a", "other", "BENEFICIARY_REFUSED"); // the last campaign ended on the same made-up day
+        CampaignDay finished = MadeUpDay.day(properties);
+        MadeUpDay.load(finished, List.of());
+        FigureReader reader = new FigureReader(files("classpath:figures/visit_results.yaml"), counts, hcm, finished, properties, new ObjectMapper(), settings(3, "CMP-2", DAY));
+        when(counts.isSaved(eq("CMP-1"), eq(DAY.minusDays(2)), any())).thenReturn(true);
+        readAll(reader, 5);
+        for (int ago = 0; ago < 3; ago++) verify(counts, times(ago == 2 ? 0 : 1)).save(eq("CMP-1"), eq(DAY.minusDays(ago)), any(), eq(List.of()));
+        ArgumentCaptor<List<FigureReader.Row>> rows = ArgumentCaptor.captor();
+        verify(counts).save(eq("CMP-2"), eq(DAY), any(), rows.capture());
+        assertThat(rows.getValue()).extracting(FigureReader.Row::figure).containsExactlyInAnyOrder("visits", "refused", "not_given");
+        assertThat(rows.getValue()).extracting(FigureReader.Row::area).containsOnly("d1/b1/v1/");
+        readAll(reader, 5);
+        reader.stop();
+    }
+
+    @Test
+    void theLastCampaignNeedsItsLastDay() {
+        assertThatThrownBy(() -> settings(3, "CMP-2", null)).hasMessageContaining("FIELDWATCH_LAST_CAMPAIGN_DAY");
+        assertThatThrownBy(() -> settings(3, "", DAY)).hasMessageContaining("together");
+        assertThat(reader(noFigures()).read("NO-SUCH", DAY, 0)).isFalse(); // a wrong number is a failed read and not a campaign without visits
+        verify(counts, never()).save(any(), any(), any(), any());
+    }
+
+    private static Figures noFigures() {
+        try {
+            return new Figures(new Resource[0]);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static FigureProperties settings(int days, String lastCampaign, LocalDate lastDay) {
+        return new FigureProperties(Duration.ZERO, days, lastCampaign, lastDay);
+    }
+
     @Test
     void aNewNumberNeedsOnlyAFile() throws IOException {
         Figures figures = new Figures(new Resource[] {yaml(FILE)});
         assertThat(figures.names()).containsExactly(new QuestionModel.FigureName("nets", "Nets given to families"));
-        assertThat(reader(figures).read(DAY, at("2026-01-17T00:00"))).isTrue();
+        assertThat(reader(figures).read("CMP-1", DAY, at("2026-01-17T00:00"))).isTrue();
         ArgumentCaptor<List<FigureReader.Row>> rows = ArgumentCaptor.captor();
-        verify(counts).save(eq(DAY), eq(List.of("nets")), rows.capture());
+        verify(counts).save(eq("CMP-1"), eq(DAY), eq(List.of("nets")), rows.capture());
         assertThat(rows.getValue()).extracting(FigureReader.Row::area).containsExactlyInAnyOrder("d1/b1/v1/", "d1/b1/v2/");
     }
 

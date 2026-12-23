@@ -108,6 +108,14 @@ class CampaignFiguresTest {
         assertThat(ask("refused", "How many families refused?", Show.TOTAL, 0).text()).isEqualTo("I have no numbers for that."); // never read
     }
 
+    /** Days before the campaign began are read too, but they are not part of it. */
+    @Test
+    void aQuietDayIsZeroAndDoesNotStretchTheCampaign() {
+        db.sql("INSERT INTO campaign_figure VALUES ('aa', 'made-up', '2026-01-10', 'visits', '', 0)").update();
+        assertThat(ask("visits", "How many visits?", Show.TOTAL, 0).text()).contains(" from 13 Jan 2026 to 17 Jan 2026");
+        assertThat(ask("visits", "How many visits on 10 January?", Show.TOTAL, 0).text()).isEqualTo("No visits recorded on 10 Jan 2026.");
+    }
+
     /** Whatever the model chose, a number is never the answer to something else. */
     @Test
     void theWordsOfTheQuestionDecide() {
@@ -184,13 +192,13 @@ class CampaignFiguresTest {
     void aDayIsSavedAsNumbersOnlyAndCanBeSavedAgain() {
         LocalDate date = LocalDate.parse("2026-01-17");
         String saved = "SELECT amount FROM campaign_figure WHERE campaign = '' AND area_path = 'd1/b1/a1/'";
-        assertThat(counts.isSaved(date, List.of())).isTrue();
-        counts.save(date, List.of("refused"), List.of(new FigureReader.Row("refused", "d1/b1/a1/", 5)));
-        counts.save(date, List.of("refused"), List.of(new FigureReader.Row("refused", "d1/b1/a1/", 4), new FigureReader.Row("refused", "d1/b1/a1/", 3)));
+        assertThat(counts.isSaved("", date, List.of())).isTrue();
+        counts.save("", date, List.of("refused"), List.of(new FigureReader.Row("refused", "d1/b1/a1/", 5)));
+        counts.save("", date, List.of("refused"), List.of(new FigureReader.Row("refused", "d1/b1/a1/", 4), new FigureReader.Row("refused", "d1/b1/a1/", 3)));
         assertThat(db.sql(saved).query(Integer.class).list()).containsExactly(7); // an area can come in two parts
-        counts.save(date, List.of("refused"), List.of());
+        counts.save("", date, List.of("refused"), List.of());
         assertThat(db.sql(saved).query(Integer.class).list()).isEmpty();
-        assertThatThrownBy(() -> counts.save(date, List.of("refused"), List.of(new FigureReader.Row("other", "d1/", 1)))).hasMessageContaining("does not name");
+        assertThatThrownBy(() -> counts.save("", date, List.of("refused"), List.of(new FigureReader.Row("other", "d1/", 1)))).hasMessageContaining("does not name");
         assertThat(db.sql("SELECT column_name FROM information_schema.columns WHERE table_name = 'campaign_figure'").query(String.class).list())
                 .containsExactlyInAnyOrder("tenant", "campaign", "day", "figure", "area_path", "amount");
     }

@@ -150,13 +150,15 @@ says where the numbers are in HCM. The AI gets only the codes and titles, and pi
 
 - **A new number** is a new entry or file, without new code. `FIELDWATCH_FIGURE_FILES=file:/config/figures/*.yaml` uses a folder of your own. The engine does
   not start with a file that cannot run. Test a new query on HCM first: all teams share that database.
-- **When they are read:** once the day has loaded, then every 30 minutes (`FIELDWATCH_FIGURES_EVERY`) while the campaign clock moves. Earlier days are added
-  after the end-of-campaign analysis. A failed read never holds back a check, and a day that was not read is never shown as zero.
+- **When they are read:** once the day has loaded, then every 30 minutes (`FIELDWATCH_FIGURES_EVERY`) until its last records are in. After that the earlier
+  days of this campaign, up to 30 (`FIELDWATCH_FIGURES_DAYS`), and the same of the last campaign. Each day is read once and kept. A failed read is tried again
+  later and never holds back a check, and a day that was not read is never shown as zero.
 - **What they count:** one visit is one child for each worker and day, not one home. What single workers recorded is known only for the loaded day and only for
   medicine given, and stays in memory.
 - **What is not there** is said plainly, "I have no numbers for that.": targets, coverage, stock that is left, households, registrations. The engine checks the words of the
   question too, so a wrong choice of the AI does not turn into a wrong number.
-- The last campaign can be asked about only when it ran on the same FieldWatch database.
+- **The last campaign** is read from HCM when `FIELDWATCH_LAST_CAMPAIGN` and `FIELDWATCH_LAST_CAMPAIGN_DAY` (its last day) are set. Without them, only a campaign that
+  ran on this FieldWatch database can be asked about. A user sees it for areas that have the same codes in both campaigns.
 
 **Nothing but this campaign.** A model knows a lot from its own training, and that cannot be cleared. It is never used: the agent can only name a lookup, and
 keeps nothing between calls. When no lookup fits, the engine says "I only have information about this campaign: its flags and its numbers,

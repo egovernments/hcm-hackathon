@@ -86,15 +86,21 @@ public class HcmDatabase {
     /** The area path of every project in the campaign, by project id. A row of any other project is not ours. */
     public synchronized Map<String, String> areas() {
         if (areas == null) {
-            Map<String, String> found = new HashMap<>();
-            RowMapper<String> row = (rs, n) -> found.put(rs.getString("id"), areaPath(rs.getString("codes")));
-            query(AREAS, row);
-            // Some states have an empty boundary table of their own, which hides the shared one.
-            if (found.isEmpty()) query(AREAS.replace("JOIN boundary_relationship", "JOIN public.boundary_relationship"), row);
-            if (found.isEmpty()) throw new IllegalStateException("No projects found for FIELDWATCH_CAMPAIGN in FIELDWATCH_TENANT");
-            areas = Map.copyOf(found);
+            areas = areasOf(properties.campaign());
         }
         return areas;
+    }
+
+    /** The same for another campaign of this state. */
+    public Map<String, String> areasOf(String campaign) {
+        Map<String, String> found = new HashMap<>();
+        RowMapper<String> row = (rs, n) -> found.put(rs.getString("id"), areaPath(rs.getString("codes")));
+        Map<String, Object> of = Map.of("campaign", campaign == null ? "" : campaign);
+        query(AREAS, of, row);
+        // Some states have an empty boundary table of their own, which hides the shared one.
+        if (found.isEmpty()) query(AREAS.replace("JOIN boundary_relationship", "JOIN public.boundary_relationship"), of, row);
+        if (found.isEmpty()) throw new IllegalStateException("No projects found for FIELDWATCH_CAMPAIGN in FIELDWATCH_TENANT");
+        return Map.copyOf(found);
     }
 
     /**
