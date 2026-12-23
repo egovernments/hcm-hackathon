@@ -15,14 +15,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.egov.fieldwatch.config.Limits;
 import org.springframework.stereotype.Component;
 
 /** Lets an insight through only when it stays with the facts it was given and is worded fairly. */
 @Slf4j
 @Component
 class InsightChecker {
-    static final int MIN_FLAGS_FOR_SUPPORT = 3;
-    private static final int MAX_TEXT = 700;
     private static final Pattern LABEL = Pattern.compile("\\b[FWAS]\\d+\\b");
     private static final Pattern NUMBER = Pattern.compile("(?<![\\w-])\\d+(?:\\.\\d+)?");
     static final Pattern UNFAIR = Pattern.compile("\\b(fraud\\w*|cheat\\w*|fak(e|ed|ing)|l(ie|ied|ying|iar)|steal\\w*|stole\\w*|theft"
@@ -63,7 +62,7 @@ class InsightChecker {
         if (item.type() == null || item.confidence() == null || item.flags() == null || texts.stream().anyMatch(t -> t == null || t.isBlank())) {
             return "a field is empty";
         }
-        if (texts.stream().anyMatch(t -> t.length() > MAX_TEXT)) return "a text is too long";
+        if (texts.stream().anyMatch(t -> t.length() > Limits.current().ai().insightMaxText())) return "a text is too long";
         if (item.flags().isEmpty() || !facts.keys().flagIds().keySet().containsAll(item.flags())) return "it names no flags, or unknown ones";
         String all = String.join("\n", texts);
         if (LABEL.matcher(all).find()) return "a label is in the text";
@@ -76,7 +75,7 @@ class InsightChecker {
     private static String supportProblem(Reply.Item item, List<Facts.FlagFact> flags) {
         String supervisor = item.supervisor().orElse(null);
         if (supervisor == null || flags.stream().anyMatch(f -> !supervisor.equals(f.supervisor()))) return "a flag is not the supervisor's own";
-        return flags.size() < MIN_FLAGS_FOR_SUPPORT ? "too few flags to speak about a supervisor" : null;
+        return flags.size() < Limits.current().ai().insightMinFlags() ? "too few flags to speak about a supervisor" : null;
     }
 
     private static List<Facts.FlagFact> flagsOf(Reply.Item item, Facts facts) {

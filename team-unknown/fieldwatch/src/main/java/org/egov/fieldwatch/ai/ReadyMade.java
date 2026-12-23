@@ -14,6 +14,7 @@ import org.egov.fieldwatch.ai.QuestionModel.Severity;
 import org.egov.fieldwatch.ai.QuestionModel.Show;
 import org.egov.fieldwatch.ai.QuestionModel.Sort;
 import org.egov.fieldwatch.ai.QuestionModel.State;
+import org.egov.fieldwatch.config.Limits;
 
 /**
  * Questions that need no AI, each with its lookup. Which ones are offered, and about whom, comes from the flags the user may see now.
@@ -50,7 +51,6 @@ enum ReadyMade {
         }
     }
 
-    private static final int NEXT = 3;
 
     private final String text;
     private final Show show;
@@ -92,7 +92,7 @@ enum ReadyMade {
             case AREAS -> names.map(name -> AREA.about(name, name));
             case PROBLEMS -> names.flatMap(title -> rules.stream().filter(r -> r.title().equals(title)).limit(1)).map(r -> PROBLEM.about(r.rule(), r.title()));
             default -> Stream.<Suggestion>empty();
-        }).limit(NEXT).toList();
+        }).limit(Limits.current().ai().readyMadeNext()).toList();
     }
 
     private Suggestion plain() {

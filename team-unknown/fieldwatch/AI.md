@@ -108,6 +108,15 @@ The older `GET /api/flags?sort=suggested` gives the same order.
 | `FIELDWATCH_AI_ENABLED` | `false` | Also ask the agent for insights |
 | `FIELDWATCH_AGENT_KEEP` | `90d` | What was sent to the AI, its answers and the record of calls are removed after this long |
 | `FIELDWATCH_AGENT_TIMEOUT`, `FIELDWATCH_AGENT_RETRIES`, `FIELDWATCH_AGENT_MAX_ANSWER_SIZE` | `120s`, `2s,10s,30s`, `256KB` | Waits, tries, and the largest answer that is read |
+| `FIELDWATCH_AGENT_ADVICE_LEVELS` | `1` | Supervisor levels whose areas get the day's advice. `1,2` adds districts. A facility usually has 4 or 5 workers, below the smallest count, so its advice is the engine's own words; a district is large enough for the AI's |
+| `FIELDWATCH_AI_SMALLEST_COUNT` | `5` | The smallest group of workers, flags or decisions that the AI sees as a number. Smaller ones are "under 5" or not sent. It can be raised; below 5 the engine does not start |
+| `FIELDWATCH_AI_DISTRICT_LEVEL` | `2` | Lowest level that sees insights and may ask for new ones |
+| `FIELDWATCH_LEARNING_DECIDE_FROM_LEVEL` | `3` | Lowest level that may run the end-of-campaign analysis and decide on learned rules |
+
+Every other number the engine decides with is under `fieldwatch.limits` in `src/main/resources/application.properties`, each with its own
+`FIELDWATCH_` variable: how the day's advice is ranked, text lengths, how many rows an answer has, the case sample, how far a late flag is
+escalated (`FIELDWATCH_ESCALATION_*`), and more. Who may make which call is in `role-actions.yaml`; another file can be given with
+`FIELDWATCH_ROLE_ACTIONS_FILE=file:/config/role-actions.yaml`, and the roles of each level with `FIELDWATCH_ROLES`.
 
 ## Ask FieldWatch
 
@@ -232,6 +241,7 @@ The agent gets `MaskedBrief` and answers `{"rules": [{"ref": "C1", "limit": 53, 
 | Variable | Default | Meaning |
 |---|---|---|
 | `FIELDWATCH_LEARNING_DAYS` | `30` | Campaign days to learn from, up to and with `FIELDWATCH_DAY` |
+| `FIELDWATCH_LEARNING_RUN_AT_START` | `false` | `true`: the engine starts the analysis once by itself when the campaign day has loaded, if this campaign was never analysed. It sends the same masked brief, and a campaign manager still decides on every rule |
 
 Limits of this version: set `FIELDWATCH_DAY` to the campaign's last day, because later days are not read. Supervisor decisions exist only for days
 on which the engine raised flags. New rules look at one worker's day. It never suggests a lower limit. A rule with a limit of 0 or with

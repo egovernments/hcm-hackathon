@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Iterator;
 import java.util.List;
+import org.egov.fieldwatch.config.Limits;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,7 +29,6 @@ import org.springframework.stereotype.Component;
 class AgentClient {
     private static final Logger log = LoggerFactory.getLogger(AgentClient.class);
     /** An agent that asks for a longer wait than this is asked again at the next round instead. */
-    private static final Duration LONGEST_WAIT = Duration.ofMinutes(1);
     /** Headers of the agent's answer. They name the model and the size of the call, never data. */
     private static final String MODEL = "X-Agent-Model", INPUT_TOKENS = "X-Agent-Input-Tokens", OUTPUT_TOKENS = "X-Agent-Output-Tokens";
 
@@ -49,9 +49,9 @@ class AgentClient {
         this.properties = properties;
         this.json = json;
         this.calls = calls;
-        if (isOn() && (!properties.url().matches("https?://.+") || properties.token() == null || properties.token().strip().length() < AgentProperties.MIN_TOKEN)) {
+        if (isOn() && (!properties.url().matches("https?://.+") || properties.token() == null || properties.token().strip().length() < Limits.current().ai().agentMinToken())) {
             throw new IllegalStateException("FIELDWATCH_AGENT_URL needs http:// or https://, and FIELDWATCH_AGENT_TOKEN at least "
-                    + AgentProperties.MIN_TOKEN + " characters");
+                    + Limits.current().ai().agentMinToken() + " characters");
         }
     }
 
@@ -128,7 +128,7 @@ class AgentClient {
             } catch (InterruptedException e) {
                 throw interrupted(e);
             }
-            boolean tooLong = failure.asked() != null && failure.asked().compareTo(LONGEST_WAIT) > 0;
+            boolean tooLong = failure.asked() != null && failure.asked().compareTo(Limits.current().ai().longestWait()) > 0;
             int done = tries[0];
             if (!waits.hasNext() || tooLong) throw new InsightModel.Unavailable(failure.problem() + " (tried " + done + (done == 1 ? " time)" : " times)"), null);
             Duration wait = waits.next();

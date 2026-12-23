@@ -70,7 +70,7 @@ has moved, and both use the same `FlagService`, so they can be mixed. `/api`, `/
 Four checks protect every call: a valid token, the user's own state, a role from
 [`role-actions.yaml`](src/main/resources/role-actions.yaml), and the flag's area and level. The first three are in
 `RequestAccess`. The user is taken from the token only, so `userInfo` in a request changes nothing. A new call without roles
-stops the engine from starting.
+stops the engine from starting. Another roles file can be given with `FIELDWATCH_ROLE_ACTIONS_FILE=file:/config/role-actions.yaml`.
 
 `RequestInfo`, `ResponseInfo`, `URLParams`, the log format and the correlation id come from `health-services-common`, as in the
 HCM services. Its OpenTelemetry part is left out, because it needs Spring Boot 3.2. Classes log with Lombok's `@Slf4j`.

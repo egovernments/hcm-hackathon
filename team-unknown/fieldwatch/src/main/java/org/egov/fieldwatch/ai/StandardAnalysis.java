@@ -8,13 +8,12 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import org.egov.fieldwatch.config.Limits;
 import org.springframework.stereotype.Component;
 
 /** Simple insights made with plain counting. Used when Claude is off or cannot be reached, and always shown as STANDARD. */
 @Component
 class StandardAnalysis {
-    private static final int MIN_FLAGS = 3;
-    private static final int MAX_PER_KIND = 2;
 
     Reply analyse(Facts facts) {
         List<Reply.Item> items = new ArrayList<>();
@@ -54,10 +53,10 @@ class StandardAnalysis {
         return new Reply(items);
     }
 
-    /** Groups of at least MIN_FLAGS flags, the largest first. */
+    /** Groups of at least fieldwatch.limits.ai.standard-min-flags flags, the largest first. */
     private static List<List<Facts.FlagFact>> groups(Facts facts, Predicate<Facts.FlagFact> which, Function<Facts.FlagFact, String> by) {
         return facts.flags().stream().filter(which).collect(Collectors.groupingBy(by, TreeMap::new, Collectors.toList())).values().stream()
-                .filter(g -> g.size() >= MIN_FLAGS).sorted((a, b) -> b.size() - a.size()).limit(MAX_PER_KIND).toList();
+                .filter(g -> g.size() >= Limits.current().ai().standardMinFlags()).sorted((a, b) -> b.size() - a.size()).limit(Limits.current().ai().standardMaxPerKind()).toList();
     }
 
     private static boolean finished(Facts.FlagFact f) {

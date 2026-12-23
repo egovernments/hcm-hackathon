@@ -4,10 +4,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import org.egov.fieldwatch.config.TuningProperties;
 import org.springframework.boot.context.properties.bind.Binder;
-import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
-import org.springframework.core.env.PropertiesPropertySource;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.support.PropertiesLoaderUtils;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.io.support.ResourcePropertySource;
 
 /** The settings of application.properties, for tests that build classes without Spring. Nothing is repeated here. */
 public final class TestSettings {
@@ -23,8 +21,10 @@ public final class TestSettings {
 
     private static Binder binder() {
         try {
-            var file = PropertiesLoaderUtils.loadProperties(new ClassPathResource("application.properties"));
-            return new Binder(ConfigurationPropertySources.from(new PropertiesPropertySource("application.properties", file)));
+            // Placeholders such as ${FIELDWATCH_X:default} resolve as in the engine: the default, unless the environment sets it.
+            StandardEnvironment environment = new StandardEnvironment();
+            environment.getPropertySources().addLast(new ResourcePropertySource("classpath:application.properties"));
+            return Binder.get(environment);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -37,6 +37,7 @@ import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.engine.CampaignHistory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.egov.fieldwatch.config.Limits;
 import org.springframework.stereotype.Component;
 
 /**
@@ -47,11 +48,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class DayAdvice {
     private static final Logger log = LoggerFactory.getLogger(DayAdvice.class);
-    /** A rest day or a weekend can lie between two campaign days. */
-    private static final int LOOK_BACK_DAYS = 4;
-    private static final int AREAS_PER_CALL = 10;
-    private static final int PER_AREA = 2;
-    private static final int MAX_TITLE = 90, MAX_MESSAGE = 350, MAX_STEP = 250;
     private static final Pattern LABEL = Pattern.compile("\\b[AS]\\d+\\b|" + RuleLearning.FIELD_NAME);
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -73,21 +69,28 @@ public class DayAdvice {
         /** Clearly above normal. One worker in twenty is above the usual high on a normal day, so a few are not enough. */
         boolean standsOut() {
             if (kind == Kind.RULE) return rule.flagged() > 0;
-            return typicalHere > usual.middle() && typicalHere * 4 >= usual.middle() * 5
-                    || workersAbove >= 3 && workersAbove * 100 >= workers * 15;
+            Limits.Advice limits = Limits.current().advice();
+            return limits.wellAbove(typicalHere, usual.middle())
+                    || workersAbove >= limits.minWorkersAbove() && workersAbove * 100L >= (long) workers * limits.workersAbovePct();
         }
 
         /** Too much to leave out, even when the AI says nothing about it. The AI is told, so this must not give away a count under 5. */
         boolean isStrong() {
-            if (kind == Kind.RULE) return rule.flagged() >= MaskedBrief.SMALLEST_COUNT;
-            return standsOut() && (workersAbove >= MaskedBrief.SMALLEST_COUNT || typicalHere > usual.middle() && typicalHere * 4 >= usual.middle() * 5);
+            int smallest = Limits.current().ai().smallestCount();
+            if (kind == Kind.RULE) return rule.flagged() >= smallest;
+            return standsOut() && (workersAbove >= smallest || Limits.current().advice().wellAbove(typicalHere, usual.middle()));
         }
 
         /** To put the most useful advice first. */
         int weight() {
-            if (kind == Kind.PATTERN) return standsOut() ? 100 * workersAbove / workers + 20 : 0;
-            int severity = rule.severity().equals("high") ? 60 : rule.severity().equals("medium") ? 30 : 5;
-            return severity + Math.min(30, rule.flagged());
+            Limits.Advice limits = Limits.current().advice();
+            if (kind == Kind.PATTERN) return standsOut() ? 100 * workersAbove / workers + limits.patternWeight() : 0;
+            int severity = switch (rule.severity()) {
+                case "high" -> limits.highWeight();
+                case "medium" -> limits.mediumWeight();
+                default -> limits.lowWeight();
+            };
+            return severity + Math.min(limits.maxFlagsWeight(), rule.flagged());
         }
 
         Signal masked(String ref) {
@@ -140,7 +143,7 @@ public class DayAdvice {
         if (day.now().isBefore(morning)) return;
         LocalDate from = null;
         List<Delivery> deliveries = List.of();
-        for (LocalDate date : history.before(LOOK_BACK_DAYS)) {
+        for (LocalDate date : history.before(Limits.current().advice().lookBackDays())) {
             // Only what the server had that morning. Late records must not give an advantage that a supervisor would not have.
             deliveries = history.load(date).stream().filter(d -> !d.arrivedAt().isAfter(morning)).toList();
             if (!deliveries.isEmpty()) {
@@ -163,10 +166,11 @@ public class DayAdvice {
         List<String> sent = new ArrayList<>();
         String problem = null;
         // Small areas are never sent, so the engine words those itself.
-        List<AreaDay> large = areas.stream().filter(a -> a.workers() >= MaskedBrief.SMALLEST_COUNT).toList();
+        List<AreaDay> large = areas.stream().filter(a -> a.workers() >= Limits.current().ai().smallestCount()).toList();
         Set<AreaDay> own = new LinkedHashSet<>(areas);
-        for (int i = 0; agent.isOn() && i < large.size(); i += AREAS_PER_CALL) {
-            List<AreaDay> some = large.subList(i, Math.min(i + AREAS_PER_CALL, large.size()));
+        int perCall = Limits.current().advice().areasPerCall();
+        for (int i = 0; agent.isOn() && i < large.size(); i += perCall) {
+            List<AreaDay> some = large.subList(i, Math.min(i + perCall, large.size()));
             try {
                 Set<AreaDay> answered = ask(with, some, sent, drafts);
                 own.removeAll(answered);
@@ -256,7 +260,7 @@ public class DayAdvice {
         for (Advice raw : answer.advice()) {
             Advice a = raw == null ? null : raw.named();
             AreaDay area = a == null ? null : byRef.get(a.area());
-            if (area == null || kept.getOrDefault(area, 0) >= PER_AREA) continue;
+            if (area == null || kept.getOrDefault(area, 0) >= Limits.current().advice().perArea()) continue;
             MaskedDay.Area given = masked.stream().filter(m -> m.ref().equals(a.area())).findFirst().orElseThrow();
             String problem = problem(a, given, signals);
             if (problem == null) {
@@ -273,7 +277,10 @@ public class DayAdvice {
     /** Null when the advice is fine. The text itself is never logged. */
     private String problem(Advice a, MaskedDay.Area area, Map<String, Counted> signals) {
         if (a.title() == null || a.title().isBlank() || a.message() == null || a.message().isBlank() || a.step() == null || a.step().isBlank()) return "a text is empty";
-        if (a.title().length() > MAX_TITLE || a.message().length() > MAX_MESSAGE || a.step().length() > MAX_STEP) return "a text is too long";
+        Limits.Advice limits = Limits.current().advice();
+        if (a.title().length() > limits.maxTitle() || a.message().length() > limits.maxMessage() || a.step().length() > limits.maxStep()) {
+            return "a text is too long";
+        }
         List<Signal> about = area.signals().stream().filter(s -> a.signals() != null && a.signals().contains(s.ref())).toList();
         if (about.isEmpty() || about.size() != new HashSet<>(a.signals()).size()) return "it names no signal of its area, or an unknown one";
         if (about.stream().noneMatch(s -> signals.get(s.ref()).standsOut())) return "nothing it names stands out";
@@ -290,7 +297,7 @@ public class DayAdvice {
         return area.signals().stream().filter(Counted::standsOut)
                 .sorted(Comparator.comparing(Counted::isStrong).thenComparingInt(Counted::weight).reversed())
                 .filter(c -> titles.add(c.title())) // a pattern that became a rule counts once
-                .limit(PER_AREA)
+                .limit(Limits.current().advice().perArea())
                 .map(c -> c.kind() == Kind.RULE
                         ? new Draft(area.path(), c.title(), "This raised %d %s on the last working day, and nobody has started on %d of them. Possible innocent reason: %s"
                                 .formatted(c.rule().flagged(), c.rule().flagged() == 1 ? "flag" : "flags", c.rule().stillOpen(), c.innocentReason()),

@@ -7,11 +7,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import org.egov.fieldwatch.config.Limits;
 
 /** The other workers to compare one worker with: those nearby, so a hard area is not compared with an easy one. */
 public final class Peers<T> {
     /** Fewer others than this say too little, and would say too much about each of them. */
-    public static final int ENOUGH = 5;
 
     private final Map<String, List<T>> byArea = new HashMap<>();
 
@@ -28,7 +28,7 @@ public final class Peers<T> {
         if (areaPath == null) return List.of();
         for (String area = areaPath; !area.isEmpty(); area = parent(area)) {
             List<T> others = byArea.getOrDefault(area, List.of()).stream().filter(isOther).toList();
-            if (others.size() >= ENOUGH) return others;
+            if (others.size() >= Limits.current().checks().peersEnough()) return others;
         }
         return List.of();
     }
