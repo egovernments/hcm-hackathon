@@ -101,20 +101,7 @@ const ReportAssistant = () => {
   return (
     <div className="ra">
       <div className="ra-main">
-        <div className="ra-title-row">
-          <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>
-          <NotificationBell
-            notifications={notifications}
-            subjectOf={(notification) => {
-              const job = jobOf(notification);
-              return job && nameOf(job, t);
-            }}
-            onOpen={openNotification}
-            onReadAll={() => read(notifications.map((item) => item.id))}
-            canAsk={canAsk}
-            onAskPermission={askPermission}
-          />
-        </div>
+        <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>
         <p className="ra-note">{t(RA.PROTOTYPE_NOTE)}</p>
         <section className="ra-panel ra-scope" aria-label={t(RA.CAMPAIGN)}>
           <Select
@@ -129,6 +116,17 @@ const ReportAssistant = () => {
               {campaign.start} → {campaign.end}
             </p>
           )}
+          <NotificationBell
+            notifications={notifications}
+            subjectOf={(notification) => {
+              const job = jobOf(notification);
+              return job && nameOf(job, t);
+            }}
+            onOpen={openNotification}
+            onReadAll={() => read(notifications.map((item) => item.id))}
+            canAsk={canAsk}
+            onAskPermission={askPermission}
+          />
         </section>
         {notice && (
           <p className="ra-notice" role="status">

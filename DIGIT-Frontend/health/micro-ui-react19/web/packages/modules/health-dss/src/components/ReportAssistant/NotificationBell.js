@@ -5,7 +5,7 @@ import { Button } from "@egovernments/digit-ui-components";
 import { RA } from "../../configs/reportAssistant/keys";
 import { unreadCount } from "../../services/reportAssistant/notifications";
 
-/** The bell with the unread count, and the list that opens under it. */
+/** The notifications button with its unread count, and the list that opens under it. */
 const NotificationBell = ({ notifications, subjectOf, onOpen, onReadAll, canAsk, onAskPermission }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -34,7 +34,10 @@ const NotificationBell = ({ notifications, subjectOf, onOpen, onReadAll, canAsk,
         aria-label={`${t(RA.NOTIFICATIONS)}: ${unread} ${t(RA.UNREAD)}`}
         onClick={() => setOpen(!open)}
       >
-        <span aria-hidden="true">🔔</span>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 0 0-3 0v.7C7.6 5.4 6 7.900 6 11v5l-2 2v1h16v-1z" />
+        </svg>
+        <span>{t(RA.NOTIFICATIONS)}</span>
         {unread > 0 && (
           <span className="ra-bell-count" aria-hidden="true">
             {unread}
