@@ -1,7 +1,6 @@
 {
   "HCM_RA_TITLE": "Report Assistant",
   "HCM_RA_PROTOTYPE_NOTE": "Sample data: the reports, figures and history shown here are made up.",
-  "HCM_RA_TENANT": "Tenant",
   "HCM_RA_CAMPAIGN": "Campaign",
   "HCM_RA_SELECT_CAMPAIGN": "Select a campaign",
   "HCM_RA_CHOOSE_CAMPAIGN_FIRST": "Choose a campaign to see your reports.",

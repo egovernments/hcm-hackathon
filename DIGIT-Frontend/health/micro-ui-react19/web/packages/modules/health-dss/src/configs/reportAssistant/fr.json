@@ -1,7 +1,6 @@
 {
   "HCM_RA_TITLE": "Assistant de rapports",
   "HCM_RA_PROTOTYPE_NOTE": "Données d'exemple : les rapports, chiffres et historiques affichés ici sont fictifs.",
-  "HCM_RA_TENANT": "Organisation",
   "HCM_RA_CAMPAIGN": "Campagne",
   "HCM_RA_SELECT_CAMPAIGN": "Choisissez une campagne",
   "HCM_RA_CHOOSE_CAMPAIGN_FIRST": "Choisissez une campagne pour voir vos rapports.",

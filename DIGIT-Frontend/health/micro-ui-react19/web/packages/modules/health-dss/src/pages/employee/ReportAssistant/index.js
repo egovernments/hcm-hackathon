@@ -28,8 +28,6 @@ const ReportAssistant = () => {
   const { t } = useTranslation();
   const { search } = useLocation();
   const query = new URLSearchParams(search);
-  // HCM's localisation message for the tenant, the same one the top bar shows.
-  const tenantName = t(`TENANT_TENANTS_${Digit.Utils.locale.getTransformedLocale(Digit.ULBService.getCurrentTenantId())}`);
   // The campaign the user came from, else the first one in the list.
   const [campaignNumber, setCampaignNumber] = useState(query.get("campaignNumber") || SAMPLE_CAMPAIGNS[0].number);
   const [tab, setTab] = useState("reports");
@@ -91,10 +89,6 @@ const ReportAssistant = () => {
         <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>
         <p className="ra-note">{t(RA.PROTOTYPE_NOTE)}</p>
         <section className="ra-panel ra-scope" aria-label={t(RA.CAMPAIGN)}>
-          <div className="ra-field">
-            <span>{t(RA.TENANT)}</span>
-            <span className="ra-scope-value">{tenantName}</span>
-          </div>
           <Select
             label={t(RA.CAMPAIGN)}
             placeholder={t(RA.SELECT_CAMPAIGN)}

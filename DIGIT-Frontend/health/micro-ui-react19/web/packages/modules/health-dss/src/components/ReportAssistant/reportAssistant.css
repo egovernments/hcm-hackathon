@@ -751,12 +751,6 @@
 .ra .ra-popup:focus {
   outline: none;
 }
-.ra-scope-value {
-  display: flex;
-  align-items: center;
-  min-height: 2.75rem;
-  font-weight: 700;
-}
 .ra-move {
   border: 0;
   background: none;
