@@ -116,14 +116,14 @@ class DbStore:
     # ---- called by the DAG -------------------------------------------------------------------
     def save(self) -> dict:
         """Inserts everything. Call after engine.run.run. A failed run leaves only its row in nba.run, so that the
-        next hour can still save the day."""
+        next hour can still save the day. The answer goes into an XCom, so it holds only text and numbers."""
         cards, signals, facilities = [], [], []
         if self.final["status"] != "FAILED":
             cards, signals = self._cards(), self._signals()
             facilities = self._facilities(cards)
         self._insert({"nba.run": [self._run(facilities, cards)], "nba.signal": signals, "nba.facility_day": facilities,
                       "nba.recommendation": cards})
-        return {"cards": len(cards), "checks": sum(len(found) for _, found in self.found.values())}
+        return {"status": self.final["status"], "cards": len(cards), "checks": sum(len(found) for _, found in self.found.values())}
 
     def _insert(self, tables: dict) -> None:
         """One transaction: committed when the block ends, rolled back when anything in it fails."""
@@ -169,7 +169,7 @@ class DbStore:
             "rule_id": rule_id, "rule_version": int(rule["version"]),
             "severity": str(rule["severity"]).lower(), "rank": 0,
             "areas": areas, "area_names": [c.boundaries[a]["name"] for a in areas], "workers": workers,
-            "team_names": [shown_login(c, w) for w in workers],
+            "team_names": ", ".join(shown_login(c, w) for w in workers),      # one text; this job has one card per rule, so it can name several teams
             "children": int(sum(number(f["value"]) for f in rows)) if rule_id in CHILDREN_RULES else 0,
             "issue": top["issue"], "detail": detail + (f". Solved since yesterday: {', '.join(solved)}" if solved else ""),
             # group: the app shows the rules of one group and the same places as one card (recommendation-engine, brief.py)

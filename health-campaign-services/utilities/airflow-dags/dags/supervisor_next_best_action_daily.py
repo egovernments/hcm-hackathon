@@ -3,7 +3,9 @@
     discover_campaigns -> check_rules -> run_engine -> run_summary   (mapped per campaign)
 
 - Engine: health-campaign-services/insights-engine, used as it is (python package `engine`).
-  Rules: MDMS schema HCM-INSIGHTS.Ruleset, one record per campaign, else the DEFAULT record.
+  Rules: MDMS schema MDMS_SCHEMA_CODE (default HCM-INSIGHTS.Ruleset), one record per campaign, else the DEFAULT record.
+  In HCM.NBA_RULES, shared with recommendation-engine, only the records INSIGHTS.<campaign number> and INSIGHTS.DEFAULT.
+  The rules of every campaign are read from the tenant MDMS_TENANT_ID; when it is not set, from the campaign's own tenant.
   sqlgen.py turns each rule into a ClickHouse query.
 - Results: the nba tables of recommendation-engine (recommendation, facility_day, signal, run), which the app service and
   Superset read. run_engine inserts them straight into Postgres in one transaction (supervisor_next_best_action/db_store.py),
@@ -18,10 +20,11 @@
 - A rule with a mistake fails alone (run ends PARTIAL); the run fails only when no rule could run.
 - Manual run: trigger with conf {"campaign_number": "CMP-...", "day": "2026-12-22"}: no meeting-time window.
 
-Settings (env, see supervisor_next_best_action/.env.example): MDMS_SEARCH_URL, CLICKHOUSE_URL, CLICKHOUSE_USER,
+Settings (env, see supervisor_next_best_action/.env.example; all of them, passwords too, can also be set in the Airflow Variable
+supervisor_nba_config, one JSON object that wins over env, see supervisor_next_best_action/settings.py): MDMS_SEARCH_URL, CLICKHOUSE_URL, CLICKHOUSE_USER,
 CLICKHOUSE_PASSWORD, CLICKHOUSE_DATABASE; Postgres (reads and inserts, schema nba; the app service's database):
 INSIGHTS_DB_HOST, INSIGHTS_DB_PORT, INSIGHTS_DB_NAME, INSIGHTS_DB_USER, INSIGHTS_DB_PASSWORD, or one INSIGHTS_DATABASE_URL;
-optional NBA_DEFAULT_TIMEZONE. The tables come from recommendation-engine/engine/postgres_tables.sql, applied before the first run.
+optional MDMS_SCHEMA_CODE, MDMS_TENANT_ID, NBA_DEFAULT_TIMEZONE. The tables come from recommendation-engine/engine/postgres_tables.sql, applied before the first run.
 The engine folder is deployed at /opt/airflow/insights-engine.
 Pool ch_analytics (made once): the team may run 4 ClickHouse queries at a time; the engine runs one at a time.
 """
@@ -35,7 +38,7 @@ import uuid
 from pathlib import Path
 
 import pendulum
-from airflow.sdk import Param, dag, get_current_context, task
+from airflow.sdk import Param, Variable, dag, get_current_context, task
 
 try:  # Airflow 3 task SDK
     from airflow.sdk.exceptions import AirflowFailException
@@ -44,15 +47,28 @@ except ImportError:  # pragma: no cover
 
 ENGINE_PATH = "/opt/airflow/insights-engine"            # health-campaign-services/insights-engine, deployed here
 CAMPAIGNS_DIR = Path(__file__).parent / "supervisor_next_best_action" / "campaigns"   # one JSON file per campaign
-MDMS_SCHEMA_CODE = "HCM-INSIGHTS.Ruleset"
+DEFAULT_MDMS_SCHEMA_CODE = "HCM-INSIGHTS.Ruleset"   # used when MDMS_SCHEMA_CODE is missing or empty
 SCHEDULE = "0 * * * *"            # every hour, UTC: each campaign is picked by its own time zone and meeting time
 LEAD_MINUTES = 120                # run each campaign in the two hours before its own meetingTime
+
+
+def _settings():
+    """The Airflow Variable supervisor_nba_config, when there is one, over the environment."""
+    from supervisor_next_best_action.settings import VARIABLE, apply
+
+    try:
+        names = apply(Variable.get(VARIABLE, default=None, deserialize_json=True), os.environ)
+    except (TypeError, ValueError) as exc:   # not an object, or a name that is not allowed
+        raise AirflowFailException(str(exc)) from exc
+    # Airflow answers None for a variable that is missing, not valid JSON, or saved with another encryption key
+    print(f"settings from the Airflow Variable {VARIABLE}: {', '.join(names) or 'none'}; the rest from the environment")
 
 
 def _database() -> dict:
     """The Postgres to read from and insert into, with a clear error when a setting is missing."""
     from supervisor_next_best_action.db_store import connection
 
+    _settings()
     try:
         return connection(os.environ)
     except ValueError as exc:
@@ -66,9 +82,11 @@ def _reads():
 
 
 def _engine():
+    _settings()
     if ENGINE_PATH not in sys.path:
         sys.path.insert(0, ENGINE_PATH)
-    os.environ["MDMS_SCHEMA_CODE"] = MDMS_SCHEMA_CODE   # the engine reads it from the environment
+    if not os.environ.get("MDMS_SCHEMA_CODE"):   # the engine reads it from the environment
+        os.environ["MDMS_SCHEMA_CODE"] = DEFAULT_MDMS_SCHEMA_CODE
 
 
 def _campaign(c: dict):
@@ -161,13 +179,13 @@ def supervisor_next_best_action_daily():
         try:
             store = DbStore(run_id, reads, campaign.data["campaignType"], _database())
             status = run(campaign, lambda: ruleset.from_mdms(campaign.tenant, campaign.number), retrying(clickhouse.query), store)
+            saved = store.save()        # a failed run is saved too: its rule rows say why. It still needs the reads.
         finally:
             reads.close()
-        saved = store.save()            # a failed run is saved too: its rule rows say why, for the readiness log
         if status == "FAILED":
             raise AirflowFailException(f"{campaign.number} {c['day']}: every rule failed; see nba.run")
         print(f"run {run_id}: {status}, {saved['cards']} cards from {saved['checks']} checks saved")
-        return {**c, "run_id": run_id, **saved, **store.final}
+        return {**c, "run_id": run_id, **saved}
 
     @task(trigger_rule="all_done")
     def run_summary(found, done) -> None:

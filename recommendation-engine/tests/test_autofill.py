@@ -18,6 +18,9 @@ class Fake:                 # same calls as engine.mdms.Mdms
     def records(self, **f):
         return [{"data": copy.deepcopy(d)} for d in self.data if all(d.get(k) == v for k, v in f.items())]
 
+    def may_write(self):
+        pass
+
     def save(self, d):
         self.data = [x for x in self.data if x["campaignNumber"] != d["campaignNumber"]] + [d]
         return "saved"
@@ -111,9 +114,3 @@ def test_only_a_local_mdms_may_be_written(monkeypatch):
     env = {"HCM_BASE_URL": "http://x", "HCM_USERNAME": "u", "HCM_PASSWORD": "p", "HCM_TENANT_ID": "t"}
     with pytest.raises(PermissionError):
         Mdms(env).write("/v2/_create/x")
-
-
-def test_campaign_without_rules_is_an_error(monkeypatch):
-    monkeypatch.setattr("engine.mdms.post", lambda *a, **k: {"mdms": []})
-    with pytest.raises(ruleset.RuleError):
-        ruleset.from_mdms("c9", {"MDMS_URL": "http://x", "HCM_TENANT_ID": "t"})

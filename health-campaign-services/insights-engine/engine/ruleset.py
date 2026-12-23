@@ -7,6 +7,7 @@ import urllib.request
 OPERATORS = {"EQ": "=", "GT": ">", "GTE": ">=", "LT": "<", "LTE": "<="}
 SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
 SUBJECTS = ("BOUNDARY", "TEAM")
+SHARED_SCHEMA = "HCM.NBA_RULES"   # also holds the rules of recommendation-engine; ours have the code INSIGHTS.<number>
 
 
 class RuleError(Exception):
@@ -19,14 +20,19 @@ def from_file(path):
 
 
 def from_mdms(tenant, campaign):
-    """The campaign's own ruleset, or the DEFAULT one if it has none yet."""
+    """The campaign's own ruleset, or the DEFAULT one if it has none yet.
+    MDMS_TENANT_ID is the one tenant that holds the rules of every campaign; without it, the campaign's own tenant."""
+    tenant = os.environ.get("MDMS_TENANT_ID") or tenant
+    schema = os.environ["MDMS_SCHEMA_CODE"]
+    field, prefix = ("code", "INSIGHTS.") if schema == SHARED_SCHEMA else ("campaignNumber", "")
     for number in (campaign, "DEFAULT"):
+        key = prefix + number
         body = {
             "RequestInfo": {"authToken": os.environ.get("MDMS_AUTH_TOKEN", "")},
             "MdmsCriteria": {
                 "tenantId": tenant,
-                "schemaCode": os.environ["MDMS_SCHEMA_CODE"],
-                "filters": {"campaignNumber": number},
+                "schemaCode": schema,
+                "filters": {field: key},
                 "isActive": True,
             },
         }
@@ -38,9 +44,9 @@ def from_mdms(tenant, campaign):
         with urllib.request.urlopen(request, timeout=30) as response:
             found = json.load(response).get("mdms") or []
         records = [m["data"] for m in found
-                   if m.get("isActive") and m["data"].get("campaignNumber") == number]
+                   if m.get("isActive") and m["data"].get(field) == key]
         if len(records) > 1:
-            raise RuleError(f"{len(records)} active rulesets for {number}; expected 1")
+            raise RuleError(f"{len(records)} active rulesets for {key}; expected 1")
         if records:
             return records[0]
     raise RuleError("No ruleset for this campaign and no DEFAULT ruleset in MDMS")

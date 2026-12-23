@@ -100,7 +100,7 @@ Config YAMLs are **not in this repo**. A git-sync init container clones them int
   `dags/supervisor_next_best_action/` (`db_store.py`, `nba_reads.py`, `campaigns.py`, `clickhouse_retry.py`). The engine it runs is `health-campaign-services/insights-engine/`.
 - `run_engine` inserts into Postgres `nba.run`, `nba.signal`, `nba.facility_day` and `nba.recommendation` itself (`INSIGHTS_DB_*` or `INSIGHTS_DATABASE_URL`,
   a login with SELECT and INSERT; the same database as the app service). Tables: `recommendation-engine/engine/postgres_tables.sql`.
-- Rules come from MDMS schema `HCM-INSIGHTS.Ruleset`; queries read ClickHouse; one campaign JSON file per campaign in `NBA_CAMPAIGNS_DIR`.
+- Rules come from the MDMS schema in `MDMS_SCHEMA_CODE` (default `HCM-INSIGHTS.Ruleset`; in the shared `HCM.NBA_RULES` only the `INSIGHTS.*` records are read), in the tenant `MDMS_TENANT_ID` (not set: the campaign's own tenant). All settings, passwords too, can also be set in the JSON Airflow Variable `supervisor_nba_config`, which wins over env; queries read ClickHouse; one campaign JSON file per campaign in `NBA_CAMPAIGNS_DIR`.
   The DAG uses an Airflow pool `ch_analytics`, created once.
 - **Deploy gap:** it imports `airflow.sdk` (Airflow 3 task SDK); the fallback covers only the exception classes, so it
   **will not import on the chart's Airflow 2.1.4 (inf)**. To deploy, someone must still: provide Airflow 3, point DAG sync

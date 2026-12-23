@@ -14,6 +14,7 @@ import { convertEpochToNewDateFormat } from "../../../utils/convertEpochToNewDat
 import QRButton from "../../../components/CreateCampaignComponents/QRButton";
 import { I18N_KEYS } from "../../../utils/i18nKeyConstants";
 import { srOnlyStyle } from "../../../utils";
+import { SCHEMA_CODE } from "../../../utils/severityRulesets";
 import useCampaignStore from "../../../hooks/useCampaignStore";
 import { getCampaignDeliveryMethods, getRoundType, usesDeliveryMethods } from "../../../utils/deliveryMethods";
 import { resetCreateCampaignData, campaignStore } from "../../../store/campaignStore";
@@ -421,6 +422,20 @@ const CampaignDetails = () => {
     return reportsConfigData?.length > 0;
   }, [reportsConfigData]);
 
+  // The campaign has severity rulesets of its own once they are saved. Until then the default ones of its type apply.
+  // Found by code, because the insights engine keeps records of its own in the same schema.
+  const rulesetCode = `${campaignData?.projectType}.${campaignNumber}`;
+  const { data: isRulesetConfigured } = Digit.Hooks.useCustomAPIHook({
+    url: `/${mdms_context_path}/v2/_search`,
+    body: { MdmsCriteria: { tenantId, schemaCode: SCHEMA_CODE, isActive: true, limit: 1, filters: { code: rulesetCode } } },
+    options: { useCache: false },
+    config: {
+      enabled: !!campaignNumber && !!campaignData?.projectType,
+      staleTime: 0, // someone who has just saved comes back here
+      select: (data) => !!data?.mdms?.some((m) => m.isActive && m.data?.code === rulesetCode),
+    },
+  });
+
 
   useEffect(() => {
     if (campaignData) {
@@ -757,9 +772,11 @@ const CampaignDetails = () => {
             props: {
               headingName: t(I18N_KEYS.CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_HEADING, "Severity rulesets"),
               desc: t(I18N_KEYS.CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_DESC, "Define the rules that classify the severity of cases for this campaign."),
-              buttonLabel: t(I18N_KEYS.CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_BUTTON, "Configure severity rulesets"),
-              buttonId: `campaign-details-page-button-severity-rulesets`,
-              type: "primary",
+              buttonLabel: isRulesetConfigured
+                ? t(I18N_KEYS.CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_EDIT_BUTTON, "Edit severity rulesets")
+                : t(I18N_KEYS.CAMPAIGN_CREATE.HCM_SEVERITY_RULESETS_BUTTON, "Configure severity rulesets"),
+              buttonId: isRulesetConfigured ? `campaign-details-page-button-edit-severity-rulesets` : `campaign-details-page-button-severity-rulesets`,
+              type: isRulesetConfigured ? "secondary" : "primary",
               navLink: `severity-rulesets?campaignNumber=${campaignData?.campaignNumber}&tenantId=${tenantId}`,
               icon: <ListAltCheck />,
             },

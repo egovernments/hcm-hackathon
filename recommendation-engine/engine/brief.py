@@ -19,9 +19,9 @@ LIMIT = {        # rule -> its limit from MDMS in words, so that the supervisor 
 }
 
 
-def limit(rule_id: str, params: dict | None) -> str:
-    """An idea of the AI has no rule behind it, so it has no limit."""
-    return LIMIT[rule_id](params) if rule_id in LIMIT and params else ""
+def limit(rule_id: str, params: dict | None, unusual: bool = False) -> str:
+    """An idea of the AI has no rule behind it, so it has no limit. unusual: the team was also compared with the other teams, see score.UNUSUAL."""
+    return LIMIT[rule_id](params) + (", and unusual for this campaign today" if unusual else "") if rule_id in LIMIT and params else ""
 
 
 def evidence(r: dict) -> str:
@@ -45,7 +45,7 @@ def brief(head: dict | None, rows: list[dict]) -> dict:
     return {
         "campaignDay": head["campaign_day"], "generatedAt": millis(head["saved_at"]),
         "insights": [{
-            "id": str(r["recommendation_id"]), "severity": r["severity"].upper(), "locality": ", ".join(r["area_names"]) or head["facility_name"], "team": ", ".join(r["team_names"]),
+            "id": str(r["recommendation_id"]), "severity": r["severity"].upper(), "locality": ", ".join(r["area_names"]) or head["facility_name"], "team": r["team_names"],
             "issue": r["issue"], "evidence": evidence(r), "action": r["action"], "daysFlagged": max(x["days_in_a_row"] for x in card),
             "rules": [{"insightId": str(x["recommendation_id"]), "ruleId": x["rule_id"], "ruleVersion": x["rule_version"], "evidence": evidence(x), "action": x["action"], "decision": x["decision"]} for x in card],
         } for card in ordered for r in card[:1]]}

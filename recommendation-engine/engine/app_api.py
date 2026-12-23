@@ -49,6 +49,8 @@ app.exception_handler(ApiError)(lambda request, e: answer(e.status, e.code, e.me
 app.exception_handler(RequestValidationError)(lambda request, e: answer(400, "INVALID_REQUEST", "; ".join(f"{x['loc'][-1]}: {x['msg']}" for x in e.errors())))
 app.exception_handler(psycopg.OperationalError)(lambda request, e: answer(503, "SERVICE_UNAVAILABLE", "the database does not answer"))
 FORBIDDEN = (403, "FORBIDDEN", "this login has no access to this campaign or boundary")
+# What an answer is about: the rule in its present version, or, where the AI wrote the action, only this card.
+ASKED = "CASE WHEN r.action_by = 'ai' THEN r.recommendation_id::text ELSE r.question END"
 OWN = {}         # our own login at HCM, used until HCM no longer takes it
 
 
@@ -149,14 +151,14 @@ def search(q: Search, x_user_id: str = Header("")):
         check_boundary(who, q.campaignNumber, head and head["campaign_type"], q.boundaryCode, *([head["facility"]] if head else []))
         if day and not head:
             raise ApiError(404, "BOUNDARY_NOT_FOUND", "this boundary is not in the list of this campaign")
-        rows = pg.execute("""SELECT r.*, d.decision FROM nba.recommendation r LEFT JOIN nba.decision d ON d.campaign_number = r.campaign_number AND d.question = r.question AND d.decided_by = %s
+        rows = pg.execute("""SELECT r.*, d.decision FROM nba.recommendation r LEFT JOIN nba.decision d ON d.campaign_number = r.campaign_number AND d.question = """ + ASKED + """ AND d.decided_by = %s
             WHERE r.campaign_number = %s AND r.day = %s AND r.facility = %s AND r.is_current AND (r.facility = %s OR %s = ANY (r.areas)) ORDER BY r.rank""",
                           (who["id"], q.campaignNumber, day, head["facility"], q.boundaryCode, q.boundaryCode)).fetchall() if head else []
     return brief(head, rows)
 
 
 def insight(pg, who, insight_id) -> dict:
-    r = pg.execute("SELECT * FROM nba.recommendation WHERE recommendation_id = %s AND tenant_id = %s", (insight_id, who["tenant"])).fetchone()
+    r = pg.execute(f"SELECT r.*, {ASKED} AS asked FROM nba.recommendation r WHERE recommendation_id = %s AND tenant_id = %s", (insight_id, who["tenant"])).fetchone()
     if not r:
         raise ApiError(404, "INSIGHT_NOT_FOUND", "this insight is not known")
     check_boundary(who, r["campaign_number"], r["campaign_type"], r["facility"], *r["areas"])
@@ -164,12 +166,12 @@ def insight(pg, who, insight_id) -> dict:
 
 
 def decided(pg, who, r) -> dict | None:
-    return pg.execute("SELECT * FROM nba.decision WHERE campaign_number = %s AND question = %s AND decided_by = %s", (r["campaign_number"], r["question"], who["id"])).fetchone()
+    return pg.execute("SELECT * FROM nba.decision WHERE campaign_number = %s AND question = %s AND decided_by = %s", (r["campaign_number"], r["asked"], who["id"])).fetchone()
 
 
 @app.post(access.DECIDE)
 def decide(d: Decision, x_user_id: str = Header("")):
-    """Accept or reject. Each supervisor answers a version of a rule once, and the answer is final. It never changes the rules or that day's list."""
+    """Accept or reject. Each supervisor answers a version of a rule once, or each text of the AI once, and the answer is final. It never changes the rules or that day's list."""
     who = d.who(x_user_id, access.DECIDE)
     reason, code = (d.reason or None, d.reasonCode) if d.decision == "REJECTED" else (None, None)
     if d.decision == "REJECTED" and not reason and code in (None, "OTHER"):
@@ -178,10 +180,10 @@ def decide(d: Decision, x_user_id: str = Header("")):
         r = insight(pg, who, d.insightId)
         pg.execute("INSERT INTO nba.decision (decision_id, recommendation_id, campaign_number, question, decision, shown_action, reason_code, reason, decided_by, decided_by_role, decided_at) "
                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now()) ON CONFLICT DO NOTHING",
-                   (uuid4(), d.insightId, r["campaign_number"], r["question"], d.decision, r["action"], code, reason, who["id"], who["roles"]))
+                   (uuid4(), d.insightId, r["campaign_number"], r["asked"], d.decision, r["action"], code, reason, who["id"], who["roles"]))
         saved = decided(pg, who, r)
     if (saved["decision"], saved["reason"], saved["reason_code"]) != (d.decision, reason, code):
-        raise ApiError(409, "ALREADY_DECIDED", "you already answered this version of the rule")
+        raise ApiError(409, "ALREADY_DECIDED", "you already answered this")
     return {"decision": {"insightId": saved["recommendation_id"], "ruleId": r["rule_id"], "ruleVersion": r["rule_version"], "decision": saved["decision"], "reason": saved["reason"], "decidedAt": millis(saved["decided_at"])}}
 
 

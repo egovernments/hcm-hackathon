@@ -2,7 +2,7 @@ CREATE SCHEMA IF NOT EXISTS nba;
 -- One row per run of the job, also a failed one, with the rules it used.
 CREATE TABLE IF NOT EXISTS nba.run (
   run_id uuid PRIMARY KEY, campaign_number text NOT NULL, campaign_type text NOT NULL, day date NOT NULL, as_of text NOT NULL, rules_hash text NOT NULL, rule_version int NOT NULL, rules_source text NOT NULL, rules jsonb NOT NULL,
-  status text NOT NULL, facilities int NOT NULL, actions int NOT NULL, ai_actions int NOT NULL, feedback_rows int NOT NULL, error text NOT NULL,      -- feedback_rows: earlier decisions used
+  status text NOT NULL, facilities int NOT NULL, actions int NOT NULL, ai_actions int NOT NULL, feedback_rows int NOT NULL, error text NOT NULL,      -- feedback_rows: earlier decisions used. error of a success: the list is complete, but some AI texts are missing
   started_at timestamptz NOT NULL, finished_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE nba.run ADD COLUMN IF NOT EXISTS meeting_at timestamptz;      -- when the list had to be ready, for the share of days that were in time. Null: a run by hand of this engine, which does not know it
 CREATE INDEX IF NOT EXISTS run_day ON nba.run (campaign_number, day, finished_at DESC);
@@ -31,18 +31,24 @@ CREATE TABLE IF NOT EXISTS nba.recommendation (
   children int NOT NULL, issue text NOT NULL, detail text NOT NULL, evidence jsonb NOT NULL,
   action text NOT NULL, standard_action text NOT NULL, action_by text NOT NULL, ai_reason text, ai_model text, prompt_version text,
   source text NOT NULL,
-  question text NOT NULL GENERATED ALWAYS AS (CASE WHEN source = 'rule' THEN rule_id || ' v' || rule_version::text ELSE recommendation_id::text END) STORED,      -- what the supervisor accepts or rejects: a version of a rule, or one idea of the AI
+  question text NOT NULL GENERATED ALWAYS AS (CASE WHEN source = 'rule' THEN rule_id || ' v' || rule_version::text ELSE recommendation_id::text END) STORED,      -- what the supervisor accepts or rejects: a version of a rule, or one idea of the AI. When the AI wrote the action (action_by), the app service asks about this card only
   plan_id text NOT NULL, priority real, penalty real NOT NULL, score real, score_parts jsonb NOT NULL, days_in_a_row int NOT NULL, run_id uuid NOT NULL,
   is_current boolean NOT NULL DEFAULT true,       -- false: a later run of the same day no longer has it
   saved_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE nba.recommendation ADD COLUMN IF NOT EXISTS rule_limit text NOT NULL DEFAULT '';      -- the limit of the rule in words, for the reader. Empty: an idea of the AI
-ALTER TABLE nba.recommendation ADD COLUMN IF NOT EXISTS team_names text[] NOT NULL DEFAULT '{}';      -- login names of the workers, in the same order; "Team " and the start of the id where the source keeps the login encrypted
+ALTER TABLE nba.recommendation ADD COLUMN IF NOT EXISTS team_names text NOT NULL DEFAULT '';      -- login name of the worker; a TM- code where the source keeps the login encrypted (sql/teams.sql). Empty: the row is not about one worker
+DO $$ BEGIN      -- until 23 Dec 2026 it was a list. The two views below read it, so they are made again
+  IF (SELECT data_type FROM information_schema.columns WHERE table_schema = 'nba' AND table_name = 'recommendation' AND column_name = 'team_names') = 'ARRAY' THEN
+    DROP VIEW IF EXISTS nba.penalty_input, nba.action_list;
+    ALTER TABLE nba.recommendation ALTER COLUMN team_names DROP DEFAULT, ALTER COLUMN team_names TYPE text USING array_to_string(team_names, ', '), ALTER COLUMN team_names SET DEFAULT '';
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS recommendation_day ON nba.recommendation (campaign_number, day, facility);
--- Accept or reject: each supervisor answers a rule once per version of the rule. Feedback never changes the rules or that day's list.
+-- Accept or reject: each supervisor answers a rule once per version of the rule, or once per card when the AI wrote the action. Feedback never changes the rules or that day's list.
 CREATE TABLE IF NOT EXISTS nba.decision (
   decision_id uuid PRIMARY KEY,
   recommendation_id uuid NOT NULL REFERENCES nba.recommendation,      -- the card on which it was answered
-  campaign_number text NOT NULL, question text NOT NULL,              -- copied from the recommendation
+  campaign_number text NOT NULL, question text NOT NULL,              -- what was answered, see app_api.py: ASKED
   decision text NOT NULL CHECK (decision IN ('ACCEPTED', 'REJECTED')),
   shown_action text NOT NULL,                     -- the text of the card at that moment
   reason_code text CHECK (reason_code IN ('UNSUITABLE_ACTION', 'NO_RESOURCES', 'WRONG_TIME', 'INACCURATE_EVIDENCE', 'ALREADY_DONE', 'DUPLICATE', 'OUTSIDE_RESPONSIBILITY', 'OTHER_PRIORITY', 'OTHER')),
@@ -71,8 +77,8 @@ SELECT r.recommendation_id, r.tenant_id, r.campaign_number, r.campaign_type, r.p
   r.severity,
   d.reason_code, d.reason, d.decided_by, d.decided_by_role, d.decided_at,
   CASE WHEN later.day IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM nba.recommendation n WHERE n.campaign_number = r.campaign_number AND n.facility = r.facility AND n.day = later.day
-                     AND n.rule_id = r.rule_id AND n.is_current AND (r.areas = '{}' OR n.areas && r.areas)) END AS solved_next_day,
-  r.team_names
+                     AND n.rule_id = r.rule_id AND n.is_current AND CASE WHEN r.evidence #>> '{0,worker}' <> '' THEN n.workers && r.workers ELSE r.areas = '{}' OR n.areas && r.areas END) END AS solved_next_day,
+  string_to_array(r.team_names, ', ') || ARRAY(SELECT jsonb_array_elements_text(coalesce(r.evidence #> '{0,evidence,names}', '[]'))) AS team_names      -- here a list: every login name that the texts may have
 FROM nba.recommendation r
 LEFT JOIN (SELECT coalesce(x.recommendation_id, s.recommendation_id) AS recommendation_id, coalesce(x.decision, 'SUGGESTED') AS decision, x.shown_action, x.reason_code, x.reason, s.suggestion,
              coalesce(x.decided_by, s.suggested_by) AS decided_by, coalesce(x.decided_by_role, s.suggested_by_role) AS decided_by_role, coalesce(x.decided_at, s.suggested_at) AS decided_at
@@ -96,7 +102,7 @@ CREATE TABLE IF NOT EXISTS nba.rule_suggestion (
 CREATE OR REPLACE VIEW nba.action_list AS
 SELECT r.tenant_id, r.recommendation_id, f.run_id, r.campaign_number, r.campaign_type, f.day, r.campaign_day + (f.day - r.day) AS campaign_day, r.facility, f.facility_name, r.level_two_code, r.level_three_code, r.level_four_code, r.level_five_code,
   CASE WHEN NOT r.solved THEN r.rank END AS rank, CASE WHEN r.solved THEN 5 ELSE array_position(ARRAY['critical', 'high', 'medium', 'low'], r.severity) END AS severity_rank, r.severity AS "Severity",
-  array_to_string(r.team_names, ', ') AS "Team",
+  r.team_names AS "Team",
   CASE WHEN r.area_names = '{}' THEN f.facility_name ELSE array_to_string(r.area_names, ', ') END AS "Locality",
   r.issue AS "Issue", CASE WHEN r.solved THEN 'Flagged on day ' || r.campaign_day || '. The newest check does not find it any more.' ELSE r.detail END AS "Detail",
   CASE WHEN r.solved THEN 'Solved, nothing to do' ELSE r.action END AS "Action for tomorrow",
@@ -111,7 +117,7 @@ FROM nba.facility_day f CROSS JOIN LATERAL (
     AND NOT EXISTS (SELECT 1 FROM nba.facility_day b WHERE b.campaign_number = r.campaign_number AND b.facility = r.facility AND b.day > r.day AND b.day < f.day        -- a list in between has already shown it as solved
                     AND (b.checked ->> r.rule_id)::date > coalesce((o.checked ->> r.rule_id)::date, r.day))
     AND NOT EXISTS (SELECT 1 FROM nba.recommendation n WHERE n.campaign_number = r.campaign_number AND n.facility = r.facility AND n.day > r.day AND n.day <= f.day AND n.rule_id = r.rule_id AND n.is_current
-                    AND (r.areas = '{}' OR n.areas && r.areas OR n.workers && r.workers))
+                    AND CASE WHEN r.evidence #>> '{0,worker}' <> '' THEN n.workers && r.workers ELSE r.areas = '{}' OR n.areas && r.areas OR n.workers && r.workers END)      -- a problem of one worker is solved when this worker no longer has it
     AND (SELECT count(DISTINCT x -> 'params') FROM nba.run u, jsonb_array_elements(u.rules -> 'rules') x WHERE u.run_id IN (r.run_id, f.run_id) AND x ->> 'ruleId' = r.rule_id) = 1) r;
 CREATE OR REPLACE VIEW nba.facility_list AS      -- header and facility filter
 SELECT tenant_id, campaign_number, day, facility, facility_name, level_two_code, level_three_code, level_four_code, level_five_code, summary, summary_by,

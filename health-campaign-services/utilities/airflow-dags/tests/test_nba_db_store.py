@@ -123,7 +123,7 @@ def test_cards_and_run_log_are_saved_in_one_transaction(store):
     assert kept["startDate"] == "2026-12-20" and [r["ruleId"] for r in kept["rules"]] == ["R01", "R09", "R02"]
     [signal] = tables["nba.signal"]
     assert (signal["facility"], signal["rule_id"], signal["area"], signal["worker_id"], signal["days_in_a_row"]) == ("IN_X_1_1", "R01", "C1", "", 2)
-    assert out == {"cards": 1, "checks": 1}
+    assert out == {"status": "PARTIAL", "cards": 1, "checks": 1}   # goes into an XCom: text and numbers only, no dates
 
 
 def test_every_facility_has_its_day_also_without_a_problem(store):
@@ -206,7 +206,7 @@ def test_an_encrypted_login_is_shown_as_the_name_of_the_team(store):
     c.team_names = {"123|abc=": "Team 9"}
     s.save_rule(RUN, c, rule("R12"), "OK", found=[check("C1", subject="123|abc="), check("C2", subject="team_2")])
     save(s)
-    assert cards_of(saved)[0]["team_names"] == ["Team 9", "team_2"]
+    assert cards_of(saved)[0]["team_names"] == "Team 9, team_2"
 
 
 def test_a_card_carries_the_limit_and_counts_children_only_for_rules_about_children(store):

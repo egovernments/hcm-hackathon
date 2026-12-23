@@ -20,7 +20,7 @@ Every evening at about 18:00, a health facility supervisor meets the vaccination
 - **Campaign manager**: uses the HCM Console on a computer. Sets the rules of a campaign and looks at all facilities in Superset.
 
 ## Approach
-1. **Rules in HCM master data (MDMS).** Each campaign type (AZT, SMC, bed nets, polio) has a default list of 13 rules. A new campaign gets its own copy, and the campaign manager can change severity, limits and actions in the Console.
+1. **Rules in HCM master data (MDMS).** Each campaign type (AZT, SMC, bed nets, polio) has a default list of 13 rules. A new campaign gets its own copy, and the campaign manager can switch rules on and off, and change severities, limits and actions in the Console.
 2. **Daily run before the meeting.** An Airflow job starts it. The queries read the campaign data in ClickHouse.
 3. **Next best action.** For each problem the engine finds the likely cause, sets the severity and chooses the plan with the best score. Every row has the evidence and the limit of its rule.
 4. **AI with checks.** AI can improve the action text. Code checks every number, place and team in the answer. If a check fails, the text of the rule stays. The AI gets no names, logins or GPS points.
