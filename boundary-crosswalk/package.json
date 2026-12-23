@@ -1,0 +1,9 @@
+{
+  "name": "boundary-crosswalk-page",
+  "private": true,
+  "type": "module",
+  "description": "No dependencies and no build step. This file only tells node that the page's scripts are modules, so their logic can be tested.",
+  "scripts": {
+    "test": "node --test tests/web/*.test.mjs"
+  }
+}
