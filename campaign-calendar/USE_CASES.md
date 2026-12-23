@@ -98,7 +98,7 @@ No real partner has tested these stories yet.
 ### 21. Import the plan I already have
 **Story:** As a partner planner, I want to hand over the plan I already keep, so that I see my campaigns and their clashes before I do any work.
 **Based on:** The brief's hypothesis: partners take part only if it is useful to them straight away. Source: WHO Health Cluster guidance says to collect only what is essential, and that partner reporting tools are generally Excel or Google Sheets ([guidance](https://healthcluster.who.int/docs/librariesprovider16/meeting-reports/3w-4w-tool4747fa5e-256a-4ae5-89eb-37960d278ae4.pdf)).
-**Feature:** Upload an Excel, CSV, Word or PDF file, or link a sheet. The partner corrects the campaigns found and sees overlaps, and joins only to publish. Sending the plan again moves campaigns instead of copying them. Excel and CSV files need no AI, also with other column names. Claude reads only Word and PDF.
+**Feature:** Upload an Excel, CSV, Word or PDF file, or link a sheet or an online calendar. The partner corrects the campaigns found and sees overlaps, and joins only to publish. Sending the plan again moves campaigns instead of copying them. Excel and CSV files need no AI, also with other column names. Claude reads only Word and PDF.
 
 ### 24. Microplan link
 **Story:** As a partner planner, I want to point the organisations I merged with to our microplan, so that they can plan with it without another copy being made.
