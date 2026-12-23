@@ -67,7 +67,7 @@ def test_story(story: Places, client: TestClient, plan_id: str) -> None:
         "HA Beta": ("health_area", None, "matched", "TST_HA_B", "HA Beta", 100, 3),
         "Mouroum": ("settlement", "HA Beta", "matched", "TST_B_V1", "Mouroum", 100, 1),
         "Tikem Nord": ("settlement", "HA Beta", "matched", "TST_B_V2", "Tikem-Nord", 100, 1),
-        "New Settlement": ("settlement", "HA Beta", "unmatched", None, None, 39.6, 1),
+        "New Settlement": ("settlement", "HA Beta", "unmatched", None, None, None, 1),
     }
     fields = ("level", "parent_name", "status", "boundary_code", "boundary_name", "score", "row_count")
     assert {p["name_in_file"]: tuple(p[f] for f in fields) for p in story.body["places"]} == expected
@@ -115,7 +115,7 @@ def test_user_picks_another_boundary(story: Places, client: TestClient, plan_id:
         "user_matched",
         "TST_B_V3",
         "Tikem Sud",
-        39.6,
+        None,  # no name came close, so there is no score
     )
     story.resolve("Kalgoa 1", "TST_A_V2")  # also a match the engine was sure about
     assert story["Kalgoa 1"]["status"] == "user_matched"

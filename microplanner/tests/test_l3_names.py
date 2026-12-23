@@ -40,14 +40,9 @@ def story(boundaries: StaticBoundarySource) -> Area:
         ("TST_HA_A", "Kalgoa 1", "matched", [("TST_A_V1", 100), ("TST_A_V2", 87.5)]),
         ("TST_HA_A", "Kalgoa 2", "matched", [("TST_A_V2", 100), ("TST_A_V1", 87.5)]),
         ("TST_HA_A", "Dembe", "matched", [("TST_A_V3", 100)]),
-        ("TST_HA_B", "Mouroum", "matched", [("TST_B_V1", 100), ("TST_B_V2", 35.3), ("TST_B_V3", 25)]),
-        ("TST_HA_B", "Tikem Nord", "matched", [("TST_B_V2", 100), ("TST_B_V3", 73.7), ("TST_B_V1", 35.3)]),
-        (
-            "TST_HA_B",
-            "New Settlement",
-            "unmatched",
-            [("TST_B_V2", 39.6), ("TST_B_V3", 38.6), ("TST_B_V1", 16.4)],
-        ),
+        ("TST_HA_B", "Mouroum", "matched", [("TST_B_V1", 100)]),
+        ("TST_HA_B", "Tikem Nord", "matched", [("TST_B_V2", 100), ("TST_B_V3", 73.7)]),
+        ("TST_HA_B", "New Settlement", "unmatched", []),  # the best one scores 39.6: a guess, not advice
     ],
 )
 def test_story_scores(
@@ -55,7 +50,7 @@ def test_story_scores(
 ) -> None:
     found = match_name(name, story.settlements_under(health_area), auto=92, suggest=70)
     assert found.status.value == status
-    assert [(c.node.code, c.score) for c in found.candidates if c.score > 0][: len(candidates)] == candidates
+    assert [(c.node.code, c.score) for c in found.candidates] == candidates
 
 
 # ---------------------------------------------------------------- high scores that are another village

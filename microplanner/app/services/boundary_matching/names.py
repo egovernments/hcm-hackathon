@@ -126,7 +126,10 @@ def _same_words(a: str, b: str) -> bool:
 
 
 def match_name(name: str, pool: Pool, *, auto: float, suggest: float) -> NameMatch:
-    """``auto`` and ``suggest``: the scores from which a match is automatic, or worth showing."""
+    """``auto`` and ``suggest``: the scores from which a match is automatic, or worth showing.
+
+    Weaker ones are not returned: next to "it is a new village" a wild guess looks like advice.
+    """
     ours = PlaceName.of(name, pool.level)
     found = process.extract(ours.core, pool.cores, scorer=fuzz.WRatio, limit=COMPARED)
     candidates = sorted(
@@ -148,7 +151,8 @@ def match_name(name: str, pool: Pool, *, auto: float, suggest: float) -> NameMat
         status = BoundaryMatchStatus.SUGGESTED
     else:
         status = BoundaryMatchStatus.UNMATCHED
-    return NameMatch(status, candidates[:SHOWN])
+    worth_showing = [c for c in candidates if c.score >= min(auto, suggest)]
+    return NameMatch(status, worth_showing[:SHOWN])
 
 
 def _one_clear_match(candidates: list[Candidate], auto: float) -> bool:

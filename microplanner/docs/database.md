@@ -1025,8 +1025,8 @@ Each match searches **only under the match above it**. That's the top-down rule,
 | `status` | enum | `matched` | `matched` / `suggested` / `unmatched` / `user_matched` / `new_settlement` |
 | `boundary_code` | text | `TST_A_V3` | The HCM code. Empty unless matched |
 | `boundary_name` | text | Dembé | HCM's spelling, for display |
-| `score` | numeric 0–100 | 100 | Best candidate's score, also after the user picked another one |
-| `candidates` | jsonb | `[{"code":"TST_A_V3","name":"Dembé","score":100,"under":"HA Alpha"}, …]` | Top 3, shown to the user. `under`: the place above it in HCM. `differs`: why it is not matched automatically (6.1) |
+| `score` | numeric 0–100 | 100 | Best candidate's score, also after the user picked another one. Empty if there is no candidate |
+| `candidates` | jsonb | `[{"code":"TST_A_V3","name":"Dembé","score":100,"under":"HA Alpha"}, …]` | Top 3 with a score of at least 70, shown to the user. `under`: the place above it in HCM. `differs`: why it is not matched automatically (6.1) |
 | `decided_by` / `decided_at` | text / timestamp | | Set when a person decided. Empty = the engine |
 | `row_count` | int | 1 | Kept rows with this place. 0 = no longer in the files; the row stays, so the decision isn't lost |
 | `created_at` | timestamp | | |
@@ -1037,28 +1037,28 @@ Each match searches **only under the match above it**. That's the top-down rule,
 
 | id | level | name_in_file | parent | status | boundary_code | boundary_name | score | 2nd candidate |
 |---|---|---|---|---|---|---|---|---|
-| bm_01 | health_area | HA Alpha | | matched | TST_HA_A | HA Alpha | 100 | HA Beta (22.2) |
+| bm_01 | health_area | HA Alpha | | matched | TST_HA_A | HA Alpha | 100 | — |
 | **bm_02** | settlement | **Kalgoa 1** | bm_01 | **matched** | **TST_A_V1** | Kalgoa 1 | 100 | Kalgoa 2 (87.5) |
 | bm_03 | settlement | Kalgoa 2 | bm_01 | matched | TST_A_V2 | Kalgoa 2 | 100 | Kalgoa 1 (87.5) |
 | bm_04 | settlement | Dembe | bm_01 | matched | TST_A_V3 | Dembé | 100 | — |
-| bm_05 | health_area | HA Beta | | matched | TST_HA_B | HA Beta | 100 | HA Alpha (22.2) |
-| bm_06 | settlement | Mouroum | bm_05 | matched | TST_B_V1 | Mouroum | 100 | Tikem-Nord (35.3) |
+| bm_05 | health_area | HA Beta | | matched | TST_HA_B | HA Beta | 100 | — |
+| bm_06 | settlement | Mouroum | bm_05 | matched | TST_B_V1 | Mouroum | 100 | — |
 | bm_07 | settlement | Tikem Nord | bm_05 | matched | TST_B_V2 | Tikem-Nord | 100 | Tikem Sud (73.7) |
-| **bm_08** | settlement | **New Settlement** | bm_05 | **unmatched** | | | **39.6** | Tikem-Nord (39.6) |
+| **bm_08** | settlement | **New Settlement** | bm_05 | **unmatched** | | | | — |
 
 Points worth noticing:
 - **bm_02**: Kalgoa 1's second-best candidate is Kalgoa 2 at 87.5. That's high, which is why only ≥ 92 is automatic.
 - **bm_04 / bm_07**: different spellings, but a perfect score after normalising.
-- **bm_08**: nothing comes close. The user is asked (6.5).
+- **bm_08**: nothing comes close. The nearest name, Tikem-Nord, scores 39.6. Names below 70 are not shown: next to "it is a new village" a wild guess looks like advice. The user is asked (6.5).
 - **HCM's `TST_B_V3` "Tikem Sud"** matched nothing in the file. That could mean a village is missing from the file. Chapter 13's coverage check and Chapter 10's outside data look at this.
 
 ### 6.5 What the user does with `New Settlement`
 
-The screen shows *"New Settlement (HA Beta) – no HCM boundary found. Best guess: Tikem-Nord (39.6)"*, with three choices:
+The screen shows *"New Settlement (HA Beta) – no HCM boundary found"*, with three choices:
 
 | Choice | Row becomes | Effect later |
 |---|---|---|
-| Pick a candidate, or search the tree | `user_matched`, with that `boundary_code` | Treated like any matched village |
+| Search the tree, or pick a candidate if there is one | `user_matched`, with that `boundary_code` | Treated like any matched village |
 | **Mark as not in HCM** (also possible for a health area) | `new_settlement`, no code | Still planned (nets, bales). Kept under HA Beta. Flagged in the export as *"not in HCM yet"* (Ch 11, 13) |
 | Leave it | stays `unmatched` | An open issue blocks `final` (Ch 11) |
 
@@ -1072,7 +1072,7 @@ For our example, the user picks **new settlement**:
 
 | id | level | name_in_file | status | score | candidates | → after the user | decided_by |
 |---|---|---|---|---|---|---|---|
-| bm_31 | settlement | Tikem | suggested | 85.7 | Tikem-Nord (85.7), Tikem Sud (80.0), Mouroum (20.0) | **user_matched → TST_B_V3** (Tikem Sud) | u_91c2 |
+| bm_31 | settlement | Tikem | suggested | 85.7 | Tikem-Nord (85.7), Tikem Sud (80.0) | **user_matched → TST_B_V3** (Tikem Sud) | u_91c2 |
 
 The best score pointed to Tikem-Nord, but the user knew better. Their choice wins, and later it can become an alias for next time.
 
