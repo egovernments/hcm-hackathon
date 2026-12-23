@@ -1,7 +1,7 @@
 // Finding things in a large plan (hundreds of villages, about 200 open issues): search and filters over data the
 // screen already has. No UI here.
 
-import type { Issue, Location } from "../api/types";
+import type { Location } from "../api/types";
 
 /** Lower case, without accents and extra spaces: "Dembé " and "dembe" are the same. */
 export function normalise(text: string): string {
@@ -52,28 +52,4 @@ export function filterSites(sites: Location[], villages: Location[], filter: Sit
     if (found.length) out.push({ site, villages: found, byVillage: true });
   }
   return out;
-}
-
-export type SeverityFilter = "all" | "blocking" | "warning" | "info";
-
-export interface IssueFilter {
-  query: string;
-  severity: SeverityFilter;
-  rule: string; // "" = every rule
-}
-
-export function filterIssues(issues: Issue[], filter: IssueFilter): Issue[] {
-  return issues.filter(
-    (i) =>
-      (filter.severity === "all" || i.severity === filter.severity) &&
-      (!filter.rule || i.rule === filter.rule) &&
-      matches(i.message, filter.query),
-  );
-}
-
-/** How many issues each rule has, most first: the choices of the rule filter. */
-export function countBy<T>(items: T[], key: (item: T) => string): [string, number][] {
-  const counts = new Map<string, number>();
-  for (const item of items) counts.set(key(item), (counts.get(key(item)) ?? 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }

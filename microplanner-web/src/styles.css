@@ -623,7 +623,9 @@ main {
 .total-row td {
   font-weight: 700;
 }
-#sites {
+#sites,
+#questions,
+#own {
   scroll-margin-top: 140px;
 } /* below the sticky header after "click an area" */
 .gap-above-lg {
@@ -675,4 +677,53 @@ main {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--blue-soft);
+}
+
+/* Decisions: what each answer does, the list of questions, the answers given */
+.impact {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.impact > div {
+  padding: 12px 16px;
+  border-radius: 10px;
+}
+.side-yes {
+  background: var(--green-soft);
+}
+.side-no {
+  background: var(--grey-soft);
+}
+.question .leaflet-container {
+  margin-bottom: 14px;
+}
+.questions,
+.answers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.questions .q {
+  min-height: 32px;
+  font-weight: 400;
+}
+.questions .q[aria-current="true"] {
+  font-weight: 700;
+  color: var(--ink);
+}
+.answers > li:first-child {
+  border-top: 0;
+}
+.progress {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.progress > div {
+  height: 100%;
+  background: var(--green);
 }

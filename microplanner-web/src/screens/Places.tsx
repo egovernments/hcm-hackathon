@@ -134,8 +134,8 @@ export function Places({ plan, onChange }: { plan: Microplan; onChange: () => Pr
             onMatch={(map) => apply(() => api.matchPlaces(plan.id, map))}
           />
           <div className="c pad small">
-            <strong>The map comes after the build.</strong> On the plan screen you can load village outlines, check
-            against buildings, and say where sites and villages are.
+            <strong>The map comes later.</strong> You see small maps with the questions, and the whole map in the final
+            plan.
           </div>
         </aside>
       </div>
@@ -181,7 +181,10 @@ function DecideCard(props: {
             {best.differs ? `, ${DIFFERS[best.differs]}` : ""}).
           </>
         ) : (
-          `No ${kind} in HCM looks like this name.`
+          <>
+            <strong>HCM has no {kind} with a name like this.</strong> Is it a new {kind}? If HCM knows it by another
+            name, search for that name below.
+          </>
         )}
       </p>
       <div className="stack" style={{ gap: 10 }}>
@@ -194,11 +197,11 @@ function DecideCard(props: {
           </button>
         ))}
         <button
-          className="s block"
+          className={best ? "s block" : "b block"}
           disabled={props.busy}
           onClick={() => void props.onResolve(null, `New ${kind}, not in HCM yet`)}
         >
-          It’s a new {kind}, not in the list
+          {best ? `It’s a new ${kind}, not in the list` : `Yes, it is a new ${kind}: keep it in the plan`}
         </button>
       </div>
       <div className="row" style={{ marginTop: 18 }}>

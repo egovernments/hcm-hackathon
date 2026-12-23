@@ -1,13 +1,11 @@
-// Outside data (L6): last campaign's households, the outlines and WorldPop, next to the plan's numbers. Differences
-// become issues in the list above. Households and outlines come from HCM's own tables when the plan is built; a
-// file of one's own can still be uploaded instead.
+// Outside data (L6): which sources the plan is compared with, and a file of one's own instead of HCM's. The comparison
+// itself is screens/decisions/ComparisonCard.tsx.
 
 import { useState } from "react";
-import { api, ApiError } from "../../api/client";
-import type { Comparison, Dataset, WithoutPastData } from "../../api/types";
+import { api } from "../../api/client";
+import type { Dataset } from "../../api/types";
 import { Chip, ErrorNote, useAction, useLoad } from "../../components/ui";
-import { fieldLabel, formatNumber, plural, when } from "../../labels";
-import { formatPercent } from "../../lib/format";
+import { plural, when } from "../../labels";
 
 const SOURCE_LABEL: Record<string, string> = {
   hcm_golden_set: "Last campaign's households",
@@ -27,20 +25,7 @@ function fromHcm(d: Dataset): boolean {
   return d.loaded_by === "engine" && (d.source === "hcm_golden_set" || d.source === "boundary_shapes");
 }
 
-/** A route this API does not have yet (an older server): nothing to show, not an error. */
-function unlessMissing<T>(load: Promise<T>): Promise<T | null> {
-  return load.catch((e: unknown) => {
-    if (e instanceof ApiError && e.status === 404) return null;
-    throw e;
-  });
-}
-
-/** Above the API's limit (MP_SOURCE_GAP_PERCENT, as /dashboard reports it), so an issue was raised about it. */
-function isFar(r: Comparison, gapLimit: number): boolean {
-  return r.gap_percent !== null && Math.abs(r.gap_percent) > gapLimit;
-}
-
-export function sourceLabel(source: string): string {
+function sourceLabel(source: string): string {
   return SOURCE_LABEL[source] ?? source;
 }
 
@@ -48,34 +33,23 @@ export function OutsideData({
   planId,
   editable,
   version,
-  gapLimit,
   onChanged,
 }: {
   planId: string;
   editable: boolean;
   version: number;
-  gapLimit: number;
   onChanged: (what: string) => Promise<void>;
 }) {
-  const data = useLoad(
-    () => Promise.all([api.datasets(planId), api.allComparison(planId), unlessMissing(api.withoutPastData(planId))]),
-    [planId],
-    version,
-  );
-  const [open, setOpen] = useState(false);
+  const data = useLoad(() => api.datasets(planId), [planId], version);
   const [ownFile, setOwnFile] = useState(false);
   const [adding, setAdding] = useState<"households" | "outlines" | null>(null);
   const action = useAction();
 
-  const datasets: Dataset[] = data.data?.[0] ?? [];
-  const rows: Comparison[] = data.data?.[1] ?? [];
-  const noPastData: WithoutPastData[] | null = data.data?.[2] ?? null;
+  const datasets: Dataset[] = data.data ?? [];
   const golden = datasets.find((d) => d.source === "hcm_golden_set");
   const shapes = datasets.find((d) => d.source === "boundary_shapes");
-  const missing = rows.filter((r) => !r.location_id);
   // Open when a file of one's own is in use, so it can be taken out.
   const showOwn = ownFile || [golden, shapes].some((d) => d !== undefined && !fromHcm(d));
-  const far = rows.filter((r) => r.location_id && isFar(r, gapLimit));
 
   const changed = async (what: string) => {
     await data.reload();
@@ -90,17 +64,9 @@ export function OutsideData({
 
   return (
     <div className="c pad">
-      <div className="row">
-        <h3 className="grow flush">Compare with outside data</h3>
-        {rows.length > 0 && (
-          <button className="q" onClick={() => setOpen(!open)}>
-            {open ? "Hide" : "See the comparison"}
-          </button>
-        )}
-      </div>
+      <h3 className="flush">Data to compare with</h3>
       <p className="muted small sub">
-        Last campaign's registered households, the outlines of villages, and WorldPop if the server has it. Big
-        differences show up as things to look at.
+        Last campaign's registered households, the outlines of villages, and WorldPop if the server has it.
       </p>
       <ErrorNote error={data.error ?? action.error} />
 
@@ -137,21 +103,6 @@ export function OutsideData({
             </div>
           </div>
         ))}
-
-      {rows.length > 0 && (
-        <p className="small" style={{ margin: "8px 0" }}>
-          {missing.length > 0 && (
-            <strong className="down">{plural(missing.length, "place")} the plan does not have. </strong>
-          )}
-          {far.length > 0
-            ? `${plural(far.length, "number")} differ by more than ${gapLimit}%.`
-            : missing.length === 0
-              ? "The plan agrees with the outside data."
-              : ""}
-        </p>
-      )}
-
-      {noPastData && noPastData.length > 0 && <NoPastData villages={noPastData} />}
 
       {editable && !adding && !showOwn && (
         <button className="q small gap-above" onClick={() => setOwnFile(true)}>
@@ -195,49 +146,6 @@ export function OutsideData({
             );
           }}
         />
-      )}
-
-      {open && <ComparisonTable rows={rows} gapLimit={gapLimit} />}
-    </div>
-  );
-}
-
-/** Villages no outside source has a number for. They are not "no difference": nobody knows. */
-function NoPastData({ villages }: { villages: WithoutPastData[] }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="note gap-above">
-      <div className="row tight">
-        <strong className="grow">
-          {plural(villages.length, "village")} {villages.length === 1 ? "has" : "have"} no past data
-        </strong>
-        <button className="q small" onClick={() => setOpen(!open)}>
-          {open ? "Hide" : "Show them"}
-        </button>
-      </div>
-      <div className="small">Nothing to compare them with: check their numbers another way.</div>
-      {open && (
-        <table className="t small gap-above">
-          <thead>
-            <tr>
-              <th>Village</th>
-              <th>Health area</th>
-              <th className="r">People in the plan</th>
-            </tr>
-          </thead>
-          <tbody>
-            {villages.map((v) => (
-              <tr key={v.location_id}>
-                <td>
-                  {v.name}
-                  {v.boundary_code && <span className="muted"> ({v.boundary_code})</span>}
-                </td>
-                <td>{v.health_area}</td>
-                <td className="r">{v.population === null ? "—" : formatNumber(v.population)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       )}
     </div>
   );
@@ -313,47 +221,6 @@ function DatasetForm({
           Cancel
         </button>
       </div>
-    </div>
-  );
-}
-
-function ComparisonTable({ rows, gapLimit }: { rows: Comparison[]; gapLimit: number }) {
-  return (
-    <div className="scroll rise gap-above">
-      <table className="t small">
-        <thead>
-          <tr>
-            <th>Place</th>
-            <th>Source</th>
-            <th className="r">Their number</th>
-            <th className="r">Difference</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={`${r.source}:${r.boundary_code}:${r.field}:${i}`}>
-              <td>
-                {r.location_name ?? r.boundary_name}
-                {!r.location_id && (
-                  <>
-                    {" "}
-                    <Chip tone="amber">Not in the plan</Chip>
-                  </>
-                )}
-              </td>
-              <td className="muted">
-                {sourceLabel(r.source)} {r.data_year}
-              </td>
-              <td className="r">
-                {formatNumber(r.value)} <span className="muted">{fieldLabel(r.field).toLowerCase()}</span>
-              </td>
-              <td className={`r ${isFar(r, gapLimit) ? "down" : ""}`}>
-                {r.gap_percent === null ? "—" : formatPercent(r.gap_percent)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

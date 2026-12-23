@@ -7,12 +7,6 @@ import { parseCount, parseNumber, parsePosition, type Position } from "./parse";
 
 export type Decision = "accepted" | "edited" | "rejected";
 
-export const DECISION_WORD: Record<Decision, string> = {
-  accepted: "Accepted",
-  edited: "Changed and accepted",
-  rejected: "Rejected",
-};
-
 const RULE_LABEL: Record<string, string> = {
   transport_suggestion: "Transport",
   boundary_unmatched: "Place not matched",
@@ -66,22 +60,6 @@ const CLOSES_BY_ITSELF: Record<string, string> = {
 
 export function closesByItself(rule: string): string | null {
   return CLOSES_BY_ITSELF[rule] ?? null;
-}
-
-const TYPE_WORD: Record<string, string> = {
-  suggestion: "Suggestion",
-  problem: "Problem",
-  source_gap: "Outside data",
-  info: "Note",
-};
-
-export function issueKind(issue: Issue): string {
-  const word = TYPE_WORD[issue.type] ?? "Note";
-  return issue.severity === "blocking" ? `${word}: must be decided` : word;
-}
-
-export function severityTone(issue: Issue): "red" | "amber" | "blue" {
-  return issue.severity === "blocking" ? "red" : issue.severity === "warning" ? "amber" : "blue";
 }
 
 // ---------------------------------------------------------------- reading JSON safely
@@ -211,7 +189,6 @@ export function buildEdit(fix: Fix, form: FixForm): EditFix | null {
   }
 }
 
-/** The facts behind an issue that the card shows as a small comparison. */
 /** What to do about an issue without a fix, where the card alone does not say it. */
 const WHAT_TO_DO: Record<string, string> = {
   coordinates_far_away: "Mark it as handled, or put the village on the map (Place, in its site's list).",

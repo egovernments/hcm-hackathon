@@ -140,7 +140,18 @@ const REACH_KM = [1, 3, 5, 10];
  * The map card in the main column. Reloads when `version` changes.
  * Buildings: the whole area (as many as the API sends at once), or all of them around one village.
  */
-export function MapCard({ planId, places, version }: { planId: string; places: Location[]; version: number }) {
+export function MapCard({
+  planId,
+  places,
+  version,
+  notes,
+}: {
+  planId: string;
+  places: Location[];
+  version: number;
+  /** What was changed at each place, and why. */
+  notes?: ReadonlyMap<string, string[]>;
+}) {
   const [open, setOpen] = useState(true);
   const [village, setVillage] = useState("");
   const [km, setKm] = useState(3);
@@ -217,6 +228,7 @@ export function MapCard({ planId, places, version }: { planId: string; places: L
             points={shown.points}
             buildingsCredit={shown.credit}
             focus={shown.focus}
+            notes={notes}
             onPickVillage={shown.points ? setVillage : undefined}
           />
         </div>

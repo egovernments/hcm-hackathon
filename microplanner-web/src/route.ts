@@ -5,7 +5,7 @@
 //   #/overview               every district next to the outside sources
 //   #/overview/<plan id>     one district, by health area
 
-export type Step = "files" | "columns" | "places" | "plan" | "output";
+export type Step = "files" | "columns" | "places" | "plan" | "decisions" | "check" | "final";
 export type Route =
   | { page: "home" }
   | { page: "new" }
@@ -14,12 +14,21 @@ export type Route =
 
 export const STEPS: { step: Step | "setup"; name: string }[] = [
   { step: "setup", name: "Set up" },
-  { step: "files", name: "Your files" },
+  { step: "files", name: "Files" },
   { step: "columns", name: "Columns" },
   { step: "places", name: "Places" },
-  { step: "plan", name: "Plan & improve" },
-  { step: "output", name: "Output" },
+  { step: "plan", name: "First plan" },
+  { step: "decisions", name: "Decisions" },
+  { step: "check", name: "Final check" },
+  { step: "final", name: "Final plan" },
 ];
+
+export function stepName(step: Step): string {
+  return STEPS.find((s) => s.step === step)?.name ?? step;
+}
+
+/** Steps that had another name: old links and bookmarks still open the right page. */
+const RENAMED: Record<string, Step> = { output: "final" };
 
 export function readHash(hash: string = window.location.hash): Route {
   const [path = "", query = ""] = hash.replace(/^#\/?/, "").split("?");
@@ -27,7 +36,8 @@ export function readHash(hash: string = window.location.hash): Route {
   if (parts[0] === "new") return { page: "new" };
   if (parts[0] === "overview") return { page: "overview", id: parts[1] || null };
   if (parts[0] === "p" && parts[1]) {
-    const step = STEPS.some((s) => s.step === parts[2]) ? (parts[2] as Step) : null;
+    const name = RENAMED[parts[2] ?? ""] ?? parts[2];
+    const step = STEPS.some((s) => s.step === name && s.step !== "setup") ? (name as Step) : null;
     const area = new URLSearchParams(query).get("area") ?? undefined;
     return { page: "plan", id: parts[1], step, ...(area ? { area } : {}) };
   }

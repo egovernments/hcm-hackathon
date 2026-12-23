@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { makeIssue, makePlace } from "../test/fixtures";
-import { countBy, filterIssues, filterSites, matches, normalise } from "./filters";
+import { makePlace } from "../test/fixtures";
+import { filterSites, matches, normalise } from "./filters";
 
 describe("matches", () => {
   it("ignores case, accents and extra spaces", () => {
@@ -57,37 +57,6 @@ describe("filterSites", () => {
   it("filters by health area", () => {
     expect(filterSites(sites, villages, { query: "", areaId: "ha_b" }).map((f) => f.site.name)).toEqual([
       "Site Beta 1",
-    ]);
-  });
-});
-
-describe("filterIssues", () => {
-  const transport = makeIssue({
-    id: "1",
-    severity: "info",
-    rule: "transport_suggestion",
-    message: "Site Alpha 1: 12 trips",
-  });
-  const missing = makeIssue({
-    id: "2",
-    severity: "blocking",
-    rule: "missing_from_file",
-    message: "Tikem Sud is missing",
-  });
-  const gap = makeIssue({ id: "3", severity: "warning", rule: "source_gap_golden", message: "Kalgoa 1: 900 people" });
-  const issues = [transport, missing, gap];
-
-  it("filters by severity, rule and words", () => {
-    expect(filterIssues(issues, { query: "", severity: "blocking", rule: "" })).toEqual([missing]);
-    expect(filterIssues(issues, { query: "", severity: "all", rule: "source_gap_golden" })).toEqual([gap]);
-    expect(filterIssues(issues, { query: "alpha trips", severity: "all", rule: "" })).toEqual([transport]);
-    expect(filterIssues(issues, { query: "", severity: "all", rule: "" })).toHaveLength(3);
-  });
-
-  it("counts issues by rule, most first", () => {
-    expect(countBy([transport, transport, gap], (i) => i.rule)).toEqual([
-      ["transport_suggestion", 2],
-      ["source_gap_golden", 1],
     ]);
   });
 });

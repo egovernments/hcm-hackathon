@@ -5,10 +5,12 @@ import { ErrorNote, Spinner } from "./components/ui";
 import { Columns } from "./screens/Columns";
 import { Files } from "./screens/Files";
 import { Home } from "./screens/Home";
-import { Output } from "./screens/output/Output";
+import { FinalCheck } from "./screens/check/FinalCheck";
+import { Decisions } from "./screens/decisions/Decisions";
+import { FinalPlan } from "./screens/final/FinalPlan";
 import { Places } from "./screens/Places";
 import { OverviewPage } from "./screens/overview/OverviewPage";
-import { Plan } from "./screens/plan/Plan";
+import { FirstPlan } from "./screens/plan/FirstPlan";
 import { Setup } from "./screens/Setup";
 import { go, readHash, STEPS, type Route, type Step } from "./route";
 
@@ -16,7 +18,7 @@ import { go, readHash, STEPS, type Route, type Step } from "./route";
 function firstStep(plan: Microplan): Step {
   if (plan.status === "draft") return "files";
   if (plan.status === "mapping_review") return "columns";
-  if (plan.status === "final") return "output";
+  if (plan.status === "final") return "final";
   return "plan";
 }
 
@@ -24,7 +26,8 @@ function firstStep(plan: Microplan): Step {
 function openSteps(plan: Microplan): Set<Step> {
   if (plan.status === "draft") return new Set(["files"]);
   if (plan.status === "mapping_review") return new Set(["files", "columns", "places"]);
-  return new Set(["files", "columns", "places", "plan", "output"]);
+  const built: Step[] = ["files", "columns", "places", "plan", "decisions", "check"];
+  return new Set(plan.status === "final" ? [...built, "final"] : built);
 }
 
 export function App() {
@@ -106,8 +109,10 @@ export function App() {
             {plan && step === "files" && <Files plan={plan} onChange={refreshPlan} />}
             {plan && step === "columns" && <Columns plan={plan} onChange={refreshPlan} />}
             {plan && step === "places" && <Places plan={plan} onChange={refreshPlan} />}
-            {plan && step === "plan" && <Plan plan={plan} area={route.area} onChange={refreshPlan} />}
-            {plan && step === "output" && <Output plan={plan} onChange={refreshPlan} />}
+            {plan && step === "plan" && <FirstPlan plan={plan} area={route.area} onChange={refreshPlan} />}
+            {plan && step === "decisions" && <Decisions plan={plan} onChange={refreshPlan} />}
+            {plan && step === "check" && <FinalCheck plan={plan} onChange={refreshPlan} />}
+            {plan && step === "final" && <FinalPlan plan={plan} onChange={refreshPlan} />}
           </>
         )}
       </main>

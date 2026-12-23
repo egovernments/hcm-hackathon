@@ -6,7 +6,6 @@ import {
   closesByItself,
   fixForm,
   fixKind,
-  issueKind,
   needsPeople,
   readEvidence,
   readFix,
@@ -17,11 +16,6 @@ describe("names", () => {
   it("gives a plain name for known rules and words for unknown ones", () => {
     expect(ruleLabel("missed_settlement")).toBe("Buildings: missed settlement");
     expect(ruleLabel("some_new_rule")).toBe("some new rule");
-  });
-
-  it("says when an issue must be decided", () => {
-    expect(issueKind(makeIssue({ type: "problem", severity: "blocking" }))).toBe("Problem: must be decided");
-    expect(issueKind(makeIssue({ type: "source_gap", severity: "warning" }))).toBe("Outside data");
   });
 
   it("knows which issues close by themselves", () => {

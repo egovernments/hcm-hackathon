@@ -6,6 +6,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef } from "react";
 import type { Location, MapPoints, Outline } from "../../api/types";
+import type { Spot } from "../../lib/questions";
 import { config } from "../../config";
 import { plural } from "../../labels";
 
@@ -30,6 +31,7 @@ export const STATUS_WORDS: Record<string, string> = {
 };
 
 const HEIGHT = 520;
+const NO_NOTES: ReadonlyMap<string, string[]> = new Map();
 
 // Leaflet 1.9: a canvas repaint queued just before the map is removed can still run once its canvas is gone, and
 // throws "reading 'clearRect'". Skip that repaint; nothing is left to paint.
@@ -107,6 +109,11 @@ export interface PlanMapProps {
   focus?: string | null;
   /** Clicking a village chooses it. */
   onPickVillage?: (locationId: string) => void;
+  height?: number;
+  /** A question about one spot: mark it, and zoom to it and these places instead of the whole plan. */
+  spot?: Spot | null;
+  /** What was changed at a place, and why: in its popup, with a ring around the place. */
+  notes?: ReadonlyMap<string, string[]>;
 }
 
 export function PlanMap({
@@ -116,6 +123,9 @@ export function PlanMap({
   buildingsCredit = null,
   focus = null,
   onPickVillage,
+  height = HEIGHT,
+  spot = null,
+  notes = NO_NOTES,
 }: PlanMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
@@ -210,7 +220,24 @@ export function PlanMap({
           { color: "#17212F", weight: 1.5, opacity: 0.45, dashArray: "4 4", interactive: false },
         ).addTo(g);
     }
+    if (spot?.at)
+      L.circleMarker([spot.at.latitude, spot.at.longitude], {
+        radius: 13,
+        color: "#C0392B",
+        weight: 4,
+        fillOpacity: 0,
+        interactive: false,
+      }).addTo(g);
     for (const p of drawn) {
+      const why = (notes.get(p.id) ?? []).map((note) => `<br>✎ ${esc(note)}`).join("");
+      if (why)
+        L.circleMarker([p.latitude, p.longitude], {
+          radius: 13,
+          color: "#1C7A4D",
+          weight: 3,
+          fillOpacity: 0,
+          interactive: false,
+        }).addTo(g);
       const people = p.numbers.population?.final_value;
       const peopleText = typeof people === "number" ? `<br>${people.toLocaleString("en-US")} people` : "";
       if (p.level === "site") {
@@ -221,7 +248,7 @@ export function PlanMap({
             offset: [0, 8],
             className: "map-label",
           })
-          .bindPopup(`<strong>${p.is_temporary ? "Camp" : "Site"}: ${esc(p.name)}</strong>${peopleText}`)
+          .bindPopup(`<strong>${p.is_temporary ? "Camp" : "Site"}: ${esc(p.name)}</strong>${peopleText}${why}`)
           .addTo(g);
       } else {
         L.circleMarker([p.latitude, p.longitude], {
@@ -234,7 +261,7 @@ export function PlanMap({
           .on("click", () => pick.current?.(p.id))
           .bindTooltip(esc(p.name), { permanent: true, direction: "right", offset: [8, 0], className: "map-label" })
           .bindPopup(
-            `<strong>Village: ${esc(p.name)}</strong>${peopleText}${p.site_name ? `<br>Served by ${esc(p.site_name)}` : ""}`,
+            `<strong>Village: ${esc(p.name)}</strong>${peopleText}${p.site_name ? `<br>Served by ${esc(p.site_name)}` : ""}${why}`,
           )
           .addTo(g);
       }
@@ -244,13 +271,17 @@ export function PlanMap({
     if (!bounds.isValid() && pointBounds.isValid()) bounds.extend(pointBounds);
 
     // Fit once for the whole plan; again each time the buildings are of another place.
-    const target = focus && pointBounds.isValid() ? pointBounds : bounds;
-    const key = focus ?? "plan";
+    const spotBounds = L.latLngBounds(
+      drawn.filter((p) => spot?.ids.includes(p.id)).map((p) => [p.latitude, p.longitude] as [number, number]),
+    );
+    if (spot?.at) spotBounds.extend([spot.at.latitude, spot.at.longitude]);
+    const target = spotBounds.isValid() ? spotBounds : focus && pointBounds.isValid() ? pointBounds : bounds;
+    const key = spot ? JSON.stringify(spot) : (focus ?? "plan");
     if (target.isValid() && fitted.current !== key) {
-      m.fitBounds(target, { padding: [30, 30], animate: false });
+      m.fitBounds(target, { padding: [40, 40], animate: false, maxZoom: 15 });
       fitted.current = key;
     }
-  }, [outlines, points, drawn, focus]);
+  }, [outlines, points, drawn, focus, spot, notes]);
 
   // The licence of the buildings asks for credit wherever they are shown.
   useEffect(() => {
@@ -276,7 +307,7 @@ export function PlanMap({
       {/* isolate: Leaflet's own layers (z-index 400–1000) stay under the sticky header and the drawer */}
       <div
         ref={box}
-        style={{ height: HEIGHT, borderRadius: 10, border: "1px solid var(--line)", isolation: "isolate", zIndex: 0 }}
+        style={{ height, borderRadius: 10, border: "1px solid var(--line)", isolation: "isolate", zIndex: 0 }}
         aria-label="Map of the plan"
       />
       <div className="row small" style={{ gap: "4px 16px", marginTop: 8 }}>
@@ -289,6 +320,16 @@ export function PlanMap({
         <span>
           <Swatch colour="#2350B5" /> Village
         </span>
+        {spot?.at && (
+          <span>
+            <Swatch colour="#C0392B" /> The place of this question
+          </span>
+        )}
+        {notes.size > 0 && (
+          <span>
+            <Swatch colour="#1C7A4D" /> Changed by you: click it to see why
+          </span>
+        )}
         {shown.map((s) => (
           <span key={s}>
             <Swatch colour={STATUS_COLOUR[s] ?? "#999"} /> {STATUS_WORDS[s] ?? s}

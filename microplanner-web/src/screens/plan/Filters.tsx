@@ -1,9 +1,8 @@
-// The search boxes and filters above the sites and the issues. The filtering itself is lib/filters.ts.
+// The search box above the sites, and long lists a few at a time. The filtering itself is lib/filters.ts.
 
 import { useState } from "react";
-import type { Issue, Location } from "../../api/types";
-import { countBy, type IssueFilter, type SeverityFilter, type SiteFilter } from "../../lib/filters";
-import { ruleLabel } from "../../lib/issues";
+import type { Location } from "../../api/types";
+import type { SiteFilter } from "../../lib/filters";
 import { plural } from "../../labels";
 
 export function SiteSearch({
@@ -36,65 +35,6 @@ export function SiteSearch({
           {areas.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
-            </option>
-          ))}
-        </select>
-      )}
-    </div>
-  );
-}
-
-const SEVERITIES: [SeverityFilter, string][] = [
-  ["all", "All"],
-  ["blocking", "Must be decided"],
-  ["warning", "Warnings"],
-  ["info", "Notes"],
-];
-
-export function IssueFilters({
-  value,
-  onChange,
-  issues,
-}: {
-  value: IssueFilter;
-  onChange: (next: IssueFilter) => void;
-  issues: Issue[];
-}) {
-  const bySeverity = new Map(countBy(issues, (i) => i.severity));
-  const rules = countBy(issues, (i) => i.rule);
-  return (
-    <div className="stack tight">
-      <input
-        className="i"
-        type="search"
-        aria-label="Search the things to look at"
-        placeholder="Search, e.g. a village or a site"
-        value={value.query}
-        onChange={(e) => onChange({ ...value, query: e.target.value })}
-      />
-      <div className="row tight" role="group" aria-label="How important">
-        {SEVERITIES.filter(([s]) => s === "all" || bySeverity.has(s)).map(([s, label]) => (
-          <button
-            key={s}
-            className={value.severity === s ? "b small" : "s small"}
-            aria-pressed={value.severity === s}
-            onClick={() => onChange({ ...value, severity: s })}
-          >
-            {label} {s === "all" ? issues.length : bySeverity.get(s)}
-          </button>
-        ))}
-      </div>
-      {rules.length > 1 && (
-        <select
-          className="i"
-          aria-label="Kind"
-          value={value.rule}
-          onChange={(e) => onChange({ ...value, rule: e.target.value })}
-        >
-          <option value="">Every kind</option>
-          {rules.map(([rule, n]) => (
-            <option key={rule} value={rule}>
-              {ruleLabel(rule)} ({n})
             </option>
           ))}
         </select>

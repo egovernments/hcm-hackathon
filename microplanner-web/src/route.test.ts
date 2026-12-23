@@ -6,6 +6,8 @@ describe("routes", () => {
     ["#/", { page: "home" }],
     ["#/new", { page: "new" }],
     ["#/p/mp_1/plan", { page: "plan", id: "mp_1", step: "plan" }],
+    ["#/p/mp_1/decisions", { page: "plan", id: "mp_1", step: "decisions" }],
+    ["#/p/mp_1/output", { page: "plan", id: "mp_1", step: "final" }],
     ["#/p/mp_1", { page: "plan", id: "mp_1", step: null }],
     ["#/p/mp_1/plan?area=loc_ha_b", { page: "plan", id: "mp_1", step: "plan", area: "loc_ha_b" }],
     ["#/overview", { page: "overview", id: null }],
@@ -18,7 +20,7 @@ describe("routes", () => {
     const routes: Route[] = [
       { page: "home" },
       { page: "new" },
-      { page: "plan", id: "mp_1", step: "output" },
+      { page: "plan", id: "mp_1", step: "check" },
       { page: "plan", id: "mp_1", step: "plan", area: "loc_ha_b" },
       { page: "overview", id: null },
       { page: "overview", id: "mp_1" },

@@ -17,6 +17,12 @@ function f(value: number | null): string {
   return value === null ? "?" : value.toLocaleString("en-US");
 }
 
+/** Empty when nobody gave it, and for a village that has another site now: the file's distance is to the old one. */
+function distance(village: Location): number | null {
+  const old = village.moved_by !== null && village.numbers.distance_to_site_km?.chosen !== "user";
+  return old ? null : num(village, "distance_to_site_km");
+}
+
 /** The plan written out as sentences, only from numbers the API returned. */
 export function planInWords(
   plan: Microplan,
@@ -38,14 +44,14 @@ export function planInWords(
 
   const siteWords = sites.map((site): Words => {
     const served = villages.filter((v) => v.served_by_id === site.id);
-    const withDistance = served.map((v) => ({ v, km: num(v, "distance_to_site_km") }));
+    const withDistance = served.map((v) => ({ v, km: distance(v) }));
     const farthest = withDistance.filter((x) => x.km !== null).sort((a, b) => (b.km ?? 0) - (a.km ?? 0))[0];
     const vehicle = codeLabel(String(site.numbers.transport_mode?.final_value ?? ""));
     return {
       heading: `${site.name} (${site.parent_name ?? ""})`,
       lines: [
         `Serves ${served.map((v) => v.name).join(", ")}: ${f(num(site, "population"))} people in ${f(num(site, "households"))} households.`,
-        `Distances from your file: ${withDistance.map(({ v, km }) => (km === null ? `${v.name} not known` : `${v.name} ${km} km`)).join(", ")}.` +
+        `Distances to the site: ${withDistance.map(({ v, km }) => (km === null ? `${v.name} not known` : `${v.name} ${km} km`)).join(", ")}.` +
           (farthest ? ` The farthest is ${farthest.v.name}, ${farthest.km} km away.` : ""),
         `${plural(num(site, "teams") ?? 0, "team")} of distributors (${f(num(site, "agents"))} people) for ${plural(num(site, "days") ?? 0, "day")}.`,
         `${f(num(site, "nets"))} nets = ${plural(num(site, "bales") ?? 0, "bale")}, brought in ${plural(num(site, "trips") ?? 0, "trip")} by ${vehicle.toLowerCase()}.`,
@@ -62,7 +68,7 @@ export function planInWords(
   for (const v of villages) {
     if (!v.boundary_code)
       watch.push(`${v.name} is not in HCM yet. It is planned, but HCM must add it before the campaign.`);
-    if (num(v, "distance_to_site_km") === null) watch.push(`${v.name}: distance to its site is not known.`);
+    if (distance(v) === null) watch.push(`${v.name}: distance to its site is not known.`);
   }
   const userChanges = places.flatMap((p) =>
     Object.entries(p.numbers)

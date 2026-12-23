@@ -39,7 +39,7 @@ describe("planInWords", () => {
     expect(words.sites).toHaveLength(1);
     expect(words.sites[0]?.heading).toBe("Site Alpha 1 (HA Alpha)");
     expect(words.sites[0]?.lines).toContain(
-      "Distances from your file: Kalgoa 1 2 km, Dembe not known. The farthest is Kalgoa 1, 2 km away.",
+      "Distances to the site: Kalgoa 1 2 km, Dembe not known. The farthest is Kalgoa 1, 2 km away.",
     );
     expect(words.sites[0]?.lines).toContain("1,166 nets = 24 bales, brought in 12 trips by motorbike.");
   });
@@ -50,6 +50,13 @@ describe("planInWords", () => {
       "Dembe is not in HCM yet. It is planned, but HCM must add it before the campaign.",
       "Dembe: distance to its site is not known.",
     ]);
+  });
+
+  it("does not give the distance to the old site of a village that moved", () => {
+    const moved = { ...near, moved_by: "u_test" };
+    const { sites, watch } = planInWords(makePlan(), summary, [site, moved, area], [], []);
+    expect(sites[0]?.lines).toContain("Distances to the site: Kalgoa 1 not known.");
+    expect(watch).toContain("Kalgoa 1: distance to its site is not known.");
   });
 
   it("mentions open suggestions", () => {
