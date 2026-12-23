@@ -278,4 +278,29 @@ class LoadMismatchCheckTest {
         assertThat(run(LEFT, moved, List.of(gave("W-1", "SPAQ1", 2, 200, "2026-05-14T09:00", "2026-05-21T17:00")))).singleElement()
                 .satisfies(f -> assertThat(f.evidence()).containsEntry("gap_units", 100L).containsEntry("returned", 0L));
     }
+
+    static Movement giveBack(String worker, String product, long quantity, String status, String when) {
+        return new Movement(worker, AREA, product, Kind.RETURN, status, quantity, at(when));
+    }
+
+    @Test
+    void aReturnCountsOnlyOnceTheStoreConfirmedIt() {
+        // 300 received, 200 given out, 90 handed back. The store has not confirmed the return, so 100 are missing, not 10.
+        List<Given> given = List.of(gave("W-1", "SPAQ1", 2, 200, "2026-05-14T09:00", "2026-05-21T17:00"));
+        List<Movement> open = List.of(issue("W-1", "SPAQ1", 300, "ACCEPTED", "2026-05-12T08:00"),
+                giveBack("W-1", "SPAQ1", 90, "IN_TRANSIT", "2026-05-25T10:00"));
+        assertThat(run(LEFT, open, given)).singleElement().satisfies(f -> assertThat(f.evidence())
+                .containsEntry("returned", 0L).containsEntry("return_unconfirmed", 90L).containsEntry("gap_units", 100L));
+        List<Movement> confirmed = List.of(issue("W-1", "SPAQ1", 300, "ACCEPTED", "2026-05-12T08:00"),
+                giveBack("W-1", "SPAQ1", 90, "ACCEPTED", "2026-05-25T10:00"));
+        assertThat(run(LEFT, confirmed, given)).isEmpty();
+    }
+
+    @Test
+    void aReturnTheStoreRefusedStaysWithTheWorkerAndCountsNowhere() {
+        List<Movement> moved = List.of(issue("W-1", "SPAQ1", 100, "ACCEPTED", "2026-06-10T08:00"),
+                giveBack("W-1", "SPAQ1", 40, "REJECTED", "2026-06-12T18:00"));
+        // 80 given out + a refused return of 40 is not "more than received".
+        assertThat(run(MORE, moved, List.of(gave("W-1", "SPAQ1", 3, 80, "2026-06-11T09:00", "2026-06-12T17:00")))).isEmpty();
+    }
 }

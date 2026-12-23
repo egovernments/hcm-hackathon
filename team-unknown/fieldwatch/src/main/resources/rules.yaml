@@ -24,7 +24,7 @@
 # A product the worker never received at all is flagged from the first pack they give out.
 # A product that is not given in whole packs, such as azithromycin in millilitres, is left out.
 - id: R-LOAD-01
-  version: 2
+  version: 3
   check: load_mismatch
   title: More stock given out than received
   severity: high
@@ -33,13 +33,24 @@
   innocent_reason: The worker may not have accepted an issue in the app yet, or it was recorded on another phone.
   enabled: true
 - id: R-LOAD-02
-  version: 1
+  version: 2
   check: load_mismatch
   title: Stock not given out or returned after the round
   severity: medium
   params: {mode: not_returned, max_unaccounted_pct: 20, min_units: 30, close_after_days: 7}
   explanation: "After the round closed, {measured}% of the stock this worker received was neither given out nor returned. The limit is {threshold}%."
   innocent_reason: The return may not be recorded yet, or the worker kept the stock for the next round as agreed.
+  enabled: true
+# Version 3 of R-LOAD-01 and 2 of R-LOAD-02: a return counts only once the store confirmed it.
+# A shipment the receiver never confirmed in the app. Counts shipments, not doses, so it covers every product and campaign.
+- id: R-LOAD-03
+  version: 1
+  check: unconfirmed_shipment
+  title: Medicine sent, but nobody confirmed it arrived
+  severity: medium
+  params: {worker_days: 3, store_days: 7, min_units: 1}
+  explanation: "Stock was sent {measured} days ago and nobody confirmed that it arrived. The limit is {threshold} days."
+  innocent_reason: It arrived, but nobody confirmed it in the app.
   enabled: true
 - id: R-HOURS-01
   version: 1

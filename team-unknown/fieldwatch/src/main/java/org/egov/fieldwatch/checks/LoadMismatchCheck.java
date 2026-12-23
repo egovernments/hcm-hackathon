@@ -39,6 +39,8 @@ import org.springframework.stereotype.Component;
  * flagged. One flag per worker and round, dated the day the round closed. A worker who received stock and gave none out
  * closes "round 0" close_after_days after the last issue.</li>
  * </ul>
+ * A return counts only once the store confirmed it. A return the store has not confirmed is shown as return_unconfirmed, so
+ * a claimed return cannot hide missing stock. Unconfirmed shipments themselves are R-LOAD-03 (UnconfirmedShipmentCheck).
  * Both run once the day is over, like a stock count at the end of the day. Each flag holds the block's usual share, so a
  * reviewer, or later a model, can compare the worker with their block.
  */
@@ -111,7 +113,7 @@ public class LoadMismatchCheck implements Check {
     }
 
     /** One product of one worker: what came in and went out. */
-    record Ledger(String product, long accepted, long inTransit, long rejected, long given, long returned) {
+    record Ledger(String product, long accepted, long inTransit, long rejected, long given, long returned, long returnUnconfirmed) {
         long out() {
             return given + returned;
         }
@@ -188,15 +190,21 @@ public class LoadMismatchCheck implements Check {
 
     /** One ledger per product, from the movements and records that pass the filters. */
     static List<Ledger> ledgers(List<Movement> moved, Predicate<Movement> movement, List<Given> gave, Predicate<Given> giving) {
-        Map<String, long[]> sums = new TreeMap<>(); // accepted, in transit, rejected, given, returned
+        Map<String, long[]> sums = new TreeMap<>(); // accepted, in transit, rejected, given, returned, return not confirmed
         for (Movement m : moved) {
-            if (!movement.test(m)) continue;
-            int slot = m.kind() == Kind.RETURN ? 4 : "IN_TRANSIT".equals(m.status()) ? 1 : "REJECTED".equals(m.status()) ? 2 : 0;
-            sums.computeIfAbsent(m.product(), p -> new long[5])[slot] += m.quantity();
+            int slot = slot(m);
+            if (slot >= 0 && movement.test(m)) sums.computeIfAbsent(m.product(), p -> new long[6])[slot] += m.quantity();
         }
-        gave.stream().filter(giving).forEach(g -> sums.computeIfAbsent(g.product(), p -> new long[5])[3] += g.quantity());
+        gave.stream().filter(giving).forEach(g -> sums.computeIfAbsent(g.product(), p -> new long[6])[3] += g.quantity());
         return sums.entrySet().stream().map(e -> new Ledger(e.getKey(), e.getValue()[0], e.getValue()[1], e.getValue()[2],
-                e.getValue()[3], e.getValue()[4])).toList();
+                e.getValue()[3], e.getValue()[4], e.getValue()[5])).toList();
+    }
+
+    /** Where a movement counts, or -1. A return the store refused stays with the worker, so it counts nowhere. */
+    private static int slot(Movement m) {
+        boolean confirmed = m.status() == null || "ACCEPTED".equals(m.status());
+        if (m.kind() == Kind.RETURN) return confirmed ? 4 : "IN_TRANSIT".equals(m.status()) ? 5 : -1;
+        return confirmed ? 0 : "IN_TRANSIT".equals(m.status()) ? 1 : 2;
     }
 
     private static List<Finding> toFindings(List<Candidate> found, Rule rule, String campaign) {
@@ -215,6 +223,7 @@ public class LoadMismatchCheck implements Check {
             evidence.put("rejected", l.rejected());
             evidence.put("given_out", l.given());
             evidence.put("returned", l.returned());
+            evidence.put("return_unconfirmed", l.returnUnconfirmed());
             evidence.put("gap_units", c.gap());
             evidence.put("products_over_limit", c.productsOver());
             evidence.putAll(c.extra());
