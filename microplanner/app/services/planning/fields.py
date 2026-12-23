@@ -7,14 +7,13 @@ from typing import Any
 
 from app.adapters.db.models import LocationLevel
 from app.core.errors import InvalidInputError
-from app.domain.models import EntityKind
-from app.domain.profile import ColumnDef, FormulaDef, Profile
+from app.domain.profile import ColumnDef, FormulaDef, PlaceKind, Profile
 
 # The template's word for a level -> ours. A column without a level is a value of the village.
 _LEVELS = {
     None: LocationLevel.SETTLEMENT,
-    EntityKind.SETTLEMENT.value: LocationLevel.SETTLEMENT,
-    EntityKind.DELIVERY_POINT.value: LocationLevel.SITE,
+    PlaceKind.SETTLEMENT.value: LocationLevel.SETTLEMENT,
+    PlaceKind.DELIVERY_POINT.value: LocationLevel.SITE,
 }
 LEVELS_WITH_NUMBERS = (LocationLevel.SETTLEMENT, LocationLevel.SITE)  # in the order they are calculated
 NAME_FIELDS = {"health_area", "site", "settlement"}  # these make the tree (Ch 7)

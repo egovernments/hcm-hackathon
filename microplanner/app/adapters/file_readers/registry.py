@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path, PurePath
+from pathlib import PurePath
 
 from app.adapters.file_readers.base import FileReader, RawSheet, ReadLimits, UnreadableFileError
 from app.adapters.file_readers.csv_reader import CsvReader
 from app.adapters.file_readers.xlsx_reader import XlsxReader
-from app.core.config import get_settings
 
 READERS: list[FileReader] = [CsvReader(), XlsxReader()]
 
@@ -33,8 +32,3 @@ def read_bytes(file_id: str, name: str, data: bytes, limits: ReadLimits) -> list
         return reader.read(file_id, name, data, limits)
     *others, last = supported_extensions()
     raise UnreadableFileError(f"Only {', '.join(others)} and {last} are supported")
-
-
-def read_file(file_id: str, path: Path) -> list[RawSheet]:
-    """The same for a file on disk, with the limits from the settings (used by the in-memory pipeline)."""
-    return read_bytes(file_id, path.name, path.read_bytes(), ReadLimits.from_settings(get_settings()))

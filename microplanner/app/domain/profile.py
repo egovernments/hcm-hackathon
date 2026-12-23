@@ -21,13 +21,20 @@ New campaign type => new JSON file in ``profiles/``, no code change. What each k
 from __future__ import annotations
 
 import json
+from enum import StrEnum
 from functools import lru_cache
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import get_settings
-from app.domain.models import EntityKind
+
+
+class PlaceKind(StrEnum):
+    """The template's words for the places that have numbers."""
+
+    SETTLEMENT = "settlement"
+    DELIVERY_POINT = "delivery_point"  # a site
 
 
 class ColumnDef(BaseModel):
@@ -44,7 +51,7 @@ class ColumnDef(BaseModel):
 class FormulaDef(BaseModel):
     model_config = ConfigDict(extra="forbid")
     output: str
-    level: EntityKind
+    level: PlaceKind
     expression: str
 
 
@@ -82,10 +89,6 @@ class Profile(BaseModel):
         if row is None:
             return None
         return row[spec["columns"].index(column)]
-
-    def defaults_for(self, level: str) -> dict[str, Any]:
-        """Default values of columns that belong to ``level``, e.g. {"transport_mode": "motorbike"}."""
-        return {k: c.default for k, c in self.columns.items() if c.level == level and c.default is not None}
 
 
 @lru_cache(maxsize=16)

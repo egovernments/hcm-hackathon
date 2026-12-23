@@ -48,7 +48,7 @@ git show <commit>                               # one commit's change
 ## What every layer contains
 
 * One Alembic migration with that layer's tables, and nothing beyond them.
-* Code in the agreed folders (`services` / `adapters` / `utils` / `core` / `pipeline`).
+* Code in the agreed folders (`services` / `adapters` / `utils` / `core`).
 * Tests whose expected values come from the story (the story is the test spec).
 * `scripts/demo_L<n>.py`: runs the layer and prints what Krishnadev compares with the story.
 * A short note to Krishnadev: what was built, how to test it, what is deliberately left for later.
@@ -61,14 +61,3 @@ git show <commit>                               # one commit's change
 4. Try the edge cases the chapter lists (unknown boundary, deciding an issue twice, a missing column...).
 5. Read the code against the chapter (names exactly as in the story) and against [agent_quality.md](agent_quality.md); new security gaps go into [SECURITY.md](SECURITY.md).
 6. Report findings (commit and file); the layer is done when everything passes.
-
-## Two things that change in the existing code, gradually
-
-1. **State moves from memory to the database.** The LangGraph pipeline (D14) stays the orchestrator;
-   each layer replaces its part of the in-memory state with database reads and writes.
-   `app/api/routes/pipeline_legacy.py` keeps the old flow working until L5 deletes it.
-2. **Names follow the story.** `Entity` → `location`, `FieldValue` → `location_value`,
-   `Event` → `change_log`, `profile` → `campaign_template`. Each layer renames only what it touches.
-
-[CONTRACT.md](CONTRACT.md) describes the old two-owner hand-off. As the layers land, the database
-tables replace that hand-off: since L3 the hand-off is `sheet_row`, `value_mapping` and `boundary_match`, and L4 builds the plan from them.

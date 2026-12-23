@@ -1,10 +1,10 @@
-"""LLM port (hexagonal architecture). Nodes depend on this Protocol, never on a vendor SDK.
+"""LLM port (hexagonal architecture). Services depend on this Protocol, never on a vendor SDK.
 
 AI rules (LAYER_DESIGN D1/D2):
 * The LLM returns **pointers and labels, never numbers** (e.g. "column K -> population").
 * Every call uses a Pydantic schema (structured output); code validates the result again.
 * Context comes from hard-coded JSON via :func:`app.adapters.llm.context.get_context` (no RAG).
-* Prompts live in ``llm/prompts/*.md``, not inline in node code.
+* Prompts live in ``llm/prompts/*.md``, not inline in code.
 """
 
 from __future__ import annotations

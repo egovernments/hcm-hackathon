@@ -4,10 +4,7 @@ from typing import Any
 
 import pytest
 
-from app.domain import commands
-from app.domain.models import FieldValue, ValueChoice
 from app.domain.profile import load_profile
-from app.pipeline.state import merge_issues
 from app.services.calculation.formulas import FormulaError, evaluate, round_half_up, variables
 from app.utils.numbers import to_number
 
@@ -70,26 +67,3 @@ def test_formula_lookup_function() -> None:
 )
 def test_numbers_as_people_type_them(typed: Any, number: float | None) -> None:
     assert to_number(typed) == number
-
-
-# ---------- commands
-def test_set_override_keeps_history() -> None:
-    fvs = {"s1": {"population": FieldValue(submitted=100).model_dump(mode="json")}}
-    new, event = commands.set_override(fvs, "s1", "population", 120, reason="field visit")
-    fv = FieldValue.model_validate(new["s1"]["population"])
-    assert (fv.submitted, fv.override, fv.chosen, fv.effective) == (100, 120, ValueChoice.OVERRIDE, 120)
-    assert event.before == 100 and event.after == 120
-    assert fvs["s1"]["population"]["override"] is None  # input not mutated
-
-
-def test_dry_run_changes_nothing() -> None:
-    fvs = {"s1": {"population": FieldValue(submitted=100).model_dump(mode="json")}}
-    same, _ = commands.set_override(fvs, "s1", "population", 1, reason="x", dry_run=True)
-    assert same is fvs
-
-
-# ---------- reducer
-def test_merge_issues_upserts_and_dedupes() -> None:
-    a = {"issue_id": "I1", "dedupe_key": "k", "status": "open"}
-    merged = merge_issues([a], [{**a, "status": "accepted"}, {"issue_id": "I2", "dedupe_key": "k"}])
-    assert merged == [{**a, "status": "accepted"}]

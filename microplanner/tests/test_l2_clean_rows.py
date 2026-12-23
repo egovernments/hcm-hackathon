@@ -7,14 +7,12 @@ from typing import Any
 import pytest
 
 from app.adapters.db.models import SkipReason
-from app.adapters.file_readers import read_file
+from app.adapters.file_readers import ReadLimits, read_bytes
+from app.core.config import Settings
 from app.domain.profile import load_profile
-from app.services.ingestion.column_mapping import best_mapping, grid_rows
 from app.services.mapping.clean_rows import CleanRow, clean_rows
 from app.services.mapping.matching import GridRow
-from app.services.validation.gate import run_gate
 from tests.conftest import FIXTURES
-from tests.workbooks import national_form
 
 PROFILE = load_profile("llin_mass_campaign")
 FIELDS = {
@@ -41,7 +39,11 @@ def _sheet(*rows: dict[str, Any]) -> list[CleanRow]:
 
 # ---------------------------------------------------------------- the story, Ch 3.4
 def test_story_sheet_keeps_six_rows_and_explains_the_other_five() -> None:
-    rows = _clean(grid_rows(read_file("F1", FIXTURES / "messy_microplan.csv")[0]), header_row=3)
+    limits = ReadLimits.from_settings(Settings(_env_file=None))
+    name = "messy_microplan.csv"
+    [sheet] = read_bytes("F1", name, (FIXTURES / name).read_bytes(), limits)
+    grid = [GridRow(r + 1, sheet.cells_by_letter(r)) for r in range(len(sheet.rows))]
+    rows = _clean(grid, header_row=3)
     assert {r.number: r.skip_reason for r in rows if not r.kept} == {
         1: SkipReason.ABOVE_HEADER,
         2: SkipReason.ABOVE_HEADER,
@@ -135,15 +137,3 @@ def test_a_value_without_a_code_keeps_what_was_typed() -> None:
     row = _sheet({"C": 7.0, "D": 10, "G": " Bicycle "})[0]
     assert row.values == {"settlement": "7", "population": 10, "transport_mode": "Bicycle"}
     assert row.categories == {"transport_mode": "bicycle"}
-
-
-# ---------------------------------------------------------------- the in-memory pipeline uses the same rules
-def test_the_pipeline_picks_the_sheet_with_the_villages(tmp_path: Any) -> None:
-    path = tmp_path / "form.xlsx"
-    path.write_bytes(national_form())
-    mappings = best_mapping(read_file("F1", path), PROFILE, auto_accept=90)
-    assert mappings[0].sheet == "Microplan"
-
-
-def test_the_gate_refuses_a_plan_without_villages() -> None:
-    assert not run_gate([], {}, {})["passed"]

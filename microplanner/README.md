@@ -74,13 +74,6 @@ read the sample tree in `tests/fixtures/boundaries.json`.
 Claude proposes the mapping when `MP_LLM_PROVIDER=claude` and `ANTHROPIC_API_KEY` are set in `.env`. Without it,
 code alone proposes what it is sure of. `scripts/demo_L2.py --live` tries it on synthetic files and prints the cost.
 
-The original in-memory pipeline still runs end to end while the layers replace it:
-
-```bash
-uv run microplanner run tests/fixtures/messy_microplan.csv \
-    --boundaries tests/fixtures/boundaries.json --scope TST_DIST --out var/package.json
-```
-
 ## Before every push (CI runs the same)
 
 ```bash

@@ -1,7 +1,7 @@
 """Deterministic fake LLM for tests and offline development (``MP_LLM_PROVIDER=fake``).
 
 Register canned responses per schema; anything unregistered raises LLMUnavailableError, which exercises the
-"AI unavailable -> human decides" path that every node must support.
+"AI unavailable -> human decides" path that every caller must support.
 """
 
 from __future__ import annotations
