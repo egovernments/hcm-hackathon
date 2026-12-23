@@ -41,7 +41,8 @@ MDMS schema only requires `code`, `additionalProperties: true`; the real contrac
 - Editing by the campaign manager = editing the MDMS record; no UI here.
 
 ## Scoring
-- priority = severity weight x size (times over limit, max 2) x days-in-a-row factor, cap 100 (`score.py`).
+- priority = importance (weight of the rule's `severity`) x size (times over limit, max 2) x days-in-a-row factor, cap 100 (`score.py`). A `levels` match is a minimum (`at_least`), it does not replace the importance.
+- severity of a row = highest severity whose weight the priority reaches (`score.severity`). So a row can be more or less severe than its rule.
 - plan score = group priority x effect - teamHour x teamHours - penalty.
 - penalty = suitability weight x (1 - suitability) + shown-again + wrong-time (last two skipped for critical).
 - Rank: TEAMS_NOT_SYNCED first, then severity, score, priority, children, streak, rule order (`evaluate.py:249`). **No top-N cap.**
@@ -86,7 +87,7 @@ MDMS schema only requires `code`, `additionalProperties: true`; the real contrac
 Not scheduled: the old DAG `supervisor_nba_daily` that ran it is removed. CI: `.github/workflows/recommendation-engine.yml` (ruff, pytest, tests of `utilities/airflow-dags`, pip-audit, gitleaks, CodeQL). No Dockerfile or Helm chart. `run.py` requires explicit dates; README suggests an external job every 30 minutes in the evening. `autofill` and `app_api` are long-running processes.
 
 ## Tests
-pytest: `test_rules.py` (rules, fact sheet, escaping), `test_score.py` (priority, penalty, feedback), `test_app_login.py` (who may use the app service), `test_team_names.py` (the supervisor reads login names, the AI never does), `test_brief.py` (the list for the app has the contract's fields), `test_action_list.py` (limit, and new / repeated / solved for Superset), `test_mdms.py`, `test_load_rules.py`, `test_run_command.py` (days and AI limit of the job), `test_ai.py` (checker, retry, cache, fallback), `test_wording.py` (texts that must not be shown, and good ones that must), `test_ai_run.py` (list first, AI after it), `test_repeats.py` (days in a row, two products), `test_one_worker.py` (one row and one name per worker), `test_learn_limits.py`, `test_autofill.py` (fake MDMS), `test_flow.py` (engine to decision to next day). Needs `NBA_PG`. `test_insights_job.py`: the DAG's rows through the app list, Superset view and penalty. `test_learn.py` covers rule changes and suggestions, `test_facts.py` runs the source SQL on made-up tables (in-process `chdb`) with three campaigns in one place.
+pytest: `test_rules.py` (rules, fact sheet, escaping), `test_score.py` (priority, penalty, feedback), `test_severity.py` (severity formula), `test_app_login.py` (who may use the app service), `test_team_names.py` (the supervisor reads login names, the AI never does), `test_brief.py` (the list for the app has the contract's fields), `test_action_list.py` (limit, and new / repeated / solved for Superset), `test_mdms.py`, `test_load_rules.py`, `test_run_command.py` (days and AI limit of the job), `test_ai.py` (checker, retry, cache, fallback), `test_wording.py` (texts that must not be shown, and good ones that must), `test_ai_run.py` (list first, AI after it), `test_repeats.py` (days in a row, two products), `test_one_worker.py` (one row and one name per worker), `test_learn_limits.py`, `test_autofill.py` (fake MDMS), `test_flow.py` (engine to decision to next day). Needs `NBA_PG`. `test_insights_job.py`: the DAG's rows through the app list, Superset view and penalty. `test_learn.py` covers rule changes and suggestions, `test_facts.py` runs the source SQL on made-up tables (in-process `chdb`) with three campaigns in one place.
 
 ## Versus `health-campaign-services/insights-engine` + DAG `supervisor_next_best_action_daily`
 Two implementations of the same feature with different rules and MDMS schemas. **Both save into the `nba` tables**, so the app, Superset and the penalty read either one. Only one may run a campaign: `Results.save` here replaces the day's rows.
@@ -110,7 +111,7 @@ The app calls follow its contract (see API). The rule sets are still two differe
 | MDMS record | `HCM-INSIGHTS.Ruleset`, one per campaign, id = campaign number | `HCM.NBA_RULES`, `<type>.<campaignNumber>` and `<type>.DEFAULT` |
 | Rules | the brief's 12 (R01-R12) | 13 |
 | Limit of a rule | one `condition`: metric, operator, threshold | named `params`, mostly a count and a share together |
-| Severity | fixed per rule, capital letters | base, higher or lower by `levels` |
+| Severity | fixed per rule, capital letters | worked out: importance x size x days, at least the one from `levels` |
 | Action | one text | `planOfAction`, `plansByCause`, `effect`, `teamHours` for the plan score |
 | Version | per rule | per rule (same since 23 Dec) |
 

@@ -1,5 +1,6 @@
 """How urgent a problem is, and which plan suits it best. The formulas come from the product specification (sections 3.1 and 3.2); all numbers are in MDMS (`penalty`).
-priority of a problem = weight of its severity x size x days factor, at most 100
+priority of a problem = importance x size x days factor, at most 100. importance = weight of the severity that the campaign's rule gives
+severity of a problem = the highest severity whose weight the priority reaches: a medium problem twice over its limit is high
 score of a plan       = priority x effect - cost of the team hours - penalty
 penalty of a plan     = found unsuitable by supervisors + shown again and again + wrong time
 The penalty chooses between plans and orders problems of the same severity. It never changes a priority or a severity, and never hides a problem."""
@@ -39,6 +40,10 @@ def size(rule: str, e: dict, p: dict) -> float:
 
 def priority(severity: str, size: float, days_in_a_row: int, s: dict) -> float:
     return round(min(100, s["weights"][severity] * min(size, 2) * (1 + s["moreEachDay"] * min(days_in_a_row - 1, s["moreDaysAtMost"]))), 1)
+
+
+def severity(priority: float, s: dict) -> str:
+    return next((x for x in SEVERITIES if priority >= s["weights"][x]), SEVERITIES[-1])
 
 
 def plans(fits: list[dict], need: float, severity: str, rule: str, facility: str, past, shown: dict, s: dict) -> list[dict]:
