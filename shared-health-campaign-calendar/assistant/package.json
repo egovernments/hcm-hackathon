@@ -1,0 +1,23 @@
+{
+  "name": "campaign-assistant",
+  "version": "0.1.0",
+  "description": "The chat assistant of the Shared Health Campaign Calendar",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/main.js",
+    "demo": "node --env-file-if-exists=.env demo/run.js",
+    "demo:team": "node --env-file-if-exists=.env demo/run-team.js",
+    "test": "node --test --test-timeout=30000 test/*.test.js",
+    "evals": "node --env-file-if-exists=.env evals/run.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
+    "express": "^5.3.0",
+    "nodemailer": "^11.1.0"
+  }
+}

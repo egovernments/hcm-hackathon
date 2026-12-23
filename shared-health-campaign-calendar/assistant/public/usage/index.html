@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shared Health Campaign Calendar: usage</title>
+<link rel="icon" href="/assistant/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assistant/fonts/roboto-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="usage.css"><script type="module" src="usage.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the figures</a>
+<header class="top">
+  <div class="brand"><img src="digit-logo.png" alt="DIGIT" width="111" height="26"><span>Calendar usage</span></div>
+  <form id="find" role="search" hidden></form>
+  <fieldset id="period" class="seg" hidden><legend class="sr">Period</legend>
+    <label><input type="radio" name="days" value="7"><span>7 days</span></label><label><input type="radio" name="days" value="30"><span>30 days</span></label><label><input type="radio" name="days" value="90"><span>90 days</span></label></fieldset>
+  <button id="ask" type="button" class="solid" hidden>Ask</button>
+</header>
+<div class="under-top">
+  <nav id="nav" aria-label="Parts of this page" hidden></nav>
+  <button id="filter-button" type="button" class="ghost" popovertarget="filters" hidden>Filters</button>
+</div>
+<form id="filters" popover aria-label="Filters"></form>
+<div id="chosen" hidden></div>
+<p id="new" role="status" hidden></p>
+<main id="main" tabindex="-1"><p class="wait" role="status">Reading the figures</p></main>
+<dialog id="side" aria-labelledby="side-title"></dialog>
+</body>
+</html>

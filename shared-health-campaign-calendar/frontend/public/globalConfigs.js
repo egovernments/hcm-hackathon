@@ -25,6 +25,8 @@ var globalConfigs = (function () {
     CALENDAR_DATA_SOURCE: "api",
     // HCM Console base URL, used for a campaign's "Open in HCM Console" link.
     HCM_CONSOLE_URL: "https://unified-qa.digit.org/workbench-ui",
+    // Address of the assistant service (../assistant), up to /assistant. Empty: no chat on the page.
+    ASSISTANT_URL: "",
     // Google OAuth client id for partner sign-in (the same one the calendar service has in GOOGLE_CLIENT_IDS).
     // Add this site's address to its authorised JavaScript origins. Empty turns partner sign-in off.
     // The sandbox client id (public, not a secret); the same one the deployed calendar uses.
