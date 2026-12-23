@@ -1,0 +1,315 @@
+{
+  "campaignNumber": "DEFAULT",
+  "rules": [
+    {
+      "ruleId": "R01",
+      "version": 1,
+      "isActive": true,
+      "severity": "CRITICAL",
+      "group": "",
+      "subject": "BOUNDARY",
+      "condition": {
+        "metric": "VACCINATIONS_TODAY",
+        "operator": "EQ",
+        "threshold": 0,
+        "unit": "COUNT"
+      },
+      "params": {},
+      "preconditions": [],
+      "title": "No vaccinations recorded",
+      "evidence": {
+        "summary": "No vaccinations recorded today",
+        "unitLabel": "vaccinations today",
+        "thresholdLabel": "Expected at least 1",
+        "context": ""
+      },
+      "action": "Call the team tonight; confirm vaccine and an on-time start"
+    },
+    {
+      "ruleId": "R02",
+      "version": 1,
+      "isActive": true,
+      "severity": "CRITICAL",
+      "group": "UNVISITED_AREA",
+      "subject": "BOUNDARY",
+      "condition": {
+        "metric": "PLANNED_ZONES_WITHOUT_VISITS",
+        "operator": "GTE",
+        "threshold": 1,
+        "unit": "COUNT"
+      },
+      "params": {},
+      "preconditions": [],
+      "title": "Whole planned zone with no visits",
+      "evidence": {
+        "summary": "{value} planned zone(s) with no visits: {zoneNames}",
+        "unitLabel": "planned zones with no visits",
+        "thresholdLabel": "Threshold {threshold}",
+        "context": ""
+      },
+      "action": "Send the team to {zoneNames} first"
+    },
+    {
+      "ruleId": "R03",
+      "version": 1,
+      "isActive": true,
+      "severity": "HIGH",
+      "group": "REFUSALS",
+      "subject": "BOUNDARY",
+      "condition": {
+        "metric": "REFUSALS_TODAY",
+        "operator": "GTE",
+        "threshold": 10,
+        "unit": "COUNT"
+      },
+      "params": {},
+      "preconditions": [],
+      "title": "{threshold} or more refusals today",
+      "evidence": {
+        "summary": "{value} refusals today, {valueToDate} since day 1",
+        "unitLabel": "refusals today",
+        "thresholdLabel": "Threshold {threshold}",
+        "context": "{valueToDate} since day 1"
+      },
+      "action": "Send the social mobiliser with the chef de carré or a religious leader tomorrow morning"
+    },
+    {
+      "ruleId": "R04",
+      "version": 1,
+      "isActive": true,
+      "severity": "HIGH",
+      "group": "REFUSALS",
+      "subject": "BOUNDARY",
+      "condition": {
+        "metric": "REFUSALS_TO_DATE",
+        "operator": "GTE",
+        "threshold": 15,
+        "unit": "COUNT"
+      },
+      "params": {},
+      "preconditions": [],
+      "title": "{threshold} or more refusals to date",
+      "evidence": {
+        "summary": "{value} refusals since day 1",
+        "unitLabel": "refusals since day 1",
+        "thresholdLabel": "Threshold {threshold}",
+        "context": ""
+      },
+      "action": "Target the mobiliser visit where refusals cluster on the map"
+    },
+    {
+      "ruleId": "R05",
+      "version": 1,
+      "isActive": true,
+      "severity": "HIGH",
+      "group": "",
+      "subject": "BOUNDARY",
+      "condition": {
+        "metric": "COVERAGE_GAP_TO_PLAN",
+        "operator": "GT",
+        "threshold": 15,
+        "unit": "PERCENTAGE_POINTS"
+      },
+      "params": {},
+      "preconditions": [
+        {
+          "metric": "VACCINATIONS_TODAY",
+          "operator": "GT",
+          "value": 0
+        }
+      ],
+      "title": "Coverage more than {threshold} points behind plan",
+      "evidence": {
+        "summary": "Coverage {coverage}% against {plannedCoverage}% planned",
+        "unitLabel": "points behind plan",
+        "thresholdLabel": "Threshold {threshold} points",
+        "context": "{coverage}% against {plannedCoverage}% planned"
+      },
+      "action": "Move a second team in, or extend hours"
+    },
+    {
+      "ruleId": "R06",
+      "version": 1,
+      "isActive": true,
+      "severity": "HIGH",
+      "group": "",
+      "subject": "TEAM",
+      "condition": {
+        "metric": "IMPLIED_VIAL_WASTAGE",
+        "operator": "GT",
+        "threshold": 25,
+        "unit": "PERCENT"
+      },
+      "params": {
+        "dosesPerVial": 50
+      },
+      "preconditions": [],
+      "title": "Implied vial wastage above {threshold}%",
+      "evidence": {
+        "summary": "{value}% implied vial wastage",
+        "unitLabel": "% implied vial wastage",
+        "thresholdLabel": "Threshold {threshold}%",
+        "context": "{vialsUsed} vials used for {childrenVaccinated} children"
+      },
+      "action": "Check opened-vial handling and end-of-day returns"
+    },
+    {
+      "ruleId": "R07",
+      "version": 1,
+      "isActive": true,
+      "severity": "HIGH",
+      "group": "UNVISITED_AREA",
+      "subject": "BOUNDARY",
+      "condition": {
+        "metric": "PLANNED_BLOCKS_WITHOUT_VISITS",
+        "operator": "GTE",
+        "threshold": 4,
+        "unit": "COUNT"
+      },
+      "params": {},
+      "preconditions": [],
+      "title": "{threshold} or more planned blocks with no visits",
+      "evidence": {
+        "summary": "{value} planned blocks with no visits",
+        "unitLabel": "planned blocks with no visits",
+        "thresholdLabel": "Threshold {threshold}",
+        "context": ""
+      },
+      "action": "Revisit skipped streets before moving on"
+    },
+    {
+      "ruleId": "R08",
+      "version": 1,
+      "isActive": true,
+      "severity": "MEDIUM",
+      "group": "",
+      "subject": "BOUNDARY",
+      "condition": {
+        "metric": "MISSED_CHILDREN_OUTSTANDING",
+        "operator": "GTE",
+        "threshold": 30,
+        "unit": "COUNT"
+      },
+      "params": {},
+      "preconditions": [],
+      "title": "{threshold} or more missed children outstanding",
+      "evidence": {
+        "summary": "{value} missed children not yet revisited",
+        "unitLabel": "missed children outstanding",
+        "thresholdLabel": "Threshold {threshold}",
+        "context": ""
+      },
+      "action": "Start with revisits before new streets"
+    },
+    {
+      "ruleId": "R09",
+      "version": 1,
+      "isActive": true,
+      "severity": "MEDIUM",
+      "group": "",
+      "subject": "TEAM",
+      "condition": {
+        "metric": "FIRST_SYNC_TIME",
+        "operator": "GTE",
+        "threshold": "15:00",
+        "unit": "LOCAL_TIME"
+      },
+      "params": {},
+      "preconditions": [
+        {
+          "metric": "RECORDS_TODAY",
+          "operator": "GT",
+          "value": 0
+        }
+      ],
+      "title": "All records synced after {threshold}",
+      "evidence": {
+        "summary": "First sync at {value}, after the {threshold} cut-off",
+        "unitLabel": "first sync of the day",
+        "thresholdLabel": "Threshold {threshold}",
+        "context": ""
+      },
+      "action": "Ask the team to sync at midday"
+    },
+    {
+      "ruleId": "R10",
+      "version": 1,
+      "isActive": true,
+      "severity": "MEDIUM",
+      "group": "",
+      "subject": "TEAM",
+      "condition": {
+        "metric": "FAST_ENTRY_MINUTES",
+        "operator": "GTE",
+        "threshold": 1,
+        "unit": "COUNT"
+      },
+      "params": {
+        "entriesPerMinute": 4
+      },
+      "preconditions": [],
+      "title": "Minutes with {entriesPerMinute} or more entries",
+      "evidence": {
+        "summary": "{value} minute(s) with {entriesPerMinute} or more entries",
+        "unitLabel": "minutes with {entriesPerMinute} or more entries",
+        "thresholdLabel": "Threshold {threshold}",
+        "context": ""
+      },
+      "action": "Ask how entries were made; check the paper tally"
+    },
+    {
+      "ruleId": "R11",
+      "version": 1,
+      "isActive": true,
+      "severity": "MEDIUM",
+      "group": "",
+      "subject": "BOUNDARY",
+      "condition": {
+        "metric": "RECORDS_BY_OTHER_TEAMS",
+        "operator": "GTE",
+        "threshold": 1,
+        "unit": "COUNT"
+      },
+      "params": {},
+      "preconditions": [],
+      "title": "Records inside another team's carré",
+      "evidence": {
+        "summary": "{value} records by {visitingTeam} in {hostTeam}'s carré",
+        "unitLabel": "records by another team",
+        "thresholdLabel": "Threshold {threshold}",
+        "context": ""
+      },
+      "action": "Check for double coverage with the host team"
+    },
+    {
+      "ruleId": "R12",
+      "version": 1,
+      "isActive": true,
+      "severity": "LOW",
+      "group": "",
+      "subject": "TEAM",
+      "condition": {
+        "metric": "FIRST_VACCINATION_TIME",
+        "operator": "GT",
+        "threshold": "09:00",
+        "unit": "LOCAL_TIME"
+      },
+      "params": {},
+      "preconditions": [
+        {
+          "metric": "VACCINATIONS_TODAY",
+          "operator": "GT",
+          "value": 0
+        }
+      ],
+      "title": "First vaccination after {threshold}",
+      "evidence": {
+        "summary": "First vaccination at {value}",
+        "unitLabel": "first vaccination",
+        "thresholdLabel": "Threshold {threshold}",
+        "context": ""
+      },
+      "action": "Check the team reached the take-off point on time"
+    }
+  ]
+}

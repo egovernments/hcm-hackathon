@@ -1,0 +1,22 @@
+{
+  "tenantId": "sample",
+  "campaignNumber": "CMP-SAMPLE",
+  "name": "nOPV2 R1 (sample)",
+  "startDate": "2026-12-20",
+  "totalDays": 5,
+  "timeZone": "Africa/Ndjamena",
+  "meetingTime": "18:00",
+  "boundaries": [
+    { "code": "C28", "name": "Carré 28", "facilityCode": "CS1", "facilityName": "CS Démo",
+      "geometry": { "type": "Polygon", "coordinates": [[[15.0, 12.0], [15.01, 12.0], [15.01, 12.01], [15.0, 12.01], [15.0, 12.0]]] } },
+    { "code": "C29", "name": "Carré 29", "facilityCode": "CS1", "facilityName": "CS Démo",
+      "geometry": { "type": "Polygon", "coordinates": [[[15.01, 12.0], [15.02, 12.0], [15.02, 12.01], [15.01, 12.01], [15.01, 12.0]]] } },
+    { "code": "C31", "name": "Carré 31", "facilityCode": "CS1", "facilityName": "CS Démo",
+      "geometry": { "type": "Polygon", "coordinates": [[[15.02, 12.0], [15.03, 12.0], [15.03, 12.01], [15.02, 12.01], [15.02, 12.0]]] } }
+  ],
+  "teams": [
+    { "login": "team_07", "name": "Team 07", "boundaryCode": "C28" },
+    { "login": "team_08", "name": "Team 08", "boundaryCode": "C29" },
+    { "login": "team_11", "name": "Team 11", "boundaryCode": "C31" }
+  ]
+}

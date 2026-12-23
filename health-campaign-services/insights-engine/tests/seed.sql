@@ -1,0 +1,22 @@
+CREATE OR REPLACE TABLE project_task_entity (tenant_id String, campaign_number String, individual_id String, user_name String, level_five_code String, latitude Nullable(Float64), longitude Nullable(Float64), administration_status String, delivered_to String, task_dates Date, created_time DateTime('UTC')) ENGINE = Memory;
+CREATE OR REPLACE TABLE dm_targets_base (tenant_id String, campaign_number String, level_five_code String, node_level UInt8, target_type String, target_population UInt32) ENGINE = Memory;
+CREATE OR REPLACE TABLE dm_missed_children_daily_by_node (tenant_id String, campaign_number String, level_five_code String, node_level UInt8, task_dates Date, children_outstanding UInt32) ENGINE = Memory;
+CREATE OR REPLACE TABLE dm_cdd_sync_hourly (tenant_id String, campaign_number String, user_name String, synced_hour DateTime('UTC'), records UInt32) ENGINE = Memory;
+CREATE OR REPLACE TABLE dm_stock_transactions (tenant_id String, campaign_number String, facility_type String, facility_name String, event_type String, reason String, quantity_sum UInt32, transaction_date Date) ENGINE = Memory;
+INSERT INTO dm_targets_base SELECT 'sample', 'CMP-SAMPLE', arrayJoin(['C28','C29','C31']), 5, 'INDIVIDUAL', 200;
+-- 21 Dec (day 2). One record a minute from 07:30 UTC = 08:30 in Chad.
+INSERT INTO project_task_entity SELECT 'sample', 'CMP-SAMPLE', concat('a', toString(number)), 'team_07', 'C28', 12.005, 15.005, 'ADMINISTRATION_SUCCESS', 'INDIVIDUAL', '2026-12-21', toDateTime('2026-12-21 07:30:00','UTC') + number*60 FROM numbers(100);
+INSERT INTO project_task_entity SELECT 'sample', 'CMP-SAMPLE', concat('b', toString(number)), 'team_07', 'C28', 12.005, 15.005, 'BENEFICIARY_REFUSED', 'INDIVIDUAL', '2026-12-21', '2026-12-21 10:00:00' FROM numbers(12);
+INSERT INTO project_task_entity SELECT 'sample', 'CMP-SAMPLE', concat('c', toString(number)), 'team_08', 'C29', 12.005, 15.015, 'ADMINISTRATION_SUCCESS', 'INDIVIDUAL', '2026-12-21', toDateTime('2026-12-21 07:30:00','UTC') + number*60 FROM numbers(50);
+INSERT INTO project_task_entity SELECT 'sample', 'CMP-SAMPLE', concat('d', toString(number)), 'team_08', 'C29', 12.005, 15.015, 'BENEFICIARY_REFUSED', 'INDIVIDUAL', '2026-12-21', '2026-12-21 10:00:00' FROM numbers(10);
+INSERT INTO project_task_entity SELECT 'sample', 'CMP-SAMPLE', concat('e', toString(number)), 'team_11', 'C31', 12.005, 15.025, 'ADMINISTRATION_SUCCESS', 'INDIVIDUAL', '2026-12-21', toDateTime('2026-12-21 07:30:00','UTC') + number*60 FROM numbers(110);
+-- 22 Dec (day 3). C31 records nothing; team_07 strays into C29 without changing the carré in the app; team_08 starts at 09:47 and enters 5 records in one minute.
+INSERT INTO project_task_entity SELECT 'sample', 'CMP-SAMPLE', concat('f', toString(number)), 'team_07', 'C28', 12.005, if(number < 6, 15.015, 15.005), 'ADMINISTRATION_SUCCESS', 'INDIVIDUAL', '2026-12-22', toDateTime('2026-12-22 07:30:00','UTC') + number*60 FROM numbers(40);
+INSERT INTO project_task_entity SELECT 'sample', 'CMP-SAMPLE', concat('g', toString(number)), 'team_07', 'C28', 12.005, 15.005, 'BENEFICIARY_REFUSED', 'INDIVIDUAL', '2026-12-22', '2026-12-22 10:00:00' FROM numbers(18);
+INSERT INTO project_task_entity SELECT 'sample', 'CMP-SAMPLE', concat('h', toString(number)), 'team_08', 'C29', 12.005, 15.015, 'ADMINISTRATION_SUCCESS', 'INDIVIDUAL', '2026-12-22', '2026-12-22 08:47:00' FROM numbers(5);
+INSERT INTO project_task_entity SELECT 'sample', 'CMP-SAMPLE', concat('i', toString(number)), 'team_08', 'C29', 12.005, 15.015, 'BENEFICIARY_REFUSED', 'INDIVIDUAL', '2026-12-22', '2026-12-22 10:00:00' FROM numbers(4);
+-- Another campaign, which must never be counted.
+INSERT INTO project_task_entity SELECT 'sample', 'OTHER', concat('z', toString(number)), 'team_11', 'C31', 12.005, 15.025, 'ADMINISTRATION_SUCCESS', 'INDIVIDUAL', '2026-12-22', '2026-12-22 08:00:00' FROM numbers(50);
+INSERT INTO dm_missed_children_daily_by_node VALUES ('sample','CMP-SAMPLE','C28',5,'2026-12-22',41), ('sample','CMP-SAMPLE','C29',5,'2026-12-22',29);
+INSERT INTO dm_cdd_sync_hourly VALUES ('sample','CMP-SAMPLE','team_07','2026-12-22 11:00:00',58), ('sample','CMP-SAMPLE','team_08','2026-12-22 14:00:00',9);
+INSERT INTO dm_stock_transactions VALUES ('sample','CMP-SAMPLE','STAFF','team_07','ISSUED','',5,'2026-12-21'), ('sample','CMP-SAMPLE','STAFF','team_07','RETURNED','',1,'2026-12-22'), ('sample','CMP-SAMPLE','STAFF','team_08','ISSUED','',1,'2026-12-21');

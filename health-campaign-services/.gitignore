@@ -93,3 +93,6 @@ frontend/micro-ui/web/micro-ui-internals/node_modules/*
 __pycache__/
 *.py[cod]
 *$py.class
+
+# Local copy of the hackathon brief: must not be published
+/insights-engine/docs/brief/

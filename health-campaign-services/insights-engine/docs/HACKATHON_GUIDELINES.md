@@ -196,6 +196,8 @@ Issued to the team contact. Team guidance: save it for the final integration. Pa
 
 ### Ask the organisers
 
+These are requests for access, data and answers. We build the whole product ourselves, so use a labelled stand-in rather than wait (`HACKATHON_CONTEXT.md` section 1d).
+
 | # | Question | Why it matters |
 |---|---|---|
 | 1 | Where can we **write** the recommendations table? | The sandbox database is read-only, but deliverable 2 needs a table in the analytics store that Superset reads. **Blocker.** |
@@ -210,7 +212,7 @@ Issued to the team contact. Team guidance: save it for the final integration. Pa
 ### Settle in the team
 
 - **Where supervisors decide.** `HACKATHON_CONTEXT.md` says the field app. The Q&A document says Superset, or a small web page.
-- **Run time.** The architecture document says the job runs at 18:30, after the 6 PM meeting. It must finish before 18:00.
+- **Run time.** Settled on 22 Dec: a cron job step starts the engine at 17:00 local time. It must finish before 18:00.
 - **AI.** The brief doesn't ask for AI, but the guidelines encourage it where it adds value. The Q&A document leaves how to combine the two open (question 23).
 - **Licence.** The repo has no licence at its root. Deliverable 10 needs an open one.
 - **Which environment.** Three are mentioned: the hackathon sandbox (tenant `kb`), `health-demo` and `unified-qa`. The bot's checks expect sandbox data.

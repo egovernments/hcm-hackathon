@@ -1,6 +1,6 @@
 # Hackathon context: Supervisor Next Best Action
 
-Living context file for the hackathon. Copy this folder into the hackathon project so it starts with full context.
+Living context file for the hackathon. Paths such as `mdms/` and `engine/` are relative to `health-campaign-services/insights-engine/`.
 Last updated: 2026-12-22
 
 - **Hackathon starts:** 2026-12-22
@@ -34,8 +34,8 @@ Full detail in `ARCHITECTURE.md`.
 
 | # | We build | Who uses it | Priority |
 |---|---|---|---|
-| 1 | **Rules table**: 12 rules, each a SQL query plus thresholds; per campaign, versioned, with audit fields; loaded from the backend (no screen) | Technical team | Must-have |
-| 2 | **Daily cron job**: runs the rule queries every evening and saves the results | Automatic | Must-have |
+| 1 | **Ruleset in MDMS**: 12 rules, each configured on its own and with **its own version**; one ruleset per campaign, copied from the default in `mdms/default-ruleset.json`. The draft names a metric per rule and keeps SQL out of MDMS (agreed); the generator is in `engine/` | Campaign manager, technical team | Must-have |
+| 2 | **Daily cron job at 17:00**: one of its steps starts the insights engine, which turns the rules into SQL, runs them on the database and saves the results for Superset and the app | Automatic | Must-have |
 | 3 | **Recommendations table**: one row per rule, per carré, per day (every check saved; triggered ones are the recommendations) | Read by Superset and the web page | Must-have |
 | 4 | **Superset dashboard**: role-based (CS supervisor sees their CS; campaign manager sees their CSs); ranked insights, "came back" flag, time-range comparison, yesterday's decision vs today's result, active rules (read-only) | CS supervisors, campaign managers | Must-have |
 | 5 | ~~Decision log web page~~: **replaced by the field app insights page**, see section 1b | | |
@@ -59,12 +59,27 @@ After the daily run, the CS supervisor gets the insights **in the field app** an
 | 9 | **Decision log table**: every accept or reject, with time and audit details | Read by Superset for "yesterday's decision vs today's result" and by the team that tunes rules |
 | 10 | **Small API** between the app and ClickHouse: get recommendations for my CS and day; post a decision | The app can't query ClickHouse directly |
 
+### Change to accept / reject (2026-12-23, USER; replaces rows 8 and 9 above where they differ)
+- Each supervisor accepts or rejects **a rule once per version**, not every card every day. After that, the option disappears for that rule until its version changes.
+- Rejecting needs a reason.
+- **Suggest a recommendation** is a separate option. It is hidden while accept / reject is showing, and available any time after the supervisor has decided.
+- A decision is final: the Undo button goes.
+- On a card with more than one rule (such as R03 and R04), **each rule has its own Accept / Reject buttons**.
+- Three APIs for the app: fetch insights, accept or reject, suggest. Design proposed, not agreed yet.
+- Effect: we no longer record a decision on each card each day, so "yesterday's decision vs today's result" can't be shown per card.
+
 ### Why the app (two purposes)
 1. **Ease of use:** the supervisor sees the brief on the phone they already carry, in time for the meeting. Superset stays the place for full detail.
 2. **Feedback and audit:** every rejection records what the supervisor would do instead and why. This is the decision log, and it is the input for improving the rules.
 
+### Feedback engine (agreed 2026-12-22)
+- The Reject popup will become **feedback per rule**. The supervisor's "today's insight" page stays, with an updated UI.
+- Feedback from all supervisors goes to a **feedback engine**, which regularly generates a report for the **campaign manager**: which rules are working, and what supervisors say about each.
+- The campaign manager can then change that campaign's ruleset in MDMS. A changed rule gets a new rule version.
+- Not decided: feedback options, report frequency and format, and how the manager edits MDMS.
+
 ### What "the engine improves" means (rules only, no ML)
-The engine stays rules only. Improvement is a human loop: the technical team reviews rejection rates and reasons per rule (in Superset) and publishes a new rule version with changed thresholds or a changed action. Each decision row stores the rule version it was made against, so before and after can be compared.
+The engine stays rules only. Improvement is a human loop: the campaign manager reads the feedback report and changes a rule's threshold or action in MDMS, which raises that rule's version. Each feedback row stores the rule version it was made against, so before and after can be compared.
 
 ### Fit with the existing app (checked in the code)
 - The app already has FCM push: `lib/notification_service.dart`, `lib/blocs/push_notification/push_notification.dart`.
@@ -77,7 +92,7 @@ The engine stays rules only. Improvement is a human loop: the technical team rev
 |---|---|
 | Decision ID | UUID, made on the device |
 | Recommendation key | campaign, boundary code, campaign day, rule ID |
-| Rule version | v1 |
+| Rule version | 1 |
 | Decision | ACCEPTED / REJECTED |
 | Supervisor's recommendation | "Send the religious leader instead; the mobiliser went yesterday" (reject only) |
 | Reason | free text (reject only) |
@@ -98,12 +113,68 @@ The newer official brief lists "a penalty model" as baseline deliverable 3, with
 
 ---
 
+## 1d. We build the whole product (2026-12-22)
+
+**There is no backend team, technical team or other team to hand work to.** Our six members design, build, deploy and test every part. "The technical team" anywhere in our notes means us. Organisers can give us access, data and answers, but they build nothing for us, and no part of the build should wait for them if a labelled stand-in will do.
+
+| Part | State on 2026-12-22 |
+|---|---|
+| Default ruleset (`mdms/default-ruleset.json`) | Drafted |
+| MDMS schema, and loading rulesets into MDMS | Schema written; loading to do |
+| Insights engine, or rules job (`health-campaign-services/insights-engine/`) | Built; tested on made-up data only; 10 of 12 rules |
+| Real campaign, facility and team assignments | To do; a sample file stands in |
+| Insights and feedback API for the app | To do; requirements in Links |
+| Insights page in the field app | Basic UI built on sample data; to be updated and connected |
+| Feedback per rule, replacing the Reject popup | To do |
+| Feedback engine and the campaign manager's report | To do |
+| A way for the campaign manager to change rules in MDMS | To do; not designed |
+| Push notification: Firebase setup, sending and opening | To do |
+| Superset dashboard | To do |
+| Deployment and the 17:00 cron job, finishing before 18:00 | To do |
+| Penalty model | In scope; not defined yet (section 1c) |
+| `SUBMISSION.md`, video and deck | To do |
+
+**What only others can give us:** sandbox access and seed data, a writable database if the sandbox stays read-only, carré and zone shapes, and the definition of a block.
+
+---
+
+## 1e. Ruleset JSON structure (final, confirmed 2026-12-22)
+
+The keys are fixed. Values such as thresholds and wording can change later.
+
+- **One MDMS record per campaign**, with `uniqueIdentifier` = campaign number and `data` = `{ campaignNumber, rules: [...] }`. The MDMS schema is `mdms/ruleset-schema.json`, code `HCM-INSIGHTS.Ruleset`; it isn't loaded into MDMS yet.
+- **Each rule:** `ruleId`, `version`, `isActive`, `severity`, `group`, `subject`, `condition { metric, operator, threshold, unit }`, `params`, `preconditions [{ metric, operator, value }]`, `title`, `evidence { summary, unitLabel, thresholdLabel, context }`, `action`.
+- **`group`:** rules in one group that fire for the same place show as one card, led by the most urgent rule. R03 and R04 share `REFUSALS`; R02 and R07 share `UNVISITED_AREA`. Results are still saved per rule. The app and Superset read the `insights_cards` view.
+- **Every key is read by the engine**; a test checks this. **Every rule has every key** (decided 2026-12-23): when a rule doesn't need `group`, `params`, `preconditions` or `evidence.context`, it holds `""`, `{}`, `[]` or `""`. Only the names inside `params` differ by rule. `code` was removed on 2026-12-23 because nothing read it.
+- **No `sources` key** (removed 2026-12-23): nothing read it. Each rule's data source is in `README.md`, checked by a test.
+- **No SQL in the JSON.** Text is in English for the demo. Feedback options are the same for every rule, so they aren't in the JSON.
+- Switching a whole ruleset off is done with the MDMS record's own `isActive`.
+
+Values suggested, **not agreed**: R01 wording "No vaccinations received yet"; R02 and R07 `isActive: false` until we have zone data.
+
+### Outside review of a 12-rule setup (read 2026-12-22)
+
+We were given a review and two example configurations. They propose replacing the 12 rules with six policies. They look AI-generated, use invented data, and the examples are marked as not validated by an engine. The screen they review isn't in our repo. We use them as advice only.
+
+| Idea | Our view (not agreed unless marked adopted) |
+|---|---|
+| "No data" isn't "no work" | Take: a new rule that says "Confirm reporting" when a team hasn't synced |
+| One problem, one card | **Adopted:** the `group` key |
+| Give tomorrow's number, such as "420 left, 3 days to go: aim for 140 tomorrow" | Take: a new pace rule |
+| Close delivery at 17:00, run at 17:30 | Consider when the cron time is settled |
+| Replace the 12 rules | Don't: it postpones refusals and "another team's carré", which the official demo needs |
+| Its JSON format | Don't: over 200 lines per policy, too complex to edit |
+
+---
+
 Key clarifications from the discussion:
 - **Superset** is a dashboard tool: it reads the database and shows charts; it doesn't store our data and can't take input. Hence the separate web page for decisions.
-- **Daily findings** are saved in the recommendations table in ClickHouse, the same database Superset reads.
-- **Rules = queries + parameters + labels.** Thresholds stay outside the SQL. The doc doesn't say who edits rules, when or how; default is the technical team, per campaign, from the backend.
+- **Daily findings** are saved in the recommendations table in **Postgres** (changed 2026-12-22; was ClickHouse). How Superset reads them is open, see section 6.
+- **Rules = queries + parameters + labels.** Thresholds stay outside the SQL. The doc doesn't say who edits rules, when or how; now the campaign manager, per campaign, in MDMS; we build that.
 - **"CS"** = health facility (Centre de Santé) supervisor, not "campaign supervisor".
-- **Boundary of a record:** start with the boundary code on the record (`locality` / `level_five_code`); add a GPS check only if the organizers give carré outlines.
+- **Boundary of a record: by GPS, not by the carré selected in the app** (corrected 2026-12-22; the brief requires it). A record counts in the carré its GPS point falls in. The app saves whatever carré is selected, so a team working in B with A selected would otherwise count for A. The selected carré is used only when GPS can't tell (missing, 0,0, or outside every outline), and each run logs how many records that was. Built in the engine (`metrics/placed_records.sql`), tested on made-up outlines.
+  - **Still needed:** the real carré outlines (the mock says IASO or the boundary service). Without them every record falls back to the selected carré.
+  - **Limits:** delivery records carry the household's saved GPS, not a new reading. The backend passes no GPS accuracy, so poor readings can't be filtered. R08 reads a table already totalled per carré, so it can't be re-placed by GPS.
 - **The mock** (`Supervisor End of Day Meeting.html`, received 2026-12-21) is a Superset-looking prototype with invented data; its "Metric definitions" tab gives real table and column names. Summary in `ARCHITECTURE.md` section 7.
 
 ---
@@ -173,7 +244,7 @@ Notes from the analysis:
 | Can't be reviewed | A programme manager can't see the rules without reading code. |
 | Can't be versioned | If 10 refusals becomes 8 mid-campaign, nothing shows which rule produced day 3's action and which produced day 5's. |
 | Can't be tuned per campaign | Measles and polio, or large and small carrés, may need different thresholds; today that needs a developer to edit and redeploy. |
-- **Fix:** rules live in versioned configuration; each stored row records its rule version.
+- **Fix:** rules live in versioned configuration; each stored row records its ruleset version.
 
 ### 4.4 The meeting's decisions leave no trace
 - **Today:** the mock says to "agree an owner for each" action, but there's nowhere to record it.
@@ -213,18 +284,25 @@ Kept as submitted. It predates the change in section 1b and still says recommend
 
 ## 6. Open questions and risks
 
-- **Where we write (blocker):** the sandbox database (PostgreSQL and ClickHouse) is read-only for teams. We need somewhere to store recommendations, decisions and the readiness log that Superset can read. First choice: ask the organisers for a writable ClickHouse database of our own. Fallback: run our own ClickHouse container on the sandbox and ask them to connect Superset to it; its data is lost on redeploy.
-- **Run time:** the brief assumes the supervisor's end-of-day meeting is at 18:00 local time. The current Airflow job is set to 18:30, so it must move earlier and finish before 18:00.
+- **Where we write (blocker):** the sandbox database (PostgreSQL and ClickHouse) is read-only for teams. We need somewhere to store recommendations, decisions and the readiness log that Superset can read. First choice: request a writable database. If that takes time, don't wait: run our own ClickHouse container on the sandbox and ask them to connect Superset to it; its data is lost on redeploy.
+- **Recommendations in Postgres (decided 2026-12-22), open points:**
+  - Layout: the team's idea is a separate table per supervisor. Suggested alternative: one shared table filtered by health facility, with changes saved in the decision log. Not decided.
+  - The brief asks for the recommendations table "in the analytics store" that Superset reads. Either copy the rows from Postgres to ClickHouse, or connect Superset to Postgres; we decide and build it.
+- **Ruleset history in MDMS:** confirm whether MDMS keeps old rule versions after an update. If it overwrites them, save a copy of the rule with each run, or keep each version as its own MDMS record.
+- **Run time (decided 2026-12-22):** the insights engine starts as a step in a cron job at **17:00**, before the 18:00 meeting. We read this as the campaign's local time. The daily run itself is fixed; **17:00 is the working time and may change**, so keep it as a setting. If it moves, recheck R09's threshold, which must be earlier than the run. This replaces the 18:30 in older notes.
+  - **R09's limit is 15:00, not the brief's 17:00** (decided 2026-12-23): a 17:00 run can't see a first sync that happens after 17:00. Teams that first sync after 17:00 are still missed. If the run time moves, recheck this.
+  - **R01 can be wrong:** a team that worked but hasn't synced by 17:00 looks like a team with no vaccinations. Suggestion: word it as "no vaccinations received yet".
+  - Records that arrive after 17:00 miss that evening's insights.
 - **Penalty model:** definition open (section 1c).
 - **Firebase:** the team will set it up and add `google-services.json`. Push needs that file in `android/app` and a build with `-PUSE_GOOGLE_SERVICES`.
-- **Data access (blocker):** the rules read from `project_task_entity`, `dm_stock_transactions`, `dm_missed_children_daily_by_node`, `dm_cdd_sync_hourly`, `dm_suspected_fraud`, `dm_targets_base` and the microplan zones. Ask the organizers early for access, or for sample data.
+- **Data access (blocker):** the rules read from `project_task_entity`, `dm_stock_transactions`, `dm_missed_children_daily_by_node`, `dm_cdd_sync_hourly`, `dm_suspected_fraud`, `dm_targets_base` and the microplan zones. Until we have access, we build and test against our own made-up data (`tests/seed.sql`).
 - **Thresholds not agreed:** the brief says the starting rules are the mock's and "haven't been agreed". Keep every threshold in configuration.
 - **Assumed personas:** vaccination teams and district/campaign managers are marked "(assumed)" in the brief.
 - **Overlap with #3 (Anomaly Flagging):** confirm whether they're separate tracks.
 - **Hackathon format:** 22–24 December; rules, criteria and submission items are in `HACKATHON_GUIDELINES.md`. The submission deadline is not announced.
 - **The mock:** received 2026-12-21 (see `ARCHITECTURE.md` section 7).
 - **Field app change (section 1b), open points:**
-  - Who sends the push? The existing backend `NOTIFICATION` service (we need its send API), or the cron job calling FCM directly.
+  - We send the push ourselves. Open: through the existing `NOTIFICATION` service (`egov-notification-push` and `health-notification-service` are both in `health-campaign-services`), or from the rules job straight to FCM.
   - Facility → boundary: the push targets a facility ID, but recommendations are keyed by boundary code; we need the CS's boundary code for each facility.
   - Offline: does a decision need to be saved offline and synced later, like other app data, or is online-only enough for the demo?
   - Reject reason: free text only, or a short preset list plus free text? A preset list is easier to analyse per rule.
@@ -236,36 +314,76 @@ Kept as submitted. It predates the change in section 1b and still says recommend
 
 ## 7. Decision log
 
-| Date | Decision |
-|---|---|
-| 2026-12-21 | Read all 6 problem statements; analysis ranked #2 Dedup first and #6 Next Best Action second. |
-| 2026-12-21 | Team chose #6 Supervisor Next Best Action. |
-| 2026-12-21 | Wrote the "Your understanding of the use case" text for the registration form. |
-| 2026-12-21 | Created this context file and the team page (Claude artifact). |
-| 2026-12-21 | Architecture: ClickHouse is the analytics store; rules live in a versioned table in ClickHouse; a scheduled job runs SQL rules. |
-| 2026-12-21 | Source data will be provided by the organizers; no data generator. |
-| 2026-12-21 | Wrote the high-level architecture: `ARCHITECTURE.md` and the architecture page. |
-| 2026-12-21 | Received the mock ("Supervisor End of Day Meeting.html"); took its table and column names as working assumptions. |
-| 2026-12-22 | Final scope agreed: rules table, daily cron job, recommendations table, Superset dashboard (view only), decision log web page (differentiator). |
-| 2026-12-22 | Rules are per campaign, loaded from the backend with versioning and audit; no rule-editing screen in the first release. |
-| 2026-12-22 | Every daily check is saved (not only failures), so improvement and time-range comparisons are possible. |
-| 2026-12-22 | Boundary of a record: use the record's boundary code first; GPS check only if carré outlines are provided. |
-| 2026-12-22 | Change: after the daily run, every CS supervisor gets a push notification and sees an insights brief page in the field app, one card per recommendation (Severity, Team, Locality, Issue, Detail, Action for tomorrow). |
-| 2026-12-22 | Change: each card can be accepted or rejected; a rejection captures the supervisor's own recommendation and reason; every decision goes to an append-only decision log with time and audit details. Replaces the separate decision log web page. |
-| 2026-12-22 | Penalty model confirmed in scope (baseline deliverable 3 in the newer brief). How it works is not decided yet. |
-| 2026-12-22 | We push only to the `the-daily-dozen` branch, no other branch. |
-| 2026-12-22 | The team will set up Firebase and add `google-services.json` for push notifications. |
-| 2026-12-22 | Team size confirmed as 6: Sruthi, Jatin, Bhaswat, Salaudeen, Pranav, Mayank. Matches the master sheet and `teams.yml` on `main`. The guidelines say 3 to 5, so check with the organisers. |
+Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the official brief requires it. **USER** = the user decided it. **CLAUDE** = a guess nobody has confirmed; don't treat it as settled. **UNTRACED** = no message found that decided it. **Event** = something that happened, not a decision.
+
+| Date | Decision | Source |
+|---|---|---|
+| 2026-12-21 | Read all 6 problem statements; analysis ranked #2 Dedup first and #6 Next Best Action second. | Event |
+| 2026-12-21 | Team chose #6 Supervisor Next Best Action. | USER |
+| 2026-12-21 | Wrote the "Your understanding of the use case" text for the registration form. | Event |
+| 2026-12-21 | Created this context file and the team page (Claude artifact). | Event |
+| 2026-12-21 | Architecture: ClickHouse is the analytics store; rules live in a versioned table in ClickHouse; a scheduled job runs SQL rules. | CLAUDE; replaced |
+| 2026-12-21 | Source data will be provided by the organizers; no data generator. | USER, BRIEF |
+| 2026-12-21 | Wrote the high-level architecture: `ARCHITECTURE.md` and the architecture page. | Event |
+| 2026-12-21 | Received the mock ("Supervisor End of Day Meeting.html"); took its table and column names as working assumptions. | CLAUDE: the names are assumptions |
+| 2026-12-22 | Final scope agreed: rules table, daily cron job, recommendations table, Superset dashboard (view only), decision log web page (differentiator). | USER; partly replaced |
+| 2026-12-22 | Rules are per campaign, loaded from the backend with versioning and audit; no rule-editing screen in the first release. | USER for per campaign, versioning and audit; UNTRACED for no editing screen |
+| 2026-12-22 | Every daily check is saved (not only failures), so improvement and time-range comparisons are possible. | UNTRACED |
+| 2026-12-22 | ~~Boundary of a record: use the record's boundary code first; GPS check only if carré outlines are provided.~~ Replaced the same day, see next row. | CLAUDE: wrong, against the brief |
+| 2026-12-22 | **Boundary of a record: the carré its GPS point falls in, as the brief requires.** The selected carré is only the fallback, and every run logs how often it was used. | BRIEF, USER; the fallback is CLAUDE |
+| 2026-12-22 | Change: after the daily run, every CS supervisor gets a push notification and sees an insights brief page in the field app, one card per recommendation (Severity, Team, Locality, Issue, Detail, Action for tomorrow). | USER; beyond the brief |
+| 2026-12-22 | Change: each card can be accepted or rejected; a rejection captures the supervisor's own recommendation and reason; every decision goes to an append-only decision log with time and audit details. Replaces the separate decision log web page. | USER; beyond the brief |
+| 2026-12-22 | Penalty model confirmed in scope (baseline deliverable 3 in the newer brief). How it works is not decided yet. | BRIEF, USER |
+| 2026-12-22 | We push only to the `the-daily-dozen` branch, no other branch. | USER |
+| 2026-12-22 | The team will set up Firebase and add `google-services.json` for push notifications. | USER |
+| 2026-12-22 | Team size confirmed as 6: Sruthi, Jatin, Bhaswat, Salaudeen, Pranav, Mayank. Matches the master sheet and `teams.yml` on `main`. The guidelines say 3 to 5, so check with the organisers. | USER |
+| 2026-12-22 | Change: recommendations are stored in **Postgres**, not ClickHouse, and kept separate per supervisor, who can modify their own. Supersedes the earlier "saved in ClickHouse" notes. Table layout is open (section 6). | USER; **differs from the brief**, see below |
+| 2026-12-22 | The app gets two APIs: read insights (from ClickHouse) and save an accept, or a reject with a reason. Requirements doc is in Links (we build both APIs); it proposes writing decisions to one shared Postgres `decision_log`, which the team still has to confirm. | USER; the shared `decision_log` is CLAUDE |
+| 2026-12-22 | Change: no version per rule. Each campaign has one ruleset in MDMS, with audit details and a version for the whole ruleset. Reason: the original problem was rules hard-coded in the dashboard, and MDMS solves that. Recommendation and decision rows store the ruleset version. | USER; replaced |
+| 2026-12-22 | Change: every rule is configured independently and has its own version; every campaign has its own ruleset in MDMS, starting from a default. Supersedes the "no version per rule" row above. | USER, BRIEF |
+| 2026-12-22 | Change: the Reject popup becomes feedback per rule, sent to a feedback engine that regularly reports to the campaign manager, who can change the campaign's ruleset in MDMS. | USER; beyond the brief |
+| 2026-12-22 | Built a first version of the insights engine, `insights-engine/`: turns each rule into a ClickHouse query, saves insights to Postgres, and keeps a readiness log. 10 of 12 rules work on made-up data; R02 and R07 need zone and block data. Not yet run on real data. Its README lists scope, gaps and assumptions. | Event |
+| 2026-12-22 | Drafted the default ruleset, `mdms/default-ruleset.json`: the brief's 12 rules and thresholds, each at version 1. Awaiting team review. | BRIEF for rules and thresholds; CLAUDE for wording and `params` |
+| 2026-12-22 | The insights engine is started by a step in a cron job at 17:00. It converts the ruleset JSON to SQL, runs the queries, saves the results, and the insights show in the Superset dashboard. | USER, BRIEF |
+| 2026-12-22 | The daily cron run is fixed. Its time is 17:00 for now and may change later, so it stays a setting. | USER |
+| 2026-12-22 | Keep all three result tables: `insights`, `insights_run` and `insights_run_rule`. | USER |
+| 2026-12-22 | Read an outside review of a 12-rule setup. Three ideas proposed for us; nothing adopted yet (section 1e). | Event |
+| 2026-12-22 | Ruleset JSON structure confirmed as final, with an optional `group` key so that one problem gives one card (section 1e). Applied to the JSON, engine and guide, and the MDMS schema is written. | USER |
+| 2026-12-22 | We are the only ones building: assume no backend team or other team. Every part of the product is ours (section 1d). | USER |
+| 2026-12-23 | Set up `CLAUDE.md`, a local copy of the official brief, decision sources in this log, and the `/verify-answer` command. | USER |
+| 2026-12-23 | Rework on uncommitted hackathon work is never a reason against an option. | USER |
+| 2026-12-23 | Removed `sources` from the ruleset JSON and schema. Data sources are documented in the engine README instead, as deliverable 6 asks. | USER questioned the key; the README table and test are CLAUDE |
+| 2026-12-23 | The ruleset JSON holds no key that nothing reads. Removed `code` and all empty keys. | USER |
+| 2026-12-23 | Keep `condition.unit` (`COUNT`, `PERCENT`, `PERCENTAGE_POINTS`, `LOCAL_TIME`). The engine uses it only to tell a time from a number. | USER |
+| 2026-12-23 | R09's limit is `15:00`. The cron job stays at 17:00. Differs from the brief's 17:00. | USER |
+| 2026-12-23 | Every rule has every key, with an empty value when unused. Replaces "removed all empty keys" above. | USER |
+| 2026-12-23 | Engine fixes: any number of `preconditions`; a repeated `ruleId` fails only those rules, not the run; assigned teams with no records count as 0; `params` must be more than 0 (engine and schema). Tested with 46 variations of the ruleset, on made-up data. | USER |
+| 2026-12-23 | Accept / reject is once per supervisor, per rule, per version. A suggestion can be sent any time after deciding. Three app APIs: fetch, decide, suggest. | USER |
+| 2026-12-23 | Nothing of ours goes in a `hackathon` folder: the whole repo exists for the hackathon, so each part goes in the repo folder it belongs to. Engine, ruleset (`mdms/`) and our docs (`docs/`) are in `health-campaign-services/insights-engine/`; `CLAUDE.md` and the `/verify-answer` command (`.claude/skills/`) are at the repo root; the app screens stay in the field app. Moved 2026-12-23. | USER |
+| 2026-12-23 | No Undo after accept / reject. On a grouped card, each rule has its own buttons. | USER |
+
+### Where we differ from the brief, or may (found 2026-12-23, not decided)
+
+| Brief | Ours | To settle |
+|---|---|---|
+| Deliverable 2: "A recommendations table in the analytics store" that Superset reads from | Saved in Postgres | Copy the rows to the analytics store, or confirm that Superset reading Postgres is acceptable |
+| Deliverable 4: records assigned "to the carré they fall in, using location, with the login kept only as a label" | R06, R09, R10 and R12 count by login and show on the team's assigned carré | Is that acceptable for rules about a team? |
+| Starting rule: "all records synced after 17:00" (marked "not yet agreed") | R09 uses 15:00 | Decided; recheck when the organisers' frozen rule table arrives |
+| Deliverable 4: assigned "using location" | R08 reads a table already totalled per carré, so it can't count by GPS | Accept it, or work out missed children from single records if the data allows |
 
 ---
 
 ## Links
 
+- Insights engine: `../README.md`
 - Rules, submission and official brief: `HACKATHON_GUIDELINES.md` in this folder
+- **Official brief, word for word:** `brief/OFFICIAL_BRIEF.md`, a local copy that git ignores. `brief/evaluation-not-the-brief.md` is an evaluation, not the brief.
 - Newer official brief (Google Doc): https://docs.google.com/document/d/16kShwc8FoPdYb_DBjCjXfdsAumJ8z4Jh_Z0iFGNp4nE/edit
 
 - Problem statements (Google Doc): https://docs.google.com/document/d/1jyHb9a6mb5eNvNIwPwYB5fMvQVroYuUx4n_jNr5uBU0/edit?tab=t.oeq8qkegxswb
 - Architecture: `ARCHITECTURE.md` in this folder · page: https://claude.ai/artifact/1bku4PcPd99azv2WXkzJmc
+- Insights API requirements, which we build ourselves: https://claude.ai/artifact/FBfC87CMtjALU2cu8KFnRb (private until shared)
+- Ruleset JSON guide, explains every key in `mdms/default-ruleset.json`: https://claude.ai/artifact/7sLEs1kAAkgyf45jEpHoGj (private until shared)
 - Team page (Claude artifact): https://claude.ai/artifact/FEc2t8pjA4cnKFidAjNvVN (slug `73463323-6d34-4b54-94c3-428bef53b8e9`, private until shared from claude.ai)
 
 ---
