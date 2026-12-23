@@ -515,8 +515,8 @@ paths:
                       id: 2c4e6a8b-0d1f-4b3a-8c5e-7a9b1d3f5e7c
                       tenantId: demo
                       contextId: CMP-DEMO-01
-                      spec: { tenantId: demo, contextId: CMP-DEMO-01, templateCode: USER_PERFORMANCE, format: XLSX }
-                      templateCode: USER_PERFORMANCE
+                      spec: { tenantId: demo, contextId: CMP-DEMO-01, templateCode: COVERAGE_BY_BOUNDARY, format: XLSX }
+                      templateCode: COVERAGE_BY_BOUNDARY
                       templateVersion: 1
                       scopeKey: demo|CMP-DEMO-01|PROVINCE_SUPERVISOR|BND_PROVINCE_A
                       owner: 3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1
@@ -624,7 +624,7 @@ paths:
                 value:
                   RequestInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-download-02 }
                   tenantId: demo
-                  id: 9e8d7c6b-5a4f-4e3d-a2c1-b0a9f8e7d6c5
+                  id: 7b9d1f3a-5c7e-4a9b-8d1f-3a5c7e9b1d3f
       responses:
         '200':
           description: One link per part.
@@ -648,7 +648,7 @@ paths:
                   summary: One zip from object storage
                   value:
                     ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-download-02, resMsgId: res-download-02, status: successful }
-                    runId: 9e8d7c6b-5a4f-4e3d-a2c1-b0a9f8e7d6c5
+                    runId: 7b9d1f3a-5c7e-4a9b-8d1f-3a5c7e9b1d3f
                     files:
                       - part: 1
                         fileName: STOCK_MOVEMENTS_CMP-DEMO-01_BND_PROVINCE_A_2026-11-01_2026-12-20.zip
@@ -995,7 +995,7 @@ paths:
                       endReason: CAMPAIGN_END
                       nextRunAt: '2026-12-28T05:00:00Z'
                       status: ACTIVE
-                      createdAt: '2026-12-23T08:00:00Z'
+                      createdAt: '2026-12-14T08:00:00Z'
                 dailyWithUserEnd:
                   summary: Ends on the user's date
                   value:
