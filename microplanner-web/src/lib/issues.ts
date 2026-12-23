@@ -138,6 +138,22 @@ export function fixKind(fix: Fix): FixKind {
   return "number";
 }
 
+/** The button that opens the edit form. */
+export function otherWords(fix: Fix): string {
+  switch (fixKind(fix)) {
+    case "vehicle":
+      return "Another vehicle…";
+    case "number":
+      return "Another number…";
+    case "position":
+      return "Another place…";
+    case "move":
+      return "Another site…";
+    default:
+      return "Yes, but change it first…";
+  }
+}
+
 /** What the user typed into the edit form, as text. */
 export interface FixForm {
   value: string;
@@ -187,17 +203,6 @@ export function buildEdit(fix: Fix, form: FixForm): EditFix | null {
       return n === null ? null : { value: n };
     }
   }
-}
-
-/** What to do about an issue without a fix, where the card alone does not say it. */
-const WHAT_TO_DO: Record<string, string> = {
-  coordinates_far_away: "Mark it as handled, or put the village on the map (Place, in its site's list).",
-  default_value_used: "Click the vehicle on each site it names and set it: then it closes by itself.",
-  village_without_population: "Correct the file and upload it as a replacement (Your files, Replace this file).",
-};
-
-export function whatToDo(rule: string): string | null {
-  return WHAT_TO_DO[rule] ?? null;
 }
 
 // ---------------------------------------------------------------- one answer for a whole kind

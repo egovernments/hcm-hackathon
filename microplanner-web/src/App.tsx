@@ -7,6 +7,7 @@ import { Files } from "./screens/Files";
 import { Home } from "./screens/Home";
 import { FinalCheck } from "./screens/check/FinalCheck";
 import { Decisions } from "./screens/decisions/Decisions";
+import { Suggestions } from "./screens/suggestions/Suggestions";
 import { FinalPlan } from "./screens/final/FinalPlan";
 import { Places } from "./screens/Places";
 import { OverviewPage } from "./screens/overview/OverviewPage";
@@ -26,7 +27,7 @@ function firstStep(plan: Microplan): Step {
 function openSteps(plan: Microplan): Set<Step> {
   if (plan.status === "draft") return new Set(["files"]);
   if (plan.status === "mapping_review") return new Set(["files", "columns", "places"]);
-  const built: Step[] = ["files", "columns", "places", "plan", "decisions", "check"];
+  const built: Step[] = ["files", "columns", "places", "plan", "decisions", "suggestions", "check"];
   return new Set(plan.status === "final" ? [...built, "final"] : built);
 }
 
@@ -111,6 +112,7 @@ export function App() {
             {plan && step === "places" && <Places plan={plan} onChange={refreshPlan} />}
             {plan && step === "plan" && <FirstPlan plan={plan} area={route.area} onChange={refreshPlan} />}
             {plan && step === "decisions" && <Decisions plan={plan} onChange={refreshPlan} />}
+            {plan && step === "suggestions" && <Suggestions plan={plan} onChange={refreshPlan} />}
             {plan && step === "check" && <FinalCheck plan={plan} onChange={refreshPlan} />}
             {plan && step === "final" && <FinalPlan plan={plan} onChange={refreshPlan} />}
           </>

@@ -20,12 +20,30 @@ describe("the API client", () => {
   it("sends JSON bodies with their content type", async () => {
     const fetch = answer(200, { id: "iss_1" });
     vi.stubGlobal("fetch", fetch);
-    await api.decideIssue("mp_1", "iss_1", "edited", "", { value: 1000 });
+    await api.decideIssue("mp_1", "iss_1", "edited", { note: "", edit: { value: 1000 } });
     const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("/api/microplans/mp_1/issues/iss_1/decision");
     expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body as string)).toEqual({ decision: "edited", note: null, edit: { value: 1000 } });
+    expect(JSON.parse(init.body as string)).toEqual({
+      decision: "edited",
+      note: null,
+      edit: { value: 1000 },
+      ask_team: false,
+    });
     expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
+  });
+
+  it("asks the field team, and takes an item off its list", async () => {
+    const fetch = vi.fn().mockImplementation(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    await api.askTeam("mp_1", ["iss_1", "iss_2"]);
+    await api.teamIsDone("mp_1", "iss_1");
+    const calls = fetch.mock.calls as [string, RequestInit][];
+    expect(calls.map(([url, init]) => [init.method, url])).toEqual([
+      ["POST", "/api/microplans/mp_1/issues/ask-team"],
+      ["DELETE", "/api/microplans/mp_1/issues/iss_1/ask-team"],
+    ]);
+    expect(JSON.parse(calls[0]?.[1].body as string)).toEqual({ issue_ids: ["iss_1", "iss_2"] });
   });
 
   it("puts query values in the address, encoded", async () => {

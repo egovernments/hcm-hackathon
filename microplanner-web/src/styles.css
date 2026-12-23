@@ -727,3 +727,44 @@ main {
   height: 100%;
   background: var(--green);
 }
+
+/* The five parts of a question: facts, map, answers */
+.facts {
+  display: grid;
+  grid-template-columns: minmax(110px, max-content) 1fr;
+  gap: 8px 18px;
+  margin: 0 0 18px;
+}
+.facts dt {
+  color: var(--muted);
+  font-weight: 600;
+}
+.facts dd {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .facts {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .facts dd {
+    margin-bottom: 10px;
+  }
+}
+.spot {
+  margin: 0 0 18px;
+}
+.spot figcaption,
+.pin-map > p {
+  margin-bottom: 8px;
+}
+.by-hand {
+  margin-bottom: 18px;
+}
+.how {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 12px 32px;
+  margin: 0 0 18px;
+  padding-left: 20px;
+}

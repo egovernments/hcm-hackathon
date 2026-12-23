@@ -2,7 +2,15 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../api/client";
-import { makeComparison, makeDashboard, makePlace, makePlan, makeStory, makeSummary } from "../../test/fixtures";
+import {
+  makeComparison,
+  makeDashboard,
+  makeIssue,
+  makePlace,
+  makePlan,
+  makeStory,
+  makeSummary,
+} from "../../test/fixtures";
 import { FinalPlan } from "./FinalPlan";
 
 vi.mock("../plan/Buildings", () => ({
@@ -48,6 +56,27 @@ describe("FinalPlan", () => {
     expect(screen.getByText("1 other question answered without a change of the plan.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull(); // only to read
     expect(screen.getByText(/1 of 1 villages agree with the last campaign/)).toBeInTheDocument();
+  });
+
+  it("lists what is still to check on the ground, with what the plan uses for now", async () => {
+    vi.spyOn(api, "issues").mockResolvedValue([
+      makeIssue({ rule: "add_booth", message: "An extra camp helps.", find_out: "Is there a safe place?" }),
+      makeIssue({
+        id: "iss_2",
+        step: "decision",
+        rule: "some_rule",
+        status: "accepted",
+        decided_by: "u_test",
+        asked_team_at: "2026-12-23T12:00:00Z",
+      }),
+      makeIssue({ id: "iss_3", status: "rejected", decided_by: "u_test" }),
+    ]);
+    render(<FinalPlan plan={makePlan({ status: "final" })} onChange={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: "Still to check on the ground" })).toBeInTheDocument();
+    expect(screen.getByText("Is there a safe place?")).toBeInTheDocument();
+    expect(screen.getByText("The plan uses for now: OK, I checked this")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Download the list/ })).toBeInTheDocument();
+    expect(screen.queryByText("Transport")).toBeNull(); // answered
   });
 
   it("opens the plan again with a reason, and goes to the decisions", async () => {

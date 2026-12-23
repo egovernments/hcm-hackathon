@@ -4,7 +4,6 @@ import { useState } from "react";
 import type { Location } from "../../api/types";
 import { filterSites, type SiteFilter } from "../../lib/filters";
 import { plural } from "../../labels";
-import { BuildingsPanel } from "../plan/Buildings";
 import { ShowMore, SiteSearch, useShown } from "../plan/Filters";
 import { NumberDrawer } from "../plan/NumberDrawer";
 import { OutsideData } from "../plan/OutsideData";
@@ -65,7 +64,6 @@ export function OwnChanges({
       <aside className="side stack">
         <RatesPanel planId={planId} rates={data.rates} areas={areas} editable onChanged={onChanged} />
         <OutsideData planId={planId} editable version={version} onChanged={onChanged} />
-        <BuildingsPanel planId={planId} editable version={version} onChanged={onChanged} />
       </aside>
       {drawer && (
         <NumberDrawer

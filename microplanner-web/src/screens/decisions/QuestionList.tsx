@@ -1,4 +1,5 @@
-// All open questions, by kind: jump to one, or give one answer to a whole kind. The current one is in QuestionCard.
+// All open questions in sections, by kind: jump to one, or give one answer to a whole kind. The current one is in
+// QuestionCard.
 
 import { useState } from "react";
 import { api } from "../../api/client";
@@ -7,16 +8,21 @@ import { ReasonForm } from "../../components/ReasonForm";
 import { Chip, ErrorNote, useAction } from "../../components/ui";
 import { matches } from "../../lib/filters";
 import { canAcceptAll, canRejectAll, changesTotals, groupByRule, ruleLabel, type IssueGroup } from "../../lib/issues";
-import { importance, IMPORTANCE_TONE, IMPORTANCE_WORDS, questionOf, type Importance } from "../../lib/questions";
-import { plural } from "../../labels";
+import { questionOf } from "../../lib/questions";
+import { plural, type Tone } from "../../labels";
 import { ShowMore, useShown } from "../plan/Filters";
 
 const SEARCH_FROM = 8; // fewer questions need no search
-const LEVELS: Importance[] = ["must", "important", "optional"];
+
+export interface Section {
+  title: string;
+  tone: Tone;
+  issues: Issue[];
+}
 
 export interface QuestionListProps {
   planId: string;
-  issues: Issue[];
+  sections: Section[];
   places: Location[];
   currentId: string | null;
   busy: boolean;
@@ -27,10 +33,11 @@ export interface QuestionListProps {
 
 export function QuestionList(props: QuestionListProps) {
   const [query, setQuery] = useState("");
-  const found = props.issues.filter((i) => matches(`${questionOf(i, props.places).ask} ${i.message}`, query));
+  const all = props.sections.flatMap((s) => s.issues);
+  const isFound = (i: Issue) => matches(`${questionOf(i, props.places).ask} ${i.message}`, query);
   return (
     <div className="stack">
-      {props.issues.length > SEARCH_FROM && (
+      {all.length > SEARCH_FROM && (
         <input
           className="i"
           type="search"
@@ -40,17 +47,17 @@ export function QuestionList(props: QuestionListProps) {
           onChange={(e) => setQuery(e.target.value)}
         />
       )}
-      {!found.length && <p className="muted small flush">Nothing matches.</p>}
-      {LEVELS.map((level) => {
-        const groups = groupByRule(found.filter((i) => importance(i) === level));
+      {!all.some(isFound) && <p className="muted small flush">Nothing matches.</p>}
+      {props.sections.map(({ title, tone, issues }) => {
+        const groups = groupByRule(issues.filter(isFound));
         if (!groups.length) return null;
         return (
-          <section key={level} className="stack tight" aria-label={IMPORTANCE_WORDS[level]}>
+          <section key={title} className="stack tight" aria-label={title}>
             <div>
-              <Chip tone={IMPORTANCE_TONE[level]}>{IMPORTANCE_WORDS[level]}</Chip>
+              <Chip tone={tone}>{title}</Chip>
             </div>
             {groups.map((group) => (
-              <Kind key={group.rule} group={group} searching={query !== ""} {...props} />
+              <Kind key={group.rule} group={group} searching={query !== ""} all={all} {...props} />
             ))}
           </section>
         );
@@ -62,14 +69,14 @@ export function QuestionList(props: QuestionListProps) {
 function Kind({
   group,
   planId,
-  issues,
+  all: issues,
   places,
   currentId,
   busy,
   searching,
   onPick,
   onChanged,
-}: QuestionListProps & { group: IssueGroup; searching: boolean }) {
+}: Omit<QuestionListProps, "sections"> & { group: IssueGroup; all: Issue[]; searching: boolean }) {
   const [asking, setAsking] = useState<"accepted" | "rejected" | null>(null);
   const [shown, more] = useShown(5, group.rule);
   const action = useAction();

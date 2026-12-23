@@ -143,7 +143,7 @@ describe("readEvidence", () => {
 });
 
 // Added with the "decide a whole kind" feature: a second import keeps the lines above untouched.
-import { canAcceptAll, canRejectAll, changesTotals, groupByRule, whatToDo } from "./issues";
+import { canAcceptAll, canRejectAll, changesTotals, groupByRule, otherWords } from "./issues";
 
 describe("one answer for a whole kind", () => {
   const fix = { command: "set_override", location_id: "loc_site_a1", field: "transport_mode", value: "tricycle" };
@@ -190,11 +190,16 @@ describe("one answer for a whole kind", () => {
     expect(changesTotals("transport_suggestion")).toBe(false);
   });
 
-  it("says what to do for issues without a fix", () => {
-    expect(whatToDo("coordinates_far_away")).toMatch(/put the village on the map/);
-    expect(whatToDo("default_value_used")).toMatch(/set it/);
-    expect(whatToDo("village_without_population")).toMatch(/Replace this file/);
-    expect(whatToDo("transport_suggestion")).toBeNull();
+  it("names the button for own values after what they are", () => {
+    const words = (suggested_fix: Record<string, unknown>) => {
+      const fix = readFix(makeIssue({ suggested_fix }));
+      return fix && otherWords(fix);
+    };
+    expect(words({ command: "set_override", field: "transport_mode" })).toBe("Another vehicle…");
+    expect(words({ command: "set_override", field: "population" })).toBe("Another number…");
+    expect(words({ command: "set_position" })).toBe("Another place…");
+    expect(words({ command: "move_settlement" })).toBe("Another site…");
+    expect(words({ command: "add_site" })).toBe("Yes, but change it first…");
   });
 });
 

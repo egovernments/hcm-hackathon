@@ -1,49 +1,36 @@
-// Step 6, "Decisions": first the plan next to other sources, then one question at a time. Each question says what
-// the answer would change, each answer says what it changed, and can be taken back.
+// Step 6, "Decisions": what the planner can answer at the desk, one question at a time. Each question says what the
+// answer would change, each answer says what it changed, and can be taken back. What somebody has to look at first
+// is in the next step, "Suggestions".
 
 import { useState } from "react";
-import { api } from "../../api/client";
-import type { EditFix, Issue, Microplan, StoryEntry, Total } from "../../api/types";
-import { ErrorNote, Spinner, useAction, useLoad } from "../../components/ui";
-import type { Decision } from "../../lib/issues";
-import { importance, inOrder } from "../../lib/questions";
+import type { Microplan } from "../../api/types";
+import { Chip, ErrorNote, Spinner } from "../../components/ui";
+import { importance, IMPORTANCE_TONE, IMPORTANCE_WORDS, inOrder, type Importance } from "../../lib/questions";
+import { closesByItself } from "../../lib/issues";
+import { decisionsOf, stillToCheck } from "../../lib/suggestions";
 import { plural } from "../../labels";
 import { go } from "../../route";
-import { usePlanData } from "../plan/planData";
-import { BeforeAfter } from "../plan/Totals";
 import { Answered } from "./Answered";
-import { ComparisonCard } from "./ComparisonCard";
 import { OwnChanges } from "./OwnChanges";
 import { QuestionCard } from "./QuestionCard";
 import { QuestionList } from "./QuestionList";
+import { LastChange, ReadOnlyNote, ReviewFrame } from "./ReviewFrame";
+import { useReview } from "./useReview";
 
-/** What the last click did, until the next one. */
-interface Saved {
-  what: string;
-  before: Total[];
-  /** The question to open again with Undo. */
-  issueId: string | null;
-}
-
-const SAVED: Record<Decision, string> = {
-  accepted: "Saved: yes.",
-  edited: "Saved with your values.",
-  rejected: "Saved: no. Nothing changed.",
-};
+const LEVELS: Importance[] = ["must", "important", "optional"];
 
 export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () => Promise<void> }) {
-  const { data, error, refresh } = usePlanData(plan.id);
-  const outlines = useLoad(() => api.outlines(plan.id), [plan.id]);
-  const action = useAction();
-  const [saved, setSaved] = useState<Saved | null>(null);
-  const [version, setVersion] = useState(0); // counts changes, so the comparison and side panels load again
+  const review = useReview(plan, onChange);
   const [picked, setPicked] = useState<string | null>(null);
   const [later, setLater] = useState<string[]>([]);
   const [own, setOwn] = useState(false);
+  const { data, editable, busy } = review;
 
-  if (!data) return error ? <ErrorNote error={error} /> : <Spinner label="Loading the questions…" />;
-  const { summary, places, issues, story, dashboard, vehicles } = data;
-  const editable = summary.status === "issue_review" && summary.is_current;
+  if (!data) return review.error ? <ErrorNote error={review.error} /> : <Spinner label="Loading the questions…" />;
+  const { places, vehicles } = data;
+  const issues = decisionsOf(data.issues);
+  const elsewhere = new Set(data.issues.filter((i) => i.step === "suggestion").map((i) => i.id));
+  const story = data.story.filter((e) => e.issue_id === null || !elsewhere.has(e.issue_id));
   const open = inOrder(issues.filter((i) => i.status === "open"));
   const answered = issues.filter((i) => i.status !== "open" && i.decided_by !== "engine").length;
   const waiting = [
@@ -52,79 +39,30 @@ export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () =>
   ];
   const current = open.find((i) => i.id === picked) ?? waiting[0];
   const must = open.filter((i) => importance(i) === "must").length;
-
-  const changed = async (what: string, issueId: string | null = null) => {
-    // First the new numbers, then the note about them: it compares the two.
-    await refresh();
-    setSaved({ what, before: summary.totals, issueId });
-    setPicked(null);
-    setVersion((v) => v + 1);
-    await onChange();
-  };
-
-  const decide = async (issue: Issue, decision: Decision, note?: string, edit?: EditFix) => {
-    await action.run(async () => {
-      await api.decideIssue(plan.id, issue.id, decision, note, edit);
-      await changed(issue.suggested_fix ? SAVED[decision] : "Saved. Nothing changed.", issue.id);
-    });
-  };
+  const toCheck = stillToCheck(data.issues).length;
 
   const undo = async (issueId: string) => {
-    await action.run(async () => {
-      await api.undoDecision(plan.id, issueId);
-      await changed("Taken back. The question is open again.");
-      setPicked(issueId);
-    });
+    if (await review.undo(issueId)) setPicked(issueId);
+  };
+  const skip = (id: string) => {
+    setLater([...later.filter((x) => x !== id), id]);
+    setPicked(null);
   };
 
-  const canUndo = (id: string | null) => id !== null && story.some((e: StoryEntry) => e.issue_id === id && e.can_undo);
-
   return (
-    <>
+    <ReviewFrame review={review} data={data}>
       <h1 className="big">
         {open.length ? `${plural(open.length, "question")} for you` : "Every question is answered ✓"}
       </h1>
       <p className="lead">
-        First see how close the plan is to other counts. Then answer the questions, one at a time. You can take back any
-        answer.
+        You can answer these now, at your desk. Each one says what we found, how we know it, and what your answer
+        changes. Undo takes an answer back.
       </p>
-      {!editable && (
-        <div className="note info spaced">
-          {plan.status === "final" ? (
-            <strong>This plan is final. To change it, open it again on the Final plan page.</strong>
-          ) : (
-            <>
-              <strong>The files changed since this plan was made.</strong>{" "}
-              <button className="q" onClick={() => go({ page: "plan", id: plan.id, step: "places" })}>
-                Make it again
-              </button>
-            </>
-          )}
-        </div>
-      )}
-
-      <ComparisonCard planId={plan.id} dashboard={dashboard} version={version} />
-
-      <h2 className="gap-above-lg" id="questions">
-        Questions
-      </h2>
-      <ErrorNote error={action.error ?? error} />
-      {saved && (
-        <div className="note ok rise spaced" role="status">
-          <div className="row">
-            <strong className="grow">{saved.what}</strong>
-            {editable && canUndo(saved.issueId) && (
-              <button className="s" disabled={action.busy} onClick={() => saved.issueId && void undo(saved.issueId)}>
-                Undo
-              </button>
-            )}
-          </div>
-          <BeforeAfter before={saved.before} after={summary.totals} />
-        </div>
-      )}
+      {!editable && <ReadOnlyNote plan={plan} />}
+      <LastChange review={review} data={data} onUndo={(id) => void undo(id)} />
 
       {answered + open.length > 0 && (
-        <div className="spaced">
+        <div className="spaced" id="questions">
           <div
             className="progress"
             role="progressbar"
@@ -150,41 +88,58 @@ export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () =>
               planId={plan.id}
               issue={current}
               places={places}
-              outlines={outlines.data ?? []}
               vehicles={vehicles}
-              busy={action.busy}
-              onDecide={(decision, note, edit) => decide(current, decision, note, edit)}
-              onByHand={() => {
-                setOwn(true);
-                document.getElementById("own")?.scrollIntoView({ block: "start" });
+              busy={busy}
+              onDecide={(decision, answer) => review.decide(current, decision, answer)}
+              onChanged={(what) => {
+                setPicked(current.id); // the next line of the same question
+                return review.changed(what);
               }}
-              onSkip={
-                open.length > 1
-                  ? () => {
-                      setLater([...later.filter((id) => id !== current.id), current.id]);
-                      setPicked(null);
-                    }
-                  : undefined
-              }
+              badge={<Chip tone={IMPORTANCE_TONE[importance(current)]}>{IMPORTANCE_WORDS[importance(current)]}</Chip>}
+              more={(setMode) => (
+                <button className="q" disabled={busy} onClick={() => setMode("ask")}>
+                  I am not sure: ask the team
+                </button>
+              )}
             />
+            <div className="row gap-above">
+              {open.length > 1 && (
+                <button className="q" disabled={busy} onClick={() => skip(current.id)}>
+                  {closesByItself(current.rule) ? "Next question" : "Skip it for now"}
+                </button>
+              )}
+              <span className="muted small">
+                {importance(current) === "must"
+                  ? "You can skip it now, but the plan cannot become final before you answer it."
+                  : "You do not have to answer this one. The plan can become final without it."}
+              </span>
+            </div>
           </div>
           <aside className="side">
             <QuestionList
               planId={plan.id}
-              issues={open}
+              sections={LEVELS.map((level) => ({
+                title: IMPORTANCE_WORDS[level],
+                tone: IMPORTANCE_TONE[level],
+                issues: open.filter((i) => importance(i) === level),
+              }))}
               places={places}
               currentId={current.id}
-              busy={action.busy}
+              busy={busy}
               onPick={(issue) => {
                 setPicked(issue.id);
                 document.getElementById("questions")?.scrollIntoView({ block: "start" });
               }}
-              onChanged={changed}
+              onChanged={review.changed}
             />
           </aside>
         </div>
       ) : (
-        !open.length && <p className="note ok">There is nothing open. You can go on to the final check.</p>
+        !open.length && (
+          <p className="note ok">
+            All done here. Next: {toCheck ? `${plural(toCheck, "suggestion")} to check on the ground` : "suggestions"}.
+          </p>
+        )
       )}
 
       {story.length > 0 && (
@@ -192,7 +147,7 @@ export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () =>
           <h2 className="gap-above-lg">Your answers and what they changed</h2>
           <Answered
             story={story}
-            busy={action.busy}
+            busy={busy}
             onUndo={editable ? (entry) => entry.issue_id && void undo(entry.issue_id) : undefined}
           />
         </>
@@ -206,22 +161,22 @@ export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () =>
               {own ? "Hide" : "Show sites, rates and own files"}
             </button>
           </div>
-          {own && <OwnChanges planId={plan.id} data={data} version={version} onChanged={changed} />}
+          {own && <OwnChanges planId={plan.id} data={data} version={review.version} onChanged={review.changed} />}
         </>
       )}
 
       <div className="row page-foot">
-        <button className="b" onClick={() => go({ page: "plan", id: plan.id, step: "check" })}>
-          Next: final check
+        <button className="b" onClick={() => go({ page: "plan", id: plan.id, step: "suggestions" })}>
+          Next: suggestions
         </button>
         {open.length > 0 && (
           <span className="muted">
             {must > 0
-              ? `${plural(must, "question")} must be decided first, or the check will not pass.`
+              ? `${plural(must, "question")} must be decided before the plan can become final.`
               : `${plural(open.length, "question")} still open. None of them stops the plan.`}
           </span>
         )}
       </div>
-    </>
+    </ReviewFrame>
   );
 }

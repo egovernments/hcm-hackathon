@@ -3,12 +3,13 @@
 
 import type { Issue, Location } from "../api/types";
 import { codeLabel, formatNumber, plural, rateLabel, type Tone } from "../labels";
-import { closesByItself, needsPeople, readEvidence, readFix, ruleLabel, whatToDo } from "./issues";
+import { needsPeople, readEvidence, readFix, ruleLabel } from "./issues";
 import type { Position } from "./parse";
 
 export interface Question {
   ask: string;
-  why: string;
+  /** What we found, in numbers. Where it comes from and why it matters is in lib/reasons.ts. */
+  found: string;
   /** The words on the buttons. */
   yes: string;
   no: string;
@@ -20,23 +21,26 @@ export type Importance = "must" | "important" | "optional";
 
 export const IMPORTANCE_WORDS: Record<Importance, string> = {
   must: "Must decide",
-  important: "Big effect",
-  optional: "Optional",
+  important: "Changes the plan",
+  optional: "Good to check",
 };
 
 export const IMPORTANCE_TONE: Record<Importance, Tone> = { must: "red", important: "amber", optional: "blue" };
 
-/** Notes by severity, but with a large effect on the plan when accepted. */
-const BIG_EFFECT = new Set(["transport_suggestion", "add_booth", "file_rate_differs"]);
+/** These answers change numbers. A new place on the map alone changes none. */
+const CHANGES_NUMBERS = new Set(["set_override", "set_assumption", "add_settlement", "add_site", "move_settlement"]);
+/** Without a ready fix, but what the user enters changes numbers. */
+const ENTERED = new Set(["default_value_used", "village_without_population", "village_not_in_plan"]);
 
 export function importance(issue: Issue): Importance {
   if (issue.severity === "blocking") return "must";
-  return issue.severity === "warning" || BIG_EFFECT.has(issue.rule) ? "important" : "optional";
+  const fix = readFix(issue);
+  return ENTERED.has(issue.rule) || (fix && CHANGES_NUMBERS.has(fix.command)) ? "important" : "optional";
 }
 
 const RANK: Record<Importance, number> = { must: 0, important: 1, optional: 2 };
 
-/** Must decide first, then the ones with a big effect; the same kind stays together. */
+/** Must decide first, then the ones that change numbers; the same kind stays together. */
 export function inOrder(issues: Issue[]): Issue[] {
   const first = new Map<string, number>();
   issues.forEach((i, n) => first.set(i.rule, Math.min(first.get(i.rule) ?? n, n)));
@@ -45,9 +49,16 @@ export function inOrder(issues: Issue[]): Issue[] {
   );
 }
 
-/** The server's message without its advice about buttons ("Accept to …", "Reject if …"): ours have other names. */
+/**
+ * The server's message without its advice about buttons ("Accept to …", "Reject if …"): ours have other names.
+ * "3 village(s)" becomes "3 villages".
+ */
 export function withoutAdvice(message: string): string {
   return message
+    .replace(
+      /\b(\d[\d,]*) (\w+)\(s\)/g,
+      (_, count: string, word: string) => `${count} ${word}${count === "1" ? "" : "s"}`,
+    )
     .split(/(?<=[.!?])\s+/)
     .filter((sentence) => !/^(accept|reject|if it is a village the plan missed)\b/i.test(sentence))
     .join(" ");
@@ -83,21 +94,23 @@ const ASK: Record<string, string> = {
   too_few_villages_on_map: "Do you know where more villages are?",
   unreadable_number: "Some numbers could not be read. Is that fine?",
   user_numbers_lost: "One of your changes was lost. Do you want it back?",
-  village_not_in_plan: "HCM has a village that the plan does not have. Is that right?",
+  village_not_in_plan: "HCM has villages that the plan does not have. Do people live there?",
   village_without_population: "How many people live in these villages?",
 };
 
-/** Not answered with a click: the user puts it right in "Change something yourself". */
-const BY_HAND = new Set([
-  "default_value_used",
-  "site_without_position",
-  "coordinates_far_away",
-  "distance_to_old_site",
-  "too_few_villages_on_map",
-]);
+/** Not answered with a click: the user enters something, inside the question. The words are for "go on without it". */
+const BY_HAND: Record<string, string> = {
+  coordinates_far_away: "Go on without their places",
+  default_value_used: "Keep the usual vehicle for all",
+  distance_to_old_site: "Keep the old distances",
+  site_without_position: "Go on without their places",
+  too_few_villages_on_map: "Go on without their places",
+  village_not_in_plan: "Leave them out of the plan",
+  village_without_population: "Leave them out of the plan",
+};
 
 export function changedByHand(issue: Issue): boolean {
-  return BY_HAND.has(issue.rule);
+  return issue.rule in BY_HAND;
 }
 
 export function questionOf(issue: Issue, places: Location[]): Question {
@@ -119,7 +132,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
       const bales = number(e.bales);
       return {
         ask: `Use ${a(better)} for ${here}?`,
-        why:
+        found:
           `${here} gets ${bales === undefined ? "its bales" : plural(bales, "bale")}. ${codeLabel(from.vehicle)}: ` +
           `${plural(from.trips, "trip")}. ${codeLabel(to.vehicle)}: ${plural(to.trips, "trip")}.`,
         yes: `Yes, use ${a(better)}`,
@@ -135,14 +148,14 @@ export function questionOf(issue: Issue, places: Location[]): Question {
       if (fix)
         return {
           ask: `How many people live in ${here}?`,
-          why,
+          found: why,
           yes: `Use ${formatNumber(value)}`,
           no: `Keep ${formatNumber(ours)}`,
           onlyNote: false,
         };
       return {
         ask: `Is ${people(ours)} right for ${here}?`,
-        why: `${why} Maybe the last campaign missed some families, or your file counts too many.`,
+        found: `${why} Maybe the last campaign missed some families, or your file counts too many.`,
         yes: "Yes, my number is right",
         no: "",
         onlyNote: true,
@@ -160,7 +173,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
         : "Your file does not have this village.";
       return {
         ask: `Add the village ${fix.name}?`,
-        why: `${why} The last campaign${year ? ` (${year})` : ""} registered ${people(value)} there.${other}`,
+        found: `${why} The last campaign${year ? ` (${year})` : ""} registered ${people(value)} there.${other}`,
         yes: `Yes, add it with ${people(value)}`,
         no: "No, leave it out",
         onlyNote: false,
@@ -171,7 +184,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
       const { ours, value } = evidence.outside;
       return {
         ask: `Is ${people(ours)} right for ${here}?`,
-        why:
+        found:
           `WorldPop, an estimate from satellite pictures, says about ${people(value)}. It is only a rough number. ` +
           (value > ours ? "Check that no village is missing." : "Check that no village is counted twice."),
         yes: "Yes, my number is right",
@@ -187,7 +200,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
         : [];
       return {
         ask: `Open an extra camp in ${text(e.place) ?? here}?`.replace("in near ", "near "),
-        why:
+        found:
           `${people(gained)} live more than ${formatNumber(reach)} km from their site. With this camp they would be ` +
           `close enough.${villages.length ? ` It would serve ${villages.join(", ")}.` : ""}`,
         yes: "Yes, open the camp",
@@ -200,7 +213,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
       if (!site || now === undefined || then === undefined) break;
       return {
         ask: `Let ${site} serve ${here}?`,
-        why: `${site} is closer. Today ${people(now)} of ${here} live ${within}. Then it would be ${formatNumber(then)}.`,
+        found: `${site} is closer. Today ${people(now)} of ${here} live ${within}. Then it would be ${formatNumber(then)}.`,
         yes: `Yes, use ${site}`,
         no: "No, keep it as it is",
         onlyNote: false,
@@ -211,7 +224,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
       if (!to || now === undefined || then === undefined) break;
       return {
         ask: `Move the camp ${here} to ${to}?`.replace("to near ", "to a place near "),
-        why: `Today ${people(now)} live ${within}. After the move it would be ${formatNumber(then)}.`,
+        found: `Today ${people(now)} live ${within}. After the move it would be ${formatNumber(then)}.`,
         yes: "Yes, move it",
         no: "No, leave it there",
         onlyNote: false,
@@ -220,7 +233,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
     case "last_site_place":
       return {
         ask: `Put ${here} at the same place as last time?`,
-        why: withoutAdvice(issue.message),
+        found: withoutAdvice(issue.message),
         yes: "Yes, same place",
         no: "No, not there",
         onlyNote: false,
@@ -228,16 +241,43 @@ export function questionOf(issue: Issue, places: Location[]): Question {
     case "missed_settlement":
       return {
         ask: "Did the files miss a village here?",
-        why: withoutAdvice(issue.message),
+        found: withoutAdvice(issue.message),
         yes: "Yes, add it",
         no: "No, nobody lives there",
         onlyNote: false,
       };
+    case "site_without_position": {
+      const sites = Array.isArray(e.location_ids) ? e.location_ids.map((id) => name(text(id))).filter(Boolean) : [];
+      if (!sites.length) break;
+      return {
+        ask: sites.length === 1 ? `Where is ${sites[0]}?` : (ASK.site_without_position as string),
+        found:
+          `The plan does not know the place of ${sites.slice(0, 5).join(", ")}${sites.length > 5 ? ", â€¦" : ""}. ` +
+          "Choose the village it stands in, a place of an earlier campaign, or click the map.",
+        yes: BY_HAND.site_without_position as string,
+        no: "",
+        onlyNote: true,
+      };
+    }
+    case "default_value_used": {
+      const sites = Array.isArray(e.location_ids) ? e.location_ids.map((id) => name(text(id))).filter(Boolean) : [];
+      const assumed = text(e.assumed);
+      if (!sites.length || !assumed) break;
+      return {
+        ask: ASK.default_value_used as string,
+        found:
+          `Your file does not say which vehicle ${sites.length === 1 ? sites[0] : plural(sites.length, "site")} ` +
+          `${sites.length === 1 ? "has" : "have"}. The plan uses ${codeLabel(assumed).toLowerCase()} until you say more.`,
+        yes: `Keep ${codeLabel(assumed).toLowerCase()} for ${sites.length === 1 ? "it" : "all"}`,
+        no: "",
+        onlyNote: true,
+      };
+    }
     case "file_rate_differs": {
       if (!fix?.key || typeof fix.value !== "number") break;
       return {
         ask: `Use ${formatNumber(fix.value)} ${rateLabel(fix.key).toLowerCase()}?`,
-        why: withoutAdvice(issue.message),
+        found: withoutAdvice(issue.message),
         yes: `Yes, use ${formatNumber(fix.value)}`,
         no: "No, keep the plan's rate",
         onlyNote: false,
@@ -246,20 +286,26 @@ export function questionOf(issue: Issue, places: Location[]): Question {
     case "coordinates_swapped":
       return {
         ask: "Turn these positions around?",
-        why: withoutAdvice(issue.message),
+        found: withoutAdvice(issue.message),
         yes: "Yes, turn them around",
         no: "No, leave them",
         onlyNote: false,
       };
   }
-  const todo = closesByItself(issue.rule) ? null : whatToDo(issue.rule);
   return {
     ask: ASK[issue.rule] ?? ruleLabel(issue.rule),
-    why: [withoutAdvice(issue.message), todo].filter(Boolean).join(" "),
-    yes: fix ? "Accept" : "OK, I checked this",
+    found: withoutAdvice(issue.message),
+    yes: fix ? "Accept" : (BY_HAND[issue.rule] ?? "OK, I checked this"),
     no: fix ? "Reject" : "",
     onlyNote: fix === null,
   };
+}
+
+/** What the user answered, in the words of the button. */
+export function answerWords(issue: Issue, places: Location[]): string {
+  const q = questionOf(issue, places);
+  if (issue.status === "edited") return "Your own value";
+  return issue.status === "rejected" ? q.no : q.yes;
 }
 
 /** What a map should show with the question: the spot it is about, and the places around it. */
@@ -285,12 +331,28 @@ export function spotOf(issue: Issue, places: Location[]): Spot | null {
       })
       .find(Boolean) ?? null;
   const serves = Array.isArray(fix.serves) ? fix.serves.filter((id) => typeof id === "string") : [];
-  const ids = [issue.location_id, fix.served_by_id, e.nearest_village_id, ...serves]
+  // The houses in no village: close to them, or they are too small to see.
+  const around = issue.rule === "missed_settlement" && at ? [] : [issue.location_id, fix.served_by_id, ...serves];
+  const ids = [...around, e.nearest_village_id]
     .map((id) => byId.get(text(id) ?? ""))
-    .flatMap((p) => (p ? [p, p.served_by_id ? byId.get(p.served_by_id) : undefined] : []))
+    .flatMap((p) => (p ? [p, around.length && p.served_by_id ? byId.get(p.served_by_id) : undefined] : []))
     .filter((p) => p !== undefined && (p.level === "site" || p.level === "settlement") && p.latitude !== null)
     .map((p) => (p as Location).id);
   return at || ids.length ? { at, ids: [...new Set(ids)] } : null;
+}
+
+/** The place whose surroundings show the houses the question is about, and how far around it to look. */
+export function housesNear(issue: Issue, places: Location[]): { locationId: string; km: number } | null {
+  if (!ABOUT_A_PLACE.has(issue.rule) || issue.rule === "last_site_place") return null;
+  const e = issue.evidence;
+  const fix = issue.suggested_fix ?? {};
+  const serves = Array.isArray(fix.serves) ? fix.serves : [];
+  const place = [e.nearest_village_id, fix.located_in_id, ...serves, issue.location_id]
+    .map((id) => places.find((p) => p.id === id))
+    .find((p) => p !== undefined && p.latitude !== null);
+  if (!place) return null;
+  const km = (number(e.distance_km) ?? number(e.reach_km) ?? 2) + 1;
+  return { locationId: place.id, km: Math.min(Math.ceil(km), 50) };
 }
 
 /** The answer needs more than a click: how many people live in a village nobody has counted. */

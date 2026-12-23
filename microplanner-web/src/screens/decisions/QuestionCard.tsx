@@ -1,63 +1,82 @@
-// One question: what is asked, why, what each answer does, and the buttons. The words are in lib/questions.ts.
+// One question, always in the same five parts: what we found, how we know, why it matters, the map, and what the
+// user can do. The words are in lib/questions.ts and lib/reasons.ts. "Decisions" and "Suggestions" both use it;
+// they differ in the buttons.
 
-import { useMemo, useState } from "react";
-import type { EditFix, Issue, Location, Outline } from "../../api/types";
+import { useContext, useMemo, useState, type ReactNode } from "react";
+import type { Answer, Issue, Location } from "../../api/types";
 import { ReasonForm } from "../../components/ReasonForm";
 import { Chip } from "../../components/ui";
-import { canEdit, closesByItself, readFix, type Decision } from "../../lib/issues";
-import {
-  asksForPeople,
-  changedByHand,
-  importance,
-  IMPORTANCE_TONE,
-  IMPORTANCE_WORDS,
-  questionOf,
-  spotOf,
-} from "../../lib/questions";
+import { canEdit, closesByItself, otherWords, readFix, type Decision } from "../../lib/issues";
+import { asksForPeople, changedByHand, questionOf, spotOf, type Question } from "../../lib/questions";
+import { mapWords, reasonOf } from "../../lib/reasons";
+import { ByHand } from "./ByHand";
 import { EditFixForm } from "./EditFixForm";
-import { PlanMap } from "../plan/PlanMap";
 import { Impact } from "./Impact";
+import { SpotMap } from "./SpotMap";
+import { BuildingsCredit } from "./buildingsCredit";
+
+export type Mode = "no" | "edit" | "ask" | null;
 
 export interface QuestionCardProps {
   planId: string;
   issue: Issue;
   places: Location[];
-  outlines: Outline[];
   vehicles: string[];
   busy: boolean;
-  onDecide: (decision: Decision, note?: string, edit?: EditFix) => Promise<void>;
-  /** Show the sites and villages, for a question that is put right there. */
-  onByHand: () => void;
-  /** Leave it for later. Empty: it is the only one. */
-  onSkip?: () => void;
+  onDecide: (decision: Decision, answer?: Answer) => Promise<void>;
+  /** Something was entered inside the question. */
+  onChanged: (what: string) => Promise<void>;
+  /** At the top: how important it is, or where it stands. */
+  badge: ReactNode;
+  /** Above the buttons. */
+  advice?: ReactNode;
+  /** The buttons next to yes and no. */
+  more?: (setMode: (mode: Mode) => void) => ReactNode;
+  /** A button before yes and no, which makes "yes" a second choice. */
+  first?: ReactNode;
 }
 
-export function QuestionCard({
-  planId,
-  issue,
-  places,
-  outlines,
-  vehicles,
-  busy,
-  onDecide,
-  onByHand,
-  onSkip,
-}: QuestionCardProps) {
-  const [mode, setMode] = useState<"no" | "edit" | null>(null);
+export function QuestionCard(props: QuestionCardProps) {
+  const { planId, issue, places, vehicles, busy, onDecide, onChanged, badge, advice, more, first } = props;
+  const [mode, setMode] = useState<Mode>(null);
+  const credit = useContext(BuildingsCredit);
   const q = useMemo(() => questionOf(issue, places), [issue, places]);
   const spot = useMemo(() => spotOf(issue, places), [issue, places]);
+  const reason = reasonOf(issue, credit);
   const fix = readFix(issue);
   const selfClosing = closesByItself(issue.rule);
   const askPeople = asksForPeople(issue);
-  const level = importance(issue);
+  const byHand = changedByHand(issue);
 
   return (
     <div className="c pad rise question">
-      <Chip tone={IMPORTANCE_TONE[level]}>{IMPORTANCE_WORDS[level]}</Chip>
+      <div className="row tight">
+        {badge}
+        {reason.estimate && <Chip tone="amber">An estimate, not a count</Chip>}
+      </div>
       <h2 className="gap-above">{q.ask}</h2>
-      <p>{q.why}</p>
-      {spot && <PlanMap places={places} outlines={outlines} points={null} height={300} spot={spot} />}
-      {fix && !askPeople && !selfClosing && <Impact planId={planId} issueId={issue.id} no="Nothing changes." />}
+      <dl className="facts">
+        <dt>What we found</dt>
+        <dd>{q.found}</dd>
+        <dt>How we know</dt>
+        <dd>{reason.source}</dd>
+        <dt>Why it matters</dt>
+        <dd>{reason.matters}</dd>
+      </dl>
+      {mode !== "edit" && <SpotMap planId={planId} issue={issue} places={places} spot={spot} />}
+      <h3>What you can do</h3>
+      {advice}
+      {byHand && (
+        <ByHand
+          planId={planId}
+          issue={issue}
+          places={places}
+          vehicles={vehicles}
+          reason={q.ask}
+          onChanged={onChanged}
+        />
+      )}
+      {fix && !askPeople && !selfClosing && <Impact planId={planId} issueId={issue.id} no={reason.loss} />}
       {selfClosing ? (
         <p className="note flush">{selfClosing}</p>
       ) : mode === "edit" && fix ? (
@@ -67,8 +86,10 @@ export function QuestionCard({
           villages={places.filter((p) => p.level === "settlement")}
           vehicles={vehicles}
           busy={busy}
+          near={spot}
+          nearLabel={mapWords(issue.rule).ring}
           onCancel={() => setMode(null)}
-          onSave={(edit, why) => onDecide("edited", why, edit)}
+          onSave={(edit, note) => onDecide("edited", { note, edit })}
         />
       ) : mode === "no" ? (
         <ReasonForm
@@ -76,18 +97,16 @@ export function QuestionCard({
           placeholder="Why not? (optional, helps the next planner)"
           submitLabel={q.no}
           busy={busy}
-          onSubmit={(why) => onDecide("rejected", why)}
+          onSubmit={(note) => onDecide("rejected", { note })}
           onCancel={() => setMode(null)}
         />
+      ) : mode === "ask" ? (
+        <ForNow q={q} canSayYes={!askPeople} busy={busy} onDecide={onDecide} onCancel={() => setMode(null)} />
       ) : (
         <div className="row">
-          {changedByHand(issue) && (
-            <button className="b" onClick={onByHand}>
-              Show the sites and villages
-            </button>
-          )}
+          {first}
           <button
-            className={changedByHand(issue) ? "s" : "b"}
+            className={byHand || first ? "s" : "b"}
             disabled={busy}
             onClick={() => (askPeople ? setMode("edit") : void onDecide("accepted"))}
           >
@@ -98,23 +117,53 @@ export function QuestionCard({
               {q.no}
             </button>
           )}
-          {canEdit(fix) && !askPeople && (
+          {fix && canEdit(fix) && !askPeople && (
             <button className="q" disabled={busy} onClick={() => setMode("edit")}>
-              Something else…
+              {otherWords(fix)}
             </button>
           )}
-          {onSkip && (
-            <button className="q" disabled={busy} onClick={onSkip}>
-              Decide later
-            </button>
-          )}
+          {more?.(setMode)}
         </div>
       )}
-      {selfClosing && onSkip && (
-        <button className="q" onClick={onSkip}>
-          Next question
+    </div>
+  );
+}
+
+/** The user does not know: the plan takes one of the answers for now, and the field team checks it. */
+function ForNow({
+  q,
+  canSayYes,
+  busy,
+  onDecide,
+  onCancel,
+}: {
+  q: Question;
+  canSayYes: boolean;
+  busy: boolean;
+  onDecide: QuestionCardProps["onDecide"];
+  onCancel: () => void;
+}) {
+  return (
+    <div className="note info flush rise">
+      <strong>We ask the team to check it. What should the plan use until then?</strong>
+      <p className="small">
+        You find it again in “Suggestions”, in the list for the team. When they know more, you change it there.
+      </p>
+      <div className="row tight">
+        {canSayYes && (
+          <button className="s" disabled={busy} onClick={() => void onDecide("accepted", { askTeam: true })}>
+            For now: {q.yes}
+          </button>
+        )}
+        {!q.onlyNote && (
+          <button className="s" disabled={busy} onClick={() => void onDecide("rejected", { askTeam: true })}>
+            For now: {q.no}
+          </button>
+        )}
+        <button className="q" onClick={onCancel}>
+          Cancel
         </button>
-      )}
+      </div>
     </div>
   );
 }

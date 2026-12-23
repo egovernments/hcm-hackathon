@@ -1,14 +1,17 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../api/client";
 import { CHECK_NAMES } from "../../lib/checks";
-import { makeCheck, makePlan } from "../../test/fixtures";
+import { makeCheck, makeIssue, makePlan } from "../../test/fixtures";
 import { FinalCheck } from "./FinalCheck";
 
 const failed = makeCheck({ check_name: "no_blocking_issues", passed: false, failures: ["Tikem Sud is missing"] });
 
 describe("FinalCheck", () => {
+  beforeEach(() => {
+    vi.spyOn(api, "issues").mockResolvedValue([]);
+  });
   afterEach(() => {
     window.location.hash = "";
   });
@@ -28,6 +31,15 @@ describe("FinalCheck", () => {
     expect(screen.getByText("Tikem Sud is missing")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Put it right in “Decisions”" }));
     expect(window.location.hash).toBe("#/p/mp_test/decisions");
+  });
+
+  it("says that open suggestions do not stop the plan", async () => {
+    vi.spyOn(api, "checks").mockResolvedValue([]);
+    vi.spyOn(api, "issues").mockResolvedValue([makeIssue()]);
+    render(<FinalCheck plan={makePlan()} onChange={vi.fn()} />);
+    expect(await screen.findByText(/1 suggestion still to check on the ground/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "See the suggestions" }));
+    expect(window.location.hash).toBe("#/p/mp_test/suggestions");
   });
 
   it("marks the result of an earlier run as old", async () => {

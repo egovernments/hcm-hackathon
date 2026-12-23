@@ -2,6 +2,7 @@
 // ApiError with the server's message (the server never echoes rejected values, so it is safe to show).
 
 import type {
+  Answer,
   AreaFound,
   BoundaryFound,
   ChangeLogEntry,
@@ -156,18 +157,20 @@ export const api = {
     request<Microplan>("POST", "/microplans", body),
   changeLog: (id: string) => request<ChangeLogEntry[]>("GET", `${plan(id)}/change-log`),
   issues: (id: string) => request<Issue[]>("GET", `${plan(id)}/issues`),
-  decideIssue: (
-    id: string,
-    issueId: string,
-    decision: "accepted" | "edited" | "rejected",
-    note?: string,
-    edit?: EditFix,
-  ) =>
+  decideIssue: (id: string, issueId: string, decision: "accepted" | "edited" | "rejected", answer: Answer = {}) =>
     request<Issue>("POST", `${plan(id)}/issues/${issueId}/decision`, {
       decision,
-      note: note || null,
-      edit: edit ?? null,
+      note: answer.note || null,
+      edit: answer.edit ?? null,
+      ask_team: answer.askTeam ?? false,
     }),
+  /** Somebody on the ground is asked about these. Changes no number. */
+  askTeam: (id: string, issueIds: string[]) =>
+    request<{ asked: number }>("POST", `${plan(id)}/issues/ask-team`, { issue_ids: issueIds }),
+  /** The team answered, or need not look any more. What was decided stays. */
+  teamIsDone: (id: string, issueId: string) => request<Issue>("DELETE", `${plan(id)}/issues/${issueId}/ask-team`),
+  /** The Excel list of everything still to check on the ground, with empty columns for the answers. */
+  downloadFieldChecks: (id: string) => download("GET", `${plan(id)}/field-checks`),
 
   /** What an answer would change. Changes nothing. */
   previewDecision: (id: string, issueId: string, decision: "accepted" | "edited" | "rejected", edit?: EditFix) =>

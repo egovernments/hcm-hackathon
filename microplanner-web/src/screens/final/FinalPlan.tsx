@@ -1,4 +1,5 @@
-// Step 8, "Final plan": the map first, then what changed since the first plan and why, the files, and HCM's file.
+// Step 9, "Final plan": the map first, then what changed since the first plan and why, what is still to check on the
+// ground, the files, and HCM's file.
 
 import { useMemo, useState } from "react";
 import { api } from "../../api/client";
@@ -8,6 +9,7 @@ import { Chip, ErrorNote, Spinner, useAction, useLoad } from "../../components/u
 import { comparisonRows, comparisonSentence } from "../../lib/comparison";
 import { planInWords } from "../../lib/planInWords";
 import { notesByPlace } from "../../lib/story";
+import { stillToCheck } from "../../lib/suggestions";
 import { plural } from "../../labels";
 import { go } from "../../route";
 import { Answered } from "../decisions/Answered";
@@ -18,6 +20,7 @@ import { FirstAndNow } from "./FirstAndNow";
 import { HcmExport } from "./HcmExport";
 import { History } from "./History";
 import { PlanWords } from "./PlanWords";
+import { ToCheck } from "./ToCheck";
 
 async function loadFinal(planId: string) {
   const [summary, places, issues, rates, log, story, outputs, dashboard, comparison, withoutPast] = await Promise.all([
@@ -63,6 +66,7 @@ function Ready({ plan, onChange }: { plan: Microplan; onChange: () => Promise<vo
   const { summary, places, issues, rates, log, outputs, compared } = data.data;
 
   const changes = (story ?? []).filter((entry) => entry.actions.length > 0);
+  const toCheck = stillToCheck(issues);
   const kept = (story ?? []).length - changes.length;
 
   const reopen = async (reason: string) => {
@@ -119,6 +123,8 @@ function Ready({ plan, onChange }: { plan: Microplan; onChange: () => Promise<vo
       {kept > 0 && (
         <p className="muted small gap-above">{plural(kept, "other question")} answered without a change of the plan.</p>
       )}
+
+      {toCheck.length > 0 && <ToCheck planId={plan.id} issues={toCheck} places={places} />}
 
       <h2 className="gap-above-lg">By health area</h2>
       <AreaTable summary={summary} />

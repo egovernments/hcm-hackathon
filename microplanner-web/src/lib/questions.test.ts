@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { makeIssue, makePlace } from "../test/fixtures";
-import { asksForPeople, importance, inOrder, questionOf, spotOf, withoutAdvice } from "./questions";
+import {
+  answerWords,
+  asksForPeople,
+  housesNear,
+  importance,
+  inOrder,
+  questionOf,
+  spotOf,
+  withoutAdvice,
+} from "./questions";
 
 const siteA = makePlace({ id: "loc_site_a1", level: "site", name: "Site Alpha 1", served_by_id: null });
 const siteB = makePlace({
@@ -23,7 +32,7 @@ describe("questionOf", () => {
   it("asks about a vehicle with the trips of both", () => {
     expect(questionOf(transport, places)).toEqual({
       ask: "Use a tricycle for Site Alpha 1?",
-      why: "Site Alpha 1 gets 24 bales. Motorbike: 12 trips. Tricycle: 2 trips.",
+      found: "Site Alpha 1 gets 24 bales. Motorbike: 12 trips. Tricycle: 2 trips.",
       yes: "Yes, use a tricycle",
       no: "No, keep the motorbike",
       onlyNote: false,
@@ -39,7 +48,7 @@ describe("questionOf", () => {
     });
     expect(questionOf(gap, places)).toMatchObject({
       ask: "How many people live in Dembe?",
-      why: "Your file says 600 people. The last campaign (2025) registered 900 people.",
+      found: "Your file says 600 people. The last campaign (2025) registered 900 people.",
       yes: "Use 900",
       no: "Keep 600",
     });
@@ -66,7 +75,7 @@ describe("questionOf", () => {
     const unknown = makeIssue({ rule: "some_new_rule", message: "Something is odd. Accept to fix it." });
     expect(questionOf(unknown, places)).toMatchObject({
       ask: "some new rule",
-      why: "Something is odd.",
+      found: "Something is odd.",
       yes: "OK, I checked this",
       onlyNote: true,
     });
@@ -74,21 +83,38 @@ describe("questionOf", () => {
   });
 });
 
-it("leaves out the advice about buttons", () => {
+it("leaves out the advice about buttons, and writes one village and two villages", () => {
+  expect(withoutAdvice("1 village(s) and 1,200 site(s) differ.")).toBe("1 village and 1,200 sites differ.");
   expect(withoutAdvice("24 bales = 12 trips. Accept to use a tricycle.")).toBe("24 bales = 12 trips.");
   expect(withoutAdvice("54 buildings are in no village. Reject if nobody lives there.")).toBe(
     "54 buildings are in no village.",
   );
 });
 
-it("orders the questions: must decide, big effect, optional, and keeps a kind together", () => {
-  const note = makeIssue({ id: "note", rule: "closer_site" });
-  const t1 = makeIssue({ id: "t1" });
-  const gap = makeIssue({ id: "gap", rule: "source_gap_golden", severity: "warning" });
-  const t2 = makeIssue({ id: "t2" });
+it("orders the questions by what an answer does, not by how loud the warning is, and keeps a kind together", () => {
+  const { suggested_fix } = transport;
+  // Turned-around positions are a warning, but change no number.
+  const note = makeIssue({
+    id: "note",
+    rule: "coordinates_swapped",
+    severity: "warning",
+    suggested_fix: { command: "set_positions", positions: [] },
+  });
+  const t1 = makeIssue({ id: "t1", suggested_fix });
+  const gap = makeIssue({ id: "gap", rule: "source_gap_golden", severity: "warning", suggested_fix });
+  const t2 = makeIssue({ id: "t2", suggested_fix });
   const must = makeIssue({ id: "must", rule: "missing_from_file", severity: "blocking" });
   expect(inOrder([note, t1, gap, t2, must]).map((i) => i.id)).toEqual(["must", "t1", "t2", "gap", "note"]);
   expect([must, t1, note].map(importance)).toEqual(["must", "important", "optional"]);
+});
+
+it("names the sites whose place is not known", () => {
+  const unknown = (ids: string[]) =>
+    questionOf(makeIssue({ rule: "site_without_position", evidence: { location_ids: ids } }), places);
+  expect(unknown(["loc_site_a1"])).toMatchObject({ ask: "Where is Site Alpha 1?", onlyNote: true });
+  const two = unknown(["loc_site_a1", "loc_site_b1"]);
+  expect(two.ask).toBe("Where are these sites?");
+  expect(two.found).toContain("Site Alpha 1, Site Beta 1");
 });
 
 describe("spotOf", () => {
@@ -110,9 +136,44 @@ describe("spotOf", () => {
     });
     expect(spotOf(missed, places)?.at).toEqual({ latitude: 9.3, longitude: 15.3 });
     expect(asksForPeople(missed)).toBe(true);
+    // Only the nearest village next to it: a whole area of places would make the houses too small to see.
+    missed.evidence = { ...missed.evidence, nearest_village_id: "v2" };
+    missed.suggested_fix = { ...missed.suggested_fix, served_by_id: "loc_site_b1" };
+    expect(spotOf(missed, places)?.ids).toEqual(["v2"]);
   });
 
   it("needs no map for a number", () => {
     expect(spotOf(transport, places)).toBeNull();
+  });
+});
+
+it("says what was answered in the words of the button", () => {
+  const words = (status: string) => answerWords({ ...transport, status }, places);
+  expect(["accepted", "rejected", "edited"].map(words)).toEqual([
+    "Yes, use a tricycle",
+    "No, keep the motorbike",
+    "Your own value",
+  ]);
+});
+
+describe("housesNear", () => {
+  it("looks around the nearest place that is on the map", () => {
+    const missed = makeIssue({
+      rule: "missed_settlement",
+      evidence: { nearest_village_id: "v2", distance_km: 3.2 },
+    });
+    expect(housesNear(missed, places)).toEqual({ locationId: "v2", km: 5 });
+    const camp = makeIssue({
+      rule: "add_booth",
+      location_id: "loc_ha_a",
+      evidence: { reach_km: 3 },
+      suggested_fix: { command: "add_site", serves: ["loc_site_a1", "v2"] },
+    });
+    expect(housesNear(camp, places)).toEqual({ locationId: "v2", km: 4 }); // Site Alpha 1 has no place
+  });
+
+  it("shows no houses when they are not the reason, or nothing is on the map", () => {
+    expect(housesNear(transport, places)).toBeNull();
+    expect(housesNear(makeIssue({ rule: "closer_site" }), places)).toBeNull();
   });
 });

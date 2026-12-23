@@ -47,7 +47,7 @@ const CHECKS: Record<string, CheckWords> = {
   },
   no_blocking_issues: {
     name: "Every question that must be decided is decided",
-    what: "Optional questions may stay open.",
+    what: "Other questions and the suggestions may stay open.",
     fixAt: "decisions",
   },
   coverage: {

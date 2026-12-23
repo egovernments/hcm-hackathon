@@ -55,6 +55,13 @@ export interface Issue {
   decision_note: string | null;
   decided_by: string | null;
   decided_at: string | null;
+  /** Answered at the desk, or after a look on the ground. */
+  step: "decision" | "suggestion";
+  /** The question for the field team. */
+  find_out: string;
+  /** Set while the field team is asked about it, next to whatever was decided. */
+  asked_team_by: string | null;
+  asked_team_at: string | null;
   dedupe_key: string;
   created_at: string;
 }
@@ -349,6 +356,14 @@ export interface Rate {
 }
 
 // ---------------------------------------------------------------- L5: editing the plan, the final check
+
+/** What goes with a decision about an issue. */
+export interface Answer {
+  note?: string;
+  edit?: EditFix;
+  /** The answer is for now: the field team checks it. */
+  askTeam?: boolean;
+}
 
 /** Only what the issue's fix has: a number has `value`, a new village the other ones. */
 export interface EditFix {

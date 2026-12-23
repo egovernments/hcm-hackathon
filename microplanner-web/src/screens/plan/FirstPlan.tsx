@@ -1,13 +1,16 @@
-// Step 5, "First plan": the numbers worked out from the files. Only to look at; the next step changes things.
+// Step 5, "First plan": the numbers worked out from the files, and how close they are to what others counted.
+// Only to look at; the next steps change things.
 
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { Microplan } from "../../api/types";
 import { ErrorNote, Spinner, useAction } from "../../components/ui";
 import { filterSites, type SiteFilter } from "../../lib/filters";
+import { decisionsOf, stillToCheck } from "../../lib/suggestions";
 import { formatNumber, plural } from "../../labels";
 import { go } from "../../route";
 import { ShowMore, SiteSearch, useShown } from "./Filters";
+import { ComparisonCard } from "./ComparisonCard";
 import { NumberDrawer } from "./NumberDrawer";
 import { usePlanData } from "./planData";
 import { SiteCard } from "./SiteCard";
@@ -35,7 +38,8 @@ export function FirstPlan({ plan, area, onChange }: { plan: Microplan; area?: st
   const villages = places.filter((p) => p.level === "settlement");
   const areas = places.filter((p) => p.level === "health_area");
   const matches = filterSites(sites, villages, filter);
-  const open = issues.filter((i) => i.status === "open").length;
+  const open = decisionsOf(issues).filter((i) => i.status === "open").length;
+  const toCheck = stillToCheck(issues).length;
   const people = summary.totals.find((t) => t.field === "population")?.value;
 
   const backToFiles = async () => {
@@ -85,6 +89,10 @@ export function FirstPlan({ plan, area, onChange }: { plan: Microplan; area?: st
       <h2>By health area</h2>
       <AreaTable summary={summary} />
 
+      <div className="gap-above-lg">
+        <ComparisonCard planId={plan.id} dashboard={data.dashboard} version={story.length} />
+      </div>
+
       <h2 className="gap-above-lg" id="sites">
         Sites and their villages
       </h2>
@@ -119,7 +127,8 @@ export function FirstPlan({ plan, area, onChange }: { plan: Microplan; area?: st
         <span className="muted">
           {open
             ? `We checked this plan for ${formatNumber(people)} people and found ${plural(open, "thing")} to ask you.`
-            : "There is nothing open to decide."}
+            : "There is nothing open to decide."}{" "}
+          {toCheck > 0 && `After that: ${plural(toCheck, "suggestion")} to check on the ground.`}
         </span>
       </div>
 

@@ -7,7 +7,7 @@ import { Chip, ErrorNote, Spinner, useLoad } from "../../components/ui";
 import { comparisonRows, comparisonSentence, type ComparisonRow, type Verdict } from "../../lib/comparison";
 import { formatPercent } from "../../lib/format";
 import { formatNumber, plural, type Tone } from "../../labels";
-import { ShowMore, useShown } from "../plan/Filters";
+import { ShowMore, useShown } from "./Filters";
 
 const VERDICT: Record<Verdict, { word: string; tone: Tone }> = {
   missing: { word: "Not in the plan", tone: "red" },
@@ -85,7 +85,7 @@ export function ComparisonCard({
         )}
       </div>
       <p className="muted small flush">
-        All numbers are people. “Check” means more than {limit}% apart; the questions below ask about it. WorldPop is an
+        All numbers are people. “Check” means more than {limit}% apart; the next steps ask you about it. WorldPop is an
         estimate from satellite pictures, good for a whole health area but not for one village.
       </p>
     </div>

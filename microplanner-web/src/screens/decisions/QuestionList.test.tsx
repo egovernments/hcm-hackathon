@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "../../api/client";
 import type { Issue } from "../../api/types";
 import { makeIssue } from "../../test/fixtures";
+import { importance, IMPORTANCE_WORDS } from "../../lib/questions";
 import { QuestionList } from "./QuestionList";
 
 const fix = { command: "set_override", location_id: "loc_site_a1", field: "transport_mode", value: "tricycle" };
@@ -20,7 +21,11 @@ function renderList(issues: Issue[]) {
   render(
     <QuestionList
       planId="mp_test"
-      issues={issues}
+      sections={(["must", "important", "optional"] as const).map((level) => ({
+        title: IMPORTANCE_WORDS[level],
+        tone: "blue",
+        issues: issues.filter((i) => importance(i) === level),
+      }))}
       places={[]}
       currentId={issues[0]?.id ?? null}
       busy={false}
@@ -38,8 +43,8 @@ describe("QuestionList", () => {
     const section = screen.getByRole("region", { name: "Must decide" });
     await userEvent.click(within(section).getByRole("button", { name: "some rule" }));
     expect(onPick).toHaveBeenCalledWith(must);
-    expect(screen.getByRole("region", { name: "Big effect" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Optional" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Changes the plan" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Good to check" })).toBeNull();
   });
 
   it("says yes to a whole kind", async () => {

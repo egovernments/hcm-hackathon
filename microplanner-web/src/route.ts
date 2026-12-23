@@ -5,7 +5,7 @@
 //   #/overview               every district next to the outside sources
 //   #/overview/<plan id>     one district, by health area
 
-export type Step = "files" | "columns" | "places" | "plan" | "decisions" | "check" | "final";
+export type Step = "files" | "columns" | "places" | "plan" | "decisions" | "suggestions" | "check" | "final";
 export type Route =
   | { page: "home" }
   | { page: "new" }
@@ -19,6 +19,7 @@ export const STEPS: { step: Step | "setup"; name: string }[] = [
   { step: "places", name: "Places" },
   { step: "plan", name: "First plan" },
   { step: "decisions", name: "Decisions" },
+  { step: "suggestions", name: "Suggestions" },
   { step: "check", name: "Final check" },
   { step: "final", name: "Final plan" },
 ];
