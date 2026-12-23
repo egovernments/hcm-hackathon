@@ -10,9 +10,9 @@ import org.springframework.stereotype.Repository;
 
 /** Finds what changed since the last look, in the audit trail. Every change to a flag writes a row there. */
 @Repository
-class FlagChanges {
+public class FlagChanges {
     /** The message a dashboard gets. It holds no details: the dashboard loads the flag through the normal, protected call. */
-    record Message(long id, @Schema(allowableValues = {"created", "escalated", "updated"}) String change, String status, int rowVersion) {
+    public record Message(long id, @Schema(allowableValues = {"created", "escalated", "updated"}) String change, String status, int rowVersion) {
         /** Two changes of one flag become one message. The newest status counts, and "created" says more than "updated". */
         Message then(Message newer) {
             String kind = change.equals("created") || newer.change.equals("updated") ? change : newer.change;

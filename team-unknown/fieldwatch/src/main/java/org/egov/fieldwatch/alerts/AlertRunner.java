@@ -1,18 +1,16 @@
 package org.egov.fieldwatch.alerts;
 
 import java.time.Instant;
+import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.store.FindingStore;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /** Escalates late flags, then sends what is waiting. */
+@Slf4j
 @Component
 class AlertRunner {
-    private static final Logger log = LoggerFactory.getLogger(AlertRunner.class);
-
     private final CampaignDay day;
     private final FindingStore store;
     private final AlertSender sender;

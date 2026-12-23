@@ -33,15 +33,11 @@ class AuthController {
 
     record Me(String userId, List<String> areas, List<Assignment> assignments) {}
 
-    private final UserDirectory users;
-    private final SessionStore sessions;
-    private final Assignments assignments;
+    private final SignIn signIn;
     private final AuthProperties properties;
 
-    AuthController(UserDirectory users, SessionStore sessions, Assignments assignments, AuthProperties properties) {
-        this.users = users;
-        this.sessions = sessions;
-        this.assignments = assignments;
+    AuthController(SignIn signIn, AuthProperties properties) {
+        this.signIn = signIn;
         this.properties = properties;
     }
 
@@ -49,27 +45,22 @@ class AuthController {
     @SecurityRequirements
     @Operation(summary = "Sign in. Send the returned token as \"Authorization: Bearer token\" on every other call")
     ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
-        String userId = request.userId();
-        if (sessions.isLockedOut(userId)) {
-            return failure(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", "Too many wrong passwords. Try again later.");
+        try {
+            SignIn.Opened opened = signIn.open(request.userId(), request.password());
+            Viewer viewer = opened.viewer();
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(new LoginResponse(opened.token(), viewer.userId(), opened.expiresAt(), viewer.areas(), describe(viewer)));
+        } catch (SignIn.Refused e) {
+            return e.lockedOut ? failure(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", e.getMessage())
+                    : failure(HttpStatus.UNAUTHORIZED, "SIGN_IN_FAILED", e.getMessage());
         }
-        if (!users.passwordMatches(userId, request.password())) {
-            // Only known users are counted, so made-up user ids cannot fill memory. The tester's password is public, so a lock would only keep judges out.
-            if (users.exists(userId) && !DemoSupervisors.TESTER.equals(userId)) sessions.recordFailure(userId);
-            return failure(HttpStatus.UNAUTHORIZED, "SIGN_IN_FAILED", "The user id or password is wrong.");
-        }
-        sessions.clearFailures(userId);
-        SessionStore.Issued issued = sessions.open(userId);
-        Viewer viewer = new Viewer(userId, assignments.of(userId));
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(new LoginResponse(issued.token(), userId, issued.expiresAt(), viewer.areas(), describe(viewer)));
     }
 
     @PostMapping("/api/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Sign out. The token stops working at once")
     void logout(HttpServletRequest request) {
-        SignInFilter.token(request).ifPresent(sessions::close);
+        SignInFilter.token(request).ifPresent(signIn::close);
     }
 
     @GetMapping("/api/me")

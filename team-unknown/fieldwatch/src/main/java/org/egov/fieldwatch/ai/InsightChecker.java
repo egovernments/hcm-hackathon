@@ -14,14 +14,13 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /** Lets an insight through only when it stays with the facts it was given and is worded fairly. */
+@Slf4j
 @Component
 class InsightChecker {
-    private static final Logger log = LoggerFactory.getLogger(InsightChecker.class);
     static final int MIN_FLAGS_FOR_SUPPORT = 3;
     private static final int MAX_TEXT = 700;
     private static final Pattern LABEL = Pattern.compile("\\b[FWAS]\\d+\\b");

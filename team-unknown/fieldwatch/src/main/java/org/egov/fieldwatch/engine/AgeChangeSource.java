@@ -8,9 +8,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.config.TuningProperties;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,6 +19,7 @@ import org.springframework.stereotype.Component;
  * The age ranges come from the campaign's own project type in HCM ("3<=ageandage<=11" for SPAQ 1).
  * Birth dates are compared inside HCM's database and never selected.
  */
+@Slf4j
 @Component
 public class AgeChangeSource {
     /** One child whose age was changed, and the dose that followed. younger is false when the child was made older. Holds no child id and no age. */
@@ -89,7 +89,6 @@ public class AgeChangeSource {
             ORDER BY c.worker, c.person, c.given_at
             """.formatted(HcmDatabase.hashed("c.worker", "W"));
 
-    private static final Logger log = LoggerFactory.getLogger(AgeChangeSource.class);
 
     private final HcmDatabase hcm;
     private final int accountsPerQuery;

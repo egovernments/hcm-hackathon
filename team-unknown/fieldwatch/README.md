@@ -38,6 +38,33 @@ uses another file. Passwords, the salt and hashes never go in that file: set the
   403 `NOT_ESCALATED`. The field supervisor keeps access after escalation.
 - Sessions live in memory, so restarting the engine signs everyone out.
 
+## Calls in the style of the HCM services
+
+The calls under `/fieldwatch` work like every other HCM service. The older `/api` calls stay until the dashboard has moved,
+and both use the same `FlagService`, so they can be mixed.
+
+- Always `POST`, with `RequestInfo` in the body and `tenantId` in the address. The answer has `ResponseInfo`, or `Errors`
+  with a code, a message and the wrong fields in `params`.
+- Names are camelCase and times are milliseconds. The keys inside `evidence` and `context` stay as they are.
+- `POST /fieldwatch/user/oauth/token` signs in like HCM's user service. Its `access_token` goes into `RequestInfo.authToken`.
+
+| Call | Does |
+|---|---|
+| `/user/oauth/token`, `/user/_logout` | Sign in and out |
+| `/supervisor/v1/_search` | The signed-in user, roles and areas |
+| `/flag/v1/_search` | List flags. With `id`, each flag comes in full. `lastChangedSince` brings only what changed |
+| `/flag/v1/_update` | Move a flag with `workflow.action`, or save its `context` |
+| `/flag/summary/v1/_search`, `/flag/activity/v1/_search` | Open flags per area; the worker's day by hour |
+| `/flag/v1/_stream` | Live updates |
+
+Four checks protect every call: a valid token, the user's own state, a role from
+[`role-actions.yaml`](src/main/resources/role-actions.yaml), and the flag's area and level. The first three are in
+`RequestAccess`. The user is taken from the token only, so `userInfo` in a request changes nothing. A new call without roles
+stops the engine from starting.
+
+`RequestInfo`, `ResponseInfo`, `URLParams`, the log format and the correlation id come from `health-services-common`, as in the
+HCM services. Its OpenTelemetry part is left out, because it needs Spring Boot 3.2. Classes log with Lombok's `@Slf4j`.
+
 ## Demo supervisors
 
 The campaign data has no supervisors, so with `FIELDWATCH_DEMO=true` the engine makes them from all areas of the campaign.
@@ -86,7 +113,8 @@ and in a comment on the pull request.
 
 | Package | Owner | Holds |
 |---|---|---|
-| `api` | Padma | Both API sets, allowed moves (`Move`), context fields (`ContextRules`) |
+| `api` | Padma | The `/api` calls, flag rules (`FlagService`), allowed moves (`Move`), context fields (`ContextRules`) |
+| `web` | Shivam | The `/fieldwatch` calls: models, controllers, and the checks and errors in `web.access` |
 | `checks` | Ramya | One class per check. Copy `DeliveryRateCheck` |
 | `engine`, `store`, `config` | Shivam | Reading HCM's database, campaign clock, run loop, flag store, settings |
 | `alerts` | Shivam | Decides which alert is due and hands it to HCM's mail service. Escalation is in `FindingStore` |

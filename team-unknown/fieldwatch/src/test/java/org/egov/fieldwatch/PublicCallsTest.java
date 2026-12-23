@@ -56,7 +56,7 @@ class PublicCallsTest {
                 }
             }
         }
-        assertThat(open).containsExactlyInAnyOrder("GET /health", "POST /api/login");
+        assertThat(open).containsExactlyInAnyOrder("GET /health", "GET /fieldwatch/health", "POST /api/login", "POST /fieldwatch/user/oauth/token");
     }
 
     @ParameterizedTest
@@ -97,7 +97,9 @@ class PublicCallsTest {
     @Test
     void aHugeRequestIsNotRead() throws Exception {
         String padded = TestUsers.body("s1", TestUsers.PASSWORD).replace(",", "," + " ".repeat(200_000));
-        mvc.perform(post("/api/login").contentType("application/json").content(padded)).andExpect(status().is(422));
+        mvc.perform(post("/api/login").contentType("application/json").content(padded)).andExpect(status().is(413));
+        mvc.perform(post("/fieldwatch/flag/v1/_search").contentType("application/json").content(padded)).andExpect(status().is(413));
+        mvc.perform(post("/fieldwatch/flag/v1/_search").contentType("application/json").header("Transfer-Encoding", "chunked")).andExpect(status().is(411));
         mvc.perform(multipart("/api/login").file("file", new byte[10])).andExpect(status().isUnsupportedMediaType());
         mvc.perform(post("/api/login").contentType("application/yaml").content("user_id: s1\npassword: " + TestUsers.PASSWORD))
                 .andExpect(status().isUnsupportedMediaType());
@@ -112,7 +114,9 @@ class PublicCallsTest {
                 .andExpect(jsonPath("$.components.schemas.TransitionRequest.properties.row_version").exists())
                 .andExpect(jsonPath("$.components.schemas.TransitionRequest.properties.reason_code").exists())
                 .andExpect(jsonPath("$.components.schemas.TransitionRequest.properties.context.type").value("object"))
-                .andExpect(jsonPath("$.components.schemas.Flag.properties.allowed_actions").exists());
+                .andExpect(jsonPath("$.components.schemas.Flag.properties.allowed_actions").exists())
+                .andExpect(jsonPath("$.components.schemas.DigitFlag.properties.allowedActions").exists())
+                .andExpect(jsonPath("$.components.schemas.FlagSearchRequest.properties.RequestInfo").exists());
     }
 
     @Test
