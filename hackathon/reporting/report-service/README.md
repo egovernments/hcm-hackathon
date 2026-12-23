@@ -302,6 +302,18 @@ Query building (`core.query.QueryBuilder`) turns one sheet of a `ResolvedSpec` i
 - Array values (such as `times_over_threshold`) come back from the client as its `ArrayValue`; `asList()` gives the items.
 - Parts: `rows(spec, sheet, Window(offset, limit))` adds `LIMIT {part_limit} OFFSET {part_offset}`. `count(spec, sheet)` counts the same rows for the estimate.
 
+## Export
+
+Package `org.egov.hcm.report.core.export`. Library code only: no controller, no database, no analytics store. The run executor feeds it rows one at a time.
+
+- Formats are a registry. A `ReportWriter` bean declares its format name, content type and file extension; `ReportWriters` collects all writer beans, so a new format is one new bean. A format with no writer answers `INVALID_REQUEST` with `params.format`.
+- A part is one file: `open(file, options)`, then `beginSheet`, `row` (one `Object[]` per row, in column order), `endSheet`, `close`. `facts()` gives rows, sheets and bytes. Rows go straight to the file; nothing keeps them.
+- A cell is `null` (empty), `String`, `Long`/`Integer`, `BigDecimal`/`Double`, `Boolean`, `LocalDate` or a point in time (`Instant`, `ZonedDateTime`). Dates and times are rendered in the run's zone.
+- A write failure answers `EXPORT_FAILED`. The message holds no cell value and no file path.
+- CSV: UTF-8 with a byte order mark, RFC 4180 quoting, `\r\n`, one header row, one sheet per file.
+- CSV formula guard: a string value or a header label that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`. Numbers are never guarded, so a negative number stays a number.
+- CSV dates use ISO formats unless the column has a `format` (a `DateTimeFormatter` pattern); numeric columns take a `DecimalFormat` pattern.
+
 ## Generator notes
 
 | Contract shape | Generated as | Fix in `pom.xml` |
