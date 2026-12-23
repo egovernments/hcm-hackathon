@@ -92,7 +92,7 @@ class SummaryMailTest {
         assertThat(bodyFor("s@example.org", "FieldWatch - Evening summary, 15 Jan: 2 new, 2 open"))
                 .contains("Evening summary Thursday, 15 January 2026", "2 flags in d1/b1/ are waiting for your review.", title + " 1 ",
                         "Waiting for your review 2 New since 15 Jan, 07:00 2 High 1, Medium 1 Handled since then 0 ",
-                        "Please check first Past the deadline 1 Due before the next summary 1 ", "not proof of wrongdoing", "Open your flags")
+                        "Please check first Past the deadline 1 Due before the next summary 1 ", "A flag is just a heads-up.", "Open your flags")
                 .doesNotContain("W-1", "a1", "b2", "Moved up", "below you");
         assertThat(bodyFor("d@example.org", "FieldWatch - Evening summary, 15 Jan: 3 new, 3 open"))
                 .contains("Nothing is waiting for your review. The supervisors below you have 3 open flags in d1/.", "With the supervisors below you 3 ")

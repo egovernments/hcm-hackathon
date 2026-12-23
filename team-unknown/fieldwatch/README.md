@@ -296,7 +296,7 @@ summary or escalated are named first. It has counts, rule titles and the reader'
 - Low flags are only in the summary. High and medium flags keep an email of their own, because they move up when nobody opens them, and their supervisor must hear of them first.
 - It is laid out as HCM's campaign emails (`project-factory`), in the colours of HCM's screens. The banner, headings, colours, logos, help address, signature and footer are the settings `fieldwatch.mail.*` in
   `application.properties`, or environment variables such as `FIELDWATCH_MAIL_BANNER_TITLE`. `EMAIL_NOTIFICATION_ID` and `EGOV_LOGO_LINK` are read as in `project-factory`.
-  An empty logo or help address is left out.
+  An empty logo, note or help address is left out.
 - The layout is `templates/summary-mail.mustache`, which escapes every value. `SPRING_MUSTACHE_PREFIX=file:/some/folder/` takes it from another place.
 - Set the times with `FIELDWATCH_SUMMARY_TIMES=07:00,19:00`. `FIELDWATCH_SUMMARY_ENABLED=false`, or no time at all, switches it off. Low flags then go out grouped at the end of the day.
 - Someone with nothing new, open or handled gets no email.

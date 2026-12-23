@@ -24,8 +24,11 @@ public record MailProperties(Banner banner, Text text, String headingColor, Stri
      */
     public record Banner(String title, String logo, String alt, String color) {}
 
-    /** @param first heading above what is late or due soon */
-    public record Text(String morning, String evening, String greeting, String summary, String first, String kinds, String button) {}
+    /**
+     * @param first heading above what is late or due soon
+     * @param note  what a flag means, below the numbers and in the emails about single flags
+     */
+    public record Text(String morning, String evening, String greeting, String summary, String first, String kinds, String button, String note) {}
 
     /** @param logo as in the banner, one that can be seen on its colour */
     public record Footer(String logo, String title, String note) {}

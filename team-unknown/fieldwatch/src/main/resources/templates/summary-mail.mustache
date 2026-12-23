@@ -55,7 +55,7 @@
 </td></tr>
 {{/hasFirst}}
 <tr><td style="padding:30px 30px 40px;font-size:14px">
-<p style="margin:0 0 15px">A flag is a reason to check, not proof of wrongdoing.</p>
+{{#mail.text.note}}<p style="margin:0 0 15px">{{mail.text.note}}</p>{{/mail.text.note}}
 {{#mail.support}}<p style="margin:0 0 15px">For any help, write to <a href="mailto:{{mail.support}}" style="color:{{mail.headingColor}};text-decoration:none">{{mail.support}}</a></p>{{/mail.support}}
 <p style="margin:0">Regards,<br>{{mail.signature}}</p>
 </td></tr>

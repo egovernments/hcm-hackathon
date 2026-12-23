@@ -16,11 +16,11 @@ import org.springframework.boot.autoconfigure.mustache.MustacheResourceTemplateL
 class SummaryTemplateTest {
     private static final Instant SEVEN = Instant.parse("2026-01-15T01:30:00Z");
 
-    private static SummaryTemplate template(String logo, String support) {
+    private static SummaryTemplate template(String logo, String support, String note) {
         FieldWatchProperties properties = mock(FieldWatchProperties.class);
         when(properties.timezone()).thenReturn(ZoneId.of("Asia/Kolkata"));
         MailProperties mail = new MailProperties(new MailProperties.Banner("Watch & Care", logo, "Our logo", "#112233"),
-                new MailProperties.Text("Good morning", "Good evening", "Hello,", "In short", "Do first", "By kind", "Go"), "#445566", "#778899", support,
+                new MailProperties.Text("Good morning", "Good evening", "Hello,", "In short", "Do first", "By kind", "Go", note), "#445566", "#778899", support,
                 "The Care Team", new MailProperties.Footer(logo, "Made-up Ministry", "No replies"));
         return new SummaryTemplate(Mustache.compiler().withLoader(new MustacheResourceTemplateLoader("classpath:/templates/", ".mustache")), mail,
                 new AlertProperties("https://watch.example.org//", List.of(), 1, 1), properties);
@@ -33,21 +33,22 @@ class SummaryTemplateTest {
 
     @Test
     void theBannerTheHeadingsTheColoursAndTheFooterCanBeSet() {
-        SummaryTemplate template = template("https://logo.example.org/a.png", "help@example.org");
+        SummaryTemplate template = template("https://logo.example.org/a.png", "help@example.org", "Worth a look");
         assertThat(template.subject(summary("North"))).isEqualTo("Watch & Care - Good morning, 15 Jan: 1 new, 1 open");
         assertThat(template.html(summary("North"))).contains("Watch &amp; Care", "src=\"https://logo.example.org/a.png\"", "alt=\"Our logo\"", "background:#112233",
-                "Good morning", "Hello,", "In short", "Do first", "By kind", ">Go</a>", "color:#445566", "background:#778899", "mailto:help@example.org",
+                "Good morning", "Hello,", "In short", "Do first", "By kind", ">Go</a>", "Worth a look", "color:#445566", "background:#778899", "mailto:help@example.org",
                 "The Care Team", "Made-up Ministry", "No replies", "href=\"https://watch.example.org/\"").doesNotContain("{{");
     }
 
     @Test
-    void withoutALogoOrAHelpAddressThosePartsAreLeftOut() {
-        assertThat(template("", "").html(summary("North"))).contains("Watch &amp; Care").doesNotContain("<img", "mailto:", "For any help", "|&nbsp;");
+    void withoutALogoANoteOrAHelpAddressThosePartsAreLeftOut() {
+        assertThat(template("", "", "").html(summary("North"))).contains("Watch &amp; Care")
+                .doesNotContain("<img", "<p style=\"margin:0 0 15px\">", "mailto:", "For any help", "|&nbsp;");
     }
 
     @Test
     void namesFromOutsideAreEscapedAndAtMostThreeAreasAreListed() {
-        String html = template("", "").html(summary("<b>North</b>", "East", "South", "West", "Middle"));
+        String html = template("", "", "").html(summary("<b>North</b>", "East", "South", "West", "Middle"));
         assertThat(html).contains("&lt;b&gt;North&lt;/b&gt;, East, South and 2 more", "Visits &lt; 1 minute").doesNotContain("<b>North", "West");
     }
 }
