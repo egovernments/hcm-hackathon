@@ -10,6 +10,7 @@ import java.util.Map;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.JsonText;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,12 +22,15 @@ public class FindingStore {
     private final ObjectMapper mapper;
     private final FieldWatchProperties properties;
     private final Timers timers;
+    private final boolean summaries;
 
-    FindingStore(JdbcClient db, ObjectMapper mapper, FieldWatchProperties properties, Timers timers) {
+    FindingStore(JdbcClient db, ObjectMapper mapper, FieldWatchProperties properties, Timers timers,
+                 @Value("${fieldwatch.summary.enabled}") boolean summaries) {
         this.db = db;
         this.mapper = mapper;
         this.properties = properties;
         this.timers = timers;
+        this.summaries = summaries;
     }
 
     /** Fails when the flag store is gone, for example after its container restarted empty. */
@@ -62,7 +66,8 @@ public class FindingStore {
         }
         db.sql("INSERT INTO flag_event (flag_id, actor, action, to_status, at) VALUES (?, 'engine', 'RAISED', 'NEW', ?)")
                 .params(id, at(now)).update();
-        queueAlerts(id, 1, f.areaPath(), Timers.firstAlert(severity, now, properties.timezone()));
+        // The daily summary counts the others. They get an email of their own only once they are escalated.
+        if (severity.equals("high") || !summaries) queueAlerts(id, 1, f.areaPath(), Timers.firstAlert(severity, now, properties.timezone()));
         return true;
     }
 

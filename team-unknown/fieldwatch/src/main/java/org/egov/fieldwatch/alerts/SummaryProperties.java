@@ -1,0 +1,17 @@
+package org.egov.fieldwatch.alerts;
+
+import java.time.Duration;
+import java.time.LocalTime;
+import java.util.List;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+/**
+ * The daily summary emails. Set in application.properties under fieldwatch.summary.
+ *
+ * @param enabled  false: no summaries, and medium and low flags get grouped emails of their own again
+ * @param times    when they go out, in the campaign's time zone
+ * @param lateness how long after its time one may still go out, for example after a restart. Then the next one covers it
+ * @param rules    most kinds of new flags listed in one email
+ */
+@ConfigurationProperties("fieldwatch.summary")
+public record SummaryProperties(boolean enabled, List<LocalTime> times, Duration lateness, int rules) {}

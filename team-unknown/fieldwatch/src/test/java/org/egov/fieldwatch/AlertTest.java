@@ -34,7 +34,8 @@ import org.springframework.kafka.KafkaException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-@SpringBootTest
+/** With the daily summary off, so medium and low flags get their own emails. */
+@SpringBootTest(properties = "fieldwatch.summary.enabled=false")
 class AlertTest {
     /** 11:40 in India, so the next full hour is 20 minutes away. */
     private static final Instant NOW = Instant.parse("2026-01-15T06:10:00Z");

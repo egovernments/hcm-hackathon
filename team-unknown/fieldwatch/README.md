@@ -245,8 +245,8 @@ data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
 | Severity | Email | Moves up when not opened | Stops at |
 |---|---|---|---|
 | High | At once | After 30 minutes, then 30 more | Level 3 |
-| Medium | Next full hour, grouped | After 4 hours | Level 2 |
-| Low | End of the day, grouped | Never | Level 1 |
+| Medium | In the daily summary | After 4 hours | Level 2 |
+| Low | In the daily summary | Never | Level 1 |
 
 - A high or medium flag that is opened but not closed in time also goes to level 2.
 - People and their areas come from the `assignment` table.
@@ -257,6 +257,18 @@ data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
   What happens after that is in the log of `egov-notification-mail`.
 - Retries use real time, everything else campaign time.
 - To see escalation, set `FIELDWATCH_REPLAY_SPEED`, for example 600 for ten campaign minutes a second. At 0 the clock stands still.
+
+### Daily summary
+
+Each supervisor gets a short email at 07:00 and 19:00 in the campaign's time zone, in place of single emails for medium and low flags: new flags since the last summary by
+severity and kind, how many were handled, and how many are open, past their deadline, due before the next summary or escalated. It has counts, rule titles and area codes only.
+
+- Set the times with `FIELDWATCH_SUMMARY_TIMES=07:00,19:00`. `FIELDWATCH_SUMMARY_ENABLED=false` switches it off. Medium flags then go out at the next full hour and
+  low ones at the end of the day, grouped.
+- A medium flag may be escalated after 4 hours, so before its supervisor hears of it at 19:00 or 07:00.
+- Someone with nothing new, open or handled gets no email. `summary_mail` keeps what was sent, so a restart sends nothing twice.
+- After its time it may go out up to 6 hours late. If that passes too, the next one covers its flags.
+- It follows the campaign clock. While a replayed day stands still (`FIELDWATCH_REPLAY_SPEED=0`), only the last summary of the replay goes out.
 
 To try it on a laptop, start a Kafka, the released `egov-notification-mail` image and a test inbox such as Mailpit. Then start
 the engine with `SPRING_KAFKA_BOOTSTRAP_SERVERS` set to that Kafka.
