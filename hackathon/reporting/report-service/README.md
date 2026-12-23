@@ -46,6 +46,11 @@ All settings live in `src/main/resources/application.yml` and can be overridden 
 | Internal base path | `REPORT_API_INTERNAL_BASE_PATH` | `/report-service-internal/v1` |
 | Service credential for internal operations (`report.internal.credential`) | `REPORT_INTERNAL_CREDENTIAL` | none; leading and trailing whitespace is removed, then the service does not start when it is shorter than 32 characters |
 | Notification poll interval sent to the UI, seconds | `REPORT_NOTIFICATIONS_POLL_SECONDS` | `60` |
+| Notification channels that may be used; must include `IN_APP`, and each needs a registered channel, else the service does not start | `REPORT_NOTIFICATIONS_CHANNELS` | `IN_APP` |
+| Most recipients of one notification send | `REPORT_NOTIFICATIONS_MAX_RECIPIENTS` | `500` |
+| Attempts per notification channel | `REPORT_NOTIFICATIONS_RETRY_ATTEMPTS` | `2` |
+| Delay before the first channel retry | `REPORT_NOTIFICATIONS_RETRY_INITIAL_DELAY` | `200ms` |
+| Channel retry backoff multiplier | `REPORT_NOTIFICATIONS_RETRY_MULTIPLIER` | `2.0` |
 | Database URL (`spring.datasource.url`) | `REPORT_DB_URL` | none; the service does not start without it |
 | Database user (`spring.datasource.username`) | `REPORT_DB_USER` | none |
 | Database password (`spring.datasource.password`) | `REPORT_DB_PASSWORD` | none |
@@ -256,6 +261,14 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 - `notification`: one row per recipient and event, unique on (`tenant_id`, `recipient_uuid`, `event_type`, `object_type`, `object_id`), so a repeated event inserts nothing new. The row is the in-app entry; `channels` holds each channel's send status. Every read and acknowledgement is bound to the tenant and the recipient; acknowledging keeps the first `read_at`. Codes, ids and a short text only, never figures or personal data.
 - File store references live only in the run's `files` column and are never part of a response.
 - Tests start one PostgreSQL container per test JVM (`TestContainersConfig`), so they need Docker.
+
+## Notifications
+
+- Other features call `NotificationService.notify(tenantId, recipients, eventType, titleCode, text, objectRef, channels)`. Everything is checked before anything is written: tenant, recipients (at most `max-recipients`, duplicates removed), event and object types from the contract, title code, a text of at most 200 characters, and channels that are enabled and registered. A failed check is `INVALID_REQUEST`.
+- One row per recipient and event. A repeated event writes no second row and sends nothing again; its delivery says `created: false` with the stored channel statuses.
+- Channels are a registry (`NotificationChannels`): a new channel is one `NotificationChannel` bean and one entry in `report.notifications.channels`. `IN_APP` is always sent and always first, because the row is the in-app entry.
+- `notifications/_search` and `notifications/_acknowledge` read and mark only the caller's own rows in the caller's tenant; a request without `userInfo` is `SCOPE_DENIED`. Channel statuses are stored, not returned.
+
 ## Query engine
 
 | Property | Environment variable | Default |

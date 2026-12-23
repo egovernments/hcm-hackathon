@@ -70,6 +70,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `notification`: one row per recipient and event, with each channel's send status; reads and acknowledgements are bound to the tenant and the recipient (migration V7).
 - `notifications/_search` returns only the caller's own rows in their tenant, newest first, filtered by `unreadOnly`, `since` and `eventTypes`, paged, with `totalCount` and an `unreadCount` that ignores the filters.
 - `notifications/_acknowledge` marks only the caller's own rows in their tenant as read and keeps the first read time; other users' ids, other tenants' ids and unknown ids are ignored.
+- `NotificationService.notify`: checks a send before writing, stores one row per recipient and event so a repeated event is not sent again, and sends through a channel registry with `IN_APP` always first; channels, recipient limit and retries come from configuration.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
