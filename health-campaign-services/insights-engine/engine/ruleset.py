@@ -20,7 +20,9 @@ def from_file(path):
 
 
 def from_mdms(tenant, campaign):
-    """The campaign's own ruleset, or the DEFAULT one if it has none yet."""
+    """The campaign's own ruleset, or the DEFAULT one if it has none yet.
+    MDMS_TENANT_ID is the one tenant that holds the rules of every campaign; without it, the campaign's own tenant."""
+    tenant = os.environ.get("MDMS_TENANT_ID") or tenant
     schema = os.environ["MDMS_SCHEMA_CODE"]
     field, prefix = ("code", "INSIGHTS.") if schema == SHARED_SCHEMA else ("campaignNumber", "")
     for number in (campaign, "DEFAULT"):

@@ -5,6 +5,7 @@
 - Engine: health-campaign-services/insights-engine, used as it is (python package `engine`).
   Rules: MDMS schema MDMS_SCHEMA_CODE (default HCM-INSIGHTS.Ruleset), one record per campaign, else the DEFAULT record.
   In HCM.NBA_RULES, shared with recommendation-engine, only the records INSIGHTS.<campaign number> and INSIGHTS.DEFAULT.
+  The rules of every campaign are read from the tenant MDMS_TENANT_ID; when it is not set, from the campaign's own tenant.
   sqlgen.py turns each rule into a ClickHouse query.
 - Results: the nba tables of recommendation-engine (recommendation, facility_day, signal, run), which the app service and
   Superset read. run_engine inserts them straight into Postgres in one transaction (supervisor_next_best_action/db_store.py),
@@ -23,7 +24,7 @@ Settings (env, see supervisor_next_best_action/.env.example; all of them, passwo
 supervisor_nba_config, one JSON object that wins over env, see supervisor_next_best_action/settings.py): MDMS_SEARCH_URL, CLICKHOUSE_URL, CLICKHOUSE_USER,
 CLICKHOUSE_PASSWORD, CLICKHOUSE_DATABASE; Postgres (reads and inserts, schema nba; the app service's database):
 INSIGHTS_DB_HOST, INSIGHTS_DB_PORT, INSIGHTS_DB_NAME, INSIGHTS_DB_USER, INSIGHTS_DB_PASSWORD, or one INSIGHTS_DATABASE_URL;
-optional MDMS_SCHEMA_CODE, NBA_DEFAULT_TIMEZONE. The tables come from recommendation-engine/engine/postgres_tables.sql, applied before the first run.
+optional MDMS_SCHEMA_CODE, MDMS_TENANT_ID, NBA_DEFAULT_TIMEZONE. The tables come from recommendation-engine/engine/postgres_tables.sql, applied before the first run.
 The engine folder is deployed at /opt/airflow/insights-engine.
 Pool ch_analytics (made once): the team may run 4 ClickHouse queries at a time; the engine runs one at a time.
 """

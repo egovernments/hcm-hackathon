@@ -8,7 +8,7 @@ It may hold the two passwords as well. Whoever may read or edit Variables may th
 from __future__ import annotations
 
 VARIABLE = "supervisor_nba_config"
-ALLOWED = ("MDMS_SEARCH_URL", "MDMS_SCHEMA_CODE", "CLICKHOUSE_URL", "CLICKHOUSE_USER",
+ALLOWED = ("MDMS_SEARCH_URL", "MDMS_SCHEMA_CODE", "MDMS_TENANT_ID", "CLICKHOUSE_URL", "CLICKHOUSE_USER",
            "CLICKHOUSE_PASSWORD", "CLICKHOUSE_DATABASE", "INSIGHTS_DB_HOST", "INSIGHTS_DB_PORT", "INSIGHTS_DB_NAME", "INSIGHTS_DB_USER",
            "INSIGHTS_DB_PASSWORD", "NBA_DEFAULT_TIMEZONE")
 

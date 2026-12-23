@@ -181,6 +181,25 @@ class Mdms(unittest.TestCase):
             with self.assertRaises(ruleset.RuleError):
                 ruleset.from_mdms("t", "CMP-B")
 
+    def test_the_rules_tenant_wins_over_the_campaign_tenant(self):
+        import json
+        from io import BytesIO
+        asked = []
+
+        def reply(request, timeout):
+            asked.append(json.loads(request.data)["MdmsCriteria"]["tenantId"])
+            return BytesIO(json.dumps({"mdms": [
+                {"isActive": True, "data": {"code": "INSIGHTS.CMP-A", "rules": []}}]}).encode())
+
+        env = {"MDMS_SEARCH_URL": "http://mdms/v2/_search", "MDMS_SCHEMA_CODE": "HCM.NBA_RULES"}
+        with patch("urllib.request.urlopen", reply), patch.dict(os.environ, env):
+            for rules_tenant in ("rules", "", None):   # set, empty, missing
+                os.environ.pop("MDMS_TENANT_ID", None)
+                if rules_tenant is not None:
+                    os.environ["MDMS_TENANT_ID"] = rules_tenant
+                ruleset.from_mdms("own", "CMP-A")
+        self.assertEqual(asked, ["rules", "own", "own"])
+
 
 class Databases(unittest.TestCase):
     @classmethod

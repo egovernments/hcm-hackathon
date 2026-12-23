@@ -155,7 +155,7 @@ Daily job that checks every campaign's rules per boundary (or per team) and save
 
 | File | Role |
 |---|---|
-| `insights-engine/engine/ruleset.py` | Loads a ruleset from a file or MDMS v2 (schema in `MDMS_SCHEMA_CODE`, one record per campaign, else the `DEFAULT` record; in the shared `HCM.NBA_RULES` these are `INSIGHTS.<campaign number>` and `INSIGHTS.DEFAULT`) and validates each rule |
+| `insights-engine/engine/ruleset.py` | Loads a ruleset from a file or MDMS v2 (schema in `MDMS_SCHEMA_CODE`, one record per campaign, else the `DEFAULT` record; in the shared `HCM.NBA_RULES` these are `INSIGHTS.<campaign number>` and `INSIGHTS.DEFAULT`; tenant: `MDMS_TENANT_ID`, else the campaign's own) and validates each rule |
 | `insights-engine/engine/sqlgen.py` | Turns a rule into a ClickHouse query from `metrics/<subject>/<METRIC>.sql`; values are bound parameters; some metrics are blocked |
 | `insights-engine/engine/clickhouse.py` | Runs a query over the ClickHouse HTTP interface |
 | `insights-engine/engine/evaluate.py` | Turns query rows into insights: evidence, action, days flagged, cleared |
@@ -184,7 +184,7 @@ Rules (MDMS records, `insights-engine/mdms/ruleset-schema.json`; default records
 - A rule with a mistake fails alone (the run ends PARTIAL). A repeated `ruleId`, or a rule changed without a new `version`, is rejected.
 - Rules in one `group` that fire for the same places become one card in the app (`recommendation-engine/engine/brief.py`). Each is its own row in the table and in Superset.
 
-Env (names only): `NBA_ENGINE_PATH, NBA_CAMPAIGNS_DIR, CLICKHOUSE_URL, CLICKHOUSE_USER, CLICKHOUSE_PASSWORD, CLICKHOUSE_DATABASE, INSIGHTS_DB_HOST, INSIGHTS_DB_PORT, INSIGHTS_DB_NAME, INSIGHTS_DB_USER, INSIGHTS_DB_PASSWORD (or one INSIGHTS_DATABASE_URL), MDMS_SEARCH_URL, MDMS_SCHEMA_CODE, MDMS_AUTH_TOKEN`. Optional: `NBA_SCHEDULE, NBA_LEAD_MINUTES, NBA_DEFAULT_TIMEZONE`. Pool `ch_analytics` (4 ClickHouse queries at a time for the team) is made once in Airflow.
+Env (names only): `NBA_ENGINE_PATH, NBA_CAMPAIGNS_DIR, CLICKHOUSE_URL, CLICKHOUSE_USER, CLICKHOUSE_PASSWORD, CLICKHOUSE_DATABASE, INSIGHTS_DB_HOST, INSIGHTS_DB_PORT, INSIGHTS_DB_NAME, INSIGHTS_DB_USER, INSIGHTS_DB_PASSWORD (or one INSIGHTS_DATABASE_URL), MDMS_SEARCH_URL, MDMS_SCHEMA_CODE, MDMS_AUTH_TOKEN`. Optional: `MDMS_TENANT_ID, NBA_SCHEDULE, NBA_LEAD_MINUTES, NBA_DEFAULT_TIMEZONE`. Pool `ch_analytics` (4 ClickHouse queries at a time for the team) is made once in Airflow.
 
 Gotchas:
 - The DAG needs no Kafka or egov-persister. The `nba` tables must exist first, in the same database that the app service uses (`NBA_PG`).
