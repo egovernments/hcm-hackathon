@@ -76,10 +76,7 @@ def test_a_caller_hcm_refuses_households_in_the_home_tenant_gets_nothing(token):
     assert "query" not in seen and set(hcm.asked_tenants) == {"home"}
 
 
-def test_copied_tenants_have_no_projects_and_an_unknown_type_is_not_found():
-    source, _, _, _ = copied()
-    with pytest.raises(CrosswalkError, match="HCM does not serve it"):
-        source.projects("t1", ["p"], False, {"authToken": "administrator"})
+def test_an_unknown_hierarchy_type_is_not_found():
     db, settings, _ = database(rows=[])
     empty = DatabaseTrees(settings, db, Hcm(settings.seed_dir))
     with pytest.raises(CrosswalkError) as error:

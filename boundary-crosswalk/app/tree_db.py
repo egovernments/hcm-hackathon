@@ -10,7 +10,8 @@ from __future__ import annotations
 from psycopg import sql
 
 from app.db import ReadOnlyDatabase
-from app.errors import invalid, not_found
+from app.errors import not_found
+from app.project_db import DatabaseProjects
 from app.settings import Settings
 from app.sources import BoundarySource, RequestInfo
 
@@ -41,6 +42,7 @@ class DatabaseTrees:
         self._settings = settings
         self._database = database
         self._hcm = hcm
+        self._projects = DatabaseProjects(settings, database)
         self._table = sql.Identifier(settings.boundary_schema, settings.boundary_table)
 
     def _gate(self, request_info: RequestInfo) -> None:
@@ -70,7 +72,8 @@ class DatabaseTrees:
     def projects(
         self, tenant: str, ids: list[str], with_descendants: bool, request_info: RequestInfo
     ) -> list[dict]:
-        raise invalid(f"projects of tenant {tenant} cannot be read: HCM does not serve it")
+        self._gate(request_info)
+        return self._projects.projects(tenant, ids, with_descendants)
 
 
 class RoutedSource:

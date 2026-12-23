@@ -55,6 +55,10 @@ class Settings:
     boundary_table: str
     records_table: str
     household_table: str
+    project_table: str
+    project_address_table: str
+    task_table: str
+    task_date_column: str
     records_cell_resolution: int
     records_bin_decimals: int
     records_min_count: int
@@ -90,7 +94,24 @@ def _switch(values: Mapping[str, str], key: str) -> bool:
     return values[key].lower() == "true"
 
 
-_TABLE_SETTINGS = ("RECORDS_TABLE", "HOUSEHOLD_TABLE", "BOUNDARY_SCHEMA", "BOUNDARY_TABLE")
+_TABLE_SETTINGS = (
+    "RECORDS_TABLE",
+    "HOUSEHOLD_TABLE",
+    "BOUNDARY_SCHEMA",
+    "BOUNDARY_TABLE",
+    "PROJECT_TABLE",
+    "PROJECT_ADDRESS_TABLE",
+    "TASK_TABLE",
+)
+TASK_DATE_COLUMNS = ("actualstartdate", "clientcreatedtime", "createdtime", "plannedstartdate")
+
+
+def _task_date(values: Mapping[str, str]) -> str:
+    if values["TASK_DATE_COLUMN"] not in TASK_DATE_COLUMNS:
+        raise SettingsError(f"TASK_DATE_COLUMN must be one of {', '.join(TASK_DATE_COLUMNS)}")
+    return values["TASK_DATE_COLUMN"]
+
+
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _METRES_PER_DEGREE = 111_320
 BIN_TO_CELL_RATIO = 3  # the rounding step must be at least this many times smaller
@@ -158,6 +179,10 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         boundary_table=values["BOUNDARY_TABLE"],
         records_table=values["RECORDS_TABLE"],
         household_table=values["HOUSEHOLD_TABLE"],
+        project_table=values["PROJECT_TABLE"],
+        project_address_table=values["PROJECT_ADDRESS_TABLE"],
+        task_table=values["TASK_TABLE"],
+        task_date_column=_task_date(values),
         records_cell_resolution=resolution,
         records_bin_decimals=decimals,
         records_min_count=_positive(values, "RECORDS_MIN_COUNT"),

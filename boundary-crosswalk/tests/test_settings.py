@@ -81,3 +81,10 @@ def test_records_mode_is_switched_off_by_default():
     assert load_settings({"RECORDS_ENABLED": "TRUE"}).records_enabled is True
     with pytest.raises(SettingsError, match="RECORDS_ENABLED"):
         load_settings({"RECORDS_ENABLED": "yes"})
+
+
+def test_the_task_date_column_is_one_of_a_fixed_few():
+    assert load_settings({}).task_date_column == "clientcreatedtime"
+    assert load_settings({"TASK_DATE_COLUMN": "actualstartdate"}).task_date_column
+    with pytest.raises(SettingsError, match="TASK_DATE_COLUMN"):
+        load_settings({"TASK_DATE_COLUMN": "id; drop table x"})
