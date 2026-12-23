@@ -1,3 +1,4 @@
+import os
 import logging
 import math
 import secrets
@@ -218,7 +219,9 @@ def flag_detail(flag_id: int, u=Depends(current_user)):
             "other_flags_for_worker": prev, "audit": audit, "alerts": alerts,
             "next_statuses": nxt if f["supervisor_id"] == u["id"] else [],
             "dismiss_reasons": workflow.DISMISS_REASONS,
-            "households": db.all("SELECT lat,lon FROM households WHERE worker_id=?", (w["id"],))}
+            "households": [{"lat": h["lat"], "lon": h["lon"], "visited": bool(h["visited"])} for h in db.all(
+                "SELECT lat, lon, EXISTS(SELECT 1 FROM events e WHERE e.worker_id=h.worker_id AND e.kind='DELIVERY' "
+                "AND e.household_id=h.id) visited FROM households h WHERE h.worker_id=?", (w["id"],))]}
 
 
 class Move(BaseModel):
@@ -404,6 +407,29 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+def ui_dist() -> Path | None:
+    """The built React dashboard (web/dist), or None when it has not been built (then the legacy page in static/ is served).
+    NIRAMAYA_UI_DIST points at another build directory. Looked up per request so a rebuild needs no restart."""
+    d = Path(os.environ.get("NIRAMAYA_UI_DIST") or Path(__file__).resolve().parent.parent / "web" / "dist")
+    return d if (d / "index.html").is_file() else None
+
+
+@app.get("/assets/{name:path}", include_in_schema=False)
+def ui_asset(name: str):
+    dist = ui_dist()
+    if dist is None:
+        raise HTTPException(404, "Not found")
+    root = (dist / "assets").resolve()
+    target = (root / name).resolve()
+    if root not in target.parents or not target.is_file():   # no path walking out of assets/
+        raise HTTPException(404, "Not found")
+    # Built file names carry a content hash, so they can be cached for good.
+    return FileResponse(target, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
 @app.get("/")
 def index():
+    dist = ui_dist()
+    if dist is not None:
+        return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
     return FileResponse(STATIC / "index.html")
