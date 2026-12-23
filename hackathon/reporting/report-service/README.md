@@ -385,7 +385,7 @@ Package `org.egov.hcm.report.core.run` connects the query engine, the writers, t
 
 - Answers the run's state at once; the work goes on in the background. A finished run is returned unchanged, so the workflow repeats the call to wait.
 - One caller claims the run. At most `runExecutorThreads` runs work at once in one instance; above that the run stays `QUEUED` until a later call finds a free slot.
-- A working run renews its lease every `heartbeat` and reads the cancel flag at the same time. A `RUNNING` run whose lease ran out (the instance died) is claimed by the next call and starts from the beginning.
+- A working run renews its lease every `heartbeat` and reads the cancel flag at the same time. A `RUNNING` run whose lease ran out (the instance died) is claimed by the next call and starts from the beginning. Each claim writes a new `attempt_id`; every later change of the run needs it, so a worker that lost its claim cannot change the run and deletes the files it stored.
 - The owner's roles are read from the user directory and the scope is resolved again. No role, or a scope key other than the stored one, fails the run with `SCOPE_DENIED` or `OUT_OF_SCOPE`.
 - Rows go from the store to the writer one at a time, in windows of the format's row limit. Personal-data columns are masked before the writer unless the role mapping allows them. A conditional column is masked when its condition matches, is empty or is itself a total. When a sheet is split by a hidden personal column its sheets are numbered.
 - Area codes, headers and sheet names become labels when a `LocalizationPort` is present; a missing label, or the label source down, leaves the code.

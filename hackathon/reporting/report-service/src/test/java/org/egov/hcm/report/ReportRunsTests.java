@@ -61,7 +61,7 @@ class ReportRunsTests extends ReportFixture {
     }
 
     void claim(String id) {
-        assertThat(runs.claim(UUID.fromString(id), TENANT, null, Instant.now(), 60)).isTrue();
+        assertThat(runs.claim(UUID.fromString(id), TENANT, null, Instant.now(), 60)).isPresent();
     }
 
     @Test
@@ -86,7 +86,8 @@ class ReportRunsTests extends ReportFixture {
     void aStoredFileReferenceIsNeverReturned() throws Exception {
         String id = create(false);
         claim(id);
-        runs.complete(UUID.fromString(id), TENANT, List.of(new StoredFile(1, "a.csv", "text/csv", 3L, 1, 0.01, "secret-reference")),
+        runs.complete(UUID.fromString(id), TENANT, runs.findForExecution(UUID.fromString(id), TENANT).orElseThrow().attempt(),
+                List.of(new StoredFile(1, "a.csv", "text/csv", 3L, 1, 0.01, "secret-reference")),
                 3, null, Instant.now());
         String text = byId("_get", owner, DISTRICT, id).andExpect(jsonPath("$.run.status").value("COMPLETED"))
                 .andExpect(jsonPath("$.run.files[0].fileName").value("a.csv"))

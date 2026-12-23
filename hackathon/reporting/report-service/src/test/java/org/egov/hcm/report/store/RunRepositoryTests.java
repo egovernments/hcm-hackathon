@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -145,12 +146,12 @@ class RunRepositoryTests {
     @Test
     void happyPathQueuedRunningCompleted() {
         Run r = queued();
-        assertThat(runs.claim(r.id(), tenant, "wf-1", T0.plusSeconds(1), LEASE)).isTrue();
-        assertThat(runs.setStage(r.id(), tenant, "QUERYING")).isTrue();
-        assertThat(runs.setStage(r.id(), tenant, "WRITING")).isTrue();
+        assertThat(runs.claim(r.id(), tenant, "wf-1", T0.plusSeconds(1), LEASE)).isPresent();
+        assertThat(runs.setStage(r.id(), tenant, attempt(r.id()), "QUERYING")).isTrue();
+        assertThat(runs.setStage(r.id(), tenant, attempt(r.id()), "WRITING")).isTrue();
         List<StoredFile> files = List.of(new StoredFile(1, "report_part1.csv", "text/csv", 10L, 0, 0.1, "store-ref-1"));
         JsonNode summary = json.readTree("{\"text\":\"ten rows\",\"source\":\"TEMPLATE\"}");
-        assertThat(runs.complete(r.id(), tenant, files, 10, summary, T0.plusSeconds(5))).isTrue();
+        assertThat(runs.complete(r.id(), tenant, attempt(r.id()), files, 10, summary, T0.plusSeconds(5))).isTrue();
         Run done = runs.findForExecution(r.id(), tenant).orElseThrow();
         assertThat(done.status()).isEqualTo("COMPLETED");
         assertThat(done.stage()).isNull();
@@ -167,7 +168,7 @@ class RunRepositoryTests {
     void failureKeepsCodeReasonAndRetryable() {
         Run r = queued();
         runs.claim(r.id(), tenant, null, T0, LEASE);
-        assertThat(runs.fail(r.id(), tenant, "STORE_UNAVAILABLE", "x".repeat(900), true, T0.plusSeconds(2))).isTrue();
+        assertThat(runs.fail(r.id(), tenant, attempt(r.id()), "STORE_UNAVAILABLE", "x".repeat(900), true, T0.plusSeconds(2))).isTrue();
         Run failed = runs.findForExecution(r.id(), tenant).orElseThrow();
         assertThat(failed.status()).isEqualTo("FAILED");
         assertThat(failed.failureCode()).isEqualTo("STORE_UNAVAILABLE");
@@ -178,33 +179,33 @@ class RunRepositoryTests {
     @Test
     void queuedRunCanFailButTerminalRunsCannotChange() {
         Run r = queued();
-        assertThat(runs.fail(r.id(), tenant, "INTERNAL_ERROR", "r", false, T0)).isTrue();
-        assertThat(runs.fail(r.id(), tenant, "INTERNAL_ERROR", "again", false, T0)).isFalse();
-        assertThat(runs.claim(r.id(), tenant, null, T0, LEASE)).isFalse();
+        assertThat(runs.fail(r.id(), tenant, attempt(r.id()), "INTERNAL_ERROR", "r", false, T0)).isTrue();
+        assertThat(runs.fail(r.id(), tenant, attempt(r.id()), "INTERNAL_ERROR", "again", false, T0)).isFalse();
+        assertThat(runs.claim(r.id(), tenant, null, T0, LEASE)).isEmpty();
         assertThat(runs.requestCancel(r.id(), tenant, T0)).isFalse();
-        assertThat(runs.markCancelled(r.id(), tenant, T0)).isFalse();
-        assertThat(runs.complete(r.id(), tenant, List.of(), 0, null, T0)).isFalse();
+        assertThat(runs.markCancelled(r.id(), tenant, attempt(r.id()), T0)).isFalse();
+        assertThat(runs.complete(r.id(), tenant, attempt(r.id()), List.of(), 0, null, T0)).isFalse();
     }
 
     @Test
     void illegalTransitionsDoNotApply() {
         Run r = queued();
-        assertThat(runs.setStage(r.id(), tenant, "WRITING")).isFalse();
-        assertThat(runs.complete(r.id(), tenant, List.of(), 0, null, T0)).isFalse();
-        assertThat(runs.markCancelled(r.id(), tenant, T0)).isFalse();
+        assertThat(runs.setStage(r.id(), tenant, attempt(r.id()), "WRITING")).isFalse();
+        assertThat(runs.complete(r.id(), tenant, attempt(r.id()), List.of(), 0, null, T0)).isFalse();
+        assertThat(runs.markCancelled(r.id(), tenant, attempt(r.id()), T0)).isFalse();
         runs.claim(r.id(), tenant, null, T0, LEASE);
-        assertThat(runs.claim(r.id(), tenant, null, T0, LEASE)).isFalse();
-        assertThat(runs.markCancelled(r.id(), tenant, T0)).isFalse();
-        runs.complete(r.id(), tenant, List.of(), 0, null, T0);
-        assertThat(runs.setStage(r.id(), tenant, "WRITING")).isFalse();
-        assertThat(runs.fail(r.id(), tenant, "INTERNAL_ERROR", "r", false, T0)).isFalse();
+        assertThat(runs.claim(r.id(), tenant, null, T0, LEASE)).isEmpty();
+        assertThat(runs.markCancelled(r.id(), tenant, attempt(r.id()), T0)).isFalse();
+        runs.complete(r.id(), tenant, attempt(r.id()), List.of(), 0, null, T0);
+        assertThat(runs.setStage(r.id(), tenant, attempt(r.id()), "WRITING")).isFalse();
+        assertThat(runs.fail(r.id(), tenant, attempt(r.id()), "INTERNAL_ERROR", "r", false, T0)).isFalse();
         assertThat(runs.findForExecution(r.id(), tenant).orElseThrow().status()).isEqualTo("COMPLETED");
     }
 
     @Test
     void transitionsInAnotherTenantDoNotApply() {
         Run r = queued();
-        assertThat(runs.claim(r.id(), "other.tenant", null, T0, LEASE)).isFalse();
+        assertThat(runs.claim(r.id(), "other.tenant", null, T0, LEASE)).isEmpty();
         assertThat(runs.requestCancel(r.id(), "other.tenant", T0)).isFalse();
         assertThat(runs.findForExecution(r.id(), "other.tenant")).isEmpty();
     }
@@ -217,7 +218,7 @@ class RunRepositoryTests {
         assertThat(c.status()).isEqualTo("CANCELLED");
         assertThat(c.cancelRequested()).isTrue();
         assertThat(c.finishedAt()).isEqualTo(T0.plusSeconds(3));
-        assertThat(runs.claim(r.id(), tenant, null, T0, LEASE)).isFalse();
+        assertThat(runs.claim(r.id(), tenant, null, T0, LEASE)).isEmpty();
     }
 
     @Test
@@ -228,7 +229,7 @@ class RunRepositoryTests {
         Run asked = runs.findForExecution(r.id(), tenant).orElseThrow();
         assertThat(asked.status()).isEqualTo("RUNNING");
         assertThat(asked.cancelRequested()).isTrue();
-        assertThat(runs.markCancelled(r.id(), tenant, T0.plusSeconds(4))).isTrue();
+        assertThat(runs.markCancelled(r.id(), tenant, attempt(r.id()), T0.plusSeconds(4))).isTrue();
         Run c = runs.findForExecution(r.id(), tenant).orElseThrow();
         assertThat(c.status()).isEqualTo("CANCELLED");
         assertThat(c.stage()).isNull();
@@ -238,14 +239,36 @@ class RunRepositoryTests {
     void runningRunWithoutCancelRequestCannotBeMarkedCancelled() {
         Run r = queued();
         runs.claim(r.id(), tenant, null, T0, LEASE);
-        assertThat(runs.markCancelled(r.id(), tenant, T0)).isFalse();
+        assertThat(runs.markCancelled(r.id(), tenant, attempt(r.id()), T0)).isFalse();
     }
 
     @Test
     void claimIsWonExactlyOnceUnderConcurrency() throws Exception {
         Run r = queued();
-        List<Boolean> results = parallel(8, () -> runs.claim(r.id(), tenant, "wf", T0, LEASE));
-        assertThat(results.stream().filter(b -> b)).hasSize(1);
+        List<Optional<UUID>> results = parallel(8, () -> runs.claim(r.id(), tenant, "wf", T0, LEASE));
+        assertThat(results.stream().filter(Optional::isPresent)).hasSize(1);
+    }
+
+    UUID attempt(UUID id) {
+        return runs.findForExecution(id, tenant).orElseThrow().attempt();
+    }
+
+    @Test
+    void aWorkerThatLostItsClaimCannotChangeTheRun() {
+        Run r = queued();
+        UUID lost = runs.claim(r.id(), tenant, null, T0, LEASE).orElseThrow();
+        age(r.id());
+        UUID held = runs.claim(r.id(), tenant, null, T0, LEASE).orElseThrow();
+        runs.requestCancel(r.id(), tenant, T0);
+        for (UUID wrong : new UUID[] {lost, null}) {
+            assertThat(runs.heartbeat(r.id(), tenant, wrong)).isFalse();
+            assertThat(runs.setStage(r.id(), tenant, wrong, "WRITING")).isFalse();
+            assertThat(runs.complete(r.id(), tenant, wrong, List.of(), 0, null, T0)).isFalse();
+            assertThat(runs.fail(r.id(), tenant, wrong, "INTERNAL_ERROR", "r", false, T0)).isFalse();
+            assertThat(runs.markCancelled(r.id(), tenant, wrong, T0)).isFalse();
+        }
+        assertThat(runs.heartbeat(r.id(), tenant, held)).isTrue();
+        assertThat(runs.markCancelled(r.id(), tenant, held, T0)).isTrue();
     }
 
     void age(UUID id) {
@@ -256,13 +279,13 @@ class RunRepositoryTests {
     void staleRunningRunIsReclaimedByExactlyOneCaller() throws Exception {
         Run partial = queued();
         runs.claim(partial.id(), tenant, "wf-1", T0, LEASE);
-        runs.setStage(partial.id(), tenant, "WRITING");
+        runs.setStage(partial.id(), tenant, attempt(partial.id()), "WRITING");
         jdbc.sql("UPDATE report_run SET files = CAST(:f AS jsonb), written_rows = 5 WHERE id = :id")
                 .param("f", "[{\"part\":1,\"fileName\":\"a.csv\",\"contentType\":\"text/csv\",\"storeRef\":\"store-ref-9\"}]")
                 .param("id", partial.id()).update();
         age(partial.id());
-        List<Boolean> results = parallel(8, () -> runs.claim(partial.id(), tenant, "wf-2", T0.plusSeconds(9), LEASE));
-        assertThat(results.stream().filter(b -> b)).hasSize(1);
+        List<Optional<UUID>> results = parallel(8, () -> runs.claim(partial.id(), tenant, "wf-2", T0.plusSeconds(9), LEASE));
+        assertThat(results.stream().filter(Optional::isPresent)).hasSize(1);
         Run again = runs.findForExecution(partial.id(), tenant).orElseThrow();
         assertThat(again.status()).isEqualTo("RUNNING");
         assertThat(again.stage()).isNull();
@@ -277,21 +300,21 @@ class RunRepositoryTests {
         Run r = queued();
         runs.claim(r.id(), tenant, "wf-1", T0, LEASE);
         age(r.id());
-        assertThat(runs.heartbeat(r.id(), tenant)).isTrue();
-        assertThat(runs.claim(r.id(), tenant, "wf-2", T0, LEASE)).isFalse();
+        assertThat(runs.heartbeat(r.id(), tenant, attempt(r.id()))).isTrue();
+        assertThat(runs.claim(r.id(), tenant, "wf-2", T0, LEASE)).isEmpty();
         age(r.id());
-        assertThat(runs.claim(r.id(), tenant, "wf-2", T0, LEASE)).isTrue();
+        assertThat(runs.claim(r.id(), tenant, "wf-2", T0, LEASE)).isPresent();
     }
 
     @Test
     void heartbeatAppliesOnlyToARunningRunOfTheTenant() {
         Run r = queued();
-        assertThat(runs.heartbeat(r.id(), tenant)).isFalse();
+        assertThat(runs.heartbeat(r.id(), tenant, attempt(r.id()))).isFalse();
         runs.claim(r.id(), tenant, null, T0, LEASE);
-        assertThat(runs.heartbeat(r.id(), "other.tenant")).isFalse();
-        assertThat(runs.heartbeat(r.id(), tenant)).isTrue();
-        runs.complete(r.id(), tenant, List.of(), 0, null, T0);
-        assertThat(runs.heartbeat(r.id(), tenant)).isFalse();
+        assertThat(runs.heartbeat(r.id(), "other.tenant", attempt(r.id()))).isFalse();
+        assertThat(runs.heartbeat(r.id(), tenant, attempt(r.id()))).isTrue();
+        runs.complete(r.id(), tenant, attempt(r.id()), List.of(), 0, null, T0);
+        assertThat(runs.heartbeat(r.id(), tenant, attempt(r.id()))).isFalse();
     }
 
     @Test
@@ -300,9 +323,9 @@ class RunRepositoryTests {
         runs.claim(r.id(), tenant, "wf-1", T0, LEASE);
         runs.requestCancel(r.id(), tenant, T0);
         age(r.id());
-        assertThat(runs.claim(r.id(), tenant, "wf-2", T0, LEASE)).isTrue();
+        assertThat(runs.claim(r.id(), tenant, "wf-2", T0, LEASE)).isPresent();
         assertThat(runs.findForExecution(r.id(), tenant).orElseThrow().cancelRequested()).isTrue();
-        assertThat(runs.markCancelled(r.id(), tenant, T0.plusSeconds(1))).isTrue();
+        assertThat(runs.markCancelled(r.id(), tenant, attempt(r.id()), T0.plusSeconds(1))).isTrue();
     }
 
     @Test

@@ -186,7 +186,7 @@ public class RunService {
             return run;
         }
         if (run.cancelRequested()) {
-            runs.markCancelled(run.id(), run.tenantId(), Instant.now());
+            runs.markCancelled(run.id(), run.tenantId(), run.attempt(), Instant.now());
         } else {
             readBack(run, queued);
         }
@@ -209,7 +209,7 @@ public class RunService {
             return;
         }
         ErrorCode code = queued ? ErrorCode.WORKFLOW_UNAVAILABLE : ErrorCode.EXPORT_FAILED;
-        runs.fail(run.id(), run.tenantId(), code.getValue(), "The report stopped before it was finished.", true, Instant.now());
+        runs.fail(run.id(), run.tenantId(), run.attempt(), code.getValue(), "The report stopped before it was finished.", true, Instant.now());
         log.warn("run={} failed after its workflow ended state={}", run.id(), state);
     }
 

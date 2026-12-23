@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -134,10 +135,11 @@ public class RunExecutor {
         }
         boolean started = false;
         try {
-            if (runs.claim(runId, tenantId, workflowRunId, Instant.now(), settings.lease().toSeconds())) {
+            Optional<UUID> attempt = runs.claim(runId, tenantId, workflowRunId, Instant.now(), settings.lease().toSeconds());
+            if (attempt.isPresent()) {
                 Thread.ofVirtual().name("run-" + runId).start(() -> {
                     try {
-                        work(tenantId, runId);
+                        work(tenantId, runId, attempt.get());
                     } catch (RuntimeException e) {
                         log.error("run={} left to its lease cause={}", runId, e.getClass().getSimpleName());
                     } finally {
@@ -159,18 +161,18 @@ public class RunExecutor {
                 "No report run with this id exists.", Map.of("id", runId.toString())));
     }
 
-    private void work(String tenantId, UUID id) {
-        Watch watch = new Watch(id, tenantId);
+    private void work(String tenantId, UUID id, UUID attempt) {
+        Watch watch = new Watch(id, tenantId, attempt);
         long beat = settings.heartbeat().toMillis();
         Future<?> beating = heartbeats.scheduleWithFixedDelay(watch::beat, beat, beat, TimeUnit.MILLISECONDS);
         try {
             attempt(find(tenantId, id), watch);
         } catch (Stopped e) {
-            log.info("run={} stopped cancelled={}", id, runs.markCancelled(id, tenantId, Instant.now()));
+            log.info("run={} stopped cancelled={}", id, runs.markCancelled(id, tenantId, attempt, Instant.now()));
         } catch (RuntimeException e) {
             ErrorCode code = e instanceof ReportException known ? known.code() : ErrorCode.INTERNAL_ERROR;
             String reason = e instanceof ReportException ? e.getMessage() : "Something went wrong.";
-            runs.fail(id, tenantId, code.getValue(), reason, catalogue.get(code).retryable(), Instant.now());
+            runs.fail(id, tenantId, attempt, code.getValue(), reason, catalogue.get(code).retryable(), Instant.now());
             if (code == ErrorCode.INTERNAL_ERROR) {
                 log.error("run={} failed code={}", id, code, e);
             } else {
@@ -233,7 +235,7 @@ public class RunExecutor {
             }
             watch.beat();
             watch.check();
-            completed = runs.complete(run.id(), run.tenantId(), stored, rows, null, Instant.now());
+            completed = runs.complete(run.id(), run.tenantId(), watch.attempt, stored, rows, null, Instant.now());
             log.info("run={} completed={} rows={} files={}", run.id(), completed, rows, stored.size());
         } finally {
             if (!completed) {
@@ -404,17 +406,19 @@ public class RunExecutor {
 
         private final UUID id;
         private final String tenantId;
+        private final UUID attempt;
         private volatile boolean stopped;
         private boolean writing;
 
-        Watch(UUID id, String tenantId) {
+        Watch(UUID id, String tenantId, UUID attempt) {
             this.id = id;
             this.tenantId = tenantId;
+            this.attempt = attempt;
         }
 
         void beat() {
             try {
-                if (!runs.heartbeat(id, tenantId) || runs.findForExecution(id, tenantId).map(Run::cancelRequested).orElse(true)) {
+                if (!runs.heartbeat(id, tenantId, attempt) || runs.findForExecution(id, tenantId).map(Run::cancelRequested).orElse(true)) {
                     stopped = true;
                 }
             } catch (RuntimeException e) {
@@ -430,7 +434,7 @@ public class RunExecutor {
 
         void stage(RunStage stage) {
             writing = stage == RunStage.WRITING;
-            runs.setStage(id, tenantId, stage.getValue());
+            runs.setStage(id, tenantId, attempt, stage.getValue());
             beat();
             check();
         }

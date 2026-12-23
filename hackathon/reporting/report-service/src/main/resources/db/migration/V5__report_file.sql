@@ -1,4 +1,4 @@
--- Report files for the db file store: a file row and its chunks, written in one transaction.
+-- Report files for the db file store: a file row and its chunks, written in one transaction. A run also names the attempt that holds it.
 CREATE TABLE report_file (
     id           uuid PRIMARY KEY,
     tenant_id    text NOT NULL,
@@ -14,3 +14,5 @@ CREATE TABLE report_file_chunk (
     data    bytea NOT NULL,
     PRIMARY KEY (file_id, seq)
 );
+
+ALTER TABLE report_run ADD COLUMN attempt_id uuid;
