@@ -1,6 +1,6 @@
 """get_context(name): hard-coded JSON context for the AI (decision D1: tool calling, no RAG).
 
-Add a service = add ``context/<name>.json``. The copilot exposes this as a tool; nodes call it directly.
+Add a service = add ``context/<name>.json``. A copilot can expose this as a tool.
 """
 
 from __future__ import annotations

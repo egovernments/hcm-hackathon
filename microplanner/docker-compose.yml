@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: microplanner
       POSTGRES_PASSWORD: microplanner
       POSTGRES_DB: microplanner
-    ports: ["5433:5432"]
+    ports: ["127.0.0.1:5433:5432"]  # this machine only: dev password, synthetic data
     volumes: [microplanner-db:/var/lib/postgresql/data]
 volumes:
   microplanner-db:

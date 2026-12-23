@@ -6,32 +6,20 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 dependencies = [
+    "alembic>=1.13",
     "anthropic>=1.0",
-    "fastapi>=0.115",
+    "fastapi>=0.168",
+    "geoalchemy2>=0.15",
     "httpx>=0.27",
-    "langgraph>=0.4",
     "openpyxl>=3.1",
+    "psycopg[binary]>=3.2",
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
     "python-multipart>=0.0.9",
     "rapidfuzz>=3.9",
-    "uvicorn[standard]>=0.30",
-]
-
-[project.optional-dependencies]
-# Postgres persistence + LangGraph Postgres checkpointer (Layer 2 storage).
-db = [
-    "alembic>=1.13",
-    "langgraph-checkpoint-postgres>=2.0",
-    "psycopg[binary]>=3.2",
+    "rasterio>=1.5",
     "sqlalchemy>=2.0",
-]
-# Geo intelligence (Layer 4): building footprints, rasters, clustering.
-geo = [
-    "duckdb>=1.0",
-    "geopandas>=1.0",
-    "rasterstats>=0.19",
-    "scikit-learn>=1.5",
+    "uvicorn[standard]>=0.30",
 ]
 
 [dependency-groups]
@@ -40,9 +28,6 @@ dev = [
     "pytest>=8.2",
     "ruff>=0.6",
 ]
-
-[project.scripts]
-microplanner = "app.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -65,7 +50,8 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S", "PLR"]
+"tests/**" = ["S", "PLR", "RUF001"]
+"scripts/**" = ["RUF001"]  # demo scripts use the story's names ("LLIN 2026 – Test District")  # RUF001: test data keeps real punctuation ("LLIN 2026 – Test District")
 
 [tool.mypy]
 python_version = "3.12"
@@ -75,9 +61,10 @@ plugins = ["pydantic.mypy"]
 mypy_path = "."
 
 [[tool.mypy.overrides]]
-module = ["openpyxl.*", "rapidfuzz.*"]
+module = ["openpyxl.*", "rapidfuzz.*", "geoalchemy2.*", "rasterio.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts"]
 addopts = "-q"

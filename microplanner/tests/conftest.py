@@ -1,14 +1,29 @@
 from __future__ import annotations
 
+import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import cast
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.adapters.db.migrate import recreate_database, upgrade
+from app.adapters.db.models import CampaignTemplate
+from app.adapters.geo import OpenBuildingsFile, RasterGrid
 from app.adapters.hcm.boundary import StaticBoundarySource
 from app.adapters.llm.fake import FakeLLM
-from app.pipeline.builder import build_graph
-from app.pipeline.deps import Deps
+from app.adapters.storage import LocalFileStore
+from app.api.main import create_app
+from app.core.config import ConfigurationError, get_settings
+from app.services.templates.sync import active_templates, sync_templates
+from tests.api import create_plan
+from tests.screen import Screen
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -18,32 +33,111 @@ def fake_llm() -> FakeLLM:
     return FakeLLM()
 
 
-@pytest.fixture
-def deps(fake_llm: FakeLLM) -> Deps:
-    return Deps(llm=fake_llm, boundaries=StaticBoundarySource(FIXTURES / "boundaries.json"))
+# ---------------------------------------------------------------- database (L0+)
+# Tests use their own database (default: microplanner_test), recreated once per run and migrated with
+# Alembic. Each test runs inside a transaction that is rolled back, so tests never see each other's rows.
+# No Postgres running -> database tests are skipped, unless MP_REQUIRE_DB=1 (CI), where they fail.
+
+
+def _test_url() -> str:
+    settings = get_settings()
+    if settings.test_database_url:
+        return settings.test_database_url.get_secret_value()
+    url = make_url(settings.require_database_url())
+    return url.set(database=f"{url.database}_test").render_as_string(hide_password=False)
+
+
+@pytest.fixture(scope="session")
+def db_url() -> str:
+    try:
+        url = _test_url()
+        recreate_database(url)
+    except (ConfigurationError, OperationalError) as exc:
+        if os.environ.get("MP_REQUIRE_DB") == "1":
+            raise
+        reason = str(exc) if isinstance(exc, ConfigurationError) else "start it: docker compose up -d db"
+        pytest.skip(f"no test database ({exc.__class__.__name__}): {reason}")
+    upgrade(url)
+    return url
+
+
+@pytest.fixture(scope="session")
+def db_engine(db_url: str) -> Iterator[Engine]:
+    engine = create_engine(db_url)
+    yield engine
+    engine.dispose()
 
 
 @pytest.fixture
-def graph(deps: Deps) -> Any:
-    return build_graph(deps)
+def session_factory(db_engine: Engine) -> Iterator[sessionmaker[Session]]:
+    with db_engine.connect() as connection:
+        outer = connection.begin()
+        # Every commit inside the test only releases a savepoint; the outer transaction is rolled back.
+        yield sessionmaker(bind=connection, join_transaction_mode="create_savepoint", expire_on_commit=False)
+        outer.rollback()
 
 
 @pytest.fixture
-def initial_state() -> dict[str, Any]:
-    return {
-        "plan_id": "P-test",
-        "plan_name": "Test LLIN plan",
-        "tenant_id": "kb",
-        "campaign_type": "llin_mass_campaign",
-        "scope_boundary_code": "TST_DIST",
-        "files": [
-            {
-                "file_id": "F1",
-                "filename": "messy_microplan.csv",
-                "path": str(FIXTURES / "messy_microplan.csv"),
-                "sha256": "",
-            }
-        ],
-        "issues": [],
-        "events": [],
-    }
+def db(session_factory: sessionmaker[Session]) -> Iterator[Session]:
+    with session_factory() as session:
+        yield session
+
+
+@pytest.fixture
+def boundaries() -> StaticBoundarySource:
+    return StaticBoundarySource(FIXTURES / "boundaries.json")
+
+
+@pytest.fixture
+def llin_template(db: Session) -> CampaignTemplate:
+    """Templates loaded from app/profiles/, returns the active LLIN one."""
+    sync_templates(db, get_settings().profiles_dir)
+    return next(t for t in active_templates(db) if t.code == "llin_mass_campaign")
+
+
+@pytest.fixture
+def file_store(tmp_path: Path) -> LocalFileStore:
+    return LocalFileStore(tmp_path)
+
+
+@pytest.fixture
+def client(
+    session_factory: sessionmaker[Session],
+    boundaries: StaticBoundarySource,
+    file_store: LocalFileStore,
+    fake_llm: FakeLLM,
+) -> Iterator[TestClient]:
+    """The AI is "unavailable" until a test gives ``fake_llm`` its answers."""
+    app = create_app(session_factory, boundaries, file_store, fake_llm)
+    with TestClient(app) as test_client:
+        app.state.population_grid = app.state.roofs = None  # whatever the .env of this computer says
+        yield test_client
+
+
+@pytest.fixture
+def worldpop(client: TestClient) -> RasterGrid:
+    """This server has a WorldPop file: the invented one of the story."""
+    grid = RasterGrid(FIXTURES / "worldpop.asc", 2025)
+    cast(FastAPI, client.app).state.population_grid = grid
+    return grid
+
+
+@pytest.fixture
+def buildings(client: TestClient) -> OpenBuildingsFile:
+    """This server has a file with buildings: the invented one of the story."""
+    roofs = OpenBuildingsFile(FIXTURES / "buildings.csv", 2023)
+    cast(FastAPI, client.app).state.roofs = roofs
+    return roofs
+
+
+@pytest.fixture
+def plan_id(
+    client: TestClient, session_factory: sessionmaker[Session], boundaries: StaticBoundarySource
+) -> str:
+    with session_factory() as db:
+        return create_plan(db, boundaries, get_settings().hcm_tenant_id)
+
+
+@pytest.fixture
+def screen(client: TestClient, plan_id: str) -> Screen:
+    return Screen(client, plan_id)

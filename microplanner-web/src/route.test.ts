@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { hashOf, readHash, type Route } from "./route";
+
+describe("routes", () => {
+  it.each<[string, Route]>([
+    ["#/", { page: "home" }],
+    ["#/new", { page: "new" }],
+    ["#/p/mp_1/plan", { page: "plan", id: "mp_1", step: "plan" }],
+    ["#/p/mp_1/decisions", { page: "plan", id: "mp_1", step: "decisions" }],
+    ["#/p/mp_1/output", { page: "plan", id: "mp_1", step: "final" }],
+    ["#/p/mp_1", { page: "plan", id: "mp_1", step: null }],
+    ["#/p/mp_1/plan?area=loc_ha_b", { page: "plan", id: "mp_1", step: "plan", area: "loc_ha_b" }],
+    ["#/overview", { page: "overview", id: null }],
+    ["#/overview/mp_1", { page: "overview", id: "mp_1" }],
+  ])("reads %s", (hash, route) => {
+    expect(readHash(hash)).toEqual(route);
+  });
+
+  it("writes every route so that it reads back the same", () => {
+    const routes: Route[] = [
+      { page: "home" },
+      { page: "new" },
+      { page: "plan", id: "mp_1", step: "check" },
+      { page: "plan", id: "mp_1", step: "plan", area: "loc_ha_b" },
+      { page: "overview", id: null },
+      { page: "overview", id: "mp_1" },
+    ];
+    for (const route of routes) expect(readHash(`#${hashOf(route)}`)).toEqual(route);
+  });
+
+  it("falls back to the home page for an unknown address", () => {
+    expect(readHash("#/somewhere/else")).toEqual({ page: "home" });
+    expect(readHash("#/p/mp_1/unknown")).toEqual({ page: "plan", id: "mp_1", step: null });
+  });
+});
