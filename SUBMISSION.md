@@ -120,5 +120,13 @@ It has lists for two past days each of an AZT and an MR-DN campaign, made from t
 - We do not measure yet on how many days the list was ready before the meeting. The run log has the times for it.
 - The AI step runs only when it is switched on and a key is set. Without it, the list uses the action texts of the rules.
 
+## Roadmap
+None of this is built yet. First we finish the gaps above.
+1. **Was yesterday's action done?** The next evening starts with the open actions: done, partly or not done. Today we only know that the supervisor agreed.
+2. **Preview of a rule change.** The campaign manager sees which facilities a new limit would list on past days, before saving it.
+3. **District view.** A Superset list of the facilities that need help most, for the person who can move a team.
+4. **Alarm for a late list.** A named person gets a message when there is still no complete list after the last run of the evening, before the meeting starts.
+5. **More channels.** A second channel, such as mail or SMS, through HCM's existing notification service, with counts only and no names or places.
+
 ## What changed since last feedback
 - First version of this file.
