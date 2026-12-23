@@ -15,16 +15,16 @@ CREATE TABLE dm_campaign_hierarchy (
 ) ENGINE = MergeTree ORDER BY (tenant_id, campaign_number, node_level);
 
 INSERT INTO dm_campaign_hierarchy VALUES
-    ('tenant.a', 'CTX-A', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', '', '', '', '', '', 4),
-    ('tenant.a', 'CTX-A', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_2', '', '', '', '', '', 4),
-    ('tenant.a', 'CTX-A', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', '', '', '', '', '', 4),
-    ('tenant.a', 'CTX-A', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A2', 'BND_DISTRICT_A3', '', '', '', '', '', '', 3),
-    ('tenant.a', 'CTX-B', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_B1', 'BND_DISTRICT_B1', 'BND_POST_B1_1', '', '', '', '', '', 4),
-    ('tenant.b', 'CTX-A', 'ADMIN', 'BND_COUNTRY_B', 'BND_PROVINCE_X1', 'BND_DISTRICT_X1', '', '', '', '', '', '', 3);
+    ('tenant.a', 'REF-CTX-A', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', '', '', '', '', '', 4),
+    ('tenant.a', 'REF-CTX-A', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_2', '', '', '', '', '', 4),
+    ('tenant.a', 'REF-CTX-A', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', '', '', '', '', '', 4),
+    ('tenant.a', 'REF-CTX-A', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A2', 'BND_DISTRICT_A3', '', '', '', '', '', '', 3),
+    ('tenant.a', 'REF-CTX-B', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_B1', 'BND_DISTRICT_B1', 'BND_POST_B1_1', '', '', '', '', '', 4),
+    ('tenant.b', 'REF-CTX-A', 'ADMIN', 'BND_COUNTRY_B', 'BND_PROVINCE_X1', 'BND_DISTRICT_X1', '', '', '', '', '', '', 3);
 
 INSERT INTO dm_campaign_hierarchy VALUES
-    ('tenant.a', 'CTX-A', 'HEALTH', 'BND_COUNTRY_A', 'BND_PROVINCE_A0', 'BND_DISTRICT_A1', 'BND_POST_A1_1', '', '', '', '', '', 4),
-    ('tenant.a', 'CTX-A', 'HEALTH', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_HEALTH_ZONE_1', '', '', '', '', '', 4);
+    ('tenant.a', 'REF-CTX-A', 'HEALTH', 'BND_COUNTRY_A', 'BND_PROVINCE_A0', 'BND_DISTRICT_A1', 'BND_POST_A1_1', '', '', '', '', '', 4),
+    ('tenant.a', 'REF-CTX-A', 'HEALTH', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_HEALTH_ZONE_1', '', '', '', '', '', 4);
 
 CREATE USER reader IDENTIFIED WITH plaintext_password BY 'reader' SETTINGS readonly = 2;
 GRANT SELECT ON default.* TO reader;

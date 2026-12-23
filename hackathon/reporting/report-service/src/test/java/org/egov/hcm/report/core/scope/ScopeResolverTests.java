@@ -52,7 +52,7 @@ class ScopeResolverTests {
         assertThat(scope.boundaryType()).isEqualTo("COUNTRY");
         assertThat(scope.codes()).containsExactly("N_LAND");
         assertThat(scope.scopeKey()).isEqualTo("north|n0|NATIONAL_SUPERVISOR|N_LAND");
-        assertThat(scope.campaign()).isEqualTo(new Campaign("n0", "North round campaign", "TYPE-A",
+        assertThat(scope.campaign()).isEqualTo(new Campaign("n0", "REF-n0", "North round campaign", "TYPE-A",
                 LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31)));
         assertThat(RESOLVER.narrow(scope, List.of("N_D2")).codes()).containsExactly("N_D2");
         assertThat(RESOLVER.resolve(new Identity(TestPlatformDb.TOP_USER, "north", List.of(NATIONAL_ROLE)), "m0").codes())

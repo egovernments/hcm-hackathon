@@ -8,7 +8,7 @@ import org.egov.hcm.report.core.scope.ResolvedScope;
 
 public interface ScopePort {
 
-    record Campaign(String id, String name, String type, LocalDate startDate, LocalDate endDate) {
+    record Campaign(String id, String number, String name, String type, LocalDate startDate, LocalDate endDate) {
     }
 
     record Context(Campaign campaign, List<List<String>> roots) {

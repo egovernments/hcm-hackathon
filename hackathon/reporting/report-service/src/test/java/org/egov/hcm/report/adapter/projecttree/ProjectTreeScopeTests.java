@@ -15,8 +15,8 @@ import org.junit.jupiter.api.Test;
 
 class ProjectTreeScopeTests {
 
-    private static final Campaign NORTH = new Campaign("n0", "North round campaign", "TYPE-A", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31));
-    private static final Campaign NORTH_SMALL = new Campaign("m0", "North small campaign", "TYPE-B", LocalDate.of(2026, 1, 1), null);
+    private static final Campaign NORTH = new Campaign("n0", "REF-n0", "North round campaign", "TYPE-A", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31));
+    private static final Campaign NORTH_SMALL = new Campaign("m0", "REF-m0", "North small campaign", "TYPE-B", LocalDate.of(2026, 1, 1), null);
     private static final ProjectTreeScope SCOPE = new ProjectTreeScope(TestPlatformDb.directory(TestPlatformDb.url()),
             AnalyticsTestStore.store(Duration.ofSeconds(10), 100),
             new ConfigFileAdapter("../../hcm_report_templates.json", "config/role-mapping.json", "config/limits.json",

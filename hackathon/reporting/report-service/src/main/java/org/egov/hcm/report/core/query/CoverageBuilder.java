@@ -41,6 +41,11 @@ final class CoverageBuilder implements DatasetBuilder {
     }
 
     @Override
+    public String campaign() {
+        return CONTEXT;
+    }
+
+    @Override
     public String relation(QueryBuilder.Build build) {
         FilterSetting filter = build.filter(FilterType.CYCLE);
         if (build.sheet().column(CYCLE_COLUMN).isEmpty() && (filter == null || filter.values().size() != 1)) {

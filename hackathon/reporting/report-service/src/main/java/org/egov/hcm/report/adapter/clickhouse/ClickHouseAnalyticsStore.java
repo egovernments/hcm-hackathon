@@ -36,7 +36,7 @@ import org.springframework.stereotype.Component;
 public class ClickHouseAnalyticsStore implements AnalyticsStorePort, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(ClickHouseAnalyticsStore.class);
-    private static final Set<String> RESERVED = Set.of("tenant_id", "context_id", "scope_codes", "scope_level", "user_id");
+    private static final Set<String> RESERVED = Set.of("tenant_id", "context_id", "campaign_number", "scope_codes", "scope_level", "user_id");
     private static final List<String> COMMENTS = List.of("--", "/*", "#");
     private static final Set<Integer> UNAVAILABLE = Set.of(159, 160, 201, 202, 203, 209, 210, 241, 394);
 
@@ -125,10 +125,21 @@ public class ClickHouseAnalyticsStore implements AnalyticsStorePort, AutoCloseab
     }
 
     private static Map<String, Object> scoped(ResolvedScope scope, String sql, Map<String, Object> params) {
-        require(sql, TENANT, CONTEXT, SCOPE_CODES);
+        require(sql, TENANT, SCOPE_CODES);
+        if (!sql.contains(CONTEXT) && !sql.contains(CAMPAIGN)) {
+            throw new IllegalArgumentException("analytics query refused: it does not use " + CONTEXT + " or " + CAMPAIGN);
+        }
         Map<String, Object> bound = bind(sql, params);
         bound.put("tenant_id", scope.tenantId());
-        bound.put("context_id", scope.contextId());
+        if (sql.contains(CONTEXT)) {
+            bound.put("context_id", scope.contextId());
+        }
+        if (sql.contains(CAMPAIGN)) {
+            if (scope.campaign() == null || scope.campaign().number() == null || scope.campaign().number().isBlank()) {
+                throw new IllegalStateException("analytics query refused: the campaign has no number");
+            }
+            bound.put("campaign_number", scope.campaign().number());
+        }
         bound.put("scope_codes", scope.codes());
         if (sql.contains(SCOPE_LEVEL)) {
             bound.put("scope_level", scope.level());

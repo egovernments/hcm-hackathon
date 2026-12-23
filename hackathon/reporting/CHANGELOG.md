@@ -71,6 +71,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - A repeated `reports/_create` whose run is still `QUEUED` starts its workflow again, so a run made while the workflow engine was down is not lost.
 - At startup, run directories and `db` store files left behind by an instance that died are deleted once they are older than `report.run.leftover-age`.
 - Each claim of a run writes an attempt id that every later change needs, so a worker that lost its claim can no longer change or finish the run.
+- Fix: datasets on the marts filter on the campaign number, which is the root project's reference id, not on `contextId`; the server binds both ids from the resolved scope.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

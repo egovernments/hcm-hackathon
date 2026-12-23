@@ -109,7 +109,7 @@ The contract is `hackathon/reporting/openapi/report-service.yaml`.
 | Meta | `datasets/_search`, `context/_search`, `audit/_search` |
 | Internal | Run execution, schedule dispatch, insight refresh; service credential only, never routed through the gateway |
 
-- Field names are neutral: `contextId` (the campaign number in HCM), `boundaryCode`.
+- Field names are neutral: `contextId` (the id of the campaign's root project in HCM), `boundaryCode`.
 - Every `_create` accepts an `idempotencyKey`.
 - A report request carries an ordered `columns` list per sheet: the user chooses and reorders columns, and the file follows that order.
 - `reports/_preview` returns the chosen columns and a few made-up sample rows (count from configuration, default 5), marked `synthetic`, with the resolved spec.

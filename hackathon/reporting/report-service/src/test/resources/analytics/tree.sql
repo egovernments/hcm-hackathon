@@ -1,6 +1,7 @@
 CREATE TABLE stg_project (
     _ingested_at DateTime64(3) DEFAULT now64(3), id String, tenant_id LowCardinality(String), name String,
     project_type LowCardinality(String), start_date Int64, end_date Int64, project_hierarchy String,
+    reference_id String DEFAULT concat('REF-', id),
     last_modified_time Int64, is_deleted Bool
 ) ENGINE = ReplacingMergeTree(last_modified_time) ORDER BY id;
 

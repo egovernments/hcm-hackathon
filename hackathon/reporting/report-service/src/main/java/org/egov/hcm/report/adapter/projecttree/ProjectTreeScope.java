@@ -33,9 +33,9 @@ public class ProjectTreeScope implements ScopePort {
         this.store = store;
         this.config = config;
         store.register(Lookup.CONTEXTS, """
-                SELECT r.id AS id, r.name AS name, r.project_type AS type, r.start_date AS start_ms, r.end_date AS end_ms,
+                SELECT r.id AS id, r.reference_id AS number, r.name AS name, r.project_type AS type, r.start_date AS start_ms, r.end_date AS end_ms,
                        a.codes AS codes
-                FROM (SELECT id, name, project_type, start_date, end_date FROM %1$s FINAL
+                FROM (SELECT id, reference_id, name, project_type, start_date, end_date FROM %1$s FINAL
                       WHERE tenant_id = {tenant_id:String} AND NOT is_deleted
                         AND (project_hierarchy = '' OR project_hierarchy = id)) AS r
                 INNER JOIN (SELECT if(p.project_hierarchy = '', p.id, splitByChar('.', p.project_hierarchy)[1]) AS root, sum(k.n) AS n
@@ -65,7 +65,8 @@ public class ProjectTreeScope implements ScopePort {
         Map<Campaign, List<List<String>>> found = new LinkedHashMap<>();
         for (Map<String, Object> row : store.lookup(Lookup.CONTEXTS, new Caller(tenantId, userUuid, null),
                 Map.of("whole", whole ? 1 : 0, "codes", codes))) {
-            found.computeIfAbsent(new Campaign(row.get("id").toString(), row.get("name").toString(), row.get("type").toString(),
+            found.computeIfAbsent(new Campaign(row.get("id").toString(), row.get("number").toString(),
+                    row.get("name").toString(), row.get("type").toString(),
                     date(row.get("start_ms")), date(row.get("end_ms"))), key -> new ArrayList<>()).add(path(row));
         }
         return found.entrySet().stream().map(entry -> new Context(entry.getKey(), entry.getValue())).toList();

@@ -1,6 +1,6 @@
 package org.egov.hcm.report.core.query;
 
-import static org.egov.hcm.report.port.AnalyticsStorePort.CONTEXT;
+import static org.egov.hcm.report.port.AnalyticsStorePort.CAMPAIGN;
 import static org.egov.hcm.report.port.AnalyticsStorePort.SCOPE_CODES;
 import static org.egov.hcm.report.port.AnalyticsStorePort.TENANT;
 
@@ -507,7 +507,8 @@ public class QueryBuilder {
         }
 
         String mainScope() {
-            return scoped(dataset.tenantColumn(), dataset.campaignColumn(), scopeField());
+            return scoped(dataset.tenantColumn(), dataset.campaignColumn(), scopeField(),
+                    builder == null ? CAMPAIGN : builder.campaign());
         }
 
         String where() {
@@ -584,7 +585,11 @@ public class QueryBuilder {
     }
 
     private static String scoped(String tenantColumn, String campaignColumn, String scopeField) {
-        return tenantColumn + " = " + TENANT + " AND " + campaignColumn + " = " + CONTEXT
+        return scoped(tenantColumn, campaignColumn, scopeField, CAMPAIGN);
+    }
+
+    private static String scoped(String tenantColumn, String campaignColumn, String scopeField, String campaign) {
+        return tenantColumn + " = " + TENANT + " AND " + campaignColumn + " = " + campaign
                 + " AND has(" + SCOPE_CODES + ", " + scopeField + ")";
     }
 
