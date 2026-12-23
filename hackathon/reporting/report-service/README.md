@@ -46,6 +46,7 @@ All settings live in `src/main/resources/application.yml` and can be overridden 
 | Internal base path | `REPORT_API_INTERNAL_BASE_PATH` | `/report-service-internal/v1` |
 | Service credential for internal operations (`report.internal.credential`) | `REPORT_INTERNAL_CREDENTIAL` | none; leading and trailing whitespace is removed, then the service does not start when it is shorter than 32 characters |
 | Notification poll interval sent to the UI, seconds | `REPORT_NOTIFICATIONS_POLL_SECONDS` | `60` |
+| How long an `idempotencyKey` is kept per user (`report.idempotency.window`) | `REPORT_IDEMPOTENCY_WINDOW` | `PT24H`; an older key is released and starts a new schedule |
 | Database URL (`spring.datasource.url`) | `REPORT_DB_URL` | none; the service does not start without it |
 | Database user (`spring.datasource.username`) | `REPORT_DB_USER` | none |
 | Database password (`spring.datasource.password`) | `REPORT_DB_PASSWORD` | none |
@@ -252,7 +253,7 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 - Every read takes tenant, context id and the caller's visibility. A run is visible to its owner, or to the same scope key when the role's history visibility is `SCOPE` and the run is not private.
 - `audit_event`: append-only. A database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`; a deploy should also give the app role no such grant. `detail` holds codes, ids and counts only, never labels or row values. Search is always bound to tenant, context id and the caller's scope key.
 - `report_template`: templates users save (`USER` or `TEAM`); system templates stay in the templates file. Code is unique per tenant, and a template is looked up by tenant and code; the row carries its context id so the service can resolve the caller's scope for that context. Also unique on (`tenant_id`, `owner_uuid`, `idempotency_key`). Version starts at 1. Visible to the owner, or for `TEAM` to the same scope key. The user's `name` is free text; everything else is codes.
-- `report_schedule`: unique on (`tenant_id`, `owner_uuid`, `idempotency_key`). `next_run_at` is UTC. `findDue` must run inside a transaction (it is `MANDATORY`) and uses `FOR UPDATE SKIP LOCKED`, so two dispatchers never take the same schedule; `advance` applies only while `next_run_at` still holds the expected value. `cancel`, `end` and `suspend` apply only from the states that allow them.
+- `report_schedule`: unique on (`tenant_id`, `owner_uuid`, `idempotency_key`); a key older than the idempotency window is released (set to null, V6) before a create with the same key. `next_run_at` is UTC. `findDue` must run inside a transaction (it is `MANDATORY`) and uses `FOR UPDATE SKIP LOCKED`, so two dispatchers never take the same schedule; `advance` applies only while `next_run_at` still holds the expected value. `cancel`, `end` and `suspend` apply only from the states that allow them.
 - File store references live only in the run's `files` column and are never part of a response.
 - Tests start one PostgreSQL container per test JVM (`TestContainersConfig`), so they need Docker.
 ## Query engine

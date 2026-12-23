@@ -125,5 +125,6 @@ Before a push, check the diff for addresses and build output.
 | A-6 | A user may end a repeating schedule earlier than the campaign end, never later | Remove `endDate` from the request; the campaign end stays the only stop |
 | A-7 | The role on a staff row is the role the user holds on that assignment | A row that only repeats the user's highest role would lift a deep assignment to that role's level; turn lifting off and use the row's own boundary |
 | A-8 | The demo tenant's staff rows carry no usable role, so the demo turns on the switch for role-less assignments | With usable roles the switch stays off |
+| A-9 | Until the user directory lookup (`UserDirectoryPort.roles`) is merged, a schedule dispatch takes the owner's role from the role stored when the schedule was created. A missing or unknown stored role means deny (S-5), and scheduled runs leave out personal-data columns (D-3). Ends when the lookup is merged: `OwnerRoles` then reads the directory and the skipped scope-matrix test "role removed after the schedule was created" is switched on | A role taken from the owner after the schedule was created keeps its scope until the lookup arrives |
 
 An assumption that turns out wrong is fixed here first, then in the design and the code.

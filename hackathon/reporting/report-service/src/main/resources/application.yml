@@ -20,6 +20,8 @@ report:
     internal-base-path: ${REPORT_API_INTERNAL_BASE_PATH:/report-service-internal/v1}
   internal:
     credential: ${REPORT_INTERNAL_CREDENTIAL}
+  idempotency:
+    window: ${REPORT_IDEMPOTENCY_WINDOW:PT24H}
   config:
     templates-file: ${REPORT_CONFIG_TEMPLATES_FILE}
     role-mapping-file: ${REPORT_CONFIG_ROLE_MAPPING_FILE}

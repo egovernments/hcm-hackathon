@@ -81,6 +81,25 @@ public class ScheduleRepository {
         return new Inserted(s, inserted == 1, inserted == 1 || n.requestHash().equals(s.requestHash()));
     }
 
+    public int releaseKey(String tenant, UUID owner, String idempotencyKey, Instant createdBefore) {
+        return jdbc.sql("UPDATE report_schedule SET idempotency_key = NULL, request_hash = NULL, " + BUMP
+                        + " WHERE tenant_id = :tenant AND owner_uuid = :owner AND idempotency_key = :key AND created_at < :before")
+                .param("tenant", tenant).param("owner", owner).param("key", idempotencyKey).param("before", Db.ts(createdBefore))
+                .update();
+    }
+
+    public Optional<Schedule> findByKey(String tenant, UUID owner, String idempotencyKey, Instant createdSince) {
+        return jdbc.sql("SELECT * FROM report_schedule WHERE tenant_id = :tenant AND owner_uuid = :owner AND idempotency_key = :key"
+                        + " AND created_at >= :since")
+                .param("tenant", tenant).param("owner", owner).param("key", idempotencyKey).param("since", Db.ts(createdSince))
+                .query(this::map).optional();
+    }
+
+    public Optional<Schedule> find(UUID id, String tenant) {
+        return jdbc.sql("SELECT * FROM report_schedule WHERE id = :id AND tenant_id = :tenant")
+                .param("id", id).param("tenant", tenant).query(this::map).optional();
+    }
+
     public Optional<Schedule> findVisible(UUID id, String tenant, String contextId, UUID caller, String scopeKey, HistoryVisibility visibility) {
         return jdbc.sql("SELECT * FROM report_schedule WHERE id = :id AND " + VISIBLE)
                 .param("id", id).param("tenant", tenant).param("context", contextId).param("caller", caller)
