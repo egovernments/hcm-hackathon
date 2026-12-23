@@ -122,3 +122,27 @@ These work without HCM.
 - **Easy to undo:** separate the bar at any time. If one campaign moves far away, the bar separates by itself and both sides are told.
 - **Unchanged:** each campaign keeps its own dates, owner and results, and HCM is not changed.
 - **Where:** the month in **Calendar**, **Merge with…** in a campaign (also on a phone), or **Merge** on **Overlaps**.
+
+### 19. Sign in the way people are used to
+- **Before:** every organisation got an access code, shown once. A lost code could not be replaced.
+- **After:** partners join with their name, an email and a password they choose. *Child Health Trust types its email and password, like anywhere else.*
+- **One card for everyone:** type the email or the organisation's name, and the password. Coordinators sign in the same way.
+- **Forgot password?** sends a link by email. A coordinator can also make a new password for a partner.
+- **Start at once:** the email can be confirmed later. Until then no alerts are sent to it, and coordinators see "Email not confirmed". The partner is told once after joining, then a small dot on its name and **Alert email** in its profile say the same.
+- **More private:** other organisations see your alert email only if you say so.
+- **Where:** **Sign in** at the top. Later, choose your organisation's name to change the email or password.
+
+### 20. Import on its own page
+- **Before:** a pop-up with a large box to paste into. *Checking 6 campaigns took about 4 screens, and the ones with a question could be last.*
+- **After:** a page with three steps: add your plan, check, published. Two clear ways: **Upload a file** or **Link a sheet**.
+- **Your own column names:** the calendar matches them and you check. *"Activity" is the name, "From" is the start date.* Excel and CSV need no AI; only Word and PDF do.
+- **Questions first:** what is missing is at the top with its box marked, then clashes with free dates to use, then the ready ones.
+- **Nothing is lost** when you reload the page or answer the rest later.
+- **Where:** **Import** at the top.
+
+### 21. No approval to be on the calendar
+- **Before:** every partner campaign said "Waiting for a coordinator to answer this plan", although it was already public.
+- **After:** a campaign is on the calendar at once, and nobody has to accept it.
+- **When there is a problem:** a coordinator can ask for a change. The owner changes the dates or chooses **Keep my dates** with a reason. *"The vaccine arrives on 8 January."*
+- **The owner decides:** the coordinator sees "No reply yet", "Keeping its dates" or "Changed", and nobody else can move the campaign.
+- **Where:** open a partner's campaign, or **Overlaps**.
