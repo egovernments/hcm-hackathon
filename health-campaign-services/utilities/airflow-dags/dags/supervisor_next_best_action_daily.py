@@ -185,7 +185,7 @@ def supervisor_next_best_action_daily():
         if status == "FAILED":
             raise AirflowFailException(f"{campaign.number} {c['day']}: every rule failed; see nba.run")
         print(f"run {run_id}: {status}, {saved['cards']} cards from {saved['checks']} checks saved")
-        return {**c, "run_id": run_id, **saved, **store.final}
+        return {**c, "run_id": run_id, **saved}
 
     @task(trigger_rule="all_done")
     def run_summary(found, done) -> None:
