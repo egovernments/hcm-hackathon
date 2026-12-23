@@ -69,6 +69,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - An opened download link uses the roles its user has now, so a role taken away stops the link.
 - Coverage is built from the project tree and the base target, task and resource tables instead of the prepared marts, for any tenant and depth; delivered statuses, beneficiary type, cycle field and table names are settings (`report.query.coverage.*`).
 - A repeated `reports/_create` whose run is still `QUEUED` starts its workflow again, so a run made while the workflow engine was down is not lost.
+- At startup, run directories and `db` store files left behind by an instance that died are deleted once they are older than `report.run.leftover-age`.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

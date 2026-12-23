@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -85,6 +87,26 @@ class DbFileStoreTests {
         assertThat(chunks(reference)).isZero();
         assertNotFound(() -> store.open(TENANT, reference));
         store.delete(TENANT, reference);
+    }
+
+    @Test
+    void onlyOldFilesOfNoRunAreLeftovers() throws Exception {
+        String fresh = put(random(10));
+        String lost = put(random(3000));
+        String kept = put(random(10));
+        jdbc.sql("UPDATE report_file SET created_at = now() - interval '2 hours' WHERE id IN (:ids)")
+                .param("ids", List.of(UUID.fromString(lost), UUID.fromString(kept))).update();
+        jdbc.sql("""
+                INSERT INTO report_run (id, tenant_id, context_id, scope_key, owner_uuid, role_code, spec, trigger_type, format,
+                    locale, timezone, status, idempotency_key, request_hash, created_at, files)
+                VALUES (:id, :tenant, 'CTX-A', 'scope', :id, 'ROLE_A', '{}', 'USER', 'CSV', 'en_IN', 'UTC', 'COMPLETED', 'key-files0001', 'hash',
+                    now(), CAST(:files AS jsonb))
+                """).param("id", UUID.randomUUID()).param("tenant", TENANT)
+                .param("files", "[{\"part\":1,\"storeRef\":\"" + kept + "\"},{\"part\":2}]").update();
+        assertThat(store.deleteUnreferenced(Duration.ofHours(1))).isEqualTo(1);
+        assertThat(chunks(lost)).isZero();
+        assertThat(chunks(kept)).isEqualTo(1);
+        assertThat(chunks(fresh)).isEqualTo(1);
     }
 
     @Test

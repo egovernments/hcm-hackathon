@@ -11,7 +11,12 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties("report.run")
 public record RunSettings(@NotNull Duration queuedCheckAfter, @NotNull Duration lease, @NotNull Duration heartbeat,
-        @Min(1) int attempts, @NotNull Duration retryDelay, @DecimalMin("1.0") double retryMultiplier) {
+        @Min(1) int attempts, @NotNull Duration retryDelay, @DecimalMin("1.0") double retryMultiplier, @NotNull Duration leftoverAge) {
+
+    @AssertTrue(message = "report.run.leftover-age must be longer than the lease")
+    public boolean isLeftoverAgeValid() {
+        return leftoverAge == null || lease == null || leftoverAge.compareTo(lease) > 0;
+    }
 
     @AssertTrue(message = "report.run durations must be positive and heartbeat shorter than lease")
     public boolean isDurationsValid() {

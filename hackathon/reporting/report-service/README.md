@@ -390,6 +390,7 @@ Package `org.egov.hcm.report.core.run` connects the query engine, the writers, t
 - Rows go from the store to the writer one at a time, in windows of the format's row limit. Personal-data columns are masked before the writer unless the role mapping allows them. A conditional column is masked when its condition matches, is empty or is itself a total. When a sheet is split by a hidden personal column its sheets are numbered.
 - Area codes, headers and sheet names become labels when a `LocalizationPort` is present; a missing label, or the label source down, leaves the code.
 - Several files are zipped when the template's `zipParts` is true. Files are stored before the run is `COMPLETED`. On a failure or a cancel, stored files are deleted; the temp directory is always deleted.
+- An instance that dies leaves files behind. At startup (`Leftovers`) run directories older than `leftover-age` are deleted from the temp root, links are left alone, and the `db` file store deletes files of that age that no run refers to. The `s3` and `egov` stores do not clean up such files.
 - A retryable failure (analytics store, scope source, export) starts the run again up to `attempts` times; the file store has its own retries. Then the run is `FAILED` with the catalogue code, a short reason and `retryable`.
 
 | Setting | Environment variable | Meaning |
@@ -400,6 +401,7 @@ Package `org.egov.hcm.report.core.run` connects the query engine, the writers, t
 | `report.run.retry-delay` | `REPORT_RUN_RETRY_DELAY` | Wait before the second try (PT5S) |
 | `report.run.retry-multiplier` | `REPORT_RUN_RETRY_MULTIPLIER` | Growth of the wait between tries (2.0) |
 | `report.run.queued-check-after` | `REPORT_RUN_QUEUED_CHECK_AFTER` | Age at which a queued run is checked against the workflow, and the time between checks (PT1M) |
+| `report.run.leftover-age` | `REPORT_RUN_LEFTOVER_AGE` | Age at which files of an unfinished run are deleted at startup. Must be longer than the longest run (PT24H) |
 
 `reports/_search`, `_get`, `_cancel`:
 

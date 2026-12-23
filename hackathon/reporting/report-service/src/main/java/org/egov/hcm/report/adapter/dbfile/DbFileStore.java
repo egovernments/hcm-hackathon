@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.io.SequenceInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Enumeration;
 import java.util.Map;
 import java.util.UUID;
@@ -113,6 +114,13 @@ public class DbFileStore implements FileStorePort {
         UUID id = id(reference);
         retry.run(() -> jdbc.sql("DELETE FROM report_file WHERE id = :id AND tenant_id = :tenant")
                 .param("id", id).param("tenant", tenantId).update());
+    }
+
+    @Override
+    public int deleteUnreferenced(Duration olderThan) {
+        return retry.run(() -> jdbc.sql("DELETE FROM report_file WHERE created_at < now() - make_interval(secs => CAST(:age AS double precision)) "
+                        + "AND id::text NOT IN (SELECT f ->> 'storeRef' FROM report_run, jsonb_array_elements(files) f WHERE f ->> 'storeRef' IS NOT NULL)")
+                .param("age", olderThan.toSeconds()).update());
     }
 
     private static UUID id(String reference) {
