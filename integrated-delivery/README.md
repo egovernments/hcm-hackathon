@@ -19,8 +19,34 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
 
 Open http://localhost:8080 for the web interface. Interactive API docs: http://localhost:8080/docs
 
-One service serves both the API and the pages in `web/`, so there is one thing to deploy:
-`docker build -t integrated-delivery .` from this folder.
+### Checks
+
+| What | Where | Command |
+|---|---|---|
+| API tests | `api/` | `.venv/bin/python -m pytest -q` |
+| Python lint | `api/` | `.venv/bin/ruff check .` |
+| Python static analysis | `api/` | `.venv/bin/bandit -c pyproject.toml -r app` |
+| Module unit tests (Node 22 or newer) | `console-module/` | `npm test` |
+| Module lint | `console-module/` | `npm run lint` |
+
+Install the Python tools with `.venv/bin/pip install -r requirements-dev.txt` and the module's with
+`npm install --legacy-peer-deps --no-package-lock` in `console-module/` (the option skips the console's own
+packages, which the lint and tests do not need). Settings: `api/pyproject.toml` and
+`console-module/.eslintrc.json`, which uses the console's own `react-app` rule set. One rule is switched off,
+in one file: ruff's S311 in `sample/build_sample.py`, which uses seeded random numbers to make the synthetic
+sample.
+
+## Two services
+
+| Service | What it is | Built from |
+|---|---|---|
+| `app` | The API, and the plain pages in `web/` that it serves itself | `Dockerfile` in this folder |
+| `console` | A copy of the HCM console with these screens added as a console module. Its nginx forwards `/idel/` to `app` and everything else to the sandbox HCM | `console/` and `console-module/` |
+
+`app` works on its own. `console` needs `app` for the data and the sandbox HCM for sign-in, labels and the
+rest of the console. The plain pages stay as the fallback: they need nothing but `app`.
+
+Build `app` with `docker build -t integrated-delivery .` from this folder.
 
 ## The web interface
 
@@ -34,6 +60,60 @@ Plain HTML, CSS and JavaScript in `web/`; no build step.
 | Supply | A store keeper | Stock at each pick-up point and how much the plan has set aside |
 
 The grid is drawn from cell outlines with counts only. No household positions are sent to the browser.
+
+## The screens inside the HCM console
+
+`console-module/` holds the same four screens as a console module (React, DIGIT components). In the console
+copy they are at `/console/employee/project/integrated-delivery/programme`, `.../supervisor`, `.../worker`
+and `.../supply`, with a card on the home page and a group in the side menu.
+
+How it fits into the console without changing anything shared:
+
+- The console shell shows a module only when its code is enabled both in the build and for the tenant. The
+  tenant already enables the code `Project`, which the console build does not use, so the module registers
+  itself as `ProjectModule`. No master data is added.
+- The home card and the side menu entries are added in the browser, by wrapping the hook the shell reads
+  them from (`src/menu.js`). They exist in this copy only, and are added for every signed-in user: they do
+  not depend on HCM returning any entries for the user's roles.
+- Labels are written in the code. No translation records are added.
+- All calls go to `/idel/...` on the console copy's own address.
+
+### Assemble, build, run
+
+`console/assemble.sh` copies `DIGIT-Frontend/health/micro-ui-react19` and `console-module/` into
+`console/build/` (git-ignored) and edits the copy's console variant: the module is added to
+`builds/console/package.json` (workspace, dependency, build step) and started from `builds/console/index.js`.
+The snapshot folder is only read.
+
+```bash
+cd integrated-delivery/console
+./assemble.sh                                  # makes build/, with the Dockerfile and nginx files at its top
+docker build -t idel-console build             # about 5 minutes
+docker run --rm -p 8081:8080 --add-host host.docker.internal:host-gateway \
+  -e HCM_URL=<address of the HCM to sit in front of> \
+  -e IDEL_UPSTREAM=http://host.docker.internal:8080 idel-console
+```
+
+Open http://localhost:8081 and sign in with a console login.
+
+No address is built into the image. At start-up it reads:
+
+| Setting | From | Used for |
+|---|---|---|
+| `HCM_URL` | the environment (the sandbox gives it to every service) | the HCM that everything except `/console/` and `/idel/` is forwarded to. Required: without it the container stops with a message |
+| `PORT` | the environment; 8080 when not set | the port nginx listens on |
+| `IDEL_UPSTREAM` | the environment, else `console/defaults.env` | where `/idel/` is forwarded: the API service |
+| `CONSOLE_FIXES_SCRIPT`, `CONSOLE_CONFIG_SCRIPT` | the environment, else `console/defaults.env` | the two settings scripts the live console page loads |
+
+The API takes its HCM address from `HCM_URL` and its tenant from `HCM_TENANT` or, when that is not set,
+from `hcm.tenant` in `api/sandbox_area.json`.
+
+### Deploy on the sandbox
+
+Run `assemble.sh` on the server, or copy `console/build/` to it, then from inside that folder:
+`hack-deploy console`. `hack-deploy` needs the Dockerfile at the top of the folder it runs in, which is how
+`assemble.sh` lays it out. Set `CONSOLE_SIGNIN=1` on the `app` service so the console copy can call it
+(see Access).
 
 Settings come from environment variables, or from `integrated-delivery/.env` (copy `.env.example`; the file is
 git-ignored). The names match the variables the hackathon sandbox gives each deployed service.
@@ -69,12 +149,27 @@ curl -s localhost:8080/coverage
 
 ## Access
 
-This is a prototype and has no sign-in. The `X-Programme-Id` header says which programme is calling and is
+This is a prototype and has no sign-in of its own. The `X-Programme-Id` header says which programme is calling and is
 trusted as sent; in a real deployment it would come from the caller's HCM token. Until then:
 
 - Set `ACCESS_KEY` to require the key in `X-Access-Key` on every API call. The pages ask for it once.
 - With the sandbox data source a key is always required. If `ACCESS_KEY` is not set, the service makes one at
   start-up and prints it once in its log (`hack-logs` on the sandbox, the terminal or `docker logs` locally).
+- With `CONSOLE_SIGNIN=1`, a call without the key is also accepted when it carries the token of a signed-in
+  HCM console user in `X-Console-Token`. The console module sends it; the plain pages keep using the key.
+  HCM has no call that says who a token belongs to, so the service confirms the token by making one
+  protected HCM call with it: a user search (`/user/_search`) for a fixed id that matches nobody. Every
+  signed-in role may make that call, and HCM refuses it without a valid token. Only the status is used:
+  200 is accepted, 401 or 403 refused, anything else answers 503 and is not remembered. An accepted token is
+  remembered for 5 minutes and a refused one for 30 seconds, by its SHA-256; the token itself is never
+  stored or logged.
+  **Limit:** this proves only that the caller holds a valid session for the tenant. It does not say who
+  they are. Anyone with a login for the shared tenant who opens the console copy can use this service,
+  whatever their role, including recording results on the worker screen.
+- A console session cannot clear all requests. `POST /reset` needs the access key and `ALLOW_RESET=1`, so
+  the console screens show "Clear all requests" only where the service asks for no key at all.
+- Console sign-in needs `HCM_URL`. If it is missing, or HCM cannot be reached, token checks answer 503 and
+  `/health` says so in `console_signin_note`.
 - Other web addresses cannot call the API unless listed in `ALLOWED_ORIGINS`.
 - A task takes one result; a second attempt is refused.
 
@@ -123,6 +218,12 @@ individual, a project beneficiary and a task, and each is read back before it co
 follows request shapes that worked in a manual test on the sandbox, but the code itself has not been run
 against HCM. Household-level deliveries such as bed nets are not written yet.
 
+Writes go to HCM under the service's own login (`HCM_USERNAME`), not the login of the person who recorded
+the result. That holds for console users too: with `CONSOLE_SIGNIN=1` and `HCM_WRITE=1`, any signed-in
+console user can record a delivery on the worker screen and HCM will show the service's login as its author.
+
 ## Access control
 
-The `X-Programme-Id` header is trusted as it is. There is no sign-in. Do not expose this service beyond a demo.
+The `X-Programme-Id` header is trusted as it is: any caller who gets in can act as any programme. Getting in
+needs the access key or, when switched on, any valid console session (see Access). Do not expose this service
+beyond a demo.
