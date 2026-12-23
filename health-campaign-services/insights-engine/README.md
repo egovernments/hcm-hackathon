@@ -73,7 +73,7 @@ The app saves the carré the worker selected, even if they are standing in anoth
 
 A reading is poor when its `location_accuracy` is worse than `maxGpsAccuracyMetres` (see Campaign settings). The default is 50 m, the limit the HCM analytics tables use for invalid GPS. An accuracy of 0 means the app didn't report one; those points are kept.
 
-Outlines go in the campaign file as each boundary's `geometry`: a GeoJSON Polygon or MultiPolygon, longitude first. Holes are ignored. `insights_run.placement` records how many records were placed by GPS, how many of those moved, how many used the fallback, how many of those had a poor reading, and how many carrés have no outline.
+Outlines go in the campaign file as each boundary's `geometry`: a GeoJSON Polygon or MultiPolygon, longitude first. Holes are ignored. `insights_run_finish.placement` records how many records were placed by GPS, how many of those moved, how many used the fallback, how many of those had a poor reading, and how many carrés have no outline.
 
 TEAM metrics count by login, so they don't use this.
 
@@ -106,7 +106,7 @@ Add `--ruleset file.json` to use a file instead of MDMS. A step in the daily cro
 | Every check saved, not only those that fired | Yes |
 | Re-runs add no duplicates; old rule versions kept | Yes |
 | Changed rule without a new version | Rejected and logged |
-| Readiness log | Yes: `insights_run`, and `insights_run_rule` with the exact rule used |
+| Readiness log | Yes: `insights_run` (start), `insights_run_finish` (end and status), and `insights_run_rule` with the exact rule used |
 | R02 and R07 (zones, blocks) | **Blocked:** draft queries exist and work on invented shapes, but the pipeline has no table with planned zones or blocks, so `microplan_zones` and `microplan_blocks` are assumed. When the data arrives, correct the queries and remove both metrics from `BLOCKED` in `sqlgen.py` |
 | Records counted where they happened | Yes, by GPS, see below. **Needs real carré outlines** in the campaign file; tested on made-up ones |
 | R08 by GPS | **No:** its table is already totalled per carré, so records can't be moved |

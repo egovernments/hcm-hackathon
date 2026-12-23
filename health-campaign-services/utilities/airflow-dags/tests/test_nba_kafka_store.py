@@ -37,6 +37,7 @@ def store(monkeypatch):
     monkeypatch.setattr(kafka_store, "CHUNK", 2)
     s = kafka_store.KafkaStore("postgresql://stand-in", "11111111-1111-1111-1111-111111111111", "kafka:9092")
     c = NS(tenant="t", number="CMP", campaign_day=3, meeting_at=dt.datetime(2026, 12, 22, 18, tzinfo=dt.UTC),
+           settings={"carreLevel": 5},
            boundaries={f"C{i}": {"facilityCode": "CS1", "levelCodes": {"level_one_code": "CTRY"}} for i in range(5)})
     s.start(c)
     return s, c, sent
@@ -67,6 +68,14 @@ def test_each_check_carries_the_level_codes(store):
     row = sent[0][2]["insights"][0]
     assert (row["level_one_code"], row["level_four_code"], row["level_five_code"], row["level_nine_code"]) == \
         ("CTRY", "CS1", "C3", None)
+
+
+def test_level_codes_follow_the_campaigns_carre_level(store):
+    s, c, sent = store
+    c.settings["carreLevel"] = 6
+    s.save_rule(s.run_id, c, {"ruleId": "R01", "version": 1}, "OK", found=[check(3)])
+    row = sent[0][2]["insights"][0]
+    assert (row["level_four_code"], row["level_five_code"], row["level_six_code"]) == (None, "CS1", "C3")
 
 
 def test_the_same_run_sends_the_same_ids_again(store):

@@ -171,7 +171,7 @@ class Databases(unittest.TestCase):
         cls.store = Store(os.environ["INSIGHTS_DATABASE_URL"])
 
     def setUp(self):
-        self.store.db.execute("DROP VIEW IF EXISTS insights_cards, insights_current; DROP TABLE IF EXISTS insights, insights_run_rule, insights_run")
+        self.store.db.execute("DROP VIEW IF EXISTS insights_cards, insights_current; DROP TABLE IF EXISTS insights, insights_run_finish, insights_run_rule, insights_run")
         self.store.create_tables()
 
     def go(self, day, rules=RULES, query=clickhouse.query):
@@ -222,14 +222,15 @@ class EndToEnd(Databases):
         card = next(c for c in cards if len(c["rules"]) == 2)
         self.assertEqual((card["ruleId"], card["severity"]), ("R04", "critical"))
 
-    def count(self):
-        return self.store.db.execute("SELECT count(*) AS n FROM insights").fetchone()["n"]
+    def count(self, table):
+        return self.store.db.execute(f"SELECT count(*) AS n FROM {table}").fetchone()["n"]
 
-    def test_rerun_adds_no_rows_and_new_version_keeps_the_old_ones(self):
+    def test_rerun_shows_each_result_once_and_new_version_keeps_the_old_ones(self):
         self.go(22)
-        before = self.count()
+        shown, stored = self.count("insights_current"), self.count("insights")
         self.go(22)
-        self.assertEqual(self.count(), before)
+        self.assertEqual(self.count("insights_current"), shown)  # only the last run is shown
+        self.assertEqual(self.count("insights"), 2 * stored)  # insert-only: the first run stays stored
         changed = copy.deepcopy(RULES)
         rule("R03", changed)["condition"]["threshold"] = 4
         self.assertEqual(self.go(22, changed), "PARTIAL")  # version not raised
@@ -240,6 +241,12 @@ class EndToEnd(Databases):
         old = self.store.db.execute(
             "SELECT count(*) AS n FROM insights WHERE rule_id='R03' AND rule_version=1").fetchone()
         self.assertGreater(old["n"], 0)
+
+    def test_a_run_is_hidden_until_its_finish_row_is_saved(self):
+        with patch.object(self.store, "finish"):
+            self.go(22)
+        self.assertGreater(self.count("insights"), 0)
+        self.assertEqual(self.count("insights_current"), 0)
 
     def test_failed_rule_keeps_its_last_good_result(self):
         self.go(22)
@@ -326,7 +333,7 @@ class EndToEnd(Databases):
 
     def test_run_log_says_how_records_were_placed(self):
         self.go(22)
-        log = self.store.db.execute("SELECT placement FROM insights_run").fetchone()["placement"]
+        log = self.store.db.execute("SELECT placement FROM insights_run_finish").fetchone()["placement"]
         self.assertEqual(log, "placed by GPS: 67 (6 in a different carré than selected); by selected carré: 0 (0 because of poor GPS)")
 
     def test_without_outlines_every_record_counts_in_the_selected_carre(self):
@@ -335,7 +342,7 @@ class EndToEnd(Databases):
             del boundary["geometry"]
         status = run(Campaign(data, date(2026, 12, 22)), lambda: RULES, clickhouse.query, self.store)
         self.assertEqual(status, "SUCCESS")
-        log = self.store.db.execute("SELECT placement FROM insights_run").fetchone()["placement"]
+        log = self.store.db.execute("SELECT placement FROM insights_run_finish").fetchone()["placement"]
         self.assertEqual(log, "placed by GPS: 0 (0 in a different carré than selected); "
                               "by selected carré: 67 (0 because of poor GPS); 3 carrés have no outline")
         self.assertIn(("R03", "C28"), self.fired())
@@ -346,7 +353,7 @@ class EndToEnd(Databases):
         poor = """FROM (SELECT * REPLACE (if(longitude = 15.015 AND level_five_code = 'C28', 120, location_accuracy)
             AS location_accuracy) FROM project_task_entity FINAL)"""
         self.go(22, query=lambda sql, params: clickhouse.query(sql.replace("FROM project_task_entity FINAL", poor), params))
-        log = self.store.db.execute("SELECT placement FROM insights_run").fetchone()["placement"]
+        log = self.store.db.execute("SELECT placement FROM insights_run_finish").fetchone()["placement"]
         self.assertEqual(log, "placed by GPS: 61 (0 in a different carré than selected); by selected carré: 6 (6 because of poor GPS)")
         self.assertNotIn(("R11", "C29"), self.fired())
 
