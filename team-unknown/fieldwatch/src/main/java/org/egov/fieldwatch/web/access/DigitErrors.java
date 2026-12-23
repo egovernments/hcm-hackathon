@@ -31,9 +31,9 @@ class DigitErrors {
     private static final Map<String, String> CODES = Map.of("NOT_FOUND", "NON_EXISTENT_ENTITY", "CHANGED", "MISMATCHED_ROW_VERSION",
             "INVALID", "INVALID_ENTITY");
     private static final Map<String, String> FIELDS = Map.of("reason_code", "workflow.reasonCode", "note", "workflow.comments",
-            "area", "areaPath", "cursor", "offset");
+            "area", "areaPath", "cursor", "offset", "from", "Metrics.fromDay", "to", "Metrics.toDay");
     /** Objects have a capital letter in the body. */
-    private static final Pattern OBJECTS = Pattern.compile("^(flag|activity|rule)\\b");
+    private static final Pattern OBJECTS = Pattern.compile("^(flag|activity|rule|insight)\\b");
 
     @ExceptionHandler
     ResponseEntity<ErrorRes> known(ApiException e) {

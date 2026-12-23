@@ -2,6 +2,7 @@
 spring.datasource:
   username: ""
   password: ""
+  hikari.connection-timeout: 5000 # the test database can stop before the last background job
 fieldwatch:
   database-url: ""
   demo.enabled: false
