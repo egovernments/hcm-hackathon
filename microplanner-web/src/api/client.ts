@@ -4,15 +4,30 @@
 import type {
   BoundaryFound,
   ChangeLogEntry,
+  Check,
+  Buildings,
+  Camps,
+  Comparison,
+  Dataset,
+  EditFix,
+  Finalised,
+  HcmExport,
   Issue,
   Location,
   LocationDetail,
   LocationLevel,
   Mapping,
+  MapPoints,
   Microplan,
+  NewSettlement,
+  NewSite,
+  PlanOutput,
   Places,
   PlanSummary,
+  Outline,
   Rate,
+  ReferenceSource,
+  SetPosition,
   Rows,
   Slot,
   Template,
@@ -64,6 +79,36 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
+/** A file from the API, saved by the browser under the name the server gives it. */
+async function download(method: string, path: string, body?: FormData): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(BASE + path, { method, headers: { "X-User-Id": USER_ID }, body });
+  } catch {
+    throw new ApiError(0, "Cannot reach the microplanner API. Is it running?");
+  }
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new ApiError(response.status, describe(data?.detail ?? response.statusText));
+  }
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "download";
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return name;
+}
+
+function campaignForm(file: File, columns?: Record<string, string | null>): FormData {
+  const form = new FormData();
+  form.append("file", file);
+  if (columns && Object.keys(columns).length) form.append("columns", JSON.stringify(columns));
+  return form;
+}
+
 const plan = (id: string) => `/microplans/${encodeURIComponent(id)}`;
 const q = (params: Record<string, string | number | boolean | undefined | null>) => {
   const s = new URLSearchParams();
@@ -80,8 +125,8 @@ export const api = {
     request<Microplan>("POST", "/microplans", body),
   changeLog: (id: string) => request<ChangeLogEntry[]>("GET", `${plan(id)}/change-log`),
   issues: (id: string) => request<Issue[]>("GET", `${plan(id)}/issues`),
-  decideIssue: (id: string, issueId: string, decision: "accepted" | "rejected", note?: string) =>
-    request<Issue>("POST", `${plan(id)}/issues/${issueId}/decision`, { decision, note: note || null }),
+  decideIssue: (id: string, issueId: string, decision: "accepted" | "edited" | "rejected", note?: string, edit?: EditFix) =>
+    request<Issue>("POST", `${plan(id)}/issues/${issueId}/decision`, { decision, note: note || null, edit: edit ?? null }),
 
   files: (id: string) => request<UploadedFile[]>("GET", `${plan(id)}/files`),
   upload: (id: string, file: File, replacesFileId?: string) => {
@@ -128,6 +173,15 @@ export const api = {
     field: string,
     change: { value: number | string; reason: string } | { choose: Slot; reason: string },
   ) => request<LocationDetail>("PATCH", `${plan(id)}/plan/locations/${locationId}/values/${field}`, change),
+  addSettlement: (id: string, body: NewSettlement) =>
+    request<LocationDetail>("POST", `${plan(id)}/plan/settlements`, body),
+  addSite: (id: string, body: NewSite) => request<LocationDetail>("POST", `${plan(id)}/plan/sites`, body),
+  moveSettlement: (id: string, locationId: string, servedById: string, reason: string) =>
+    request<LocationDetail>("PATCH", `${plan(id)}/plan/locations/${locationId}`, { served_by_id: servedById, reason }),
+  setPosition: (id: string, locationId: string, body: SetPosition) =>
+    request<LocationDetail>("PATCH", `${plan(id)}/plan/locations/${locationId}/position`, body),
+  removePlace: (id: string, locationId: string, reason: string) =>
+    request<null>("DELETE", `${plan(id)}/plan/locations/${locationId}${q({ reason })}`),
   rates: (id: string) => request<Rate[]>("GET", `${plan(id)}/rates`),
   setRate: (id: string, key: string, value: number | null, locationId?: string | null, note?: string) =>
     request<Rate[]>("PATCH", `${plan(id)}/rates/${key}`, {
@@ -135,4 +189,47 @@ export const api = {
       location_id: locationId ?? null,
       note: note || null,
     }),
+
+  // L5: the final check and the files
+  finalise: (id: string) => request<Finalised>("POST", `${plan(id)}/finalise`),
+  checks: (id: string) => request<Check[]>("GET", `${plan(id)}/checks`),
+  outputs: (id: string) => request<PlanOutput[]>("GET", `${plan(id)}/outputs`),
+  downloadOutput: (id: string, outputId: string) => download("GET", `${plan(id)}/outputs/${outputId}/file`),
+  reopenReview: (id: string, reason: string) => request<Microplan>("POST", `${plan(id)}/reopen-review`, { reason }),
+
+  // L6: outside data
+  datasets: (id: string) => request<Dataset[]>("GET", `${plan(id)}/reference-datasets`),
+  loadGoldenSet: (id: string, file: File, label: string, dataYear: number) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("label", label);
+    form.append("data_year", String(dataYear));
+    return request<Dataset>("POST", `${plan(id)}/reference-datasets/golden-set`, form);
+  },
+  removeGoldenSet: (id: string) => request<null>("DELETE", `${plan(id)}/reference-datasets/golden-set`),
+  loadShapes: (id: string, file: File, label: string, dataYear: number, licence?: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("label", label);
+    form.append("data_year", String(dataYear));
+    if (licence) form.append("licence", licence);
+    return request<Dataset>("POST", `${plan(id)}/reference-datasets/boundary-shapes`, form);
+  },
+  removeShapes: (id: string) => request<null>("DELETE", `${plan(id)}/reference-datasets/boundary-shapes`),
+
+  // L7: buildings
+  buildings: (id: string) => request<Buildings>("GET", `${plan(id)}/buildings`),
+  buildingsOn: (id: string) => request<Buildings>("POST", `${plan(id)}/buildings`),
+  buildingsOff: (id: string) => request<Buildings>("DELETE", `${plan(id)}/buildings`),
+  camps: (id: string, extra = 5) => request<Camps>("GET", `${plan(id)}/camps${q({ extra })}`),
+  buildingPoints: (id: string, limit = 20000) => request<MapPoints>("GET", `${plan(id)}/buildings/points${q({ limit })}`),
+  outlines: (id: string) => request<Outline[]>("GET", `${plan(id)}/boundary-shapes`),
+  comparison: (id: string, source?: ReferenceSource, offset = 0, limit = 200) =>
+    request<Comparison[]>("GET", `${plan(id)}/comparison${q({ source, offset, limit })}`),
+
+  // L8: HCM's campaign file. Never stored on our side: it also has the campaign's users.
+  hcmPreview: (id: string, file: File, columns?: Record<string, string | null>) =>
+    request<HcmExport>("POST", `${plan(id)}/hcm-export/preview`, campaignForm(file, columns)),
+  hcmFill: (id: string, file: File, columns?: Record<string, string | null>) =>
+    download("POST", `${plan(id)}/hcm-export`, campaignForm(file, columns)),
 };

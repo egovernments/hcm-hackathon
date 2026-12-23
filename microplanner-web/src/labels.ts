@@ -36,6 +36,8 @@ const RATE_LABELS: Record<string, string> = {
   hh_per_team_day: "Households per team per day",
   distribution_days: "Distribution days",
   agents_per_team: "Distributors per team",
+  site_reach_km: "How far people walk to a site (km)",
+  people_per_building: "People per building",
 };
 
 export function rateLabel(key: string): string {

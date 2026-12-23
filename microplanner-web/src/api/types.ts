@@ -51,7 +51,7 @@ export interface Issue {
   field: string | null;
   evidence: Record<string, unknown>;
   suggested_fix: Record<string, unknown> | null;
-  status: "open" | "accepted" | "rejected" | string;
+  status: "open" | "accepted" | "edited" | "rejected" | string;
   decision_note: string | null;
   decided_by: string | null;
   decided_at: string | null;
@@ -244,9 +244,13 @@ export interface Location {
   served_by_id: string | null;
   site_name: string | null;
   boundary_code: string | null;
+  added_by: string | null; // the user who added it; empty: from a file
+  moved_by: string | null; // the user who chose its site; empty: the file says so
   latitude: number | null;
   longitude: number | null;
   point_source: string | null;
+  located_in_id: string | null; // a site: the village it stands in
+  is_temporary: boolean; // a site: a camp for this campaign, not a health centre
   numbers: Record<string, PlanNumber>;
 }
 
@@ -286,4 +290,179 @@ export interface Rate {
   is_confirmed: boolean;
   changed_by: string | null;
   changed_at: string | null;
+}
+
+// ---------------------------------------------------------------- L5: editing the plan, the final check
+
+/** Only what the issue's fix has: a number has `value`, a new village the other ones. */
+export interface EditFix {
+  value?: number | string | null;
+  name?: string;
+  served_by_id?: string;
+  population?: number;
+  latitude?: number;
+  longitude?: number;
+}
+
+interface NewPlace {
+  name: string;
+  health_area_id: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  reason: string;
+}
+
+export interface NewSite extends NewPlace {
+  located_in_id?: string | null; // the village it stands in, instead of latitude and longitude
+  is_temporary?: boolean;
+}
+
+/** A site: `located_in_id` or a pin. A village: a pin. What is left out stays as it is. */
+export interface SetPosition {
+  located_in_id?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  is_temporary?: boolean | null;
+  reason: string;
+}
+
+export interface NewSettlement extends NewPlace {
+  served_by_id: string;
+  population: number;
+  boundary_code?: string | null;
+}
+
+export interface Check {
+  run: number;
+  check_name: string;
+  is_hard: boolean; // keeps the plan from becoming final if it fails
+  passed: boolean;
+  expected: unknown;
+  actual: unknown;
+  failures: unknown[];
+  change_log_seq: number;
+  ran_at: string;
+}
+
+export interface PlanOutput {
+  id: string;
+  version: number;
+  format: "package_json" | "xlsx" | string;
+  integrity_run: number;
+  change_log_seq: number;
+  quality_score: number;
+  created_by: string;
+  created_at: string;
+}
+
+export interface Finalised {
+  status: MicroplanStatus;
+  checks: Check[];
+  outputs: PlanOutput[];
+}
+
+// ---------------------------------------------------------------- L6: outside data
+
+export type ReferenceSource = "hcm_golden_set" | "worldpop";
+
+export interface Dataset {
+  id: string;
+  source: ReferenceSource | string;
+  label: string;
+  data_year: number;
+  record_count: number;
+  skipped: Record<string, number>;
+  licence: string | null;
+  sha256: string;
+  loaded_by: string;
+  loaded_at: string;
+}
+
+export interface Comparison {
+  source: ReferenceSource | string;
+  data_year: number;
+  boundary_code: string;
+  boundary_name: string;
+  location_id: string | null; // empty: the plan does not have this place
+  location_name: string | null;
+  field: string;
+  value: number;
+  gap_percent: number | null;
+  method: string;
+  detail: Record<string, unknown>;
+}
+
+// ---------------------------------------------------------------- L8: HCM's campaign file
+
+export interface TargetColumn {
+  column: string;
+  key: string;
+  label: string;
+  measure: string | null;
+  measure_label: string | null;
+  plan_total: number;
+  written_total: number;
+  villages_written: number;
+  replaced: number;
+}
+
+export interface PlanVillage {
+  name: string;
+  boundary_code: string | null;
+  numbers: Record<string, number>;
+}
+
+export interface HcmExport {
+  version: number;
+  sheet: string;
+  columns: TargetColumn[];
+  measures: Record<string, string>;
+  villages_in_plan: number;
+  villages_in_file: number;
+  villages_filled: number;
+  without_code: PlanVillage[];
+  not_in_file: PlanVillage[];
+  not_in_plan: { name: string; boundary_code: string; has_numbers: boolean }[];
+  added_together: PlanVillage[][];
+  refused: { name: string; boundary_code: string; column: string; value: number | null }[];
+}
+
+// ---------------------------------------------------------------- L7: buildings
+
+export type BuildingStatus = "covered" | "too_far" | "site_unknown" | "not_in_plan" | "outside_plan" | "gap";
+
+export interface Buildings {
+  is_on: boolean;
+  dataset: Dataset | null;
+  counts: Record<string, number>;
+  villages_without_buildings: string[];
+}
+
+export interface Camp {
+  place: string;
+  health_area: string;
+  latitude: number;
+  longitude: number;
+  people_gained: number;
+  villages: string[];
+}
+
+export interface Camps {
+  people: number;
+  people_in_reach: number;
+  steps: { extra_camps: number; people_in_reach: number; share: number; camps: Camp[] }[];
+}
+
+export interface Outline {
+  boundary_code: string;
+  name: string;
+  in_plan: boolean;
+  is_village: boolean;
+  shape: { type: "MultiPolygon"; coordinates: number[][][][] };
+}
+
+export interface MapPoints {
+  total: number;
+  statuses: string[];
+  points: [number, number, number][]; // latitude, longitude, index into statuses
 }
