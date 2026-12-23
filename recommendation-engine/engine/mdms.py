@@ -39,9 +39,13 @@ class Mdms:
     def call(self, path, **body):
         return post(self.url + path, {"RequestInfo": self.info, **body})
 
-    def write(self, path, **body):
+    def may_write(self):
+        """Stops here when this code may only read this MDMS. Also asked before a paid AI call whose result would have to be written."""
         if not self.local:
             raise PermissionError("this code writes only to a local MDMS (MDMS_URL)")
+
+    def write(self, path, **body):
+        self.may_write()
         return self.call(path, **body)
 
     def schema(self):

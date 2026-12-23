@@ -18,6 +18,9 @@ class Fake:                 # same calls as engine.mdms.Mdms
     def records(self, **f):
         return [{"data": copy.deepcopy(d)} for d in self.data if all(d.get(k) == v for k, v in f.items())]
 
+    def may_write(self):
+        pass
+
     def save(self, d):
         self.data = [x for x in self.data if x["campaignNumber"] != d["campaignNumber"]] + [d]
         return "saved"
