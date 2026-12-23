@@ -199,6 +199,8 @@ def test_a_failure_after_new_flags_are_queued_sends_no_alert_and_keeps_no_flag(w
     db.conn.execute("DROP TRIGGER boom")
     ok = c.put("/api/rules/GEOFENCE", headers=h, json={"params": {"radius_factor": 0.5, "min_events": 1}})
     assert ok.status_code == 200 and ok.json()["effect"]["created"] >= 1
+    assert sent == []                                              # detection sends nothing; it only queues
+    rp.engine.notifier.deliver_due()                               # the delivery worker's pass, run by hand
     assert sent and all(s == (False, False) for s in sent)         # alerts were sent AFTER the commit, outside any transaction
     assert db.one("SELECT COUNT(*) n FROM outbox WHERE status!='pending'")["n"] >= 1
 
@@ -230,5 +232,7 @@ def test_overdue_alert_retries_do_not_run_inside_a_rule_edit_transaction(world, 
     assert c.put("/api/rules/GEOFENCE", headers=h, json={"params": {"radius_factor": 1.5}}).status_code == 500
     assert sent == []                                              # the retry did not fire inside the doomed transaction
     db.conn.execute("DROP TRIGGER boom")
-    rp.engine.evaluate(C.SIM_END)                                  # outside any transaction the overdue alert IS retried
+    rp.engine.evaluate(C.SIM_END)                                  # detection itself never sends or retries
+    assert sent == []
+    rp.engine.notifier.deliver_due()                               # the worker retries the overdue alert, outside any transaction
     assert sent and all(s == (False, False) for s in sent)

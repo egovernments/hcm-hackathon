@@ -74,6 +74,9 @@ production proxy rule is documented here.
 | `INVESTIGATION_QUEUE_MAX` | `1000` | waiting jobs before new ones are refused or dropped |
 | `PUBLIC_BASE_URL` | empty | prefix of the link in alerts; empty gives a relative link |
 | `NOTIFY_RETRY_SECONDS` | `60` | minimum wait before an unsent alert is retried |
+| `NOTIFY_POLL_SECONDS` | `2` | how often the delivery thread looks for due alerts |
+| `NOTIFY_BATCH` | `20` | alerts attempted per delivery pass |
+| `NOTIFY_WORKERS` | `4` | alerts sent in parallel, so one slow gateway call does not hold the others |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | unset (port `587`) | real e-mail over STARTTLS |
 | `ALERT_WEBHOOK_URL` | empty | `http(s)` URL that receives each non-in-app alert as JSON |
 
@@ -87,8 +90,10 @@ A non-numeric value in a numeric setting stops the service at start-up. Never co
 | `SMTP_HOST` set | delivered | sent by SMTP | simulated |
 | `ALERT_WEBHOOK_URL` set | delivered | POSTed to the webhook (after SMTP, if set) | POSTed to the webhook |
 
-An alert is stored as `pending` with its flag and sent right after. One left `pending` or `failed` is retried no sooner than
-`NOTIFY_RETRY_SECONDS` later, while its flag is open or in review and the replay is running. Delivery is at least once.
+An alert is stored as `pending` with its flag. Detection never sends: a separate delivery thread (started with the service)
+sends it within about `NOTIFY_POLL_SECONDS`. One left `failed`, or `pending` after a restart, is retried no sooner than
+`NOTIFY_RETRY_SECONDS` after its last attempt (a first attempt is immediate), while its flag is open or in review. Delivery is at
+least once. The database lock is never held during a gateway call.
 
 With both SMTP and a webhook set, an e-mail is attempted by both, but the stored status and detail are **the webhook's only**:
 an SMTP failure is hidden if the webhook succeeds, and the reverse.

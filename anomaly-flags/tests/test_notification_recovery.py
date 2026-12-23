@@ -46,12 +46,24 @@ def world():
     return db, r, clock
 
 
+def deliver(world):
+    """One pass of the delivery worker, run by hand (detection never sends)."""
+    world[1].engine.notifier.deliver_due(limit=100_000)
+
+
+def run_day(world):
+    """Detect the whole day, then let the delivery worker take one pass over what was queued."""
+    advance_day(world[1])
+    deliver(world)
+
+
 def again(world, times=1):
-    """Later evaluations, each past the retry interval."""
+    """Later detection runs and delivery passes, each past the retry interval."""
     db, r, clock = world
     for _ in range(times):
         clock[0] += C.NOTIFY_RETRY_SECONDS + 1
         r.engine.evaluate(C.ist(21))
+        deliver(world)
 
 
 def drain(world):
@@ -65,7 +77,7 @@ def rows(db, where="channel!='in_app'"):
 
 def test_a_successful_alert_is_recorded_once_and_never_repeated(world, gw):
     db, r, _ = world
-    advance_day(r)
+    run_day(world)
     assert rows(db) and {x["status"] for x in rows(db)} == {"sent"}
     sent = len(gw.calls)
     again(world, 3)
@@ -75,7 +87,7 @@ def test_a_successful_alert_is_recorded_once_and_never_repeated(world, gw):
 def test_a_failed_alert_keeps_the_flag_and_is_visible(world, gw):
     db, r, _ = world
     gw.up = False
-    advance_day(r)
+    run_day(world)
     assert db.one("SELECT COUNT(*) n FROM flags")["n"] == 13
     assert {x["status"] for x in rows(db)} == {"failed"}
     assert {x["status"] for x in rows(db, "channel='in_app'")} == {"delivered"}
@@ -86,7 +98,7 @@ def test_a_failed_alert_keeps_the_flag_and_is_visible(world, gw):
 def test_retry_delivers_after_recovery_and_only_once(world, gw):
     db, r, _ = world
     gw.up = False
-    advance_day(r)
+    run_day(world)
     total = len(rows(db))
     gw.up = True
     drain(world)
@@ -99,16 +111,17 @@ def test_retry_delivers_after_recovery_and_only_once(world, gw):
 def test_retries_wait_for_the_interval(world, gw):
     db, r, clock = world
     gw.up = False
-    advance_day(r)
+    run_day(world)
     gw.up = True
     r.engine.evaluate(C.ist(21))                                                   # same moment: too soon
+    deliver(world)
     assert gw.calls == []
 
 
 def test_alerts_go_only_to_the_responsible_supervisor_also_on_retry(world, gw):
     db, r, _ = world
     gw.up = False
-    advance_day(r)
+    run_day(world)
     gw.up = True
     drain(world)
     contact = {u["id"]: {u["phone"], u["email"]} for u in db.all("SELECT * FROM users")}
@@ -122,8 +135,9 @@ def test_alerts_go_only_to_the_responsible_supervisor_also_on_retry(world, gw):
 def test_an_interrupted_delivery_stays_pending_and_is_recovered(world, gw):
     db, r, _ = world
     gw.crash = KeyboardInterrupt()                                                 # the process dies mid-send
+    advance_day(r)
     with pytest.raises(KeyboardInterrupt):
-        advance_day(r)
+        deliver(world)
     f = db.one("SELECT * FROM flags ORDER BY id LIMIT 1")
     assert f and "pending" in {x["status"] for x in rows(db)}
     gw.crash = None
@@ -135,7 +149,7 @@ def test_an_unexpected_notifier_error_is_logged_and_does_not_stop_detection(worl
     db, r, _ = world
     real = r.engine.notifier._deliver
     monkeypatch.setattr(r.engine.notifier, "_deliver", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("bug")))
-    advance_day(r)
+    run_day(world)
     assert db.one("SELECT COUNT(*) n FROM flags")["n"] == 13 and "bug" in caplog.text
     assert {x["status"] for x in rows(db)} <= {"pending", "failed"}
     monkeypatch.setattr(r.engine.notifier, "_deliver", real)
@@ -146,7 +160,7 @@ def test_an_unexpected_notifier_error_is_logged_and_does_not_stop_detection(worl
 def test_a_flag_that_is_already_handled_is_not_alerted_late(world, gw):
     db, r, _ = world
     gw.up = False
-    advance_day(r)
+    run_day(world)
     f = db.one("SELECT * FROM flags WHERE supervisor_id='S-1' ORDER BY id LIMIT 1")
     workflow.transition(db, f["id"], db.one("SELECT * FROM users WHERE id='S-1'"), "DISMISSED", C.ist(21), "seen", "DUPLICATE_FLAG")
     gw.up = True
@@ -180,7 +194,7 @@ def test_when_email_went_out_but_the_bridge_failed_only_the_bridge_is_retried(wo
     monkeypatch.setattr(C, "SMTP_FROM", "a@example.test")
     monkeypatch.setattr(smtplib, "SMTP", Smtp)
     gw.up = False
-    advance_day(r)
+    run_day(world)
     email = rows(db, "channel='email'")
     assert email and {(x["status"], x["detail"]) for x in email} == {("failed", "smtp sent; webhook: TimeoutError")}
     assert len(mails) == len(email)
@@ -192,7 +206,7 @@ def test_when_email_went_out_but_the_bridge_failed_only_the_bridge_is_retried(wo
 def test_a_second_attempt_on_a_delivered_alert_sends_nothing(world, gw):
     """What a second thread holding a stale list of unsent alerts would do."""
     db, r, _ = world
-    advance_day(r)
+    run_day(world)
     sent = len(gw.calls)
     for x in rows(db, "1=1"):
         r.engine.notifier._attempt(x["id"])

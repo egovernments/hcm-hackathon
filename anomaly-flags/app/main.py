@@ -39,7 +39,9 @@ async def lifespan(_app):
     replay.prepare()               # seeds an EMPTY database once; otherwise keeps every record. Never resets.
     replay.start()
     investigations.start()
+    replay.engine.notifier.start()      # alert delivery: its own thread, never inside detection or the database lock
     yield
+    replay.engine.notifier.stop()
     investigations.stop()
     replay.stop()
 
