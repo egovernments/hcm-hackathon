@@ -45,4 +45,6 @@ Set `PLANNER_ROLES` to the HCM role of the one who prepares the plan (on the hac
 
 On confirmation the service stores one notice for the health facility supervisor and one for each team with what the team does tomorrow. `GET /api/days/{day}/notices?to=facility` or `?to=team:T4` reads them; `POST /api/days/{day}/notices/seen` marks them read.
 
+
+A message the district supervisor addresses to a team (`POST /api/days/{day}/own` with `team`) does not wait for the confirmation: it is stored at once as a notice for that team and for the health facility supervisor, with version 0. Removing the message removes its notices.
 Not done: the notices are not sent by SMS or push, and nothing is written to HCM. A team's notice is addressed to the team, not to each member by name; the service holds no personal data. Without `REQUIRE_LOGIN=1`, a visitor who is not signed in counts as the one who prepares the plan, so the open demo address keeps working.

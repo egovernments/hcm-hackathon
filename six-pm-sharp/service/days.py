@@ -433,7 +433,7 @@ class Days:
 
     def add_own(self, day, what, team=None, children=0, up=None, by=""):
         """The supervisor's own recommendation: to a team, or upward (`up`). It can add children to one team's target
-        for tomorrow. One addressed to a team is part of what that team is told when the plan is confirmed."""
+        for tomorrow. One addressed to a team is sent to the team as a notice at once, and is again part of what that team is told when the plan is confirmed."""
         self._editable(day)
         run, _, _, _ = self._state(day)
         what = str(what or "").strip()[:300]
@@ -456,12 +456,19 @@ class Days:
         rec = self.store.add_own(day, dict(rule_id="own", rule_version=0, name="Added by the supervisor", severity="medium",
                                             place=team or (UPWARD[up] if up else "All teams"), what=what, evidence=[], risk="", actions=[action]))
         self.store.decide(day, rec["key"], 0, by=by)
+        if team:
+            # A message to a team goes out now, not only with the confirmed plan: to the team and, so that the health
+            # facility supervisor knows what the team was told, to that supervisor. Version 0 marks a message of the day.
+            name = next(t["name"] for t in run["facts"]["teams"] if t["id"] == team)
+            body = dict(title=f"Message from the district supervisor for {name}", lines=[what], own=rec["key"])
+            self.store.add_notices(day, 0, [dict(to_kind="team", to_id=team, body=body), dict(to_kind="facility", to_id="", body=body)])
         return self.view(day)
 
     def remove_own(self, day, key):
         self._editable(day)
         if not self.store.remove_own(day, str(key or "")):
             raise Refused("No such recommendation of your own for this day.", 404)
+        self.store.drop_notices(day, str(key))  # the message is taken back with it
         return self.view(day)
 
     # the plan

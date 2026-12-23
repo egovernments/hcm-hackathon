@@ -26,8 +26,10 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     await p.selectOption('#own-to-live', { index: 1 }); await p.fill('#own-text-live', words); await p.click('#lmain [data-own]'); await p.waitForTimeout(2500);
     const own = async () => (await (await p.request.get(B + '/api/days/' + day)).json()).recommendations.filter((r) => r.rule_id === 'own' && r.what === words).length;
     ok((await p.innerText('#lmain')).includes(words) && await own() === 1, 'During the day: a suggestion of your own is added and kept by the service');
+    const told = async () => (await (await p.request.get(B + '/api/days/' + day + '/notices')).json()).notices.filter((n) => n.version === 0 && n.lines[0] === words).map((n) => n.to_kind).sort().join(',');
+    ok(await told() === 'facility,team', 'During the day: it goes to the team and the health facility supervisor as a notice at once');
     await p.click('#lmain [data-ownx]'); await p.waitForTimeout(2500);
-    ok(await own() === 0, 'During the day: it can be removed again');
+    ok(await own() === 0 && await told() === '', 'During the day: it can be removed again, and the notice goes with it');
   } else ok(false, 'During the day offers "add your own recommendation"');
   await p.goto(B + '/team-plans.html?day=2'); await p.waitForTimeout(2000);
   const go = p.locator('#note a', { hasText: 'End of day' });

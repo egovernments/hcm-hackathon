@@ -301,7 +301,8 @@
     } else {
       rows.push(row('strip', 'You prepare the plan for Day ' + next + '.', 'The health facility supervisor sees it once you confirm it. A notice then goes to that supervisor and to every team.'));
     }
-    const latest = pub ? got.notices.filter((m) => m.version === pub.version) : [];
+    // version 0: a message the district supervisor sent during the day, outside a confirmed plan
+    const latest = got.notices.filter((m) => m.version === 0 || (pub && m.version === pub.version));
     const mine = latest.filter((m) => m.to_kind === 'facility'), teams = latest.filter((m) => m.to_kind === 'team').sort((a, b) => a.to_id.localeCompare(b.to_id));
     const card = (m) => mk('div', {className: 'tell'}, mk('span', {}, mk('b', {textContent: m.title + (m.seen ? '' : ' · new')}), mk('br', {}), m.lines.join(' ')));
     if (viewer && mine.length) {
@@ -311,7 +312,7 @@
       rows.push(list);
     }
     if (teams.length) {
-      const d = mk('details', {id: 'sps-teamnotices'}, mk('summary', {textContent: 'What each team was told (' + teams.length + ' notices, version ' + pub.version + ')'}), ...teams.map(card));
+      const d = mk('details', {id: 'sps-teamnotices'}, mk('summary', {textContent: 'What each team was told (' + teams.length + ' notices' + (pub ? ', version ' + pub.version : '') + ')'}), ...teams.map(card));
       d.style.cssText = 'display:grid;gap:6px;font-size:13px';
       rows.push(d);
     }

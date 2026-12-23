@@ -246,6 +246,12 @@ class Store:
             c.executemany("INSERT INTO notice (day, version, to_kind, to_id, at, body) VALUES (?,?,?,?,?,?)",
                           [(day, version, n["to_kind"], n["to_id"], _now(), json.dumps(n["body"])) for n in notices])
 
+    def drop_notices(self, day, own):
+        """Remove the notices that carried one of the supervisor's own messages."""
+        for x in self._rows("SELECT id, body FROM notice WHERE day = ?", (day,)):
+            if json.loads(x["body"]).get("own") == own:
+                self._write("DELETE FROM notice WHERE id = ?", (x["id"],))
+
     def notices(self, day):
         return [dict(json.loads(x["body"]), id=x["id"], version=x["version"], to_kind=x["to_kind"], to_id=x["to_id"], at=x["at"], seen=bool(x["seen"]))
                 for x in self._rows("SELECT * FROM notice WHERE day = ? ORDER BY id DESC", (day,))]

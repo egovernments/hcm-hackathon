@@ -164,6 +164,18 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(d["plan"]["check"]["total"], before + 30)
         self.assertEqual(self.call("POST", "/api/days/2/own", dict(what=""))[0], 400)
 
+    def test_a_message_to_a_team_is_a_notice_at_once_and_goes_with_it_when_removed(self):
+        _, d = self.call("POST", "/api/days/2/own", dict(what="Start with the far villages", team="T3"))
+        key = next(r["key"] for r in d["recommendations"] if r["rule_id"] == "own")
+        notices = self.call("GET", "/api/days/2/notices")[1]["notices"]
+        self.assertEqual(sorted((n["to_kind"], n["to_id"], n["version"]) for n in notices), [("facility", "", 0), ("team", "T3", 0)])
+        self.assertEqual(notices[0]["lines"], ["Start with the far villages"])
+        self.assertFalse(d["plan"]["confirmed"])  # the plan itself is still a draft
+        self.call("POST", "/api/days/2/own", dict(what="Ask for one more day", up="campaign_manager"))  # upward: nobody below is told
+        self.assertEqual(len(self.call("GET", "/api/days/2/notices")[1]["notices"]), 2)
+        self.assertEqual(self.call("DELETE", "/api/days/2/own?key=" + quote(key))[0], 200)
+        self.assertEqual(self.call("GET", "/api/days/2/notices")[1]["notices"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
