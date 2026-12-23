@@ -43,6 +43,11 @@ All settings live in `src/main/resources/application.yml` and can be overridden 
 | Public base path | `REPORT_API_BASE_PATH` | `/report-service/v1` |
 | Internal base path | `REPORT_API_INTERNAL_BASE_PATH` | `/report-service-internal/v1` |
 | Notification poll interval sent to the UI, seconds | `REPORT_NOTIFICATIONS_POLL_SECONDS` | `60` |
+| Database URL (`spring.datasource.url`) | `REPORT_DB_URL` | none; the service does not start without it |
+| Database user (`spring.datasource.username`) | `REPORT_DB_USER` | none |
+| Database password (`spring.datasource.password`) | `REPORT_DB_PASSWORD` | none |
+| Pool maximum size | `REPORT_DB_POOL_MAX` | `10` |
+| Pool minimum idle | `REPORT_DB_POOL_MIN_IDLE` | `2` |
 
 Tenant configuration is read from files at start-up. Each path has no default: an unset path, an unreadable file or a file that fails validation stops the service. Error messages name the file, the field and the template, never the file contents.
 
@@ -176,6 +181,16 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 - The `egov` reference is the `fileStoreId`; the tenant of the run is sent on upload and download. The standard file store has no delete, so `delete` does nothing there. A retried upload can leave an extra stored copy that cannot be removed.
 - The idle timeout is a socket read timeout on both adapters, so large files may take as long as they keep moving. Uploads are streamed from the file; there is no limit on the time an upload write may block.
 - A missing object (S3, or 404 from `egov`) is not retried; a connection failure, 5xx, 408 or 429 is. After the last try the call fails with `FILESTORE_UNAVAILABLE`.
+## Metadata store
+
+Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migration` at start-up. Repositories live in `org.egov.hcm.report.store`, use `JdbcClient` with bound parameters only, and have no controller yet.
+
+- `report_run`: one row per run. Unique on (`tenant_id`, `owner_uuid`, `idempotency_key`) and on (`schedule_id`, `due_at`), so a repeated create or a repeated dispatch inserts nothing new.
+- A repeated create returns the first run and says whether the request body hash matches; a mismatch is `IDEMPOTENCY_KEY_CONFLICT` in the service layer.
+- Status changes are guarded updates (`UPDATE ... WHERE status IN (...)`) that report whether they applied. `QUEUED` to `RUNNING` is won by one caller only.
+- Every read takes tenant, context id and the caller's visibility. A run is visible to its owner, or to the same scope key when the role's history visibility is `SCOPE` and the run is not private.
+- File store references live only in the run's `files` column and are never part of a response.
+- Tests start one PostgreSQL container per test JVM (`TestContainersConfig`), so they need Docker.
 
 ## Generator notes
 

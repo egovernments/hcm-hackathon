@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(ErrorHandlingTests.FailingController.class)
+@Import({ErrorHandlingTests.FailingController.class, TestContainersConfig.class})
 class ErrorHandlingTests {
 
     private static final String PREVIEW = "/report-service/v1/reports/_preview";
