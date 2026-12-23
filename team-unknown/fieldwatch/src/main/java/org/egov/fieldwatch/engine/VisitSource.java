@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Reads the records the duplicate check compares: beneficiaries with more than one record, with two products in one record,
- * or registered twice in one household.
+ * or registered twice, in one household or again with a new household.
  * It also reads the days before the campaign day, to find what was already recorded earlier in the same cycle.
  * Take-home tablets have the status DELIVERED. They are normal extra records, so they are left out.
  * The field app saves a redose as VISITED. Its code also sets taskType REDOSE, but the real records do not have it.
@@ -93,6 +93,50 @@ public class VisitSource {
             """.replace("{week}", IN_THE_WEEK)
             .replace("{name}", NAME_KEY);
 
+    /**
+     * Records of children registered again with a new household id: in the same village, with a like name, the same sex and birth date,
+     * and a head of the household with a like name. It does not matter when the households were registered. GPS is not used.
+     * The cheap comparisons come first, so names are read for few children only.
+     */
+    private static final String REGISTERED_IN_TWO_HOUSEHOLDS = """
+            WITH seen AS MATERIALIZED (
+                SELECT t.projectid, t.projectbeneficiaryclientreferenceid AS child_id, max(t.clientcreatedtime) >= :day_start AS today
+                FROM project_task t WHERE {week} GROUP BY 1, 2
+            ), registered AS MATERIALIZED (
+                SELECT s.projectid, s.child_id, s.today, p.person, i.gender, i.dateofbirth, i.givenname, i.familyname FROM seen s
+                CROSS JOIN LATERAL (SELECT beneficiaryclientreferenceid AS person FROM project_beneficiary
+                                    WHERE clientreferenceid = s.child_id LIMIT 1) AS p
+                CROSS JOIN LATERAL (SELECT gender, dateofbirth, givenname, familyname FROM individual
+                                    WHERE clientreferenceid = p.person AND isdeleted IS NOT TRUE LIMIT 1) AS i
+                WHERE s.projectid IN (SELECT projectid FROM seen WHERE today) AND i.gender IS NOT NULL AND i.dateofbirth IS NOT NULL
+            ), alike AS MATERIALIZED (
+                SELECT *, count(*) OVER same AS people, bool_or(today) OVER same AS any_today FROM registered
+                WINDOW same AS (PARTITION BY projectid, gender, dateofbirth)
+            ), named AS MATERIALIZED (
+                SELECT projectid, child_id, person, today, gender, dateofbirth, {name} AS name FROM alike WHERE people > 1 AND any_today
+            ), like_name AS MATERIALIZED (
+                SELECT *, count(*) OVER (PARTITION BY projectid, gender, dateofbirth, name) AS same FROM named WHERE name IS NOT NULL
+            ), headed AS MATERIALIZED (
+                SELECT l.*, m.household, h.head FROM like_name l
+                CROSS JOIN LATERAL (SELECT householdclientreferenceid AS household FROM household_member
+                                    WHERE individualclientreferenceid = l.person AND isdeleted IS NOT TRUE AND isheadofhousehold IS NOT TRUE
+                                    ORDER BY 1 LIMIT 1) AS m
+                CROSS JOIN LATERAL (SELECT {name} AS head FROM household_member x
+                                    JOIN individual i ON i.clientreferenceid = x.individualclientreferenceid AND i.isdeleted IS NOT TRUE
+                                    WHERE x.householdclientreferenceid = m.household AND x.isheadofhousehold AND x.isdeleted IS NOT TRUE
+                                    ORDER BY 1 LIMIT 1) AS h
+                WHERE l.same > 1 AND m.household <> '' AND h.head IS NOT NULL
+            ), child AS (
+                SELECT projectid, gender, dateofbirth, name, head FROM headed GROUP BY 1, 2, 3, 4, 5
+                HAVING count(DISTINCT household) > 1 AND bool_or(today)
+            ), wanted AS MATERIALIZED (
+                SELECT DISTINCT t.id, concat_ws('|', projectid, h.gender, h.dateofbirth, h.name, h.head) AS child
+                FROM child JOIN headed h USING (projectid, gender, dateofbirth, name, head)
+                JOIN project_task t USING (projectid) WHERE t.projectbeneficiaryclientreferenceid = h.child_id AND {week}
+            )
+            """.replace("{week}", IN_THE_WEEK)
+            .replace("{name}", NAME_KEY);
+
     private static final String RECORDS = """
             SELECT {record} AS record, {worker} AS worker, {registration} AS registration, {child} AS child,
                    t.projectid, t.status, t.clientcreatedtime, t.createdtime,
@@ -133,12 +177,18 @@ public class VisitSource {
     /** Oldest phone time first. Read once and kept in memory. */
     public synchronized List<Visit> visits() {
         if (visits == null) {
-            List<Row> twice = read((REGISTERED_TWICE + RECORDS).replace("{before}", before));
             Map<String, String> children = new HashMap<>();
-            twice.forEach(r -> children.putIfAbsent(r.visit().registrationRef(), r.child()));
             Map<String, Row> all = new HashMap<>();
-            twice.forEach(r -> all.put(r.record(), r));
-            read((REPEATED + RECORDS).replace("{before}", before)).forEach(r -> all.put(r.record(), r)); // a record found by both queries counts once
+            Map<String, String> sameAs = new HashMap<>(); // a child registered twice in one household and again in another is one child
+            for (String sql : List.of(REGISTERED_IN_TWO_HOUSEHOLDS, REGISTERED_TWICE)) {
+                read((sql + RECORDS).replace("{before}", before)).forEach(r -> {
+                    String known = children.putIfAbsent(r.visit().registrationRef(), r.child());
+                    if (known != null && !known.equals(r.child())) sameAs.put(r.child(), known);
+                    all.put(r.record(), r);
+                });
+            }
+            children.replaceAll((registration, child) -> sameAs.getOrDefault(child, child));
+            read((REPEATED + RECORDS).replace("{before}", before)).forEach(r -> all.put(r.record(), r)); // a record found by more than one query counts once
             visits = all.values().stream()
                     .sorted(Comparator.comparing((Row r) -> r.visit().occurredAt()).thenComparing(r -> r.visit().arrivedAt())
                             .thenComparing(Row::record))

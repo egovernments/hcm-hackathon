@@ -5,14 +5,15 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.egov.fieldwatch.checks.Areas;
 import org.egov.fieldwatch.checks.Measure;
 import org.egov.fieldwatch.checks.Measure.Step;
 import org.egov.fieldwatch.checks.Reading;
@@ -28,8 +29,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * A child may have one result in a cycle, whoever records it. Only one redose may follow a dose. Every other record in the same
- * cycle counts, against the worker who made it and against the worker whose record was there first: the data does not say who is right.
- * One reading per worker, once the day is over so it gives the day's total, with counts only.
+ * cycle counts. The worker who made the later record gets one flag for both workers: it also names the workers whose records were there
+ * first, because the data does not say who is right. One reading per worker, once the day is over so it gives the day's total.
  */
 @Component
 @RequiredArgsConstructor
@@ -48,8 +49,7 @@ public class ChildResults implements Signal {
     /** before is the record that was there first, or null when the record is a problem on its own. */
     private record Repeat(Visit visit, Problem problem, Visit before) {}
 
-    /** What one worker has to do with a repeat. own is their record in it, and first says that it was the earlier one. */
-    private record Part(Repeat repeat, Visit own, boolean first) {}
+    private static final int MAX_CODES = 10;
 
     private final VisitSource source;
 
@@ -68,7 +68,7 @@ public class ChildResults implements Signal {
      * Only a repeat made on the campaign day counts; earlier records are compared with.
      */
     static List<Reading> readings(List<Visit> visits, SignalInput in) {
-        Map<String, List<Part>> byWorker = new LinkedHashMap<>();
+        Map<String, List<Repeat>> byWorker = new LinkedHashMap<>();
         Collection<List<Visit>> byBeneficiary = visits.stream().filter(v -> !v.arrivedAt().isAfter(in.now()))
                 .collect(Collectors.groupingBy(Visit::beneficiaryRef, LinkedHashMap::new, Collectors.toList())).values();
         for (List<Visit> records : byBeneficiary) {
@@ -76,24 +76,17 @@ public class ChildResults implements Signal {
                 Visit visit = records.get(i);
                 if (!LocalDate.ofInstant(visit.occurredAt(), in.zone()).equals(in.day())) continue;
                 Repeat repeat = check(visit, records.subList(0, i).stream().filter(e -> sameCycle(visit, e)).toList());
-                if (repeat == null) continue;
-                add(byWorker, new Part(repeat, visit, false));
-                Visit before = repeat.before();
-                if (before != null && !before.workerRef().equals(visit.workerRef())) add(byWorker, new Part(repeat, before, true));
+                if (repeat != null) byWorker.computeIfAbsent(visit.workerRef(), w -> new ArrayList<>()).add(repeat);
             }
         }
 
         List<Reading> readings = new ArrayList<>();
-        byWorker.forEach((worker, parts) -> {
-            parts.sort(Comparator.comparing(p -> p.repeat().visit().occurredAt()));
-            List<Step> steps = parts.stream().map(p -> new Step(p.repeat().visit().occurredAt(), p.own().areaPath())).toList();
-            readings.add(Reading.builder().workerRef(worker).day(in.day()).metrics(Map.of("repeats", Measure.count(steps, evidence(parts)))).build());
+        byWorker.forEach((worker, repeats) -> {
+            repeats.sort(Comparator.comparing(r -> r.visit().occurredAt()));
+            List<Step> steps = repeats.stream().map(r -> new Step(r.visit().occurredAt(), r.visit().areaPath())).toList();
+            readings.add(Reading.builder().workerRef(worker).day(in.day()).metrics(Map.of("repeats", Measure.count(steps, evidence(repeats)))).build());
         });
         return readings;
-    }
-
-    private static void add(Map<String, List<Part>> byWorker, Part part) {
-        byWorker.computeIfAbsent(part.own().workerRef(), w -> new ArrayList<>()).add(part);
     }
 
     /** earlier holds the child's records of the same cycle, oldest first. Null when the record is fine. */
@@ -160,18 +153,32 @@ public class ChildResults implements Signal {
         return false;
     }
 
-    /** Counts only. Never a beneficiary id, not even a hashed one. */
-    private static Map<String, Object> evidence(List<Part> parts) {
+    private static boolean byAnotherWorker(Repeat r) {
+        return r.before() != null && !r.before().workerRef().equals(r.visit().workerRef());
+    }
+
+    /** Counts, and the codes of the other workers. Never a beneficiary id, not even a hashed one. */
+    private static Map<String, Object> evidence(List<Repeat> repeats) {
         Map<String, Object> evidence = new HashMap<>();
-        for (Part p : parts) evidence.merge(p.repeat().problem().name().toLowerCase(), 1, (a, b) -> (int) a + (int) b);
-        int first = (int) parts.stream().filter(Part::first).count();
-        int own = (int) parts.stream().filter(p -> p.repeat().before() == null || p.repeat().before().workerRef().equals(p.repeat().visit().workerRef())).count();
-        evidence.put("repeats_of_own_record", own);
-        evidence.put("repeats_of_another_worker", parts.size() - own - first);
-        evidence.put("repeated_by_another_worker", first);
-        evidence.put("possible_double_registrations", (int) parts.stream().map(Part::repeat)
+        for (Repeat r : repeats) evidence.merge(r.problem().name().toLowerCase(), 1, (a, b) -> (int) a + (int) b);
+        List<Visit> others = repeats.stream().filter(ChildResults::byAnotherWorker).map(Repeat::before).toList();
+        evidence.put("repeats_of_own_record", repeats.size() - others.size());
+        evidence.put("repeats_of_another_worker", others.size());
+        evidence.put("other_workers_involved", (int) others.stream().map(Visit::workerRef).distinct().count());
+        List<String> codes = codes(repeats, others);
+        if (!codes.isEmpty()) evidence.put("other_worker_codes", codes);
+        evidence.put("possible_double_registrations", (int) repeats.stream()
                 .filter(r -> r.before() != null && !r.before().registrationRef().equals(r.visit().registrationRef())).count());
-        evidence.put("beneficiaries_affected", new HashSet<>(parts.stream().map(p -> p.own().beneficiaryRef()).toList()).size());
+        evidence.put("beneficiaries_affected", (int) repeats.stream().map(r -> r.visit().beneficiaryRef()).distinct().count());
         return evidence;
+    }
+
+    /** The other workers with the most repeats first. Those of another block are only counted: the supervisor of this one may not see them. */
+    private static List<String> codes(List<Repeat> repeats, List<Visit> others) {
+        Set<String> blocks = repeats.stream().map(r -> Areas.block(r.visit().areaPath())).collect(Collectors.toSet());
+        Map<String, Long> count = others.stream().filter(o -> blocks.equals(Set.of(Areas.block(o.areaPath()))))
+                .collect(Collectors.groupingBy(Visit::workerRef, Collectors.counting()));
+        return count.entrySet().stream().sorted(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .limit(MAX_CODES).map(Map.Entry::getKey).toList();
     }
 }

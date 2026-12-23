@@ -45,12 +45,12 @@ class VisitSourceTest {
                 CREATE TABLE aa.task_resource (taskid text, productvariantid text);
                 CREATE TABLE aa.project_beneficiary (clientreferenceid text, beneficiaryclientreferenceid text);
                 CREATE TABLE aa.individual (clientreferenceid text, givenname text, familyname text, gender text, dateofbirth date, isdeleted boolean);
-                CREATE TABLE aa.household_member (householdclientreferenceid text, individualclientreferenceid text, isdeleted boolean);
+                CREATE TABLE aa.household_member (householdclientreferenceid text, individualclientreferenceid text, isdeleted boolean, isheadofhousehold boolean);
                 CREATE TABLE aa.product_variant (id text, sku text, variation text);
                 INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', 'v1', 'c|s1|d1|b1');
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN');
-                INSERT INTO aa.project VALUES ('village', 'aa', 'root.village'), ('elsewhere', 'aa', 'root2.elsewhere');
-                INSERT INTO aa.project_address VALUES ('village', 'v1'), ('elsewhere', 'v1');
+                INSERT INTO aa.project VALUES ('village', 'aa', 'root.village'), ('next', 'aa', 'root.next'), ('elsewhere', 'aa', 'root2.elsewhere');
+                INSERT INTO aa.project_address VALUES ('village', 'v1'), ('next', 'v1'), ('elsewhere', 'v1');
                 INSERT INTO aa.product_variant VALUES ('P1', 'SPAQ 1', '75mg'), ('P2', 'Spaq 2', '150mg'), ('P3', 'AZM', NULL);
                 """).update();
         var properties = new FieldWatchProperties("test-salt-0123456789", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15),
@@ -223,6 +223,55 @@ class VisitSourceTest {
         given("w1", "ravi", "2026-01-15T10:00", "P1");
         given("w2", "ravi", "2026-01-15T11:00", "P1");
         given("w3", "rave", "2026-01-15T12:00", "P1");
+        assertThat(load()).hasSize(3).extracting(Visit::beneficiaryRef).containsOnly(load().get(0).beneficiaryRef());
+    }
+
+    void head(String household, String name) {
+        admin.sql("INSERT INTO aa.individual VALUES (?, ?, 'Musa', 'MALE', '1990-01-01', false)").params("head-" + household, name).update();
+        admin.sql("INSERT INTO aa.household_member VALUES (?, ?, false, true)").params(household, "head-" + household).update();
+    }
+
+    /** Sita of h1 got a dose the day before. On the campaign day another worker registers the household again as h2. */
+    boolean sameChildAsSita(String head, String name, String sex, String born, String project) {
+        empty();
+        head("h1", "Kumar");
+        head("h2", head);
+        register("sita", "h1", "Sita", "Musa", "FEMALE", "2023-05-01");
+        register("again", "h2", name, "Musa", sex, born);
+        given("w1", "sita", "2026-01-14T10:00", "P1");
+        task("w2", "again", project, GIVEN, "2026-01-15T10:00", dose("01", "02"), "P1");
+        List<Visit> visits = load();
+        if (visits.isEmpty()) return false;
+        assertThat(visits).hasSize(2);
+        assertThat(visits.get(0).beneficiaryRef()).matches("C-[0-9A-F]{10}").isEqualTo(visits.get(1).beneficiaryRef());
+        return true;
+    }
+
+    @Test
+    void findsAChildRegisteredAgainWithANewHousehold() {
+        assertThat(sameChildAsSita("Kumar", "Sita", "FEMALE", "2023-05-01", "village")).as("same names").isTrue();
+        assertThat(sameChildAsSita("Kumaar", "Seeta", "FEMALE", "2023-05-01", "village")).as("names that sound alike").isTrue();
+    }
+
+    @Test
+    void anotherHeadChildOrVillageIsNotTheSameHousehold() {
+        assertThat(sameChildAsSita("Suresh", "Sita", "FEMALE", "2023-05-01", "village")).as("head").isFalse();
+        assertThat(sameChildAsSita("Kumar", "Rani", "FEMALE", "2023-05-01", "village")).as("child's name").isFalse();
+        assertThat(sameChildAsSita("Kumar", "Sita", "MALE", "2023-05-01", "village")).as("sex").isFalse();
+        assertThat(sameChildAsSita("Kumar", "Sita", "FEMALE", "2023-06-01", "village")).as("birth date").isFalse();
+        assertThat(sameChildAsSita("Kumar", "Sita", "FEMALE", "2023-05-01", "next")).as("village").isFalse();
+    }
+
+    @Test
+    void aChildTwiceInOneHouseholdAndAgainInAnotherIsOneChild() {
+        head("h1", "Kumar");
+        head("h2", "Kumar");
+        register("sita", "h1", "Sita", "Musa", "FEMALE", "2023-05-01");
+        register("seeta", "h1", "Seeta", "Musa", "FEMALE", "2023-05-01");
+        register("again", "h2", "Sita", "Musa", "FEMALE", "2023-05-01");
+        given("w1", "sita", "2026-01-15T09:00", "P1");
+        given("w2", "seeta", "2026-01-15T10:00", "P1");
+        given("w3", "again", "2026-01-15T11:00", "P1");
         assertThat(load()).hasSize(3).extracting(Visit::beneficiaryRef).containsOnly(load().get(0).beneficiaryRef());
     }
 }
