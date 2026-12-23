@@ -21,37 +21,49 @@
 -- RULES copied from the existing marts (12_dashboard_marts.sql,
 -- 10_overview_marts.sql), so figures match the dashboards:
 --   * Household campaign fields join on the CLIENT version
---     (last_modified_time = client_last_modified_time); task campaign fields on
---     the server version (last_modified_time = last_modified_time).
---   * cycle_index: the record's cycleIndex; if none, the project's cycleIndex
---     (successful deliveries only for tasks), as Kibana does.
---   * Net scans: codesScanned / manualCodes counts, or a comma-separated
---     'scanner' string where '(manual)' marks a code typed by hand.
+--     (last_modified_time = client_last_modified_time).
+--   * cycle_index: a household's own cycleIndex; if none, its project's
+--     cycleIndex, as Kibana does. A delivery takes its project's cycleIndex
+--     when successful, else 0: its own cycleIndex is in
+--     project_task_campaign_field, which is not read (see NOT HERE).
 --   * Bednet deliveries are tasks with delivered_to = 'HOUSEHOLD'.
 --
 -- BUILD. Static snapshot: built once per campaign; each block deletes that
--- campaign's rows first. Needs a write account.
---   clickhouse-client --database analytics --multiquery \
+-- campaign's rows first. Run with the team write account. Every table is
+-- named with its database: these tables in unifyhack_workspace (the only
+-- database where the account can create tables), the sources in analytics.
+--   clickhouse-client --multiquery \
 --     --param_tenant=<tenant> --param_campaign=<campaign number> \
 --     < 18_reporting_household_marts.sql
 --
--- NOT TESTED against the server. Column names come from the data dictionary
--- (hackathon/catalog/data_dictionary.sql) and the existing marts.
+-- CHECKED on the hackathon server (2026-12-23, dry run, nothing created): every
+-- column exists, and each build stays well inside the team account's limits.
 --
 -- NOT HERE (no confirmed source yet; find the campaign-field keys first):
 --   voucher serial number and designated distribution point (delivery status),
 --   actual quantity delivered, pregnant women and children counted at
 --   distribution, and the lists of codes (household distribution).
---   SELECT key, count() FROM household_campaign_field     WHERE tenant_id = {tenant:String} GROUP BY key;
---   SELECT key, count() FROM project_task_campaign_field  WHERE tenant_id = {tenant:String} GROUP BY key;
+--   Net scans (codesScanned, manualCodes, 'scanner') and a delivery's own
+--   cycleIndex: they are in project_task_campaign_field, which is sorted by
+--   (id, key), so reading it for a campaign scans the whole table, past the
+--   300 s limit (filtering by the campaign's task ids does not help). The
+--   bednet campaign checked had no net-scan keys at all.
+--   Find the keys:
+--   SELECT key, count() FROM analytics.household_campaign_field
+--   WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String} GROUP BY key;
+--   -- for tasks, sample: a short id list is cheap, a tenant or key filter is not
+--   SELECT key, count() FROM analytics.project_task_campaign_field
+--   WHERE id IN (SELECT id FROM analytics.project_task_entity
+--                WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String} LIMIT 1000)
+--   GROUP BY key;
 -- ==========================================================================
 
 
 -- --------------------------------------------------------------------------
--- 1. rpt_household_registration
+-- 1. unifyhack_workspace.rpt_household_registration
 -- Grain: one household (latest version, not deleted).
 -- --------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS rpt_household_registration
+CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_household_registration
 (
     tenant_id              LowCardinality(String),
     campaign_number        LowCardinality(String),
@@ -95,14 +107,14 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, level_two_code, level_three_code, level_four_code, level_five_code, registration_date, household_ref)
 COMMENT 'Reporting: one row per registered household. See hackathon/ddl/18_reporting_household_marts.sql';
 
-DELETE FROM rpt_household_registration
+DELETE FROM unifyhack_workspace.rpt_household_registration
 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
 
-INSERT INTO rpt_household_registration
+INSERT INTO unifyhack_workspace.rpt_household_registration
 WITH
 households AS (
     SELECT *
-    FROM household_entity FINAL
+    FROM analytics.household_entity FINAL
     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String} AND NOT is_deleted
 ),
 household_fields AS (
@@ -113,7 +125,7 @@ household_fields AS (
         toInt32(anyIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'requiredBednets'))    AS required_bednets,
         toInt32(anyIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'childrenCount'))      AS children_count,
         toInt32(anyIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'pregnantWomenCount')) AS pregnant_women_count
-    FROM household_campaign_field FINAL
+    FROM analytics.household_campaign_field FINAL
     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
       AND key IN ('cycleIndex', 'requiredBednets', 'childrenCount', 'pregnantWomenCount')
     GROUP BY id, last_modified_time
@@ -121,14 +133,14 @@ household_fields AS (
 project_cycles AS (
     SELECT project_id,
            toUInt8OrZero(arrayElement(any(JSONExtract(additional_details, 'cycleIndex', 'Array(String)')), 1)) AS cycle_index
-    FROM project_entity FINAL
+    FROM analytics.project_entity FINAL
     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String} AND project_id != ''
     GROUP BY project_id
 ),
 heads AS (
     SELECT household_client_reference_id AS household_ref,
            any(individual_client_reference_id) AS head_individual_ref
-    FROM household_member_entity FINAL
+    FROM analytics.household_member_entity FINAL
     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
       AND is_head_of_household AND NOT is_deleted AND household_client_reference_id != ''
     GROUP BY household_client_reference_id
@@ -174,12 +186,13 @@ LEFT JOIN heads AS hd
 
 
 -- --------------------------------------------------------------------------
--- 2. rpt_household_distribution
+-- 2. unifyhack_workspace.rpt_household_distribution
 -- Grain: one delivery row of a household task (a task delivering two products
 -- has two rows), latest version. All administration statuses, so the delivery
--- status report can show households visited but not served.
+-- status report can show households visited but not served. The task's
+-- campaign fields are not read (see NOT HERE).
 -- --------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS rpt_household_distribution
+CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_household_distribution
 (
     tenant_id               LowCardinality(String),
     campaign_number         LowCardinality(String),
@@ -205,8 +218,6 @@ CREATE TABLE IF NOT EXISTS rpt_household_distribution
     product_name            LowCardinality(String),
     quantity                Int64                   COMMENT 'Nets given on this row',
     member_count            Int32                   COMMENT 'Household members as recorded on the task',
-    codes_scanned           Int64,
-    manual_codes            Int64,
     delivery_comments       String,
 
     distribution_date       Date32                  COMMENT 'Day of the delivery on the device (task_dates)',
@@ -226,51 +237,27 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, level_two_code, level_three_code, level_four_code, level_five_code, distribution_date, household_ref)
 COMMENT 'Reporting: one row per household delivery row (bednets). See hackathon/ddl/18_reporting_household_marts.sql';
 
-DELETE FROM rpt_household_distribution
+DELETE FROM unifyhack_workspace.rpt_household_distribution
 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
 
-INSERT INTO rpt_household_distribution
+INSERT INTO unifyhack_workspace.rpt_household_distribution
 WITH
 tasks AS (
     SELECT *
-    FROM project_task_entity FINAL
+    FROM analytics.project_task_entity FINAL
     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
       AND delivered_to = 'HOUSEHOLD'
-),
-task_fields AS (
-    SELECT
-        id,
-        last_modified_time,
-        arrayFilter(x -> x != '', arrayMap(x -> replaceRegexpAll(x, '^[\\x00-\\x20]+|[\\x00-\\x20]+$', ''),
-                                          splitByChar(',', anyIf(value_string, key = 'scanner')))) AS scanner_codes,
-        toInt64(maxIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'codesScanned'))
-            + toInt64(length(arrayFilter(x -> NOT startsWith(x, '(manual)'), scanner_codes))) AS codes_scanned,
-        toInt64(maxIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'manualCodes'))
-            + toInt64(length(arrayFilter(x -> startsWith(x, '(manual)'), scanner_codes)))     AS manual_codes,
-        toUInt8(anyIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'cycleIndex')) AS cycle_index
-    -- No FINAL: the join below matches the task's exact version
-    -- (id, last_modified_time), so old versions never match, and max/any per
-    -- key ignore exact duplicates of a version. FINAL here would merge the
-    -- whole table (about 4 billion rows, sorted by (id, key), not by tenant).
-    -- The id list narrows the read to this campaign's household tasks.
-    FROM project_task_campaign_field
-    WHERE id IN (SELECT id FROM project_task_entity
-                 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
-                   AND delivered_to = 'HOUSEHOLD')
-      AND tenant_id = {tenant:String} AND campaign_number = {campaign:String}
-      AND key IN ('codesScanned', 'manualCodes', 'cycleIndex', 'scanner')
-    GROUP BY id, last_modified_time
 ),
 project_cycles AS (
     SELECT project_id,
            toUInt8OrZero(arrayElement(any(JSONExtract(additional_details, 'cycleIndex', 'Array(String)')), 1)) AS cycle_index
-    FROM project_entity FINAL
+    FROM analytics.project_entity FINAL
     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String} AND project_id != ''
     GROUP BY project_id
 ),
 beneficiaries AS (
     SELECT client_reference_id, any(beneficiary_client_reference_id) AS household_ref
-    FROM project_beneficiary_entity FINAL
+    FROM analytics.project_beneficiary_entity FINAL
     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String} AND NOT is_deleted
     GROUP BY client_reference_id
 )
@@ -286,16 +273,13 @@ SELECT
     b.household_ref,
     t.project_beneficiary_client_reference_id    AS project_beneficiary_ref,
     t.project_id,
-    if(f.cycle_index > 0, f.cycle_index,
-       if(t.administration_status = 'ADMINISTRATION_SUCCESS', p.cycle_index, toUInt8(0))) AS cycle_index,
+    if(t.administration_status = 'ADMINISTRATION_SUCCESS', p.cycle_index, toUInt8(0)) AS cycle_index,
 
     t.administration_status,
     t.is_delivered,
     t.product_name,
     toInt64(t.quantity)                          AS quantity,
     t.member_count,
-    f.codes_scanned,
-    f.manual_codes,
     t.delivery_comments,
 
     t.task_dates                                 AS distribution_date,
@@ -310,8 +294,6 @@ SELECT
     t.name_of_user,
     t.role
 FROM tasks AS t
-LEFT JOIN task_fields AS f
-    ON f.id = t.id AND f.last_modified_time = t.last_modified_time
 LEFT JOIN project_cycles AS p
     ON p.project_id = t.project_id
 LEFT JOIN beneficiaries AS b
@@ -331,7 +313,7 @@ LEFT JOIN beneficiaries AS b
 --     SELECT level_two_code, level_three_code, level_four_code, level_five_code, level_six_code,
 --            uniqExact(household_ref) AS households_registered, sum(member_count) AS people_registered,
 --            sum(required_bednets) AS nets_assigned
---     FROM rpt_household_registration
+--     FROM unifyhack_workspace.rpt_household_registration
 --     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
 --     GROUP BY ALL
 -- ) AS r
@@ -340,7 +322,7 @@ LEFT JOIN beneficiaries AS b
 --            uniqExact(household_ref) AS households_distributed,
 --            sum(member_count) AS people_distributed,  -- to confirm: one value per household, not per product row
 --            sum(quantity) AS nets_distributed
---     FROM rpt_household_distribution
+--     FROM unifyhack_workspace.rpt_household_distribution
 --     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
 --       AND administration_status = 'ADMINISTRATION_SUCCESS'
 --     GROUP BY ALL
@@ -349,11 +331,11 @@ LEFT JOIN beneficiaries AS b
 -- Delivery status: every registered household, delivered or not.
 -- SELECT r.*, d.distribution_date, d.quantity, d.administration_status,
 --        if(d.household_ref != '', 'Yes', 'No') AS delivered
--- FROM rpt_household_registration AS r
+-- FROM unifyhack_workspace.rpt_household_registration AS r
 -- LEFT JOIN (
 --     SELECT household_ref, max(distribution_date) AS distribution_date, sum(quantity) AS quantity,
 --            any(administration_status) AS administration_status
---     FROM rpt_household_distribution
+--     FROM unifyhack_workspace.rpt_household_distribution
 --     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
 --       AND administration_status = 'ADMINISTRATION_SUCCESS'
 --     GROUP BY household_ref

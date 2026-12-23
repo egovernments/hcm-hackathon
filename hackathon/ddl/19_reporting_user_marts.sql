@@ -17,13 +17,15 @@
 --
 -- BUILD. Static snapshot: built once per campaign; each block deletes that
 -- campaign's rows first. Build 18_reporting_household_marts.sql is NOT needed
--- first: these read the silver tables. Needs a write account.
---   clickhouse-client --database analytics --multiquery \
+-- first: these read the silver tables. Run with the team write account. Every
+-- table is named with its database: these tables in unifyhack_workspace (the
+-- only database where the account can create tables), the sources in analytics.
+--   clickhouse-client --multiquery \
 --     --param_tenant=<tenant> --param_campaign=<campaign number> \
 --     < 19_reporting_user_marts.sql
 --
--- NOT TESTED against the server. Column names come from the data dictionary
--- (hackathon/catalog/data_dictionary.sql) and the reporting data context.
+-- CHECKED on the hackathon server (2026-12-23, dry run, nothing created): every
+-- column exists, and each build stays well inside the team account's limits.
 --
 -- NOT HERE (no source in the analytics database):
 --   bank name and account (user day-wise report): HRMS or payments data.
@@ -34,11 +36,11 @@
 
 
 -- --------------------------------------------------------------------------
--- 1. rpt_users
+-- 1. unifyhack_workspace.rpt_users
 -- Grain: one user assignment (user x boundary) in the campaign, not deleted.
 -- Area permissions filter on the level codes; role decides what a user may see.
 -- --------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS rpt_users
+CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_users
 (
     tenant_id          LowCardinality(String),
     campaign_number    LowCardinality(String),
@@ -64,10 +66,10 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, user_id, boundary_code)
 COMMENT 'Reporting: users assigned to a campaign, with their area. See hackathon/ddl/19_reporting_user_marts.sql';
 
-DELETE FROM rpt_users
+DELETE FROM unifyhack_workspace.rpt_users
 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
 
-INSERT INTO rpt_users
+INSERT INTO unifyhack_workspace.rpt_users
 SELECT
     tenant_id,
     campaign_number,
@@ -87,14 +89,14 @@ SELECT
     any(level_eight_code) AS level_eight_code,
     any(level_nine_code)  AS level_nine_code,
     any(project_id)       AS project_id
-FROM project_staff_entity FINAL
+FROM analytics.project_staff_entity FINAL
 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
   AND NOT is_deleted AND user_id != ''
 GROUP BY tenant_id, campaign_number, user_id, boundary_code;
 
 
 -- --------------------------------------------------------------------------
--- 2. rpt_user_daily_activity
+-- 2. unifyhack_workspace.rpt_user_daily_activity
 -- Grain: user x day x activity x product x boundary path.
 --   ADMINISTERED           successful tasks to a person (SMC)
 --   NETS_DISTRIBUTED       successful tasks to a household (bednet)
@@ -103,7 +105,7 @@ GROUP BY tenant_id, campaign_number, user_id, boundary_code;
 -- it up across days for a campaign total (a beneficiary can appear on several).
 -- The day-wise report puts days side by side when it runs (Day1 .. DayN, Total).
 -- --------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS rpt_user_daily_activity
+CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_user_daily_activity
 (
     tenant_id          LowCardinality(String),
     campaign_number    LowCardinality(String),
@@ -132,10 +134,10 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, activity, activity_date, level_two_code, level_three_code, level_four_code, user_id)
 COMMENT 'Reporting: work per user per day. See hackathon/ddl/19_reporting_user_marts.sql';
 
-DELETE FROM rpt_user_daily_activity
+DELETE FROM unifyhack_workspace.rpt_user_daily_activity
 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
 
-INSERT INTO rpt_user_daily_activity
+INSERT INTO unifyhack_workspace.rpt_user_daily_activity
 SELECT
     tenant_id, campaign_number, user_id,
     any(user_name) AS user_name, any(name_of_user) AS name_of_user,
@@ -158,7 +160,7 @@ FROM
         level_six_code, level_seven_code, level_eight_code, level_nine_code,
         project_beneficiary_client_reference_id AS beneficiary,
         toInt64(quantity) AS quantity
-    FROM project_task_entity FINAL
+    FROM analytics.project_task_entity FINAL
     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
       AND administration_status = 'ADMINISTRATION_SUCCESS'
 
@@ -174,7 +176,7 @@ FROM
         level_six_code, level_seven_code, level_eight_code, level_nine_code,
         client_reference_id AS beneficiary,
         toInt64(0) AS quantity
-    FROM household_entity FINAL
+    FROM analytics.household_entity FINAL
     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
       AND NOT is_deleted
 )
@@ -186,7 +188,7 @@ GROUP BY
 
 
 -- --------------------------------------------------------------------------
--- 3. rpt_user_sync_status
+-- 3. unifyhack_workspace.rpt_user_sync_status
 -- Grain: one user assigned to the campaign (from project_staff_entity), so users
 -- who never synced are included with an empty last_synced_at.
 --   last_synced_at     latest server save of any task, household or stock
@@ -195,7 +197,7 @@ GROUP BY
 --   device_type        latest registered device (e.g. ANDROID)
 -- Area: the user's assigned boundary (first one when several).
 -- --------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS rpt_user_sync_status
+CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_user_sync_status
 (
     tenant_id              LowCardinality(String),
     campaign_number        LowCardinality(String),
@@ -226,10 +228,10 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, user_id)
 COMMENT 'Reporting: last sync, last location and device type per user. As of the snapshot. See hackathon/ddl/19_reporting_user_marts.sql';
 
-DELETE FROM rpt_user_sync_status
+DELETE FROM unifyhack_workspace.rpt_user_sync_status
 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
 
-INSERT INTO rpt_user_sync_status
+INSERT INTO unifyhack_workspace.rpt_user_sync_status
 WITH
 staff AS (
     SELECT
@@ -241,7 +243,7 @@ staff AS (
         any(level_five_code) AS level_five_code, any(level_six_code) AS level_six_code,
         any(level_seven_code) AS level_seven_code, any(level_eight_code) AS level_eight_code,
         any(level_nine_code) AS level_nine_code
-    FROM project_staff_entity FINAL
+    FROM analytics.project_staff_entity FINAL
     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
       AND NOT is_deleted AND user_id != ''
     GROUP BY user_id
@@ -252,18 +254,18 @@ synced AS (
     FROM
     (
         SELECT created_by AS user_id, synced_time_stamp AS synced_at, task_dates AS activity_date
-        FROM project_task_entity FINAL
+        FROM analytics.project_task_entity FINAL
         WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
         UNION ALL
         SELECT created_by, fromUnixTimestamp64Milli(last_modified_time, 'UTC'), task_dates
-        FROM household_entity FINAL
+        FROM analytics.household_entity FINAL
         WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
         UNION ALL
         -- stock: linked to the campaign through its project (see 17_reporting_stock_marts.sql)
         SELECT created_by, fromUnixTimestamp64Milli(synced_time, 'UTC'), task_dates
-        FROM stock_entity FINAL
+        FROM analytics.stock_entity FINAL
         WHERE tenant_id = {tenant:String}
-          AND project_id IN (SELECT project_id FROM project_entity
+          AND project_id IN (SELECT project_id FROM analytics.project_entity
                              WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String})
     )
     GROUP BY user_id
@@ -273,14 +275,14 @@ locations AS (
            max(client_created_time)                       AS last_time,
            argMax(latitude,  client_created_time)         AS last_latitude,
            argMax(longitude, client_created_time)         AS last_longitude
-    FROM user_action_entity FINAL
+    FROM analytics.user_action_entity FINAL
     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
       AND action = 'LOCATION_CAPTURE' AND NOT (latitude = 0 AND longitude = 0)
     GROUP BY user_id
 ),
 devices AS (
     SELECT user_id, argMax(device_type, last_modified_time) AS device_type
-    FROM device_token_entity FINAL
+    FROM analytics.device_token_entity FINAL
     WHERE tenant_id = {tenant:String} AND user_id IN (SELECT user_id FROM staff)
     GROUP BY user_id
 )
@@ -306,13 +308,13 @@ SETTINGS join_use_nulls = 1;
 
 
 -- --------------------------------------------------------------------------
--- 4. rpt_registration_minute_counts
+-- 4. unifyhack_workspace.rpt_registration_minute_counts
 -- Grain: user x minute (device clock) with at least one household registered.
 -- Thresholds are applied when the report runs (the anomalies report uses 3 or
 -- more in a minute). dm_suspected_fraud is different: it counts successful
 -- administrations and keeps only minutes with 4 or more.
 -- --------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS rpt_registration_minute_counts
+CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_registration_minute_counts
 (
     tenant_id          LowCardinality(String),
     campaign_number    LowCardinality(String),
@@ -333,10 +335,10 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, user_id, minute)
 COMMENT 'Reporting: household registrations per user per minute. See hackathon/ddl/19_reporting_user_marts.sql';
 
-DELETE FROM rpt_registration_minute_counts
+DELETE FROM unifyhack_workspace.rpt_registration_minute_counts
 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
 
-INSERT INTO rpt_registration_minute_counts
+INSERT INTO unifyhack_workspace.rpt_registration_minute_counts
 SELECT
     tenant_id, campaign_number,
     created_by AS user_id,
@@ -347,14 +349,14 @@ SELECT
     any(level_three_code) AS level_three_code, any(level_four_code) AS level_four_code,
     any(level_five_code) AS level_five_code, any(level_six_code) AS level_six_code,
     toUInt64(count()) AS households
-FROM household_entity FINAL
+FROM analytics.household_entity FINAL
 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
   AND NOT is_deleted AND client_created_time > 0
 GROUP BY tenant_id, campaign_number, user_id, minute;
 
 
 -- --------------------------------------------------------------------------
--- 5. rpt_registration_location_cells
+-- 5. unifyhack_workspace.rpt_registration_location_cells
 -- Grain: user x square of about 5 m x 5 m holding at least one household
 -- registration. Many households in one small square suggests registrations
 -- made without visiting.
@@ -363,7 +365,7 @@ GROUP BY tenant_id, campaign_number, user_id, minute;
 -- this undercounts a little against a true 5 m radius; accept that for a
 -- first version. Points at (0, 0) are left out.
 -- --------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS rpt_registration_location_cells
+CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_registration_location_cells
 (
     tenant_id          LowCardinality(String),
     campaign_number    LowCardinality(String),
@@ -385,10 +387,10 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, user_id, cell_lat, cell_lon)
 COMMENT 'Reporting: household registrations per user per 5 m square. See hackathon/ddl/19_reporting_user_marts.sql';
 
-DELETE FROM rpt_registration_location_cells
+DELETE FROM unifyhack_workspace.rpt_registration_location_cells
 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
 
-INSERT INTO rpt_registration_location_cells
+INSERT INTO unifyhack_workspace.rpt_registration_location_cells
 SELECT
     tenant_id, campaign_number,
     created_by AS user_id,
@@ -401,7 +403,7 @@ SELECT
     any(level_four_code) AS level_four_code, any(level_five_code) AS level_five_code,
     any(level_six_code) AS level_six_code,
     toUInt64(count()) AS households
-FROM household_entity FINAL
+FROM analytics.household_entity FINAL
 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
   AND NOT is_deleted AND NOT (geo_point_lat = 0 AND geo_point_lon = 0)
 GROUP BY tenant_id, campaign_number, user_id, cell_lat, cell_lon;
@@ -422,7 +424,7 @@ GROUP BY tenant_id, campaign_number, user_id, cell_lat, cell_lon;
 --            any(level_five_code) AS level_five_code, any(level_six_code) AS level_six_code,
 --            max(households) AS max_per_minute, countIf(households >= {burst:UInt32}) AS burst_minutes,
 --            groupArrayIf(minute, households >= {burst:UInt32}) AS burst_times, sum(households) AS total
---     FROM rpt_registration_minute_counts
+--     FROM unifyhack_workspace.rpt_registration_minute_counts
 --     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
 --     GROUP BY user_id
 -- ) AS m
@@ -430,7 +432,7 @@ GROUP BY tenant_id, campaign_number, user_id, cell_lat, cell_lon;
 --     SELECT user_id, max(households) AS max_in_square,
 --            sumIf(households, households >= {cluster:UInt32}) AS in_clusters,
 --            argMax((centre_latitude, centre_longitude), households) AS busiest_square
---     FROM rpt_registration_location_cells
+--     FROM unifyhack_workspace.rpt_registration_location_cells
 --     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
 --     GROUP BY user_id
 -- ) AS c USING (user_id);
@@ -438,6 +440,6 @@ GROUP BY tenant_id, campaign_number, user_id, cell_lat, cell_lon;
 -- Users not synced since a given time (as of the snapshot).
 -- SELECT role, name_of_user, user_name, last_synced_at, last_latitude, last_longitude,
 --        level_two_code, level_three_code, level_four_code, device_type
--- FROM rpt_user_sync_status
+-- FROM unifyhack_workspace.rpt_user_sync_status
 -- WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
 --   AND (last_synced_at IS NULL OR last_synced_at < {since:DateTime64(3)});
