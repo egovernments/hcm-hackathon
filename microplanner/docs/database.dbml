@@ -215,46 +215,49 @@ Table plan_assumption {
 
 // ---------------------------------------------------------------- Ch 10 (L6)
 Table reference_dataset {
-  id text [pk]
+  id text [pk, note: 'ds_...']
   microplan_id text [not null, ref: > microplan.id]
-  source text [not null, note: 'hcm_golden_set | worldpop | google_open_buildings']
-  label text
-  data_year int
-  area geometry
-  file_path text
-  record_count int
-  trust_rank int [note: '1 = best']
+  source text [not null, note: 'hcm_golden_set | worldpop']
+  label text [not null]
+  data_year int [not null]
+  record_count int [not null, note: 'households, or grid squares with people']
+  skipped jsonb [not null, default: `'{}'`, note: 'rows not used, by reason']
+  sha256 text [not null, note: 'of the file it came from; a household file is not kept']
   licence text
-  status text [not null, note: 'loading | loaded | failed']
-  loaded_at timestamptz
+  loaded_by text [not null, note: 'HCM user id, or engine']
+  loaded_at timestamptz [not null, default: `now()`]
+  indexes { (microplan_id, source) [unique] }
 }
 
 Table reference_point {
-  id text [pk]
-  microplan_id text [not null, ref: > microplan.id]
+  id bigint [pk, increment]
   reference_dataset_id text [not null, ref: > reference_dataset.id]
-  kind text [not null, note: 'household | grid_cell | building']
-  point geometry(Point,4326) [not null]
-  boundary_code text
-  people numeric
-  area_m2 numeric
-  location_id text [ref: > location.id]
-  distance_m numeric
-  cluster_id text
+  boundary_code text [not null, note: 'where HCM registered the household']
+  people int [not null, note: 'more than 0']
+  point geometry(Point,4326) [note: 'rounded to about 100 m']
+  indexes { reference_dataset_id }
 }
 
 Table reference_value {
-  id text [pk]
+  id text [pk, note: 'rv_...']
   microplan_id text [not null, ref: > microplan.id]
-  location_id text [not null, ref: > location.id]
   reference_dataset_id text [not null, ref: > reference_dataset.id]
+  boundary_code text [not null]
+  boundary_name text [not null]
+  parent_code text [note: 'a village: its health area']
+  location_id text [ref: > location.id, note: 'empty: the plan does not have this place']
   field text [not null]
   value numeric [not null]
-  method text
-  detail jsonb
+  method text [not null]
+  detail jsonb [not null, default: `'{}'`]
   gap_percent numeric [note: '(value - ours) / ours']
+  point geometry(Point,4326) [note: 'a village: the middle of its households']
   created_at timestamptz [not null, default: `now()`]
-  indexes { (location_id, reference_dataset_id, field) [unique] }
+  indexes {
+    (reference_dataset_id, boundary_code, field) [unique]
+    microplan_id
+    location_id
+  }
 }
 
 // ---------------------------------------------------------------- Ch 11-12 (L0)

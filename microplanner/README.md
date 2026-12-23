@@ -10,7 +10,8 @@ Turns messy microplanning spreadsheets into a clean, explained, reviewable micro
 
 ## Quickstart
 
-Needs Docker (for Postgres + PostGIS) and [uv](https://docs.astral.sh/uv/).
+Needs Docker (for Postgres + PostGIS) and [uv](https://docs.astral.sh/uv/). On a minimal Linux image (`-slim`), also
+`apt-get install libexpat1`: the library that reads WorldPop's grid needs it.
 
 ```bash
 cd microplanner
@@ -21,7 +22,7 @@ docker compose up -d db          # Postgres + PostGIS on localhost:5433
 uv run alembic upgrade head      # create the tables
 
 uv run pytest                    # uses its own database, microplanner_test
-uv run python scripts/demo_L5.py # the current layer's demo (its own database, microplanner_demo)
+uv run python scripts/demo_L6.py # the current layer's demo (its own database, microplanner_demo)
 
 uv run uvicorn app.api.main:app --reload   # http://localhost:8000/docs
 ```
@@ -77,6 +78,19 @@ curl -X POST -H "X-User-Id: u_91c2" -H "Content-Type: application/json" $API/pla
 curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"served_by_id": "<site id>", "reason": "Closer"}' $API/plan/locations/<village id>
 ```
+
+Compare the plan with last campaign's households: a CSV file with `boundary_code`, `latitude`, `longitude` and
+`people`. Villages that are missing or far off become issues, and accepting one corrects the plan. With WorldPop's
+GeoTIFF of the country on the server (`MP_WORLDPOP_FILE` and `MP_WORLDPOP_YEAR`, from
+[worldpop.org](https://www.worldpop.org)), the totals of the health areas are checked too.
+
+```bash
+curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/golden_set.csv" -F "label=LLIN 2025 (synthetic)" \
+    -F "data_year=2025" $API/reference-datasets/golden-set
+curl $API/comparison                                            # every source next to our numbers
+```
+
+`scripts/demo_L6_score.py` plants errors in an invented district and counts how many the comparison finds.
 
 Finalise when nothing blocking is open. The answer says which of the nine checks failed, or lists the files.
 

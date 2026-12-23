@@ -35,7 +35,7 @@ from app.services.microplans.finalise import finalise_plan, last_checks, reopen_
 
 
 def missing_village(demo: Demo) -> None:
-    """L6 will find this by comparing the plan with outside data. Until then, the demo raises it by hand."""
+    """By hand, to show the final checks alone. In demo_L6.py the tool finds it in outside data."""
     fix = {
         "command": "add_settlement",
         "name": "Tikem Sud",
