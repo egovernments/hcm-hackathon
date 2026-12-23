@@ -24,6 +24,7 @@ import {
 } from "./seed.js";
 import { GROUP_FLAGS } from "./groupFlags.js";
 import { decideGroup, formGroups, searchGroups } from "./groups.js";
+import { dayAdvice, decideLearned, newLearning, searchLearning, startLearning } from "./learning.js";
 import { ACTORS, METRIC_LABELS, ROLES, RULE_INFO } from "../utils/constants.js";
 import { plural } from "../utils/format.js";
 
@@ -154,6 +155,7 @@ function createDb(startAt) {
     flags: new Map([...FLAG_SCRIPT, ...(ENGINE ? [] : GROUP_FLAGS)].map((def) => [def.id, newFlag(def)])),
     groups: new Map(),
     changed: new Map(),
+    learning: newLearning(),
   };
   advanceTo(startAt);
   db.changed.clear();
@@ -1190,6 +1192,18 @@ call("/flag/v1/_update", (_, __, body) => updateFlag(requireUser(), body));
 if (!ENGINE) {
   call("/case/v1/_search", (_, q, body) => searchGroups(groupContext(requireUser()), body.Case, q));
   call("/case/v1/_update", (_, __, body) => decideGroup(groupContext(requireUser()), body));
+  const manager = () => {
+    const user = requireUser();
+    requireManager(user);
+    return user;
+  };
+  call("/suggestion/v1/_search", () => manager() && searchLearning(db.learning, { campaign: CAMPAIGN.id }));
+  call("/suggestion/v1/_create", () => manager() && startLearning(db.learning, { campaign: CAMPAIGN.id }));
+  call("/suggestion/v1/_update", (_, __, body) => decideLearned(db.learning, body, { fail, userId: manager().userId, now: db.now }));
+  call("/advice/v1/_search", () => {
+    const user = requireUser();
+    return dayAdvice({ day: CAMPAIGN.day, inAreas: (path) => inAreas(user, path) });
+  });
 }
 call("/flag/summary/v1/_search", () => ({ Summary: summary(requireUser()) }));
 call("/flag/activity/v1/_search", (_, __, body) => {
