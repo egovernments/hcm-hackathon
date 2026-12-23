@@ -1,6 +1,8 @@
 // Reports, templates, access, metric proposals and the audit trail. Every function takes the person asking.
 import { newId, asking } from "./db.mjs";
 import * as P from "./policy.mjs";
+import { newAddress } from "./said.mjs";
+import { historyOf } from "./history.mjs";
 
 const { Refusal } = P;
 const SHOW = new Set(["kpi", "bar", "line", "table", "map", "text"]);
@@ -77,6 +79,8 @@ export function stampFixed(p, spec, before = null) {
   return spec;
 }
 /** The report as this person may read it: fixed figures they may not see are taken out, the part itself stays. */
+/** Reports go out under our name, so a text can't send people to an address nobody checked. For every way of saving. */
+const noAddress = (spec, before) => { const x = newAddress(spec, before); if (x) throw new Refusal(422, "TEXT", x.why, { at: x.at }); return spec; };
 const guard = (p, whole, own = true) => { const spec = p.role === "partner" && !own ? P.wordsForPartners(whole).spec : whole; return { ...spec, sections: (spec.sections ?? []).map((s) => { const why = P.hidesFixed(p, s); return why ? P.withhold(s, why) : s; }) }; };
 const BLANKS = { campaign: "Which campaign?", area: "Which area?", period: "Which period?" };
 export function cleanBlanks(list = []) {
@@ -238,7 +242,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
 
   function create(p, kind, body, { fromTemplate = null, base = null, meta = {}, action = `${kind}.create`, detail = {} } = {}) {
     P.must(p, kind === "template" ? "template.create" : "report.create");
-    const spec = P.mustBeClear(markTitle(stampFixed(p, cleanSpec(body.spec, { tenant: p.tenant })), body), base), blanks = kind === "template" ? cleanBlanks(body.blanks) : null;
+    const spec = noAddress(P.mustBeClear(markTitle(stampFixed(p, cleanSpec(body.spec, { tenant: p.tenant })), body), base), base ?? (fromTemplate ? body.spec : null)), blanks = kind === "template" ? cleanBlanks(body.blanks) : null;
     if (p.role === "partner" && spec.audience !== "partner") throw new Refusal(422, "PARTNER_VERSIONS_ONLY", "Partners can only build partner versions.");
     const needs = body.requiresApproval !== false;
     return db.tx(() => {
@@ -265,7 +269,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
       // Turning a report everyone can open into a partner version would hand it to partners.
       if (spec.audience === "partner" && r.audience !== "partner" && grants(id).some((g) => g.who_kind === "everyone")) P.must(p, "share.partner");
       const saved = before ?? JSON.parse(versionRow(id, r.version).spec);
-      stampFixed(p, spec, saved); markTitle(spec, body, saved); P.mustBeClear(spec, saved);
+      stampFixed(p, spec, saved); markTitle(spec, body, saved); noAddress(P.mustBeClear(spec, saved), saved);
       const n = r.version + 1;
       const blanks = kind === "template" ? cleanBlanks(body.blanks ?? JSON.parse(versionRow(id, r.version).blanks ?? "[]")) : null;
       addVersion(r, n, spec, blanks, p.id, body.note);
@@ -381,7 +385,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
   }
   function share(p, r, withList, right, note, toPartners = false) {
     if (!Array.isArray(withList) || !withList.length || withList.length > 50) throw new Refusal(422, "WHO", "Say who to share with.");
-    note = text(note, 500, "The note");
+    note = P.mustBeClearNote(text(note, 500, "The note"), toPartners);
     return db.tx(() => {
       P.mustOwn(p, r, grants(r.id));
       const made = withList.map((w) => { const g = parseGrant(p, w, w.right ?? right), x = putGrant(p, r, g, note, { keepHigher: true, toPartners }); if (!x.isNew) notify(p, r, g, note, toPartners); return x; }); // shared again: they get the present version
@@ -513,6 +517,13 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
     });
   }
 
+  /** What happened to a report, for whoever may edit it. People are named as elsewhere on a report, and only to somebody signed in. */
+  function history(p, id) {
+    const r = open(p, id, "report");
+    if (P.mustSee(p, r, grants(id)) === "view") throw new Refusal(403, "VIEW_ONLY", "Only people who may change this report see its history.");
+    return historyOf(db, r, (ids) => { const lines = P.linesOf(p, ids); return (one) => { const w = who(one); return lines.get(one) ?? { name: null, line: w.label === one ? "Somebody who has left" : w.label }; }; });
+  }
+
   /** Official templates made from the catalogue. Updated when the catalogue changes, unless a person has changed the template. */
   function syncOfficial(key, spec, blanks, meta, tenant = "demo") {
     return db.tx(() => {
@@ -530,5 +541,5 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
     });
   }
   const seed = async (fn) => { seeding = true; try { return await fn(); } finally { seeding = false; } };
-  return { knows, opened, titleFor, sentVersion, ownId, remember, seen, roleWord, giveAccess, isRevoked, syncOfficial, seed, audit, markChecked, list, open, view, create, save, versions, version, restore, copy, remove, share, setAccess, unshare, addOutside, submit, decide, proposeMetric, decideMetric, listMetrics, readAudit, grants, row, who, accessOf };
+  return { knows, opened, titleFor, sentVersion, ownId, remember, seen, roleWord, giveAccess, isRevoked, syncOfficial, seed, audit, markChecked, list, open, view, create, save, versions, version, restore, copy, remove, share, setAccess, unshare, addOutside, submit, decide, proposeMetric, decideMetric, listMetrics, readAudit, history, grants, row, who, accessOf };
 }

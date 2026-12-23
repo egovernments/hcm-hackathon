@@ -32,9 +32,44 @@ test("what was saved before is left out of what partners get, and an internal re
   assert.equal((await s.call("state", "PUT", `/reports/${mine.id}`, { spec: { ...mine.spec, audience: "partner" }, baseVersion: 1 })).status, 422);
 });
 
+test("a number can't travel in a field that isn't a text either", () => {
+  P.setPartnerSafe({ reports: [{ key: "own", title: "Own", sections: [{ title: "Stock", query: { filters: [{ dimension: "stock_level", op: "eq", value: "3 Health facility" }] } }] }], entities: [], measures: [] }); const W = "MARK 4,812", plain = figure({ report: "own", types: ["SMC"], campaignTypes: ["SMC", "ITN"], overRange: "dates", mayBeEmpty: true });
+  const good = { title: "T", audience: "partner", campaign: "SMC 2026", theme: "ministry", orientation: "portrait", range: { from: "2026-07-02", to: "2026-07-04" }, filled: { campaign: "SMC 2026", area: "Zemebodor|Belepim", period: "all" }, filters: [{ dimension: "cycle", op: "in", value: ["Cycle 1", "Cycle 3"] }], sections: [plain] };
+  const same = P.wordsForPartners(good); for (const k of ["campaign", "theme", "orientation", "range", "filled", "filters"]) assert.deepEqual(same.spec[k], good[k], k); for (const k of Object.keys(plain)) assert.deepEqual(same.spec.sections[0][k], plain[k], k); assert.equal(same.typed, 0);
+  const stock = { ...plain, query: { ...plain.query, filters: [{ dimension: "stock_level", op: "eq", value: "3 Health facility" }] } }; assert.deepEqual(P.wordsForPartners({ ...good, sections: [stock] }).spec.sections[0].query, stock.query, "the catalogue's own value"); assert.equal(P.wordsForPartners({ ...good, filled: { campaign: "SMC 2026", area: null, period: null } }).spec.filled.period, null);
+  for (const [k, v] of Object.entries({ campaign: W, theme: W, orientation: W, range: { from: "2026-07-02", to: "2026-07-04", label: W }, filled: { campaign: W, area: W, period: W, more: W }, filters: [{ dimension: "cycle", op: "eq", value: "Cycle 1", label: W }] })) assert.doesNotMatch(JSON.stringify(P.wordsForPartners({ ...good, [k]: v })), /MARK/, k);
+  for (const [k, v] of Object.entries({ id: W, report: W, part: W, types: [W], campaignTypes: ["SMC", W], mapMeasure: W, overRange: W, dropZeros: W, mayBeEmpty: W })) { const x = P.wordsForPartners({ ...good, sections: [{ ...plain, [k]: v }] }); assert.equal(x.spec.sections.length, 1, k); assert.doesNotMatch(JSON.stringify(x), /MARK/, k); }
+  for (const x of [{ filters: [{ dimension: "lga", op: "in", value: ["Belepim", W] }] }, { sections: [{ ...plain, query: { ...plain.query, filters: [{ dimension: "lga", op: "eq", value: 4812 }] } }] }]) { const got = P.wordsForPartners({ ...good, ...x }); assert.deepEqual([got.spec.sections.length, got.typed], [0, 1], "never the same figures without their limit"); assert.doesNotMatch(JSON.stringify(got), /MARK|4812/); }
+});
+
 test("the catalogue's own words stay, also with a number in them, and an author hears what was left out", () => {
   P.setPartnerSafe({ reports: [{ key: "x", title: "X", answers: "Who is 3 to 11 months old?", sections: [{ title: "3 to 11 months", show: "kpi", emptyText: "Under 10 records, or none." }] }], entities: [], measures: [] });
   const spec = { title: "T", audience: "partner", ...OPEN, subtitle: "Who is 3 to 11 months old?", sections: [figure({ emptyText: "Under 10 records, or none.", columnLabels: { a: "Visits", b: "Of 14 planned" } }), words({ title: "3 to 11 months" }), words({ id: "v", text: "7 referred" })] };
   const got = P.wordsForPartners(spec); assert.deepEqual([got.spec.subtitle, got.spec.sections[0].emptyText, got.spec.sections[0].columnLabels, got.spec.sections.map((x) => x.id), got.typed], [spec.subtitle, "Under 10 records, or none.", { a: "Visits" }, ["a", "w"], 2]);
   assert.equal(got.spec.sections[1].title, "3 to 11 months"); assert.throws(() => P.mustBeClear(spec), /typed number/); assert.doesNotThrow(() => P.mustBeClear({ ...spec, sections: spec.sections.slice(1, 2) }));
+});
+
+test("the sender's own message: no number for partners, no address for anybody", async (t) => {
+  const s = await setup(); t.after(s.stop); const r = await s.make("state", { audience: "partner" }), N = "We reached 4,812 children", mail = { reportId: r.id, channel: "email", format: "pdf", to: ["partner"] }, app = { reportId: r.id, channel: "app", with: [{ role: "partner" }] }, plan = { ...mail, name: "P", when: { type: "daily", time: "07:00" } };
+  const no = async (path, b, m = "POST") => { const x = await s.call("state", m, path, b); assert.deepEqual([x.status, x.body.error?.code, x.body.error?.at], [422, "TEXT", "note"], `${path} ${b.channel}`); };
+  for (const [path, b] of [["/shares", mail], ["/preview", mail], ["/shares", app], ["/schedules", plan]]) { await no(path, { ...b, note: N, noteForPartners: true }); await no(path, { ...b, note: "See example.com", noteForPartners: false }); }
+  assert.equal(s.sent.length, 0);
+  const ok = await s.call("state", "POST", "/schedules", { ...plan, note: N, noteForPartners: false }); assert.equal(ok.status, 201, "left out for partners, so it may stay"); await no(`/schedules/${ok.body.schedule.id}`, { noteForPartners: true }, "PATCH");
+  assert.equal((await s.call("state", "POST", "/shares", { ...mail, to: ["me"], note: N })).status, 201); assert.match(s.sent.at(-1).text, /4,812/, "colleagues get it");
+  assert.equal((await s.call("state", "POST", "/shares", { ...mail, note: "All of cycle 3 is in.", noteForPartners: true })).status, 201); assert.match(s.sent.at(-1).text, /All of cycle 3 is in/);
+  const old = await s.call("state", "POST", "/schedules", { ...plan, note: "Fine", noteForPartners: true }); s.app.db.run("UPDATE schedules SET rule = json_set(rule, '$.note', ?) WHERE id = ?", N, old.body.schedule.id); s.sent.length = 0; await s.goto("2026-12-22T06:00:05Z"); await s.goto("2026-12-23T06:00:05Z"); assert.ok(s.sent.length); assert.doesNotMatch(JSON.stringify(s.sent), /4,812/, "a plan from before");
+});
+test("a campaign name with a typed number isn't in a partner's message either", async (t) => {
+  const s = await setup(); t.after(s.stop); const r = await s.make("state", { audience: "partner" }), row = s.app.db.get("SELECT spec FROM versions WHERE item_id = ?", r.id);
+  s.app.db.run("UPDATE versions SET spec = ? WHERE item_id = ?", JSON.stringify({ ...JSON.parse(row.spec), campaign: "ZQMARK 4,812" }), r.id);
+  for (const channel of ["email", "whatsapp", "sms"]) { const x = await s.call("state", "POST", "/preview", { reportId: r.id, channel, to: ["partner"] }); if (x.status === 200) assert.doesNotMatch(JSON.stringify(x.body), /ZQMARK/, channel); }
+  assert.equal(P.campaignNamed({ role: "partner" }, "ZQMARK 4,812"), null); assert.equal(P.campaignNamed({ role: "partner" }, "SMC 2026"), "SMC 2026"); assert.equal(P.campaignNamed({ role: "state" }, "Round 4"), "Round 4"); assert.equal(P.campaignNamed({ role: "state" }, ""), null);
+});
+test("every field partners get is either checked here or refused before", async (t) => {
+  const W = "ZQMARK 4,812", spec = { title: "T", audience: "partner", campaign: "SMC 2026", filters: [], sections: [figure()] }, gone = (x, k) => assert.doesNotMatch(JSON.stringify(P.wordsForPartners(x)), /ZQMARK/, k);
+  for (const k of P.PARTNER_FIELDS.report) gone({ ...spec, [k]: k === "filters" ? [{ dimension: "cycle", op: "eq", value: W }] : W }, `report ${k}`);
+  for (const k of P.PARTNER_FIELDS.part) if (!["show", "query", "data"].includes(k)) gone({ ...spec, sections: [figure({ [k]: W })] }, `part ${k}`); // these three are refused on saving
+  const s = await setup(); t.after(s.stop); const r = await post(s, { ...spec, createdBy: W, createdAt: W }), id = r.body.report.id; await s.call("state", "PUT", `/reports/${id}/access`, { level: "shared", with: [{ role: "partner" }] });
+  for (const p of [`/reports/${id}`, `/reports/${id}/versions/1`, `/reports/${id}?scoped=1`]) { const x = await s.call("partner", "GET", p); assert.equal(x.status, 200, p); assert.doesNotMatch(JSON.stringify(x.body), /ZQMARK/, p); }
+  for (const x of [{ show: W }, { query: { kind: "value", measure: W } }, { data: { columns: [{ key: "a", label: W }], rows: [[W]] } }]) assert.equal((await post(s, { ...spec, sections: [figure(x)] })).status, 422, Object.keys(x)[0]);
 });

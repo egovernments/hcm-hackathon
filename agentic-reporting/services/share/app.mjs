@@ -167,6 +167,7 @@ export async function makeApp(cfg = {}) {
     on("POST", `${base}/:id/copy`, (me, { id }, b) => ({ status: 201, ...one(store.copy(me, kind, id, b)) }));
     on("PUT", `${base}/:id/access`, async (me, { id }, b) => { const at = since(), access = store.setAccess(me, kind, id, b); await engine.keepFigures(me, store.row(id), at); return { access }; });
   }
+  on("GET", "/reports/:id/history", (me, { id }) => store.history(me, id));
   on("POST", "/reports/:id/checked", (me, { id }) => ({ checked: store.markChecked(me, id) }));
   on("POST", "/reports/:id/export", (me, { id }, b) => { const r = store.open(me, id, "report"); return exportFile(me, store.view(me, r, { full: true, version: b.version }).spec, b.format ?? "pdf", r); });
   on("POST", "/export", (me, _, b) => {

@@ -170,7 +170,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     const report = titled(reader, store.view(sender, item, { full: true, version })), reach = P.meet(sender, reader); if (reach === undefined) throw new Refusal(422, "NO_SHARED_AREA", "There is no area you both cover.");
     const camp = campaignOf(report.spec), { root, about } = places(report.spec, reader, reach), t = isAway(sender) ? { about, area: P.placeLabel(about) } : await topic(sender, reader, reach, report.spec);
     const day = isAway(sender) ? null : await dayUpTo(sender, reach, camp), moving = movingDates(last, report.spec), range = moving ? spanOf(moving, day) : datesOf(report.spec, day, camp);
-    return { away: true, report, reach, area: t.area, scoped: { spec: report.spec, notes: [] }, facts: [], campaign: camp?.label ?? (report.campaign || null), look: "", early: "", dates: range ? rangeText(range) : null, figures: null, place: t.about === root ? null : t.about, finding: `${sender.label} shared a report with you. Sign in to see the figures for your area.`, dataUpTo: null };
+    return { away: true, report, reach, area: t.area, scoped: { spec: report.spec, notes: [] }, facts: [], campaign: camp?.label ?? P.campaignNamed(reader, report.campaign), look: "", early: "", dates: range ? rangeText(range) : null, figures: null, place: t.about === root ? null : t.about, finding: `${sender.label} shared a report with you. Sign in to see the figures for your area.`, dataUpTo: null };
   }
 
   const ABOUT_TARGET = new Set(["target_achievement", "treatment_coverage", "treated", "target", "target_gap", "net_coverage", "nets_distributed", "target_nets", "records", "tasks", "success_rate"]);
@@ -202,7 +202,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
       const more = await data.scope({ campaign: scoped.spec.campaign, audience: scoped.spec.audience, sections: usual }, { reach, campaigns: campaignsFor(sender, reader), who: [sender, reader] });
       facts.push(...(await M.readFacts(data, more, { partner, tenant: sender.tenant })).filter((f) => f.value !== null).slice(0, 3 - facts.length));
     }
-    const campaign = scoped.campaign?.label ?? (report.campaign || null);
+    const campaign = scoped.campaign?.label ?? P.campaignNamed(reader, report.campaign);
     const measure = condition && (await data.meta()).measures.get(condition.measure);
     // The page's own answer comes first, unless the report or an alert is about something else.
     const camp = scoped.campaign, asks = mainMeasure(report.spec);
@@ -251,11 +251,12 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
   };
 
   /** The sender's own words go to a partner only when the sender says they are for partners. */
-  const noteTo = (reader, note, marked) => reader.role === "partner" && !marked ? "" : note;
+  const noteTo = (reader, note, marked) => reader.role === "partner" && (!marked || P.holdsFigure(note)) ? "" : note; // a plan from before may still hold a number
   const cleanNote = (n) => n ? String(n).replace(/\s+/g, " ").trim().slice(0, 500) : "";
   /** A message to a partner is sent only if its writer has said yes or no to that; nothing is dropped behind their back. */
   function mustConfirmNote(note, readers, marked) {
     if (note && marked === undefined && readers.some((r) => r.role === "partner")) throw new Refusal(422, "NOTE_FOR_PARTNERS", "Your message would also go to a partner. Confirm that it holds nothing internal, or send it without your message to them.", { confirm: "noteForPartners" });
+    P.mustBeClearNote(note, marked === true && readers.some((r) => r.role === "partner"));
   }
   const LINK_ONLY = "No file is attached. The link opens the report with what you may see.";
   /** The exact message for one reader, nothing sent or saved. */
@@ -264,7 +265,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     if (!CHANNELS.includes(channel)) throw new Refusal(422, "CHANNEL", "Pick email, sms or whatsapp.");
     if (channel === "email" && !WAYS.email.includes(format)) throw new Refusal(422, "FORMAT", "That file type does not exist.");
     const all = readersFor(sender, cleanTo(sender, to ?? "me", channel, onNow(sender, item)), item.audience).readers.map((x) => x.id === sender.id ? sender : x), [reader] = all;
-    note = cleanNote(note);
+    note = P.mustBeClearNote(cleanNote(note), noteForPartners === true && all.some((r) => r.role === "partner"));
     const dates = cleanRange(asked, true), last = dates?.from ? dates : dates?.last, p = isAway(reader) ? await invite(sender, reader, item, { last }) : await prepare(sender, reader, item, { last });
     const m = compose(channel, { ...p, sender, reader, note: noteTo(reader, note, noteForPartners === true), notes: p.scoped.notes, link: linkFor(item, reader, p.place, p.report.version), document: channel === "whatsapp" && format === "pdf" && given ? fileName(p.report.title, "pdf") : undefined, attachment: { ok: false, why: p.away ? AWAY : format === "link" ? LINK_ONLY : several?.formats?.length > 1 ? `${and(several.formats.map((f) => CALLS[f]))} files will be attached when this is sent. If they are larger than ${together.bytes / 2 ** 20} MB together, only the link goes.` : `A ${format} file will be attached when this is sent.` }, why: "" });
     return { channel, to: { id: reader.id, label: reader.label }, linksOnly: linksOnly(sender, all), simulated: channel !== "email", connected: connected.includes(channel), subject: m.subject, text: m.text, html: m.html, ...m.detail, notice: channel === "email" ? "Test only: this goes to the test inbox, not to real people." : connected.includes(channel) ? M.SIMULATED : `${CALLED[channel]} is not connected, so this is only a preview.` };

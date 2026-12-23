@@ -4,6 +4,7 @@
 // the X-Demo-Role header, which is a SIMULATION, NOT SECURITY. Simulated people and signed-in people never see each other's things.
 import { PARTNER_AREA, SETTINGS } from "./config.mjs";
 import { DEMO, roleKeys, rulesOf, setting } from "./rules.mjs";
+import { holdsLink } from "./said.mjs";
 
 export const SIMULATION =
   "Demo roles only. Anyone can pick any role, so this shows how permissions would work but does not protect anything.";
@@ -267,7 +268,7 @@ const NOT_FIGURES = [ // dates and cycle numbers. Months need their capital, or 
 ];
 /** Does a typed part title hold a figure? Nobody can check words against the partner rules. */
 export const holdsFigure = (t) => /\p{N}/u.test(NOT_FIGURES.reduce((x, r) => x.replace(r, " "), line(t)));
-let ours = new Set();
+let ours = new Set(), ownValues = new Set(); // ownValues: what the catalogue's own filters look for, such as "3 Health facility"
 /** Word for word from the catalogue: a sentence such as "Under 10 records, or none." holds nobody's figure. */
 export const isOurs = (t) => ours.has(line(t));
 /** What partners read of a text somebody typed: nothing, if it holds a figure. Saving refuses it too (mustBeClear); this covers what was saved before, or another way. */
@@ -279,6 +280,14 @@ export function mustBeClear(spec, saved = null) {
   const old = new Map(saved?.audience === spec.audience ? forPartners(saved) : []), bad = forPartners(spec).find(([at, t]) => line(t) && !cleared(t) && line(t) !== line(old.get(at)));
   if (bad) throw new Refusal(422, "TEXT", `Partners read this ${bad[0] === "subtitle" ? "subtitle, so it" : "part, so its text"} can't hold a typed number. Dates and cycle numbers are fine.`, { at: bad[0] });
   return spec;
+}
+/** The campaign as a message names it when the data doesn't know it: partners don't get a typed name with a figure in it. */
+export const campaignNamed = (reader, name) => (name && !(reader.role === "partner" && holdsFigure(name)) ? name : null);
+/** The sender's own message: no web or mail address in it, and no typed number if it goes to partners. */
+export function mustBeClearNote(note, toPartners = false) {
+  if (note && holdsLink(note)) throw new Refusal(422, "TEXT", "Take the web or mail address out of your message. A report can't send people to an address nobody has checked.", { at: "note" });
+  if (note && toPartners && holdsFigure(note)) throw new Refusal(422, "TEXT", "Partners would read your message, so it can't hold a typed number. Dates and cycle numbers are fine. Take the number out, or send it without your message to them.", { at: "note" });
+  return note;
 }
 const NO_FIGURES = "It has a number in it, which could show a count that is hidden from partners. Dates and cycle numbers are fine.";
 /** A part's title as a partner sees it: the author's only if the part is marked for partners, it is the catalogue's own, or they said yes to that title; and
@@ -298,6 +307,7 @@ export function titlesToConfirm(spec) {
 }
 export function setPartnerSafe(catalogue) {
   partTitles = new Set((catalogue?.reports ?? []).flatMap((r) => r.sections ?? []).map((s) => line(s.title)).filter(Boolean));
+  ownValues = new Set((catalogue?.reports ?? []).flatMap((r) => [...(r.filters ?? []), ...(r.sections ?? []).flatMap((s) => s.query?.filters ?? [])]).flatMap((f) => f.value).filter((v) => typeof v === "string"));
   ours = new Set((catalogue?.reports ?? []).flatMap((r) => [r.answers, ...(r.sections ?? []).flatMap((s) => [s.title, s.note, s.text, s.emptyText, ...Object.values(s.columnLabels ?? {})])]).filter((t) => typeof t === "string" && t).map(line));
   const grain = new Map((catalogue?.entities ?? []).map((e) => [e.key, e.grain ?? ""]));
   labels = new Map((catalogue?.entities ?? []).flatMap((e) => e.fields ?? []).filter((f) => f.label).map((f) => [f.key, line(f.label)]));
@@ -398,21 +408,32 @@ export const lostWords = (title, lost) => `"${title}" leaves out ${lost.length =
 /** A partner version is built fresh from the safe sections; the rest are named, not silently dropped. Notes may quote internal figures, so they go too. */
 // What people write can quote any figure, so a partner gets words only from a part marked for partners: `internalOnly: false`, the same mark
 // the export service asks for. No mark means internal. A part marked internal goes as a whole, numbers too. Only keys named here pass.
-const PARTNER_PART = ["id", "title", "show", "query", "internalOnly", "campaignTypes", "types", "report", "mapMeasure", "data", "overRange", "dropZeros", "mayBeEmpty", "part"], PARTNER_SPEC = ["range", "id", "title", "titleForPartners", "campaign", "audience", "theme", "orientation", "filters", "filled", "internalOnly", "createdBy", "createdAt"];
+const PARTNER_PART = ["id", "title", "show", "query", "internalOnly", "campaignTypes", "types", "report", "mapMeasure", "data", "overRange", "dropZeros", "mayBeEmpty", "part"], PARTNER_SPEC = ["range", "id", "title", "titleForPartners", "campaign", "audience", "theme", "orientation", "filters", "filled", "internalOnly"];
+export const PARTNER_FIELDS = { report: PARTNER_SPEC, part: PARTNER_PART }; // who made a report and when is added from our own record, never from what was sent (store.mjs)
+// The fields among them that aren't words have few shapes. Anything else in them was put there by hand, could hold a figure, and is left out.
+const DAY_ONLY = /^20\d\d-[01]\d-[0-3]\d$/, key = (v) => (typeof v === "string" && /^[a-z][a-z_-]{0,40}$/i.test(v) ? v : undefined), yesOnly = (v) => (typeof v === "boolean" ? v : undefined), said = (v) => (v === null || (typeof v === "string" && (!v || cleared(v))) ? v : undefined), kinds = (v) => (Array.isArray(v) ? v.filter(key) : undefined);
+const daysOf = (r) => (typeof r === "string" ? (/^last \d{1,3} days$/.test(r) || !holdsFigure(r) ? r : undefined) : r && DAY_ONLY.test(r.from) && DAY_ONLY.test(r.to) ? { from: r.from, to: r.to } : Number.isInteger(r?.last) && r.last > 0 && r.last < 400 ? { last: r.last } : undefined);
+const SHAPES = { campaign: said, theme: (v) => (v ? key(v) : v), orientation: key, range: daysOf, filled: (f) => (f && typeof f === "object" ? tidied({ campaign: f.campaign, area: f.area, period: f.period }, { campaign: said, area: said, period: (v) => (v === null ? v : said(v) ?? daysOf(v)) }) : undefined),
+  id: (v, i) => (typeof v === "string" && /^[\w-]{0,16}$/.test(v) ? v : `part${i + 1}`), report: (v) => (ownTitles.has(v) ? v : undefined), part: said, types: kinds, campaignTypes: kinds, mapMeasure: (v) => (labels.has(v) || offeredLabels.has(v) ? v : key(v)), overRange: key, dropZeros: yesOnly, mayBeEmpty: yesOnly, internalOnly: (v) => (v === null ? v : yesOnly(v)), titleForPartners: yesOnly, audience: (v) => (["internal", "partner"].includes(v) ? v : undefined) };
+const tidied = (o, shapes = SHAPES, i = 0) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, shapes[k] && v !== undefined ? shapes[k](v, i) : v]).filter(([, v]) => v !== undefined));
+/** Filters without anything but their three fields; null when a value holds a figure: without that filter the numbers would be about something else, so what it limits isn't shown. */
+const plainFilters = (list) => { const out = (list ?? []).map((f) => ({ dimension: f.dimension, op: f.op, value: f.value })); return out.every((f) => key(f.dimension) && key(f.op) && [f.value].flat().every((v) => typeof v === "string" && (ownValues.has(v) || said(v) !== undefined))) ? out : null; };
 const only = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 export const INTERNAL_PART = "A part not marked for partners was left out."; // without its title, which may hold a figure
 export const TYPED = "A text with a typed number was left out for partners.";
 /** A report as a partner may read it, before any rule about numbers: { spec, left }. `keepTitles`: for its author, who keeps their titles. */
 export function wordsForPartners(spec, { keepTitles = false } = {}) {
   const sections = [], yes = new Set(Array.isArray(spec.titlesForPartners) ? spec.titlesForPartners : []); let left = 0, typed = 0; const pass = (t) => { if (line(t) && !cleared(t)) typed++; return cleared(t); };
-  for (const s of spec.sections ?? []) {
-    const open = s.internalOnly === false;
+  const shared = plainFilters(spec.filters);
+  for (const [i, s] of (spec.sections ?? []).entries()) {
+    const open = s.internalOnly === false, own = s.query?.filters ? plainFilters(s.query.filters) : [];
+    if (!shared || !own) { typed++; continue; }
     if (!open && ((s.internalOnly !== undefined && s.internalOnly !== null) || s.show === "text")) { left++; continue; }
     if (s.show === "text" && s.text && !pass(s.text)) continue; // a heading with nothing under it says less than nothing
-    sections.push({ ...only(s, PARTNER_PART), title: keepTitles && (s.show !== "text" || cleared(s.title)) ? s.title : partTitle(s, yes), ...(open && s.columnLabels && { columnLabels: Object.fromEntries(Object.entries(s.columnLabels).filter(([, v]) => pass(v))) }), ...(open && pass(s.emptyText) && { emptyText: s.emptyText }), note: open ? pass(s.note) : "", text: open ? cleared(s.text) : "" });
+    sections.push({ ...tidied(only(s, PARTNER_PART), SHAPES, i), ...(s.query?.filters && { query: { ...s.query, filters: own } }), title: keepTitles && (s.show !== "text" || cleared(s.title)) ? s.title : partTitle(s, yes), ...(open && s.columnLabels && { columnLabels: Object.fromEntries(Object.entries(s.columnLabels).filter(([, v]) => pass(v))) }), ...(open && pass(s.emptyText) && { emptyText: s.emptyText }), note: open ? pass(s.note) : "", text: open ? cleared(s.text) : "" });
   }
   const kept = [...new Set(sections.map((s) => line(s.title)).filter((t) => yes.has(t)))];
-  return { spec: { ...only(spec, PARTNER_SPEC), ...(kept.length && { titlesForPartners: kept }), ...(ownTitles.has(spec.basedOn) && { basedOn: spec.basedOn }), title: partnerTitle(spec), subtitle: spec.internalOnly === false ? pass(spec.subtitle) : "", sections }, left, typed };
+  return { spec: { ...tidied(only(spec, PARTNER_SPEC)), ...(spec.filters && { filters: shared ?? [] }), ...(kept.length && { titlesForPartners: kept }), ...(ownTitles.has(spec.basedOn) && { basedOn: spec.basedOn }), title: partnerTitle(spec), subtitle: spec.internalOnly === false ? pass(spec.subtitle) : "", sections }, left, typed };
 }
 export function partnerVersion(whole, tenant) {
   const { spec, left, typed } = wordsForPartners(whole, { keepTitles: true }), hidden = [...Array(left).fill(INTERNAL_PART), ...Array(typed).fill(TYPED)], sections = [];

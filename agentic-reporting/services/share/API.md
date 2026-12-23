@@ -196,6 +196,7 @@ An alert says "No records yet from ..." for places with a target and no records.
 | Call | Gives |
 |---|---|
 | `GET /inbox` | what this role would have received: `messages: [{ id, channel, simulated, status, statusLabel, at, subject, text, html, report, link, openInTestInbox }]` |
+| `GET /reports/:id/history` | what happened to a report, newest first, only for its owner and people who may edit it (`403 VIEW_ONLY` for viewers): `entries: [{ at, what: "made|changed|planned|stopped|sent|shared", plain, version, by: { name, line }, people?, simulated? }]`. `plain` follows the name: "sent it to 3 people". People it went to are only counted, and downloads aren't listed, as they would name them. `note` is there when older entries are left out |
 | `GET /audit?action=&reportId=&person=&role=&outcome=&from=&to=&limit=&before=` | `entries: [{ id, at, person, role, action, outcome: "done|refused|failed", report, detail, plain }]`, newest first. National and analyst see all; state sees its own area; others see their own actions and those on reports they own |
 
 Each entry has `source`: `share` for ours, `bridge` for the bridge to Superset, whose actions start with `bridge.`.
@@ -238,7 +239,7 @@ With the mail server away: `503 INBOX_AWAY`. Accounts that get no reports: `403`
 
 A report about a campaign that isn't in the data is refused everywhere: `422 CAMPAIGN`.
 
-**Typed numbers in texts for partners** (subtitle, note, paragraph, heading of a text part, "nothing here" text, column names) are refused on saving: `422 TEXT`, with `at` naming the place. Dates and cycle numbers are fine. It counts for parts marked for partners. In older reports such a text is left out when a partner reads, and the report says so.
+**Typed numbers in texts for partners** (subtitle, note, paragraph, heading of a text part, "nothing here" text, column names) are refused on saving: `422 TEXT`, with `at` naming the place. Dates and cycle numbers are fine. It counts for parts marked for partners. In older reports such a text is left out when a partner reads, and the report says so. The sender's own message follows the same rule when partners would read it (`at: "note"`). **Web and mail addresses** are refused in every text of a report or template and in the message, for every reader: also `422 TEXT`.
 
 ## Setting up reports without seeing figures
 
