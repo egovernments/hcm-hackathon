@@ -10,6 +10,10 @@ export const MOCK_PROFILE = USE_MOCK ? (import.meta.env.VITE_MOCK_PROFILE === "e
 export const LOCAL_SESSION = MOCK_PROFILE === "engine";
 
 /** What answers: "mock", "mock-engine" or "engine". */
+// The engine rejects request fields it does not know, so a dismissal's comment
+// check (warned, saved anyway) goes only to the full mock until the engine
+// stores it ("Engine change: comment overrides" in the engine design site).
+export const RECORDS_COMMENT_CHECK = MOCK_PROFILE === "full";
 export const API_MODE = !USE_MOCK ? "engine" : MOCK_PROFILE === "engine" ? "mock-engine" : "mock";
 
 const BASE = (import.meta.env.VITE_API_BASE || "").replace(/\/$/, "");

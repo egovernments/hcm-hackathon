@@ -260,7 +260,10 @@ export const FLAG_SCRIPT = [
   { id: 1004, rule: "R-LOAD-01", worker: wref(77), area: "d1/b1/a3/", measured: 18.5, event: "09:58", detected: "10:05", actions: [] },
   {
     id: 1005, rule: "R-RATE-01", worker: wref(150), area: "d1/b1/a2/", measured: 22, event: "09:10", detected: "09:15",
-    actions: [{ at: "09:40", by: "sup-aisha", action: "DISMISS", reason_code: "BULK_ENTRY", note: "Entered at the health post after the round." }],
+    actions: [
+      // The first note ("ok") got "Too vague" and was rewritten before saving.
+      { at: "09:40", by: "sup-aisha", action: "DISMISS", reason_code: "BULK_ENTRY", note: "Entered at the health post after the round.", comment_check: { warned: true, overridden: false, verdicts: ["too_vague"] } },
+    ],
   },
   {
     id: 1006, rule: "R-RATE-01", worker: wref(161), area: "d1/b1/a3/", measured: 21, event: "08:15", detected: "08:20",
@@ -294,6 +297,34 @@ export const FLAG_SCRIPT = [
   },
   { id: 1011, rule: "R-SYNC-01", worker: wref(230), area: "d1/b2/a4/", measured: 30, event: "07:10", detected: "07:12", actions: [] },
   { id: 1012, rule: "R-RATE-01", worker: wref(101), area: "d1/b1/a2/", measured: 23, event: "10:51", detected: "10:55", actions: [] },
+  // Ravi dismissed five flags this morning. Four were saved with "Dismiss anyway"
+  // after a comment warning and one was rewritten, so the scoreboard marks Ravi
+  // for the district supervisor. Reasons that feed threshold suggestions are avoided.
+  {
+    id: 1023, rule: "R-RATE-01", worker: wref(240), area: "d1/b2/a4/", measured: 21, event: "08:02", detected: "08:06",
+    actions: [{ at: "08:20", by: "sup-ravi", action: "DISMISS", reason_code: "OTHER", note: "Checked, fine.", comment_check: { warned: true, overridden: true, verdicts: ["too_vague"] } }],
+  },
+  {
+    id: 1024, rule: "R-HOURS-01", worker: wref(244), area: "d1/b2/a5/", measured: 5, event: "04:40", detected: "06:15",
+    actions: [{ at: "08:45", by: "sup-ravi", action: "DISMISS", reason_code: "APPROVED_HOURS", note: "Checked, fine.", comment_check: { warned: true, overridden: true, verdicts: ["reused", "too_vague"] } }],
+  },
+  {
+    id: 1025, rule: "R-SYNC-01", worker: wref(251), area: "d1/b2/a4/", measured: 25, event: "08:30", detected: "08:32",
+    actions: [{ at: "09:15", by: "sup-ravi", action: "DISMISS", reason_code: "OTHER", note: "Network issue.", comment_check: { warned: true, overridden: true, verdicts: ["too_vague"] } }],
+  },
+  {
+    id: 1026, rule: "R-RATE-01", worker: wref(260), area: "d1/b2/a5/", measured: 22, event: "09:30", detected: "09:34",
+    actions: [{ at: "09:50", by: "sup-ravi", action: "DISMISS", reason_code: "SHARED_DEVICE", note: "Checked, fine.", comment_check: { warned: true, overridden: true, verdicts: ["reused", "doesnt_fit"] } }],
+  },
+  {
+    id: 1027, rule: "R-HOURS-01", worker: wref(266), area: "d1/b2/a4/", measured: 6, event: "04:45", detected: "06:20",
+    actions: [
+      {
+        at: "10:05", by: "sup-ravi", action: "DISMISS", reason_code: "APPROVED_HOURS", note: "The team lead moved the round earlier for the market; the worker confirmed by phone.",
+        comment_check: { warned: true, overridden: false, verdicts: ["doesnt_fit"] },
+      },
+    ],
+  },
   // Released while the replay runs.
   { id: 1013, rule: "R-LOAD-01", worker: wref(55), area: "d1/b1/a1/", measured: 100, event: "11:32", detected: "11:40", never_issued: true, actions: [] },
   { id: 1014, rule: "R-RATE-01", worker: wref(199), area: "d1/b2/a5/", measured: 27, event: "12:16", detected: "12:20", actions: [] },

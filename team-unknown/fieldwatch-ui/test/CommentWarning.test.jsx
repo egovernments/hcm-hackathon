@@ -50,8 +50,29 @@ test("a vague note is held back with a warning; the next press saves it anyway",
 
   submit();
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(send).toHaveBeenCalledWith(7, { action: "DISMISS", row_version: 3, reason_code: "GPS_ERROR", note: "ok" });
+  expect(send).toHaveBeenCalledWith(7, {
+    action: "DISMISS", row_version: 3, reason_code: "GPS_ERROR", note: "ok",
+    comment_check: { warned: true, overridden: true, verdicts: ["too_vague"] },
+  });
   expect(askAi).toHaveBeenCalledTimes(1);
+});
+
+test("a dismissal rewritten after a warning says it was warned, not saved anyway", async () => {
+  aiOn = true;
+  askAi
+    .mockResolvedValueOnce({ comments: [{ field: "note", verdict: "too_vague", reason: "Say what showed it was a GPS error." }] })
+    .mockResolvedValueOnce({ comments: [{ field: "note", verdict: "fits", reason: "Names the evidence." }] });
+  const send = vi.spyOn(S, "transition").mockResolvedValue(FLAG);
+  const onClose = open("DISMISS");
+  await screen.findByText(/Claude checks that each comment fits/);
+  fireEvent.click(screen.getByLabelText("GPS error"));
+  type(/Note/, "ok");
+  submit();
+  await screen.findByText("Too vague.");
+  type(/Note/, "The phone showed the same point for all 21 deliveries; the worker was at the school.");
+  submit();
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(send.mock.calls[0][1].comment_check).toEqual({ warned: true, overridden: false, verdicts: ["too_vague"] });
 });
 
 test("changing the comment clears the warning and checks it again", async () => {

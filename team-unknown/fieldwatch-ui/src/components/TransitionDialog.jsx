@@ -5,7 +5,9 @@
 // Before saving, each typed comment is checked (services/commentCheck): used
 // before on another flag, and, where the dev server has the AI helper,
 // whether it fits this flag or is too vague. A comment that looks wrong gets
-// a warning and the button becomes "… anyway"; the person decides.
+// a warning and the button becomes "… anyway"; the person decides. A
+// dismissal also says whether it was saved after a warning (comment_check),
+// where the API stores it, for the district summary on the scoreboard.
 
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,6 +16,7 @@ import { ACTIONS, ACTION_TYPES, CONTACT, REASONS, THRESHOLD_REASONS } from "../u
 import { useMe, useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError } from "../services/errors.js";
 import { aiStatusQuery } from "../services/ai.js";
+import { RECORDS_COMMENT_CHECK } from "../services/http.js";
 import { VERDICT_LABELS, checkComments, remember } from "../services/commentCheck.js";
 
 const FORMS = {
@@ -57,6 +60,7 @@ export function TransitionDialog({ flag, action, onClose }) {
   const [warnings, setWarnings] = useState({}); // field -> { verdict, reason }
   const [warnedFor, setWarnedFor] = useState(null); // the form values the warnings are about
   const [aiChecked, setAiChecked] = useState(false);
+  const [shown, setShown] = useState([]); // every verdict warned about in this dialog
   const stillAllowed = flag.allowed_actions.includes(action);
 
   useEffect(() => {
@@ -95,6 +99,7 @@ export function TransitionDialog({ flag, action, onClose }) {
       setChecking(false);
       if (Object.keys(result.warnings).length) {
         setWarnings(result.warnings);
+        setShown((v) => [...new Set([...v, ...Object.values(result.warnings).map((w) => w.verdict)])]);
         setWarnedFor(JSON.stringify(values));
         setAiChecked(result.aiChecked);
         return;
@@ -110,6 +115,7 @@ export function TransitionDialog({ flag, action, onClose }) {
     if (values.note?.trim()) body.note = values.note.trim();
     if (action === "DISMISS") body.reason_code = values.reason_code;
     if (Object.keys(context).length) body.context = context;
+    if (action === "DISMISS" && RECORDS_COMMENT_CHECK && shown.length) body.comment_check = { warned: true, overridden: anyway, verdicts: shown };
     try {
       await mutation.mutateAsync(body);
       remember(user, flag.id, typed.map((c) => c.text));

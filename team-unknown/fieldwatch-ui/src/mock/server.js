@@ -36,6 +36,11 @@ const CONFIRMED = new Set(["VALIDATED", "ACTION", "CLOSED"]);
 const STATUSES = ["NEW", "IN_REVIEW", "VALIDATED", "ACTION", "CLOSED", "DISMISSED"];
 const REASONS = ["BULK_ENTRY", "GPS_ERROR", "APPROVED_HOURS", "SHARED_DEVICE", "AREA_CHANGED", "THRESHOLD_TOO_STRICT", "OTHER"];
 const THRESHOLD_REASONS = new Set(["THRESHOLD_TOO_STRICT", "BULK_ENTRY", "GPS_ERROR"]);
+const VERDICTS = new Set(["reused", "doesnt_fit", "too_vague"]);
+// A person is marked on the scoreboard when at least MIN_WARNED of their
+// dismissals got a comment warning and they saved FLAG_SHARE or more anyway.
+const MIN_WARNED = 5;
+const FLAG_SHARE = 0.5;
 // The engine design asks for 5 dismissals before a suggestion. The demo day is
 // short, so the mock asks for 2; the real engine should keep 5.
 const SUGGESTION_MIN_DISMISSALS = 2;
@@ -116,7 +121,7 @@ function newFlag(def) {
     event_at: at(def.event), detected_at: at(def.detected),
     released: false, suppressed: false, status: "NEW", level: 1, row_version: 1, context: {}, trail: [],
     ack_due: null, close_due: null, esc_next: null, close_escalated: false, closed_at: null,
-    email_at: null, emailed: false, applied: new Set(),
+    email_at: null, emailed: false, applied: new Set(), comment_checks: [],
     explanation_source: def.id === 1004 && !ENGINE ? "ai" : "template",
   };
 }
@@ -175,7 +180,7 @@ function processMinute(m) {
       f.applied.add(index);
       const user = USERS.find((u) => u.user_id === step.by);
       try {
-        doTransition(f, user, { action: step.action, note: step.note, reason_code: step.reason_code, context: step.context }, at(step.at), true);
+        doTransition(f, user, { action: step.action, note: step.note, reason_code: step.reason_code, context: step.context, comment_check: step.comment_check }, at(step.at), true);
       } catch {
         // A real user moved the flag first; the simulated step no longer applies.
       }
@@ -351,6 +356,7 @@ function doTransition(f, user, body, time, simulated = false) {
   const patch = validateContext(user, body.context);
   if (body.reason_code != null && !REASONS.includes(body.reason_code)) fail(422, "INVALID", INVALID, { fields: ["reason_code"] });
   if (body.note != null && String(body.note).length > 500) fail(422, "INVALID", INVALID, { fields: ["note"] });
+  if (body.comment_check != null && !validCommentCheck(body.comment_check, body.action)) fail(422, "INVALID", INVALID, { fields: ["comment_check"] });
   const merged = { ...f.context };
   for (const [k, v] of Object.entries(patch)) {
     if (v === null) delete merged[k];
@@ -375,8 +381,21 @@ function doTransition(f, user, body, time, simulated = false) {
     at: time, actor: actorOf(user), action: body.action, from_status: from, to_status: move.to,
     reason_code: body.action === "DISMISS" ? body.reason_code : null, note: blank(body.note) ? null : body.note, changes,
   });
+  // Kept apart from the trail, which everyone who can see the flag reads.
+  if (body.comment_check?.warned) {
+    f.comment_checks.push({ at: time, actor: actorOf(user), overridden: body.comment_check.overridden, verdicts: [...body.comment_check.verdicts] });
+  }
   if (body.action === "DISMISS") recomputeSuggestions();
   markChanged(f, "updated");
+}
+
+/** A dismissal's comment check: which warnings were shown, and whether it was saved anyway. Not in the engine yet. */
+function validCommentCheck(c, action) {
+  return (
+    !ENGINE && action === "DISMISS" && typeof c === "object" && !Array.isArray(c) &&
+    typeof c.warned === "boolean" && typeof c.overridden === "boolean" && (c.warned || !c.overridden) &&
+    Array.isArray(c.verdicts) && c.verdicts.length <= VERDICTS.size && c.verdicts.every((v) => VERDICTS.has(v))
+  );
 }
 
 function readOnlyReason(user, f) {
@@ -843,7 +862,27 @@ function metrics(user) {
   return {
     as_of: iso(db.now), rules_version: Math.max(...[...db.rules.values()].map((r) => r.version)),
     current: metricsBlock(flags), by_rule: byRule, by_area: byArea,
+    // Per person, so only for district supervisors and up, and only about people below them.
+    ...(user.level >= 2 ? { comment_overrides: commentOverrides(user, flags) } : {}),
   };
+}
+
+/** Dismissals saved after a comment warning, per person, over the campaign day the mock holds. */
+function commentOverrides(user, flags) {
+  const people = new Map();
+  for (const f of flags) {
+    for (const c of f.comment_checks) {
+      const actor = USERS.find((u) => u.user_id === c.actor);
+      if (!actor || actor.level >= user.level) continue;
+      const p = people.get(actor.user_id) || { user_id: actor.user_id, name: actor.display_name, role: actor.role, warned: 0, overridden: 0 };
+      p.warned += 1;
+      if (c.overridden) p.overridden += 1;
+      people.set(actor.user_id, p);
+    }
+  }
+  const rows = [...people.values()].map((p) => ({ ...p, share: ratio(p.overridden, p.warned), flagged: p.warned >= MIN_WARNED && p.overridden / p.warned >= FLAG_SHARE }));
+  rows.sort((a, b) => b.flagged - a.flagged || b.share - a.share || a.name.localeCompare(b.name));
+  return { min_warned: MIN_WARNED, flag_share: FLAG_SHARE, people: rows };
 }
 
 function brief(user) {

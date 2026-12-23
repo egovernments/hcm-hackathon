@@ -7,6 +7,7 @@ import { Card, ErrorState, Loader, Notice } from "../../components/ui.jsx";
 import { useSession } from "../../components/Shell.jsx";
 import { isMissing, useBrief, useMetrics } from "../../hooks/fieldwatch/index.js";
 import { formatDuration, formatPct, formatTime, plural } from "../../utils/format.js";
+import { ROLES } from "../../utils/constants.js";
 
 function Kpi({ label, value, sub }) {
   return (
@@ -89,6 +90,54 @@ function ByArea({ rows }) {
   );
 }
 
+// Dismissals saved with "Dismiss anyway" after a comment warning, per person.
+// The API sends it only to district supervisors and up, about people below them.
+function CommentOverrides({ data }) {
+  const { people = [], min_warned: min, flag_share: share } = data;
+  return (
+    <Card aria-labelledby="override-h">
+      <div className="fw-card-head">
+        <h2 id="override-h" className="fw-section-title">Dismissed anyway after a comment warning</h2>
+      </div>
+      <p className="fw-small fw-muted">
+        Someone is marked when at least {min} of their dismissals today got a comment warning and they saved {formatPct(share, 0)} or more of
+        those anyway. It is a reason to talk, never a verdict: Claude can be wrong, and “Used before” also catches standard wording.
+      </p>
+      {people.length === 0 ? (
+        <p className="fw-muted fw-small">No dismissal got a comment warning today.</p>
+      ) : (
+        <div className="fw-table-wrap">
+          <table className="fw-table">
+            <caption className="fw-sr">Dismissals saved anyway after a comment warning, per person</caption>
+            <thead>
+              <tr>
+                <th>Person</th>
+                <th>Role</th>
+                <th className="r">Warned</th>
+                <th className="r">Saved anyway</th>
+                <th className="r">Share</th>
+                <th><span className="fw-sr">Mark</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {people.map((p) => (
+                <tr key={p.user_id}>
+                  <td>{p.name || p.user_id}</td>
+                  <td>{ROLES[p.role] || "–"}</td>
+                  <td className="r">{p.warned}</td>
+                  <td className="r">{p.overridden}</td>
+                  <td className="r">{formatPct(p.share, 0)}</td>
+                  <td>{p.flagged && <span className="fw-tag escalated">Worth a look</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 const PAGE_HEAD = (
   <div className="fw-page-head">
     <div>
@@ -155,6 +204,7 @@ export default function Scoreboard() {
         </div>
         <ByArea rows={data.by_area || []} />
       </Card>
+      {data.comment_overrides && <CommentOverrides data={data.comment_overrides} />}
     </>
   );
 }
