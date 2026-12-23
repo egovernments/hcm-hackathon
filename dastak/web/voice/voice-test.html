@@ -90,7 +90,7 @@
     <ul id="heard"></ul>
 
     <script type="module">
-      import { createVoice, DEFAULT_AUDIO, StubVoiceEngine } from '/voice/index.js';
+      import { createVoice, DEFAULT_AUDIO, describeGuards, StubVoiceEngine } from '/voice/index.js';
       import { micConstraints, preferredMic } from '/voice/browser.js';
       import { buildPayload, createFields, MicRecorder, saveRun, voiceSummary } from '/evidence/index.js';
 
@@ -104,7 +104,10 @@
         echoCancellation: !off('ec'),
         autoGainControl: !off('agc'),
       };
-      const voice = stub ? new StubVoiceEngine({ loop: true }) : createVoice({ audio, gate: !off('gate') });
+      // Phantom-word guards: ?gate=0 voice gate off, ?conf=1 confidence check on, ?drop=0 keep short left-overs.
+      const guards = { gate: !off('gate'), confidence: params.get('conf') === '1', dropShort: !off('drop') };
+      const voice = stub ? new StubVoiceEngine({ loop: true }) : createVoice({ audio, guards });
+      const guardsText = stub ? 'none (stub)' : describeGuards(voice.guards);
       if (stub) $('mode').textContent = 'STUB: no microphone, fake commands.';
 
       const fields = createFields($('who'), 'voice');
@@ -207,7 +210,8 @@
       $('start').onclick = async () => {
         $('start').disabled = true;
         $('stop').disabled = false;
-        run = { startedAt: Date.now(), commands: [], heard: [], errors: [], statuses: [] };
+        run = { startedAt: Date.now(), commands: [], heard: [], errors: [], statuses: [], guards: guardsText };
+        addLine('heard', `Guards: ${guardsText}`, 30);
         voice.clearTranscript();
         $('transcript').textContent = '';
         const started = await voice.start();
@@ -236,11 +240,12 @@
         const payload = buildPayload({
           kind: 'voice',
           who,
-          summary: stub ? `STUB (no microphone). ${summary}` : summary,
+          summary: `${stub ? 'STUB (no microphone). ' : ''}Guards: ${finished.guards}. ${summary}`,
           transcript,
           audio: recording?.audio,
           details: {
             durationS,
+            guards: finished.guards,
             commands: finished.commands,
             table: tries,
             errors: finished.errors,

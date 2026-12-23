@@ -20,7 +20,8 @@ export function limitKeyTerms(terms) {
     }
     return kept;
 }
-export function scribeUrl(token, keyTerms) {
+/** `scores`: follow each commit with its words, a confidence each. */
+export function scribeUrl(token, keyTerms, scores = false) {
     const query = new URLSearchParams({
         model_id: MODEL_ID,
         token,
@@ -30,9 +31,9 @@ export function scribeUrl(token, keyTerms) {
         commit_strategy: 'vad',
         vad_silence_threshold_secs: String(VAD_SILENCE_SECS),
         keepalive_interval_ms: String(KEEPALIVE_MS),
-        // Each committed segment is followed by its words with a confidence each.
-        include_timestamps: 'true',
     });
+    if (scores)
+        query.set('include_timestamps', 'true');
     for (const term of limitKeyTerms(keyTerms))
         query.append('keyterms', term);
     return `${SCRIBE_URL}?${query}`;

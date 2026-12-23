@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { DEFAULT_GATE } from '../gate.js';
 import {
   CONNECT_TIMEOUT_MS,
+  DEFAULT_GUARDS,
   ElevenLabsVoiceEngine,
+  describeGuards,
   QUIET_RECONNECT_MS,
   RETRY_MS,
   SCORES_WAIT_MS,
@@ -93,11 +95,12 @@ function fakeEnv() {
  * Most tests feed a steady tone, which the voice gate would rightly silence as
  * room noise, so it is off unless a test asks for it.
  */
-async function listening(t, options = { gate: false }) {
+async function listening(t, guards = { gate: false }) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000 });
   t.mock.method(console, 'warn', () => {});
+  t.mock.method(console, 'info', () => {});
   const env = fakeEnv();
-  const engine = new ElevenLabsVoiceEngine(env, options);
+  const engine = new ElevenLabsVoiceEngine(env, guards);
   const seen = { commands: [], errors: [], transcripts: [], statuses: [], order: [] };
   engine.on('command', (c) => (seen.commands.push(c), seen.order.push(c)));
   engine.on('transcript', (text) => (seen.transcripts.push(text), seen.order.push(text)));
@@ -461,8 +464,9 @@ test('a phantom word the recogniser repeats in the quiet is not kept when the li
   assert.deepEqual(seen.transcripts, []);
 });
 
-test('a short committed phantom is dropped unless confidently heard', async (t) => {
-  const { env, socket, engine } = await listening(t);
+test('with the confidence guard, a short committed phantom is dropped unless confidently heard', async (t) => {
+  const { env, socket, engine } = await listening(t, { gate: false, confidence: true });
+  assert.equal(new URL(socket.url).searchParams.get('include_timestamps'), 'true');
   socket.commit('Fever.', -2.5);
   socket.commit('SPAQ', -1.4);
   socket.commitPlain('Dose.');
@@ -473,15 +477,15 @@ test('a short committed phantom is dropped unless confidently heard', async (t) 
   assert.equal(engine.transcript, 'No fever. He has had a fever since yesterday.');
 });
 
-test('a command in a weakly heard segment still counts; its stray word does not', async (t) => {
-  const { socket, engine, seen } = await listening(t);
+test('with the confidence guard, a command in a weak segment counts; its stray word does not', async (t) => {
+  const { socket, engine, seen } = await listening(t, { gate: false, confidence: true });
   socket.commit('Fever. Dastak skip.', -1.5);
   assert.deepEqual(seen.commands, ['dastak_skip']);
   assert.equal(engine.transcript, '');
 });
 
-test('the scored copy may come first, and a commit without one is kept after a wait', async (t) => {
-  const { env, socket, engine } = await listening(t);
+test('with the confidence guard, scores may come first, and a commit without them is kept after a wait', async (t) => {
+  const { env, socket, engine } = await listening(t, { gate: false, confidence: true });
   socket.receive('committed_transcript_with_timestamps', { text: 'No.', words: [{ text: 'No.', type: 'word', logprob: -0.2 }] });
   socket.commitPlain('No.');
   assert.equal(engine.transcript, 'No.');
@@ -489,4 +493,42 @@ test('the scored copy may come first, and a commit without one is kept after a w
   assert.equal(engine.transcript, 'No.', 'waits for the scores');
   await run(t, env, SCORES_WAIT_MS);
   assert.equal(engine.transcript, 'No. The mother is at the market.');
+});
+
+// --- Which guards are on. ---
+
+test('by default the gate and the left-over guard are on, the confidence guard off', () => {
+  assert.deepEqual(DEFAULT_GUARDS, { gate: true, confidence: false, dropShort: true });
+  const engine = new ElevenLabsVoiceEngine(fakeEnv());
+  assert.deepEqual(engine.guards, DEFAULT_GUARDS);
+  assert.equal(describeGuards(engine.guards), 'gate on, confidence off, dropShort on');
+  const changed = new ElevenLabsVoiceEngine(fakeEnv(), { gate: false, confidence: true, dropShort: undefined });
+  assert.equal(describeGuards(changed.guards), 'gate off, confidence on, dropShort on');
+});
+
+test('the guards in use are logged when a run starts', async (t) => {
+  const logged = [];
+  t.mock.method(console, 'info', (...args) => logged.push(args.join(' ')));
+  const engine = new ElevenLabsVoiceEngine(fakeEnv(), { gate: false });
+  t.after(() => engine.stop());
+  void engine.start();
+  await flush();
+  assert.deepEqual(logged, ['voice guards: gate off, confidence off, dropShort on']);
+});
+
+test('without the confidence guard, a quietly said "Yes" or "Fever" is kept at once, unscored', async (t) => {
+  const { socket, engine, seen } = await listening(t);
+  assert.equal(new URL(socket.url).searchParams.get('include_timestamps'), null, 'no scores asked for');
+  socket.commitPlain('Yes.');
+  socket.commit('Fever.', -2.5);
+  socket.commitPlain('Dastak done.');
+  assert.equal(engine.transcript, 'Yes. Fever.');
+  assert.deepEqual(seen.commands, ['dastak_done']);
+});
+
+test('with the left-over guard off, a short partial is kept when the line drops', async (t) => {
+  const { socket, engine } = await listening(t, { gate: false, dropShort: false });
+  socket.receive('partial_transcript', { text: 'Fever.' });
+  socket.drop();
+  assert.equal(engine.transcript, 'Fever.');
 });

@@ -42,6 +42,18 @@ export interface VoiceEnv {
   unlock(): void;
 }
 
+/** The guards against words nobody said. See NOTES.md, "Words nobody said". */
+export interface Guards {
+  /** Send room noise as silence. */
+  gate: boolean;
+  /** Drop one- or two-word commits not confidently heard. Off: it can drop a quiet "Yes". */
+  confidence: boolean;
+  /** On a drop, keep left-over uncommitted text only if it is three words or more. */
+  dropShort: boolean;
+}
+
+export const DEFAULT_GUARDS: Readonly<Guards> = { gate: true, confidence: false, dropShort: true };
+
 export const SPOKEN = {
   signalLost: 'Signal lost, reconnecting',
   noSignal: 'No signal yet, still trying',
@@ -113,14 +125,16 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
   private releaseMediaKey: (() => void) | undefined;
 
   private readonly gate: VoiceGate | null;
+  /** Which guards against phantom words are on. Fixed for the engine's life. */
+  readonly guards: Readonly<Guards>;
 
-  /** `gate: false` sends the microphone as it is, room noise included. */
   constructor(
     private readonly env: VoiceEnv,
-    options: { gate?: boolean } = {},
+    guards: Partial<Guards> = {},
   ) {
     super();
-    this.gate = options.gate === false ? null : new VoiceGate();
+    this.guards = Object.freeze({ ...DEFAULT_GUARDS, ...defined(guards) });
+    this.gate = this.guards.gate ? new VoiceGate() : null;
     this.speaker = new SpeechQueue(
       (text) => env.say(text),
       () => env.hush(),
@@ -170,6 +184,7 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
 
   private async begin(run: number): Promise<boolean> {
     this.env.unlock();
+    console.info('voice guards:', describeGuards(this.guards));
     this.retries = 0;
     this.outage = false;
     this.announced = false;
@@ -257,7 +272,7 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
       };
       session.connectTimer = setTimeout(() => fail(), CONNECT_TIMEOUT_MS);
       try {
-        session.socket = this.env.openSocket(scribeUrl(access.token, access.keyTerms), {
+        session.socket = this.env.openSocket(scribeUrl(access.token, access.keyTerms, this.guards.confidence), {
           message: (data) => this.receive(session, data),
           closed: fail,
         });
@@ -298,9 +313,12 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
       this.emit('partial', '');
       const scored = session.scored;
       session.scored = undefined;
-      if (scored?.text === event.text) this.commit(event.text, fired, scored.words);
+      // Without the confidence guard no scores are asked for, so nothing to wait for.
+      if (!this.guards.confidence) this.commit(event.text, fired, undefined);
+      else if (scored?.text === event.text) this.commit(event.text, fired, scored.words);
       else session.pending = { text: event.text, fired, at: Date.now() };
     } else if (event.type === 'scored') {
+      if (!this.guards.confidence) return;
       const pending = session.pending;
       if (pending?.text === event.text) {
         session.pending = undefined;
@@ -316,15 +334,15 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
 
   /**
    * `fired` commands at the start of the segment were already acted on from
-   * partials. Short text that was not confidently heard is dropped; commands
-   * in the same segment still count.
+   * partials. With the confidence guard, short text that was not confidently
+   * heard is dropped; commands in the same segment still count.
    */
   private commit(segment: string, fired: number, words: ScoredWord[] | undefined): void {
     if (!segment.trim()) return;
     this.emit('heard', segment);
     const parts = partsAfter(parseSegment(segment), fired);
     const text = parts.flatMap((part) => ('text' in part ? [part.text] : [])).join(' ');
-    const trusted = trustCommitted(text, words);
+    const trusted = !this.guards.confidence || trustCommitted(text, words);
     for (const part of parts) {
       if ('command' in part) this.command(part.command);
       else if (trusted) this.keep(part.text);
@@ -377,13 +395,13 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
     clearTimeout(session.stableTimer);
     this.flushPending(session);
     // Words received but never committed are still part of the visit, unless
-    // they are a lone guess the recogniser has been repeating in the quiet.
+    // (dropShort guard) they may be a lone guess repeated in the quiet.
     if (session.partial) {
       this.emit('partial', '');
       const text = partsAfter(parseSegment(session.partial), session.fired)
         .flatMap((part) => ('text' in part ? [part.text] : []))
         .join(' ');
-      if (trustUncommitted(text)) this.keep(text);
+      if (!this.guards.dropShort || trustUncommitted(text)) this.keep(text);
     }
     session.socket?.close();
     session.settle(false);
@@ -466,3 +484,13 @@ function describeMicError(error: unknown): string {
   if (name === 'SecurityError') return SPOKEN.micInsecure;
   return SPOKEN.micFailed;
 }
+
+/** For logs: "gate on, confidence off, dropShort on". */
+export const describeGuards = (guards: Readonly<Guards>): string =>
+  (Object.keys(DEFAULT_GUARDS) as (keyof Guards)[])
+    .map((name) => `${name} ${guards[name] ? 'on' : 'off'}`)
+    .join(', ');
+
+/** `{ gate: undefined }` means "the default", not "off". */
+const defined = (guards: Partial<Guards>): Partial<Guards> =>
+  Object.fromEntries(Object.entries(guards).filter(([, value]) => value !== undefined));
