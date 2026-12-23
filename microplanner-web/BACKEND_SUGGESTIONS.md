@@ -6,7 +6,8 @@ most. Each item says what the web app does today.
 
 ## Fix soon
 
-1. **Raw rows leak personal data before mapping.** `GET /sheets/{id}/rows` returns every cell until the sheet has a
+1. **Raw rows leak personal data before mapping.** _Done on `microplan` (2885926a)_: cells that look personal are
+   left out before mapping; the web app shows the preview from upload on. Was: `GET /sheets/{id}/rows` returns every cell until the sheet has a
    mapping: on the fixture, row 4 comes back with `H: "Test Person"` (the "Contact Person" column). With a real file
    that is names and phone numbers (D8). Suggest: run the rule-based personal-data detection at upload, or return no
    raw rows before the first mapping.
@@ -15,7 +16,7 @@ most. Each item says what the web app does today.
 2. **CORS.** The API sends no CORS headers. Suggest: `CORSMiddleware` with origins from a setting (`MP_CORS_ORIGINS`),
    empty by default. _Web app today:_ the Vite dev server proxies `/api`.
 
-3. **A dev boundary source by setting.** Without a running HCM, `POST /microplans` fails. Suggest:
+3. **A dev boundary source by setting.** _Done on `microplan` (`MP_HCM_BOUNDARY_FILE`)._ Was: Without a running HCM, `POST /microplans` fails. Suggest:
    `MP_HCM_BOUNDARY_FILE=tests/fixtures/boundaries.json` → `StaticBoundarySource`. _Web app today:_
    `dev/run_api.py` passes it to `create_app`.
 
