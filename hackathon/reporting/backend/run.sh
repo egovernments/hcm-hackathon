@@ -2,9 +2,12 @@
 # Build and run the backend on http://127.0.0.1:8100 . "./run.sh test" runs the tests.
 set -euo pipefail
 cd "$(dirname "$0")"
-docker build -q -t unifyhack-reporting . >/dev/null
+# Built from the reporting folder, which holds both the backend and the frontend.
+build() { docker build -q -f Dockerfile "$@" .. >/dev/null; }
+build -t unifyhack-reporting
 
 if [ "${1:-}" = "test" ]; then
+  build --target ui-check # lints and tests the screen
   exec docker run --rm unifyhack-reporting python -m pytest -q -p no:cacheprovider tests
 fi
 

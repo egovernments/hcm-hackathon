@@ -9,6 +9,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - One API client and hooks for the campaign and the conversation, with tests.
 - Reusable table (50 rows a page), column picker, progress bar, calculation panel and download buttons.
 - Animations for new messages, suggestions, table rows, typing and report generation; off when reduced motion is asked for.
+- The backend serves the built screen; the old test page is removed. Docker builds both, and `./run.sh test` also lints and tests the screen.
 - New chat screen: campaign summary, suggested questions, preview and report cards, and a fixed question box.
 
 ### Added (data)
@@ -27,7 +28,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### Changed
 - Tests are split into one file per module, with new tests for the database client, scope and lookups.
 - List reports (children, stock transactions) are described in `report_map.yaml` and built by one engine, so a new report is a new entry in the map.
-- Code is formatted and linted with Ruff (`backend/pyproject.toml`); the page has light and dark themes.
+- Code is formatted and linted with Ruff (`backend/pyproject.toml`).
+- The screen follows DIGIT's colours and is light only; the dark theme of the test page is gone.
 - Data notes: prefer `*_entity` tables for detail reports, and link stock to a campaign through its project.
 - Moved the reporting layer from `reporting/` to `hackathon/reporting/`.
 
