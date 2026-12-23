@@ -18,8 +18,8 @@ Typical questions:
 | Projects and campaigns as subjects, date overlap, date window | Done |
 | Records mode: observed footprint from the read-only database, intended against observed | Done |
 | A project's or campaign's own tasks as its observed footprint; "observed, not intended" by code | Done |
-| Geometry mode: `/footprint` by the boundaries' own polygons and points, on seed data only | Done |
-| Geometry mode in `/compare` and `/translate`, locate by latitude and longitude | Not built yet |
+| Geometry mode: `/footprint`, `/compare` and `/translate` by the boundaries' own polygons and points, on seed data only | Done |
+| Locate by latitude and longitude; "observed, not intended" by cell | Not built yet |
 
 ## Approach
 
@@ -63,8 +63,9 @@ Rules the service follows:
   boundary has no dates and is left out of that count. A project with no end date is open:
   the count is then `null` unless another subject or the window closes it.
 - **Trees with no leaf code in common are never compared by code**, because "0% overlap"
-  would be false. They are compared by records when the tenant has records mode; otherwise
-  the answer is `comparable: false` with the reason. Trees that share some codes are
+  would be false. They are compared by geometry when it places every subject, else by
+  records when the tenant has records mode; otherwise the answer is `comparable: false`
+  with the reason. Trees that share some codes are
   compared, and each tree reports the share of its leaves the other also has, so "covers
   part of the area" can be told from "codes barely match".
 - **Every response names its source** and its atom kind.
@@ -235,7 +236,7 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `RECORDS_ENABLED`, `HOUSEHOLD_SEARCH_PATH` | Switch for records mode (off by default), and the household search used to check the caller. |
 | `DATABASE_URL` | Read-only database connection. Environment only. |
 | `DATABASE_TENANTS`, `ACCESS_HOME_TENANT` | Tenants that are an imported copy, as JSON from tenant to schema, and the tenant HCM serves that callers are checked against. |
-| `BOUNDARY_SCHEMA`, `BOUNDARY_TABLE`, `RECORDS_TABLE`, `HOUSEHOLD_TABLE`, `PROJECT_TABLE`, `PROJECT_ADDRESS_TABLE`, `TASK_TABLE` | The tables read. |
+| `BOUNDARY_SCHEMA`, `BOUNDARY_TABLE`, `BOUNDARY_ENTITY_TABLE`, `RECORDS_TABLE`, `HOUSEHOLD_TABLE`, `PROJECT_TABLE`, `PROJECT_ADDRESS_TABLE`, `TASK_TABLE` | The tables read. |
 | `TASK_DATE_COLUMN` | The task column that says when a task was done: `clientcreatedtime` (the default), `actualstartdate`, `createdtime` or `plannedstartdate`. |
 | `RECORDS_CELL_RESOLUTION`, `RECORDS_BIN_DECIMALS` | H3 resolution of the working cell, and the decimals coordinates are rounded to in SQL. The rounding step must be at least three times smaller than a cell edge, or the service does not start. |
 | `RECORDS_MIN_COUNT` | A code's count in a cell is dropped below this. |
@@ -245,6 +246,7 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `RECORDS_CACHE_SECONDS`, `RECORDS_CACHE_MAX_CODES` | How long a code's summary is kept, and for how many codes. |
 | `BOUNDARY_SEARCH_PATH`, `GEOMETRY_BATCH_CODES` | The boundary entity search that returns geometry, and codes per call. |
 | `GEOMETRY_CELL_RESOLUTION` | H3 resolution of cells built from geometry. The same as the records resolution by default, so the two can be compared cell for cell. |
+| `GEOMETRY_SAMPLE_CODES` | In `auto`, how many leaves of each subject are looked at before the geometry of all is fetched. |
 | `GEOMETRY_MIN_COVERAGE` | Share of a subject's leaves that must have usable geometry for it to be placed by geometry. |
 | `GEOMETRY_MAX_LEAVES`, `GEOMETRY_MAX_CELLS`, `GEOMETRY_MAX_VERTICES` | Most boundaries one request may need geometry for, most cells one subject may produce, most positions one boundary's polygons may have. Over any of them the answer is 422. |
 | `GEOMETRY_CACHE_MAX_CODES` | For how many codes geometry is kept; the time limit is `TREE_CACHE_SECONDS`. |
@@ -324,6 +326,54 @@ given as text, one ring that is not closed, a hole, a MultiPolygon, a tiny polyg
 two villages that overlap, one village with `geometry: null`, the facility polygon above, and
 polygons for the `WATER` tree that cut across the villages.
 
+### Comparing and translating by geometry
+
+`/compare` by geometry gives zones and the pairwise matrix over cells; shares are by cell
+count. Two trees that share no code are compared with no records at all:
+
+```bash
+curl -s localhost:8080/compare -H 'content-type: application/json' -d '{
+  "tenantId": "demo",
+  "subjects": [
+    {"hierarchyType": "HEALTH", "code": "HF_ALDER", "label": "facility"},
+    {"hierarchyType": "WATER", "code": "SCHEME_A", "label": "scheme"}
+  ]
+}'
+```
+
+```json
+{
+  "source": "geometry", "atomKind": "H3 cell", "weightedBy": "cells", "cellResolution": 8,
+  "comparable": true,
+  "zones": [
+    {"subjects": ["facility"], "units": 16},
+    {"subjects": ["scheme"], "units": 8},
+    {"subjects": ["facility", "scheme"], "units": 5}
+  ],
+  "matrix": [
+    {"a": "facility", "b": "scheme", "sharedUnits": 5, "shareOfAInB": 0.2381,
+     "shareOfBInA": 0.3846, "onlyInA": 16, "onlyInB": 8}
+  ]
+}
+```
+
+`/translate` by geometry restates the subject's cells in the target tree's units. A cell
+that several target units contain is split equally among them, so the shares add up to at
+most 1; `placedShare` and `unplaced` say how much of the subject no target unit contains.
+The overlap reading is returned beside it (`cellsInCommon`, `overlapShareOfSubject`,
+`overlapShareOfUnit`). The same request as above with `"target": {"hierarchyType": "WATER",
+"boundaryType": "WATER_SCHEME"}` gives `SCHEME_A` a share of 0.2381, and 0.7619 unplaced.
+
+Translating needs the geometry of the target tree's leaves, so it is bounded: a target with
+more than `GEOMETRY_MAX_LEAVES` leaves gets 422 unless `target.within` names a node of it to
+look within.
+
+In `auto`, geometry is tried before records, but cheaply: `GEOMETRY_SAMPLE_CODES` leaves of
+each subject are looked at first, and the geometry of the rest is fetched only if at least
+one of them has any. Where no boundary has geometry this costs one small call per subject.
+The sample can miss geometry that only a few leaves have; ask for `"mode": "geometry"` to
+skip it.
+
 Limits of geometry mode:
 
 - Seed data only so far.
@@ -331,7 +381,8 @@ Limits of geometry mode:
   drawn along cell edges, and anything smaller than a cell becomes one cell.
 - Shares are by area (cells), not by people. A large empty area weighs more than a small
   crowded one.
-- Tenants that are an imported copy have no geometry: the copy holds the tree only.
+- For tenants that are an imported copy, geometry is read from the boundary table behind
+  the same household check as their tree. On the sandbox that column is empty too.
 - Polygons that cross the 180th meridian or a pole have not been tested.
 
 ## Calls
@@ -440,8 +491,10 @@ Each subject in the answer also carries `activeFrom`, `activeTo`, `projects`,
 
 #### By records
 
-`mode` is `auto` (the default), `shared codes` or `records`. `auto` uses shared codes when
-the trees share leaf codes, and records when they share none and the tenant has records.
+`mode` is `auto` (the default), `shared codes`, `geometry` or `records`. `auto` takes the
+best source that can answer: shared codes when the trees share leaf codes; otherwise geometry
+when it places every subject; otherwise records when the tenant has them; otherwise
+`comparable: false` with the reason. To be sure of records, ask for `"mode": "records"`.
 
 ```bash
 curl -s localhost:8080/compare -H 'content-type: application/json' -d '{
@@ -449,7 +502,8 @@ curl -s localhost:8080/compare -H 'content-type: application/json' -d '{
   "subjects": [
     {"hierarchyType": "HEALTH", "code": "HF_ALDER", "label": "facility"},
     {"hierarchyType": "WATER", "code": "SCHEME_A", "label": "scheme"}
-  ]
+  ],
+  "mode": "records"
 }'
 ```
 
@@ -579,8 +633,8 @@ Returns the target units the subject touches, each with `sharedUnits`, `unitSize
 three different hubs. Units that could not be placed are counted, not dropped:
 `notInTargetTree` and `aboveTargetLevel`.
 
-When the two trees share no code, `/translate` works by records (`mode` and `recordsKind` as
-for `/compare`). It first looks through the target tree's leaf codes for those with records
+With `"mode": "records"`, or in `auto` when the trees share no code and geometry cannot
+answer, `/translate` works by records (`recordsKind` as for `/compare`). It first looks through the target tree's leaf codes for those with records
 inside the box around the subject's cells, without reading counts, then reads the whole of
 each target unit those codes belong to.
 
@@ -640,8 +694,9 @@ HCM's and the database's own error text is never passed on or logged.
 
 ## Limits and gaps
 
-- Geometry mode answers `/footprint` only so far. Two trees with no leaf code in common are
-  compared by records where the tenant has them, and get `comparable: false` otherwise.
+- Geometry mode has run on seed data only; see its own limits above. Two trees with no leaf
+  code in common and no usable geometry are compared by records where the tenant has them,
+  and get `comparable: false` otherwise.
 - "Observed, not intended" is answered only for `recordsKind` `tasks`. For the other kinds it
   is `null`: they are read only for the subject's own boundary codes.
 - Subtraction across requests is limited, not closed. Household and all-record counts are
