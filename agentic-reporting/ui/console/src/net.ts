@@ -15,7 +15,8 @@ export type Setup = { type: { id: string; real: string; title: string; answers: 
 export type Saved = { id: string; version: number };
 
 /** `soon`: nobody said no, something only can't be reached just now. */
-export class Refused extends Error { constructor(m: string, public code: string, public saved?: Saved, public soon = false) { super(m); } }
+export class Refused extends Error { constructor(m: string, public code: string, public saved?: Saved, public soon = false) { super(m); }
+  /** Set by whoever really asks again by itself, so that the page says so only then. */ asksAgain = false; }
 export async function api(path: string, body?: unknown, signal?: AbortSignal) {
   let r: Response;
   try { r = await fetch("/api/" + path, { method: body === undefined ? "GET" : "POST", signal, headers: { ...credentials(), ...(signedIn.value && { "x-page-person": people.value[0]!.id }), ...(body !== undefined && { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) }); }
