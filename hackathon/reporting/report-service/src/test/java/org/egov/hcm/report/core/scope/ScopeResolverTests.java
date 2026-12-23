@@ -14,7 +14,6 @@ import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.port.ConfigPort;
 import org.egov.hcm.report.port.ScopePort.Campaign;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -60,11 +59,6 @@ class ScopeResolverTests {
     static void assertCode(Executable call, ErrorCode code) {
         assertThatThrownBy(call::execute)
                 .isInstanceOfSatisfying(ReportException.class, e -> assertThat(e.code()).isEqualTo(code));
-    }
-
-    @AfterAll
-    static void close() {
-        STORE.close();
     }
 
     @Test
