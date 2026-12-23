@@ -8,6 +8,7 @@ One git repo, a flat snapshot of six eGov repos: no submodules, no upstream link
 |---|---|---|
 | [hackathon.md](hackathon.md) | **Start here**: team goal, status, blockers | `hackathon/`, `docs/` (dashboard) |
 | [plan.md](plan.md) | The design being built and recommendations | |
+| [architecture-component.puml](architecture-component.puml), [architecture-sequence.puml](architecture-sequence.puml) | Whiteboard design as UML | |
 | [recommendation-engine.md](recommendation-engine.md) | **Newest NBA engine** (merged into the team branch) | `recommendation-engine/` |
 | [backend-services.md](backend-services.md) | Services, Kafka/persister, NBA insights engine, DAG and persister mapping | `health-campaign-services/` |
 | [frontend-health.md](frontend-health.md) | Web console (React 19), severity rulesets UI | `DIGIT-Frontend/` |

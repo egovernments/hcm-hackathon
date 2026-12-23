@@ -1,0 +1,48 @@
+' Drawn from the team whiteboard only (not reconciled with plan.md).
+
+@startuml component
+title Next Best Action - components
+left to right direction
+skinparam nodesep 60
+skinparam ranksep 90
+
+actor "Field Workers" as FW
+actor "Campaign Manager\nor Supervisor" as CM
+
+component "Default Ruleset\n(per campaign type)" as Default
+component "HCM UI\nRuleset Config" as UI
+component "Campaign Ruleset" as Rules
+component "Airflow DAG" as DAG
+component "Query Generator" as QG
+component "Data Sync" as Sync
+database "PostgreSQL" as PG
+database "ClickHouse" as CH
+component "Superset Dashboard" as SS
+component "APK" as APK
+component "AI Layer" as AI {
+  component "Importance of problem" as Imp
+  component "Size of problem" as Size
+  component "Persistence adjustment" as Pers
+  component "Guardrails" as Guard
+}
+
+Default --> UI
+UI --> Rules
+Rules --> QG
+DAG --> QG : 5:30 PM
+QG --> CH : dynamic query
+CH --> AI : query results
+Rules --> AI : ruleset
+AI --> Rules : update ruleset\nper campaign
+
+FW --> Sync
+Sync --> PG
+PG --> CH
+CH --> SS
+SS --> CM
+
+PG --> APK : Kafka / persister
+APK --> PG : feedback
+PG --> AI : previous feedback
+AI --> PG : insights + suggestion to update\ndefault ruleset (last day)
+@enduml

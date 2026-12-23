@@ -1,0 +1,43 @@
+' Drawn from the team whiteboard only (not reconciled with plan.md).
+
+@startuml sequence
+title Next Best Action - campaign flow
+
+actor "Field Workers" as FW
+actor "Campaign Manager\nor Supervisor" as CM
+participant "HCM UI" as UI
+participant "Campaign Ruleset" as Rules
+participant "Data Sync" as Sync
+database "PostgreSQL" as PG
+database "ClickHouse" as CH
+participant "Airflow DAG" as DAG
+participant "Query Generator" as QG
+participant "AI Layer" as AI
+participant "Superset" as SS
+participant "APK" as APK
+
+== Campaign setup ==
+UI -> Rules : configure from the default ruleset\nfor the campaign type
+
+== Every campaign day ==
+FW -> Sync : field data
+Sync -> PG : store
+PG -> CH : replicate
+CH -> SS : KPI data
+SS -> CM : dashboard
+
+DAG -> QG : trigger at 5:30 PM
+Rules -> QG : campaign rules
+QG -> CH : dynamic query
+CH -> AI : query results
+Rules -> AI : ruleset
+PG -> AI : previous feedback
+AI -> AI : importance, size,\npersistence adjustment, guardrails
+AI -> Rules : update ruleset per campaign
+AI -> PG : insights
+PG -> APK : via Kafka / persister
+APK -> PG : feedback
+
+== Last campaign day ==
+AI -> PG : suggestion to update the default\nruleset for the campaign type
+@enduml
