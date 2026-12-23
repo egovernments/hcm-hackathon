@@ -127,6 +127,12 @@ Resolution (`ScopeResolver`, DESIGN section 6):
 - Without `contextId`: one entry per campaign the user has a staff assignment in. A campaign that resolves to `SCOPE_DENIED` is left out; any other error fails the call. No campaign gives an empty list.
 - Each entry: role mapping fields, boundary roots with the role's boundary type, the role's features and templates, the default formats, channels and schedule types of the templates file, and the limits.
 
+`meta/audit/_search`:
+
+- Resolves the caller's scope for `criteria.contextId`; a resolution error is answered as is. A role without the `AUDIT` feature answers `FEATURE_NOT_ALLOWED` with `params.feature`.
+- Returns only events of the caller's tenant, campaign and own scope key, newest first, filtered by `actor`, `actions`, `objectId`, `from` and `to` (both inclusive), paged by `limit` and `offset`, with `totalCount`.
+- `detail` and the correlation id are stored but never returned. The search itself is not audited: the contract has no audit action for it.
+
 ## Analytics store
 
 The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`. `ClickHouseAnalyticsStore` is the only implementation.
@@ -184,7 +190,7 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 - A missing object (S3, or 404 from `egov`) is not retried; a connection failure, 5xx, 408 or 429 is. After the last try the call fails with `FILESTORE_UNAVAILABLE`.
 ## Metadata store
 
-Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migration` at start-up. Repositories live in `org.egov.hcm.report.store`, use `JdbcClient` with bound parameters only, and have no controller yet.
+Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migration` at start-up. Repositories live in `org.egov.hcm.report.store` and use `JdbcClient` with bound parameters only.
 
 - `report_run`: one row per run. Unique on (`tenant_id`, `owner_uuid`, `idempotency_key`) and on (`schedule_id`, `due_at`), so a repeated create or a repeated dispatch inserts nothing new.
 - A repeated create returns the first run and says whether the request body hash matches; a mismatch is `IDEMPOTENCY_KEY_CONFLICT` in the service layer.
