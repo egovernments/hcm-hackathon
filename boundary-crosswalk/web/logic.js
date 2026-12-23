@@ -454,6 +454,15 @@ export function pictureSentence(side, code, picture, names) {
   return `${areaName(names, code)} holds ${plural(villages.length, "village")}. It shares ${listOf(parts)}.`;
 }
 
+// How a line from a unit to one of its villages is drawn while a unit is pointed at:
+// "strong" for the pointed-at unit's own lines, "onward" for the lines that carry its
+// villages on to the units of the other map, and "" for the rest.
+export function linkKind(pointed, side, code, leaf, picture) {
+  if (!pointed) return "";
+  if (pointed.side === side) return pointed.code === code ? "strong" : "";
+  return related(pointed.side, pointed.code, picture).villages.includes(leaf) ? "onward" : "";
+}
+
 // Which chosen areas mark which villages and units of the picture. Each chosen area comes
 // with the villages it covers; a unit is marked when it is itself one of the chosen areas.
 export function pictureMarks(chosen, picture, trees) {

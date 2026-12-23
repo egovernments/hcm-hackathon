@@ -154,8 +154,9 @@
         <input id="signin-password" type="password" autocomplete="current-password" required>
       </label>
       <label class="field" for="signin-tenant">Tenant
-        <input id="signin-tenant" type="text" autocomplete="off" spellcheck="false" required>
+        <input id="signin-tenant" type="text" autocomplete="off" spellcheck="false" required aria-describedby="signin-tenant-hint">
       </label>
+      <p class="muted" id="signin-tenant-hint">The tenant this login belongs to, as your administrator gave it to you.</p>
       <p class="signin-problem" id="signin-problem" role="alert"></p>
       <div class="row-actions">
         <button type="submit" class="primary narrow" id="signin-submit">Sign in</button>

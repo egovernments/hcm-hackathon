@@ -5,7 +5,7 @@
 
 import { call } from "./api.js";
 import { byId, clear, el, svg, swatch } from "./dom.js";
-import { areaName, levelName, pictureMarks, pictureSentence, plural, related, treeName } from "./logic.js";
+import { areaName, levelName, linkKind, pictureMarks, pictureSentence, plural, related, treeName } from "./logic.js";
 import { choose, onChange, state } from "./state.js";
 
 const IDLE = "Point at or tab to a unit of either map. Click one to choose it.";
@@ -98,19 +98,25 @@ export async function showPicture(config) {
           const pill = pills.get(leaf);
           if (!pill) return;
           const to = pill.getBoundingClientRect();
-          const strong = active && active.side === side && active.code === unit.code;
+          // The pointed-at unit's own lines, and the lines that carry its villages on to
+          // the units of the other map.
+          const weight = linkWeight(active, side, unit, leaf);
           lines.append(
             svg("line", {
               x1: from.left + from.width / 2 - frame.left,
               y1: (side === "left" ? from.bottom : from.top) - frame.top,
               x2: to.left + to.width / 2 - frame.left,
               y2: (side === "left" ? to.top : to.bottom) - frame.top,
-              class: strong ? "link strong" : "link",
+              class: weight ? `link ${weight}` : "link",
             }),
           );
         });
       });
     });
+  }
+
+  function linkWeight(pointed, side, unit, leaf) {
+    return linkKind(pointed, side, unit.code, leaf, picture);
   }
 
   function light(side, code) {

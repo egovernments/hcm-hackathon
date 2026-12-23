@@ -618,3 +618,16 @@ test("a split over many units with no clear leader is flat even when one passes 
   assert.equal(flat(0.16, 9), false); // few units: 16% each is simply an even split
   assert.equal(flat(0.14, 9), true);
 });
+
+test("pointing at a unit strengthens its own lines and the lines that carry its villages on", () => {
+  const pointed = { side: "left", code: "HF_BIRCH" }; // holds V04, V05, V06
+  assert.equal(logic.linkKind(pointed, "left", "HF_BIRCH", "V04", PICTURE), "strong");
+  assert.equal(logic.linkKind(pointed, "left", "HF_ALDER", "V01", PICTURE), "");
+  assert.equal(logic.linkKind(pointed, "right", "HUB_1", "V04", PICTURE), "onward"); // Birch's village, on to hub 1
+  assert.equal(logic.linkKind(pointed, "right", "HUB_1", "V01", PICTURE), ""); // hub 1's line to another facility's village
+  assert.equal(logic.linkKind(pointed, "right", "HUB_3", "V06", PICTURE), "onward");
+  assert.equal(logic.linkKind(null, "left", "HF_BIRCH", "V04", PICTURE), "");
+  const fromHub = { side: "right", code: "HUB_1" };
+  assert.equal(logic.linkKind(fromHub, "left", "HF_ALDER", "V02", PICTURE), "onward");
+  assert.equal(logic.linkKind(fromHub, "left", "HF_ALDER", "V03", PICTURE), "");
+});
