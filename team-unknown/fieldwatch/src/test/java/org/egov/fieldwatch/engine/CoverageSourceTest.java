@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.egov.fieldwatch.TestSettings;
 import org.egov.fieldwatch.checks.AreaCoverage;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.junit.jupiter.api.AfterAll;
@@ -58,7 +59,7 @@ class CoverageSourceTest {
         properties = new FieldWatchProperties("test-salt-0123456789", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15),
                 List.of("three", "four", "five"), List.of(), 0, 0,
                 "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
-        hcm = new HcmDatabase(properties, new CampaignDay(properties));
+        hcm = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
     }
 
     @AfterAll
@@ -81,7 +82,7 @@ class CoverageSourceTest {
     }
 
     private static Map<String, AreaCoverage> areas() {
-        return new CoverageSource(hcm).areas().stream().collect(Collectors.toMap(AreaCoverage::areaPath, a -> a));
+        return new CoverageSource(hcm, TestSettings.TUNING).areas().stream().collect(Collectors.toMap(AreaCoverage::areaPath, a -> a));
     }
 
     @Test
@@ -132,28 +133,28 @@ class CoverageSourceTest {
 
     @Test
     void aRoundBeginsAfterThreeQuietDays() {
-        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L))).isZero();
-        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 900L, -2, 20L, -3, 5L))).isEqualTo(1); // a few test records
-        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 900L, -4, 800L))).isEqualTo(4); // a weekend in between
-        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 900L, -5, 800L))).isEqualTo(1);
-        assertThat(CoverageSource.roundBegan(Map.of(0, 3L, -4, 1000L, -5, 900L))).isEqualTo(5); // only stragglers on the day itself
+        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L), TestSettings.TUNING.coverage())).isZero();
+        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 900L, -2, 20L, -3, 5L), TestSettings.TUNING.coverage())).isEqualTo(1); // a few test records
+        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 900L, -4, 800L), TestSettings.TUNING.coverage())).isEqualTo(4); // a weekend in between
+        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 900L, -5, 800L), TestSettings.TUNING.coverage())).isEqualTo(1);
+        assertThat(CoverageSource.roundBegan(Map.of(0, 3L, -4, 1000L, -5, 900L), TestSettings.TUNING.coverage())).isEqualTo(5); // only stragglers on the day itself
     }
 
     /** Only 20 days are read, so a round is never said to be longer. A tenth of the busiest day is just enough for a working day. */
     @Test
     void theEdgesOfARound() {
         Map<Integer, Long> everyDay = IntStream.rangeClosed(0, 25).boxed().collect(Collectors.toMap(d -> -d, d -> 1000L));
-        assertThat(CoverageSource.roundBegan(everyDay)).isEqualTo(20);
-        assertThat(CoverageSource.roundBegan(Map.of(-20, 1000L))).isEqualTo(20);
-        assertThat(CoverageSource.roundBegan(Map.of())).isEqualTo(20); // no records at all
-        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 100L))).isEqualTo(1);
-        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 99L))).isZero();
+        assertThat(CoverageSource.roundBegan(everyDay, TestSettings.TUNING.coverage())).isEqualTo(20);
+        assertThat(CoverageSource.roundBegan(Map.of(-20, 1000L), TestSettings.TUNING.coverage())).isEqualTo(20);
+        assertThat(CoverageSource.roundBegan(Map.of(), TestSettings.TUNING.coverage())).isEqualTo(20); // no records at all
+        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 100L), TestSettings.TUNING.coverage())).isEqualTo(1);
+        assertThat(CoverageSource.roundBegan(Map.of(0, 1000L, -1, 99L), TestSettings.TUNING.coverage())).isZero();
     }
 
     @Test
     void readsTheSharedDatabaseOnlyOnce() {
         visit("village1", "a", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
-        CoverageSource source = new CoverageSource(hcm);
+        CoverageSource source = new CoverageSource(hcm, TestSettings.TUNING);
         List<AreaCoverage> first = source.areas();
         visit("village1", "b", GIVEN, "2026-01-15T10:00:00", "2026-01-15T11:00:00");
         assertThat(source.areas()).isSameAs(first);
@@ -162,7 +163,7 @@ class CoverageSourceTest {
 
     @Test
     void aFailedReadGivesTheSharedDatabaseARest() {
-        HcmDatabase own = new HcmDatabase(properties, new CampaignDay(properties));
+        HcmDatabase own = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
         try {
             assertThat(own.query("SELECT 1", (rs, n) -> n)).hasSize(1);
             assertThatThrownBy(() -> own.query("SELECT nothing", (rs, n) -> n)).isInstanceOf(DataAccessException.class);

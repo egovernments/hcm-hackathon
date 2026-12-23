@@ -5,29 +5,36 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import org.egov.fieldwatch.config.TuningProperties;
+import org.springframework.stereotype.Component;
 
-/** How long each severity may wait. All times are campaign time. */
-public final class Timers {
-    private Timers() {}
+/** How long each severity may wait, from fieldwatch.tuning.review. All times are campaign time. */
+@Component
+public class Timers {
+    private final TuningProperties.Review review;
+
+    public Timers(TuningProperties tuning) {
+        this.review = tuning.review();
+    }
 
     /** Time allowed to start a review, or null when there is no limit. */
-    public static Duration review(String severity) {
+    public Duration review(String severity) {
         return switch (severity) {
-            case "high" -> Duration.ofMinutes(30);
-            case "medium" -> Duration.ofHours(4);
+            case "high" -> review.high();
+            case "medium" -> review.medium();
             default -> null;
         };
     }
 
-    static Instant reviewDue(String severity, Instant now) {
+    Instant reviewDue(String severity, Instant now) {
         Duration wait = review(severity);
         return wait == null ? null : now.plus(wait);
     }
 
-    static Instant closeDue(String severity, Instant now, ZoneId zone) {
+    Instant closeDue(String severity, Instant now, ZoneId zone) {
         return switch (severity) {
-            case "high" -> now.plus(Duration.ofHours(4));
-            case "medium" -> now.atZone(zone).toLocalDate().plusDays(2).atStartOfDay(zone).toInstant();
+            case "high" -> now.plus(review.highClose());
+            case "medium" -> now.atZone(zone).toLocalDate().plusDays(review.mediumCloseDays()).atStartOfDay(zone).toInstant();
             default -> null;
         };
     }

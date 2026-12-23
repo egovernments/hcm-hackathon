@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
+import org.egov.fieldwatch.TestSettings;
 import org.egov.fieldwatch.checks.Visit;
 import org.egov.fieldwatch.checks.Visit.Medicine;
 import org.egov.fieldwatch.checks.Visit.Result;
@@ -55,7 +56,7 @@ class VisitSourceTest {
         var properties = new FieldWatchProperties("test-salt-0123456789", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15),
                 List.of("three", "four", "five"), List.of(), 0, 0,
                 "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
-        hcm = new HcmDatabase(properties, new CampaignDay(properties));
+        hcm = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
     }
 
     @AfterAll
@@ -90,7 +91,7 @@ class VisitSourceTest {
     }
 
     static List<Visit> load() {
-        return new VisitSource(hcm).visits();
+        return new VisitSource(hcm, TestSettings.TUNING).visits();
     }
 
     @Test

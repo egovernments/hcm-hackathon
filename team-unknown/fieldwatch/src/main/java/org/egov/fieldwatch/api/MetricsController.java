@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.engine.CampaignDay;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
@@ -23,8 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "3. Metrics")
 class MetricsController {
-    /** A median over fewer flags than this says little, so it is left empty. */
-    private static final int MIN_FOR_MEDIAN = 5;
 
     // Review and close times run from the moment the flag was raised (detected_at), in campaign time.
     // A flag dismissed straight from NEW was never reviewed, and a dismissed flag was never closed.
@@ -87,17 +86,20 @@ class MetricsController {
 
     private final JdbcClient db;
     private final CampaignDay day;
+    /** A median over fewer flags than this says little, so it is left empty. */
+    private final int minForMedian;
 
-    MetricsController(JdbcClient db, CampaignDay day) {
+    MetricsController(JdbcClient db, CampaignDay day, @Value("${fieldwatch.metrics.min-for-median}") int minForMedian) {
         this.db = db;
         this.day = day;
+        this.minForMedian = minForMedian;
     }
 
     @GetMapping("/api/metrics")
     @Operation(summary = "Counts, dismissal rate and median times: in total, per rule and per area",
             description = "Covers the signed-in user's areas. from and to are campaign days, both included. "
                     + "dismissal_rate is dismissed / (confirmed + dismissed), from 0 to 1, or null when no flag is decided. "
-                    + "Medians are in minutes, and null when fewer than 5 flags have that time or while the replay clock stands still.")
+                    + "Medians are in minutes, and null when fewer than fieldwatch.metrics.min-for-median (5) flags have that time or while the replay clock stands still.")
     Metrics metrics(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
                     @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
         if (from != null && to != null && from.isAfter(to)) {
@@ -106,7 +108,7 @@ class MetricsController {
         List<Total> total = new ArrayList<>();
         List<RuleRow> rules = new ArrayList<>();
         List<AreaRow> areas = new ArrayList<>();
-        db.sql(SQL).param("from", from).param("to", to).param("min", day.standsStill() ? Integer.MAX_VALUE : MIN_FOR_MEDIAN).param("areas", viewer.areaArray())
+        db.sql(SQL).param("from", from).param("to", to).param("min", day.standsStill() ? Integer.MAX_VALUE : minForMedian).param("areas", viewer.areaArray())
                 .query(rs -> {
                     String rule = rs.getString("rule_id"), area = rs.getString("area_path");
                     long open = rs.getLong("open"), confirmed = rs.getLong("confirmed"), closed = rs.getLong("closed");

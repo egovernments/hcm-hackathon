@@ -31,22 +31,28 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  */
 @Component
 class LiveUpdates {
-    static final int MAX_OPEN = 200;
-    static final int MAX_PER_USER = 20;
     private static final Logger log = LoggerFactory.getLogger(LiveUpdates.class);
 
     private final FlagChanges changes;
     private final int checkSeconds;
+    private final int maxOpen;
+    private final int maxPerUser;
     private final Set<Listener> open = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor(daemon("live-clock-"));
     private final ExecutorService senders = Executors.newCachedThreadPool(daemon("live-send-"));
     private int seconds;
     private boolean failing;
 
-    /** Every check-seconds the sign-in is checked again and an empty line keeps proxies from closing the connection. */
-    LiveUpdates(FlagChanges changes, @Value("${fieldwatch.live.check-seconds:15}") int checkSeconds) {
+    /**
+     * Every check-seconds the sign-in is checked again and an empty line keeps proxies from closing the connection.
+     * At most max-open dashboards are connected at once, and max-per-user of one user.
+     */
+    LiveUpdates(FlagChanges changes, @Value("${fieldwatch.live.check-seconds}") int checkSeconds,
+                @Value("${fieldwatch.live.max-open}") int maxOpen, @Value("${fieldwatch.live.max-per-user}") int maxPerUser) {
         this.changes = changes;
         this.checkSeconds = checkSeconds;
+        this.maxOpen = maxOpen;
+        this.maxPerUser = maxPerUser;
     }
 
     private static CustomizableThreadFactory daemon(String name) {
@@ -71,7 +77,7 @@ class LiveUpdates {
     /** Empty when too many are open. The dashboard then refreshes on a timer, as it does without live updates. */
     synchronized Optional<SseEmitter> open(Viewer viewer, Supplier<Optional<Viewer>> signIn) {
         long own = open.stream().filter(l -> l.viewer.userId().equals(viewer.userId())).count();
-        if (open.size() >= MAX_OPEN || own >= MAX_PER_USER) return Optional.empty();
+        if (open.size() >= maxOpen || own >= maxPerUser) return Optional.empty();
         if (open.isEmpty()) changes.startFromNow();
         Listener listener = new Listener(viewer, signIn);
         open.add(listener);

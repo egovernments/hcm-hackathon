@@ -1,5 +1,7 @@
 package org.egov.fieldwatch.alerts;
 
+import java.time.Duration;
+import org.egov.fieldwatch.TestSettings;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -21,7 +23,8 @@ class EmailChannelErrorsTest {
     private final KafkaTemplate<String, Object> kafka = mock(KafkaTemplate.class);
 
     private EmailChannel channel(String brokers) {
-        return new EmailChannel(kafka, brokers, "mail", new FieldWatchProperties("", ZoneOffset.UTC, "aa", "", null, List.of(), List.of(), 0, 0, ""));
+        return new EmailChannel(kafka, brokers, "mail", new FieldWatchProperties("", ZoneOffset.UTC, "aa", "", null, List.of(), List.of(), 0, 0, ""),
+                TestSettings.get("fieldwatch.alerts.send-timeout", Duration.class));
     }
 
     @Test

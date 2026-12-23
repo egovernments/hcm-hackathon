@@ -17,6 +17,14 @@ mvn spring-boot:run
   then use **Authorize** with the token it returns.
 - `http://localhost:8080/health` shows whether the campaign day has loaded (`data: ready`).
 
+## Settings
+
+Every setting is in [`src/main/resources/application.properties`](src/main/resources/application.properties), with its
+default, like the HCM services. Nothing is fixed in the code. Change a value there, or set it in the environment without a
+new image: Spring reads `fieldwatch.tuning.stock.lookback-days` from `FIELDWATCH_TUNING_STOCK_LOOKBACKDAYS` (upper case,
+dots to underscores, dashes dropped). The rule thresholds are in `rules.yaml`; `FIELDWATCH_RULES_FILE=file:/path/rules.yaml`
+uses another file. Passwords, the salt and hashes never go in that file: set them in the environment only.
+
 ## Sign-in and areas
 
 - `POST /api/login` with `{"user_id": "...", "password": "..."}` returns a token for 12 hours. Send it as

@@ -1,5 +1,6 @@
 package org.egov.fieldwatch.engine;
 
+import org.egov.fieldwatch.TestSettings;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -44,13 +45,13 @@ class EngineRunnerTest {
             "CMP-1", "W-1", "d1/b1/a1/", DAY, BigDecimal.TEN, BigDecimal.ONE, CLOCK, Map.of());
 
     private final FieldWatchProperties properties = settings("postgresql://u:p@db.example/x");
-    private final CampaignDay day = new CampaignDay(properties);
+    private final CampaignDay day = new CampaignDay(properties, TestSettings.TUNING);
     private final DeliverySource source = mock(DeliverySource.class);
     private final RuleBook rules = mock(RuleBook.class);
     private final FindingStore store = mock(FindingStore.class);
     private final DemoSupervisors demo = mock(DemoSupervisors.class);
     private final HcmDatabase hcm = mock(HcmDatabase.class);
-    private final EngineRunner runner = new EngineRunner(properties, source, hcm, day, rules, store, demo);
+    private final EngineRunner runner = new EngineRunner(properties, source, hcm, day, rules, store, demo, TestSettings.TUNING);
 
     private static FieldWatchProperties settings(String databaseUrl) {
         return new FieldWatchProperties("", ZONE, "aa", "CMP-1", DAY, List.of(), List.of(), 0, 0, databaseUrl);
@@ -158,7 +159,7 @@ class EngineRunnerTest {
 
     @Test
     void waitsQuietlyUntilADatabaseIsSet() {
-        EngineRunner idle = new EngineRunner(settings(""), source, hcm, day, rules, store, demo);
+        EngineRunner idle = new EngineRunner(settings(""), source, hcm, day, rules, store, demo, TestSettings.TUNING);
         idle.tick();
         assertThat(idle.state()).isEqualTo("not_configured");
         verify(source, never()).loadDay();

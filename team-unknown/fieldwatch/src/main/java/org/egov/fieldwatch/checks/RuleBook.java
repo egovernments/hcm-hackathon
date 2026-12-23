@@ -9,19 +9,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.core.io.ClassPathResource;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.Yaml;
 
-/** Loads rules.yaml and runs the enabled rules. Refuses to start if an enabled rule has no check. */
+/** Loads the rules file (fieldwatch.rules-file, rules.yaml inside the jar by default) and runs the enabled rules. Refuses to start if an enabled rule has no check. */
 @Component
 public class RuleBook {
     private final List<Rule> rules;
     private final Map<String, Check> checks;
 
-    RuleBook(List<Check> checks, ObjectMapper mapper) throws IOException {
+    RuleBook(List<Check> checks, ObjectMapper mapper, @Value("${fieldwatch.rules-file}") Resource file) throws IOException {
         this.checks = checks.stream().collect(Collectors.toMap(Check::name, Function.identity()));
-        try (InputStream in = new ClassPathResource("rules.yaml").getInputStream()) {
+        try (InputStream in = file.getInputStream()) {
             this.rules = Arrays.asList(mapper.convertValue(new Yaml().load(in), Rule[].class));
         }
         for (Rule rule : rules) {

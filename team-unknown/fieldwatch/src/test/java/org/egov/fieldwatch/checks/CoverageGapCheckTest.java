@@ -5,12 +5,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import org.egov.fieldwatch.TestSettings;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.engine.CoverageSource;
@@ -81,14 +81,14 @@ class CoverageGapCheckTest {
         CoverageSource source = mock(CoverageSource.class);
         CampaignDay day = mock(CampaignDay.class);
         var properties = new FieldWatchProperties("", ZONE, "aa", "c1", DAY, List.of(), List.of(), 0, 0, "");
-        CoverageGapCheck check = new CoverageGapCheck(source, day, properties);
+        CoverageGapCheck check = new CoverageGapCheck(source, day, properties, TestSettings.TUNING);
 
-        when(day.now()).thenReturn(DAY_END.plus(Duration.ofHours(12)).minusSeconds(1));
+        when(day.now()).thenReturn(DAY_END.plus(TestSettings.TUNING.coverage().timeToSync()).minusSeconds(1));
         assertThat(check.run(List.of(), RULE, "c1", ZONE)).isEmpty();
         verifyNoInteractions(source);
 
         when(source.areas()).thenReturn(List.of(new AreaCoverage("d1/b1/a1/", false, 2, 1000, 100), new AreaCoverage("d1/b1/a2/", false, 2, 1000, 400)));
-        when(day.now()).thenReturn(DAY_END.plus(Duration.ofHours(12)));
+        when(day.now()).thenReturn(DAY_END.plus(TestSettings.TUNING.coverage().timeToSync()));
         assertThat(check.run(List.of(), RULE, "c1", ZONE)).extracting(Finding::areaPath).containsExactly("d1/b1/a1/");
     }
 }

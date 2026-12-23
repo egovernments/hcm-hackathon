@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.TuningProperties;
 import org.springframework.stereotype.Component;
 
 /**
@@ -14,11 +15,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class CampaignDay {
     private final FieldWatchProperties properties;
+    private final Duration replayLength;
     private volatile List<Delivery> deliveries;
     private volatile Instant startedAt;
 
-    CampaignDay(FieldWatchProperties properties) {
+    CampaignDay(FieldWatchProperties properties, TuningProperties tuning) {
         this.properties = properties;
+        this.replayLength = tuning.engine().replayLength();
     }
 
     void load(List<Delivery> rows) {
@@ -35,9 +38,9 @@ public class CampaignDay {
         return properties.day().atStartOfDay(properties.timezone()).toInstant();
     }
 
-    /** The replay runs one day longer than the campaign day, so late records can still arrive. */
+    /** The replay runs longer than the campaign day, so late records can still arrive. */
     Instant end() {
-        return start().plus(Duration.ofDays(2));
+        return start().plus(replayLength);
     }
 
     public Instant now() {

@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import org.egov.fieldwatch.TestSettings;
 import org.junit.jupiter.api.Test;
 
 class TimersTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final Instant MIDNIGHT = Instant.parse("2026-01-16T18:30:00Z"); // 00:00 on the 17th in India
+    private static final Timers TIMERS = new Timers(TestSettings.TUNING);
     private static final Instant MORNING = Instant.parse("2026-01-15T06:10:00Z"); // 11:40 on the 15th
 
     @Test
@@ -27,12 +29,12 @@ class TimersTest {
 
     @Test
     void reviewAndCloseDeadlinesFollowTheSeverity() {
-        assertThat(Timers.reviewDue("high", MORNING)).isEqualTo("2026-01-15T06:40:00Z");
-        assertThat(Timers.reviewDue("medium", MORNING)).isEqualTo("2026-01-15T10:10:00Z");
-        assertThat(Timers.reviewDue("low", MORNING)).isNull();
-        assertThat(Timers.closeDue("high", MORNING, ZONE)).isEqualTo("2026-01-15T10:10:00Z");
-        assertThat(Timers.closeDue("medium", MORNING, ZONE)).isEqualTo("2026-01-16T18:30:00Z");
-        assertThat(Timers.closeDue("medium", Instant.parse("2026-01-15T20:00:00Z"), ZONE)).isEqualTo("2026-01-17T18:30:00Z");
-        assertThat(Timers.closeDue("low", MORNING, ZONE)).isNull();
+        assertThat(TIMERS.reviewDue("high", MORNING)).isEqualTo("2026-01-15T06:40:00Z");
+        assertThat(TIMERS.reviewDue("medium", MORNING)).isEqualTo("2026-01-15T10:10:00Z");
+        assertThat(TIMERS.reviewDue("low", MORNING)).isNull();
+        assertThat(TIMERS.closeDue("high", MORNING, ZONE)).isEqualTo("2026-01-15T10:10:00Z");
+        assertThat(TIMERS.closeDue("medium", MORNING, ZONE)).isEqualTo("2026-01-16T18:30:00Z");
+        assertThat(TIMERS.closeDue("medium", Instant.parse("2026-01-15T20:00:00Z"), ZONE)).isEqualTo("2026-01-17T18:30:00Z");
+        assertThat(TIMERS.closeDue("low", MORNING, ZONE)).isNull();
     }
 }

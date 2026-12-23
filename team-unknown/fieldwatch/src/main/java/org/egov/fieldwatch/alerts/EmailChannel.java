@@ -1,5 +1,6 @@
 package org.egov.fieldwatch.alerts;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -19,10 +20,13 @@ public class EmailChannel {
     private final String brokers;
     private final String topic;
     private final String tenant;
+    private final Duration sendTimeout;
 
     EmailChannel(KafkaTemplate<String, Object> kafka, @Value("${spring.kafka.bootstrap-servers}") String brokers,
-                 @Value("${kafka.topics.notification.email}") String topic, FieldWatchProperties properties) {
+                 @Value("${kafka.topics.notification.email}") String topic, FieldWatchProperties properties,
+                 @Value("${fieldwatch.alerts.send-timeout}") Duration sendTimeout) {
         this.kafka = kafka;
+        this.sendTimeout = sendTimeout;
         this.brokers = brokers;
         this.topic = topic;
         this.tenant = properties.tenant();
@@ -38,7 +42,7 @@ public class EmailChannel {
                 "requestInfo", Map.of("apiId", "fieldwatch", "ts", System.currentTimeMillis(), "msgId", UUID.randomUUID().toString()),
                 "email", Map.of("emailTo", List.of(to), "subject", subject, "body", body, "tenantId", tenant, "isHTML", false));
         try {
-            kafka.send(topic, message).get(15, TimeUnit.SECONDS);
+            kafka.send(topic, message).get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (ExecutionException | TimeoutException e) {
             throw new KafkaException("Email was not accepted", e);
         } catch (InterruptedException e) {

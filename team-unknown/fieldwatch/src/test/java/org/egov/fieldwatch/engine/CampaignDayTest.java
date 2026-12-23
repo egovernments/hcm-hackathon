@@ -1,5 +1,6 @@
 package org.egov.fieldwatch.engine;
 
+import org.egov.fieldwatch.TestSettings;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
@@ -17,7 +18,7 @@ class CampaignDayTest {
 
     private static CampaignDay at(double speed) {
         return new CampaignDay(new FieldWatchProperties("", ZoneId.of("Asia/Kolkata"), "aa", "CMP-1", LocalDate.of(2026, 1, 15),
-                List.of(), List.of(), speed, 0, ""));
+                List.of(), List.of(), speed, 0, ""), TestSettings.TUNING);
     }
 
     @Test
@@ -64,7 +65,7 @@ class CampaignDayTest {
 
     @Test
     void withoutACampaignDayItIsTheRealTime() {
-        CampaignDay none = new CampaignDay(new FieldWatchProperties("", ZoneId.of("Asia/Kolkata"), "", "", null, List.of(), List.of(), 0, 0, ""));
+        CampaignDay none = new CampaignDay(new FieldWatchProperties("", ZoneId.of("Asia/Kolkata"), "", "", null, List.of(), List.of(), 0, 0, ""), TestSettings.TUNING);
         Instant before = Instant.now();
         assertThat(none.now()).isBetween(before, Instant.now());
         assertThat(none.standsStill()).isFalse(); // so waiting times on the scoreboard are real too

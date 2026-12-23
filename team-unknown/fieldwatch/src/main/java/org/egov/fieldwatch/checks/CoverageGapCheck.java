@@ -1,6 +1,7 @@
 package org.egov.fieldwatch.checks;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.TuningProperties;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.engine.CoverageSource;
 import org.springframework.stereotype.Component;
@@ -23,11 +25,13 @@ public class CoverageGapCheck implements Check {
     private final CoverageSource source;
     private final CampaignDay day;
     private final FieldWatchProperties properties;
+    private final Duration timeToSync;
 
-    CoverageGapCheck(CoverageSource source, CampaignDay day, FieldWatchProperties properties) {
+    CoverageGapCheck(CoverageSource source, CampaignDay day, FieldWatchProperties properties, TuningProperties tuning) {
         this.source = source;
         this.day = day;
         this.properties = properties;
+        this.timeToSync = tuning.coverage().timeToSync();
     }
 
     @Override
@@ -38,7 +42,7 @@ public class CoverageGapCheck implements Check {
     @Override
     public List<Finding> run(List<Delivery> deliveries, Rule rule, String campaign, ZoneId zone) {
         Instant dayEnd = properties.day().plusDays(1).atStartOfDay(zone).toInstant();
-        if (day.now().isBefore(dayEnd.plus(CoverageSource.TIME_TO_SYNC))) return List.of();
+        if (day.now().isBefore(dayEnd.plus(timeToSync))) return List.of();
         return source.areas().stream().map(a -> check(a, rule, campaign, properties.day(), dayEnd)).filter(Objects::nonNull).toList();
     }
 
