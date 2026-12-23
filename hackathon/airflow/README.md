@@ -84,8 +84,8 @@ Retries: the client retries timeouts, lost connections, 5xx, 408, 425 and 429 (`
 ## Tests
 
 ```bash
-# Client and rules, no Airflow needed (Python 3.12 with requests and pytest)
-python3 -m pytest hackathon/airflow/tests/test_report_service.py
+# Client and rules, and start.sh, no Airflow needed (Python 3.12 with requests and pytest)
+python3 -m pytest hackathon/airflow/tests/test_report_service.py hackathon/airflow/tests/test_start_sh.py
 
 # Everything, including the DAGs end to end against the stand-in, inside the image
 hackathon/airflow/deploy.sh --local
