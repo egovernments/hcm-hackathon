@@ -5,23 +5,7 @@ import { HeaderComponent } from "@egovernments/digit-ui-components";
 import { RA } from "../../configs/reportAssistant/keys";
 import { DEFAULT_REPORTS, reportById } from "../../services/reportAssistant/mockData";
 import { nameOf } from "./format";
-
-const Tile = ({ name, description, template, onClick }) => {
-  const { t } = useTranslation();
-  const action = t(template ? RA.USE_TEMPLATE : RA.CREATE_REPORT);
-  return (
-    <button type="button" className={template ? "ra-tile ra-tile-template" : "ra-tile"} aria-label={`${action}: ${name}`} onClick={onClick}>
-      <span className="ra-badge" aria-hidden="true">
-        {template ? "★" : name.charAt(0)}
-      </span>
-      <strong>{name}</strong>
-      <span className="ra-note">{description}</span>
-      <span className="ra-go" aria-hidden="true">
-        {action} →
-      </span>
-    </button>
-  );
-};
+import Tile from "./Tile";
 
 /** Default reports and the user's saved templates. Choosing either opens the assistant. */
 const Catalogue = ({ templates, onChoose }) => {
@@ -63,13 +47,6 @@ const Catalogue = ({ templates, onChoose }) => {
       </section>
     </div>
   );
-};
-
-Tile.propTypes = {
-  name: PropTypes.string.isRequired,
-  description: PropTypes.string.isRequired,
-  template: PropTypes.bool,
-  onClick: PropTypes.func.isRequired,
 };
 
 Catalogue.propTypes = {
