@@ -33,6 +33,7 @@ What each file and folder here holds. This repository is **public**: never commi
 | Folder | What it holds | Notes |
 |---|---|---|
 | `reporting/openapi/` | `report-service.yaml`: the API contract of the report service, with an example on every request and response. | Source of truth for the UI and the Java service. Synthetic examples only. |
+| `reporting/report-service/` | The report service: Java 25, Spring Boot 4.2, Maven. Models and API interfaces are generated from the contract at build time; an operation that is not built yet answers 501. | Build and test in Docker (see its `README.md`). Never commit `target/`. |
 | `reporting/mocks/` | Prism mock of the contract (`docker-compose.yml`, project `hcm-report-mock`) and `check_mock.py`. | Loopback only. See its `README.md`. |
 
 ## Data
