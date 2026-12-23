@@ -12,6 +12,7 @@ from app.adapters.db.models import Microplan
 from app.adapters.db.session import transaction
 from app.adapters.geo import PopulationGrid, RoofSource
 from app.adapters.hcm.boundary import BoundarySource
+from app.adapters.hcm.tables import HcmData
 from app.adapters.llm import LLMProvider
 from app.adapters.storage import FileStore
 from app.api.schemas import CODE_MAX, CODE_PATTERN
@@ -33,6 +34,12 @@ def get_db(request: Request) -> Iterator[Session]:
 def get_boundaries(request: Request) -> BoundarySource:
     source: BoundarySource = request.app.state.boundaries
     return source
+
+
+def get_hcm(request: Request) -> HcmData | None:
+    """None: this server reads the boundaries from a file, and knows nothing else of HCM."""
+    hcm: HcmData | None = request.app.state.hcm
+    return hcm
 
 
 def get_population_grid(request: Request) -> PopulationGrid | None:
@@ -104,6 +111,7 @@ def get_boundary_tools(request: Request) -> BoundaryTools:
 
 TenantPlan = Annotated[Microplan, Depends(tenant_plan)]
 Boundaries = Annotated[BoundarySource, Depends(get_boundaries)]
+Hcm = Annotated[HcmData | None, Depends(get_hcm)]
 Grid = Annotated[PopulationGrid | None, Depends(get_population_grid)]
 Roofs = Annotated[RoofSource | None, Depends(get_roofs)]
 Files = Annotated[FileStore, Depends(get_file_store)]

@@ -81,3 +81,14 @@ def test_files_that_stop_the_server(tmp_path: Path, text: str | None, name: str,
     settings = get_settings().model_copy(update={"buildings_file": path, "buildings_year": 2023})
     with pytest.raises(ConfigurationError, match=why):
         build_roof_source(settings)
+
+
+def test_a_maker_who_gives_no_confidence(tmp_path: Path) -> None:
+    """Microsoft. Cut out again, the cell stays empty."""
+    path = write(tmp_path, "latitude,longitude,area_in_meters,confidence\n10.10,15.20,42.5,\n")
+    source = OpenBuildingsFile(path, 2023)
+    assert list(source.inside(WORLD)) == [Roof(10.10, 15.20, 42.5, None)]
+    cut_out(source, WORLD, tmp_path / "again.csv")
+    assert list(OpenBuildingsFile(tmp_path / "again.csv", 2023).inside(WORLD)) == [
+        Roof(10.10, 15.20, 42.5, None)
+    ]

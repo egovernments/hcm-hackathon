@@ -16,7 +16,7 @@ from app.adapters.db.models import (
 )
 from app.adapters.file_readers import ReadLimits
 from app.adapters.geo import PopulationGrid, RoofSource
-from app.adapters.hcm.boundary import BoundarySource
+from app.adapters.hcm.boundary import BoundaryNode, BoundarySource
 from app.core.config import Settings
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.actor import Actor
@@ -82,14 +82,39 @@ def load_golden_set(
         max_columns=settings.max_sheet_columns,
     )
     households = read_households(file_name, data, {n.code for n in nodes}, limits)
+    return save_golden_set(
+        session,
+        microplan_id,
+        actor,
+        households,
+        label=label,
+        data_year=data_year,
+        sha256=sha256_bytes(data),
+        nodes=nodes,
+        grid=grid,
+        roofs=roofs,
+    )
 
+
+def save_golden_set(
+    session: Session,
+    microplan_id: str,
+    actor: Actor,
+    households: Households,
+    *,
+    label: str,
+    data_year: int,
+    sha256: str,
+    nodes: list[BoundaryNode],
+    grid: PopulationGrid | None = None,
+    roofs: RoofSource | None = None,
+) -> ReferenceDataset:
+    """``nodes``: HCM's boundaries in the area of the plan."""
     plan = lock_for_data(session, microplan_id)
     old = find_dataset(session, plan.id, ReferenceSource.GOLDEN_SET)
     if old is not None:
         _remove(session, old)
-    dataset = _save(
-        session, plan, households, label=label, year=data_year, sha256=sha256_bytes(data), by=actor
-    )
+    dataset = _save(session, plan, households, label=label, year=data_year, sha256=sha256, by=actor)
     record(
         session,
         plan.id,

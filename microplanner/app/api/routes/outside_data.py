@@ -8,7 +8,7 @@ from fastapi import APIRouter, Form, Query, UploadFile, status
 
 from app.adapters.db.models import ReferenceSource
 from app.api.deps import Boundaries, CurrentUser, Db, Grid, Roofs, TenantPlan
-from app.api.schemas import NAME_MAX, ComparisonOut, DashboardOut, DatasetOut
+from app.api.schemas import NAME_MAX, ComparisonOut, DashboardOut, DatasetOut, WithoutPastDataOut
 from app.core.config import get_settings
 from app.services.buildings.shapes import load_shapes, remove_shapes
 from app.services.outside_data.commands import (
@@ -18,7 +18,7 @@ from app.services.outside_data.commands import (
     remove_golden_set,
 )
 from app.services.outside_data.dashboard import dashboard_view
-from app.services.outside_data.queries import list_comparisons, list_datasets
+from app.services.outside_data.queries import list_comparisons, list_datasets, list_without_past_data
 
 router = APIRouter(prefix="/microplans/{microplan_id}", tags=["outside data"])
 
@@ -122,6 +122,12 @@ def comparison(
     """Every outside number next to ours: places the plan does not have, then the largest differences."""
     rows = list_comparisons(db, plan.id, source=source, offset=offset, limit=limit)
     return [ComparisonOut.model_validate(r) for r in rows]
+
+
+@router.get("/comparison/without-past-data", response_model=list[WithoutPastDataOut])
+def without_past_data(plan: TenantPlan, db: Db) -> list[WithoutPastDataOut]:
+    """Villages the last campaign says nothing about: show "no past data", not "no difference"."""
+    return [WithoutPastDataOut.model_validate(v) for v in list_without_past_data(db, plan.id)]
 
 
 @router.get("/dashboard", response_model=DashboardOut)

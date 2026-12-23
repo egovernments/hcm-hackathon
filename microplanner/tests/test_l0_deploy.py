@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.adapters.hcm.boundary import HcmBoundarySource, StaticBoundarySource, build_boundary_source
+from app.adapters.hcm.boundary import StaticBoundarySource, boundaries_from_file
 from app.adapters.llm.fake import FakeLLM
 from app.adapters.storage import LocalFileStore
 from app.api.access import password_in
@@ -83,12 +83,11 @@ def test_a_weak_password_is_refused_and_not_printed() -> None:
 
 # ---------------------------------------------------------------- boundaries from a file
 def test_boundaries_come_from_the_file_if_there_is_one() -> None:
-    source = build_boundary_source(Settings(_env_file=None, hcm_boundary_file=FIXTURES / "boundaries.json"))
+    source = boundaries_from_file(Settings(_env_file=None, hcm_boundary_file=FIXTURES / "boundaries.json"))
+    assert source is not None
     root = source.node("TST_DIST")
     assert root is not None and root.level == source.levels()[0]
-    assert isinstance(
-        build_boundary_source(Settings(_env_file=None, hcm_boundary_file=None)), HcmBoundarySource
-    )
+    assert boundaries_from_file(Settings(_env_file=None, hcm_boundary_file=None)) is None
 
 
 @pytest.mark.parametrize("content", [None, "not json", "[]", "{}", '{"tree": [{"name": "no code"}]}'])
@@ -97,4 +96,4 @@ def test_a_bad_boundary_file_stops_the_start(tmp_path: Path, content: str | None
     if content is not None:
         file.write_text(content, encoding="utf-8")
     with pytest.raises(ConfigurationError, match="MP_HCM_BOUNDARY_FILE"):
-        build_boundary_source(Settings(_env_file=None, hcm_boundary_file=file))
+        boundaries_from_file(Settings(_env_file=None, hcm_boundary_file=file))

@@ -1,4 +1,4 @@
-"""Roofs from Google Open Buildings (docs/database.md, Ch 10.9).
+"""Roofs from Google Open Buildings, or others in the same format (docs/database.md, Ch 10.9).
 
 Google publishes CSV files of a whole region, far too large for a request. The part of the district lies on
 the server (see ``scripts/cut_buildings.py``) and is read once per plan.
@@ -37,7 +37,7 @@ class Roof:
     latitude: float
     longitude: float
     area_m2: float
-    confidence: float  # 0-1
+    confidence: float | None  # 0-1; empty: the maker of the data does not say
 
 
 class RoofSource(Protocol):
@@ -52,7 +52,10 @@ class RoofSource(Protocol):
 
 
 class OpenBuildingsFile:
-    """A CSV, also compressed (``.csv.gz``), as Google publishes it. More columns are ignored."""
+    """A CSV, also compressed (``.csv.gz``), as Google publishes it. More columns are ignored.
+
+    Microsoft's buildings have no confidence: leave that cell empty, and they all count.
+    """
 
     def __init__(self, path: Path, year: int) -> None:
         self._path, self.year = path, year
@@ -73,7 +76,7 @@ class OpenBuildingsFile:
             for row in rows:
                 point = float(row[latitude]), float(row[longitude])
                 if point in box:
-                    yield Roof(*point, float(row[area]), float(row[confidence]))
+                    yield Roof(*point, float(row[area]), float(row[confidence]) if row[confidence] else None)
 
     def _open(self) -> IO[str]:
         if self._path.suffix == ".gz":

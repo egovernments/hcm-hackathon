@@ -5,9 +5,12 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, status
+from sqlalchemy.orm import Session
 
-from app.adapters.db.models import LocationLevel
-from app.api.deps import Boundaries, CurrentUser, Db, Grid, Roofs, TenantPlan
+from app.adapters.db.models import LocationLevel, Microplan
+from app.adapters.hcm.boundary import BoundarySource
+from app.adapters.hcm.tables import HcmData
+from app.api.deps import Boundaries, CurrentUser, Db, Grid, Hcm, Roofs, TenantPlan
 from app.api.schemas import (
     CODE_MAX,
     CODE_PATTERN,
@@ -15,6 +18,7 @@ from app.api.schemas import (
     AddSettlement,
     AddSite,
     ChangeValue,
+    EarlierPlaceOut,
     LocationDetailOut,
     LocationOut,
     MoveSettlement,
@@ -23,19 +27,23 @@ from app.api.schemas import (
     SetPosition,
     SetRate,
 )
+from app.core.config import get_settings
 from app.services.outside_data.commands import collect
+from app.services.outside_data.from_hcm import refresh_from_hcm
 from app.services.planning.build import build_plan
 from app.services.planning.commands import choose_value, reopen_plan, set_assumption, set_override
+from app.services.planning.last_places import EarlierPlace, earlier_places, suggest_last_places
 from app.services.planning.places import (
     NewSettlement,
     NewSite,
+    Placement,
     Position,
     add_settlement,
     add_site,
     hcm_area,
     move_settlement,
     remove_place,
-    set_position,
+    set_positions,
 )
 from app.services.planning.queries import list_places, list_rates, place_detail, plan_view
 
@@ -53,13 +61,27 @@ def plan_summary(plan: TenantPlan, db: Db) -> PlanOut:
 
 @router.post("/plan", response_model=PlanOut)
 def build(
-    *, plan: TenantPlan, db: Db, user: CurrentUser, boundaries: Boundaries, grid: Grid, roofs: Roofs
+    *,
+    plan: TenantPlan,
+    db: Db,
+    user: CurrentUser,
+    boundaries: Boundaries,
+    hcm: Hcm,
+    grid: Grid,
+    roofs: Roofs,
 ) -> PlanOut:
     """Build the plan from the confirmed files. What the user set in an earlier build stays.
 
+    The households of the last campaign and the outlines of the places come from HCM by themselves, unless a
+    user loaded their own (see ``/reference-datasets``).
+
     409 until every sheet is confirmed and every place decided, and during the review (reopen first).
     """
+    if hcm is not None:
+        refresh_from_hcm(db, get_settings(), plan.id, boundaries, hcm)
     build_plan(db, plan.id, user, outside=collect(db, plan.id, boundaries, grid, roofs))
+    if hcm is not None:
+        suggest_last_places(db, plan.id, _earlier_places(plan, db, boundaries, hcm))
     return PlanOut.model_validate(plan_view(db, plan))
 
 
@@ -136,8 +158,26 @@ def position(
 ) -> LocationDetailOut:
     """Where a site or a village is. It stays when the plan is built again, whatever the files say."""
     where = Position(**body.model_dump(exclude={"reason"}))
-    set_position(db, plan.id, user, location_id=location_id, position=where, reason=body.reason)
+    set_positions(db, plan.id, user, [Placement(location_id, where, body.reason)])
     return LocationDetailOut.from_detail(place_detail(db, plan.id, location_id))
+
+
+def _earlier_places(
+    plan: Microplan, db: Session, boundaries: BoundarySource, hcm: HcmData
+) -> list[EarlierPlace]:
+    area = hcm_area(db, plan.id, boundaries)
+    return earlier_places(area, hcm.facilities(area.codes))
+
+
+@router.get("/plan/earlier-places", response_model=list[EarlierPlaceOut])
+def list_earlier_places(plan: TenantPlan, db: Db, boundaries: Boundaries, hcm: Hcm) -> list[EarlierPlaceOut]:
+    """The facilities HCM has in the area of the plan, to choose the place of a site from.
+
+    Sites that clearly are one of them are suggested as issues (``last_site_place``) by the build.
+    """
+    if hcm is None:
+        return []
+    return [EarlierPlaceOut.from_place(p) for p in _earlier_places(plan, db, boundaries, hcm)]
 
 
 @router.delete("/plan/locations/{location_id}", status_code=status.HTTP_204_NO_CONTENT)

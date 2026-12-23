@@ -137,3 +137,45 @@ def test_a_value_without_a_code_keeps_what_was_typed() -> None:
     row = _sheet({"C": 7.0, "D": 10, "G": " Bicycle "})[0]
     assert row.values == {"settlement": "7", "population": 10, "transport_mode": "Bicycle"}
     assert row.categories == {"transport_mode": "bicycle"}
+
+
+# ---------------------------------------------------------------- what stands in the row of the total
+def _vehicles(*rows: dict[str, Any]) -> list[Any]:
+    return [r.values.get("transport_mode") for r in _sheet(*rows) if r.kept]
+
+
+V1 = {"A": "HA 1", "B": "Site 1", "C": "V1", "D": 10}
+V2 = {"C": "V2", "D": 20}
+
+
+@pytest.mark.parametrize("total", [{"B": "Total Site 1"}, {"C": "TOTAL"}, {"B": "Site 1 total:"}])
+def test_the_vehicle_of_a_site_can_stand_in_its_total(total: dict[str, Any]) -> None:
+    rows = _sheet(V1, V2, total | {"D": 30, "G": "Motor bike"})
+    assert [r.values.get("transport_mode") for r in rows] == ["motorbike", "motorbike", None]
+    assert rows[0].filled_down["transport_mode"] == "G4" and rows[2].skip_reason is SkipReason.SUBTOTAL
+    assert rows[1].categories["transport_mode"] == "motor bike"
+
+
+def test_what_a_village_row_says_itself_stays() -> None:
+    assert _vehicles(V1 | {"G": "urban"}, {"B": "Total Site 1", "G": "motorbike"}) == ["urban"]
+
+
+def test_a_total_is_only_about_the_rows_above_it() -> None:
+    other = {"B": "Site 2", "C": "V3", "D": 5}
+    first, second = {"B": "Total Site 1", "G": "motorbike"}, {"B": "Total Site 2"}
+    assert _vehicles(V1, first, other, second) == ["motorbike", None]
+
+
+@pytest.mark.parametrize("label", ["Total HA 1", "Total Site 9", "Grand total"])
+def test_the_total_of_something_else_says_nothing_about_a_site(label: str) -> None:
+    assert _vehicles(V1, V2, {"B": label, "G": "motorbike"}) == [None, None]
+
+
+def test_a_total_of_two_sites_belongs_to_none() -> None:
+    assert _vehicles(V1, V2 | {"B": "Site 2"}, {"B": "Total", "G": "motorbike"}) == [None, None]
+
+
+# ---------------------------------------------------------------- villages nobody has counted
+def test_a_village_without_people_is_named_and_a_note_is_not() -> None:
+    rows = _sheet(V1, {"C": "V2", "F": 3}, {"C": "Villages of the north"}, {"C": "V4", "D": "#ERROR!"})
+    assert [r.uncounted for r in rows] == [None, "V2", None, "V4"]

@@ -4,9 +4,9 @@ Run: ``uv run uvicorn app.api.main:app --reload`` (needs the database: ``docker 
 ``uv run alembic upgrade head``). Docs at http://localhost:8000/docs.
 
 Startup fails fast, with the fix in the message, when the database URL is missing, the database is
-unreachable or not migrated, the WorldPop, buildings or boundary file can't be used, a public server has no
-access password, or a template file changed without a new version. Then the template files are loaded into
-``campaign_template`` (Ch 1).
+unreachable or not migrated, HCM's tables are not in it, the WorldPop, buildings or boundary file can't be
+used, a public server has no access password, or a template file changed without a new version. Then the
+template files are loaded into ``campaign_template`` (Ch 1).
 """
 
 from __future__ import annotations
@@ -25,7 +25,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.adapters.db.migrate import ensure_schema_current
 from app.adapters.db.session import make_session_factory, transaction
 from app.adapters.geo import PopulationGrid, RoofSource, build_population_grid, build_roof_source
-from app.adapters.hcm.boundary import BoundarySource, HcmResponseError, build_boundary_source
+from app.adapters.hcm.boundary import BoundarySource, HcmResponseError, boundaries_from_file
+from app.adapters.hcm.tables import HcmData, HcmTables
 from app.adapters.llm import LLMProvider, build_llm
 from app.adapters.storage import FileStore, LocalFileStore
 from app.api.access import SharedPassword
@@ -69,8 +70,11 @@ def create_app(
     *,
     population_grid: PopulationGrid | None = None,
     roofs: RoofSource | None = None,
+    hcm: HcmData | None = None,
 ) -> FastAPI:
     """Tests pass their own session factory (test database), boundary tree, temporary store and fake AI.
+
+    Without a boundary tree and a file of one, the boundaries, households and outlines come from HCM's tables.
 
     The database connection is made on startup, not on import, so importing the app needs no database.
     """
@@ -84,6 +88,10 @@ def create_app(
         if app.state.roofs is None:
             app.state.roofs = build_roof_source(settings)
         _prepare_database(app.state.session_factory)
+        if app.state.boundaries is None:
+            tables = HcmTables(app.state.session_factory, settings)
+            tables.check()
+            app.state.boundaries = app.state.hcm = tables
         yield
 
     settings = get_settings()
@@ -97,7 +105,8 @@ def create_app(
     if password := settings.required_access_password():
         app.add_middleware(SharedPassword, password=password)
     app.state.session_factory = session_factory
-    app.state.boundaries = boundaries or build_boundary_source(settings)
+    app.state.boundaries = boundaries or boundaries_from_file(settings)
+    app.state.hcm = hcm
     app.state.file_store = file_store or LocalFileStore(settings.storage_dir)
     app.state.llm = llm or build_llm()
     app.state.population_grid = population_grid
@@ -128,6 +137,7 @@ def create_app(
     app.include_router(microplans.router)
     app.include_router(uploads.router)
     app.include_router(mapping.router)
+    app.include_router(boundaries_routes.areas)
     app.include_router(boundaries_routes.router)
     app.include_router(plan.router)
     app.include_router(outside_data.router)

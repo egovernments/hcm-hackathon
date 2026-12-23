@@ -22,6 +22,7 @@ from app.utils.text import words
 
 HEALTH_AREA = "health_area"
 SETTLEMENT = "settlement"
+SITE = "site"
 
 SHOWN = 3
 COMPARED = 10  # looked at more closely, so that equal names of another kind can't push the right one out
@@ -45,6 +46,7 @@ _KINDS = {
         **_WARD,
     },
     SETTLEMENT: _WARD,  # "Ha" can be the first word of a village name
+    SITE: _WARD,
 }
 _KIND_PATTERN = {level: re.compile(rf"\b({'|'.join(kinds)})\b") for level, kinds in _KINDS.items()}
 _LEADING_ZEROS = re.compile(r"\b0+(?=\d)")

@@ -36,7 +36,7 @@ from app.services.mapping.propose import MappingTools
 from app.services.microplans.commands import get_microplan
 from app.services.outside_data.dashboard import AreaFigures, Source, dashboard_view
 from app.services.planning.fixes import decide_and_fix
-from app.services.planning.places import Position, set_position
+from app.services.planning.places import Placement, Position, set_positions
 
 
 def load_outlines(demo: Demo) -> None:
@@ -110,16 +110,8 @@ def show_camps(demo: Demo) -> None:
 
 def stand_in(demo: Demo, site: str, village: str) -> None:
     where = Position(located_in_id=demo.place_id(village))
-    demo.run(
-        lambda db: set_position(
-            db,
-            demo.plan_id,
-            USER,
-            location_id=demo.place_id(site),
-            position=where,
-            reason="Said by the health area",
-        )
-    )
+    placement = Placement(demo.place_id(site), where, "Said by the health area")
+    demo.run(lambda db: set_positions(db, demo.plan_id, USER, [placement]))
     print(f"  {site} stands in {village}")
 
 

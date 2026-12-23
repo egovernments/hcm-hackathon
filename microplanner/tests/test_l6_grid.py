@@ -109,3 +109,26 @@ def test_a_file_that_cannot_be_used_stops_the_start(tmp_path: Path) -> None:
     for path in (tmp_path / "nowhere.tif", tmp_path / "text.tif", metres):
         with pytest.raises(ConfigurationError, match="can't be used"):
             build_population_grid(settings(worldpop_file=path, worldpop_year=2025))
+
+
+# ---------------------------------------------------------------- outlines
+def outline(first_col: float, last_col: float, *, row: int = 0) -> dict[str, Any]:
+    """A strip through the middle of these squares of one row."""
+    west, east = WEST + (first_col + 0.4) * SQUARE, WEST + (last_col + 0.6) * SQUARE
+    south, north = NORTH - (row + 0.6) * SQUARE, NORTH - (row + 0.4) * SQUARE
+    ring = [[west, south], [east, south], [east, north], [west, north], [west, south]]
+    return {"type": "Polygon", "coordinates": [ring]}
+
+
+def test_an_outline_has_every_square_it_touches(tmp_path: Path) -> None:
+    grid = RasterGrid(grid_file(tmp_path, np.ones((1, 21))), 2025)
+    point = middle_of(0, 0)
+    assert grid.people_near([point], 1, [outline(2, 5)]) == [Near(6, 6), Near(4, 4)]  # 10 squares near it
+    assert grid.people_near([], 1, [outline(0, 9), outline(4, 5)]) == [Near(8, 8), Near(2, 2)]  # the last one
+
+
+def test_an_outline_across_tiles_and_outside_the_grid(tmp_path: Path) -> None:
+    grid = RasterGrid(grid_file(tmp_path, np.ones((2, TILE + 10))), 2025)
+    across, far = outline(TILE - 3, TILE + 3, row=1), outline(5000, 5003)
+    beyond = outline(TILE + 8, TILE + 40)
+    assert grid.people_near([], 1, [across, far, beyond]) == [Near(7, 7), Near(0, 0), Near(2, 2)]

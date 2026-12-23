@@ -69,7 +69,34 @@ def load_shapes(
         raise InvalidInputError(
             "none of these shapes has the HCM code of a boundary in the area of this plan"
         )
+    return save_shapes(
+        session,
+        microplan_id,
+        actor,
+        shapes,
+        label=label,
+        data_year=data_year,
+        sha256=sha256_bytes(data),
+        licence=licence,
+        nodes=nodes,
+        roofs=roofs,
+    )
 
+
+def save_shapes(
+    session: Session,
+    microplan_id: str,
+    actor: Actor,
+    shapes: Shapes,
+    *,
+    label: str,
+    data_year: int,
+    sha256: str,
+    licence: str | None = None,
+    nodes: Mapping[str, BoundaryNode],
+    roofs: RoofSource | None = None,
+) -> ReferenceDataset:
+    """``nodes``: HCM's boundaries in the area of the plan, by code."""
     plan = lock_for_data(session, microplan_id)
     old = find_dataset(session, plan.id, ReferenceSource.BOUNDARY_SHAPES)
     if old is not None:
@@ -82,7 +109,7 @@ def load_shapes(
         label=label,
         data_year=data_year,
         record_count=0,
-        sha256=sha256_bytes(data),
+        sha256=sha256,
         licence=" ".join((licence or "").split()) or None,
         loaded_by=actor.id,
     )

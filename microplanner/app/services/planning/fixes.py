@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.db.models import Issue, MicroplanStatus
+from app.adapters.db.models import Issue, IssueStatus, MicroplanStatus
 from app.adapters.hcm.boundary import BoundarySource
 from app.core.errors import ConflictError, InvalidInputError
 from app.domain.actor import Actor
@@ -16,16 +17,18 @@ from app.services.buildings.camp_issues import HAVE_A_NEXT_BEST
 from app.services.buildings.checks import check_buildings
 from app.services.issues.commands import Decision, decide_issue, get_issue
 from app.services.microplans.commands import lock_microplan
-from app.services.planning.commands import set_assumption, set_override
+from app.services.planning.commands import lock_for_review, set_assumption, set_override
+from app.services.planning.last_places import LAST_PLACE
 from app.services.planning.places import (
     NewSettlement,
     NewSite,
+    Placement,
     Position,
     add_settlement,
     add_site,
     hcm_area,
     move_settlement,
-    set_position,
+    set_positions,
 )
 from app.services.planning.rates import RateBook
 
@@ -105,18 +108,64 @@ def _run(
         case "add_site":
             add_site(session, plan_id, actor, NewSite(**values), reason=reason, issue_id=issue.id)
         case "set_position":
-            place_id = values.pop("location_id")
-            position = Position(**values)
-            set_position(
-                session,
-                plan_id,
-                actor,
-                location_id=place_id,
-                position=position,
-                reason=reason,
-                issue_id=issue.id,
+            set_positions(session, plan_id, actor, [_placement(fix, reason, issue.id)])
+        case "set_positions":
+            set_positions(
+                session, plan_id, actor, [_placement(p, reason, issue.id) for p in values["positions"]]
             )
         case "move_settlement":
             move_settlement(session, plan_id, actor, **values, reason=reason, issue_id=issue.id)
         case _:
             raise ConflictError("this tool can't run the suggested fix yet")
+
+
+def _placement(fix: Mapping[str, Any], reason: str, issue_id: str) -> Placement:
+    where = {k: v for k, v in fix.items() if k not in ("command", "location_id")}
+    return Placement(fix["location_id"], Position(**where), reason, issue_id)
+
+
+def decide_all(
+    session: Session,
+    microplan_id: str,
+    rule: str,
+    decision: Decision,
+    actor: Actor,
+    *,
+    note: str | None = None,
+    boundaries: BoundarySource | None = None,
+) -> int:
+    """Every open issue of one kind, in one transaction: if one fix fails, nothing is decided.
+
+    Returns how many the user decided. A fix can close others of the same kind: those are not counted.
+    """
+    if decision == "accepted" and (count := _place_all(session, microplan_id, rule, actor, note)):
+        return count
+    count = 0
+    for issue_id in _open_ones(session, microplan_id, rule):
+        if get_issue(session, microplan_id, issue_id).status is not IssueStatus.OPEN:
+            continue
+        decide_and_fix(session, microplan_id, issue_id, decision, actor, note=note, boundaries=boundaries)
+        count += 1
+    return count
+
+
+def _place_all(session: Session, microplan_id: str, rule: str, actor: Actor, note: str | None) -> int:
+    """Positions together: the plan and its buildings are checked again once, not after each site."""
+    if rule != LAST_PLACE:
+        return 0
+    lock_for_review(session, microplan_id)
+    placements = []
+    for issue_id in _open_ones(session, microplan_id, rule):
+        issue = decide_issue(session, microplan_id, issue_id, "accepted", actor, note=note)
+        placements.append(_placement(issue.suggested_fix or {}, note or issue.message, issue.id))
+    set_positions(session, microplan_id, actor, placements)
+    return len(placements)
+
+
+def _open_ones(session: Session, microplan_id: str, rule: str) -> list[str]:
+    stmt = (
+        select(Issue.id)
+        .where(Issue.microplan_id == microplan_id, Issue.rule == rule, Issue.status == IssueStatus.OPEN.value)
+        .order_by(Issue.created_at, Issue.message, Issue.id)
+    )
+    return list(session.scalars(stmt))

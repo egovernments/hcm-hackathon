@@ -16,6 +16,8 @@ from app.api.schemas import (
     CODE_PATTERN,
     ChangeLogOut,
     CreateMicroplan,
+    DecideAll,
+    DecidedOut,
     DecideIssue,
     IssueOut,
     MicroplanOut,
@@ -25,7 +27,7 @@ from app.core.config import get_settings
 from app.services.history.change_log import history
 from app.services.issues.commands import list_issues
 from app.services.microplans.commands import create_microplan, list_microplans
-from app.services.planning.fixes import decide_and_fix
+from app.services.planning.fixes import decide_all, decide_and_fix
 from app.services.templates.sync import active_templates
 
 router = APIRouter()
@@ -100,3 +102,12 @@ def decide(
         boundaries=boundaries,
     )
     return IssueOut.model_validate(issue)
+
+
+@router.post("/microplans/{microplan_id}/issues/decide-all", response_model=DecidedOut, tags=["issues"])
+def decide_many(
+    *, plan: TenantPlan, body: DecideAll, db: Db, user: CurrentUser, boundaries: Boundaries
+) -> DecidedOut:
+    """The same answer to every open issue of one ``rule``, such as all transport suggestions."""
+    count = decide_all(db, plan.id, body.rule, body.decision, user, note=body.note, boundaries=boundaries)
+    return DecidedOut(decided=count)

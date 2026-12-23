@@ -1,7 +1,7 @@
 """What outside sources say about the places of a plan (docs/database.md, Ch 10.2).
 
 * Golden set: the people registered in each village, and the middle of their households as its position.
-* WorldPop: the people estimated around the villages of each health area.
+* WorldPop: the people estimated in the outlines of the villages of each health area, and around them.
 
 Worked out when a plan is built and when data is loaded. How far our numbers are off, and what to do about
 it, is in :mod:`.checks`, which runs after every change.
@@ -9,15 +9,17 @@ it, is in :mod:`.checks`, which runs after every change.
 
 from __future__ import annotations
 
-from collections import defaultdict
+import json
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import Text, delete, func, select
+from sqlalchemy import Text, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, aliased
 
 from app.adapters.db.models import (
+    BoundaryShape,
     Location,
     LocationLevel,
     Microplan,
@@ -34,6 +36,7 @@ from app.domain.actor import Actor
 from app.services.boundary_matching.area import Area
 from app.services.boundary_matching.names import HEALTH_AREA, SETTLEMENT
 from app.services.history.change_log import record
+from app.services.outside_data.file_positions import drop_wrong_positions
 from app.services.planning.store import as_table, write_rows
 from app.utils.ids import row_id
 
@@ -48,6 +51,14 @@ class Outside:
     area: Area | None = None  # HCM's part of the tree; only needed for a golden set
     grid: PopulationGrid | None = None
     roofs: RoofSource | None = None
+
+
+@dataclass(frozen=True)
+class _Outline:
+    code: str
+    shape: dict[str, Any]
+    is_in_plan: bool
+    area_code: str | None
 
 
 @dataclass(frozen=True)
@@ -84,6 +95,7 @@ def refresh_values(session: Session, plan: Microplan, outside: Outside) -> None:
         }
         counts = {"golden_set_villages": len(rows), "households_not_in_a_village": not_in_a_village}
 
+    drop_wrong_positions(session, plan.id)
     old = find_dataset(session, plan.id, ReferenceSource.WORLDPOP)
     if old is not None:
         session.delete(old)
@@ -176,34 +188,68 @@ def _others_on_map(session: Session, microplan_id: str, known: Any) -> dict[str,
     }
 
 
+def _outlines(session: Session, plan: Microplan) -> list[_Outline]:
+    """Later ones win a square that both touch: the neighbours', our health areas, our villages."""
+    area_type, village_type = ((plan.level_map or {}).get(level, "") for level in (HEALTH_AREA, SETTLEMENT))
+    is_in_plan = BoundaryShape.path.is_not(None)
+    is_village = func.coalesce(BoundaryShape.path[village_type].astext, "") != ""
+    stmt = (
+        select(
+            BoundaryShape.boundary_code,
+            func.ST_AsGeoJSON(BoundaryShape.shape, 6),
+            is_in_plan,
+            BoundaryShape.path[area_type].astext,
+        )
+        .join(ReferenceDataset, BoundaryShape.reference_dataset_id == ReferenceDataset.id)
+        .where(
+            ReferenceDataset.microplan_id == plan.id,
+            or_(~is_in_plan, BoundaryShape.path[area_type].astext.is_not(None)),
+        )
+        .order_by(is_in_plan, is_village, BoundaryShape.boundary_code)
+    )
+    return [
+        _Outline(code, json.loads(shape), ours, area) for code, shape, ours, area in session.execute(stmt)
+    ]
+
+
 def _estimate(session: Session, plan: Microplan, grid: PopulationGrid, villages: dict[str, _Village]) -> int:
     """The people around the villages of each health area, and of the plan. Returns the number of areas."""
     radius = get_settings().worldpop_radius_km
-    places = list(villages.values())
+    outlines = _outlines(session, plan)
+    # A health area with an outline ends there: around its villages may already be the next district.
+    outlined = {o.code for o in outlines}
+    places = [v for v in villages.values() if v.area_code not in outlined]
     people: dict[str, float] = defaultdict(float)
     squares: dict[str, int] = defaultdict(int)
-    around: dict[str, int] = defaultdict(int)
-    names = {v.area_code: v.area_name for v in places if v.area_code} | {
+    around = Counter(v.area_code for v in villages.values()) | {plan.boundary_code: len(villages)}
+    names = {v.area_code: v.area_name for v in villages.values() if v.area_code} | {
         plan.boundary_code: plan.boundary_name
     }
-    for village, near in zip(places, grid.people_near([v.point for v in places], radius), strict=True):
-        for code in {village.area_code, plan.boundary_code} - {None}:
+    counted = grid.people_near([v.point for v in places], radius, [o.shape for o in outlines])
+    owners: list[_Village | _Outline] = [*places, *outlines]
+    for owner, near in zip(owners, counted, strict=True):
+        if isinstance(owner, _Outline) and not owner.is_in_plan:
+            continue  # the people of a neighbour
+        for code in {owner.area_code, plan.boundary_code} - {None}:
             assert code is not None
             people[code] += near.people
             squares[code] += near.squares
-            around[code] += 1
+    where = f"within {radius:g} km of a village"
+    if outlines:
+        where = f"in the outline of the health area or its villages, else {where}"
     rows = [
         {
             "boundary_code": code,
             "boundary_name": names[code],
             "parent_code": None,
             "value": round(people[code]),
-            "method": f"sum of the squares within {radius:g} km of a village",
+            "method": f"sum of the squares {where}",
             "detail": {"squares": squares[code], "villages": around[code], "within_km": radius},
             "at": None,
         }
         for code in sorted(people)
-        if squares[code]  # otherwise the file is about another country
+        # No squares: the file is about another country. No name: nobody planned or registered there.
+        if squares[code] and code in names
     ]
     if not rows:
         return 0

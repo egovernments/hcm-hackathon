@@ -56,7 +56,7 @@ def write_rows(session: Session, stmt: Insert, rows: Iterable[dict[str, Any]]) -
         connection.execute(stmt, list(batch))
 
 
-def as_number(value: InstrumentedAttribute[Any]) -> ColumnElement[Any]:
+def as_number(value: ColumnElement[Any] | InstrumentedAttribute[Any]) -> ColumnElement[Any]:
     """A slot in SQL, empty for texts. The CASE: the database may cast before it filters by field."""
     return case((func.jsonb_typeof(value) == "number", cast(value, Numeric(asdecimal=False))))
 

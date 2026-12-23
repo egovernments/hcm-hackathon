@@ -13,6 +13,7 @@ from app.services.export.hcm_export import HcmExport
 from app.services.export.hcm_targets import PlanVillage
 from app.services.issues.commands import Decision
 from app.services.mapping.queries import MappingView, SheetMappingView
+from app.services.planning.last_places import EarlierPlace
 from app.services.planning.queries import PlaceDetail, PlaceRow, RateRow
 from app.services.upload.queries import FileView
 
@@ -119,6 +120,17 @@ class DecideIssue(BaseModel):
 
     def own_values(self) -> dict[str, Any]:
         return self.edit.model_dump(exclude_none=True) if self.edit else {}
+
+
+class DecideAll(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rule: str = Field(min_length=1, max_length=CODE_MAX, pattern=CODE_PATTERN, examples=["last_site_place"])
+    decision: Literal["accepted", "rejected"]  # own values need an own look
+    note: str | None = Field(default=None, max_length=NOTE_MAX)
+
+
+class DecidedOut(BaseModel):
+    decided: int
 
 
 class SheetOut(_FromRow):
@@ -296,6 +308,14 @@ class ResolvePlace(BaseModel):
     # Required, so that null ("HCM does not have this place") is always said on purpose.
     boundary_code: str | None = Field(max_length=NAME_MAX, examples=["TST_B_V2"])
     note: str | None = Field(default=None, max_length=NOTE_MAX, examples=["New village, not in HCM yet"])
+
+
+class AreaFound(BaseModel):
+    code: str  # for POST /microplans
+    name: str
+    boundary_type: str
+    path: list[str]  # names above it, from the top down: ["Country", "Province"]
+    has_places: bool  # false: HCM has nothing below it, so a plan can't be made for it
 
 
 class BoundaryFound(BaseModel):
@@ -482,6 +502,35 @@ class MoveSettlement(BaseModel):
     reason: Reason = Field(examples=["Closer to this site"])
 
 
+class EarlierPlaceOut(BaseModel):
+    """A facility of HCM from an earlier campaign."""
+
+    code: str
+    name: str
+    type: str | None
+    is_permanent: bool
+    health_area: str | None
+    boundary_code: str
+    village: str | None
+    latitude: float | None  # empty: only the village is known
+    longitude: float | None
+
+    @classmethod
+    def from_place(cls, place: EarlierPlace) -> Self:
+        latitude, longitude = place.point or (None, None)
+        return cls(
+            code=place.facility.code,
+            name=place.facility.name,
+            type=place.facility.kind,
+            is_permanent=place.facility.is_permanent,
+            health_area=place.area.name if place.area else None,
+            boundary_code=place.facility.boundary_code,
+            village=place.village.name if place.village else None,
+            latitude=latitude,
+            longitude=longitude,
+        )
+
+
 class SetPosition(BaseModel):
     """A site: ``located_in_id`` or a pin. A village: a pin. What is left out stays as it is."""
 
@@ -548,6 +597,14 @@ class DatasetOut(_FromRow):
     sha256: str
     loaded_by: str
     loaded_at: datetime
+
+
+class WithoutPastDataOut(_FromRow):
+    location_id: str
+    name: str
+    health_area: str
+    boundary_code: str | None  # empty: HCM does not have this village
+    population: float | None
 
 
 class ComparisonOut(_FromRow):

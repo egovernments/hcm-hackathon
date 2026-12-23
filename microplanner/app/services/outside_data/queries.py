@@ -6,9 +6,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
-from app.adapters.db.models import Location, ReferenceDataset, ReferenceSource, ReferenceValue
+from app.adapters.db.models import (
+    Location,
+    LocationLevel,
+    LocationValue,
+    ReferenceDataset,
+    ReferenceSource,
+    ReferenceValue,
+)
+from app.services.planning.store import as_number
 
 
 @dataclass(frozen=True)
@@ -65,3 +73,38 @@ def list_comparisons(
     if source is not None:
         stmt = stmt.where(ReferenceDataset.source == source)
     return [ComparisonRow(*row) for row in session.execute(stmt)]
+
+
+@dataclass(frozen=True)
+class WithoutPastData:
+    location_id: str
+    name: str
+    health_area: str
+    boundary_code: str | None  # empty: HCM does not have this village
+    population: float | None
+
+
+def list_without_past_data(session: Session, microplan_id: str) -> list[WithoutPastData]:
+    """The villages of the plan that the last campaign says nothing about. All of them if none is loaded."""
+    area, people = aliased(Location), aliased(LocationValue)
+    registered = (
+        select(ReferenceValue.id)
+        .join(ReferenceDataset, ReferenceValue.reference_dataset_id == ReferenceDataset.id)
+        .where(
+            ReferenceValue.microplan_id == microplan_id,
+            ReferenceDataset.source == ReferenceSource.GOLDEN_SET,
+            ReferenceValue.boundary_code == Location.boundary_code,
+        )
+    )
+    stmt = (
+        select(Location.id, Location.name, area.name, Location.boundary_code, as_number(people.final_value))
+        .join(area, Location.parent_id == area.id)
+        .outerjoin(people, (people.location_id == Location.id) & (people.field == "population"))
+        .where(
+            Location.microplan_id == microplan_id,
+            Location.level == LocationLevel.SETTLEMENT,
+            ~registered.exists(),
+        )
+        .order_by(area.name, Location.name, Location.id)
+    )
+    return [WithoutPastData(*row) for row in session.execute(stmt)]

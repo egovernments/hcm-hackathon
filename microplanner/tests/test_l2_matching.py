@@ -60,6 +60,13 @@ def _propose(
         ("Number of households", "households"),
         ("Number of nets (LLIN)", "nets"),
         ("Bales of 50", "bales"),
+        ("Pop 2026", "population"),
+        ("Aire de santé", "health_area"),
+        ("Population totale", "population"),
+        ("Distance site -> village (km)", "distance_to_site_km"),
+        ("État de la route", "road_condition"),
+        ("Moyen de transport", "transport_mode"),
+        ("Nombre de moustiquaires", "nets"),
     ],
 )
 def test_code_recognises_common_headers(profile: Profile, header: str, field: str) -> None:
@@ -84,6 +91,9 @@ def test_code_recognises_common_headers(profile: Profile, header: str, field: st
         "Number of supervisors",
         "Total",
         "Remarks",
+        "2026",
+        "Moins de 5 ans",
+        "Population moins de 5 ans",
     ],
 )
 def test_a_known_word_inside_a_header_is_not_enough(profile: Profile, header: str) -> None:
@@ -103,6 +113,10 @@ def test_a_known_word_inside_a_header_is_not_enough(profile: Profile, header: st
         "Supervisor name",
         "E-mail",
         "Village chief",
+        "Site in-charge",
+        "Personne de contact",
+        "Chef de village",
+        "Nom du responsable",
     ],
 )
 def test_personal_data_is_caught_without_the_ai(profile: Profile, header: str) -> None:

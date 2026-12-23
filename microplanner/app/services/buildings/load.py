@@ -28,8 +28,6 @@ from app.services.outside_data.compare import find_dataset
 from app.services.planning.rates import add_rates
 from app.utils.ids import row_id
 
-LABEL = "Google Open Buildings"
-LICENCE = "CC BY 4.0"
 NOT_READ = "buildings_not_read"
 SITE_REACH = "site_reach_km"
 PEOPLE_PER_BUILDING = "people_per_building"
@@ -87,11 +85,11 @@ def _read(session: Session, plan: Microplan, roofs: RoofSource) -> str | None:
         id=row_id("ds"),
         microplan_id=plan.id,
         source=ReferenceSource.BUILDINGS,
-        label=LABEL,
+        label=settings.buildings_label,
         data_year=roofs.year,
         record_count=0,
         sha256=roofs.sha256,
-        licence=LICENCE,
+        licence=settings.buildings_licence,
         loaded_by=Actor.system().id,
     )
     session.add(dataset)
@@ -186,7 +184,7 @@ def _inside(roofs: RoofSource, box: Box, settings: Settings) -> list[Roof] | Non
 
 
 def _why_not(roof: Roof, settings: Settings) -> str | None:
-    if roof.confidence < settings.buildings_min_confidence:
+    if roof.confidence is not None and roof.confidence < settings.buildings_min_confidence:
         return UNCERTAIN
     return TOO_SMALL if roof.area_m2 < settings.buildings_min_area_m2 else None
 

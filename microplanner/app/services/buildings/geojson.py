@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter, defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from math import isfinite
 from typing import Any
@@ -35,9 +35,21 @@ class Shapes:
 def read_shapes(name: str, data: bytes) -> Shapes:
     if not name.lower().endswith(EXTENSIONS):
         raise InvalidInputError("the shapes must be a GeoJSON file (.geojson or .json)")
+    shapes = usable_shapes(_features(data))
+    if not shapes.by_code:
+        why = ", ".join(f"{n} {reason.replace('_', ' ')}" for reason, n in shapes.skipped.items())
+        raise InvalidInputError(
+            "no shape of this file can be used"
+            + (f": {why}" if why else "")
+            + '. Each feature needs its HCM code as the property "boundary_code"'
+        )
+    return shapes
+
+
+def usable_shapes(features: Iterable[Mapping[str, Any]]) -> Shapes:
     by_code: dict[str, list[Polygon]] = defaultdict(list)
     skipped: Counter[str] = Counter()
-    for feature in _features(data):
+    for feature in features:
         code = _code(feature.get("properties"))
         geometry = feature.get("geometry")
         geometry = geometry if isinstance(geometry, Mapping) else {}
@@ -52,15 +64,7 @@ def read_shapes(name: str, data: bytes) -> Shapes:
                 by_code[code] += [_polygon(p) for p in ([parts] if kind == "Polygon" else _list(parts))]
             except _BrokenError:
                 skipped[BROKEN] += 1
-    by_code = {code: polygons for code, polygons in by_code.items() if polygons}
-    if not by_code:
-        why = ", ".join(f"{n} {reason.replace('_', ' ')}" for reason, n in skipped.items())
-        raise InvalidInputError(
-            "no shape of this file can be used"
-            + (f": {why}" if why else "")
-            + '. Each feature needs its HCM code as the property "boundary_code"'
-        )
-    return Shapes(by_code, dict(skipped))
+    return Shapes({code: polygons for code, polygons in by_code.items() if polygons}, dict(skipped))
 
 
 class _BrokenError(Exception):
