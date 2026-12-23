@@ -150,7 +150,7 @@ The check also returns the most the teams can do, and a better split where one t
 
 ## 8. Screen
 
-Four views, as in the mock: Today so far, Close the day (four steps with tomorrow's plan beside them), Day summary, Campaign summary. The same page works at phone width. Status colours always come with an icon and a label.
+Four views: During the day, End of day (Decide, Change the plan, Teams and data, Today team by team, with tomorrow's plan beside them), Day summary, Campaign summary. They are reached from a left menu that also holds Day 0, Preparation and the Morning meeting. The same page works at phone width. Status colours always come with an icon and a label.
 
 ## 9. Deployment
 

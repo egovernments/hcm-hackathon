@@ -26,11 +26,11 @@ docker run -p 8080:8080 six-pm-sharp
 | `/api/rules` | The rules file: nine rules with thresholds, evidence, risk and actions |
 | `GET /api/days/{day}` | The day: teams, recommendations with their decisions, tomorrow's plan, the plan check, plan versions. Recommendations are ranked: each has a `rank` and what is `at_stake` (a number and its unit); the order is severity, then the number at stake. Each team in the plan has a `next` list: what it does tomorrow, in plain words |
 | `GET`, `POST`, `DELETE /api/session` | Who is signed in; sign in with an HCM user name and password, or with the login the HCM Console already holds (`{"token", "user"}`); both are checked by HCM and not kept; sign out |
-| `GET /api/days/{day}/live` | Today so far: each team and person as of 14:00, the share of the field day that has passed, and the work done before the day. Read each time, not stored |
+| `GET /api/days/{day}/live` | During the day: each team and person as of 14:00, the share of the field day that has passed, and the work done before the day. Read each time, not stored |
 | `POST /api/days/{day}/runs` | Run the rules again. `{"include_late": true}` counts data that arrived late. Decisions are kept |
 | `POST /api/days/{day}/decisions` | `{"key", "action", "note"}`. A payment exclusion also needs `"confirmed": true` |
 | `DELETE /api/days/{day}/decisions?key=` | Undo a decision |
-| `POST /api/days/{day}/own` | The supervisor's own recommendation: `{"what", "team", "children"}` |
+| `POST /api/days/{day}/own` | The supervisor's own recommendation: `{"what", "team", "children"}` or `{"what", "up"}`. One addressed to a team is stored at once as a notice for the team and the health facility supervisor |
 | `PUT /api/days/{day}/plan` | The supervisor's changes: `{"adjust": {"T2": 10}, "moves": [{"from": "T4", "to": "T1", "n": 73}]}` |
 | `POST /api/days/{day}/plan/validate` | Check a plan without saving it: problems, warnings and a better split |
 | `POST /api/days/{day}/plan/confirm` | Confirm the plan as a new version. Refused while a problem stands |
@@ -41,9 +41,9 @@ docker run -p 8080:8080 six-pm-sharp
 | `/team-plans.html` | One card a team for the next day: target, capacity and the ranked lines the team gets. `?day=N` shows the plan made on Day N. Reads `GET /api/days/N`: `plan.teams`, `plan.published` (with `not_synced`) and `plan.new_data` ([../docs/late-data-and-versions.md](../docs/late-data-and-versions.md)) |
 | `/plan.html`, `GET /api/plan` | The plan before Day 1: each team's people, capacity and stock, the open points with what to do, a suggested day plan and the planned schedule ([../docs/plan-before-day-1.md](../docs/plan-before-day-1.md)) |
 | `POST`, `DELETE /api/campaign/extension` | Add days to the campaign (`{"days", "reason"}`) or take the last extension back. The target stays; what is left is spread over the days left ([../docs/extension-and-handover.md](../docs/extension-and-handover.md)) |
-| `GET /api/days/{day}/notices?to=`, `POST /api/days/{day}/notices/seen` | The notices written when a plan is confirmed: one for the health facility supervisor and one for each team |
+| `GET /api/days/{day}/notices?to=`, `POST /api/days/{day}/notices/seen` | The notices: those written when a plan is confirmed (one for the health facility supervisor and one for each team) and the messages sent to a team during the day (version 0) |
 | `DELETE /api/days/{day}/own?key=` | Remove one of the supervisor's own recommendations |
-| `GET /api/practice`, `POST /api/practice/plan`, `/today`, `/next`, `/restart` | The practice campaign, with `PRACTICE_CAMPAIGN=1`: pick the situations before Day 1 and for a day (`{"situations": [...]}`), start the next day, start again ([../docs/practice-campaign.md](../docs/practice-campaign.md)) |
+| `GET /api/practice`, `POST /api/practice/plan`, `/today`, `/next`, `/restart` | The practice campaign, with `PRACTICE_CAMPAIGN=1`: pick the situations before Day 1 and for a day (`{"situations": [...]}`), start the next day, start again (a testing tool; it has no page) |
 | `GET /api/areas` | The health facility areas of the main campaign (keys and names only), for everyone signed in. Another area of the same campaign can be opened by the one who only sees the confirmed plan; another campaign cannot |
 | `/campaigns.html`, `GET /api/campaigns`, `/api/c/{campaign}/...` | The campaigns the service knows, and every route above for one of them |
 | `/rule-sets.html`, `GET /api/rules/types`, `PUT /api/rules/types/{type}` | The rule set of each campaign type. Only a user with one of `ADMIN_ROLES` can change one |
@@ -59,11 +59,11 @@ Day 1 is closed: it can be read, not changed. Day 2 is today.
 With no database settings it runs on made-up sample data ([sample.py](sample.py)). There are two real sources, both read-only and aggregates only:
 
 - **Postgres** (the demo source, [../docs/read-layer.md](../docs/read-layer.md)): the campaign, ward and six teams in `campaign.json`. Seven of the nine rules can fire: missed children and another team working in the area are not read.
-- **ClickHouse** (the fallback, [clickhouse.py](clickhouse.py)): one campaign, one supervisor's area, one cycle. A "team" is one sub-area under the supervisor's area, shown as Area 1, Area 2 and so on; a team's daily plan is its target divided by the days of the cycle. Six of the nine rules can fire. Today so far is not built on this source.
+- **ClickHouse** (the fallback, [clickhouse.py](clickhouse.py)): one campaign, one supervisor's area, one cycle. A "team" is one sub-area under the supervisor's area, shown as Area 1, Area 2 and so on; a team's daily plan is its target divided by the days of the cycle. Six of the nine rules can fire. During the day is not built on this source.
 
 Postgres is used when both logins are set. People appear only as a short code computed in the database.
 
-On a real source the screen's four views (Today so far, Close the day, Day summary, Campaign summary) draw the API's figures, and decisions and plan changes are stored through the API ([../mock/api-bridge.js](../mock/api-bridge.js)). On sample data decisions and plan changes are also stored through the API, but the figures and wording on screen are the mock's.
+On a real source the screen's views (During the day, End of day, Day summary, Campaign summary) draw the API's figures, and decisions and plan changes are stored through the API ([../mock/api-bridge.js](../mock/api-bridge.js)). On sample data decisions and plan changes are also stored through the API, but the figures and wording on screen are the mock's.
 
 ## Settings
 
