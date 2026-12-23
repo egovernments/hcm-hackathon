@@ -1,0 +1,98 @@
+# Each worker's busiest place of the day. A place is a square of about 11 metres.
+# Positions are compared inside HCM's database and never selected: a row holds counts and times only.
+# Homes that this same worker registered at that place earlier are shown but are no excuse: those may have been made up there as well.
+code: worker_spots
+description: The place, a square of about 11 metres, where a worker recorded the most homes
+subject: WORKER
+hours_after_day: 0
+metrics:
+  - {name: homes_at_spot, unit: homes, min: 1, max: 1000}
+  - {name: spot_share_pct, unit: "% of the worker's homes that day", min: 0, max: 100}
+  - {name: block_workers, unit: workers in the block, min: 1, max: 1000}
+  - {name: block_usual_share_pct, unit: "% at one spot for the usual worker of the block", min: 0, max: 100}
+  - {name: neighbours_share_pct, unit: "% of the homes registered right there by other workers", min: 0, max: 100}
+  - {name: records_per_position, unit: records for each position the phone gave, min: 1, max: 1000}
+  - {name: seconds_per_home, unit: seconds, min: 0, max: 7200}
+
+read:
+  # For each worker and area the place with the most homes. homes is every home of that day, at_spot those at the place. positions is how
+  # many different exact positions the phone gave there. own_homes and others_homes were registered at this place before.
+  # Only what had reached the server when the day ended, like a count at the end of the day.
+  # A delivery that carries the position saved with a home on an earlier day does not tell where the worker was, so it has no place.
+  - name: spots
+    accounts_per_query: 500
+    sql: |
+      WITH visit AS MATERIALIZED (
+          SELECT t.worker, t.projectid, t.child, t.at, coalesce(m.home, b.person) AS home, a.latitude, a.longitude,
+                 CASE WHEN a.latitude <> 0 AND a.longitude <> 0 AND (h.latitude = a.latitude AND h.longitude = a.longitude) IS NOT TRUE
+                      THEN round(a.latitude::numeric, 4) || ',' || round(a.longitude::numeric, 4) END AS place,
+                 CASE WHEN abs(h.latitude - a.latitude) < 0.0002 AND abs(h.longitude - a.longitude) < 0.0002 -- about 20 metres
+                      THEN h.worker = t.worker END AS own
+          FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (
+              SELECT clientcreatedby AS worker, projectid, addressid, projectbeneficiaryclientreferenceid AS child, clientcreatedtime AS at
+              FROM project_task
+              WHERE tenantid = :tenant AND createdby = account.id
+                AND createdtime >= :day_start AND createdtime < :day_end -- server time, the indexed column
+                AND status = 'ADMINISTRATION_SUCCESS' AND clientcreatedby <> '' AND projectid <> ''
+                AND clientcreatedtime >= :day_start AND clientcreatedtime < :day_end
+                AND createdtime >= clientcreatedtime
+              OFFSET 0) AS t
+          CROSS JOIN LATERAL (SELECT beneficiaryclientreferenceid AS person FROM project_beneficiary
+                              WHERE clientreferenceid = t.child LIMIT 1) AS b
+          LEFT JOIN LATERAL (SELECT householdclientreferenceid AS home FROM household_member
+                             WHERE individualclientreferenceid = b.person AND isdeleted IS NOT TRUE LIMIT 1) AS m ON true
+          LEFT JOIN LATERAL (SELECT latitude, longitude FROM address WHERE id = t.addressid LIMIT 1) AS a ON true
+          LEFT JOIN LATERAL (SELECT r.clientcreatedby AS worker, p.latitude, p.longitude FROM household r JOIN address p ON p.id = r.addressid
+                             WHERE r.clientreferenceid = m.home AND r.clientcreatedtime < :day_start LIMIT 1) AS h ON true
+      ), spot AS (
+          SELECT worker, projectid, place, count(DISTINCT home) AS homes, count(DISTINCT child) AS children, min(at) AS first_at, max(at) AS last_at,
+                 count(DISTINCT (latitude, longitude)) AS positions, count(DISTINCT home) FILTER (WHERE own) AS own_homes,
+                 count(DISTINCT home) FILTER (WHERE NOT own) AS others_homes
+          FROM visit WHERE place IS NOT NULL GROUP BY 1, 2, 3
+      ), busiest AS (
+          SELECT DISTINCT ON (worker, projectid) * FROM spot ORDER BY worker, projectid, homes DESC, first_at
+      ), pace AS (
+          SELECT worker, projectid, place, percentile_cont(0.5) WITHIN GROUP (ORDER BY gap) / 60000 AS minutes FROM (
+              SELECT worker, projectid, place, min(at) - lag(min(at)) OVER (PARTITION BY worker, projectid, place ORDER BY min(at)) AS gap
+              FROM visit JOIN busiest USING (worker, projectid, place) GROUP BY worker, projectid, place, home) AS g
+          GROUP BY 1, 2, 3
+      ), everything AS (
+          SELECT worker, projectid, count(DISTINCT home) AS homes FROM visit GROUP BY 1, 2
+      ), found AS MATERIALIZED (
+          SELECT worker_ref(s.worker) AS worker, s.projectid, e.homes, s.homes AS at_spot, s.children, s.positions, s.own_homes, s.others_homes,
+                 coalesce(p.minutes, 0) AS minutes, s.first_at, s.last_at
+          FROM busiest s JOIN everything e USING (worker, projectid) JOIN pace p USING (worker, projectid, place)
+      )
+      SELECT f.worker, area.path AS area, f.homes, f.at_spot, f.children, f.positions, f.own_homes, f.others_homes, f.minutes, f.first_at, f.last_at
+      FROM found f JOIN unnest(:projects, :area_paths) AS area(projectid, path) USING (projectid)
+
+# A worker with several areas counts once: the busiest place of the day, and the homes of all areas.
+# The usual worker of a block is the middle one, the lower of two.
+measure: |
+  WITH busiest AS (
+      SELECT DISTINCT ON (worker) *, sum(homes) OVER (PARTITION BY worker) AS all_homes, regexp_replace(area, '^(.+/)[^/]*/$', '\1') AS block
+      FROM jsonb_to_recordset(:spots::jsonb) AS s(worker text, area text, homes int, at_spot int, children int, positions int, own_homes int,
+                                                 others_homes int, minutes float8, first_at bigint, last_at bigint)
+      ORDER BY worker, at_spot DESC, first_at
+  ), usual AS (
+      SELECT block, count(*) AS workers, percentile_disc(0.5) WITHIN GROUP (ORDER BY round(100.0 * at_spot / all_homes)) AS share
+      FROM busiest GROUP BY block
+  )
+  SELECT worker, area, last_at AS at,
+         at_spot AS homes_at_spot,
+         100.0 * at_spot / all_homes AS spot_share_pct,
+         usual.workers AS block_workers,
+         usual.share AS block_usual_share_pct,
+         100.0 * others_homes / at_spot AS neighbours_share_pct,
+         1.0 * children / positions AS records_per_position,
+         minutes * 60 AS seconds_per_home,
+         jsonb_build_object(
+           'homes_at_the_spot', at_spot,
+           'homes_that_day', all_homes,
+           'deliveries_at_the_spot', children,
+           'first_at', first_at,
+           'last_at', last_at,
+           'usual_share_in_block_pct', usual.share,
+           'minutes_between_homes', round(minutes::numeric, 1),
+           'homes_same_worker_registered_there', own_homes) AS evidence
+  FROM busiest JOIN usual USING (block)

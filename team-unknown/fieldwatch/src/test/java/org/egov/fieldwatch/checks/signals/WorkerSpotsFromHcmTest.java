@@ -1,17 +1,18 @@
-package org.egov.fieldwatch.engine;
+package org.egov.fieldwatch.checks.signals;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
-import org.egov.fieldwatch.TestSettings;
-import org.egov.fieldwatch.config.FieldWatchProperties;
-import org.egov.fieldwatch.engine.SpotSource.Spot;
+import java.util.Map;
+import org.egov.fieldwatch.TestSignals;
+import org.egov.fieldwatch.checks.Reading;
+import org.egov.fieldwatch.engine.HcmDatabase;
+import org.egov.fieldwatch.engine.TestHcm;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -19,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** Counts homes per place in a small made-up HCM database. The campaign day is 15 January. */
-class SpotSourceTest {
+class WorkerSpotsFromHcmTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private static final double LAT = 10.12341, LON = 7.65432;
     private static EmbeddedPostgres postgres;
@@ -49,10 +50,7 @@ class SpotSourceTest {
                 INSERT INTO aa.project VALUES ('root', 'aa', NULL), ('v1', 'aa', 'root.v1'), ('v2', 'aa', 'root.v2'), ('other', 'aa', 'root2.other');
                 INSERT INTO aa.project_address VALUES ('v1', 'v1'), ('v2', 'v2'), ('other', 'v1');
                 """).update();
-        var properties = new FieldWatchProperties("made-up-salt-for-tests", ZONE, "aa", "CMP-1", LocalDate.of(2026, 1, 15),
-                List.of("three", "four", "five"), List.of(), 0, 0,
-                "postgresql://postgres:postgres@localhost:" + postgres.getPort() + "/postgres");
-        hcm = new HcmDatabase(properties, new CampaignDay(properties, TestSettings.TUNING), TestSettings.TUNING);
+        hcm = TestHcm.over(postgres);
     }
 
     @AfterEach
@@ -62,7 +60,7 @@ class SpotSourceTest {
 
     @AfterAll
     static void stop() throws IOException {
-        hcm.close();
+        TestHcm.close(hcm);
         postgres.close();
     }
 
@@ -91,8 +89,16 @@ class SpotSourceTest {
         admin.sql("INSERT INTO aa.household VALUES (?, ?, ?, ?)").params(home, id, worker, at(phoneTime).toEpochMilli()).update();
     }
 
-    private static List<Spot> read() {
-        return new SpotSource(hcm, TestSettings.TUNING).spots();
+    private static List<Reading> read() {
+        return TestSignals.readings(TestSignals.on(hcm, "worker_spots"), Map.of());
+    }
+
+    private static int number(Reading reading, String evidence) {
+        return ((Number) reading.evidence().get(evidence)).intValue();
+    }
+
+    private static double metric(Reading reading, String name) {
+        return reading.metrics().get(name).value().doubleValue();
     }
 
     @Test
@@ -105,13 +111,13 @@ class SpotSourceTest {
         assertThat(read()).singleElement().satisfies(s -> {
             assertThat(s.workerRef()).matches("W-[0-9A-F]{10}");
             assertThat(s.areaPath()).isEqualTo("d1/b1/v1/");
-            assertThat(s.homes()).isEqualTo(4);
-            assertThat(s.homesAtSpot()).isEqualTo(3);
-            assertThat(s.childrenAtSpot()).isEqualTo(4);
-            assertThat(s.positions()).isEqualTo(2);
-            assertThat(s.minutesBetweenHomes()).isEqualTo(10); // 9:00, 9:10 and 9:20
-            assertThat(s.firstAt()).isEqualTo(at("2026-01-15T09:00"));
-            assertThat(s.lastAt()).isEqualTo(at("2026-01-15T09:20"));
+            assertThat(number(s, "homes_that_day")).isEqualTo(4);
+            assertThat(number(s, "homes_at_the_spot")).isEqualTo(3);
+            assertThat(number(s, "deliveries_at_the_spot")).isEqualTo(4);
+            assertThat(metric(s, "records_per_position")).isEqualTo(2); // 4 records at 2 positions
+            assertThat(metric(s, "seconds_per_home")).isEqualTo(600); // 9:00, 9:10 and 9:20
+            assertThat(s.evidence()).containsEntry("first_at", at("2026-01-15T09:00").toString());
+            assertThat(s.at()).isEqualTo(at("2026-01-15T09:20"));
         });
     }
 
@@ -121,8 +127,8 @@ class SpotSourceTest {
         child("h2", 0, 0, "2026-01-15T09:05");
         child("h3", 0, 0, "2026-01-15T09:06");
         assertThat(read()).singleElement().satisfies(s -> {
-            assertThat(s.homes()).isEqualTo(3);
-            assertThat(s.homesAtSpot()).isEqualTo(1);
+            assertThat(number(s, "homes_that_day")).isEqualTo(3);
+            assertThat(number(s, "homes_at_the_spot")).isEqualTo(1);
         });
     }
 
@@ -135,9 +141,9 @@ class SpotSourceTest {
         registered("h4", LAT + 0.0003, LON, "w2", "2026-01-14T09:00"); // 33 metres away
         registered("h5", LAT + 0.0001, LON, "w2", "2026-01-15T00:00"); // registered today
         assertThat(read()).singleElement().satisfies(s -> {
-            assertThat(s.homesAtSpot()).isEqualTo(5);
-            assertThat(s.ownHomes()).isEqualTo(1);
-            assertThat(s.othersHomes()).isEqualTo(2);
+            assertThat(number(s, "homes_at_the_spot")).isEqualTo(5);
+            assertThat(number(s, "homes_same_worker_registered_there")).isEqualTo(1);
+            assertThat(metric(s, "neighbours_share_pct")).isEqualTo(40); // 2 of 5
         });
     }
 
@@ -147,8 +153,8 @@ class SpotSourceTest {
         registered("h1", LAT, LON, "w1", "2026-01-14T09:00");
         registered("h2", LAT, LON, "w1", "2026-01-15T00:00"); // registered today, so the worker was there today
         assertThat(read()).singleElement().satisfies(s -> {
-            assertThat(s.homes()).isEqualTo(3);
-            assertThat(s.homesAtSpot()).isEqualTo(2);
+            assertThat(number(s, "homes_that_day")).isEqualTo(3);
+            assertThat(number(s, "homes_at_the_spot")).isEqualTo(2);
         });
     }
 
@@ -162,9 +168,14 @@ class SpotSourceTest {
     }
 
     @Test
-    void anAreaHasItsOwnRow() {
+    void aWorkerInTwoAreasCountsOnceWithTheBusiestPlace() {
         child("h1", LAT, LON, "2026-01-15T09:00", "v1", "ADMINISTRATION_SUCCESS", 60_000);
         child("h2", LAT, LON, "2026-01-15T09:10", "v2", "ADMINISTRATION_SUCCESS", 60_000);
-        assertThat(read()).extracting(Spot::areaPath).containsExactlyInAnyOrder("d1/b1/v1/", "d1/b1/v2/");
+        child("h3", LAT, LON, "2026-01-15T09:20", "v2", "ADMINISTRATION_SUCCESS", 60_000);
+        assertThat(read()).singleElement().satisfies(s -> {
+            assertThat(s.areaPath()).isEqualTo("d1/b1/v2/");
+            assertThat(number(s, "homes_at_the_spot")).isEqualTo(2);
+            assertThat(number(s, "homes_that_day")).isEqualTo(3);
+        });
     }
 }

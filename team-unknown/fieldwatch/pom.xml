@@ -18,13 +18,16 @@
     <log4j2.version>2.26.1</log4j2.version>
     <commons-lang3.version>3.22.0</commons-lang3.version>
     <opentelemetry.version>1.69.1</opentelemetry.version>
+    <!-- Where eGov's own libraries come from. A mirror can take over: mvn -Degov.nexus.host=... -->
+    <egov.nexus.host>nexus-repo.egovernments.org</egov.nexus.host>
+    <digit.nexus.host>nexus-repo.digit.org</digit.nexus.host>
   </properties>
   <!-- eGov's own libraries, from the same places as the HCM services. Central first, so everything else comes from there. -->
   <repositories>
     <repository><id>central</id><url>https://repo.maven.apache.org/maven2</url><snapshots><enabled>false</enabled></snapshots></repository>
-    <repository><id>egov-releases</id><url>https://nexus-repo.egovernments.org/nexus/content/repositories/releases/</url></repository>
-    <repository><id>egov-snapshots</id><url>https://nexus-repo.egovernments.org/nexus/content/repositories/snapshots/</url><snapshots><enabled>true</enabled></snapshots></repository>
-    <repository><id>digit-snapshots</id><url>https://nexus-repo.digit.org/nexus/content/repositories/snapshots/</url><snapshots><enabled>true</enabled></snapshots></repository>
+    <repository><id>egov-releases</id><url>https://${egov.nexus.host}/nexus/content/repositories/releases/</url></repository>
+    <repository><id>egov-snapshots</id><url>https://${egov.nexus.host}/nexus/content/repositories/snapshots/</url><snapshots><enabled>true</enabled></snapshots></repository>
+    <repository><id>digit-snapshots</id><url>https://${digit.nexus.host}/nexus/content/repositories/snapshots/</url><snapshots><enabled>true</enabled></snapshots></repository>
   </repositories>
   <dependencyManagement>
     <dependencies>

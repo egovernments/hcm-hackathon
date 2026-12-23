@@ -50,6 +50,7 @@ public class HcmDatabase {
     public static final int ALL = Integer.MAX_VALUE;
     private static final List<String> LEVELS =
             List.of("one", "two", "three", "four", "five", "six", "seven", "eight", "nine");
+    private static final Pattern WORKER_REF = Pattern.compile("\\bworker_ref\\(([a-z_.]+)\\)");
     private static final Pattern URL = Pattern.compile("postgres(?:ql)?://([^:/@]+):(.*)@([^/@?]+/[^?]+)(\\?.*)?");
 
     /** Thrown during the rest after a failed read. Nothing was sent to the database. */
@@ -117,6 +118,18 @@ public class HcmDatabase {
             found.addAll(query(sql, values, row));
         }
         return found;
+    }
+
+    /** The rows of one read of a signal file, each as JSON. Read by account when the SQL uses :accounts. worker_ref(column) hashes an id. */
+    public List<String> rows(String sql, int accountsPerQuery, Map<String, Object> more) {
+        String select = asJson(WORKER_REF.matcher(sql).replaceAll(m -> Matcher.quoteReplacement(hashed(m.group(1), "W"))));
+        RowMapper<String> row = (rs, n) -> rs.getString(1);
+        return sql.contains(":accounts") ? queryByAccount(select, accountsPerQuery, more, row) : query(select, more, row);
+    }
+
+    /** Postgres refuses to change data inside such a query, so the SQL of a signal file can only read. */
+    public static String asJson(String sql) {
+        return "SELECT to_json(found)::text FROM (" + sql + "\n) AS found";
     }
 
     /** False for a project above the area level, such as a whole district. Its path has an empty part. */

@@ -12,15 +12,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param engine   the engine's own clock and retries
  * @param stock    stock movements and what workers gave out
  * @param sync     when workers' phones synced
- * @param spot     where workers recorded their visits
- * @param ages     children whose age was changed before a dose
  * @param visit    visits of the campaign day and the days before
- * @param coverage children visited against the target
  * @param review   how long each severity may wait for a supervisor
  */
 @ConfigurationProperties("fieldwatch.tuning")
-public record TuningProperties(Hcm hcm, Engine engine, Stock stock, Sync sync, Spot spot, Ages ages, Visit visit, Coverage coverage,
-                               Review review) {
+public record TuningProperties(Hcm hcm, Engine engine, Stock stock, Sync sync, Visit visit, Review review) {
 
     /**
      * @param poolSize          connections to HCM's database. All teams share it, so keep it small.
@@ -52,22 +48,8 @@ public record TuningProperties(Hcm hcm, Engine engine, Stock stock, Sync sync, S
      */
     public record Sync(int daysBefore, int accountsPerQuery) {}
 
-    /** @param accountsPerQuery accounts read in one query */
-    public record Ages(int accountsPerQuery) {}
-
-    /** @param accountsPerQuery accounts read in one query */
-    public record Spot(int accountsPerQuery) {}
-
     /** @param daysBefore days before the campaign day read to find earlier records of the same cycle */
     public record Visit(int daysBefore) {}
-
-    /**
-     * @param timeToSync time after the campaign day for phones to sync before coverage is judged
-     * @param daysBack   days looked back for the first day of the round. Rounds are about four weeks apart.
-     * @param restDays   quiet days in a row that end the search for the round's first day
-     * @param busyShare  a day is busy with at least 1/busyShare of the busiest day's records
-     */
-    public record Coverage(Duration timeToSync, int daysBack, int restDays, int busyShare) {}
 
     /**
      * @param high            time to start the review of a high flag
