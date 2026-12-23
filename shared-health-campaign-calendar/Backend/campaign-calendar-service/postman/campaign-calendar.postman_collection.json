@@ -326,7 +326,7 @@
                   "pm.test(\"probably the same campaign: warned\", () => pm.expect(pm.response.json().warningDetails.map(w => w.code)).to.include(\"POSSIBLE_DUPLICATE\"));",
                   "pm.test(\"highest score first\", () => { const s = pm.response.json().results.map(r => r.matchScore); pm.expect(s).to.eql([...s].sort((a, b) => b - a)); });",
                   "pm.test(\"cut-offs in the response\", () => { pm.expect(pm.response.json().flagFromPct).to.eql(60); pm.expect(pm.response.json().strongFromPct).to.eql(80); });",
-                  "pm.test(\"busy area: Moma in February\", () => pm.expect(pm.response.json().busyAreaNotices.some(n => n.area === \"MZ_NAMPULA_MOMA\" && n.month === \"2027-02\" && n.campaigns >= 5)).to.be.true);",
+                  "pm.test(\"busy area: Moma in February\", () => pm.expect(pm.response.json().busyAreaNotices.some(n => n.area === \"mozambique/nampula/moma\" && n.month === \"2027-02\" && n.campaigns >= 5)).to.be.true);",
                   "pm.test(\"the calculation is shown\", () => pm.expect(pm.response.json().results.find(r => r.otherCampaign.externalId === \"hcm-demo-polio-nid\").match.calculation).to.eql(\"Place 40 x 2/2 = 40. Dates 30 x 5/7 = 21.43. Type 0 (different types). (40+21.43+0) / 100 = 61%.\"));"
                 ]
               }

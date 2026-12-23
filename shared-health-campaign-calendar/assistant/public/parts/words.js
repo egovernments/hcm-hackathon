@@ -1,5 +1,7 @@
 // Every word the chat itself shows, by language. Answers come in the language of the question.
-// To add a language: copy one block, translate it, and add the language to SPOKEN in voice.js.
+// To add a language: copy one block in words-more.js, translate it, and add the language to SPOKEN in voice.js.
+import { ar, es, hi, sw } from './words-more.js';
+
 const n = (one, many) => (x) => `${x} ${x === 1 ? one : many}`;
 
 const en = {
@@ -101,10 +103,10 @@ const pt = {
   maybeSame: 'Pode já estar no calendário', crowded: (p, m, x) => `${p} tem muitas campanhas em ${m}: ${x}, contando esta.`,
   yourDays: 'As suas datas', role: 'A sua ajuda para o calendário', askName: (name) => `Perguntar a ${name}`,
 };
-const ALL = { en, fr, pt };
-const DATES = { en: 'en-GB', fr: 'fr-FR', pt: 'pt-PT' };
+const ALL = { en, fr, pt, hi, sw, ar, es };
+const DATES = { en: 'en-GB', fr: 'fr-FR', pt: 'pt-PT', hi: 'hi-IN', sw: 'sw-KE', ar: 'ar-EG-u-nu-latn', es: 'es-ES' };
 // The words for a language code such as fr or fr-FR. Without a translation it is English.
 export function wordsFor(code) {
   const lang = Object.hasOwn(ALL, String(code).slice(0, 2)) ? String(code).slice(0, 2) : 'en';
-  return { ...ALL[lang], lang, dates: DATES[lang] };
+  return { ...en, ...ALL[lang], lang, dates: DATES[lang], dir: lang === 'ar' ? 'rtl' : 'ltr' };
 }

@@ -1,5 +1,5 @@
 // Words, dates, numbers and names, the same on every part of the page.
-import { el } from '/assistant/parts/dom.js';
+import { el } from '../parts/dom.js';
 
 export { el };
 export const UNKNOWN = 'not known';

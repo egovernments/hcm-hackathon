@@ -97,6 +97,27 @@ test('usage calls: its own key, and nothing of the old lists is served', async (
   assert.equal((await read()).status, 200);
   for (const old of ['log', 'events']) assert.equal((await read('team-code', old)).status, 404);
 });
+test('usage page: opens under any proxy address, with every file it asks for', async () => {
+  const moved = await fetch(`${root}/`, { redirect: 'manual' });
+  assert.equal(moved.headers.get('location'), '../assistant/usage/');
+  const page = `${on.base.replace('/v1', '')}/usage/`;
+  assert.equal((await fetch(`${page}v1/overview`)).status, 401);
+  const seen = new Set();
+  const load = async (address) => {
+    if (seen.has(address)) return;
+    seen.add(address);
+    const res = await fetch(address);
+    assert.equal(res.status, 200, address);
+    if (!/\.(js|css)$|\/$/.test(address)) return;
+    const text = await res.text();
+    for (const [, there] of text.matchAll(/(?:^import .* from '|(?:href|src)="|url\()([^'")#]+\.(?:js|css|woff2|svg|png))/gm)) {
+      assert.ok(!there.startsWith('/'), `${there} only works at one address`);
+      await load(new URL(there, address).href);
+    }
+  };
+  await load(page);
+  assert.ok(seen.size > 15);
+});
 test('usage: a place the chat could not find reaches the page', async () => {
   await on.ask('Any campaign in Bokkos?');
   assert.deepEqual({ ...on.store.get('SELECT place, outcome FROM question') }, { place: 'Bokkos', outcome: 'none_found' });
@@ -130,6 +151,7 @@ test('usage: a broken usage list does not stop the chat', async () => {
 test('usage: off unless switched on', async () => {
   const off = await up(null);
   assert.equal((await fetch(`${off.base.replace('/assistant/v1', '/usage')}/`)).status, 404);
+  assert.equal((await fetch(`${off.base.replace('/v1', '')}/usage/`)).status, 404);
   assert.throws(() => off.store.get('SELECT 1 FROM usage_event'));
   await off.stop();
 });

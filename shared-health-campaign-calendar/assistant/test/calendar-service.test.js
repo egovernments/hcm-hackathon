@@ -38,6 +38,11 @@ test('areas by name: people see the real names, a state counts as its districts,
   assert.deepEqual(at, { 'x-a': ['D1, North, Testland', 'D2, North, Testland'], 'x-b': ['D1, North, Testland'], 'x-c': ['D2, North, Testland'] });
   assert.deepEqual([s.list()[0].start, s.list()[0].end], ['2027-04-02', '2027-04-06']);
 });
+test('a district listed with its state and country, as HCM sends it, is that district only', async () => {
+  const s = service({ campaigns: [camp('a')], details: { a: { areas: ['testland', 'testland/north', 'testland/north/d1'] } } });
+  await s.sync.now();
+  assert.deepEqual(s.list()[0].areas.map((a) => a.district), ['D1']);
+});
 test('areas by code only: the district and its province are read from the codes', async () => {
   const Boundaries = [['MZ', 'Country'], ['MZ_NAMPULA', 'Province'], ['MZ_NAMPULA_ANGOCHE', 'District'], ['MZ_NAMPULA_ANGOCHE_X', 'Locality'], ['IN_BR_006', 'LGA']].map(([code, type]) => ({ code, type }));
   const s = service({ campaigns: [camp('a')], details: { a: { Boundaries } } });

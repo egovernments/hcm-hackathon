@@ -522,7 +522,8 @@ The area list can come from OpenStreetMap instead of an HCM upload, so external 
 country and campaigns from HCM and from partners land on the same places. **Nigeria is loaded at start** (database
 migration): the country, its 37 states as `Province` and its 773 LGAs as `District`, fetched on 2026-12-23.
 Two more lists load at start: **India / Karnataka** and its 21 LGAs from HCM's boundary export for tenant `kb` (with
-HCM's codes), and **Sierra Leone** and its 13 districts as the DHIS2 demo names them (for DHIS2 campaigns).
+HCM's codes), and **Sierra Leone** and its 13 districts as the DHIS2 demo names them (for DHIS2 campaigns), and **Mozambique**, its 11 provinces and
+156 districts (names from geoBoundaries, source INE and OCHA ROSEA, CC BY 3.0 IGO), for the sample campaigns.
 
 - `POST /v1/areas/_fetchOsm` `{"countryCode": "KE", "levels": [{"adminLevel": 4, "name": "County"}, {"adminLevel": 6,
   "name": "Sub-county"}]}` reads the country (OSM admin level 2) and the levels asked, each place inside its parent,
@@ -696,7 +697,8 @@ GET /v1/campaign/audit-hcm-1/history
 
 ## Demo data (profile `demo`)
 
-Dates in 2027 (UTC), places by made-up HCM codes (no area list, so compared by code). See
+Dates in 2027, the same days in any `CALENDAR_TIMEZONE`. Places are made-up HCM codes for real places in Mozambique's
+area list. See
 `src/main/resources/db/migration/seed/`. Flags are worked out by the rules at startup.
 
 | Campaign (type) | District(s) | Dates | Shows |

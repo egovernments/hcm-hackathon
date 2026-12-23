@@ -1,6 +1,6 @@
 // With the calendar and without it. Every tile is one overlap. The side without is an estimate, and says so. The same rule runs in
 // src/usage/overview.js, which does the counting; here it only places the tiles, so they always add up to the counts.
-import { badge } from '/assistant/parts/time.js';
+import { badge } from '../parts/time.js';
 import { tip } from './charts.js';
 import { count, el, num } from './words.js';
 

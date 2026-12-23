@@ -30,8 +30,7 @@ const stage = (c) => (c.status === 'upcoming' ? c.stage ?? 'upcoming' : c.status
 const TAGS = { running: 'ongoing', upcoming: 'plain', planned: 'planned', confirmed: 'confirmed', finished: 'completed' };
 const SOURCES = { hcm: 'hcm', dhis2: 'dhis2', commcare: 'commcare', reveal: 'reveal' };
 const tags = (t, c) => el('div', { class: 'tags' }, TAGS[stage(c)] && el('span', { class: `tag ${TAGS[stage(c)]}`, text: t.stage[stage(c)] }), c.source && el('span', { class: `tag ${SOURCES[c.source.toLowerCase()] ?? 'plain'}`, text: t.source(c.source) }));
-const campaign = (t, z, today, open) => (r) => el('div', { class: 'item who' }, badge(r), el('div', {}, name(t, r, open), el('div', { class: 'm', text: span(t, r.start, r.end) }), el('div', { class: 'm', text: [where(t, r), r.organisation].filter(Boolean).join('. ') }), tags(t, r),
-  z && rail(bar(z, r), today && num(today) >= z.a && num(today) < z.b ? el('span', { class: 'now', style: z.left(today) }) : null)));
+const campaign = (t, open) => (r) => el('div', { class: 'item who' }, badge(r), el('div', {}, name(t, r, open), el('div', { class: 'm', text: span(t, r.start, r.end) }), el('div', { class: 'm', text: [where(t, r), r.organisation].filter(Boolean).join('. ') }), tags(t, r)));
 
 const score = (t, k) => (Number.isFinite(k.score) ? el('b', { class: 'score', text: t.match(k.score, k.strength) }) : null);
 const reason = (t, k) => (k.reason ? el('details', { class: 'why' }, el('summary', { text: t.whyScore }), el('p', { class: 'm', lang: 'en', text: k.reason }), k.easierToMove && el('p', { class: 'm', text: t.easier(k.easierToMove) })) : null);
@@ -51,7 +50,7 @@ const line = (left, right) => el('div', { class: 'line2' }, el('span', { class: 
 const fold = (title, ...inside) => el('details', { class: 'fold' }, el('summary', { text: title }), inside);
 const monthName = (t, m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString(t.dates, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const weekday = (t, d) => new Date(`${d}T00:00:00Z`).toLocaleDateString(t.dates, { weekday: 'short', timeZone: 'UTC' });
-const everyCampaign = (t, v, about) => v.rows.length > 0 && fold(t.all(v.total), some(t, v.rows, campaign(t, null, null, about.open), 5));
+const everyCampaign = (t, v, about) => v.rows.length > 0 && fold(t.all(v.total), some(t, v.rows, campaign(t, about.open), 5));
 
 // What begins, ends or happens, day by day.
 function agenda(t, v, about) {
@@ -76,17 +75,15 @@ const inside = (t, r) => [r.steps?.length > 0 && el('div', { class: 'item' }, el
 
 const VIEWS = {
   campaigns(t, v, about) {
-    const { today, open } = about;
+    const { open } = about;
     if (v.places) return freePlaces(t, v, about);
     if (v.past) return v.past.length ? past(t, v) : null;
     if (v.organisations?.length) return organisations(t, v, about);
     if (v.agenda?.length) return agenda(t, v, about);
     if (!v.rows.length) return null;
-    // One bar on its own says nothing, so a single campaign is shown without a time line.
-    const z = v.rows.length > 1 ? scale(v.rows.slice(0, 60).flatMap((r) => [r.start, r.end])) : null;
     // One campaign asked for by name: its name stands on the row, so the top says its type.
     const alone = v.rows.length === 1 && v.title === v.rows[0].name;
-    return card(alone ? v.rows[0].type : place(t, v), alone ? null : v.filter ? t.campaigns(v.total) : v.rows[0].type, some(t, v.rows, campaign(t, z, today, open)), v.rows.length === 1 && inside(t, v.rows[0]), z && ends(t, z));
+    return card(alone ? v.rows[0].type : place(t, v), alone ? null : v.filter ? t.campaigns(v.total) : v.rows[0].type, some(t, v.rows, campaign(t, open)), v.rows.length === 1 && inside(t, v.rows[0]));
   },
   clashes(t, v, { open }) {
     if (!v.clashes.length) return null;
@@ -117,7 +114,7 @@ const VIEWS = {
       meets.length > 0 && el('div', { class: 'item m keyed' }, el('span', { class: 'dash', 'aria-hidden': 'true' }), t.yourDays),
       !v.free && (v.before || v.after || own) && el('div', { class: 'item' }, el('b', { class: 'n', text: t.nearest }), el('div', { class: 'two' }, free(t.before, v.before), free(t.after, v.after))),
       v.crowded?.length > 0 && el('div', { class: 'item' }, v.crowded.slice(0, 2).map((b) => el('div', { text: t.crowded(b.place, monthName(t, b.month), b.campaigns) }))),
-      also.length > 0 && el('details', { class: 'fold' }, el('summary', { text: t.alsoHere(also.length) }), some(t, also, campaign(t, null, null, open), 10)),
+      also.length > 0 && el('details', { class: 'fold' }, el('summary', { text: t.alsoHere(also.length) }), some(t, also, campaign(t, open), 10)),
       el('div', { class: 'item m', text: t.notApproval }));
   },
   free(t, v) {

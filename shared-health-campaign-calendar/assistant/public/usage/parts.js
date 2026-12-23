@@ -1,6 +1,6 @@
 // What each part of the page says. A part gets the whole answer of GET v1/overview and returns what to show.
 // null means "not known" and is written so. It is never shown as 0.
-import { diseaseOf, GROUPS } from '/assistant/parts/disease.js';
+import { diseaseOf, GROUPS } from '../parts/disease.js';
 import { bars, columns, dateLine, grid, inDays, parts, waits } from './charts.js';
 import { STATE, match } from './rows.js';
 import { count, date, el, first, known, month, num, plain, span, time, who } from './words.js';

@@ -10,6 +10,8 @@ export function readMarks(raw, links) {
   text = text.replace(/\[link:\s*([^\]\n]*)\]/gi, (_, id) => { const l = links.get(id.trim()); if (l && !found.includes(l)) found.push(l); return ''; });
   const missed = /\[missed\]/i.test(text);
   const declined = /\[declined\]/i.test(text);
+  // A mark written inside a sentence would leave "so ." behind.
+  text = text.replace(/(?:,?\s+(?:so|and|but))?\s*\[(?:missed|declined)\]\s*(?=[.!?,])/gi, '');
   text = tidy(text.replace(/\[\/?(?:message|choices|link|missed|declined)\b[^\]\n]*\]?/gi, ''));
   return { text, choices, links: found, message, missed, declined };
 }

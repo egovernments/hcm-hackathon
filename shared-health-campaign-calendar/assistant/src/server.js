@@ -13,11 +13,15 @@ const STARTS = {
   en: { month: (p) => `What is running ${p ? `in ${p} ` : ''}this month?`, where: (k) => `Where are the campaigns for ${k}?`, clash: (p) => `Any overlaps in ${p}?`, free: (p, d, k) => `Can I run ${k} in ${p} from ${d}?`, changed: 'What changed this week?', what: 'What is this calendar?', add: 'How do I add a campaign?', to: 'to' },
   fr: { month: (p) => `Quelles campagnes sont en cours ce mois-ci${p ? `, ${p}` : ''} ?`, where: (k) => `Où sont les campagnes : ${k} ?`, clash: (p) => `Des chevauchements à ${p} ?`, free: (p, d, k) => `Puis-je mener une campagne ${k} à ${p} du ${d} ?`, changed: 'Qu’est-ce qui a changé cette semaine ?', what: 'À quoi sert ce calendrier ?', add: 'Comment ajouter une campagne ?', to: 'au' },
   pt: { month: (p) => `Que campanhas decorrem este mês${p ? ` em ${p}` : ''}?`, where: (k) => `Onde há campanhas: ${k}?`, clash: (p) => `Há sobreposições em ${p}?`, free: (p, d, k) => `Posso fazer uma campanha de ${k} em ${p} de ${d}?`, changed: 'O que mudou esta semana?', what: 'O que é este calendário?', add: 'Como junto uma campanha?', to: 'a' },
+  hi: { month: (p) => `इस महीने ${p ? `${p} में ` : ''}क्या चल रहा है?`, where: (k) => `${k} के अभियान कहाँ हैं?`, clash: (p) => `${p} में कोई टकराव है?`, free: (p, d, k) => `क्या मैं ${p} में ${d} तक ${k} अभियान चला सकता हूँ?`, changed: 'इस हफ़्ते क्या बदला?', what: 'यह कैलेंडर क्या है?', add: 'अभियान कैसे जोड़ें?', to: 'से' },
+  sw: { month: (p) => `Kampeni zipi zinaendelea mwezi huu${p ? `, ${p}` : ''}?`, where: (k) => `Kampeni za ${k} ziko wapi?`, clash: (p) => `Kuna migongano ${p}?`, free: (p, d, k) => `Naweza kufanya kampeni ya ${k} ${p} tarehe ${d}?`, changed: 'Nini kimebadilika wiki hii?', what: 'Kalenda hii ni nini?', add: 'Naongezaje kampeni?', to: 'hadi' },
+  ar: { month: (p) => `ما الحملات الجارية هذا الشهر${p ? ` في ${p}` : ''}؟`, where: (k) => `أين حملات ${k}؟`, clash: (p) => `هل توجد تداخلات في ${p}؟`, free: (p, d, k) => `هل يمكنني تنفيذ حملة ${k} في ${p} من ${d}؟`, changed: 'ما الذي تغيّر هذا الأسبوع؟', what: 'ما هذا التقويم؟', add: 'كيف أضيف حملة؟', to: 'إلى' },
+  es: { month: (p) => `¿Qué campañas hay este mes${p ? ` en ${p}` : ''}?`, where: (k) => `¿Dónde hay campañas de ${k}?`, clash: (p) => `¿Hay coincidencias en ${p}?`, free: (p, d, k) => `¿Puedo hacer una campaña de ${k} en ${p} del ${d}?`, changed: '¿Qué cambió esta semana?', what: '¿Qué es este calendario?', add: '¿Cómo añado una campaña?', to: 'al' },
 };
 // Six days in the middle of next month, to show how planned dates are checked.
 function sampleDays(today, lang, to) {
   const first = addDays(`${addDays(`${today.slice(0, 7)}-01`, 32).slice(0, 7)}-01`, 11);
-  const last = new Date(`${addDays(first, 5)}T00:00:00Z`).toLocaleDateString({ en: 'en-GB', fr: 'fr-FR', pt: 'pt-PT' }[lang], { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const last = new Date(`${addDays(first, 5)}T00:00:00Z`).toLocaleDateString({ en: 'en-GB', fr: 'fr-FR', pt: 'pt-PT', hi: 'hi-IN', sw: 'sw-KE', ar: 'ar-EG-u-nu-latn', es: 'es-ES' }[lang], { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   return `${Number(first.slice(8))} ${to} ${last}`;
 }
 
@@ -152,7 +156,13 @@ export function createApp({ store, sync, assistant, openTools, config, reads, us
 
   app.use('/assistant/v1', api);
   // Its own key: the key of the chat does not open it.
-  if (usage) app.use('/usage', usage.router({ keyOnly: needs(hasKey(config.usage.key)), notTooFast, fail }));
+  // The page sits under /assistant, so that one proxy address, whatever its name, opens the chat and this page.
+  if (usage) {
+    const page = usage.router({ keyOnly: needs(hasKey(config.usage.key)), notTooFast, fail });
+    app.get('/usage/', (req, res) => res.redirect(`${req.path.endsWith('/') ? '../' : ''}assistant/usage/`));
+    app.use('/usage', page);
+    app.use('/assistant/usage', page);
+  } else app.use('/assistant/usage', (req, res) => fail(res, 404, 'NOT_FOUND', 'There is no such address'));
   app.use('/assistant', express.static(PUBLIC, { setHeaders: (res, file) => { if (file.endsWith('.js')) res.set({ 'Access-Control-Allow-Origin': '*' }); } }));
   app.get('/', (req, res) => res.redirect('/assistant/'));
   app.use((error, req, res, next) => {

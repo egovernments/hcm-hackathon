@@ -5,12 +5,20 @@ import { CLOSE_DAYS, findClashes, findClose, clashBetween, pairOf } from '../cla
 import { addDays, dayPicked, daysBetween, isDay, overlap } from '../dates.js';
 import { placeKey } from '../places.js';
 import { createPlanner } from './plan.js';
+import { diseaseOf, GROUPS } from '../../public/parts/disease.js';
 import { clean, distance, longDay, soundsLike } from './words.js';
 
 const { types: TYPES } = JSON.parse(readFileSync(new URL('../../knowledge/types.json', import.meta.url), 'utf8'));
 // A code first, then the words people use, because other tools send words such as measles-rubella.
 export const typeEntry = (code) => TYPES.find((t) => t.codes.some((c) => clean(c) === clean(code))) ?? TYPES.find((t) => t.words.some((w) => clean(w) === clean(code)));
 export const typeName = (code) => typeEntry(code)?.name ?? code;
+
+const NAMED_IN = ['fr', 'pt', 'hi', 'sw', 'ar', 'es'];
+// Words for a disease that several types of campaign are for.
+const DISEASE_WORDS = {
+  malaria: ['malaria', 'paludisme', 'paludismo', 'malária', 'मलेरिया', 'الملاريا', 'ملاريا'],
+  ntd: ['ntd', 'ntds', 'neglected tropical disease', 'neglected tropical diseases', 'maladies tropicales négligées', 'doenças tropicais negligenciadas'],
+};
 
 // The kind as said inside a sentence, in another language when there is a translation.
 export function kindIn(lang, code) {
@@ -82,6 +90,8 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
     function findPlace(text, { asked = true } = {}) {
       const wanted = clean(text).replace(/\b(district|state|lga|region|province|county|local government area)\b/g, '').replace(/\s+/g, ' ').trim();
       if (!wanted || ['everywhere', 'all', 'anywhere', 'whole calendar'].includes(wanted)) return { everywhere: true };
+      // Places are written in English letters here. A name in other letters is not missing, it has to be looked up again.
+      if (!/\p{Script=Latin}/u.test(wanted) && /\p{L}/u.test(wanted) && !list.some((p) => clean(p.name) === wanted)) return { problem: `Places are written in English letters in this calendar. Write ${text} in English letters and look up again now. Do not say that the place is missing`, placesInCalendar: list.map((p) => p.name).slice(0, 80) };
       const exact = list.filter((p) => clean(p.label) === wanted || clean(p.name) === wanted);
       if (exact.length === 1) return { place: exact[0] };
       if (exact.length > 1) return { problem: `More than one place is called ${text}`, choose: exact.map((p) => (exact.filter((q) => q.label === p.label).length > 1 ? `${p.label} (${p.kind})` : p.label)) };
@@ -97,11 +107,19 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
       if (asked && !near.length && /^[\p{L}\p{M}'’ .,-]{2,60}$/u.test(text) && text.trim().split(/\s+/).length <= 5) unknown = text.trim();
       return { problem: `No campaign in the calendar is in a place called ${text}`, ...(near.length ? { didYouMean: unique(near.map((x) => x.p.label)).slice(0, 4) } : { noSimilarName: true, regionsInCalendar: list.filter((p) => p.kind === 'region').map((p) => p.label).slice(0, 8) }) };
     }
-    function findType(text) {
+    function oneType(text) {
       const wanted = clean(text);
-      const entry = TYPES.find((t) => clean(t.name) === wanted || t.codes.some((c) => clean(c) === wanted) || t.words.some((w) => clean(w) === wanted));
+      const entry = TYPES.find((t) => clean(t.name) === wanted || t.codes.some((c) => clean(c) === wanted) || t.words.some((w) => clean(w) === wanted) || NAMED_IN.some((l) => t[l]?.toLowerCase() === text.trim().toLowerCase()));
       const codes = unique(all.map((c) => c.type)).filter((code) => clean(code) === wanted || (entry && typeEntry(code) === entry));
-      if (codes.length) return { codes, name: typeName(codes[0]) };
+      return codes.length ? { codes, name: typeName(codes[0]) } : null;
+    }
+    function findType(text) {
+      const one = oneType(text);
+      if (one) return one;
+      // "malaria" is no single type: medicine, bednets and spraying are all campaigns against it.
+      const group = Object.keys(GROUPS).find((g) => g !== 'other' && DISEASE_WORDS[g]?.includes(text.trim().toLowerCase()));
+      const ofGroup = group ? unique(all.map((c) => c.type)).filter((code) => diseaseOf({ type: typeName(code) }) === group || diseaseOf({ type: code }) === group) : [];
+      if (ofGroup.length) return { codes: ofGroup, name: `${GROUPS[group].name} (${unique(ofGroup.map(typeName)).join(', ')})` };
       return { problem: `No campaign of the type ${text} is in the calendar`, typesInCalendar: unique(all.map((c) => typeName(c.type))) };
     }
 
@@ -198,7 +216,7 @@ export function createTools({ campaigns, today, syncState = () => null, verdicts
     }
     // A kind of campaign that is planned may not be in the calendar yet, so here it only has to be one we know.
     function knownType(text) {
-      const known = findType(text);
+      const known = oneType(text) ?? {};
       const entry = typeEntry(known.codes?.[0] ?? text) ?? TYPES.find((t) => clean(t.name) === clean(text));
       if (!known.codes && !entry) return null;
       const code = entry?.calendar ?? known.codes?.[0] ?? entry.codes[0];

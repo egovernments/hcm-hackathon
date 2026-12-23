@@ -1,16 +1,16 @@
 // The last look at an answer. A figure or date that was not read from the calendar never reaches the person.
 // Month names in the languages people ask in most, so that a wrong month is caught there too.
 const MONTHS = [
-  'jan january janvier janeiro januari जनवरी', 'feb february février fevrier fevereiro februari फरवरी फ़रवरी', 'mar march mars março marco machi मार्च',
-  'apr april avril abril aprili अप्रैल', 'may mai maio mei मई', 'jun june juin junho juni जून', 'jul july juillet julho julai जुलाई',
-  'aug august août aout agosto agosti अगस्त', 'sep sept september septembre setembro septemba सितंबर सितम्बर', 'oct october octobre outubro oktoba अक्टूबर अक्तूबर',
-  'nov november novembre novembro novemba नवंबर नवम्बर', 'dec december décembre decembre dezembro desemba दिसंबर दिसम्बर',
+  'jan january janvier janeiro januari जनवरी enero يناير', 'feb february février fevrier fevereiro februari फरवरी फ़रवरी febrero فبراير', 'mar march mars março marco machi मार्च marzo مارس',
+  'apr april avril abril aprili अप्रैल أبريل ابريل إبريل', 'may mai maio mei मई mayo مايو', 'jun june juin junho juni जून junio يونيو', 'jul july juillet julho julai जुलाई julio يوليو',
+  'aug august août aout agosto agosti अगस्त أغسطس اغسطس', 'sep sept september septembre setembro septemba सितंबर सितम्बर septiembre setiembre سبتمبر', 'oct october octobre outubro oktoba अक्टूबर अक्तूबर octubre أكتوبر اكتوبر',
+  'nov november novembre novembro novemba नवंबर नवम्बर noviembre نوفمبر', 'dec december décembre decembre dezembro desemba दिसंबर दिसम्बर diciembre ديسمبر',
 ].map((line) => line.normalize('NFC').split(' '));
 const INDEX = new Map(MONTHS.flatMap((names, i) => names.map((n) => [n, i])));
 const monthIndex = (word) => INDEX.get(word.toLowerCase());
 const M = `(${[...INDEX.keys()].sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}\\p{M}])\\.?`;
 const NTH = '(?:st|nd|rd|th|er|º|ª)?';
-const JOIN = '(?:to|and|se|au|et|a|e|hadi|से|-|\u2013)';
+const JOIN = '(?:to|and|se|au|et|a|e|hadi|al|y|إلى|से|-|\u2013)';
 const DAY_FIRST = new RegExp(`(?<!\\d)(\\d{1,2})${NTH}(?:\\s*${JOIN}\\s*(\\d{1,2})${NTH})?\\s+(?:of\\s+|de\\s+)?${M}`, 'giu');
 const MONTH_FIRST = new RegExp(`(?<![\\p{L}\\p{M}])${M}\\s+(\\d{1,2})${NTH}(?!\\d)(?:\\s*(?:to|-|\u2013)\\s*(\\d{1,2})(?!\\d))?`, 'giu');
 const ISO = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
