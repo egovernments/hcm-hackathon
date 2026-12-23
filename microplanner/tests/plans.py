@@ -196,6 +196,9 @@ class Plan:
     def comparison(self, **params: Any) -> list[Json]:
         return list(self._ok(self.client.get(f"{self.url}/comparison", params=params)))
 
+    def dashboard(self) -> Json:
+        return dict(self._ok(self.client.get(f"{self.url}/dashboard")))
+
     def gaps(self, source: str) -> dict[str, tuple[float, float | None]]:
         """HCM's name of the place -> the number of the source, and how far ours is off."""
         rows = self.comparison(source=source, limit=500)

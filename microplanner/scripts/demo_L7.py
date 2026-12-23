@@ -1,10 +1,11 @@
-"""L7 demo: whose is every building, a village the plan missed, and where an extra camp helps.
+"""L7 demo: whose is every building, a village the plan missed, where an extra camp helps, the overview.
 
     docker compose up -d db
     uv run python scripts/demo_L7.py
 
 Uses its own database (``<name>_demo``, recreated on every run), a temporary folder and the invented data of
-the tests: HCM tree, households, outlines and buildings. Compare with docs/database.md, Ch 10.9.
+the tests: HCM tree, households, outlines and buildings. Compare with docs/database.md, Ch 10.9 and 10.12
+(without WorldPop: this demo has no grid).
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from app.services.buildings.switch import switch_on
 from app.services.issues.commands import list_issues
 from app.services.mapping.propose import MappingTools
 from app.services.microplans.commands import get_microplan
+from app.services.outside_data.dashboard import AreaFigures, Source, dashboard_view
 from app.services.planning.fixes import decide_and_fix
 from app.services.planning.places import Position, set_position
 
@@ -53,6 +55,32 @@ def load_outlines(demo: Demo) -> None:
             roofs=demo.roofs,
         )
     )
+
+
+def _source(source: Source | None) -> str:
+    if source is None:
+        return "—"
+    return f"{source.value:,.0f}" + (
+        f" ({source.gap_percent:+.1f}%)" if source.gap_percent is not None else ""
+    )
+
+
+def show_dashboard(demo: Demo) -> None:
+    board = demo.run(lambda db: dashboard_view(db, get_microplan(db, demo.plan_id)))
+    print(
+        f"  {'Area':<14} {'People':>7} {'Registered':>16} {'Buildings → people':>22} {'In reach':>9}  Needs"
+    )
+    rows: list[AreaFigures] = [*board.areas, board.total]
+    for area in rows:
+        buildings = (
+            f"{area.buildings:,} → {_source(area.building_people)}" if area.buildings is not None else "—"
+        )
+        reach = f"{area.in_reach:.0%}" if area.in_reach is not None else "—"
+        registered = _source(area.registered)
+        print(
+            f"  {area.name:<14} {area.people:>7,.0f} {registered:>16} {buildings:>22} {reach:>9}"
+            f"  {area.attention.value}: {', '.join(area.reasons) or 'nothing'}"
+        )
 
 
 def show_colours(demo: Demo) -> None:
@@ -137,6 +165,8 @@ def main() -> None:
         show_colours(demo)
         print()
         show_findings(demo)
+        title("The districts overview: which areas need someone first")
+        show_dashboard(demo)
         title("What each extra camp would bring")
         show_camps(demo)
         title("The user adds the missed village, with the number of people")

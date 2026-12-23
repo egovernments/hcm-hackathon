@@ -564,6 +564,41 @@ class ComparisonOut(_FromRow):
     detail: dict[str, Any]
 
 
+class SourceOut(_FromRow):
+    value: float
+    gap_percent: float | None  # of the plan's number; empty: the plan has no people there
+
+
+class AreaFiguresOut(_FromRow):
+    """One health area of the districts overview, or the whole plan (``location_id`` empty)."""
+
+    location_id: str | None
+    name: str
+    boundary_code: str | None
+    villages: int
+    sites: int
+    people: float  # the plan's
+    registered: SourceOut | None  # last campaign's households; empty: none loaded
+    villages_missing: int  # last campaign reached them, the plan does not have them
+    people_missing: float
+    worldpop: SourceOut | None  # empty: no WorldPop on this server, or too few villages on the map
+    buildings: int | None  # in villages of the plan; empty: buildings are switched off
+    building_people: SourceOut | None  # buildings x people per building
+    in_reach: float | None  # share of those buildings whose site is in reach
+    buildings_by_status: dict[str, int]
+    open_issues: dict[str, int]  # by severity
+    attention: str  # act, check or fine
+    reasons: list[str]  # why, in words
+
+
+class DashboardOut(_FromRow):
+    is_built: bool
+    sources: list[str]  # what was loaded
+    gap_limit_percent: float  # MP_SOURCE_GAP_PERCENT: a larger difference needs a look
+    total: AreaFiguresOut
+    areas: list[AreaFiguresOut]  # those that need someone first, then by name
+
+
 class BuildingsOut(_FromRow):
     is_on: bool
     dataset: DatasetOut | None  # empty: off, not built yet, or not read; then an issue says why

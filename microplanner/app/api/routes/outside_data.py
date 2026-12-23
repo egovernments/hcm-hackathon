@@ -8,7 +8,7 @@ from fastapi import APIRouter, Form, Query, UploadFile, status
 
 from app.adapters.db.models import ReferenceSource
 from app.api.deps import Boundaries, CurrentUser, Db, Grid, Roofs, TenantPlan
-from app.api.schemas import NAME_MAX, ComparisonOut, DatasetOut
+from app.api.schemas import NAME_MAX, ComparisonOut, DashboardOut, DatasetOut
 from app.core.config import get_settings
 from app.services.buildings.shapes import load_shapes, remove_shapes
 from app.services.outside_data.commands import (
@@ -17,6 +17,7 @@ from app.services.outside_data.commands import (
     load_golden_set,
     remove_golden_set,
 )
+from app.services.outside_data.dashboard import dashboard_view
 from app.services.outside_data.queries import list_comparisons, list_datasets
 
 router = APIRouter(prefix="/microplans/{microplan_id}", tags=["outside data"])
@@ -121,3 +122,12 @@ def comparison(
     """Every outside number next to ours: places the plan does not have, then the largest differences."""
     rows = list_comparisons(db, plan.id, source=source, offset=offset, limit=limit)
     return [ComparisonOut.model_validate(r) for r in rows]
+
+
+@router.get("/dashboard", response_model=DashboardOut)
+def dashboard(plan: TenantPlan, db: Db) -> DashboardOut:
+    """The districts overview: per health area, the plan next to every source, and what needs a look first.
+
+    Reads only. A source that was not loaded is empty, never zero.
+    """
+    return DashboardOut.model_validate(dashboard_view(db, plan))

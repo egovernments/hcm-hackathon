@@ -89,6 +89,7 @@ GeoTIFF of the country on the server (`MP_WORLDPOP_FILE` and `MP_WORLDPOP_YEAR`,
 curl -H "X-User-Id: u_91c2" -F "file=@tests/fixtures/golden_set.csv" -F "label=LLIN 2025 (synthetic)" \
     -F "data_year=2025" $API/reference-datasets/golden-set
 curl $API/comparison                                            # every source next to our numbers
+curl $API/dashboard                                             # per health area: the plan, every source, what needs a look
 ```
 
 `scripts/demo_L6_score.py` plants errors in an invented district and counts how many the comparison finds.
