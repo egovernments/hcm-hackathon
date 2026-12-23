@@ -551,7 +551,7 @@ async function writeChild(
     if (!line.referralReason) {
       return { ...base, beneficiary: member.beneficiary, alreadyPresent: true };
     }
-    const [referral, referralExisted] = await writeReferral(writer, context, capture, line, child, name, notes, saved);
+    const [referral, referralExisted] = await writeReferral(writer, context, capture, result, line, child, name, notes, saved);
     return { ...base, beneficiary: member.beneficiary, referral, alreadyPresent: referralExisted };
   }
 
@@ -578,7 +578,7 @@ async function writeChild(
     // Referring writes NO task. `BENEFICIARY_REFERRED` is in the enum but
     // nothing in HCM or the reference app ever writes it, and a task would
     // put a delivery that did not happen into the campaign's numbers.
-    const [referral, referralExisted] = await writeReferral(writer, context, capture, line, child, name, notes, saved);
+    const [referral, referralExisted] = await writeReferral(writer, context, capture, result, line, child, name, notes, saved);
     return {
       ...base,
       beneficiary,
@@ -651,7 +651,7 @@ async function writeChild(
 
   // A sick child who was dosed anyway: the delivery stands and the referral is added.
   if (line.status === 'delivered' && line.referralReason) {
-    const [referral, referralExisted] = await writeReferral(writer, context, capture, line, child, name, notes, saved);
+    const [referral, referralExisted] = await writeReferral(writer, context, capture, result, line, child, name, notes, saved);
     return {
       ...base,
       beneficiary,
@@ -664,10 +664,21 @@ async function writeChild(
   return { ...base, beneficiary, task, alreadyPresent: beneficiaryExisted && taskExisted };
 }
 
+/** The eligibility answers for a referral, or nothing when there are none. */
+function referralChecklist(
+  context: WriteContext,
+  result: VisitResult,
+  individualIndex: number,
+): { additionalFields?: Record<string, string> } {
+  const answers = context.checklist?.(result, individualIndex, false) ?? {};
+  return Object.keys(answers).length ? { additionalFields: answers } : {};
+}
+
 async function writeReferral(
   writer: HcmWriter,
   context: WriteContext,
   capture: VisitCapture,
+  result: VisitResult,
   line: DeliveryLine,
   child: IndividualRecord,
   name: string,
@@ -688,6 +699,9 @@ async function writeReferral(
         // Called optional by the model; omitting it makes the service NPE
         // on `existingProjects`, so it is always sent.
         projectId: context.projectId,
+        // The eligibility answers, in this same request: a referred child has
+        // no task to carry them, and the referral is asked before the dose.
+        ...referralChecklist(context, result, line.individualIndex),
       }),
     { id: '', clientReferenceId: referralRef, symptom },
   );

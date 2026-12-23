@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
-import { HcmError, type TaskInput, type VisitLookup } from './client';
+import { HcmError, type ReferralInput, type TaskInput, type VisitLookup } from './client';
 import { clientRef, REF_SUFFIX } from './refs';
 import { writeSkip, writeVisit, type HcmWriter, type WriteContext } from './write';
 
@@ -66,6 +66,7 @@ const unhandled = () =>
 function fakeWriter(lookups: Array<VisitLookup | Error>) {
   const calls: string[] = [];
   const tasks: TaskInput[] = [];
+  const referrals: ReferralInput[] = [];
   let id = 0;
   const next = (prefix: string) => `${prefix}-${(id += 1)}`;
   let lookupIndex = 0;
@@ -110,10 +111,11 @@ function fakeWriter(lookups: Array<VisitLookup | Error>) {
     },
     createReferral: async (input) => {
       calls.push(`referral ${input.clientReferenceId}`);
+      referrals.push(input);
       return { id: next('r'), clientReferenceId: input.clientReferenceId, symptom: input.symptom };
     },
   };
-  return { writer, calls, tasks };
+  return { writer, calls, tasks, referrals };
 }
 
 test('a first send creates every record', async () => {
@@ -285,4 +287,26 @@ test('checklist answers ride on the task create, for a dosed child and a refused
   assert.equal(tasks[0]!.additionalFields?.['outcome'], 'delivered', "Dastak's own fields stay");
   assert.equal(tasks[1]!.additionalFields?.['ec1'], 'child 2');
   assert.equal(tasks[1]!.additionalFields?.['ACTION3'], undefined, 'no delivery checklist for a refusal');
+});
+
+test("a referred child's eligibility answers ride on the referral create, with no task", async () => {
+  const withChecklist: WriteContext = {
+    ...context,
+    checklist: (_result, index, dosed) => (index === 1 ? { ec1: 'YES', ...(dosed ? { ACTION3: 'true' } : {}) } : {}),
+  };
+  const referred: VisitResult = {
+    ...result,
+    individuals: [...result.individuals, { name: 'Test Child Two', isHead: false, age: 3 }],
+    delivery: [
+      { individualIndex: 1, product: 'SPAQ 2', status: 'referred', referralReason: 'child_sick' },
+      { individualIndex: 2, product: 'SPAQ 2', status: 'referred', referralReason: 'child_sick' },
+    ],
+    hcmOutcome: 'referred',
+  };
+  const { writer, calls, tasks, referrals } = fakeWriter([empty()]);
+  await writeVisit(writer, withChecklist, capture, referred);
+  assert.equal(tasks.length, 0, 'no task for a referral');
+  assert.equal(calls.filter((c) => c.startsWith('referral')).length, 2, 'one create per referral, no extra call');
+  assert.deepEqual(referrals[0]!.additionalFields, { ec1: 'YES' }, 'eligibility only, never the delivery checklist');
+  assert.equal(referrals[1]!.additionalFields, undefined, 'no answers: no additionalFields at all');
 });

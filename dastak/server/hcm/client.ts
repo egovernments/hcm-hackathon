@@ -233,6 +233,8 @@ export interface ReferralInput {
   beneficiaryId?: string;
   /** Existence is checked live if sent, so omit it rather than guess. */
   projectId?: string;
+  /** The child's eligibility checklist answers, by question code. Omitted when empty. */
+  additionalFields?: Record<string, string>;
 }
 
 export interface ReferralRecord {
