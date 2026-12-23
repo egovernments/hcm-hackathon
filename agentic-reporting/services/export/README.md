@@ -90,7 +90,7 @@ A section with no `query.kind` but with `data.rows` (the neutral report model) i
 - **Maps**: one pin per place, at the average position of its records, coloured and signed by status or value, as in Studio. Averages of home positions are rounded to about 1 km. A map of homes with no place is counted in squares, as in Atlas; squares and places with fewer than five homes are left out. Partner files leave that map out.
 - Text from users is escaped everywhere, including spreadsheet formulas.
 
-The rules for partner files are still being tightened. Demo headers are simulated sign-in: anyone on the private network could send them.
+What partner files can't promise yet: [PRIVACY.md](../../PRIVACY.md). Demo headers are simulated sign-in: anyone on the private network could send them.
 
 **Words in partner files:** a note, conclusion or text part is left out unless it has `internalOnly: false`. A subtitle is always left out. A title someone typed is replaced by the catalogue's unless the report has `titleForPartners: true`. A part's typed title needs `internalOnly: false` on that part. Share settles its `titlesForPartners` list itself and marks the parts it sends; this service does not read that list, so another caller's unmarked parts get a title made from their question.
 

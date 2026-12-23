@@ -84,7 +84,7 @@ test("the parts coverage is worked out from: open inside the campaign team, neve
   for (const k of ["target_achievement", "population_coverage", "net_coverage"]) assert.equal(roleRules(P, "HCMDEMO", "partner").measures[k].how, "shown");
   for (const [r, how] of [["supervisor", true], ["partner", true], ["district", false], ["state", false]]) assert.equal(roleRules(P, "HCMDEMO", r).splits.lga_without_target.how === "never", how, r);
 });
-test("a partner total that rests on one facility is left out, and can't be worked out from the others", async () => {
+test("a partner total that rests on one facility is left out, and another one with it", async () => {
   const t = P.data.partner_table, base = Object.fromEntries(t.counts.flatMap((c) => [[c, 0], [`n_${c}`, 0]])), row = (lga, treated, cov, facilities, without) => ({ ...base, campaign: "SMC 2026", campaign_type: "SMC", cycle: "Cycle 1", country: "X", state: "S", lga, target: 1000, n_target: facilities, records: treated, n_records: facilities, treated, n_treated: facilities, spaq1: treated, n_spaq1: facilities, cov_records: cov, n_cov_records: facilities - without, cov_treated: cov, n_cov_treated: facilities - without, n_gap_cov_records: without, n_gap_cov_treated: without });
   const make = (rows) => partnerRows(P, "HCMDEMO", "x", 10, async () => rows), get = (r, lga) => r.rows.find((x) => x.lga === lga);
   const none = await make([row("A", 500, 500, 5, 0), row("B", 600, 600, 5, 0)]); assert.equal(get(none, "A").cov_treated, 500);

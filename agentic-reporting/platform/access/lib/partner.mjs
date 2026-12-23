@@ -1,5 +1,5 @@
 // Builds the one table partners get: totals per campaign, cycle and LGA. A count that is under 10 anywhere in a state is
-// left out for that state. If it could then be worked out by subtraction, a second one is left out too. `solvable` is the proof: it treats every
+// left out for that state. If it could then be worked out by subtraction, a second one is left out too. `solvable` looks for such blanks: it treats every
 // sum a reader could know as an equation, and lists the blanks those equations give away.
 export const LEAST_FACILITIES = 2;
 /** Coverage counts only facilities with a target. "treated" less this is what the others did, which may be one facility. */

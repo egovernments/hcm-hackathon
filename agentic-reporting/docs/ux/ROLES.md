@@ -44,7 +44,7 @@ Personal data is not in the matrix because no role gets it. Everyone sees counts
 2. **The server decides.** The screen explains the limit; it is never the only guard.
 3. **Sharing never widens access.** A link opens with the reader's own limits. A file is built with the narrower of the sender's and the recipient's.
 4. **A partner version is built fresh** from partner-safe columns. It is not the internal file with columns hidden.
-5. **Hidden totals must not be guessable.** If one small count is hidden, hide a second or the total.
+5. **Hidden totals must not be guessable.** This is the goal, and it isn't reached yet. If one small count is hidden, hide a second or the total.
 6. **Schedules re-check at sending time.** If the owner's access has ended, stop and tell the next person up.
 7. **Log** builds, views of distributor rows, downloads, shares, schedules, publishes, approvals and refusals: who (role or code), what, area, when. Never the figures.
 8. **Say what is hidden:** "Hidden for your role", not a silent gap.

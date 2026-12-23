@@ -497,7 +497,7 @@ partner_table:
   counts: [target, records, treated, not_treated, absent, refused, ineligible, referred, died, migrated, house_closed, no_stock, failed,
     redose, households_visited, people_covered, target_people, target_households, target_nets, nets, spaq1, spaq2,
     cov_records, cov_treated, cov_households, cov_people, cov_nets]           # the cov_ ones count only facilities with a target: the top of each coverage percentage
-  # A total resting on fewer than two facilities is left out too, and so is anything that would let it be worked out.
+  # A total resting on fewer than two facilities is left out too, and so are some that would give it away.
   adds_up:
     records: [treated, not_treated]
     not_treated: [absent, refused, ineligible, referred, died, migrated, house_closed, no_stock, failed]

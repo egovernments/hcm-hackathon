@@ -19,7 +19,7 @@ Status: 23 December 2026. Everything here runs on made-up data. "Known limits of
 | Partner | the states they support, in partner versions only | district |
 | Access administrator | none: looks after people and access | no campaign figures |
 
-- **Small counts:** for partners, counts from 1 to 9 are held back, and so are some larger counts and percentages. Other roles see exact counts. Rules for partner versions are still being tightened.
+- **Small counts:** for partners, counts from 1 to 9 are held back, and so are some larger counts and percentages. Other roles see exact counts. Some of these held-back figures can still be worked out from the ones that are shown. This must be closed before a real partner gets an account.
 - **Partners** get refusals, referrals and deaths only as totals by area. They never get single visits or distributors, the reasons for a single refusal or referral, side effects, stock, phone sync or data-quality checks.
 - Exact places of homes are closed to every role.
 - National, state, district, supervisor and analyst can see single visits in their area, without names. All of these except national can also see figures for one distributor, by code. State and analyst can download whole datasets for their area too.

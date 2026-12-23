@@ -24,4 +24,4 @@ for (const p of who.people.filter((x) => x.roles[0] === "partner" && x.tenant ==
     bad += found.length; console.log(`${found.length ? "WRONG" : "right"}  ${p.username} (${state}), ${campaign}, by ${by.filter(Boolean).join(" and ")}: ${list.length} cells, ${counts.length} counts and ${rates.length} rates open, ${hidden.length} empty, ${secrets.length} withheld numbers tried${found.length ? `; ${found.length} formulas give one away: ${[...new Set(found)].slice(0, 6).join("; ")}` : ""}`);
   }
 }
-d.close(); console.log(bad ? `${bad} wrong` : "Nothing withheld can be worked out this way."); process.exit(bad ? 1 : 0);
+d.close(); console.log(bad ? `${bad} wrong` : "This check found nothing withheld that can be worked out. It is no proof that there is nothing."); process.exit(bad ? 1 : 0);

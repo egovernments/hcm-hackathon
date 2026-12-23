@@ -88,7 +88,7 @@ It proves itself with a signed ticket, `Authorization: Service <ticket>`: header
 
 ## As a partner sees it
 
-`POST /api/campaign_partner/query` gives national (every state) and state officers (their own) exactly what a partner of that place gets. A left-out number is `null`, and so is every total that contains one. Others get 404. In a partner version every number must come from here: one from the ordinary address beside them can give a left-out one away. `matrix/as-partner.mjs` treats all answers together as equations and checks that no left-out number and no single facility's gap can be worked out.
+`POST /api/campaign_partner/query` gives national (every state) and state officers (their own) exactly what a partner of that place gets. A left-out number is `null`, and so is every total that contains one. Others get 404. In a partner version every number must come from here: one from the ordinary address beside them can give a left-out one away. `matrix/as-partner.mjs` looks for left-out numbers that can be worked out from these answers. Finding none is no proof that there are none: see [PRIVACY.md](../../../PRIVACY.md).
 
 ## Descriptions for a program
 
