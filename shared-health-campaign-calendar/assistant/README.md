@@ -132,6 +132,7 @@ A question that passed is not asked again until the rules, look-ups or model cha
 - Rounds inside an HCM campaign are not shown: the calendar service does not give them out.
 - Tried with the real Claude (Haiku) on made-up campaigns and, with a few dozen questions, on the team's calendar service.
 - The number check catches a figure that was never looked up. It cannot catch a real date used in the wrong place, so read the picture, which is drawn from the data.
+- Listening waits 15 seconds for the first words and ends after 4 seconds of quiet, at most 90 seconds in all (`LISTEN` in `public/parts/voice.js`). The longer wait has not been tried with a real voice yet.
 - Listening and reading aloud were tried by one person in Chrome. The voices differ by browser: the most natural one it has is picked, in the language of the answer. The line being read is marked, and the word too where the voice reports it (Google's voices do not). Online voices (Google in Chrome, Microsoft in Edge) receive the text that is read.
 - The Docker image was built and run on one laptop, with the calendar service read live and messages sent to a test mail server. It has not run on the shared server, and no message has gone through a real mail provider yet.
 - Without AI it understands only short English questions.
