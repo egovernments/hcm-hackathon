@@ -115,7 +115,7 @@ function Answer({ a, next }) {
       <details className="fw-ask-about">
         <summary>About this answer</summary>
         {a.understood.length > 0 && <p>Looked up: {named(a.understood.join(" · "))}</p>}
-        <p>{a.sentToAi == null ? "No AI was used for this answer." : <>The AI read only this, and the names of our rules: <q>{a.sentToAi}</q></>}</p>
+        <p>{a.sentToAi == null ? "No AI was used for this answer." : <>The AI read only this, and the names of our rules and numbers: <q>{a.sentToAi}</q></>}</p>
         {next}
       </details>
     </>
@@ -188,7 +188,7 @@ function AskPanel({ info, refresh, talk, setTalk, onClose }) {
             <h3 id="fw-ask-start">What would you like to know?</h3>
             <p>{typed ? "Pick a question, or type your own below." : "Typed questions are switched off. These questions work without AI."}</p>
             <Questions questions={info.Questions} disabled={ask.isPending} pick={pick} />
-            {typed && <p className="private"><Icon name="shield" /><span>The AI reads only your question and the names of our rules. It never sees flags or answers.</span></p>}
+            {typed && <p className="private"><Icon name="shield" /><span>The AI reads only your question and the names of our rules and numbers. It never sees flags or answers.</span></p>}
           </div>
         )}
         {talk.map((t, i) => (

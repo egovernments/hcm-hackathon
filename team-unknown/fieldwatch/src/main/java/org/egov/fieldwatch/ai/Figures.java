@@ -8,7 +8,12 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.egov.fieldwatch.ai.FigureFile.Figure;
+import org.egov.fieldwatch.ai.QuestionModel.Choice;
 import org.egov.fieldwatch.ai.QuestionModel.FigureName;
+import org.egov.fieldwatch.ai.QuestionModel.Severity;
+import org.egov.fieldwatch.ai.QuestionModel.Show;
+import org.egov.fieldwatch.ai.QuestionModel.Sort;
+import org.egov.fieldwatch.ai.QuestionModel.State;
 import org.egov.fieldwatch.checks.signals.SignalFiles;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -26,6 +31,12 @@ class Figures {
     private static final Pattern NEVER = Pattern.compile("(?i)%|\\b(percent|target|coverage|population|missed|left|remain|balance|side effect|budget|cost)");
     /** We count children and units that were moved. A question about these needs a figure that names them too, as the one about refusing families does. */
     private static final Pattern NOT_ALONE = Pattern.compile("(?i)\\b(famil|household|houses?\\b|sick|stock|tablet|dose|packs?\\b)");
+
+    /** Asks for a number, a place or a day, and not why, what to do or for flags. */
+    private static final Pattern ASKS = Pattern.compile("(?i)\\b(how many|number of|where|which areas?|(each|every|per|by) (day|area))\\b");
+    private static final Pattern ASKS_ELSE = Pattern.compile("(?i)\\b(why|should|flag|flags|flagged|escalated|overdue|dismissed)\\b");
+    private static final Pattern BY_DAY = Pattern.compile("(?i)\\b(each|every|per|by) day\\b");
+    private static final Pattern BY_AREA = Pattern.compile("(?i)\\b(where|which areas?|(each|every|per|by) area)\\b");
 
     private final List<FigureFile> files = new ArrayList<>();
 
@@ -49,6 +60,17 @@ class Figures {
     /** All that the AI reads about them. */
     List<FigureName> names() {
         return all().stream().map(f -> new FigureName(f.code(), f.title())).toList();
+    }
+
+    /**
+     * The lookup when the question names one figure, but the AI chose flags or nothing. A small model misses such questions, and an answer about flags
+     * would mislead.
+     */
+    Optional<Choice> missed(Choice c, String question) {
+        if (!ASKS.matcher(question).find() || ASKS_ELSE.matcher(question).find()) return Optional.empty();
+        Show show = BY_DAY.matcher(question).find() ? Show.DAYS : BY_AREA.matcher(question).find() ? Show.AREAS : Show.TOTAL;
+        return fitting("", question).map(f -> new Choice(show, List.of(), State.ANY, Severity.ANY, false, false, c.days(), c.daysAgo(), c.limit(), Sort.USUAL, c.same(),
+                show == Show.TOTAL, f.code(), c.lastCampaign()));
     }
 
     /**

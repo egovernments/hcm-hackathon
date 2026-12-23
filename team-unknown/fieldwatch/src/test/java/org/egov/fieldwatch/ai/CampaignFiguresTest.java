@@ -126,6 +126,20 @@ class CampaignFiguresTest {
         assertThat(asker.ask("Which area has the most?", List.of("Which areas have flags?"), DISTRICT).first()).isZero();
     }
 
+    /** The model said flags or nothing, although the question names one of our numbers. */
+    @Test
+    void aMissedNumberIsStillFound() {
+        for (Show chose : List.of(Show.FLAGS, Show.NOTHING)) {
+            assertThat(ask("", "How many children were not at home?", chose, 0).heading()).isEqualTo("Absent");
+            assertThat(ask("", "Where do most families refuse?", chose, 0).groups().get(0).name()).isEqualTo("d1/b2/a4/");
+            assertThat(ask("", "Refusals for each day", chose, 0).groups()).hasSize(5);
+        }
+        for (String other : List.of("How many flags did the refused visits get?", "Why do families refuse?", "How many tablets are left?", "Who won the match?")) {
+            assertThat(ask("", other, Show.NOTHING, 0).show()).as(other).isEqualTo(Show.NOTHING);
+        }
+        assertThat(ask("", "How many families refused in the next district?", Show.OUTSIDE, 0).show()).isEqualTo(Show.OUTSIDE);
+    }
+
     /** A small model often lists when only a number is asked for. */
     @Test
     void howManyGetsANumber() {

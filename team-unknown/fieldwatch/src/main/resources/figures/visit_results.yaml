@@ -49,14 +49,14 @@ figures:
     many: visits where the child was referred
     heading: Referred
     meaning: One visit is one child who was sent to a health facility
-    words: referr
+    words: referr|sent to (a |the )?(clinic|hospital|health|facility)
   - code: not_eligible
     title: Visits where the child was not eligible for the medicine
     one: visit where the child was not eligible
     many: visits where the child was not eligible
     heading: Not eligible
     meaning: One visit is one child who may not get the medicine, such as a child of the wrong age
-    words: (in)?eligible
+    words: (in)?eligible|too (young|old)
 
 sql: |
   SELECT result.figure, area.path AS area, count(*) AS amount

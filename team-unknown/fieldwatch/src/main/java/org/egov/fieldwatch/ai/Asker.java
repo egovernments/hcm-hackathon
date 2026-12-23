@@ -137,9 +137,10 @@ public class Asker {
     }
 
     /** What the words of the question settle, whatever the AI chose. Only the question now is read here, never the ones before it. */
-    private static Choice corrected(Choice chosen, String question) {
+    private Choice corrected(Choice chosen, String question) {
         Choice c = AskedDays.back(question).map(chosen::during).orElse(chosen);
         if (c.limit() == 1 && MORE_THAN_ONE.matcher(question).find()) c = c.withoutLimit();
+        if (c.isAboutFlags() && c.show() != Show.OUTSIDE) c = known.missed(c, question).orElse(c);
         return HOW_MANY.matcher(question).matches() && COUNTED.contains(c.show()) ? c.asCount() : c;
     }
 

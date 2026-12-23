@@ -47,6 +47,8 @@ final class QuestionMask {
             + "in is it its just last late list low many me medium medicine most my new no now of on only open or our please problem problems records same severity should show "
             + "stock summarise summary supervisor supervisors sync tell that the their there these this those to today top ward wards was we were what "
             + "when where which who whose why will with worker workers would yesterday "
+            + "absences absent campaign day days each eligible every families home households medicines number referrals referred refusal refusals refused "
+            + "registered returned returns sent since tablets total treated visit visited visits "
             + "combien comment dans liste les montre montrez où pourquoi quand que quel quelle quelles quels qui quoi signalements "
             + "monday tuesday wednesday thursday friday saturday sunday").split(" "));
 
