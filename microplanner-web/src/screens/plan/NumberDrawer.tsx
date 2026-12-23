@@ -20,11 +20,12 @@ export function NumberDrawer(props: {
   const action = useAction();
   const [value, setValue] = useState("");
 
+  const { onClose } = props;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && props.onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [props.onClose]);
+  }, [onClose]);
 
   const place = detail.data;
   const n: PlanNumberDetail | undefined = place?.numbers[props.field];

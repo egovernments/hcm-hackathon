@@ -12,7 +12,7 @@ const ORDER = ["covered", "too_far", "site_unknown", "not_in_plan", "gap", "outs
 
 /** The switch, the colours, and what each extra camp would bring. In the side column. */
 export function BuildingsPanel({ planId, editable, version, onChanged }: { planId: string; editable: boolean; version: number; onChanged: (what: string) => Promise<void> }) {
-  const data = useLoad(() => api.buildings(planId), [planId, version]);
+  const data = useLoad(() => api.buildings(planId), [planId], version);
   const action = useAction();
   const b: BuildingsData | null = data.data;
   const total = b ? Object.values(b.counts).reduce((s, n) => s + n, 0) : 0;
@@ -68,7 +68,7 @@ export function BuildingsPanel({ planId, editable, version, onChanged }: { planI
 
 function CampSteps({ planId, version }: { planId: string; version: number }) {
   const [open, setOpen] = useState(false);
-  const camps = useLoad<Camps | null>(() => (open ? api.camps(planId) : Promise.resolve(null)), [planId, open, version]);
+  const camps = useLoad<Camps | null>(() => (open ? api.camps(planId) : Promise.resolve(null)), [planId, open], version);
   return (
     <div style={{ marginTop: 10, borderTop: "1px solid var(--line-soft)", paddingTop: 10 }}>
       <button className="q" onClick={() => setOpen(!open)}>{open ? "Hide" : "What would extra camps bring?"}</button>
@@ -114,7 +114,8 @@ export function MapCard({ planId, places, version }: { planId: string; places: L
       const points = b.is_on ? await api.buildingPoints(planId) : null;
       return [outlines, points];
     },
-    [planId, version],
+    [planId],
+    version,
   );
   const anything = (data.data?.[0].length ?? 0) > 0 || (data.data?.[1]?.points.length ?? 0) > 0 || places.some((p) => p.latitude !== null);
   return (

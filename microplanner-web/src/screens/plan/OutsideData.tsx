@@ -31,7 +31,7 @@ export function sourceLabel(source: string): string {
 }
 
 export function OutsideData({ planId, editable, version, onChanged }: { planId: string; editable: boolean; version: number; onChanged: (what: string) => Promise<void> }) {
-  const data = useLoad(() => Promise.all([api.datasets(planId), api.comparison(planId)]), [planId, version]);
+  const data = useLoad(() => Promise.all([api.datasets(planId), api.comparison(planId)]), [planId], version);
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState<"households" | "outlines" | null>(null);
   const action = useAction();

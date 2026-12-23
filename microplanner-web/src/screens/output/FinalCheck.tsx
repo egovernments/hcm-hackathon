@@ -29,7 +29,7 @@ function failureText(f: unknown): string {
 }
 
 export function FinalCheck({ plan, onChange }: { plan: Microplan; onChange: () => Promise<void> }) {
-  const data = useLoad(() => Promise.all([api.checks(plan.id), api.outputs(plan.id)]), [plan.id, plan.status]);
+  const data = useLoad(() => Promise.all([api.checks(plan.id), api.outputs(plan.id)]), [plan.id], plan.status);
   const action = useAction();
   const [reopening, setReopening] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);

@@ -12,7 +12,8 @@ import { go } from "../../route";
 export function Output({ plan, onChange }: { plan: Microplan; onChange: () => Promise<void> }) {
   const data = useLoad(
     () => Promise.all([api.plan(plan.id), api.locations(plan.id), api.issues(plan.id), api.rates(plan.id), api.changeLog(plan.id)]),
-    [plan.id, plan.status],
+    [plan.id],
+    plan.status,
   );
   const [copied, setCopied] = useState(false);
   const [showLog, setShowLog] = useState(false);

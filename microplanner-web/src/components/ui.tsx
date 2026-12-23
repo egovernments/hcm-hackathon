@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type DependencyList, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import type { Tone } from "../labels";
 
@@ -37,11 +37,16 @@ export function NotYet({ title, chip = "Not in the backend yet", children }: { t
   );
 }
 
-/** Load data once and on demand; keeps the last good value while reloading. */
-export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
+/**
+ * Load data when `deps` change and on demand; keeps the last good value while reloading.
+ * - `deps`: what `load` uses, like `useCallback`. ESLint checks every call (additionalHooks in eslint.config.js).
+ * - `reloadWhen`: anything else that should load again when it changes, such as a counter of changes.
+ */
+export function useLoad<T>(load: () => Promise<T>, deps: DependencyList, reloadWhen: unknown = null) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `deps` are checked at each call site, see above
   const run = useCallback(load, deps);
   const reload = useCallback(async () => {
     setLoading(true);
@@ -56,7 +61,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
   }, [run]);
   useEffect(() => {
     void reload();
-  }, [reload]);
+  }, [reload, reloadWhen]);
   return { data, setData, error, loading, reload };
 }
 
