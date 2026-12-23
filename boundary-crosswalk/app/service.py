@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from itertools import combinations
 
 from app import compare as engine
@@ -13,11 +14,12 @@ from app.footprint import (
     ATOM_LEAF_CODE,
     SOURCE_RECORDS,
     SOURCE_SHARED_CODES,
+    SOURCE_TASKS,
     Footprint,
     boundary_footprint,
 )
 from app.locate import locate_code, translate
-from app.records import Observer, observed_footprint, restate
+from app.records import Observer, observed_footprint, observed_from_tasks, restate
 from app.schemas import (
     BoundarySubject,
     CampaignSubject,
@@ -84,9 +86,11 @@ class Crosswalk:
             }
         return {
             "tenantId": request.tenantId,
-            "source": SOURCE_RECORDS,
+            "source": SOURCE_TASKS if request.recordsKind == "tasks" else SOURCE_RECORDS,
             "atomKind": ATOM_CELL,
-            "weightedBy": "households" if request.recordsKind == "households" else "records",
+            "weightedBy": {"households": "households", "tasks": "tasks"}.get(
+                request.recordsKind, "records"
+            ),
             # /translate replaces this with a split; /compare keeps it.
             "sharesAre": "overlap: a cell counts in full for every subject with records in it",
             "recordsKind": request.recordsKind,
@@ -101,7 +105,7 @@ class Crosswalk:
             and self.observer.has(request.tenantId)
         )
 
-    def _observe(self, request: Signed, intended: list[Footprint]) -> tuple[list, dict]:
+    def _observe(self, request: Signed, call: _Call, intended: list[Footprint]) -> list[_Observed]:
         """Each subject placed by records. The caller has already been allowed to read every
         tree involved; one summary read covers the boundary codes of all the subjects."""
         if not self._has_records(request):
@@ -109,12 +113,45 @@ class Crosswalk:
                 f"records mode is switched off or not set up for tenant {request.tenantId}"
             )
         self.source.confirm_records_access(request.tenantId, request.RequestInfo)
+        if request.recordsKind == "tasks":
+            return [self._observe_tasks(request, call, footprint) for footprint in intended]
         codes = sorted(frozenset().union(*(footprint.atoms for footprint in intended)))
         summaries = self.observer.observe(request.tenantId, codes, request.recordsKind)
-        return [observed_footprint(footprint, summaries) for footprint in intended], summaries
+        return [
+            _Observed(
+                observed_footprint(footprint, summaries),
+                frozenset(code for code in footprint.atoms if not summaries[code].cells),
+            )
+            for footprint in intended
+        ]
+
+    def _observe_tasks(self, request: Signed, call: _Call, intended: Footprint) -> _Observed:
+        """A project or campaign placed by its own tasks, done within the date window. Tasks
+        are read for every project of the subject, not only the childless ones: field work is
+        often filed on a project one level above the lowest."""
+        if not intended.project_places:
+            raise invalid(
+                f"tasks belong to projects: {intended.label} is a boundary, so ask with "
+                'recordsKind "all" or "households", or with a project or campaign'
+            )
+        window = self._window(request) or (None, None)
+        span = (
+            None if window[0] is None else window[0] * 86_400_000,
+            None if window[1] is None else (window[1] + 1) * 86_400_000 - 1,
+        )
+        rows = self.observer.tasks(request.tenantId, sorted(intended.project_places), span)
+        observed, silent, outside = observed_from_tasks(
+            intended,
+            call.trees[intended.hierarchy_type],
+            rows,
+            self.settings.records_cell_resolution,
+            self.settings.records_min_count,
+        )
+        return _Observed(observed, silent, outside)
 
     def footprint(self, request: FootprintRequest) -> dict:
-        intended = self._open(request).footprint(request.subject)
+        call = self._open(request)
+        intended = call.footprint(request.subject)
         budget = [self.settings.max_atoms_returned]
 
         def part(footprint: Footprint) -> dict:
@@ -135,25 +172,37 @@ class Crosswalk:
                 **part(intended),
                 "findings": [finding.as_dict() for finding in intended.findings],
             }
-        (observed,), summaries = self._observe(request, [intended])
-        silent = frozenset(code for code in intended.atoms if not summaries[code].cells)
-        missing = {"atomKind": ATOM_LEAF_CODE, "units": len(silent)}
+        (seen,) = self._observe(request, call, [intended])
+        observed = seen.footprint
+        missing = {"atomKind": ATOM_LEAF_CODE, "units": len(seen.silent)}
         if request.includeAtoms:
-            missing["atoms"] = self._atoms(silent, budget)
-        return {
+            missing["atoms"] = self._atoms(seen.silent, budget)
+        body = {
             **self._header(request, records=True),
             "subject": observed.describe(),
             "units": len(observed.atoms),
             "intended": part(intended),
             "observed": {**part(observed), "records": observed.weight()},
             "intendedNotObserved": missing,
-            "observedNotIntended": None,
-            "observedNotIntendedNote": (
-                "not known without boundary geometry: records are read only for the subject's "
-                "own boundary codes, so none can fall outside what was intended"
-            ),
             "findings": [finding.as_dict() for finding in observed.findings],
         }
+        if seen.outside is None:
+            body["observedNotIntended"] = None
+            body["observedNotIntendedNote"] = (
+                "not known for this kind of record: they are read only for the subject's own "
+                'boundary codes. Ask with recordsKind "tasks" for a project or campaign'
+            )
+        else:
+            # By code: tasks filed under a boundary outside the one their own project holds.
+            body["observedNotIntended"] = {
+                "atomKind": ATOM_LEAF_CODE,
+                "units": len(seen.outside),
+                "records": sum(seen.outside.values()),
+            }
+            if request.includeAtoms:
+                listed = self._atoms(frozenset(seen.outside), budget)
+                body["observedNotIntended"]["atoms"] = listed
+        return body
 
     def compare(self, request: CompareRequest) -> dict:
         if len(request.subjects) > self.settings.max_subjects:
@@ -172,7 +221,8 @@ class Crosswalk:
         )
         if records:
             # Cells are common ground even where codes are not, so the trees need share none.
-            footprints, reason = self._observe(request, footprints)[0], None
+            seen = self._observe(request, call, footprints)
+            footprints, reason = [one.footprint for one in seen], None
         body = {
             **self._header(request, records),
             "comparable": reason is None,
@@ -205,8 +255,8 @@ class Crosswalk:
             row.update(_overlap(list(pair), window))
         return body
 
-    def _window(self, request: CompareRequest) -> Period | None:
-        if request.window is None:
+    def _window(self, request: Signed) -> Period | None:
+        if getattr(request, "window", None) is None:
             return None
         window = (
             day_from_iso(request.window.start, "window.from"),
@@ -255,24 +305,26 @@ class Crosswalk:
         if request.mode == "records" or (
             request.mode == "auto" and reason and self._has_records(request)
         ):
-            return self._translate_by_records(request, footprint, target, body)
+            return self._translate_by_records(request, call, footprint, target, body)
         if reason:
             return {**body, "reason": reason, "units": []}
         return {**body, **translate(footprint, target, request.target.boundaryType)}
 
     def _translate_by_records(
-        self, request: TranslateRequest, intended: Footprint, target: Tree, body: dict
+        self, request: TranslateRequest, call: _Call, intended: Footprint, target: Tree, body: dict
     ) -> dict:
         """Find the target tree's leaves with records in the subject's cells, then read the
         whole of each target unit those leaves belong to."""
         level = request.target.boundaryType
         if not target.codes_at(level):
             raise invalid(f"{target.hierarchy_type} has no boundaries of type {level}")
-        (subject,), _ = self._observe(request, [intended])
+        subject = self._observe(request, call, [intended])[0].footprint
         near = self.observer.codes_near(request.tenantId, sorted(target.all_leaves), subject.atoms)
         unit_codes = {unit for code in near if (unit := target.ancestor_at(code, level))}
         leaves = sorted(frozenset().union(*(target.leaves_of(unit) for unit in unit_codes)))
-        summaries = self.observer.observe(request.tenantId, leaves, request.recordsKind)
+        # The target tree's units have no tasks of their own: they are read as address records.
+        kind = "all" if request.recordsKind == "tasks" else request.recordsKind
+        summaries = self.observer.observe(request.tenantId, leaves, kind)
         units: dict[str, dict[str, int]] = {}
         for unit in unit_codes:
             cells = units.setdefault(unit, {})
@@ -306,6 +358,13 @@ def _overlap(footprints: list[Footprint], window: Period | None) -> dict:
     return describe_overlap([*periods, window] if periods and window else periods) | {
         "datedSubjects": len(periods)
     }
+
+
+@dataclass(frozen=True)
+class _Observed:
+    footprint: Footprint
+    silent: frozenset[str]  # intended leaf codes with nothing shown
+    outside: dict[str, int] | None = None  # tasks per code outside their project's boundary
 
 
 class _Call:

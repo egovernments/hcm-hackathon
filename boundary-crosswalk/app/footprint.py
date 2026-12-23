@@ -10,6 +10,7 @@ from app.tree import Tree
 
 SOURCE_SHARED_CODES = "shared codes"
 SOURCE_RECORDS = "records"
+SOURCE_TASKS = "project tasks"
 ATOM_LEAF_CODE = "leaf code"
 ATOM_CELL = "H3 cell"
 
@@ -40,6 +41,8 @@ class Footprint:
     period: Period | None = None  # when the subject is active; None for a boundary
     details: dict = field(default_factory=dict)
     weights: dict[str, int] | None = None  # records per atom, in records mode
+    # project id -> the boundary code it holds, for a project or campaign subject
+    project_places: dict[str, str] | None = None
 
     def weight(self, atoms: frozenset[str] | None = None) -> int:
         """Records in these atoms, all of them by default. One per atom without counts."""

@@ -11,7 +11,8 @@ Name = Field(min_length=1, max_length=128)
 Mode = Literal["auto", "shared codes", "records"]
 # Which records are counted in records mode: every address filed under a code (delivery
 # tasks, individuals and households together), or household addresses only.
-RecordsKind = Literal["all", "households"]
+# "tasks" places a project or campaign by its own delivery tasks, within the date window.
+RecordsKind = Literal["all", "households", "tasks"]
 
 
 class BoundarySubject(BaseModel):
@@ -75,6 +76,7 @@ class FootprintRequest(Signed):
     subject: Subject
     mode: Mode = "auto"
     recordsKind: RecordsKind = "all"
+    window: Window | None = None
     includeAtoms: bool = False
 
 
@@ -101,3 +103,4 @@ class TranslateRequest(Signed):
     target: Target
     mode: Mode = "auto"
     recordsKind: RecordsKind = "all"
+    window: Window | None = None

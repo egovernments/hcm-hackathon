@@ -14,15 +14,17 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import Path
 from typing import Protocol
 
 import h3
 
 from app.errors import CrosswalkError, invalid
-from app.footprint import ATOM_CELL, SOURCE_RECORDS, Finding, Footprint
+from app.footprint import ATOM_CELL, SOURCE_RECORDS, SOURCE_TASKS, Finding, Footprint
 from app.settings import Settings
 from app.sources import safe_name
+from app.tree import Tree
 
 # code, rounded latitude, rounded longitude, all address records, those of households
 Bin = tuple[str, float, float, int, int]
@@ -30,6 +32,10 @@ Bin = tuple[str, float, float, int, int]
 # "all" counts every address filed under a code; "households" only those of households.
 KINDS = ("all", "households")
 Box = tuple[float, float, float, float]  # south, north, west, east
+# A delivery task is one visit recorded against a project: project id, the boundary code its
+# address was filed under, rounded latitude and longitude, and how many tasks.
+TaskRow = tuple[str, str, float, float, int]
+Span = tuple[int | None, int | None]  # epoch milliseconds, both ends counted, either open
 
 
 class RecordsSource(Protocol):
@@ -44,6 +50,9 @@ class RecordsSource(Protocol):
     def near(self, tenant: str, codes: list[str], box: Box) -> Iterable[tuple[str, float, float]]:
         """(code, rounded latitude, rounded longitude) of these codes' records inside a box.
         Used only to find which codes are worth reading: no count comes back."""
+
+    def task_bins(self, tenant: str, project_ids: list[str], span: Span) -> Iterable[TaskRow]:
+        """Tasks of these projects that are not deleted, done within the span."""
 
 
 @dataclass(frozen=True)
@@ -118,6 +127,18 @@ class SeedRecords:
         stored = json.loads(self._path(tenant).read_text(encoding="utf-8"))["bins"]
         return [tuple(row) for row in stored if row[0] in wanted]
 
+    def task_bins(self, tenant: str, project_ids: list[str], span: Span) -> Iterable[TaskRow]:
+        path = self._path(tenant).with_name("tasks.json")
+        if not path.is_file():
+            return []
+        wanted, (start, end) = set(project_ids), span
+        found = []
+        for project, code, latitude, longitude, day, count in json.loads(path.read_text())["tasks"]:
+            at = (date.fromisoformat(day) - date(1970, 1, 1)).days * 86_400_000
+            if project in wanted and (start is None or at >= start) and (end is None or at <= end):
+                found.append((project, code, latitude, longitude, count))
+        return found
+
     def near(self, tenant: str, codes: list[str], box: Box) -> Iterable[tuple[str, float, float]]:
         south, north, west, east = box
         return [
@@ -180,6 +201,19 @@ class Observer:
                 while len(self._kept) > settings.records_cache_max_codes:
                     self._kept.popitem(last=False)
         return {code: kinds[kind] for code, kinds in found.items()}
+
+    def tasks(self, tenant: str, project_ids: list[str], span: Span) -> list[TaskRow]:
+        """The task summary of these projects. Not kept: it depends on the projects and dates."""
+        settings = self._settings
+        if not self._source.has(tenant):
+            raise invalid(f"records mode is not set up for tenant {tenant}")
+        rows: list[TaskRow] = []
+        deadline = self._clock() + settings.records_total_timeout_seconds
+        for start in range(0, len(project_ids), settings.records_batch_codes):
+            self._in_time(deadline)
+            batch = project_ids[start : start + settings.records_batch_codes]
+            rows.extend(self._source.task_bins(tenant, batch, span))
+        return rows
 
     def _in_time(self, deadline: float) -> None:
         """Codes differ greatly in size, so time, not their number, is what bounds a read.
@@ -252,6 +286,72 @@ def observed_footprint(intended: Footprint, summaries: dict[str, CodeSummary]) -
             "records": sum(weights.values()),
         },
     )
+
+
+def observed_from_tasks(
+    intended: Footprint, tree: Tree, rows: Iterable[TaskRow], resolution: int, minimum: int
+) -> tuple[Footprint, frozenset[str], dict[str, int]]:
+    """A project or campaign placed by its own tasks: one campaign's own work.
+
+    Returns the observed footprint, the intended leaf codes with nothing shown, and the tasks
+    per boundary code that were filed outside the boundary of the project they belong to
+    ("observed, not intended"), each count at or above the minimum."""
+    places = intended.project_places or {}
+    per_code: dict[tuple[str, float, float], int] = {}
+    outside: dict[str, int] = {}
+    for project, code, latitude, longitude, count in rows:
+        key = (code, float(latitude), float(longitude))
+        per_code[key] = per_code.get(key, 0) + int(count)
+        place = places.get(project)
+        if place in tree.nodes and (code not in tree.nodes or place not in tree.nodes[code].path):
+            outside[code] = outside.get(code, 0) + int(count)
+    codes = sorted({code for code, _, _ in per_code})
+    bins = [
+        (code, latitude, longitude, n, 0) for (code, latitude, longitude), n in per_code.items()
+    ]
+    summaries = {
+        code: kinds["all"] for code, kinds in summarise(bins, codes, resolution, minimum).items()
+    }
+    weights: dict[str, int] = {}
+    for summary in summaries.values():
+        for cell, records in summary.cells.items():
+            weights[cell] = weights.get(cell, 0) + records
+    silent = frozenset(c for c in intended.atoms if c not in summaries or not summaries[c].cells)
+    outside = {code: n for code, n in outside.items() if n >= minimum}
+    notes = [
+        ("intended, not observed", "boundary codes with no cell at the minimum count", len(silent)),
+        (
+            "observed, not intended",
+            "boundary codes with tasks filed outside the boundary of their own project",
+            len(outside),
+        ),
+        (
+            "cells below minimum",
+            "cells left out because a code had too few tasks there",
+            sum(summary.cells_below_minimum for summary in summaries.values()),
+        ),
+        (
+            "records not located",
+            "tasks with no usable coordinates, left out",
+            sum(summary.records_not_located for summary in summaries.values()),
+        ),
+    ]
+    findings = [Finding(kind, text, n, intended.label) for kind, text, n in notes if n]
+    observed = replace(
+        intended,
+        atoms=frozenset(weights),
+        atom_kind=ATOM_CELL,
+        source=SOURCE_TASKS,
+        weights=weights,
+        findings=(*intended.findings, *findings),
+        details={
+            **intended.details,
+            "intendedUnits": len(intended.atoms),
+            "intendedUnitsObserved": len(intended.atoms) - len(silent),
+            "records": sum(weights.values()),
+        },
+    )
+    return observed, silent, outside
 
 
 def restate(subject: Footprint, units: dict[str, dict[str, int]], boundary_type: str) -> dict:

@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from psycopg import sql
 
 from app.db import ReadOnlyDatabase
-from app.records import Bin, Box
+from app.records import Bin, Box, Span, TaskRow
 from app.settings import Settings
 
 # Every address filed under the codes, and how many of them belong to a household that has
@@ -31,6 +31,16 @@ _NEAR = sql.SQL(
     " FROM {schema}.{address} a"
     " WHERE a.localitycode = ANY(%s)"
     " AND a.latitude BETWEEN %s AND %s AND a.longitude BETWEEN %s AND %s"
+)
+# The tasks of some projects, by where their addresses are. A task's address is joined on its
+# id; deleted tasks are skipped. The date column comes from a fixed list checked in settings.
+_TASKS = sql.SQL(
+    "SELECT t.projectid, a.localitycode,"
+    " round(a.latitude::numeric, {decimals}), round(a.longitude::numeric, {decimals}), count(*)"
+    " FROM {schema}.{task} t JOIN {schema}.{address} a ON a.id = t.addressid"
+    " WHERE t.projectid = ANY(%s) AND t.isdeleted IS NOT TRUE"
+    " AND a.latitude IS NOT NULL AND a.longitude IS NOT NULL{when}"
+    " GROUP BY 1, 2, 3, 4"
 )
 
 
@@ -62,3 +72,20 @@ class PostgresRecords:
             address=sql.Identifier(settings.records_table),
         )
         return self._database.rows(query, (codes, *box), "records near the subject")
+
+    def task_bins(self, tenant: str, project_ids: list[str], span: Span) -> Iterable[TaskRow]:
+        settings = self._settings
+        column = sql.Identifier("t", settings.task_date_column)
+        when, params = sql.SQL(""), [project_ids]
+        for bound, operator in zip(span, (">=", "<="), strict=True):
+            if bound is not None:
+                when += sql.SQL(" AND {column} " + operator + " %s").format(column=column)
+                params.append(bound)
+        query = _TASKS.format(
+            decimals=sql.Literal(settings.records_bin_decimals),
+            schema=sql.Identifier(settings.database_tenants[tenant]),
+            task=sql.Identifier(settings.task_table),
+            address=sql.Identifier(settings.records_table),
+            when=when,
+        )
+        return self._database.rows(query, tuple(params), "the task summary")

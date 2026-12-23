@@ -72,7 +72,7 @@ def test_a_footprint_by_records_returns_intended_and_observed_side_by_side():
         "units": 2,
         "atoms": ["V11", "V12"],
     }
-    assert result["observedNotIntended"] is None and "geometry" in result["observedNotIntendedNote"]
+    assert result["observedNotIntended"] is None and "tasks" in result["observedNotIntendedNote"]
     found = {f["kind"]: f["count"] for f in result["findings"]}
     assert found == {"intended, not observed": 2, "cells below minimum": 2}
     assert "observed" not in footprint(service, dove)

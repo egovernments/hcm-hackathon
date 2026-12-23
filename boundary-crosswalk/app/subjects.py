@@ -111,4 +111,5 @@ def campaign_footprint(
         findings=tuple(findings),
         period=_period(leaves),
         details=details,
+        project_places={p["id"]: boundary_of(p)[0] for p in projects if boundary_of(p)},
     )

@@ -102,3 +102,25 @@ def test_the_search_for_nearby_codes_is_boxed_and_returns_no_counts():
     assert "a.localitycode = ANY(%s)" in query
     assert "a.latitude BETWEEN %s AND %s AND a.longitude BETWEEN %s AND %s" in query
     assert seen["params"] == (["C1"], 1.0, 2.0, 3.0, 4.0)
+
+
+def test_the_task_summary_joins_tasks_to_addresses_and_skips_deleted_tasks():
+    source, seen = records()
+    source.task_bins("t1", ["p1", "p2"], (None, None))
+    query = seen["query"]
+    assert (
+        'FROM "schema_one"."project_task" t JOIN "schema_one"."address" a ON a.id = t.addressid'
+        in query
+    )
+    assert "t.projectid = ANY(%s) AND t.isdeleted IS NOT TRUE" in query
+    assert "GROUP BY 1, 2, 3, 4" in query and "count(*)" in query
+    assert "clientcreatedtime" not in query and seen["params"] == (["p1", "p2"],)
+
+
+def test_the_task_date_window_is_applied_in_sql_on_the_configured_column():
+    source, seen = records()
+    source.task_bins("t1", ["p1"], (1000, 2000))
+    assert 'AND "t"."clientcreatedtime" >= %s AND "t"."clientcreatedtime" <= %s' in seen["query"]
+    assert seen["params"] == (["p1"], 1000, 2000)
+    source.task_bins("t1", ["p1"], (None, 2000))
+    assert ">= %s" not in seen["query"] and seen["params"] == (["p1"], 2000)

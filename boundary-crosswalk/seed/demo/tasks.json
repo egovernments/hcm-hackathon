@@ -1,0 +1,15 @@
+{
+  "note": "Made up. Delivery tasks per project, boundary code, rounded coordinate and day, as the task summary query returns them.",
+  "columns": ["projectid", "localitycode", "latitude", "longitude", "day", "count"],
+  "tasks": [
+    ["bn-alder", "V01", 1.997, 2.0, "2026-03-05", 10],
+    ["bn-alder", "V02", 2.001, 2.024, "2026-03-10", 8],
+    ["bn-alder", "V03", 2.0, 2.042, "2026-03-11", 3],
+    ["bn-birch", "V04", 2.019, 1.999, "2026-03-12", 9],
+    ["bn-birch", "V05", 2.018, 2.017, "2026-03-25", 7],
+    ["bn-birch", "V07", 2.041, 1.999, "2026-03-26", 6],
+    ["bn-cedar", "V08", 2.041, 2.017, "2026-03-27", 2],
+    ["smc-hub1", "V01", 1.997, 2.0, "2026-03-22", 6],
+    ["smc-hub1", "V04", 2.019, 1.999, "2026-03-28", 5]
+  ]
+}
