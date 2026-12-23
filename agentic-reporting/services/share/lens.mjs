@@ -1,6 +1,6 @@
 // The only way numbers get in: the data service. Also narrows a report to an area, campaign and period.
 import { readFileSync } from "node:fs";
-import { INTERNAL_PART, wordsForPartners, hidesFixed, isSensitive, mustHaveData, smallestCount, trimForPolicy, LEVELS, LEVEL_NAMES, Refusal, headersFor, howFor, hiddenFrom, lostWords, meet, placeLabel, setPartnerSafe, setOfferedLabels, trimForPartners } from "./policy.mjs";
+import { INTERNAL_PART, wordsForPartners, hidesFixed, isSensitive, mustHaveData, smallestCount, trimForPolicy, LEVELS, LEVEL_NAMES, Refusal, headersFor, howFor, hiddenFrom, lostWords, placeLabel, setPartnerSafe, setOfferedLabels, trimForPartners } from "./policy.mjs";
 import { applyRange } from "../../app/catalogue/ranges.mjs";
 import { coverage, withoutDays } from "./ranges.mjs";
 

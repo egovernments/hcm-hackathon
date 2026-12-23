@@ -1,10 +1,10 @@
 """A paper checklist for mop-up: one block per area that needs a visit, with its figures and boxes to tick."""
 import io
 
-from reportlab.lib.colors import HexColor, white
+from reportlab.lib.colors import HexColor
 from reportlab.platypus import KeepTogether, Paragraph, Spacer, Table, TableStyle
 
-from . import charts, policy
+from . import charts
 from .charts import BLUE, MUTED, NAVY, PALE, TONE
 from .fmt import cell
 from .model import below, tone
@@ -24,7 +24,7 @@ def strong(s, t=None):
 
 def areas(doc):
     """Places in the report, worst first. Every table that names one place per row adds its figures to that place."""
-    out, more = {}, 0
+    out = {}
     for s in doc["sections"]:
         if s["status"] != "ok" or s["query"].get("kind") not in ("breakdown", "rows"):
             continue

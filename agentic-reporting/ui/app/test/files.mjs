@@ -4,7 +4,7 @@ import { APP, get, lens, settled, start, words } from "./kit.mjs";
 const { page, step, end } = await start("files"), p = await page("district"); let page1 = "";
 await step("open Final coverage against target", async () => { await p.goto(APP + "#/reports"); await p.locator(".card", { hasText: "Final coverage against target" }).first().getByRole("button", { name: "Use this report" }).click(); await settled(p); page1 = await p.locator(".editor .paper").innerText(); }, p);
 const v = await lens("target_achievement", "district"), pct = (v * 100).toFixed(1) + "%", treated = await lens("treated", "district").catch(() => null), nums = [pct, ...(treated ? [treated.toLocaleString("en-GB")] : [])]; console.log("      expected:", nums.join(", "));
-const sees = (t) => nums.every((n) => t.includes(n)), sum = {};
+const sees = (t) => nums.every((n) => t.includes(n));
 await step("the page shows them", () => sees(page1));
 await step("Word: headings, a table and a chart, same figures", async () => { const f = await get(p, "Word", "docx"), w = words(f); const h = (w.xml.match(/w:val="Heading\d"/g) ?? []).length, t = (w.xml.match(/<w:tbl>/g) ?? []).length; console.log(`       ${h} headings, ${t} tables, ${w.list.length} parts`); return sees(w.text) && h > 1 && t > 0 && /Belepim/.test(w.text); }, p);
 await step("PowerPoint: a slide for each message, same figures", async () => { const f = await get(p, "PowerPoint", "pptx"), w = words(f), n = w.list.filter((x) => /slides\/slide/.test(x)).length; console.log(`       ${n} slides, ${w.list.filter((x) => /chart/.test(x)).length} charts`); return w.text.includes(pct) && n >= 3 && /Belepim/.test(w.text); }, p);

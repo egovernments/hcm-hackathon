@@ -8,7 +8,7 @@ import { POLICY_FILE, claimsOf, canDo, canRead, canSee, loadPolicy, resolve, rol
 import { compileClickhouse, rowsSql } from "../lib/compile.mjs";
 import { compileSuperset } from "../lib/tool-superset.mjs";
 import { headersFor } from "../lib/tool-lenspack.mjs";
-import { COVERS, partnerRows, solvable } from "../lib/partner.mjs";
+import { COVERS, partnerRows } from "../lib/partner.mjs";
 
 const P = loadPolicy(), NOW = new Date("2026-12-22T09:00:00Z");
 const claims = (role, areas, more = {}) => ({ tenant: "HCMDEMO", preferred_username: "x", realm_access: { roles: [role] }, areas, campaigns: ["*"], ...more });

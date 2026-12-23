@@ -1,6 +1,6 @@
 // The definitions (pack file) as one person may read them: only measures and splits their role may use, and no word about the rest.
 import { stringify } from "yaml";
-import { canDo, roleRules, tableColumns } from "../lib/policy.mjs";
+import { canDo, tableColumns } from "../lib/policy.mjs";
 /** null: this person may not read definitions. `pack` is the parsed pack, `columns` the tables' columns, `rules` the compiled rule of the role. */
 export function definitions(P, w, pack, columns, hide) {
   if (w.version !== "internal" || !canDo(P, w, "export_superset").ok) return null;

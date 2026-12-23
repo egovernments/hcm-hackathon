@@ -6,7 +6,6 @@ import json
 from pydantic import BaseModel, ConfigDict
 
 from .checkers.run import check, sentences_of
-from .phrases import book_of
 from .provider import ModelProblem
 from .types import Brief, Draft, FactBook, Finding, Sentence
 from .words import REF, fill, show

@@ -13,14 +13,14 @@ export async function asPartner({ P, T, people, find, H, go, record, no, notTest
   const tenant = "HCMDEMO", nat = find(tenant, "national"), t = P.data.partner_table, rows = P.data.tenants[tenant].rows, under = resolve(P, claimsOf(people.find((p) => p.roles[0] === "partner" && p.tenant === tenant), tenant)).smallCounts.under;
   const put = async (p, path, queries) => { const h = await H(p), out = {}, all = Object.entries(queries); for (let i = 0; i < all.length; i += 30) { const r = await go(h, path, { now: NOW, queries: Object.fromEntries(all.slice(i, i + 30)) }); if (r.status !== 200) return { refused: `${r.status} ${r.json?.code ?? ""}` }; Object.assign(out, r.json.results); } return { out }; };
   const PART = "/api/campaign_partner/query", f = (dimension, value, op = "eq") => ({ dimension, op, value }), key = (c) => (c === "nets" ? "nets_distributed" : c);
-  const made = await partnerRows(P, tenant, rows, under, T.all); let asked = 0, hiddenCells = 0;
+  const made = await partnerRows(P, tenant, rows, under, T.all); let hiddenCells = 0;
   for (const campaign of [...new Set(made.truth.map((r) => r.campaign))]) {
     const base = made.truth.map((r, i) => ({ ...r, i })).filter((r) => r.campaign === campaign), states = [...new Set(base.map((r) => r.state))], cycles = [...new Set(base.map((r) => r.cycle))], counts = t.counts.filter((c) => base.some((r) => r[c]));
     const scopes = [["all", states], ...states.map((s) => [s, [s]]), ...(states.length > 2 ? states.flatMap((a, i) => states.slice(i + 1).map((b) => [`${a} and ${b}`, [a, b]])) : [])], Q = {}, means = {};
     for (const [n, list] of scopes) for (const cy of [null, ...(cycles.length > 1 ? cycles : [])]) for (const by of [null, "state", ...(list.length === 1 ? ["lga"] : [])]) for (const c of counts) { const id = `q${Object.keys(Q).length}`; Q[id] = { ...(by ? { kind: "breakdown", dimension: by, limit: 500 } : { kind: "value" }), measure: key(c), filters: [f("campaign", campaign), ...(n === "all" ? [] : [f("state", list, "in")]), ...(cy === null ? [] : [f("cycle", cy)])] }; means[id] = { list, cy, by, c }; }
     const got = await put(nat, PART, Q); if (got.refused) { no(nat, `Partner versions of ${campaign}`, got.refused, "refused, so nothing was tested", "answers"); continue; }
     const K = knowledge(); let answers = 0, wrong = 0, failed = 0;
-    for (const [id, m] of Object.entries(means)) { asked++; const a = got.out[id]; if (!a?.ok) { failed++; continue; }
+    for (const [id, m] of Object.entries(means)) { const a = got.out[id]; if (!a?.ok) { failed++; continue; }
       for (const g of a.data.rows ?? [{ value: a.data.value }]) { if (g.value === null || g.value === undefined) continue; const cells = base.filter((r) => m.list.includes(r.state) && (m.cy === null || r.cycle === m.cy) && (!m.by || r[m.by] === g.group)); if (!cells.length) continue; answers++; if (cells.reduce((x, r) => x + r[m.c], 0) !== Number(g.value)) wrong++; K.learn(cells.map((r) => [`${r.i}|${m.c}`, 1])); } }
     // What a reader also knows: what adds up inside a row. Only where it really does.
     for (const r of base) for (const [whole, parts] of Object.entries(t.adds_up)) if (parts.reduce((a, c) => a + r[c], 0) === r[whole]) K.learn([[`${r.i}|${whole}`, -1], ...parts.map((c) => [`${r.i}|${c}`, 1])]);

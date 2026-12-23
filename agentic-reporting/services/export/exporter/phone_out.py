@@ -1,9 +1,9 @@
 """One tall picture that can be read on a phone without zooming."""
 from . import charts
-from .charts import BLUE, INK, MUTED, NAVY, PALE, ON_WHITE, TONE, TONE_FILL, fit, text, width
+from .charts import INK, MUTED, NAVY, PALE, ON_WHITE, TONE, TONE_FILL, fit, text, width
 from .fmt import cell, plain, status_word, verdict
-from .model import below, chartable, table_of, tone
-from .pdf import kpi, tile
+from .model import below, chartable, tone
+from .pdf import tile
 from reportlab.lib.colors import HexColor
 
 W, M = 360, 16

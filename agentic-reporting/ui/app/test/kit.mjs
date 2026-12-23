@@ -7,12 +7,12 @@ export const AREA = { national: [], state: ["Zemebodor"], district: ["Zemebodor"
 /** Marked as a test, so Home leaves its messages out for everyone. */
 export const TITLE = (x) => `Journey test ${x} ${Date.now().toString(36)}`;
 export async function start(name) {
-  const t0 = Date.now(), bad = []; let n = 0; const b = await launch(), con = []; let blips = 0; // Chrome drops requests when this shared machine starts a container; the app must recover, so only count them
+  const t0 = Date.now(), bad = []; let n = 0; const b = await launch(), con = []; // Chrome drops requests when this shared machine starts a container; the app must recover, so they are no errors
   const ok = (x, w) => { n++; if (!x) bad.push(w); console.log(`${x ? "ok  " : "FAIL"} ${name}: ${w} (${((Date.now() - t0) / 1000).toFixed(0)}s)`); };
   const page = async (person, width = 1440, height = 900) => {
     const x = await b.newContext({ viewport: { width, height }, acceptDownloads: true, hasTouch: width < 800 });
     await x.addInitScript((p) => { try { localStorage.getItem("cr.person") ?? localStorage.setItem("cr.person", JSON.stringify(p)); } catch {} }, person);
-    const p = await x.newPage(); p.setDefaultTimeout(15000); p.on("console", (m) => { if (m.type() !== "error") return; if (/ERR_NETWORK_CHANGED/.test(m.text())) { blips++; return; } if (/\/auth\/me$/.test(m.location().url ?? "")) return; /* "nobody is signed in" */ con.push(`${person}: ${m.text()} ${m.location().url ?? ""}`); }); p.on("pageerror", (e) => con.push(`${person}: ${String(e.stack).slice(0, 300)}`)); return p;
+    const p = await x.newPage(); p.setDefaultTimeout(15000); p.on("console", (m) => { if (m.type() !== "error") return; if (/ERR_NETWORK_CHANGED/.test(m.text())) return; if (/\/auth\/me$/.test(m.location().url ?? "")) return; /* "nobody is signed in" */ con.push(`${person}: ${m.text()} ${m.location().url ?? ""}`); }); p.on("pageerror", (e) => con.push(`${person}: ${String(e.stack).slice(0, 300)}`)); return p;
   };
   const step = async (w, f, p) => { try { ok((await f()) !== false, w); } catch (e) { ok(false, `${w}: ${String(e.message).split("\n")[0].slice(0, 200)}`); await p?.screenshot({ path: `${OUT}/fail-${name}.png` }).catch(() => {}); } };
   const end = async (allow = []) => { const c = con.filter((x) => !allow.some((a) => a.test(x))); ok(!c.length, "no console errors"); c.slice(0, 5).forEach((x) => console.log("      ", x)); await b.close(); console.log(`== ${name}: ${n - bad.length} of ${n}`); process.exitCode = bad.length ? 1 : 0; };

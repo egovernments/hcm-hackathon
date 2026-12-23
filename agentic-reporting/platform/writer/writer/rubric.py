@@ -2,7 +2,6 @@
 can't see (is this the point that matters most? does it read well?) is listed, not guessed."""
 import re
 
-from .checkers import lexicon as L
 from .checkers.run import sentences_of
 from .types import Draft
 from .words import REF, fill, refs

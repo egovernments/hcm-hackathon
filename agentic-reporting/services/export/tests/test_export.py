@@ -581,8 +581,7 @@ class SmallNumbers(unittest.TestCase):
                 self.attack(SAMPLES[n])
 
     def attack(self, spec):
-        d, truth = self.build(partner(spec)), api(spec)
-        ids = {s["title"]: s["id"] for s in spec["sections"]}
+        d = self.build(partner(spec))
         # What a reader can use as totals: every whole-campaign figure, even one from another report, asked fresh.
         q = {"kind": "value", "measure": "treated", "measures": ["records", "not_treated", "absent", "refused", "ineligible", "referred", "died", "spaq1", "spaq2"], "filters": spec["filters"]}
         r = self.lens().ask(q, NOW)["data"]["rows"][0]

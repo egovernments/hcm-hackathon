@@ -2,7 +2,7 @@
     python3 keep.py URL ADMINFILE            saves two files in platform/identity/state/dashboards/ and prints their paths
     python3 keep.py URL ADMINFILE LIST.json  the same, and says what is new, changed or gone since that list
 """
-import io, json, os, sys, time, urllib.parse, zipfile
+import io, json, sys, time, urllib.parse, zipfile
 from pathlib import Path
 import dashboards as boards
 url, file, *old = sys.argv[1:]; call = boards.admin(url, file)

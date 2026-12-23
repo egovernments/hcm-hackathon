@@ -1,6 +1,6 @@
 """Step 8: look at the pages. The PDF is opened again and measured, so what is checked is what a reader gets.
 Measured rules decide. A model may look at the pictures too (`opinion`), and its remarks are advice only."""
-import ctypes, io, re, unicodedata
+import io, re, unicodedata
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
@@ -184,7 +184,7 @@ def look(pdf: bytes, doc: dict, marks: list[dict]) -> tuple[list[Failure], list,
         if not b:
             continue
         im, s = ims[m["page"] - 1], 1.6
-        box = im.crop((int(m["x"] * s) if m["x"] < 300 else int(m["x"] * s), int(m["y"] * s), im.width, min(im.height, int((m["y"] + 330) * s))))
+        box = im.crop((int(m["x"] * s), int(m["y"] * s), im.width, min(im.height, int((m["y"] + 330) * s))))
         ink = sum(1 for px in box.resize((box.width // 2, box.height // 2), 0).getdata() if abs(px[0] - 4) < 30 and abs(px[1] - 139) < 30 and abs(px[2] - 208) < 30)
         # nearest, not averaged: a thin line on a wide chart would fade into the paper
         if ink < 27:

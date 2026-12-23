@@ -198,7 +198,7 @@ def closed():
     """Nobody gets anything without signing in: no public role with rights, no guest or embedded dashboards."""
     for path in ("/api/v1/chart/", "/api/v1/dashboard/", "/api/v1/dataset/", "/api/v1/me/"):
         try: r = urllib.request.urlopen(URL + path, timeout=20); body = r.read().decode()
-        except urllib.error.HTTPError as e: continue
+        except urllib.error.HTTPError: continue
         if json.loads(body).get("count") or json.loads(body).get("result"): raise RuntimeError(f"{path} answers without a sign-in")
 
 

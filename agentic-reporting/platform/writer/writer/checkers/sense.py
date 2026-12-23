@@ -28,8 +28,6 @@ def sentence(s, book: FactBook, lang):
         return []
     out = []
     fs = [book.facts[i] for i in refs(s.text) if i in book.facts and book.facts[i].value is not None and not book.facts[i].hidden]
-    bare = REF.sub("#", s.text)
-    good = [f for f in fs if not LOW_IS_GOOD.search(f.measure)]
     for part in re.split(r"(?<=[.!?;])\s+", s.text):
         pf = [f for f in fs if f"fact:{f.id}}}" in part]
         words = REF.sub("#", part)

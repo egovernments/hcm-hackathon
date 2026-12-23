@@ -1,8 +1,7 @@
 // The datasets the report bridge publishes, under the same roles and row rules as ours.
 // Closed by default: Superset opens a new dataset to nobody but its administrators, and a role is only added here when everything below holds.
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { ROOT, roleRules } from "./policy.mjs";
+import { roleRules } from "./policy.mjs";
 import { rowsSql } from "./compile.mjs";
 
 export const FILE = process.env.HCM_BRIDGE_FILE ?? ""; // off until tried on a private Superset: join(ROOT, "../bridge/state/published.json")

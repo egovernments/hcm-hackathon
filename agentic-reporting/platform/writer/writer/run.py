@@ -1,6 +1,6 @@
 """One run, from brief to approved pages. Every step's input and output is kept on disk, so a person can see why the document
 says what it says. The runner decides nothing itself: it calls the steps, records them, and won't let an unchecked page out."""
-import json, os, secrets, shutil, threading, time
+import json, os, secrets, shutil, time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -17,8 +17,7 @@ from .outline import outline
 from .phrases import nothing_yet
 from .person import Person, demo
 from .provider import ModelProblem
-from .reword import put
-from .types import Brief, Draft, Failure, FactBook, Finding, Sentence
+from .types import Brief, Draft, FactBook, Finding, Sentence
 from .words import clean, fill, refs, show
 from .write import write
 
@@ -322,7 +321,7 @@ class Run:
             got, log = offer(self.brief, self.book, self.findings, self.draft, model)
         except NotSent as x:
             got, log = [], {"model": model.name, "calls": [], "rejected": [], "why": f"Nothing was sent: {x}"}
-        except Exception as x:
+        except Exception:
             self.save(state=was)
             raise
         self.keep("offers", {"offers": got, "log": log, "at": now()})

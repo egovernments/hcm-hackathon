@@ -1,13 +1,12 @@
 /** @jsxImportSource preact */
 import { readerUrl } from "../access.ts";
-import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import type { CatReport, CatSection, Flag, Message, Place, Turn } from "./types.ts";
-import { campFor, example, timeDates, areaFilter, areaLabel, askKey, askShow, askTitle, campsOf, cap, date, dim, dLabel, followUps, headline, isInside, liveMeasures, lead, measure, mLabel, mPlain, newAsk, qText, scope, show, vLabel, type Ctx, type Follow } from "./ask.ts";
-import { areaOptions, Options, AnswerView, Blank, Problem, SectionView, Sentence, Sheet, sortTopics, useAnswer } from "./parts.tsx";
+import type { CatSection, Flag, Message, Place, Turn } from "./types.ts";
+import { campFor, example, timeDates, areaFilter, areaLabel, askKey, askShow, askTitle, campsOf, cap, date, dim, followUps, headline, isInside, lead, measure, mLabel, newAsk, qText, scope, show, vLabel, type Ctx, type Follow } from "./ask.ts";
+import { areaOptions, Options, AnswerView, Blank, Problem, SectionView, Sentence, Sheet, useAnswer } from "./parts.tsx";
 import { match } from "./match.ts";
 import { fill } from "./strings.ts";
-import { bridge, campaign, inbox, setTurn, addTurn, askTurn, ctx, go, home, model, patchTurn, person, ready, s, target, turns, uid } from "./store.ts";
+import { bridge, campaign, inbox, setTurn, addTurn, askTurn, ctx, go, home, patchTurn, person, target, turns, uid } from "./store.ts";
 
 // ---- today -----------------------------------------------------------------------------------------------------
 const CHECK: Record<string, string> = { "Households not visited": "missed_rate", "Visits refused": "refusal_rate", "Visits without success": "success_rate" };

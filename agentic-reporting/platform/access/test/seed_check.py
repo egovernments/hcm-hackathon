@@ -1,5 +1,5 @@
 """Compares policy.yaml with visibility.json, and checks a second YAML reader (Python, YAML 1.1) sees the same policy."""
-import json, sys, yaml, jsonschema
+import json, yaml, jsonschema
 p = yaml.safe_load(open('policy.yaml')); jsonschema.Draft7Validator(json.load(open('policy.schema.json'))).validate(p)
 v = json.load(open('../../app/packs/campaign/visibility.json'))
 for kind, sec in (('measures', 'measures'), ('dimensions', 'splits')):

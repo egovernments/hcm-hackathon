@@ -3,7 +3,6 @@ positions, coloured by its status or value. No single position leaves this modul
 import math
 
 from . import policy
-from .fmt import clean
 from .silent import NONE_SENT, SILENT
 
 MIXED = "Different in each cycle"

@@ -43,7 +43,6 @@ const r = (key, title, origin, campaignTypes, who, when, answers, decision, need
   const i = TOP.findIndex(([k]) => k === key);
   return { key, title, for: who, when, answers, decision, needs, sections, campaignTypes, origin, ...(when === "daily" ? { replay: REPLAY } : {}), ...(i >= 0 ? { rank: i + 1, why: TOP[i][1] } : {}) };
 };
-const wardTable = b("ward", "tasks", { measures: ["success_rate", "refusal_rate", "closed_household_rate"], limit: 100 });
 
 export default [
   // ---- after the campaign: what to learn for next time

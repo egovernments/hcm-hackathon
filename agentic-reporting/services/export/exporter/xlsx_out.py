@@ -7,7 +7,7 @@ from xlsxwriter.utility import xl_col_to_name
 
 from . import charts
 from .charts import BLUE, NAVY, PALE, SERIES, TONE, bar_fill, TONE_FILL
-from .fmt import cell, label_value, local, number, plain, status_cell, status_word, verdict
+from .fmt import cell, local, number, plain, status_cell, status_word, verdict
 from .model import below, chart_data, chartable, footline, meta, table_of, tone, totals
 
 NUM = {"number": "#,##0", "percent": "0.0%", "duration": "#,##0.0", "geo": "0.00000"}
@@ -130,7 +130,6 @@ def render(doc):
         fixed = next((i for i, c in enumerate(cols) if c["kind"] == "measure"), 1)
         ws.freeze_panes(2, 1 + min(max(fixed, 1), 4))
         if band is not None and rows:
-            col = xl_col_to_name(band + 1)
             for word in {status_word(r[band]) for r in rows}:
                 fg, bg = TONE[tone(word) or "none"]
                 ws.conditional_format(2, band + 1, last, band + 1, {"type": "cell", "criteria": "==", "value": '"' + word.replace('"', '""') + '"', "format": wb.add_format({"font_color": fg, "bg_color": bg, "bold": True})})

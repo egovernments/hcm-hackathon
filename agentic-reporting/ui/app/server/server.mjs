@@ -32,7 +32,6 @@ const send = (res, code, body, type = "application/json") => {
   res.writeHead(code, { "content-type": type, "cache-control": "no-store", ...h });
   res.end(b);
 };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const lens = (who, p) => callData(who, `/api/${PACK}${p}`);
 
 // ---- pack description, one for each person's rights: partners have fewer numbers than others. Cached briefly so new keys show up on their own

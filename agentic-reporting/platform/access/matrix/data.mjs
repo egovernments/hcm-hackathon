@@ -1,5 +1,5 @@
 // The running data service (8535), asked directly with real sign-ins, never through an app.
-import { ROOT, canSee, claimsOf, resolve, tableColumns, roleRules } from "../lib/policy.mjs";
+import { claimsOf, resolve, roleRules } from "../lib/policy.mjs";
 import { partnerRows } from "../lib/partner.mjs";
 import { asPartner } from "./as-partner.mjs";
 import { ELSEWHERE, OTHER, QUESTIONS, compare } from "./truth.mjs";

@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, claimsOf, resolve } from "../lib/policy.mjs";
+import { ROOT, claimsOf } from "../lib/policy.mjs";
 import { headersFor, writeLenspack } from "../lib/tool-lenspack.mjs";
 import { ELSEWHERE, OTHER, QUESTIONS, compare } from "./truth.mjs";
 

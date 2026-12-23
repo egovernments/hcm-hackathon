@@ -1,5 +1,5 @@
 // The share service. With Keycloak sign-in on, real tokens are used. Until then only its demo-role header can be asked, which protects nothing.
-import { claimsOf, resolve, roleRules } from "../lib/policy.mjs";
+import { claimsOf, resolve } from "../lib/policy.mjs";
 import { NAMES, compileShare } from "../lib/tool-share.mjs";
 import { OTHER } from "./truth.mjs";
 const url = process.env.SHARE_URL ?? "http://127.0.0.1:8515";

@@ -1,5 +1,5 @@
-import { cap, dLabel, isCoverage, isQuality, low, mLabel, uid } from "./lib";
-import type { Pack, Query, Section, Spec } from "./types";
+import { dLabel, isCoverage, isQuality, low, mLabel, uid } from "./lib";
+import type { Pack, Section, Spec } from "./types";
 
 export type Suggestion = { id: string; why: string; label: string; section: Section; after?: string };
 /* Fixed rules over the catalogue. No AI anywhere in this file. */

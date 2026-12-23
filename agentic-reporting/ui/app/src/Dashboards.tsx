@@ -2,7 +2,6 @@
    The page has to be useful without the frame, and never asks a team to loosen Superset's headers. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { inHouse, signedIn, signedOut } from "./access.ts";
-import * as g from "./guide/store.ts";
 import "./dashboards.css";
 
 type Setup = { shared: boolean; frame: boolean; superset: string; me: string | null };

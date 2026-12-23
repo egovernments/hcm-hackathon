@@ -171,7 +171,7 @@ export async function supersetTool(P, { rulesOnly = false, bridgeFile = undefine
     const failed = []; for (const c of changes.filter((x) => x.do === "remove" && x.kind === "user")) try { await removeUser(call, id(ref.users, c.name, "username"), ref.roles); } catch (e) { failed.push(`${c.name} still has access (${e.message.slice(0, 160)})`); }
     for (const c of changes.filter((x) => x.do === "remove" && !["words", "user"].includes(x.kind)).sort((a, b) => order[b.kind] - order[a.kind])) await call(`${del[c.kind]}${id(list()[c.kind][0], c.name, list()[c.kind][1])}`, { method: "DELETE" });
     const todo = changes.filter((x) => x.do !== "remove"), of = (k) => todo.filter((x) => x.kind === k), save = async (c, path, l, k, body) => c.do === "add" ? call(path, { method: "POST", body }) : call(`${path}${id(l, c.name, k)}`, { method: "PUT", body });
-    for (const c of of("file")) await writeFile(file(), P.data.partner_table);
+    for (const _ of of("file")) await writeFile(file(), P.data.partner_table);
     for (const c of of("database")) {
       const uri = c.name === PARTNER_DB ? partnerUri() : engine === "clickhouse" ? `clickhousedb://${c.name}:${encodeURIComponent(clickhouse.secrets()[c.name])}@${new URL(clickhouse.url).host}/${clickhouse.database}` : (await call(`/api/v1/database/${ref.databases.find((d) => d.backend === "duckdb" && !ours(d.database_name)).id}/connection`)).result.sqlalchemy_uri;
       await save(c, "/api/v1/database/", ref.databases, "database_name", { database_name: c.name, sqlalchemy_uri: uri, expose_in_sqllab: false, allow_ctas: false, allow_cvas: false, allow_dml: false, allow_file_upload: false, allow_run_async: false });

@@ -8,7 +8,7 @@ import typst
 
 from .phrases import book_of
 from .types import Brief, Draft, FactBook
-from .words import clean, day_words, fill, show
+from .words import clean, day_words, fill
 
 ROOT = Path(__file__).resolve().parent.parent
 TUNE = {"scale": 1.0, "chart": 1.0, "lines": 3, "contents": False, "breaks": []}

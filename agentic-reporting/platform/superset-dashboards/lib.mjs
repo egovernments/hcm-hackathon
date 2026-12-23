@@ -1,11 +1,9 @@
 // Shared by publish.mjs and the test: Superset's address and sign-in, the pack's measures, and ids that stay the same between runs.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import { session } from "../access/lib/tool-superset.mjs";
 export const HERE = import.meta.dirname, ROOT = join(HERE, "../..");
-const YAML = createRequire(join(ROOT, "lenspack/packages/hosts/superset/package.json"))("yaml");
 const P = await import(join(ROOT, "lenspack/packages/kernel/pack/dist/index.js"));
 export const pack = (file = join(ROOT, "app/packs/campaign/pack.yaml")) => P.parsePackText(readFileSync(file, "utf8"));
 

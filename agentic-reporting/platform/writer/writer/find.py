@@ -158,7 +158,7 @@ class Find:
         if not t:
             return
         n = self.count("n_areas", "areas", "Districts")
-        low = self.count("n_areas_low", "areas", "Districts under 70% of target", where={"column": self.main, "under": LOW})
+        self.count("n_areas_low", "areas", "Districts under 70% of target", where={"column": self.main, "under": LOW})
         high = self.count("n_areas_high", "areas", "Districts at 95% of target or more", where={"column": self.main, "from": HIGH})
         if len(r) < 2:
             return

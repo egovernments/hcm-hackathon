@@ -116,7 +116,6 @@ class Outline:
         if len(rows) < 4:
             return None
         from datetime import date
-        d0 = date.fromisoformat(rows[0].name.replace("_", "-"))
         pts, prev, run = [], None, 0
         for r in rows:
             d = date.fromisoformat(r.name.replace("_", "-"))
@@ -146,7 +145,6 @@ class Outline:
             return None
         U = self.U
         cols = [{"label": U["district"]}, {"label": self.target_word(), "num": 1}, {"label": U["status"]}]
-        keys = [self.main]
         if self.smc and "area_cycles" in self.k.tables:
             cyc = sorted({r.group for r in self.k.tables["area_cycles"].rows if r.group})
             cyc = cyc if len(cyc) > 1 else []
@@ -291,7 +289,7 @@ class Outline:
                H("method", U["method"]), Block(id="method", kind="method", sentences=[self.note(x) for x in (["smc", "smc_target"] if self.smc and not self.b.cycle else ["smc"] if self.smc else ["itn"]) + (["partner"] if self.partner else [])])]
         if self.b.length == "full":
             bl += [H("tables", U["tables"]), self.full_table("areas", "table-full", U["districts"], U["district"], cols=[self.main, self.goal, self.done, "records", "refused", "absent", "household_coverage"])]
-        return self.draft([b for b in bl if not (b and b.kind == "list" and False)])
+        return self.draft(list(bl))
 
 
     def dashboard(self):

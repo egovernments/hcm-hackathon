@@ -1,9 +1,8 @@
 """One sentence against the facts. The rules are numbered as in claims/src/claims/claims.ts."""
 import re
-from decimal import Decimal
 
 from ..types import Fact, FactBook, Failure, Sentence
-from ..words import REF, clean, refs, show, slug
+from ..words import REF, refs, show
 from . import lexicon as L
 from .recompute import count_rows
 

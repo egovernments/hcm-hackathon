@@ -2,7 +2,7 @@ import { where } from "./mine.ts";
 import { inHouse } from "./access";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
-import { cap, day, fmt, forAudience, low, runSection, usePack, whenOrder } from "./lib";
+import { cap, day, low, usePack, whenOrder } from "./lib";
 import { Page, Thumb } from "./Page";
 import { Choices, Dialog, Slot } from "./Popover";
 import { countWords, decideTemplate, submitTemplate, teamTemplates, fromReport, listSaved, reportsFor, newSpec, removeSaved, withCampaign, useApp, useScoped, type Saved } from "./store";
@@ -34,7 +34,7 @@ export function Gallery({ onUse, onOpen, onDraft, draft }: { onUse: (s: Spec) =>
     meta={r.for.length ? `For ${and(r.for.map((f) => WHO[f] ?? f))}` : ""} partial={specs.get(r.key)!.missing?.length} />;
   const waiting = pack.waiting.filter(fits);
   const opt = (vals: string[], names: Record<string, string>, any: string) => [{ key: "any", label: cap(any) }, ...vals.map((v) => ({ key: v, label: cap(names[v] ?? v) }))];
-  const whos = Object.keys(WHO).filter((w) => [...pack.reports, ...pack.waiting].some((r) => r.for.includes(w))), types = [...new Set([...pack.reports, ...pack.waiting].flatMap((r) => r.campaignTypes))], whens = whenOrder.filter((w) => [...pack.reports, ...pack.waiting].some((r) => r.when === w));
+  const whos = Object.keys(WHO).filter((w) => [...pack.reports, ...pack.waiting].some((r) => r.for.includes(w))), whens = whenOrder.filter((w) => [...pack.reports, ...pack.waiting].some((r) => r.when === w));
   const mineShelf = saved.length > 0 && <section className="shelf mine" key="mine"><h2>Yours</h2><div className="sheets">
       {saved.map((s) => <Card key={s.id} title={s.title} question={s.title} label={s.template ? "Your template" : `Version ${s.version}`} more={s.template && s.where === "service" && ["draft", "changes_requested", "unofficial"].includes(s.status ?? "draft") && app.me?.can?.["template.submit"] ? <button className="btn small" onClick={() => act(() => submitTemplate(app, s.id), "Sent for approval. A state or national manager decides.")}>Ask for approval</button> : null}
         meta={`${s.template ? (STATUS[s.status ?? ""] ?? "") : ""}${s.where === "browser" ? here() : "Saved for sharing"}, ${s.updatedAt ? day(s.updatedAt) : ""}`} spec={s.spec} onLook={() => s.template ? onUse({ ...s.spec, id: "" }) : onOpen(s)} action={s.template ? "Use this report" : "Open"} onUse={() => s.template ? onUse({ ...s.spec, id: "" }) : onOpen(s)} onRemove={s.right === undefined || s.right === "own" ? () => setGone(s) : undefined} />)}

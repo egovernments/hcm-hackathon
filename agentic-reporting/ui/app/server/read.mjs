@@ -24,7 +24,7 @@ import { mineOf } from "./mine.mjs";
 import { fromModel, mayRead } from "../src/superset/draft.ts";
 import { canDraw } from "../src/read/map.mjs";
 import { KINDS, REASONS, STATUS, WORD, makeFacts, n, pct } from "../src/read/facts.mjs";
-import { anomalyCard, campaignsPage, day, esc, firstFigure, frame, messagePage, moment, partList, placeHref, placePage, reportPage, shortSpan, span, unread } from "../src/read/html.mjs";
+import { anomalyCard, campaignsPage, day, firstFigure, frame, messagePage, moment, partList, placeHref, placePage, reportPage, shortSpan, span, unread } from "../src/read/html.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), own = path.resolve(here, "../src/read"), shared = path.resolve(here, "../../shared");
 const V1 = { "x-app": "v1" }; // the sharing service asks which app is calling

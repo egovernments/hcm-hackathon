@@ -12,7 +12,7 @@ flock ../storage/state/export.lock node ../storage/export.mjs
 node load.mjs
 bad=""
 # The access owner's own timer applies the rules every 5 minutes, and only one can run at a time, so wait for it.
-apply() { cd ../access; for n in 1 2 3 4 5 6 7 8; do out=$(./access apply --tool clickhouse 2>&1) && { echo "$out"; ./access check --tool clickhouse; return; }; grep -q "Another apply is running" <<<"$out" || break; sleep 10; done; echo "$out"; return 1; }
+apply() { cd ../access; for _ in 1 2 3 4 5 6 7 8; do out=$(./access apply --tool clickhouse 2>&1) && { echo "$out"; ./access check --tool clickhouse; return; }; grep -q "Another apply is running" <<<"$out" || break; sleep 10; done; echo "$out"; return 1; }
 ( apply ) || bad="$bad access"
 node --test test/same-numbers.test.mjs test/people.test.mjs test/roles.test.mjs test/sql-page.test.mjs || bad="$bad warehouse-tests"
 ( cd ../storage && node --test test/files.test.mjs ) || bad="$bad storage-tests"

@@ -1,6 +1,6 @@
 """Are the facts themselves right? Every worked-out number is worked out again; with a source, every number is asked for again."""
 from ..data import PARTNER, RATIOS
-from ..types import Brief, Failure, FactBook
+from ..types import Failure, FactBook
 
 
 CONSTANTS = {"line_low": 0.70, "line_high": 0.95, "line_ward": 0.80}     # docs/data/DEFINITIONS.md, "Status of an area"

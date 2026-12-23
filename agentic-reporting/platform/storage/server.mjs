@@ -58,7 +58,6 @@ async function manifest(who) {
   return (manifests[who.rows] = { at: Date.now(), body: JSON.parse(text) }).body;
 }
 /** Known place names, so a column of them is recognised even when its name says nothing. */
-const placesOf = (m) => [...new Set(m.tables.flatMap((t) => t.files.map((f) => f.state)).filter(Boolean))];
 
 async function datasetLinks(who, { dataset, campaign, cycle }) {
   const d = datasetFor(who, await manifest(who), String(dataset), { campaign, cycle }), seconds = minutes() * 60, links = [];

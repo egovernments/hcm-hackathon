@@ -4,7 +4,7 @@ import json, urllib.error, urllib.request, os
 from pathlib import Path
 
 from .layout import finished
-from .phrases import book_of, label
+from .phrases import label
 from .words import refs
 
 KEY = Path(os.environ.get("WRITER_EXPORT_KEY_FILE", Path(__file__).resolve().parent.parent / "state/keys/export.key"))   # shows 8514 that a finished document comes from here

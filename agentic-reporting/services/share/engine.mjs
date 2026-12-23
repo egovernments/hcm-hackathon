@@ -5,7 +5,7 @@ import { newId, isDuplicate } from "./db.mjs";
 import * as P from "./policy.mjs";
 import { addDay, localDate, localTime, nextRun, nextRuns, toInstant, validZone, WEEKDAYS } from "./time.mjs";
 import { current } from "./rules.mjs";
-import { makeReading, namesOf, niceTime, noRecords, onTheClock } from "./reading.mjs";
+import { makeReading, namesOf, noRecords, onTheClock } from "./reading.mjs";
 import { NO_DAYS, applyRange, lastDays, rangeOf, rangeText, withRange, withoutDays } from "./ranges.mjs";
 import * as M from "./message.mjs";
 import { mustAllow } from "./mail.mjs";
@@ -311,13 +311,13 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
       // For the sender: the same report, for the sender's own area.
       const spec = store.view(sender, item, { full: true, version: plan.version }).spec, day = await dayUpTo(sender, sender.area, camp), range = movingDates(plan.last, spec) && day ? lastDays(plan.last, day) : datesOf(spec, day, camp), about = await topic(sender, sender, sender.area, spec).catch(() => null), mine = camp && about && await says(sender, camp, about.about, spec, range, about.among);
       db.run("UPDATE runs SET figures = ? WHERE id = ?", json(mine && { ...mine.figures, version: plan.version }), runId);
-      const files = new Map(), held = [], bareNotes = []; let done = 0, simulated = 0, nothing = 0;
+      const files = new Map(), held = [], bareNotes = []; let done = 0, simulated = 0;
       const until = run.trigger === "schedule" ? toInstant(localDate(run.slot, sched.timezone), waitUntil(JSON.parse(sched.rule)), sched.timezone) : null;
       const whole = plan;
       for (const [way, person] of ways.flatMap((w) => readers.filter((r) => w.channel === "email" || !r.outside).map((r) => [w, r]))) {
         const plan = { ...whole, ...way }; let reader = person;
         const old = db.get("SELECT * FROM messages WHERE run_id = ? AND channel = ? AND to_key = ?", runId, plan.channel, reader.id);
-        if (old && ["sent", "simulated", "skipped"].includes(old.status)) { if (old.status === "sent") done++; else if (old.status === "simulated") simulated++; else nothing++; continue; }
+        if (old && ["sent", "simulated", "skipped"].includes(old.status)) { if (old.status === "sent") done++; else if (old.status === "simulated") simulated++; continue; }
         const id = old?.id ?? newId("g");
         // Fixed once the row exists, so a retry carries the same id and can be recognised in the test inbox.
         const messageId = `${id}@hack-share.example.org`;
@@ -326,7 +326,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
           if (db.get("SELECT 1 FROM messages WHERE id = ?", id)) db.run("UPDATE messages SET status = ?, subject = ?, text = ?, html = ?, detail = ?, at = ?, figures = ? WHERE id = ?", ...v, id), version && db.run("UPDATE messages SET version = ? WHERE id = ?", version, id);
           else db.insert("messages", { id, run_id: runId, item_id: item.id, to_key: reader.id, to_role: reader.role, address: plan.channel === "email" ? reader.email : null, channel: plan.channel, simulated: Number(plan.channel !== "email"), status: v[0], subject: v[1], text: v[2], html: v[3], detail: v[4], at: v[5], figures: v[6], version: version ?? null });
         };
-        if (reader.id !== sender.id && !reader.outside && store.isRevoked(item, reader)) { put("skipped", {}, { why: "The owner took back their access to this report." }); nothing++; continue; }
+        if (reader.id !== sender.id && !reader.outside && store.isRevoked(item, reader)) { put("skipped", {}, { why: "The owner took back their access to this report." }); continue; }
         try {
           if (old && plan.channel === "email" && ["sending", "failed"].includes(old.status)) {
             // It may have left just before a crash or a timeout. Ask the inbox before sending again; if it cannot say, do not send.
@@ -337,7 +337,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
           if (reader.id !== sender.id && reader.tenant !== "demo" && !reader.outside) {
             const today = await signIn.confirm(reader).catch((e) => { throw unsure(e); }); let no = "They have no access any more.";
             if (today) try { P.mustReceive(sender, today, item.audience, { scheduled: run.trigger === "schedule", running: true }); no = null; } catch (e) { if (!(e instanceof Refusal)) throw e; no = e.message; }
-            if (no) { put("skipped", {}, { why: no }); nothing++; continue; }
+            if (no) { put("skipped", {}, { why: no }); continue; }
             reader = act(today);
           }
           const away = isAway(reader);
@@ -347,14 +347,14 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
             const keys = new Set(hits.map((h) => h.key));
             hits = hidden ? [] : (await lens.as(reader, { partner: lens.asPartner(reader, itsSpec) }).check(cond, { reach, campaign: camp?.id ?? onlyFor(sender, reader), range: plan.range })).filter((h) => keys.has(h.key));
             if (none.length) { const theirs = new Set((hidden ? [] : await lens.as(sender).silent(cond, { reach, campaign: camp.id, range: plan.range, target: camp.type === "ITN" ? "target_nets" : "target" })).map((h) => h.key)); none = none.filter((h) => theirs.has(h.key)); }
-            if (!hits.length && !none.length && run.trigger === "schedule") { put("skipped", {}, { why: hidden ? `Hidden for their role: ${hidden}.` : "The condition is not met in their area." }); nothing++; continue; }
+            if (!hits.length && !none.length && run.trigger === "schedule") { put("skipped", {}, { why: hidden ? `Hidden for their role: ${hidden}.` : "The condition is not met in their area." }); continue; }
           }
           const p = away ? await invite(sender, reader, item, { version: plan.version, last: plan.last }) : await prepare(sender, reader, item, { hits, none, condition: cond, version: plan.version, last: plan.last });
-          if (!p.scoped.spec.sections.length) { put("skipped", {}, { why: "No part of this report is open to them." }); nothing++; continue; }
+          if (!p.scoped.spec.sections.length) { put("skipped", {}, { why: "No part of this report is open to them." }); continue; }
           // No data, no report. Only when it's scheduled: someone who asks for a report now always gets it.
           const waits = p.empty && run.trigger === "schedule";
           if (waits && +clock() < +until) { put("waiting", {}, { why: p.finding }); held.push({ reader, why: p.finding }); continue; }
-          if (waits && (reader.role === "partner" || p.report.audience === "partner")) { put("skipped", {}, { why: `${p.finding} Partners get no message about that.` }); bareNotes.push(p.finding); nothing++; continue; }
+          if (waits && (reader.role === "partner" || p.report.audience === "partner")) { put("skipped", {}, { why: `${p.finding} Partners get no message about that.` }); bareNotes.push(p.finding); continue; }
           if (waits) bareNotes.push(p.finding);
           const quiet = !waits && plan.ifNoNewData === "short_note" && run.trigger === "schedule" && p.dataUpTo && db.get("SELECT 1 FROM messages m JOIN runs r ON r.id = m.run_id WHERE r.schedule_id = ? AND r.trigger = 'schedule' AND m.to_key = ? AND m.status IN ('sent','simulated') AND json_extract(m.detail, '$.dataUpTo') >= ?", run.schedule_id, reader.id, p.dataUpTo);
           if (quiet) { p.look = ""; p.finding = `No new data has arrived${p.area === "All areas" ? "" : ` from ${p.area}`} since the last report (${M.niceDate(p.dataUpTo)}).`; p.facts = []; p.early = ""; }
@@ -381,7 +381,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
           const inboxId = await mailer.find(messageId).catch(() => null);
           put("sent", m, { ...info, messageId, inboxId }); done++;
         } catch (e) {
-          if (["NOT_IN_REPORT", "NO_PART", "NOBODY"].includes(e.code)) { put("skipped", {}, { why: e.message, leftOut: true }); nothing++; continue; }
+          if (["NOT_IN_REPORT", "NO_PART", "NOBODY"].includes(e.code)) { put("skipped", {}, { why: e.message, leftOut: true }); continue; }
           const why = e.why ? `${e.message} (${e.why})` : e.message;
           failures.push({ to: reader.id, why, again: Boolean(e.transient) });
           const had = db.get("SELECT * FROM messages WHERE id = ?", id);

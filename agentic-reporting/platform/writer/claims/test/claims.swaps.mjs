@@ -80,7 +80,7 @@ export function* made(facts) {
   const say = { target_achievement: [(p, v) => `${p} reached ${v} of its target`, (p, v) => `${v} of the target was reached in ${p}`], treated: [(p, v) => `${p} treated ${v} children`, (p, v) => `${v} children were treated in ${p}`], refused_rate: [(p, v) => `In ${p}, ${v} of visits were refused`, (p, v) => `refused visits were ${v} in ${p}`], refused: [(p, v) => `${p} had ${v} refused visits`, (p, v) => `${v} visits were refused in ${p}`] };
   const join = [", and ", ", while ", " and ", ", against "], F = facts.figures.filter((f) => f.place && say[f.measure]), up = (x) => x[0].toUpperCase() + x.slice(1) + ".";
   const short = [(a, x, b, y) => `${a} reached ${x} of its target and ${b} ${y}.`, (a, x, b, y) => `${a} and ${b} reached ${x} and ${y} of their targets.`, (a, x, b, y) => `Of their targets, ${a} (${x}) and ${b} (${y}) reached this much.`, (a, x, b, y) => `Target achievement was ${x} in ${a} and ${y} in ${b}.`];
-  for (const a of F) for (const b of F) for (const [i, one] of say[a.measure].entries()) for (const [j, two] of say[b.measure].entries()) for (const w of join) {
+  for (const a of F) for (const b of F) for (const one of say[a.measure]) for (const two of say[b.measure]) for (const w of join) {
     if (a === b || (a.place === b.place && a.measure !== b.measure && /treated|achiev/.test(a.measure) === /treated|achiev/.test(b.measure))) continue; /* "treated 81.2% children" is only bad grammar */ const line = (x, y) => up(one(a.place, x) + w + two(b.place, y)); yield [line(a.shown, b.shown), true];
     if (a.shown !== b.shown) { yield [line(b.shown, a.shown), false]; yield [line(a.shown, a.shown), false]; }
   }

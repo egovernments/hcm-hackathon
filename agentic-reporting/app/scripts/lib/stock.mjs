@@ -1,6 +1,6 @@
 // Moves stock down the chain so that it covers what the field used: national -> state warehouse -> LGA store -> facility ->
 // distributor -> household, with returns and losses. Everything balances except where a story says it doesn't.
-import { rng, campaigns, cycles, days, products, places, facilities, communities, stories } from "./geography.mjs";
+import { rng, cycles, days, products, places, facilities, communities, stories } from "./geography.mjs";
 
 const LEVEL = { state: "1 State warehouse", lga: "2 LGA store", facility: "3 Health facility", cdd: "4 Distributor" };
 export const LEGS = ["1 National to state warehouse", "2 State warehouse to LGA store", "3 LGA store to facility", "4 Facility to distributor", "5 Distributor to household", "6 Distributor back to facility"];

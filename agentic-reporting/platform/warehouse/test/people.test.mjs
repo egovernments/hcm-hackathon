@@ -3,13 +3,12 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ch, rows } from "../ch.mjs";
 import { onStop, sweep, until } from "./temp.mjs";
 import { testUser as user } from "../sqlpage/names.mjs";
 import { rowsSql } from "../../access/lib/compile.mjs";
-import { claimsOf, loadPolicy, resolve } from "../../access/lib/policy.mjs";
+import { loadPolicy, resolve } from "../../access/lib/policy.mjs";
 
 const platform = join(import.meta.dirname, "../.."), P = loadPolicy(), db = "zz_proof";
 const token = (tenant, user) => execFileSync(join(platform, "identity/identity"), ["token", tenant, user], { encoding: "utf8" }).trim();

@@ -1,7 +1,7 @@
 """The shared date rules, from app/catalogue/ranges.mjs: dates are always from and to, both included, and each figure has a rule for what it does with them.
 apply_range is a copy of applyRange there; tests/test_export.py runs both on every section of the catalogue and compares."""
 import json, re
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from . import fmt
 

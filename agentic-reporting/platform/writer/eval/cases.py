@@ -1,6 +1,5 @@
 """The evaluation set: made-up campaigns, each with one thing a report writer could get wrong. A case says what the document must
 and must not do. Places and people don't exist."""
-import json
 import random
 import sys
 from datetime import date, timedelta

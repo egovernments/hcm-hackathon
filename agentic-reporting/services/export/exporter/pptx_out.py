@@ -5,12 +5,12 @@ from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
-from pptx.util import Emu, Inches, Pt
+from pptx.util import Inches, Pt
 
 from . import charts, native
 from .charts import BLUE, INK, MUTED, NAVY, PALE, TONE, TONE_FILL, ON_WHITE, status_tone
-from .fmt import cell, plain, rich, status_cell, status_word
-from .model import asked, below, chart_data, chartable, footline, table_of, tone
+from .fmt import cell, plain, rich, status_word
+from .model import asked, below, chartable, footline, table_of, tone
 from .pdf import groups, kpi
 
 RGB = lambda h: RGBColor.from_string(h.lstrip("#"))

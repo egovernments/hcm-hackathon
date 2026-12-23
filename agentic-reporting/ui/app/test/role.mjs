@@ -1,6 +1,6 @@
 // One person from Home to a saved, downloaded and emailed report that its reader opens: node test/role.mjs district Excel state
-import { api, AREA, get, lens, MAIL, save, settled, start, TITLE, whole, wipe, words, APP } from "./kit.mjs";
-const [, , who = "district", file = "Excel", reader = "state"] = process.argv, { ok, page, step, end } = await start(who), T = TITLE(who), p = await page(who), inside = AREA[who].at(-1);
+import { api, AREA, get, lens, save, settled, start, TITLE, whole, wipe, words, APP } from "./kit.mjs";
+const [, , who = "district", file = "Excel", reader = "state"] = process.argv, { page, step, end } = await start(who), T = TITLE(who), p = await page(who);
 let id = "", figure = "";
 try {
   await step("Home says the result in one sentence", async () => { await p.goto(APP); await p.locator(".g-sentence .g-blank").first().waitFor(); const f = p.locator(".g-sentence .g-blank", { hasText: "%" }).first(); await f.waitFor(); figure = await f.innerText(); return /\d+%/.test(figure); }, p);

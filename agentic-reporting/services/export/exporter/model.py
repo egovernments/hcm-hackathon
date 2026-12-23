@@ -14,7 +14,7 @@ TONES = {
     "LOW": "bad", "MODERATE": "warn", "HIGH": "good", "NO TARGET": "none", "LOW ACTIVITY": "few", "NOT REPORTED": "silent", NONE_SENT: "silent", "NOT SHOWN": "none", "DIFFERENT IN EACH CYCLE": "none",
     "NEEDS A LOOK": "bad", "WITHIN THE USUAL RANGE": "good", "TOO FEW TO JUDGE": "none", "NEVER SYNCED": "bad", "LOW SYNCED": "warn",
     "ON TRACK": "good", "BEHIND": "bad", "CRITICAL": "bad", "AT RISK": "warn", "ACTIVE": "bad", "RESOLVED": "good", "OK": "good",
-    "NEVER SYNCED": "bad", "STOPPED SYNCING": "bad", "LOW (UNDER HALF THE DAYS)": "bad", "SOME DAYS MISSED": "warn", "EVERY DAY": "good",
+    "STOPPED SYNCING": "bad", "LOW (UNDER HALF THE DAYS)": "bad", "SOME DAYS MISSED": "warn", "EVERY DAY": "good",
     "ADDS UP": "good", "WAITING FOR SYNC": "warn", "DOES NOT ADD UP": "bad", "ON THE WAY": "warn", "RECEIVED": "good",
     "RECORDS NOT SYNCED": "warn", "IN BALANCE": "good", "BALANCED": "good", "SHORT": "bad", "SURPLUS": "warn", "NOT BALANCED": "bad",
 }
@@ -790,8 +790,6 @@ def write_out(spec, role, lens, fmt, now=None):
     lc = policy.lens_config()
     data_time = parse_time(now or lc["now"] or datetime.now(timezone.utc).replace(microsecond=0).isoformat())
     now_s = data_time.strftime("%Y-%m-%dT%H:%M:%SZ")
-    boards = [b["id"] for b in pack.get("boards") or []]
-    board = boards[0] if boards else policy.PACK
     max_rows = lim["sheet_rows"] if fmt in ("xlsx", "csv") else lim["doc_rows"]
     filters = [{"dimension": f["dimension"], "op": f.get("op", "eq"), "value": f["value"]} for f in spec.get("filters") or []]
     doc = {

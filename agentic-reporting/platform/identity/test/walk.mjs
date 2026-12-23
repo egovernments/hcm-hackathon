@@ -11,7 +11,7 @@ import { launch } from "../../../ui/app/test/browser.mjs";
 import { createRequire } from "node:module";
 import { identity } from "../lib/node/test/browser.mjs";
 
-const H = "http://127.0.0.1", APP = process.env.APP ?? `${process.env.APP_URL ?? "http://127.0.0.1:8518"}`, SS = process.env.SUPERSET ?? `${process.env.SUPERSET_URL ?? "http://127.0.0.1:8517"}`, BRIDGE = process.env.BRIDGE ?? `${process.env.BRIDGE_URL ?? "http://127.0.0.1:8521"}`, T = "HCMDEMO";
+const APP = process.env.APP ?? `${process.env.APP_URL ?? "http://127.0.0.1:8518"}`, SS = process.env.SUPERSET ?? `${process.env.SUPERSET_URL ?? "http://127.0.0.1:8517"}`, BRIDGE = process.env.BRIDGE ?? `${process.env.BRIDGE_URL ?? "http://127.0.0.1:8521"}`, T = "HCMDEMO";
 const AREAS = { national: "*", state: "Zemebodor", district: "Zemebodor|Belepim", partner: "Zemebodor", analyst: "Zemebodor" }, OUT = process.env.OUT ?? new URL("../state/walk/", import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 const people = (process.env.PEOPLE ?? "district,partner,national").split(","), table = new Map(), detail = [];

@@ -3,8 +3,7 @@ because it only ever sees and returns references, and a rewording that fails the
 import string
 
 from .phrases import book_of, day_book, days_book
-from .types import Block, Brief, Draft, FactBook, Finding, Sentence
-from .words import refs
+from .types import Brief, Draft, FactBook, Finding, Sentence
 
 
 class Blank(dict):

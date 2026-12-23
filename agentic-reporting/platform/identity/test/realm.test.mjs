@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
-import { createSignIn, createVerifier, load, trusted } from "../lib/node/index.mjs";
+import { createVerifier, load, trusted } from "../lib/node/index.mjs";
 
 const T = "HCMTEMP", from = trusted().find((i) => i.tenant === "HCMOTHER"), issuer = from.issuer.replace("HCMOTHER", T), secret = load("tests").issuers.find((i) => i.tenant === "HCMOTHER").clientSecret;
 const realm = JSON.parse(readFileSync(new URL("../state/import/HCMOTHER.json", import.meta.url), "utf8").replaceAll("HCMOTHER", T));

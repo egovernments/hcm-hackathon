@@ -1,7 +1,7 @@
 import { saying } from "./dates";
 import { Component, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Body, MAP_H, MAP_MIN, MapRoom, Paper, scopeLine, type Focus } from "./Blocks";
-import { areaOf, day, extrasFor, filterWords, forAudience, human, limitsOf, unwritten, usePack, useSection } from "./lib";
+import { areaOf, day, extrasFor, filterWords, forAudience, limitsOf, unwritten, usePack, useSection } from "./lib";
 import { type Covers, useApp } from "./store";
 import { Grip } from "./icons";
 import type { Query, Section, Spec } from "./types";

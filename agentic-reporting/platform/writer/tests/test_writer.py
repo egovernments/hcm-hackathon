@@ -29,7 +29,7 @@ from writer.look import look
 from writer.outline import outline
 from writer.person import Unknown, demo, person_of
 from writer.provider import Ledger, ModelProblem, Recorded
-from writer.run import NotAllowed, Run, from_dashboard, make
+from writer.run import NotAllowed, from_dashboard, make
 from writer.types import Brief
 from writer.word import document
 from writer.words import fill

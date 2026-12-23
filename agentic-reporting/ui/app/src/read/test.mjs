@@ -1,7 +1,7 @@
 // The reading pages, end to end, on a port of their own. Needs 8535 and 8515; changes nothing in them.
 //   node src/read/test.mjs     (about 30 seconds; LENS=<address> to try another copy of the data service, FILES=no to leave out making a file)
 import http from "node:http";
-import { REASONS, makeFacts, n, pct } from "./facts.mjs";
+import { makeFacts, n, pct } from "./facts.mjs";
 import { anomalyCard, part, reportPage } from "./html.mjs";
 import { anomalySentence } from "../../../../app/catalogue/anomalies.mjs";
 import { whereStarted } from "./started.mjs";

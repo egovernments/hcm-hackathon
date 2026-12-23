@@ -4,12 +4,12 @@ import { convert, mapPlaces, retitle, swapMeasure, waysToShow, type Ways } from 
 import { Icon } from "./icons";
 import { CheckedBox, ClaimList, useClaims } from "./claims/ClaimsUi";
 import { draft } from "./claims/claims.ts";
-import { AREA, areaFilters, areaOf, BANDS, cap, clone, dLabel, day, entityOf, explain, fetchData, filterWords, fmt, friendly, human, isCoverage, isQuality, isRatio, low, mLabel, outOf, ratioOf, limitsOf, periodDates, periodWords, runSection, useOptions, usePack, useValid, type Explained, type Place, type Sectional } from "./lib";
+import { AREA, areaFilters, areaOf, BANDS, cap, dLabel, day, entityOf, explain, filterWords, fmt, friendly, human, isCoverage, isQuality, isRatio, low, mLabel, outOf, ratioOf, limitsOf, periodDates, periodWords, runSection, useOptions, usePack, useValid, type Explained, type Place, type Sectional } from "./lib";
 import { Choices, Slot, type Opt } from "./Popover";
 import { DatesSlot } from "./Dates";
 import { datesIn, followReport, FOR_THESE_DAYS, forPartners, ownDates, PARTNER_DATES, ruleOf, saying, setDates, timeOf } from "./dates";
 import { scopeNow, share, toCampaign, useApp } from "./store";
-import type { ReplayAt, Filter, Pack, Query, Section, Show, Spec, TimeRange } from "./types";
+import type { Filter, Pack, Query, Section, Show, Spec } from "./types";
 
 const why = (pack: Pack, q: Query, v?: { code?: string; error?: string }) => v?.error ? friendly(pack, { ok: false, code: v.code ?? "", error: v.error }, q).why || friendly(pack, { ok: false, code: v.code ?? "", error: v.error }, q).title : undefined;
 

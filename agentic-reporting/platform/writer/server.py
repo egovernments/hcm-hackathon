@@ -15,7 +15,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, PlainT
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from writer import dashboard, provider
+from writer import provider
 from writer.checkers import check
 from writer.checkers.run import check_plain
 from writer.data import LensSource, PROJECT, Unavailable, periods, settle

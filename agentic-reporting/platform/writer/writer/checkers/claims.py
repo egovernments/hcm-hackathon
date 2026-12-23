@@ -3,7 +3,7 @@ It sees only the finished English words and the figures, so a mistake in our ref
 import hashlib, json, os, re, shutil, subprocess
 from pathlib import Path
 
-from ..data import PROJECT, RATIOS
+from ..data import RATIOS
 from ..types import FactBook, Failure
 from ..words import show
 from .lexicon import LOW_IS_GOOD

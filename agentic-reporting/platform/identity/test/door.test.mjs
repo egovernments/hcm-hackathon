@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import http from "node:http";
 import { after, before, test } from "node:test";
 import { createDoor } from "../lib/node/door.mjs";
-import { load, trusted } from "../lib/node/index.mjs";
+import { trusted } from "../lib/node/index.mjs";
 import { Browser } from "../lib/node/test/browser.mjs";
 
 const T = "HCMTEMPD", other = trusted().find((i) => i.tenant === "HCMOTHER"), issuer = other.issuer.replace("HCMOTHER", T);

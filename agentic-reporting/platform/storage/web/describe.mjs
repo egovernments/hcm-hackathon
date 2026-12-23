@@ -15,7 +15,7 @@ export async function describe(ask, file, { places = [], meaning = {} } = {}) {
   const size = (await ask(`SELECT num_rows AS rows, num_row_groups AS groups FROM parquet_file_metadata(${f})`))[0], rows = n(size.rows);
   // Text and nested columns keep no min and max worth showing; blanks are counted for every column.
   const stats = Object.fromEntries((await ask(`SELECT path_in_schema AS c, CASE WHEN count(stats_null_count) = count(*) THEN sum(stats_null_count) END AS blanks, sum(total_compressed_size) AS bytes FROM parquet_metadata(${f}) GROUP BY 1`)).map((r) => [r.c, r]));
-  const simple = schema.filter((c) => !/[\[(]|STRUCT|MAP|BLOB/.test(c.type) || /^DECIMAL/.test(c.type));
+  const simple = schema.filter((c) => !/[[(]|STRUCT|MAP|BLOB/.test(c.type) || /^DECIMAL/.test(c.type));
   const ranged = simple.filter((c) => /INT|DOUBLE|FLOAT|DECIMAL|DATE|TIMESTAMP/.test(c.type));
   // min() and max() alone are answered from the footer when the file has those numbers, without reading rows.
   const ends = ranged.length ? (await ask(`SELECT ${ranged.map((c, i) => `min(${id(c.name)})::VARCHAR AS a${i}, max(${id(c.name)})::VARCHAR AS b${i}`).join(", ")} FROM read_parquet(${f})`))[0] : {};
