@@ -10,11 +10,11 @@ import { SCREENS, screenPath } from "../menu";
 import { ActionButton } from "../components/parts";
 import ProgrammeDesk, { forgetForm } from "./ProgrammeDesk";
 import Supervisor from "./Supervisor";
+import Worker from "./Worker";
 import Supply from "./Supply";
 
 const SLOTS = ["var(--p1)", "var(--p2)", "var(--p3)"];
-const PAGES = { programme: ProgrammeDesk, supervisor: Supervisor, supply: Supply };
-const NotYet = () => <p className="idel-muted">This screen is not added yet.</p>;
+const PAGES = { programme: ProgrammeDesk, supervisor: Supervisor, worker: Worker, supply: Supply };
 
 const App = () => {
   const location = useLocation();
@@ -135,7 +135,7 @@ const App = () => {
           {service ? (
             <Routes>
               {SCREENS.map((s) => {
-                const Page = PAGES[s.code] || NotYet;
+                const Page = PAGES[s.code];
                 return <Route key={s.code} path={`integrated-delivery/${s.code}`} element={<Page />} />;
               })}
             </Routes>
