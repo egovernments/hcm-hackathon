@@ -25,6 +25,7 @@ export const keys = {
   metrics: ["metrics"],
   brief: ["brief"],
   dayAdvice: ["day-advice"],
+  questions: ["questions"],
 };
 
 /**
@@ -283,6 +284,12 @@ export const useDayAdvice = () =>
     staleTime: (query) => (query.state.data === null || query.state.data?.forDay ? Infinity : 0),
     refetchInterval: (query) => (query.state.data && !query.state.data.forDay ? 60_000 : false),
   });
+
+// --------------------------------------------------------- Ask FieldWatch
+
+/** The ready-made questions, and whether users may type their own. The panel reads them again when it opens. */
+export const useQuestions = (signedIn) => useQuery({ queryKey: keys.questions, queryFn: optional(S.questions), staleTime: Infinity, enabled: signedIn });
+export const useAnswer = () => useMutation({ mutationFn: (question) => S.answer(question) });
 
 // ------------------------------------------------------------- scoreboard
 

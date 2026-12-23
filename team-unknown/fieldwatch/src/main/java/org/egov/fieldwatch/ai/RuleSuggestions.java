@@ -14,6 +14,8 @@ import org.egov.fieldwatch.api.RuleService;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleVersion.ProposedBy;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.JsonText;
+import org.egov.fieldwatch.store.FlagScope;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -70,10 +72,8 @@ public class RuleSuggestions {
 
     /** What supervisors decided about this campaign's flags. */
     List<RuleOptions.PastFlag> flags() {
-        return db.sql("""
-                SELECT f.rule_id, f.worker_ref, f.day, f.measured, f.status,
-                       (SELECT e.reason_code FROM flag_event e WHERE e.flag_id = f.id AND e.to_status = 'DISMISSED' ORDER BY e.id DESC LIMIT 1) AS reason
-                FROM flag f WHERE f.campaign = ? AND f.tenant = ?""").params(campaign, tenant)
+        return db.sql("SELECT f.rule_id, f.worker_ref, f.day, f.measured, f.status, " + FlagScope.DISMISSAL_REASON
+                + " AS reason FROM flag f WHERE f.campaign = ? AND f.tenant = ?").params(campaign, tenant)
                 .query((rs, n) -> new RuleOptions.PastFlag(rs.getString(1), rs.getString(2),
                 rs.getObject(3, LocalDate.class), rs.getBigDecimal(4), switch (rs.getString(5)) {
                     case "VALIDATED", "ACTION", "CLOSED" -> Boolean.TRUE;
@@ -109,13 +109,13 @@ public class RuleSuggestions {
                     SELECT :tenant, :campaign, :id, :kind, :rule::jsonb, :now, :limit, :options::jsonb, :reason, :source, :at
                     WHERE NOT EXISTS (SELECT 1 FROM rule_suggestion WHERE tenant = :tenant AND campaign = :campaign AND rule_id = :id)""")
                     .param("tenant", tenant).param("campaign", campaign).param("id", d.rule().id()).param("kind", d.option().kind().name())
-                    .param("rule", json(d.rule())).param("now", d.option().limitNow(), Types.INTEGER).param("limit", d.limit())
-                    .param("options", json(d.option().limits())).param("reason", d.reason()).param("source", d.source()).param("at", at).update();
+                    .param("rule", JsonText.of(mapper, d.rule())).param("now", d.option().limitNow(), Types.INTEGER).param("limit", d.limit())
+                    .param("options", JsonText.of(mapper, d.option().limits())).param("reason", d.reason()).param("source", d.source()).param("at", at).update();
         }
         db.sql("""
                 UPDATE rule_learning_run SET status = 'DONE', finished_at = :at, suggested = :n, duplicates = :dup::jsonb, source = :source,
                        brief = :brief, problem = :problem WHERE id = :id""")
-                .param("at", at).param("n", saved).param("dup", json(outcome.duplicates())).param("source", outcome.source())
+                .param("at", at).param("n", saved).param("dup", JsonText.of(mapper, outcome.duplicates())).param("source", outcome.source())
                 .param("brief", outcome.brief()).param("problem", outcome.problem()).param("id", run).update();
     }
 
@@ -139,7 +139,7 @@ public class RuleSuggestions {
         boolean first = db.sql("""
                 UPDATE rule_suggestion SET status = :status, rule = :rule::jsonb, limit_value = :limit, decided_by = :user, decided_at = :at, note = :note
                 WHERE id = :id AND tenant = :tenant AND campaign = :campaign AND status = 'PENDING'""")
-                .param("status", accept ? "ACCEPTED" : "REJECTED").param("rule", json(rule)).param("limit", limit).param("user", user)
+                .param("status", accept ? "ACCEPTED" : "REJECTED").param("rule", JsonText.of(mapper, rule)).param("limit", limit).param("user", user)
                 .param("at", now.atOffset(ZoneOffset.UTC)).param("note", note).param("id", s.id()).param("tenant", tenant).param("campaign", campaign).update() == 1;
         if (!first) return false;
         Integer basedOn = s.kind().equals(RuleOptions.Kind.CHANGE_LIMIT.name()) ? rule.version() : null;
@@ -149,14 +149,6 @@ public class RuleSuggestions {
 
     private static Instant instant(OffsetDateTime time) {
         return time == null ? null : time.toInstant();
-    }
-
-    private String json(Object value) {
-        try {
-            return mapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private <T> T read(String text, TypeReference<T> type) {

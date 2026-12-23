@@ -33,7 +33,7 @@ class DigitErrors {
     private static final Map<String, String> FIELDS = Map.of("reason_code", "workflow.reasonCode", "note", "workflow.comments",
             "area", "areaPath", "cursor", "offset", "from", "Metrics.fromDay", "to", "Metrics.toDay");
     /** Objects have a capital letter in the body. */
-    private static final Pattern OBJECTS = Pattern.compile("^(flag|activity|rule|insight|suggestion)\\b");
+    private static final Pattern OBJECTS = Pattern.compile("^(flag|activity|rule|insight|suggestion|question|case)\\b");
 
     @ExceptionHandler
     ResponseEntity<ErrorRes> known(ApiException e) {
@@ -45,7 +45,8 @@ class DigitErrors {
 
     @ExceptionHandler
     ResponseEntity<ErrorRes> invalid(BindException e) {
-        return wrong(e.getFieldErrors().stream().map(f -> OBJECTS.matcher(f.getField()).replaceFirst(m -> StringUtils.capitalize(m.group()))).toList());
+        return wrong(e.getFieldErrors().stream().map(f -> f.getField().replaceFirst("^flagCase\\b", "case")) // "case" cannot be a name in Java
+                .map(f -> OBJECTS.matcher(f).replaceFirst(m -> StringUtils.capitalize(m.group()))).toList());
     }
 
     @ExceptionHandler

@@ -22,6 +22,7 @@ import {
   ROLE_LABEL, RULES, SIGNALS, USERS, at, supervisorOf,
 } from "./seed.js";
 import { ACTORS, METRIC_LABELS, ROLES, RULE_INFO } from "../utils/constants.js";
+import { plural } from "../utils/format.js";
 
 const ENGINE = import.meta.env.VITE_MOCK_PROFILE === "engine";
 const TENANT = "demo";
@@ -33,6 +34,8 @@ const SESSION_KEY = "fw_mock_session";
 const WAIT = { high: 30 * MIN, medium: 4 * HOUR, low: null };
 const MAX_LEVEL = { high: 3, medium: 2, low: 1 };
 const SEVERITY_RANK = { high: 0, medium: 1, low: 2 };
+const mostUrgent = (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || (a.ackDue ?? Infinity) - (b.ackDue ?? Infinity) || a.id - b.id;
+const isOverdue = (f) => !FINAL.has(f.status) && Boolean((f.ackDue && db.now > f.ackDue) || (f.closeDue && db.now > f.closeDue));
 const FINAL = new Set(["CLOSED", "DISMISSED"]);
 const CONFIRMED = new Set(["VALIDATED", "ACTION", "CLOSED"]);
 const STATUSES = ["NEW", "IN_REVIEW", "VALIDATED", "ACTION", "CLOSED", "DISMISSED"];
@@ -628,7 +631,7 @@ function summary(user) {
     });
     return { ...counts, areas: areas.sort(byUrgency) };
   }
-  const overdue = open.filter((f) => (f.ackDue && db.now > f.ackDue) || (f.closeDue && db.now > f.closeDue));
+  const overdue = open.filter(isOverdue);
   return {
     ...counts,
     overdue: overdue.length,
@@ -665,9 +668,7 @@ function searchFlags(user, criteria = {}, q) {
     (!criteria.toDay || f.day <= criteria.toDay) &&
     (since == null || Math.max(...f.trail.map((e) => e.at)) > since),
   );
-  items.sort((a, b) =>
-    SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || (a.ackDue ?? Infinity) - (b.ackDue ?? Infinity) || a.id - b.id,
-  );
+  items.sort(mostUrgent);
   const total = items.length;
   items = items.slice(offset, offset + limit);
   // Searching by id answers the whole flag, as the flag card needs it.
@@ -1047,6 +1048,75 @@ function brief(user) {
   return { day: CAMPAIGN.day, text: parts.join(" "), source: "template", open: s.open, highOpen: s.high, closed, dismissed, overdue: s.overdue };
 }
 
+// ---------------------------------------------------------- Ask FieldWatch
+// The mock has no AI, so it answers only the ready-made questions, by counting.
+// Like the engine's, they fit the user's own flags, and an id such as
+// "WORKER:W-1" says what the question is about.
+
+const isOpen = (f) => !FINAL.has(f.status);
+const nextLevel = (f, user) => USERS.find((u) => u.level === user.level - 1 && u.areas.some((p) => f.areaPath.startsWith(p)))?.userId;
+const READY_MADE = {
+  FIRST: { text: () => "What should I check first?", show: "FLAGS", what: "Open flags", keep: isOpen },
+  OVERDUE: { text: () => "Which flags are overdue?", show: "FLAGS", what: "Open flags", by: "Overdue only", keep: isOverdue },
+  SUPERVISORS: { text: () => "Which supervisors below me are falling behind?", show: "SUPERVISORS", what: "Open flags", by: "By supervisor below you", noun: "supervisor", keep: isOpen, key: nextLevel },
+  WORKER: { text: (w) => `What happened with ${w}?`, show: "FLAGS", what: "All flags", keep: (f, w) => f.workerRef === w },
+  PROBLEM: { text: (r) => `Who has the most flags for "${currentOf(r)?.title ?? r}"?`, show: "WORKERS", what: "All flags", by: "By worker", noun: "worker", keep: (f, r) => f.ruleId === r, key: (f) => f.workerRef },
+  AREA: { text: (a) => `What is open in ${a}?`, show: "FLAGS", what: "Open flags", keep: (f, a) => isOpen(f) && f.areaPath.startsWith(a) },
+  DAYS: { text: () => "How many flags came up each day?", show: "DAYS", what: "All flags", by: "By day", noun: "day", keep: () => true, key: (f) => f.day },
+  REASONS: { text: () => "Why are flags dismissed?", show: "DISMISSAL_REASONS", what: "Dismissed flags", by: "By reason for dismissing", noun: "reason", keep: (f) => f.status === "DISMISSED", key: lastDismissReason },
+  WORKERS: { text: () => "Which workers have the most open flags?", show: "WORKERS", what: "Open flags", by: "By worker", noun: "worker", keep: isOpen, key: (f) => f.workerRef },
+  AREAS: { text: () => "Which areas have the most open flags?", show: "AREAS", what: "Open flags", by: "By smallest area", noun: "area", keep: isOpen, key: (f) => f.areaPath },
+  PROBLEMS: { text: () => "Which problems come up most?", show: "PROBLEMS", what: "All flags", by: "By problem", noun: "problem", keep: () => true, key: (f) => f.title },
+};
+const question = (kind, about) => ({ id: about ? `${kind}:${about}` : kind, text: READY_MADE[kind].text(about) });
+
+function groupBy(flags, key) {
+  const by = new Map();
+  for (const f of flags) if (key(f)) by.set(key(f), [...(by.get(key(f)) || []), f]);
+  return [...by].map(([name, list]) => ({
+    name, flags: list.length, open: list.filter(isOpen).length, high: list.filter((f) => f.severity === "high").length, overdue: list.filter(isOverdue).length,
+    problems: [...new Set(list.map((f) => f.title))], flagIds: list.map((f) => f.id).slice(0, 12),
+  })).sort((a, b) => b.flags - a.flags || b.high - a.high);
+}
+
+function readyMadeFor(user) {
+  const all = visibleFlags(user), open = all.filter(isOpen);
+  const most = (key) => groupBy(open, key)[0]?.name;
+  const about = [["WORKER", most((f) => f.workerRef)], ["PROBLEM", most((f) => f.ruleId)], ["AREA", most((f) => f.areaPath)]].filter(([, value]) => value);
+  return [
+    question("FIRST"), all.some(isOverdue) && question("OVERDUE"), user.level > 1 && question("SUPERVISORS"), ...about.map(([kind, value]) => question(kind, value)),
+    new Set(all.map((f) => f.day)).size > 1 && question("DAYS"), all.some((f) => f.status === "DISMISSED") && question("REASONS"),
+  ].filter(Boolean);
+}
+
+function answerReadyMade(user, asked) {
+  if (asked.readyMade == null) {
+    if (blank(asked.text)) fail(400, "MISSING_FIELD", MISSING, { fields: ["Question.text"] });
+    fail(503, "AI_OFF", "Typed questions are switched off. Please choose a ready-made question.");
+  }
+  const [kind, ...rest] = asked.readyMade.split(":");
+  const about = rest.join(":");
+  const q = READY_MADE[kind] || fail(400, "INVALID_ENTITY", INVALID, { fields: ["Question.readyMade"] });
+  const flags = visibleFlags(user).filter((f) => q.keep(f, about)).sort(mostUrgent).map((f) => ({ ...f, ...detail(f, user) }));
+  const answer = { sentToAi: null, hidden: [], show: q.show, understood: [q.what, q.by].filter(Boolean), flags: [], groups: [], next: [] };
+  if (!q.key) {
+    const rows = flags.slice(0, 10).map((f) => ({
+      id: f.id, title: f.title, severity: f.severity, status: f.status, level: f.level, workerRef: f.workerRef, areaPath: f.areaPath, day: f.day,
+      measured: f.measured, threshold: f.threshold, innocentReason: f.innocentReason,
+    }));
+    const workers = kind === "WORKER" ? [] : [...new Set(rows.map((f) => f.workerRef).filter(Boolean))].slice(0, 3);
+    return {
+      ...answer, total: flags.length, text: flags.length ? `${plural(flags.length, "flag")} match. The most urgent come first.` : "Nothing matches in your areas.", flags: rows,
+      next: workers.map((w) => question("WORKER", w)),
+    };
+  }
+  const groups = groupBy(flags, (f) => q.key(f, user));
+  const total = groups.reduce((n, g) => n + g.flags, 0);
+  const text = groups.length ? `${plural(groups.length, q.noun)}, with ${plural(total, "matching flag")}.` : "Nothing matches in your areas.";
+  const closer = { WORKERS: "WORKER", AREAS: "AREA" }[q.show];
+  return { ...answer, total: groups.length, text, groups: groups.slice(0, 10), next: closer ? groups.slice(0, 3).map((g) => question(closer, g.name)) : [] };
+}
+
 // ---------------------------------------------------------------- router
 
 const routes = [];
@@ -1087,6 +1157,8 @@ call("/flag/activity/v1/_search", (_, __, body) => {
   if (body.Activity?.flagId == null) fail(400, "MISSING_FIELD", MISSING, { fields: ["Activity.flagId"] });
   return { Activity: activity(visibleFlag(user, body.Activity.flagId), user) };
 });
+call("/question/v1/_search", () => ({ typed: false, Questions: readyMadeFor(requireUser()) }));
+call("/question/v1/_answer", (_, __, body) => ({ Answer: answerReadyMade(requireUser(), body.Question || {}) }));
 call("/metrics/v1/_search", (_, __, body) => metrics(requireUser(), body.Metrics || {}));
 call("/rule/v1/_search", (_, __, body) => {
   requireUser();

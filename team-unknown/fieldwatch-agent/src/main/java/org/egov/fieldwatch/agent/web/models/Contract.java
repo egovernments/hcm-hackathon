@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -50,6 +51,14 @@ public final class Contract {
     public enum InsightType { FREQUENT, COMPLEX_CASE, SIMILAR_OR_DUPLICATE, WEAK_CLOSURE, SUPPORT_NEEDED, EARLY_WARNING, FALSE_ALARM_PATTERN }
 
     public enum Confidence { LOW, MEDIUM, HIGH }
+
+    public enum Show { FLAGS, WORKERS, AREAS, SUBAREAS, SUPERVISORS, PROBLEMS, DAYS, STATUSES, SEVERITIES, DISMISSAL_REASONS, OUTSIDE, NOTHING }
+
+    public enum Sort { USUAL, NEWEST, OLDEST, LARGEST, FEWEST }
+
+    public enum State { ANY, OPEN, NOT_STARTED, IN_REVIEW, CONFIRMED, CLOSED, DISMISSED }
+
+    public enum HowSerious { ANY, HIGH, MEDIUM, LOW }
 
     private Contract() {}
 
@@ -168,6 +177,26 @@ public final class Contract {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Insights(@JsonPropertyDescription("Most important first. Empty when nothing is worth a supervisor's time.") @Size(max = 20) List<@Valid Insight> insights) {}
+
+    // ---- A supervisor's question ----
+    // Only a masked question comes in, and only the choice of a lookup goes back. The engine runs it and never sends the result.
+
+    public record RuleName(@NotNull @Pattern(regexp = RULE) String rule, @NotNull @Size(max = 200) String title) {}
+
+    public record QuestionRequest(@NotBlank @Size(max = 1000) String question, @NotNull @Size(max = 3) List<@NotNull @Size(max = 1000) String> earlier,
+                                  @NotNull @Size(max = 200) List<@Valid @NotNull RuleName> rules) {}
+
+    /** Every field is always there, because a fixed answer format has no optional ones: ANY, 0 and [] mean that the question did not say. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Lookup(@JsonPropertyDescription("What to list. NOTHING when the lookups cannot answer the question") @NotNull Show show,
+                         @JsonPropertyDescription("Codes of the rules it is about. Empty for all") @NotNull @Size(max = 200) List<@NotNull @Pattern(regexp = RULE) String> rules,
+                         @NotNull State state, @NotNull HowSerious severity, @NotNull Boolean escalated,
+                         @JsonPropertyDescription("Only flags past their deadline") @NotNull Boolean overdue,
+                         @JsonPropertyDescription("How many days, counted back from daysAgo: 1 is one day. 0 when no time is named") @NotNull @PositiveOrZero Integer days,
+                         @JsonPropertyDescription("The last of these days: 0 is today, 1 is yesterday") @NotNull @PositiveOrZero Integer daysAgo,
+                         @JsonPropertyDescription("How many rows. 0 when the question does not say") @NotNull @PositiveOrZero Integer limit,
+                         @NotNull Sort sort,
+                         @JsonPropertyDescription("Still about the same worker, area or flag as before, without naming it") @NotNull Boolean same) {}
 
     // ---- Errors ----
 

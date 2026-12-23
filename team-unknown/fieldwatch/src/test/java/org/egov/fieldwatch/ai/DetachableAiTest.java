@@ -63,7 +63,7 @@ class DetachableAiTest {
     @Test
     void everyAiSettingComesFromTheEnvironment() throws IOException {
         List<String> lines = Files.readAllLines(Path.of("src/main/resources/application.properties")).stream()
-                .filter(l -> l.startsWith("fieldwatch.ai.") || l.startsWith("fieldwatch.agent.")).toList();
+                .filter(l -> l.startsWith("fieldwatch.ai.") || l.startsWith("fieldwatch.agent.") || l.startsWith("fieldwatch.ask.")).toList();
         assertThat(lines).isNotEmpty().allSatisfy(l -> assertThat(l).matches("[a-z.-]+=\\$\\{[A-Z_]+:?[^}]*}"));
         assertThat(TestSettings.get("fieldwatch.agent.token", String.class)).isEqualTo("${FIELDWATCH_AGENT_TOKEN:}");
     }

@@ -7,6 +7,9 @@
 /flag/v1/_stream: *everyone
 /flag/summary/v1/_search: *everyone
 /flag/activity/v1/_search: *everyone
+# Flags that belong together. Each flag is still checked on its own.
+/case/v1/_search: *everyone
+/case/v1/_update: *everyone
 /metrics/v1/_search: *everyone
 /insight/v1/_search: *everyone
 /insight/v1/_update: *everyone
@@ -19,6 +22,9 @@
 /rule/v1/_preview: *manager
 /rule/v1/_update: *manager
 /advice/v1/_search: *everyone
+# Ask FieldWatch. It only reads, and only flags in the user's own areas.
+/question/v1/_search: *everyone
+/question/v1/_answer: *everyone
 # Rules suggested from a finished campaign, and the decision about them.
 /suggestion/v1/_search: *manager
 /suggestion/v1/_create: *manager

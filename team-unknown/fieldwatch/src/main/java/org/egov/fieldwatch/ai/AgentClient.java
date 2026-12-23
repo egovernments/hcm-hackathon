@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Iterator;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Component;
 /**
  * The engine's only way to the AI agent, and so the only way any data reaches an AI. A call that fails for a passing reason is tried again
  * after a while. This is the only place that tries again, so one failure never turns into many calls to the model. Call it from a
- * background thread: it can take minutes. Every call is recorded in {@link AgentCalls}, without what was sent or answered.
+ * background thread: it can take minutes. Only {@link #once} is for somebody who is waiting. Every call is recorded in {@link AgentCalls}, without what was sent or answered.
  */
 @Component
 class AgentClient {
@@ -70,8 +71,17 @@ class AgentClient {
         return call(path, body, format).value();
     }
 
+    /** For somebody who is waiting: a short wait, and no second try. */
+    <T> T once(String path, String body, Class<T> format, Duration timeout) {
+        return call(path, body, format, timeout, List.of()).value();
+    }
+
     /** Like {@link #ask}, with the model that answered and the size of the call. */
     <T> Answer<T> call(String path, String body, Class<T> format) {
+        return call(path, body, format, properties.timeout(), properties.retries());
+    }
+
+    private <T> Answer<T> call(String path, String body, Class<T> format, Duration timeout, List<Duration> retries) {
         URI address = URI.create(properties.url().replaceAll("/+$", "") + path);
         Instant started = Instant.now();
         long requestBytes = body.getBytes(StandardCharsets.UTF_8).length;
@@ -80,9 +90,9 @@ class AgentClient {
         String[] code = {null};
         try {
             requireOurNetwork(address.getHost());
-            HttpRequest request = HttpRequest.newBuilder(address).timeout(properties.timeout()).header("Content-Type", "application/json")
+            HttpRequest request = HttpRequest.newBuilder(address).timeout(timeout).header("Content-Type", "application/json")
                     .header("Authorization", "Bearer " + properties.token().strip()).POST(HttpRequest.BodyPublishers.ofString(body)).build();
-            Answer<T> answer = send(request, format, tries, status, code);
+            Answer<T> answer = send(request, format, retries.iterator(), tries, status, code);
             calls.record(new AgentCalls.Call(path, "OK", status[0], tries[0], requestBytes, answerBytes(answer), answer.model(), answer.inputTokens(),
                     answer.outputTokens(), started, Duration.between(started, Instant.now()).toMillis()));
             return answer;
@@ -93,8 +103,7 @@ class AgentClient {
         }
     }
 
-    private <T> Answer<T> send(HttpRequest request, Class<T> format, int[] tries, int[] status, String[] code) {
-        Iterator<Duration> waits = properties.retries().iterator();
+    private <T> Answer<T> send(HttpRequest request, Class<T> format, Iterator<Duration> waits, int[] tries, int[] status, String[] code) {
         while (true) {
             tries[0]++;
             Passing failure;

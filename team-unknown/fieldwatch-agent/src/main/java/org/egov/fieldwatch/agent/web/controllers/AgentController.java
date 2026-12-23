@@ -48,6 +48,7 @@ public class AgentController {
     private final String day = instructions("day");
     private final String rules = instructions("rules");
     private final String insights = instructions("insights");
+    private final String question = instructions("question");
 
     public AgentController(ChatModel model, DataGuard guard, ObjectMapper json, AgentProperties properties) throws IOException {
         this.model = model;
@@ -62,7 +63,7 @@ public class AgentController {
         Map<String, Object> state = new LinkedHashMap<>();
         boolean ready = model.ready();
         state.put("status", ready ? "ready" : "not_ready");
-        state.put("contract", "1.1");
+        state.put("contract", "1.2");
         state.put("provider", properties.model().provider().name());
         return ResponseEntity.status(ready ? 200 : 503).body(state);
     }
@@ -93,11 +94,17 @@ public class AgentController {
         return ask(tenant, Contract.Insights.class, insights, request, Contract.Insights::insights);
     }
 
-    private <T> ResponseEntity<T> ask(String tenant, Class<T> format, String instructions, Object request, Function<T, Object> list) {
+    /** Chooses the lookup for a supervisor's question. The answer to the question itself is the engine's, and never comes here. */
+    @PostMapping("/fieldwatch-agent/question/v1/_interpret")
+    ResponseEntity<Contract.Lookup> interpret(@RequestAttribute(TokenFilter.TENANT) String tenant, @Valid @RequestBody Contract.QuestionRequest request) {
+        return ask(tenant, Contract.Lookup.class, question, request, Contract.Lookup::show);
+    }
+
+    private <T> ResponseEntity<T> ask(String tenant, Class<T> format, String instructions, Object request, Function<T, Object> main) {
         guard.outgoing(request);
         long start = System.nanoTime();
         ChatModel.Answer<T> answer = model.ask(format, instructions, write(request));
-        if (answer.value() == null || list.apply(answer.value()) == null) throw AgentException.badAnswer("The model's answer was empty", null);
+        if (answer.value() == null || main.apply(answer.value()) == null) throw AgentException.badAnswer("The model's answer was empty", null);
         guard.answer(answer.value());
         log.info("{} for {} by {} in {} ms", format.getSimpleName(), tenant, answer.model(), (System.nanoTime() - start) / 1_000_000);
         return ResponseEntity.ok().header(MODEL, safe(answer.model())).header(INPUT_TOKENS, String.valueOf(answer.inputTokens()))

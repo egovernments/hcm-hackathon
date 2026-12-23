@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useAsk } from "./AskPanel.jsx";
 import { Button, Modal, Notice, useToast } from "./ui.jsx";
 import { useHealth, useLiveUpdates, useLogout, useMe, useReplay, useReplayControl } from "../hooks/fieldwatch/index.js";
 import { API_MODE } from "../services/http.js";
@@ -103,7 +104,7 @@ export function Logo({ size = 26 }) {
   );
 }
 
-function Header({ me, live }) {
+function Header({ me, live, ask }) {
   const mode = MODE_PILL[API_MODE];
   const status = LIVE_PILL[live] || LIVE_PILL.connecting;
   const areas = me.areas.map((a) => a.name).join(", ") || "No areas";
@@ -133,6 +134,7 @@ function Header({ me, live }) {
           </span>
         )}
       </div>
+      {ask}
       <div className="fw-user">
         <span className="fw-avatar" aria-hidden="true" title={me.displayName}>{initials(me.displayName)}</span>
         <span className="fw-user-text">
@@ -254,6 +256,7 @@ export function SignedInShell() {
   const location = useLocation();
   const live = useLiveUpdates(!!me);
   const topRef = useTopHeight(!!me);
+  const ask = useAsk(!!me);
   // A new page opens at its top.
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -268,17 +271,18 @@ export function SignedInShell() {
       <div className="fw-app">
         <a href="#main" className="fw-sr fw-skip">Skip to content</a>
         <div className="fw-top" ref={topRef}>
-          <Header me={me} live={live} />
+          <Header me={me} live={live} ask={ask.button} />
           {me.permissions?.replay && <ReplayBar tz={tz} />}
         </div>
         <div className="fw-body">
           <SideNav me={me} />
-          <main id="main" className="fw-main">
+          <main id="main" className={`fw-main ${ask.open ? "with-ask" : ""}`}>
             <Breadcrumbs />
             <EngineNotice areas={me.areas} />
             <Outlet />
           </main>
         </div>
+        {ask.panel}
       </div>
     </SessionContext.Provider>
   );

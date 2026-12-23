@@ -6,10 +6,9 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import org.egov.fieldwatch.auth.Viewer;
-import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.CampaignDay;
+import org.egov.fieldwatch.store.FlagScope;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /**
@@ -33,10 +32,10 @@ public class MetricsService {
                 SELECT flag_id, min(at) FILTER (WHERE to_status = 'IN_REVIEW') AS reviewed_at,
                        min(at) FILTER (WHERE to_status = 'CLOSED') AS closed_at
                 FROM flag_event GROUP BY flag_id) e ON e.flag_id = f.id
-              WHERE (f.tenant IS NULL OR f.tenant = :tenant)
-                AND (:from::date IS NULL OR f.day >= :from::date)
+              WHERE (:from::date IS NULL OR f.day >= :from::date)
                 AND (:to::date IS NULL OR f.day <= :to::date)
-                AND EXISTS (SELECT 1 FROM unnest(:areas::text[]) AS mine(path) WHERE starts_with(f.area_path, mine.path))),
+                AND\s""" + FlagScope.VISIBLE + """
+            ),
             counts AS (
               SELECT rule_id, area_path, count(*) AS raised,
                      count(*) FILTER (WHERE status NOT IN ('CLOSED', 'DISMISSED')) AS open,
@@ -79,16 +78,14 @@ public class MetricsService {
 
     public record Metrics(Instant asOf, Total current, List<RuleRow> byRule, List<AreaRow> byArea) {}
 
-    private final JdbcClient db;
+    private final FlagScope scope;
     private final CampaignDay day;
-    private final String tenant;
     /** A median over fewer flags than this says little, so it is left empty. */
     private final int minForMedian;
 
-    MetricsService(JdbcClient db, CampaignDay day, FieldWatchProperties properties, @Value("${fieldwatch.metrics.min-for-median}") int minForMedian) {
-        this.db = db;
+    MetricsService(FlagScope scope, CampaignDay day, @Value("${fieldwatch.metrics.min-for-median}") int minForMedian) {
+        this.scope = scope;
         this.day = day;
-        this.tenant = properties.tenant();
         this.minForMedian = minForMedian;
     }
 
@@ -100,8 +97,8 @@ public class MetricsService {
         List<Total> total = new ArrayList<>();
         List<RuleRow> rules = new ArrayList<>();
         List<AreaRow> areas = new ArrayList<>();
-        db.sql(SQL).param("tenant", tenant).param("from", from).param("to", to)
-                .param("min", day.standsStill() ? Integer.MAX_VALUE : minForMedian).param("areas", viewer.areaArray())
+        scope.query(SQL, viewer).param("from", from).param("to", to)
+                .param("min", day.standsStill() ? Integer.MAX_VALUE : minForMedian)
                 .query(rs -> {
                     String rule = rs.getString("rule_id"), area = rs.getString("area_path");
                     long open = rs.getLong("open"), confirmed = rs.getLong("confirmed"), closed = rs.getLong("closed");

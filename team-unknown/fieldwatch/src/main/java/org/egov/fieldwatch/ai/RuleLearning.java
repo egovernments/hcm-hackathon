@@ -1,6 +1,5 @@
 package org.egov.fieldwatch.ai;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -34,6 +33,7 @@ import org.egov.fieldwatch.checks.RuleValidator;
 import org.egov.fieldwatch.checks.RuleVersion.Status;
 import org.egov.fieldwatch.checks.WorkerPatterns;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.JsonText;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.engine.CampaignHistory;
 import org.slf4j.Logger;
@@ -185,7 +185,7 @@ public class RuleLearning {
             Map<String, Option> byRef = new LinkedHashMap<>();
             options.forEach(o -> byRef.put("C" + (byRef.size() + 1), o));
             MaskedBrief masked = MaskedBrief.of(counts.workerDays(), byRef);
-            brief = json(masked);
+            brief = JsonText.of(mapper, masked);
             try {
                 drafts = picked(model.pick(brief), byRef, masked);
             } catch (InsightModel.Unavailable e) {
@@ -283,7 +283,7 @@ public class RuleLearning {
         if (reason == null || reason.isBlank() || reason.length() > MAX_REASON || InsightChecker.UNFAIR.matcher(reason).find()
                 || PROMISE.matcher(reason).find() || FIELD_NAME.matcher(reason).find()) return false;
         MaskedBrief.Option given = brief.options().stream().filter(o -> o.ref().equals(pick.ref())).findFirst().orElseThrow();
-        Set<BigDecimal> known = new TreeSet<>(InsightChecker.numbers(json(given).replaceAll("[\\[\\]{}:,\"]", " ")));
+        Set<BigDecimal> known = new TreeSet<>(InsightChecker.numbers(JsonText.of(mapper, given).replaceAll("[\\[\\]{}:,\"]", " ")));
         known.add(BigDecimal.valueOf(brief.workerDays()));
         return known.containsAll(InsightChecker.numbers(reason));
     }
@@ -292,13 +292,5 @@ public class RuleLearning {
     public boolean decide(Suggestion s, boolean accept, int limit, Viewer viewer, String note) {
         Rule rule = RuleOptions.with(s.rule(), s.rule().severity(), limit);
         return store.decide(s, accept, rule, limit, viewer.userId(), Instant.now(), note);
-    }
-
-    private String json(Object value) {
-        try {
-            return mapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

@@ -1,7 +1,6 @@
 package org.egov.fieldwatch.ai;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.sql.Array;
@@ -25,6 +24,8 @@ import org.egov.fieldwatch.ai.MaskedFlags.Look;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.config.JsonText;
+import org.egov.fieldwatch.store.FlagScope;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -114,7 +115,7 @@ public class FlagOrder {
         MaskedFlags masked = new MaskedFlags(rules.stream().map(texts::get).filter(Objects::nonNull)
                 .map(r -> MaskedFlags.history(r.id(), r.title(), r.innocentReason(), decided)).toList(),
                 byRef.entrySet().stream().map(e -> MaskedFlags.Line.of(e.getKey(), e.getValue())).toList());
-        Answer answer = agent.ask("/fieldwatch-agent/flag/v1/_prioritize", json(masked), Answer.class);
+        Answer answer = agent.ask("/fieldwatch-agent/flag/v1/_prioritize", JsonText.of(mapper, masked), Answer.class);
         Map<Look, Suggested> checked = new HashMap<>();
         for (Assessment a : answer.assessments() == null ? List.<Assessment>of() : answer.assessments()) {
             Look look = a == null ? null : byRef.remove(a.ref()); // removed, so a second answer for the same flag does nothing
@@ -172,10 +173,8 @@ public class FlagOrder {
 
     /** What supervisors of this state decided, in this campaign and earlier ones. This is what the suggestions learn from. */
     List<Decided> decided() {
-        return db.sql("""
-                SELECT f.rule_id, f.measured, f.status <> 'DISMISSED',
-                       (SELECT e.reason_code FROM flag_event e WHERE e.flag_id = f.id AND e.to_status = 'DISMISSED' ORDER BY e.id DESC LIMIT 1)
-                FROM flag f WHERE f.tenant = ? AND f.status IN ('VALIDATED', 'ACTION', 'CLOSED', 'DISMISSED')""").param(properties.tenant())
+        return db.sql("SELECT f.rule_id, f.measured, f.status <> 'DISMISSED', " + FlagScope.DISMISSAL_REASON
+                + " FROM flag f WHERE f.tenant = ? AND f.status IN ('VALIDATED', 'ACTION', 'CLOSED', 'DISMISSED')").param(properties.tenant())
                 .query((rs, n) -> new Decided(rs.getString(1), rs.getBigDecimal(2), rs.getBoolean(3), rs.getString(4))).list();
     }
 
@@ -205,13 +204,5 @@ public class FlagOrder {
                 .param("tenant", properties.tenant()).param("campaign", properties.campaign()).param("look", look.key()).param("priority", s.priority().name())
                 .param("because", s.because().stream().map(Enum::name).toArray(String[]::new)).param("at", Instant.now().atOffset(ZoneOffset.UTC))
                 .param("ids", ids.toArray(Long[]::new)).update();
-    }
-
-    private String json(Object value) {
-        try {
-            return mapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

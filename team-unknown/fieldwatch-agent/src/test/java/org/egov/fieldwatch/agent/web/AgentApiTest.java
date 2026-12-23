@@ -44,7 +44,8 @@ class AgentApiTest {
     static final String ONE = "made-up-token-of-the-first-tenant", TWO = "made-up-token-of-the-second-tenant", THREE = "made-up-token-of-the-third-tenant!";
     private static final Map<String, Class<?>> ANSWERS = Map.of(
             "/fieldwatch-agent/flag/v1/_prioritize", Contract.Assessments.class, "/fieldwatch-agent/advice/v1/_create", Contract.DayAdvice.class,
-            "/fieldwatch-agent/rule/v1/_suggest", Contract.RuleChoices.class, "/fieldwatch-agent/insight/v1/_create", Contract.Insights.class);
+            "/fieldwatch-agent/rule/v1/_suggest", Contract.RuleChoices.class, "/fieldwatch-agent/insight/v1/_create", Contract.Insights.class,
+            "/fieldwatch-agent/question/v1/_interpret", Contract.Lookup.class);
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -70,7 +71,7 @@ class AgentApiTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/fieldwatch-agent/flag/v1/_prioritize", "/fieldwatch-agent/advice/v1/_create", "/fieldwatch-agent/rule/v1/_suggest",
-            "/fieldwatch-agent/insight/v1/_create"})
+            "/fieldwatch-agent/insight/v1/_create", "/fieldwatch-agent/question/v1/_interpret"})
     void theContractsExamplesWork(String path) throws Exception {
         JsonNode answer = operation(path).at("/responses/200/content/application~1json/example");
         Object value = json.treeToValue(answer, ANSWERS.get(path));
@@ -81,7 +82,7 @@ class AgentApiTest {
         assertThat(json.readTree(got)).isEqualTo(answer);
         ArgumentCaptor<String> data = ArgumentCaptor.forClass(String.class);
         verify(model).ask(any(), any(), data.capture());
-        assertThat(data.getValue()).doesNotContain("one", ONE).contains("ref");
+        assertThat(data.getValue()).doesNotContain("one", ONE).contains(path.contains("question") ? "{WORKER}" : "\"ref\"");
     }
 
     /** Nothing that is not in the contract can reach the model, not even deep inside. */
@@ -100,6 +101,30 @@ class AgentApiTest {
             assertThat(body).doesNotContain("village", "12345", "note");
         }
         verify(model, never()).ask(any(), any(), any());
+    }
+
+    /** The engine masks a question. This is the second lock, for what it might miss. */
+    @ParameterizedTest
+    @ValueSource(strings = {"call 98765 43210", "flags of a.b@example.org", "see www.example.org", "flags near 12.34567, 76.54321", "<b>flags</b>", ""})
+    void aQuestionWithPersonalDataNeverReachesTheModel(String text) throws Exception {
+        for (boolean earlier : new boolean[] {false, true}) {
+            if (earlier && text.isEmpty()) continue;
+            ObjectNode request = example("/fieldwatch-agent/question/v1/_interpret");
+            if (earlier) request.putArray("earlier").add(text);
+            else request.put("question", text);
+            String body = call("/fieldwatch-agent/question/v1/_interpret", ONE, request.toString()).andExpect(status().is4xxClientError())
+                    .andReturn().getResponse().getContentAsString();
+            if (!text.isEmpty()) assertThat(body).contains("SENSITIVE_DATA").doesNotContain(text);
+        }
+        verify(model, never()).ask(any(), any(), any());
+    }
+
+    @Test
+    void aLookupWithAMissingFieldIsNotPassedOn() throws Exception {
+        when(model.ask(any(), any(), any())).thenAnswer(c -> answer(new Contract.Lookup(Contract.Show.FLAGS, List.of(), null, Contract.HowSerious.ANY, false, false,
+                0, 0, 0, Contract.Sort.USUAL, false)));
+        String request = example("/fieldwatch-agent/question/v1/_interpret").toString();
+        call("/fieldwatch-agent/question/v1/_interpret", ONE, request).andExpect(status().isBadGateway()).andExpect(jsonPath("$.Errors[0].code").value("BAD_ANSWER"));
     }
 
     @Test
