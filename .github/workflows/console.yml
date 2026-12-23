@@ -7,12 +7,14 @@ on:
     paths:
       - "DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager/**"
       - "recommendation-engine/mdms/**"      # the tests read the engine's schema and default rules
+      - "recommendation-engine/engine/ruleset.py"      # and the facts each rule knows
       - ".github/workflows/console.yml"
   push:
     branches: [the-daily-dozen]
     paths:
       - "DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager/**"
       - "recommendation-engine/mdms/**"      # the tests read the engine's schema and default rules
+      - "recommendation-engine/engine/ruleset.py"      # and the facts each rule knows
       - ".github/workflows/console.yml"
 
 permissions:

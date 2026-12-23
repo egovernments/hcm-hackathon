@@ -3,7 +3,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { I18N_KEYS } from "./i18nKeyConstants.js";
-import { applyForm, copyForCampaign, errorOf, LIMITS, limitsOf, plansOf, SCHEMA_CODE, SEVERITIES, toForm } from "./severityRulesets.js";
+import * as page from "./severityRulesets.js";
+
+const { applyForm, copyForCampaign, errorOf, FACTS, LIMITS, limitsOf, plansOf, SCHEMA_CODE, sentenceOf, SEVERITIES, toForm } = page;
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const texts = read("../../severity-rulesets-i18n-en.json");
@@ -42,6 +44,33 @@ test("limits are shown as percent and hours, and saved as the engine reads them"
   assert.equal(byId("REFUSALS_TODAY", applyForm(base, edit("REFUSALS_TODAY", limit("min_rate", "7")))).params.min_rate, 0.07);
   assert.equal(byId("LATE_SYNC", applyForm(base, edit("LATE_SYNC", limit("max_p50_lag_s", "1.5")))).params.max_p50_lag_s, 5400);
   assert.equal(byId("LATE_FIRST_DELIVERY", applyForm(base, edit("LATE_FIRST_DELIVERY", limit("latest_start", "09:30")))).params.latest_start, "09:30");
+});
+
+test("every default rule says in words when it fires, with all its limits, and every condition has a name", () => {
+  const K = I18N_KEYS.SEVERITY_RULESETS;
+  readdirSync(new URL(`${ENGINE}rules/`, import.meta.url)).forEach((name) =>
+    read(`${ENGINE}rules/${name}`).rules.forEach((r) => {
+      const used = [...texts[K[`WHEN_${r.ruleId}`]].matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+      assert.deepEqual(used.sort(), Object.keys(r.params).sort(), `${name} ${r.ruleId}`);
+      [...(r.levels || []), ...(r.plansByCause || [])].flatMap(({ when }) => Object.keys(when)).forEach((key) => assert.equal(texts[K[`IF_${key.toUpperCase()}`]].split("{value}").length, 2, `${r.ruleId} ${key}`));
+    })
+  );
+});
+
+test("a sentence shows the values, leaves out a part that says nothing at 0, and a dash while typing", () => {
+  const text = "At least {a} refusals[, and at least {b}% of the visits].";
+  assert.equal(sentenceOf(text, { a: "2", b: "5" }), "At least 2 refusals, and at least 5% of the visits.");
+  assert.equal(sentenceOf(text, { a: "0", b: "0" }), "At least 0 refusals.");
+  assert.equal(sentenceOf(text, { a: "", b: "" }), "At least \u2013 refusals, and at least \u2013% of the visits.");
+});
+
+test("the checks and their facts are the engine's", () => {
+  const python = readFileSync(new URL("../../../../../../../../../recommendation-engine/engine/ruleset.py", import.meta.url), "utf8");
+  const words = (text) => [...text.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort();
+  const engine = Object.fromEntries([...python.match(/^RULES = \{([\s\S]*?)^\}/m)[1].matchAll(/"(\w+)": \(\{[^}]*\},\s*\{([^}]*)\}\)/g)].map(([, id, facts]) => [id, words(facts)]));
+  assert.deepEqual(Object.fromEntries(Object.entries(FACTS).map(([id, facts]) => [id, [...facts].sort()])), engine);
+  assert.deepEqual([...page.COMMON_FACTS].sort(), words(python.match(/^COMMON = \{(.*?)\}/m)[1]));
+  assert.deepEqual([...page.TEXT_FACTS].sort(), words(python.match(/^TEXT = \{(.*?)\}/m)[1]));
 });
 
 test("only the changed rule changes, and gets a new version", () => {
@@ -91,6 +120,7 @@ test("every text of the screen and its card has a key and an English text", () =
   const K = I18N_KEYS.SEVERITY_RULESETS;
   const names = [...SEVERITIES, ...Object.keys(LIMITS)].map((name) => name.toUpperCase());
   [...names, "INVALID_VALUE", "ACTION_REQUIRED", "UNKNOWN_PLACEHOLDER"].forEach((name) => assert.ok(K[name], `no key ${name}`));
+  Object.keys(FACTS).forEach((id) => assert.ok(K[`WHEN_${id}`], `no key WHEN_${id}`));
   const card = Object.keys(I18N_KEYS.CAMPAIGN_CREATE).filter((k) => k.startsWith("HCM_SEVERITY_RULESETS_"));
   assert.deepEqual(Object.keys(texts).sort(), [...Object.values(K), ...card].sort());
 });
