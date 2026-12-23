@@ -58,6 +58,11 @@ public final class Contract {
 
     public enum HowSerious { ANY, HIGH, MEDIUM, LOW }
 
+    public enum CaseKind { AREA, WORKER }
+
+    /** Why the flags of a case may have a harmless reason: the engine's dismissal reasons, or UNCLEAR. */
+    public enum Cause { BULK_ENTRY, GPS_ERROR, APPROVED_HOURS, SHARED_DEVICE, AREA_CHANGED, THRESHOLD_TOO_STRICT, UNCLEAR }
+
     private Contract() {}
 
     // ---- Order of flags, during a campaign ----
@@ -192,6 +197,25 @@ public final class Contract {
                          @JsonPropertyDescription("Only the newest days: 1 is today. 0 when no time is named") @NotNull @PositiveOrZero Integer days,
                          @JsonPropertyDescription("How many rows. 0 when the question does not say") @NotNull @PositiveOrZero Integer limit,
                          @JsonPropertyDescription("Still about the same worker, area or flag as before, without naming it") @NotNull Boolean same) {}
+
+    // ---- Cases: flags that belong together ----
+    // The engine groups the flags. The agent only says what may be behind a case and what to ask first. It never decides about a flag.
+
+    /** Two or more flags of one worker, or flags of one rule in one area on one day. Without a worker, area or day. */
+    public record MaskedCase(@NotNull @Pattern(regexp = "C\\d{1,3}") String ref, @NotNull CaseKind kind,
+                             @NotEmpty @Size(max = 10) List<@NotNull @Pattern(regexp = RULE) String> rules, @NotNull Severity severity,
+                             @NotNull @Pattern(regexp = COUNT) String flags, @NotNull Band band, @NotNull History history) {}
+
+    public record CaseRequest(@NotEmpty @Size(max = 100) List<@Valid @NotNull RuleHistory> rules,
+                              @NotEmpty @Size(max = 20) List<@Valid @NotNull MaskedCase> cases) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CaseHint(@JsonPropertyDescription("The ref of the case, such as C2") @NotNull @Pattern(regexp = "C\\d{1,3}") String ref,
+                           @JsonPropertyDescription("The most likely harmless reason. UNCLEAR when nothing points to one") @NotNull Cause cause,
+                           @JsonPropertyDescription("One short, kind question to ask first, at most 20 words") @NotBlank @Size(max = 200) String ask) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CaseHints(@NotEmpty @JsonPropertyDescription("One for every case") List<@Valid @NotNull CaseHint> cases) {}
 
     // ---- Errors ----
 

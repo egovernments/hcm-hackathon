@@ -87,6 +87,7 @@ The calls between engine and agent carry masked fields only, so they have no `Re
 | `POST /fieldwatch-agent/advice/v1/_create` | `MaskedDay` | One or two pieces of advice for each area |
 | `POST /fieldwatch-agent/rule/v1/_suggest` | `MaskedBrief` | Which offered rules to take, and why |
 | `POST /fieldwatch-agent/question/v1/_interpret` | The question after `QuestionMask`, and the names of the rules | Which lookup answers it |
+| `POST /fieldwatch-agent/case/v1/_explain` | Up to 20 cases of grouped flags: kind, rules, a rough count, how far above the limit, how similar flags ended | A likely harmless reason and one question to ask first. Ready in the agent; the engine does not group flags or call it yet |
 | `POST /fieldwatch-agent/insight/v1/_create` | `Facts` | Insights about one district, with the labels of their flags |
 
 The dashboard asks the engine, in the style of the HCM services (see `README.md`):
