@@ -55,7 +55,7 @@ def test_without_feedback_the_first_plan_that_fits_wins():
 def test_only_an_unsuitable_plan_loses_and_near_feedback_counts_most():
     p = lambda r: fb(r).suitability("COVERAGE_BELOW_PLAN", FAC, "standard")
     assert p([]) == 0.8 < p(decided("ACCEPTED", 9))
-    assert p([]) > p(decided("CHANGED")) > p(decided("REJECTED")) > p(decided("REJECTED", 3)) > p(decided("REJECTED", 9)) > 0
+    assert p([]) > p(decided("REJECTED")) > p(decided("REJECTED", 3)) > p(decided("REJECTED", 9)) > 0
     assert p(decided("REJECTED", facility="IN_Y_9_1_1")) > p(decided("REJECTED", facility="IN_X_1_2_2")) > p(decided("REJECTED"))
     assert all(p(decided("REJECTED", 9, code=c)) == 0.8 for c in score.REASONS if c != "UNSUITABLE_ACTION")
 
@@ -69,6 +69,7 @@ def test_feedback_changes_the_plan_but_never_the_severity_or_priority():
     assert row(decided("REJECTED", facility="IN_Y_9_1_1", plan=plan)) == ("high", 100, "not-reached")                      # one voice from another LGA
     assert row(decided("REJECTED", 9, facility=other, plan=plan)) == ("high", 100, "not-reached-and-more-time")      # said by many others
     assert row(decided("ACCEPTED", plan=plan), decided("REJECTED", plan=plan)) == ("high", 100, "not-reached")       # the newest answer comes first
+    assert row(decided("SUGGESTED", plan=plan, code=None), decided("REJECTED", plan=plan, code="NO_RESOURCES")) == ("high", 100, "not-reached-and-more-time")      # a suggestion does not take the rejection back
     assert row(decided("REJECTED", plan=plan, code="NO_RESOURCES")) == ("high", 100, "not-reached-and-more-time")
     assert row(decided("REJECTED", plan=plan, code="NO_RESOURCES", day="2026-02-12")) == ("high", 100, "not-reached")       # two days ago: try again
     assert row(decided("REJECTED", plan=plan, code="ALREADY_DONE")) == ("high", 100, "not-reached")
@@ -112,9 +113,9 @@ def test_ai_gets_the_facts_of_the_plan_it_is_shown_and_feedback_on_its_own_sugge
 
 
 def test_ai_gets_feedback_without_private_details():
-    f = fb(decided("REJECTED", facility="IN_Y_9_1_1", reason="far"), decided("CHANGED", reason="Call Team 1a2b3c4d on +91 98765 43210, x@y.org", final_action="Sent a boat", solved_next_day=True))
+    f = fb(decided("REJECTED", facility="IN_Y_9_1_1", reason="far"), decided("ACCEPTED", reason="Call Team 1a2b3c4d on +91 98765 43210, x@y.org", final_action="Sent a boat", solved_next_day=True))
     r, F = rows(data(given=200), fb=f)
     past = evaluate.fact_sheet(FAC, r, F, DAY, f)["past_feedback"]["COVERAGE_BELOW_PLAN"]
-    assert past["decisions"] == {"rejected": 1, "changed": 1} and past["followed_and_problem_gone_next_day"] == "1 of 1"
+    assert past["decisions"] == {"rejected": 1, "accepted": 1} and past["followed_and_problem_gone_next_day"] == "1 of 1"
     first = past["examples"][0]
-    assert first["where"] == "this facility" and first["supervisor_did"] == "Sent a boat" and first["reason"] == "Call a team on [removed], [removed]"
+    assert first["where"] == "this facility" and first["supervisor_suggests"] == "Sent a boat" and first["reason"] == "Call a team on [removed], [removed]"
