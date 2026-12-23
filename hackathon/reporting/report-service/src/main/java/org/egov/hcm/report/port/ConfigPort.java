@@ -44,4 +44,6 @@ public interface ConfigPort {
     OptionalInt level(String boundaryType);
 
     boolean topLevel(String boundaryType);
+
+    String campaignType(String projectType);
 }

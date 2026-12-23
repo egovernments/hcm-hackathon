@@ -7,10 +7,12 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.egov.hcm.report.core.config.RoleAccess;
+import org.egov.hcm.report.core.config.RoleAccess.HistoryVisibility;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.port.ConfigPort;
@@ -21,6 +23,8 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class ScopeResolver {
+
+    private static final String SYSTEM_USER = new UUID(0, 0).toString();
 
     private final ScopePort port;
     private final ConfigPort config;
@@ -56,6 +60,17 @@ public class ScopeResolver {
         return new ResolvedScope(identity.tenantId(), contextId, identity.uuid(),
                 level < level(role) ? role.withoutPersonalData() : role, level, boundaryType(level), codes, scopeKey,
                 context.campaign());
+    }
+
+    // For background work that has no user: whole campaigns, without personal data.
+    public List<ResolvedScope> campaigns(String tenantId) {
+        RoleAccess system = new RoleAccess("SYSTEM", boundaryType(1), List.of(RoleAccess.ANY), false, HistoryVisibility.OWN, List.of());
+        return port.campaigns(tenantId).stream().map(context -> {
+            int level = context.roots().stream().mapToInt(List::size).min().orElse(1);
+            List<String> codes = context.roots().stream().map(List::getLast).distinct().sorted().toList();
+            return new ResolvedScope(tenantId, context.campaign().id(), SYSTEM_USER, system, level, boundaryType(level), codes,
+                    String.join("|", tenantId, context.campaign().id(), system.role(), String.join(",", codes)), context.campaign());
+        }).toList();
     }
 
     private List<Context> covered(Identity identity) {

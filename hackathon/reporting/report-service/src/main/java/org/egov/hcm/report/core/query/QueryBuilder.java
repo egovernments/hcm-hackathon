@@ -1,6 +1,7 @@
 package org.egov.hcm.report.core.query;
 
 import static org.egov.hcm.report.port.AnalyticsStorePort.CAMPAIGN;
+import static org.egov.hcm.report.port.AnalyticsStorePort.CONTEXT;
 import static org.egov.hcm.report.port.AnalyticsStorePort.SCOPE_CODES;
 import static org.egov.hcm.report.port.AnalyticsStorePort.TENANT;
 
@@ -13,6 +14,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.egov.hcm.report.adapter.projecttree.ProjectTree;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnSource;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnType;
@@ -66,6 +68,7 @@ public class QueryBuilder {
     public enum Dimension { SPLIT, PIVOT }
 
     private final ConfigPort config;
+    private final ProjectTree tree;
     private final Map<String, String> databases;
     private final Map<String, String> tables;
     private final int maxSlices;
@@ -73,6 +76,7 @@ public class QueryBuilder {
 
     public QueryBuilder(ConfigPort config, QueryProperties properties, ProjectTree tree) {
         this.config = config;
+        this.tree = tree;
         this.builders = Map.of(
                 "coverage", new CoverageBuilder(tree, properties.coverage()),
                 "household_coverage", new HouseholdCoverageBuilder(),
@@ -417,9 +421,8 @@ public class QueryBuilder {
                     throw new IllegalStateException("dataset " + spec.datasetKey() + " joins without an alias");
                 }
                 String joined = dataset.join().alias();
-                from.append("\nLEFT JOIN (SELECT * FROM ").append(source(dataset.join().source(), joined))
-                        .append(" WHERE ").append(scoped(joined + "." + name(dataset.tenantColumn()),
-                                joined + "." + name(dataset.campaignColumn()), joined + "." + name(scopeField())))
+                from.append("\nLEFT JOIN (SELECT * FROM ").append(withAreas(dataset.join().source())).append(" AS ").append(joined)
+                        .append(" WHERE ").append(scope(joined + "."))
                         .append(") AS ").append(joined).append(" ON ")
                         .append(dataset.join().on().stream().map(key -> dataset.alias() + "." + key + " = " + joined + "." + key)
                                 .collect(Collectors.joining(" AND ")));
@@ -443,7 +446,7 @@ public class QueryBuilder {
 
         String main() {
             if (builder == null) {
-                return source(dataset.source(), dataset.alias());
+                return withAreas(dataset.source()) + " AS " + (dataset.alias() == null ? "m" : dataset.alias());
             }
             if (relation == null) {
                 relation = "(" + builder.relation(this) + ") AS b";
@@ -463,7 +466,41 @@ public class QueryBuilder {
             if (dataset.source() == null) {
                 throw new IllegalStateException("dataset " + spec.datasetKey() + " has no source for its builder");
             }
-            return table(dataset.source());
+            return withAreas(dataset.source());
+        }
+
+        String withAreas(String qualified) {
+            List<String> levels = dataset.boundaryColumns().get(SCOPE_COLUMN);
+            if (dataset.projectColumn() == null) {
+                if (dataset.rootColumn() == null) {
+                    return table(qualified);
+                }
+                String top = name(levels.getFirst());
+                // Without a project only the top area of the campaign is certain, so lower scopes never see such a row.
+                return "(SELECT t.* REPLACE(if(t." + top + " != '', toString(t." + top + "), ifNull((SELECT any(codes[1]) FROM "
+                        + tree.projects() + " WHERE length(codes) = 1), '')) AS " + top + ") FROM " + table(qualified) + " AS t WHERE t."
+                        + name(dataset.tenantColumn()) + " = " + TENANT + " AND " + campaign("t.") + ")";
+            }
+            String filled = IntStream.range(0, levels.size()).mapToObj(i -> {
+                String level = name(levels.get(i));
+                return "if(t." + level + " != '', toString(t." + level + "), a.codes[" + (i + 1) + "]) AS " + level;
+            }).collect(Collectors.joining(", "));
+            return "(SELECT t.* REPLACE(" + CAMPAIGN + " AS " + name(dataset.campaignColumn()) + ", " + filled + ") FROM " + table(qualified) + " AS t LEFT JOIN (SELECT project_id, codes FROM "
+                    + tree.projects() + ") AS a ON a.project_id = toString(t." + name(dataset.projectColumn()) + ")"
+                    + " WHERE t." + name(dataset.tenantColumn()) + " = " + TENANT + " AND " + campaign("t.") + ")";
+        }
+
+        String areaTable(String key) {
+            return withAreas(tables.get(key));
+        }
+
+        String campaign(String prefix) {
+            String number = prefix + name(dataset.campaignColumn()) + " = " + CAMPAIGN;
+            if (dataset.rootColumn() == null) {
+                return number;
+            }
+            String root = prefix + name(dataset.rootColumn());
+            return "(" + root + " = " + CONTEXT + " OR " + root + " = '' AND " + number + ")";
         }
 
         String configuredTable(String key) {
@@ -476,8 +513,8 @@ public class QueryBuilder {
         }
 
         String scope(String prefix) {
-            return scoped(prefix + name(dataset.tenantColumn()), prefix + name(dataset.campaignColumn()),
-                    prefix + name(scopeField()));
+            return prefix + name(dataset.tenantColumn()) + " = " + TENANT + " AND " + campaign(prefix)
+                    + " AND has(" + SCOPE_CODES + ", " + prefix + name(scopeField()) + ")";
         }
 
         FilterSetting filter(FilterType type) {
@@ -512,8 +549,8 @@ public class QueryBuilder {
         }
 
         String mainScope() {
-            return scoped(dataset.tenantColumn(), dataset.campaignColumn(), scopeField(),
-                    builder == null ? CAMPAIGN : builder.campaign());
+            return builder == null ? scope(dataset.alias() == null ? "" : dataset.alias() + ".")
+                    : "b.tenant_id = " + TENANT + " AND has(" + SCOPE_CODES + ", b." + name(scopeField()) + ")";
         }
 
         String where() {
@@ -578,24 +615,14 @@ public class QueryBuilder {
         }
     }
 
-    private String source(String qualified, String alias) {
-        String sql = table(qualified) + (alias == null ? "" : " AS " + alias);
-        return name(qualified).endsWith("_entity") ? sql + " FINAL" : sql;
+    private String source(String qualified) {
+        return table(qualified);
     }
 
     private String table(String qualified) {
         int dot = qualified.indexOf('.');
         String database = qualified.substring(0, dot);
         return databases.getOrDefault(database, database) + qualified.substring(dot);
-    }
-
-    private static String scoped(String tenantColumn, String campaignColumn, String scopeField) {
-        return scoped(tenantColumn, campaignColumn, scopeField, CAMPAIGN);
-    }
-
-    private static String scoped(String tenantColumn, String campaignColumn, String scopeField, String campaign) {
-        return tenantColumn + " = " + TENANT + " AND " + campaignColumn + " = " + campaign
-                + " AND has(" + SCOPE_CODES + ", " + scopeField + ")";
     }
 
     private static String name(String column) {

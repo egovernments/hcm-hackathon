@@ -91,7 +91,7 @@ class CoverageBuilderTests {
     }
 
     @Test
-    void dateRangeCountsInTheRunTimezoneAndKeepsEveryCycle() {
+    void dateRangeCountsByTheFirstVisitDayAndKeepsEveryCycle() {
         Map<String, Object> january = Map.of("date_range", Map.of("from", "2026-01-02", "to", "2026-01-02"));
         assertThat(lines(NORTH_D1, coverage(january), "ADMINISTRATIVE_POST")).containsExactly(
                 "N_A11 c2 12 0 0.00 12",
@@ -100,8 +100,8 @@ class CoverageBuilderTests {
                 "N_A11 c1 12 9 75.00 3");
         assertThat(lines(NORTH_D1, coverage(Map.of("date_range", january.get("date_range"), "cycle", Map.of("values", List.of(1))),
                 "timezone", "America/New_York"), "ADMINISTRATIVE_POST")).containsExactly(
-                "N_A11 c1 12 0 0.00 12",
-                "N_A12 c1 8 1 12.50 7");
+                "N_A12 c1 8 4 50.00 4",
+                "N_A11 c1 12 9 75.00 3");
     }
 
     @Test
@@ -118,5 +118,31 @@ class CoverageBuilderTests {
     void quantityAddsUpTheResourcesOfTheCountedDeliveries() {
         assertThat(rows(NORTH, coverage(Map.of()))).extracting(row -> "c" + row.get("cycle") + " " + row.get("quantity"))
                 .containsExactly("c2 12", "c1 49");
+    }
+
+    @Test
+    void rowsWithoutAreasTakeThemFromTheirProjectAndStayInScope() {
+        Map<String, Object> children = spec("templateCode", "BENEFICIARY_LIST", "sheets", List.of(Map.of("key", "data",
+                "columns", List.of("boundary", "beneficiary_id"))));
+        assertThat(rows(NORTH_D1, children)).isNotEmpty()
+                .allSatisfy(row -> assertThat(row.get("boundary@ADMINISTRATIVE_POST")).isIn("N_A11", "N_A12"));
+        assertThat(rows(NORTH, children)).hasSizeGreaterThan(rows(NORTH_D1, children).size())
+                .extracting(row -> row.get("boundary@ADMINISTRATIVE_POST")).contains("N_A21");
+        assertThat(rows(scope("north", "m0", "NATIONAL_SUPERVISOR", 1, "N_LAND"), children)).isEmpty();
+        assertThat(rows(SOUTH, children)).hasSize(2);
+    }
+
+    @Test
+    void platformProjectTypesAreReadAsCampaignTypes() {
+        assertThat(List.of("MR-DN", "LLIN", "AZT", "SMC", "TYPE-A")).extracting(CONFIG::campaignType)
+                .containsExactly("SMC", "ITN", "AZM", "SMC", "TYPE-A");
+    }
+
+    @Test
+    void rowsWithNeitherAreaNorProjectAreSeenFromTheTopOnly() {
+        Map<String, Object> stock = spec("templateCode", "STOCK_RECONCILIATION", "sheets", List.of(Map.of("key", "reconciliation",
+                "columns", List.of("holder_name", "received"))));
+        assertThat(rows(SOUTH, stock)).extracting(row -> row.get("holder_name")).containsExactly("Store S");
+        assertThat(rows(scope("south", "s0", "DISTRICT_SUPERVISOR", 2, "S_P1"), stock)).isEmpty();
     }
 }

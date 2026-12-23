@@ -43,14 +43,6 @@ class ReportServiceApplicationTests {
     String credential;
 
     @Test
-    void unimplementedOperationAnswers501() throws Exception {
-        mvc.perform(post("/report-service/v1/reports/_share")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(requestExample("/reports/_share", null))))
-                .andExpect(status().isNotImplemented());
-    }
-
-    @Test
     void internalOperationsAreServedOnlyUnderTheInternalBasePath() throws Exception {
         String body = json.writeValueAsString(requestExample("/internal/runs/_execute", null));
         mvc.perform(post("/report-service-internal/v1/internal/runs/_execute").header("Authorization", "Bearer " + credential)

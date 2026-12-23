@@ -96,6 +96,8 @@ public class RunExecutor {
     private final ErrorCatalogue catalogue;
     private final RunSettings settings;
     private final JsonMapper json;
+    private final RunNotifier notifier;
+    private final SummaryWording wording;
     private final Semaphore slots;
     private final ScheduledExecutorService heartbeats = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("run-heartbeat").factory());
@@ -103,7 +105,10 @@ public class RunExecutor {
     public RunExecutor(RunRepository runs, ReportPlanner planner, ScopeService scopes, SpecResolver specs,
             UserDirectoryPort directory, QueryBuilder builder, AnalyticsStorePort store, ReportWriters writers,
             ExportSettings export, ExportTemp temp, FileStorePort files, ConfigPort config,
-            ObjectProvider<LocalizationPort> localization, ErrorCatalogue catalogue, RunSettings settings, JsonMapper json) {
+            ObjectProvider<LocalizationPort> localization, ErrorCatalogue catalogue, RunSettings settings, JsonMapper json,
+            RunNotifier notifier, SummaryWording wording) {
+        this.wording = wording;
+        this.notifier = notifier;
         this.runs = runs;
         this.planner = planner;
         this.scopes = scopes;
@@ -182,6 +187,7 @@ public class RunExecutor {
         } finally {
             beating.cancel(false);
         }
+        notifier.finished(tenantId, id);
     }
 
     private void attempt(Run run, Watch watch) {
@@ -240,7 +246,7 @@ public class RunExecutor {
             }
             watch.stage(RunStage.SUMMARISING);
             completed = runs.complete(run.id(), run.tenantId(), watch.attempt, stored, rows,
-                    summarizer.summary(rows, labels).<JsonNode>map(json::valueToTree).orElse(null), Instant.now());
+                    summarizer.summary(rows, labels).map(wording::reword).<JsonNode>map(json::valueToTree).orElse(null), Instant.now());
             log.info("run={} completed={} rows={} files={}", run.id(), completed, rows, stored.size());
         } finally {
             if (!completed) {

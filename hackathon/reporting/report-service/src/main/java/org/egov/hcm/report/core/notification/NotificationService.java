@@ -81,6 +81,11 @@ public class NotificationService {
 
     public List<Delivery> notify(String tenantId, Collection<UUID> recipients, String eventType, String titleCode,
             String text, ObjectRef objectRef, List<String> channels) {
+        return notify(tenantId, recipients, eventType, titleCode, text, objectRef, "", channels, false);
+    }
+
+    public List<Delivery> notify(String tenantId, Collection<UUID> recipients, String eventType, String titleCode,
+            String text, ObjectRef objectRef, String eventKey, List<String> channels, boolean resend) {
         if (tenantId == null || tenantId.isBlank()) {
             throw invalid("tenantId", "MISSING", "Name the tenant of the recipients");
         }
@@ -110,17 +115,25 @@ public class NotificationService {
         List<Delivery> deliveries = new ArrayList<>();
         for (UUID recipient : to) {
             Inserted in = repository.insertIfAbsent(new NewNotification(tenantId, recipient, eventType, titleCode, text,
-                    objectRef.type(), objectRef.id(), pending, Instant.now()));
+                    objectRef.type(), objectRef.id(), eventKey, pending, Instant.now()));
             Notification n = in.notification();
-            if (!in.created()) {
-                deliveries.add(new Delivery(recipient, n.id(), false, n.channels()));
-                continue;
+            List<NotificationChannel> open = in.created() ? sendOn : !resend ? List.of() : sendOn.stream().filter(c -> unsent(n, c)).toList();
+            List<ChannelStatus> statuses = n.channels();
+            if (!open.isEmpty()) {
+                List<ChannelStatus> sent = deliver(n, open);
+                statuses = new ArrayList<>(n.channels().stream()
+                        .filter(old -> sent.stream().noneMatch(s -> s.channel().equals(old.channel()))).toList());
+                statuses.addAll(sent);
+                repository.recordChannels(n.id(), tenantId, statuses);
             }
-            List<ChannelStatus> sent = deliver(n, sendOn);
-            repository.recordChannels(n.id(), tenantId, sent);
-            deliveries.add(new Delivery(recipient, n.id(), true, sent));
+            deliveries.add(new Delivery(recipient, n.id(), in.created(), statuses));
         }
         return deliveries;
+    }
+
+    private static boolean unsent(Notification n, NotificationChannel channel) {
+        return n.channels().stream().filter(s -> s.channel().equals(channel.code())).findFirst()
+                .map(s -> "FAILED".equals(s.status())).orElse(true);
     }
 
     private List<ChannelStatus> deliver(Notification n, List<NotificationChannel> sendOn) {

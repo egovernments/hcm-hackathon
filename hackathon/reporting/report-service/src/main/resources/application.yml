@@ -55,11 +55,10 @@ report:
     user-table: ${REPORT_PLATFORM_DB_USER_TABLE:eg_user}
     user-role-table: ${REPORT_PLATFORM_DB_USER_ROLE_TABLE:eg_userrole_v1}
   tree:
-    project: ${REPORT_TREE_PROJECT_TABLE:stg_project}
-    address: ${REPORT_TREE_ADDRESS_TABLE:stg_project_address}
-    task: ${REPORT_TREE_TASK_TABLE:stg_project_task}
+    project: ${REPORT_TREE_PROJECT_TABLE:rpt_project}
+    address: ${REPORT_TREE_ADDRESS_TABLE:rpt_project_address}
   localization:
-    table: ${REPORT_LOCALIZATION_TABLE:boundary_hierarchy_localization_dim}
+    table: ${REPORT_LOCALIZATION_TABLE:rpt_boundary_label}
     default-locale: ${REPORT_LOCALIZATION_DEFAULT_LOCALE:en_IN}
     batch-size: ${REPORT_LOCALIZATION_BATCH_SIZE:1000}
   scope:
@@ -76,6 +75,36 @@ report:
       attempts: ${REPORT_NOTIFICATIONS_RETRY_ATTEMPTS:2}
       initial-delay: ${REPORT_NOTIFICATIONS_RETRY_INITIAL_DELAY:200ms}
       multiplier: ${REPORT_NOTIFICATIONS_RETRY_MULTIPLIER:2.0}
+  insights:
+    rules: ${REPORT_INSIGHTS_RULES:BOUNDARIES_BEHIND_TARGET,FORECAST_TO_TARGET,STOCK_RISK}
+    depth: ${REPORT_INSIGHTS_DEPTH:3}
+    recent-days: ${REPORT_INSIGHTS_RECENT_DAYS:7}
+    stock-days: ${REPORT_INSIGHTS_STOCK_DAYS:7}
+    ended-days: ${REPORT_INSIGHTS_ENDED_DAYS:90}
+    stale-after: ${REPORT_INSIGHTS_STALE_AFTER:PT36H}
+  llm:
+    api-key: ${ANTHROPIC_API_KEY:}
+    base-url: ${REPORT_LLM_BASE_URL:}
+    tasks:
+      chat:
+        model: ${REPORT_LLM_CHAT_MODEL:claude-opus-5-6}
+        fallback: ${REPORT_LLM_CHAT_FALLBACK:claude-opus-5-5}
+        effort: ${REPORT_LLM_CHAT_EFFORT:medium}
+        max-tokens: ${REPORT_LLM_CHAT_MAX_TOKENS:16000}
+        timeout: ${REPORT_LLM_CHAT_TIMEOUT:PT60S}
+        retries: ${REPORT_LLM_CHAT_RETRIES:1}
+      wording:
+        model: ${REPORT_LLM_WORDING_MODEL:claude-haiku-5-5}
+        fallback: ${REPORT_LLM_WORDING_FALLBACK:}
+        effort: ${REPORT_LLM_WORDING_EFFORT:low}
+        max-tokens: ${REPORT_LLM_WORDING_MAX_TOKENS:4000}
+        timeout: ${REPORT_LLM_WORDING_TIMEOUT:PT20S}
+        retries: ${REPORT_LLM_WORDING_RETRIES:1}
+  chat:
+    rounds: ${REPORT_CHAT_ROUNDS:5}
+    history-turns: ${REPORT_CHAT_HISTORY_TURNS:10}
+    cards: ${REPORT_CHAT_CARDS:3}
+    area-matches: ${REPORT_CHAT_AREA_MATCHES:20}
   workflow:
     base-url: ${REPORT_WORKFLOW_BASE_URL}
     username: ${REPORT_WORKFLOW_USERNAME}
@@ -129,12 +158,10 @@ report:
     coverage:
       delivered-statuses: ${REPORT_QUERY_COVERAGE_DELIVERED_STATUSES:ADMINISTRATION_SUCCESS}
       beneficiary-type: ${REPORT_QUERY_COVERAGE_BENEFICIARY_TYPE:INDIVIDUAL}
-      cycle-field: ${REPORT_QUERY_COVERAGE_CYCLE_FIELD:cycleIndex}
     tables:
-      individual: ${REPORT_QUERY_TABLES_INDIVIDUAL:analytics.stg_individual}
-      coverage-targets: ${REPORT_QUERY_TABLES_COVERAGE_TARGETS:analytics.stg_project_target}
-      coverage-reached: ${REPORT_QUERY_TABLES_COVERAGE_REACHED:analytics.stg_project_task}
-      coverage-resources: ${REPORT_QUERY_TABLES_COVERAGE_RESOURCES:analytics.stg_task_resource}
+      individual: ${REPORT_QUERY_TABLES_INDIVIDUAL:unifyhack_workspace.rpt_individual}
+      coverage-targets: ${REPORT_QUERY_TABLES_COVERAGE_TARGETS:unifyhack_workspace.rpt_project_target}
+      coverage-reached: ${REPORT_QUERY_TABLES_COVERAGE_REACHED:unifyhack_workspace.rpt_combined_child_report}
       household-distribution: ${REPORT_QUERY_TABLES_HOUSEHOLD_DISTRIBUTION:unifyhack_workspace.rpt_household_distribution}
       registration-cells: ${REPORT_QUERY_TABLES_REGISTRATION_CELLS:unifyhack_workspace.rpt_registration_location_cells}
   export:

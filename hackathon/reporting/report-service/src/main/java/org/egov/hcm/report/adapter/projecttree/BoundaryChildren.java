@@ -11,6 +11,7 @@ public class BoundaryChildren {
 
     private final AnalyticsStorePort store;
     private final String sql;
+    private final String level;
 
     public BoundaryChildren(AnalyticsStorePort store, ProjectTree tree) {
         this.store = store;
@@ -19,6 +20,15 @@ public class BoundaryChildren {
                 FROM %s
                 WHERE length(codes) > {scope_level:UInt8} AND has({scope_codes:Array(String)}, codes[{scope_level:UInt8}])
                 ORDER BY code""".formatted(tree.projects());
+        this.level = """
+                SELECT DISTINCT codes[{level:UInt8}] AS code
+                FROM %s
+                WHERE length(codes) >= {level:UInt8} AND has({scope_codes:Array(String)}, codes[{scope_level:UInt8}])
+                ORDER BY code""".formatted(tree.projects());
+    }
+
+    public List<String> at(ResolvedScope scope, int wanted) {
+        return store.list(scope, level, Map.of("level", wanted)).stream().map(row -> row.get("code").toString()).toList();
     }
 
     public List<String> of(ResolvedScope parent) {

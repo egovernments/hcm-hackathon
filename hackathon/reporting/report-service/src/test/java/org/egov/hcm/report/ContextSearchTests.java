@@ -77,8 +77,8 @@ class ContextSearchTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ResponseInfo.status").value("successful"))
                 .andExpect(jsonPath("$.ResponseInfo.msgId").value("msg-test-01"))
-                .andExpect(jsonPath("$.totalCount").value(2))
-                .andExpect(jsonPath("$.contexts[*].contextId", contains("n0", "m0")))
+                .andExpect(jsonPath("$.totalCount").value(3))
+                .andExpect(jsonPath("$.contexts[*].contextId", contains("n0", "m0", "ne0")))
                 .andExpect(jsonPath("$.contexts[0].tenantId").value("north"))
                 .andExpect(jsonPath("$.contexts[0].campaignName").value("North round campaign"))
                 .andExpect(jsonPath("$.contexts[0].campaignType").value("TYPE-A"))
@@ -163,7 +163,7 @@ class ContextSearchTests {
         body.put("limit", 1);
         body.put("offset", 1);
         search(body).andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalCount").value(2))
+                .andExpect(jsonPath("$.totalCount").value(3))
                 .andExpect(jsonPath("$.contexts[*].contextId", contains("m0")));
         body.put("limit", 0);
         search(body).andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].code").value("INVALID_REQUEST"));

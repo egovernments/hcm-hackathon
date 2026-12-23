@@ -105,7 +105,7 @@ public class ScheduleCreation {
         schedules.releaseKey(scope.tenantId(), owner, idempotencyKey, now.minus(idempotencyWindow));
         List<UUID> recipients = List.copyOf(input.getRecipients());
         Inserted inserted = schedules.insertOrGetExisting(new NewSchedule(scope.tenantId(), scope.contextId(), owner,
-                scope.role().role(), scope.scopeKey(), resolved.templateCode(), json.valueToTree(spec), type.getValue(),
+                scope.role().role(), scope.scopeKey(), resolved.templateCode(), json.valueToTree(spec.getSpecRef() == null ? spec : resolved.toSpec()), type.getValue(),
                 json.valueToTree(input.getParameters()), input.getTimezone(), input.getEndDate(), recipients,
                 input.getChannels().stream().map(Channel::getValue).toList(), first, idempotencyKey,
                 hash, now));

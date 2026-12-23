@@ -142,4 +142,23 @@ class NotificationServiceTests {
             assertThat(e.params()).containsKey(field);
         });
     }
+
+    @Test
+    void theSameEventWithAnotherKeyIsANewNotification() {
+        service.notify(tenant, List.of(a), "ALERT_FIRED", TITLE, TEXT, new ObjectRef("ALERT", run.id()), "1", null, false);
+        service.notify(tenant, List.of(a), "ALERT_FIRED", TITLE, TEXT, new ObjectRef("ALERT", run.id()), "2", null, false);
+        List<Delivery> again = service.notify(tenant, List.of(a), "ALERT_FIRED", TITLE, TEXT, new ObjectRef("ALERT", run.id()), "2", null, false);
+        assertThat(again.getFirst().created()).isFalse();
+        assertThat(feed(a)).hasSize(2);
+    }
+
+    @Test
+    void aResendUsesOnlyTheChannelsThatFailedOrAreNew() {
+        UUID id = service.notify(tenant, List.of(a), "REPORT_SHARED", TITLE, TEXT, run, null).getFirst().notificationId();
+        notifications.recordChannels(id, tenant, List.of(new ChannelStatus("IN_APP", "SENT", null),
+                new ChannelStatus("EMAIL", "FAILED", "NOTIFICATION_FAILED")));
+        Delivery again = service.notify(tenant, List.of(a), "REPORT_SHARED", TITLE, TEXT, run, "", List.of("EMAIL"), true).getFirst();
+        assertThat(again.channels()).extracting(ChannelStatus::status).containsExactly("SENT", "LOGGED");
+        assertThat(feed(a).getFirst().channels()).isEqualTo(again.channels());
+    }
 }

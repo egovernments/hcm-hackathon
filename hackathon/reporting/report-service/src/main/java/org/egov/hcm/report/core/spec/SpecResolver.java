@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.egov.hcm.report.core.config.TemplateCatalog.Column;
@@ -35,6 +36,8 @@ import org.egov.hcm.report.model.ReportSpec;
 import org.egov.hcm.report.model.RunnableSpec;
 import org.egov.hcm.report.model.SheetSpec;
 import org.egov.hcm.report.port.ConfigPort;
+import org.egov.hcm.report.store.SpecStore;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -61,8 +64,16 @@ public class SpecResolver {
     private final ScopeResolver scopes;
     private final ZoneId defaultZone;
 
+    private final SpecStore stored;
+
+    public SpecResolver(ConfigPort config, ScopeResolver scopes, String defaultTimezone) {
+        this(config, scopes, defaultTimezone, null);
+    }
+
+    @Autowired
     public SpecResolver(ConfigPort config, ScopeResolver scopes,
-            @Value("${report.query.default-timezone}") String defaultTimezone) {
+            @Value("${report.query.default-timezone}") String defaultTimezone, SpecStore stored) {
+        this.stored = stored;
         this.config = config;
         this.scopes = scopes;
         if (!ZoneId.getAvailableZoneIds().contains(defaultTimezone)) {
@@ -83,10 +94,40 @@ public class SpecResolver {
                 spec.getFormat(), spec.getLocale(), spec.getTimezone()), scope);
     }
 
-    private ResolvedSpec resolve(Request request, ResolvedScope scope) {
-        if (request.specRef() != null) {
-            throw invalid("specRef is not supported yet.", "specRef");
+    private Request held(Request request, ResolvedScope scope) {
+        ReportSpec spec = stored == null ? null : stored.find(request.specRef(), scope.tenantId(), scope.contextId(),
+                UUID.fromString(scope.userUuid())).orElse(null);
+        if (spec == null) {
+            throw invalid("No spec is held under this specRef for you.", "specRef");
         }
+        if (request.templateCode() != null || request.dataset() != null || request.sheets() != null && !request.sheets().isEmpty()) {
+            throw invalid("Send specRef without templateCode, dataset or sheets.", "specRef");
+        }
+        Map<String, FilterValue> filters = new LinkedHashMap<>(spec.getFilters() == null ? Map.of() : spec.getFilters());
+        if (request.filters() != null) {
+            request.filters().forEach((key, value) -> {
+                if (filters.containsKey(key) && !filters.get(key).equals(value)) {
+                    throw invalid("A filter of the held spec cannot be changed.", "filters." + key);
+                }
+                filters.put(key, value);
+            });
+        }
+        List<String> codes = spec.getBoundaryCodes();
+        if (request.boundaryCodes() != null && !request.boundaryCodes().isEmpty()) {
+            codes = request.boundaryCodes();
+            if (spec.getBoundaryCodes() != null && !spec.getBoundaryCodes().isEmpty()) {
+                scopes.narrow(scopes.narrow(scope, spec.getBoundaryCodes()), codes);
+            }
+        }
+        return new Request(request.tenantId(), request.contextId(), null, spec.getTemplateCode(), spec.getTemplateVersion(),
+                spec.getDataset(), codes, filters, spec.getSheets(),
+                request.format() == null ? spec.getFormat() : request.format(),
+                request.locale() == null ? spec.getLocale() : request.locale(),
+                request.timezone() == null ? spec.getTimezone() : request.timezone());
+    }
+
+    private ResolvedSpec resolve(Request asked, ResolvedScope scope) {
+        Request request = asked.specRef() == null ? asked : held(asked, scope);
         if (request.tenantId() != null && !request.tenantId().equals(scope.tenantId())) {
             throw new ReportException(ErrorCode.SCOPE_DENIED, "You have no reporting access.",
                     "The requested tenant is not the tenant of the user.", Map.of());
@@ -177,7 +218,7 @@ public class SpecResolver {
     }
 
     private List<Template> usable(ResolvedScope narrowed) {
-        return config.templatesFor(narrowed.role().role()).stream()
+        return narrowed.role().allowed(config.templates()).stream()
                 .filter(t -> atLevel(t, narrowed))
                 .toList();
     }

@@ -54,7 +54,7 @@ Not built here: the UI, the gateway, authentication, rate limits, localization s
  │   export writers · insight engine · chat orchestrator · audit                │
  │ Ports                                                                        │
  │   Identity · Scope · Config · Localization · FileStore · Notifier ·          │
- │   Workflow · AnalyticsStore · LlmGateway                                     │
+ │   Workflow · AnalyticsStore · LlmPort                                        │
  └───┬────────┬────────┬─────────┬──────────┬─────────┬────────┬────────┬───────┘
      ▼        ▼        ▼         ▼          ▼         ▼        ▼        ▼
   user     project   MDMS    localization filestore  Kafka   Airflow  ClickHouse
@@ -75,7 +75,7 @@ Not built here: the UI, the gateway, authentication, rate limits, localization s
 | Notifier | Email, SMS, in-app and desktop | DIGIT notification topics; in-app feed in our own store | Message logged on a local topic |
 | Workflow | Trigger, read and cancel runs | Airflow 3 REST | Same; stub in tests |
 | AnalyticsStore | Run scoped queries, stream rows | ClickHouse | Same; container with synthetic data in tests |
-| LlmGateway | Chat and wording tasks | Any provider through Spring AI | Stub provider in tests |
+| LlmPort | Chat and wording tasks | Claude through the Anthropic Java SDK | Stub provider in tests |
 
 A mock is a base URL in configuration. No adapter has a second "fake" implementation in code.
 
@@ -320,12 +320,14 @@ File: `../hcm_report_templates.json` (version 2.0), schema `../hcm_report_templa
 
 | Task | Model | Effort | Why |
 |---|---|---|---|
-| Chat orchestrator | `claude-opus-5-5` | `medium` | Accuracy on spec building and refusals |
+| Chat orchestrator | `claude-opus-5-6` | `medium` | Accuracy on spec building and refusals |
 | Report summary, insight wording | `claude-haiku-5-5` | `low` | Numbers come from code; the model only words them |
 | Large-report suggestion wording | `claude-haiku-5-5` | `low` | Same pattern, high volume |
-| Offline scoring judge | `claude-opus-5-5` | `high` | Not in the request path |
+| Offline scoring judge | `claude-opus-5-6` | `high` | Not in the request path |
 
-Each profile sets provider, model, effort, token limit, timeout and fallback. Changing provider is configuration.
+Each profile sets model, effort, token limit, timeout, retries and fallback model (`report.llm.tasks`).
+
+What is sent to the model: the user's chat text and earlier turns, report, column and filter codes, and the names and codes of areas in the caller's scope. For summaries: the template sentences, which hold totals. Rows are never sent. Without `ANTHROPIC_API_KEY` chat answers `ASSISTANT_UNAVAILABLE` and summaries keep the template text.
 
 ### Rules
 
@@ -430,7 +432,7 @@ Output formats are a registry of writers. A new format is one entry.
 | Need | Choice |
 |---|---|
 | Platform | Java 25, Spring Boot 4.2, Maven |
-| LLM | Spring AI behind `LlmGateway`; one direct-SDK implementation as an escape hatch |
+| LLM | Anthropic Java SDK behind `LlmPort`; another provider is another implementation of the port |
 | ClickHouse | `client-v2`, streamed |
 | Postgres | `JdbcClient` and Flyway |
 | XLSX, PDF | fastexcel, OpenPDF |

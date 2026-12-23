@@ -152,6 +152,12 @@ public class ConfigFileAdapter implements ConfigPort {
     }
 
     @Override
+    public String campaignType(String projectType) {
+        return catalog.campaignTypes().stream().filter(type -> type.projectTypes().contains(projectType)).findFirst()
+                .map(TemplateCatalog.CampaignType::code).orElse(projectType);
+    }
+
+    @Override
     public boolean topLevel(String boundaryType) {
         return hierarchy.topLevel(boundaryType);
     }

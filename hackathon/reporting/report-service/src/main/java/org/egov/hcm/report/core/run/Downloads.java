@@ -44,9 +44,10 @@ public class Downloads {
     private final ConfigPort config;
     private final DownloadLinks links;
     private final UserDirectoryPort directory;
+    private final RunAccess visibility;
 
     public Downloads(RunRepository runs, ScopeResolver scopes, Audit audit, FileStorePort files, ConfigPort config,
-            DownloadLinks links, UserDirectoryPort directory) {
+            DownloadLinks links, UserDirectoryPort directory, RunAccess visibility) {
         this.runs = runs;
         this.scopes = scopes;
         this.audit = audit;
@@ -54,6 +55,7 @@ public class Downloads {
         this.config = config;
         this.links = links;
         this.directory = directory;
+        this.visibility = visibility;
     }
 
     public List<Link> links(Identity identity, UUID runId, Integer part) {
@@ -94,9 +96,9 @@ public class Downloads {
         } catch (ReportException e) {
             throw e.code() == ErrorCode.SCOPE_DENIED ? notFound() : e;
         }
-        Run run = runs.findVisible(runId, scope.tenantId(), scope.contextId(), UUID.fromString(scope.userUuid()),
-                scope.scopeKey(), scope.role().historyVisibility()).orElseThrow(Downloads::notFound);
-        if (!run.scopeKey().equals(scope.scopeKey())) {
+        RunAccess.Seen seen = visibility.find(runId, scope).orElseThrow(Downloads::notFound);
+        Run run = seen.run();
+        if (!seen.shared() && !run.scopeKey().equals(scope.scopeKey())) {
             audit.record(scope, AuditAction.SCOPE_REFUSED, ObjectTypeEnum.REPORT_RUN, runId.toString(),
                     OutcomeEnum.REFUSED, ErrorCode.OUT_OF_SCOPE, List.of(), Map.of());
             throw new ReportException(ErrorCode.OUT_OF_SCOPE, "This report was made with access you no longer have.",

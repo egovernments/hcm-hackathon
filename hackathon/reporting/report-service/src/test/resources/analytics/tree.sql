@@ -1,16 +1,16 @@
-CREATE TABLE stg_project (
+CREATE TABLE rpt_project (
     _ingested_at DateTime64(3) DEFAULT now64(3), id String, tenant_id LowCardinality(String), name String,
     project_type LowCardinality(String), start_date Int64, end_date Int64, project_hierarchy String,
     reference_id String DEFAULT concat('REF-', id),
     last_modified_time Int64, is_deleted Bool
 ) ENGINE = ReplacingMergeTree(last_modified_time) ORDER BY id;
 
-CREATE TABLE stg_project_address (
+CREATE TABLE rpt_project_address (
     _ingested_at DateTime64(3) DEFAULT now64(3), id String, tenant_id LowCardinality(String), project_id String,
     boundary LowCardinality(String), boundary_type LowCardinality(String)
 ) ENGINE = ReplacingMergeTree(_ingested_at) ORDER BY id;
 
-CREATE TABLE stg_project_target (
+CREATE TABLE rpt_project_target (
     _ingested_at DateTime64(3) DEFAULT now64(3), id String, project_id String, beneficiary_type LowCardinality(String),
     total_no Int64, target_no Int64, is_deleted Bool, last_modified_time Int64
 ) ENGINE = ReplacingMergeTree(last_modified_time) ORDER BY id;
@@ -21,7 +21,7 @@ CREATE TABLE stg_project_task (
     last_modified_time Int64, is_deleted Bool, status LowCardinality(String)
 ) ENGINE = ReplacingMergeTree(last_modified_time) ORDER BY id;
 
-INSERT INTO stg_project (id, tenant_id, name, project_type, start_date, end_date, project_hierarchy, last_modified_time, is_deleted) VALUES
+INSERT INTO rpt_project (id, tenant_id, name, project_type, start_date, end_date, project_hierarchy, last_modified_time, is_deleted) VALUES
     ('n0', 'north', 'North round campaign', 'TYPE-A', 1767225600000, 1769817600000, '', 1, false),
     ('n1', 'north', 'North round campaign', 'TYPE-A', 1767225600000, 1769817600000, 'n0.n1', 1, false),
     ('nd1', 'north', 'North round campaign', 'TYPE-A', 1767225600000, 1769817600000, 'n0.n1.nd1', 1, false),
@@ -35,7 +35,7 @@ INSERT INTO stg_project (id, tenant_id, name, project_type, start_date, end_date
     ('s1', 'south', 'South campaign', 'TYPE-B', 1770000000000, 1772000000000, 's0.s1', 1, false),
     ('s2', 'south', 'South campaign', 'TYPE-B', 1770000000000, 1772000000000, 's0.s2', 1, false);
 
-INSERT INTO stg_project_address (id, tenant_id, project_id, boundary, boundary_type) VALUES
+INSERT INTO rpt_project_address (id, tenant_id, project_id, boundary, boundary_type) VALUES
     ('an0', 'north', 'n0', 'N_LAND', 'Country'), ('an1', 'north', 'n1', 'N_P1', 'State'),
     ('and1', 'north', 'nd1', 'N_D1', 'LGA'), ('and2', 'north', 'nd2', 'N_D2', 'LGA'),
     ('ana11', 'north', 'na11', 'N_A11', 'Ward'), ('ana12', 'north', 'na12', 'N_A12', 'Ward'),
@@ -43,7 +43,7 @@ INSERT INTO stg_project_address (id, tenant_id, project_id, boundary, boundary_t
     ('ane0', 'north', 'ne0', 'N_LAND', 'Country'),
     ('as0', 'south', 's0', 'S_LAND', 'Country'), ('as1', 'south', 's1', 'S_P1', 'State'), ('as2', 'south', 's2', 'S_P2', 'State');
 
-INSERT INTO stg_project_target (id, project_id, beneficiary_type, total_no, target_no, is_deleted, last_modified_time) VALUES
+INSERT INTO rpt_project_target (id, project_id, beneficiary_type, total_no, target_no, is_deleted, last_modified_time) VALUES
     ('t1', 'n1', 'INDIVIDUAL', 0, 30, false, 1), ('td1', 'nd1', 'INDIVIDUAL', 0, 20, false, 1), ('td2', 'nd2', 'INDIVIDUAL', 0, 10, false, 1),
     ('ta11', 'na11', 'INDIVIDUAL', 0, 12, false, 1), ('ta12', 'na12', 'INDIVIDUAL', 0, 8, false, 1), ('ta21', 'na21', 'INDIVIDUAL', 0, 10, false, 1),
     ('tp11', 'na11', 'PRODUCT', 0, 99, false, 1), ('tx11', 'na11', 'INDIVIDUAL', 0, 500, true, 1),
@@ -63,17 +63,17 @@ UNION ALL SELECT concat('n21-v-', toString(number)), 'north', 'na21', concat('n2
 UNION ALL SELECT concat('s1-', toString(number)), 'south', 's1', concat('s1-', toString(number)),
        '{"schema":"Task","version":1,"fields":[{"key":"cycleIndex","value":"01"}]}', 1770086400000, 1, false, 'ADMINISTRATION_SUCCESS' FROM numbers(2);
 
-INSERT INTO stg_project (id, tenant_id, name, project_type, start_date, end_date, project_hierarchy, last_modified_time, is_deleted) VALUES
+INSERT INTO rpt_project (id, tenant_id, name, project_type, start_date, end_date, project_hierarchy, last_modified_time, is_deleted) VALUES
     ('m0', 'north', 'North small campaign', 'TYPE-B', 1767225600000, 0, '', 1, false),
     ('m1', 'north', 'North small campaign', 'TYPE-B', 1767225600000, 0, 'm0.m1', 1, false);
 
-INSERT INTO stg_project_address (id, tenant_id, project_id, boundary, boundary_type) VALUES
+INSERT INTO rpt_project_address (id, tenant_id, project_id, boundary, boundary_type) VALUES
     ('am0', 'north', 'm0', 'M_LAND', 'Country'), ('am1', 'north', 'm1', 'N_P1', 'State');
 
 INSERT INTO stg_project_task (id, tenant_id, project_id, project_beneficiary_client_reference_id, additional_details, client_created_time, last_modified_time, is_deleted, status)
 SELECT concat('m1-', toString(number)), 'north', 'm1', concat('m1-', toString(number)), '', 1767312000000, 1, false, 'ADMINISTRATION_SUCCESS' FROM numbers(2);
 
-INSERT INTO stg_project (id, tenant_id, name, project_type, project_hierarchy, last_modified_time, is_deleted) VALUES
+INSERT INTO rpt_project (id, tenant_id, name, project_type, project_hierarchy, last_modified_time, is_deleted) VALUES
     ('CTX-A', 'tenant.a', 'Campaign A', 'SMC', '', 1, false),
     ('A1', 'tenant.a', 'Campaign A', 'SMC', 'CTX-A.A1', 1, false),
     ('A11', 'tenant.a', 'Campaign A', 'SMC', 'CTX-A.A1.A11', 1, false),
@@ -82,7 +82,7 @@ INSERT INTO stg_project (id, tenant_id, name, project_type, project_hierarchy, l
     ('A12', 'tenant.a', 'Campaign A', 'SMC', 'CTX-A.A1.A12', 1, false),
     ('A121', 'tenant.a', 'Campaign A', 'SMC', 'CTX-A.A1.A12.A121', 1, false);
 
-INSERT INTO stg_project_address (id, tenant_id, project_id, boundary, boundary_type) VALUES
+INSERT INTO rpt_project_address (id, tenant_id, project_id, boundary, boundary_type) VALUES
     ('aA', 'tenant.a', 'CTX-A', 'BND_COUNTRY_A', 'Country'), ('aA1', 'tenant.a', 'A1', 'BND_PROVINCE_A1', 'State'),
     ('aA11', 'tenant.a', 'A11', 'BND_DISTRICT_A1', 'LGA'), ('aA111', 'tenant.a', 'A111', 'BND_POST_A1_1', 'Ward'),
     ('aA112', 'tenant.a', 'A112', 'BND_POST_A1_2', 'Ward'), ('aA12', 'tenant.a', 'A12', 'BND_DISTRICT_A2', 'LGA'),
@@ -96,7 +96,7 @@ INSERT INTO stg_project_task (id, tenant_id, project_id, project_beneficiary_cli
 INSERT INTO stg_project_task (id, tenant_id, project_id, project_beneficiary_client_reference_id, additional_details, client_created_time, last_modified_time, is_deleted, status) VALUES
     ('n12-gone', 'north', 'na12', 'n12-gone', '{"fields":[{"key":"cycleIndex","value":"01"}]}', 1767312000000, 2, true, 'ADMINISTRATION_SUCCESS'),
     ('n12-changed', 'north', 'na12', 'n12-changed', '{"fields":[{"key":"cycleIndex","value":"01"}]}', 1767312000000, 2, false, 'BENEFICIARY_REFUSED');
-INSERT INTO stg_project_target (id, project_id, beneficiary_type, total_no, target_no, is_deleted, last_modified_time) VALUES
+INSERT INTO rpt_project_target (id, project_id, beneficiary_type, total_no, target_no, is_deleted, last_modified_time) VALUES
     ('ta21', 'na21', 'INDIVIDUAL', 0, 10, false, 2);
 
 CREATE TABLE stg_task_resource (
@@ -109,3 +109,14 @@ SELECT concat('r-', id), tenant_id, id, 2, false, 1 FROM stg_project_task FINAL 
 UNION ALL SELECT 'r-extra', 'north', 'n11-c1-0', 1, false, 1
 UNION ALL SELECT 'r-deleted', 'north', 'n11-c1-0', 50, true, 1
 UNION ALL SELECT 'r-other-tenant', 'south', 'n11-c1-0', 70, false, 1;
+
+INSERT INTO rpt_combined_child_report (root_project_id, tenant_id, project_id, cycle_index, event_date, project_beneficiary_client_reference_id,
+    administered_quantity, statuses)
+SELECT any(p.root), t.tenant_id, t.project_id, toUInt8(toInt64OrZero(extract(t.additional_details, '"cycleIndex"[ ]*,[ ]*"value"[ ]*:[ ]*"([0-9]+)'))) AS cycle,
+       min(toDate32(fromUnixTimestamp64Milli(t.client_created_time, 'UTC'))), t.project_beneficiary_client_reference_id,
+       toInt64(sumIf(r.quantity, t.status = 'ADMINISTRATION_SUCCESS')), groupUniqArray(t.status)
+FROM (SELECT * FROM stg_project_task FINAL WHERE NOT is_deleted) AS t
+INNER JOIN (SELECT id, if(project_hierarchy = '', id, splitByChar('.', project_hierarchy)[1]) AS root FROM rpt_project) AS p ON p.id = t.project_id
+LEFT JOIN (SELECT tenant_id, task_id, sum(quantity) AS quantity FROM stg_task_resource FINAL WHERE NOT is_deleted GROUP BY tenant_id, task_id) AS r
+    ON r.tenant_id = t.tenant_id AND r.task_id = t.id
+GROUP BY t.tenant_id, t.project_id, cycle, t.project_beneficiary_client_reference_id;

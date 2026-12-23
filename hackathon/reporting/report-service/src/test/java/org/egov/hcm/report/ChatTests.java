@@ -1,0 +1,324 @@
+package org.egov.hcm.report;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.egov.hcm.report.core.chat.Grounding;
+import org.egov.hcm.report.port.LlmPort;
+import org.egov.hcm.report.port.LlmPort.LlmException;
+import org.egov.hcm.report.port.LlmPort.Reply;
+import org.egov.hcm.report.port.LlmPort.Task;
+import org.egov.hcm.report.port.UserDirectoryPort;
+import org.egov.hcm.report.port.UserDirectoryPort.Jurisdiction;
+import org.egov.hcm.report.port.WorkflowPort;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ContextConfiguration(initializers = AnalyticsTestStore.class)
+@Import(TestContainersConfig.class)
+class ChatTests {
+
+    static final String API = "/report-service/v1/";
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    JsonMapper json;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @MockitoBean
+    LlmPort llm;
+
+    @MockitoBean
+    Clock clock;
+
+    @MockitoBean
+    UserDirectoryPort directory;
+
+    @MockitoBean
+    WorkflowPort workflow;
+
+    final String national = UUID.randomUUID().toString();
+    final String district = UUID.randomUUID().toString();
+    final String viewer = UUID.randomUUID().toString();
+    final ArrayDeque<Object> script = new ArrayDeque<>();
+    final List<JsonNode> sent = new ArrayList<>();
+    final List<String> systems = new ArrayList<>();
+
+    @BeforeEach
+    void users() {
+        when(clock.instant()).thenReturn(Instant.parse("2026-01-20T06:00:00Z"));
+        when(directory.jurisdictions(any(), any())).thenAnswer(call -> {
+            Object user = call.getArgument(1);
+            return district.equals(user) ? List.of(new Jurisdiction("N_D1", "LGA")) : List.of(new Jurisdiction("N_LAND", "Country"));
+        });
+        when(llm.ask(any(), any(), any(), any())).thenAnswer(call -> {
+            systems.add(call.getArgument(1));
+            sent.add(json.readTree(call.<String>getArgument(2)));
+            Object next = script.pop();
+            if (next instanceof LlmException e) {
+                throw e;
+            }
+            return next;
+        });
+    }
+
+    void model(String tool, Map<String, Object> input) {
+        script.add(new Reply(tool, json.valueToTree(input), "", "test-model", 10, 5));
+    }
+
+    static Map<String, Object> coverage(Object... more) {
+        Map<String, Object> input = new LinkedHashMap<>(Map.of("template_code", "COVERAGE_BY_BOUNDARY", "area_codes", List.of(), "filters", List.of()));
+        for (int i = 0; i < more.length; i += 2) {
+            input.put((String) more[i], more[i + 1]);
+        }
+        return input;
+    }
+
+    String role(String user) {
+        return user.equals(national) ? "NATIONAL_SUPERVISOR" : user.equals(district) ? "DISTRICT_SUPERVISOR" : "UNKNOWN_ROLE";
+    }
+
+    ResultActions call(String path, String user, Map<String, Object> body) throws Exception {
+        Map<String, Object> request = new HashMap<>(body);
+        request.put("RequestInfo", Map.of("apiId", "test-ui", "userInfo", Map.of("uuid", user, "tenantId", "north", "roles",
+                List.of(Map.of("code", role(user), "tenantId", "north")))));
+        return mvc.perform(post(API + path).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(request)));
+    }
+
+    JsonNode body(ResultActions result) throws Exception {
+        return json.readTree(result.andReturn().getResponse().getContentAsString());
+    }
+
+    String open(String user) throws Exception {
+        return body(call("chat/sessions/_create", user, Map.of("idempotencyKey", "open-" + UUID.randomUUID(), "tenantId", "north",
+                "contextId", "n0")).andExpect(status().isOk())).at("/session/id").asString();
+    }
+
+    ResultActions send(String user, String session, Map<String, Object> content) throws Exception {
+        Map<String, Object> request = new HashMap<>(content);
+        request.putIfAbsent("idempotencyKey", "msg-" + UUID.randomUUID());
+        request.put("tenantId", "north");
+        request.put("sessionId", session);
+        return call("chat/messages/_create", user, request);
+    }
+
+    JsonNode say(String user, String session, String text) throws Exception {
+        return body(send(user, session, Map.of("text", text)).andExpect(status().isOk())).get("message");
+    }
+
+    @Test
+    void openingAChatCallsNoModelAndOffersQuestions() throws Exception {
+        Map<String, Object> request = Map.of("idempotencyKey", "open-once-" + national, "tenantId", "north", "contextId", "n0");
+        JsonNode first = body(call("chat/sessions/_create", national, request).andExpect(status().isOk()));
+        assertThat(first.at("/suggestedQuestions/0/text").asString()).isNotBlank();
+        assertThat(body(call("chat/sessions/_create", national, request).andExpect(status().isOk())).at("/session/id"))
+                .isEqualTo(first.at("/session/id"));
+        verify(llm, times(0)).ask(any(), any(), any(), any());
+        call("chat/sessions/_create", viewer, Map.of("idempotencyKey", "open-viewer-1", "tenantId", "north", "contextId", "n0"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void aProposalBecomesAPreviewWhoseButtonsRunTheHeldSpec() throws Exception {
+        String session = open(national);
+        model("propose_report", coverage("sheets", List.of(), "format", "CSV"));
+        JsonNode message = say(national, session, "coverage report");
+        assertThat(message.get("type").asString()).isEqualTo("preview");
+        assertThat(message.at("/preview/spec/templateCode").asString()).isEqualTo("COVERAGE_BY_BOUNDARY");
+        assertThat(message.at("/preview/synthetic").asBoolean()).isTrue();
+        assertThat(message.get("actions").findValuesAsString("action")).containsExactly("GENERATE_REPORT", "SAVE_TEMPLATE", "SCHEDULE");
+        Map<String, Object> held = Map.of("spec", Map.of("tenantId", "north", "contextId", "n0", "format", "CSV",
+                "specRef", message.at("/actions/0/ref").asString()));
+        call("reports/_preview", national, held).andExpect(status().isOk());
+        call("reports/_preview", district, held).andExpect(status().isBadRequest());
+
+        model("propose_report", coverage("sheets", List.of(Map.of("key", "coverage", "columns", List.of("boundary", "cycle", "reached"),
+                "sort", List.of())), "format", "XLSX"));
+        JsonNode refined = say(national, session, "only the reached column");
+        assertThat(sent.getLast().at("/currentSpec/templateCode").asString()).isEqualTo("COVERAGE_BY_BOUNDARY");
+        assertThat(sent.getLast().at("/history/0/user").asString()).isEqualTo("coverage report");
+        assertThat(refined.at("/preview/columns").findValuesAsString("code")).contains("reached").doesNotContain("target");
+        assertThat(jdbc.sql("SELECT count(*) FROM audit_event WHERE object_id = :id AND action = 'CHAT_TURN' AND outcome = 'SUCCESS'")
+                .param("id", session).query(Long.class).single()).isEqualTo(2);
+    }
+
+    @Test
+    void anAreaOutsideTheScopeIsRefusedByTheServer() throws Exception {
+        String session = open(district);
+        model("propose_report", coverage("area_codes", List.of("N_D2"), "sheets", List.of(), "format", "CSV"));
+        JsonNode message = say(district, session, "coverage for N_D2");
+        assertThat(message.get("type").asString()).isEqualTo("refusal");
+        assertThat(message.get("refusalReason").asString()).isEqualTo("OUT_OF_SCOPE");
+        assertThat(message.get("text").asString()).doesNotContain("N_D2").contains("River District");
+        assertThat(jdbc.sql("SELECT count(*) FROM audit_event WHERE object_id = :id AND action = 'CHAT_TURN' AND outcome = 'REFUSED'")
+                .param("id", session).query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void anAreaLookupReturnsOnlyAreasOfTheCaller() throws Exception {
+        String session = open(district);
+        model("find_areas", Map.of("area_type", "DISTRICT", "name", ""));
+        model("find_areas", Map.of("area_type", "ADMINISTRATIVE_POST", "name", "n_a"));
+        model("refuse", Map.of("reason", "OUT_OF_SCOPE", "text", ""));
+        say(district, session, "coverage for Hill District");
+        assertThat(sent.getLast().at("/areasFound/0/matches").findValuesAsString("code")).containsExactly("N_D1");
+        assertThat(sent.getLast().at("/areasFound/1/matches").findValuesAsString("code")).containsExactly("N_A11", "N_A12");
+        assertThat(sent.toString()).doesNotContain("N_D2").doesNotContain("N_A21");
+    }
+
+    @Test
+    void theServerWorksOutTheAnswerAndTheModelNeverSeesAFigure() throws Exception {
+        String session = open(national);
+        model("answer_question", coverage("filters", List.of(filter("boundary_level", List.of("DISTRICT"))), "column", "coverage_pct", "ask", "LOWEST"));
+        JsonNode lowest = say(national, session, "Which district has the lowest coverage?");
+        assertThat(lowest.get("type").asString()).isEqualTo("answer");
+        assertThat(lowest.get("text").asString()).matches(".+ has the lowest coverage percentage in cycle \\d+: \\d+\\.\\d%\\..*");
+        assertThat(lowest.at("/actions/0/action").asString()).isEqualTo("GENERATE_REPORT");
+        assertThat(sent.getFirst().toString()).doesNotContain("coverage percentage");
+        model("answer_question", coverage("column", "reached", "ask", "OVERALL"));
+        assertThat(say(national, session, "how many reached overall").get("text").asString()).matches("Overall reached in cycle \\d+: \\d+\\.");
+    }
+
+    static Map<String, Object> filter(String key, List<String> values) {
+        Map<String, Object> filter = new HashMap<>(Map.of("key", key, "values", values));
+        filter.put("from", null);
+        filter.put("to", null);
+        return filter;
+    }
+
+    @Test
+    void aRejectedCallIsCorrectedAndGivingUpAsksTheUser() throws Exception {
+        String session = open(national);
+        model("answer_question", coverage("column", "no_such_column", "ask", "LOWEST"));
+        script.add(new Reply(null, null, "Hello", "test-model", 1, 1));
+        model("propose_report", coverage("filters", List.of(filter("cycle", List.of("1"))), "sheets", List.of(), "format", "CSV"));
+        assertThat(say(national, session, "coverage in cycle 1").get("type").asString()).isEqualTo("preview");
+        assertThat(sent.getLast().get("problems").size()).isEqualTo(2);
+        for (int i = 0; i < 5; i++) {
+            model("answer_question", coverage("column", "no_such_column", "ask", "LOWEST"));
+        }
+        assertThat(say(national, session, "hm").get("type").asString()).isEqualTo("question");
+    }
+
+    @Test
+    void aQuestionIsAnsweredWithItsOptionsOnly() throws Exception {
+        String session = open(national);
+        model("ask_user", Map.of("question", "Which report do you need?", "options", List.of("Coverage", "Stock"), "ask_for_dates", true));
+        JsonNode question = say(national, session, "report");
+        String choice = question.at("/actions/0/id").asString();
+        String form = question.at("/actions/1/id").asString();
+        send(national, session, Map.of("reply", Map.of("actionId", choice, "optionCodes", List.of("9")))).andExpect(status().isBadRequest());
+        send(national, session, Map.of("reply", Map.of("actionId", "act-other", "optionCodes", List.of("1")))).andExpect(status().isBadRequest());
+        send(national, session, Map.of("reply", Map.of("actionId", form, "values", Map.of("role", "ADMIN")))).andExpect(status().isBadRequest());
+        send(national, session, Map.of("text", "a", "reply", Map.of("actionId", choice))).andExpect(status().isBadRequest());
+        send(national, session, Map.of()).andExpect(status().isBadRequest());
+        assertThat(sent).hasSize(1);
+        model("refuse", Map.of("reason", "UNSUPPORTED", "text", "There are 77 other reports."));
+        JsonNode refused = body(send(national, session, Map.of("reply", Map.of("actionId", choice, "optionCodes", List.of("2"))))
+                .andExpect(status().isOk())).get("message");
+        assertThat(sent.getLast().get("message").asString()).isEqualTo("Stock");
+        assertThat(refused.get("text").asString()).isEqualTo("The reports I have cannot show that.");
+        model("refuse", Map.of("reason", "OFF_TOPIC", "text", "I only help with reports."));
+        body(send(national, session, Map.of("reply", Map.of("actionId", form, "values",
+                Map.of("date_range", Map.of("from", "2026-01-01", "to", "2026-01-10"))))).andExpect(status().isOk()));
+        assertThat(sent.getLast().get("message").asString()).isEqualTo("Dates from 2026-01-01 to 2026-01-10");
+    }
+
+    @Test
+    void aRepeatedMessageIsNotSentToTheModelAgain() throws Exception {
+        String session = open(national);
+        model("refuse", Map.of("reason", "OFF_TOPIC", "text", "I only help with reports."));
+        Map<String, Object> message = Map.of("text", "tell me a joke", "idempotencyKey", "same-message-1");
+        JsonNode first = body(send(national, session, message).andExpect(status().isOk()));
+        assertThat(body(send(national, session, message).andExpect(status().isOk())).get("message")).isEqualTo(first.get("message"));
+        assertThat(sent).hasSize(1);
+        send(national, session, Map.of("text", "another", "idempotencyKey", "same-message-1")).andExpect(status().isConflict());
+    }
+
+    @Test
+    void aSessionBelongsToItsOwner() throws Exception {
+        String session = open(national);
+        model("refuse", Map.of("reason", "OFF_TOPIC", "text", "I only help with reports."));
+        say(national, session, "hello");
+        JsonNode messages = body(call("chat/sessions/_get", national, Map.of("tenantId", "north", "id", session)).andExpect(status().isOk())).get("messages");
+        assertThat(messages.findValuesAsString("role")).containsExactly("user", "assistant");
+        call("chat/sessions/_get", district, Map.of("tenantId", "north", "id", session)).andExpect(status().isNotFound());
+        send(district, session, Map.of("text", "hello")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aChatClosesWhenTheAreaOfItsOwnerChanges() throws Exception {
+        Map<String, Object> opening = Map.of("idempotencyKey", "open-" + UUID.randomUUID(), "tenantId", "north", "contextId", "n0");
+        String session = body(call("chat/sessions/_create", district, opening).andExpect(status().isOk())).at("/session/id").asString();
+        model("refuse", Map.of("reason", "OFF_TOPIC", "text", "I only help with reports."));
+        Map<String, Object> message = Map.of("text", "hello", "idempotencyKey", "before-the-move");
+        send(district, session, message).andExpect(status().isOk());
+        jdbc.sql("UPDATE chat_session SET scope_key = replace(scope_key, 'N_D1', 'N_D2') WHERE id = CAST(:id AS uuid)").param("id", session).update();
+        call("chat/sessions/_get", district, Map.of("tenantId", "north", "id", session)).andExpect(status().isNotFound());
+        send(district, session, message).andExpect(status().isNotFound());
+        send(district, session, Map.of("text", "and now")).andExpect(status().isNotFound());
+        jdbc.sql("UPDATE chat_session SET request_hash = 'made-under-another-scope' WHERE id = CAST(:id AS uuid)").param("id", session).update();
+        call("chat/sessions/_create", district, opening).andExpect(status().isConflict());
+        assertThat(sent).hasSize(1);
+        open(district);
+    }
+
+    @Test
+    void aModelThatIsDownAnswers503AndIsAudited() throws Exception {
+        String session = open(national);
+        script.add(new LlmException("HTTP_529"));
+        assertThat(body(send(national, session, Map.of("text", "coverage")).andExpect(status().isServiceUnavailable()))
+                .at("/Errors/0/code").asString()).isEqualTo("ASSISTANT_UNAVAILABLE");
+        assertThat(jdbc.sql("SELECT outcome FROM audit_event WHERE object_id = :id AND action = 'CHAT_TURN'").param("id", session)
+                .query(String.class).single()).isEqualTo("FAILED");
+    }
+
+    @Test
+    void theModelIsToldWhichReportsTheRoleMayRun() throws Exception {
+        String session = open(national);
+        model("refuse", Map.of("reason", "PERSONAL_DATA", "text", ""));
+        assertThat(say(national, session, "names of children").get("text").asString()).isNotBlank();
+        assertThat(systems.getFirst()).contains("COVERAGE_BY_BOUNDARY").contains("personalColumnsHiddenFromThisUser");
+        verify(llm).ask(eq(Task.CHAT), any(), any(), any());
+    }
+
+    @Test
+    void numbersMustComeFromTheSource() {
+        assertThat(Grounding.grounded("Cycle 2 of 12", "{\"cycle\":2,\"rows\":12}")).isTrue();
+        assertThat(Grounding.grounded("Coverage is 62.5%", "62 and 5")).isFalse();
+        assertThat(Grounding.plain("a\n<b>\tc", 10)).isEqualTo("a <b> c");
+    }
+}

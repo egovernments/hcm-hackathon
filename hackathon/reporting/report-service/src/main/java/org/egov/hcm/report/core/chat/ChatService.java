@@ -1,0 +1,459 @@
+package org.egov.hcm.report.core.chat;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.egov.hcm.report.adapter.projecttree.BoundaryChildren;
+import org.egov.hcm.report.core.Idempotency;
+import org.egov.hcm.report.core.audit.Audit;
+import org.egov.hcm.report.core.config.TemplateCatalog.Template;
+import org.egov.hcm.report.core.insight.InsightService;
+import org.egov.hcm.report.core.run.PreviewService;
+import org.egov.hcm.report.core.scope.Identity;
+import org.egov.hcm.report.core.scope.ResolvedScope;
+import org.egov.hcm.report.core.scope.ScopeResolver;
+import org.egov.hcm.report.core.scope.ScopeService;
+import org.egov.hcm.report.core.spec.ResolvedSpec;
+import org.egov.hcm.report.core.spec.SpecResolver;
+import org.egov.hcm.report.error.ReportException;
+import org.egov.hcm.report.model.Action;
+import org.egov.hcm.report.model.AuditAction;
+import org.egov.hcm.report.model.AuditEvent.ObjectTypeEnum;
+import org.egov.hcm.report.model.AuditEvent.OutcomeEnum;
+import org.egov.hcm.report.model.ButtonAction;
+import org.egov.hcm.report.model.ButtonActionCode;
+import org.egov.hcm.report.model.ChatMessage;
+import org.egov.hcm.report.model.ChatMessage.RoleEnum;
+import org.egov.hcm.report.model.ChatMessage.TypeEnum;
+import org.egov.hcm.report.model.ChatMessageCreateRequest;
+import org.egov.hcm.report.model.ChatMessageCreateRequestReply;
+import org.egov.hcm.report.model.ChatSessionCreateRequest;
+import org.egov.hcm.report.model.ChoiceAction;
+import org.egov.hcm.report.model.ChoiceOption;
+import org.egov.hcm.report.model.ErrorCode;
+import org.egov.hcm.report.model.Feature;
+import org.egov.hcm.report.model.FormAction;
+import org.egov.hcm.report.model.FormField;
+import org.egov.hcm.report.model.PreviewResult;
+import org.egov.hcm.report.model.RefusalReason;
+import org.egov.hcm.report.model.ReportSpec;
+import org.egov.hcm.report.model.RunnableSpec;
+import org.egov.hcm.report.model.SuggestedQuestion;
+import org.egov.hcm.report.port.ConfigPort;
+import org.egov.hcm.report.port.LlmPort;
+import org.egov.hcm.report.port.LlmPort.LlmException;
+import org.egov.hcm.report.port.LlmPort.Reply;
+import org.egov.hcm.report.port.LlmPort.Task;
+import org.egov.hcm.report.port.LocalizationPort;
+import org.egov.hcm.report.store.ChatRepository;
+import org.egov.hcm.report.store.ChatRepository.Session;
+import org.egov.hcm.report.store.ChatRepository.Turn;
+import org.egov.hcm.report.store.InsightRepository.Card;
+import org.egov.hcm.report.store.SpecStore;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Component
+@EnableConfigurationProperties(ChatSettings.class)
+public class ChatService {
+
+    private static final int MAX_TEXT = 1200;
+    private static final int MAX_OPTION = 80;
+    private static final int MAX_OPTIONS = 6;
+    private static final int MAX_AREAS_SHOWN = 50;
+    private static final String DATES = "date_range";
+    private static final String REWORD = "I did not understand that. Which report do you need, and for which area?";
+
+    private static final Map<String, SuggestedQuestion> QUESTIONS = Map.of(
+            "COVERAGE_BY_BOUNDARY", new SuggestedQuestion("HCM_CHAT_SUGGEST_LOWEST_COVERAGE", "Which area has the lowest coverage?"),
+            "STOCK_RECONCILIATION", new SuggestedQuestion("HCM_CHAT_SUGGEST_STOCK", "Show the stock balance of each facility."),
+            "SYNC_STATUS", new SuggestedQuestion("HCM_CHAT_SUGGEST_SYNC", "Who has not synced their device?"));
+
+    private static final Map<RefusalReason, String> REFUSALS = Map.of(
+            RefusalReason.PERSONAL_DATA, "I cannot show data about individual people for your role. I can show totals instead.",
+            RefusalReason.OFF_TOPIC, "I can only help with reports about this campaign.",
+            RefusalReason.UNSUPPORTED, "The reports I have cannot show that.",
+            RefusalReason.FEATURE_NOT_ALLOWED, "Your role may not run that report.");
+
+    public record Opened(Session session, List<Card> cards, List<SuggestedQuestion> questions) {
+    }
+
+    public record History(Session session, List<ChatMessage> messages) {
+    }
+
+    private record Outcome(ChatMessage message, ReportSpec spec, String ref) {
+    }
+
+    private final ScopeService scopes;
+    private final ScopeResolver resolver;
+    private final SpecResolver specs;
+    private final PreviewService previews;
+    private final ChatTools tools;
+    private final ChatAnswers answers;
+    private final InsightService insights;
+    private final BoundaryChildren areas;
+    private final LocalizationPort labels;
+    private final ConfigPort config;
+    private final LlmPort llm;
+    private final ChatRepository chats;
+    private final SpecStore stored;
+    private final Idempotency idempotency;
+    private final Audit audit;
+    private final TransactionTemplate transaction;
+    private final ChatSettings settings;
+    private final Clock clock;
+    private final JsonMapper json;
+
+    public ChatService(ScopeService scopes, ScopeResolver resolver, SpecResolver specs, PreviewService previews, ChatTools tools,
+            ChatAnswers answers, InsightService insights, BoundaryChildren areas, LocalizationPort labels, ConfigPort config, LlmPort llm,
+            ChatRepository chats, SpecStore stored, Idempotency idempotency, Audit audit, TransactionTemplate transaction,
+            ChatSettings settings, Clock clock, JsonMapper json) {
+        this.scopes = scopes;
+        this.resolver = resolver;
+        this.specs = specs;
+        this.previews = previews;
+        this.tools = tools;
+        this.answers = answers;
+        this.insights = insights;
+        this.areas = areas;
+        this.labels = labels;
+        this.config = config;
+        this.llm = llm;
+        this.chats = chats;
+        this.stored = stored;
+        this.idempotency = idempotency;
+        this.audit = audit;
+        this.transaction = transaction;
+        this.settings = settings;
+        this.clock = clock;
+        this.json = json;
+    }
+
+    public Opened open(ChatSessionCreateRequest request) {
+        Identity identity = Identity.of(request.getRequestInfo(), request.getTenantId());
+        ResolvedScope scope = scope(identity, request.getContextId());
+        String hash = idempotency.hash(scope.scopeKey(), String.valueOf(request.getLocale()), String.valueOf(request.getTimezone()));
+        Session session = chats.insertOrGet(new Session(UUID.randomUUID(), scope.tenantId(), scope.contextId(), UUID.fromString(identity.uuid()),
+                scope.scopeKey(), request.getLocale(), request.getTimezone(), request.getIdempotencyKey(), hash, clock.instant()));
+        if (!session.requestHash().equals(hash)) {
+            throw Idempotency.conflict(request.getIdempotencyKey());
+        }
+        Set<String> runnable = tools.templates(scope).stream().map(Template::code).collect(Collectors.toSet());
+        return new Opened(session, settings.cards() == 0 ? List.of() : insights.top(scope, null, false, false, settings.cards(), 0).items(),
+                QUESTIONS.entrySet().stream().filter(q -> runnable.contains(q.getKey())).sorted(Map.Entry.comparingByKey())
+                        .map(Map.Entry::getValue).toList());
+    }
+
+    public History history(Identity identity, UUID id, int limit) {
+        Session session = session(identity, id);
+        scope(identity, session);
+        List<ChatMessage> messages = chats.recent(id, limit).stream().flatMap(t -> List.of(t.user(), t.assistant()).stream()).toList();
+        return new History(session, messages.subList(Math.max(0, messages.size() - limit), messages.size()));
+    }
+
+    public ChatMessage send(ChatMessageCreateRequest request) {
+        Identity identity = Identity.of(request.getRequestInfo(), request.getTenantId());
+        boolean typed = request.getText() != null && !request.getText().isBlank();
+        if (typed == (request.getReply() != null)) {
+            throw invalid("Send either text or reply.", "text");
+        }
+        Session session = session(identity, request.getSessionId());
+        ResolvedScope scope = scope(identity, session);
+        String hash = idempotency.hash(json.valueToTree(new ChatMessageCreateRequest().text(request.getText()).spec(request.getSpec())
+                .reply(request.getReply())));
+        var first = chats.turn(session.id(), request.getIdempotencyKey());
+        if (first.isPresent()) {
+            return replayed(first.get(), hash);
+        }
+        List<Turn> history = chats.recent(session.id(), settings.historyTurns());
+        String said = typed ? Grounding.plain(request.getText(), 2000) : said(request.getReply(), history);
+        ReportSpec onScreen = request.getSpec() != null ? specs.resolve(request.getSpec(), scope).toSpec()
+                : history.stream().map(Turn::spec).filter(s -> s != null).reduce((a, b) -> b).orElse(null);
+        Instant started = clock.instant();
+        ChatMessage user = new ChatMessage(UUID.randomUUID(), session.id(), RoleEnum.USER, started.atOffset(ZoneOffset.UTC))
+                .text(Grounding.plain(said, MAX_TEXT));
+        long clocked = System.nanoTime();
+        List<Reply> replies = new ArrayList<>();
+        Outcome outcome;
+        try {
+            outcome = converse(identity, scope, session, history, onScreen, said, replies);
+        } catch (LlmException e) {
+            audit.record(scope, AuditAction.CHAT_TURN, ObjectTypeEnum.CHAT_SESSION, session.id().toString(), OutcomeEnum.FAILED,
+                    ErrorCode.ASSISTANT_UNAVAILABLE, List.of(), Map.of("cause", e.getMessage()));
+            throw new ReportException(ErrorCode.ASSISTANT_UNAVAILABLE, "The assistant is not available right now.",
+                    "You can still use the report catalogue.", Map.of());
+        }
+        Reply last = replies.getLast();
+        Turn turn = new Turn(session.id(), request.getIdempotencyKey(), hash, user, outcome.message(),
+                outcome.spec() != null ? outcome.spec() : request.getSpec() == null ? null : onScreen, String.valueOf(last.tool()), last.model(),
+                replies.stream().mapToLong(Reply::inputTokens).sum(), replies.stream().mapToLong(Reply::outputTokens).sum(),
+                (System.nanoTime() - clocked) / 1_000_000);
+        boolean added = Boolean.TRUE.equals(transaction.execute(status -> {
+            if (!chats.append(turn)) {
+                return false;
+            }
+            if (outcome.ref() != null) {
+                stored.save(outcome.ref(), scope.tenantId(), scope.contextId(), session.owner(), outcome.spec(), clock.instant());
+            }
+            return true;
+        }));
+        if (!added) {
+            return replayed(chats.turn(session.id(), request.getIdempotencyKey()).orElseThrow(), hash);
+        }
+        record(scope, session, turn);
+        return outcome.message();
+    }
+
+    private void record(ResolvedScope scope, Session session, Turn turn) {
+        RefusalReason refusal = turn.assistant().getRefusalReason();
+        Map<String, Object> detail = new LinkedHashMap<>(Map.of("messageId", turn.assistant().getId().toString(),
+                "type", turn.assistant().getType().getValue(), "tool", turn.tool(), "model", turn.model(), "latencyMs", turn.latencyMs()));
+        if (refusal != null) {
+            detail.put("refusalReason", refusal.getValue());
+        }
+        audit.record(scope, AuditAction.CHAT_TURN, ObjectTypeEnum.CHAT_SESSION, session.id().toString(),
+                refusal == null ? OutcomeEnum.SUCCESS : OutcomeEnum.REFUSED,
+                refusal == RefusalReason.OUT_OF_SCOPE ? ErrorCode.OUT_OF_SCOPE : null, List.of(), detail);
+    }
+
+    private Outcome converse(Identity identity, ResolvedScope scope, Session session, List<Turn> history, ReportSpec onScreen, String said,
+            List<Reply> replies) {
+        List<Template> templates = tools.templates(scope);
+        if (templates.isEmpty()) {
+            throw new ReportException(ErrorCode.FEATURE_NOT_ALLOWED, "Your role may not run any report.",
+                    "No report is enabled for your role in this campaign.", Map.of());
+        }
+        String system = tools.system(scope, templates);
+        Map<String, Object> facts = facts(scope, session, history, onScreen, said);
+        List<Map<String, Object>> found = new ArrayList<>();
+        List<String> problems = new ArrayList<>();
+        for (int round = 0; round < settings.rounds(); round++) {
+            facts.put("areasFound", found);
+            facts.put("problems", problems);
+            String sent = json.writeValueAsString(facts);
+            Reply reply = llm.ask(Task.CHAT, system, sent, tools.tools(templates));
+            replies.add(reply);
+            try {
+                switch (reply.tool()) {
+                    case null -> problems.add("You must call exactly one tool.");
+                    case ChatTools.FIND_AREAS -> found.add(lookup(scope, session, reply.input()));
+                    case ChatTools.ASK -> {
+                        return question(session, reply.input(), sent);
+                    }
+                    case ChatTools.REFUSE -> {
+                        return refusal(scope, session, RefusalReason.fromValue(reply.input().path("reason").asString()),
+                                reply.input().path("text").asString(), sent);
+                    }
+                    case ChatTools.PROPOSE -> {
+                        return preview(identity, scope, session, tools.spec(reply.input(), scope, session.locale(), session.timezone()));
+                    }
+                    case ChatTools.ANSWER -> {
+                        return answer(identity, scope, session, reply.input());
+                    }
+                    default -> problems.add("There is no such tool.");
+                }
+            } catch (ReportException e) {
+                switch (e.code()) {
+                    case OUT_OF_SCOPE -> {
+                        return refusal(scope, session, RefusalReason.OUT_OF_SCOPE, null, sent);
+                    }
+                    case FEATURE_NOT_ALLOWED -> {
+                        return refusal(scope, session, RefusalReason.FEATURE_NOT_ALLOWED, null, sent);
+                    }
+                    case INVALID_SPEC, INVALID_REQUEST -> problems.add(e.description() + " " + e.params());
+                    default -> throw e;
+                }
+            } catch (IllegalArgumentException e) {
+                problems.add("The call had a value that is not allowed.");
+            }
+        }
+        return new Outcome(message(session, TypeEnum.QUESTION, REWORD, List.of()), null, null);
+    }
+
+    private Map<String, Object> facts(ResolvedScope scope, Session session, List<Turn> history, ReportSpec onScreen, String said) {
+        Map<String, Object> campaign = new LinkedHashMap<>();
+        campaign.put("today", LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC).toString());
+        if (scope.campaign() != null) {
+            campaign.put("type", scope.campaign().type());
+            campaign.put("startDate", String.valueOf(scope.campaign().startDate()));
+            campaign.put("endDate", String.valueOf(scope.campaign().endDate()));
+        }
+        Map<String, Object> facts = new LinkedHashMap<>();
+        facts.put("campaign", campaign);
+        facts.put("yourAreas", named(scope, session, scope.codes().stream().sorted().limit(MAX_AREAS_SHOWN).toList(), scope.boundaryType()));
+        facts.put("areaTypes", config.boundaryTypes().subList(scope.level() - 1, config.boundaryTypes().size()));
+        facts.put("history", history.stream().map(t -> Map.of("user", t.user().getText(), "assistant", t.assistant().getText(),
+                "type", t.assistant().getType().getValue())).toList());
+        facts.put("currentSpec", onScreen);
+        facts.put("message", said);
+        return facts;
+    }
+
+    // ponytail: reads every area of one type per lookup, an indexed name search if a tenant has very many areas
+    private Map<String, Object> lookup(ResolvedScope scope, Session session, JsonNode input) {
+        String type = input.path("area_type").asString();
+        String name = input.path("name").asString().strip();
+        int level = config.level(type).orElseThrow(() -> ReportException.invalidSpec("There is no such area type.", Map.of("field", "area_type")));
+        List<String> codes = level < scope.level() ? List.of() : areas.at(scope, level);
+        Map<String, String> names = codes.isEmpty() ? Map.of() : labels.labels(scope.tenantId(), session.locale(), codes);
+        String wanted = name.toLowerCase(Locale.ROOT);
+        List<String> matches = codes.stream().filter(code -> code.toLowerCase(Locale.ROOT).contains(wanted)
+                || names.getOrDefault(code, "").toLowerCase(Locale.ROOT).contains(wanted)).toList();
+        Map<String, Object> result = new LinkedHashMap<>(Map.of("searched", name, "areaType", type,
+                "matches", named(scope, session, matches.stream().limit(settings.areaMatches()).toList(), type)));
+        if (matches.size() > settings.areaMatches()) {
+            result.put("more", true);
+        }
+        return result;
+    }
+
+    private List<Map<String, String>> named(ResolvedScope scope, Session session, List<String> codes, String type) {
+        Map<String, String> names = codes.isEmpty() ? Map.of() : labels.labels(scope.tenantId(), session.locale(), codes);
+        return codes.stream().map(code -> Map.of("code", code, "name", names.getOrDefault(code, code), "type", type)).toList();
+    }
+
+    private Outcome question(Session session, JsonNode input, String sent) {
+        String asked = Grounding.plain(input.path("question").asString(), MAX_TEXT);
+        List<String> options = ChatTools.strings(input.path("options")).stream().map(o -> Grounding.plain(o, MAX_OPTION))
+                .filter(o -> !o.isEmpty()).distinct().limit(MAX_OPTIONS).toList();
+        if (asked.isEmpty() || !Grounding.grounded(asked + " " + String.join(" ", options), sent)) {
+            throw ReportException.invalidSpec("The question has a number that is not in the data you were given.", Map.of("field", "question"));
+        }
+        List<Action> actions = new ArrayList<>();
+        if (!options.isEmpty()) {
+            List<ChoiceOption> choices = new ArrayList<>();
+            options.forEach(o -> choices.add(new ChoiceOption(String.valueOf(choices.size() + 1), o)));
+            actions.add(new ChoiceAction(ChoiceAction.KindEnum.CHOICE, "act-" + UUID.randomUUID(), choices).multiple(false)
+                    .labelCode("HCM_CHAT_PICK_ONE"));
+        }
+        if (input.path("ask_for_dates").asBoolean(false)) {
+            actions.add(new FormAction(FormAction.KindEnum.FORM, "act-" + UUID.randomUUID(), List.of(
+                    new FormField(FormField.KindEnum.DATE_RANGE, DATES, "HCM_REPORT_FILTER_DATE_RANGE").required(true)))
+                    .labelCode("HCM_CHAT_REPORT_OPTIONS"));
+        }
+        return new Outcome(message(session, TypeEnum.QUESTION, asked, actions), null, null);
+    }
+
+    private Outcome refusal(ResolvedScope scope, Session session, RefusalReason reason, String text, String sent) {
+        String shown = Grounding.plain(text, MAX_TEXT);
+        if (reason == RefusalReason.OUT_OF_SCOPE) {
+            shown = Grounding.plain("That area is outside your assigned areas. I can report on " + named(scope, session,
+                    scope.codes().stream().sorted().limit(MAX_OPTIONS).toList(), scope.boundaryType()).stream().map(a -> a.get("name"))
+                    .collect(Collectors.joining(", ")) + ".", MAX_TEXT);
+        } else if (shown.isEmpty() || !Grounding.grounded(shown, sent)) {
+            shown = REFUSALS.get(reason);
+        }
+        return new Outcome(message(session, TypeEnum.REFUSAL, shown, List.of()).refusalReason(reason), null, null);
+    }
+
+    private Outcome preview(Identity identity, ResolvedScope scope, Session session, ReportSpec spec) {
+        PreviewResult preview = previews.preview(identity, json.convertValue(spec, RunnableSpec.class), null);
+        int rows = preview.getEstimate().getRows();
+        int parts = preview.getFilePlan().getParts();
+        String text = "This report has " + rows + (rows == 1 ? " row" : " rows") + " in " + parts + " " + preview.getFilePlan().getFormat().getValue()
+                + (parts == 1 ? " file." : " files.");
+        String ref = "chat-" + UUID.randomUUID();
+        List<Action> actions = new ArrayList<>(List.of(button(ButtonActionCode.GENERATE_REPORT, ref, "GENERATE"),
+                button(ButtonActionCode.SAVE_TEMPLATE, ref, "SAVE_TEMPLATE")));
+        if (scope.role().features().contains(Feature.SCHEDULE)) {
+            actions.add(button(ButtonActionCode.SCHEDULE, ref, "SCHEDULE"));
+        }
+        return new Outcome(message(session, TypeEnum.PREVIEW, text, actions).preview(preview), preview.getSpec(), ref);
+    }
+
+    private Outcome answer(Identity identity, ResolvedScope scope, Session session, JsonNode input) {
+        ReportSpec asked = tools.spec(input, scope, session.locale(), session.timezone());
+        ResolvedSpec spec = specs.resolve(asked, scopes.resolve(identity, session.contextId(), asked.getBoundaryCodes(),
+                ObjectTypeEnum.CHAT_SESSION, session.id().toString()));
+        String text = answers.answer(spec, input.path("column").asString(), input.path("ask").asString(), session.locale());
+        String ref = "chat-" + UUID.randomUUID();
+        return new Outcome(message(session, TypeEnum.ANSWER, Grounding.plain(text, MAX_TEXT),
+                List.of(button(ButtonActionCode.GENERATE_REPORT, ref, "GENERATE"))), spec.toSpec(), ref);
+    }
+
+    private String said(ChatMessageCreateRequestReply reply, List<Turn> history) {
+        List<Action> offered = history.stream().flatMap(t -> t.assistant().getActions() == null ? List.<Action>of().stream()
+                : t.assistant().getActions().stream()).toList();
+        for (Action action : offered) {
+            if (action instanceof ChoiceAction choice && choice.getId().equals(reply.getActionId())) {
+                List<String> codes = reply.getOptionCodes() == null ? List.of() : reply.getOptionCodes();
+                Map<String, String> texts = choice.getOptions().stream().collect(Collectors.toMap(ChoiceOption::getCode, ChoiceOption::getText));
+                if (codes.isEmpty() || reply.getValues() != null && !reply.getValues().isEmpty() || !texts.keySet().containsAll(codes)
+                        || codes.size() > 1 && !Boolean.TRUE.equals(choice.getMultiple())) {
+                    throw invalid("Pick from the options of the question.", "reply.optionCodes");
+                }
+                return codes.stream().map(texts::get).collect(Collectors.joining(", "));
+            }
+            if (action instanceof FormAction form && form.getId().equals(reply.getActionId())) {
+                Map<String, Object> values = reply.getValues() == null ? Map.of() : reply.getValues();
+                if (!values.keySet().equals(Set.of(DATES)) || !(values.get(DATES) instanceof Map<?, ?> range)) {
+                    throw invalid("Fill in the fields of the form, and no others.", "reply.values");
+                }
+                try {
+                    return "Dates from " + LocalDate.parse(String.valueOf(range.get("from"))) + " to " + LocalDate.parse(String.valueOf(range.get("to")));
+                } catch (DateTimeParseException e) {
+                    throw invalid("Dates are written as yyyy-mm-dd.", "reply.values." + DATES);
+                }
+            }
+        }
+        throw invalid("No recent question has this action.", "reply.actionId");
+    }
+
+    private ChatMessage message(Session session, TypeEnum type, String text, List<Action> actions) {
+        return new ChatMessage(UUID.randomUUID(), session.id(), RoleEnum.ASSISTANT, clock.instant().atOffset(ZoneOffset.UTC))
+                .type(type).text(text).actions(actions);
+    }
+
+    private static ButtonAction button(ButtonActionCode action, String ref, String label) {
+        return new ButtonAction(ButtonAction.KindEnum.BUTTON, action, ref).labelCode("HCM_CHAT_ACTION_" + label);
+    }
+
+    private ResolvedScope scope(Identity identity, String contextId) {
+        ResolvedScope scope = resolver.resolve(identity, contextId);
+        if (!scope.role().features().contains(Feature.CHAT)) {
+            throw new ReportException(ErrorCode.FEATURE_NOT_ALLOWED, "Your role cannot use this feature.",
+                    "The assistant is not enabled for your role.", Map.of("feature", Feature.CHAT.getValue()));
+        }
+        return scope;
+    }
+
+    private ResolvedScope scope(Identity identity, Session session) {
+        ResolvedScope scope = scope(identity, session.contextId());
+        if (!scope.scopeKey().equals(session.scopeKey())) {
+            throw notFound();
+        }
+        return scope;
+    }
+
+    private Session session(Identity identity, UUID id) {
+        return chats.find(id, identity.tenantId(), UUID.fromString(identity.uuid())).orElseThrow(ChatService::notFound);
+    }
+
+    private static ReportException notFound() {
+        return new ReportException(ErrorCode.NOT_FOUND, "Not found.", "No chat session with this id.", Map.of());
+    }
+
+    private static ChatMessage replayed(Turn turn, String hash) {
+        if (!turn.requestHash().equals(hash)) {
+            throw Idempotency.conflict(turn.idempotencyKey());
+        }
+        return turn.assistant();
+    }
+
+    private static ReportException invalid(String description, String field) {
+        return new ReportException(ErrorCode.INVALID_REQUEST, "The request is not valid.", description, Map.of("field", field));
+    }
+}

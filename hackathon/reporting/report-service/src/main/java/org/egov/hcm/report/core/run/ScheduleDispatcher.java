@@ -49,10 +49,10 @@ public class ScheduleDispatcher {
     public record Dispatched(UUID scheduleId, Instant dueAt, UUID runId, String tenantId, boolean created) {
     }
 
-    public record Result(List<Dispatched> dispatched, List<UUID> ended, List<UUID> suspended) {
+    public record Result(List<Dispatched> dispatched, List<UUID> ended, List<Suspended> suspended) {
     }
 
-    private sealed interface Outcome permits Ran, Ended, Suspended {
+    public sealed interface Outcome permits Ran, Ended, Suspended {
     }
 
     private record Ran(Dispatched run) implements Outcome {
@@ -61,7 +61,7 @@ public class ScheduleDispatcher {
     private record Ended(UUID id) implements Outcome {
     }
 
-    private record Suspended(UUID id) implements Outcome {
+    public record Suspended(UUID id, String tenantId, UUID owner) implements Outcome {
     }
 
     private static final Logger LOG = LoggerFactory.getLogger(ScheduleDispatcher.class);
@@ -99,7 +99,7 @@ public class ScheduleDispatcher {
     public Result dispatch(Instant dueBefore, int limit) {
         List<Dispatched> dispatched = new ArrayList<>();
         List<UUID> ended = new ArrayList<>();
-        List<UUID> suspended = new ArrayList<>();
+        List<Suspended> suspended = new ArrayList<>();
         for (Schedule schedule : schedules.findDue(dueBefore, limit)) {
             Outcome outcome;
             try {
@@ -114,7 +114,7 @@ public class ScheduleDispatcher {
             switch (outcome) {
                 case Ran r -> dispatched.add(r.run());
                 case Ended e -> ended.add(e.id());
-                case Suspended s -> suspended.add(s.id());
+                case Suspended s -> suspended.add(s);
             }
         }
         return new Result(dispatched, ended, suspended);
@@ -196,6 +196,6 @@ public class ScheduleDispatcher {
                     json.valueToTree(Map.of("suspended", true)), ApiExceptionHandler.correlationId()));
         }
         LOG.info("Schedule {} suspended: {}", s.id(), reason.getValue());
-        return new Suspended(s.id());
+        return new Suspended(s.id(), s.tenantId(), s.owner());
     }
 }

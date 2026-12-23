@@ -50,6 +50,7 @@ services:
       REPORT_WORKFLOW_DAG_REPORT_GENERATE: report_generate
       REPORT_WORKFLOW_DAG_SCHEDULE_DISPATCH: schedule_dispatcher
       REPORT_FILESTORE_ADAPTER: ${REPORT_FILESTORE_ADAPTER:-db}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - ../report-service/config:/config/service:ro
       - ../../hcm_report_templates.json:/config/templates.json:ro
@@ -65,6 +66,7 @@ services:
       REPORT_SERVICE_EXECUTE_PATH: /internal/runs/_execute
       REPORT_SERVICE_STATUS_PATH: /internal/runs/_execute
       REPORT_RUN_POLL_SECONDS: 5
+      REPORT_INSIGHT_TENANTS: ${REPORT_INSIGHT_TENANTS:-}
       AIRFLOW__API__WORKERS: 1
       AIRFLOW__CORE__PARALLELISM: 2
     ports:

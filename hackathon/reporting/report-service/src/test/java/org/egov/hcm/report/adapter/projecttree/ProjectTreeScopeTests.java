@@ -17,15 +17,17 @@ class ProjectTreeScopeTests {
 
     private static final Campaign NORTH = new Campaign("n0", "REF-n0", "North round campaign", "TYPE-A", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31));
     private static final Campaign NORTH_SMALL = new Campaign("m0", "REF-m0", "North small campaign", "TYPE-B", LocalDate.of(2026, 1, 1), null);
+    private static final Campaign NORTH_IDLE = new Campaign("ne0", "REF-ne0", "Campaign without deliveries", "TYPE-A", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31));
     private static final ProjectTreeScope SCOPE = new ProjectTreeScope(TestPlatformDb.directory(TestPlatformDb.url()),
             AnalyticsTestStore.store(Duration.ofSeconds(10), 100),
             new ConfigFileAdapter("../../hcm_report_templates.json", "config/role-mapping.json", "config/limits.json",
                     "config/boundary-hierarchy.json"),
-            new ProjectTree(new ProjectTree.Tables("stg_project", "stg_project_address", "stg_project_task")));
+            new ProjectTree(new ProjectTree.Tables("rpt_project", "rpt_project_address")));
 
     @Test
-    void aTopLevelJurisdictionCoversEveryCampaignWithDeliveriesWhateverItsCode() {
-        List<Context> all = List.of(new Context(NORTH, List.of(List.of("N_LAND"))), new Context(NORTH_SMALL, List.of(List.of("M_LAND"))));
+    void aTopLevelJurisdictionCoversEveryLoadedCampaignWhateverItsCode() {
+        List<Context> all = List.of(new Context(NORTH, List.of(List.of("N_LAND"))), new Context(NORTH_SMALL, List.of(List.of("M_LAND"))),
+                new Context(NORTH_IDLE, List.of(List.of("N_LAND"))));
         assertThat(SCOPE.contexts("north", TestPlatformDb.TOP_USER)).isEqualTo(all);
         assertThat(SCOPE.contexts("north", TestPlatformDb.TOP_FACILITY_USER)).isEqualTo(all);
         assertThat(SCOPE.contexts("south", TestPlatformDb.SOUTH_UNMAPPED_USER)).singleElement().satisfies(found -> {

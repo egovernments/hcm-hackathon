@@ -21,6 +21,8 @@ docker compose --env-file ~/.config/hcm-report/local.env -f compose/docker-compo
 
 Airflow takes about a minute to answer.
 
+Chat and model-worded summaries need `ANTHROPIC_API_KEY`. Put it in the same file, or in a second one outside the repository passed as another `--env-file`. Without it everything else works. `REPORT_INSIGHT_TENANTS` lists the tenants the DAG `insight_refresh` refreshes.
+
 ## Stop
 
 `docker compose -p hcm-report stop` keeps the data. `docker compose -p hcm-report down -v` deletes it; ask first.
@@ -33,7 +35,7 @@ Airflow takes about a minute to answer.
 python3 compose/check_e2e.py ~/.config/hcm-report/local.env
 ```
 
-It goes from the campaign list to the downloaded XLSX and CSV, checks the refusals, and prints `PASS` or `FAIL` per item with totals only. Any failure gives a non-zero exit code. Settings, from the environment or the file:
+It takes more than one file. It goes from the campaign list to the downloaded XLSX and CSV, then insights, alerts, sharing and (with `ANTHROPIC_API_KEY`) chat for the first profile, checks the refusals, and prints `PASS` or `FAIL` per item with totals only. Any failure gives a non-zero exit code. Settings, from the environment or the file:
 
 | Name | Meaning |
 |---|---|

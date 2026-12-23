@@ -39,7 +39,11 @@
         "type": "object",
         "required": ["code", "labelCode"],
         "additionalProperties": false,
-        "properties": {"code": {"$ref": "#/$defs/code"}, "labelCode": {"$ref": "#/$defs/code"}}
+        "properties": {
+          "code": {"$ref": "#/$defs/code"},
+          "labelCode": {"$ref": "#/$defs/code"},
+          "projectTypes": {"type": "array", "items": {"type": "string"}, "description": "Project types of the platform that mean this campaign type."}
+        }
       }
     },
     "valueSets": {
@@ -141,6 +145,8 @@
           },
           "tenantColumn": {"type": "string"},
           "campaignColumn": {"type": "string"},
+          "rootColumn": {"type": "string", "description": "Column with the id of the campaign's top project. A row where it is blank is matched by campaignColumn."},
+          "projectColumn": {"type": "string", "description": "Column with the project id. Blank boundary columns are filled from the areas of this project."},
           "boundaryColumns": {
             "type": "object",
             "required": ["boundary"],

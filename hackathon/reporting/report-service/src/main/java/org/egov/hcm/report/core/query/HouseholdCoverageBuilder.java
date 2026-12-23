@@ -32,7 +32,7 @@ final class HouseholdCoverageBuilder implements DatasetBuilder {
                 + " GROUP BY tenant_id, campaign_number, " + levels + ") AS r"
                 + "\nLEFT JOIN (SELECT " + levels + ", uniqExact(household_ref) AS household_distributed,"
                 + " sum(member_count) AS population_distributed, sum(quantity) AS bednets_distributed"
-                + " FROM " + build.configuredTable(DISTRIBUTION) + " WHERE " + scope
+                + " FROM " + build.areaTable(DISTRIBUTION) + " WHERE " + scope
                 + " AND administration_status = 'ADMINISTRATION_SUCCESS'" + build.dateRange("distribution_date")
                 + " GROUP BY " + levels + ") AS d ON " + joinOn;
     }

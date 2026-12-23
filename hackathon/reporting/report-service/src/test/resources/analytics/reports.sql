@@ -1,4 +1,5 @@
 CREATE TABLE rpt_combined_child_report (
+    root_project_id LowCardinality(String),
     tenant_id LowCardinality(String),
     campaign_number LowCardinality(String),
     project_id LowCardinality(String),
@@ -43,6 +44,7 @@ CREATE TABLE rpt_combined_child_report (
 ) ENGINE = MergeTree ORDER BY (tenant_id, campaign_number);
 
 CREATE TABLE rpt_stock_movements (
+    root_project_id LowCardinality(String),
     tenant_id LowCardinality(String),
     campaign_number LowCardinality(String),
     hierarchy_type LowCardinality(String),
@@ -81,6 +83,7 @@ CREATE TABLE rpt_stock_movements (
 ) ENGINE = MergeTree ORDER BY (tenant_id, campaign_number);
 
 CREATE TABLE rpt_stock_holder_totals (
+    root_project_id LowCardinality(String),
     tenant_id LowCardinality(String),
     campaign_number LowCardinality(String),
     holder_id LowCardinality(String),
@@ -107,6 +110,7 @@ CREATE TABLE rpt_stock_holder_totals (
 ) ENGINE = MergeTree ORDER BY (tenant_id, campaign_number);
 
 CREATE TABLE rpt_household_registration (
+    root_project_id LowCardinality(String),
     tenant_id LowCardinality(String),
     campaign_number LowCardinality(String),
     hierarchy_type LowCardinality(String),
@@ -141,6 +145,7 @@ CREATE TABLE rpt_household_registration (
 ) ENGINE = MergeTree ORDER BY (tenant_id, campaign_number);
 
 CREATE TABLE rpt_household_distribution (
+    root_project_id LowCardinality(String),
     tenant_id LowCardinality(String),
     campaign_number LowCardinality(String),
     hierarchy_type LowCardinality(String),
@@ -176,6 +181,7 @@ CREATE TABLE rpt_household_distribution (
 ) ENGINE = MergeTree ORDER BY (tenant_id, campaign_number);
 
 CREATE TABLE rpt_user_daily_activity (
+    root_project_id LowCardinality(String),
     tenant_id LowCardinality(String),
     campaign_number LowCardinality(String),
     user_id String,
@@ -200,6 +206,7 @@ CREATE TABLE rpt_user_daily_activity (
 ) ENGINE = MergeTree ORDER BY (tenant_id, campaign_number);
 
 CREATE TABLE rpt_user_sync_status (
+    root_project_id LowCardinality(String),
     tenant_id LowCardinality(String),
     campaign_number LowCardinality(String),
     user_id String,
@@ -226,6 +233,7 @@ CREATE TABLE rpt_user_sync_status (
 ) ENGINE = MergeTree ORDER BY (tenant_id, campaign_number);
 
 CREATE TABLE rpt_registration_minute_counts (
+    root_project_id LowCardinality(String),
     tenant_id LowCardinality(String),
     campaign_number LowCardinality(String),
     user_id String,
@@ -242,6 +250,7 @@ CREATE TABLE rpt_registration_minute_counts (
 ) ENGINE = MergeTree ORDER BY (tenant_id, campaign_number);
 
 CREATE TABLE rpt_registration_location_cells (
+    root_project_id LowCardinality(String),
     tenant_id LowCardinality(String),
     campaign_number LowCardinality(String),
     user_id String,
@@ -258,7 +267,7 @@ CREATE TABLE rpt_registration_location_cells (
     households UInt64
 ) ENGINE = MergeTree ORDER BY (tenant_id, campaign_number);
 
-CREATE TABLE stg_individual (
+CREATE TABLE rpt_individual (
     tenant_id LowCardinality(String),
     client_reference_id String,
     given_name String,
@@ -270,7 +279,7 @@ CREATE TABLE stg_individual (
     is_deleted Bool
 ) ENGINE = MergeTree ORDER BY (tenant_id, client_reference_id);
 
-INSERT INTO stg_individual VALUES
+INSERT INTO rpt_individual VALUES
     ('tenant.a', 'IND-1', 'Synthetic Child First', '', '2022-01-10', 'FEMALE', '', 1, false),
     ('tenant.a', 'IND-1', 'Synthetic Child Latest', '', '2022-01-10', 'FEMALE', '', 2, false),
     ('tenant.a', 'IND-H1', 'Synthetic Head', '', '1990-05-01', 'MALE', 'TEST-MOBILE-1', 1, false),
@@ -370,3 +379,7 @@ INSERT INTO rpt_registration_location_cells (tenant_id, campaign_number, user_id
     ('tenant.a', 'REF-CTX-A', 'U-1', 'user-a1', 9, 9, 3.5, 4.5, 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', 6),
     ('tenant.a', 'REF-CTX-A', 'U-2', 'user-a2', 5, 5, 3.25, 4.25, 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', 2),
     ('tenant.b', 'REF-CTX-A', 'U-1', 'user-x1', 1, 1, 1.25, 2.5, 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 50);
+
+INSERT INTO rpt_stock_holder_totals (root_project_id, tenant_id, campaign_number, holder_id, holder_type, holder_name, product_name, received, issued, records) VALUES
+    ('s0', 'south', 'OTHER-NUMBER', 'H-S', 'FACILITY', 'Store S', 'Product S', 10, 4, 2),
+    ('s9', 'south', 'REF-s0', 'H-X', 'FACILITY', 'Store X', 'Product S', 99, 1, 1);

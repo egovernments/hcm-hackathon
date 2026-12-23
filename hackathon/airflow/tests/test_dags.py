@@ -73,7 +73,7 @@ def new_run_id():
 
 def test_dags_load_without_errors(dagbag):
     assert dagbag.import_errors == {}
-    assert set(dagbag.dag_ids) == {"report_generate", "schedule_dispatcher"}
+    assert set(dagbag.dag_ids) == {"report_generate", "schedule_dispatcher", "insight_refresh"}
 
 
 def test_report_generate_shape(dagbag):
@@ -211,3 +211,21 @@ def test_dispatcher_skips_without_connection(dagbag, stub, monkeypatch):
     dr, states = run_dag(dagbag, "schedule_dispatcher")
     assert states["fetch_due_runs"] == "skipped" and dr.state == "success"
     assert stub.requests == []
+
+
+# ---------------------------------------------------------------- insight_refresh
+
+def test_insight_refresh_calls_the_service_once_per_tenant(monkeypatch, request):
+    monkeypatch.setenv("REPORT_INSIGHT_TENANTS", "tenant-a, tenant-b")
+    stub = request.getfixturevalue("stub")
+    bag = request.getfixturevalue("dagbag")
+    stub.script(S.refresh_path, (200, {"computed": 3, "stale": 1}))
+    dr, states = run_dag(bag, "insight_refresh")
+    assert dr.state == "success"
+    assert [body["tenantId"] for body in stub.calls(S.refresh_path)] == ["tenant-a", "tenant-b"]
+
+
+def test_insight_refresh_without_tenants_skips(dagbag, stub):
+    dr, states = run_dag(dagbag, "insight_refresh")
+    assert states["refresh_tenants"] == "skipped"
+    assert stub.calls(S.refresh_path) == []

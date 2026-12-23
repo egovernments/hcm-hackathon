@@ -38,6 +38,7 @@ class ReportRunsTests extends ReportFixture {
 
     @BeforeEach
     void clean() {
+        jdbc.sql("DELETE FROM report_share").update();
         jdbc.sql("DELETE FROM report_run").update();
     }
 

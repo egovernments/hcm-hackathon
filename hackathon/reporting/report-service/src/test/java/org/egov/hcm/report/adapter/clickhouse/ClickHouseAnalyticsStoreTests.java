@@ -55,6 +55,12 @@ class ClickHouseAnalyticsStoreTests {
     }
 
     @Test
+    void everyQueryIsReadOnlyWhateverTheAccountMayDo() {
+        assertThat(codes(STORE.list(A1, LEAVES.replaceFirst("level_\\w+_code AS code", "toString(getSetting('readonly')) AS code"), Map.of())))
+                .isNotEmpty().containsOnly("2");
+    }
+
+    @Test
     void sqlWithoutScopeParametersIsRefusedBeforeItIsSent() {
         String unscoped = "SELECT level_four_code AS code FROM dm_campaign_hierarchy"
                 + " WHERE tenant_id = {tenant_id:String} AND campaign_number = {campaign_number:String}";

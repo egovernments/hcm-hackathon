@@ -114,3 +114,14 @@ Without `--env-file`, the service keeps the variables from the last deploy.
 
 To change one variable, edit `.env` and pass `--env-file .env` again. A lone `--env KEY=value` removes every other
 variable.
+
+## Report service (Java)
+
+The steps above are for the Python service. For the Java service:
+
+1. Build from `hackathon/reporting`: `docker build -f report-service/Dockerfile -t report-service .`
+2. Give it the settings listed under `report-service` in `compose/docker-compose.yml`, from an environment file on the server. `REPORT_INTERNAL_CREDENTIAL` must equal the password of the Airflow Connection `report_service`.
+3. Give it its own Postgres database. It creates its tables at the first start.
+4. Expose only `/report-service/v1`, behind the gateway that fills `RequestInfo.userInfo`. Never expose `/report-service-internal`, and never expose the service without the gateway: it trusts `userInfo`.
+5. Set `ANTHROPIC_API_KEY` on the server for chat. Without it chat answers `ASSISTANT_UNAVAILABLE`.
+6. Set `REPORT_INSIGHT_TENANTS` in the Airflow environment file for insights and alerts.

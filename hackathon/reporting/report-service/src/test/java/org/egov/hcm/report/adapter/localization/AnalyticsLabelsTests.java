@@ -14,7 +14,7 @@ class AnalyticsLabelsTests {
 
     private static final ClickHouseAnalyticsStore STORE = AnalyticsTestStore.store(Duration.ofSeconds(10), 100);
     private static final AnalyticsLabels LABELS = new AnalyticsLabels(STORE,
-            new AnalyticsLabels.Settings("boundary_hierarchy_localization_dim", "en_IN", 2));
+            new AnalyticsLabels.Settings("rpt_boundary_label", "en_IN", 2));
 
     @AfterAll
     static void close() {

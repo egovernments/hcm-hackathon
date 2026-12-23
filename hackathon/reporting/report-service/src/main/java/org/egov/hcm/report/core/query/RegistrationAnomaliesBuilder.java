@@ -1,6 +1,5 @@
 package org.egov.hcm.report.core.query;
 
-import static org.egov.hcm.report.port.AnalyticsStorePort.CAMPAIGN;
 import static org.egov.hcm.report.port.AnalyticsStorePort.SCOPE_CODES;
 import static org.egov.hcm.report.port.AnalyticsStorePort.TENANT;
 
@@ -63,7 +62,7 @@ final class RegistrationAnomaliesBuilder implements DatasetBuilder {
                 + " argMax(concat(toString(centre_latitude), ',', toString(centre_longitude)), households) AS coordinates"
                 + " FROM " + build.configuredTable(CELLS)
                 + " WHERE tenant_id = " + TENANT
-                + " AND campaign_number = " + CAMPAIGN + cellScope
+                + " AND " + build.campaign("") + cellScope
                 + " AND user_id IN (SELECT user_id FROM " + minutes + " WHERE " + scope + ")"
                 + " GROUP BY user_id) AS c ON c.user_id = m.user_id";
     }

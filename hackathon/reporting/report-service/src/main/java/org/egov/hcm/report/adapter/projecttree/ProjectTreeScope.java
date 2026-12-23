@@ -38,13 +38,10 @@ public class ProjectTreeScope implements ScopePort {
                 FROM (SELECT id, reference_id, name, project_type, start_date, end_date FROM %1$s FINAL
                       WHERE tenant_id = {tenant_id:String} AND NOT is_deleted
                         AND (project_hierarchy = '' OR project_hierarchy = id)) AS r
-                INNER JOIN (SELECT if(p.project_hierarchy = '', p.id, splitByChar('.', p.project_hierarchy)[1]) AS root, sum(k.n) AS n
-                      FROM (SELECT id, project_hierarchy FROM %1$s FINAL WHERE tenant_id = {tenant_id:String}) AS p
-                      INNER JOIN (SELECT project_id, count() AS n FROM %2$s
-                            WHERE tenant_id = {tenant_id:String} GROUP BY project_id) AS k ON k.project_id = p.id
-                      GROUP BY root) AS s ON s.root = r.id
-                INNER JOIN %3$s AS a ON a.root = r.id
-                ORDER BY s.n DESC, id, codes""".formatted(tree.tables().project(), tree.tables().task(),
+                INNER JOIN (SELECT if(project_hierarchy = '', id, splitByChar('.', project_hierarchy)[1]) AS root, count() AS n
+                      FROM %1$s FINAL WHERE tenant_id = {tenant_id:String} GROUP BY root) AS s ON s.root = r.id
+                INNER JOIN %2$s AS a ON a.root = r.id
+                ORDER BY s.n DESC, id, codes""".formatted(tree.tables().project(),
                 tree.areas("{whole:UInt8} = 1 AND length(ids) = 1 OR has({codes:Array(String)}, code)")));
         this.pathsSql = "SELECT codes[-1] AS code, codes FROM " + tree.projects() + """
 
@@ -62,11 +59,20 @@ public class ProjectTreeScope implements ScopePort {
         }
         boolean whole = areas.stream().anyMatch(area -> config.topLevel(area.boundaryType()));
         List<String> codes = whole ? List.of() : areas.stream().map(Jurisdiction::boundaryCode).toList();
+        return contexts(new Caller(tenantId, userUuid, null), whole, codes);
+    }
+
+    @Override
+    public List<Context> campaigns(String tenantId) {
+        return contexts(new Caller(tenantId, null, null), true, List.of());
+    }
+
+    private List<Context> contexts(Caller caller, boolean whole, List<String> codes) {
         Map<Campaign, List<List<String>>> found = new LinkedHashMap<>();
-        for (Map<String, Object> row : store.lookup(Lookup.CONTEXTS, new Caller(tenantId, userUuid, null),
+        for (Map<String, Object> row : store.lookup(Lookup.CONTEXTS, caller,
                 Map.of("whole", whole ? 1 : 0, "codes", codes))) {
             found.computeIfAbsent(new Campaign(row.get("id").toString(), row.get("number").toString(),
-                    row.get("name").toString(), row.get("type").toString(),
+                    row.get("name").toString(), config.campaignType(row.get("type").toString()),
                     date(row.get("start_ms")), date(row.get("end_ms"))), key -> new ArrayList<>()).add(path(row));
         }
         return found.entrySet().stream().map(entry -> new Context(entry.getKey(), entry.getValue())).toList();

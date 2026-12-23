@@ -52,6 +52,11 @@ class SpecResolverTests {
         }
 
         @Override
+        public List<Context> campaigns(String tenantId) {
+            return List.of();
+        }
+
+        @Override
         public Map<String, List<String>> paths(ResolvedScope scope, Collection<String> codes) {
             Map<String, List<String>> found = new HashMap<>();
             codes.stream().filter(PATHS::containsKey).forEach(code -> found.put(code, PATHS.get(code)));
@@ -299,8 +304,8 @@ class SpecResolverTests {
                     if (result instanceof Optional<?> found && found.orElse(null) instanceof Template t) {
                         return Optional.of(limit.apply(t));
                     }
-                    if (method.getName().equals("templatesFor")) {
-                        return ((List<?>) result).stream().map(t -> limit.apply((Template) t)).toList();
+                    if (List.of("templates", "templatesFor").contains(method.getName())) {
+                        return ((Collection<?>) result).stream().map(t -> limit.apply((Template) t)).toList();
                     }
                     return result;
                 });

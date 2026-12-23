@@ -90,10 +90,10 @@ Folder: `report-service/` (Maven, Java 25, Spring Boot 4.2, own Dockerfile).
 | 2.6 | Reports: preview, output planner, advisory, streamed CSV, XLSX and PDF, zip parts, download check | `backend/app/export.py` | Done |
 | 2.7 | File store port: Postgres adapter (local default), S3-compatible adapter; `egov-filestore` adapter against a stub | — | Done |
 | 2.8 | Airflow DAGs `report_generate` and `schedule_dispatcher`; run state read back | `../airflow/` | Done |
-| 2.9 | Chat: `LlmGateway`, task profiles, scoped tools, action items, audited turns | `backend/app/agent.py` | Open |
-| 2.10 | Insights: rule engine with three rules, first-open card | `dm_*` marts | Open |
-| 2.11 | Run summary: numbers by code, model wording, number check, template fallback | — | Numbers and template text done; model wording and number check open |
-| 2.12 | Notifications: in-app feed that the UI turns into desktop notifications, channel fan-out, email as a logged message; rows in our own Postgres, no broker | — | Open |
+| 2.9 | Chat: `LlmPort`, task profiles, scoped tools, action items, audited turns | `backend/app/agent.py` | Done |
+| 2.10 | Insights: rule engine with three rules, first-open card; threshold alerts checked in the same pass | — | Done |
+| 2.11 | Run summary: numbers by code, model wording, number check, template fallback | — | Done |
+| 2.12 | Notifications: in-app feed that the UI turns into desktop notifications, channel fan-out, email as a logged message; rows in our own Postgres, no broker | — | Done |
 | 2.13 | Compose stack `hcm-report`: service, Postgres, Airflow (`../compose/`) and its end-to-end check | — | Done |
 
 Demo cut line:
