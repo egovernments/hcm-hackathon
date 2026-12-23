@@ -13,7 +13,7 @@ no", and the SOP check keeps step ids, not the wording.
 
 | File | What it does |
 |---|---|
-| `config.ts` | Loads and checks `config/supervisor-flags.json`: rules, thresholds, the four plain parts of each flag, daily targets, worker phones, map area. |
+| `config.ts` | Loads and checks `config/supervisor-flags.json`: rules, thresholds, the four plain parts of each flag, the "why it passed" lines, worker phones, map area. |
 | `campaign.ts` | Reads age bands, products and SOP step ids from the tenant config the brain uses. Read only: the brain is not changed. |
 | `evidence.ts` | Builds the evidence for one visit: GPS and accuracy, start, end and minutes, dHash and SHA-256, caregiver's voice, scenario, child outcomes with age band and products due and given, pack seen, SOP step ids, breaches. |
 | `store.ts` | `visit_evidence` table in Dastak's SQLite file, one row per visit, merged across analyse, confirm and skip. |
@@ -21,7 +21,7 @@ no", and the SOP check keeps step ids, not the wording.
 | `flags.ts` | The eleven flags, each driven by config. |
 | `geo.ts` | Distances in metres; point-to-building distance. |
 | `buildings.ts` | Building footprints from Overpass, with `config/supervisor-buildings.geojson` as the fallback. |
-| `report.ts` | The live list, counts against targets, the revisit list, missed buildings and the map data. |
+| `report.ts` | One card per door (status, flags or why it passed, HCM household id, children by number and age band), the Live view with the revisit list, and the Map view. |
 | `route.ts` | `/supervisor` and `/api/supervisor/*`, behind `SUPERVISOR_PASSCODE`. |
 
 ## When evidence is taken
@@ -29,11 +29,25 @@ no", and the SOP check keeps step ids, not the wording.
 | Call | What it adds |
 |---|---|
 | `POST /api/visit/analyse` | The only call carrying photos, so the hashes are taken here, after the answer has gone. Start, end, GPS, accuracy, caregiver's voice and the proposed result. Stage `analysed`. |
-| `POST /api/visit/confirm` | The facts as filed. The phone sends no photos on confirm, so the hashes from analyse are kept. Stage `confirmed`. |
-| `POST /api/visit/skip` | GPS, doorway hashes, skip reason and whether one was spoken. Stage `skipped`. |
+| `POST /api/visit/confirm` | The facts as filed, and the household id HCM gave. The phone sends no photos on confirm, so the hashes from analyse are kept. Stage `confirmed`. |
+| `POST /api/visit/skip` | Worker id, GPS, doorway hashes, skip reason and whether one was spoken, and the id of the closed household HCM filed. Stage `skipped`. |
 
-Only `confirmed` and `skipped` visits are flagged or compared. A visit that
-was analysed and then cancelled is counted as "analysed but never filed".
+Only `confirmed` and `skipped` visits are flagged, compared or shown. A visit
+that was analysed and then cancelled is not a door.
+
+## Cards, colours and possibly missed buildings
+
+Every filed door has one card, the same on Live and in its map popup:
+critical (red), flagged (orange) or passed (green). A green card says why it
+passed from the facts known: minutes, caregiver heard (or could not be told),
+pack seen for every child dosed (or none dosed), GPS metres; a skip gives its
+reason. These lines are under `passed` in the config.
+
+A building is **possibly missed** only when no door is within
+`map.missedRadiusM` (30 m) **and** one is within `map.revisitWithinM` (60 m)
+that day: a street the worker walked. Others are drawn plain. The map's
+headline count, the shading and the revisit list all use the same test, so
+they agree.
 
 ## The flags
 
@@ -114,7 +128,12 @@ passcode is sent in the `x-supervisor-passcode` header, compared in constant
 time, and ten wrong guesses from one address lock it out for 15 minutes.
 
 To put a phone number behind "Call worker", add it on the server only:
-`"workers": { "<workerId>": { "phone": "+91…" } }`. Never commit one.
+`"workers": { "<workerId>": { "phone": "+91…" } }`. Never commit one. A
+worker with no phone has no button at all.
+
+**Once workers log in as themselves, the number should come from the
+worker's HCM user** (the user's mobile number on HCM's user service), not
+from this file, which then only needs to be an override.
 
 ## How to test
 
@@ -128,8 +147,9 @@ file.
 ## Status
 
 Done: evidence at analyse, confirm and skip; eleven flags, each with what
-happened, why, do now and if not sorted today; live, end of day and map
-views; passcode. Tried end to end on 23 Dec 2026 with the fixture HCM client
+happened, why, do now and if not sorted today; Live (flagged cards and the
+revisit list) and Map (every door by colour, linked both ways); passcode.
+The daily targets and the end of day view were removed on PR #156. Tried end to end on 23 Dec 2026 with the fixture HCM client
 and synthetic visits in headless Chrome.
 
 ## Map area: HCM has no boundary shape
@@ -147,9 +167,10 @@ gains a shape, it can replace the box for both.
 
 ## Known issues
 
-- **The phone sends `workerId: ''`** (`web/visit/flow.ts`), so every visit
-  shows "Worker not recorded" and "Call worker" has no number to look up.
-  Fixing it is a change to the visit flow, which was out of scope.
+- **The phone sends `workerId: ''`** (`web/visit/flow.ts`), on visits and
+  now on skips too, so every card shows "Worker not recorded" and no "Call
+  worker" button. The server keeps whatever id is sent, for both; filling it
+  in is the coming login work.
 - **A skip carries no start time and no GPS accuracy** (`SkipRecord` has no
   fields for them). A skip after an analyse takes them from it; a plain skip
   has neither, so it never gets the short-visit or poor-GPS flag.

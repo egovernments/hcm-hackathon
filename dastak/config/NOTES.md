@@ -8,7 +8,7 @@ knows the real answer, HCM wins.
   overlay, and `quantityDue()`.
 - `tenants/kb.json` — the hackathon sandbox tenant.
 - `supervisor-flags.json` — the supervisor page's flag rules, thresholds,
-  words, daily targets, worker phones (empty: set them on the server, never
+  plain wording, "why it passed" lines, worker phones (empty: set them on the server, never
   commit one) and map area. See `server/supervisor/NOTES.md`.
 - `supervisor-buildings.geojson` — OpenStreetMap building footprints for that
   area (ODbL), the fallback when Overpass does not answer. Fetched 23 Dec 2026.

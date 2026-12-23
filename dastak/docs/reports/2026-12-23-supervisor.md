@@ -16,7 +16,7 @@ are not kept either.
 | 1 | Evidence per visit in SQLite at analyse, confirm and skip | A `visit_evidence` table sits in Dastak's own SQLite file, with one row per visit, merged across the calls. It holds GPS and accuracy; start, end and minutes; the doorway dHash and the SHA-256 of each photo; whether a caregiver's voice was heard; the scenario; each child's outcome; pack seen; the SOP check; and breaches. The photo hashes are taken at analyse, because confirm sends no photos. |
 | 2 | Flags from `config/supervisor-flags.json` | There are 9 flags. Under 2 minutes is **critical**. The others: GPS accuracy worse than 30 m, no caregiver voice, no pack seen for a child marked delivered, a doorway hash matching another visit's (within 6 bits, over 7 days), two visits within 10 m, a sick child dosed (also critical), and a refusal or skip with no reason. Each flag reads its on/off switch, severity, threshold and plain words from config. |
 | 3 | Live view | Shows flagged visits only, critical first, refreshed every 30 s (set in config). Each shows the worker id, time, flags in plain words and "Call worker". The button is a `tel:` link when config holds a phone for that worker. |
-| 4 | End of day | Counts visits, new households, children dosed, referrals, skips and flagged visits against `dailyTargets`. The revisit list holds flagged visits, skips and possibly missed buildings, with a Copy button. |
+| 4 | End of day (removed in the third pass) | Counts visits, new households, children dosed, referrals, skips and flagged visits against `dailyTargets`. The revisit list holds flagged visits, skips and possibly missed buildings, with a Copy button. |
 | 5 | Coverage map | Leaflet 1.9.4 (SRI-pinned) on OpenStreetMap tiles. Building footprints come from Overpass, fetched in the background. The fallback is `config/supervisor-buildings.geojson`: 1,139 OSM buildings, fetched today. Every building with no visit within 30 m is outlined as "Possibly missed: people may live here". |
 | 6 | `/supervisor` behind `SUPERVISOR_PASSCODE` | When unset, the page and API answer 404. The passcode travels in a header and is compared in constant time. Ten wrong guesses from one address lock it out for 15 minutes. The variable is listed in `.env.example`. |
 
@@ -142,6 +142,30 @@ as possibly missed, and 173 of them are near the route.
 Out of scope, as asked: the worker id (a visit-flow change), skip timing (a
 contracts change), and moving the wire types into `contracts/`.
 
+## Third pass: decisions on PR #156 (later on 23 Dec)
+
+| # | Decision | Done |
+| --- | --- | --- |
+| 1 | Link Live and Map; colour doors by status | Every filed door has one card, used on Live and in its map popup. Doors are red (critical), orange (flagged) or green (passed), and a skip has a dashed ring. Tapping a door opens its card. A green card says why it passed, from the facts known: minutes, caregiver heard, pack seen for every child dosed, GPS metres; a skip gives its reason. That wording is in config under `passed`. Tapping a Live card, or its "Show on map" button, opens the Map on that door at zoom 19 with its card open. |
+| 2 | HCM household id and children on each card | Confirm and skip pass the household id HCM returned to the evidence hooks. The card shows it in a read-only field with a Copy button. Children read "Child 2 (12-59 months): dosed". There are no names; tests check for that. |
+| 3 | Remove targets; revisit list on Live; two tabs | `dailyTargets`, the counts and the End of day tab are gone. The revisit list and its Copy button sit under the Live cards. The day picker moved to Map. |
+| 4 | Shade only buildings near the day's doors | A building is possibly missed only when no door is within 30 m and one is within `map.revisitWithinM` (60 m). The shading, the headline count and the revisit list all use this one test. In the end-to-end check all three were 191. |
+| 5 | Hide Call worker without a phone | There is no button when config has no phone. `server/supervisor/NOTES.md` notes that the number should come from the worker's HCM user once workers log in as themselves. |
+| 6 | Save the worker id on skips | `SkipRecord` gains an optional `workerId` (a `contracts/` change, under this decision). The skip route reads it, and both Dastak's own record and the evidence keep it. The phone sends `''`, the same as on a capture, until login arrives. A route test checks that a skip sent with `w-2` keeps `w-2` in both places. |
+
+`npm test`: 284 tests, 282 pass, 2 live tests skip. 63 of them are the
+supervisor's: tests were rewritten for the new views, and the targets tests
+were removed.
+
+End to end: 10 synthetic doors on the fixture HCM client, driven in headless
+Chrome. These screenshots were taken:
+
+- sign-in;
+- Live, with the cards and the revisit list;
+- the Map overview: 10 doors and 191 buildings shaded;
+- a green visit's card: 7 min, voice heard, packs seen, 5 m;
+- a Live card that opened its door on the Map.
+
 ## Open questions for Tahera
 
 - **Check the medical wording** of `sick_child_dosed` and `wrong_pack` against
@@ -149,6 +173,6 @@ contracts change), and moving the wire types into `contracts/`.
 
 - **Move the supervisor wire types into `contracts/`?** They live in `server/supervisor/`
   for now and are mirrored in `web/supervisor/view.ts`.
-- **Send the worker id from the phone (a flow change)?** This would make "Call worker"
-  work.
+- **Worker login**: once workers log in, the phone should send their id on visits and
+  skips, and "Call worker" should take the number from the worker's HCM user.
 - **Should a skip send `startedAt` and `accuracyM`?** This would be a contract change.
