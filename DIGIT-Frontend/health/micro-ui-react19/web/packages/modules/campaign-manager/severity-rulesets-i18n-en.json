@@ -75,7 +75,6 @@
  "HCM_SEVERITY_ADD_CAUSE": "Add action for a cause",
  "HCM_SEVERITY_ALWAYS": "Always",
  "HCM_SEVERITY_OTHERWISE": "In all other cases",
- "HCM_SEVERITY_SEVERITY_HELP": "The rule starts at the first line, so put the smallest problem there. Add a line for each bigger problem.",
  "HCM_SEVERITY_WORDS": "Words you can use. They are filled in with today's numbers and names",
  "HCM_SEVERITY_SEVERITY_REQUIRED": "Choose a severity for every line.",
  "HCM_SEVERITY_IF_SYNCED_PCT_MAX": "{value}% or fewer of the teams have synced",
@@ -85,5 +84,6 @@
  "HCM_SEVERITY_IF_GAP_MIN": "the difference is at least {value} units",
  "HCM_SEVERITY_RULESETS_HEADING": "Severity rulesets",
  "HCM_SEVERITY_RULESETS_DESC": "Define the rules that classify the severity of cases for this campaign.",
- "HCM_SEVERITY_RULESETS_BUTTON": "Configure severity rulesets"
+ "HCM_SEVERITY_RULESETS_BUTTON": "Configure severity rulesets",
+ "HCM_SEVERITY_RULESETS_EDIT_BUTTON": "Edit severity rulesets"
 }
