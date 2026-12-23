@@ -9,6 +9,7 @@ import org.egov.common.utils.ResponseInfoFactory;
 import org.egov.fieldwatch.ai.Asker;
 import org.egov.fieldwatch.api.QuestionService;
 import org.egov.fieldwatch.auth.Viewer;
+import org.egov.fieldwatch.web.access.WorkerNames;
 import org.egov.fieldwatch.web.models.AnswerResponse;
 import org.egov.fieldwatch.web.models.QuestionBulkResponse;
 import org.egov.fieldwatch.web.models.QuestionRequest;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 class QuestionApiController {
     private final QuestionService service;
     private final Asker asker;
+    private final WorkerNames names;
 
     @PostMapping("/v1/_search")
     @Operation(summary = "Questions that fit the user's flags now, and whether users may type their own")
@@ -42,8 +44,9 @@ class QuestionApiController {
             + "503 AI_AWAY when it does not answer in time, 429 TOO_MANY after too many questions in one minute. Changes nothing.")
     ResponseEntity<AnswerResponse> answer(@Valid @RequestBody QuestionRequest request, @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
         QuestionRequest.Question asked = request.getQuestion();
-        Asker.Answer answer = asked.getReadyMade() != null ? service.readyMade(asked.getReadyMade(), viewer)
-                : service.typed(asked.getText(), asked.getEarlier(), viewer);
+        Asker.Answer answer = asked.getReadyMade() != null ? service.readyMade(names.toPseudonyms(asked.getReadyMade()), viewer)
+                : service.typed(names.toPseudonyms(asked.getText()),
+                        asked.getEarlier() == null ? null : asked.getEarlier().stream().map(names::toPseudonyms).toList(), viewer);
         return ResponseEntity.ok(AnswerResponse.builder().responseInfo(ResponseInfoFactory.createResponseInfo(request.getRequestInfo(), true)).answer(answer).build());
     }
 }

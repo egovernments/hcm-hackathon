@@ -1,6 +1,8 @@
 package org.egov.fieldwatch.store;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.egov.fieldwatch.checks.Finding;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -24,5 +26,11 @@ public class DemoTeam {
         List<Member> team = db.sql("SELECT worker_ref, area_path FROM team_worker")
                 .query((rs, n) -> new Member(rs.getString(1), rs.getString(2))).list();
         return team.isEmpty() ? findings : findings.stream().filter(f -> team.stream().anyMatch(m -> m.has(f))).toList();
+    }
+
+    /** The name of each distributor, such as distributor_05, by pseudonym. Empty when there is no team. */
+    public Map<String, String> names() {
+        return db.sql("SELECT worker_ref, user_id FROM team_worker").query((rs, n) -> Map.entry(rs.getString(1), rs.getString(2))).list().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 }

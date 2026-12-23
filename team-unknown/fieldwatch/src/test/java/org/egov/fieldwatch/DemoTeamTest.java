@@ -3,6 +3,7 @@ package org.egov.fieldwatch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -17,17 +18,21 @@ import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.store.DemoTeam;
 import org.egov.fieldwatch.store.FindingStore;
+import org.egov.fieldwatch.web.access.WorkerNames;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 
 /** db/demo-team.sql on made-up flags: three LGAs, four health facilities each, five workers each. */
 @SpringBootTest
+@AutoConfigureMockMvc
 class DemoTeamTest {
     private static final Instant NOW = Instant.parse("2026-01-16T18:30:00Z");
     private static final LocalDate DAY = LocalDate.of(2026, 1, 15);
@@ -47,6 +52,8 @@ class DemoTeamTest {
     }
 
     @Autowired JdbcClient db;
+    @Autowired MockMvc mvc;
+    @Autowired WorkerNames names;
     @Autowired FindingStore store;
     @Autowired DemoTeam team;
     @Autowired DemoSupervisors demo;
@@ -111,6 +118,27 @@ class DemoTeamTest {
         assertThat(count("SELECT count(*) FROM flag")).isEqualTo(54).isEqualTo(count(TEAM_FLAGS));
         assertThat(count("SELECT count(*) FROM flag_event")).isEqualTo(54);
         assertThatThrownBy(() -> db.sql("DELETE FROM flag_event").update()).hasMessageContaining("insert only");
+    }
+
+    @Test
+    void supervisorsSeeTheNamesOfTheirDistributors() throws Exception {
+        assertThat(DigitCalls.body(DigitCalls.call(mvc, "tester", "aa", "/flag/v1/_search?limit=50&offset=0", "'Flag':{}")).toString()).contains("\"W-111\"");
+        setUp();
+        JsonNode flags = DigitCalls.body(DigitCalls.call(mvc, "facility_2", "aa", "/flag/v1/_search?limit=50&offset=0", "'Flag':{}"));
+        assertThat(flags.findValuesAsText("workerRef")).hasSize(9).containsOnly("null", "distributor_05", "distributor_06", "distributor_07", "distributor_08");
+        assertThat(flags.toString()).doesNotContain("W-1");
+        JsonNode answer = DigitCalls.body(DigitCalls.call(mvc, "facility_2", "aa", "/question/v1/_answer", "'Question':{'readyMade':'WORKER:distributor_06'}"));
+        assertThat(answer.path("Answer").findValuesAsText("workerRef")).hasSize(2).containsOnly("distributor_06");
+        // Somebody else's distributor stays out of reach, by name too.
+        answer = DigitCalls.body(DigitCalls.call(mvc, "facility_2", "aa", "/question/v1/_answer", "'Question':{'readyMade':'WORKER:distributor_01'}"));
+        assertThat(answer.path("Answer").findValuesAsText("workerRef")).isEmpty();
+    }
+
+    @Test
+    void aTypedNameBecomesThePseudonymBeforeTheAiSeesIt() throws IOException {
+        setUp();
+        assertThat(names.toPseudonyms("What did Distributor 5 and distributor_06 do in week 2?")).isEqualTo("What did W-121 and W-122 do in week 2?");
+        assertThat(names.toPseudonyms("distributor_99, flag 12")).isEqualTo("distributor_99, flag 12");
     }
 
     @Test
