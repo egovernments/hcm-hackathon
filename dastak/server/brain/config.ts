@@ -108,7 +108,7 @@ export interface SpokenLines {
   /** A sick child who was dosed, until the referral is recorded. */
   breach: Record<'fever' | 'sick', SpokenLine>;
   /** Advisory checks on facts the AI reports. */
-  checks: Record<'wrongPack' | 'wrongPackNoGender' | 'countMismatch' | 'unclearPhotos', SpokenLine>;
+  checks: Record<'wrongPack' | 'wrongPackNoGender' | 'countMismatch', SpokenLine>;
 }
 
 /** A scenario as the SOP file writes it: every action and message is a step. */

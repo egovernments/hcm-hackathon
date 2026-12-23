@@ -8,7 +8,7 @@
 
 import { fillWords, localTime, type SupervisorConfig, type TileConfig } from './config';
 import type { ChildEvidence, VisitEvidence } from './evidence';
-import { ageText, flaggedVisits, isFiled, shortId, type Flag, type FlaggedVisit } from './flags';
+import { ageText, childPlace, flaggedVisits, isFiled, shortId, type Flag, type FlaggedVisit } from './flags';
 import type { BuildingFeature, Buildings } from './buildings';
 import { distanceM, distanceToRingM, ringCentre, type Point } from './geo';
 import { timeOf } from './store';
@@ -20,9 +20,12 @@ import { timeOf } from './store';
 /** Red, orange or green, on the card and on the map. */
 export type DoorStatus = 'critical' | 'flagged' | 'clean';
 
-/** A child on a card: its number in the household and its age band. Never a name. */
+/** A child on a card: its number among the visit's children, and its age band. Never a name. */
 export interface CardChild {
+  /** Counted among the children only, from one. */
   number: number;
+  /** How many children the visit recorded. */
+  of: number;
   /** "3-11 months", or "age not recorded". */
   age: string;
   status: string;
@@ -50,8 +53,8 @@ export interface DoorCard {
   phone: string | null;
 }
 
-function childOf(child: ChildEvidence): CardChild {
-  return { number: child.index + 1, age: ageText(child), status: child.status };
+function childOf(child: ChildEvidence, children: readonly ChildEvidence[]): CardChild {
+  return { ...childPlace(child, children), age: ageText(child), status: child.status };
 }
 
 /** Why a door with no flag passed, from the facts that are known for it. */
@@ -89,7 +92,7 @@ export function doorCard(evidence: VisitEvidence, flags: Flag[], config: Supervi
     flags,
     passed: status === 'clean' ? passedLines(evidence, config) : [],
     hcmHouseholdId: evidence.hcmHouseholdId ?? null,
-    children: evidence.children.map(childOf),
+    children: evidence.children.map((child) => childOf(child, evidence.children)),
     lat: evidence.lat,
     lng: evidence.lng,
     phone: config.workers[evidence.workerId]?.phone?.trim() || null,

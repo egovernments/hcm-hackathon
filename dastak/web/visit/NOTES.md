@@ -46,6 +46,11 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
 - `analyse` gets the whole transcript, up to 15 frames from all rounds, the
   latest result that named anyone as `previous`, and `remindersHeard`: every
   reminder line any result of this visit said was read, so none is read twice.
+- The visit's `startedAt` is the "Dastak" that opened it; a revisit or new-house
+  answer, the idle state between doors and later rounds never move it. Each
+  `analyse` sends the time of its "Dastak done" as `endedAt`; `confirm` sends the
+  time of the "Dastak confirm", kept the same on every resend, so the
+  supervisor page's visit length runs from "Dastak" to "Dastak confirm".
 - `round` is the correction round on `analyse`, and `1` (the campaign cycle,
   which HCM stores) on `confirm`.
 - `confirm` and `skip` are resent up to 3 times on a 5xx, a timeout (60 s) or

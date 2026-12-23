@@ -415,9 +415,11 @@ export class VisitFlow {
         const turn = ++this.turn;
         const { capture, result } = visit.confirmable;
         this.to('saving');
-        // Confirm needs neither picture, so they are not sent again.
+        // Confirm needs neither picture, so they are not sent again. The visit ends
+        // here, at "Dastak confirm", not at the last "Dastak done": the readback and
+        // any talk after it are part of the visit. Resends keep this same time.
         const body = {
-            capture: { ...capture, doorwayFrame: '', frames: [], round: CAMPAIGN_ROUND },
+            capture: { ...capture, endedAt: this.timestamp(), doorwayFrame: '', frames: [], round: CAMPAIGN_ROUND },
             result,
         };
         const answer = await this.save('/api/visit/confirm', body);

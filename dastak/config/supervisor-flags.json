@@ -1,5 +1,5 @@
 {
-  "//": "The supervisor page's rules, thresholds, wording and map area. Read by server/supervisor/config.ts. Each rule's code is fixed in the code; whether it runs, how serious it is, its threshold and its four plain parts are set here: 'words' says what happened, 'why' why it matters, 'now' what to do during the day, 'later' what to do if it is not sorted today. Live cards show words, why and now; the revisit list shows words and later. {placeholders} are filled from the visit; a child is its number on the visit and its age band, never a name. MEDICAL WORDING (sick_child_dosed, wrong_pack) still needs checking against the WHO SMC field guide.",
+  "//": "The supervisor page's rules, thresholds, wording and map area. Read by server/supervisor/config.ts. Each rule's code is fixed in the code; whether it runs, how serious it is, its threshold and its four plain parts are set here: 'words' says what happened, 'why' why it matters, 'now' what to do during the day, 'later' what to do if it is not sorted today. Live cards show words, why and now; the revisit list shows words and later. {placeholders} are filled from the visit; a child is its number among the visit's children ('1 of 2') and its age band, never a name. MEDICAL WORDING (sick_child_dosed, wrong_pack) still needs checking against the WHO SMC field guide.",
   "timezone": "Asia/Kolkata",
   "liveRefreshSeconds": 30,
   "rules": {
@@ -31,6 +31,12 @@
     "no_pack_seen": {
       "enabled": true,
       "severity": "warning",
+      "//": "Fires only when the brain had no evidence of the dose either: no pack named for the child, and none of evidenceSteps covered (the worker said the dose or tablets were given) or partial (a clear photo of the pack being handed over).",
+      "evidenceSteps": [
+        "normal.watch_dose",
+        "normal.handover",
+        "away.watch_dose"
+      ],
       "words": "Child {child} ({age}) was recorded as dosed, but no pack was seen or mentioned.",
       "why": "The dose may not have been given.",
       "now": "Ask the worker.",

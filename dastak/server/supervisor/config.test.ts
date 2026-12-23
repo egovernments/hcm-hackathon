@@ -52,6 +52,8 @@ test('a broken file is refused with the field named', () => {
   assert.throws(broken((c) => (rule(c, 'wrong_pack')['later'] = ' ')), /rules\.wrong_pack\.later is empty/);
   assert.throws(broken((c) => delete rule(c, 'poor_gps')['why']), /rules\.poor_gps\.why is empty/);
   assert.throws(broken((c) => (rule(c, 'key_message_missed')['messages'] = {})), /key_message_missed\.messages/);
+  assert.throws(broken((c) => (rule(c, 'no_pack_seen')['evidenceSteps'] = [])), /no_pack_seen\.evidenceSteps/);
+  assert.throws(broken((c) => delete rule(c, 'no_pack_seen')['evidenceSteps']), /no_pack_seen\.evidenceSteps/);
   assert.throws(broken((c) => delete (c['possiblyMissed'] as Record<string, unknown>)['later']), /possiblyMissed\.later/);
   assert.throws(
     broken((c) => ((c['skipped'] as Record<string, unknown>)['closed'] = { words: 'Closed.' })),
@@ -69,6 +71,9 @@ test('every rule has the four plain parts, and the key messages are real SOP ste
   const ids = Object.keys(config.rules.key_message_missed.messages ?? {});
   assert.deepEqual(ids.sort(), ['normal.handover', 'normal.msg_fever', 'normal.msg_vomiting']);
   for (const id of ids) assert.ok(steps.has(id), `${id} is not a step in the SOP file`);
+  for (const id of config.rules.no_pack_seen.evidenceSteps ?? []) {
+    assert.ok(steps.has(id), `${id} is not a step in the SOP file`);
+  }
 });
 
 test('fillWords fills known names and leaves the rest', () => {
