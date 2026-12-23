@@ -3,8 +3,11 @@
  *
  *   GET /supervisor                  the page (holds no data itself)
  *   GET /api/supervisor/session      204 when the passcode is right
- *   GET /api/supervisor/live         today's flagged visits, critical first
- *   GET /api/supervisor/day?date=    counts, targets, revisit list and map
+ *   GET /api/supervisor/live?date=   flagged visits, critical first, the revisit
+ *                                    list, the campaign days and the rules
+ *   GET /api/supervisor/day?date=    every door and the map
+ *
+ * With no date, both answer for today in the campaign's time zone.
  *
  * Unset passcode = the whole thing answers 404, as if it did not exist. The
  * passcode travels in the `x-supervisor-passcode` header on every call, never
@@ -19,8 +22,11 @@ import express, { type NextFunction, type Request, type Response } from 'express
 
 import { WEB_ROOT } from '../paths';
 import { buildingsNow } from './buildings';
-import { loadSupervisorConfig, localDay } from './config';
+import { campaignFacts } from './campaign';
+import { loadSupervisorConfig, localDay, type SupervisorConfig } from './config';
+import { cycleDays, isDay } from './days';
 import { liveView, mapView } from './report';
+import { ruleList } from './rules';
 import { dayOf, evidenceOnDays } from './store';
 
 export const PASSCODE_HEADER = 'x-supervisor-passcode';
@@ -93,24 +99,38 @@ function today(): string {
   return localDay(new Date(), loadSupervisorConfig().timezone);
 }
 
-async function liveHandler(_req: Request, res: Response): Promise<void> {
-  const config = loadSupervisorConfig();
-  const day = today();
+/** The day asked for, today with none, or null (answered 400) when it is not a date. */
+function askedDay(req: Request, res: Response): string | null {
+  const asked = req.query['date'] ?? '';
+  if (asked === '') return today();
+  if (isDay(asked)) return asked;
+  res.status(400).json({ error: 'date must be YYYY-MM-DD' });
+  return null;
+}
+
+/** The day's visits, and the look-back window the doorway flag needs. */
+async function visitsFor(day: string, config: SupervisorConfig) {
   const window = await evidenceOnDays(daysBefore(day, config.rules.doorway_reused.lookbackDays!));
-  const onDay = window.filter((e) => dayOf(e, config.timezone) === day);
-  res.json(liveView(day, onDay, window, buildingsNow(config.map).buildings, config));
+  return { window, onDay: window.filter((e) => dayOf(e, config.timezone) === day) };
+}
+
+async function liveHandler(req: Request, res: Response): Promise<void> {
+  const config = loadSupervisorConfig();
+  const day = askedDay(req, res);
+  if (!day) return;
+  const { onDay, window } = await visitsFor(day, config);
+  res.json({
+    ...liveView(day, onDay, window, buildingsNow(config.map).buildings, config),
+    days: cycleDays(),
+    rules: ruleList(config, campaignFacts().ageBands),
+  });
 }
 
 async function dayHandler(req: Request, res: Response): Promise<void> {
   const config = loadSupervisorConfig();
-  const asked = typeof req.query['date'] === 'string' ? req.query['date'] : '';
-  if (asked && !/^\d{4}-\d{2}-\d{2}$/.test(asked)) {
-    res.status(400).json({ error: 'date must be YYYY-MM-DD' });
-    return;
-  }
-  const day = asked || today();
-  const window = await evidenceOnDays(daysBefore(day, config.rules.doorway_reused.lookbackDays!));
-  const onDay = window.filter((e) => dayOf(e, config.timezone) === day);
+  const day = askedDay(req, res);
+  if (!day) return;
+  const { onDay, window } = await visitsFor(day, config);
   res.json(mapView(day, onDay, window, buildingsNow(config.map), config));
 }
 

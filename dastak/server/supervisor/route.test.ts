@@ -133,3 +133,35 @@ test('day: every door with its card, and the map with the cached buildings', asy
 
   assert.equal((await get('/api/supervisor/day?date=yesterday', PASSCODE)).status, 400);
 });
+
+test('day filter: each day holds its own visits by local date, and no date is today', async () => {
+  const { timezone } = loadSupervisorConfig();
+  // 00:30 on 5 Nov in India is still 4 Nov in UTC: it belongs to 5 Nov.
+  await saveEvidence(evidence({ visitId: 'd4-late', startedAt: '2026-11-04T17:00:00Z', minutes: 1, lat: 4 }));
+  await saveEvidence(evidence({ visitId: 'd5-early', startedAt: '2026-11-04T19:00:00Z', minutes: 1, lat: 5 }));
+  await saveEvidence(evidence({ visitId: 'now', startedAt: new Date().toISOString(), minutes: 1, lat: 6 }));
+
+  type Live = { day: string; items: Array<{ visitId: string }>; days: Array<{ day: number; date: string }> };
+  const live = async (query: string) => (await (await get(`/api/supervisor/live${query}`, PASSCODE)).json()) as Live;
+  const ids = (body: Live) => body.items.map((i) => i.visitId);
+
+  assert.deepEqual(ids(await live('?date=2026-11-04')), ['d4-late']);
+  assert.deepEqual(ids(await live('?date=2026-11-05')), ['d5-early']);
+  const map = (await (await get('/api/supervisor/day?date=2026-11-05', PASSCODE)).json()) as {
+    doors: Array<{ visitId: string }>;
+    map: { groupWithinM: number };
+  };
+  assert.deepEqual(map.doors.map((d) => d.visitId), ['d5-early']);
+  assert.ok(map.map.groupWithinM > 0);
+
+  const today = await live('');
+  assert.equal(today.day, localDay(new Date(), timezone));
+  assert.ok(ids(today).includes('now'));
+  assert.ok(!ids(today).includes('d5-early'));
+  assert.deepEqual(today.days[0], { day: 1, date: '2026-12-22' });
+  assert.equal(today.days.length, 6);
+
+  for (const bad of ['yesterday', '2026-13-40', '2026-02-30']) {
+    assert.equal((await get(`/api/supervisor/live?date=${bad}`, PASSCODE)).status, 400, bad);
+  }
+});

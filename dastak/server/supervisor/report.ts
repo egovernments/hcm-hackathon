@@ -249,7 +249,7 @@ export function revisitList(
 // The two tabs
 // ---------------------------------------------------------------------------
 
-/** The Live tab: flagged doors, critical first, and the revisit list. */
+/** The Live tab: flagged doors of one day, critical first, and the revisit list. */
 export interface LiveView {
   day: string;
   refreshSeconds: number;
@@ -270,6 +270,8 @@ export interface MapView {
     missedBuildings: number;
     radiusM: number;
     routeWithinM: number;
+    /** Doors this close share one dot. */
+    groupWithinM: number;
     tiles: TileConfig;
     /** What a possibly missed building means, for its tooltip. */
     missedWording: { words: string; why: string; later: string };
@@ -324,6 +326,7 @@ export function mapView(
       missedBuildings: status.filter((s) => s.missed).length,
       radiusM: config.map.missedRadiusM,
       routeWithinM: config.map.revisitWithinM,
+      groupWithinM: config.map.groupWithinM,
       tiles: config.map.tiles,
       missedWording: {
         words: fillWords(config.possiblyMissed.words, values),

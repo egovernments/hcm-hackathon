@@ -58,6 +58,12 @@ export const PASSED_LINES = [
 export type PassedLine = (typeof PASSED_LINES)[number];
 
 export interface FlagRule extends FlagWording {
+  /** The rule's plain name in the page's Rules panel. */
+  name: string;
+  /** What sets it off, with `{placeholders}` for this rule's thresholds. */
+  trigger: string;
+  /** Where the rule comes from. The page says so when there is none. */
+  source?: string;
   enabled: boolean;
   severity: Severity;
   minMinutes?: number;
@@ -99,6 +105,8 @@ export interface MapConfig {
   overpassTimeoutMs: number;
   cacheMinutes: number;
   missedRadiusM: number;
+  /** Doors this close are one dot with a count on the map, fanned out on tap. */
+  groupWithinM: number;
   /**
    * A missed building goes on the revisit list only when it is this close to
    * one of the day's doors: the street the worker walked, not the whole map.
@@ -155,6 +163,10 @@ export function validateSupervisorConfig(raw: unknown): SupervisorConfig {
     if (rule.severity !== 'critical' && rule.severity !== 'warning') {
       fail(`rules.${code}.severity must be "critical" or "warning"`);
     }
+    for (const part of ['name', 'trigger'] as const) {
+      if (typeof rule[part] !== 'string' || !rule[part].trim()) fail(`rules.${code}.${part} is empty`);
+    }
+    if (rule.source !== undefined && typeof rule.source !== 'string') fail(`rules.${code}.source must be text`);
     for (const part of WORDING_PARTS) {
       if (typeof rule[part] !== 'string' || !rule[part].trim()) fail(`rules.${code}.${part} is empty`);
     }
@@ -213,7 +225,7 @@ export function validateSupervisorConfig(raw: unknown): SupervisorConfig {
   }
   if (bbox.south >= bbox.north || bbox.west >= bbox.east) fail('map.bbox is inside out');
   if (!Array.isArray(map.center) || !map.center.every(isNum)) fail('map.center must be [lat, lng]');
-  for (const key of ['zoom', 'overpassTimeoutMs', 'cacheMinutes', 'missedRadiusM', 'revisitWithinM', 'maxMissedOnRevisit'] as const) {
+  for (const key of ['zoom', 'overpassTimeoutMs', 'cacheMinutes', 'groupWithinM', 'missedRadiusM', 'revisitWithinM', 'maxMissedOnRevisit'] as const) {
     if (!isNum(map[key])) fail(`map.${key} must be a number`);
   }
   if (!/^https:\/\//.test(map.overpassUrl)) fail('map.overpassUrl must be an https URL');

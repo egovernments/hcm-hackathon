@@ -37,6 +37,8 @@
     "draft": true,
     "id": "smc",
     "name": "Seasonal Malaria Chemoprevention (SMC), campaign Dastak_Dec_2026",
+    "_cycleComment": "First and last calendar day of the current cycle on the sandbox. The supervisor page's day row is built from these.",
+    "cycle": { "startDate": "2026-12-22", "endDate": "2026-12-27" },
     "medicine": "SPAQ (sulfadoxine-pyrimethamine + amodiaquine)",
     "deliveryType": "DOT N, 2 cycles of 3 deliveries each; the MVP covers one delivery visit: dose 1 watched by the worker, days 2 and 3 given at home by the caregiver",
     "eligibility": {
