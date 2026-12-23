@@ -66,6 +66,8 @@ export const ownEvent = (events) => ({
 export const emptyDraft = () => ({
   disease: "",
   type: "",
+  // The partner's own name for the campaign; empty: it is named after its type.
+  name: "",
   start: "",
   end: "",
   showEvents: false,
@@ -76,6 +78,12 @@ export const emptyDraft = () => ({
   picks: [],
   stage: "",
 });
+
+/** The most characters of a campaign's name. */
+export const MAX_NAME = 200;
+
+/** What the campaign is called: the partner's name for it, else its type. */
+export const nameOf = (d) => d.name.trim() || typeOf(d.type)?.name || d.type;
 
 /** A disease group chosen: the campaign type stays only when it belongs to that group. */
 export const pickDisease = (d, disease) => ({
@@ -136,10 +144,10 @@ export const deepest = (picks) => {
 /** Every boundary ticked, at every level, added up (as the summary counts them). */
 export const pickedCount = (picks) => picks.flat().length;
 
-/** "Nigeria / Plateau / Jos North" to ["Nigeria", "Plateau", "Jos North"]. */
+/** "Nigeria / Plateau / Jos North" to ["Nigeria", "Plateau", "Jos North"]. A name can hold a slash itself (Itas/Gadau). */
 export const toPath = (text) =>
   String(text)
-    .split("/")
+    .split(" / ")
     .map((p) => p.trim())
     .filter(Boolean);
 
@@ -206,15 +214,14 @@ export const checkStep = (
 };
 
 /**
- * The draft as the service's CampaignDetails. The campaign is named after its type; `eventName(ev)` gives an
+ * The draft as the service's CampaignDetails. `eventName(ev)` gives an
  * event's words (the preset's name, or the partner's own). No boundary picked: the whole country.
  */
 export const toDetails = (d, { organisation = "", today, eventName }) => {
-  const type = typeOf(d.type);
   const places = deepest(d.picks);
   const country = String(d.country?.name || "").trim();
   const out = {
-    campaignName: type?.name || d.type,
+    campaignName: nameOf(d),
     projectType: d.type,
     startDate: dayMs(d.start),
     endDate: dayMs(d.end),

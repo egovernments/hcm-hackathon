@@ -178,6 +178,10 @@
 
 /* Overlap popup: the content inside DIGIT's PopUp */
 .ma:focus { outline: none; }
+/* DIGIT centres an alert popup; here everything starts at the left, as on the other screens. */
+.digit-popup-wrapper.alert:has(.ma) .digit-popup-alert-content.with-shadow { align-items: flex-start; }
+.digit-popup-wrapper.alert:has(.ma) .digit-popup-alert-heading, .digit-popup-wrapper.alert:has(.ma) .digit-popup-alert-message { width: 100%; padding-inline: 0; text-align: left; line-height: 1.4; }
+.digit-popup-wrapper .ma { text-align: left; }
 .ma-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ma-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .ma-bar { margin: 0 0 12px; padding: 12px 16px; border: 1px solid #d6d5d4; border-radius: 4px; background: #fafafa; font-size: 15px; font-weight: 700; line-height: 1.4; color: #a33e0b; }
@@ -200,6 +204,12 @@
 .ma-dl dt { font-size: 14px; font-weight: 500; color: #505a5f; }
 .ma-dl dd { margin: 0; font-size: 14px; color: #363636; overflow-wrap: anywhere; }
 .ma-todo { margin-top: 16px; }
+.ma-free { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }
+.ma-free h3, .ma-free > div:first-of-type { flex: 1 1 100%; margin: 0; }
+.ma-free h3 { font: 700 16px/1.4 Roboto, sans-serif; color: #0b4b66; }
+.ma-free p { margin: 0; font-size: 14px; line-height: 1.4; color: #505a5f; }
+/* The choice not picked reads as a choice, not as switched off. */
+.ma-pick .digit-toggle-input:not(:checked) + .digit-toggle-label { color: #505a5f; }
 
 @media (max-width: 1100px) {
   .ac-ways { grid-template-columns: 1fr; }
@@ -222,4 +232,11 @@
   .ac-ev-row > :first-child { grid-column: 1; grid-row: 1; }
   .ac-ev-row > .ac-x { grid-column: 2; grid-row: 1; }
   .ac-ev-row > .ac-ev-field:not(:first-child) { grid-column: 1 / -1; }
+}
+/* On a phone the four columns keep their words whole. */
+@media (max-width: 480px) {
+  .ma-cmp { font-size: 12px; }
+  .ma-cmp th, .ma-cmp td { padding: 8px 4px; font-size: 12px; }
+  .ma-cmp thead th:nth-child(n) { width: 25%; }
+  .ma-cmp td:last-child * { padding-inline: 2px; font-size: 12px; }
 }

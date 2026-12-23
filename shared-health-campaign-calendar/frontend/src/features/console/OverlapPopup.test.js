@@ -59,6 +59,30 @@ describe("headingOf", () => {
 describe("OverlapPopup", () => {
   beforeEach(() => jest.clearAllMocks());
 
+  it("knows an HCM campaign by the type the check gives it, not by HCM's own code", () => {
+    open([result({ match: { sharedDays: 2, campaignTypes: { o1: "POLIO" } }, otherCampaign: { ...result().otherCampaign, projectType: "MR-DN" } })], { ...MINE, type: "POLIO" });
+    expect(bodyRows()[0]).toHaveTextContent("SHCC_AC_OV_MATCH_TAG");
+    expect(bodyRows()[1]).toHaveTextContent("SHCC_AC_OV_MATCH_TAG");
+  });
+
+  it("looks for free dates when asked, and uses the ones picked", async () => {
+    const onDates = jest.fn();
+    const free = { start: "2099-03-20", end: "2099-03-24" };
+    render(<OverlapPopup results={[result()]} mine={MINE} onEdit={onEdit} onPublish={onPublish} findDates={async () => ({ before: null, after: free })} onDates={onDates} />);
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_OV_FREE_FIND" }));
+    fireEvent.click(await screen.findByRole("button", { name: /20/ }));
+    expect(onDates).toHaveBeenCalledWith(free);
+  });
+
+  it("says when the free dates could not be looked for, and lets the partner try again", async () => {
+    const findDates = jest.fn().mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce({ before: null, after: null });
+    render(<OverlapPopup results={[result()]} mine={MINE} onEdit={onEdit} onPublish={onPublish} findDates={findDates} onDates={jest.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_OV_FREE_FIND" }));
+    expect(await screen.findByText("SHCC_AC_OV_FREE_FAILED")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_OV_FREE_FIND" }));
+    expect(await screen.findByText("SHCC_AC_OV_FREE_NONE")).toBeInTheDocument();
+  });
+
   it("compares the two campaigns side by side, with a result for each row", () => {
     open([result()]);
     const dialog = screen.getByRole("alertdialog", {

@@ -139,6 +139,7 @@ describe("boundaries by level", () => {
 
   it("splits a path", () => {
     expect(toPath("X / North / One")).toEqual(["X", "North", "One"]);
+    expect(toPath("Nigeria / Bauchi / Itas/Gadau")).toEqual(["Nigeria", "Bauchi", "Itas/Gadau"]);
   });
 });
 
@@ -245,6 +246,13 @@ describe("dates sent to the calendar", () => {
 });
 
 describe("toDetails", () => {
+  it("keeps the partner's name for the campaign, else names it after its type", () => {
+    const d = draft({ disease: "POLIO", type: "POLIO", start: "2027-03-01", end: "2027-03-02", country: { key: "x", name: "X" } });
+    const named = (name) => toDetails({ ...d, name }, { today: TODAY, eventName: () => "" }).campaignName;
+    expect(named("  Polio round 1 ")).toBe("Polio round 1");
+    expect(named("   ")).toBe("Polio vaccination");
+  });
+
   it("names the campaign after its type and sends the deepest boundaries, organisation and events", () => {
     const events = presetEvents();
     events[0] = { ...events[0], start: "2027-04-01", end: "2027-04-02" };

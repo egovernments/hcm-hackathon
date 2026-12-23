@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button, Tag } from "@egovernments/digit-ui-components";
 import { ROUTES } from "../../config/routes";
 import { calendarApi } from "../../services/calendarApi";
+import { plainMessage } from "../../services/plainMessage";
 import { track, EVENTS } from "../../telemetry";
 import AddLayout, { ErrMsg, ErrorToast, focusFirstError } from "./AddLayout";
 import { AddIcon } from "./addIcons";
@@ -42,7 +43,7 @@ const Rows = ({ rows }) => {
             {r.flags > 0 && <span>{n(r.flags, "SHCC_AC_FLAGS")}</span>}
             {(r.errors || []).map((e, i) => (
               <span key={i} className="ac-row-err">
-                {e.message || e.code}
+                {plainMessage(e.message) || e.code}
               </span>
             ))}
             <Tag type={type} label={t(key)} />
