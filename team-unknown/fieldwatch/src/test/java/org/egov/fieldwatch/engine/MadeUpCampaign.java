@@ -11,6 +11,7 @@ import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
+import org.egov.fieldwatch.checks.RunContext;
 import org.egov.fieldwatch.store.FindingStore;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -21,7 +22,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  */
 public final class MadeUpCampaign {
     public static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
-    private static final Set<String> FROM_DELIVERIES = Set.of("delivery_rate", "outside_hours", "worker_pattern");
+    private static final Set<String> FROM_DELIVERIES = Set.of("worker_deliveries", "worker_day");
 
     private MadeUpCampaign() {}
 
@@ -70,7 +71,7 @@ public final class MadeUpCampaign {
         day.load(deliveries);
         List<Finding> found = new ArrayList<>();
         for (Rule rule : book.enabled()) {
-            if (FROM_DELIVERIES.contains(rule.check())) found.addAll(book.run(rule, day.arrivedBy(day.now()), campaign, ZONE));
+            if (FROM_DELIVERIES.contains(rule.signal())) found.addAll(book.run(rule, new RunContext(day.arrivedBy(day.now()), campaign, day.now(), date, ZONE)));
         }
         found.forEach(f -> app.getBean(FindingStore.class).save(f, day.now()));
         return found;

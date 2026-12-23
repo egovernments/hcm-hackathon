@@ -7,8 +7,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,6 +18,12 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import org.egov.fieldwatch.api.RuleService;
+import org.egov.fieldwatch.checks.Rule;
+import org.egov.fieldwatch.checks.RuleVersion;
+import org.egov.fieldwatch.checks.RuleVersion.Status;
+import org.egov.fieldwatch.store.RuleStore;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -45,7 +49,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** From one made-up campaign to the rules of the next one. */
 @SpringBootTest(properties = {"fieldwatch.campaign=first", "fieldwatch.day=2026-01-15"})
@@ -66,6 +69,7 @@ class LearningApiTest {
     @Autowired JdbcClient db;
     @Autowired ApplicationContext app;
     @Autowired RuleBook book;
+    @Autowired RuleService rules;
     @MockBean LearningModel model;
     @MockBean CampaignHistory history;
     final ObjectMapper mapper = new ObjectMapper();
@@ -74,6 +78,7 @@ class LearningApiTest {
     @BeforeEach
     void campaign() {
         db.sql("TRUNCATE outbox, flag_event, flag, assignment, rule_suggestion, rule_learning_run, rule_memory, usual_day").update();
+        startingRules();
         db.sql("INSERT INTO assignment VALUES ('cm','d1/',3,'cm@example.org'), ('d','d1/',2,'d@example.org')").update();
         MadeUpCampaign.run(app, DAY, "first", 1);
         MadeUpCampaign.decide(db, "first");
@@ -81,20 +86,30 @@ class LearningApiTest {
         sent.clear();
     }
 
-    ResultActions as(String user, MockHttpServletRequestBuilder call, String body) throws Exception {
-        return mvc.perform(call.header("Authorization", "Bearer " + TestUsers.signIn(mvc, user)).contentType("application/json").content(body));
+    /** Each test starts with the rules of the file. A version cannot be deleted, so the table is emptied. */
+    void startingRules() {
+        db.sql("TRUNCATE rule_version CASCADE").update();
+        app.getBean(RuleStore.class).seed(book.rules());
+    }
+
+    ResultActions as(String user, String call, String rest) throws Exception {
+        return DigitCalls.call(mvc, user, "", "/suggestion/v1/" + call, rest);
+    }
+
+    ResultActions decide(String user, long id, String more, String workflow) throws Exception {
+        return as(user, "_update", "'Suggestion':{'id':" + id + more + "},'workflow':{" + workflow + "}");
     }
 
     JsonNode learning() throws Exception {
-        return mapper.readTree(as("cm", get("/api/learning"), "").andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        return DigitCalls.body(as("cm", "_search", "").andExpect(status().isOk()));
     }
 
     /** Starts an analysis and asks until it is done, as the dashboard does. */
     JsonNode learn() throws Exception {
-        as("cm", post("/api/learning/run"), "").andExpect(status().isAccepted());
+        as("cm", "_create", "").andExpect(status().isAccepted());
         for (int i = 0; i < 200; i++) {
             JsonNode learning = learning();
-            if (!learning.path("last_run").path("status").asText().equals("RUNNING")) return learning;
+            if (!learning.path("lastRun").path("status").asText().equals("RUNNING")) return learning;
             Thread.sleep(50);
         }
         throw new AssertionError("the analysis did not finish");
@@ -119,13 +134,13 @@ class LearningApiTest {
 
     static List<String> titles(JsonNode learning) {
         List<String> titles = new ArrayList<>();
-        learning.path("suggestions").forEach(s -> titles.add(s.path("rule").path("title").asText()));
+        learning.path("Suggestions").forEach(s -> titles.add(s.path("title").asText()));
         return titles;
     }
 
     static JsonNode suggestion(JsonNode learning, String title) {
-        for (JsonNode s : learning.path("suggestions")) {
-            if (s.path("rule").path("title").asText().equals(title)) return s;
+        for (JsonNode s : learning.path("Suggestions")) {
+            if (s.path("title").asText().equals(title)) return s;
         }
         throw new AssertionError("no suggestion " + title + " in " + titles(learning));
     }
@@ -134,26 +149,26 @@ class LearningApiTest {
     void withoutAModelTheEngineSuggestsByCounting() throws Exception {
         JsonNode learning = learn();
         assertThat(titles(learning)).containsExactlyInAnyOrder(EVEN, LONG, RATE);
-        assertThat(learning.path("agent").asBoolean()).isFalse();
-        assertThat(learning.path("last_run").path("status").asText()).isEqualTo("DONE");
-        assertThat(learning.path("last_run").path("brief").isNull()).isTrue();
-        assertThat(learning.path("last_run").path("source").asText()).isEqualTo("STANDARD");
+        assertThat(learning.path("aiOn").asBoolean()).isFalse();
+        assertThat(learning.path("lastRun").path("status").asText()).isEqualTo("DONE");
+        assertThat(learning.path("lastRun").path("brief").isNull()).isTrue();
+        assertThat(learning.path("lastRun").path("source").asText()).isEqualTo("STANDARD");
         verify(model, never()).pick(any());
         JsonNode rate = suggestion(learning, RATE);
         assertThat(rate.path("kind").asText()).isEqualTo("CHANGE_LIMIT");
-        assertThat(rate.path("limit_now").asInt()).isEqualTo(20);
+        assertThat(rate.path("limitNow").asInt()).isEqualTo(20);
         JsonNode best = rate.path("options").path(rate.path("options").size() - 1);
-        assertThat(best.path("false_alarms_avoided").asInt()).isEqualTo(6);
-        assertThat(best.path("confirmed_kept").asInt()).isEqualTo(3);
+        assertThat(best.path("falseAlarmsAvoided").asInt()).isEqualTo(6);
+        assertThat(best.path("confirmedKept").asInt()).isEqualTo(3);
     }
 
     /** Deliveries in the same minute are what R-RATE-01 already finds. */
     @Test
     void aRuleThatFindsTheSameWorkersIsLeftOut() throws Exception {
-        JsonNode duplicates = learn().path("last_run").path("duplicates");
+        JsonNode duplicates = learn().path("lastRun").path("duplicates");
         assertThat(duplicates).anySatisfy(d -> {
             assertThat(d.path("rule").asText()).isEqualTo("Many deliveries in the same minute");
-            assertThat(d.path("covered_by").asText()).isEqualTo(RATE);
+            assertThat(d.path("coveredBy").asText()).isEqualTo(RATE);
         });
     }
 
@@ -165,10 +180,10 @@ class LearningApiTest {
         assertThat(suggestion(learning, EVEN).path("source").asText()).isEqualTo("AI");
         assertThat(suggestion(learning, LONG).path("source").asText()).isEqualTo("STANDARD");
         assertThat(suggestion(learning, EVEN).path("reason").asText()).isEqualTo("Some workers stood out.");
-        assertThat(suggestion(learning, EVEN).path("rule").path("severity").asText()).isEqualTo("low");
+        assertThat(suggestion(learning, EVEN).path("severity").asText()).isEqualTo("low");
         assertThat(sent).hasSize(1);
         assertThat(sent.get(0)).doesNotContain("made-up", "W-", "d1/", "2026", "campaign", "highest", "s1").contains("under 5");
-        assertThat(learning.path("last_run").path("brief").asText()).as("the manager can read exactly what was sent").isEqualTo(sent.get(0));
+        assertThat(learning.path("lastRun").path("brief").asText()).as("the manager can read exactly what was sent").isEqualTo(sent.get(0));
     }
 
     @Test
@@ -186,7 +201,7 @@ class LearningApiTest {
         when(model.pick(any())).thenReturn(new LearningModel.Picks(List.of(new Pick("C1", 12345, "high", "x"), new Pick("C99", 1, "high", "x"))));
         JsonNode learning = learn();
         assertThat(titles(learning)).hasSize(3);
-        assertThat(learning.path("suggestions").toString()).doesNotContain("12345", "\"AI\"");
+        assertThat(learning.path("Suggestions").toString()).doesNotContain("12345", "\"AI\"");
     }
 
     @Test
@@ -195,7 +210,7 @@ class LearningApiTest {
         when(model.pick(any())).thenThrow(new InsightModel.Unavailable("The AI agent could not be reached", null));
         JsonNode learning = learn();
         assertThat(titles(learning)).hasSize(3);
-        assertThat(learning.path("last_run").path("problem").asText()).startsWith("The AI agent could not be reached");
+        assertThat(learning.path("lastRun").path("problem").asText()).startsWith("The AI agent could not be reached");
     }
 
     @Test
@@ -208,27 +223,27 @@ class LearningApiTest {
             answer.await(20, TimeUnit.SECONDS);
             return new LearningModel.Picks(List.of());
         });
-        as("cm", post("/api/learning/run"), "").andExpect(status().isAccepted()).andExpect(jsonPath("$.last_run.status").value("RUNNING"));
+        as("cm", "_create", "").andExpect(status().isAccepted()).andExpect(jsonPath("$.lastRun.status").value("RUNNING"));
         try {
             assertThat(asked.await(20, TimeUnit.SECONDS)).isTrue();
-            as("cm", post("/api/learning/run"), "").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BUSY"));
-            as("cm", get("/api/flags"), "").andExpect(status().isOk()); // the rest of the engine goes on
+            as("cm", "_create", "").andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.Errors[0].code").value("BUSY"));
+            DigitCalls.call(mvc, "cm", "", "/flag/summary/v1/_search", "").andExpect(status().isOk()); // the rest of the engine goes on
         } finally {
             answer.countDown();
         }
-        for (int i = 0; i < 200 && learning().path("last_run").path("status").asText().equals("RUNNING"); i++) Thread.sleep(50);
-        assertThat(learning().path("last_run").path("status").asText()).isEqualTo("DONE");
+        for (int i = 0; i < 200 && learning().path("lastRun").path("status").asText().equals("RUNNING"); i++) Thread.sleep(50);
+        assertThat(learning().path("lastRun").path("status").asText()).isEqualTo("DONE");
     }
 
     @Test
     void anUnexpectedErrorIsShownAndChangesNothing() throws Exception {
-        int before = learn().path("suggestions").size();
+        int before = learn().path("Suggestions").size();
         when(model.isOn()).thenReturn(true);
         when(model.pick(any())).thenThrow(new IllegalArgumentException("secret detail"));
         JsonNode learning = learn();
-        assertThat(learning.path("last_run").path("status").asText()).isEqualTo("FAILED");
-        assertThat(learning.path("last_run").path("problem").asText()).isNotBlank().doesNotContain("secret");
-        assertThat(learning.path("suggestions")).hasSize(before);
+        assertThat(learning.path("lastRun").path("status").asText()).isEqualTo("FAILED");
+        assertThat(learning.path("lastRun").path("problem").asText()).isNotBlank().doesNotContain("secret");
+        assertThat(learning.path("Suggestions")).hasSize(before);
     }
 
     @Test
@@ -239,18 +254,18 @@ class LearningApiTest {
         when(history.load(earlier.get(1))).thenReturn(List.of()); // a rest day
         when(history.load(earlier.get(2))).thenReturn(MadeUpCampaign.deliveries(earlier.get(2), 3));
         JsonNode learning = learn();
-        assertThat(learning.path("last_run").path("days").asInt()).isEqualTo(3);
-        assertThat(learning.path("last_run").path("worker_days").asInt()).isEqualTo(300);
-        assertThat(suggestion(learning, EVEN).path("options").path(0).path("would_flag").asInt()).as("2 workers on 3 days").isEqualTo(6);
+        assertThat(learning.path("lastRun").path("days").asInt()).isEqualTo(3);
+        assertThat(learning.path("lastRun").path("workerDays").asInt()).isEqualTo(300);
+        assertThat(suggestion(learning, EVEN).path("options").path(0).path("wouldFlag").asInt()).as("2 workers on 3 days").isEqualTo(6);
         // On the earlier days no flag was ever raised, but the rule of today would have found the same workers.
-        assertThat(learning.path("last_run").path("duplicates").toString()).contains("Many deliveries in the same minute");
+        assertThat(learning.path("lastRun").path("duplicates").toString()).contains("Many deliveries in the same minute");
     }
 
     @Test
     void aDayThatCannotBeReadIsNotHidden() throws Exception {
         when(history.before(anyInt())).thenReturn(List.of(DAY.minusDays(1), DAY.minusDays(2)));
         when(history.load(any())).thenThrow(new IllegalStateException("host and password"));
-        JsonNode run = learn().path("last_run");
+        JsonNode run = learn().path("lastRun");
         assertThat(run.path("status").asText()).isEqualTo("DONE");
         assertThat(run.path("days").asInt()).isEqualTo(1);
         assertThat(run.path("problem").asText()).contains("Not every campaign day could be read").doesNotContain("password");
@@ -259,11 +274,10 @@ class LearningApiTest {
     @Test
     void campaignsShareDecisionsAndNothingElse() throws Exception {
         JsonNode learning = learn();
-        as("cm", post("/api/learning/" + suggestion(learning, EVEN).path("id").asLong() + "/decision"),
-                "{\"decision\":\"REJECT\",\"note\":\"a private note\"}").andExpect(status().isOk());
-        assertThat(learning().path("memory")).as("its own decisions are not shown as memory").isEmpty();
+        decide("cm", suggestion(learning, EVEN).path("id").asLong(), "", "'action':'REJECT','comments':'a private note'").andExpect(status().isAccepted());
+        assertThat(learning().path("Memory")).as("its own decisions are not shown as memory").isEmpty();
         String shared = db.sql("SELECT row_to_json(m)::text FROM rule_memory m").query(String.class).single();
-        assertThat(shared).contains("L-SPACE-01").doesNotContain("private note", "\"cm\"", "would_flag");
+        assertThat(shared).contains("R-EVEN-01").doesNotContain("private note", "\"cm\"", "wouldFlag");
         try (ConfigurableApplicationContext next = engine("second")) {
             assertThat(next.getBean(RuleLearning.class).suggestions()).isEmpty();
             assertThat(next.getBean(RuleLearning.class).lastRun()).isEmpty();
@@ -280,16 +294,15 @@ class LearningApiTest {
     @Test
     void onlyACampaignManagerDecidesAndOnlyOnce() throws Exception {
         long id = suggestion(learn(), EVEN).path("id").asLong();
-        String decide = "/api/learning/" + id + "/decision";
-        as("d", get("/api/learning"), "").andExpect(status().isForbidden());
-        as("d", post("/api/learning/run"), "").andExpect(status().isForbidden());
-        as("d", post(decide), "{\"decision\":\"ACCEPT\"}").andExpect(status().isForbidden());
-        as("cm", post(decide), "{\"decision\":\"REJECT\"}").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.fields[0]").value("note"));
-        as("cm", post(decide), "{\"decision\":\"ACCEPT\",\"limit\":7777}").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.fields[0]").value("limit"));
-        as("cm", post(decide), "{\"decision\":\"REJECT\",\"note\":\"Paper entry is normal here\"}").andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("REJECTED")).andExpect(jsonPath("$.decided_by").value("cm"));
-        as("cm", post(decide), "{\"decision\":\"ACCEPT\"}").andExpect(status().isConflict());
-        as("cm", post("/api/learning/99999/decision"), "{\"decision\":\"ACCEPT\"}").andExpect(status().isNotFound());
+        for (String call : List.of("_search", "_create", "_update")) as("d", call, "").andExpect(status().isForbidden());
+        decide("cm", id, "", "'action':'REJECT'").andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].params[0]").value("workflow.comments"));
+        decide("cm", id, ",'limit':7777", "'action':'ACCEPT'").andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].params[0]").value("Suggestion.limit"));
+        as("cm", "_update", "'Suggestion':{},'workflow':{'action':'ACCEPT'}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.Errors[0].params[0]").value("Suggestion.id"));
+        decide("cm", id, "", "'action':'REJECT','comments':'Paper entry is normal here'").andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.Suggestion.status").value("REJECTED")).andExpect(jsonPath("$.Suggestion.decidedBy").value("cm"));
+        decide("cm", id, "", "'action':'ACCEPT'").andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].code").value("MISMATCHED_ROW_VERSION"));
+        decide("cm", 99999, "", "'action':'ACCEPT'").andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].code").value("NON_EXISTENT_ENTITY"));
         // Learning again does not bring a decided rule back.
         JsonNode again = learn();
         assertThat(titles(again)).containsOnlyOnce(EVEN).containsOnlyOnce(LONG).containsOnlyOnce(RATE);
@@ -297,25 +310,54 @@ class LearningApiTest {
     }
 
     @Test
-    void acceptedRulesRunInTheNextCampaignAndNotInThisOne() throws Exception {
+    void acceptedRulesAreDraftsAndRunInTheNextCampaign() throws Exception {
         JsonNode learning = learn();
-        for (String title : List.of(EVEN, RATE)) {
-            as("cm", post("/api/learning/" + suggestion(learning, title).path("id").asLong() + "/decision"), "{\"decision\":\"ACCEPT\"}").andExpect(status().isOk());
+        for (String title : List.of(EVEN, RATE)) decide("cm", suggestion(learning, title).path("id").asLong(), "", "'action':'ACCEPT'").andExpect(status().isAccepted());
+        int before = version("R-RATE-01");
+        List<RuleVersion> drafts = rules.search(Set.of(), Set.of(Status.DRAFT), false);
+        assertThat(drafts).extracting(d -> d.rule().id()).containsExactlyInAnyOrder("R-EVEN-01", "R-RATE-01");
+        assertThat(drafts).allSatisfy(d -> {
+            assertThat(d.proposedBy()).isEqualTo(RuleVersion.ProposedBy.AI);
+            assertThat(d.createdBy()).isEqualTo("cm");
+        });
+        try (ConfigurableApplicationContext same = engine("first")) {
+            assertThat(same.getBean(RuleBook.class).enabled()).as("not in the campaign it was learned from").noneMatch(r -> r.id().equals("R-EVEN-01"));
+            assertThat(version("R-RATE-01")).isEqualTo(before);
         }
-        int fileVersion = book.rules().stream().filter(r -> r.id().equals("R-RATE-01")).findFirst().orElseThrow().version();
-        assertThat(book.rules()).noneMatch(r -> r.id().startsWith("L-") || r.version() >= 100);
-        try (ConfigurableApplicationContext same = engine("first"); ConfigurableApplicationContext next = engine("second")) {
-            assertThat(same.getBean(RuleBook.class).rules()).noneMatch(r -> r.id().startsWith("L-") || r.version() >= 100);
-            RuleBook updated = next.getBean(RuleBook.class);
-            assertThat(updated.rules()).extracting(r -> r.id()).contains("L-SPACE-01").doesNotContain("L-SPAN-01").doesNotHaveDuplicates();
+        try (ConfigurableApplicationContext next = engine("second")) {
+            assertThat(next.getBean(RuleBook.class).enabled()).extracting(Rule::id).contains("R-EVEN-01").doesNotContain("R-SPAN-01").doesNotHaveDuplicates();
             List<Finding> found = MadeUpCampaign.run(next, DAY, "second", 2);
-            assertThat(found.stream().filter(f -> f.rule().id().equals("L-SPACE-01")).map(Finding::workerRef))
+            assertThat(found.stream().filter(f -> f.rule().id().equals("R-EVEN-01")).map(Finding::workerRef))
                     .containsExactlyInAnyOrder("W-made-up-11", "W-made-up-12");
             // The higher limit: the small bursts of workers 1 to 6 are no longer flagged, the big ones are.
             assertThat(found.stream().filter(f -> f.rule().id().equals("R-RATE-01")).toList()).hasSize(3)
-                    .allSatisfy(f -> assertThat(f.rule().version()).isEqualTo(fileVersion * 100 + 1));
+                    .allSatisfy(f -> assertThat(f.rule().version()).isEqualTo(before + 1));
         }
-        assertThat(db.sql("SELECT count(*) FROM flag WHERE campaign = 'second' AND rule_id = 'L-SPACE-01'").query(Long.class).single()).isEqualTo(2);
+        assertThat(db.sql("SELECT count(*) FROM flag WHERE campaign = 'second' AND rule_id = 'R-EVEN-01'").query(Long.class).single()).isEqualTo(2);
+    }
+
+    @Test
+    void aDraftThatAPersonRejectedLaterStaysOff() throws Exception {
+        decide("cm", suggestion(learn(), EVEN).path("id").asLong(), "", "'action':'ACCEPT'").andExpect(status().isAccepted());
+        int draft = rules.search(Set.of("R-EVEN-01"), Set.of(Status.DRAFT), false).get(0).rule().version();
+        rules.decide("R-EVEN-01", draft, RuleService.Decision.REJECT, "Changed our mind", "cm");
+        try (ConfigurableApplicationContext next = engine("second")) {
+            assertThat(next.getBean(RuleBook.class).enabled()).noneMatch(r -> r.id().equals("R-EVEN-01"));
+        }
+    }
+
+    @Test
+    void aSuggestionForAnOlderVersionOfTheRuleIsRefused() throws Exception {
+        long id = suggestion(learn(), RATE).path("id").asLong();
+        Rule now = book.enabled().stream().filter(r -> r.id().equals("R-RATE-01")).findFirst().orElseThrow();
+        RuleVersion other = rules.draft(now, now.version(), "Changed by hand", "cm", RuleVersion.ProposedBy.PERSON);
+        rules.decide("R-RATE-01", other.rule().version(), RuleService.Decision.ACTIVATE, "Agreed", "cm");
+        decide("cm", id, "", "'action':'ACCEPT'").andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].code").value("MISMATCHED_ROW_VERSION"));
+        assertThat(suggestion(learning(), RATE).path("status").asText()).as("nothing was saved").isEqualTo("PENDING");
+    }
+
+    private int version(String id) {
+        return book.enabled().stream().filter(r -> r.id().equals(id)).findFirst().orElseThrow().version();
     }
 
     private static ConfigurableApplicationContext engine(String campaign, String... more) {

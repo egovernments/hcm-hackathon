@@ -50,7 +50,8 @@ class EmailChannelTest {
             assertThat(mail.get("emailTo").get(0).asText()).isEqualTo("s@example.org");
             assertThat(mail.get("subject").asText()).isEqualTo("Please check");
             assertThat(mail.get("isHTML").asBoolean()).isFalse();
-            assertThat(record.headers()).isEmpty();
+            // Only the correlation id of the HCM services, never the name of a Java class.
+            assertThat(record.headers()).allMatch(header -> header.key().equals("x-correlation-id"));
         }
     }
 }

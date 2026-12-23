@@ -17,7 +17,9 @@ const BASE = (import.meta.env.VITE_API_BASE || "").replace(/\/$/, "");
 // The engine's sign-in token. In memory only: never in storage, a URL or a log.
 let token = null;
 let ended = false;
-export const setToken = (value) => { token = value; ended = false; };
+let tenant = "";
+/** tenant: the state the user signed in for. The calls under /fieldwatch need it. */
+export const setToken = (value, tenantId = "") => { token = value; tenant = tenantId; ended = false; };
 /** True when the engine ended the session, rather than the user signing out. */
 export const sessionEnded = () => ended;
 export const hasToken = () => token !== null;
@@ -54,6 +56,11 @@ export async function api(method, path, body) {
   if (!res.ok) throw new ApiError(res.status, data || { message: res.statusText });
   return data;
 }
+
+/** Call the FieldWatch API in the style of the HCM services: always a POST, with the token in RequestInfo. */
+export const digit = (path, body = {}) =>
+  api("POST", `/fieldwatch${path}?tenantId=${encodeURIComponent(tenant)}`,
+    { RequestInfo: { apiId: "fieldwatch", ver: "1.0", ts: Date.now(), msgId: `${Date.now()}|en_IN`, authToken: token }, ...body });
 
 /** Build a query string, leaving out empty values; arrays become comma lists. */
 export function query(params = {}) {

@@ -1,31 +1,29 @@
 package org.egov.fieldwatch.engine;
 
-import jakarta.annotation.PostConstruct;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.auth.DemoSupervisors;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
+import org.egov.fieldwatch.checks.RunContext;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.TuningProperties;
 import org.egov.fieldwatch.store.FindingStore;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Loads the day once, then runs the checks each time the campaign clock has moved. */
+/** Loads the day once, then runs the rules each time the campaign clock has moved or a rule has changed. */
+@Slf4j
 @Component
 public class EngineRunner {
-    private static final Logger log = LoggerFactory.getLogger(EngineRunner.class);
-
     private final FieldWatchProperties properties;
     private final DeliverySource source;
     private final HcmDatabase hcm;
@@ -39,6 +37,7 @@ public class EngineRunner {
     private final Map<String, Instant> failedAt = new HashMap<>();
     private Instant nextLoad = Instant.MIN;
     private Instant lastRun;
+    private List<Rule> lastRules;
     private volatile String state = "not_configured";
 
     EngineRunner(FieldWatchProperties properties, DeliverySource source, HcmDatabase hcm, CampaignDay day, RuleBook rules,
@@ -51,11 +50,6 @@ public class EngineRunner {
         this.rules = rules;
         this.store = store;
         this.demo = demo;
-    }
-
-    @PostConstruct
-    void saveRules() {
-        store.saveRules(rules.rules());
     }
 
     public String state() {
@@ -76,9 +70,11 @@ public class EngineRunner {
                 day.load(rows);
             }
             Instant now = day.now();
-            if (!now.equals(lastRun)) {
-                runChecks(now);
+            List<Rule> active = rules.enabled();
+            if (!now.equals(lastRun) || !active.equals(lastRules)) {
+                runChecks(now, active);
                 lastRun = now;
+                lastRules = active;
             }
             store.checkAvailable();
             state = "ready";
@@ -90,13 +86,13 @@ public class EngineRunner {
     }
 
     /** A check that cannot read its own data does not hold back the others. The run still counts as failed, so it is repeated. */
-    private void runChecks(Instant now) {
-        List<Delivery> arrived = day.arrivedBy(now);
+    private void runChecks(Instant now, List<Rule> active) {
+        RunContext context = day.context(now);
         RuntimeException failure = null;
-        List<Rule> order = rules.enabled().stream().sorted(Comparator.comparing(r -> failedAt.getOrDefault(r.id(), Instant.MIN))).toList();
+        List<Rule> order = active.stream().sorted(Comparator.comparing(r -> failedAt.getOrDefault(r.id(), Instant.MIN))).toList();
         for (Rule rule : order) {
             try {
-                List<Finding> findings = rules.run(rule, arrived, properties.campaign(), properties.timezone());
+                List<Finding> findings = rules.run(rule, context);
                 long created = findings.stream().filter(f -> store.save(f, now)).count();
                 failedAt.remove(rule.id());
                 log.info("{} at {}: {} findings, {} new flags", rule.id(), now, findings.size(), created);

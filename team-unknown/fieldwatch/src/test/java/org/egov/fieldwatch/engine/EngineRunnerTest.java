@@ -1,6 +1,5 @@
 package org.egov.fieldwatch.engine;
 
-import org.egov.fieldwatch.TestSettings;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -23,11 +22,13 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.egov.fieldwatch.TestSettings;
 import org.egov.fieldwatch.auth.DemoSupervisors;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
+import org.egov.fieldwatch.checks.RunContext;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.store.FindingStore;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +42,7 @@ class EngineRunnerTest {
     private static final Instant CLOCK = Instant.parse("2026-01-16T18:30:00Z"); // at speed 0 it stands at the end of the replay
     private static final Delivery DELIVERY =
             new Delivery("W-1", "d1/b1/a1/", Instant.parse("2026-01-15T04:00:00Z"), Instant.parse("2026-01-15T10:00:00Z"));
-    private static final Finding FINDING = new Finding(new Rule("R-1", 1, "c", "t", "high", Map.of(), "", "", true),
+    private static final Finding FINDING = new Finding(rule("R-1"),
             "CMP-1", "W-1", "d1/b1/a1/", DAY, BigDecimal.TEN, BigDecimal.ONE, CLOCK, Map.of());
 
     private final FieldWatchProperties properties = settings("postgresql://u:p@db.example/x");
@@ -53,6 +54,10 @@ class EngineRunnerTest {
     private final HcmDatabase hcm = mock(HcmDatabase.class);
     private final EngineRunner runner = new EngineRunner(properties, source, hcm, day, rules, store, demo, TestSettings.TUNING);
 
+    private static Rule rule(String id) {
+        return Rule.builder().id(id).version(1).severity("high").enabled(true).build();
+    }
+
     private static FieldWatchProperties settings(String databaseUrl) {
         return new FieldWatchProperties("", ZONE, "aa", "CMP-1", DAY, List.of(), List.of(), 0, 0, databaseUrl);
     }
@@ -63,7 +68,7 @@ class EngineRunnerTest {
         when(source.loadDay()).thenReturn(List.of(DELIVERY));
         when(hcm.areas()).thenReturn(Map.of("p1", "d1/b1/a1/", "p2", "d1/b2/a9/"));
         when(rules.enabled()).thenReturn(List.of(FINDING.rule()));
-        when(rules.run(any(), any(), any(), any())).thenReturn(List.of(FINDING));
+        when(rules.run(any(), any())).thenReturn(List.of(FINDING));
     }
 
     private List<String> statesAfter(int ticks) {
@@ -81,7 +86,7 @@ class EngineRunnerTest {
         when(store.save(any(), any())).thenThrow(new IllegalStateException("away")).thenReturn(true);
         assertThat(statesAfter(4)).containsExactly("failed", "failed", "ready", "ready");
         verify(source, times(2)).loadDay();
-        verify(rules, times(2)).run(FINDING.rule(), List.of(DELIVERY), "CMP-1", ZONE);
+        verify(rules, times(2)).run(FINDING.rule(), new RunContext(List.of(DELIVERY), "CMP-1", CLOCK, DAY, ZONE));
         verify(store, times(2)).save(FINDING, CLOCK);
     }
 
@@ -93,29 +98,40 @@ class EngineRunnerTest {
         verify(source, times(1)).loadDay();
     }
 
+    /** At speed 0 the clock stands still, but an approved rule has to run at once. */
+    @Test
+    void aChangedRuleRunsWithoutWaitingForTheClock() {
+        assertThat(statesAfter(2)).containsExactly("ready", "ready");
+        verify(rules, times(1)).run(any(), any());
+        Rule changed = FINDING.rule().toBuilder().version(2).build();
+        when(rules.enabled()).thenReturn(List.of(changed));
+        assertThat(statesAfter(2)).containsExactly("ready", "ready");
+        verify(rules, times(1)).run(eq(changed), any());
+    }
+
     @Test
     void oneFailingCheckDoesNotHoldBackTheOthers() {
-        Rule broken = new Rule("R-0", 1, "b", "t", "high", Map.of(), "", "", true);
+        Rule broken = rule("R-0");
         when(rules.enabled()).thenReturn(List.of(broken, FINDING.rule()));
-        when(rules.run(eq(broken), any(), any(), any())).thenThrow(new IllegalStateException("away")).thenReturn(List.of());
+        when(rules.run(eq(broken), any())).thenThrow(new IllegalStateException("away")).thenReturn(List.of());
         assertThat(statesAfter(1)).containsExactly("failed");
         verify(store).save(FINDING, CLOCK);
         assertThat(statesAfter(1)).containsExactly("ready");
-        verify(rules, times(2)).run(eq(broken), any(), any(), any());
+        verify(rules, times(2)).run(eq(broken), any());
     }
 
     /** The slow check reads first and fails, and the rest that follows blocks the next check. It has to get its turn anyway. */
     @Test
     void aCheckThatAlwaysFailsGoesLastInTheNextRun() {
-        Rule slow = new Rule("R-0", 1, "b", "t", "high", Map.of(), "", "", true);
+        Rule slow = rule("R-0");
         when(rules.enabled()).thenReturn(List.of(slow, FINDING.rule()));
         boolean[] resting = {false};
-        when(rules.run(eq(slow), any(), any(), any())).thenAnswer(call -> {
+        when(rules.run(eq(slow), any())).thenAnswer(call -> {
             if (resting[0]) throw new HcmDatabase.RestingException();
             resting[0] = true;
             throw new IllegalStateException("canceling statement due to statement timeout");
         });
-        when(rules.run(eq(FINDING.rule()), any(), any(), any())).thenAnswer(call -> {
+        when(rules.run(eq(FINDING.rule()), any())).thenAnswer(call -> {
             if (resting[0]) throw new HcmDatabase.RestingException();
             return List.of(FINDING);
         });
@@ -168,7 +184,7 @@ class EngineRunnerTest {
     @Test
     void theRestIsForLoadingTheDayNotForACheckThatFailed() {
         runner.pause = Duration.ofMinutes(1);
-        when(rules.run(any(), any(), any(), any())).thenThrow(new IllegalStateException("away")).thenReturn(List.of(FINDING));
+        when(rules.run(any(), any())).thenThrow(new IllegalStateException("away")).thenReturn(List.of(FINDING));
         assertThat(statesAfter(2)).containsExactly("failed", "ready");
         verify(source, times(1)).loadDay();
     }

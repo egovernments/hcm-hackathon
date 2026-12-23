@@ -10,10 +10,9 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.HcmDatabase;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,11 +29,11 @@ import org.springframework.transaction.annotation.Transactional;
  * numbers given earlier stay the same. A table with any other user belongs to a real campaign and is left alone.
  * FIELDWATCH_DEMO_LEVELS can name the boundary levels instead, for a state whose hierarchy is different.
  */
+@Slf4j
 @Component
 public class DemoSupervisors {
     static final String TESTER = "tester";
     private static final Pattern DEMO_USER = Pattern.compile("fs-\\d+|ds-\\d+|cm|" + TESTER);
-    private static final Logger log = LoggerFactory.getLogger(DemoSupervisors.class);
 
     private final DemoProperties properties;
     private final JdbcClient db;

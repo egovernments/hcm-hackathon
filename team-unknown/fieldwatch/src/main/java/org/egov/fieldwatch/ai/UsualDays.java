@@ -5,6 +5,7 @@ import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import org.egov.fieldwatch.checks.WorkerPatterns.WorkerDay;
 import org.egov.fieldwatch.checks.WorkerPatterns.WorkerPattern;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -29,7 +30,7 @@ class UsualDays {
         this.properties = properties;
     }
 
-    void save(Map<WorkerPattern, Map<org.egov.fieldwatch.checks.WorkerPatternCheck.WorkerDay, Integer>> measured, Instant now) {
+    void save(Map<WorkerPattern, Map<WorkerDay, Integer>> measured, Instant now) {
         measured.forEach((pattern, values) -> {
             Usual usual = Usual.of(values.values());
             db.sql("""

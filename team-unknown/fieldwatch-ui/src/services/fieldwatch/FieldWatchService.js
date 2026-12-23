@@ -1,7 +1,7 @@
 // One function per engine API call. Screens never call
 // fetch directly, so swapping the mock for the engine changes nothing here.
 
-import { LOCAL_SESSION, USE_MOCK, api, query } from "../http.js";
+import { LOCAL_SESSION, USE_MOCK, api, digit, query } from "../http.js";
 import * as engine from "./engineSession.js";
 import * as local from "./localSession.js";
 
@@ -43,12 +43,12 @@ export const FieldWatchService = {
   decideSuggestion: (id, decision, note) => api("POST", `/api/suggestions/${id}/decision`, { decision, note }),
 
   // Rules learned from a campaign
-  learning: () => api("GET", "/api/learning"),
-  learn: () => api("POST", "/api/learning/run"),
-  decideLearned: (id, body) => api("POST", `/api/learning/${id}/decision`, body),
+  learning: () => digit("/suggestion/v1/_search"),
+  learn: () => digit("/suggestion/v1/_create"),
+  decideLearned: ({ id, limit, action, comments }) => digit("/suggestion/v1/_update", { Suggestion: { id, limit }, workflow: { action, comments } }),
 
   // Advice for the start of the day
-  dayAdvice: () => api("GET", "/api/day-advice"),
+  dayAdvice: () => digit("/advice/v1/_search"),
 
   // Scoreboard
   metrics: () => api("GET", "/api/metrics"),

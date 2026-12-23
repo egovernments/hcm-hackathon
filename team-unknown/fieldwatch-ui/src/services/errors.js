@@ -1,11 +1,12 @@
 /** An error answer from the FieldWatch API: `status` is the HTTP code, `body` the JSON error. */
 export class ApiError extends Error {
   constructor(status, body) {
-    super(body?.message || `Request failed (${status})`);
+    const error = body?.Errors?.[0] || body; // the calls under /fieldwatch answer { Errors: [{ code, message, params }] }
+    super(error?.message || `Request failed (${status})`);
     this.name = "ApiError";
     this.status = status;
-    this.code = body?.code || null;
-    this.fields = body?.fields || [];
+    this.code = error?.code || null;
+    this.fields = error?.fields || error?.params || [];
     this.body = body || null;
   }
 }

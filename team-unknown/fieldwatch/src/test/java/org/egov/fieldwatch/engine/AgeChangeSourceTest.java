@@ -152,6 +152,18 @@ class AgeChangeSourceTest {
     }
 
     @Test
+    void otherSettingsAreReadAgainAndTheSameOnesAreNot() {
+        AgeChangeSource source = new AgeChangeSource(hcm, TestSettings.TUNING);
+        child("2024-12-15", "SPAQ1");
+        List<AgeChange> strict = source.changes(10, 0);
+        assertThat(strict).hasSize(1);
+        assertThat(source.changes(10, 1)).isEmpty();
+        assertThat(source.changes(10, 0)).isSameAs(strict);
+        source.changes(10, 2); // a second preview pushes out the first one, not the rule that runs
+        assertThat(source.changes(10, 0)).isSameAs(strict);
+    }
+
+    @Test
     void onlyAnEditByTheSameWorkerJustBeforeTheDoseCounts() {
         child("2025-08-15", "SPAQ2", "2026-01-15T11:50", "w1"); // ten minutes
         assertThat(read(1)).hasSize(1);

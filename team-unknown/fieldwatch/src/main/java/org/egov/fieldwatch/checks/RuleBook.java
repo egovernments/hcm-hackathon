@@ -1,56 +1,56 @@
 package org.egov.fieldwatch.checks;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.ZoneId;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
+import org.egov.fieldwatch.store.RuleStore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.Yaml;
 
-/** Loads the rules file (fieldwatch.rules-file, rules.yaml inside the jar by default) and runs the enabled rules. Refuses to start if an enabled rule has no check. */
+/**
+ * The rules file (fieldwatch.rules-file, rules.yaml inside the jar by default) is the starting set. After that the stored versions decide,
+ * so a rule can change while the engine runs. Refuses to start if an enabled rule of the file cannot run.
+ */
 @Component
 public class RuleBook {
-    private volatile List<Rule> rules;
-    private final Map<String, Check> checks;
+    private final List<Rule> rules;
+    private final RuleRunner runner;
+    private final RuleStore store;
 
-    RuleBook(List<Check> checks, ObjectMapper mapper, @Value("${fieldwatch.rules-file}") Resource file) throws IOException {
-        this.checks = checks.stream().collect(Collectors.toMap(Check::name, Function.identity()));
+    RuleBook(RuleRunner runner, RuleValidator validator, RuleStore store, ObjectMapper mapper, @Value("${fieldwatch.rules-file}") Resource file)
+            throws IOException {
+        this.runner = runner;
+        this.store = store;
         try (InputStream in = file.getInputStream()) {
             this.rules = Arrays.asList(mapper.convertValue(new Yaml().load(in), Rule[].class));
         }
-        for (Rule rule : rules) {
-            if (rule.enabled() && !this.checks.containsKey(rule.check())) {
-                throw new IllegalStateException("No check named " + rule.check() + " for rule " + rule.id());
-            }
-            if (rule.enabled() && rule.check().equals(WorkerPatternCheck.NAME)) WorkerMeasure.in(rule);
+        for (Rule rule : rules.stream().filter(Rule::enabled).toList()) {
+            List<String> problems = validator.problems(rule);
+            if (!problems.isEmpty()) throw new IllegalStateException("Rule " + rule.id() + " cannot run: " + String.join(". ", problems));
         }
     }
 
-    /** Puts rules learned from an earlier campaign on top of the file: a known id is replaced, a new one is added. */
-    public synchronized void add(List<Rule> learned) {
-        Map<String, Rule> all = new LinkedHashMap<>();
-        rules.forEach(r -> all.put(r.id(), r));
-        learned.stream().filter(r -> checks.containsKey(r.check())).forEach(r -> all.put(r.id(), r));
-        rules = List.copyOf(all.values());
+    @PostConstruct
+    void seed() {
+        store.seed(rules);
     }
 
+    /** The rules of the file. */
     public List<Rule> rules() {
         return rules;
     }
 
+    /** The rules that run now. */
     public List<Rule> enabled() {
-        return rules.stream().filter(Rule::enabled).toList();
+        return store.active();
     }
 
-    public List<Finding> run(Rule rule, List<Delivery> arrived, String campaign, ZoneId zone) {
-        return checks.get(rule.check()).run(arrived, rule, campaign, zone);
+    public List<Finding> run(Rule rule, RunContext context) {
+        return runner.run(rule, context);
     }
 }

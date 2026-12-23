@@ -3,14 +3,14 @@ package org.egov.fieldwatch.engine;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.config.TuningProperties;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
  * The age ranges come from the campaign's own project type in HCM ("3<=ageandage<=11" for SPAQ 1).
  * Birth dates are compared inside HCM's database and never selected.
  */
+@Slf4j
 @Component
 public class AgeChangeSource {
     /** One child whose age was changed, and the dose that followed. younger is false when the child was made older. Holds no child id and no age. */
@@ -89,20 +90,26 @@ public class AgeChangeSource {
             ORDER BY c.worker, c.person, c.given_at
             """.formatted(HcmDatabase.hashed("c.worker", "W"));
 
-    private static final Logger log = LoggerFactory.getLogger(AgeChangeSource.class);
 
     private final HcmDatabase hcm;
     private final int accountsPerQuery;
-    private List<AgeChange> changes;
+    /** By the two settings, the last used one at the end. Holds the rule that runs and the last preview. */
+    private final Map<List<Integer>, List<AgeChange>> read = new LinkedHashMap<>(4, 0.75f, true);
 
     AgeChangeSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
         this.accountsPerQuery = tuning.ages().accountsPerQuery();
     }
 
-    /** Changes up to this many minutes before the dose. Birth dates are often estimates, so an age may be some months off. Read once. */
+    /** Changes up to this many minutes before the dose. Birth dates are often estimates, so an age may be some months off. Read once for the same settings. */
     public synchronized List<AgeChange> changes(int minutesBefore, int toleranceMonths) {
-        if (changes == null) changes = List.copyOf(load(minutesBefore, toleranceMonths));
+        List<Integer> settings = List.of(minutesBefore, toleranceMonths);
+        List<AgeChange> changes = read.get(settings);
+        if (changes == null) {
+            changes = List.copyOf(load(minutesBefore, toleranceMonths));
+            if (read.size() > 1) read.remove(read.keySet().iterator().next());
+            read.put(settings, changes);
+        }
         return changes;
     }
 

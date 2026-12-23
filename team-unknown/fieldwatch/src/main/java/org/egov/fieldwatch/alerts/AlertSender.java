@@ -10,17 +10,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.KafkaException;
 import org.springframework.stereotype.Component;
 
 /** Hands waiting alerts to HCM's mail service. Emails hold counts and an area code, never a name, a GPS point or child data. */
+@Slf4j
 @Component
 public class AlertSender {
-    private static final Logger log = LoggerFactory.getLogger(AlertSender.class);
-
     private record Alert(long id, long flagId, String recipient, int level, int attempts, String severity,
                          String title, String area, BigDecimal measured, BigDecimal threshold) {
         /** High and escalated alerts go alone. The rest are grouped by person and severity. */

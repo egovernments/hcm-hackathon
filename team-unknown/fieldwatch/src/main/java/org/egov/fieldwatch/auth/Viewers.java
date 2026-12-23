@@ -19,6 +19,11 @@ public class Viewers {
     /** Can be asked again and again. Empty once the user has signed out or the sign-in has run out. */
     public Supplier<Optional<Viewer>> of(HttpServletRequest request) {
         String token = SignInFilter.token(request).orElse("");
-        return () -> sessions.find(token).map(s -> new Viewer(s.userId(), assignments.of(s.userId())));
+        return () -> find(token);
+    }
+
+    /** The user this token belongs to, with the areas they have now. */
+    public Optional<Viewer> find(String token) {
+        return sessions.find(token).map(s -> new Viewer(s.userId(), assignments.of(s.userId())));
     }
 }

@@ -17,15 +17,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/flags")
 @Tag(name = "2. Anomaly details")
 class AnomalyDetailsController {
-    private static final Set<String> STATUSES = Set.of("NEW", "IN_REVIEW", "VALIDATED", "ACTION", "CLOSED", "DISMISSED");
-    private static final Set<String> SEVERITIES = Set.of("high", "medium", "low");
-
     private final FlagService service;
-    private final FlagRepository flags;
 
-    AnomalyDetailsController(FlagService service, FlagRepository flags) {
+    AnomalyDetailsController(FlagService service) {
         this.service = service;
-        this.flags = flags;
     }
 
     @GetMapping
@@ -37,19 +32,15 @@ class AnomalyDetailsController {
                       @RequestParam(required = false) LocalDate to, @RequestParam(defaultValue = "urgent") String sort,
                       @RequestParam(defaultValue = "50") int limit,
                       @RequestParam(defaultValue = "0") long cursor, @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
-        if (!STATUSES.containsAll(status)) throw new ApiException(422, "INVALID", "Unknown status.", "status");
-        if (!SEVERITIES.containsAll(severity)) throw new ApiException(422, "INVALID", "Unknown severity.", "severity");
         if (!Set.of("urgent", "suggested").contains(sort)) throw new ApiException(422, "INVALID", "Sort is urgent or suggested.", "sort");
-        if (area != null && !area.endsWith("/")) throw new ApiException(422, "INVALID", "An area ends with a slash.", "area");
-        if (limit < 1 || limit > 200) throw new ApiException(422, "INVALID", "Limit is 1 to 200.", "limit");
-        if (cursor < 0) throw new ApiException(422, "INVALID", "Use the cursor from the last page.", "cursor");
-        return flags.search(new FlagRepository.Filter(status, severity, ruleId, area, escalated, from, to), sort.equals("suggested"), limit, cursor, viewer);
+        FlagFilter filter = new FlagFilter(Set.of(), ruleId == null ? Set.of() : Set.of(ruleId), status, severity, area, escalated, from, to, null);
+        return service.search(filter, sort.equals("suggested"), limit, cursor, viewer);
     }
 
     @GetMapping("/summary")
     @Operation(summary = "Open flags in total and per area")
     Dto.Summary summary(@Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
-        return flags.summary(viewer);
+        return service.summary(viewer);
     }
 
     @GetMapping("/{id}")

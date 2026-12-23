@@ -24,15 +24,18 @@ import org.egov.fieldwatch.ai.RuleSuggestions.Draft;
 import org.egov.fieldwatch.ai.RuleSuggestions.Outcome;
 import org.egov.fieldwatch.ai.RuleSuggestions.Run;
 import org.egov.fieldwatch.ai.RuleSuggestions.Suggestion;
+import org.egov.fieldwatch.api.ApiException;
+import org.egov.fieldwatch.api.RuleService;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
+import org.egov.fieldwatch.checks.RuleValidator;
+import org.egov.fieldwatch.checks.RuleVersion.Status;
 import org.egov.fieldwatch.checks.WorkerPatterns;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.engine.CampaignHistory;
-import org.egov.fieldwatch.store.FindingStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
@@ -41,8 +44,8 @@ import org.springframework.stereotype.Component;
 /**
  * The end-of-campaign analysis. A campaign manager starts it, it runs in the background, and it suggests rules for the next
  * campaign. The engine counts and offers options, the AI (if there is one) picks and explains from a masked brief, and the
- * manager decides. It adds a rule or raises a limit that caused false alarms. It never removes a rule, and accepted rules join
- * the rule book only when the engine runs another campaign.
+ * manager decides. It adds a rule or raises a limit that caused false alarms. It never removes a rule. An accepted rule is saved
+ * as a draft with all other rules, and starts to run when the engine runs another campaign.
  */
 @Component
 public class RuleLearning {
@@ -51,8 +54,6 @@ public class RuleLearning {
     /** One past campaign cannot promise anything about the next. */
     static final Pattern PROMISE = Pattern.compile("without (miss|los|risk)\\w*|no (added |extra )?risk|guarantee\\w*|ensur\\w*|never miss|safe(ly)?\\b",
             Pattern.CASE_INSENSITIVE);
-    /** A changed rule of the file gets version 101, 102 and so on from version 1, so it never meets a later version of the file. */
-    private static final int STEP = 100;
 
     private final LearningProperties settings;
     private final FieldWatchProperties properties;
@@ -61,7 +62,8 @@ public class RuleLearning {
     private final RuleMemory memory;
     private final RuleBook book;
     private final WorkerPatterns patterns;
-    private final FindingStore findings;
+    private final RuleService rules;
+    private final RuleValidator validator;
     private final CampaignDay day;
     private final CampaignHistory history;
     private final ObjectMapper mapper;
@@ -70,7 +72,7 @@ public class RuleLearning {
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(r, "rule-learning"));
 
     RuleLearning(LearningProperties settings, FieldWatchProperties properties, LearningModel model, RuleSuggestions store, RuleMemory memory,
-                 RuleBook book, WorkerPatterns patterns, FindingStore findings, CampaignDay day, CampaignHistory history,
+                 RuleBook book, WorkerPatterns patterns, RuleService rules, RuleValidator validator, CampaignDay day, CampaignHistory history,
                  UsualDays usualDays, ObjectMapper mapper) {
         this.settings = settings;
         this.properties = properties;
@@ -79,7 +81,8 @@ public class RuleLearning {
         this.memory = memory;
         this.book = book;
         this.patterns = patterns;
-        this.findings = findings;
+        this.rules = rules;
+        this.validator = validator;
         this.day = day;
         this.history = history;
         this.mapper = mapper;
@@ -97,18 +100,18 @@ public class RuleLearning {
         worker.shutdownNow();
     }
 
-    /** The rules accepted after other campaigns. A rule whose file version has moved on since then follows the file again. */
+    /** Makes the rules run that a campaign manager accepted after another campaign. One that was paused, rejected or replaced since then stays so. */
     private void useAcceptedRules() {
-        Map<String, Integer> fileVersions = new LinkedHashMap<>();
-        book.rules().forEach(r -> fileVersions.put(r.id(), r.version()));
-        Map<String, Rule> newest = new LinkedHashMap<>();
-        memory.fromOtherCampaigns().stream().filter(RuleMemory.Learned::accepted).map(RuleMemory.Learned::rule)
-                .filter(r -> !fileVersions.containsKey(r.id()) || fileVersions.get(r.id()) == r.version() / STEP)
-                .forEach(r -> newest.merge(r.id(), r, (a, b) -> a.version() >= b.version() ? a : b));
-        List<Rule> learned = List.copyOf(newest.values());
-        findings.saveRules(learned);
-        book.add(learned);
-        if (!learned.isEmpty()) log.info("Using {} rules learned from earlier campaigns", learned.size());
+        Map<String, RuleMemory.Learned> newest = new LinkedHashMap<>();
+        memory.fromOtherCampaigns().stream().filter(RuleMemory.Learned::accepted).forEach(m -> newest.putIfAbsent(m.rule().id(), m));
+        newest.forEach((id, m) -> rules.search(Set.of(id), Set.of(Status.DRAFT), false).stream()
+                .filter(v -> v.rule().version() == m.rule().version()).findFirst().ifPresent(draft -> {
+                    try {
+                        rules.decide(id, m.rule().version(), RuleService.Decision.ACTIVATE, "Accepted after campaign " + m.learnedFrom(), draft.createdBy());
+                    } catch (ApiException e) {
+                        log.warn("{} version {} was accepted, but stays a draft: {}", id, m.rule().version(), e.getMessage());
+                    }
+                }));
     }
 
     public static boolean mayDecide(Viewer viewer) {
@@ -161,10 +164,12 @@ public class RuleLearning {
 
     private Outcome learn(long run) {
         List<String> problems = new ArrayList<>();
-        CampaignCounts counts = count(run, problems);
+        List<Rule> active = book.enabled();
+        CampaignCounts counts = count(run, active, problems);
         // So that the next campaign can compare its first days with this one.
         if (counts.workerDays() >= settings.minWorkerDays()) usualDays.save(counts.measured(), Instant.now());
-        RuleOptions.Result found = RuleOptions.find(counts, store.flags(), book.rules(), settings);
+        RuleOptions.Result found = RuleOptions.find(counts, store.flags(), active,
+                rules.search(Set.of(), Set.of(), false).stream().map(v -> v.rule().id()).collect(Collectors.toSet()), settings);
         List<Option> options = undecided(found.options());
         List<Draft> drafts = null;
         String brief = null;
@@ -190,9 +195,9 @@ public class RuleLearning {
     }
 
     /** The loaded day, then the days before it. When HCM's database stops answering, what was read so far is used. */
-    private CampaignCounts count(long run, List<String> problems) {
-        CampaignCounts counts = new CampaignCounts(patterns.all(), book, properties.timezone(), settings.minDeliveries());
-        counts.add(day.arrivedBy(day.now()), properties.campaign());
+    private CampaignCounts count(long run, List<Rule> active, List<String> problems) {
+        CampaignCounts counts = new CampaignCounts(patterns, book, active, properties.timezone());
+        counts.add(day.arrivedBy(day.now()), properties.campaign(), properties.day());
         int days = 1;
         store.counted(run, days, counts.workerDays());
         for (LocalDate date : history.before(settings.days() - 1)) {
@@ -205,7 +210,7 @@ public class RuleLearning {
                 break;
             }
             if (deliveries.isEmpty()) continue; // a rest day
-            counts.add(deliveries, properties.campaign());
+            counts.add(deliveries, properties.campaign(), date);
             store.counted(run, ++days, counts.workerDays());
         }
         return counts;
@@ -219,7 +224,8 @@ public class RuleLearning {
         for (Option o : options) {
             if (decided.contains(o.rule().id())) continue;
             List<RuleOptions.Limit> limits = o.limits().stream()
-                    .filter(l -> rejected.stream().noneMatch(m -> m.rule().id().equals(o.rule().id()) && m.limitValue() == l.limit())).toList();
+                    .filter(l -> rejected.stream().noneMatch(m -> m.rule().id().equals(o.rule().id()) && m.limitValue() == l.limit()))
+                    .filter(l -> validator.problems(RuleOptions.with(o.rule(), o.rule().severity(), l.limit())).isEmpty()).toList();
             if (!limits.isEmpty()) {
                 left.add(new Option(o.kind(), o.rule(), o.meaning(), o.limitNow(), o.typical(), o.highest(), o.confirmed(), o.dismissed(),
                         o.dismissalReasons(), limits));
@@ -249,11 +255,9 @@ public class RuleLearning {
 
     private Draft draft(Option o, RuleOptions.Limit limit, String severity, String reason) {
         boolean isNew = o.kind() == Kind.NEW_RULE;
-        int version = o.rule().version();
-        int next = isNew ? 1 : o.rule().id().startsWith("L-") || version >= STEP ? version + 1 : version * STEP + 1;
         // Only a new rule gets its severity here. Changing a limit changes nothing else.
         String level = isNew && severity != null && Set.of("high", "medium", "low").contains(severity) ? severity : o.rule().severity();
-        return new Draft(o, RuleOptions.with(o.rule(), next, level, limit.limit()), limit.limit(), reason != null ? reason : standardReason(o, limit),
+        return new Draft(o, RuleOptions.with(o.rule(), level, limit.limit()), limit.limit(), reason != null ? reason : standardReason(o, limit),
                 reason != null ? "AI" : "STANDARD");
     }
 
@@ -278,8 +282,8 @@ public class RuleLearning {
 
     /** False when it was decided before. The limit must be one of the options. */
     public boolean decide(Suggestion s, boolean accept, int limit, Viewer viewer, String note) {
-        Rule rule = RuleOptions.with(s.rule(), s.rule().version(), s.rule().severity(), limit);
-        return store.decide(s.id(), accept, rule, limit, viewer.userId(), Instant.now(), note);
+        Rule rule = RuleOptions.with(s.rule(), s.rule().severity(), limit);
+        return store.decide(s, accept, rule, limit, viewer.userId(), Instant.now(), note);
     }
 
     private String json(Object value) {

@@ -13,8 +13,8 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const item = (id, more) => ({ id, area_path: `d1/b${id}/`, title: `Title ${id}`, message: "Made-up message.", step: "Talk to the team.", source: "AI", ...more });
-const DAY = { for_day: "2026-01-15", from_day: "2026-01-14", compared_with: "LAST_CAMPAIGN", items: [item(1), item(2), item(3), item(4, { source: "STANDARD" })] };
+const item = (id, more) => ({ id, areaPath: `d1/b${id}/`, title: `Title ${id}`, message: "Made-up message.", step: "Talk to the team.", source: "AI", ...more });
+const DAY = { forDay: "2026-01-15", fromDay: "2026-01-14", comparedWith: "LAST_CAMPAIGN", Advice: [item(1), item(2), item(3), item(4, { source: "STANDARD" })] };
 const showAdvice = (props) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DayAdvice {...props} /></QueryClientProvider>);
 
 test("shows the most important advice, and the rest on request", async () => {
@@ -36,13 +36,13 @@ test("stays folded for that day only", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Before you start today" }));
   expect(screen.getByRole("button", { name: "Before you start today" }).getAttribute("aria-expanded")).toBe("false");
   cleanup();
-  S.dayAdvice.mockResolvedValue({ ...DAY, for_day: "2026-01-16" });
+  S.dayAdvice.mockResolvedValue({ ...DAY, forDay: "2026-01-16" });
   showAdvice();
   expect((await screen.findByRole("button", { name: "Before you start today" })).getAttribute("aria-expanded")).toBe("true");
 });
 
 test("shows nothing on the first day or with an older engine", async () => {
-  for (const answer of [() => Promise.resolve({ for_day: "2026-01-14", from_day: null, items: [] }), () => Promise.reject(new ApiError(404, { message: "x" }))]) {
+  for (const answer of [() => Promise.resolve({ forDay: "2026-01-14", fromDay: null, Advice: [] }), () => Promise.reject(new ApiError(404, { message: "x" }))]) {
     S.dayAdvice.mockImplementation(answer);
     const { container } = showAdvice();
     await vi.waitFor(() => expect(S.dayAdvice).toHaveBeenCalled());

@@ -36,6 +36,7 @@ public class RuleMemory {
                         rs.getBoolean("accepted"), rs.getObject("decided_at", OffsetDateTime.class).toInstant())).list();
     }
 
+    /** @param rule as accepted, with the version of the draft it was saved as */
     void remember(Rule rule, int limit, boolean accepted, Instant now) {
         try {
             db.sql("INSERT INTO rule_memory (tenant, learned_from, rule_id, rule, limit_value, accepted, decided_at) VALUES (?, ?, ?, ?::jsonb, ?, ?, ?)")

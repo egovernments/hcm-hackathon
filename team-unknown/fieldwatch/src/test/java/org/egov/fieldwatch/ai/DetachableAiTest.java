@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.egov.fieldwatch.TestRules;
 import org.egov.fieldwatch.TestSettings;
 import org.egov.fieldwatch.checks.Rule;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,7 @@ class DetachableAiTest {
 
     @Test
     void smallCountsAreHiddenAndTheHighestValueIsLeftOut() throws IOException {
-        Rule rule = new Rule("R-1", 1, "delivery_rate", "Title", "high", Map.of("max_events", 20), "e", "i", true);
+        Rule rule = TestRules.real("R-RATE-01").toBuilder().title("Title").build();
         RuleOptions.Option option = new RuleOptions.Option(RuleOptions.Kind.CHANGE_LIMIT, rule, "meaning", 20, 7, 987, 0, 12,
                 Map.of("BULK_ENTRY", 11L, "GPS_ERROR", 1L), List.of(new RuleOptions.Limit(24, 9, 3, 0), new RuleOptions.Limit(26, 5, 4, 0)));
         String json = new ObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)

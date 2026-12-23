@@ -1,8 +1,10 @@
 package org.egov.fieldwatch;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -10,9 +12,10 @@ import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.engine.CampaignDay;
-import org.egov.fieldwatch.store.FindingStore;
+import org.egov.fieldwatch.store.RuleStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,11 +42,12 @@ class MetricsApiTest {
         postgres = EmbeddedPostgres.start();
         registry.add("spring.datasource.url", () -> postgres.getJdbcUrl("postgres", "postgres"));
         registry.add("fieldwatch.auth.users", TestUsers::all);
+        registry.add("fieldwatch.tenant", () -> "aa");
         registry.add("fieldwatch.day", () -> ""); // a day in the shell would stop the clock, and then there are no medians
     }
 
     @Autowired MockMvc mvc;
-    @Autowired FindingStore findings;
+    @Autowired RuleStore store;
     @Autowired RuleBook rules;
     @Autowired JdbcClient db;
     @MockitoSpyBean CampaignDay day;
@@ -52,10 +56,9 @@ class MetricsApiTest {
 
     @BeforeEach
     void empty() throws Exception {
-        db.sql("TRUNCATE outbox, flag_event, flag, assignment").update();
-        db.sql("DELETE FROM rule_version WHERE version > 1").update();
+        db.sql("TRUNCATE outbox, flag_event, flag, assignment, rule_version").update();
         db.sql("INSERT INTO assignment VALUES ('s1','d1/b1/a1/',1,'s1@example.org'), ('s10','d1/b1/a10/',1,'s10@example.org'), ('d','d1/',2,'d@example.org')").update();
-        findings.saveRules(rules.rules());
+        store.seed(rules.rules());
         token = TestUsers.signIn(mvc, "d");
     }
 
@@ -145,9 +148,36 @@ class MetricsApiTest {
         metrics("").andExpect(jsonPath("$.by_rule[0].flags").value(4)).andExpect(jsonPath("$.by_rule[0].dismissal_rate").value(0.5));
     }
 
+    ResultActions digit(String tenant, String rest) throws Exception {
+        return mvc.perform(post("/fieldwatch/metrics/v1/_search?tenantId=" + tenant).contentType("application/json")
+                .content(("{'RequestInfo':{'authToken':'" + token + "'}" + rest + "}").replace('\'', '"')));
+    }
+
+    @Test
+    void theHcmStyleCallCountsTheSame() throws Exception {
+        for (int i = 1; i <= 5; i++) flag(RATE, DAY, "CLOSED", 10 * i, 60 * i);
+        flag(SKIP, DAY.plusDays(1), "NEW", null, null);
+        digit("aa", "").andExpect(status().isOk()).andExpect(jsonPath("$.ResponseInfo.status").value("successful"))
+                .andExpect(jsonPath("$.Metrics.asOf").isNumber()).andExpect(jsonPath("$.Metrics.current.flagsRaised").value(6))
+                .andExpect(jsonPath("$.Metrics.current.medianFlagToCloseMin").value(180.0)).andExpect(jsonPath("$.Metrics.current.dismissalRate").value(0.0))
+                .andExpect(jsonPath("$.Metrics.byRule[*].ruleId").value(contains(RATE, SKIP))).andExpect(jsonPath("$.Metrics.byRule[0].closed").value(5))
+                .andExpect(jsonPath("$.Metrics.byArea[0].coverageGaps").value(1));
+        digit("aa", ",'Metrics':{'fromDay':'2026-01-16'}").andExpect(jsonPath("$.Metrics.current.flagsRaised").value(1));
+        digit("aa", ",'Metrics':{'fromDay':'2026-01-16','toDay':'2026-01-15'}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.Errors[0].code").value("INVALID_ENTITY")).andExpect(jsonPath("$.Errors[0].params").value(contains("Metrics.fromDay", "Metrics.toDay")));
+    }
+
+    @Test
+    void flagsOfAnotherStateAreNotCounted() throws Exception {
+        flag(RATE, DAY, "NEW", null, null);
+        flag(HOURS, DAY, "NEW", null, null);
+        db.sql("UPDATE flag SET tenant = 'bb' WHERE rule_id = ?").param(HOURS).update();
+        metrics("").andExpect(jsonPath("$.current.flags_raised").value(1));
+    }
+
     @Test
     void aNewRuleVersionKeepsOneRowWithTheNewestTitle() throws Exception {
-        db.sql("INSERT INTO rule_version VALUES (?, 99, '{\"title\":\"New title\",\"severity\":\"medium\"}')").param(RATE).update();
+        store.seed(List.of(TestRules.real(RATE).toBuilder().version(99).title("New title").severity("medium").build()));
         flag(RATE, DAY, "NEW", null, null);
         metrics("").andExpect(jsonPath("$.by_rule.length()").value(1)).andExpect(jsonPath("$.by_rule[0].flags").value(1))
                 .andExpect(jsonPath("$.by_rule[0].title").value("New title")).andExpect(jsonPath("$.by_rule[0].severity").value("medium"));

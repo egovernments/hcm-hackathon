@@ -257,8 +257,8 @@ export const useDayAdvice = () =>
   useQuery({
     queryKey: keys.dayAdvice,
     queryFn: optional(S.dayAdvice),
-    staleTime: (query) => (query.state.data === null || query.state.data?.for_day ? Infinity : 0),
-    refetchInterval: (query) => (query.state.data && !query.state.data.for_day ? 60_000 : false),
+    staleTime: (query) => (query.state.data === null || query.state.data?.forDay ? Infinity : 0),
+    refetchInterval: (query) => (query.state.data && !query.state.data.forDay ? 60_000 : false),
   });
 
 // ------------------------------------------------------------- scoreboard

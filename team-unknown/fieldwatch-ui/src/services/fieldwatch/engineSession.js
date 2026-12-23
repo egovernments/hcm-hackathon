@@ -46,7 +46,7 @@ export async function login({ userId, password }) {
   // The engine allows other origins on /api only, so this needs the proxy.
   if (!apiBase()) await health();
   const session = await api("POST", "/api/login", { user_id: userId, password });
-  setToken(session.token);
+  setToken(session.token, session.tenant ?? "");
   return toMe(session);
 }
 

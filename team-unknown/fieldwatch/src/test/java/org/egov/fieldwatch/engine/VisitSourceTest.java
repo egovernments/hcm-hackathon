@@ -129,12 +129,12 @@ class VisitSourceTest {
     }
 
     @Test
-    void readsTheWeekBeforeButNotTheNextDay() {
-        given("w", "child", "2026-01-07T23:59", "P1");
-        given("w", "child", "2026-01-08T00:00", "P1");
+    void readsTwoWeeksBeforeButNotTheNextDay() {
+        given("w", "child", "2025-12-31T23:59", "P1");
+        given("w", "child", "2026-01-01T00:00", "P1");
         given("w", "child", "2026-01-15T23:59", "P1");
         given("w", "child", "2026-01-16T00:00", "P1");
-        assertThat(load()).extracting(Visit::occurredAt).containsExactly(at("2026-01-08T00:00"), at("2026-01-15T23:59"));
+        assertThat(load()).extracting(Visit::occurredAt).containsExactly(at("2026-01-01T00:00"), at("2026-01-15T23:59"));
     }
 
     @Test
@@ -156,7 +156,18 @@ class VisitSourceTest {
         task("w", "child", "village", GIVEN, "2026-01-15T11:00", "{\"fields\":[{\"key\":\"reAdministered\",\"value\":\"true\"}]}", "P1");
         task("w", "child", "village", GIVEN, "2026-01-15T12:00", "{\"fields\":[{\"key\":\"taskType\",\"value\":\"REDOSE\"}]}", "P1");
         task("w", "child", "village", "VISITED", "2026-01-15T13:00", "{\"fields\":[{\"key\":\"taskType\",\"value\":\"REDOSE\"}]}", "P1");
-        assertThat(load()).as("the VISITED one is not read").extracting(Visit::givenAgain).containsExactly(false, true, true);
+        task("w", "child", "village", "VISITED", "2026-01-15T14:00", null, "P1"); // as in the real records
+        assertThat(load()).extracting(Visit::givenAgain).containsExactly(false, true, true, true, true);
+        assertThat(load()).extracting(Visit::result).containsOnly(Result.GIVEN);
+    }
+
+    @Test
+    void readsARedoseWithoutADoseBeforeItAndChildrenWhoAreNotEligible() {
+        task("w", "only-redose", "village", "VISITED", "2026-01-15T10:00", null, "P1");
+        task("w", "redose-before", "village", "VISITED", "2026-01-14T10:00", null, "P1");
+        task("w", "child", "village", "INELIGIBLE", "2026-01-15T11:00", null);
+        task("w", "child", "village", "BENEFICIARY_INELIGIBLE", "2026-01-15T12:00", null);
+        assertThat(load()).extracting(Visit::result).containsExactly(Result.GIVEN, Result.NOT_ELIGIBLE, Result.NOT_ELIGIBLE);
     }
 
     @Test

@@ -19,10 +19,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Map;
-import org.egov.fieldwatch.checks.DeliveryRateCheck;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
+import org.egov.fieldwatch.checks.signals.DeliveriesInWindowTest;
+import org.egov.fieldwatch.checks.signals.WorkerDeliveries;
 import org.egov.fieldwatch.store.FindingStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,8 +69,8 @@ class FlagApiTest {
 
     Finding finding(int count) {
         Rule rate = rules.rules().stream().filter(r -> r.id().equals("R-RATE-01")).findFirst().orElseThrow();
-        return new DeliveryRateCheck().run(DeliveryRateCheckTest.deliveries(count, "W-1", DeliveryRateCheckTest.START),
-                rate, "c1", ZoneId.of("Asia/Kolkata")).get(0);
+        return TestRules.run(new WorkerDeliveries(), rate, "c1", DeliveriesInWindowTest.deliveries(count, "W-1", DeliveriesInWindowTest.START),
+                DeliveriesInWindowTest.START, LocalDate.of(2026, 1, 15), ZoneId.of("Asia/Kolkata")).get(0);
     }
 
     /** A flag of any rule in rules.yaml, also one without a check yet. */

@@ -10,7 +10,9 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import org.egov.fieldwatch.api.RuleService;
 import org.egov.fieldwatch.checks.Rule;
+import org.egov.fieldwatch.checks.RuleVersion.ProposedBy;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -36,13 +38,15 @@ public class RuleSuggestions {
     private final JdbcClient db;
     private final ObjectMapper mapper;
     private final RuleMemory memory;
+    private final RuleService rules;
     private final String tenant;
     private final String campaign;
 
-    RuleSuggestions(JdbcClient db, ObjectMapper mapper, RuleMemory memory, FieldWatchProperties properties) {
+    RuleSuggestions(JdbcClient db, ObjectMapper mapper, RuleMemory memory, RuleService rules, FieldWatchProperties properties) {
         this.db = db;
         this.mapper = mapper;
         this.memory = memory;
+        this.rules = rules;
         this.tenant = properties.tenant();
         this.campaign = properties.campaign();
     }
@@ -126,16 +130,21 @@ public class RuleSuggestions {
                 .params(now.atOffset(ZoneOffset.UTC), tenant, campaign).update();
     }
 
-    /** Also puts the rule in the memory that campaigns share. False when somebody decided first. */
+    /**
+     * An accepted rule is saved as a draft next to all other rules, proposed by AI. It runs once the next campaign starts. The decision also goes
+     * to the memory that campaigns share. False when somebody decided first.
+     */
     @Transactional
-    boolean decide(long id, boolean accept, Rule rule, int limit, String user, Instant now, String note) {
+    boolean decide(Suggestion s, boolean accept, Rule rule, int limit, String user, Instant now, String note) {
         boolean first = db.sql("""
                 UPDATE rule_suggestion SET status = :status, rule = :rule::jsonb, limit_value = :limit, decided_by = :user, decided_at = :at, note = :note
                 WHERE id = :id AND tenant = :tenant AND campaign = :campaign AND status = 'PENDING'""")
                 .param("status", accept ? "ACCEPTED" : "REJECTED").param("rule", json(rule)).param("limit", limit).param("user", user)
-                .param("at", now.atOffset(ZoneOffset.UTC)).param("note", note).param("id", id).param("tenant", tenant).param("campaign", campaign).update() == 1;
-        if (first) memory.remember(rule, limit, accept, now);
-        return first;
+                .param("at", now.atOffset(ZoneOffset.UTC)).param("note", note).param("id", s.id()).param("tenant", tenant).param("campaign", campaign).update() == 1;
+        if (!first) return false;
+        Integer basedOn = s.kind().equals(RuleOptions.Kind.CHANGE_LIMIT.name()) ? rule.version() : null;
+        memory.remember(accept ? rules.draft(rule, basedOn, s.reason(), user, ProposedBy.AI).rule() : rule, limit, accept, now);
+        return true;
     }
 
     private static Instant instant(OffsetDateTime time) {

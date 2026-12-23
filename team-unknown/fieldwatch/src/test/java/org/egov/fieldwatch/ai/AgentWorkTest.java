@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import org.egov.fieldwatch.DigitCalls;
 import org.egov.fieldwatch.TestUsers;
 import org.egov.fieldwatch.ai.DayAdvice.Advice;
 import org.egov.fieldwatch.ai.FlagOrder.Assessment;
@@ -83,6 +84,14 @@ class AgentWorkTest {
                 .andReturn().getResponse().getContentAsString());
     }
 
+    JsonNode digit(String user, String path, String rest) throws Exception {
+        return DigitCalls.body(DigitCalls.call(mvc, user, "made-up-state", path, rest).andExpect(status().isOk()));
+    }
+
+    JsonNode advice(String user) throws Exception {
+        return digit(user, "/advice/v1/_search", "");
+    }
+
     // ---- Order of flags ----
 
     void orders(Function<JsonNode, Assessment> answer) {
@@ -112,6 +121,10 @@ class AgentWorkTest {
         assertThat(page.path("suggested_order").asBoolean()).isTrue();
         assertThat(page.path("items").findValuesAsText("priority")).startsWith("FIRST", "FIRST", "FIRST", "NORMAL").doesNotContain("LATER");
         assertThat(page.path("items").path(0).path("because").toString()).isEqualTo("[\"FAR_ABOVE_LIMIT\"]");
+        JsonNode list = digit("cm", "/flag/v1/_search?limit=50&offset=0", "'Flag':{'ruleId':['R-RATE-01'],'sortBy':'SUGGESTED'}");
+        assertThat(list.path("suggestedOrder").asBoolean()).isTrue();
+        assertThat(list.path("Flags").findValuesAsText("id")).as("the same order in both calls").isEqualTo(page.path("items").findValuesAsText("id"));
+        assertThat(list.path("Flags").path(0).path("because").toString()).isEqualTo("[\"FAR_ABOVE_LIMIT\"]");
         List<String> usual = as("cm", "/api/flags").path("items").findValuesAsText("id");
         assertThat(usual).as("nothing is hidden").hasSameSizeAs(as("cm", "/api/flags?sort=suggested").path("items").findValuesAsText("id"));
         mvc.perform(get("/api/flags?sort=x").header("Authorization", "Bearer " + TestUsers.signIn(mvc, "cm"))).andExpect(status().isUnprocessableEntity());
@@ -176,8 +189,8 @@ class AgentWorkTest {
     void yesterday() {
         when(history.before(anyInt())).thenReturn(List.of(BEFORE, BEFORE.minusDays(1)));
         when(history.load(BEFORE)).thenReturn(MadeUpCampaign.deliveries(BEFORE, 2));
-        db.sql("INSERT INTO usual_day SELECT 'made-up-state', 'first', id, 1, 2, 400, now() FROM unnest(ARRAY['L-DAY-01','L-SPAN-01']) AS p(id)").update();
-        db.sql("INSERT INTO usual_day VALUES ('another-state', 'x', 'L-AREAS-01', 0, 0, 400, now() + interval '1 day')").update();
+        db.sql("INSERT INTO usual_day SELECT 'made-up-state', 'first', id, 1, 2, 400, now() FROM unnest(ARRAY['R-DAY-01','R-SPAN-01']) AS p(id)").update();
+        db.sql("INSERT INTO usual_day VALUES ('another-state', 'x', 'R-AREAS-01', 0, 0, 400, now() + interval '1 day')").update();
     }
 
     void advises(String title, String message, String... only) {
@@ -198,22 +211,22 @@ class AgentWorkTest {
     void eachSupervisorGetsAdviceForTheirOwnArea() throws Exception {
         yesterday();
         advises("Busy day", "The usual worker did more than before.");
-        assertThat(as("s1", "/api/day-advice").path("for_day").isNull()).as("not made yet").isTrue();
+        assertThat(advice("s1").path("forDay").isNull()).as("not made yet").isTrue();
         advice.prepare();
         advice.prepare();
         assertThat(sent).as("made once").hasSize(1);
-        JsonNode mine = as("s1", "/api/day-advice");
-        assertThat(mine.path("from_day").asText()).isEqualTo("2026-01-14");
-        assertThat(mine.path("compared_with").asText()).isEqualTo("LAST_CAMPAIGN");
-        assertThat(mine.path("items")).singleElement().satisfies(i -> {
-            assertThat(i.path("area_path").asText()).isEqualTo("d1/b1/");
+        JsonNode mine = advice("s1");
+        assertThat(mine.path("fromDay").asText()).isEqualTo("2026-01-14");
+        assertThat(mine.path("comparedWith").asText()).isEqualTo("LAST_CAMPAIGN");
+        assertThat(mine.path("Advice")).singleElement().satisfies(i -> {
+            assertThat(i.path("areaPath").asText()).isEqualTo("d1/b1/");
             assertThat(i.path("source").asText()).isEqualTo("AI");
         });
         assertThat(mine.path("sent").isNull()).isTrue();
-        JsonNode manager = as("cm", "/api/day-advice");
-        assertThat(manager.path("items")).hasSize(2);
+        JsonNode manager = advice("cm");
+        assertThat(manager.path("Advice")).hasSize(2);
         assertThat(mapper.readTree(manager.path("sent").asText())).isEqualTo(sent.get(0));
-        assertThat(sent.get(0).toString()).doesNotContain("made-up", "another", "W-", "d1/", "2026", "\"first\"", "second", "L-DAY", "L-AREAS", "highest");
+        assertThat(sent.get(0).toString()).doesNotContain("made-up", "another", "W-", "d1/", "2026", "\"first\"", "second", "R-DAY", "R-AREAS", "highest");
         matchesTheContract(sent.get(0), "DayAdviceRequest");
     }
 
@@ -224,7 +237,7 @@ class AgentWorkTest {
             db.sql("TRUNCATE day_advice_run CASCADE").update();
             advises("Title", bad);
             advice.prepare();
-            JsonNode items = as("cm", "/api/day-advice").path("items");
+            JsonNode items = advice("cm").path("Advice");
             assertThat(items.findValuesAsText("source")).as(bad).isNotEmpty().containsOnly("STANDARD");
             assertThat(items.toString()).contains("Possible innocent reason");
         }
@@ -241,7 +254,7 @@ class AgentWorkTest {
         yesterday();
         advises("Busy day", "Many records.", "A1");
         advice.prepare();
-        List<String> sources = as("cm", "/api/day-advice").path("items").findValuesAsText("source");
+        List<String> sources = advice("cm").path("Advice").findValuesAsText("source");
         assertThat(sources).as("the engine covers the area the agent left out").contains("AI", "STANDARD");
     }
 
@@ -253,7 +266,7 @@ class AgentWorkTest {
         advises("Busy day", "Many records.", "none");
         advice.prepare();
         assertThat(sent).hasSize(1);
-        assertThat(as("cm", "/api/day-advice").path("items")).isEmpty();
+        assertThat(advice("cm").path("Advice")).isEmpty();
     }
 
     @Test
@@ -261,10 +274,10 @@ class AgentWorkTest {
         yesterday();
         when(agent.ask(any(), any(), any())).thenThrow(new InsightModel.Unavailable("The AI agent could not be reached (tried 4 times)", null));
         advice.prepare();
-        JsonNode manager = as("cm", "/api/day-advice");
-        assertThat(manager.path("items").findValuesAsText("source")).isNotEmpty().containsOnly("STANDARD");
+        JsonNode manager = advice("cm");
+        assertThat(manager.path("Advice").findValuesAsText("source")).isNotEmpty().containsOnly("STANDARD");
         assertThat(manager.path("problem").asText()).contains("tried 4 times");
-        assertThat(as("s1", "/api/day-advice").path("problem").isNull()).as("a supervisor sees no error").isTrue();
+        assertThat(advice("s1").path("problem").isNull()).as("a supervisor sees no error").isTrue();
         verify(agent, times(1)).ask(any(), any(), any());
     }
 
@@ -276,9 +289,9 @@ class AgentWorkTest {
         // The flags of that day are part of the advice as well.
         db.sql("UPDATE flag SET day = ? WHERE area_path LIKE 'd1/b1/%'").param(BEFORE).update();
         advice.prepare();
-        JsonNode day = as("cm", "/api/day-advice");
-        assertThat(day.path("compared_with").asText()).isEqualTo("OTHER_AREAS");
-        assertThat(day.path("items").toString()).contains("on the last working day").doesNotContain("d1/b2/");
+        JsonNode day = advice("cm");
+        assertThat(day.path("comparedWith").asText()).isEqualTo("OTHER_AREAS");
+        assertThat(day.path("Advice").toString()).contains("on the last working day").doesNotContain("d1/b2/");
         verify(agent, never()).ask(any(), any(), any());
     }
 
@@ -287,12 +300,12 @@ class AgentWorkTest {
         when(history.before(anyInt())).thenReturn(List.of(BEFORE));
         when(history.load(BEFORE)).thenThrow(new IllegalStateException("host")).thenReturn(List.of());
         org.assertj.core.api.Assertions.assertThatThrownBy(advice::prepare).isInstanceOf(IllegalStateException.class);
-        assertThat(as("s1", "/api/day-advice").path("for_day").isNull()).isTrue();
+        assertThat(advice("s1").path("forDay").isNull()).isTrue();
         advice.prepare();
-        JsonNode day = as("s1", "/api/day-advice");
-        assertThat(day.path("for_day").asText()).isEqualTo("2026-01-15");
-        assertThat(day.path("from_day").isNull()).isTrue();
-        assertThat(day.path("items")).isEmpty();
+        JsonNode day = advice("s1");
+        assertThat(day.path("forDay").asText()).isEqualTo("2026-01-15");
+        assertThat(day.path("fromDay").isNull()).isTrue();
+        assertThat(day.path("Advice")).isEmpty();
     }
 
     // ---- The contract with the agent ----

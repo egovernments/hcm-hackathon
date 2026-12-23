@@ -18,9 +18,9 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.egov.fieldwatch.ai.FlagOrder;
 import org.egov.fieldwatch.auth.Viewer;
+import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -29,60 +29,66 @@ import org.springframework.stereotype.Repository;
 class FlagRepository {
     record Current(long id, String status, int rowVersion, ObjectNode context, int level, String areaPath) {}
 
-    record Filter(Set<String> status, Set<String> severity, String ruleId, String area, Boolean escalated,
-                  LocalDate from, LocalDate to) {}
-
     private static final String OPEN = "f.status NOT IN ('CLOSED', 'DISMISSED')";
-    // Only flags inside one of the viewer's areas. An area path ends with a slash, so "a1/" never matches "a10/".
-    private static final String IN_AREAS =
-            " AND EXISTS (SELECT 1 FROM unnest(CAST(:areas AS text[])) AS a(path) WHERE starts_with(f.area_path, a.path))";
+    // Only flags of this state, inside one of the viewer's areas. An area path ends with a slash, so "a1/" never matches "a10/".
+    // Flags raised before the tenant column existed have none.
+    private static final String IN_AREAS = " AND (f.tenant IS NULL OR f.tenant = :tenant)"
+            + " AND EXISTS (SELECT 1 FROM unnest(CAST(:areas AS text[])) AS a(path) WHERE starts_with(f.area_path, a.path))";
     private final JdbcClient db;
     private final ObjectMapper mapper;
     private final FlagOrder order;
     private final CampaignDay day;
+    private final String tenant;
 
-    FlagRepository(JdbcClient db, ObjectMapper mapper, FlagOrder order, CampaignDay day) {
+    FlagRepository(JdbcClient db, ObjectMapper mapper, FieldWatchProperties properties, FlagOrder order, CampaignDay day) {
         this.db = db;
         this.mapper = mapper;
+        this.tenant = properties.tenant();
         this.order = order;
         this.day = day;
     }
 
-    Dto.FlagPage search(Filter filter, boolean suggested, int limit, long offset, Viewer viewer) {
+    /** For every query that uses IN_AREAS. */
+    private JdbcClient.StatementSpec scoped(String sql, Viewer viewer) {
+        return db.sql(sql).param("tenant", tenant).param("areas", viewer.areaArray());
+    }
+
+    Dto.FlagPage search(FlagFilter filter, boolean suggested, int limit, long offset, Viewer viewer) {
         Map<String, Object> params = new HashMap<>();
-        params.put("areas", viewer.areaArray());
         String where = where(filter, params) + IN_AREAS;
-        long total = db.sql("SELECT count(*) FROM flag f" + where).params(params).query(Long.class).single();
+        long total = scoped("SELECT count(*) FROM flag f" + where, viewer).params(params).query(Long.class).single();
         params.put("limit", limit);
         params.put("offset", offset);
         boolean shown = order.isShown();
         params.put("shown", shown);
         params.put("suggested", shown && suggested);
         params.put("now", day.now().atOffset(ZoneOffset.UTC));
-        List<Dto.FlagItem> items = db.sql("""
+        List<Dto.FlagItem> items = scoped("""
                 SELECT f.*, r.body, o.priority, o.because FROM flag f JOIN rule_version r ON r.rule_id = f.rule_id AND r.version = f.rule_version
                 LEFT JOIN flag_order o ON o.flag_id = f.id AND f.status = 'NEW' AND :shown
                 """ + where + """
                  ORDER BY CASE WHEN NOT :suggested THEN 0 WHEN f.ack_due_at <= :now THEN 0 WHEN o.priority = 'FIRST' THEN 1 WHEN o.priority = 'LATER' THEN 3 ELSE 2 END,
                           array_position(ARRAY['high','medium','low'], f.severity), f.ack_due_at NULLS LAST, f.id
-                LIMIT :limit OFFSET :offset""").params(params).query((rs, n) -> new Dto.FlagItem(rs.getLong("id"),
+                LIMIT :limit OFFSET :offset""", viewer).params(params).query((rs, n) -> new Dto.FlagItem(rs.getLong("id"),
                 read(rs, "body").path("title").asText(), rs.getString("severity"), rs.getString("status"), rs.getInt("level"),
                 rs.getString("tenant"), rs.getString("campaign"), rs.getString("worker_ref"), rs.getString("area_path"),
                 time(rs, "event_at"), time(rs, "ack_due_at"),
-                rs.getString("priority"), texts(rs, "because"))).list();
+                rs.getString("rule_id"), rs.getInt("row_version"), rs.getString("priority"), texts(rs, "because"))).list();
         long next = offset + items.size();
         return new Dto.FlagPage(items, total, next < total ? String.valueOf(next) : null, shown);
     }
 
-    private static String where(Filter f, Map<String, Object> params) {
+    private static String where(FlagFilter f, Map<String, Object> params) {
         StringBuilder sql = new StringBuilder(" WHERE true");
         if (!f.status().isEmpty()) add(sql, params, " AND f.status IN (:status)", "status", f.status());
         if (!f.severity().isEmpty()) add(sql, params, " AND f.severity IN (:severity)", "severity", f.severity());
-        if (f.ruleId() != null) add(sql, params, " AND f.rule_id = :rule", "rule", f.ruleId());
+        if (!f.ids().isEmpty()) add(sql, params, " AND f.id IN (:ids)", "ids", f.ids());
+        if (!f.ruleIds().isEmpty()) add(sql, params, " AND f.rule_id IN (:rules)", "rules", f.ruleIds());
         if (f.area() != null) add(sql, params, " AND starts_with(f.area_path, :area)", "area", f.area());
         if (f.escalated() != null) add(sql, params, " AND (f.level > 1) = :escalated", "escalated", f.escalated());
         if (f.from() != null) add(sql, params, " AND f.day >= :from", "from", f.from());
         if (f.to() != null) add(sql, params, " AND f.day <= :to", "to", f.to());
+        if (f.changedSince() != null) add(sql, params, " AND f.changed_at > :since", "since", f.changedSince().atOffset(ZoneOffset.UTC));
         return sql.toString();
     }
 
@@ -93,9 +99,9 @@ class FlagRepository {
 
     /** Empty when the flag does not exist or lies outside the viewer's areas: callers cannot tell which. */
     Optional<Dto.Flag> find(long id, Viewer viewer) {
-        return db.sql("""
+        return scoped("""
                 SELECT f.*, r.body FROM flag f JOIN rule_version r ON r.rule_id = f.rule_id AND r.version = f.rule_version
-                WHERE f.id = :id""" + IN_AREAS).param("id", id).param("areas", viewer.areaArray()).query((rs, n) -> {
+                WHERE f.id = :id""" + IN_AREAS, viewer).param("id", id).query((rs, n) -> {
             JsonNode rule = read(rs, "body");
             String status = rs.getString("status");
             // Read-only until the flag reaches the viewer's level, so the dashboard shows no buttons.
@@ -107,7 +113,8 @@ class FlagRepository {
                     rs.getObject("day", LocalDate.class),
                     new Dto.RuleInfo(rs.getString("rule_id"), rs.getInt("rule_version"), rule.path("params")),
                     measured, threshold, read(rs, "evidence"), read(rs, "context"), time(rs, "event_at"),
-                    time(rs, "detected_at"), time(rs, "ack_due_at"), time(rs, "close_due_at"), actions, List.of());
+                    time(rs, "detected_at"), time(rs, "ack_due_at"), time(rs, "close_due_at"), actions, List.of(),
+                    time(rs, "created_at"), time(rs, "changed_at"));
         }).optional().map(flag -> flag.withTrail(trail(id)));
     }
 
@@ -118,8 +125,8 @@ class FlagRepository {
     }
 
     Optional<Current> lock(long id, Viewer viewer) {
-        return db.sql("SELECT f.id, f.status, f.row_version, f.context, f.level, f.area_path FROM flag f WHERE f.id = :id" + IN_AREAS + " FOR UPDATE")
-                .param("id", id).param("areas", viewer.areaArray())
+        return scoped("SELECT f.id, f.status, f.row_version, f.context, f.level, f.area_path FROM flag f WHERE f.id = :id" + IN_AREAS + " FOR UPDATE", viewer)
+                .param("id", id)
                 .query((rs, n) -> new Current(id, rs.getString("status"), rs.getInt("row_version"), (ObjectNode) read(rs, "context"),
                         rs.getInt("level"), rs.getString("area_path")))
                 .optional();
@@ -148,25 +155,23 @@ class FlagRepository {
 
     /** Counts only flags the viewer may see, so a link cannot reveal a flag in another area. */
     long countExisting(List<Long> ids, Viewer viewer) {
-        return ids.isEmpty() ? 0 : db.sql("SELECT count(*) FROM flag f WHERE f.id IN (:ids)" + IN_AREAS)
-                .param("ids", ids).param("areas", viewer.areaArray()).query(Long.class).single();
+        return ids.isEmpty() ? 0 : scoped("SELECT count(*) FROM flag f WHERE f.id IN (:ids)" + IN_AREAS, viewer)
+                .param("ids", ids).query(Long.class).single();
     }
 
     List<Long> othersOfWorker(Dto.Flag flag, Viewer viewer) {
         if (flag.workerRef() == null) return List.of();
-        return db.sql("SELECT f.id FROM flag f WHERE f.worker_ref = :worker AND f.id <> :id" + IN_AREAS + " ORDER BY f.id")
-                .param("worker", flag.workerRef()).param("id", flag.id()).param("areas", viewer.areaArray())
+        return scoped("SELECT f.id FROM flag f WHERE f.worker_ref = :worker AND f.id <> :id" + IN_AREAS + " ORDER BY f.id", viewer)
+                .param("worker", flag.workerRef()).param("id", flag.id())
                 .query(Long.class).list();
     }
 
     Dto.Summary summary(Viewer viewer) {
-        List<Dto.AreaCount> areas = db.sql("""
+        List<Dto.AreaCount> areas = scoped("""
                 SELECT f.area_path, count(*) AS open, count(*) FILTER (WHERE f.severity = 'high') AS high
-                FROM flag f WHERE\s""" + OPEN + IN_AREAS + " GROUP BY f.area_path ORDER BY high DESC, open DESC, f.area_path")
-                .param("areas", viewer.areaArray())
+                FROM flag f WHERE\s""" + OPEN + IN_AREAS + " GROUP BY f.area_path ORDER BY high DESC, open DESC, f.area_path", viewer)
                 .query((rs, n) -> new Dto.AreaCount(rs.getString(1), rs.getLong(2), rs.getLong(3))).list();
-        long escalated = db.sql("SELECT count(*) FROM flag f WHERE f.level > 1 AND " + OPEN + IN_AREAS)
-                .param("areas", viewer.areaArray()).query(Long.class).single();
+        long escalated = scoped("SELECT count(*) FROM flag f WHERE f.level > 1 AND " + OPEN + IN_AREAS, viewer).query(Long.class).single();
         return new Dto.Summary(areas.stream().mapToLong(Dto.AreaCount::open).sum(),
                 areas.stream().mapToLong(Dto.AreaCount::high).sum(), escalated, areas);
     }
@@ -177,6 +182,9 @@ class FlagRepository {
         for (Iterator<Map.Entry<String, JsonNode>> it = rule.path("params").fields(); it.hasNext(); ) {
             var p = it.next();
             text = text.replace("{" + p.getKey() + "}", p.getValue().asText());
+        }
+        for (JsonNode condition : rule.path("when")) {
+            text = text.replace("{" + condition.path("metric").asText() + "}", condition.path("limit").asText());
         }
         return text;
     }

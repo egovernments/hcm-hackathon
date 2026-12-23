@@ -11,7 +11,7 @@ import java.util.Set;
  */
 public record Visit(String workerRef, String beneficiaryRef, String registrationRef, String areaPath, Result result, Set<Medicine> medicines,
                     Integer round, Integer dose, boolean givenAgain, Instant occurredAt, Instant arrivedAt) {
-    public enum Result { GIVEN, REFUSED, ABSENT, REFERRED }
+    public enum Result { GIVEN, REFUSED, ABSENT, REFERRED, NOT_ELIGIBLE }
 
     /** Two strengths of one medicine, such as SPAQ-1 and SPAQ-2, have the same family. */
     public record Medicine(String variant, String family) {}

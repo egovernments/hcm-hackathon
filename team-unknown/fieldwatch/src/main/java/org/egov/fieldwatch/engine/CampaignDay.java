@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.egov.fieldwatch.checks.Delivery;
+import org.egov.fieldwatch.checks.RunContext;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.TuningProperties;
 import org.springframework.stereotype.Component;
@@ -50,6 +51,11 @@ public class CampaignDay {
         long elapsed = Duration.between(startedAt, Instant.now()).toMillis();
         Instant now = start().plusMillis((long) (elapsed * properties.replaySpeed()));
         return now.isAfter(end()) ? end() : now;
+    }
+
+    /** What a rule sees when it runs at the given time. */
+    public RunContext context(Instant time) {
+        return new RunContext(arrivedBy(time), properties.campaign(), time, properties.day(), properties.timezone());
     }
 
     /** At speed 0 every flag and review gets the same time, so waiting times mean nothing. */

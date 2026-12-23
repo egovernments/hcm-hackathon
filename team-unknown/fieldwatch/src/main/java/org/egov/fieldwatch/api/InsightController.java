@@ -8,7 +8,11 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.egov.fieldwatch.ai.Insights;
+import org.egov.fieldwatch.api.InsightService.Decision;
+import org.egov.fieldwatch.api.InsightService.RejectReason;
+import org.egov.fieldwatch.api.InsightService.Status;
 import org.egov.fieldwatch.auth.Viewer;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,14 +26,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** AI insights: patterns across flags, for a supervisor to accept or reject. An insight never changes a flag by itself. */
 @RestController
+@RequiredArgsConstructor
 @Tag(name = "4. AI insights")
 class InsightController {
-    enum Status { OPEN, ACCEPTED, REJECTED }
-
-    enum Decision { ACCEPT, REJECT }
-
-    enum RejectReason { NOT_USEFUL, WRONG_CAUSE, ALREADY_KNOWN, NOT_A_PROBLEM, OTHER }
-
     record DecisionRequest(@NotNull Decision decision, RejectReason reasonCode, @Size(max = 500) String note) {}
 
     /** aiOn is false when only standard insights are made. */
@@ -38,10 +37,7 @@ class InsightController {
     record Started(int started) {}
 
     private final Insights insights;
-
-    InsightController(Insights insights) {
-        this.insights = insights;
-    }
+    private final InsightService decisions;
 
     @GetMapping("/api/insights")
     @Operation(summary = "Insights in the signed-in user's areas, most important first",
@@ -65,18 +61,6 @@ class InsightController {
     @Operation(summary = "Accept or reject an insight. The next run learns from it.", description = "A rejection needs a reason_code.")
     Insights.Insight decide(@PathVariable long id, @Valid @RequestBody DecisionRequest request,
                             @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
-        insights.find(id, viewer).orElseThrow(InsightController::notFound);
-        boolean accepted = request.decision() == Decision.ACCEPT;
-        if (!accepted && request.reasonCode() == null) {
-            throw new ApiException(422, "MISSING_FIELD", "Fill in the missing fields first.", "reason_code");
-        }
-        if (!insights.decide(id, accepted, request.reasonCode() == null ? null : request.reasonCode().name(), request.note(), viewer)) {
-            throw new ApiException(409, "CHANGED", "This insight was already decided or replaced. Reload the list.");
-        }
-        return insights.find(id, viewer).orElseThrow(InsightController::notFound);
-    }
-
-    private static ApiException notFound() {
-        return new ApiException(404, "NOT_FOUND", "Insight not found.");
+        return decisions.decide(id, request.decision(), request.reasonCode(), request.note(), viewer);
     }
 }

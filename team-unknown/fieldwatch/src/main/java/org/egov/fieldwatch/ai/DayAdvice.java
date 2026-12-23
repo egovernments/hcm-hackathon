@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -27,11 +28,10 @@ import org.egov.fieldwatch.ai.MaskedDay.Signal;
 import org.egov.fieldwatch.ai.UsualDays.Usual;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Rule;
-import org.egov.fieldwatch.checks.RuleBook;
-import org.egov.fieldwatch.checks.WorkerPatternCheck.WorkerDay;
-import org.egov.fieldwatch.checks.WorkerPatternCheck;
-import org.egov.fieldwatch.checks.WorkerPatterns.WorkerPattern;
+import org.egov.fieldwatch.checks.RunContext;
 import org.egov.fieldwatch.checks.WorkerPatterns;
+import org.egov.fieldwatch.checks.WorkerPatterns.WorkerDay;
+import org.egov.fieldwatch.checks.WorkerPatterns.WorkerPattern;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.engine.CampaignHistory;
@@ -113,13 +113,12 @@ public class DayAdvice {
     private final UsualDays usualDays;
     private final FlagOrder decisions;
     private final WorkerPatterns patterns;
-    private final RuleBook book;
     private final CampaignDay day;
     private final CampaignHistory history;
     private final ObjectMapper mapper;
 
     DayAdvice(AgentClient agent, AgentProperties settings, LearningProperties learning, FieldWatchProperties properties, DayAdviceStore store,
-              UsualDays usualDays, FlagOrder decisions, WorkerPatterns patterns, RuleBook book, CampaignDay day, CampaignHistory history, ObjectMapper mapper) {
+              UsualDays usualDays, FlagOrder decisions, WorkerPatterns patterns, CampaignDay day, CampaignHistory history, ObjectMapper mapper) {
         this.agent = agent;
         this.settings = settings;
         this.learning = learning;
@@ -128,7 +127,6 @@ public class DayAdvice {
         this.usualDays = usualDays;
         this.decisions = decisions;
         this.patterns = patterns;
-        this.book = book;
         this.day = day;
         this.history = history;
         this.mapper = mapper;
@@ -188,20 +186,20 @@ public class DayAdvice {
 
     /** Areas in which something stands out, the most important first. */
     private List<AreaDay> count(LocalDate from, List<Delivery> deliveries, Map<String, Usual> last) {
-        Map<WorkerDay, List<Delivery>> days = WorkerPatternCheck.days(deliveries, properties.timezone(), learning.minDeliveries());
+        Map<WorkerDay, List<Delivery>> days = WorkerPatterns.days(deliveries, properties.timezone(), patterns.minDeliveries());
         days.keySet().removeIf(d -> !d.day().equals(from));
+        RunContext context = WorkerPatterns.wholeDay(deliveries, properties.campaign(), from, properties.timezone());
         Map<WorkerPattern, Map<WorkerDay, Integer>> measured = new LinkedHashMap<>();
         Map<WorkerPattern, Usual> usual = new LinkedHashMap<>();
         for (WorkerPattern p : patterns.all()) {
-            Map<WorkerDay, Integer> values = new LinkedHashMap<>();
-            days.forEach((key, list) -> values.put(key, p.measure(list, properties.timezone())));
+            Map<WorkerDay, Integer> values = patterns.measure(p, context, days.keySet());
             Usual normal = last.isEmpty() && values.size() >= learning.minWorkerDays() ? Usual.of(values.values()) : last.get(p.draft().id());
             if (normal == null) continue; // nothing to compare with
             measured.put(p, values);
             usual.put(p, normal);
         }
         List<MaskedFlags.Decided> decided = decisions.decided();
-        Map<String, Rule> rules = book.rules().stream().collect(Collectors.toMap(Rule::id, r -> r));
+        Map<String, Rule> rules = decisions.rulesById();
         List<RuleDay> flags = store.flags(from);
         List<AreaDay> areas = new ArrayList<>();
         for (String path : store.areas()) {
@@ -210,7 +208,7 @@ public class DayAdvice {
                     .map(Map.Entry::getKey).collect(Collectors.toSet());
             List<Counted> signals = new ArrayList<>();
             measured.forEach((p, values) -> {
-                List<Integer> mine = here.stream().map(values::get).toList();
+                List<Integer> mine = here.stream().map(values::get).filter(Objects::nonNull).toList();
                 if (mine.isEmpty()) return;
                 Usual normal = usual.get(p);
                 int typical = Usual.of(mine).middle();

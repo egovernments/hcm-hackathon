@@ -46,6 +46,18 @@ test("a user with no assignments has no role or level", async () => {
   expect(await signIn()).toMatchObject({ role: null, level: null, areas: [{ area_path: "d1/b1/" }] });
 });
 
+test("the calls in the HCM style carry the token and the state in the request", async () => {
+  answers["/api/login"] = () => reply(200, { ...LOGIN, tenant: "made-up state" });
+  answers["/fieldwatch/suggestion/v1/_update"] = () =>
+    reply(400, { Errors: [{ code: "BAD_LIMIT", message: "Choose another limit.", params: ["Suggestion.limit"] }] });
+  await signIn();
+  await expect(S.decideLearned({ id: 7, limit: 9, action: "ACCEPT" }))
+    .rejects.toMatchObject({ code: "BAD_LIMIT", message: "Choose another limit.", fields: ["Suggestion.limit"] });
+  const { url, method, body } = sent.at(-1);
+  expect([method, url]).toEqual(["POST", "/fieldwatch/suggestion/v1/_update?tenantId=made-up%20state"]);
+  expect(JSON.parse(body)).toMatchObject({ RequestInfo: { authToken: TOKEN }, Suggestion: { id: 7, limit: 9 }, workflow: { action: "ACCEPT" } });
+});
+
 test("keeps the token out of browser storage", async () => {
   await signIn();
   expect(JSON.stringify({ ...sessionStorage, ...localStorage }) + document.cookie).not.toContain(TOKEN);

@@ -13,12 +13,14 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import org.egov.fieldwatch.checks.DeliveryRateCheck;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleBook;
+import org.egov.fieldwatch.checks.signals.DeliveriesInWindowTest;
+import org.egov.fieldwatch.checks.signals.WorkerDeliveries;
 import org.egov.fieldwatch.store.FindingStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -104,8 +106,8 @@ class SignInAccessTest {
 
     Finding finding(String worker) {
         Rule rate = rules.rules().stream().filter(r -> r.id().equals("R-RATE-01")).findFirst().orElseThrow();
-        return new DeliveryRateCheck().run(DeliveryRateCheckTest.deliveries(21, worker, DeliveryRateCheckTest.START),
-                rate, "c1", ZoneId.of("Asia/Kolkata")).get(0);
+        return TestRules.run(new WorkerDeliveries(), rate, "c1", DeliveriesInWindowTest.deliveries(21, worker, DeliveriesInWindowTest.START),
+                DeliveriesInWindowTest.START, LocalDate.of(2026, 1, 15), ZoneId.of("Asia/Kolkata")).get(0);
     }
 
     ResultActions login(String userId, String password) throws Exception {

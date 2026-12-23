@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.egov.fieldwatch.ai.MaskedFlags.Because;
 import org.egov.fieldwatch.ai.MaskedFlags.Decided;
 import org.egov.fieldwatch.ai.MaskedFlags.Look;
@@ -109,7 +110,7 @@ public class FlagOrder {
         Map<String, Look> byRef = new LinkedHashMap<>();
         lines.forEach(look -> byRef.put("F" + (byRef.size() + 1), look));
         Set<String> rules = lines.stream().map(Look::rule).collect(Collectors.toCollection(LinkedHashSet::new));
-        Map<String, Rule> texts = book.rules().stream().collect(Collectors.toMap(Rule::id, r -> r));
+        Map<String, Rule> texts = rulesById();
         MaskedFlags masked = new MaskedFlags(rules.stream().map(texts::get).filter(Objects::nonNull)
                 .map(r -> MaskedFlags.history(r.id(), r.title(), r.innocentReason(), decided)).toList(),
                 byRef.entrySet().stream().map(e -> MaskedFlags.Line.of(e.getKey(), e.getValue())).toList());
@@ -134,6 +135,11 @@ public class FlagOrder {
         // A flag of high severity never goes to the end.
         boolean kept = a.priority() == Priority.LATER && look.severity().equals("high");
         return new Suggested(kept ? Priority.NORMAL : a.priority(), reasons);
+    }
+
+    /** The rules of the file and those that run now, which include the learned ones. */
+    Map<String, Rule> rulesById() {
+        return Stream.concat(book.rules().stream(), book.enabled().stream()).collect(Collectors.toMap(Rule::id, r -> r, (file, now) -> now));
     }
 
     private static Map<Long, Look> looks(List<Open> flags, List<Decided> decided) {

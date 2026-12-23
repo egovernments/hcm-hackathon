@@ -12,9 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.egov.fieldwatch.checks.Condition;
 import org.egov.fieldwatch.checks.Rule;
-import org.egov.fieldwatch.checks.WorkerPatternCheck;
-import org.egov.fieldwatch.checks.WorkerPatternCheck.WorkerDay;
+import org.egov.fieldwatch.checks.WorkerPatterns.WorkerDay;
 import org.egov.fieldwatch.checks.WorkerPatterns.WorkerPattern;
 
 /** Counts what a finished campaign shows, and lists the rule changes it would support. Plain counting: every number can be checked. */
@@ -36,11 +36,6 @@ public final class RuleOptions {
 
     record Result(List<Option> options, List<Duplicate> duplicates) {}
 
-    /** The limit of each check that can be moved. A flag is raised above it. */
-    static final Map<String, String> LIMIT_OF = Map.of("delivery_rate", "max_events", "outside_hours", "max_events", "one_spot", "max_homes",
-            "age_change", "max_changes", "load_mismatch", "max_unaccounted_pct", "warehouse_count", "max_difference_pct",
-            "late_sync", "max_wait_hours", "coverage_gap", "max_uncovered_pct", WorkerPatternCheck.NAME, "limit");
-
     /** Values above the gap are at least this many times those below it. */
     private static final double MIN_GAP = 1.25;
     /** What more than this share of worker days do is normal, not unusual. */
@@ -48,12 +43,16 @@ public final class RuleOptions {
 
     private RuleOptions() {}
 
-    static Result find(CampaignCounts counts, List<PastFlag> flags, List<Rule> rules, LearningProperties settings) {
+    /**
+     * @param rules the rules that run now
+     * @param taken ids that a rule has already, also a paused one
+     */
+    static Result find(CampaignCounts counts, List<PastFlag> flags, List<Rule> rules, Set<String> taken, LearningProperties settings) {
         List<Option> options = new ArrayList<>();
         List<Duplicate> duplicates = new ArrayList<>();
-        if (counts.workerDays() >= settings.minWorkerDays()) newRules(counts, flags, rules, settings, options, duplicates);
+        if (counts.workerDays() >= settings.minWorkerDays()) newRules(counts, flags, rules, taken, settings, options, duplicates);
         for (Rule rule : rules) {
-            if (rule.enabled() && LIMIT_OF.containsKey(rule.check())) {
+            if (canMove(rule)) {
                 Option option = higherLimit(rule, flags.stream().filter(f -> f.ruleId().equals(rule.id())).toList(), settings);
                 if (option != null) options.add(option);
             }
@@ -61,7 +60,7 @@ public final class RuleOptions {
         return new Result(options, duplicates);
     }
 
-    private static void newRules(CampaignCounts counts, List<PastFlag> flags, List<Rule> rules, LearningProperties settings,
+    private static void newRules(CampaignCounts counts, List<PastFlag> flags, List<Rule> rules, Set<String> taken, LearningProperties settings,
                                  List<Option> options, List<Duplicate> duplicates) {
         // Title of a rule, and the worker days it already flags or would flag.
         Map<String, Set<WorkerDay>> covered = new LinkedHashMap<>();
@@ -73,8 +72,9 @@ public final class RuleOptions {
         for (Map.Entry<WorkerPattern, Map<WorkerDay, Integer>> entry : counts.measured().entrySet()) {
             WorkerPattern pattern = entry.getKey();
             String title = pattern.draft().title();
-            if (rules.stream().anyMatch(r -> r.id().equals(pattern.draft().id()))) continue; // it is a rule already
+            if (taken.contains(pattern.draft().id())) continue; // it is a rule already, maybe a paused one
             Map<WorkerDay, Integer> measured = entry.getValue();
+            if (measured.isEmpty()) continue;
             int[] sorted = measured.values().stream().mapToInt(Integer::intValue).sorted().toArray();
             int typical = sorted[sorted.length / 2];
             List<Limit> limits = new ArrayList<>();
@@ -95,7 +95,7 @@ public final class RuleOptions {
                 continue;
             }
             covered.put(title, widest);
-            options.add(new Option(Kind.NEW_RULE, pattern.rule("medium", limits.get(0).limit(), settings.minDeliveries()), pattern.meaning(),
+            options.add(new Option(Kind.NEW_RULE, pattern.rule("medium", limits.get(0).limit()), pattern.meaning(),
                     null, typical, sorted[sorted.length - 1], null, null, null, limits));
         }
     }
@@ -119,7 +119,7 @@ public final class RuleOptions {
 
     /** A higher limit is offered only when it avoids false alarms and loses no confirmed flag. */
     private static Option higherLimit(Rule rule, List<PastFlag> flags, LearningProperties settings) {
-        int now = rule.intParam(LIMIT_OF.get(rule.check()));
+        int now = rule.when().get(0).limit().intValue();
         List<PastFlag> confirmed = flags.stream().filter(f -> Boolean.TRUE.equals(f.confirmed())).toList();
         List<PastFlag> dismissed = flags.stream().filter(f -> Boolean.FALSE.equals(f.confirmed())).toList();
         if (dismissed.size() < settings.minDismissed()) return null;
@@ -134,9 +134,16 @@ public final class RuleOptions {
                 limits.subList(Math.max(0, limits.size() - 3), limits.size()));
     }
 
-    static Rule with(Rule rule, int version, String severity, int limit) {
-        Map<String, Object> params = new LinkedHashMap<>(rule.params());
-        params.put(LIMIT_OF.get(rule.check()), limit);
-        return new Rule(rule.id(), version, rule.check(), rule.title(), severity, params, rule.explanation(), rule.innocentReason(), true);
+    /** The first condition gives the flag its value. A limit of 0 means that every case matters, so it stays. */
+    private static boolean canMove(Rule rule) {
+        Condition first = rule.when().get(0);
+        return first.op() == Condition.Op.GT && first.subject() == null && first.limit().signum() > 0;
+    }
+
+    static Rule with(Rule rule, String severity, int limit) {
+        List<Condition> when = new ArrayList<>(rule.when());
+        Condition first = when.get(0);
+        when.set(0, new Condition(first.metric(), first.op(), BigDecimal.valueOf(limit), first.subject()));
+        return rule.toBuilder().severity(severity).when(when).enabled(true).build();
     }
 }

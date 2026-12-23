@@ -35,6 +35,14 @@ minute, then `GET /api/insights`. Sign in as `s1` or `s2` to see what a field su
 
 ## The AI agent
 
+```
+              masked fields, this state's token
+   Engine  ─────────────────────────────────────>  AI agent  ──>  our own model (default)
+ counts, masks,                                  no database,
+ checks, saves  <─────────────────────────────────  no memory
+              labels (F1, A1, S1, C1), choices, short texts
+```
+
 The agent is a service of its own, `../fieldwatch-agent`. Only the engine calls it, with masked data of one tenant, and the engine checks every
 answer. It does three jobs:
 
@@ -65,6 +73,25 @@ FROM flag_order o JOIN flag f ON f.id = o.flag_id WHERE f.status IN ('VALIDATED'
 slow, is busy (429) or has a problem (408, 5xx). It does not repeat a request that was refused (400, 401, 413, 422). After that the flag list keeps
 its usual order and the day's advice is the engine's own text. New flags are asked about again in the next round. Supervisors see no error.
 
+The calls between engine and agent carry masked fields only, so they have no `RequestInfo`: it names the signed-in user. The token is in the
+`Authorization` header, and the agent takes the tenant from it.
+
+| Engine asks | Fields | Answer |
+|---|---|---|
+| `POST /fieldwatch-agent/flag/v1/_prioritize` | `MaskedFlags` | A priority and reasons for each flag |
+| `POST /fieldwatch-agent/advice/v1/_create` | `MaskedDay` | One or two pieces of advice for each area |
+| `POST /fieldwatch-agent/rule/v1/_suggest` | `MaskedBrief` | Which offered rules to take, and why |
+
+The dashboard asks the engine, in the style of the HCM services (see `README.md`):
+
+| Call | Does |
+|---|---|
+| `/fieldwatch/advice/v1/_search` | The day's advice for the user's areas |
+| `/fieldwatch/flag/v1/_search` with `sortBy: SUGGESTED` | Flags in the suggested order, with `priority` and `because`. Only when the answer says `suggestedOrder: true` |
+| `/fieldwatch/suggestion/v1/_search`, `_create`, `_update` | Learned rules, see below |
+
+The older `GET /api/flags?sort=suggested` gives the same order.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `FIELDWATCH_AGENT_URL` | | The agent's address. Empty: no AI, and everything else works the same. |
@@ -86,14 +113,15 @@ Dashboard ──> Engine ──> its own database (flags, reviews, suggestions)
 The dashboard calls only the engine. The AI can be taken out: without `FIELDWATCH_AGENT_URL` every check works the same and the
 analysis suggests by counting. `DetachableAiTest` fails when a check, a flag or an alert starts to need the AI layer.
 
-1. **Start.** `POST /api/learning/run` answers `202` at once. The work runs in its own thread, so checks and alerts never wait for it.
+1. **Start.** `POST /fieldwatch/suggestion/v1/_create` answers `202` at once. The work runs in its own thread, so checks and alerts never wait for it.
 2. **Count.** The engine reads the campaign one day at a time and counts each worker's day, and what supervisors decided about the flags.
 3. **Offer.** It lists options: a new rule for an unusual pattern, or a higher limit that avoids false alarms and keeps every confirmed flag.
    A pattern is left out when a rule of today already finds 80% or more of the same worker days.
 4. **Choose.** The AI, if there is one, picks options and says why. It cannot invent a limit or hide an option: what it leaves out is shown too. A reason that blames somebody, promises
    something or has an unknown number is replaced by the engine's own.
 5. **Decide.** The manager accepts, picks another checked limit, or rejects with a note.
-6. **Use.** Accepted rules join `rules.yaml` when the engine starts with another `FIELDWATCH_CAMPAIGN`.
+6. **Use.** An accepted rule is saved as a draft next to all other rules, with `proposedBy: AI`. It starts to run when the engine starts with another
+   `FIELDWATCH_CAMPAIGN`. Until then a manager can also approve or reject the draft with `/fieldwatch/rule/v1/_update`.
 
 ### Masking
 
@@ -107,58 +135,56 @@ The agent gets one text for each job: `MaskedBrief`, `MaskedDay` or `MaskedFlags
 | Number of worker days, rounded to 10 | Single records and what supervisors wrote |
 
 A count of 1 to 4 is sent as "under 5". The exact text is kept with the analysis, and the manager can read it under "What the AI was given".
-Totals are still campaign data, and masking lowers the risk without making it zero. So the agent is off by
-default, and may use an outside model on a real campaign only after the organisation has approved it. With `AGENT_MODEL_PROVIDER=OWN` it refuses any
-address outside our network.
+Totals are still campaign data, and masking lowers the risk without making it zero. So the agent is off by default. When it is on, it uses a model on
+our own network and refuses any other address. An outside model needs `AGENT_MODEL_PROVIDER=CLAUDE`, and the organisation's approval first.
 
 ### Memory
 
 | Memory | Tables | Holds | Who reads it |
 |---|---|---|---|
 | One campaign's own | `rule_learning_run`, `rule_suggestion` | Counts, reasons, notes, who decided, the AI brief | Only the engine that runs this campaign |
-| Shared | `rule_memory` | Rule, limit, accepted or rejected, campaign number, time | Later campaigns of the same state (tenant) |
+| Shared | `rule_memory` | Rule with its draft version, limit, accepted or rejected, campaign number, time | Later campaigns of the same state (tenant) |
 
 The AI has no memory of its own, and no model is trained. A rejected limit is not offered again in a later campaign.
 
 ### Calls
 
-All three are for campaign managers (level 3). Others get `403`.
+All three are for campaign managers. Others get `403`. Each body also has `RequestInfo`, and the address has `tenantId`.
 
-`POST /api/learning/run` has no body. `202` with the same answer as the next call, `409 NOT_READY` or `409 BUSY`.
+`POST /fieldwatch/suggestion/v1/_create` starts an analysis. `202` with the same answer as the search, or `503` with `NOT_READY` or `BUSY`.
 
-`GET /api/learning`. Ask again until `last_run.status` is `DONE` or `FAILED`:
+`POST /fieldwatch/suggestion/v1/_search`. Ask again until `lastRun.status` is `DONE` or `FAILED`:
 
 ```json
-{"campaign": "...", "ready": true, "agent": false,
- "last_run": {"id": 1, "status": "DONE", "started_at": "...", "finished_at": "...", "days": 4, "worker_days": 400, "suggested": 2,
-              "duplicates": [{"rule": "...", "covered_by": "..."}], "source": "STANDARD", "brief": null, "problem": null},
- "suggestions": [{"id": 7, "rule_id": "L-SPACE-01", "kind": "NEW_RULE", "rule": {}, "limit_now": null, "limit_value": 53,
-                  "options": [{"limit": 53, "would_flag": 8}], "reason": "...", "source": "STANDARD", "status": "PENDING",
-                  "decided_by": null, "decided_at": null, "note": null}],
- "memory": [{"learned_from": "...", "rule": {}, "limit_value": 26, "accepted": true, "decided_at": "..."}]}
+{"ResponseInfo": {}, "TotalCount": 1, "campaignNumber": "...", "ready": true, "aiOn": false,
+ "lastRun": {"status": "DONE", "startedAt": 0, "finishedAt": 0, "days": 4, "workerDays": 400, "suggested": 2,
+             "duplicates": [{"rule": "...", "coveredBy": "..."}], "source": "STANDARD", "brief": null, "problem": null},
+ "Suggestions": [{"id": 7, "ruleId": "R-EVEN-01", "kind": "NEW_RULE", "title": "...", "severity": "medium", "innocentReason": "...",
+                  "limitNow": null, "limit": 53, "options": [{"limit": 53, "wouldFlag": 8}], "reason": "...", "source": "STANDARD",
+                  "status": "PENDING", "comments": null, "decidedBy": null, "decidedAt": null}],
+ "Memory": [{"campaignNumber": "...", "ruleId": "R-RATE-01", "title": "...", "limit": 26, "accepted": true, "decidedAt": 0}]}
 ```
 
-`POST /api/learning/{id}/decision` with `{"decision": "ACCEPT", "limit": 53}` or `{"decision": "REJECT", "note": "..."}`. `limit` is optional
-and must be one of the options. `409 CHANGED` when somebody decided first.
+`POST /fieldwatch/suggestion/v1/_update` with `"Suggestion": {"id": 7, "limit": 53}` and `"workflow": {"action": "ACCEPT"}`, or
+`{"action": "REJECT", "comments": "..."}`. `limit` is optional and must be one of the options. `MISMATCHED_ROW_VERSION` when somebody decided
+first, or when the rule has a newer version than the one that was analysed.
 
 The agent gets `MaskedBrief` and answers `{"rules": [{"ref": "C1", "limit": 53, "severity": "medium", "reason": "..."}]}`. Its contract is
 `../fieldwatch-agent/openapi.yaml`.
 
 ### New rules from configuration
 
-- **A rule of your own:** add it to `rules.yaml`, or to a file named in `FIELDWATCH_RULES_FILE`, with `check: worker_pattern` and `params`
-  such as `{measure: longest_gap_minutes, limit: 180, min_deliveries: 10}`. Then restart the engine.
-- **Something new to look for:** add it to `patterns.yaml`, or to a file named in `FIELDWATCH_LEARNING_PATTERNS_FILE`. The analysis finds the limit.
-
-`patterns.yaml` lists the building blocks. Only a new kind of building block needs code. A mistake in either file stops the engine at start.
+- **A rule of your own:** see "Rules" in `README.md`. The signal `worker_day` measures the shape of a worker's day.
+- **Something new to look for:** add it to `patterns.yaml`, or to a file named in `FIELDWATCH_LEARNING_PATTERNS_FILE`. It names a signal and a metric, and
+  the analysis finds the limit. A mistake in the file stops the engine at start.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `FIELDWATCH_LEARNING_DAYS` | `30` | Campaign days to learn from, up to and with `FIELDWATCH_DAY` |
 
 Limits of this version: set `FIELDWATCH_DAY` to the campaign's last day, because later days are not read. Supervisor decisions exist only for days
-on which the engine raised flags. New rules look at one worker's day. It never suggests a lower limit. A rule changed later in `rules.yaml`
-(a higher `version`) wins over a learned limit. Reading the days has not been timed on HCM's database.
+on which the engine raised flags. New rules look at one worker's day. It never suggests a lower limit. A rule with a limit of 0 or with
+`GTE` keeps its limit. Rule versions have no tenant, so each state needs a schema of its own. Reading the days has not been timed on HCM's database.
 
 Try it with two made-up campaigns. For the AI parts, start the agent first (see its README) and set `FIELDWATCH_AGENT_URL` and
 `FIELDWATCH_AGENT_TOKEN`. Sign in as `cm` with the password `demo`, and open `http://localhost:8094` to start the second one:
