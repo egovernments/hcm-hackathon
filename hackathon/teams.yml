@@ -65,12 +65,12 @@
 - slug: null-junction
   name: Null Junction
   lead: Rahul Jose
-  usecase: null
+  usecase: "06"
   members:
-    - { name: Rahul Jose,            github: null }
-    - { name: Elzan,                 github: null }
-    - { name: Karthikeyan,           github: null }
-    - { name: Kanav Dwevedi,           github: KDwevedi }
+    - { name: Rahul Jose,            github: rahuljose-egov }
+    - { name: Elzan,                 github: elzanmathew-eGov }
+    - { name: Karthikeyan,           github: reframe-egov }
+    - { name: Kanav Dwevedi,         github: KDwevedi }
 
 - slug: exception-handlers
   name: Exception Handlers
