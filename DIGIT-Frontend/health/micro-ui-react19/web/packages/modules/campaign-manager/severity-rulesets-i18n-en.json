@@ -20,5 +20,18 @@
  "HCM_SEVERITY_TRIGGER_SEVERITY": "Severity",
  "HCM_SEVERITY_NEXT_BEST_ACTION": "Next best action",
  "HCM_SEVERITY_THRESHOLD_PERCENT": "Threshold (%)",
- "HCM_SEVERITY_THRESHOLD_TIME": "Time"
+ "HCM_SEVERITY_THRESHOLD_TIME": "Time",
+ "HCM_SEVERITY_THRESHOLD_COUNT": "Threshold (count)",
+ "HCM_SEVERITY_THRESHOLD_POINTS": "Threshold (points)",
+ "HCM_SEVERITY_NO_CHANGES": "Nothing has changed, so nothing was saved.",
+ "HCM_SEVERITY_SAVE_ERROR": "The severity rulesets were not saved. Please try again.",
+ "HCM_SEVERITY_LOAD_ERROR": "The severity rulesets could not be loaded. Please try again.",
+ "HCM_SEVERITY_NO_RULESET": "There is no ruleset for this campaign and no default ruleset yet.",
+ "HCM_SEVERITY_FIX_ERRORS": "Nothing was saved. Fix the marked rules first.",
+ "HCM_SEVERITY_INVALID_VALUE": "Enter a valid value: whole numbers from 1 for counts, 0 to 100 for percentages and points.",
+ "HCM_SEVERITY_ACTION_REQUIRED": "Enter the next best action.",
+ "HCM_SEVERITY_UNKNOWN_PLACEHOLDER": "The action has a {placeholder} this rule does not have.",
+ "HCM_SEVERITY_RULESETS_HEADING": "Severity rulesets",
+ "HCM_SEVERITY_RULESETS_DESC": "Define the rules that classify the severity of cases for this campaign.",
+ "HCM_SEVERITY_RULESETS_BUTTON": "Configure severity rulesets"
 }
