@@ -12,11 +12,13 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.migrate import recreate_database, upgrade
+from app.adapters.db.models import CampaignTemplate
 from app.adapters.hcm.boundary import StaticBoundarySource
 from app.adapters.llm.fake import FakeLLM
 from app.core.config import ConfigurationError, get_settings
 from app.pipeline.builder import build_graph
 from app.pipeline.deps import Deps
+from app.services.templates.sync import active_templates, sync_templates
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -105,3 +107,15 @@ def session_factory(db_engine: Engine) -> Iterator[sessionmaker[Session]]:
 def db(session_factory: sessionmaker[Session]) -> Iterator[Session]:
     with session_factory() as session:
         yield session
+
+
+@pytest.fixture
+def boundaries() -> StaticBoundarySource:
+    return StaticBoundarySource(FIXTURES / "boundaries.json")
+
+
+@pytest.fixture
+def llin_template(db: Session) -> CampaignTemplate:
+    """Templates loaded from app/profiles/, returns the active LLIN one."""
+    sync_templates(db, get_settings().profiles_dir)
+    return next(t for t in active_templates(db) if t.code == "llin_mass_campaign")

@@ -1,0 +1,137 @@
+"""Raise, list and decide issues (docs/database.md, Ch 11).
+
+* :func:`raise_issue` is what every check calls. Same ``dedupe_key`` = same finding:
+  - new key -> a new open issue
+  - key of an **open** issue -> that issue is refreshed (the numbers behind it may have changed)
+  - key of a **decided** issue -> nothing changes, so a rejected issue never comes back
+* :func:`decide_issue` records the user's decision and logs it.
+
+Not yet in L0: running ``suggested_fix`` on Accept, and the Edit button (it needs the user's own value).
+Both arrive in L5, once the commands they run (``set_override``, ``set_assumption``...) exist.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from sqlalchemy import case, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import Session
+
+from app.adapters.db.models import Issue, IssueSeverity, IssueStatus, IssueType
+from app.core.errors import ConflictError, NotFoundError
+from app.domain.actor import Actor
+from app.services.history.change_log import record
+from app.utils.ids import row_id
+
+
+@dataclass(frozen=True)
+class NewIssue:
+    type: IssueType
+    severity: IssueSeverity
+    rule: str
+    message: str
+    dedupe_key: str
+    location_id: str | None = None
+    field: str | None = None
+    evidence: dict[str, Any] = dataclass_field(default_factory=dict)
+    suggested_fix: dict[str, Any] | None = None
+
+
+_REFRESHED_ON_RERUN = (
+    "type",
+    "severity",
+    "rule",
+    "message",
+    "location_id",
+    "field",
+    "evidence",
+    "suggested_fix",
+)
+
+
+def raise_issue(session: Session, microplan_id: str, new: NewIssue) -> Issue:
+    values = {
+        "id": row_id("iss"),
+        "microplan_id": microplan_id,
+        "status": IssueStatus.OPEN.value,
+        "type": new.type.value,
+        "severity": new.severity.value,
+        "rule": new.rule,
+        "message": new.message,
+        "dedupe_key": new.dedupe_key,
+        "location_id": new.location_id,
+        "field": new.field,
+        "evidence": new.evidence,
+        "suggested_fix": new.suggested_fix,
+    }
+    insert = pg_insert(Issue).values(**values)
+    stmt = insert.on_conflict_do_update(
+        constraint="uq_issue_microplan_id_dedupe_key",
+        set_={col: insert.excluded[col] for col in _REFRESHED_ON_RERUN},
+        where=Issue.status == IssueStatus.OPEN.value,  # decided issues are left alone
+    )
+    session.execute(stmt)
+    found = select(Issue).where(Issue.microplan_id == microplan_id, Issue.dedupe_key == new.dedupe_key)
+    return session.scalars(found, execution_options={"populate_existing": True}).one()
+
+
+def list_issues(session: Session, microplan_id: str) -> list[Issue]:
+    """Open first, then blocking -> warning -> info, then oldest first (Ch 11.9)."""
+    severity_rank = case(
+        {IssueSeverity.BLOCKING.value: 0, IssueSeverity.WARNING.value: 1}, value=Issue.severity, else_=2
+    )
+    stmt = (
+        select(Issue)
+        .where(Issue.microplan_id == microplan_id)
+        .order_by((Issue.status != IssueStatus.OPEN.value), severity_rank, Issue.created_at, Issue.id)
+    )
+    return list(session.scalars(stmt))
+
+
+def open_blocking_count(session: Session, microplan_id: str) -> int:
+    stmt = select(func.count()).where(
+        Issue.microplan_id == microplan_id,
+        Issue.status == IssueStatus.OPEN.value,
+        Issue.severity == IssueSeverity.BLOCKING.value,
+    )
+    return int(session.scalar(stmt) or 0)
+
+
+def decide_issue(
+    session: Session,
+    microplan_id: str,
+    issue_id: str,
+    decision: Literal["accepted", "rejected"],
+    actor: Actor,
+    *,
+    note: str | None = None,
+) -> Issue:
+    issue = session.get(Issue, issue_id, with_for_update=True)
+    if issue is None or issue.microplan_id != microplan_id:
+        raise NotFoundError(f"issue {issue_id!r} not found in microplan {microplan_id!r}")
+    if issue.status is not IssueStatus.OPEN:
+        raise ConflictError(f"issue {issue_id} was already decided ({issue.status.value})")
+    before = issue.status
+    issue.status = IssueStatus(decision)
+    issue.decision_note = note
+    issue.decided_by = actor.id
+    issue.decided_at = datetime.now(UTC)
+    session.flush()
+    record(
+        session,
+        microplan_id,
+        actor,
+        "decide_issue",
+        target_table="issue",
+        target_id=issue.id,
+        field="status",
+        before=before.value,
+        after=issue.status.value,
+        issue_id=issue.id,
+        reason=note,
+    )
+    return issue

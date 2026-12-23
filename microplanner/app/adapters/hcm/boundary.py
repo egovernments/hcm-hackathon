@@ -35,6 +35,14 @@ class BoundarySource(Protocol):
         """The root and everything under it, flattened."""
         ...
 
+    def node(self, code: str) -> BoundaryNode | None:
+        """One boundary by code (type and name for a new plan), or None if the tenant has no such code."""
+        ...
+
+
+def find_node(source: BoundarySource, code: str) -> BoundaryNode | None:
+    return next((n for n in source.descendants(code) if n.code == code), None)
+
 
 def flatten(
     tree: list[dict[str, Any]], names: dict[str, str], parent: str | None = None
@@ -69,6 +77,9 @@ class StaticBoundarySource:
                 out.append(n)
         return out
 
+    def node(self, code: str) -> BoundaryNode | None:
+        return find_node(self, code)
+
 
 class HcmBoundarySource:
     PATH = "boundary-service/boundary-relationships/_search"
@@ -96,3 +107,6 @@ class HcmBoundarySource:
         resp.raise_for_status()
         tenant = (resp.json().get("TenantBoundary") or [{}])[0]
         return flatten(tenant.get("boundary") or [], names={})
+
+    def node(self, code: str) -> BoundaryNode | None:
+        return find_node(self, code)
