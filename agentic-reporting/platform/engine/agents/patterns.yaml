@@ -1,0 +1,406 @@
+# The sentences an agent may use without a person's yes (CONTRACT.md 12.42). The model chooses one by its id; code fills it in.
+#
+#   kinds    which agents may choose it
+#   use      finding (what the agent found, shown on the pages) and the actions it fits
+#   when     tells the model when it fits; people don't see it
+#   unknown  facts that were looked up and are not known. If one of them is known, the pattern would be false and can't be chosen
+#   not_with facts that contradict the pattern: if one of them is known, it can't be chosen
+#   says     the finding, and the first part of a message
+#   asks     the second part of a message: what we ask for
+#   fallback the event types for which this is the fixed message when the agent has no usable answer. `any`: all others
+#
+# Placeholders: {place}, {fact:NAME} (value with its unit), {time:NAME} (when that value was recorded).
+# Only where `kinds` is empty: {count} (a whole number) and {list} (finished text), both given by the gate.
+# A pattern can only be chosen when all its facts are known. A pattern never names a symptom, a person or an amount to send.
+#
+# NOT YET READ BY A NATIVE SPEAKER: fr, hi. Set native_read to true only after somebody has read every line.
+languages:
+  en: { label: English, native_read: true }
+  fr: { label: French, native_read: false }
+  hi: { label: Hindi, native_read: false }
+
+units:              # for one, for several
+  doses: { en: [dose, doses], fr: [dose, doses], hi: [खुराक, खुराकें] }
+  reports: { en: [report, reports], fr: [signalement, signalements], hi: [सूचना, सूचनाएँ] }
+  refusals: { en: [refusal, refusals], fr: [refus, refus], hi: [इनकार, इनकार] }
+
+matters:            # what a message was about, in a few words, for the gate's collected message
+  shortage: { en: "medicine ran out", fr: "rupture de médicaments", hi: "दवा ख़त्म" }
+  message: { en: "a message to read", fr: "un message à lire", hi: "पढ़ने के लिए एक संदेश" }
+  reply: { en: "an answer about a delivery", fr: "une réponse sur une livraison", hi: "डिलीवरी के बारे में एक जवाब" }
+  still-open: { en: "a request without an answer", fr: "une demande sans réponse", hi: "बिना जवाब का एक अनुरोध" }
+  refusals: { en: "refusals", fr: "des refus", hi: "दवा से इनकार" }
+  silent-place: { en: "no records arriving", fr: "aucune donnée reçue", hi: "रिकॉर्ड नहीं आ रहे" }
+  findings: { en: "several findings", fr: "plusieurs constats", hi: "कई बातें" }
+
+joined:             # the coordinator's message: this, then `says` of each finding, then `asks`
+  says:
+    en: "Several things about {place} in the same hour."
+    fr: "Plusieurs informations sur {place} dans la même heure."
+    hi: "एक ही घंटे में {place} के बारे में कई बातें।"
+  asks:
+    en: "Please check there."
+    fr: "Merci de vérifier sur place."
+    hi: "कृपया वहाँ जाँच करें।"
+
+patterns:
+  - id: nothing-to-say
+    kinds: [stock, data, coverage, safety]
+    use: [finding]
+    when: The event and the facts show nothing that anybody needs to hear. Propose nothing then.
+    says:
+      en: "Nothing about {place} needs a message."
+      fr: "Rien à signaler pour {place}."
+      hi: "{place} के बारे में कोई संदेश ज़रूरी नहीं है।"
+
+  # Stock
+  - id: stock-out-low
+    kinds: [stock]
+    use: [finding, message.staff]
+    when: A shortage is reported and the known balance is low, so the report fits the records.
+    says:
+      en: "{place} reports that medicine ran out. The last known balance, all medicines together, is {fact:stock.balance}, as of {time:stock.balance}."
+      fr: "{place} signale une rupture de médicaments. Dernier stock connu, tous médicaments confondus : {fact:stock.balance}, le {time:stock.balance}."
+      hi: "{place} से सूचना है कि दवा ख़त्म हो गई है। आख़िरी ज्ञात स्टॉक, सभी दवाएँ मिलाकर: {fact:stock.balance}, {time:stock.balance} को।"
+    asks:
+      en: "Please check there."
+      fr: "Merci de vérifier sur place."
+      hi: "कृपया वहाँ जाँच करें।"
+  - id: stock-out-but-records-differ      # the figure is a total (CONTRACT.md 12.47), so it doesn't prove the report wrong
+    kinds: [stock]
+    use: [finding, message.staff]
+    when: A shortage is reported, but the total of all medicines is high. One of them may still be gone.
+    says:
+      en: "{place} reports that a medicine ran out. The records show {fact:stock.balance} for all medicines together, as of {time:stock.balance}."
+      fr: "{place} signale qu'un médicament est en rupture. Les registres indiquent {fact:stock.balance}, tous médicaments confondus, le {time:stock.balance}."
+      hi: "{place} से सूचना है कि एक दवा ख़त्म हो गई है। रिकॉर्ड में सभी दवाएँ मिलाकर {fact:stock.balance} है, {time:stock.balance} को।"
+    asks:
+      en: "Please count each medicine there."
+      fr: "Merci de compter chaque médicament sur place."
+      hi: "कृपया वहाँ हर दवा अलग-अलग गिनें।"
+  - id: stock-out-balance-unknown
+    unknown: [stock.balance]
+    kinds: [stock]
+    use: [finding, message.staff]
+    when: A shortage is reported and the balance is not known.
+    says:
+      en: "{place} reports that medicine ran out. The balance there is not known."
+      fr: "{place} signale une rupture de médicaments. Le stock sur place n'est pas connu."
+      hi: "{place} से सूचना है कि दवा ख़त्म हो गई है। वहाँ का स्टॉक मालूम नहीं है।"
+    asks:
+      en: "Please check there."
+      fr: "Merci de vérifier sur place."
+      hi: "कृपया वहाँ जाँच करें।"
+  - id: stock-running-low
+    kinds: [stock]
+    use: [finding, message.staff]
+    when: Something is still left, but it is reported that it will soon be used up.
+    says:
+      en: "{place} reports that medicine is running low. The last known balance, all medicines together, is {fact:stock.balance}, as of {time:stock.balance}."
+      fr: "{place} signale que les médicaments s'épuisent. Dernier stock connu, tous médicaments confondus : {fact:stock.balance}, le {time:stock.balance}."
+      hi: "{place} से सूचना है कि दवा कम हो रही है। आख़िरी ज्ञात स्टॉक, सभी दवाएँ मिलाकर: {fact:stock.balance}, {time:stock.balance} को।"
+    asks:
+      en: "Please check there."
+      fr: "Merci de vérifier sur place."
+      hi: "कृपया वहाँ जाँच करें।"
+  - id: stock-look-again
+    kinds: [stock]
+    use: [task.create, followup.set]
+    when: Somebody should find out later whether the medicine arrived.
+    says:
+      en: "Find out whether medicine has arrived at {place}."
+      fr: "Vérifier si les médicaments sont arrivés à {place}."
+      hi: "पता करें कि {place} में दवा पहुँची या नहीं।"
+
+  # Coverage and refusals
+  - id: coverage-behind-today
+    kinds: [coverage]
+    use: [finding, message.staff, task.create]
+    when: Today's coverage is behind and the coverage of the whole campaign is not known.
+    says:
+      en: "{place} has reached {fact:coverage.today} of today's target, as of {time:coverage.today}."
+      fr: "{place} a atteint {fact:coverage.today} de l'objectif du jour, le {time:coverage.today}."
+      hi: "{place} में आज के लक्ष्य का {fact:coverage.today} पूरा हुआ है, {time:coverage.today} तक।"
+    asks:
+      en: "Please ask what is holding the work back."
+      fr: "Merci de demander ce qui freine le travail."
+      hi: "कृपया पूछें कि काम क्यों रुक रहा है।"
+  - id: coverage-behind-both
+    kinds: [coverage]
+    use: [finding, message.staff, task.create]
+    when: Today's coverage is behind, and the coverage of the whole campaign is known too.
+    says:
+      en: "{place} has reached {fact:coverage.today} of today's target and {fact:coverage.campaign} of the campaign's target, as of {time:coverage.today}."
+      fr: "{place} a atteint {fact:coverage.today} de l'objectif du jour et {fact:coverage.campaign} de l'objectif de la campagne, le {time:coverage.today}."
+      hi: "{place} में आज के लक्ष्य का {fact:coverage.today} और पूरे अभियान के लक्ष्य का {fact:coverage.campaign} पूरा हुआ है, {time:coverage.today} तक।"
+    asks:
+      en: "Please ask what is holding the work back."
+      fr: "Merci de demander ce qui freine le travail."
+      hi: "कृपया पूछें कि काम क्यों रुक रहा है।"
+  - id: refusals-counted
+    kinds: [coverage]
+    use: [finding, message.staff, task.create]
+    when: Refusals are reported, and today's number is known.
+    says:
+      en: "Families at {place} refuse the medicine. Recorded today: {fact:refusals.today}."
+      fr: "Des familles de {place} refusent le médicament. Enregistré aujourd'hui : {fact:refusals.today}."
+      hi: "{place} में परिवार दवा लेने से मना कर रहे हैं। आज दर्ज: {fact:refusals.today}।"
+    asks:
+      en: "Please ask the team for the reasons."
+      fr: "Merci de demander les raisons à l'équipe."
+      hi: "कृपया टीम से कारण पूछें।"
+  - id: refusals-not-counted
+    unknown: [refusals.today]
+    kinds: [coverage]
+    use: [finding, message.staff, task.create]
+    when: Refusals are reported, and today's number is not known.
+    says:
+      en: "Families at {place} refuse the medicine. How many is not known."
+      fr: "Des familles de {place} refusent le médicament. On ne sait pas combien."
+      hi: "{place} में परिवार दवा लेने से मना कर रहे हैं। कितने, यह मालूम नहीं है।"
+    asks:
+      en: "Please ask the team for the reasons."
+      fr: "Merci de demander les raisons à l'équipe."
+      hi: "कृपया टीम से कारण पूछें।"
+
+  # Records. HCM can't tell "had nothing to send" from "did not sync": never say that somebody did not sync.
+  - id: no-records-since
+    kinds: [data, coverage]
+    use: [finding, message.staff, task.create]
+    when: No records have arrived for a while, and it is known when the last ones came.
+    says:
+      en: "No records arrived from {place} since {time:sync.last_up}. What was done there since then is not known."
+      fr: "Aucune donnée reçue de {place} depuis le {time:sync.last_up}. On ne sait pas ce qui a été fait depuis."
+      hi: "{time:sync.last_up} के बाद {place} से कोई रिकॉर्ड नहीं आया। तब से वहाँ क्या काम हुआ, यह मालूम नहीं है।"
+    asks:
+      en: "Please ask the team there."
+      fr: "Merci de demander à l'équipe sur place."
+      hi: "कृपया वहाँ की टीम से पूछें।"
+  - id: records-not-known
+    unknown: [sync.last_up]
+    not_with: [coverage.today]          # a value for today shows that records did arrive
+    kinds: [data, coverage]
+    use: [finding, message.staff, task.create]
+    when: It is not known when records last arrived.
+    says:
+      en: "It is not known when records last arrived from {place}."
+      fr: "On ne sait pas quand les dernières données de {place} sont arrivées."
+      hi: "{place} से आख़िरी रिकॉर्ड कब आए, यह मालूम नहीं है।"
+    asks:
+      en: "Please ask the team there."
+      fr: "Merci de demander à l'équipe sur place."
+      hi: "कृपया वहाँ की टीम से पूछें।"
+
+  # Side effects. No symptom, no judgement.
+  - id: side-effect-counted
+    kinds: [safety]
+    use: [finding, message.staff, followup.set]
+    when: A side effect is reported, and today's number of reports is known.
+    says:
+      en: "A side effect was reported at {place}. So far today: {fact:side_effects.today}."
+      fr: "Un effet secondaire a été signalé à {place}. Aujourd'hui jusqu'ici : {fact:side_effects.today}."
+      hi: "{place} में दवा के दुष्प्रभाव की सूचना मिली है। आज अब तक: {fact:side_effects.today}।"
+    asks: &health-worker
+      en: "A health worker should look at this."
+      fr: "Un agent de santé doit s'en occuper."
+      hi: "किसी स्वास्थ्यकर्मी को इसे देखना चाहिए।"
+  - id: side-effect
+    unknown: [side_effects.today]
+    kinds: [safety]
+    use: [finding, message.staff, followup.set]
+    when: A side effect is reported, and today's number of reports is not known.
+    says:
+      en: "A side effect was reported at {place}."
+      fr: "Un effet secondaire a été signalé à {place}."
+      hi: "{place} में दवा के दुष्प्रभाव की सूचना मिली है।"
+    asks: *health-worker
+
+  # The fixed messages. No model chooses them.
+  - id: maybe-health                  # for the gate's rule on messages that may be about somebody's health (CONTRACT.md 12.44)
+    kinds: []                         # no agent, so no model can choose it; a rule names it
+    use: [message.staff]
+    says:
+      en: "A message from {place} may be about somebody's health."
+      fr: "Un message de {place} concerne peut-être la santé de quelqu'un."
+      hi: "{place} से आया एक संदेश किसी के स्वास्थ्य के बारे में हो सकता है।"
+    asks:
+      en: "Please read it now in Campaign live."
+      fr: "Merci de le lire maintenant dans Campaign live."
+      hi: "कृपया इसे अभी Campaign live में पढ़ें।"
+  - id: not-checked-for-illness       # 12.46: added to the ordinary message when the model is off as a whole
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "Nobody has checked this message for illness. Please read it."
+      fr: "Personne n'a vérifié si ce message parle d'une maladie. Merci de le lire."
+      hi: "किसी ने नहीं जाँचा है कि इस संदेश में बीमारी की बात है या नहीं। कृपया इसे पढ़ें।"
+  - id: not-checked-for-illness-alone # 12.46: when there is no ordinary message
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "A message came in from {place}. Nobody has checked this message for illness. Please read it."
+      fr: "Un message est arrivé de {place}. Personne n'a vérifié si ce message parle d'une maladie. Merci de le lire."
+      hi: "{place} से एक संदेश आया है। किसी ने नहीं जाँचा है कि इस संदेश में बीमारी की बात है या नहीं। कृपया इसे पढ़ें।"
+  - id: unchecked-shortage
+    kinds: []
+    use: [message.staff]
+    fallback: [stock.reported_out]
+    says:
+      en: "A shortage was reported at {place}. I couldn't check it."
+      fr: "Une rupture a été signalée à {place}. Je n'ai pas pu la vérifier."
+      hi: "{place} में दवा की कमी की सूचना मिली है। मैं इसकी जाँच नहीं कर सका।"
+  - id: unchecked-refusals
+    kinds: []
+    use: [message.staff]
+    fallback: [refusal.reported]
+    says:
+      en: "Refusals were reported at {place}. I couldn't check it."
+      fr: "Des refus ont été signalés à {place}. Je n'ai pas pu vérifier."
+      hi: "{place} में दवा से इनकार की सूचना मिली है। मैं इसकी जाँच नहीं कर सका।"
+  - id: unchecked-side-effect
+    kinds: []
+    use: [message.staff]
+    fallback: [side_effect.reported]
+    says:
+      en: "A side effect was reported at {place}. I couldn't check it."
+      fr: "Un effet secondaire a été signalé à {place}. Je n'ai pas pu vérifier."
+      hi: "{place} में दवा के दुष्प्रभाव की सूचना मिली है। मैं इसकी जाँच नहीं कर सका।"
+    asks: *health-worker
+  - id: unchecked-message
+    kinds: []
+    use: [message.staff]
+    fallback: [report.received, reply.received]
+    says:
+      en: "A message came in from {place}. I couldn't check it. Please read it in Campaign live."
+      fr: "Un message est arrivé de {place}. Je n'ai pas pu le vérifier. Merci de le lire dans Campaign live."
+      hi: "{place} से एक संदेश आया है। मैं इसकी जाँच नहीं कर सका। कृपया इसे Campaign live में पढ़ें।"
+  - id: unchecked
+    kinds: []
+    use: []
+    fallback: [any]
+    says:
+      en: "Something at {place} needs a look. I couldn't check it."
+      fr: "Quelque chose à {place} demande votre attention. Je n'ai pas pu vérifier."
+      hi: "{place} में किसी बात पर ध्यान देने की ज़रूरत है। मैं इसकी जाँच नहीं कर सका।"
+
+  # Texts of the gate's rules and limits (CONTRACT.md 12.48 to 12.50). A rule or the gate names them, no model can.
+  - id: health-flood
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "More than 20 reports about children's health in the last hour. Please open the page."
+      fr: "Plus de 20 signalements sur la santé d'enfants au cours de la dernière heure. Merci d'ouvrir la page."
+      hi: "पिछले एक घंटे में बच्चों के स्वास्थ्य के बारे में 20 से ज़्यादा सूचनाएँ। कृपया पेज खोलें।"
+  - id: health-flood-more
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "{count} reports about children's health in the last hour. Please open the page."
+      fr: "{count} signalements sur la santé d'enfants au cours de la dernière heure. Merci d'ouvrir la page."
+      hi: "पिछले एक घंटे में बच्चों के स्वास्थ्य के बारे में {count} सूचनाएँ। कृपया पेज खोलें।"
+  - id: not-checked-flood
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "More than 20 messages in the last hour that nobody has checked for illness. Please open the page."
+      fr: "Plus de 20 messages reçus au cours de la dernière heure, sans que personne n'ait vérifié s'ils parlent d'une maladie. Merci d'ouvrir la page."
+      hi: "पिछले एक घंटे में 20 से ज़्यादा संदेश आए हैं, जिनमें किसी ने नहीं जाँचा है कि बीमारी की बात है या नहीं। कृपया पेज खोलें।"
+  - id: not-checked-flood-more
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "{count} messages in the last hour that nobody has checked for illness. Please open the page."
+      fr: "{count} messages reçus au cours de la dernière heure, sans que personne n'ait vérifié s'ils parlent d'une maladie. Merci d'ouvrir la page."
+      hi: "पिछले एक घंटे में {count} संदेश आए हैं, जिनमें किसी ने नहीं जाँचा है कि बीमारी की बात है या नहीं। कृपया पेज खोलें।"
+  - id: held-back
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "Too many messages in one hour, so these were held back: {list}. Please look in Campaign live."
+      fr: "Trop de messages en une heure ; ceux-ci ont donc été retenus : {list}. Merci de regarder dans Campaign live."
+      hi: "एक घंटे में बहुत ज़्यादा संदेश आए, इसलिए ये रोके गए: {list}। कृपया Campaign live में देखें।"
+  - id: held-back-more
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "Too many messages in one hour, so these were held back: {list}, and {count} more. Open Campaign live to see all of them."
+      fr: "Trop de messages en une heure ; ceux-ci ont donc été retenus : {list}, et {count} de plus. Ouvrez Campaign live pour les voir tous."
+      hi: "एक घंटे में बहुत ज़्यादा संदेश आए, इसलिए ये रोके गए: {list}, और {count} अन्य। सभी को देखने के लिए Campaign live खोलें।"
+  - id: read-as-solved
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "A shortage was reported at {place}. The message was read as already solved, so nothing was done. Please read it if that seems wrong."
+      fr: "Une rupture a été signalée à {place}. Le message a été compris comme déjà résolu ; rien n'a donc été fait. Merci de le lire si cela vous semble faux."
+      hi: "{place} में दवा की कमी की सूचना मिली थी। संदेश से लगा कि समस्या हल हो चुकी है, इसलिए कुछ नहीं किया गया। अगर यह ग़लत लगे तो कृपया संदेश पढ़ें।"
+  - id: read-as-no-shortage
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "A message came in from {place}. It was read as not being about a shortage today, or as already solved, so nothing was done. Please read it."
+      fr: "Un message est arrivé de {place}. Il a été compris comme ne parlant pas d'une rupture aujourd'hui, ou d'un problème déjà résolu ; rien n'a donc été fait. Merci de le lire."
+      hi: "{place} से एक संदेश आया है। उससे लगा कि बात आज की कमी की नहीं है, या समस्या हल हो चुकी है, इसलिए कुछ नहीं किया गया। कृपया इसे पढ़ें।"
+  - id: read-as-not-arrived
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "An answer about {place} came in. It was read as saying that the medicine has not arrived. The request stays open."
+      fr: "Une réponse concernant {place} est arrivée. Elle a été comprise ainsi : les médicaments ne sont pas arrivés. La demande reste ouverte."
+      hi: "{place} के बारे में एक जवाब आया है। उससे लगा कि दवा नहीं पहुँची है। अनुरोध खुला रहेगा।"
+  - id: reply-unclear
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "An answer about {place} came in. I couldn't tell whether the medicine arrived, so the request stays as it is. Please read the answer."
+      fr: "Une réponse concernant {place} est arrivée. Je n'ai pas pu savoir si les médicaments sont arrivés ; la demande reste donc telle quelle. Merci de lire la réponse."
+      hi: "{place} के बारे में एक जवाब आया है। उससे साफ़ नहीं हुआ कि दवा पहुँची या नहीं, इसलिए अनुरोध वैसा ही रहेगा। कृपया जवाब पढ़ें।"
+  - id: request-still-open
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "The request for {place} is still open. Nobody has said whether the medicine arrived."
+      fr: "La demande pour {place} est toujours ouverte. Personne n'a dit si les médicaments sont arrivés."
+      hi: "{place} का अनुरोध अभी भी खुला है। किसी ने नहीं बताया कि दवा पहुँची या नहीं।"
+  - id: send-medicine
+    kinds: []
+    use: [stock.request]
+    says:
+      en: "{place} reports that a medicine ran out. The records show {fact:stock.balance} for all medicines together. Please ask which medicine is missing, and send it."
+      fr: "{place} signale qu'un médicament est en rupture. Les registres indiquent {fact:stock.balance}, tous médicaments confondus. Merci de demander quel médicament manque et de l'envoyer."
+      hi: "{place} से सूचना है कि एक दवा ख़त्म हो गई है। रिकॉर्ड में सभी दवाएँ मिलाकर {fact:stock.balance} है। कृपया पूछें कि कौन-सी दवा नहीं है, और उसे भेजें।"
+  - id: send-medicine-unknown
+    kinds: []
+    use: [stock.request]
+    unknown: [stock.balance]
+    says:
+      en: "{place} reports that a medicine ran out. The stock there is not known. Please ask which medicine is missing, and send it."
+      fr: "{place} signale qu'un médicament est en rupture. Le stock sur place n'est pas connu. Merci de demander quel médicament manque et de l'envoyer."
+      hi: "{place} से सूचना है कि एक दवा ख़त्म हो गई है। वहाँ का स्टॉक मालूम नहीं है। कृपया पूछें कि कौन-सी दवा नहीं है, और उसे भेजें।"
+  - id: request-also-waits            # 12.59: the gate adds it to a message about somebody's health. It never says what the request is about
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "A request is also waiting for your yes."
+      fr: "Une demande attend aussi votre accord."
+      hi: "साथ ही, एक अनुरोध आपकी मंज़ूरी का इंतज़ार कर रहा है।"
+  - id: request-waits                 # 12.59: on its own, when the request starts waiting after the message about somebody's health
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "A request is waiting for your yes. Please open Campaign live."
+      fr: "Une demande attend votre accord. Merci d'ouvrir Campaign live."
+      hi: "एक अनुरोध आपकी मंज़ूरी का इंतज़ार कर रहा है। कृपया Campaign live खोलें।"
+  - id: not-confirmed                 # 12.61: the gate adds it to a message built on a call whose words the caller didn't confirm
+    kinds: []
+    use: [message.staff, stock.request]
+    says:
+      en: "Not confirmed by the caller."
+      fr: "Non confirmé par la personne qui a appelé."
+      hi: "कॉल करने वाले व्यक्ति ने इसकी पुष्टि नहीं की है।"
+  - id: not-confirmed-some            # 12.61: the same for a message about several reports
+    kinds: []
+    use: [message.staff, stock.request]
+    says:
+      en: "Some of this was not confirmed by the caller."
+      fr: "Une partie de ces informations n'a pas été confirmée par la personne qui a appelé."
+      hi: "इनमें से कुछ बातों की पुष्टि कॉल करने वाले व्यक्ति ने नहीं की है।"

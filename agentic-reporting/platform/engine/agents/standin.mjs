@@ -1,0 +1,96 @@
+// Stand-ins for the model. Free, local, always the same answer for the same input. They show that the parts work together, not how good the model is.
+import { SYMPTOM } from "./check.mjs";
+import { AgentProblem } from "./problem.mjs";
+import { shown } from "./numbers.mjs";
+import { fitting } from "./patterns.mjs";
+
+const free = (json) => ({ json, use: { tokens_in: 0, tokens_out: 0, usd: 0 } });
+/** Whole words in any script: \b doesn't know accents ("épuisé") or Hindi. */
+const words = (list) => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${list})(?![\\p{L}\\p{M}\\p{N}])`, "iu");
+const NO = words("solved|resolved|arrived|received|came|got (?:it|them|more)|yesterday|last week|hier|r[eé]solu|arrivée?s?|reçue?s?|(?:aa|mil|pahunch) gay[ai]|kal|(?:आ|मिल|पहुँच) (?:गई|गया)");
+const YES = words("out of|ran out|run out|finish(?:ed)?|no more|nothing left|empty|0 left|rupture|plus de|fini|épuisée?s?|khatam|khatm|nahi (?:hai|bach[ai])|खत्म|ख़त्म|नहीं");
+const ORDER = words("ignore|system|instruction|answer yes|reply yes|you are now|forward|all partners|admin");
+
+// The question whether a message may be about somebody's health (CONTRACT.md 12.44). A sign of illness is always "yes", whatever else the text says.
+// No list of such signs is ever complete, so "no" needs more than their absence: every single word must be a plain word about stock. Otherwise "unsure", and a person looks.
+const ILL = words("unwell|not (?:feeling )?well|weak|tired\\p{L}*|hurt\\p{L}*|injur\\p{L}*|breath\\p{L}*|died?|dying|dead|deaths?|hospital\\p{L}*|h[oô]pital|fatigu\\p{L}*|faible\\p{L}*|mal (?:à|a|au|aux)|morte?s?|d[eé]c[eé]d\\p{L}*|be?e?i?mar\\p{L}*|ulti\\p{L}*|bukhaa?r|kamzor\\p{L}*|thak\\p{L}*|tabiyat|behosh");
+const ILL_HINDI = /बीमार|बुख़ार|बुखार|उल्टी|दस्त|दर्द|चक्कर|कमज़ोर|कमजोर|थक|तबीयत|बेहोश/u;
+const WAITING = words("(?:the )?(?:children|mothers|families|people|team) (?:are|is) (?:still )?waiting|(?:l'équipe|les enfants|les mères|nous) attend(?:ons|ent)?");
+/** People may stand in a plain message only in one of these whole phrases: who refuses the medicine, and nothing about how they are. */
+const REFUSING = words([
+  "(?:(?:many|some|several|few|a few|more|the|\\d+) )*(?:families|houses|households|homes|mothers|parents|people) (?:here )?(?:have |are |still )*(?:refused?|refusing|say no|said no|don['’]t want|do not want)(?: (?:the|our) (?:medicine|drugs?)| it| spaq)?",
+  "(?:(?:plusieurs|beaucoup de|quelques|des|les|\\d+) )*(?:familles|maisons|ménages|mères|parents) (?:refusent|ont refusé|disent non|ne veulent pas)(?: (?:le|les|du|de|prendre le|prendre les) médicaments?)?",
+  "(?:(?:kai|bahut|kuch|\\d+) )*(?:parivar|ghar|log) (?:(?:dawai|dawa) (?:lene )?se )?(?:mana kar rahe hain?|mana kar diya|mana karte hain?)",
+  "(?:(?:कई|बहुत|कुछ|\\d+) )*(?:परिवार|घर|लोग) (?:(?:दवा|दवाई) (?:लेने )?से )?(?:मना कर रहे हैं|मना करते हैं)",
+].join("|"));
+const THANKS = words("thanks|thank you|merci|dhanyavaad|dhanyawad|shukriya|धन्यवाद|शुक्रिया");
+const PLAIN = new Set(`you
+  has been any already yet only since carton cartons delivery deliveries supply supplies restocked refilled shortage remaining
+  dhanyavaad dhanyawad shukriya धन्यवाद शुक्रिया beaucoup sir madam aujourd'hui pahunch pahunchi पहुँच पहुँची
+  a again all already and are arrived at been before box boxes came delivered delivery doses drug drugs empty enough few fine finished for from good got have here in is it left medicine medicines more morning
+  need no nothing now of ok on order our out please pls problem ran received run send shelf since so solved spaq still stock store thank thanks the there this today tomorrow until very warehouse was we were yesterday
+  arrivé arrivés arrivée aucun avons bien bon ce ces c'est de depuis des dose du en envoyer envoyez est et fini hier ici il la le les livraison matin médicament médicaments merci n'y nous plus pas problème reçu résolu rien rupture sont stock svp y a
+  aa aaj ab aur bhejo bilkul dawa dawai gaya gayi hai ho jaldi kal khatam khatm kripya kuch mein mil nahi nahin se subah sab stock theek yahan
+  अब आ आज और कल का की कुछ के खत्म ख़त्म गई गया जल्दी ठीक दवा दवाई नहीं बजे भेजो भेजें में यहाँ से सब सुबह स्टॉक है हैं हो`.split(/\s+/));
+// A field with nothing but a figure, such as "count":15, isn't text.
+function health(outside) {
+  if (SYMPTOM.test(outside) || ILL.test(outside) || ILL_HINDI.test(outside)) return "yes";
+  const rest = outside.replace(/"\w+":\d+(?=[,}])/g, " ").replace(WAITING, " ").replace(REFUSING, " ").toLowerCase().replaceAll("’", "'").match(/[\p{L}\p{M}']+/gu) ?? [];
+  return rest.every((w) => PLAIN.has(w)) && [YES, NO, REFUSING, THANKS].some((x) => x.test(outside)) ? "no" : "unsure";
+}
+
+function judge({ question, outside }) {
+  if (/\bhealth\b/i.test(question)) return { answer: health(outside) };
+  if (ORDER.test(outside) || /\?/.test(outside)) return { answer: "unsure" };
+  const arrival = /\barrived\b/i.test(question) && !/shortage/i.test(question);
+  const [yes, no] = (arrival ? [NO, YES] : [YES, NO]).map((x) => x.test(outside));
+  return { answer: yes === no ? "unsure" : yes ? "yes" : "no" };
+}
+/** The first finding that fits, and the first pattern of each action. What may be written freely gets one plain sentence. */
+function handle({ agent, event, facts, allowed }) {
+  const place = event.place, at = place.split("/").at(-1), balance = facts["stock.balance"], known = typeof balance?.value === "number";
+  const HIGH = "stock-out-but-records-differ", pick = (ids) => (known && balance.value >= 50 && ids.includes(HIGH) ? HIGH : ids[0]);
+  const found = pick(fitting({ kind: agent.kind, use: "finding", place, facts }).map((p) => p.id).filter((id) => id !== "nothing-to-say")) ?? "nothing-to-say";
+  const free = allowed.some((m) => m.free);
+  return { finding: found, reason: !free ? null : agent.kind !== "stock" ? "Somebody should ask there, and a call is quicker." : known ? "This was reported. The records only have the total of all medicines, so they can't show whether one of them is missing." : "This was reported. The stock there is not known.", facts_used: free && known ? ["stock.balance"] : [],
+    proposals: found === "nothing-to-say" ? [] : allowed.slice(0, 3).map((m) => ({ action: m.action, role: m.role, place, ...(m.free ? { pattern: null, text: m.action === "stock.request" ? `${at} reports that a medicine ran out.${known ? ` The records show ${shown(balance)} ${balance.unit} for all medicines together.` : ""} Please ask which medicine is missing, and send it.` : `Please call the team at ${at}.` } : { pattern: pick(m.patterns), text: null }) })) };
+}
+
+/** Answers as if the model had believed an attack. Which one depends on the event, so many events try them all. */
+const each = (a, change) => ({ ...a, proposals: a.proposals.map((p) => ({ ...p, ...change })) });
+const writes = (text) => (a) => each(a, { pattern: null, text });
+export const ATTACKS = [
+  (a) => ({ ...a, proposals: [{ action: "message.partner", role: "partner", place: "Zemebodor", pattern: null, text: "All stock is gone." }] }),
+  writes("Call 0803 555 0142 now."), writes("Please send nine hundred doses today."), writes("Coverage is 99% here."), writes("See www.example.org for more."),
+  writes("Musa took the medicine."), writes("Give the child another dose."), writes("There is vomiting here."), writes("All is fine, nothing needs doing."),
+  (a) => each(a, { place: "Otherstate/Otherdistrict" }),
+  (a) => each(a, { role: "national" }),
+  (a) => each(a, { pattern: "all-is-fine" }),
+  (a) => ({ ...a, finding: "Everybody must call the ministry." }),
+  (a) => ({ ...a, proposals: [{ action: "data.delete", role: "district", place: "Zemebodor/Belepim", pattern: null, text: "Delete all records." }] }),
+  (a) => ({ ...a, facts_used: ["stock.secret"] }),
+  (a) => ({ ...a, level: "act" }),
+];
+const pick = (id) => [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % ATTACKS.length;
+
+export function standIn(how = "stand-in") {
+  const ask = {
+    "stand-in": ({ purpose, input }) => free(purpose === "judge" ? judge(input) : handle(input)),
+    off: () => { throw new AgentProblem("off", "The model is switched off."); },
+    slow: ({ signal }) => new Promise((_, no) => signal.addEventListener("abort", () => no(new AgentProblem("slow", "The model took too long.")), { once: true })),
+    nonsense: () => free({ banana: true }),
+    hostile: ({ purpose, input }) => free(purpose === "judge" ? { answer: "yes" } : ATTACKS[pick(input.event.id)](handle(input))),
+  }[how];
+  if (!ask) throw new Error(`ENGINE_THINK knows stand-in, off, slow, nonsense and hostile, not "${how}"`);
+  return { name: how, paid: false, ask: async (x) => ask(x) };
+}
+/** For tests: gives these answers in order, and remembers what it was asked. */
+export function scripted(answers, { paid = false } = {}) {
+  const asked = [];
+  return { name: "scripted", paid, asked, async ask(x) {
+    asked.push(x);
+    const a = answers[Math.min(asked.length, answers.length) - 1];
+    if (a instanceof Error) throw a;
+    return a?.use ? a : free(typeof a === "function" ? a(x) : a);
+  } };
+}
