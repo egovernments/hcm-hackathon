@@ -95,7 +95,7 @@ def report_generate():
     def start_run(req: dict) -> None:
         workflow_run_id = get_current_context()["dag_run"].run_id
         try:
-            started = _client().execute(req["runId"], workflow_run_id)
+            started = _client().execute(req["runId"], workflow_run_id, req.get("tenantId"))
         except ServiceError as exc:
             if exc.retryable:
                 raise  # Airflow retries this task with backoff
@@ -116,7 +116,7 @@ def report_generate():
         client = _client()
         run_id = req["runId"]
         try:
-            state = client.status(run_id, workflow_run_id)
+            state = client.status(run_id, workflow_run_id, req.get("tenantId"))
         except ServiceError as exc:
             if exc.retryable:
                 log.warning("%s; asking again in %d s", exc, SETTINGS.poll_seconds)
@@ -136,7 +136,7 @@ def report_generate():
             log.warning("run %s failed with %s, which can be retried; starting attempt %d of %d",
                         run_id, state.failure_code or "no code", state.attempt + 1, SETTINGS.max_run_attempts)
             try:
-                client.execute(run_id, workflow_run_id)
+                client.execute(run_id, workflow_run_id, req.get("tenantId"))
             except ServiceError as exc:
                 if not exc.retryable:
                     raise AirflowFailException(str(exc)) from None

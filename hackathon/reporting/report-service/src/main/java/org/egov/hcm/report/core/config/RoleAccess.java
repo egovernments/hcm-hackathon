@@ -25,12 +25,20 @@ public record RoleAccess(
         features = TemplateCatalog.list(features);
     }
 
+    public RoleAccess withoutPersonalData() {
+        return new RoleAccess(role, scopeLevel, templates, false, historyVisibility, features);
+    }
+
     public List<Template> allowed(Collection<Template> all) {
         return all.stream()
                 .filter(Template::enabled)
-                .filter(t -> templates.contains(ANY) || templates.contains(t.code()))
-                .filter(t -> t.access().roles().contains(ANY) || t.access().roles().contains(role))
+                .filter(this::permits)
                 .toList();
+    }
+
+    public boolean permits(Template t) {
+        return (templates.contains(ANY) || templates.contains(t.code()))
+                && (t.access().roles().contains(ANY) || t.access().roles().contains(role));
     }
 
     public List<String> problems(BoundaryHierarchy hierarchy, Set<String> templateCodes) {

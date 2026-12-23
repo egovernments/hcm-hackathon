@@ -38,7 +38,7 @@ Design: [DESIGN.md](DESIGN.md). Rules: [RULEBOOK.md](RULEBOOK.md).
 | 7 | Model reveals names outside the subtree | Disclosure | Chat tools run under the caller's scope; the model sees no rows | L-2 |
 | 8 | Model invents a figure in a summary | Tampering | Numbers checked against computed values; template fallback | L-5 |
 | 9 | Personal columns exported by a role that may not see them | Disclosure | Masking before any writer, from the role mapping | D-3, D-4 |
-| 10 | Download link passed to another person | Disclosure | Link bound to the user and short-lived; file store id never returned; access check when the link is made and when it is fetched | S-9 |
+| 10 | Download link passed to another person | Disclosure | Link bound to the user and short-lived; file store id never returned; access check for that user when the link is made and when it is fetched. Open: the `GET` does not prove who fetches, so a forwarded link works for another signed-in user until it expires | S-9 |
 | 11 | Shared or scheduled report outlives the owner's access | Elevation | Owner's scope resolved again at run, share and download time | S-9 |
 | 12 | Shared history shows another area's runs | Disclosure | Metadata filtered by tenant, campaign and scope key; private flag | — |
 | 13 | Internal endpoint called by a user | Elevation | Service credential only; own base path with no gateway route | S-10 |

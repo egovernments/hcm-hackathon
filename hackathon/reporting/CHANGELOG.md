@@ -49,6 +49,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - A request for a boundary outside the caller's scope writes a `SCOPE_REFUSED` audit row with the same correlation id as the response.
 - `meta/audit/_search` answers for roles with the `AUDIT` feature, with events of the caller's own scope key only.
 - Internal endpoints require the service credential (`report.internal.credential`, no default); a missing or wrong one answers `NOT_FOUND`.
+- Design and rulebook: a caller's area comes from their HRMS jurisdiction and the campaign they select; project staff rows no longer give or limit access. Rule S-13 added; assumptions A-2, A-3, A-7 and A-8 replaced.
+- Contract: `campaignName` on a resolved context and `meta/boundaries/_search` for the area picker; `contextId` is documented as opaque.
+- User directory: active HRMS jurisdictions and roles of a login, read from the platform database (`report.platform-db.*`) with a small read-only pool; the schema is the tenant of the verified user and an unknown or unsafe one finds nothing.
+- Project tree: one query gives the boundary path of every project below a campaign's root project, for one tenant (`report.tree.*`).
 - Workflow port: `trigger` (idempotent on the run key), `state` and `cancel`, with an Airflow 3 adapter; DAG ids, token lifetime, timeouts and retries come from configuration, the trigger carries ids only, and an unreachable engine answers `WORKFLOW_UNAVAILABLE`. Tests run against WireMock.
 - Schedule timing: one table of next-run functions for `NOW`, `ONCE`, `DAILY`, `WEEKLY` and `MONTHLY`, computed in the schedule's own timezone and returned in UTC, with the daylight-saving, month-end and end-date rules covered by tests.
 - Spec resolution: a template, an inline dataset or a template with overrides becomes one checked spec; columns, sort, split, filters, boundary level and timezone are validated against the catalog and the caller's scope.
@@ -67,6 +71,29 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `docs/PLAN.md`: Phase 2 is split; the building blocks are done and the wiring of the report operations is next.
 - Query engine: a sheet may be split or pivoted into at most `report.query.max-slices` values, and a filter never binds to a personal-data column.
 - Tests: the scope resolver tests no longer close the analytics client that the cache tests share, so the suite passes in any class order.
+- Scope from HRMS and the selected campaign: a top-level jurisdiction gives the whole campaign, a lower one gives its area in the campaigns that contain it; a role used above its own level never sees personal data. The staff-table source and its settings are gone.
+- Role mapping: a default entry (`*`) for users none of whose roles is mapped: coverage only, no personal data, own history. A user with no role at all is still denied.
+- Analytics client: at most `report.analytics.max-concurrent` queries at once; a query that finds no free slot in time answers `ANALYTICS_UNAVAILABLE`.
+- Labels: area names come from the analytics store per tenant and locale (`report.localization.*`); the newest text wins and a code without one is its own label.
+- `meta/boundaries/_search` answers with the labelled areas below a boundary, always inside the caller's scope.
+- Airflow DAGs: `report_generate` sends the tenant and reads the run id as the contract's `internal/runs/_execute` defines them.
+- `compose/`: the local stack (service, its Postgres, Airflow) as project `hcm-report`, on loopback ports, with settings from a file outside the repository.
+- `compose/`: Airflow has a health check, and the report service starts only once Airflow answers.
+- `compose/`: passes the download link secret to the service.
+- `compose/check_e2e.py`: end-to-end check of the running stack, from the campaign list to the downloaded files and the refusals; totals are compared with Postgres.
+- File store: a `db` adapter keeps report files in the service's own Postgres in chunks, bound to the tenant and chosen with `report.filestore.adapter=db`.
+- `reports/_preview` answers with the resolved spec, the columns, made-up sample rows, the row count, the file plan and, for a large report, ranked suggestions.
+- `reports/_create` stores a queued run once per idempotency key, asks for an acknowledgement above `warnRows`, audits both, and starts the `report-generate` workflow; with the workflow engine down the run stays queued.
+- `internal/runs/_execute` runs a report in the background: the owner's scope is resolved again, personal data is masked before the writer, files are zipped and stored, and a run survives a lost instance through a lease; failures end with a catalogue code.
+- `templates/_search` and `templates/_get` answer with the system templates the caller's role may run; any other code answers `NOT_FOUND`.
+- `reports/_search`, `_get` and `_cancel` answer for the runs a caller may see; a stuck run is checked against the workflow and started again or failed; only the owner cancels.
+- `reports/_download` gives a short-lived signed link per part (`report.download.link-secret`, no default), and `GET files/<link>` checks access again and streams the part.
+- An opened download link uses the roles its user has now, so a role taken away stops the link.
+- Coverage is built from the project tree and the base target, task and resource tables instead of the prepared marts, for any tenant and depth; delivered statuses, beneficiary type, cycle field and table names are settings (`report.query.coverage.*`).
+- A repeated `reports/_create` whose run is still `QUEUED` starts its workflow again, so a run made while the workflow engine was down is not lost.
+- At startup, run directories and `db` store files left behind by an instance that died are deleted once they are older than `report.run.leftover-age`.
+- Each claim of a run writes an attempt id that every later change needs, so a worker that lost its claim can no longer change or finish the run.
+- Fix: datasets on the marts filter on the campaign number, which is the root project's reference id, not on `contextId`; the server binds both ids from the resolved scope.
 - `notification`: one row per recipient and event, with each channel's send status; reads and acknowledgements are bound to the tenant and the recipient (migration V7).
 - `notifications/_search` returns only the caller's own rows in their tenant, newest first, filtered by `unreadOnly`, `since` and `eventTypes`, paged, with `totalCount` and an `unreadCount` that ignores the filters.
 - `notifications/_acknowledge` marks only the caller's own rows in their tenant as read and keeps the first read time; other users' ids, other tenants' ids and unknown ids are ignored.

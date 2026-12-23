@@ -77,6 +77,8 @@ The OpenAPI contract (`../reporting/openapi/report-service.yaml`) does not defin
 | Run status | `/internal/reports/_status` | `{"runId"}` | `{"run": {"runId", "status", "stage", "attempt", "failureCode", "retryable"}}`. Status: `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`. Stage: `QUERYING`, `WRITING`, `PACKAGING`, `UPLOADING`, `SUMMARISING` |
 | Dispatch | `/internal/schedules/_dispatch` | `{"asOf": "<UTC time>", "limit"}` | `{"runs": [{"runId", "tenantId", "workflowRunId", "triggeredAtMs"}]}`: one run per due schedule and due time, plus `QUEUED` runs whose trigger never reached Airflow. Safe to repeat |
 
+The contract now defines `/internal/runs/_execute`: it needs `tenantId`, answers with the run (`run.id`) and is repeated to wait, so there is no separate status call. The DAGs send `tenantId` when the conf has it and read either id field. To use it, set both `REPORT_SERVICE_EXECUTE_PATH` and `REPORT_SERVICE_STATUS_PATH` to that path, as `../reporting/compose/docker-compose.yml` does.
+
 Retries: the client retries timeouts, lost connections, 5xx, 408, 425 and 429 (`REPORT_SERVICE_HTTP_ATTEMPTS`, backoff doubling from `REPORT_SERVICE_BACKOFF_SECONDS`); any other 4xx fails at once. `start_run` is also retried by Airflow (`REPORT_START_RETRIES`, from 1 minute, doubling up to 10). Only calls that are safe to repeat are retried.
 
 `insight_refresh` (DESIGN.md section 10) is not built yet: it belongs to PLAN.md step 2.10 and will follow the same pattern.

@@ -25,6 +25,10 @@ public class AnalyticsTestStore implements ApplicationContextInitializer<Configu
                         "/docker-entrypoint-initdb.d/seed.sql")
                 .withCopyFileToContainer(MountableFile.forClasspathResource("analytics/reports.sql"),
                         "/docker-entrypoint-initdb.d/reports.sql")
+                .withCopyFileToContainer(MountableFile.forClasspathResource("analytics/tree.sql"),
+                        "/docker-entrypoint-initdb.d/tree.sql")
+                .withCopyFileToContainer(MountableFile.forClasspathResource("analytics/labels.sql"),
+                        "/docker-entrypoint-initdb.d/labels.sql")
                 .withExposedPorts(HTTP)
                 .waitingFor(Wait.forHttp("/ping").forPort(HTTP).withStartupTimeout(Duration.ofMinutes(2)));
 
@@ -47,7 +51,12 @@ public class AnalyticsTestStore implements ApplicationContextInitializer<Configu
 
     public static ClickHouseAnalyticsStore store(String host, int port, Duration queryTimeout, int maxResultRows) {
         return new ClickHouseAnalyticsStore(host, port, false, "default", USER, PASSWORD, Duration.ofSeconds(2),
-                queryTimeout, maxResultRows, 0);
+                queryTimeout, maxResultRows, 0, 3, Duration.ofSeconds(10));
+    }
+
+    public static ClickHouseAnalyticsStore oneAtATime(Duration maxQueueWait) {
+        return new ClickHouseAnalyticsStore(host(), port(), false, "default", USER, PASSWORD, Duration.ofSeconds(2),
+                Duration.ofSeconds(10), 5, 0, 1, maxQueueWait);
     }
 
     @Override

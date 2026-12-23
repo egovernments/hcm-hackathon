@@ -35,6 +35,8 @@ docker build -f report-service/Dockerfile -t report-service .
 - The image runs as a non-root user.
 - The image holds no tenant configuration. Mount the config files at run time and point the `REPORT_CONFIG_*` variables at them.
 
+To run the service with its database and Airflow, see `../compose/README.md`.
+
 ## Configuration
 
 All settings live in `src/main/resources/application.yml` and can be overridden by environment variables.
@@ -45,6 +47,7 @@ All settings live in `src/main/resources/application.yml` and can be overridden 
 | Public base path | `REPORT_API_BASE_PATH` | `/report-service/v1` |
 | Internal base path | `REPORT_API_INTERNAL_BASE_PATH` | `/report-service-internal/v1` |
 | Service credential for internal operations (`report.internal.credential`) | `REPORT_INTERNAL_CREDENTIAL` | none; leading and trailing whitespace is removed, then the service does not start when it is shorter than 32 characters |
+| Secret that signs download links (`report.download.link-secret`) | `REPORT_DOWNLOAD_LINK_SECRET` | none; same length rule as the service credential, and the same value on every instance. Changing it ends all open links |
 | Notification poll interval sent to the UI, seconds | `REPORT_NOTIFICATIONS_POLL_SECONDS` | `60` |
 | Notification channels that may be used; must include `IN_APP`, and each needs a registered channel, else the service does not start | `REPORT_NOTIFICATIONS_CHANNELS` | `IN_APP,EMAIL` |
 | Most recipients of one notification send | `REPORT_NOTIFICATIONS_MAX_RECIPIENTS` | `500` |
@@ -62,9 +65,9 @@ Tenant configuration is read from files at start-up. Each path has no default: a
 | Property | Environment variable | Holds |
 |---|---|---|
 | `report.config.templates-file` | `REPORT_CONFIG_TEMPLATES_FILE` | Report templates, dataset catalog, column, filter and value-set libraries, defaults (`../../hcm_report_templates.json`) |
-| `report.config.role-mapping-file` | `REPORT_CONFIG_ROLE_MAPPING_FILE` | Per role: `scopeLevel`, `templates` (codes or `*`), `personalData`, `historyVisibility` (`OWN`, `SCOPE`), `features` (`config/role-mapping.json`) |
+| `report.config.role-mapping-file` | `REPORT_CONFIG_ROLE_MAPPING_FILE` | Per role: `scopeLevel`, `templates` (codes or `*`), `personalData`, `historyVisibility` (`OWN`, `SCOPE`), `features`; the role `*` is the default entry (`config/role-mapping.json`) |
 | `report.config.limits-file` | `REPORT_CONFIG_LIMITS_FILE` | `warnRows`, optional `hardMaxRows`, `previewSampleRows`, `downloadLinkLifetime`, `runExecutorThreads` (`config/limits.json`) |
-| `report.config.boundary-hierarchy-file` | `REPORT_CONFIG_BOUNDARY_HIERARCHY_FILE` | Boundary types from top (level 1) to bottom (`config/boundary-hierarchy.json`) |
+| `report.config.boundary-hierarchy-file` | `REPORT_CONFIG_BOUNDARY_HIERARCHY_FILE` | Boundary types from top (level 1) to bottom, and `topLevelNames`, the HRMS names of the top level (`config/boundary-hierarchy.json`) |
 
 - Tests set these paths in `src/test/resources/config/application.yml`, relative to this folder.
 - A preset takes every field of its base; a field it sets replaces the base field whole. `config.defaults` then fill each `access`, `output`, `schedule` and `delivery` field that neither sets.
@@ -75,7 +78,7 @@ Tenant configuration is read from files at start-up. Each path has no default: a
 - The files in `config/` are synthetic and tenant-neutral. Each is a JSON array of records, each record shaped like the `data` of an MDMS v2 master, so they can be uploaded unchanged.
 - Row limits per format and per file or sheet come from the templates' `output.rowLimits`; `limits.json` does not repeat them.
 - The rest of the service reads configuration through `ConfigPort`. `ConfigFileAdapter` is the only implementation; an MDMS-backed adapter replaces it at integration.
-- A role may run a template when the role mapping lists it (or `*`), the template's `access.roles` contains the role (or `*`), and the template is enabled. A role with no mapping gets no templates.
+- A role may run a template when the role mapping lists it (or `*`), the template's `access.roles` contains the role (or `*`), and the template is enabled. A user with roles of which none is mapped gets the default entry `*` (coverage only, no personal data, own history); without that entry such a user is denied. A user with no role at all is always denied.
 
 ## Scope
 
@@ -86,54 +89,41 @@ Identity:
 - A tenant in the request must equal `userInfo.tenantId` exactly. The contract defines no sub-tenant rule, so a city tenant under the user's tenant is also refused with `SCOPE_DENIED`.
 - Roles are the `userInfo.roles` codes whose `tenantId` is empty or equals the user's tenant. Roles of another tenant are ignored.
 
-Assignments (`ScopePort`, implemented by `StaffTableScope` on the analytics store):
+Campaigns and areas (`ScopePort`, implemented by `ProjectTreeScope`):
 
-- The user's assignments in a campaign are the staff rows with the tenant, the user and the campaign number, read with `FINAL`, deleted rows left out. Each gives a project, the role on the row and a boundary code.
-- The boundary path (codes from level one down to the boundary) comes from the campaign hierarchy table of the same tenant and campaign, restricted to the `hierarchyType` of `boundary-hierarchy.json`. Rows of another hierarchy type are never read. A code that is not in that campaign's hierarchy has no path. When several rows hold a code, the first in code and level order is used.
-- Campaign type is the staff rows' project type. Start and end dates are the earliest start and latest end of the campaign's projects, as UTC dates.
-- The staff lookups are allow-listed (`CONTEXTS`, `ASSIGNMENTS`, `BOUNDARY_PATHS`) and bind tenant and user. The path lookup also only runs for a campaign the user is assigned to.
-- `report.scope.staff-user-column` names the staff column compared with `userInfo.uuid` (assumption A-2: it holds the user uuid). If the store holds an individual id instead, this column changes and a uuid-to-individual lookup is needed; that lookup is not built.
-- Assignment fixture (assumption A-3, demo only): an optional JSON array of `{tenantId, userUuid, contextId, boundaryCodes}`. A code from it is used only for a staff row of that user and campaign whose boundary code is empty. It never creates an assignment, and its codes go through the same hierarchy lookup. Keep the real file outside the repository; `src/test/resources/fixtures/assignment-fixture.json` is synthetic.
+- The caller's active HRMS jurisdictions come from `UserDirectoryPort`. None means no campaign. Project staff rows are not read.
+- A campaign is a root project (empty hierarchy, or a hierarchy of only its own id) of the caller's tenant that has at least one task row. `contextId` is its id. Campaigns are listed with the most task rows first.
+- A jurisdiction whose boundary type is one of `topLevelNames` in `boundary-hierarchy.json` (any letter case) covers every campaign of the tenant as a whole: the root is the campaign's own top code. The jurisdiction's code is not compared (assumption A-3).
+- Any other jurisdiction covers the campaigns whose project tree holds its boundary code, with that area as the root.
+- One query (`CONTEXTS`) returns all covered campaigns with their paths. A project whose ancestors are not all present with a boundary code has no path and is left out.
+- `paths(scope, codes)` gives the path of each code inside the scope of one campaign, for narrowing.
 
 | Property | Environment variable | Default |
 |---|---|---|
-| `report.scope.staff-table` | `REPORT_SCOPE_STAFF_TABLE` | `project_staff_entity` |
-| `report.scope.staff-user-column` | `REPORT_SCOPE_STAFF_USER_COLUMN` | `user_id` |
-| `report.scope.project-table` | `REPORT_SCOPE_PROJECT_TABLE` | `project_entity` |
-| `report.scope.hierarchy-table` | `REPORT_SCOPE_HIERARCHY_TABLE` | `dm_campaign_hierarchy` |
-| `report.scope.assignment-fixture-file` | `REPORT_SCOPE_ASSIGNMENT_FIXTURE_FILE` | none (no fixture) |
 | `report.scope.retry-after` | `REPORT_SCOPE_RETRY_AFTER` | `PT30S`, sent as `retryAfterSeconds` with `SCOPE_SOURCE_UNAVAILABLE` |
 | `report.scope.cache.refresh-after` | `REPORT_SCOPE_CACHE_REFRESH_AFTER` | `PT5M` |
 | `report.scope.cache.lifetime` | `REPORT_SCOPE_CACHE_LIFETIME` | `PT1H`, longest an entry is served while the source is down |
-| `report.scope.cache.max-entries` | `REPORT_SCOPE_CACHE_MAX_ENTRIES` | `10000` per cache |
-| `report.scope.allow-roleless-assignments` | `REPORT_SCOPE_ALLOW_ROLELESS_ASSIGNMENTS` | `false`; `true` lets a staff row with an empty or unmapped role give its own boundary to a token role of exactly that level |
-
-- Table and column names must be plain identifiers; anything else stops the service.
+| `report.scope.cache.max-entries` | `REPORT_SCOPE_CACHE_MAX_ENTRIES` | `10000` |
 
 Resolution (`ScopeResolver`, DESIGN section 6):
 
-- Assignments come from `ScopePort` for the user's tenant, uuid and the requested campaign.
-- Candidate roles are the user's role codes (of the user's tenant) that have a role mapping.
-- An assignment gives a root to a candidate role R in only two ways:
-  - its own role is R: the root is its boundary path cut at R's level. This is the only case where an assignment deeper than the role's level is lifted to that level; the staff row names the role.
-  - its own role is empty or has no role mapping, `report.scope.allow-roleless-assignments` is `true` (default `false`), and R's level equals the depth of its own boundary: the root is its own boundary, never an ancestor.
-- An assignment whose own role is mapped but is not R gives nothing to R. An assignment whose mapped role is not on the token gives nothing.
-- Chosen role: the deepest candidate (largest `scopeLevel` index) that has at least one root. A tie on depth takes the first role code in alphabetical order. Roots are only the roots of the chosen role, joined without duplicates and sorted.
-- No candidate with a root answers `SCOPE_DENIED`. This covers no assignment, no mapped role, no boundary, and a token role no staff row justifies.
-- A scope therefore never exceeds what a staff row justifies: the row names the role, or the scope is exactly the row's own boundary. Features, templates and personal-data access come from the chosen role only.
-- `scopeKey` = `tenant|campaign|role|root,root…` with the roots sorted, so it does not depend on row or role order.
-- The role's level is the scope level; its boundary type names the store column for the later query builder.
+- The scope is the caller's area in the requested campaign. With areas at several levels only the highest level counts, as the union of its codes.
+- Role: the mapped role of the token whose `scopeLevel` equals the area's level, else the deepest mapped role. A tie takes the first role code in alphabetical order.
+- When the area is above the role's level, the scope carries that role without personal data, whatever the mapping says.
+- `boundaryType` is the name of the area's level in `boundary-hierarchy.json`.
+- No jurisdiction, no role entry (mapped or default) or a campaign that is not covered answers `SCOPE_DENIED`.
+- `scopeKey` = `tenant|campaign|role|root,root…` with the roots sorted.
 - Narrowing: every requested boundary code must lie on a path whose code at the scope level is one of the scope codes (checked by a scoped query, then again in Java). Any code outside, or unknown, answers `OUT_OF_SCOPE` with `boundaryCode`, `contextId` and `boundaryCount` in `params`. Inside, the scope becomes the requested codes at their own level. Codes at different levels answer `INVALID_REQUEST`.
 - Callers narrow through `ScopeService.resolve(identity, contextId, boundaryCodes, objectType, objectId)`, not `ScopeResolver.narrow` directly. On `OUT_OF_SCOPE` it writes one `SCOPE_REFUSED` audit row (outcome `REFUSED`, reason `OUT_OF_SCOPE`) with the caller, role, tenant, campaign, the caller's own scope key, the correlation id of the response and `detail` `{boundaryCount}`. The refused code is not stored: a boundary code in a request is unchecked text. `objectId` is empty when the request has no object yet.
 - The audit row is written in its own transaction, so it stays when the caller's transaction rolls back. If the write fails, the failure is logged (code and correlation id) and the caller still gets the original `OUT_OF_SCOPE`.
-- Cache: assignments per (tenant, user, campaign) and campaign lists per (tenant, user) are kept in memory. An entry younger than `refresh-after` is served without asking the source. Otherwise the source is asked; if it is down (`ANALYTICS_UNAVAILABLE`), an entry younger than `lifetime` is served, and without one the answer is `SCOPE_SOURCE_UNAVAILABLE` (503) with `params.retryAfterSeconds` from `report.scope.retry-after`. Empty results (no assignment, no campaign) are never cached, so requests for unknown campaigns cannot evict real entries; they are denied each time. The least recently used entry is dropped above `max-entries`. Narrowing is not cached; with the source down it answers `SCOPE_SOURCE_UNAVAILABLE`.
+- Cache: covered campaigns with their roots are kept in memory per (tenant, user). An entry younger than `refresh-after` is served without asking the source. Otherwise the source is asked; if it is down (HRMS database or analytics store), an entry younger than `lifetime` is served, and without one the answer is `SCOPE_SOURCE_UNAVAILABLE` (503) with `params.retryAfterSeconds` from `report.scope.retry-after`. An empty result is never cached; a request for an unknown campaign adds no entry. The least recently used entry is dropped above `max-entries`. Narrowing is not cached; with the source down it answers `SCOPE_SOURCE_UNAVAILABLE`.
 - `ResolvedScope` can only be built by `ScopeResolver` (package-private constructor). It is the object the analytics client binds tenant, campaign and scope codes from.
 
 `meta/context/_search`:
 
 - With `contextId`: the resolved scope of that campaign, or the error of the resolution.
-- Without `contextId`: one entry per campaign the user has a staff assignment in. A campaign that resolves to `SCOPE_DENIED` is left out; any other error fails the call. No campaign gives an empty list.
-- Each entry: role mapping fields, boundary roots with the role's boundary type, the role's features and templates, the default formats, channels and schedule types of the templates file, and the limits.
+- Without `contextId`: one entry per covered campaign. A campaign that resolves to `SCOPE_DENIED` is left out; any other error fails the call. No campaign gives an empty list.
+- Each entry: campaign name, type and dates, role mapping fields (`role.scopeLevel` is the boundary type of the area), boundary roots, the role's features and templates, the default formats, channels and schedule types of the templates file, and the limits.
 
 `meta/audit/_search`:
 
@@ -144,8 +134,26 @@ Resolution (`ScopeResolver`, DESIGN section 6):
 
 - Lists the datasets read by the templates allowed for the caller's mapped roles (all of them, since no campaign is named), filtered by `criteria.codes`, in the order the templates name them, paged with `limit` and `offset`.
 - Columns are only those the sheets of those templates show, measures included; filters are the union of those templates' filters. Codes only, never labels.
-- `personalData` is true for a personal-data column, a conditional one (with `personalDataWhen`) and a looked-up one. `masked` is true for such a column unless every mapped role of the caller sees personal data. A `list` column is shown as `string`, the contract having no list type.
+- `personalData` is true for a personal-data column, a conditional one (with `personalDataWhen`) and a looked-up one. `masked` is true for such a column unless every mapped role of the caller sees personal data and so does the scope in every covered campaign. A `list` column is shown as `string`, the contract having no list type.
 - `access.minBoundaryLevel` is not applied here, because no scope exists without a campaign; the spec resolver applies it on the scope of each run.
+
+`templates/_search` and `templates/_get`:
+
+- List the system templates that the role of the caller's resolved scope may run, at that scope's level (`access.minBoundaryLevel`) and for that campaign type. Without `contextId`, and always for `_get`, a template counts when it fits at least one of the caller's campaigns.
+- An allowed template whose dataset has no source is returned with `enabled` false.
+- `_search` returns the short form; `_get` adds filters, sheets, formats, schedule types and channels. A system template has version `1` only.
+- A template the caller may not run answers `NOT_FOUND`, the same as an unknown code.
+- Saved templates are not listed yet: `templates/_create` answers `501`, so none can exist.
+
+`reports/_download` and `GET <public base path>/files/<link>`:
+
+- `_download` resolves the caller's scope again for the run's campaign and gives one `downloadPath` per part, valid for `downloadLinkLifetime` of `limits.json`. Each call writes one `REPORT_DOWNLOADED` audit row with the part numbers; fetching a link writes none.
+- An unknown run, a run the caller may not see, or an unknown part answers `NOT_FOUND`. A run that is not `COMPLETED` answers `RUN_NOT_READY`. A completed run without files answers `FILE_EXPIRED`.
+- An owner whose scope key changed since the run (other areas or role) gets `OUT_OF_SCOPE`, audited as `SCOPE_REFUSED`.
+- The link holds tenant, run, part, user and the expiry, signed with HMAC-SHA256 and compared in constant time. It never holds the file store reference. It is encoded, not encrypted.
+- The `GET` checks the signature and expiry, then resolves the scope and visibility of the user in the link once more, with the roles the user has now in the platform database. A changed or expired link, or lost access, answers `NOT_FOUND`. A file the store no longer has answers `FILE_EXPIRED`.
+- The file is streamed as an attachment with `nosniff` and `no-store`. When the store fails after the first bytes, the connection is dropped, so a cut file never looks complete.
+- Limit: a `GET` carries no `RequestInfo`, so the service cannot compare the user who fetches with the user in the link. The gateway must require the user's token on this path. Until the service can check that token's user, another signed-in user who holds the link can fetch the file until it expires. Treat links as secrets: the service never logs them, and the gateway should not log this path.
 
 ## Analytics store
 
@@ -163,23 +171,40 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 | `report.analytics.query-timeout` | `REPORT_ANALYTICS_QUERY_TIMEOUT` | `PT60S`, sent as `max_execution_time` |
 | `report.analytics.max-result-rows` | `REPORT_ANALYTICS_MAX_RESULT_ROWS` | `10000`, ceiling for small results held in memory |
 | `report.analytics.retries` | `REPORT_ANALYTICS_RETRIES` | `2`, on connection failures only |
+| `report.analytics.max-concurrent` | `REPORT_ANALYTICS_MAX_CONCURRENT` | `3`, queries at once per service instance; keep it below the account's own limit |
+| `report.analytics.max-queue-wait` | `REPORT_ANALYTICS_MAX_QUEUE_WAIT` | `PT30S`, longest wait for a free slot, then `ANALYTICS_UNAVAILABLE` |
 
 - Use a read-only account. The client sends one setting, `max_execution_time`, so the account needs `readonly = 2` or a profile that allows it. The tests run as such an account.
 - Every query is SQL text with named server-side parameters (`{name:Type}`). There is no way to pass a pre-formatted value.
-- A scoped query (`stream`, `list`) takes a `ResolvedScope`. The client binds `{tenant_id:String}`, `{context_id:String}`, `{scope_codes:Array(String)}` and, when used, `{scope_level:UInt8}` from it. SQL that does not use the first three is refused before it is sent.
-- An allow-listed lookup is named in `AnalyticsStorePort.Lookup` and bound to exactly one SQL text. The adapter that owns it registers the SQL once at start-up (`register`); registering other SQL under the same name is refused, and `lookup` takes only the name, so no other SQL can run as a lookup. A lookup runs before a scope exists, so the client binds `{tenant_id:String}`, `{user_id:String}` and, when used, `{context_id:String}` from the caller. SQL that does not use tenant and user cannot be registered.
+- A scoped query (`stream`, `list`) takes a `ResolvedScope`. The client binds `{tenant_id:String}`, `{scope_codes:Array(String)}` and, when used, `{context_id:String}` (root project id, for project tree queries), `{campaign_number:String}` (the root project's `reference_id`, for the marts) and `{scope_level:UInt8}` from it. SQL that does not use the tenant, the scope codes and at least one of the two campaign ids is refused before it is sent, and so is a `campaign_number` query for a campaign that has no number.
+- An allow-listed lookup is named in `AnalyticsStorePort.Lookup` and bound to exactly one SQL text. The adapter that owns it registers the SQL once at start-up (`register`); registering other SQL under the same name is refused, and `lookup` takes only the name, so no other SQL can run as a lookup. A lookup runs before a scope exists, so the client binds `{tenant_id:String}` and, when used, `{user_id:String}` and `{context_id:String}` from the caller. SQL that does not use the tenant cannot be registered.
 - Callers cannot pass a value under these reserved names, cannot pass a parameter the SQL does not use, and cannot send SQL that holds a comment.
 - `stream` hands rows to a callback one at a time; the callback returns `false` to stop. `list` holds at most `max-result-rows` rows and fails above it.
-- Store unreachable, timeout, quota and memory limits answer `ANALYTICS_UNAVAILABLE` (503). Any other store error is an internal error. Logs hold the query id and the ClickHouse error code, never the server message, which can quote SQL or data.
+- A query holds its slot until its last row is read, so a row callback must not start another query.
+- Store unreachable, timeout, quota, memory and concurrency limits (the service's own and the server's) answer `ANALYTICS_UNAVAILABLE` (503). Any other store error is an internal error. Logs hold the query id and the ClickHouse error code, never the server message, which can quote SQL or data.
+
+### Labels
+
+`AnalyticsLabels` implements `LocalizationPort`: codes and a locale give texts, for one tenant. A code can appear in several modules; the newest value that is not empty wins, and a code with no text is its own label.
+
+| Property | Environment variable | Default |
+|---|---|---|
+| `report.localization.table` | `REPORT_LOCALIZATION_TABLE` | `boundary_hierarchy_localization_dim` |
+| `report.localization.default-locale` | `REPORT_LOCALIZATION_DEFAULT_LOCALE` | `en_IN`, used when a request names none |
+| `report.localization.batch-size` | `REPORT_LOCALIZATION_BATCH_SIZE` | `1000` codes per query |
+
+### Area picker
+
+`meta/boundaries/_search` returns the direct children of `parentCode` in the campaign's project tree, ordered by code, with labels; without `parentCode` it returns the caller's roots. `ScopeService` checks the parent first: a parent outside the scope answers `OUT_OF_SCOPE` and is audited. `type` is the boundary type of `boundary-hierarchy.json` at that depth, the same value the `boundary_level` filter takes.
 
 ### File store
 
-- `report.filestore.adapter` chooses the adapter: `s3` or `egov`. It has no default; an unset value stops start-up.
+- `report.filestore.adapter` chooses the adapter: `s3`, `egov` or `db`. It has no default; an unset value stops start-up.
 - Only the chosen adapter's settings are read. The port is `FileStorePort`: `put`, `open` (streamed) and `delete`, each with a tenant id.
 
 | Setting | Environment variable | Meaning |
 |---|---|---|
-| `report.filestore.adapter` | `REPORT_FILESTORE_ADAPTER` | `s3` or `egov`; required |
+| `report.filestore.adapter` | `REPORT_FILESTORE_ADAPTER` | `s3`, `egov` or `db`; required |
 | `report.filestore.idle-timeout` | `REPORT_FILESTORE_IDLE_TIMEOUT` | Longest silence on the connection before a try fails; not a limit on the whole transfer (60s) |
 | `report.filestore.retry.attempts` | `REPORT_FILESTORE_RETRY_ATTEMPTS` | Total tries per call, first included (3) |
 | `report.filestore.retry.initial-delay` | `REPORT_FILESTORE_RETRY_INITIAL_DELAY` | Wait before the second try (500ms) |
@@ -197,7 +222,9 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 | `report.filestore.s3.path-style` | `REPORT_FILESTORE_S3_PATH_STYLE` | Path-style addressing, needed by most self-hosted stores (false) |
 | `report.filestore.s3.key-prefix` | `REPORT_FILESTORE_S3_KEY_PREFIX` | Optional prefix before `<tenant>/<random id>` |
 | `report.filestore.s3.connect-timeout` | `REPORT_FILESTORE_S3_CONNECT_TIMEOUT` | Connect time limit (5s) |
+| `report.filestore.db.chunk-size` | `REPORT_FILESTORE_DB_CHUNK_SIZE` | Bytes per stored chunk, at most 64MB (1MB) |
 
+- `db` keeps files in the service's own Postgres (`report_file`, `report_file_chunk`). A file is cut into chunks, one statement each, inside one transaction, so a reader sees the whole file or none. Reading fetches one chunk at a time and holds no connection in between. The reference is a random uuid that only opens under its own tenant.
 - S3 object keys are `<prefix>/<tenant>/<random uuid>`; the user-facing file name is never part of the key. The key is the reference, and a reference only opens under its own tenant.
 - The `egov` reference is the `fileStoreId`; the tenant of the run is sent on upload and download. The standard file store has no delete, so `delete` does nothing there. A retried upload can leave an extra stored copy that cannot be removed.
 - The idle timeout is a socket read timeout on both adapters, so large files may take as long as they keep moving. Uploads are streamed from the file; there is no limit on the time an upload write may block.
@@ -279,8 +306,12 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 | `report.query.max-slices` | `REPORT_QUERY_MAX_SLICES` | `200`, most values a sheet may be split or pivoted into; a spec above it is refused as `INVALID_SPEC` |
 | `report.query.database-overrides.<name>` | none | Database name to read instead of `<name>` in dataset sources, for a deployment whose workspace database differs. Both names must be plain identifiers |
 | `report.query.tables.individual` | `REPORT_QUERY_TABLES_INDIVIDUAL` | `analytics.stg_individual`, the table the `individual.*` lookups read |
-| `report.query.tables.coverage-targets` | `REPORT_QUERY_TABLES_COVERAGE_TARGETS` | `analytics.dm_targets_base`, targets for the `coverage` builder |
-| `report.query.tables.coverage-reached` | `REPORT_QUERY_TABLES_COVERAGE_REACHED` | `analytics.dm_smc_administered_by_beneficiary`, children reached for the `coverage` builder |
+| `report.query.tables.coverage-targets` | `REPORT_QUERY_TABLES_COVERAGE_TARGETS` | `analytics.stg_project_target`, targets per project for the `coverage` builder |
+| `report.query.tables.coverage-reached` | `REPORT_QUERY_TABLES_COVERAGE_REACHED` | `analytics.stg_project_task`, deliveries per project for the `coverage` builder |
+| `report.query.tables.coverage-resources` | `REPORT_QUERY_TABLES_COVERAGE_RESOURCES` | `analytics.stg_task_resource`, resources used per delivery for the `coverage` builder |
+| `report.query.coverage.delivered-statuses` | `REPORT_QUERY_COVERAGE_DELIVERED_STATUSES` | `ADMINISTRATION_SUCCESS`, comma-separated task statuses that count as reached |
+| `report.query.coverage.beneficiary-type` | `REPORT_QUERY_COVERAGE_BENEFICIARY_TYPE` | `INDIVIDUAL`, the target rows that count |
+| `report.query.coverage.cycle-field` | `REPORT_QUERY_COVERAGE_CYCLE_FIELD` | `cycleIndex`, the key in the task's details that holds the cycle number |
 | `report.query.tables.household-distribution` | `REPORT_QUERY_TABLES_HOUSEHOLD_DISTRIBUTION` | `unifyhack_workspace.rpt_household_distribution`, deliveries for the `household_coverage` builder |
 | `report.query.tables.registration-cells` | `REPORT_QUERY_TABLES_REGISTRATION_CELLS` | `unifyhack_workspace.rpt_registration_location_cells`, location squares for the `registration_anomalies` builder |
 
@@ -313,7 +344,7 @@ Query building (`core.query.QueryBuilder`) turns one sheet of a `ResolvedSpec` i
 - Pivot sheets group by `groupBy`, or by their first column when the template has none, and take the largest value of the other columns. A column that repeats per cycle or per campaign day expands to one column per value, with `repeatValue` set; adjacent columns that repeat per the same thing expand together (all for cycle 1, then all for cycle 2). Values come from the `cycle` filter, or else from the distinct cycles or days in scope. Numbers in a repeated column are added up per value; other values take the largest. A column that repeats per checklist question, or per something other than the sheet's `pivotBy`, is refused.
 - Split: `ReportQueries.slices(spec, sheet)` first reads the distinct split values under scope (and the pivot values), then the caller runs `rows(spec, sheet, slice, window)` once per value. A split by `boundary` uses the level of the `boundary_level` filter, or else the level below the scope. Split values are compared as text and bound.
 - Dataset builders: a dataset with a `builder` gets its rows from a small registry in `QueryBuilder` (`DatasetBuilder`, one class per builder). A builder writes the subquery the sheet then reads as its table: it binds tenant, campaign and scope on every table it reads through the same helpers, takes its tables from `report.query.tables` (checked at start), and declares the filters it applies itself. The sheet query applies tenant, campaign and scope again on the builder's rows. An unknown builder is refused.
-- `coverage`: targets (`INDIVIDUAL`) at the sheet's boundary level, one row per cycle, joined to the unique children given a successful dose per area and cycle (cycle 0 left out), with the date range on the dose date in the run timezone. Cycles are the `cycle` filter or every cycle with doses in scope. Without the `cycle` column exactly one cycle must be chosen, because targets are per cycle.
+- `coverage`: one row per area and cycle at the sheet's boundary level, for every area of the campaign's project tree (`ProjectTree`, where `contextId` is the root project id) inside the scope. `target` is the sum of the configured beneficiary type on projects exactly at that level, 0 when there is none. `reached` is the number of different beneficiaries with a configured delivered status, counted at that level from every project at or below it; the date range applies to the time of delivery in the run timezone. Tables are read with `FINAL`, so a delivery that was later deleted or changed status is not counted. Only the cycle number is taken out of the task's details; a delivery without one is left out. A sheet below the level where deliveries are recorded has no cycles, so it is empty unless a cycle is chosen. Cycles are the `cycle` filter or every cycle with deliveries in scope. Without the `cycle` column exactly one cycle must be chosen, because targets are per cycle. `quantity` adds up the resources of the counted deliveries; it is read only when the sheet shows that column, because it roughly doubles the query time.
 - `household_coverage`: households, people and nets registered (the dataset source) against households, people and nets with a successful delivery, per area at the sheet's boundary level. Each side is scoped and takes the date range on its own date (registration, distribution).
 - `registration_anomalies`: per user and area, the most registrations in one minute, the minutes at or above `per_minute_threshold` and when they were (run timezone), and the total; joined to the user's busiest location square (count and centre) from the squares table, limited to the users in scope and, below the top level, to squares in scope. The date range applies to the minutes in the run timezone; squares carry no time. The square size is fixed by the prepared table, so a `radius_m` sent in the request is refused.
 - Array values (such as `times_over_threshold`) come back from the client as its `ArrayValue`; `asList()` gives the items.
@@ -347,6 +378,54 @@ Package `org.egov.hcm.report.core.export`. Library code only: no controller, no 
 | `report.export.bytes-per-cell.<format>` | `REPORT_EXPORT_BYTES_PER_CELL_CSV`, `_XLSX`, `_PDF`, `_DEFAULT` | `12`, `8`, `30`, `10`; a format with no entry uses `default`. Only feeds `approxSizeMb` |
 | `report.export.max-sheets-per-workbook` | `REPORT_EXPORT_MAX_SHEETS_PER_WORKBOOK` | `100` |
 | `report.export.temp-dir` | `REPORT_EXPORT_TEMP_DIR` | `<java.io.tmpdir>/report-service` |
+
+## Report runs
+
+Package `org.egov.hcm.report.core.run` connects the query engine, the writers, the run store and the workflow.
+
+`reports/_preview` (`PreviewService`, `ReportPlanner`):
+
+- Resolves scope through `ScopeService` (a refused area is audited), resolves the spec, then reads the store once per sheet for the row count, plus once per split or pivot for its values. No row is read.
+- Sample rows are made up from the column types; every column that is, or may be, masked for the caller shows the configured mask. The count is `previewSampleRows`, at most 20 (contract).
+- A row count above `warnRows`, or a PDF above its row limit, adds the `LARGE_REPORT` advisory. Suggestions, best first: another format (PDF only), the later half of the date range, one boundary level up (aggregates), split by child boundary, drop the masked columns. Each `specPatch` can be merged and previewed again. A row count above `hardMaxRows` answers `HARD_LIMIT_EXCEEDED`.
+- A format the template does not offer answers `INVALID_SPEC`.
+
+`reports/_create` (`RunService`):
+
+- A known `idempotencyKey` of the caller returns the first run without reading the store; another body under the same key answers `IDEMPOTENCY_KEY_CONFLICT`. The body is the spec, `acknowledgeLarge` and `private`; the order of filters does not matter.
+- Plans the report as the preview does. A PDF above its row limit answers `FORMAT_LIMIT_EXCEEDED`, a format with no writer `INVALID_REQUEST`, and a large report without `acknowledgeLarge` `LARGE_REPORT_NOT_ACKNOWLEDGED`.
+- Stores the resolved spec as `QUEUED`, audits `REPORT_CREATED` (and `LARGE_REPORT_ACKNOWLEDGED`), then triggers the workflow `report-generate` with the run key `report__<run id>` and the conf `{runId, tenantId}`.
+- A failed trigger is logged with the run id and code; the run stays `QUEUED` and is returned. A replay of the same request while the run is `QUEUED` triggers it again; the fixed run key keeps it to one workflow run.
+
+`internal/runs/_execute` (`RunExecutor`):
+
+- Answers the run's state at once; the work goes on in the background. A finished run is returned unchanged, so the workflow repeats the call to wait.
+- One caller claims the run. At most `runExecutorThreads` runs work at once in one instance; above that the run stays `QUEUED` until a later call finds a free slot.
+- A working run renews its lease every `heartbeat` and reads the cancel flag at the same time. A `RUNNING` run whose lease ran out (the instance died) is claimed by the next call and starts from the beginning. Each claim writes a new `attempt_id`; every later change of the run needs it, so a worker that lost its claim cannot change the run and deletes the files it stored.
+- The owner's roles are read from the user directory and the scope is resolved again. No role, or a scope key other than the stored one, fails the run with `SCOPE_DENIED` or `OUT_OF_SCOPE`.
+- Rows go from the store to the writer one at a time, in windows of the format's row limit. Personal-data columns are masked before the writer unless the role mapping allows them. A conditional column is masked when its condition matches, is empty or is itself a total. When a sheet is split by a hidden personal column its sheets are numbered.
+- Area codes, headers and sheet names become labels when a `LocalizationPort` is present; a missing label, or the label source down, leaves the code.
+- Several files are zipped when the template's `zipParts` is true. Files are stored before the run is `COMPLETED`. On a failure or a cancel, stored files are deleted; the temp directory is always deleted.
+- An instance that dies leaves files behind. At startup (`Leftovers`) run directories older than `leftover-age` are deleted from the temp root, links are left alone, and the `db` file store deletes files of that age that no run refers to. The `s3` and `egov` stores do not clean up such files.
+- A retryable failure (analytics store, scope source, export) starts the run again up to `attempts` times; the file store has its own retries. Then the run is `FAILED` with the catalogue code, a short reason and `retryable`.
+
+| Setting | Environment variable | Meaning |
+|---|---|---|
+| `report.run.lease` | `REPORT_RUN_LEASE` | Longest silence before a running run counts as abandoned (PT2M) |
+| `report.run.heartbeat` | `REPORT_RUN_HEARTBEAT` | Time between lease renewals and cancel checks, shorter than the lease (PT5S) |
+| `report.run.attempts` | `REPORT_RUN_ATTEMPTS` | Total tries of a run, first included (3) |
+| `report.run.retry-delay` | `REPORT_RUN_RETRY_DELAY` | Wait before the second try (PT5S) |
+| `report.run.retry-multiplier` | `REPORT_RUN_RETRY_MULTIPLIER` | Growth of the wait between tries (2.0) |
+| `report.run.queued-check-after` | `REPORT_RUN_QUEUED_CHECK_AFTER` | Age at which a queued run is checked against the workflow, and the time between checks (PT1M) |
+| `report.run.leftover-age` | `REPORT_RUN_LEFTOVER_AGE` | Age at which files of an unfinished run are deleted at startup. Must be longer than the longest run (PT24H) |
+
+`reports/_search`, `_get`, `_cancel`:
+
+- With `contextId`, `_search` returns the caller's runs, plus the runs of the same scope key that are not private when the role's history visibility is `SCOPE`. Without `contextId` it returns the caller's own runs of every campaign.
+- `_get` and `_cancel` find the run's campaign, resolve the caller's scope there and apply the same visibility. A run that is not visible, or whose campaign the caller has no access to, answers `NOT_FOUND`.
+- `_get` checks a stuck run against the workflow. A run `QUEUED` longer than `queued-check-after` is triggered again when the workflow does not know it, and fails with `WORKFLOW_UNAVAILABLE` (retryable) when its workflow ended. A `RUNNING` run whose lease ran out and whose workflow ended fails with `EXPORT_FAILED` (retryable). With the workflow engine down the run is returned unchanged.
+- Only the owner may cancel; another user who sees the run gets `FEATURE_NOT_ALLOWED`. A queued run is `CANCELLED` at once, a running one at the next heartbeat. A first accepted cancel is audited as `REPORT_CANCELLED`. A cancelled run is returned unchanged, a finished one answers `RUN_NOT_CANCELLABLE`.
+- `RunMapper` is the only place that turns a stored run into the contract's `Run`; it never copies the file store reference.
 
 ## Generator notes
 

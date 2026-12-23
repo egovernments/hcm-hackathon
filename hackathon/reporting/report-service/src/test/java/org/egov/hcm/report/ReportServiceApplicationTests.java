@@ -44,9 +44,9 @@ class ReportServiceApplicationTests {
 
     @Test
     void unimplementedOperationAnswers501() throws Exception {
-        mvc.perform(post("/report-service/v1/reports/_preview")
+        mvc.perform(post("/report-service/v1/reports/_share")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(requestExample("/reports/_preview", "coverageByDistrict"))))
+                        .content(json.writeValueAsString(requestExample("/reports/_share", null))))
                 .andExpect(status().isNotImplemented());
     }
 
@@ -55,7 +55,8 @@ class ReportServiceApplicationTests {
         String body = json.writeValueAsString(requestExample("/internal/runs/_execute", null));
         mvc.perform(post("/report-service-internal/v1/internal/runs/_execute").header("Authorization", "Bearer " + credential)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isNotImplemented());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.Errors[0].params.id").isNotEmpty());
         mvc.perform(post("/report-service/v1/internal/runs/_execute").header("Authorization", "Bearer " + credential)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isNotFound());
@@ -66,7 +67,7 @@ class ReportServiceApplicationTests {
         mvc.perform(post("/report-service/v1/meta/context/_search")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(ContextSearchTests.request(ContextSearchTests.NATIONAL,
-                                "NATIONAL_SUPERVISOR", "tenant.a", "CTX-A"))))
+                                "NATIONAL_SUPERVISOR", "north", "n0"))))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.Errors[0].code").value("SCOPE_SOURCE_UNAVAILABLE"))
                 .andExpect(jsonPath("$.Errors[0].params.retryAfterSeconds").value("30"));

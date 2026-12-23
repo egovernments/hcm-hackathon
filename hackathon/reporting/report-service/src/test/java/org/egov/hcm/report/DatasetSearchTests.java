@@ -38,12 +38,16 @@ class DatasetSearchTests {
     JsonMapper json;
 
     static Map<String, Object> request(String role, List<String> codes, Object... paging) {
+        return request(TestPlatformDb.TOP_USER, role, codes, paging);
+    }
+
+    static Map<String, Object> request(String user, String role, List<String> codes, Object... paging) {
         Map<String, Object> requestInfo = new LinkedHashMap<>(Map.of("apiId", "test-ui", "ver", "1.0", "msgId", "msg-test-02"));
         if (role != null) {
-            requestInfo.put("userInfo", Map.of("uuid", "00000000-0000-4000-8000-000000000001", "tenantId", "tenant.a",
-                    "roles", List.of(Map.of("code", role, "tenantId", "tenant.a"))));
+            requestInfo.put("userInfo", Map.of("uuid", user, "tenantId", "north",
+                    "roles", List.of(Map.of("code", role, "tenantId", "north"))));
         }
-        Map<String, Object> criteria = new HashMap<>(Map.of("tenantId", "tenant.a"));
+        Map<String, Object> criteria = new HashMap<>(Map.of("tenantId", "north"));
         if (codes != null) {
             criteria.put("codes", codes);
         }
@@ -87,6 +91,8 @@ class DatasetSearchTests {
                 .andExpect(jsonPath(holder + ".masked", contains(true)))
                 .andExpect(jsonPath("$.datasets[0].columns[?(@.code == 'received')].masked", contains(false)));
         search(request("DISTRICT_SUPERVISOR", List.of("beneficiary_delivery")))
+                .andExpect(jsonPath("$.datasets[0].columns[?(@.code == 'beneficiary_name')].masked", contains(true)));
+        search(request(TestPlatformDb.DISTRICT_USER, "DISTRICT_SUPERVISOR", List.of("beneficiary_delivery")))
                 .andExpect(jsonPath("$.datasets[0].columns[?(@.code == 'beneficiary_name')].personalData", contains(true)))
                 .andExpect(jsonPath("$.datasets[0].columns[?(@.code == 'beneficiary_name')].masked", contains(false)));
     }
@@ -104,8 +110,8 @@ class DatasetSearchTests {
     }
 
     @Test
-    void unmappedRoleGetsNothingAndAMissingUserIsDenied() throws Exception {
-        search(request("NO_SUCH_ROLE", null)).andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(0));
+    void unmappedRoleGetsCoverageAndAMissingUserIsDenied() throws Exception {
+        search(request("NO_SUCH_ROLE", null)).andExpect(status().isOk()).andExpect(jsonPath("$.datasets[*].code", contains("coverage")));
         search(request(null, null)).andExpect(status().isForbidden()).andExpect(jsonPath("$.Errors[0].code").value("SCOPE_DENIED"));
     }
 
