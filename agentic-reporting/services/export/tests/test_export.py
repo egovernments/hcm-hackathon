@@ -320,7 +320,7 @@ def small_values(spec, rules):
 
 
 class Maps(unittest.TestCase):
-    """One pin for each place, as Studio draws them."""
+    """One pin for each place, as the app draws them."""
     F = [{"dimension": "campaign", "op": "eq", "value": "SMC 2026"}]
 
     def spec(self, **s):

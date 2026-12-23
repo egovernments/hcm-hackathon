@@ -1,5 +1,5 @@
 // The Data part on its own: map, list and the page for one thing. Copy this folder; it needs React, d3-delaunay,
-// lucide-react and the shared tokens, and nothing else from Atlas.
+// lucide-react and the shared tokens, and nothing else.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ListView, MapView, useCounts, type Ask, type ListWords } from "./MapView";
 import { ThingPanel, type ThingProps } from "./ThingPanel";

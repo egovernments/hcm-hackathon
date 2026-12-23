@@ -177,7 +177,7 @@ test("emailing or scheduling gives view access; repeats are harmless; the owner 
   assert.ok((await s.call("district", "GET", `/reports/${r.id}?scoped=1`)).body.scoped.spec.sections[0].query.filters.some((f) => f.value === "Belepim"));
   const log = async () => (await s.call("analyst", "GET", "/audit?action=report.grant")).body.entries;
   assert.deepEqual((await log())[0].detail.with, [{ person: "district" }, { person: "district-2" }]);
-  // Guide's own way, before and after ours: same access, one grant each, an edit right survives
+  // Giving access on its own, before and after a schedule does: same access, one grant each, an edit right survives
   const access = (await read("state")).body.report.access.with;
   assert.equal((await s.call("state", "PUT", `/reports/${r.id}/access`, { level: "shared", with: [...access, { role: "district", right: "view" }, { person: "district", right: "edit" }] })).status, 200);
   assert.ok((await mail("state", ["role:district"], "again")).body.share.accessGiven.every((a) => !a.isNew)); assert.equal((await log()).length, 1);

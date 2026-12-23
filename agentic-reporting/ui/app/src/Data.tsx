@@ -11,7 +11,7 @@ import { find } from "./guide/find.ts";
 import { reasonName } from "./frame/words.mjs";
 import * as g from "./guide/store.ts";
 
-/* What the campaign recorded. The map, list and pages are Atlas's (src/atlas); this file gives them the campaign, the person's
+/* What the campaign recorded. The map, list and pages are in src/atlas; this file gives them the campaign, the person's
    own area, and somewhere to go: an answer in Ask, a ready-made report, or a part in the editor. */
 const small = (n: unknown) => typeof n === "number" && n > 0 && n < 10;
 /** Questions asked in the same moment go to the sharing service together. It adds the role's area, so nothing wider is ever read. */

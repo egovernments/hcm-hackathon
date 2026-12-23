@@ -1,4 +1,4 @@
-"""Maps as Studio draws them (ui/studio/server/server.mjs byPlace, ui/studio/src/MapFigure.tsx): one pin per place at the average of its
+"""Maps as the app draws them (ui/app/server/server.mjs byPlace, ui/app/src/MapFigure.tsx): one pin per place at the average of its
 positions, coloured by its status or value. No single position leaves this module unless it is a flagged spot in an internal copy, rounded."""
 import math
 
@@ -19,7 +19,7 @@ def homes_in(q, cfg):
 
 
 def squares(rows, cols, cfg):
-    """Homes with no place to group them by: counts in map squares, and no square with fewer than five (as Atlas draws them)."""
+    """Homes with no place to group them by: counts in map squares, and no square with fewer than five (as the app draws them)."""
     ks = [c["key"] for c in cols]
     la, lo = ks.index("lat"), ks.index("lon")
     at = [(r[la], r[lo]) for r in rows if isinstance(r[la], (int, float)) and isinstance(r[lo], (int, float))]
@@ -39,7 +39,7 @@ def squares(rows, cols, cfg):
 
 
 def value_question(sec_measure, q, w):
-    """The figure behind each pin, asked as Studio asks it: by the pin's place, under the same filters."""
+    """The figure behind each pin, asked as the app asks it: by the pin's place, under the same filters."""
     m = w.measures.get(sec_measure) or {}
     more = []
     if covers(sec_measure, w):

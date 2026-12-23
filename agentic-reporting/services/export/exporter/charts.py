@@ -322,7 +322,7 @@ def pin_marks(sec):
 
 
 def sign(c, x, y, r, what):
-    """The white sign in a pin's head: the same ones Studio uses."""
+    """The white sign in a pin's head: the same ones the app uses."""
     c.setFillColor(HexColor("#FFFFFF")); c.setStrokeColor(HexColor("#FFFFFF"))
     if what == "square":
         return

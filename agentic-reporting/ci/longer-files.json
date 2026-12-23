@@ -30,7 +30,7 @@
  "services/export/exporter/charts.py": 453,
  "services/export/exporter/small.py": 451,
  "services/export/exporter/docx_out.py": 443,
- "ui/app/server/server.mjs": 439,
+ "ui/app/server/server.mjs": 438,
  "platform/engine/gate/test/heard.test.mjs": 435,
  "platform/access/console/ui/app.js": 431,
  "ui/app/src/lib.ts": 431,

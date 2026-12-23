@@ -276,7 +276,7 @@ actions:
     who: [national]               # the mails there carry reports from every area
   open_old_demos:
     label: Open the report writer
-    who: [national]               # it has no limits of its own. Atlas, Studio and Guide used this too, until they were closed on 22 December 2026
+    who: [national]               # it has no limits of its own.
   manage_people:
     label: Add people and set their role and places
     who: [admin]

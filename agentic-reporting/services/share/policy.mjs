@@ -307,7 +307,7 @@ const dimensionsOf = (q, filters = []) => [q.dimension, q.by, q.color, q.label, 
 // even when it is coloured by ward, so this lists what is allowed rather than what is not.
 const SITES = new Set(["facility_cycles", "facilities"]);
 const PIN_PLACES = new Set(["facility", "ward", "lga", "state"]);
-/** A map may show one pin per facility, ward, LGA or state. The place is in `label`, or in `color` when there is no label (Studio writes both ways). */
+/** A map may show one pin per facility, ward, LGA or state. The place is in `label`, or in `color` when there is no label (the app writes both ways). */
 function unsafeMap(q) {
   if (!SITES.has(q.entity)) return "it would show where households are; use a map of facilities, wards, districts or states";
   if (!PIN_PLACES.has(q.label ?? q.color)) return "a map needs one pin for each facility, ward, district or state";

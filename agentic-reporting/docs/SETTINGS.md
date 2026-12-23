@@ -42,6 +42,7 @@ Some programs also have an older name of their own, such as `WRITER_LENS`, `SHAR
 | `ENGINE_RULES` | Folder with the engine's rules, `gate/rules` unless set |
 | `ENGINE_SIGNIN_URL`, `ENGINE_SIGNIN_PORT` | The engine's entrance with Keycloak: its address for people, and its port |
 | `ENGINE_THINK` | The engine's stand-in for a model: `stand-in` unless set, or `off` |
+| `ENGINE_EMAIL`, `ENGINE_EMAIL_KEY_FILE`, `ENGINE_EMAIL_AT` | `test-inbox` sends the engine's emails to the test inbox; off unless set. The file with its key for the share service, and that service's address on this machine, `http://127.0.0.1:8515` unless set |
 | `ENGINE_REAL_MODEL`, `ENGINE_SPEND_FILE` | Both are needed, with a key, before the engine asks a real model. It costs money |
 | `TASKS_PORT` | Background tasks, served by the files service |
 | `BIND` with `IDENTITY_PORT`, `SUPERSET_PORT`, `CLICKHOUSE_PORT`, `S3_PORT`, `INBOX_PORT` | Ports of the containers |

@@ -38,7 +38,7 @@ const autoTitle = (pack: Pack, s: Section): string => {
   if (q.kind === "rows") return s.title;
   return m;
 };
-/* Keep a title someone typed; refresh one Studio wrote. */
+/* Keep a title someone typed; refresh one the app wrote. */
 export const retitle = (pack: Pack, before: Section, after: Section): Section => // A title someone typed stays; one that came with the template would now describe the wrong thing.
   (before as any).auto !== false || !before.title ? { ...after, title: autoTitle(pack, after), auto: true } as Section : after;
 

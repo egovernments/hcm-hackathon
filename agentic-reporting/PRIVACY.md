@@ -44,7 +44,7 @@ So Ask AI can send more than totals. If a role may see single visits or distribu
 |---|---|---|
 | Who opened what: data service, access console, app, report writer, files service, SQL page, front door | time, organisation, person id, action, id of the thing, refused or not; no figures, nothing typed | 30 days |
 | Activity list of the share service | who did what with which report, its title, who it was sent to, and why something was refused | no end yet; it can't be changed or deleted |
-| Log of the engine (`platform/engine/state`) | every event with its text, also reports about a child's health, and the messages its stand-ins show | no end yet; delete the folder to begin again |
+| Log of the engine (`platform/engine/state`) | every event with its text, also reports about a child's health, and the messages its stand-ins show. If email to the test inbox is on, the share service keeps those emails with its sent messages | no end yet; delete the folder to begin again |
 | Reports, templates, schedules and sent messages, with their figures | what people saved or sent | no end yet |
 | SQL page | each statement as typed, with the person's account name | no end yet |
 | Files service | links given out and files received, with the person's id; uploaded data files | no end yet; uploaded data files 7 days |

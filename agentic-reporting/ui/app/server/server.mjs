@@ -1,5 +1,5 @@
 // The app's one small server: static files, plus proxies so the browser only ever talks to this origin.
-//   /lens/*    -> data API (GET only; Studio never edits boards)
+//   /lens/*    -> data API (GET only; the app never edits boards)
 //   /export/*  -> export service    /share/* -> roles, sharing, schedules
 //   /studio/*  -> helpers that call the data API: parsed rows, and "which choices are valid here"
 import { explained } from "./explained.mjs";
@@ -124,7 +124,7 @@ async function getAsOf() {
   return asOfWait;
 }
 
-// No place to group by: put positions in squares (Atlas's rule). The finest squares that still hold nearly all positions in
+// No place to group by: put positions in squares. The finest squares that still hold nearly all positions in
 // groups of five or more, with at most a few hundred pins. Smaller groups are left out and counted.
 function bySquare(q, v, least) {
   const at = v.rows.filter(([a, o]) => typeof a === "number" && typeof o === "number"), t = q.color ? v.columns.findIndex((c) => c.key === q.color) : -1, sizes = [0.01, 0.02, 0.05, 0.1, 0.25, 0.5];

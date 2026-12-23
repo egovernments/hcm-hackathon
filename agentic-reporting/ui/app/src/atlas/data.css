@@ -54,7 +54,7 @@
 @media (max-width: 860px) { .country { font-size: var(--text-base); letter-spacing: .1em; } .signpost { display: none; } .country.wild-name { font-size: 1rem; width: 74%; translate: -50% -15%; } }
 
 }
-/* Base rules for use outside Atlas, kept inside the wrapper so they touch nothing else */
+/* Base rules, kept inside the wrapper so they touch nothing else */
 .atlas-data { display: flex; height: 100%; min-height: 0; background: var(--sea); color: var(--text); font: 400 var(--text-base)/var(--leading) var(--font-sans); }
 .atlas-data > section { flex: 1; min-width: 0; display: flex; } .atlas-data > aside { width: clamp(380px, 34%, 540px); overflow-y: auto; background: var(--surface); border-left: var(--border-w) solid var(--border); }
 .atlas-data * { box-sizing: border-box; }
