@@ -199,7 +199,7 @@ src/
     SignIn.jsx                demo user picker
     Home.jsx                  counters, area map or table, filters, flag table
     FlagDetails.jsx           full flag card: evidence, the day's activity, notes, trail
-    Rules.jsx                 rules, editor + preview, drafts waiting, pause and switch on, version history
+    Rules.jsx                 one line per rule with an on/off switch; dialogs to change one; waiting changes on top
     CampaignReview.jsx        campaign manager's look back: outcome, rule review, areas for next round, CSV
     Scoreboard.jsx            response numbers, by rule, by area, brief
   components/                 DIGIT-styled UI pieces (ui.jsx) and flag parts
