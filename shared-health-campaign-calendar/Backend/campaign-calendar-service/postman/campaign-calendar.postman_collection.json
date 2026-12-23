@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Campaign Calendar - shared calendar API",
-    "description": "Shared Health Campaign Calendar backend. Run with the demo profile (sample campaigns), and set the collection variable adminKey to the CALENDAR_ADMIN_KEY in your .env. No login: RequestInfo and authToken are optional.",
+    "description": "Shared Health Campaign Calendar backend. Set the collection variable adminKey to the CALENDAR_ADMIN_KEY in your .env. No demo data needed: folder 3 adds its own test campaigns and folder 14 cancels them. Run it locally, not on the sandbox. No login: RequestInfo and authToken are optional.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -287,10 +287,419 @@
     },
     {
       "name": "3. Check (preview, saves nothing)",
-      "description": "workbench-ui calls this while a campaign is created or edited. Scores follow 'Hackathon Cases': place 40 + dates 30 + campaign type 30 (same type 30, different 0); a flag from 60%, strong from 80%.",
+      "description": "The first requests add this folder's own test campaigns in Nigeria (Kaduna, Kano, Lagos), so nothing depends on demo data; folder 14 cancels them at the end.",
       "item": [
         {
-          "name": "08 Vitamin A in Moma and Mogovolas (strong match, same intervention, busy area)",
+          "name": "00a Test campaign: SMC Round 1 (HCM)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"hcm-pm-smc-{{runId}}\",\n    \"campaignName\": \"SMC Round 1 - Kaduna\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"Ministry of Health\",\n    \"startDate\": 1801440000000,\n    \"endDate\": 1804291199999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kachia\"\n        ]\n      }\n    ],\n    \"tenantId\": \"ng\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00b Test campaign: Polio NID (HCM, confirmed, a series)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"hcm-pm-polio-nid-{{runId}}\",\n    \"campaignName\": \"Polio NID - Kaduna\",\n    \"projectType\": \"POLIO\",\n    \"organisationName\": \"WHO\",\n    \"startDate\": 1801612800000,\n    \"endDate\": 1802131199999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kauru\"\n        ]\n      }\n    ],\n    \"tenantId\": \"ng\",\n    \"seriesId\": \"polio-nid-{{runId}}\",\n    \"stage\": \"CONFIRMED\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00c Test campaign: Vitamin A Kachia (DHIS2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"dhis2-pm-vita-01-{{runId}}\",\n    \"campaignName\": \"Vitamin A Supplementation - Kachia\",\n    \"projectType\": \"VITAMIN_A\",\n    \"organisationName\": \"UNICEF\",\n    \"startDate\": 1801699200000,\n    \"endDate\": 1802303999999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kachia\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"DHIS2\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00d Test campaign: Vitamin A Zaria and Kauru (DHIS2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"dhis2-pm-vita-02-{{runId}}\",\n    \"campaignName\": \"Vitamin A Supplementation - Zaria & Kauru\",\n    \"projectType\": \"VITAMIN_A\",\n    \"organisationName\": \"UNICEF\",\n    \"startDate\": 1801699200000,\n    \"endDate\": 1802217599999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kauru\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"DHIS2\",\n    \"tags\": [\n      \"nutrition\"\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00e Test campaign: Polio, a partner's (MANUAL)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"manual-pm-polio-02-{{runId}}\",\n    \"campaignName\": \"Polio vaccination - Zaria (partner)\",\n    \"projectType\": \"POLIO\",\n    \"organisationName\": \"Rotary volunteers\",\n    \"startDate\": 1801872000000,\n    \"endDate\": 1802476799999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kauru\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"MANUAL\",\n    \"tags\": [\n      \"immunisation\"\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00f Test campaign: Measles-Rubella catch-up (CSV)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"csv-pm-mr-01-{{runId}}\",\n    \"campaignName\": \"Measles-Rubella Catch-up - Nassarawa\",\n    \"projectType\": \"MEASLES_RUBELLA\",\n    \"organisationName\": \"Gavi partner NGO\",\n    \"startDate\": 1803859200000,\n    \"endDate\": 1804723199999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kano\",\n          \"Nassarawa\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"CSV\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00g Test campaign: Measles-Rubella follow-up (DHIS2, confirmed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"dhis2-pm-mr-02-{{runId}}\",\n    \"campaignName\": \"Measles-Rubella follow-up - Nassarawa\",\n    \"projectType\": \"measles-rubella\",\n    \"organisationName\": \"Ministry of Health (EPI)\",\n    \"startDate\": 1804118400000,\n    \"endDate\": 1804895999999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kano\",\n          \"Nassarawa\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"DHIS2\",\n    \"stage\": \"CONFIRMED\",\n    \"tags\": [\n      \"immunisation\"\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00h Test campaign: School deworming (MANUAL)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"manual-pm-deworm-{{runId}}\",\n    \"campaignName\": \"School Deworming - Nassarawa\",\n    \"projectType\": \"DEWORMING\",\n    \"organisationName\": \"Local NGO\",\n    \"startDate\": 1805328000000,\n    \"endDate\": 1805759999999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kano\",\n          \"Nassarawa\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"MANUAL\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00i Test campaign: Bednets Ikeja (HCM)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"hcm-pm-llin-{{runId}}\",\n    \"campaignName\": \"Bednet Distribution - Ikeja\",\n    \"projectType\": \"LLIN\",\n    \"organisationName\": \"Ministry of Health\",\n    \"startDate\": 1806883200000,\n    \"endDate\": 1808265599999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Lagos\",\n          \"Ikeja\"\n        ]\n      }\n    ],\n    \"tenantId\": \"ng\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00j Test campaign: IRS Dala (HCM)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"hcm-pm-irs-{{runId}}\",\n    \"campaignName\": \"Indoor Residual Spraying - Dala\",\n    \"projectType\": \"IRS\",\n    \"organisationName\": \"PMI\",\n    \"startDate\": 1801440000000,\n    \"endDate\": 1803167999999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kano\",\n          \"Dala\"\n        ]\n      }\n    ],\n    \"tenantId\": \"ng\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00k Test campaign: IRS Dala is cancelled",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"hcm-pm-irs-{{runId}}\",\n    \"campaignName\": \"Indoor Residual Spraying - Dala\",\n    \"projectType\": \"IRS\",\n    \"organisationName\": \"PMI\",\n    \"startDate\": 1801440000000,\n    \"endDate\": 1803167999999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kano\",\n          \"Dala\"\n        ]\n      }\n    ],\n    \"tenantId\": \"ng\",\n    \"status\": \"cancelled\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"cancelled\", () => pm.expect(pm.response.json().Campaign.status).to.eql(\"CANCELLED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00l Test campaign: Polio mop-up (HCM draft)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/addToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"hcm-pm-polio-mopup-{{runId}}\",\n    \"tenantId\": \"ng\",\n    \"campaignName\": \"Polio Mop-up - Zaria (draft)\",\n    \"projectType\": \"POLIO\",\n    \"organisationName\": \"WHO\",\n    \"action\": \"draft\",\n    \"status\": \"drafted\",\n    \"startDate\": 1801440000000,\n    \"endDate\": 1801785599999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Vitamin A in Zaria and Kauru (strong match, same intervention, busy area)",
           "request": {
             "method": "POST",
             "header": [
@@ -303,7 +712,7 @@
             "description": "Each result has matchScore, strength, and match: the parts of the score, each owner's message, the suggestion and notes. Keys in match are campaign ids; the checked campaign is \"this\" until it is saved.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"RequestInfo\": {\n    \"apiId\": \"workbench-ui\",\n    \"ver\": \"1.0\",\n    \"msgId\": \"postman-1\",\n    \"authToken\": \"optional-not-checked\"\n  },\n  \"CampaignDetails\": {\n    \"campaignName\": \"Vitamin A (check)\",\n    \"projectType\": \"VITAMIN_A\",\n    \"organisationName\": \"Test NGO\",\n    \"hierarchyType\": \"ADMIN\",\n    \"startDate\": 1801699200000,\n    \"endDate\": 1802217599999,\n    \"boundaries\": [\n      {\n        \"code\": \"MZ\",\n        \"type\": \"Country\"\n      },\n      {\n        \"code\": \"MZ_NAMPULA\",\n        \"type\": \"Province\"\n      },\n      {\n        \"code\": \"MZ_NAMPULA_MOMA\",\n        \"type\": \"District\"\n      },\n      {\n        \"code\": \"MZ_NAMPULA_MOGOVOLAS\",\n        \"type\": \"District\"\n      }\n    ]\n  }\n}",
+              "raw": "{\n  \"RequestInfo\": {\n    \"apiId\": \"workbench-ui\",\n    \"ver\": \"1.0\",\n    \"msgId\": \"postman-1\",\n    \"authToken\": \"optional-not-checked\"\n  },\n  \"CampaignDetails\": {\n    \"campaignName\": \"Vitamin A (check)\",\n    \"projectType\": \"VITAMIN_A\",\n    \"organisationName\": \"Test NGO\",\n    \"startDate\": 1801699200000,\n    \"endDate\": 1802217599999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kauru\"\n        ]\n      }\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -319,22 +728,22 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"every result is scored from 60 and explained\", () => pm.response.json().results.forEach(r => { pm.expect(r.matchScore).to.be.within(60, 100); pm.expect(r.strength).to.be.oneOf([\"STRONG\",\"GOOD\"]); pm.expect(r.match.calculation).to.include(\"/ 100 =\"); pm.expect(r.match.suggestion.length).to.be.above(0); pm.expect(Object.keys(r.match.messages)).to.have.length(2); }));",
-                  "pm.test(\"OVERLAP with dhis2-demo-vita-02 at 100% (STRONG)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"dhis2-demo-vita-02\" && r.type === \"OVERLAP\" && r.matchScore === 100 && r.strength === \"STRONG\")).to.be.true);",
-                  "pm.test(\"OVERLAP with hcm-demo-polio-nid at 61% (GOOD)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"hcm-demo-polio-nid\" && r.type === \"OVERLAP\" && r.matchScore === 61 && r.strength === \"GOOD\")).to.be.true);",
-                  "pm.test(\"nothing with manual-demo-polio-02\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"manual-demo-polio-02\")).to.be.false);",
-                  "pm.test(\"same type scores 30, different type 0\", () => { const r = pm.response.json().results; pm.expect(r.find(x => x.otherCampaign.externalId === \"dhis2-demo-vita-02\").match.sameType).to.be.true; pm.expect(r.find(x => x.otherCampaign.externalId === \"hcm-demo-polio-nid\").match.sameType).to.be.false; });",
+                  "pm.test(\"OVERLAP with dhis2-pm-vita-02 at 100% (STRONG)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === (\"dhis2-pm-vita-02-\" + pm.collectionVariables.get(\"runId\")) && r.type === \"OVERLAP\" && r.matchScore === 100 && r.strength === \"STRONG\")).to.be.true);",
+                  "pm.test(\"OVERLAP with hcm-pm-polio-nid at 61% (GOOD)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === (\"hcm-pm-polio-nid-\" + pm.collectionVariables.get(\"runId\")) && r.type === \"OVERLAP\" && r.matchScore === 61 && r.strength === \"GOOD\")).to.be.true);",
+                  "pm.test(\"nothing with manual-pm-polio-02\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === (\"manual-pm-polio-02-\" + pm.collectionVariables.get(\"runId\")))).to.be.false);",
+                  "pm.test(\"same type scores 30, different type 0\", () => { const r = pm.response.json().results; pm.expect(r.find(x => x.otherCampaign.externalId === (\"dhis2-pm-vita-02-\" + pm.collectionVariables.get(\"runId\"))).match.sameType).to.be.true; pm.expect(r.find(x => x.otherCampaign.externalId === (\"hcm-pm-polio-nid-\" + pm.collectionVariables.get(\"runId\"))).match.sameType).to.be.false; });",
                   "pm.test(\"probably the same campaign: warned\", () => pm.expect(pm.response.json().warningDetails.map(w => w.code)).to.include(\"POSSIBLE_DUPLICATE\"));",
                   "pm.test(\"highest score first\", () => { const s = pm.response.json().results.map(r => r.matchScore); pm.expect(s).to.eql([...s].sort((a, b) => b - a)); });",
                   "pm.test(\"cut-offs in the response\", () => { pm.expect(pm.response.json().flagFromPct).to.eql(60); pm.expect(pm.response.json().strongFromPct).to.eql(80); });",
-                  "pm.test(\"busy area: Moma in February\", () => pm.expect(pm.response.json().busyAreaNotices.some(n => n.area === \"mozambique/nampula/moma\" && n.month === \"2027-02\" && n.campaigns >= 5)).to.be.true);",
-                  "pm.test(\"the calculation is shown\", () => pm.expect(pm.response.json().results.find(r => r.otherCampaign.externalId === \"hcm-demo-polio-nid\").match.calculation).to.eql(\"Place 40 x 2/2 = 40. Dates 30 x 5/7 = 21.43. Type 0 (different types). (40+21.43+0) / 100 = 61%.\"));"
+                  "pm.test(\"busy area: Zaria in February\", () => pm.expect(pm.response.json().busyAreaNotices.some(n => n.area === \"nigeria/kaduna/zaria\" && n.month === \"2027-02\" && n.campaigns >= 5)).to.be.true);",
+                  "pm.test(\"the calculation is shown\", () => pm.expect(pm.response.json().results.find(r => r.otherCampaign.externalId === (\"hcm-pm-polio-nid-\" + pm.collectionVariables.get(\"runId\"))).match.calculation).to.eql(\"Place 40 x 2/2 = 40. Dates 30 x 5/7 = 21.43. Type 0 (different types). (40+21.43+0) / 100 = 61%.\"));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "09 SMC edit: Vitamin A Angoche scores 26%, so it is shown on the calendar but not flagged",
+          "name": "09 SMC edit: Vitamin A Kachia scores 26%, so it is shown on the calendar but not flagged",
           "request": {
             "method": "POST",
             "header": [
@@ -347,7 +756,7 @@
             "description": "Different campaign types (0 type points), 1 of 2 districts and 7 of 33 days: 20 + 6.36 + 0 = 26%.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-demo-smc-r1\",\n    \"campaignName\": \"SMC Round 1 - Nampula\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"Ministry of Health\",\n    \"hierarchyType\": \"ADMIN\",\n    \"startDate\": 1801440000000,\n    \"endDate\": 1804291199999,\n    \"boundaries\": [\n      {\n        \"code\": \"MZ_NAMPULA_MOMA\",\n        \"type\": \"District\"\n      },\n      {\n        \"code\": \"MZ_NAMPULA_ANGOCHE\",\n        \"type\": \"District\"\n      }\n    ]\n  }\n}",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-pm-smc-{{runId}}\",\n    \"campaignName\": \"SMC Round 1 - Kaduna\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"Ministry of Health\",\n    \"startDate\": 1801440000000,\n    \"endDate\": 1804291199999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kachia\"\n        ]\n      }\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -362,8 +771,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"nothing with dhis2-demo-vita-01\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"dhis2-demo-vita-01\")).to.be.false);",
-                  "pm.test(\"nothing with hcm-demo-polio-nid\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"hcm-demo-polio-nid\")).to.be.false);",
+                  "pm.test(\"nothing with dhis2-pm-vita-01\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === (\"dhis2-pm-vita-01-\" + pm.collectionVariables.get(\"runId\")))).to.be.false);",
+                  "pm.test(\"nothing with hcm-pm-polio-nid\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === (\"hcm-pm-polio-nid-\" + pm.collectionVariables.get(\"runId\")))).to.be.false);",
                   "pm.test(\"no flag\", () => pm.expect(pm.response.json().summary.total).to.eql(0));"
                 ]
               }
@@ -384,7 +793,7 @@
             "description": "Same district and same dates as Measles-Rubella: 40 + 30 + 0 = 70%. Against the follow-up (7 of 12 days): 40 + 17.5 + 0 = 57.5%: not flagged. LLIN is matched to BEDNET by its aliases.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"CampaignDetails\": {\n    \"campaignName\": \"Bednets Quelimane\",\n    \"projectType\": \"LLIN\",\n    \"organisationName\": \"Net NGO\",\n    \"hierarchyType\": \"ADMIN\",\n    \"startDate\": 1803859200000,\n    \"endDate\": 1804723199999,\n    \"boundaries\": [\n      {\n        \"code\": \"MZ_ZAMBEZIA_QUELIMANE\",\n        \"type\": \"District\"\n      }\n    ]\n  }\n}",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"campaignName\": \"Bednets Quelimane\",\n    \"projectType\": \"LLIN\",\n    \"organisationName\": \"Net NGO\",\n    \"startDate\": 1803859200000,\n    \"endDate\": 1804723199999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kano\",\n          \"Nassarawa\"\n        ]\n      }\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -399,8 +808,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"OVERLAP with csv-demo-mr-01 at 70% (GOOD)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"csv-demo-mr-01\" && r.type === \"OVERLAP\" && r.matchScore === 70 && r.strength === \"GOOD\")).to.be.true);",
-                  "pm.test(\"nothing with dhis2-demo-mr-02\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"dhis2-demo-mr-02\")).to.be.false);",
+                  "pm.test(\"OVERLAP with csv-pm-mr-01 at 70% (GOOD)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === (\"csv-pm-mr-01-\" + pm.collectionVariables.get(\"runId\")) && r.type === \"OVERLAP\" && r.matchScore === 70 && r.strength === \"GOOD\")).to.be.true);",
+                  "pm.test(\"nothing with dhis2-pm-mr-02\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === (\"dhis2-pm-mr-02-\" + pm.collectionVariables.get(\"runId\")))).to.be.false);",
                   "pm.test(\"different types\", () => pm.expect(pm.response.json().results[0].match.sameType).to.be.false);",
                   "pm.test(\"the type line says so\", () => pm.expect(pm.response.json().results[0].match.suggestion[1]).to.eql(\"The campaign types differ (Bednet (LLIN) distribution and Measles-rubella vaccination).\"));"
                 ]
@@ -422,7 +831,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"CampaignDetails\": {\n    \"sourceSystem\": \"MANUAL\",\n    \"campaignName\": \"X\",\n    \"projectType\": \"Malaria pills\",\n    \"startDate\": 1803859200000,\n    \"endDate\": 1804031999999,\n    \"boundaries\": [\n      {\n        \"code\": \"MZ_ZAMBEZIA_QUELIMANE\",\n        \"type\": \"District\"\n      }\n    ]\n  }\n}",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"sourceSystem\": \"MANUAL\",\n    \"campaignName\": \"X\",\n    \"projectType\": \"Malaria pills\",\n    \"startDate\": 1803859200000,\n    \"endDate\": 1804031999999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kano\",\n          \"Nassarawa\"\n        ]\n      }\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -457,7 +866,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-demo-polio-nid-r2\",\n    \"seriesId\": \"polio-nid-2027\",\n    \"campaignName\": \"Polio NID - Nampula (round 2)\",\n    \"projectType\": \"POLIO\",\n    \"organisationName\": \"WHO\",\n    \"hierarchyType\": \"ADMIN\",\n    \"startDate\": 1803081600000,\n    \"endDate\": 1803599999999,\n    \"boundaries\": [\n      {\n        \"code\": \"MZ\",\n        \"type\": \"Country\"\n      },\n      {\n        \"code\": \"MZ_NAMPULA\",\n        \"type\": \"Province\"\n      },\n      {\n        \"code\": \"MZ_NAMPULA_MOMA\",\n        \"type\": \"District\"\n      },\n      {\n        \"code\": \"MZ_NAMPULA_MOGOVOLAS\",\n        \"type\": \"District\"\n      }\n    ]\n  }\n}",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"id\": \"hcm-pm-polio-nid-r2-{{runId}}\",\n    \"seriesId\": \"polio-nid-{{runId}}\",\n    \"campaignName\": \"Polio NID - Kaduna (round 2)\",\n    \"projectType\": \"POLIO\",\n    \"organisationName\": \"WHO\",\n    \"startDate\": 1803081600000,\n    \"endDate\": 1803599999999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kauru\"\n        ]\n      }\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -473,9 +882,9 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"every result is scored from 60 and explained\", () => pm.response.json().results.forEach(r => { pm.expect(r.matchScore).to.be.within(60, 100); pm.expect(r.strength).to.be.oneOf([\"STRONG\",\"GOOD\"]); pm.expect(r.match.calculation).to.include(\"/ 100 =\"); pm.expect(r.match.suggestion.length).to.be.above(0); pm.expect(Object.keys(r.match.messages)).to.have.length(2); }));",
-                  "pm.test(\"nothing with hcm-demo-polio-nid\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"hcm-demo-polio-nid\")).to.be.false);",
-                  "pm.test(\"OVERLAP with manual-demo-polio-02 at 77% (GOOD)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === \"manual-demo-polio-02\" && r.type === \"OVERLAP\" && r.matchScore === 77 && r.strength === \"GOOD\")).to.be.true);",
-                  "pm.test(\"the gap is used for dates\", () => pm.expect(pm.response.json().results.find(r => r.otherCampaign.externalId === \"manual-demo-polio-02\").gapDays).to.eql(8));"
+                  "pm.test(\"nothing with hcm-pm-polio-nid\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === (\"hcm-pm-polio-nid-\" + pm.collectionVariables.get(\"runId\")))).to.be.false);",
+                  "pm.test(\"OVERLAP with manual-pm-polio-02 at 77% (GOOD)\", () => pm.expect(pm.response.json().results.some(r => r.otherCampaign.externalId === (\"manual-pm-polio-02-\" + pm.collectionVariables.get(\"runId\")) && r.type === \"OVERLAP\" && r.matchScore === 77 && r.strength === \"GOOD\")).to.be.true);",
+                  "pm.test(\"the gap is used for dates\", () => pm.expect(pm.response.json().results.find(r => r.otherCampaign.externalId === (\"manual-pm-polio-02-\" + pm.collectionVariables.get(\"runId\"))).gapDays).to.eql(8));"
                 ]
               }
             }
@@ -495,7 +904,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"CampaignDetails\": {\n    \"campaignName\": \"Old\",\n    \"projectType\": \"POLIO\",\n    \"startDate\": 1738368000000,\n    \"endDate\": 1738799999999,\n    \"boundaries\": [\n      {\n        \"code\": \"MZ\",\n        \"type\": \"Country\"\n      },\n      {\n        \"code\": \"MZ_NAMPULA\",\n        \"type\": \"Province\"\n      },\n      {\n        \"code\": \"MZ_NAMPULA_MOMA\",\n        \"type\": \"District\"\n      },\n      {\n        \"code\": \"MZ_NAMPULA_MOGOVOLAS\",\n        \"type\": \"District\"\n      }\n    ]\n  }\n}",
+              "raw": "{\n  \"CampaignDetails\": {\n    \"campaignName\": \"Old\",\n    \"projectType\": \"POLIO\",\n    \"startDate\": 1738368000000,\n    \"endDate\": 1738799999999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kauru\"\n        ]\n      }\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -939,7 +1348,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"RequestInfo\": {\n    \"apiId\": \"workbench-ui\",\n    \"ver\": \"1.0\",\n    \"msgId\": \"postman-1\",\n    \"authToken\": \"optional-not-checked\"\n  },\n  \"Decision\": {\n    \"clashId\": \"{{combineClashId}}\",\n    \"decision\": \"MARK_CLASH\",\n    \"actingCampaignId\": \"hcm-demo-llin-01\",\n    \"actedBy\": \"postman\",\n    \"note\": \"from Postman\"\n  }\n}",
+              "raw": "{\n  \"RequestInfo\": {\n    \"apiId\": \"workbench-ui\",\n    \"ver\": \"1.0\",\n    \"msgId\": \"postman-1\",\n    \"authToken\": \"optional-not-checked\"\n  },\n  \"Decision\": {\n    \"clashId\": \"{{combineClashId}}\",\n    \"decision\": \"MARK_CLASH\",\n    \"actingCampaignId\": \"hcm-pm-llin-{{runId}}\",\n    \"actedBy\": \"postman\",\n    \"note\": \"from Postman\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1012,7 +1421,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"SearchCriteria\": {\n    \"campaignIds\": [\n      \"hcm-demo-polio-nid\"\n    ],\n    \"statuses\": [\n      \"OPEN\"\n    ]\n  }\n}",
+              "raw": "{\n  \"SearchCriteria\": {\n    \"campaignIds\": [\n      \"hcm-pm-polio-nid-{{runId}}\"\n    ],\n    \"statuses\": [\n      \"OPEN\"\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1050,7 +1459,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"RequestInfo\": {\n    \"apiId\": \"workbench-ui\",\n    \"ver\": \"1.0\",\n    \"msgId\": \"postman-1\",\n    \"authToken\": \"optional-not-checked\"\n  },\n  \"Decision\": {\n    \"clashId\": \"{{sameClashId}}\",\n    \"decision\": \"PROPOSE_COMBINE\",\n    \"actingCampaignId\": \"hcm-demo-polio-nid\",\n    \"actedBy\": \"postman\",\n    \"note\": \"from Postman\"\n  }\n}",
+              "raw": "{\n  \"RequestInfo\": {\n    \"apiId\": \"workbench-ui\",\n    \"ver\": \"1.0\",\n    \"msgId\": \"postman-1\",\n    \"authToken\": \"optional-not-checked\"\n  },\n  \"Decision\": {\n    \"clashId\": \"{{sameClashId}}\",\n    \"decision\": \"PROPOSE_COMBINE\",\n    \"actingCampaignId\": \"hcm-pm-polio-nid-{{runId}}\",\n    \"actedBy\": \"postman\",\n    \"note\": \"from Postman\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1085,7 +1494,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"RequestInfo\": {\n    \"apiId\": \"workbench-ui\",\n    \"ver\": \"1.0\",\n    \"msgId\": \"postman-1\",\n    \"authToken\": \"optional-not-checked\"\n  },\n  \"Decision\": {\n    \"clashId\": \"{{sameClashId}}\",\n    \"decision\": \"DECLINE_COMBINE\",\n    \"actingCampaignId\": \"hcm-demo-polio-nid\",\n    \"actedBy\": \"postman\",\n    \"note\": \"from Postman\"\n  }\n}",
+              "raw": "{\n  \"RequestInfo\": {\n    \"apiId\": \"workbench-ui\",\n    \"ver\": \"1.0\",\n    \"msgId\": \"postman-1\",\n    \"authToken\": \"optional-not-checked\"\n  },\n  \"Decision\": {\n    \"clashId\": \"{{sameClashId}}\",\n    \"decision\": \"DECLINE_COMBINE\",\n    \"actingCampaignId\": \"hcm-pm-polio-nid-{{runId}}\",\n    \"actedBy\": \"postman\",\n    \"note\": \"from Postman\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1259,7 +1668,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/v1/campaign/hcm-demo-polio-nid",
+            "url": "{{baseUrl}}/v1/campaign/hcm-pm-polio-nid-{{runId}}",
             "description": ""
           },
           "event": [
@@ -1356,11 +1765,11 @@
           ]
         },
         {
-          "name": "38 Subscription link for an HCM code (Moma)",
+          "name": "38 Subscription link for a district (Zaria)",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/v1/calendar/area/MZ_NAMPULA_MOMA.ics",
+            "url": "{{baseUrl}}/v1/calendar/area.ics?area=Nigeria/Kaduna/Zaria",
             "description": ""
           },
           "event": [
@@ -1384,7 +1793,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/v1/calendar/campaign/hcm-demo-polio-nid.ics",
+            "url": "{{baseUrl}}/v1/calendar/campaign/hcm-pm-polio-nid-{{runId}}.ics",
             "description": ""
           },
           "event": [
@@ -1396,7 +1805,7 @@
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"a calendar file\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/calendar\"));",
                   "pm.test(\"starts and ends right\", () => { const t = pm.response.text(); pm.expect(t.startsWith(\"BEGIN:VCALENDAR\")).to.be.true; pm.expect(t.trim().endsWith(\"END:VCALENDAR\")).to.be.true; });",
-                  "pm.test(\"file name\", () => pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\"Polio-NID-Nampula.ics\"));"
+                  "pm.test(\"file name\", () => pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\"Polio-NID-Kaduna.ics\"));"
                 ]
               }
             }
@@ -1407,7 +1816,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/v1/calendar/campaign/hcm-demo-irs-01.ics",
+            "url": "{{baseUrl}}/v1/calendar/campaign/hcm-pm-irs-{{runId}}.ics",
             "description": ""
           },
           "event": [
@@ -1430,7 +1839,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/v1/calendar/campaign/hcm-demo-polio-mopup.ics",
+            "url": "{{baseUrl}}/v1/calendar/campaign/hcm-pm-polio-mopup-{{runId}}.ics",
             "description": ""
           },
           "event": [
@@ -1892,7 +2301,7 @@
           ]
         },
         {
-          "name": "54 Campaigns with no known country (demo codes)",
+          "name": "54 Usage numbers for Nigeria",
           "request": {
             "method": "POST",
             "header": [
@@ -1905,7 +2314,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"country\": \"default\"\n}",
+              "raw": "{\n  \"country\": \"Nigeria\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3646,6 +4055,352 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"cancelled\", () => pm.expect(pm.response.json().Campaign.status).to.eql(\"CANCELLED\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "14. Clean up the test campaigns",
+      "description": "Cancels the campaigns folder 3 added, so the next run starts clean.",
+      "item": [
+        {
+          "name": "01 Cancel: SMC Round 1 (HCM)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"hcm-pm-smc-{{runId}}\",\n    \"campaignName\": \"SMC Round 1 - Kaduna\",\n    \"projectType\": \"SMC\",\n    \"organisationName\": \"Ministry of Health\",\n    \"startDate\": 1801440000000,\n    \"endDate\": 1804291199999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kachia\"\n        ]\n      }\n    ],\n    \"tenantId\": \"ng\",\n    \"status\": \"cancelled\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Cancel: Polio NID (HCM, confirmed, a series)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"hcm-pm-polio-nid-{{runId}}\",\n    \"campaignName\": \"Polio NID - Kaduna\",\n    \"projectType\": \"POLIO\",\n    \"organisationName\": \"WHO\",\n    \"startDate\": 1801612800000,\n    \"endDate\": 1802131199999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kauru\"\n        ]\n      }\n    ],\n    \"tenantId\": \"ng\",\n    \"seriesId\": \"polio-nid-{{runId}}\",\n    \"stage\": \"CONFIRMED\",\n    \"status\": \"cancelled\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Cancel: Vitamin A Kachia (DHIS2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"dhis2-pm-vita-01-{{runId}}\",\n    \"campaignName\": \"Vitamin A Supplementation - Kachia\",\n    \"projectType\": \"VITAMIN_A\",\n    \"organisationName\": \"UNICEF\",\n    \"startDate\": 1801699200000,\n    \"endDate\": 1802303999999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kachia\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"DHIS2\",\n    \"status\": \"cancelled\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Cancel: Vitamin A Zaria and Kauru (DHIS2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"dhis2-pm-vita-02-{{runId}}\",\n    \"campaignName\": \"Vitamin A Supplementation - Zaria & Kauru\",\n    \"projectType\": \"VITAMIN_A\",\n    \"organisationName\": \"UNICEF\",\n    \"startDate\": 1801699200000,\n    \"endDate\": 1802217599999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kauru\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"DHIS2\",\n    \"tags\": [\n      \"nutrition\"\n    ],\n    \"status\": \"cancelled\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Cancel: Polio, a partner's (MANUAL)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"manual-pm-polio-02-{{runId}}\",\n    \"campaignName\": \"Polio vaccination - Zaria (partner)\",\n    \"projectType\": \"POLIO\",\n    \"organisationName\": \"Rotary volunteers\",\n    \"startDate\": 1801872000000,\n    \"endDate\": 1802476799999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      },\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Kauru\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"MANUAL\",\n    \"tags\": [\n      \"immunisation\"\n    ],\n    \"status\": \"cancelled\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Cancel: Measles-Rubella catch-up (CSV)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"csv-pm-mr-01-{{runId}}\",\n    \"campaignName\": \"Measles-Rubella Catch-up - Nassarawa\",\n    \"projectType\": \"MEASLES_RUBELLA\",\n    \"organisationName\": \"Gavi partner NGO\",\n    \"startDate\": 1803859200000,\n    \"endDate\": 1804723199999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kano\",\n          \"Nassarawa\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"CSV\",\n    \"status\": \"cancelled\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Cancel: Measles-Rubella follow-up (DHIS2, confirmed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"dhis2-pm-mr-02-{{runId}}\",\n    \"campaignName\": \"Measles-Rubella follow-up - Nassarawa\",\n    \"projectType\": \"measles-rubella\",\n    \"organisationName\": \"Ministry of Health (EPI)\",\n    \"startDate\": 1804118400000,\n    \"endDate\": 1804895999999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kano\",\n          \"Nassarawa\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"DHIS2\",\n    \"stage\": \"CONFIRMED\",\n    \"tags\": [\n      \"immunisation\"\n    ],\n    \"status\": \"cancelled\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Cancel: School deworming (MANUAL)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"manual-pm-deworm-{{runId}}\",\n    \"campaignName\": \"School Deworming - Nassarawa\",\n    \"projectType\": \"DEWORMING\",\n    \"organisationName\": \"Local NGO\",\n    \"startDate\": 1805328000000,\n    \"endDate\": 1805759999999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kano\",\n          \"Nassarawa\"\n        ]\n      }\n    ],\n    \"sourceSystem\": \"MANUAL\",\n    \"status\": \"cancelled\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Cancel: Bednets Ikeja (HCM)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"hcm-pm-llin-{{runId}}\",\n    \"campaignName\": \"Bednet Distribution - Ikeja\",\n    \"projectType\": \"LLIN\",\n    \"organisationName\": \"Ministry of Health\",\n    \"startDate\": 1806883200000,\n    \"endDate\": 1808265599999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Lagos\",\n          \"Ikeja\"\n        ]\n      }\n    ],\n    \"tenantId\": \"ng\",\n    \"status\": \"cancelled\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 Cancel: Polio mop-up (draft)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/v1/campaign/syncToCalendar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RequestInfo\": {},\n  \"CampaignDetails\": {\n    \"id\": \"hcm-pm-polio-mopup-{{runId}}\",\n    \"tenantId\": \"ng\",\n    \"campaignName\": \"Polio Mop-up - Zaria (draft)\",\n    \"projectType\": \"POLIO\",\n    \"organisationName\": \"WHO\",\n    \"status\": \"cancelled\",\n    \"startDate\": 1801440000000,\n    \"endDate\": 1801785599999,\n    \"areas\": [\n      {\n        \"path\": [\n          \"Nigeria\",\n          \"Kaduna\",\n          \"Zaria\"\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
                 ]
               }
             }

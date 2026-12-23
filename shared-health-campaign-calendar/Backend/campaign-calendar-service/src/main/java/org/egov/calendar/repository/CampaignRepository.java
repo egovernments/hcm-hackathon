@@ -365,6 +365,10 @@ public class CampaignRepository {
             where.append(" AND c.country_key = ANY(?)");
             args.add(SqlArray.ofText(countries));
         }
+        if (s.getShownCountries() != null && !s.getShownCountries().isEmpty()) {
+            where.append(" AND c.country_key = ANY(?)");
+            args.add(SqlArray.ofText(s.getShownCountries()));
+        }
         if (s.getOrganisations() != null && s.getOrganisations().stream().anyMatch(StringUtils::hasText)) {
             where.append(" AND lower(c.organisation_name) = ANY(?)");
             args.add(SqlArray.ofText(s.getOrganisations().stream().filter(StringUtils::hasText)
