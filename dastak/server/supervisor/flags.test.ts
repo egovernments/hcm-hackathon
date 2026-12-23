@@ -59,8 +59,8 @@ test('delivered with no pack seen, refusal with no reason, sick child dosed', ()
   assert.deepEqual(
     flags.map((f) => f.words),
     [
-      'A child reported sick or with fever was given the medicine: child 4 (3-11 months).',
-      'Child 2 (12-59 months) was recorded as dosed, but no pack was seen or mentioned.',
+      'A child reported sick or with fever was given the medicine: child 3 of 4 (3-11 months).',
+      'Child 1 of 4 (12-59 months) was recorded as dosed, but no pack was seen or mentioned.',
       // Once for the family, however many children refused.
       'The family refused but no reason was recorded.',
     ],
@@ -74,7 +74,7 @@ test('wrong pack: the product given is not the one for the age band', () => {
   const flags = flagsFor(evidence({ children: [child({ index: 0, ...infant, given: 'SPAQ 2' })] }), [], config);
   assert.deepEqual(
     flags.map((f) => [f.code, f.severity, f.words]),
-    [['wrong_pack', 'critical', 'Child 1 (3-11 months) was given SPAQ 2; SPAQ 1 is for that age.']],
+    [['wrong_pack', 'critical', 'Child 1 of 1 (3-11 months) was given SPAQ 2; SPAQ 1 is for that age.']],
   );
   assert.equal(flags[0]!.later, 'Revisit and check the child.');
   // Right pack, a pack that names no product, an unknown age, or no dose: no flag.
@@ -84,9 +84,20 @@ test('wrong pack: the product given is not the one for the age band', () => {
   assert.deepEqual(codes(evidence({ children: [child({ ...infant, given: 'SPAQ 2', status: 'refused', refusalReasonGiven: true })] })), []);
 });
 
+test('children are numbered among the children only, never by place in the household', () => {
+  // Suresh (0), Lakshmi (1) and Arjun (2): Arjun is the only child.
+  const [flag] = flagsFor(evidence({ children: [child({ index: 2, packSeen: false })] }), [], config);
+  assert.equal(flag!.words, 'Child 1 of 1 (12-59 months) was recorded as dosed, but no pack was seen or mentioned.');
+  const two = [child({ index: 4, packSeen: false }), child({ index: 2 })];
+  assert.deepEqual(
+    flagsFor(evidence({ children: two }), [], config).map((f) => f.words),
+    ['Child 2 of 2 (12-59 months) was recorded as dosed, but no pack was seen or mentioned.'],
+  );
+});
+
 test('an unknown age says so rather than guessing', () => {
   const [flag] = flagsFor(evidence({ children: [child({ packSeen: false, ageBand: null, ageBandMonths: null })] }), [], config);
-  assert.equal(flag!.words, 'Child 2 (age not recorded) was recorded as dosed, but no pack was seen or mentioned.');
+  assert.equal(flag!.words, 'Child 1 of 1 (age not recorded) was recorded as dosed, but no pack was seen or mentioned.');
 });
 
 test('key messages: only the three configured ones, only when a child was dosed', () => {

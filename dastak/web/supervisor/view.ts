@@ -19,9 +19,12 @@ export interface Flag {
 
 export type DoorStatus = 'critical' | 'flagged' | 'clean';
 
-/** A child: its number in the household and its age band. Never a name. */
+/** A child: its number among the visit's children, and its age band. Never a name. */
 export interface CardChild {
+  /** Counted among the children only, from one. */
   number: number;
+  /** How many children the visit recorded. */
+  of: number;
   age: string;
   status: string;
 }
@@ -123,9 +126,9 @@ const CHILD_STATUS: Record<string, string> = {
   not_due: 'no dose due',
 };
 
-/** "Child 2 (12-59 months): dosed". */
+/** "Child 1 of 2 (12-59 months): dosed". */
 export function childText(child: CardChild): string {
-  return `Child ${child.number} (${child.age}): ${CHILD_STATUS[child.status] ?? child.status}`;
+  return `Child ${child.number} of ${child.of} (${child.age}): ${CHILD_STATUS[child.status] ?? child.status}`;
 }
 
 /**

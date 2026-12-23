@@ -62,8 +62,9 @@ written for a reader who never saw the system, with `{placeholders}`:
 | `now` | What to do during the day | Live card |
 | `later` | What to do if it is not sorted today | Revisit list |
 
-A child is "child 2 (3-11 months)": its number in the household and its age
-band. Never a name.
+A child is "child 1 of 2 (3-11 months)": its number among the visit's
+children (not its place in the household, so an only child is "1 of 1") and
+its age band. Never a name.
 
 | Code | Fires when | Default |
 |---|---|---|

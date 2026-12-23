@@ -43,9 +43,14 @@ export function shortId(visitId: string): string {
   return visitId.slice(0, 8);
 }
 
-/** "2" for the second child: people count from one, the index from zero. */
-function childNumber(child: ChildEvidence): string {
-  return String(child.index + 1);
+/**
+ * A child's place among the visit's children, counted from one, and how many
+ * children there are: the only child of a three-person household is 1 of 1,
+ * not 3. Ordered as in the household, so the numbers stay put across views.
+ */
+export function childPlace(child: ChildEvidence, children: readonly ChildEvidence[]): { number: number; of: number } {
+  const order = [...new Set([...children.map((c) => c.index), child.index])].sort((a, b) => a - b);
+  return { number: order.indexOf(child.index) + 1, of: order.length };
 }
 
 /** "3-11 months", from the band: the evidence keeps the band, not the age. */
@@ -53,8 +58,10 @@ export function ageText(child: ChildEvidence): string {
   return child.ageBandMonths ? `${child.ageBandMonths[0]}-${child.ageBandMonths[1]} months` : 'age not recorded';
 }
 
-function childValues(child: ChildEvidence): Record<string, string> {
-  return { child: childNumber(child), age: ageText(child) };
+/** "1 of 2" and "12-59 months", for `{child}` and `{age}` in a flag's words. */
+function childValues(child: ChildEvidence, children: readonly ChildEvidence[]): Record<string, string> {
+  const { number, of } = childPlace(child, children);
+  return { child: `${number} of ${of}`, age: ageText(child) };
 }
 
 /**
@@ -92,15 +99,15 @@ export function flagsFor(
   if (visit.kind === 'visit' && visit.caregiverVoice === 'not_heard') add('no_caregiver_voice');
 
   if (visit.breaches.includes('sick child dosed')) {
-    for (const child of dosed.filter((c) => c.sick || c.fever)) add('sick_child_dosed', childValues(child));
+    for (const child of dosed.filter((c) => c.sick || c.fever)) add('sick_child_dosed', childValues(child, visit.children));
   }
 
   for (const child of dosed) {
     // Only when both sides are known: a pack the brain could not name is not a wrong pack.
     if (child.given && child.due && child.given !== child.due) {
-      add('wrong_pack', { ...childValues(child), given: child.given, due: child.due });
+      add('wrong_pack', { ...childValues(child, visit.children), given: child.given, due: child.due });
     }
-    if (!child.packSeen) add('no_pack_seen', childValues(child));
+    if (!child.packSeen) add('no_pack_seen', childValues(child, visit.children));
   }
 
   if (visit.children.some((c) => c.status === 'refused' && !c.refusalReasonGiven)) add('refusal_no_reason');

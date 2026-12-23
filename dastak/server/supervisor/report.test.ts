@@ -117,7 +117,15 @@ test('a door card: red, orange or green, the HCM household id, children by numbe
   assert.equal(critical.status, 'critical');
   assert.deepEqual(critical.passed, [], 'a flagged door does not say why it passed');
   assert.equal(critical.hcmHouseholdId, 'hh-0001');
-  assert.deepEqual(critical.children, [{ number: 2, age: '12-59 months', status: 'delivered' }]);
+  assert.deepEqual(critical.children, [{ number: 1, of: 1, age: '12-59 months', status: 'delivered' }]);
+  const family = evidence({ children: [kid({ index: 3, status: 'not_due', ageBand: null, ageBandMonths: null }), kid({ index: 2 })] });
+  assert.deepEqual(
+    doorCard(family, [], config).children.map((c) => [c.number, c.of, c.status]),
+    [
+      [2, 2, 'not_due'],
+      [1, 2, 'delivered'],
+    ],
+  );
   assert.equal(doorCard(evidence({ accuracyM: 90 }), flagsOf(evidence({ accuracyM: 90 })), config).status, 'flagged');
   const clean = doorCard(evidence(), [], config);
   assert.equal(clean.status, 'clean');

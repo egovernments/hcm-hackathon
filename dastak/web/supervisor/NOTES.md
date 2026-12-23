@@ -18,7 +18,8 @@ Two tabs.
 
 - **Live**: today's flagged doors, critical first, refreshed every
   `liveRefreshSeconds` (30). Each card: worker, time, the HCM household id
-  with Copy, children as "Child 2 (12-59 months): dosed", and for each flag
+  with Copy, children as "Child 1 of 2 (12-59 months): dosed" (numbered among the
+  visit's children only, not by place in the household), and for each flag
   what happened, "Why it matters" and "Do now". "Call worker" only when
   config has a phone for that worker. Tapping a card, or its "Show on map"
   button, opens the Map on that door with its card. Below the cards, the
