@@ -148,6 +148,34 @@ class ReportExecuteTests extends ReportFixture {
         assertThat(execute(run.id().toString())).isEqualTo("COMPLETED");
     }
 
+    List<String> notified(UUID runId) {
+        return jdbc.sql("SELECT event_type || ' ' || recipient_uuid FROM notification WHERE object_id = :id")
+                .param("id", runId).query(String.class).list();
+    }
+
+    @Test
+    void theOwnerIsToldOnceThatTheReportIsReady() throws Exception {
+        Run run = executed(DISTRICT, spec());
+        execute(run.id().toString());
+        for (int i = 0; i < 100 && notified(run.id()).isEmpty(); i++) {
+            Thread.sleep(50);
+        }
+        assertThat(notified(run.id())).containsExactly("REPORT_READY " + OWNER);
+    }
+
+    @Test
+    void theOwnerIsToldThatTheReportFailed() throws Exception {
+        String id = create(DISTRICT, spec());
+        doReturn(List.of()).when(directory).roles(any(), any());
+        execute(id);
+        Run run = finished(id);
+        assertThat(run.status()).isEqualTo("FAILED");
+        for (int i = 0; i < 100 && notified(run.id()).isEmpty(); i++) {
+            Thread.sleep(50);
+        }
+        assertThat(notified(run.id())).containsExactly("REPORT_FAILED " + OWNER);
+    }
+
     @Test
     void personalDataIsMaskedInTheWrittenWorkbook() throws Exception {
         Run run = executed(NATIONAL, spec("format", "XLSX"));

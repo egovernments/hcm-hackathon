@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Notifications for finished reports
+- The report service now tells a report's owner when it is ready or has failed.
+
 ### Report Assistant in the HCM dashboard
 - Translation keys with English and French wording; messages from HCM's localisation service take priority.
 - Made-up data, a stand-in for the conversation API and sample Excel, CSV and PDF files, with tests. The real APIs will replace these.

@@ -58,9 +58,12 @@ public class RunService {
     private final Audit audit;
     private final JsonMapper json;
     private final Idempotency idempotency;
+    private final RunNotifier notifier;
 
     public RunService(ReportPlanner planner, ReportWriters writers, RunRepository runs, WorkflowPort workflow, Audit audit,
-            JsonMapper json, Idempotency idempotency, ScopeResolver scopes, RunSettings settings) {
+            JsonMapper json, Idempotency idempotency, ScopeResolver scopes, RunSettings settings,
+            RunNotifier notifier) {
+        this.notifier = notifier;
         this.scopes = scopes;
         this.settings = settings;
         this.planner = planner;
@@ -209,7 +212,10 @@ public class RunService {
             return;
         }
         ErrorCode code = queued ? ErrorCode.WORKFLOW_UNAVAILABLE : ErrorCode.EXPORT_FAILED;
-        runs.fail(run.id(), run.tenantId(), run.attempt(), code.getValue(), "The report stopped before it was finished.", true, Instant.now());
+        if (runs.fail(run.id(), run.tenantId(), run.attempt(), code.getValue(), "The report stopped before it was finished.", true,
+                Instant.now())) {
+            notifier.failed(run);
+        }
         log.warn("run={} failed after its workflow ended state={}", run.id(), state);
     }
 

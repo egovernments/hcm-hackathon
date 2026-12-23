@@ -96,6 +96,7 @@ public class RunExecutor {
     private final ErrorCatalogue catalogue;
     private final RunSettings settings;
     private final JsonMapper json;
+    private final RunNotifier notifier;
     private final Semaphore slots;
     private final ScheduledExecutorService heartbeats = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("run-heartbeat").factory());
@@ -103,7 +104,9 @@ public class RunExecutor {
     public RunExecutor(RunRepository runs, ReportPlanner planner, ScopeService scopes, SpecResolver specs,
             UserDirectoryPort directory, QueryBuilder builder, AnalyticsStorePort store, ReportWriters writers,
             ExportSettings export, ExportTemp temp, FileStorePort files, ConfigPort config,
-            ObjectProvider<LocalizationPort> localization, ErrorCatalogue catalogue, RunSettings settings, JsonMapper json) {
+            ObjectProvider<LocalizationPort> localization, ErrorCatalogue catalogue, RunSettings settings, JsonMapper json,
+            RunNotifier notifier) {
+        this.notifier = notifier;
         this.runs = runs;
         this.planner = planner;
         this.scopes = scopes;
@@ -173,7 +176,9 @@ public class RunExecutor {
         } catch (RuntimeException e) {
             ErrorCode code = e instanceof ReportException known ? known.code() : ErrorCode.INTERNAL_ERROR;
             String reason = e instanceof ReportException ? e.getMessage() : "Something went wrong.";
-            runs.fail(id, tenantId, attempt, code.getValue(), reason, catalogue.get(code).retryable(), Instant.now());
+            if (runs.fail(id, tenantId, attempt, code.getValue(), reason, catalogue.get(code).retryable(), Instant.now())) {
+                notifier.failed(find(tenantId, id));
+            }
             if (code == ErrorCode.INTERNAL_ERROR) {
                 log.error("run={} failed code={}", id, code, e);
             } else {
@@ -242,6 +247,9 @@ public class RunExecutor {
             completed = runs.complete(run.id(), run.tenantId(), watch.attempt, stored, rows,
                     summarizer.summary(rows, labels).<JsonNode>map(json::valueToTree).orElse(null), Instant.now());
             log.info("run={} completed={} rows={} files={}", run.id(), completed, rows, stored.size());
+            if (completed) {
+                notifier.ready(run);
+            }
         } finally {
             if (!completed) {
                 stored.forEach(file -> quietly(run, () -> files.delete(run.tenantId(), file.storeRef())));

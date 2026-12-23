@@ -316,6 +316,7 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 
 ## Notifications
 
+- A run that completes writes `REPORT_READY` for its owner; a run that fails writes `REPORT_FAILED`. In-app only. A cancelled run writes nothing, and a notification that cannot be written never changes the run.
 - Other features call `NotificationService.notify(tenantId, recipients, eventType, titleCode, text, objectRef, channels)`. Everything is checked before anything is written: tenant, recipients (at most `max-recipients`, duplicates removed), event and object types from the contract, title code, a text of at most 200 characters, and channels that are enabled and registered. A failed check is `INVALID_REQUEST`.
 - One row per recipient and event. A repeated event writes no second row and sends nothing again; its delivery says `created: false` with the stored channel statuses.
 - Channels are a registry (`NotificationChannels`): a new channel is one `NotificationChannel` bean and one entry in `report.notifications.channels`. `IN_APP` is always sent and always first, because the row is the in-app entry. `EMAIL` only logs one line with ids and codes (`LOGGED`); it is sent through the platform at integration.
