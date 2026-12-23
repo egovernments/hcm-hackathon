@@ -63,7 +63,7 @@ public class AgentController {
         Map<String, Object> state = new LinkedHashMap<>();
         boolean ready = model.ready();
         state.put("status", ready ? "ready" : "not_ready");
-        state.put("contract", "1.2");
+        state.put("contract", "1.3");
         state.put("provider", properties.model().provider().name());
         return ResponseEntity.status(ready ? 200 : 503).body(state);
     }

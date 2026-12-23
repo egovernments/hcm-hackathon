@@ -196,7 +196,8 @@ public final class Contract {
                          @JsonPropertyDescription("The last of these days: 0 is today, 1 is yesterday") @NotNull @PositiveOrZero Integer daysAgo,
                          @JsonPropertyDescription("How many rows. 0 when the question does not say") @NotNull @PositiveOrZero Integer limit,
                          @NotNull Sort sort,
-                         @JsonPropertyDescription("Still about the same worker, area or flag as before, without naming it") @NotNull Boolean same) {}
+                         @JsonPropertyDescription("Still about the same worker, area or flag as before, without naming it") @NotNull Boolean same,
+                         @JsonPropertyDescription("Only the number is asked for, such as with how many. The engine then shows no rows") @NotNull Boolean countOnly) {}
 
     // ---- Errors ----
 

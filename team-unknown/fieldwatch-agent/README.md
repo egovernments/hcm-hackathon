@@ -66,3 +66,10 @@ Give the service an internal address only. Tokens and keys belong in the environ
 - It does not repeat a failed call. The engine does that, so one failure cannot turn into many paid calls. There is no fallback to another model.
 
 What the model is told is in `src/main/resources/instructions`. Run `mvn verify` after a change: tests, Checkstyle and SpotBugs.
+
+After a change of `question.md` or of the model, also ask the real model the 50 questions of `src/test/resources/questions.json`. It passes when every question
+outside our context is refused and 90 in 100 lookups are right. With Claude this makes 50 paid calls, so it runs only when asked for:
+
+```sh
+AGENT_CHECK_QUESTIONS=true mvn test -Dtest=QuestionListTest   # with the AGENT_MODEL_... settings of the model to check
+```

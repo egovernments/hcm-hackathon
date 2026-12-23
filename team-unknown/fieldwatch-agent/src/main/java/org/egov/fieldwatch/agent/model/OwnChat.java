@@ -3,6 +3,7 @@ package org.egov.fieldwatch.agent.model;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
@@ -17,11 +18,14 @@ import org.egov.fieldwatch.agent.config.AgentProperties;
 public class OwnChat implements ChatModel {
     private final AgentProperties.Model settings;
     private final ObjectMapper json;
+    /** Reads the names of {@link AnswerSchema}, which are those of the records and not of our API. */
+    private final ObjectMapper answers;
     private final HttpClient http;
 
     public OwnChat(AgentProperties.Model settings, ObjectMapper json) {
         this.settings = settings;
         this.json = json;
+        this.answers = json.copy().setPropertyNamingStrategy(PropertyNamingStrategies.LOWER_CAMEL_CASE);
         this.http = HttpClient.newBuilder().connectTimeout(settings.connectTimeout()).followRedirects(HttpClient.Redirect.NEVER).build();
         String url = settings.own().url();
         if (url == null || !url.matches("https?://.+")) throw new IllegalStateException("Set AGENT_MODEL_URL to our own model server");
@@ -45,7 +49,7 @@ public class OwnChat implements ChatModel {
             HttpResponse<String> answer = http.send(request, HttpResponse.BodyHandlers.ofString());
             if (answer.statusCode() != 200) throw AgentException.unavailable("Our model answered with error " + answer.statusCode(), null);
             JsonNode reply = json.readTree(answer.body());
-            T value = json.readValue(reply.path("choices").path(0).path("message").path("content").asText(), format);
+            T value = answers.readValue(reply.path("choices").path(0).path("message").path("content").asText(), format);
             if (value == null) throw AgentException.badAnswer("Our model's answer was empty", null);
             JsonNode usage = reply.path("usage");
             return new Answer<>(value, settings.chosen(), usage.path("prompt_tokens").asLong(), usage.path("completion_tokens").asLong());
