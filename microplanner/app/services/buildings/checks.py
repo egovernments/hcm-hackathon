@@ -8,20 +8,28 @@ from sqlalchemy.orm import Session
 
 from app.adapters.db.models import Building, ReferenceDataset, ReferenceSource
 from app.core.config import get_settings
+from app.services.buildings import gaps
 from app.services.buildings.load import SITE_REACH
-from app.services.buildings.owners import Owners, find_owners
+from app.services.buildings.owners import Owners, find_middles, find_owners
 from app.services.buildings.picture import Picture, load_picture
+from app.services.issues.commands import sync_issues
 from app.services.outside_data.compare import find_dataset
 from app.services.planning.rates import RateBook
 from app.services.planning.store import as_table
+
+RULES = gaps.RULES
 
 
 def check_buildings(session: Session, microplan_id: str, rates: RateBook) -> None:
     dataset = find_dataset(session, microplan_id, ReferenceSource.BUILDINGS)
     if dataset is None:
+        sync_issues(session, microplan_id, [], rules=RULES, note="The buildings are not checked any more")
         return
     picture, owners = _look(session, microplan_id, dataset, rates)
     _save(session, picture, owners)
+    groups = gaps.find_groups(session, picture, owners, find_middles(picture, owners))
+    found = gaps.gap_issues(session, picture, owners, groups, rates)
+    sync_issues(session, microplan_id, found, rules=RULES)
 
 
 def _look(

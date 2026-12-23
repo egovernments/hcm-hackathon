@@ -90,6 +90,9 @@ class Settings(BaseSettings):
     max_buildings: int = Field(default=300_000, gt=0)  # in the area of one plan
     # Without an outline a building belongs to the nearest village, if that is not further than this.
     village_radius_km: float = Field(default=2, gt=0, le=20)
+    # Buildings of nobody become an issue when this many stand together, each this near to the next one.
+    gap_min_buildings: int = Field(default=10, gt=0)
+    gap_group_metres: float = Field(default=200, gt=0, le=5000)
     # First values of two rates; the user changes them per plan.
     site_reach_km: float = Field(default=3, gt=0, le=100)
     people_per_building: float = Field(default=4, gt=0, le=100)

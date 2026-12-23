@@ -92,6 +92,8 @@ def _run(
         case "set_assumption":
             set_assumption(session, plan_id, actor, **values, note=reason, issue_id=issue.id)
         case "add_settlement":
+            if values["population"] is None:
+                raise InvalidInputError("nobody has counted the people here: edit it and enter a population")
             new = NewSettlement(**values)
             add_settlement(session, plan_id, actor, new, reason=reason, hcm=hcm, issue_id=issue.id)
         case "add_site":
