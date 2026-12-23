@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,17 @@ class ScheduleCreateTests extends ScheduleTestSupport {
         create(team, "key-feature-01", daily("08:00", "UTC")).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.Errors[0].code").value("FEATURE_NOT_ALLOWED"))
                 .andExpect(jsonPath("$.Errors[0].params.feature").value("SCHEDULE"));
+    }
+
+    @Test
+    void aFormatTheReportDoesNotOfferIsRefused() throws Exception {
+        Map<String, Object> schedule = daily("08:00", "UTC");
+        Map<String, Object> spec = new HashMap<>(spec("BENEFICIARY_LIST"));
+        spec.put("format", "PDF");
+        schedule.put("spec", spec);
+        create(owner, "key-format-01", schedule).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.Errors[0].code").value("INVALID_SPEC"))
+                .andExpect(jsonPath("$.Errors[0].params.field").value("format"));
     }
 
     @Test

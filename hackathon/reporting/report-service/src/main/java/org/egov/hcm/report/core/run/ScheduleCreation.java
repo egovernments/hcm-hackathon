@@ -85,7 +85,7 @@ public class ScheduleCreation {
         ResolvedScope scope = scopes.resolve(identity, spec.getContextId(), spec.getBoundaryCodes(), ObjectTypeEnum.SCHEDULE, null);
         ScheduleViews.requireScheduleFeature(scope);
         ResolvedSpec resolved = specs.resolve(spec, scope);
-        checkTypeAndChannels(resolved.templateCode(), input);
+        checkOffered(resolved.templateCode(), input);
 
         ScheduleType type = input.getType();
         timing.validate(type, input.getParameters(), input.getTimezone(), now);
@@ -127,11 +127,15 @@ public class ScheduleCreation {
                 "The same idempotencyKey came with a different schedule.", Map.of("idempotencyKey", idempotencyKey));
     }
 
-    private void checkTypeAndChannels(String templateCode, ScheduleInput input) {
+    private void checkOffered(String templateCode, ScheduleInput input) {
         Defaults defaults = config.settings().defaults();
         Optional<Template> template = Optional.ofNullable(templateCode).flatMap(config::template);
         List<String> types = template.map(t -> t.schedule().types()).orElse(defaults.schedule().types());
         List<String> channels = template.map(t -> t.delivery().channels()).orElse(defaults.delivery().channels());
+        List<String> formats = template.map(t -> t.output().formats()).orElse(defaults.output().formats());
+        if (!formats.contains(input.getSpec().getFormat().getValue())) {
+            throw ReportException.invalidSpec("The report is not offered in this format.", Map.of("field", "format"));
+        }
         if (!types.contains(input.getType().getValue())) {
             throw new ReportException(ErrorCode.INVALID_REQUEST, "The request is not valid.",
                     "This report cannot be scheduled with this type.", Map.of("field", "schedule.type"));
