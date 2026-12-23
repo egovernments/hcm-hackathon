@@ -41,6 +41,8 @@ Changes from v2.0 to v2.1, in plain language for product owners, QA and ops.
 3. The result is validated and saved like any other campaign, and the normal flow creates the projects.
 4. In the field app the family is registered once. Each delivery is saved as its own record, tagged with its task's code, so every programme can still be reported on separately.
 
+**Why the sources must share a boundary hierarchy.** The hierarchy is stored once, on the campaign (`hierarchyType`). A project stores only its boundary code, its level (`boundaryType`) and its parent project, and points back to the campaign through `referenceID`. The merged campaign can therefore hold one hierarchy, and each boundary has one parent. If a village sits under a district in one hierarchy and a health zone in the other, there is no single correct parent, so the merge is refused instead of guessing. Within one hierarchy, the sources can cover different areas and levels.
+
 **Avoid double work.** The source campaigns are not changed or removed. If one has already created projects, those stay next to the merged ones. Merge campaigns while they are drafts, or do not run the sources once the merged campaign is created.
 
 ## 1. Purpose
