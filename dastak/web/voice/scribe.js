@@ -48,8 +48,11 @@ export function audioMessage(pcm, commit = false) {
         sample_rate: SAMPLE_RATE,
     });
 }
-/** Messages that leave the session open. */
-const HARMLESS = new Set(['commit_throttled', 'warning', 'keyterms_update_rejected']);
+/**
+ * Messages that leave the session open. `commit_throttled` is not one: a live
+ * test on 23 Dec 2026 showed the server closing the session right after it.
+ */
+const HARMLESS = new Set(['warning', 'keyterms_update_rejected']);
 export function readMessage(data) {
     let message;
     try {

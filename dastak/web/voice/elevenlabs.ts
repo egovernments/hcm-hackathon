@@ -1,6 +1,6 @@
 import { VoiceEngine, type Command, type ToneKind, type VoiceStatus } from './engine.js';
-import { findCommands, parseSegment, stripCommands } from './matcher.js';
-import { SAMPLE_RATE, audioMessage, readMessage, scribeUrl } from './scribe.js';
+import { parseSegment, stripCommands } from './matcher.js';
+import { audioMessage, readMessage, scribeUrl } from './scribe.js';
 import { SpeechQueue } from './speaker.js';
 
 export interface Socket {
@@ -10,7 +10,8 @@ export interface Socket {
 
 export interface SocketHandlers {
   message(data: string): void;
-  closed(): void;
+  /** `code` is the WebSocket close code, when there is one. */
+  closed(code?: number): void;
 }
 
 export interface Mic {
@@ -55,8 +56,6 @@ export const SILENT_SERVER_MS = 8000;
 /** A session this old counts as recovered. */
 export const STABLE_MS = 10_000;
 export const SILENT_MIC_MS = 4000;
-/** Commit a command ourselves if street noise stops the server noticing the pause. */
-export const NUDGE_MS = 1200;
 export const ECHO_TAIL_MS = 300;
 export const MEDIA_KEY_DEBOUNCE_MS = 800;
 const TICK_MS = 250;
@@ -67,7 +66,6 @@ interface Session {
   heardAt: number;
   partial: string;
   partialAt: number;
-  nudged: boolean;
   connectTimer?: ReturnType<typeof setTimeout>;
   stableTimer?: ReturnType<typeof setTimeout>;
   settle(ready: boolean): void;
@@ -218,14 +216,16 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
         heardAt: Date.now(),
         partial: '',
         partialAt: 0,
-        nudged: false,
         settle: resolve,
       };
       this.session = session;
-      const fail = () => {
-        if (this.session === session) this.lost();
+      const fail = (code?: number) => {
+        if (this.session !== session) return;
+        // The close code only: the reason text comes from the server.
+        if (code !== undefined) console.warn('speech service closed:', code);
+        this.lost();
       };
-      session.connectTimer = setTimeout(fail, CONNECT_TIMEOUT_MS);
+      session.connectTimer = setTimeout(() => fail(), CONNECT_TIMEOUT_MS);
       try {
         session.socket = this.env.openSocket(scribeUrl(access.token, access.keyTerms), {
           message: (data) => this.receive(session, data),
@@ -256,7 +256,6 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
       if (event.text === session.partial) return;
       session.partial = event.text;
       session.partialAt = Date.now();
-      session.nudged = false;
       this.emit('partial', event.text);
     } else if (event.type === 'committed') {
       session.partial = '';
@@ -327,19 +326,9 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
     }
     const session = this.session;
     if (!session?.ready) return;
-    if (now - session.heardAt > SILENT_SERVER_MS) {
-      this.lost();
-      return;
-    }
-    if (
-      session.partial &&
-      !session.nudged &&
-      now - session.partialAt >= NUDGE_MS &&
-      findCommands(session.partial).length > 0
-    ) {
-      session.nudged = true;
-      session.socket?.send(audioMessage(new Int16Array(SAMPLE_RATE / 10), true));
-    }
+    // The phone never commits by hand: a commit that crosses the server's own
+    // (under 0.3 s of new audio) gets `commit_throttled`, and the session closes.
+    if (now - session.heardAt > SILENT_SERVER_MS) this.lost();
   }
 
   private async reopenMic(): Promise<void> {

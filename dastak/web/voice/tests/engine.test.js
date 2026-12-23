@@ -249,15 +249,19 @@ test('a silent line, a server error and a connect that hangs all count as drops'
   assert.deepEqual(seen.errors, [SPOKEN.signalLost]);
 });
 
-test('a command is committed by hand if noise stops the server doing it', async (t) => {
+test('the phone never commits by hand, even when a command sits uncommitted', async (t) => {
   const { env, socket } = await listening(t);
-  const commits = () => socket.sent.filter((message) => message.commit).length;
-  socket.receive('partial_transcript', { text: 'He is eighteen months' });
-  await run(t, env, 2000);
-  assert.equal(commits(), 0);
   socket.receive('partial_transcript', { text: 'He is eighteen months. Dastak done' });
-  await run(t, env, 3000);
-  assert.equal(commits(), 1);
+  await run(t, env, 5000);
+  assert.equal(socket.sent.filter((message) => message.commit).length, 0);
+});
+
+test('commit_throttled closes the session, so it counts as a drop', async (t) => {
+  const { env, socket } = await listening(t);
+  socket.receive('commit_throttled', { error: 'only 0.20s of uncommitted audio' });
+  assert.equal(socket.closed, true);
+  await run(t, env, RETRY_MS[0]);
+  assert.equal(env.sockets.length, 2);
 });
 
 test('the earphone button repeats the last command, once per press', async (t) => {
