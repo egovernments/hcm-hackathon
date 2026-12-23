@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
-import type { EditFix, Issue, Location, Microplan, PlanSummary, Rate, Total } from "../../api/types";
+import type { Dashboard, EditFix, Issue, Location, Microplan, PlanSummary, Rate, Total } from "../../api/types";
 import { ErrorNote, NotYet, Spinner, useAction } from "../../components/ui";
 import { filterIssues, filterSites, type IssueFilter, type SiteFilter } from "../../lib/filters";
 import { DECISION_WORD, type Decision } from "../../lib/issues";
@@ -13,6 +13,7 @@ import { BuildingsPanel, MapCard } from "./Buildings";
 import { IssueFilters, ShowMore, SiteSearch, useShown } from "./Filters";
 import { DecidedList, IssueCard } from "./IssueCard";
 import { NumberDrawer } from "./NumberDrawer";
+import { OverviewCard } from "./Overview";
 import { OutsideData } from "./OutsideData";
 import { AddPlace } from "./PlanEdits";
 import { RatesPanel } from "./RatesPanel";
@@ -21,6 +22,7 @@ import { AreaTable, BeforeAfter, TotalTiles } from "./Totals";
 
 interface PlanData {
   summary: PlanSummary;
+  dashboard: Dashboard;
   places: Location[];
   issues: Issue[];
   rates: Rate[];
@@ -28,15 +30,16 @@ interface PlanData {
 }
 
 async function loadPlan(planId: string): Promise<PlanData> {
-  const [summary, places, issues, rates, mapping] = await Promise.all([
+  const [summary, dashboard, places, issues, rates, mapping] = await Promise.all([
     api.plan(planId),
+    api.dashboard(planId),
     api.allLocations(planId),
     api.issues(planId),
     api.rates(planId),
     api.mapping(planId), // only for the vehicle codes of "use your own vehicle"
   ]);
   const vehicles = mapping.fields.find((f) => f.field === "transport_mode")?.codes ?? [];
-  return { summary, places, issues, rates, vehicles };
+  return { summary, dashboard, places, issues, rates, vehicles };
 }
 
 function population(place: Location): number {
@@ -77,7 +80,7 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
   };
 
   if (!data) return load.error ? <ErrorNote error={load.error} /> : <Spinner label="Loading the plan…" />;
-  const { summary, places, issues, rates, vehicles } = data;
+  const { summary, dashboard, places, issues, rates, vehicles } = data;
   const sites = places.filter((p) => p.level === "site");
   const villages = places.filter((p) => p.level === "settlement");
   const areas = places.filter((p) => p.level === "health_area");
@@ -141,10 +144,23 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
       )}
 
       <TotalTiles totals={summary.totals} before={before} />
+      {dashboard.areas.length > 0 && (
+        <div className="spaced">
+          <OverviewCard
+            dashboard={dashboard}
+            onPickArea={(areaId) => {
+              setSiteFilter({ query: "", areaId });
+              document.getElementById("sites")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+          />
+        </div>
+      )}
 
       <div className="cols">
         <div className="main stack">
-          <h2 className="flush">Sites</h2>
+          <h2 className="flush" id="sites">
+            Sites
+          </h2>
           <SiteSearch value={siteFilter} onChange={setSiteFilter} areas={areas} />
           {siteMatches.length < sites.length && (
             <p className="muted small flush">
@@ -211,7 +227,13 @@ export function Plan({ plan, onChange }: { plan: Microplan; onChange: () => Prom
           <ShowMore shown={issuesShown} total={openShown.length} onMore={moreIssues} noun="thing" />
           {decided.length > 0 && <DecidedList issues={decided} />}
           <RatesPanel planId={plan.id} rates={rates} areas={areas} editable={editable} onChanged={changed} />
-          <OutsideData planId={plan.id} editable={editable} version={version} onChanged={changed} />
+          <OutsideData
+            planId={plan.id}
+            editable={editable}
+            version={version}
+            gapLimit={dashboard.gap_limit_percent}
+            onChanged={changed}
+          />
           <BuildingsPanel planId={plan.id} editable={editable} version={version} onChanged={changed} />
           <NotYet title="Ask about this plan">
             There is no chat endpoint yet. Every change here goes through the buttons, and each one is logged.

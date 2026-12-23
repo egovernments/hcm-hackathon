@@ -619,3 +619,16 @@ main {
 .rows-note {
   padding: 12px;
 }
+.total-row th,
+.total-row td {
+  font-weight: 700;
+}
+#sites {
+  scroll-margin-top: 140px;
+} /* below the sticky header after "click an area" */
+.gap-above-lg {
+  margin-top: 32px;
+}
+.nowrap {
+  white-space: nowrap;
+}

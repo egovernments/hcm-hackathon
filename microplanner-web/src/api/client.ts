@@ -8,6 +8,7 @@ import type {
   Buildings,
   Camps,
   Comparison,
+  Dashboard,
   Dataset,
   EditFix,
   Finalised,
@@ -280,6 +281,8 @@ export const api = {
   outlines: (id: string) => request<Outline[]>("GET", `${plan(id)}/boundary-shapes`),
   comparison: (id: string, source?: ReferenceSource, offset = 0, limit = MAX_PAGE) =>
     request<Comparison[]>("GET", `${plan(id)}/comparison${q({ source, offset, limit })}`),
+  /** Per health area: the plan, every outside source, and which areas need someone first. */
+  dashboard: (id: string) => request<Dashboard>("GET", `${plan(id)}/dashboard`),
   allComparison: (id: string, source?: ReferenceSource) =>
     allPages((offset, limit) => api.comparison(id, source, offset, limit)),
 

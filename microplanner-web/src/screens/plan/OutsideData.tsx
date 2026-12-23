@@ -5,7 +5,6 @@ import { useState } from "react";
 import { api } from "../../api/client";
 import type { Comparison, Dataset } from "../../api/types";
 import { Chip, ErrorNote, useAction, useLoad } from "../../components/ui";
-import { config } from "../../config";
 import { fieldLabel, formatNumber, plural, when } from "../../labels";
 import { formatPercent } from "../../lib/format";
 
@@ -21,9 +20,9 @@ const SKIPPED_LABEL: Record<string, string> = {
   without_a_code_or_number_of_people: "without a boundary code or a number of people",
 };
 
-/** Above the API's limit (MP_SOURCE_GAP_PERCENT), so an issue was raised about it. */
-function isFar(r: Comparison): boolean {
-  return r.gap_percent !== null && Math.abs(r.gap_percent) > config.sourceGapPercent;
+/** Above the API's limit (MP_SOURCE_GAP_PERCENT, as /dashboard reports it), so an issue was raised about it. */
+function isFar(r: Comparison, gapLimit: number): boolean {
+  return r.gap_percent !== null && Math.abs(r.gap_percent) > gapLimit;
 }
 
 export function sourceLabel(source: string): string {
@@ -34,11 +33,13 @@ export function OutsideData({
   planId,
   editable,
   version,
+  gapLimit,
   onChanged,
 }: {
   planId: string;
   editable: boolean;
   version: number;
+  gapLimit: number;
   onChanged: (what: string) => Promise<void>;
 }) {
   const data = useLoad(() => Promise.all([api.datasets(planId), api.allComparison(planId)]), [planId], version);
@@ -51,7 +52,7 @@ export function OutsideData({
   const golden = datasets.find((d) => d.source === "hcm_golden_set");
   const shapes = datasets.find((d) => d.source === "boundary_shapes");
   const missing = rows.filter((r) => !r.location_id);
-  const far = rows.filter((r) => r.location_id && isFar(r));
+  const far = rows.filter((r) => r.location_id && isFar(r, gapLimit));
 
   const changed = async (what: string) => {
     await data.reload();
@@ -119,7 +120,7 @@ export function OutsideData({
             <strong className="down">{plural(missing.length, "place")} the plan does not have. </strong>
           )}
           {far.length > 0
-            ? `${plural(far.length, "number")} differ by more than ${config.sourceGapPercent}%.`
+            ? `${plural(far.length, "number")} differ by more than ${gapLimit}%.`
             : missing.length === 0
               ? "The plan agrees with the outside data."
               : ""}
@@ -164,7 +165,7 @@ export function OutsideData({
         />
       )}
 
-      {open && <ComparisonTable rows={rows} />}
+      {open && <ComparisonTable rows={rows} gapLimit={gapLimit} />}
     </div>
   );
 }
@@ -243,7 +244,7 @@ function DatasetForm({
   );
 }
 
-function ComparisonTable({ rows }: { rows: Comparison[] }) {
+function ComparisonTable({ rows, gapLimit }: { rows: Comparison[]; gapLimit: number }) {
   return (
     <div className="scroll rise gap-above">
       <table className="t small">
@@ -273,7 +274,7 @@ function ComparisonTable({ rows }: { rows: Comparison[] }) {
               <td className="r">
                 {formatNumber(r.value)} <span className="muted">{fieldLabel(r.field).toLowerCase()}</span>
               </td>
-              <td className={`r ${isFar(r) ? "down" : ""}`}>
+              <td className={`r ${isFar(r, gapLimit) ? "down" : ""}`}>
                 {r.gap_percent === null ? "—" : formatPercent(r.gap_percent)}
               </td>
             </tr>

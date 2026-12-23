@@ -466,3 +466,41 @@ export interface MapPoints {
   statuses: string[];
   points: [number, number, number][]; // latitude, longitude, index into statuses
 }
+
+// ---------------------------------------------------------------- the districts overview (Ch 10.12)
+
+export interface SourceFigure {
+  value: number;
+  gap_percent: number | null; // of the plan's number
+}
+
+export type Attention = "act" | "check" | "fine";
+
+/** One health area of the overview, or the whole plan (`location_id` empty). Empty source: not loaded. */
+export interface AreaFigures {
+  location_id: string | null;
+  name: string;
+  boundary_code: string | null;
+  villages: number;
+  sites: number;
+  people: number;
+  registered: SourceFigure | null;
+  villages_missing: number;
+  people_missing: number;
+  worldpop: SourceFigure | null;
+  buildings: number | null;
+  building_people: SourceFigure | null;
+  in_reach: number | null;
+  buildings_by_status: Record<string, number>;
+  open_issues: Record<string, number>;
+  attention: Attention | string;
+  reasons: string[];
+}
+
+export interface Dashboard {
+  is_built: boolean;
+  sources: string[];
+  gap_limit_percent: number;
+  total: AreaFigures;
+  areas: AreaFigures[];
+}
