@@ -162,6 +162,13 @@ class ReportExecuteTests extends ReportFixture {
     }
 
     @Test
+    void aReportWithDefaultFiltersRuns() throws Exception {
+        Run run = executed(NATIONAL, spec("templateCode", "USER_PERFORMANCE", "filters", Map.of(), "sheets", List.of()));
+        assertThat(run.failureCode()).isNull();
+        assertThat(run.status()).isEqualTo("COMPLETED");
+    }
+
+    @Test
     void aPdfRunStoresAReadablePdf() throws Exception {
         Run run = executed(NATIONAL, spec("templateCode", "STOCK_RECONCILIATION", "sheets", List.of(), "format", "PDF"));
         assertThat(run.status()).isEqualTo("COMPLETED");

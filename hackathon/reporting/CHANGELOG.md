@@ -98,6 +98,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Every completed run carries a short summary: row count, overall value, rows past the alert threshold, lowest and highest area, and the trend between cycles. All figures are computed from the rows of the file; no model is used yet.
 - A run's summary is shown only to callers whose present scope is the one the report was made in, the same rule as for downloads.
 - Reports can be downloaded as PDF (OpenPDF): a landscape table with the header and page number on every page, one file per sheet or split value, within the template's PDF row limit.
+- Fix: a filter sent back at its template default is treated as the default, not as the user's choice, so reports such as `USER_PERFORMANCE` no longer fail with `INVALID_SPEC` when their stored spec runs or a previewed spec is sent back. A test does this for every enabled template.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
