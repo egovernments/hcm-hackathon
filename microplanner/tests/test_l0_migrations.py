@@ -16,14 +16,14 @@ def test_migrations_upgrade_downgrade_upgrade(db_url: str) -> None:
     url = db_url.replace("_test", "_migrations_test")
     migrate.recreate_database(url)
     migrate.upgrade(url)
-    assert migrate.current_revision(url) == "0001"
+    assert migrate.current_revision(url) == migrate.head_revision()
     migrate.downgrade(url, "base")
     assert migrate.current_revision(url) is None
     engine = create_engine(url)
     with engine.connect() as conn, pytest.raises(ConfigurationError, match="alembic upgrade head"):
         migrate.ensure_schema_current(conn)  # what startup does: refuse an unmigrated database
     migrate.upgrade(url)
-    assert migrate.current_revision(url) == "0001"
+    assert migrate.current_revision(url) == migrate.head_revision()
     with engine.connect() as conn:
         migrate.ensure_schema_current(conn)
     engine.dispose()

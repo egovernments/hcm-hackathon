@@ -1,6 +1,7 @@
 """Tables, one class each. Names and columns follow docs/database.md exactly; the chapter is noted.
 
-L0 (this layer): ``campaign_template``, ``microplan`` (Ch 1), ``issue`` (Ch 11), ``change_log`` (Ch 12).
+L0: ``campaign_template``, ``microplan`` (Ch 1), ``issue`` (Ch 11), ``change_log`` (Ch 12).
+L1: ``uploaded_file``, ``file_sheet`` (Ch 2), ``sheet_row`` (Ch 3).
 Later layers add their own tables in their own migration.
 """
 
@@ -11,7 +12,7 @@ from enum import StrEnum
 from typing import Any
 
 from geoalchemy2 import Geometry
-from sqlalchemy import ForeignKey, Index, Text, UniqueConstraint, func, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -71,6 +72,112 @@ class Microplan(Base):
     created_by: Mapped[str] = mapped_column(Text)  # HCM user id, never a name (D8)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+# ---------------------------------------------------------------- Ch 2
+class FileType(StrEnum):
+    CSV = "csv"
+    XLSX = "xlsx"
+
+
+class FileStatus(StrEnum):
+    RECEIVED = "received"  # stored, not opened yet
+    OPENED = "opened"
+    FAILED = "failed"
+
+
+class UploadedFile(Base):
+    """One uploaded file. A corrected version is a new row that points to the old one."""
+
+    __tablename__ = "uploaded_file"
+    __table_args__ = (
+        Index(None, "microplan_id", "sha256"),
+        # A file has at most one corrected version; failed attempts don't count.
+        Index(
+            "uq_uploaded_file_replaces_file_id",
+            "replaces_file_id",
+            unique=True,
+            postgresql_where=text("status = 'opened'"),
+        ),
+        CheckConstraint("(status = 'failed') = (error_message IS NOT NULL)", name="failed_has_reason"),
+        CheckConstraint(
+            "status = 'failed' OR (storage_path IS NOT NULL AND file_type IS NOT NULL)",
+            name="usable_is_stored",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("uf"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"))
+    original_name: Mapped[str] = mapped_column(Text)
+    file_type: Mapped[FileType | None] = mapped_column(text_enum(FileType, "file_type"))  # empty: unsupported
+    size_bytes: Mapped[int]
+    sha256: Mapped[str] = mapped_column(Text)
+    storage_path: Mapped[str | None] = mapped_column(Text)  # empty when failed: the bytes are not kept
+    status: Mapped[FileStatus] = mapped_column(text_enum(FileStatus, "status"), default=FileStatus.RECEIVED)
+    error_message: Mapped[str | None] = mapped_column(Text)
+    replaces_file_id: Mapped[str | None] = mapped_column(ForeignKey("uploaded_file.id", ondelete="CASCADE"))
+    uploaded_by: Mapped[str] = mapped_column(Text)  # HCM user id, never a name (D8)
+    # The time of the insert, not of the transaction start (now()): two uploads at once wait for each
+    # other, and this keeps them in the order they were saved.
+    created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+
+class SheetStatus(StrEnum):
+    PENDING = "pending"
+    USED = "used"
+    IGNORED = "ignored"
+
+
+class FileSheet(Base):
+    __tablename__ = "file_sheet"
+    __table_args__ = (UniqueConstraint("uploaded_file_id", "sheet_index"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: row_id("fs"))
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"), index=True)
+    uploaded_file_id: Mapped[str] = mapped_column(ForeignKey("uploaded_file.id", ondelete="CASCADE"))
+    sheet_name: Mapped[str] = mapped_column(Text)
+    sheet_index: Mapped[int]  # 0 = first tab
+    total_rows: Mapped[int]
+    total_columns: Mapped[int]
+    status: Mapped[SheetStatus] = mapped_column(text_enum(SheetStatus, "status"), default=SheetStatus.PENDING)
+    ignore_reason: Mapped[str | None] = mapped_column(Text)
+    header_row_number: Mapped[int | None]  # L2
+    rows_kept: Mapped[int | None]  # L2
+    rows_skipped: Mapped[int | None]  # L2; the header row counts as skipped
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+# ---------------------------------------------------------------- Ch 3
+class RowStatus(StrEnum):
+    PENDING = "pending"
+    KEPT = "kept"
+    SKIPPED = "skipped"
+
+
+class SkipReason(StrEnum):
+    ABOVE_HEADER = "above_header"
+    HEADER = "header"
+    EMPTY = "empty"
+    SUBTOTAL = "subtotal"
+    NO_SETTLEMENT_OR_POPULATION = "no_settlement_or_population"
+
+
+class SheetRow(Base):
+    """One row of a sheet. ``raw_cells`` is written on upload and never changed; L2 fills the rest."""
+
+    __tablename__ = "sheet_row"
+    __table_args__ = (UniqueConstraint("file_sheet_id", "row_number"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)  # sheet id + row number: "fs_...:5"
+    microplan_id: Mapped[str] = mapped_column(ForeignKey("microplan.id", ondelete="CASCADE"), index=True)
+    file_sheet_id: Mapped[str] = mapped_column(ForeignKey("file_sheet.id", ondelete="CASCADE"))
+    row_number: Mapped[int]  # as in Excel: the first row is 1
+    raw_cells: Mapped[dict[str, Any]]  # non-empty cells by column letter, exactly as typed
+    status: Mapped[RowStatus] = mapped_column(text_enum(RowStatus, "status"), default=RowStatus.PENDING)
+    skip_reason: Mapped[SkipReason | None] = mapped_column(text_enum(SkipReason, "skip_reason"))
+    clean_values: Mapped[dict[str, Any] | None]
+    filled_down: Mapped[dict[str, Any] | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 # ---------------------------------------------------------------- Ch 11
