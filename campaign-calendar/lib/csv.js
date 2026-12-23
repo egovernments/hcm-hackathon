@@ -43,7 +43,7 @@ export const districtFinder = (districts) => {
 };
 
 /** A link to the organisation's own microplan. Only https, and no user name or password inside it. */
-const readLink = (value) => {
+export const readLink = (value) => {
   try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password && value.length <= 500 ? u.href : null; } catch { return null; }
 };
 
