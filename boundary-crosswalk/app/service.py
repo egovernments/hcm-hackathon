@@ -18,6 +18,7 @@ from app.footprint import (
     Footprint,
     boundary_footprint,
 )
+from app.geometry_footprint import SOURCE_GEOMETRY, GeometryStore, geometry_footprint
 from app.locate import locate_code, translate
 from app.records import Observer, observed_footprint, observed_from_tasks, restate
 from app.schemas import (
@@ -48,6 +49,7 @@ class Crosswalk:
         self.source = source
         self.cache = cache
         self.observer = observer
+        self.geometry = GeometryStore(settings, source)
 
     def _open(self, request: Signed) -> _Call:
         return _Call(self, request)
@@ -154,6 +156,36 @@ class Crosswalk:
         )
         return _Observed(observed, silent, outside)
 
+    def _geometry_header(self, request: Signed) -> dict:
+        body = {
+            "tenantId": request.tenantId,
+            "source": SOURCE_GEOMETRY,
+            "atomKind": ATOM_CELL,
+            "weightedBy": "cells",
+            "cellResolution": self.settings.geometry_cell_resolution,
+        }
+        radius = getattr(request, "pointRadiusMetres", None)
+        return {**body, "pointRadiusMetres": radius} if radius else body
+
+    def _by_geometry(self, request: Signed, intended: list[Footprint]) -> list[Footprint]:
+        """Each subject placed by its boundaries' geometry. The boundary search answers any
+        caller, so this is reached only with footprints already resolved through a tree,
+        which is where this caller's access was checked."""
+        codes: set[str] = set()
+        for footprint in intended:
+            codes |= footprint.atoms
+            if footprint.kind in ("boundary", "project") and footprint.code:
+                codes.add(footprint.code)
+        most = self.settings.geometry_max_leaves
+        if len(codes) > most:
+            raise invalid(
+                f"this needs the geometry of {len(codes)} boundaries and at most {most} are "
+                "read in one request; ask about smaller areas"
+            )
+        raws = self.geometry.get(request.tenantId, sorted(codes), request.RequestInfo)
+        radius = getattr(request, "pointRadiusMetres", None)
+        return [geometry_footprint(f, raws, self.settings, radius) for f in intended]
+
     def footprint(self, request: FootprintRequest) -> dict:
         call = self._open(request)
         intended = call.footprint(request.subject)
@@ -170,6 +202,16 @@ class Crosswalk:
                 body["atomsTruncated"] = len(body["atoms"]) < len(footprint.atoms)
             return body
 
+        if request.mode == "geometry":
+            (placed,) = self._by_geometry(request, [intended])
+            return {
+                **self._geometry_header(request),
+                "subject": placed.describe(),
+                **part(placed),
+                "placedByGeometry": placed.details["placedByGeometry"],
+                "geometryCoverage": placed.details["geometryCoverage"],
+                "findings": [finding.as_dict() for finding in placed.findings],
+            }
         if request.mode != "records":
             return {
                 **self._header(request),

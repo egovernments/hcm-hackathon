@@ -142,3 +142,21 @@ def test_records_mode_over_http(client):
     footprint = post(client, "/footprint", subject=subjects[0], mode="records").json()
     assert (footprint["intended"]["units"], footprint["observed"]["units"]) == (3, 3)
     assert post(client, "/compare", subjects=subjects, mode="guess").status_code == 422
+
+
+def test_geometry_mode_over_http(client):
+    subject = {"hierarchyType": "HEALTH", "code": "HF_DOVE"}
+    body = post(
+        client, "/footprint", subject=subject, mode="geometry", pointRadiusMetres=900
+    ).json()
+    assert (body["source"], body["atomKind"], body["pointRadiusMetres"]) == (
+        "geometry",
+        "H3 cell",
+        900,
+    )
+    assert (
+        post(
+            client, "/footprint", subject=subject, mode="geometry", pointRadiusMetres=0
+        ).status_code
+        == 422
+    )

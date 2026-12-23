@@ -29,6 +29,7 @@ class CheckedSource(SeedSource):
         self.tree_calls = 0
         self.probes = []
         self.record_probes = 0
+        self.geometry_calls = 0
 
     def _allow(self, request_info, call):
         if not ROLES.get(request_info.get("authToken"), (False, False, False))[call]:
@@ -43,6 +44,11 @@ class CheckedSource(SeedSource):
         self._allow(request_info, 1)
         self.tree_calls += 1
         return super().relationships(tenant, hierarchy_type, request_info)
+
+    def boundaries(self, tenant, codes, request_info):
+        """Like the real call, this answers any caller: it is not an access check."""
+        self.geometry_calls += 1
+        return super().boundaries(tenant, codes, request_info)
 
     def confirm_records_access(self, tenant, request_info):
         self.record_probes += 1

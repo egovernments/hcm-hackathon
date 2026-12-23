@@ -7,8 +7,11 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
 
 Name = Field(min_length=1, max_length=128)
-# auto: shared codes when the trees share leaf codes, otherwise records when the tenant has them.
-Mode = Literal["auto", "shared codes", "records"]
+# auto: shared codes when the trees share leaf codes; otherwise geometry when every subject
+# has enough of it; otherwise records when the tenant has them.
+Mode = Literal["auto", "shared codes", "geometry", "records"]
+# In geometry mode a boundary given as a point is one cell, unless a radius in metres is given.
+Radius = Field(default=None, gt=0, le=100_000)
 # Which records are counted in records mode: every address filed under a code (delivery
 # tasks, individuals and households together), or household addresses only.
 # "tasks" places a project or campaign by its own delivery tasks, within the date window.
@@ -77,6 +80,7 @@ class FootprintRequest(Signed):
     mode: Mode = "auto"
     recordsKind: RecordsKind = "all"
     window: Window | None = None
+    pointRadiusMetres: float | None = Radius
     includeAtoms: bool = False
 
 
@@ -85,6 +89,7 @@ class CompareRequest(Signed):
     window: Window | None = None
     mode: Mode = "auto"
     recordsKind: RecordsKind = "all"
+    pointRadiusMetres: float | None = Radius
     includeAtoms: bool = False
 
 
@@ -104,3 +109,4 @@ class TranslateRequest(Signed):
     mode: Mode = "auto"
     recordsKind: RecordsKind = "all"
     window: Window | None = None
+    pointRadiusMetres: float | None = Radius
