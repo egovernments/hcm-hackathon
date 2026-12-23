@@ -59,7 +59,7 @@ Tenant configuration is read from files at start-up. Each path has no default: a
 | `report.config.templates-file` | `REPORT_CONFIG_TEMPLATES_FILE` | Report templates, dataset catalog, column, filter and value-set libraries, defaults (`../../hcm_report_templates.json`) |
 | `report.config.role-mapping-file` | `REPORT_CONFIG_ROLE_MAPPING_FILE` | Per role: `scopeLevel`, `templates` (codes or `*`), `personalData`, `historyVisibility` (`OWN`, `SCOPE`), `features` (`config/role-mapping.json`) |
 | `report.config.limits-file` | `REPORT_CONFIG_LIMITS_FILE` | `warnRows`, optional `hardMaxRows`, `previewSampleRows`, `downloadLinkLifetime`, `runExecutorThreads` (`config/limits.json`) |
-| `report.config.boundary-hierarchy-file` | `REPORT_CONFIG_BOUNDARY_HIERARCHY_FILE` | Boundary types from top (level 1) to bottom (`config/boundary-hierarchy.json`) |
+| `report.config.boundary-hierarchy-file` | `REPORT_CONFIG_BOUNDARY_HIERARCHY_FILE` | Boundary types from top (level 1) to bottom, and `topLevelNames`, the HRMS names of the top level (`config/boundary-hierarchy.json`) |
 
 - Tests set these paths in `src/test/resources/config/application.yml`, relative to this folder.
 - A preset takes every field of its base; a field it sets replaces the base field whole. `config.defaults` then fill each `access`, `output`, `schedule` and `delivery` field that neither sets.
@@ -81,54 +81,41 @@ Identity:
 - A tenant in the request must equal `userInfo.tenantId` exactly. The contract defines no sub-tenant rule, so a city tenant under the user's tenant is also refused with `SCOPE_DENIED`.
 - Roles are the `userInfo.roles` codes whose `tenantId` is empty or equals the user's tenant. Roles of another tenant are ignored.
 
-Assignments (`ScopePort`, implemented by `StaffTableScope` on the analytics store):
+Campaigns and areas (`ScopePort`, implemented by `ProjectTreeScope`):
 
-- The user's assignments in a campaign are the staff rows with the tenant, the user and the campaign number, read with `FINAL`, deleted rows left out. Each gives a project, the role on the row and a boundary code.
-- The boundary path (codes from level one down to the boundary) comes from the campaign hierarchy table of the same tenant and campaign, restricted to the `hierarchyType` of `boundary-hierarchy.json`. Rows of another hierarchy type are never read. A code that is not in that campaign's hierarchy has no path. When several rows hold a code, the first in code and level order is used.
-- Campaign type is the staff rows' project type. Start and end dates are the earliest start and latest end of the campaign's projects, as UTC dates.
-- The staff lookups are allow-listed (`CONTEXTS`, `ASSIGNMENTS`, `BOUNDARY_PATHS`) and bind tenant and user. The path lookup also only runs for a campaign the user is assigned to.
-- `report.scope.staff-user-column` names the staff column compared with `userInfo.uuid` (assumption A-2: it holds the user uuid). If the store holds an individual id instead, this column changes and a uuid-to-individual lookup is needed; that lookup is not built.
-- Assignment fixture (assumption A-3, demo only): an optional JSON array of `{tenantId, userUuid, contextId, boundaryCodes}`. A code from it is used only for a staff row of that user and campaign whose boundary code is empty. It never creates an assignment, and its codes go through the same hierarchy lookup. Keep the real file outside the repository; `src/test/resources/fixtures/assignment-fixture.json` is synthetic.
+- The caller's active HRMS jurisdictions come from `UserDirectoryPort`. None means no campaign. Project staff rows are not read.
+- A campaign is a root project (empty hierarchy, or a hierarchy of only its own id) of the caller's tenant that has at least one task row. `contextId` is its id. Campaigns are listed with the most task rows first.
+- A jurisdiction whose boundary type is one of `topLevelNames` in `boundary-hierarchy.json` (any letter case) covers every campaign of the tenant as a whole: the root is the campaign's own top code. The jurisdiction's code is not compared (assumption A-3).
+- Any other jurisdiction covers the campaigns whose project tree holds its boundary code, with that area as the root.
+- One query (`CONTEXTS`) returns all covered campaigns with their paths. A project whose ancestors are not all present with a boundary code has no path and is left out.
+- `paths(scope, codes)` gives the path of each code inside the scope of one campaign, for narrowing.
 
 | Property | Environment variable | Default |
 |---|---|---|
-| `report.scope.staff-table` | `REPORT_SCOPE_STAFF_TABLE` | `project_staff_entity` |
-| `report.scope.staff-user-column` | `REPORT_SCOPE_STAFF_USER_COLUMN` | `user_id` |
-| `report.scope.project-table` | `REPORT_SCOPE_PROJECT_TABLE` | `project_entity` |
-| `report.scope.hierarchy-table` | `REPORT_SCOPE_HIERARCHY_TABLE` | `dm_campaign_hierarchy` |
-| `report.scope.assignment-fixture-file` | `REPORT_SCOPE_ASSIGNMENT_FIXTURE_FILE` | none (no fixture) |
 | `report.scope.retry-after` | `REPORT_SCOPE_RETRY_AFTER` | `PT30S`, sent as `retryAfterSeconds` with `SCOPE_SOURCE_UNAVAILABLE` |
 | `report.scope.cache.refresh-after` | `REPORT_SCOPE_CACHE_REFRESH_AFTER` | `PT5M` |
 | `report.scope.cache.lifetime` | `REPORT_SCOPE_CACHE_LIFETIME` | `PT1H`, longest an entry is served while the source is down |
-| `report.scope.cache.max-entries` | `REPORT_SCOPE_CACHE_MAX_ENTRIES` | `10000` per cache |
-| `report.scope.allow-roleless-assignments` | `REPORT_SCOPE_ALLOW_ROLELESS_ASSIGNMENTS` | `false`; `true` lets a staff row with an empty or unmapped role give its own boundary to a token role of exactly that level |
-
-- Table and column names must be plain identifiers; anything else stops the service.
+| `report.scope.cache.max-entries` | `REPORT_SCOPE_CACHE_MAX_ENTRIES` | `10000` |
 
 Resolution (`ScopeResolver`, DESIGN section 6):
 
-- Assignments come from `ScopePort` for the user's tenant, uuid and the requested campaign.
-- Candidate roles are the user's role codes (of the user's tenant) that have a role mapping.
-- An assignment gives a root to a candidate role R in only two ways:
-  - its own role is R: the root is its boundary path cut at R's level. This is the only case where an assignment deeper than the role's level is lifted to that level; the staff row names the role.
-  - its own role is empty or has no role mapping, `report.scope.allow-roleless-assignments` is `true` (default `false`), and R's level equals the depth of its own boundary: the root is its own boundary, never an ancestor.
-- An assignment whose own role is mapped but is not R gives nothing to R. An assignment whose mapped role is not on the token gives nothing.
-- Chosen role: the deepest candidate (largest `scopeLevel` index) that has at least one root. A tie on depth takes the first role code in alphabetical order. Roots are only the roots of the chosen role, joined without duplicates and sorted.
-- No candidate with a root answers `SCOPE_DENIED`. This covers no assignment, no mapped role, no boundary, and a token role no staff row justifies.
-- A scope therefore never exceeds what a staff row justifies: the row names the role, or the scope is exactly the row's own boundary. Features, templates and personal-data access come from the chosen role only.
-- `scopeKey` = `tenant|campaign|role|root,root…` with the roots sorted, so it does not depend on row or role order.
-- The role's level is the scope level; its boundary type names the store column for the later query builder.
+- The scope is the caller's area in the requested campaign. With areas at several levels only the highest level counts, as the union of its codes.
+- Role: the mapped role of the token whose `scopeLevel` equals the area's level, else the deepest mapped role. A tie takes the first role code in alphabetical order.
+- When the area is above the role's level, the scope carries that role without personal data, whatever the mapping says.
+- `boundaryType` is the name of the area's level in `boundary-hierarchy.json`.
+- No jurisdiction, no mapped role or a campaign that is not covered answers `SCOPE_DENIED`.
+- `scopeKey` = `tenant|campaign|role|root,root…` with the roots sorted.
 - Narrowing: every requested boundary code must lie on a path whose code at the scope level is one of the scope codes (checked by a scoped query, then again in Java). Any code outside, or unknown, answers `OUT_OF_SCOPE` with `boundaryCode`, `contextId` and `boundaryCount` in `params`. Inside, the scope becomes the requested codes at their own level. Codes at different levels answer `INVALID_REQUEST`.
 - Callers narrow through `ScopeService.resolve(identity, contextId, boundaryCodes, objectType, objectId)`, not `ScopeResolver.narrow` directly. On `OUT_OF_SCOPE` it writes one `SCOPE_REFUSED` audit row (outcome `REFUSED`, reason `OUT_OF_SCOPE`) with the caller, role, tenant, campaign, the caller's own scope key, the correlation id of the response and `detail` `{boundaryCount}`. The refused code is not stored: a boundary code in a request is unchecked text. `objectId` is empty when the request has no object yet.
 - The audit row is written in its own transaction, so it stays when the caller's transaction rolls back. If the write fails, the failure is logged (code and correlation id) and the caller still gets the original `OUT_OF_SCOPE`.
-- Cache: assignments per (tenant, user, campaign) and campaign lists per (tenant, user) are kept in memory. An entry younger than `refresh-after` is served without asking the source. Otherwise the source is asked; if it is down (`ANALYTICS_UNAVAILABLE`), an entry younger than `lifetime` is served, and without one the answer is `SCOPE_SOURCE_UNAVAILABLE` (503) with `params.retryAfterSeconds` from `report.scope.retry-after`. Empty results (no assignment, no campaign) are never cached, so requests for unknown campaigns cannot evict real entries; they are denied each time. The least recently used entry is dropped above `max-entries`. Narrowing is not cached; with the source down it answers `SCOPE_SOURCE_UNAVAILABLE`.
+- Cache: covered campaigns with their roots are kept in memory per (tenant, user). An entry younger than `refresh-after` is served without asking the source. Otherwise the source is asked; if it is down (HRMS database or analytics store), an entry younger than `lifetime` is served, and without one the answer is `SCOPE_SOURCE_UNAVAILABLE` (503) with `params.retryAfterSeconds` from `report.scope.retry-after`. An empty result is never cached; a request for an unknown campaign adds no entry. The least recently used entry is dropped above `max-entries`. Narrowing is not cached; with the source down it answers `SCOPE_SOURCE_UNAVAILABLE`.
 - `ResolvedScope` can only be built by `ScopeResolver` (package-private constructor). It is the object the analytics client binds tenant, campaign and scope codes from.
 
 `meta/context/_search`:
 
 - With `contextId`: the resolved scope of that campaign, or the error of the resolution.
-- Without `contextId`: one entry per campaign the user has a staff assignment in. A campaign that resolves to `SCOPE_DENIED` is left out; any other error fails the call. No campaign gives an empty list.
-- Each entry: role mapping fields, boundary roots with the role's boundary type, the role's features and templates, the default formats, channels and schedule types of the templates file, and the limits.
+- Without `contextId`: one entry per covered campaign. A campaign that resolves to `SCOPE_DENIED` is left out; any other error fails the call. No campaign gives an empty list.
+- Each entry: campaign name, type and dates, role mapping fields (`role.scopeLevel` is the boundary type of the area), boundary roots, the role's features and templates, the default formats, channels and schedule types of the templates file, and the limits.
 
 `meta/audit/_search`:
 
@@ -139,7 +126,7 @@ Resolution (`ScopeResolver`, DESIGN section 6):
 
 - Lists the datasets read by the templates allowed for the caller's mapped roles (all of them, since no campaign is named), filtered by `criteria.codes`, in the order the templates name them, paged with `limit` and `offset`.
 - Columns are only those the sheets of those templates show, measures included; filters are the union of those templates' filters. Codes only, never labels.
-- `personalData` is true for a personal-data column, a conditional one (with `personalDataWhen`) and a looked-up one. `masked` is true for such a column unless every mapped role of the caller sees personal data. A `list` column is shown as `string`, the contract having no list type.
+- `personalData` is true for a personal-data column, a conditional one (with `personalDataWhen`) and a looked-up one. `masked` is true for such a column unless every mapped role of the caller sees personal data and so does the scope in every covered campaign. A `list` column is shown as `string`, the contract having no list type.
 - `access.minBoundaryLevel` is not applied here, because no scope exists without a campaign; the spec resolver applies it on the scope of each run.
 
 ## Analytics store
@@ -162,7 +149,7 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 - Use a read-only account. The client sends one setting, `max_execution_time`, so the account needs `readonly = 2` or a profile that allows it. The tests run as such an account.
 - Every query is SQL text with named server-side parameters (`{name:Type}`). There is no way to pass a pre-formatted value.
 - A scoped query (`stream`, `list`) takes a `ResolvedScope`. The client binds `{tenant_id:String}`, `{context_id:String}`, `{scope_codes:Array(String)}` and, when used, `{scope_level:UInt8}` from it. SQL that does not use the first three is refused before it is sent.
-- An allow-listed lookup is named in `AnalyticsStorePort.Lookup` and bound to exactly one SQL text. The adapter that owns it registers the SQL once at start-up (`register`); registering other SQL under the same name is refused, and `lookup` takes only the name, so no other SQL can run as a lookup. A lookup runs before a scope exists, so the client binds `{tenant_id:String}`, `{user_id:String}` and, when used, `{context_id:String}` from the caller. SQL that does not use tenant and user cannot be registered.
+- An allow-listed lookup is named in `AnalyticsStorePort.Lookup` and bound to exactly one SQL text. The adapter that owns it registers the SQL once at start-up (`register`); registering other SQL under the same name is refused, and `lookup` takes only the name, so no other SQL can run as a lookup. A lookup runs before a scope exists, so the client binds `{tenant_id:String}` and, when used, `{user_id:String}` and `{context_id:String}` from the caller. SQL that does not use the tenant cannot be registered.
 - Callers cannot pass a value under these reserved names, cannot pass a parameter the SQL does not use, and cannot send SQL that holds a comment.
 - `stream` hands rows to a callback one at a time; the callback returns `false` to stop. `list` holds at most `max-result-rows` rows and fails above it.
 - Store unreachable, timeout, quota and memory limits answer `ANALYTICS_UNAVAILABLE` (503). Any other store error is an internal error. Logs hold the query id and the ClickHouse error code, never the server message, which can quote SQL or data.

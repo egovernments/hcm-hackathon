@@ -83,7 +83,7 @@ public class ClickHouseAnalyticsStore implements AnalyticsStorePort, AutoCloseab
 
     @Override
     public void register(Lookup lookup, String sql) {
-        require(sql, TENANT, USER);
+        require(sql, TENANT);
         String registered = lookups.putIfAbsent(lookup, sql);
         if (registered != null && !registered.equals(sql)) {
             throw new IllegalStateException("lookup " + lookup + " is already registered with other SQL");
@@ -98,7 +98,9 @@ public class ClickHouseAnalyticsStore implements AnalyticsStorePort, AutoCloseab
         }
         Map<String, Object> bound = bind(sql, params);
         bound.put("tenant_id", caller.tenantId());
-        bound.put("user_id", caller.userUuid());
+        if (sql.contains(USER)) {
+            bound.put("user_id", caller.userUuid());
+        }
         if (sql.contains(CONTEXT)) {
             if (caller.contextId() == null) {
                 throw new IllegalArgumentException("lookup " + lookup + " needs a context");

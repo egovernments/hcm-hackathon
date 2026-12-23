@@ -20,8 +20,6 @@ report:
     user: reader
     password: reader
     connect-timeout: PT1S
-  scope:
-    assignment-fixture-file: src/test/resources/fixtures/assignment-fixture.json
   filestore:
     adapter: s3
     s3:

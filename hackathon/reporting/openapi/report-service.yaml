@@ -1891,6 +1891,7 @@ paths:
                     contexts:
                       - tenantId: demo
                         contextId: CMP-DEMO-01
+                        campaignName: Demo SMC campaign
                         campaignType: SMC
                         campaignStartDate: '2026-11-01'
                         campaignEndDate: '2027-01-31'

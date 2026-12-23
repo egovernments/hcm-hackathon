@@ -2,11 +2,12 @@ package org.egov.hcm.report.core.scope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.egov.hcm.report.TestPlatformDb.DISTRICT_USER;
+import static org.egov.hcm.report.TestPlatformDb.TWO_DISTRICTS_USER;
+import static org.egov.hcm.report.TestPlatformDb.USER_WITHOUT_HRMS;
+import static org.egov.hcm.report.core.scope.ScopeResolverTests.PORT;
 import static org.egov.hcm.report.core.scope.ScopeResolverTests.CONFIG;
-import static org.egov.hcm.report.core.scope.ScopeResolverTests.DISTRICT_A1;
-import static org.egov.hcm.report.core.scope.ScopeResolverTests.DISTRICT_A2;
 import static org.egov.hcm.report.core.scope.ScopeResolverTests.DISTRICT_ROLE;
-import static org.egov.hcm.report.core.scope.ScopeResolverTests.STAFF;
 import static org.egov.hcm.report.core.scope.ScopeResolverTests.assertCode;
 
 import java.time.Duration;
@@ -34,53 +35,46 @@ class ScopeResolverCacheTests {
         }
 
         @Override
-        public List<String> contexts(String tenantId, String userUuid) {
+        public List<Context> contexts(String tenantId, String userUuid) {
             check();
-            return STAFF.contexts(tenantId, userUuid);
-        }
-
-        @Override
-        public Assignments assignments(String tenantId, String userUuid, String contextId) {
-            check();
-            return STAFF.assignments(tenantId, userUuid, contextId);
+            return PORT.contexts(tenantId, userUuid);
         }
 
         @Override
         public Map<String, List<String>> paths(ResolvedScope scope, Collection<String> codes) {
             check();
-            return STAFF.paths(scope, codes);
+            return PORT.paths(scope, codes);
         }
     }
 
     final Source source = new Source();
 
     ScopeResolver resolver(Duration refreshAfter, Duration lifetime, int maxEntries) {
-        return new ScopeResolver(source, CONFIG, false, refreshAfter, lifetime, maxEntries, Duration.ofSeconds(30));
+        return new ScopeResolver(source, CONFIG, refreshAfter, lifetime, maxEntries, Duration.ofSeconds(30));
     }
 
     static Identity identity(String user) {
-        return new Identity(user, "tenant.a", List.of(DISTRICT_ROLE));
+        return new Identity(user, "north", List.of(DISTRICT_ROLE));
     }
 
     @Test
     void sourceDownWithAFreshEnoughEntryServesTheCache() {
         ScopeResolver resolver = resolver(Duration.ZERO, Duration.ofHours(1), 10);
-        ResolvedScope before = resolver.resolve(identity(DISTRICT_A1), "CTX-A");
-        List<String> contexts = resolver.contexts(identity(DISTRICT_A1));
+        ResolvedScope before = resolver.resolve(identity(DISTRICT_USER), "n0");
+        List<String> contexts = resolver.contexts(identity(DISTRICT_USER));
         source.down = true;
-        assertThat(resolver.resolve(identity(DISTRICT_A1), "CTX-A").scopeKey()).isEqualTo(before.scopeKey());
-        assertThat(resolver.contexts(identity(DISTRICT_A1))).isEqualTo(contexts);
+        assertThat(resolver.resolve(identity(DISTRICT_USER), "n0").scopeKey()).isEqualTo(before.scopeKey());
+        assertThat(resolver.contexts(identity(DISTRICT_USER))).isEqualTo(contexts);
     }
 
     @Test
     void sourceDownWithoutAnEntryIsDenied() {
         ScopeResolver resolver = resolver(Duration.ZERO, Duration.ofHours(1), 10);
-        resolver.resolve(identity(DISTRICT_A1), "CTX-A");
+        resolver.resolve(identity(DISTRICT_USER), "n0");
         source.down = true;
-        assertCode(() -> resolver.resolve(identity(DISTRICT_A2), "CTX-A"), ErrorCode.SCOPE_SOURCE_UNAVAILABLE);
-        assertCode(() -> resolver.resolve(identity(DISTRICT_A1), "CTX-B"), ErrorCode.SCOPE_SOURCE_UNAVAILABLE);
-        assertCode(() -> resolver.contexts(identity(DISTRICT_A1)), ErrorCode.SCOPE_SOURCE_UNAVAILABLE);
-        assertThatThrownBy(() -> resolver.resolve(identity(DISTRICT_A2), "CTX-A"))
+        assertCode(() -> resolver.resolve(identity(TWO_DISTRICTS_USER), "n0"), ErrorCode.SCOPE_SOURCE_UNAVAILABLE);
+        assertCode(() -> resolver.contexts(identity(TWO_DISTRICTS_USER)), ErrorCode.SCOPE_SOURCE_UNAVAILABLE);
+        assertThatThrownBy(() -> resolver.resolve(identity(TWO_DISTRICTS_USER), "n0"))
                 .isInstanceOfSatisfying(ReportException.class,
                         e -> assertThat(e.params()).containsEntry("retryAfterSeconds", "30"));
     }
@@ -88,51 +82,47 @@ class ScopeResolverCacheTests {
     @Test
     void emptyResultsAreNotCachedAndDoNotEvictRealEntries() {
         ScopeResolver resolver = resolver(Duration.ofHours(1), Duration.ofHours(1), 1);
-        resolver.resolve(identity(DISTRICT_A1), "CTX-A");
-        for (int i = 0; i < 5; i++) {
-            String random = "CTX-RANDOM-" + i;
-            assertCode(() -> resolver.resolve(identity(DISTRICT_A1), random), ErrorCode.SCOPE_DENIED);
-        }
-        assertThat(resolver.contexts(identity(ScopeResolverTests.NO_ASSIGNMENT))).isEmpty();
+        resolver.resolve(identity(DISTRICT_USER), "n0");
+        assertThat(resolver.contexts(identity(USER_WITHOUT_HRMS))).isEmpty();
         int calls = source.calls.get();
-        assertCode(() -> resolver.resolve(identity(DISTRICT_A1), "CTX-RANDOM-0"), ErrorCode.SCOPE_DENIED);
+        assertThat(resolver.contexts(identity(USER_WITHOUT_HRMS))).isEmpty();
         assertThat(source.calls.get()).isEqualTo(calls + 1);
         source.down = true;
-        assertThat(resolver.resolve(identity(DISTRICT_A1), "CTX-A").codes()).containsExactly("BND_DISTRICT_A1");
+        assertThat(resolver.resolve(identity(DISTRICT_USER), "n0").codes()).containsExactly("N_D1");
     }
 
     @Test
     void sourceDownWithAnEntryOlderThanTheLifetimeIsDenied() {
         ScopeResolver resolver = resolver(Duration.ZERO, Duration.ZERO, 10);
-        resolver.resolve(identity(DISTRICT_A1), "CTX-A");
+        resolver.resolve(identity(DISTRICT_USER), "n0");
         source.down = true;
-        assertCode(() -> resolver.resolve(identity(DISTRICT_A1), "CTX-A"), ErrorCode.SCOPE_SOURCE_UNAVAILABLE);
+        assertCode(() -> resolver.resolve(identity(DISTRICT_USER), "n0"), ErrorCode.SCOPE_SOURCE_UNAVAILABLE);
     }
 
     @Test
     void entryYoungerThanRefreshAfterIsServedWithoutTheSource() {
         ScopeResolver resolver = resolver(Duration.ofHours(1), Duration.ofHours(1), 10);
-        resolver.resolve(identity(DISTRICT_A1), "CTX-A");
+        resolver.resolve(identity(DISTRICT_USER), "n0");
         int calls = source.calls.get();
-        resolver.resolve(identity(DISTRICT_A1), "CTX-A");
+        resolver.resolve(identity(DISTRICT_USER), "n0");
         assertThat(source.calls.get()).isEqualTo(calls);
     }
 
     @Test
     void cacheHoldsAtMostMaxEntries() {
         ScopeResolver resolver = resolver(Duration.ZERO, Duration.ofHours(1), 1);
-        resolver.resolve(identity(DISTRICT_A1), "CTX-A");
-        resolver.resolve(identity(DISTRICT_A2), "CTX-A");
+        resolver.resolve(identity(DISTRICT_USER), "n0");
+        resolver.resolve(identity(TWO_DISTRICTS_USER), "n0");
         source.down = true;
-        assertThat(resolver.resolve(identity(DISTRICT_A2), "CTX-A").codes()).containsExactly("BND_DISTRICT_A2");
-        assertCode(() -> resolver.resolve(identity(DISTRICT_A1), "CTX-A"), ErrorCode.SCOPE_SOURCE_UNAVAILABLE);
+        assertThat(resolver.resolve(identity(TWO_DISTRICTS_USER), "n0").codes()).containsExactly("N_D1", "N_D2");
+        assertCode(() -> resolver.resolve(identity(DISTRICT_USER), "n0"), ErrorCode.SCOPE_SOURCE_UNAVAILABLE);
     }
 
     @Test
     void narrowingWithTheSourceDownIsDenied() {
         ScopeResolver resolver = resolver(Duration.ZERO, Duration.ofHours(1), 10);
-        ResolvedScope scope = resolver.resolve(identity(DISTRICT_A1), "CTX-A");
+        ResolvedScope scope = resolver.resolve(identity(DISTRICT_USER), "n0");
         source.down = true;
-        assertCode(() -> resolver.narrow(scope, List.of("BND_POST_A1_1")), ErrorCode.SCOPE_SOURCE_UNAVAILABLE);
+        assertCode(() -> resolver.narrow(scope, List.of("N_A11")), ErrorCode.SCOPE_SOURCE_UNAVAILABLE);
     }
 }

@@ -33,8 +33,9 @@ class ContextSearchTests {
     static final String SEARCH = "/report-service/v1/meta/context/_search";
     static final String NATIONAL = user(1);
     static final String DISTRICT_A1 = user(2);
-    static final String DISTRICT_A2 = user(3);
-    static final String NO_ASSIGNMENT = user(4);
+    static final String STATE_AND_DISTRICT = user(7);
+    static final String TWO_DISTRICTS = user(8);
+    static final String NO_HRMS = user(4);
 
     @Autowired
     MockMvc mvc;
@@ -49,8 +50,8 @@ class ContextSearchTests {
     static Map<String, Object> request(String user, String role, String tenantId, String contextId) {
         Map<String, Object> requestInfo = new LinkedHashMap<>(Map.of("apiId", "test-ui", "ver", "1.0", "msgId", "msg-test-01"));
         if (user != null) {
-            requestInfo.put("userInfo", Map.of("uuid", user, "tenantId", "tenant.a",
-                    "roles", List.of(Map.of("code", role, "tenantId", "tenant.a"))));
+            requestInfo.put("userInfo", Map.of("uuid", user, "tenantId", "north",
+                    "roles", List.of(Map.of("code", role, "tenantId", "north"))));
         }
         Map<String, Object> criteria = new HashMap<>(Map.of("tenantId", tenantId));
         if (contextId != null) {
@@ -71,23 +72,24 @@ class ContextSearchTests {
     }
 
     @Test
-    void nationalUserGetsEveryAssignedCampaign() throws Exception {
-        search(request(NATIONAL, "NATIONAL_SUPERVISOR", "tenant.a", null))
+    void topLevelUserGetsEveryCampaignOfTheTenantBiggestFirst() throws Exception {
+        search(request(NATIONAL, "NATIONAL_SUPERVISOR", "north", null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ResponseInfo.status").value("successful"))
                 .andExpect(jsonPath("$.ResponseInfo.msgId").value("msg-test-01"))
                 .andExpect(jsonPath("$.totalCount").value(2))
-                .andExpect(jsonPath("$.contexts[*].contextId", contains("CTX-A", "CTX-B")))
-                .andExpect(jsonPath("$.contexts[0].tenantId").value("tenant.a"))
-                .andExpect(jsonPath("$.contexts[0].campaignType").value("SMC"))
-                .andExpect(jsonPath("$.contexts[0].campaignStartDate").value("2026-11-01"))
-                .andExpect(jsonPath("$.contexts[0].campaignEndDate").value("2027-01-31"))
-                .andExpect(jsonPath("$.contexts[0].scopeKey").value("tenant.a|CTX-A|NATIONAL_SUPERVISOR|BND_COUNTRY_A"))
+                .andExpect(jsonPath("$.contexts[*].contextId", contains("n0", "m0")))
+                .andExpect(jsonPath("$.contexts[0].tenantId").value("north"))
+                .andExpect(jsonPath("$.contexts[0].campaignName").value("North round campaign"))
+                .andExpect(jsonPath("$.contexts[0].campaignType").value("TYPE-A"))
+                .andExpect(jsonPath("$.contexts[0].campaignStartDate").value("2026-01-01"))
+                .andExpect(jsonPath("$.contexts[0].campaignEndDate").value("2026-01-31"))
+                .andExpect(jsonPath("$.contexts[0].scopeKey").value("north|n0|NATIONAL_SUPERVISOR|N_LAND"))
                 .andExpect(jsonPath("$.contexts[0].role.code").value("NATIONAL_SUPERVISOR"))
                 .andExpect(jsonPath("$.contexts[0].role.scopeLevel").value("COUNTRY"))
                 .andExpect(jsonPath("$.contexts[0].role.personalData").value(false))
                 .andExpect(jsonPath("$.contexts[0].role.historyVisibility").value("SCOPE"))
-                .andExpect(jsonPath("$.contexts[0].boundaryRoots[0].code").value("BND_COUNTRY_A"))
+                .andExpect(jsonPath("$.contexts[0].boundaryRoots[0].code").value("N_LAND"))
                 .andExpect(jsonPath("$.contexts[0].boundaryRoots[0].type").value("COUNTRY"))
                 .andExpect(jsonPath("$.contexts[0].features", contains("SCHEDULE", "SHARE", "CHAT", "AUDIT", "ALERT")))
                 .andExpect(jsonPath("$.contexts[0].formats", contains("XLSX", "CSV", "PDF")))
@@ -98,22 +100,29 @@ class ContextSearchTests {
     }
 
     @Test
-    void eachDistrictUserGetsOnlyTheirDistrict() throws Exception {
-        search(request(DISTRICT_A1, "DISTRICT_SUPERVISOR", "tenant.a", "CTX-A"))
+    void aLowerJurisdictionGivesOnlyItsAreasAndCampaigns() throws Exception {
+        search(request(DISTRICT_A1, "DISTRICT_SUPERVISOR", "north", "n0"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalCount").value(1))
-                .andExpect(jsonPath("$.contexts[0].scopeKey").value("tenant.a|CTX-A|DISTRICT_SUPERVISOR|BND_DISTRICT_A1"))
-                .andExpect(jsonPath("$.contexts[0].boundaryRoots[*].code", contains("BND_DISTRICT_A1")))
+                .andExpect(jsonPath("$.contexts[0].scopeKey").value("north|n0|DISTRICT_SUPERVISOR|N_D1"))
+                .andExpect(jsonPath("$.contexts[0].boundaryRoots[*].code", contains("N_D1")))
                 .andExpect(jsonPath("$.contexts[0].boundaryRoots[0].type").value("DISTRICT"))
                 .andExpect(jsonPath("$.contexts[0].role.personalData").value(true));
-        search(request(DISTRICT_A2, "DISTRICT_SUPERVISOR", "tenant.a", null))
+        search(request(TWO_DISTRICTS, "DISTRICT_SUPERVISOR", "north", null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.contexts[*].boundaryRoots[*].code", contains("BND_DISTRICT_A2")));
+                .andExpect(jsonPath("$.contexts[*].contextId", contains("n0")))
+                .andExpect(jsonPath("$.contexts[*].boundaryRoots[*].code", contains("N_D1", "N_D2")));
+        search(request(STATE_AND_DISTRICT, "DISTRICT_SUPERVISOR", "north", null))
+                .andExpect(jsonPath("$.contexts[*].contextId", contains("n0", "m0")))
+                .andExpect(jsonPath("$.contexts[0].boundaryRoots[*].code", contains("N_P1")))
+                .andExpect(jsonPath("$.contexts[0].role.code").value("DISTRICT_SUPERVISOR"))
+                .andExpect(jsonPath("$.contexts[0].role.scopeLevel").value("PROVINCE"))
+                .andExpect(jsonPath("$.contexts[0].role.personalData").value(false));
     }
 
     @Test
     void responseHasTheShapeOfTheContractExample() throws Exception {
-        String body = search(request(NATIONAL, "NATIONAL_SUPERVISOR", "tenant.a", "CTX-A"))
+        String body = search(request(NATIONAL, "NATIONAL_SUPERVISOR", "north", "n0"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         JsonNode actual = json.readTree(body);
         JsonNode example = json.valueToTree(ReportServiceApplicationTests.responseExample("/meta/context/_search", "myContexts"));
@@ -138,19 +147,19 @@ class ContextSearchTests {
 
     @Test
     void pageOfContexts() throws Exception {
-        Map<String, Object> body = request(NATIONAL, "NATIONAL_SUPERVISOR", "tenant.a", null);
+        Map<String, Object> body = request(NATIONAL, "NATIONAL_SUPERVISOR", "north", null);
         body.put("limit", 1);
         body.put("offset", 1);
         search(body).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalCount").value(2))
-                .andExpect(jsonPath("$.contexts[*].contextId", contains("CTX-B")));
+                .andExpect(jsonPath("$.contexts[*].contextId", contains("m0")));
         body.put("limit", 0);
         search(body).andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].code").value("INVALID_REQUEST"));
     }
 
     @Test
-    void userWithoutAssignmentsGetsNoContexts() throws Exception {
-        search(request(NO_ASSIGNMENT, "NATIONAL_SUPERVISOR", "tenant.a", null))
+    void userWithoutAnHrmsRecordGetsNoContexts() throws Exception {
+        search(request(NO_HRMS, "NATIONAL_SUPERVISOR", "north", null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalCount").value(0))
                 .andExpect(jsonPath("$.contexts").isEmpty());
@@ -158,12 +167,12 @@ class ContextSearchTests {
 
     @Test
     void deniedCallsAnswerScopeDenied() throws Exception {
-        assertForbidden(search(request(NO_ASSIGNMENT, "NATIONAL_SUPERVISOR", "tenant.a", "CTX-A")), "SCOPE_DENIED");
-        search(request(NO_ASSIGNMENT, "NATIONAL_SUPERVISOR", "tenant.a", "CTX-A"))
-                .andExpect(jsonPath("$.Errors[0].params.contextId").value("CTX-A"));
-        assertForbidden(search(request(DISTRICT_A1, "DISTRIBUTOR", "tenant.a", "CTX-A")), "SCOPE_DENIED");
-        assertForbidden(search(request(DISTRICT_A1, "DISTRICT_SUPERVISOR", "tenant.a", "CTX-B")), "SCOPE_DENIED");
-        assertForbidden(search(request(DISTRICT_A1, "DISTRICT_SUPERVISOR", "tenant.b", "CTX-A")), "SCOPE_DENIED");
-        assertForbidden(search(request(null, null, "tenant.a", "CTX-A")), "SCOPE_DENIED");
+        assertForbidden(search(request(NO_HRMS, "NATIONAL_SUPERVISOR", "north", "n0")), "SCOPE_DENIED");
+        search(request(NO_HRMS, "NATIONAL_SUPERVISOR", "north", "n0"))
+                .andExpect(jsonPath("$.Errors[0].params.contextId").value("n0"));
+        assertForbidden(search(request(DISTRICT_A1, "DISTRIBUTOR", "north", "n0")), "SCOPE_DENIED");
+        assertForbidden(search(request(DISTRICT_A1, "DISTRICT_SUPERVISOR", "north", "m0")), "SCOPE_DENIED");
+        assertForbidden(search(request(DISTRICT_A1, "DISTRICT_SUPERVISOR", "south", "n0")), "SCOPE_DENIED");
+        assertForbidden(search(request(null, null, "north", "n0")), "SCOPE_DENIED");
     }
 }

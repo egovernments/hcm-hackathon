@@ -25,6 +25,10 @@ public record RoleAccess(
         features = TemplateCatalog.list(features);
     }
 
+    public RoleAccess withoutPersonalData() {
+        return new RoleAccess(role, scopeLevel, templates, false, historyVisibility, features);
+    }
+
     public List<Template> allowed(Collection<Template> all) {
         return all.stream()
                 .filter(Template::enabled)

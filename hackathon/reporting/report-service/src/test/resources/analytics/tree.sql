@@ -61,3 +61,28 @@ UNION ALL SELECT concat('n21-v-', toString(number)), 'north', 'na21', concat('n2
        '{"schema":"Task","version":1,"fields":[{"key":"cycleIndex","value":"01"}]}', 1767312000000, 1, false, 'VISITED' FROM numbers(3)
 UNION ALL SELECT concat('s1-', toString(number)), 'south', 's1', concat('s1-', toString(number)),
        '{"schema":"Task","version":1,"fields":[{"key":"cycleIndex","value":"01"}]}', 1770086400000, 1, false, 'ADMINISTRATION_SUCCESS' FROM numbers(2);
+
+INSERT INTO stg_project (id, tenant_id, name, project_type, start_date, end_date, project_hierarchy, last_modified_time, is_deleted) VALUES
+    ('m0', 'north', 'North small campaign', 'TYPE-B', 1767225600000, 0, '', 1, false),
+    ('m1', 'north', 'North small campaign', 'TYPE-B', 1767225600000, 0, 'm0.m1', 1, false);
+
+INSERT INTO stg_project_address (id, tenant_id, project_id, boundary, boundary_type) VALUES
+    ('am0', 'north', 'm0', 'M_LAND', 'Country'), ('am1', 'north', 'm1', 'N_P1', 'State');
+
+INSERT INTO stg_project_task (id, tenant_id, project_id, project_beneficiary_client_reference_id, additional_details, client_created_time, last_modified_time, is_deleted, status)
+SELECT concat('m1-', toString(number)), 'north', 'm1', concat('m1-', toString(number)), '', 1767312000000, 1, false, 'ADMINISTRATION_SUCCESS' FROM numbers(2);
+
+INSERT INTO stg_project (id, tenant_id, name, project_type, project_hierarchy, last_modified_time, is_deleted) VALUES
+    ('CTX-A', 'tenant.a', 'Campaign A', 'SMC', '', 1, false),
+    ('A1', 'tenant.a', 'Campaign A', 'SMC', 'CTX-A.A1', 1, false),
+    ('A11', 'tenant.a', 'Campaign A', 'SMC', 'CTX-A.A1.A11', 1, false),
+    ('A111', 'tenant.a', 'Campaign A', 'SMC', 'CTX-A.A1.A11.A111', 1, false),
+    ('A112', 'tenant.a', 'Campaign A', 'SMC', 'CTX-A.A1.A11.A112', 1, false),
+    ('A12', 'tenant.a', 'Campaign A', 'SMC', 'CTX-A.A1.A12', 1, false),
+    ('A121', 'tenant.a', 'Campaign A', 'SMC', 'CTX-A.A1.A12.A121', 1, false);
+
+INSERT INTO stg_project_address (id, tenant_id, project_id, boundary, boundary_type) VALUES
+    ('aA', 'tenant.a', 'CTX-A', 'BND_COUNTRY_A', 'Country'), ('aA1', 'tenant.a', 'A1', 'BND_PROVINCE_A1', 'State'),
+    ('aA11', 'tenant.a', 'A11', 'BND_DISTRICT_A1', 'LGA'), ('aA111', 'tenant.a', 'A111', 'BND_POST_A1_1', 'Ward'),
+    ('aA112', 'tenant.a', 'A112', 'BND_POST_A1_2', 'Ward'), ('aA12', 'tenant.a', 'A12', 'BND_DISTRICT_A2', 'LGA'),
+    ('aA121', 'tenant.a', 'A121', 'BND_POST_A2_1', 'Ward');

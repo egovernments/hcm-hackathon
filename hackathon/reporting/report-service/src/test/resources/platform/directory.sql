@@ -34,3 +34,10 @@ INSERT INTO south.individual VALUES ('ind-1', '00000000-0000-4000-8000-000000000
 INSERT INTO south.eg_hrms_employee VALUES ('ind-1', 'south', true);
 INSERT INTO south.eg_hrms_jurisdiction VALUES ('j1', 'ind-1', 'S_LAND', 'Country', 'south', true);
 INSERT INTO south.eg_userrole_v1 VALUES ('FIELD_WORKER', 'south', 1, 'south');
+
+INSERT INTO north.individual VALUES
+  ('ind-7', '00000000-0000-4000-8000-000000000007', 'north', false), ('ind-8', '00000000-0000-4000-8000-000000000008', 'north', false);
+INSERT INTO north.eg_hrms_employee VALUES ('ind-7', 'north', true), ('ind-8', 'north', true);
+INSERT INTO north.eg_hrms_jurisdiction VALUES
+  ('j7a', 'ind-7', 'N_P1', 'State', 'north', true), ('j7b', 'ind-7', 'N_D2', 'LGA', 'north', true),
+  ('j8a', 'ind-8', 'N_D2', 'LGA', 'north', true), ('j8b', 'ind-8', 'N_D1', 'LGA', 'north', true);

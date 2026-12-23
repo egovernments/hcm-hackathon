@@ -68,8 +68,8 @@ class ClickHouseAnalyticsStoreTests {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("bound by the client");
         assertThatThrownBy(() -> DEAD.list(A1, LEAVES, Map.of("extra", "x")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not used");
-        assertThatThrownBy(() -> DEAD.register(Lookup.CONTEXTS, "SELECT 1 AS n WHERE {tenant_id:String} != ''"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("user_id");
+        assertThatThrownBy(() -> DEAD.register(Lookup.CONTEXTS, "SELECT 1 AS n WHERE {user_id:String} != ''"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("tenant_id");
     }
 
     @Test
@@ -83,7 +83,7 @@ class ClickHouseAnalyticsStoreTests {
             assertThatThrownBy(() -> store.register(Lookup.CONTEXTS, COUNT_BY_USER + " AND 1 = 1"))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("already registered");
             assertThat(store.lookup(Lookup.CONTEXTS, caller, Map.of())).hasSize(1);
-            assertThatThrownBy(() -> store.lookup(Lookup.ASSIGNMENTS, caller, Map.of()))
+            assertThatThrownBy(() -> store.lookup(Lookup.BOUNDARY_PATHS, caller, Map.of()))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("not registered");
         }
     }

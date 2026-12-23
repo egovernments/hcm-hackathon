@@ -66,7 +66,7 @@ class ReportServiceApplicationTests {
         mvc.perform(post("/report-service/v1/meta/context/_search")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(ContextSearchTests.request(ContextSearchTests.NATIONAL,
-                                "NATIONAL_SUPERVISOR", "tenant.a", "CTX-A"))))
+                                "NATIONAL_SUPERVISOR", "north", "n0"))))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.Errors[0].code").value("SCOPE_SOURCE_UNAVAILABLE"))
                 .andExpect(jsonPath("$.Errors[0].params.retryAfterSeconds").value("30"));

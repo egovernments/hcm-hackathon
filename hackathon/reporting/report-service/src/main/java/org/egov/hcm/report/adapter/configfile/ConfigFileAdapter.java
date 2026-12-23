@@ -144,6 +144,11 @@ public class ConfigFileAdapter implements ConfigPort {
         return hierarchy.level(boundaryType);
     }
 
+    @Override
+    public boolean topLevel(String boundaryType) {
+        return hierarchy.topLevel(boundaryType);
+    }
+
     public static JavaType listOf(Class<?> type) {
         return JSON.getTypeFactory().constructCollectionType(List.class, type);
     }

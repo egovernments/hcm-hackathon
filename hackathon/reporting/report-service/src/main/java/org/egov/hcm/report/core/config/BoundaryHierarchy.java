@@ -10,10 +10,12 @@ import org.egov.hcm.report.core.config.TemplateCatalog.Template;
 
 public record BoundaryHierarchy(
         @JsonProperty(required = true) String hierarchyType,
-        @JsonProperty(required = true) List<String> boundaryTypes) {
+        @JsonProperty(required = true) List<String> boundaryTypes,
+        @JsonProperty(required = true) List<String> topLevelNames) {
 
     public BoundaryHierarchy {
         boundaryTypes = TemplateCatalog.list(boundaryTypes);
+        topLevelNames = TemplateCatalog.list(topLevelNames);
     }
 
     public OptionalInt level(String boundaryType) {
@@ -21,10 +23,14 @@ public record BoundaryHierarchy(
         return index < 0 ? OptionalInt.empty() : OptionalInt.of(index + 1);
     }
 
+    public boolean topLevel(String boundaryType) {
+        return topLevelNames.stream().anyMatch(name -> name.equalsIgnoreCase(boundaryType));
+    }
+
     public List<String> problems() {
         List<String> problems = new ArrayList<>();
-        if (hierarchyType == null || boundaryTypes == null) {
-            problems.add("hierarchyType and boundaryTypes must not be null");
+        if (hierarchyType == null || boundaryTypes == null || topLevelNames == null) {
+            problems.add("hierarchyType, boundaryTypes and topLevelNames must not be null");
             return problems;
         }
         if (boundaryTypes.isEmpty()) {
@@ -35,6 +41,9 @@ public record BoundaryHierarchy(
         }
         if (boundaryTypes.stream().anyMatch(String::isBlank)) {
             problems.add("boundaryTypes has a blank entry");
+        }
+        if (topLevelNames.isEmpty() || topLevelNames.stream().anyMatch(String::isBlank)) {
+            problems.add("topLevelNames is empty or has a blank entry");
         }
         return problems;
     }

@@ -33,7 +33,7 @@ class AuditSearchTests {
 
     static final String SEARCH = "/report-service/v1/meta/audit/_search";
     static final String NATIONAL_ROLE = "NATIONAL_SUPERVISOR";
-    static final String NATIONAL_SCOPE = "tenant.a|CTX-A|NATIONAL_SUPERVISOR|BND_COUNTRY_A";
+    static final String NATIONAL_SCOPE = "north|n0|NATIONAL_SUPERVISOR|N_LAND";
     static final Instant T0 = Instant.parse("2026-12-21T09:00:00Z");
 
     @Autowired
@@ -54,18 +54,18 @@ class AuditSearchTests {
     }
 
     void seed(String action, String objectId, Instant at) {
-        seed("tenant.a", "CTX-A", NATIONAL_SCOPE, action, objectId, at, "SUCCESS", null, List.of());
+        seed("north", "n0", NATIONAL_SCOPE, action, objectId, at, "SUCCESS", null, List.of());
     }
 
     @SuppressWarnings("unchecked")
     Map<String, Object> request(String user, String role, String tenantId, Map<String, Object> filters) {
-        Map<String, Object> body = ContextSearchTests.request(user, role, tenantId, "CTX-A");
+        Map<String, Object> body = ContextSearchTests.request(user, role, tenantId, "n0");
         ((Map<String, Object>) body.get("criteria")).putAll(filters);
         return body;
     }
 
     Map<String, Object> national(Map<String, Object> filters) {
-        return request(ContextSearchTests.NATIONAL, NATIONAL_ROLE, "tenant.a", filters);
+        return request(ContextSearchTests.NATIONAL, NATIONAL_ROLE, "north", filters);
     }
 
     ResultActions search(Map<String, Object> body) throws Exception {
@@ -77,7 +77,7 @@ class AuditSearchTests {
         seed("REPORT_CREATED", "run-0", T0);
         seed("REPORT_DOWNLOADED", "run-1", T0.plus(1, ChronoUnit.HOURS));
         seed("REPORT_CREATED", "run-2", T0.plus(2, ChronoUnit.HOURS));
-        seed("tenant.a", "CTX-A", NATIONAL_SCOPE, "SCOPE_REFUSED", "", T0.plus(3, ChronoUnit.HOURS), "REFUSED",
+        seed("north", "n0", NATIONAL_SCOPE, "SCOPE_REFUSED", "", T0.plus(3, ChronoUnit.HOURS), "REFUSED",
                 "OUT_OF_SCOPE", List.of());
         Map<String, Object> mine = Map.of("actor", actor.toString());
 
@@ -117,10 +117,10 @@ class AuditSearchTests {
     void anotherScopeTenantOrCampaignIsNeverReturned() throws Exception {
         String mark = UUID.randomUUID().toString();
         seed("REPORT_CREATED", "mine-" + mark, T0);
-        seed("tenant.a", "CTX-A", "tenant.a|CTX-A|DISTRICT_SUPERVISOR|BND_DISTRICT_A1", "REPORT_CREATED",
+        seed("north", "n0", "north|n0|DISTRICT_SUPERVISOR|N_D1", "REPORT_CREATED",
                 "district-" + mark, T0, "SUCCESS", null, List.of());
-        seed("tenant.b", "CTX-A", NATIONAL_SCOPE, "REPORT_CREATED", "tenant-" + mark, T0, "SUCCESS", null, List.of());
-        seed("tenant.a", "CTX-B", NATIONAL_SCOPE, "REPORT_CREATED", "context-" + mark, T0, "SUCCESS", null, List.of());
+        seed("south", "n0", NATIONAL_SCOPE, "REPORT_CREATED", "tenant-" + mark, T0, "SUCCESS", null, List.of());
+        seed("north", "m0", NATIONAL_SCOPE, "REPORT_CREATED", "context-" + mark, T0, "SUCCESS", null, List.of());
 
         search(national(Map.of("actor", actor.toString()))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalCount").value(1))
@@ -132,9 +132,9 @@ class AuditSearchTests {
 
     @Test
     void roleWithoutTheAuditFeatureIsRefused() throws Exception {
-        ContextSearchTests.assertForbidden(search(request(ContextSearchTests.DISTRICT_A1, "DISTRICT_SUPERVISOR", "tenant.a",
+        ContextSearchTests.assertForbidden(search(request(ContextSearchTests.DISTRICT_A1, "DISTRICT_SUPERVISOR", "north",
                 Map.of())), "FEATURE_NOT_ALLOWED");
-        search(request(ContextSearchTests.DISTRICT_A1, "DISTRICT_SUPERVISOR", "tenant.a", Map.of()))
+        search(request(ContextSearchTests.DISTRICT_A1, "DISTRICT_SUPERVISOR", "north", Map.of()))
                 .andExpect(jsonPath("$.ResponseInfo.msgId").value("msg-test-01"))
                 .andExpect(jsonPath("$.Errors[0].message").isNotEmpty())
                 .andExpect(jsonPath("$.Errors[0].params.feature").value("AUDIT"));
@@ -142,9 +142,9 @@ class AuditSearchTests {
 
     @Test
     void anotherTenantOrNoScopeIsDenied() throws Exception {
-        ContextSearchTests.assertForbidden(search(request(ContextSearchTests.NATIONAL, NATIONAL_ROLE, "tenant.b", Map.of())),
+        ContextSearchTests.assertForbidden(search(request(ContextSearchTests.NATIONAL, NATIONAL_ROLE, "south", Map.of())),
                 "SCOPE_DENIED");
-        ContextSearchTests.assertForbidden(search(request(ContextSearchTests.NO_ASSIGNMENT, NATIONAL_ROLE, "tenant.a",
+        ContextSearchTests.assertForbidden(search(request(ContextSearchTests.NO_HRMS, NATIONAL_ROLE, "north",
                 Map.of())), "SCOPE_DENIED");
     }
 
@@ -158,7 +158,7 @@ class AuditSearchTests {
 
     @Test
     void responseHasTheShapeOfTheContractExample() throws Exception {
-        seed("tenant.a", "CTX-A", NATIONAL_SCOPE, "REPORT_SHARED", "run-shared", T0, "SUCCESS", null,
+        seed("north", "n0", NATIONAL_SCOPE, "REPORT_SHARED", "run-shared", T0, "SUCCESS", null,
                 List.of(UUID.randomUUID(), UUID.randomUUID()));
         String body = search(national(Map.of("actor", actor.toString()))).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();

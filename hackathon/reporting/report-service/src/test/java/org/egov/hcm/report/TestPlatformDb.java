@@ -12,6 +12,8 @@ public final class TestPlatformDb {
     public static final String USER_WITHOUT_HRMS = "00000000-0000-4000-8000-000000000004";
     public static final String TOP_FACILITY_USER = "00000000-0000-4000-8000-000000000005";
     public static final String ELSEWHERE_USER = "00000000-0000-4000-8000-000000000006";
+    public static final String STATE_AND_DISTRICT_USER = "00000000-0000-4000-8000-000000000007";
+    public static final String TWO_DISTRICTS_USER = "00000000-0000-4000-8000-000000000008";
     public static final String SOUTH_UNMAPPED_USER = "00000000-0000-4000-8000-000000000101";
 
     private static final PostgreSQLContainer CONTAINER = new PostgreSQLContainer("postgres:17-alpine")

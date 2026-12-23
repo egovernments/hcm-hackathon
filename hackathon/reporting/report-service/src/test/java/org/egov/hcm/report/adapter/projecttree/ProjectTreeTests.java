@@ -26,7 +26,7 @@ class ProjectTreeTests {
     private static List<String> paths(String tenant, String campaign) {
         try (ClickHouseAnalyticsStore store = AnalyticsTestStore.store(Duration.ofSeconds(10), 100)) {
             store.register(Lookup.BOUNDARY_PATHS, "SELECT arrayStringConcat(codes, '/') AS path FROM " + TREE.projects()
-                    + " WHERE {user_id:String} != '' ORDER BY path");
+                    + " ORDER BY path");
             return store.lookup(Lookup.BOUNDARY_PATHS, new Caller(tenant, "u", campaign), Map.of()).stream()
                     .map(row -> row.get("path").toString()).toList();
         }

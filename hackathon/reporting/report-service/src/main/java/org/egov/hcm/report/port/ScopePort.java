@@ -8,26 +8,17 @@ import org.egov.hcm.report.core.scope.ResolvedScope;
 
 public interface ScopePort {
 
-    record Assignment(String projectId, String role, String boundaryCode, List<String> path) {
+    record Campaign(String id, String name, String type, LocalDate startDate, LocalDate endDate) {
+    }
 
-        public Assignment {
-            path = List.copyOf(path);
+    record Context(Campaign campaign, List<List<String>> roots) {
+
+        public Context {
+            roots = List.copyOf(roots);
         }
     }
 
-    record Campaign(String type, LocalDate startDate, LocalDate endDate) {
-    }
-
-    record Assignments(List<Assignment> assignments, Campaign campaign) {
-
-        public Assignments {
-            assignments = List.copyOf(assignments);
-        }
-    }
-
-    List<String> contexts(String tenantId, String userUuid);
-
-    Assignments assignments(String tenantId, String userUuid, String contextId);
+    List<Context> contexts(String tenantId, String userUuid);
 
     Map<String, List<String>> paths(ResolvedScope scope, Collection<String> codes);
 }

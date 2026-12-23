@@ -6,12 +6,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.egov.hcm.report.AnalyticsTestStore;
+import org.egov.hcm.report.TestPlatformDb;
 import org.egov.hcm.report.adapter.clickhouse.ClickHouseAnalyticsStore;
 import org.egov.hcm.report.adapter.configfile.ConfigFileAdapter;
-import org.egov.hcm.report.adapter.stafftable.StaffTableScope;
-import org.egov.hcm.report.core.scope.Identity;
+import org.egov.hcm.report.adapter.projecttree.ProjectTree;
+import org.egov.hcm.report.adapter.projecttree.ProjectTreeScope;
 import org.egov.hcm.report.core.scope.ResolvedScope;
 import org.egov.hcm.report.core.scope.ScopeResolver;
+import org.egov.hcm.report.core.scope.TestScopes;
 import org.egov.hcm.report.core.spec.ResolvedSheet;
 import org.egov.hcm.report.core.spec.ResolvedSpec;
 import org.egov.hcm.report.core.spec.SpecResolver;
@@ -24,9 +26,9 @@ final class QueryFixture {
     static final ConfigPort CONFIG = new ConfigFileAdapter("../../hcm_report_templates.json", "config/role-mapping.json",
             "config/limits.json", "config/boundary-hierarchy.json");
     static final ClickHouseAnalyticsStore STORE = AnalyticsTestStore.store(Duration.ofSeconds(20), 10_000);
-    static final ScopeResolver SCOPES = new ScopeResolver(new StaffTableScope(STORE, CONFIG, "project_staff_entity", "user_id",
-            "project_entity", "dm_campaign_hierarchy", "src/test/resources/fixtures/assignment-fixture.json"),
-            CONFIG, false, Duration.ZERO, Duration.ZERO, 100, Duration.ofSeconds(30));
+    static final ProjectTree TREE = new ProjectTree(new ProjectTree.Tables("stg_project", "stg_project_address", "stg_project_task"));
+    static final ScopeResolver SCOPES = new ScopeResolver(new ProjectTreeScope(TestPlatformDb.directory(TestPlatformDb.url()),
+            STORE, CONFIG, TREE), CONFIG, Duration.ZERO, Duration.ZERO, 100, Duration.ofSeconds(30));
     static final SpecResolver SPECS = new SpecResolver(CONFIG, SCOPES, "UTC");
     static final Map<String, String> TABLES = Map.of("individual", "analytics.stg_individual",
             "coverage-targets", "analytics.dm_targets_base", "coverage-reached", "analytics.dm_smc_administered_by_beneficiary",
@@ -36,15 +38,15 @@ final class QueryFixture {
             Map.of("unifyhack_workspace", "default", "analytics", "default"), TABLES, 200));
     static final JsonMapper JSON = JsonMapper.builder().build();
 
-    static final ResolvedScope NATIONAL = scope(1, "NATIONAL_SUPERVISOR", "CTX-A");
-    static final ResolvedScope DISTRICT_A1 = scope(2, "DISTRICT_SUPERVISOR", "CTX-A");
-    static final ResolvedScope DISTRICT_A2 = scope(3, "DISTRICT_SUPERVISOR", "CTX-A");
+    static final ResolvedScope NATIONAL = scope("NATIONAL_SUPERVISOR", "CTX-A", 1, "BND_COUNTRY_A");
+    static final ResolvedScope DISTRICT_A1 = scope("DISTRICT_SUPERVISOR", "CTX-A", 3, "BND_DISTRICT_A1");
+    static final ResolvedScope DISTRICT_A2 = scope("DISTRICT_SUPERVISOR", "CTX-A", 3, "BND_DISTRICT_A2");
 
     private QueryFixture() {
     }
 
-    static ResolvedScope scope(int user, String role, String contextId) {
-        return SCOPES.resolve(new Identity("00000000-0000-4000-8000-%012d".formatted(user), "tenant.a", List.of(role)), contextId);
+    static ResolvedScope scope(String role, String contextId, int level, String code) {
+        return TestScopes.of("tenant.a", contextId, CONFIG.role(role).orElseThrow(), null, level, code);
     }
 
     static Map<String, Object> spec(Object... pairs) {

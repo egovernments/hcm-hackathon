@@ -182,10 +182,11 @@ class RoleMappingTests {
 
     static Stream<Arguments> badHierarchies() {
         return Stream.of(
-                Arguments.of("[{\"hierarchyType\": \"H\", \"boundaryTypes\": []}]", "boundaryTypes is empty"),
-                Arguments.of("[{\"hierarchyType\": \"H\", \"boundaryTypes\": [\"A\", \"A\"]}]", "boundaryTypes has a duplicate"),
-                Arguments.of("[{\"hierarchyType\": \"H\", \"boundaryTypes\": [\"A\", \" \"]}]", "boundaryTypes has a blank entry"),
-                Arguments.of("[{\"hierarchyType\": \"H\", \"boundaryTypes\": [\"A\"]}, {\"hierarchyType\": \"I\", \"boundaryTypes\": [\"B\"]}]",
+                Arguments.of("[{\"hierarchyType\": \"H\", \"boundaryTypes\": [], \"topLevelNames\": [\"A\"]}]", "boundaryTypes is empty"),
+                Arguments.of("[{\"hierarchyType\": \"H\", \"boundaryTypes\": [\"A\", \"A\"], \"topLevelNames\": [\"A\"]}]", "boundaryTypes has a duplicate"),
+                Arguments.of("[{\"hierarchyType\": \"H\", \"boundaryTypes\": [\"A\", \" \"], \"topLevelNames\": [\"A\"]}]", "boundaryTypes has a blank entry"),
+                Arguments.of("[{\"hierarchyType\": \"H\", \"boundaryTypes\": [\"A\"], \"topLevelNames\": []}]", "topLevelNames is empty"),
+                Arguments.of("[{\"hierarchyType\": \"H\", \"boundaryTypes\": [\"A\"], \"topLevelNames\": [\"A\"]}, {\"hierarchyType\": \"I\", \"boundaryTypes\": [\"B\"], \"topLevelNames\": [\"B\"]}]",
                         "must hold exactly one record"));
     }
 

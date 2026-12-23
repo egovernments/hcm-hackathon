@@ -40,4 +40,6 @@ public interface ConfigPort {
     List<String> boundaryTypes();
 
     OptionalInt level(String boundaryType);
+
+    boolean topLevel(String boundaryType);
 }

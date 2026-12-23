@@ -53,12 +53,6 @@ report:
     address: ${REPORT_TREE_ADDRESS_TABLE:stg_project_address}
     task: ${REPORT_TREE_TASK_TABLE:stg_project_task}
   scope:
-    staff-table: ${REPORT_SCOPE_STAFF_TABLE:project_staff_entity}
-    staff-user-column: ${REPORT_SCOPE_STAFF_USER_COLUMN:user_id}
-    project-table: ${REPORT_SCOPE_PROJECT_TABLE:project_entity}
-    hierarchy-table: ${REPORT_SCOPE_HIERARCHY_TABLE:dm_campaign_hierarchy}
-    assignment-fixture-file: ${REPORT_SCOPE_ASSIGNMENT_FIXTURE_FILE:}
-    allow-roleless-assignments: ${REPORT_SCOPE_ALLOW_ROLELESS_ASSIGNMENTS:false}
     retry-after: ${REPORT_SCOPE_RETRY_AFTER:PT30S}
     cache:
       refresh-after: ${REPORT_SCOPE_CACHE_REFRESH_AFTER:PT5M}

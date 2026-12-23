@@ -137,7 +137,9 @@ public class MetaController implements MetaApi {
     public ResponseEntity<DatasetSearchResponse> searchDatasets(DatasetSearchRequest request) {
         Identity identity = Identity.of(request.getRequestInfo(), request.getCriteria().getTenantId());
         List<RoleAccess> roles = identity.roles().stream().map(config::role).flatMap(Optional::stream).toList();
-        boolean personalAllowed = !roles.isEmpty() && roles.stream().allMatch(role -> Boolean.TRUE.equals(role.personalData()));
+        boolean personalAllowed = !roles.isEmpty() && roles.stream().allMatch(role -> Boolean.TRUE.equals(role.personalData()))
+                && resolver.contexts(identity).stream()
+                        .allMatch(id -> resolver.resolve(identity, id).role().personalData());
         Map<String, List<Template>> byDataset = new LinkedHashMap<>();
         roles.stream().flatMap(role -> config.templatesFor(role.role()).stream()).distinct()
                 .forEach(t -> byDataset.computeIfAbsent(t.dataset(), key -> new ArrayList<>()).add(t));
@@ -201,13 +203,14 @@ public class MetaController implements MetaApi {
                             ResolvedContextLimitsRowLimitsInner.PerEnum.fromValue(limit.per().name().toLowerCase())))));
         }
         return new ResolvedContext(scope.tenantId(), scope.contextId(), scope.scopeKey(),
-                new ResolvedContextRole(role.role(), role.scopeLevel(), role.personalData(),
+                new ResolvedContextRole(role.role(), scope.boundaryType(), role.personalData(),
                         ResolvedContextRole.HistoryVisibilityEnum.fromValue(role.historyVisibility().name())),
                 scope.codes().stream().map(code -> new ResolvedContextBoundaryRootsInner(code, scope.boundaryType())).toList(),
                 role.features(),
                 new ResolvedContextLimits(Math.toIntExact(limits.warnRows()), rowLimits, limits.previewSampleRows(),
                         notificationPollSeconds)
                         .hardMaxRows(limits.hardMaxRows() == null ? null : Math.toIntExact(limits.hardMaxRows())))
+                .campaignName(scope.campaign() == null ? null : scope.campaign().name())
                 .campaignType(scope.campaign() == null ? null : scope.campaign().type())
                 .campaignStartDate(scope.campaign() == null ? null : scope.campaign().startDate())
                 .campaignEndDate(scope.campaign() == null ? null : scope.campaign().endDate())

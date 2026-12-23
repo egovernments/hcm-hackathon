@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Test;
 
 class HouseholdCoverageBuilderTests {
 
-    static final ResolvedScope NATIONAL_ITN = scope(1, "NATIONAL_SUPERVISOR", "CTX-B");
-    static final ResolvedScope DISTRICT_B1 = scope(6, "DISTRICT_SUPERVISOR", "CTX-B");
+    static final ResolvedScope NATIONAL_ITN = scope("NATIONAL_SUPERVISOR", "CTX-B", 1, "BND_COUNTRY_A");
+    static final ResolvedScope DISTRICT_B1 = scope("DISTRICT_SUPERVISOR", "CTX-B", 3, "BND_DISTRICT_B1");
     static final String CODE = "ITN_DISTRIBUTION_COVERAGE_BY_SITE";
 
     static List<String> lines(ResolvedScope scope, Map<String, Object> spec, String level) {
