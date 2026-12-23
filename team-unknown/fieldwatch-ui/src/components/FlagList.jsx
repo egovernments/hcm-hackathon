@@ -1,5 +1,5 @@
 import { Link, useHref, useNavigate } from "react-router-dom";
-import { AiTag, SeverityTag, StatusTag, Loader, ErrorState, Button } from "./ui.jsx";
+import { SeverityTag, StatusTag, Loader, ErrorState, Button } from "./ui.jsx";
 import { EmptyFlags } from "./EmptyFlags.jsx";
 import { areaShort, formatDateTime, plural, timerFor } from "../utils/format.js";
 import { BECAUSE, LEVELS, OPEN_STATUSES, RULE_INFO } from "../utils/constants.js";
@@ -143,7 +143,6 @@ export function FlagList({ query, now, tz, empty, order, onOrder }) {
             <button type="button" aria-pressed={suggested} onClick={() => onOrder("suggested")}>Suggested</button>
             <button type="button" aria-pressed={!suggested} onClick={() => onOrder("urgent")}>By severity</button>
           </div>
-          {suggested && <AiTag title="AI suggests this order from masked facts. It decides nothing: a person does." />}
           <span className="fw-tiny fw-muted">Overdue flags are always on top. No flag is hidden.</span>
         </div>
       )}
