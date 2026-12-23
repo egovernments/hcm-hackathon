@@ -68,7 +68,7 @@ Rules the service follows:
 - **Records mode reads a summary, never rows:** a count per boundary code per rounded
   coordinate, grouped in SQL. A code's count in a cell is dropped below `RECORDS_MIN_COUNT`
   before anything else is done, so every figure returned is a sum of counts that were each
-  safe to show. Shares are then weighted by records, not by cells.
+  safe to show. The same minimum applies to a code's count of records with no usable place. Shares are then weighted by records, not by cells.
 - **Intended against observed.** `/footprint` with `"mode": "records"` returns the intended
   footprint (leaf codes) and the observed one (cells) side by side, and the leaf codes that
   were intended and not observed.

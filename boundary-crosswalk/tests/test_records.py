@@ -53,6 +53,8 @@ def test_records_with_no_usable_place_are_counted_not_mapped():
     bins = [("A", 0.0, 0.0, 4), ("A", 95.0, 10.0, 2), ("A", 2.0, 2.0, 6), ("Z", 2.0, 2.0, 9)]
     found = summarise(bins, ["A"], RES, minimum=5)
     assert found["A"].records_not_located == 6
+    fewer = summarise([("A", 0.0, 0.0, 4)], ["A"], RES, minimum=5)
+    assert fewer["A"].records_not_located == 0  # below the minimum: not reported
     assert list(found["A"].cells.values()) == [6]
     assert "Z" not in found
 

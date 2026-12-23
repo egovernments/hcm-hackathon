@@ -88,7 +88,9 @@ def test_no_count_below_the_minimum_is_ever_returned():
     result = compare(service, everything, mode="records")
     counts = [n for zone in result["zones"] for n in zone["records"].values()]
     assert counts and min(counts) >= result["minimumCount"]
-    assert {f["kind"] for f in result["findings"]} >= {"cells below minimum", "records not located"}
+    kinds = {f["kind"] for f in result["findings"]}
+    # four records of one supply area have no usable coordinates: too few to mention
+    assert "cells below minimum" in kinds and "records not located" not in kinds
 
 
 def test_records_mode_is_refused_where_it_is_not_set_up_or_too_large():

@@ -41,7 +41,8 @@ class RecordsSource(Protocol):
 class CodeSummary:
     cells: dict[str, int]  # cell -> records, each at or above the minimum
     cells_below_minimum: int = 0
-    records_not_located: int = 0  # coordinates missing from the globe, or exactly (0, 0)
+    # Coordinates off the globe or exactly (0, 0). Zero when below the minimum count.
+    records_not_located: int = 0
 
 
 def summarise(bins: Iterable[Bin], codes: list[str], resolution: int, minimum: int) -> dict:
@@ -62,7 +63,8 @@ def summarise(bins: Iterable[Bin], codes: list[str], resolution: int, minimum: i
         code: CodeSummary(
             cells={cell: n for cell, n in cells.items() if n >= minimum},
             cells_below_minimum=sum(1 for n in cells.values() if n < minimum),
-            records_not_located=lost[code],
+            # The same minimum as for a cell: a small count here would point at a household.
+            records_not_located=lost[code] if lost[code] >= minimum else 0,
         )
         for code, cells in counts.items()
     }
