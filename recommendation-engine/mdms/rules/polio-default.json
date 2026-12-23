@@ -1,0 +1,299 @@
+{
+  "code": "POLIO.DEFAULT",
+  "campaignType": "POLIO",
+  "campaignNumber": "DEFAULT",
+  "version": 2,
+  "tenantId": "kb",
+  "timezone": "Asia/Kolkata",
+  "targetType": "INDIVIDUAL",
+  "ageMonths": [0, 59],
+  "groupAbove": 2,
+  "maxAiSuggestions": 2,
+  "status": {
+    "given": ["ADMINISTRATION_SUCCESS"],
+    "notGiven": ["BENEFICIARY_REFUSED"],
+    "excluded": ["BENEFICIARY_REFERRED", "BENEFICIARY_INELIGIBLE", "INELIGIBLE", "BENEFICIARY_DIED", "BENEFICIARY_MIGRATED"],
+    "notRefusalReasons": ["VOMITING", "ABSENT", "BENEFICIARY_ABSENT"]
+  },
+  "penalty": {
+    "weights": {"critical": 100, "high": 60, "medium": 30, "low": 10},
+    "moreEachDay": 0.1,
+    "moreDaysAtMost": 3,
+    "teamHour": 3,
+    "suitability": 10,
+    "repeat": [0, 2, 5],
+    "wrongTime": 5,
+    "startGood": 4,
+    "startBad": 1,
+    "changePlanAbove": 0.5,
+    "examplesForAi": 3
+  },
+  "rules": [
+    {
+      "ruleId": "TEAMS_NOT_SYNCED",
+      "version": 1,
+      "name": "Teams that have not synced today",
+      "enabled": true,
+      "severity": "high",
+      "params": {"min_synced_share": 0.75},
+      "issue": "{waiting} of {teams} teams have not synced today",
+      "detail": "Only {synced_pct}% of the teams have synced today, so the list for this facility is not complete.",
+      "planOfAction": "Ask {who} to sync now, during the meeting. Then open the list again.",
+      "effect": 0.5,
+      "teamHours": 0
+    },
+    {
+      "ruleId": "COVERAGE_BELOW_PLAN",
+      "version": 2,
+      "name": "Coverage behind plan",
+      "enabled": true,
+      "severity": "medium",
+      "levels": [{"severity": "critical", "when": {"day_min": 3, "forecast_max": 60}}, {"severity": "high", "when": {"day_min": 3, "forecast_max": 70}}],
+      "params": {"min_target": 20, "pace_factor": 0.7, "from_day": 2},
+      "issue": "Coverage {coverage}%, plan {plan}%",
+      "detail": "{given} of {target} children reached. At this pace about {end_short} children will be left at the end.",
+      "planOfAction": "No single cause stands out, so more team time is needed: about {team_days} team-days at {per_team} children a day. Ask the LGA supervisor for a team or an extra day, and check that the target is right.",
+      "effect": 0.25,
+      "teamHours": 4,
+      "plansByCause": [
+        {
+          "id": "not-reached-with-free-team",
+          "when": {"unreached_pct_min": 40, "spare_min": 0},
+          "planOfAction": "Send teams first to the communities not reached yet: {places}. About {unreached} children are expected there. Ask {spare_team} first, it had only {spare} children today.",
+          "effect": 0.6,
+          "teamHours": 0
+        },
+        {
+          "id": "not-reached",
+          "when": {"unreached_pct_min": 40},
+          "planOfAction": "Send teams first to the communities not reached yet: {places}. About {unreached} children are expected there.",
+          "effect": 0.5,
+          "teamHours": 1
+        },
+        {
+          "id": "not-reached-and-more-time",
+          "when": {"unreached_min": 50},
+          "planOfAction": "First visit {places} (about {unreached} children). This alone is not enough: about {team_days} more team-days are needed at {per_team} children a day. Ask the LGA supervisor today for a team or an extra day.",
+          "effect": 0.55,
+          "teamHours": 3
+        },
+        {
+          "id": "start-early",
+          "when": {"late_teams_min": 2},
+          "planOfAction": "Start all teams before 09:00 tomorrow: {late_teams} teams started late today. About {team_days} more team-days are needed to reach the target.",
+          "effect": 0.2,
+          "teamHours": 0
+        },
+        {
+          "id": "slow-team",
+          "when": {"spare_min": 0},
+          "planOfAction": "Ask {spare_team} why it had only {spare} children today, and give it the area with the most children left. About {team_days} more team-days are needed to reach the target.",
+          "effect": 0.2,
+          "teamHours": 0
+        }
+      ],
+      "changeNote": "No past polio campaign in the data. Limit taken from AZT, also one dose per child in about 4 days."
+    },
+    {
+      "ruleId": "NO_DELIVERIES",
+      "version": 2,
+      "name": "No children vaccinated today",
+      "enabled": true,
+      "severity": "medium",
+      "levels": [
+        {"severity": "critical", "when": {"day_min": 4, "given_max": 0, "missing_min": 200}},
+        {"severity": "high", "when": {"given_max": 0, "missing_min": 150}}
+      ],
+      "lowerWhenTargetMet": true,
+      "params": {"min_hf_deliveries": 20, "min_expected": 100, "from_day": 3},
+      "issue": "No vaccinations {today}, about {missing} children left",
+      "groupIssue": "{n} communities with no vaccinations {today}, about {total} children left",
+      "detail": "{given} of about {expected} expected children reached, none {today}.",
+      "planOfAction": "Ask the team of {places} if the community is finished. If not, finish it tomorrow.",
+      "effect": 0.2,
+      "teamHours": 0,
+      "plansByCause": [
+        {
+          "id": "never-reached-with-free-team",
+          "when": {"given_max": 0, "spare_min": 0},
+          "planOfAction": "Visit {places} first tomorrow. Ask {spare_team} to go, it had only {spare} children today. If a community is not in this round's plan, mark it so.",
+          "effect": 0.6,
+          "teamHours": 0
+        },
+        {
+          "id": "never-reached",
+          "when": {"given_max": 0},
+          "planOfAction": "Visit {places} first tomorrow and name the team that will go. If a community is not in this round's plan, mark it so.",
+          "effect": 0.5,
+          "teamHours": 1
+        }
+      ],
+      "changeNote": "No past polio campaign in the data. Limit taken from AZT, also one dose per child in about 4 days."
+    },
+    {
+      "ruleId": "MISSED_CHILDREN",
+      "version": 2,
+      "name": "Registered children not vaccinated yet",
+      "enabled": true,
+      "severity": "medium",
+      "levels": [{"severity": "high", "when": {"missed_min": 100, "pct_min": 10}}],
+      "params": {"min_rate": 0.1, "min_count": 30},
+      "issue": "{missed} registered children not vaccinated",
+      "detail": "{missed} of {registered} registered children of the right age are not vaccinated yet ({pct}%).",
+      "planOfAction": "Go back to these households tomorrow with the list of children, also those who were absent. Start with {places}.",
+      "effect": 0.6,
+      "teamHours": 2,
+      "changeNote": "No past polio campaign in the data. Limit taken from AZT, also one dose per child in about 4 days."
+    },
+    {
+      "ruleId": "REPEAT_DELIVERIES",
+      "version": 2,
+      "name": "Children recorded twice in this round",
+      "enabled": true,
+      "severity": "medium",
+      "levels": [{"severity": "high", "when": {"repeats_min": 100, "pct_min": 30}}],
+      "params": {"min_rate": 0.2, "min_count": 50},
+      "issue": "{repeats} children recorded twice",
+      "detail": "{repeats} of {children} children recorded today already had a vaccination record in this round ({pct}%).",
+      "planOfAction": "Compare the lists of the teams that recorded these children, and check the finger marks. Divide the areas clearly between teams tomorrow.",
+      "effect": 0.4,
+      "teamHours": 0,
+      "changeNote": "No past polio campaign in the data. Limit taken from AZT, also one dose per child in about 4 days."
+    },
+    {
+      "ruleId": "MANY_ENTRIES_PER_MINUTE",
+      "version": 2,
+      "name": "Too many entries in one minute",
+      "enabled": true,
+      "severity": "medium",
+      "levels": [{"severity": "high", "when": {"minutes_min": 10}}],
+      "params": {"entries_in_a_minute": 4, "min_burst_minutes": 5},
+      "issue": "{minutes} minutes with many entries",
+      "groupIssue": "{n} teams with many entries per minute",
+      "detail": "{burst_records} of {visits} records were made in {minutes} busy minutes, up to {most} in one minute.",
+      "planOfAction": "Visit a few of the households recorded in the busy minutes with {who}. Check the finger marks, and ask when the records were entered.",
+      "effect": 0.4,
+      "teamHours": 1,
+      "changeNote": "No past polio campaign in the data. Limit taken from AZT, also one dose per child in about 4 days."
+    },
+    {
+      "ruleId": "REFUSALS_TODAY",
+      "version": 2,
+      "name": "Refusals today",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"min_rate": 0, "min_count": 2},
+      "issue": "{refused} refusals today",
+      "groupIssue": "Refusals in {n} communities today",
+      "detail": "{refused} of {visits} visits refused ({pct}%).",
+      "planOfAction": "Send a community mobiliser or a respected local leader to {places}, and plan a revisit tomorrow.",
+      "effect": 0.5,
+      "teamHours": 1,
+      "changeNote": "No past polio campaign in the data. Limit taken from AZT, also one dose per child in about 4 days."
+    },
+    {
+      "ruleId": "REFUSALS_TO_DATE",
+      "version": 2,
+      "name": "Refusals since day 1",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"min_rate": 0, "min_count": 3},
+      "issue": "{refused} refusals to date",
+      "groupIssue": "Refusals to date in {n} communities",
+      "detail": "{refused} of {visits} visits refused since day 1 ({pct}%).",
+      "planOfAction": "Ask the LGA supervisor for a sensitisation visit to {places} before the mop-up.",
+      "effect": 0.4,
+      "teamHours": 0,
+      "changeNote": "No past polio campaign in the data. Limit taken from AZT, also one dose per child in about 4 days."
+    },
+    {
+      "ruleId": "STOCK_WASTAGE",
+      "version": 1,
+      "name": "Polio vaccine lost or wasted",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"min_qty": 50, "max_rate": 0.2},
+      "issue": "{lost} units of vaccine lost",
+      "groupIssue": "Vaccine lost for {n} products",
+      "detail": "{product}: {lost} of {moved} units wasted or received short ({pct}%).",
+      "planOfAction": "Compare the vials with the waybill and the children vaccinated, and check the cold chain and the vial monitors.",
+      "effect": 0.4,
+      "teamHours": 0,
+      "plansByCause": [
+        {
+          "id": "check-entry",
+          "when": {"pct_min": 100},
+          "planOfAction": "The loss is bigger than the stock that moved, so first check the entry in the app. Then compare with the waybill.",
+          "effect": 0.5,
+          "teamHours": 0
+        }
+      ],
+      "changeNote": "Limit 20%: the GPEI planning number for a 50-dose nOPV2 vial. To be confirmed by the campaign team."
+    },
+    {
+      "ruleId": "STOCK_RECON_GAP",
+      "version": 2,
+      "name": "Stock count does not match the records",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"min_abs": 30, "max_rate": 0.1},
+      "issue": "Stock count differs by {gap}",
+      "groupIssue": "{n} stock counts do not match",
+      "detail": "{product}: counted {counted}, records say {expected}.",
+      "planOfAction": "Count the store again and compare with the stock movements of the day.",
+      "effect": 0.5,
+      "teamHours": 0,
+      "changeNote": "No past polio campaign in the data. Limit taken from AZT, also one dose per child in about 4 days."
+    },
+    {
+      "ruleId": "OUTSIDE_ASSIGNED_AREA",
+      "version": 1,
+      "name": "Records in another facility's area",
+      "enabled": true,
+      "severity": "medium",
+      "params": {"min_rate": 0.05, "min_count": 5},
+      "issue": "{outside} records outside the area",
+      "groupIssue": "{n} teams recorded outside their area",
+      "detail": "{outside} of {visits} records are in another facility's area ({pct}%).",
+      "planOfAction": "Ask {who} why. Correct the team's area, or show how to choose the right place in the app.",
+      "effect": 0.4,
+      "teamHours": 0
+    },
+    {
+      "ruleId": "LATE_FIRST_DELIVERY",
+      "version": 2,
+      "name": "Late first vaccination of the day",
+      "enabled": true,
+      "severity": "low",
+      "levels": [{"severity": "medium", "when": {"days_in_a_row_min": 2, "forecast_max": 80}}],
+      "lowerWhenTargetMet": true,
+      "lowerWhenCommon": 0.4,
+      "params": {"latest_start": "13:00", "min_records": 10},
+      "issue": "First vaccination at {first}",
+      "groupIssue": "{n} teams started after {limit}",
+      "detail": "First vaccination at {first}, after {limit}.",
+      "planOfAction": "Ask {who} what delayed the start (vaccine, ice packs, transport, distance) and fix it tonight.",
+      "effect": 0.4,
+      "teamHours": 0,
+      "changeNote": "No past polio campaign in the data. Limit taken from AZT, also one dose per child in about 4 days."
+    },
+    {
+      "ruleId": "LATE_SYNC",
+      "version": 2,
+      "name": "Records synced late",
+      "enabled": true,
+      "severity": "low",
+      "levels": [{"severity": "medium", "when": {"days_in_a_row_min": 2}}],
+      "lowerWhenTargetMet": true,
+      "lowerWhenCommon": 0.4,
+      "params": {"max_p50_lag_s": 86400, "min_records": 10},
+      "issue": "Records arrived {hours} hours late",
+      "groupIssue": "{n} teams synced more than a day late",
+      "detail": "Half of {records} records took more than {hours} hours to arrive.",
+      "planOfAction": "Ask {who} to sync before the evening meeting and check the phone's network.",
+      "effect": 0.4,
+      "teamHours": 0,
+      "changeNote": "No past polio campaign in the data. Limit taken from AZT, also one dose per child in about 4 days."
+    }
+  ]
+}
