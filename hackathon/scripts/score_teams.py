@@ -162,8 +162,14 @@ def trivy_secrets(slug, authored):
                 continue
         if not wrote:
             return []
+        # --offline-scan matters more than it looks. Without it trivy resolves
+        # parent POMs from Maven Central, and on a shared CI runner that is
+        # rate-limited (Retry-After: 1800), which aborted the whole scan for
+        # both Java teams and silently dropped them onto the regex. Secret
+        # scanning needs no network at all.
         r = subprocess.run(["trivy", "fs", "--scanners", "secret", "--format", "json",
-                            "--quiet", "--no-progress", "--skip-version-check", tmp],
+                            "--quiet", "--no-progress", "--skip-version-check",
+                            "--offline-scan", tmp],
                            capture_output=True, text=True, timeout=600)
         # A non-zero exit with parseable output still carries real findings --
         # trivy returns non-zero for per-file read errors. Only give up when
