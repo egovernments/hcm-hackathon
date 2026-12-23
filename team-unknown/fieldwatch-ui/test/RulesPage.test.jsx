@@ -1,0 +1,82 @@
+// The Rules page: one line per rule, and dialogs to change, pause or read more. All records are made up.
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+let canEdit = true;
+vi.mock("../src/components/Shell.jsx", () => ({ useSession: () => ({ tz: "UTC", me: { permissions: { editRules: canEdit } } }) }));
+const { default: Rules } = await import("../src/pages/employee/Rules.jsx");
+const { FieldWatchService: S } = await import("../src/services/fieldwatch/FieldWatchService.js");
+
+const RULE = {
+  id: "R-RATE-01", tenantId: "st", version: 3, status: "ACTIVE", signal: "worker_deliveries", title: "Too many deliveries", params: { window_minutes: 10 },
+  when: [{ metric: "deliveries_in_window", op: "GT", limit: 20 }], skipWhen: [], severity: "high", explanation: "e", innocentReason: "Entered together.",
+};
+const NO_SIGNAL = { ...RULE, id: "R-AREA-01", title: "Far away", status: "PAUSED", signal: null, when: [], params: {} };
+const SIGNAL = {
+  code: "worker_deliveries", params: [{ name: "window_minutes", type: "INTEGER", min: 1, max: 240 }],
+  metrics: [{ name: "deliveries_in_window", unit: "deliveries", min: 1, max: 1000 }],
+};
+
+beforeEach(() => {
+  canEdit = true;
+  vi.spyOn(S, "rules").mockResolvedValue([RULE, NO_SIGNAL]);
+  vi.spyOn(S, "signals").mockResolvedValue([SIGNAL]);
+  vi.spyOn(S, "ruleDrafts").mockResolvedValue([]);
+  vi.spyOn(S, "ruleVersions").mockResolvedValue([]);
+  vi.spyOn(S, "metrics").mockResolvedValue({ byRule: [{ ruleId: "R-RATE-01", flags: 7, dismissed: 4, dismissalRate: 1, dismissReasons: {} }] });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+const open = async () => {
+  render(<QueryClientProvider client={new QueryClient()}><Rules /></QueryClientProvider>);
+  await screen.findByText("Too many deliveries");
+};
+
+test("each rule is one line; the rest opens on request", async () => {
+  await open();
+  expect(screen.getByText("More than 20 deliveries in 10 minutes.")).toBeTruthy();
+  expect(await screen.findByText("7 flags")).toBeTruthy();
+  expect(screen.queryByText("Waiting for you")).toBeNull();
+  expect(screen.queryByText("Entered together.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Details: Too many deliveries" }));
+  expect(screen.getByText("Entered together.")).toBeTruthy();
+  expect(screen.getByText("R-RATE-01, version 3")).toBeTruthy();
+});
+
+test("Change opens a dialog and saves a draft with a reason", async () => {
+  const save = vi.spyOn(S, "createRule").mockResolvedValue({ ...RULE, version: 4, status: "DRAFT" });
+  await open();
+  fireEvent.click(await screen.findByRole("button", { name: "Change rule: Too many deliveries" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByRole("button", { name: "Save change" }).disabled).toBe(true);
+  fireEvent.change(dialog.getByLabelText(/Deliveries in the window/), { target: { value: "25" } });
+  fireEvent.submit(document.getElementById("fw-rule-form"));
+  expect(dialog.getByText("Say why you change this rule.")).toBeTruthy();
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.change(dialog.getByLabelText(/Why this change/), { target: { value: "Busy days" } });
+  fireEvent.submit(document.getElementById("fw-rule-form"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(save.mock.calls[0][0]).toMatchObject({ id: "R-RATE-01", basedOnVersion: 3, reason: "Busy days", when: [{ limit: 25 }] });
+});
+
+test("the switch asks first, and a rule with nothing to measure has none", async () => {
+  const decide = vi.spyOn(S, "decideRule");
+  await open();
+  expect(screen.getAllByRole("switch")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("switch"));
+  expect(screen.getByText("Pause this rule?")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
+  expect(decide).not.toHaveBeenCalled();
+});
+
+test("others can read the rules but not change them", async () => {
+  canEdit = false;
+  await open();
+  expect(screen.getByText(/Only a campaign manager can change them/)).toBeTruthy();
+  expect(screen.queryByRole("switch")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Change/ })).toBeNull();
+});
