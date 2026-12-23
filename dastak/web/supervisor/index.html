@@ -355,6 +355,54 @@
         font-size: 0.7rem;
         text-transform: uppercase;
       }
+      #rules {
+        margin-bottom: 0.75rem;
+      }
+      #rules summary {
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 1.05rem;
+        min-height: 2rem;
+      }
+      #rules ul {
+        list-style: none;
+        margin: 0.5rem 0 0;
+        padding: 0;
+      }
+      .rule {
+        border-left: 6px solid #ea580c;
+        padding: 0.1rem 0 0.1rem 0.7rem;
+        margin-bottom: 0.9rem;
+      }
+      .rule.critical {
+        border-left-color: var(--critical);
+      }
+      .rule.off {
+        border-left-color: var(--line);
+      }
+      .rule strong {
+        margin-right: 0.5rem;
+      }
+      .rule p {
+        margin: 0.15rem 0;
+      }
+      /* Tablet and laptop: visits on the left, rules on the right. */
+      @media (min-width: 44rem) {
+        .live-split {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 1rem;
+          align-items: start;
+        }
+        .live-split > #rules {
+          grid-column: 2;
+          grid-row: 1;
+        }
+        .live-split > .visits {
+          grid-column: 1;
+          grid-row: 1;
+        }
+      }
       .group-dot {
         display: flex;
         align-items: center;
@@ -417,24 +465,33 @@
       </div>
 
       <section id="live" role="tabpanel" aria-labelledby="tab-live" hidden>
-        <div class="bar">
-          <h2 id="live-summary" aria-live="polite" style="margin: 0">Loading…</h2>
-          <span class="meta" id="live-updated"></span>
-        </div>
-        <p class="meta">Flagged visits, critical first. Live refreshes on its own. Tap a card to see the door on the map.</p>
-        <div id="live-list"></div>
+        <div class="live-split">
+          <details id="rules" class="card">
+            <summary id="rules-count">Rules</summary>
+            <p class="meta">What turns a visit red or orange.</p>
+            <ul id="rules-list"></ul>
+          </details>
+          <div class="visits">
+            <div class="bar">
+              <h2 id="live-summary" aria-live="polite" style="margin: 0">Loading…</h2>
+              <span class="meta" id="live-updated"></span>
+            </div>
+            <p class="meta">Flagged visits, critical first. Live refreshes on its own. Tap a card to see the door on the map.</p>
+            <div id="live-list"></div>
 
-        <div class="bar" style="margin-top: 1.5rem">
-          <h2 style="margin: 0">Revisit list</h2>
-          <button class="action" type="button" id="copy">Copy</button>
-          <span class="meta" id="copy-status" aria-live="polite"></span>
+            <div class="bar" style="margin-top: 1.5rem">
+              <h2 style="margin: 0">Revisit list</h2>
+              <button class="action" type="button" id="copy">Copy</button>
+              <span class="meta" id="copy-status" aria-live="polite"></span>
+            </div>
+            <p class="meta">
+              Flagged visits, skips and buildings near the day's route that no one visited, each with what happened
+              and what to do if it is not sorted today. <span id="revisit-count"></span>
+            </p>
+            <label for="revisit" class="meta" style="font-weight: 400">Revisit list text</label>
+            <textarea id="revisit" readonly></textarea>
+          </div>
         </div>
-        <p class="meta">
-          Flagged visits, skips and buildings near the day's route that no one visited, each with what happened
-          and what to do if it is not sorted today. <span id="revisit-count"></span>
-        </p>
-        <label for="revisit" class="meta" style="font-weight: 400">Revisit list text</label>
-        <textarea id="revisit" readonly></textarea>
       </section>
 
       <section id="coverage" role="tabpanel" aria-labelledby="tab-map" hidden>

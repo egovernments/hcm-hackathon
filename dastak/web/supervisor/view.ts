@@ -64,7 +64,18 @@ export interface CampaignDay {
   date: string;
 }
 
+/** One rule, as the server words it from config. */
+export interface RuleInfo {
+  code: string;
+  name: string;
+  trigger: string;
+  severity: 'critical' | 'warning';
+  enabled: boolean;
+  source: string;
+}
+
 export interface LiveAnswer {
+  rules: RuleInfo[];
   day: string;
   days: CampaignDay[];
   refreshSeconds: number;
@@ -162,6 +173,12 @@ export function liveSummary(items: DoorCard[], when = 'today', hidden = 0): stri
 }
 
 const BADGES: Record<DoorStatus, string> = { critical: 'Critical', flagged: 'Check', clean: 'Passed' };
+
+/** The colour a rule turns a visit, in words as well. */
+export function ruleEffect(rule: Pick<RuleInfo, 'severity' | 'enabled'>): string {
+  if (!rule.enabled) return 'Switched off';
+  return rule.severity === 'critical' ? 'Critical (red)' : 'Flagged (orange)';
+}
 
 export function badgeText(status: DoorStatus): string {
   return BADGES[status];

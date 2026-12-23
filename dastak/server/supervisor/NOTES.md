@@ -23,6 +23,7 @@ no", and the SOP check keeps step ids, not the wording.
 | `buildings.ts` | Building footprints from Overpass, with `config/supervisor-buildings.geojson` as the fallback. |
 | `report.ts` | One card per door (status, flags or why it passed, HCM household id, children by number and age band), the Live view with the revisit list, and the Map view. |
 | `days.ts` | The days of the campaign cycle, from `campaign.cycle` in the tenant config. |
+| `rules.ts` | The Rules panel's list: name, trigger with thresholds, severity and source, from config. |
 | `route.ts` | `/supervisor` and `/api/supervisor/*`, behind `SUPERVISOR_PASSCODE`. |
 
 ## When evidence is taken
@@ -60,6 +61,11 @@ change those for the next cycle.
 Doors within `map.groupWithinM` (6 m) share one dot on the map.
 
 ## The flags
+
+Each rule also has `name`, `trigger` (with `{placeholders}` for its
+thresholds) and `source`, shown in the Live tab's Rules panel. A rule with no
+`source` reads "Source not confirmed". The WHO citations are as the team gave
+them; the wording has not been checked against the guide.
 
 All in `config/supervisor-flags.json` under `rules`. Each has `enabled`,
 `severity` (`critical` or `warning`), its threshold, and four plain parts

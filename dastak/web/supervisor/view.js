@@ -48,6 +48,12 @@ export function liveSummary(items, when = 'today', hidden = 0) {
     return (critical ? `${visits}, ${critical} critical` : visits) + held;
 }
 const BADGES = { critical: 'Critical', flagged: 'Check', clean: 'Passed' };
+/** The colour a rule turns a visit, in words as well. */
+export function ruleEffect(rule) {
+    if (!rule.enabled)
+        return 'Switched off';
+    return rule.severity === 'critical' ? 'Critical (red)' : 'Flagged (orange)';
+}
 export function badgeText(status) {
     return BADGES[status];
 }

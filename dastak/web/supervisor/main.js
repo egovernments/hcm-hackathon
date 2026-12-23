@@ -8,7 +8,7 @@
  * the map opens the same card. The day row and the colour filters above the
  * tabs' content apply to both. Doors at one spot share a dot that fans out.
  */
-import { badgeText, buildingStyle, childText, choiceLabel, dayLabel, dayOptions, dayQuery, doorLabel, doorStyle, fanOffsets, groupDoors, groupLabel, LIVE, liveSummary, mapSummary, missedTooltip, pointBounds, revisitCount, revisitText, shownDoors, telHref, workerLabel, } from './view.js';
+import { badgeText, buildingStyle, childText, choiceLabel, dayLabel, dayOptions, dayQuery, doorLabel, doorStyle, fanOffsets, groupDoors, groupLabel, LIVE, liveSummary, mapSummary, missedTooltip, pointBounds, revisitCount, revisitText, ruleEffect, shownDoors, telHref, workerLabel, } from './view.js';
 const KEY = 'dastak-supervisor-passcode';
 const HEADER = 'x-supervisor-passcode';
 const $ = (id) => document.getElementById(id);
@@ -300,6 +300,28 @@ function startLive() {
     stopLive();
     void refreshLive();
 }
+let shownRules = '';
+/** Rebuilt only when a rule changes, so a refresh leaves the panel as it was. */
+function renderRules(rules) {
+    const next = JSON.stringify(rules);
+    if (next === shownRules)
+        return;
+    shownRules = next;
+    $('rules-count').textContent = `Rules (${rules.length})`;
+    $('rules-list').replaceChildren(...rules.map((rule) => {
+        const status = !rule.enabled ? 'clean' : rule.severity === 'critical' ? 'critical' : 'flagged';
+        const item = el('li', undefined, `rule ${rule.enabled ? status : 'off'}`);
+        item.append(el('strong', rule.name), el('span', ruleEffect(rule), `badge ${status}`), el('p', rule.trigger), el('p', `Source: ${rule.source}`, 'meta'));
+        return item;
+    }));
+}
+/** Open beside the list on a wide screen, closed above it on a phone. */
+function wireRules() {
+    const wide = window.matchMedia('(min-width: 44rem)');
+    const fit = () => ($('rules').open = wide.matches);
+    wide.addEventListener('change', fit);
+    fit();
+}
 function renderCards() {
     if (!liveAnswer)
         return;
@@ -317,6 +339,7 @@ async function refreshLive() {
         wait = answer.refreshSeconds;
         liveAnswer = answer;
         renderDays(answer.days);
+        renderRules(answer.rules);
         renderCards();
         $('revisit').value = revisitText(choiceLabel(choice, answer.day, answer.days), answer.revisit);
         $('revisit-count').textContent = revisitCount(answer.revisit);
@@ -539,6 +562,7 @@ $('copy').addEventListener('click', () => {
 });
 wireTabs();
 wireFilters();
+wireRules();
 if (passcode()) {
     void api('/api/supervisor/session').then(() => open(), () => showLogin());
 }

@@ -4,6 +4,9 @@
   "liveRefreshSeconds": 30,
   "rules": {
     "sick_child_dosed": {
+      "name": "Sick child dosed",
+      "trigger": "A sick or feverish child was given the medicine",
+      "source": "WHO SMC field guide 2023 (don't dose a sick child; refer)",
       "enabled": true,
       "severity": "critical",
       "words": "A child reported sick or with fever was given the medicine: child {child} ({age}).",
@@ -12,6 +15,9 @@
       "later": "Ask the facility whether the child came. If not, revisit tomorrow."
     },
     "short_visit": {
+      "name": "Very short visit",
+      "trigger": "Visit under {minMinutes} min",
+      "source": "Supervisor interview, 23 Dec (\"most critical\")",
       "enabled": true,
       "severity": "critical",
       "minMinutes": 2,
@@ -21,6 +27,9 @@
       "later": "Revisit and check the children were dosed; ask to see the empty blister packs."
     },
     "wrong_pack": {
+      "name": "Wrong pack for age",
+      "trigger": "A child was given the pack for another age band",
+      "source": "WHO SMC field guide 2023 age bands, as configured in the campaign ({ageBands})",
       "enabled": true,
       "severity": "critical",
       "words": "Child {child} ({age}) was given {given}; {due} is for that age.",
@@ -29,6 +38,9 @@
       "later": "Revisit and check the child."
     },
     "no_pack_seen": {
+      "name": "No pack seen",
+      "trigger": "A child was recorded as dosed, but no pack was seen or mentioned and the dose was not shown",
+      "source": "WHO SMC field guide 2023 (dose watched by the worker)",
       "enabled": true,
       "severity": "warning",
       "//": "Fires only when the brain had no evidence of the dose either: no pack named for the child, and none of evidenceSteps covered (the worker said the dose or tablets were given) or partial (a clear photo of the pack being handed over).",
@@ -43,6 +55,9 @@
       "later": "Revisit and ask to see the blister pack."
     },
     "key_message_missed": {
+      "name": "Key message missed",
+      "trigger": "A child was dosed and the family was not told: {messages}",
+      "source": "WHO SMC field guide 2023 (messages to the family)",
       "enabled": true,
       "severity": "warning",
       "messages": {
@@ -56,6 +71,9 @@
       "later": "Revisit to give the message."
     },
     "no_caregiver_voice": {
+      "name": "No caregiver voice",
+      "trigger": "Nobody in the family was heard answering",
+      "source": "Supervisor interview, 23 Dec (evidence a supervisor checks: caregiver's voice, doorway photo, geolocation, time spent)",
       "enabled": true,
       "severity": "warning",
       "words": "Nobody in the family was heard answering.",
@@ -64,6 +82,9 @@
       "later": "Spot-check with a revisit."
     },
     "doorway_reused": {
+      "name": "Doorway photo reused",
+      "trigger": "Door photo matches another visit from the last {lookbackDays} days ({maxHammingDistance} or fewer of 64 bits differ)",
+      "source": "Supervisor interview, 23 Dec (evidence a supervisor checks: caregiver's voice, doorway photo, geolocation, time spent)",
       "enabled": true,
       "severity": "warning",
       "maxHammingDistance": 6,
@@ -74,6 +95,9 @@
       "later": "If one family, mark one record for removal."
     },
     "visits_too_close": {
+      "name": "Visits too close together",
+      "trigger": "Two doors under {minDistanceM} m apart on the same day",
+      "source": "Dastak",
       "enabled": true,
       "severity": "warning",
       "minDistanceM": 10,
@@ -83,6 +107,9 @@
       "later": "Check on the map; revisit if it is one building."
     },
     "poor_gps": {
+      "name": "Poor GPS",
+      "trigger": "GPS worse than {maxAccuracyM} m",
+      "source": "Supervisor interview, 23 Dec (evidence a supervisor checks: caregiver's voice, doorway photo, geolocation, time spent)",
       "enabled": true,
       "severity": "warning",
       "maxAccuracyM": 30,
@@ -92,6 +119,9 @@
       "later": "Check the map; act only if a neighbouring house is also unvisited."
     },
     "refusal_no_reason": {
+      "name": "Refusal with no reason",
+      "trigger": "A child was refused and no reason was recorded",
+      "source": "SMC SOP in Dastak (record the reason)",
       "enabled": true,
       "severity": "warning",
       "words": "The family refused but no reason was recorded.",
@@ -100,6 +130,9 @@
       "later": "A supervisor or community leader revisits."
     },
     "skip_no_reason": {
+      "name": "Skip with no reason",
+      "trigger": "A house was skipped with no spoken reason",
+      "source": "SMC SOP in Dastak (record the reason)",
       "enabled": true,
       "severity": "warning",
       "words": "The house was skipped with no reason.",

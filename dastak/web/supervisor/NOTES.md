@@ -25,6 +25,8 @@ Two tabs, under one day row and one set of colour filters.
   page is reloaded. They do not change the revisit list, which is the text
   sent to the team. Live only lists flagged visits, so Passed changes the
   Map only.
+- **Rules panel** (Live): every rule with what sets it off, red or orange, and
+  its source. Beside the list from 704 px wide; above it and closed on a phone.
 - **Live tab**: the day's flagged doors, critical first; on Live refreshed every
   `liveRefreshSeconds` (30). Each card: worker, time, the HCM household id
   with Copy, children as "Child 1 of 2 (12-59 months): dosed" (numbered among the

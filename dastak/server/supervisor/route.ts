@@ -4,7 +4,7 @@
  *   GET /supervisor                  the page (holds no data itself)
  *   GET /api/supervisor/session      204 when the passcode is right
  *   GET /api/supervisor/live?date=   flagged visits, critical first, the revisit
- *                                    list and the campaign days
+ *                                    list, the campaign days and the rules
  *   GET /api/supervisor/day?date=    every door and the map
  *
  * With no date, both answer for today in the campaign's time zone.
@@ -22,9 +22,11 @@ import express, { type NextFunction, type Request, type Response } from 'express
 
 import { WEB_ROOT } from '../paths';
 import { buildingsNow } from './buildings';
+import { campaignFacts } from './campaign';
 import { loadSupervisorConfig, localDay, type SupervisorConfig } from './config';
 import { cycleDays, isDay } from './days';
 import { liveView, mapView } from './report';
+import { ruleList } from './rules';
 import { dayOf, evidenceOnDays } from './store';
 
 export const PASSCODE_HEADER = 'x-supervisor-passcode';
@@ -120,6 +122,7 @@ async function liveHandler(req: Request, res: Response): Promise<void> {
   res.json({
     ...liveView(day, onDay, window, buildingsNow(config.map).buildings, config),
     days: cycleDays(),
+    rules: ruleList(config, campaignFacts().ageBands),
   });
 }
 

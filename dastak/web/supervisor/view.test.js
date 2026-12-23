@@ -20,6 +20,7 @@ import {
   pointBounds,
   revisitCount,
   revisitText,
+  ruleEffect,
   shownDoors,
   STATUS_COLOURS,
   telHref,
@@ -205,4 +206,10 @@ test('headings name the picked filter, never the raw date', () => {
   assert.equal(choiceLabel('live', '2026-12-24', days), 'Live · 24 Dec');
   assert.equal(choiceLabel('2026-12-23', '2026-12-23', days), 'Day 2 · 23 Dec');
   assert.equal(choiceLabel('live', '2027-01-02', days), 'Live · 2 Jan', 'after the cycle');
+});
+
+test('a rule says which colour it turns a visit', () => {
+  assert.equal(ruleEffect({ severity: 'critical', enabled: true }), 'Critical (red)');
+  assert.equal(ruleEffect({ severity: 'warning', enabled: true }), 'Flagged (orange)');
+  assert.equal(ruleEffect({ severity: 'warning', enabled: false }), 'Switched off');
 });

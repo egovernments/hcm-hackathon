@@ -58,6 +58,12 @@ export const PASSED_LINES = [
 export type PassedLine = (typeof PASSED_LINES)[number];
 
 export interface FlagRule extends FlagWording {
+  /** The rule's plain name in the page's Rules panel. */
+  name: string;
+  /** What sets it off, with `{placeholders}` for this rule's thresholds. */
+  trigger: string;
+  /** Where the rule comes from. The page says so when there is none. */
+  source?: string;
   enabled: boolean;
   severity: Severity;
   minMinutes?: number;
@@ -157,6 +163,10 @@ export function validateSupervisorConfig(raw: unknown): SupervisorConfig {
     if (rule.severity !== 'critical' && rule.severity !== 'warning') {
       fail(`rules.${code}.severity must be "critical" or "warning"`);
     }
+    for (const part of ['name', 'trigger'] as const) {
+      if (typeof rule[part] !== 'string' || !rule[part].trim()) fail(`rules.${code}.${part} is empty`);
+    }
+    if (rule.source !== undefined && typeof rule.source !== 'string') fail(`rules.${code}.source must be text`);
     for (const part of WORDING_PARTS) {
       if (typeof rule[part] !== 'string' || !rule[part].trim()) fail(`rules.${code}.${part} is empty`);
     }

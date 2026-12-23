@@ -29,6 +29,7 @@ import {
   pointBounds,
   revisitCount,
   revisitText,
+  ruleEffect,
   shownDoors,
   telHref,
   workerLabel,
@@ -40,6 +41,7 @@ import {
   type Flag,
   type LiveAnswer,
   type MapAnswer,
+  type RuleInfo,
   type Shown,
 } from './view.js';
 
@@ -386,6 +388,37 @@ function startLive(): void {
   void refreshLive();
 }
 
+let shownRules = '';
+
+/** Rebuilt only when a rule changes, so a refresh leaves the panel as it was. */
+function renderRules(rules: RuleInfo[]): void {
+  const next = JSON.stringify(rules);
+  if (next === shownRules) return;
+  shownRules = next;
+  $('rules-count').textContent = `Rules (${rules.length})`;
+  $('rules-list').replaceChildren(
+    ...rules.map((rule) => {
+      const status: DoorStatus = !rule.enabled ? 'clean' : rule.severity === 'critical' ? 'critical' : 'flagged';
+      const item = el('li', undefined, `rule ${rule.enabled ? status : 'off'}`);
+      item.append(
+        el('strong', rule.name),
+        el('span', ruleEffect(rule), `badge ${status}`),
+        el('p', rule.trigger),
+        el('p', `Source: ${rule.source}`, 'meta'),
+      );
+      return item;
+    }),
+  );
+}
+
+/** Open beside the list on a wide screen, closed above it on a phone. */
+function wireRules(): void {
+  const wide = window.matchMedia('(min-width: 44rem)');
+  const fit = () => ($<HTMLDetailsElement>('rules').open = wide.matches);
+  wide.addEventListener('change', fit);
+  fit();
+}
+
 function renderCards(): void {
   if (!liveAnswer) return;
   const items = shownDoors(liveAnswer.items, shown);
@@ -402,6 +435,7 @@ async function refreshLive(): Promise<void> {
     wait = answer.refreshSeconds;
     liveAnswer = answer;
     renderDays(answer.days);
+    renderRules(answer.rules);
     renderCards();
     $<HTMLTextAreaElement>('revisit').value = revisitText(choiceLabel(choice, answer.day, answer.days), answer.revisit);
     $('revisit-count').textContent = revisitCount(answer.revisit);
@@ -622,6 +656,7 @@ $('copy').addEventListener('click', () => {
 });
 wireTabs();
 wireFilters();
+wireRules();
 
 if (passcode()) {
   void api('/api/supervisor/session').then(

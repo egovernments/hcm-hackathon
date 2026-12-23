@@ -11,6 +11,14 @@
   the worst door. Tapping it fans them out; each has its own card.
 - The map card is sized to the screen and scrolls on a phone.
 
+- The map heading and revisit list name the picked day ("Live · 24 Dec",
+  "Day 2 · 23 Dec"), not the raw date.
+- Live has a Rules panel: each rule, its threshold from config, red or orange,
+  and its source. Beside the visits on a wide screen, collapsed on a phone.
+- The interview source is written without the person's name: the repo is
+  public.
+- The WHO sources were not checked against the guide.
+
 ## Checked
 - Lint, typecheck and `npm test` pass (offline).
 - The page was driven in headless Chrome at 390 px wide with synthetic visits:
