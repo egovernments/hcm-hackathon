@@ -108,3 +108,6 @@ export async function runFor(query, types, filter, { replay, days, mayBeEmpty } 
   }
   return { ok: true };
 }
+
+/** A catalogue as text, one entry on each line: small, and a changed entry shows as one changed line. */
+export const asText = (c) => `{\n${Object.entries(c).map(([k, v]) => `${JSON.stringify(k)}: ${Array.isArray(v) ? `[\n${v.map((x) => JSON.stringify(x)).join(",\n")}\n]` : JSON.stringify(v)}`).join(",\n")}\n}\n`;

@@ -3,7 +3,7 @@
 //   node build.mjs --dry      report only
 // "now" = the key is in the live pack, and the query returned data from the API a moment ago for every campaign type it claims.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { base, campaignFilterOf, explain, getPack, NOW, pool, runFor } from "./lib.mjs";
+import { asText, base, campaignFilterOf, explain, getPack, NOW, pool, runFor } from "./lib.mjs";
 import { addRanges, readPeriods } from "./ranges.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
@@ -139,7 +139,7 @@ gap("dimensions", pack.dimensions.keys(), dims);
 gap("measures", pack.measures.keys(), new Set(measuresSrc.map((m) => m.key)));
 if (!process.argv.includes("--dry")) {
   const tmp = `${here}.catalogue.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(addRanges({ entities, links, measures, questions, reports, terms: daily.terms }, pack, await readPeriods(base, NOW)), null, 1) + "\n");
+  writeFileSync(tmp, asText(addRanges({ entities, links, measures, questions, reports, terms: daily.terms }, pack, await readPeriods(base, NOW))));
   renameSync(tmp, `${here}catalogue.json`);
   console.log("wrote catalogue.json");
 }
