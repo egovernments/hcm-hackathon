@@ -5,6 +5,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ## Unreleased
 
 ### Report Assistant prototype (for UI and UX review)
+- The assistant now shows chat and preview side by side, takes a whole request in one sentence, shows what it understood as tags, changes the preview by chatting, shows progress steps and "How this was calculated", and fills the screen on a phone.
 - A stand-in for the conversation API (`frontend/src/assistant/mockConversation.js`) with simple phrase matching and tests; no AI is called.
 - Made-up data and questions (`frontend/src/assistant/mockApi.js`, the one file the real backend will replace), and sample Excel, CSV and PDF files (PDF for reports up to 500 rows), with tests.
 - A second page, `/static/assistant.html`: demo sign-in, tenant and campaign choice, a table of scheduled, running and past reports, default reports and saved templates, a floating chat button, and an assistant that asks questions, shows an editable preview, then downloads or schedules. Nothing is saved after a reload.

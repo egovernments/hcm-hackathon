@@ -21,7 +21,7 @@ test("asks for what it needs, previews, and schedules a report", async () => {
   const dialog = within(screen.getByRole("dialog"));
   await user.click(await dialog.findByRole("button", { name: "Last 7 days" }));
   await user.click(await dialog.findByRole("button", { name: "Province A" }));
-  await user.click(await dialog.findByRole("button", { name: /Schedule it/ }));
+  await user.click(await dialog.findByRole("button", { name: /Schedule it/ }, { timeout: 4000 }));
   await user.click(dialog.getByRole("button", { name: "Confirm schedule" }));
 
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -38,7 +38,7 @@ test("a template only asks for what it does not already know", async () => {
   await user.click(await dialog.findByRole("button", { name: "Today" }));
   await user.click(await dialog.findByRole("button", { name: "Whole campaign" }));
 
-  expect(await dialog.findByRole("button", { name: "Download now" })).toBeTruthy();
+  expect(await dialog.findByRole("button", { name: "Download now" }, { timeout: 4000 })).toBeTruthy();
 });
 
 test("the floating chat greets the user and opens the chosen report", async () => {
@@ -51,4 +51,21 @@ test("the floating chat greets the user and opens the chosen report", async () =
   await user.click(hello.getByRole("button", { name: "Households" }));
 
   expect(screen.getByRole("dialog", { name: "Households assistant" })).toBeTruthy();
+});
+
+test("one sentence fills the answers, and chatting changes the preview", async () => {
+  const user = userEvent.setup();
+  await openCampaign(user);
+  await user.click(screen.getByRole("button", { name: /Need a report/ }));
+  await user.type(screen.getByRole("textbox", { name: "Ask for a report" }), "stock issued last week in Province A");
+  await user.click(screen.getByRole("button", { name: "Send" }));
+
+  const dialog = within(screen.getByRole("dialog", { name: "Stock transactions assistant" }));
+  expect(dialog.getByRole("button", { name: "Change Area: Province A" })).toBeTruthy();
+  await dialog.findByRole("button", { name: "Download now" }, { timeout: 4000 });
+  await user.type(dialog.getByRole("textbox", { name: /only Province B/ }), "remove product");
+  await user.click(dialog.getByRole("button", { name: "Send" }));
+
+  expect(dialog.getByText(/removed Product/)).toBeTruthy();
+  expect(dialog.queryByRole("columnheader", { name: /Product/ })).toBeNull();
 });

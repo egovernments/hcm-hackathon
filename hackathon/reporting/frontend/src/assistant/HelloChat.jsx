@@ -1,6 +1,7 @@
 import PropTypes from "prop-types";
 import { useState } from "react";
 import { Button, TextInput } from "../ui";
+import { findChoice, interpret } from "./mockConversation";
 
 /** The greeting behind the floating chat button: find out which report is wanted. */
 const HelloChat = ({ choices, ready, onPick, onClose }) => {
@@ -9,10 +10,15 @@ const HelloChat = ({ choices, ready, onPick, onClose }) => {
 
   const send = (event) => {
     event.preventDefault();
-    const words = typed.trim().toLowerCase();
-    const match = choices.find((choice) => choice.name.toLowerCase().includes(words));
-    if (words && match) onPick(match);
-    else setMissed(true);
+    const sentence = typed.trim();
+    const match = findChoice(sentence, choices);
+    if (!match) {
+      setMissed(true);
+      return;
+    }
+    const { answers, hide } = interpret(sentence, match.report);
+    const columns = (match.columns || match.report.columns.map((column) => column.key)).filter((key) => !hide.includes(key));
+    onPick({ ...match, sentence, answers: { ...match.answers, ...answers }, columns });
   };
 
   return (
@@ -27,7 +33,7 @@ const HelloChat = ({ choices, ready, onPick, onClose }) => {
         <p className="ra-bubble">Hi! 👋</p>
         {ready ? (
           <>
-            <p className="ra-bubble">Which report do you need today?</p>
+            <p className="ra-bubble">Which report do you need? Pick one, or ask in your own words, like “stock issued last week in Province A”.</p>
             <div className="ra-row">
               {choices.map((choice) => (
                 <Button key={choice.name} variation="secondary" size="medium" label={choice.name} onClick={() => onPick(choice)} />
@@ -37,13 +43,13 @@ const HelloChat = ({ choices, ready, onPick, onClose }) => {
         ) : (
           <p className="ra-bubble">Choose a tenant and a campaign at the top of the page first, then I can help.</p>
         )}
-        {missed && <p className="ra-bubble">In this prototype please pick one of the reports above.</p>}
+        {missed && <p className="ra-bubble">I could not tell which report you mean. Try naming stock, children, households or user sync.</p>}
       </div>
       <form className="ra-composer" onSubmit={send}>
         <TextInput
           id="hello-input"
           name="hello-input"
-          placeholder="Type a report name"
+          placeholder="Ask for a report"
           value={typed}
           disabled={!ready}
           onChange={(event) => setTyped(event.target.value)}
@@ -55,7 +61,7 @@ const HelloChat = ({ choices, ready, onPick, onClose }) => {
 };
 
 HelloChat.propTypes = {
-  choices: PropTypes.arrayOf(PropTypes.shape({ name: PropTypes.string })).isRequired,
+  choices: PropTypes.arrayOf(PropTypes.shape({ name: PropTypes.string, report: PropTypes.object })).isRequired,
   ready: PropTypes.bool.isRequired,
   onPick: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
