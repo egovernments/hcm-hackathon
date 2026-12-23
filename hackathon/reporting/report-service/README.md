@@ -414,6 +414,7 @@ Run summary (`RunSummarizer`, `summary` of a completed run, `source` always `TEM
 - Numbers use the column's `format`, or else the workbook defaults. The text has at most 1200 characters; a sentence that does not fit is left out.
 - Sentences are labels in the run's locale, with English defaults in `RunSummarizer.PATTERNS`: `HCM_REPORT_SUMMARY_` plus `EMPTY`, `ROWS`, `CYCLE`, `OVERALL`, `THRESHOLD`, `LOWEST`, `HIGHEST`, `TREND`, and the comparisons `LT`, `LE`, `GT`, `GE`, `EQ`. A translation keeps the `{placeholders}` of the default.
 - A failure is logged with the run id and cause class, and the run completes without a summary.
+- The summary is returned only while the run's scope key equals the caller's present one for that campaign, the same rule as for downloads. `_get` and `_search` with `contextId` check it; an owner whose scope changed still sees the run, without its summary. `_search` without `contextId` resolves no scope, so it never returns summaries; neither do `_create`, `_cancel` and `internal/runs/_execute`.
 
 `reports/_search`, `_get`, `_cancel`:
 

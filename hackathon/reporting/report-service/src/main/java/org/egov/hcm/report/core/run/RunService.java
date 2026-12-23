@@ -50,6 +50,9 @@ public class RunService {
     public record Visible(Run run, ResolvedScope scope) {
     }
 
+    public record Found(Page<Run> page, String scopeKey) {
+    }
+
     private final ReportPlanner planner;
     private final ScopeResolver scopes;
     private final RunSettings settings;
@@ -123,19 +126,21 @@ public class RunService {
         return run;
     }
 
-    public Page<Run> search(Identity identity, RunSearchRequestCriteria criteria, int limit, int offset) {
+    public Found search(Identity identity, RunSearchRequestCriteria criteria, int limit, int offset) {
         ResolvedScope scope = criteria.getContextId() == null ? null : scopes.resolve(identity, criteria.getContextId());
-        return runs.search(new Query(identity.tenantId(), criteria.getContextId(), UUID.fromString(identity.uuid()),
-                scope == null ? null : scope.scopeKey(),
+        String scopeKey = scope == null ? null : scope.scopeKey();
+        return new Found(runs.search(new Query(identity.tenantId(), criteria.getContextId(), UUID.fromString(identity.uuid()),
+                scopeKey,
                 scope == null ? HistoryVisibility.OWN : scope.role().historyVisibility(), criteria.getIds(),
                 criteria.getStatus() == null ? null : criteria.getStatus().stream().map(RunStatus::getValue).toList(),
                 criteria.getTemplateCode(), criteria.getScheduleId(), Boolean.TRUE.equals(criteria.getMine()),
                 criteria.getCreatedFrom() == null ? null : criteria.getCreatedFrom().toInstant(),
-                criteria.getCreatedTo() == null ? null : criteria.getCreatedTo().toInstant(), limit, offset));
+                criteria.getCreatedTo() == null ? null : criteria.getCreatedTo().toInstant(), limit, offset)), scopeKey);
     }
 
-    public Run get(Identity identity, UUID id) {
-        return refreshed(visible(identity, id).run());
+    public Visible get(Identity identity, UUID id) {
+        Visible found = visible(identity, id);
+        return new Visible(refreshed(found.run()), found.scope());
     }
 
     public Run cancel(Identity identity, UUID id) {
