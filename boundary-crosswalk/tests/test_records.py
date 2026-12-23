@@ -23,9 +23,13 @@ class Counting(SeedRecords):
         super().__init__(seed_dir)
         self.batches = []
 
-    def bins(self, tenant, codes, kind):
+    def bins(self, tenant, codes):
         self.batches.append(list(codes))
-        return super().bins(tenant, codes, kind)
+        return super().bins(tenant, codes)
+
+
+def everything(bins, codes):
+    return {code: kinds["all"] for code, kinds in summarise(bins, codes, RES, minimum=5).items()}
 
 
 def observer(env=None):
@@ -35,8 +39,8 @@ def observer(env=None):
 
 
 def test_nearby_coordinates_add_up_in_one_cell_and_small_counts_are_dropped():
-    bins = [("A", LAT, LON, 12), ("A", NEAR, LON, 8), ("A", LAT + 0.01, LON, 3), ("B", LAT, LON, 4)]
-    found = summarise(bins, ["A", "B", "C"], RES, minimum=5)
+    bins = [("A", LAT, LON, 12, 0), ("A", NEAR, LON, 8, 0), ("A", LAT + 0.01, LON, 3, 0)]
+    found = everything([*bins, ("B", LAT, LON, 4, 0)], ["A", "B", "C"])
     assert found["A"].cells == {cell(LAT, LON): 20}
     assert found["A"].cells_below_minimum == 1
     assert (found["B"].cells, found["B"].cells_below_minimum) == ({}, 1)
@@ -45,15 +49,20 @@ def test_nearby_coordinates_add_up_in_one_cell_and_small_counts_are_dropped():
 
 def test_the_minimum_is_applied_per_code_before_any_sum():
     # 4 + 4 in one cell is 8, but neither code alone reaches 5: nothing may be shown.
-    found = summarise([("A", 2.0, 2.0, 4), ("B", 2.0, 2.0, 4)], ["A", "B"], RES, minimum=5)
+    found = everything([("A", 2.0, 2.0, 4, 0), ("B", 2.0, 2.0, 4, 0)], ["A", "B"])
     assert found["A"].cells == found["B"].cells == {}
 
 
 def test_records_with_no_usable_place_are_counted_not_mapped():
-    bins = [("A", 0.0, 0.0, 4), ("A", 95.0, 10.0, 2), ("A", 2.0, 2.0, 6), ("Z", 2.0, 2.0, 9)]
-    found = summarise(bins, ["A"], RES, minimum=5)
+    bins = [
+        ("A", 0.0, 0.0, 4, 0),
+        ("A", 95.0, 10.0, 2, 0),
+        ("A", 2.0, 2.0, 6, 0),
+        ("Z", 2.0, 2.0, 9, 0),
+    ]
+    found = everything(bins, ["A"])
     assert found["A"].records_not_located == 6
-    fewer = summarise([("A", 0.0, 0.0, 4)], ["A"], RES, minimum=5)
+    fewer = everything([("A", 0.0, 0.0, 4, 0)], ["A"])
     assert fewer["A"].records_not_located == 0  # below the minimum: not reported
     assert list(found["A"].cells.values()) == [6]
     assert "Z" not in found
@@ -97,4 +106,20 @@ def test_households_are_counted_apart_from_all_records_and_cached_apart():
     homes = watch.observe(TENANT, ["V01", "V09"], "households")
     assert (sum(everything["V01"].cells.values()), sum(homes["V01"].cells.values())) == (20, 6)
     assert homes["V09"].cells == {} and homes["V09"].cells_below_minimum == 1
-    assert len(source.batches) == 2
+    assert len(source.batches) == 1  # both kinds come from one read
+
+
+@pytest.mark.parametrize(
+    "records,households,shown",
+    [(20, 6, 6), (9, 5, 0), (9, 9, 9), (10, 5, 5), (6, 4, 0), (4, 4, 0)],
+)
+def test_a_household_count_is_withheld_when_the_difference_would_show_a_few_others(
+    records, households, shown
+):
+    """all minus households is the count of the other records in the cell: it must be zero
+    or at the minimum too, or subtracting one answer from the other would show it."""
+    found = summarise([("A", LAT, LON, records, households)], ["A"], RES, minimum=5)["A"]
+    assert sum(found["households"].cells.values()) == shown
+    difference = sum(found["all"].cells.values()) - shown
+    assert shown == 0 or difference == 0 or difference >= 5
+    assert found["households"].cells_below_minimum == (0 if shown else 1)

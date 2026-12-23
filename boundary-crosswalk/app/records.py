@@ -24,7 +24,8 @@ from app.footprint import ATOM_CELL, SOURCE_RECORDS, Finding, Footprint
 from app.settings import Settings
 from app.sources import safe_name
 
-Bin = tuple[str, float, float, int]  # code, rounded latitude, rounded longitude, records
+# code, rounded latitude, rounded longitude, all address records, those of households
+Bin = tuple[str, float, float, int, int]
 # The address table holds an address for every delivery task, individual and household.
 # "all" counts every address filed under a code; "households" only those of households.
 KINDS = ("all", "households")
@@ -36,41 +37,61 @@ class RecordsSource(Protocol):
     def has(self, tenant: str) -> bool:
         """Whether records can be read for this tenant."""
 
-    def bins(self, tenant: str, codes: list[str], kind: str) -> Iterable[Bin]:
-        """The summary rows for these codes, for one kind of record."""
+    def bins(self, tenant: str, codes: list[str]) -> Iterable[Bin]:
+        """The summary rows for these codes, with both counts in every row."""
 
 
 @dataclass(frozen=True)
 class CodeSummary:
     cells: dict[str, int]  # cell -> records, each at or above the minimum
-    cells_below_minimum: int = 0
+    cells_below_minimum: int = 0  # cells with records of this kind that are not shown
     # Coordinates off the globe or exactly (0, 0). Zero when below the minimum count.
     records_not_located: int = 0
 
 
 def summarise(bins: Iterable[Bin], codes: list[str], resolution: int, minimum: int) -> dict:
-    """Map each rounded coordinate to its cell, add up per code, drop small counts."""
-    counts: dict[str, dict[str, int]] = {code: {} for code in codes}
-    lost: dict[str, int] = dict.fromkeys(codes, 0)
-    for code, latitude, longitude, records in bins:
+    """Map each rounded coordinate to its cell, add up per code, drop small counts.
+
+    Returns, per code, a summary for each kind. Both kinds are decided together: a household
+    count is also withheld when the other records in the cell (all minus households) are
+    fewer than the minimum, or subtracting one answer from the other would show them."""
+    counts: dict[str, dict[str, list[int]]] = {code: {} for code in codes}
+    lost: dict[str, list[int]] = {code: [0, 0] for code in codes}
+    for code, latitude, longitude, records, households in bins:
         if code not in counts:
             continue
-        latitude, longitude, records = float(latitude), float(longitude), int(records)
+        latitude, longitude = float(latitude), float(longitude)
         on_globe = -90 <= latitude <= 90 and -180 <= longitude <= 180
         if not on_globe or (latitude == 0 and longitude == 0):
-            lost[code] += records
-            continue
-        cell = h3.latlng_to_cell(latitude, longitude, resolution)
-        counts[code][cell] = counts[code].get(cell, 0) + records
-    return {
-        code: CodeSummary(
-            cells={cell: n for cell, n in cells.items() if n >= minimum},
-            cells_below_minimum=sum(1 for n in cells.values() if n < minimum),
-            # The same minimum as for a cell: a small count here would point at a household.
-            records_not_located=lost[code] if lost[code] >= minimum else 0,
+            pair = lost[code]
+        else:
+            cell = h3.latlng_to_cell(latitude, longitude, resolution)
+            pair = counts[code].setdefault(cell, [0, 0])
+        pair[0] += int(records)
+        pair[1] += int(households)
+
+    def shown(pair: list[int], kind: str) -> int:
+        """The count that may be released for this kind, or 0."""
+        everything, households = pair
+        if everything < minimum:
+            return 0
+        if kind == "all":
+            return everything
+        others = everything - households
+        return households if households >= minimum and (others == 0 or others >= minimum) else 0
+
+    def summary(code: str, kind: str) -> CodeSummary:
+        cells = {cell: shown(pair, kind) for cell, pair in counts[code].items()}
+        position = 0 if kind == "all" else 1
+        return CodeSummary(
+            cells={cell: n for cell, n in cells.items() if n},
+            cells_below_minimum=sum(
+                1 for cell, n in cells.items() if not n and counts[code][cell][position]
+            ),
+            records_not_located=shown(lost[code], kind),
         )
-        for code, cells in counts.items()
-    }
+
+    return {code: {kind: summary(code, kind) for kind in KINDS} for code in codes}
 
 
 class SeedRecords:
@@ -87,10 +108,9 @@ class SeedRecords:
     def has(self, tenant: str) -> bool:
         return self._path(tenant).is_file()
 
-    def bins(self, tenant: str, codes: list[str], kind: str) -> Iterable[Bin]:
+    def bins(self, tenant: str, codes: list[str]) -> Iterable[Bin]:
         wanted = set(codes)
-        key = "householdBins" if kind == "households" else "bins"
-        stored = json.loads(self._path(tenant).read_text(encoding="utf-8"))[key]
+        stored = json.loads(self._path(tenant).read_text(encoding="utf-8"))["bins"]
         return [tuple(row) for row in stored if row[0] in wanted]
 
 
@@ -104,7 +124,7 @@ class Observer:
         self._source = source
         self._clock = clock
         self._lock = threading.Lock()
-        self._kept: OrderedDict[tuple[str, str, str], tuple[float, CodeSummary]] = OrderedDict()
+        self._kept: OrderedDict[tuple[str, str], tuple[float, dict]] = OrderedDict()
 
     @property
     def source_name(self) -> str:
@@ -122,18 +142,18 @@ class Observer:
                 f"records mode reads at most {settings.records_max_codes} boundary codes in one "
                 f"request and this one needs {len(codes)}; ask about smaller areas"
             )
-        found: dict[str, CodeSummary] = {}
+        found: dict[str, dict[str, CodeSummary]] = {}
         with self._lock:
             now = self._clock()
             for code in codes:
-                entry = self._kept.get((tenant, kind, code))
+                entry = self._kept.get((tenant, code))
                 if entry and now - entry[0] < settings.records_cache_seconds:
                     found[code] = entry[1]
         missing = [code for code in codes if code not in found]
         for start in range(0, len(missing), settings.records_batch_codes):
             batch = missing[start : start + settings.records_batch_codes]
             fresh = summarise(
-                self._source.bins(tenant, batch, kind),
+                self._source.bins(tenant, batch),
                 batch,
                 settings.records_cell_resolution,
                 settings.records_min_count,
@@ -141,10 +161,10 @@ class Observer:
             found.update(fresh)
             with self._lock:
                 for code, summary in fresh.items():
-                    self._kept[(tenant, kind, code)] = (self._clock(), summary)
+                    self._kept[(tenant, code)] = (self._clock(), summary)
                 while len(self._kept) > settings.records_cache_max_codes:
                     self._kept.popitem(last=False)
-        return found
+        return {code: kinds[kind] for code, kinds in found.items()}
 
 
 def observed_footprint(intended: Footprint, summaries: dict[str, CodeSummary]) -> Footprint:
