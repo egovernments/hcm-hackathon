@@ -119,50 +119,146 @@ test("zone bars are drawn to one scale: the largest zone is full width", () => {
 });
 
 const ALL = ["Bed nets", "Malaria prevention", "Vitamin A"];
+const VILLAGES = { one: "village", many: "villages" };
 
-test("campaign reading: all run together for some days", () => {
-  const zone = { subjects: ALL, datedSubjects: 3, overlapDays: 12 };
+test("delivery reading leads with the count and the place", () => {
+  const zone = { subjects: ALL, units: 2, datedSubjects: 3, overlapDays: 12 };
   assert.equal(
-    logic.campaignReading(zone, ALL),
-    "All three run here together for 12 days: one visit can serve them.",
+    logic.campaignReading(zone, ALL, VILLAGES),
+    "In 2 villages: all three run together for 12 days. One visit can serve them.",
   );
-  const one = { subjects: ALL, datedSubjects: 3, overlapDays: 1 };
-  assert.match(logic.campaignReading(one, ALL), /together for 1 day:/);
+  const one = { subjects: ALL, units: 1, datedSubjects: 3, overlapDays: 1 };
+  assert.equal(
+    logic.campaignReading(one, ALL, VILLAGES),
+    "In 1 village: all three run together for 1 day. One visit can serve them.",
+  );
 });
 
-test("campaign reading: one campaign alone needs its own visit", () => {
-  const zone = { subjects: ["Bed nets"], datedSubjects: 1, overlapDays: 31 };
-  assert.equal(logic.campaignReading(zone, ALL), "Bed nets runs alone here: it needs its own visit.");
+test("delivery reading: one campaign alone needs its own visit", () => {
+  const zone = { subjects: ["Bed nets"], units: 3, datedSubjects: 1, overlapDays: 31 };
+  assert.equal(logic.campaignReading(zone, ALL, VILLAGES), "In 3 villages: Bed nets runs alone. It needs its own visit.");
 });
 
-test("campaign reading: some run together and the reading names who is missing", () => {
-  const zone = { subjects: ["Bed nets", "Vitamin A"], datedSubjects: 2, overlapDays: 17 };
+test("delivery reading: some run together and the reading names who is missing", () => {
+  const zone = { subjects: ["Bed nets", "Vitamin A"], units: 1, datedSubjects: 2, overlapDays: 17 };
   assert.equal(
-    logic.campaignReading(zone, ALL),
-    "Bed nets and Vitamin A run here together for 17 days: one visit can serve them. Malaria prevention does not reach it.",
+    logic.campaignReading(zone, ALL, VILLAGES),
+    "In 1 village: Bed nets and Vitamin A run together for 17 days. One visit can serve them. Malaria prevention is not here.",
   );
-  const lonely = { subjects: ["Bed nets", "Vitamin A"], datedSubjects: 2, overlapDays: 5 };
-  assert.match(logic.campaignReading(lonely, [...ALL, "Deworming"]), /Malaria prevention and Deworming do not reach it\.$/);
+  assert.match(logic.campaignReading(zone, [...ALL, "Deworming"], VILLAGES), /Malaria prevention and Deworming are not here\.$/);
 });
 
-test("campaign reading: the same ground on different dates is not one visit", () => {
-  const zone = { subjects: ["Bed nets", "Vitamin A"], datedSubjects: 2, overlapDays: 0 };
-  const reading = logic.campaignReading(zone, ["Bed nets", "Vitamin A"]);
-  assert.equal(reading, "Both cover this ground on different dates: separate visits.");
-  assert.doesNotMatch(reading, /one visit/);
+test("delivery reading: the same ground on different dates is not one visit", () => {
+  const zone = { subjects: ["Bed nets", "Vitamin A"], units: 4, datedSubjects: 2, overlapDays: 0 };
+  const reading = logic.campaignReading(zone, ["Bed nets", "Vitamin A"], VILLAGES);
+  assert.equal(reading, "In 4 villages: both work here on different dates. Separate visits.");
+  assert.doesNotMatch(reading, /One visit/);
 });
 
-test("campaign reading: open-ended and undated campaigns are not given a number of days", () => {
-  const open = { subjects: ["Bed nets", "Vitamin A"], datedSubjects: 2, overlapDays: null };
+test("delivery reading: open-ended and undated campaigns are not given a number of days", () => {
+  const open = { subjects: ["Bed nets", "Vitamin A"], units: 2, datedSubjects: 2, overlapDays: null };
   assert.equal(
-    logic.campaignReading(open, ["Bed nets", "Vitamin A"]),
-    "Both run here together with no end date set: one visit can serve them.",
+    logic.campaignReading(open, ["Bed nets", "Vitamin A"], VILLAGES),
+    "In 2 villages: both run together with no end date set. One visit can serve them.",
   );
-  const undated = { subjects: ["Bed nets", "East district"], datedSubjects: 1, overlapDays: 31 };
+  const undated = { subjects: ["Bed nets", "East district"], units: 2, datedSubjects: 1, overlapDays: 31 };
   assert.equal(
-    logic.campaignReading(undated, ["Bed nets", "East district"]),
-    "Both run here, but dates are not known for all of them.",
+    logic.campaignReading(undated, ["Bed nets", "East district"], VILLAGES),
+    "In 2 villages: both work here, but dates are not known for all of them.",
   );
+  assert.match(logic.campaignReading(open, ["Bed nets", "Vitamin A"]), /^In 2 units: /);
+});
+
+function campaigns(zones) {
+  return comparison({
+    subjects: ALL.map((label) => ({ label, kind: "campaign", units: 5 })),
+    zones,
+  });
+}
+
+test("the campaign headline says campaigns and leads with delivery", () => {
+  const together = campaigns([{ subjects: ALL, units: 2, datedSubjects: 3, overlapDays: 12 }, { subjects: ["Bed nets"], units: 3, datedSubjects: 1 }]);
+  assert.equal(logic.compareSentence(together, ALL, "Village"), "All three campaigns run together in 2 villages for 12 days.");
+  const two = comparison({
+    subjects: [{ label: "A", kind: "campaign", units: 3 }, { label: "B", kind: "project", units: 3 }],
+    zones: [{ subjects: ["A", "B"], units: 1, datedSubjects: 2, overlapDays: 5 }],
+  });
+  assert.equal(logic.compareSentence(two, ["A", "B"], "Village"), "Both campaigns run together in 1 village for 5 days.");
+});
+
+test("the campaign headline is honest about dates and about nothing shared", () => {
+  const apart = campaigns([{ subjects: ALL, units: 2, datedSubjects: 3, overlapDays: 0 }]);
+  assert.equal(logic.compareSentence(apart, ALL, "Village"), "All three campaigns cover 2 villages, but on different dates.");
+  const open = campaigns([{ subjects: ALL, units: 2, datedSubjects: 3, overlapDays: null }]);
+  assert.equal(logic.compareSentence(open, ALL, "Village"), "All three campaigns run together in 2 villages, with no end date set.");
+  const none = campaigns([{ subjects: ["Bed nets"], units: 3, datedSubjects: 1 }]);
+  assert.equal(logic.compareSentence(none, ALL, "Village"), "No village has all three campaigns.");
+  const mixed = comparison({ subjects: [{ label: "A", kind: "campaign", units: 3 }, { label: "B", kind: "boundary", units: 4 }] });
+  assert.match(logic.compareSentence(mixed, ["A", "B"], "Village"), /^A \(3 villages\) and B \(4 villages\) share/);
+});
+
+test("with campaigns the zones are ordered all together, then pairs, then alone", () => {
+  const result = campaigns([
+    { subjects: ["Bed nets"], units: 9, datedSubjects: 1 },
+    { subjects: ["Bed nets", "Vitamin A"], units: 1, datedSubjects: 2 },
+    { subjects: ALL, units: 2, datedSubjects: 3 },
+    { subjects: ["Bed nets", "Malaria prevention"], units: 5, datedSubjects: 2 },
+    { subjects: ["Vitamin A"], units: 1, datedSubjects: 1 },
+  ]);
+  assert.deepEqual(logic.zoneRows(result).map((row) => [row.members.length, row.units]), [[3, 2], [2, 5], [2, 1], [1, 9], [1, 1]]);
+  assert.equal(logic.zoneRows(result)[3].width, 1); // bars stay to one scale whatever the order
+  const areas = comparison();
+  assert.deepEqual(logic.zoneRows(areas).map((row) => row.units), [3, 2, 1]); // areas keep size order
+});
+
+test("with more than two subjects the three largest shares are shown first", () => {
+  const matrix = [
+    { a: "A", b: "B", shareOfAInB: 0.1, shareOfBInA: 0.2, sharedUnits: 1 },
+    { a: "A", b: "C", shareOfAInB: 0.9, shareOfBInA: 0.3, sharedUnits: 4 },
+    { a: "B", b: "C", shareOfAInB: 0.5, shareOfBInA: 0.5, sharedUnits: 2 },
+    { a: "A", b: "D", shareOfAInB: 0, shareOfBInA: 0, sharedUnits: 0 },
+    { a: "B", b: "D", shareOfAInB: null, shareOfBInA: 1, sharedUnits: 3 },
+  ];
+  const { shown, hidden } = logic.topShares(matrix);
+  assert.deepEqual(shown.map((row) => row.a + row.b), ["BD", "AC", "BC"]);
+  assert.deepEqual(hidden.map((row) => row.a + row.b), ["AB", "AD"]);
+  assert.equal(logic.topShares(matrix.slice(0, 1)).hidden.length, 0);
+});
+
+test("a timeline puts every dated subject on one axis and marks the days all overlap", () => {
+  const subjects = [
+    { label: "Bed nets", activeFrom: "2026-03-01", activeTo: "2026-03-31" },
+    { label: "Malaria prevention", activeFrom: "2026-03-20", activeTo: "2026-04-10" },
+    { label: "East district" },
+    { label: "Vitamin A", activeFrom: "2026-03-15", activeTo: "2026-04-05" },
+  ];
+  const line = logic.timeline(subjects);
+  assert.deepEqual([line.from, line.to], ["2026-03-01", "2026-04-10"]);
+  assert.deepEqual(line.rows.map((row) => row.label), ["Bed nets", "Malaria prevention", "Vitamin A"]);
+  assert.equal(line.rows[0].left, 0);
+  assert.ok(Math.abs(line.rows[0].width - 31 / 41) < 1e-9);
+  assert.ok(Math.abs(line.rows[1].left + line.rows[1].width - 1) < 1e-9);
+  assert.deepEqual([line.overlap.from, line.overlap.to, line.overlap.days], ["2026-03-20", "2026-03-31", 12]);
+  assert.equal(logic.overlapLabel(line.overlap), "All active together for 12 days: 2026-03-20 to 2026-03-31.");
+});
+
+test("a timeline says when subjects never meet, when one has no end date, and when none is dated", () => {
+  const apart = logic.timeline([
+    { label: "A", activeFrom: "2026-03-01", activeTo: "2026-03-05" },
+    { label: "B", activeFrom: "2026-05-01", activeTo: "2026-05-05" },
+  ]);
+  assert.equal(apart.overlap.days, 0);
+  assert.equal(logic.overlapLabel(apart.overlap), "They are never active on the same day.");
+  const open = logic.timeline([
+    { label: "A", activeFrom: "2026-03-01", activeTo: "2026-03-31" },
+    { label: "B", activeFrom: "2026-03-25", activeTo: null },
+  ]);
+  assert.equal(open.rows[1].open, true);
+  assert.deepEqual([open.overlap.from, open.overlap.to, open.overlap.days], ["2026-03-25", "2026-03-31", 7]);
+  const both = logic.timeline([{ label: "A", activeFrom: "2026-03-01" }, { label: "B", activeFrom: "2026-03-10" }]);
+  assert.equal(logic.overlapLabel(both.overlap), "All active together from 2026-03-10, with no end date set.");
+  assert.equal(logic.timeline([{ label: "East district" }]), null);
+  assert.equal(logic.timeline([{ label: "A", activeFrom: "2026-03-01", activeTo: "2026-03-05" }]).overlap, null);
 });
 
 test("a comparison has a campaign reading only when a campaign or project is in it", () => {
@@ -211,17 +307,47 @@ test("what was counted: exact or rounded, and how many cells were hidden and why
 test("findings read as plain notes with why they matter", () => {
   const gap = logic.findingNote({ kind: "gap", count: 13, subject: "Alder", message: "cells in the boundary's own polygon that no descendant covers" });
   assert.equal(gap.text, "Alder: 13 cells of the area's own shape are covered by none of its parts.");
+  assert.ok(gap.why.length > 10);
   const lone = logic.findingNote({ kind: "spill", count: 1, subject: "Alder", message: "x" });
   assert.equal(lone.text, "Alder: 1 cell of its parts lies outside the area's own shape.");
   const whole = logic.findingNote({ kind: "dates differ", count: 3, subject: "Bed nets", message: "x" });
   assert.equal(whole.text, "Bed nets: Its projects run on different dates.");
-  assert.ok(gap.why.length > 10);
-  const planned = logic.findingNote({ kind: "gap", count: 3, subject: "Bed nets", message: "units inside the root project's boundary that no project without children covers" });
-  assert.equal(planned.text, "Bed nets: 3 units inside the campaign's area have no project of their own.");
-  const single = logic.findingNote({ kind: "gap", count: 1, subject: "Bed nets", message: "units inside the root project's boundary" });
-  assert.match(single.text, /1 unit inside the campaign's area has no project of its own\./);
   const unknown = logic.findingNote({ kind: "something new", count: 2, message: "explained by the service" });
   assert.equal(unknown.text, "2: explained by the service.");
+});
+
+const ROOT_GAP = "units inside the root project's boundary that no project without children covers";
+
+test("notes use the name of the map's smallest unit where there is one", () => {
+  const planned = logic.findingNote({ kind: "gap", count: 3, subject: "Bed nets", message: ROOT_GAP }, VILLAGES);
+  assert.equal(planned.text, "Bed nets: 3 villages inside the campaign's area have no project of their own.");
+  const single = logic.findingNote({ kind: "gap", count: 1, subject: "Bed nets", message: ROOT_GAP }, VILLAGES);
+  assert.equal(single.text, "Bed nets: 1 village inside the campaign's area has no project of its own.");
+  const silent = logic.findingNote({ kind: "intended, not observed", count: 4, subject: "Bed nets", message: "x" }, VILLAGES);
+  assert.equal(silent.text, "Bed nets: 4 planned villages have nothing recorded.");
+  const plain = logic.findingNote({ kind: "gap", count: 3, message: ROOT_GAP });
+  assert.equal(plain.text, "3 units inside the campaign's area have no project of their own.");
+});
+
+test("identical notes become one line naming every subject, with one why for the kind", () => {
+  const findings = [
+    { kind: "gap", count: 3, subject: "Bed nets", message: ROOT_GAP },
+    { kind: "gap", count: 5, subject: "Malaria prevention", message: ROOT_GAP },
+    { kind: "gap", count: 3, subject: "Vitamin A", message: ROOT_GAP },
+    { kind: "dates differ", count: 2, subject: "Bed nets", message: "x" },
+    { kind: "gap", count: 13, subject: "Alder", message: "cells in the boundary's own polygon" },
+  ];
+  const groups = logic.groupNotes(findings, VILLAGES);
+  assert.equal(groups.length, 3);
+  assert.deepEqual(groups[0].lines, [
+    "Bed nets and Vitamin A: 3 villages inside the campaign's area have no project of their own.",
+    "Malaria prevention: 5 villages inside the campaign's area have no project of their own.",
+  ]);
+  assert.match(groups[0].why, /wider than where it actually plans/);
+  assert.deepEqual(groups[1].lines, ["Bed nets: Its projects run on different dates."]);
+  assert.match(groups[2].lines[0], /^Alder: 13 cells of the area's own shape/);
+  assert.deepEqual(logic.groupNotes([]), []);
+  assert.deepEqual(logic.groupNotes([{ kind: "repeated code", count: 2, message: "x" }])[0].lines, ["2 names appear more than once in this map."]);
 });
 
 test("every kind of finding the service reports has a note", () => {
@@ -268,6 +394,16 @@ test("pointing at a unit lights up its villages and the other map's units that s
   const back = logic.related("right", "HUB_1", PICTURE);
   assert.deepEqual(back.others, [{ code: "HF_BIRCH", shared: 1 }, { code: "HF_ALDER", shared: 2 }]);
   assert.deepEqual(logic.related("left", "NOPE", PICTURE), { villages: [], others: [] });
+  const chosen = [
+    { code: "HF_BIRCH", hierarchyType: "HEALTH", villages: ["V04", "V05", "V06"] },
+    { code: "HUB_1", hierarchyType: "LOGISTICS", villages: ["V01", "V02", "V04", "V07"] },
+    { villages: ["V04", "V99"] }, // a campaign: villages, no unit of its own
+    { code: "HUB_1", hierarchyType: "ROADS", villages: [] }, // the same name in another map
+  ];
+  const marks = logic.pictureMarks(chosen, PICTURE, { left: "HEALTH", right: "LOGISTICS" });
+  assert.deepEqual(marks.villages.V04, [0, 1, 2]);
+  assert.deepEqual(marks.villages.V01, [1]);
+  assert.deepEqual(marks.units, { left: { HF_BIRCH: [0] }, right: { HUB_1: [1] } });
   assert.equal(
     logic.pictureSentence("left", "HF_BIRCH", PICTURE, NAMES),
     "Birch health facility holds 3 villages. It shares 1 village with Hub 1, 1 village with Hub 2 and 1 village with HUB_3.",

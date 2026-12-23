@@ -103,6 +103,7 @@ export function compareSentence(result, labels, leafNoun) {
   const count = labels.length;
   const everywhere = result.zones.find((zone) => zone.subjects.length === count);
   const shared = everywhere ? everywhere.units : 0;
+  if (allCampaigns(result)) return campaignHeadline(everywhere, count, words);
   if (count === 2) {
     const [first, second] = result.subjects;
     const sized = (label, subject) => `${label} (${plural(subject.units, words.one, words.many)})`;
@@ -114,6 +115,24 @@ export function compareSentence(result, labels, leafNoun) {
   return `${allOfThem(count)} areas cover ${plural(shared, words.one, words.many)} together.`;
 }
 
+export function allCampaigns(result) {
+  const subjects = result.subjects || [];
+  return subjects.length > 0 && subjects.every((subject) => subject.kind === "campaign" || subject.kind === "project");
+}
+
+// The headline when every subject is a campaign: it leads with delivery, not with areas.
+function campaignHeadline(everywhere, count, words) {
+  const who = `${allOfThem(count)} campaigns`;
+  if (!everywhere) return `No ${words.one} has ${count === 2 ? "both" : `all ${COUNT_WORDS[count] || count}`} campaigns.`;
+  const place = plural(everywhere.units, words.one, words.many);
+  if ((everywhere.datedSubjects || 0) < count) return `${who} work in ${place}.`;
+  if (everywhere.overlapDays === 0) return `${who} cover ${place}, but on different dates.`;
+  if (everywhere.overlapDays === null || everywhere.overlapDays === undefined) {
+    return `${who} run together in ${place}, with no end date set.`;
+  }
+  return `${who} run together in ${place} for ${plural(everywhere.overlapDays, "day")}.`;
+}
+
 // "33% of the facility is in the hub", both ways, never a bare matrix.
 export function shareSentences(row, weightedBy) {
   const what = weightedBy === "units" || weightedBy === "cells" ? "" : ` (by ${weightedBy})`;
@@ -123,10 +142,18 @@ export function shareSentences(row, weightedBy) {
   ];
 }
 
-// Zones as rows with bars drawn to one scale: the largest zone is the full width.
+// The pairs with the most in common first; the rest are behind a "show all" control.
+export function topShares(matrix, limit = 3) {
+  const size = (row) => Math.max(row.shareOfAInB || 0, row.shareOfBInA || 0);
+  const ordered = [...matrix].sort((first, second) => size(second) - size(first) || second.sharedUnits - first.sharedUnits);
+  return { shown: ordered.slice(0, limit), hidden: ordered.slice(limit) };
+}
+
+// Zones as rows with one plain bar each, drawn to one scale: the largest zone is full width.
+// With campaigns the order is delivery's: where all run together, then pairs, then alone.
 export function zoneRows(result) {
   const largest = Math.max(1, ...result.zones.map((zone) => zone.units));
-  return result.zones.map((zone) => ({
+  const rows = result.zones.map((zone) => ({
     members: zone.subjects,
     units: zone.units,
     width: zone.units / largest,
@@ -134,29 +161,78 @@ export function zoneRows(result) {
     overlapDays: zone.overlapDays,
     datedSubjects: zone.datedSubjects || 0,
   }));
+  if (hasCampaigns(result)) {
+    rows.sort((first, second) => second.members.length - first.members.length || second.units - first.units);
+  }
+  return rows;
 }
 
-// What a zone means for delivery, when the subjects are campaigns or projects.
-export function campaignReading(zone, allLabels) {
+// What a zone means for delivery: the count and the place first, then who runs there.
+export function campaignReading(zone, allLabels, words = { one: "unit", many: "units" }) {
   const members = zone.members || zone.subjects;
   const names = listOf(members);
   const absent = allLabels.filter((label) => !members.includes(label));
-  if (members.length === 1) {
-    return `${names} runs alone here: it needs its own visit.`;
-  }
+  const place = `In ${plural(zone.units, words.one, words.many)}: `;
+  if (members.length === 1) return `${place}${names} runs alone. It needs its own visit.`;
   const everyone = absent.length === 0;
-  const who = everyone ? `${allOfThem(members.length)} run` : `${names} run`;
-  const tail = everyone ? "" : ` ${listOf(absent)} ${absent.length === 1 ? "does" : "do"} not reach it.`;
-  if (zone.datedSubjects < 2) {
-    return `${who} here, but dates are not known for all of them.${tail}`;
-  }
-  if (zone.overlapDays === 0) {
-    return `${everyone ? allOfThem(members.length) : names} cover this ground on different dates: separate visits.${tail}`;
-  }
+  const who = everyone ? allOfThem(members.length).toLowerCase() : names;
+  const tail = everyone ? "" : ` ${listOf(absent)} ${absent.length === 1 ? "is" : "are"} not here.`;
+  if (zone.datedSubjects < 2) return `${place}${who} work here, but dates are not known for all of them.${tail}`;
+  if (zone.overlapDays === 0) return `${place}${who} work here on different dates. Separate visits.${tail}`;
   if (zone.overlapDays === null || zone.overlapDays === undefined) {
-    return `${who} here together with no end date set: one visit can serve them.${tail}`;
+    return `${place}${who} run together with no end date set. One visit can serve them.${tail}`;
   }
-  return `${who} here together for ${plural(zone.overlapDays, "day")}: one visit can serve them.${tail}`;
+  return `${place}${who} run together for ${plural(zone.overlapDays, "day")}. One visit can serve them.${tail}`;
+}
+
+// ---------- dates ----------
+
+const DAY = 86400000;
+const dayOf = (iso) => Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY);
+const isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);
+
+// One bar per dated subject on a shared date axis, and the days all of them overlap.
+export function timeline(subjects) {
+  const dated = subjects.filter((subject) => subject.activeFrom);
+  if (!dated.length) return null;
+  const starts = dated.map((subject) => dayOf(subject.activeFrom));
+  const known = dated.filter((subject) => subject.activeTo).map((subject) => dayOf(subject.activeTo));
+  const first = Math.min(...starts);
+  // A subject with no end date runs to the end of the axis and is marked as open.
+  const last = Math.max(...known, ...starts.map((start) => start + 1)) + (known.length < dated.length ? 14 : 0);
+  const span = Math.max(1, last - first + 1);
+  const rows = dated.map((subject) => {
+    const start = dayOf(subject.activeFrom);
+    const end = subject.activeTo ? dayOf(subject.activeTo) : last;
+    return {
+      label: subject.label,
+      from: subject.activeFrom,
+      to: subject.activeTo || null,
+      left: (start - first) / span,
+      width: (end - start + 1) / span,
+      open: !subject.activeTo,
+    };
+  });
+  let overlap = null;
+  if (dated.length > 1) {
+    const from = Math.max(...starts);
+    const ends = dated.map((subject) => (subject.activeTo ? dayOf(subject.activeTo) : last));
+    const to = Math.min(...ends);
+    if (from <= to) {
+      const open = known.length === 0;
+      overlap = { from: isoOf(from), to: open ? null : isoOf(to), days: open ? null : to - from + 1, left: (from - first) / span, width: (to - from + 1) / span };
+    } else {
+      overlap = { days: 0 };
+    }
+  }
+  return { from: isoOf(first), to: isoOf(last), rows, overlap };
+}
+
+export function overlapLabel(overlap) {
+  if (!overlap) return "";
+  if (overlap.days === 0) return "They are never active on the same day.";
+  if (overlap.days === null) return `All active together from ${overlap.from}, with no end date set.`;
+  return `All active together for ${plural(overlap.days, "day")}: ${overlap.from} to ${overlap.to}.`;
 }
 
 export function hasCampaigns(result) {
@@ -228,11 +304,13 @@ export function countedLines(result) {
 
 // ---------- findings ----------
 
-// kind -> [said of one, said of several, why it matters]
+// kind -> [said of one, said of several, why it matters]. {one} and {many} are the name of
+// the map's smallest unit, so a note says "villages" where the level has that name.
 const NOTES = {
   gap: ["cell of the area's own shape is covered by none of its parts", "cells of the area's own shape are covered by none of its parts", "The parts may be drawn too small, or one is missing."],
   spill: ["cell of its parts lies outside the area's own shape", "cells of its parts lie outside the area's own shape", "The parts and the whole were drawn separately and disagree."],
-  "ragged leaf": ["unit stops above the lowest level of the map", "units stop above the lowest level of the map", "They count as smallest units, so sizes are not like for like."],
+  "campaign gap": ["{one} inside the campaign's area has no project of its own", "{many} inside the campaign's area have no project of their own", "The campaign's top-level area is wider than where it actually plans to work."],
+  "ragged leaf": ["{one} stops above the lowest level of the map", "{many} stop above the lowest level of the map", "They count as smallest units, so sizes are not like for like."],
   "repeated code": ["name appears more than once in this map", "names appear more than once in this map", "Only the first place of each was used."],
   "no geometry": ["part has no usable shape", "parts have no usable shape", "They are left out of an answer by shape, so it understates the area."],
   "geometry not read": ["part has a shape that could not be read", "parts have a shape that could not be read", "They were treated as having none."],
@@ -241,9 +319,9 @@ const NOTES = {
   "centroid cell": ["part is too small to fill a cell", "parts are too small to fill a cell", "Each stands for the one cell it falls in."],
   "sibling overlap": ["cell is claimed by more than one part of this area", "cells are claimed by more than one part of this area", "Neighbouring parts were drawn overlapping; both keep the ground."],
   "project not placed": ["project could not be placed in this map", "projects could not be placed in this map", "Their area is missing or belongs to another map."],
-  "projects overlap": ["unit is covered by more than one project of this campaign", "units are covered by more than one project of this campaign", "Work there may be planned twice."],
-  "intended, not observed": ["planned unit has nothing recorded", "planned units have nothing recorded", "They may not have been reached yet."],
-  "observed, not intended": ["unit has work recorded that was filed outside its own project's area", "units have work recorded that was filed outside their own project's area", "Either the record is wrong or the plan missed that ground."],
+  "projects overlap": ["{one} is covered by more than one project of this campaign", "{many} are covered by more than one project of this campaign", "Work there may be planned twice."],
+  "intended, not observed": ["planned {one} has nothing recorded", "planned {many} have nothing recorded", "They may not have been reached yet."],
+  "observed, not intended": ["{one} has work recorded that was filed outside its own project's area", "{many} have work recorded that was filed outside their own project's area", "Either the record is wrong or the plan missed that ground."],
   "cells below minimum": ["cell was left out for holding too few records", "cells were left out for holding too few records", "Small counts are hidden so no single household or person can be picked out."],
   "records not located": ["record has no usable position", "records have no usable position", "They could not be placed and are left out."],
 };
@@ -255,22 +333,40 @@ const WHOLE = {
   "dates differ": ["Its projects run on different dates.", "One period is shown, from the earliest start to the latest end."],
 };
 
+const UNITS = { one: "unit", many: "units" };
+
+// What a finding says, without who it is about, and why it matters.
+function noteBody(finding, words) {
+  const kind = finding.kind === "gap" && finding.message.includes("root project") ? "campaign gap" : finding.kind;
+  if (WHOLE[kind]) return { kind, body: WHOLE[kind][0], why: WHOLE[kind][1] };
+  const note = NOTES[kind];
+  if (!note) return { kind, body: `${finding.count}: ${finding.message}.`, why: "" };
+  const said = (finding.count === 1 ? note[0] : note[1]).replace("{one}", words.one).replace("{many}", words.many);
+  return { kind, body: `${finding.count} ${said}.`, why: note[2] };
+}
+
 // A finding as a plain note with why it matters.
-export function findingNote(finding) {
-  const who = finding.subject ? `${finding.subject}: ` : "";
-  const several = finding.count !== 1;
-  if (finding.kind === "gap" && finding.message.includes("root project")) {
-    return {
-      text: `${who}${plural(finding.count, "unit")} inside the campaign's area ${several ? "have" : "has"} no project of ${several ? "their" : "its"} own.`,
-      why: "The campaign's top-level area is wider than where it actually plans to work.",
-    };
-  }
-  if (WHOLE[finding.kind]) {
-    return { text: who + WHOLE[finding.kind][0], why: WHOLE[finding.kind][1] };
-  }
-  const note = NOTES[finding.kind];
-  if (!note) return { text: `${who}${finding.count}: ${finding.message}.`, why: "" };
-  return { text: `${who}${finding.count} ${several ? note[1] : note[0]}.`, why: note[2] };
+export function findingNote(finding, words = UNITS) {
+  const { body, why } = noteBody(finding, words);
+  return { text: (finding.subject ? `${finding.subject}: ` : "") + body, why };
+}
+
+// Identical notes become one line naming every subject it applies to; notes of one kind
+// share one "why this matters".
+export function groupNotes(findings, words = UNITS) {
+  const groups = [];
+  findings.forEach((finding) => {
+    const { kind, body, why } = noteBody(finding, words);
+    let group = groups.find((item) => item.kind === kind);
+    if (!group) groups.push((group = { kind, why, lines: [] }));
+    let line = group.lines.find((item) => item.body === body);
+    if (!line) group.lines.push((line = { body, subjects: [] }));
+    if (finding.subject && !line.subjects.includes(finding.subject)) line.subjects.push(finding.subject);
+  });
+  return groups.map((group) => ({
+    why: group.why,
+    lines: group.lines.map((line) => (line.subjects.length ? `${listOf(line.subjects)}: ${line.body}` : line.body)),
+  }));
 }
 
 // ---------- drawing ----------
@@ -336,6 +432,26 @@ export function pictureSentence(side, code, picture, names) {
   if (!villages.length) return "";
   const parts = others.map((other) => `${plural(other.shared, "village")} with ${areaName(names, other.code)}`);
   return `${areaName(names, code)} holds ${plural(villages.length, "village")}. It shares ${listOf(parts)}.`;
+}
+
+// Which chosen areas mark which villages and units of the picture. Each chosen area comes
+// with the villages it covers; a unit is marked when it is itself one of the chosen areas.
+export function pictureMarks(chosen, picture, trees) {
+  const villages = {};
+  const units = { left: {}, right: {} };
+  chosen.forEach((item, position) => {
+    (item.villages || []).forEach((village) => {
+      (villages[village] = villages[village] || []).push(position);
+    });
+    ["left", "right"].forEach((side) => {
+      picture[side].forEach((unit) => {
+        if (item.code === unit.code && item.hierarchyType === trees[side]) {
+          (units[side][unit.code] = units[side][unit.code] || []).push(position);
+        }
+      });
+    });
+  });
+  return { villages, units };
 }
 
 // ---------- states ----------
