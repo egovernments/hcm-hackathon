@@ -42,6 +42,7 @@ class SpotSourceTest {
                 CREATE TABLE aa.address (id text, latitude double precision, longitude double precision);
                 CREATE TABLE aa.project_beneficiary (clientreferenceid text, beneficiaryclientreferenceid text);
                 CREATE TABLE aa.household_member (householdclientreferenceid text, individualclientreferenceid text, isdeleted boolean);
+                CREATE TABLE aa.household (clientreferenceid text, addressid text, clientcreatedby text, clientcreatedtime bigint);
                 INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', 'v1', 'c|s1|d1|b1'), ('aa', 'ADMIN', 'v2', 'c|s1|d1|b1');
                 INSERT INTO aa.eg_cm_campaign_details VALUES ('aa', 'CMP-1', 'root', 'ADMIN'), ('aa', 'CMP-2', 'root2', 'ADMIN');
                 INSERT INTO aa.project VALUES ('root', 'aa', NULL), ('v1', 'aa', 'root.v1'), ('v2', 'aa', 'root.v2'), ('other', 'aa', 'root2.other');
@@ -55,7 +56,7 @@ class SpotSourceTest {
 
     @AfterEach
     void empty() {
-        admin.sql("TRUNCATE aa.project_task, aa.address, aa.project_beneficiary, aa.household_member").update();
+        admin.sql("TRUNCATE aa.project_task, aa.address, aa.project_beneficiary, aa.household_member, aa.household").update();
     }
 
     @AfterAll
@@ -83,6 +84,12 @@ class SpotSourceTest {
                 .params(project, status, id, "b" + id, time, time + later).update();
     }
 
+    private static void registered(String home, double lat, double lon, String worker, String phoneTime) {
+        String id = "r" + ++records;
+        admin.sql("INSERT INTO aa.address VALUES (?, ?, ?)").params(id, lat, lon).update();
+        admin.sql("INSERT INTO aa.household VALUES (?, ?, ?, ?)").params(home, id, worker, at(phoneTime).toEpochMilli()).update();
+    }
+
     private static List<Spot> read() {
         return new SpotSource(hcm).spots();
     }
@@ -100,6 +107,8 @@ class SpotSourceTest {
             assertThat(s.homes()).isEqualTo(4);
             assertThat(s.homesAtSpot()).isEqualTo(3);
             assertThat(s.childrenAtSpot()).isEqualTo(4);
+            assertThat(s.positions()).isEqualTo(2);
+            assertThat(s.minutesBetweenHomes()).isEqualTo(10); // 9:00, 9:10 and 9:20
             assertThat(s.firstAt()).isEqualTo(at("2026-01-15T09:00"));
             assertThat(s.lastAt()).isEqualTo(at("2026-01-15T09:20"));
         });
@@ -113,6 +122,32 @@ class SpotSourceTest {
         assertThat(read()).singleElement().satisfies(s -> {
             assertThat(s.homes()).isEqualTo(3);
             assertThat(s.homesAtSpot()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void tellsWhoRegisteredTheHomesAtThisPlaceBefore() {
+        for (int i = 1; i <= 5; i++) child("h" + i, LAT, LON, "2026-01-15T09:0" + i);
+        registered("h1", LAT + 0.0001, LON, "w1", "2026-01-14T09:00"); // 11 metres away
+        registered("h2", LAT, LON - 0.0001, "w2", "2026-01-14T09:00");
+        registered("h3", LAT, LON + 0.0001, "w2", "2026-01-14T09:00");
+        registered("h4", LAT + 0.0003, LON, "w2", "2026-01-14T09:00"); // 33 metres away
+        registered("h5", LAT + 0.0001, LON, "w2", "2026-01-15T00:00"); // registered today
+        assertThat(read()).singleElement().satisfies(s -> {
+            assertThat(s.homesAtSpot()).isEqualTo(5);
+            assertThat(s.ownHomes()).isEqualTo(1);
+            assertThat(s.othersHomes()).isEqualTo(2);
+        });
+    }
+
+    @Test
+    void aPositionCopiedFromTheSavedHomeIsNotAPlace() {
+        for (int i = 1; i <= 3; i++) child("h" + i, LAT, LON, "2026-01-15T09:0" + i);
+        registered("h1", LAT, LON, "w1", "2026-01-14T09:00");
+        registered("h2", LAT, LON, "w1", "2026-01-15T00:00"); // registered today, so the worker was there today
+        assertThat(read()).singleElement().satisfies(s -> {
+            assertThat(s.homes()).isEqualTo(3);
+            assertThat(s.homesAtSpot()).isEqualTo(2);
         });
     }
 

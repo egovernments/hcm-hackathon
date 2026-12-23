@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
  * Many homes recorded from one and the same place, although medicine should be brought from door to door. The records may have
  * been typed in together somewhere else. Counted once the day is over. Where most workers of a block do the same, the medicine is
  * given at fixed points such as schools, so nobody there is flagged. A block with few workers has no usual way, so it is not skipped.
+ * Homes that this same worker registered at that place earlier are no excuse: those may have been made up there as well.
  */
 @Component
 public class OneSpotCheck implements Check {
@@ -57,6 +58,7 @@ public class OneSpotCheck implements Check {
             List<Integer> block = shares.get(worker.block()).stream().sorted().toList();
             int usual = block.get((block.size() - 1) / 2);
             if (block.size() >= rule.intParam("min_block_workers") && usual > maxShare) continue;
+            if (closeNeighbours(busiest) || stuckPosition(busiest, rule.intParam("min_seconds_per_home"))) continue;
             Map<String, Object> evidence = new HashMap<>();
             evidence.put("homes_at_the_spot", busiest.homesAtSpot());
             evidence.put("homes_that_day", worker.homes());
@@ -64,10 +66,22 @@ public class OneSpotCheck implements Check {
             evidence.put("first_at", busiest.firstAt().toString());
             evidence.put("last_at", busiest.lastAt().toString());
             evidence.put("usual_share_in_block_pct", usual);
+            evidence.put("minutes_between_homes", Math.round(busiest.minutesBetweenHomes() * 10) / 10.0);
+            evidence.put("homes_same_worker_registered_there", busiest.ownHomes());
             findings.add(new Finding(rule, campaign, busiest.workerRef(), busiest.areaPath(), day, BigDecimal.valueOf(busiest.homesAtSpot()),
                     BigDecimal.valueOf(maxHomes), busiest.lastAt(), evidence));
         }
         return findings;
+    }
+
+    /** Most of these homes were registered right there by other workers, so they really are that close together. */
+    private static boolean closeNeighbours(Spot spot) {
+        return spot.othersHomes() * 2 > spot.homesAtSpot();
+    }
+
+    /** The phone repeated one position, so it does not show where the worker was. Homes that follow each other too fast stay suspicious. */
+    private static boolean stuckPosition(Spot spot, int minSeconds) {
+        return spot.positions() * 10 <= spot.childrenAtSpot() && spot.minutesBetweenHomes() * 60 >= minSeconds;
     }
 
     /** A worker's busiest spot of the day, and all their homes in every area. */

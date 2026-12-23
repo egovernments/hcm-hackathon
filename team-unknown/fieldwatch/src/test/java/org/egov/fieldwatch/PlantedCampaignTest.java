@@ -38,6 +38,7 @@ class PlantedCampaignTest {
 
     private static EmbeddedPostgres postgres;
     private static final List<Object[]> PLACES = new ArrayList<>();
+    private static final List<Object[]> HOMES = new ArrayList<>();
     private static final Map<String, List<String>> EXPECTED = new TreeMap<>();
     private static final List<Object[]> TASKS = new ArrayList<>(), PACKS = new ArrayList<>(), STOCK = new ArrayList<>();
 
@@ -101,6 +102,14 @@ class PlantedCampaignTest {
         homes(worker("21 of 31 homes at one spot", "R-SPOT-01"), 21, 0);
         homes(worker("exactly 20 homes at one spot"), 20, 0);
         homes(worker("30 of 60 homes at one spot"), 30, 20);
+        String self = worker("registered the 21 homes at this spot too", "R-SPOT-01"), neighbours = worker("others registered the 21 homes at this spot");
+        homes(self, 21, 0);
+        homes(neighbours, 21, 0);
+        HOMES.add(new Object[] {self, self});
+        HOMES.add(new Object[] {neighbours, self});
+        stuck(worker("one position 21 times, a home every 90 seconds"), 90_000);
+        stuck(worker("one position 21 times, a home every 89 seconds", "R-SPOT-01"), 89_000);
+        for (int i = 0; i < 7; i++) homes(worker("from home to home " + i), 0, 5); // so the usual worker of this block does walk
         for (int i = 0; i < 5; i++) { // a school day: everyone in block b4 stays at one spot
             String name = named("the whole block stays at one spot " + i);
             for (int home = 0; home < 25; home++) {
@@ -206,7 +215,16 @@ class PlantedCampaignTest {
         for (int i = 0; i < atSpot + elsewhere; i++) {
             long at = START + 13 * HOUR + i * 5 * MINUTE;
             one(worker, at);
-            PLACES.add(new Object[] {worker + at, i < atSpot ? 10.5 : 11 + i * 0.001});
+            PLACES.add(new Object[] {worker + at, i < atSpot ? 10.5 + i * 0.000001 : 11 + i * 0.001});
+        }
+    }
+
+    /** A phone that gives the very same position for 21 homes. */
+    private static void stuck(String worker, long apart) {
+        for (int i = 0; i < 21; i++) {
+            long at = START + 13 * HOUR + i * apart;
+            one(worker, at);
+            PLACES.add(new Object[] {worker + at, 10.5});
         }
     }
 
@@ -215,6 +233,7 @@ class PlantedCampaignTest {
         db.execute("""
                 CREATE TABLE aa.address (id text, latitude double precision, longitude double precision);
                 CREATE TABLE aa.household_member (householdclientreferenceid text, individualclientreferenceid text, isdeleted boolean);
+                CREATE TABLE aa.household (clientreferenceid text, addressid text, clientcreatedby text, clientcreatedtime bigint);
                 CREATE TABLE IF NOT EXISTS aa.project_beneficiary (clientreferenceid text, beneficiaryclientreferenceid text);
                 INSERT INTO boundary_relationship VALUES ('aa', 'ADMIN', 'h1', 'c|s1|d1|b4');
                 INSERT INTO aa.project VALUES ('h1', 'aa', 'root.h1', '{}');
@@ -223,6 +242,13 @@ class PlantedCampaignTest {
                 INSERT INTO aa.project_beneficiary
                 SELECT DISTINCT projectbeneficiaryclientreferenceid, projectbeneficiaryclientreferenceid FROM aa.project_task""");
         db.batchUpdate("INSERT INTO aa.address VALUES (?, ?, 7.5)", PLACES);
+        db.update("INSERT INTO aa.address VALUES ('spot', 10.50001, 7.50001)");
+        for (Object[] home : HOMES) { // every home this worker visited, registered at the spot yesterday by the second name
+            db.update("INSERT INTO aa.household_member SELECT DISTINCT 'home of ' || projectbeneficiaryclientreferenceid,"
+                    + " projectbeneficiaryclientreferenceid, false FROM aa.project_task WHERE clientcreatedby = ?", home[0]);
+            db.update("INSERT INTO aa.household SELECT DISTINCT 'home of ' || projectbeneficiaryclientreferenceid, 'spot', ?, ?::bigint"
+                    + " FROM aa.project_task WHERE clientcreatedby = ?", home[1], START - DAY, home[0]);
+        }
     }
 
     private static void task(String worker, String area, String child, String status, long phone, long server, String dose, int packs) {

@@ -26,9 +26,10 @@
   title: Many homes recorded without moving
   severity: medium
   # A block of min_block_workers or more where the usual worker does the same gives medicine at fixed points, so it is skipped.
-  params: {max_homes: 20, max_spot_share_pct: 50, min_block_workers: 5}
+  # A phone that repeated one position is skipped too, unless the homes came faster than min_seconds_per_home.
+  params: {max_homes: 20, max_spot_share_pct: 50, min_block_workers: 5, min_seconds_per_home: 90}
   explanation: "{measured} homes were recorded at one spot, more than {max_spot_share_pct}% of this worker's day. The limit is {threshold}."
-  innocent_reason: The medicine may have been given at a fixed point such as a school, or the phone repeated its last known position.
+  innocent_reason: The medicine may have been given at a fixed point such as a school, or families came together there.
   enabled: true
 # Stock per worker and product, from the start of the campaign: received and accepted, against given out plus returned.
 # A gap counts only when it is over max_unaccounted_pct of what was received and at least min_units packs.
