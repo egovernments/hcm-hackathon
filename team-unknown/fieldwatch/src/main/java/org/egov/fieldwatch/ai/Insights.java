@@ -1,7 +1,6 @@
 package org.egov.fieldwatch.ai;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -18,6 +17,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.auth.Viewer;
+import org.egov.fieldwatch.config.JsonText;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -136,7 +136,7 @@ public class Insights {
     void analyse(String scope, String requestedBy) {
         Facts facts = collector.collect(scope, day.now());
         if (facts.flags().isEmpty()) return;
-        String text = write(facts);
+        String text = JsonText.of(json, facts);
         String hash = hash(text);
         if (usesAi() && store.alreadyAnalysed(scope, hash)) return;
         long run = store.start(scope, requestedBy, hash, day.now());
@@ -159,14 +159,6 @@ public class Insights {
         } catch (RuntimeException e) {
             store.fail(run, "The analysis failed", day.now());
             throw e;
-        }
-    }
-
-    private String write(Facts facts) {
-        try {
-            return json.writeValueAsString(facts);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
         }
     }
 

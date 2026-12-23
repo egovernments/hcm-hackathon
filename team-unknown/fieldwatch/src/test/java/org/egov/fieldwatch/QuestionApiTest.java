@@ -181,11 +181,22 @@ class QuestionApiTest {
             JsonNode answer = DigitCalls.body(send("d", Map.of("readyMade", id)).andExpect(status().isOk())).path("Answer");
             assertThat(answer.path("total").asInt()).as(id).isPositive();
             assertThat(answer.path("sentToAi").asText(null)).isNull();
+            answer.path("groups").forEach(g -> assertThat(g.path("flagIds")).hasSize(Math.min(g.path("flags").asInt(), 12)));
         }
         send("d", Map.of("readyMade", "REASONS")).andExpect(jsonPath("$.Answer.groups[0].name").value("BULK_ENTRY")).andExpect(jsonPath("$.Answer.groups[0].flags").value(5));
         send("d", Map.of("readyMade", "nope")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].params[0]").value("Question.readyMade"));
         ask("d", "flags").andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.Errors[0].code").value("AI_OFF"));
         verify(model, never()).choose(any(), any(), any());
+    }
+
+    @Test
+    void whatToCheckFirstHasTheOrderOfTheFlagList() throws Exception {
+        db.sql("UPDATE flag SET ack_due_at = timestamptz '2026-01-17 10:00Z' + id * 37 % 101 * interval '1 minute', level = 1 + id % 3").update();
+        JsonNode list = DigitCalls.body(DigitCalls.call(mvc, "d", "aa", "/flag/v1/_search?limit=10&offset=0", "'Flag':{'status':['NEW','IN_REVIEW','VALIDATED','ACTION']}"));
+        JsonNode first = DigitCalls.body(send("d", Map.of("readyMade", "FIRST"))).path("Answer");
+        assertThat(first.path("flags")).hasSize(10);
+        assertThat(first.path("flags").findValuesAsText("id")).isEqualTo(list.path("Flags").findValuesAsText("id"));
+        assertThat(first.path("total").asInt()).isEqualTo(list.path("TotalCount").asInt());
     }
 
     @Test

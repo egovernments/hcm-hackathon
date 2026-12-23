@@ -22,6 +22,7 @@ import {
   ROLE_LABEL, RULES, SIGNALS, USERS, at, supervisorOf,
 } from "./seed.js";
 import { ACTORS, METRIC_LABELS, ROLES, RULE_INFO } from "../utils/constants.js";
+import { plural } from "../utils/format.js";
 
 const ENGINE = import.meta.env.VITE_MOCK_PROFILE === "engine";
 const TENANT = "demo";
@@ -33,6 +34,7 @@ const SESSION_KEY = "fw_mock_session";
 const WAIT = { high: 30 * MIN, medium: 4 * HOUR, low: null };
 const MAX_LEVEL = { high: 3, medium: 2, low: 1 };
 const SEVERITY_RANK = { high: 0, medium: 1, low: 2 };
+const mostUrgent = (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || (a.ackDue ?? Infinity) - (b.ackDue ?? Infinity) || a.id - b.id;
 const FINAL = new Set(["CLOSED", "DISMISSED"]);
 const CONFIRMED = new Set(["VALIDATED", "ACTION", "CLOSED"]);
 const STATUSES = ["NEW", "IN_REVIEW", "VALIDATED", "ACTION", "CLOSED", "DISMISSED"];
@@ -665,9 +667,7 @@ function searchFlags(user, criteria = {}, q) {
     (!criteria.toDay || f.day <= criteria.toDay) &&
     (since == null || Math.max(...f.trail.map((e) => e.at)) > since),
   );
-  items.sort((a, b) =>
-    SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || (a.ackDue ?? Infinity) - (b.ackDue ?? Infinity) || a.id - b.id,
-  );
+  items.sort(mostUrgent);
   const total = items.length;
   items = items.slice(offset, offset + limit);
   // Searching by id answers the whole flag, as the flag card needs it.
@@ -1058,7 +1058,7 @@ const READY_MADE = [
   { id: "PROBLEMS", text: "Which problems come up most?", show: "PROBLEMS", what: "All flags", by: "By problem", noun: "problem", keep: () => true, key: (f) => f.title },
   {
     id: "REASONS", text: "Why are flags dismissed?", show: "DISMISSAL_REASONS", what: "Dismissed flags", by: "By reason for dismissing", noun: "reason",
-    keep: (f) => f.status === "DISMISSED", key: (f) => f.trail.filter((e) => e.toStatus === "DISMISSED").at(-1)?.reasonCode,
+    keep: (f) => f.status === "DISMISSED", key: lastDismissReason,
   },
 ];
 
@@ -1068,15 +1068,14 @@ function answerReadyMade(user, asked) {
     fail(503, "AI_OFF", "Typed questions are switched off. Please choose a ready-made question.");
   }
   const q = READY_MADE.find((r) => r.id === asked.readyMade) || fail(400, "INVALID_ENTITY", INVALID, { fields: ["Question.readyMade"] });
-  const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-  const flags = visibleFlags(user).filter(q.keep).map((f) => detail(f, user)).sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.level - a.level || a.id - b.id);
+  const flags = visibleFlags(user).filter(q.keep).sort(mostUrgent).map((f) => detail(f, user));
   const answer = { sentToAi: null, hidden: [], show: q.show, understood: [q.what, q.by].filter(Boolean), flags: [], groups: [] };
   if (!q.key) {
     const rows = flags.slice(0, 10).map((f) => ({
       id: f.id, title: f.title, severity: f.severity, status: f.status, level: f.level, workerRef: f.workerRef, areaPath: f.areaPath, day: f.day,
       measured: f.measured, threshold: f.threshold, innocentReason: f.innocentReason,
     }));
-    return { ...answer, total: flags.length, text: flags.length ? `${count(flags.length, "flag")} match. The most urgent come first.` : "Nothing matches in your areas.", flags: rows };
+    return { ...answer, total: flags.length, text: flags.length ? `${plural(flags.length, "flag")} match. The most urgent come first.` : "Nothing matches in your areas.", flags: rows };
   }
   const by = new Map();
   for (const f of flags) if (q.key(f)) by.set(q.key(f), [...(by.get(q.key(f)) || []), f]);
@@ -1085,7 +1084,7 @@ function answerReadyMade(user, asked) {
     problems: [...new Set(list.map((f) => f.title))], flagIds: list.map((f) => f.id).slice(0, 12),
   })).sort((a, b) => b.flags - a.flags || b.high - a.high);
   const total = groups.reduce((n, g) => n + g.flags, 0);
-  const text = groups.length ? `${count(groups.length, q.noun)}, with ${count(total, "matching flag")}.` : "Nothing matches in your areas.";
+  const text = groups.length ? `${plural(groups.length, q.noun)}, with ${plural(total, "matching flag")}.` : "Nothing matches in your areas.";
   return { ...answer, total: groups.length, text, groups: groups.slice(0, 10) };
 }
 

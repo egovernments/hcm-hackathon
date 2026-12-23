@@ -31,16 +31,16 @@ class QuestionMaskTest {
         "आज कितने फ्लैग खुले हैं? | आज कितने फ्लैग खुले हैं?",
     })
     void ourDataIsTakenOut(String question, String read) {
-        assertThat(QuestionMask.mask(question, PLACES, TITLES).text()).isEqualTo(read);
+        assertThat(new QuestionMask(PLACES, TITLES).mask(question).text()).isEqualTo(read);
     }
 
     @Test
     void theEngineKeepsWhatWasTakenOut() {
-        QuestionMask.Masked m = QuestionMask.mask("Is flag 12 of W-1A2B in Green Hill like Ramesh said?", PLACES, TITLES);
+        QuestionMask.Masked m = new QuestionMask(PLACES, TITLES).mask("Is flag 12 of W-1A2B in Green Hill like Ramesh said?");
         assertThat(m.flags()).containsExactly(12L);
         assertThat(m.workers()).containsExactly("W-1A2B");
         assertThat(m.areas()).containsExactly("Green Hill");
         assertThat(m.hidden()).containsExactly("Ramesh");
-        assertThat(QuestionMask.mask("flags in d1", List.of(), TITLES).text()).isEqualTo("flags in {HIDDEN}");
+        assertThat(new QuestionMask(List.of(), TITLES).mask("flags in d1").text()).isEqualTo("flags in {HIDDEN}");
     }
 }
