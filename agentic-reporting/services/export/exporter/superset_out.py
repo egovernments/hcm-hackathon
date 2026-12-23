@@ -461,6 +461,8 @@ def render(doc):
                 x["meta"]["width"] = 12 // len(part)
             row(part)
     for n, s in enumerate(doc["sections"]):
+        if s.get("heading"):
+            flush(); row([words(f"## {md(s['title'])}", 10)])
         if s["text"]:
             flush()
             row([words(f"### {md(s['title'])}\n\n{styled(s['text'])}", min(60, 12 + len(s["text"]) // 40))])

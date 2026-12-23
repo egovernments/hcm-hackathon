@@ -27,6 +27,7 @@ def P(name, **k):
 def styles():
     return {"body": P("body", fontSize=9.5, leading=14), "small": P("small", fontSize=8, leading=11, textColor=HexColor(MUTED)),
             "li": P("li", fontSize=9.5, leading=14, leftIndent=11, bulletIndent=1), "h1": P("h1", fontName="NSB", fontSize=13.5, leading=17, textColor=HexColor(NAVY), spaceBefore=4, spaceAfter=3),
+            "tab": P("tab", fontName="NSB", fontSize=17, leading=22, textColor=HexColor(NAVY), spaceBefore=6),
             "take": P("take", fontName="NSB", fontSize=9.5, leading=13, textColor=HexColor(INK)),
             "c": P("c", fontSize=8, leading=10), "cr": P("cr", fontSize=8, leading=10, alignment=TA_RIGHT),
             "ch": P("ch", fontName="NSB", fontSize=8, leading=10, textColor=white), "chr": P("chr", fontName="NSB", fontSize=8, leading=10, textColor=white, alignment=TA_RIGHT),
@@ -399,10 +400,12 @@ def story(doc, W, HW, contents=False, tight=0):
             return [NextPageTemplate(to), PageBreak()]
         return []
 
+    tab = []  # a heading from a dashboard waits for the part under it, so it never stands alone on a page
     for kind, g in gs:
         if kind == "tiles":
             body += turn("tall")
-            body += [KeepTogether([Tiles(g, W)]), Spacer(1, 6)]
+            body += [KeepTogether([*tab, Tiles(g, W)]), Spacer(1, 6)]
+            tab = []
             for s in g:
                 if s["note"]:
                     body.append(Paragraph(f'<b>{esc(s["title"], "NSB")}:</b> {esc(s["note"])}', st["small"]))
@@ -410,12 +413,15 @@ def story(doc, W, HW, contents=False, tight=0):
                 body += toc; toc = None
             continue
         s = g
+        if s.get("heading"):
+            tab = [Heading(esc(s["title"], "NSB"), st["tab"], s["title"], f"t{len(body)}"), Spacer(1, 4)]
+            continue
         n += 1
         title = f"{n}.  {s['title']}"
         is_wide = s["status"] == "ok" and wide(s, W) and s["show"] != "map"
         body += turn("wide" if is_wide else "tall")
         w = HW if is_wide else W
-        head = [Heading(esc(title, "NSB"), st["h1"], title, f"s{n}")]
+        head = [*tab, Heading(esc(title, "NSB"), st["h1"], title, f"s{n}")]; tab = []
         if s.get("takeaway") and s["status"] == "ok":
             head.append(Paragraph(esc(s["takeaway"], "NSB") + ".", st["take"]))
         if s["note"]:

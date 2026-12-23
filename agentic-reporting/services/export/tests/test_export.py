@@ -2091,5 +2091,83 @@ class WholeNumbers(unittest.TestCase):
             self.assertEqual(len(broken_numbers(b.getvalue())), want, w)
 
 
+class FromADashboard(unittest.TestCase):
+    """Reports made from a dashboard read as on the reading page: tab names as headings, no zero rows for days out of stock, dates in words."""
+    TAB = "The parts below are from this tab of the dashboard."
+
+    def spec(self, **more):
+        stock = lambda *rows: {"columns": [{"key": "facility", "label": "Health facility", "kind": "dimension"}, {"key": "stock_out_days", "label": "Days out of stock", "kind": "measure", "format": "number"}], "rows": [list(r) for r in rows], "from": "superset", "asOf": "2026-09-01T08:00:00Z", "measures": {}}
+        part = lambda i, title, **k: {"id": i, "origin": i, "title": title, "show": "text", "query": {}, "internalOnly": False, **k}
+        return {"title": "Weekly review", "campaign": "SMC 2026", "filters": [{"dimension": "campaign", "op": "eq", "value": "SMC 2026"}], "sections": [
+            part("tab_1", "Overview", text=self.TAB),
+            {"id": "k", "title": "Treated", "show": "kpi", "query": {"kind": "value", "measure": "treated"}, "internalOnly": False},
+            part("tab_2", "Empty tab", text=self.TAB),
+            part("tab_3", "Stock", text="The parts below are under this heading on the dashboard."),
+            part("c1", "Where to look", text="They are not ranked: see “Health facilities”."),
+            part("c2", "Health facilities by days out of stock", show="table", data=stock(("CDD-A", 4), ("CDD-B", 0), ("CDD-C", 0), ("CDD-D", None), ("CDD-E", 11))),
+            part("c3", "Stores by days out of stock", show="bar", data=stock(("CDD-F", 0), ("CDD-G", 0))),
+            part("drafted_conclusion", "Conclusion", note="Drafted by fixed rules from the figures above. Check it and make it yours.", text="• Target achievement: 85.2%.\n• Target achievement fell from 87.2% on 2026-07-02 to 73.0% on 2026-08-31.\n• Target achievement by cycle: from 80.7% in Cycle 3 to 88.1% in Cycle 1.\n• Seen on 2026-07-02 in Kelodor."),
+            part("tab_4", "Last tab", text=self.TAB)], **more}
+
+    def words(self, fmt_, spec=None, role="national"):
+        import io, zipfile
+        b = render(spec or self.spec(), fmt_, role)
+        if fmt_ == "pdf":
+            return pdf_text(b)
+        z = zipfile.ZipFile(io.BytesIO(b))
+        keep = r"(word/document|ppt/(slides|charts)/[^/]+|xl/sharedStrings|.*\.ya?ml|.*\.csv)(\.xml)?"
+        return re.sub(r"\s+", " ", " ".join(re.sub(r"<[^>]+>", " ", z.read(n).decode("utf-8", "replace")) for n in z.namelist() if re.fullmatch(keep, n)))
+
+    def test_as_on_the_page(self):
+        for f in ("pdf", "docx", "pptx", "xlsx", "superset"):
+            t = self.words(f)
+            with self.subTest(format=f):
+                for gone in ("from this tab", "under this heading", "Empty tab", "Last tab", "not ranked", "Where to look", "CDD-B", "CDD-F", "Drafted by fixed rules"):
+                    self.assertNotIn(gone, t)
+                for there in ("CDD-A", "CDD-D", "CDD-E", "The other 2 shown on the dashboard had no such day: they never ran out", "None of the 2 shown on the dashboard ever ran out", "from 87.2% on 2 July 2026 to 73.0% on 31 August 2026", "by cycle: highest 88.1% in cycle 1, lowest 80.7% in cycle 3", "Seen on 2026-07-02 in Kelodor"):
+                    self.assertIn(there, t)
+                if f != "xlsx":  # there the parts are sheets
+                    self.assertIn("Overview", t); self.assertIn("Stock", t)
+
+    def test_a_list_is_a_list(self):
+        import io
+        from docx import Document
+        ps = [(p.style.name, p.text) for p in Document(io.BytesIO(render(self.spec(), "docx"))).paragraphs]
+        self.assertEqual(sum(s == "List Bullet" for s, _ in ps), 4); self.assertFalse([t for _, t in ps if t.startswith("•")])
+        self.assertEqual([t for s, t in ps if s == "Report Tab"], ["Overview", "Stock"])
+
+    def test_partner_version(self):
+        """Figures from outside stay out, words need their mark, and a heading with nothing under it goes."""
+        spec = self.spec(audience="partner")
+        for s in spec["sections"]:
+            if s.get("data") or s["id"] == "drafted_conclusion":  # as drafts are saved
+                s["internalOnly"] = True
+        for f in ("pdf", "docx"):
+            t = self.words(f, spec, "partner")
+            for gone in ("from this tab", "under this heading", "Empty tab", "Last tab", "CDD-", "Stock"):
+                self.assertNotIn(gone, t.replace("Targets and stock", ""))
+
+    def test_the_line(self):
+        from exporter import dashboard
+        cols = [{"key": "f", "kind": "dimension"}, {"key": "stock_out_days", "kind": "measure"}]
+        for rows, want in (([["a", 1], ["b", 0]], (1, "The other one shown on the dashboard had no such day: it never ran out.")), ([["a", 1], ["b", None]], (2, "")), ([["a", 0]] * 10, (0, "None of the 10 shown on the dashboard ever ran out.")), ([["a", 2]] + [["b", 0]] * 9, (1, "The other 9 shown on the dashboard had no such day: they never ran out."))):
+            left, line = dashboard.never_out(cols, rows); self.assertEqual((len(left), line), want)
+        self.assertEqual(dashboard.never_out([*cols, {"key": "x", "kind": "measure"}], [["a", 0, 1]])[1], ""); self.assertEqual(dashboard.never_out([cols[0], {"key": "refused", "kind": "measure"}], [["a", 0]])[1], "")
+
+    def test_same_words_as_the_page(self):
+        """The page's own rules, run on the same parts, give the same parts."""
+        import shutil, subprocess
+        from exporter import dashboard
+        ts = Path(os.environ.get("PAGE_RULES", policy.PROJECT / "ui/app/src/superset/plain.ts"))
+        if not shutil.which("node") or not ts.exists():
+            self.skipTest("no page code here")
+        parts = self.spec()["sections"] + [{"id": "x", "title": "Ten lowest LGAs", "show": "bar", "origin": "c9", "query": {"kind": "breakdown", "dimension": "cycle", "measure": "treated"}}, {"id": "y", "title": "LGA (red)", "show": "text", "origin": "c8", "text": "Low (red) is under 70%. High (green) is 95% and over.", "query": {}},
+                                           {"id": "z", "title": "LGAs", "show": "text", "text": "Low (red)", "query": {}}, {"id": "v", "title": "LGA list", "show": "table", "origin": "c7", "query": {"kind": "breakdown", "dimension": "lga", "measure": "treated"}}]
+        js = f"import {{ plain, onlyThere, isHeading }} from {json.dumps(str(ts))}; const p = JSON.parse(process.argv[1]); console.log(JSON.stringify([p.filter((s) => !onlyThere(s)).map(plain), p.map(isHeading)]));"
+        r = subprocess.run(["node", "--input-type=module", "-e", js, json.dumps(parts)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr[-400:]); page, heads = json.loads(r.stdout)
+        self.assertEqual(dashboard.sections(parts), page); self.assertEqual([dashboard.is_heading(s) for s in parts], heads)
+
+
 if __name__ == "__main__":
     unittest.main()

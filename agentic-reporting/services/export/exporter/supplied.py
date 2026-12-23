@@ -3,7 +3,7 @@ Everything here was written by someone in another tool, so all of it is treated 
 import re
 from datetime import datetime
 
-from . import small
+from . import dashboard, small
 from .fmt import LONG, clean, one_line, when as moment
 
 FORMATS = ("number", "percent", "currency", "compact", "duration")
@@ -59,7 +59,13 @@ def fill(sec, s, partner, analyst):
             col.update(kind="time", grain=g if g in ("hour", "day", "week", "month", "quarter", "year") else "day") if c["kind"] == "time" else col.update(kind="dim")
         cols.append(col); keep.append(i)
     rows = []
-    for r in d["rows"][:MOST_ROWS]:
+    kept, never = dashboard.never_out(d["columns"], d["rows"])
+    if never and not kept:
+        sec.update(show="text", status="text", text=never, note=" ".join(x for x in (sec["note"], said) if x))
+        return []
+    if never:
+        sec["never_out"] = never
+    for r in kept[:MOST_ROWS]:
         out = []
         for i, col in zip(keep, cols):
             v = r[i]

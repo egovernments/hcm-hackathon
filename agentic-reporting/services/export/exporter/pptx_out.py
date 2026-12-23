@@ -128,6 +128,9 @@ def render(doc):
                     box(sl, x + .25, y + h - .5, w - .5, .4, ch if s["status"] == "ok" else lab[:110], 13 if ch else 11, TONE[tn][0] if tn else MUTED, bool(tn))
             continue
         s = g
+        if s.get("heading"):
+            slide(s["title"], doc["campaign"], "")
+            continue
         notes = "\n\n".join(x for x in (s["note"], s["message"], s.get("words", "")) if x)
         if s["status"] in ("empty", "refused", "error"):
             missing.append(s)

@@ -3,7 +3,7 @@ import json, re
 from datetime import datetime, timedelta, timezone
 
 from zoneinfo import ZoneInfo
-from . import answer, fmt as words_, maps, places, policy, ranges, small, supplied
+from . import answer, dashboard, fmt as words_, maps, places, policy, ranges, small, supplied
 from .fmt import at, cell, clean, day, label_value, number, one_line, parse_time, printed, status_word, time_words, upto, when
 from .silent import CHANGE, COMPARED, COUNTS as RECORDS, CYCLE, FEW, LOST, NONE_SENT, SILENT, few_out
 from .lens import Denied, Lens, Listing, NotAsked, Refused, Unavailable
@@ -560,6 +560,8 @@ def below(sec, shown=None):
     """The line under a lowest-first list: the places without records that it doesn't show. The app has the same words."""
     few = names_words(sec.get("few_named") or [])
     few = f"Low activity: {few}" if few else ""
+    if sec.get("never_out"):
+        return sec["never_out"]
     if not sec.get("quiet"):
         return few
     on = {cell(r[0], sec["columns"][0]) for r in (sec["rows"] if shown is None else shown)}
@@ -782,6 +784,7 @@ def write_out(spec, role, lens, fmt, now=None):
     cfg = policy.config()
     lim = cfg["limits"]
     check_spec(spec, lim)
+    spec = {**spec, "sections": dashboard.sections(spec["sections"])}
     given = len(spec["sections"])
     partner = spec.get("audience") == "partner" or role == "partner"
     signed_in = getattr(getattr(lens, "who", None), "signed_in", False)
@@ -863,6 +866,8 @@ def write_out(spec, role, lens, fmt, now=None):
         if show == "text" and not q:
             if sec["text"]:  # an empty text part is a prompt to its author, not something to print
                 sec["status"] = "text"
+                if dashboard.is_heading(s):
+                    sec.update(text="", note="", heading=True)
                 doc["sections"].append(sec)
             continue
         if not q:
@@ -1199,6 +1204,7 @@ def write_out(spec, role, lens, fmt, now=None):
             doc["answer"]["detail"] = f"{doc['answer']['detail']} {gone}".strip()
         else:
             doc["notes"].append(("Zero", gone))
+    doc["sections"] = dashboard.headings(doc["sections"])
     asked_ = [s for s in doc["sections"] if s["query"]]
     if asked_ and not any(s["status"] in ("ok", "text") for s in doc["sections"]) and any(s["status"] == "empty" for s in asked_):
         where = area[1] if area else doc["limits"]

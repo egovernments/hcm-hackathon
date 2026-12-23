@@ -175,7 +175,7 @@ def render(doc):
         if doc.get("parts_first") and a:
             summary()
         if not (ones or band or line or bar):
-            for s in doc["sections"][:3]:
+            for s in [x for x in doc["sections"] if not x.get("heading")][:3]:
                 head(s)
                 for l in wrap(s["message"] or plain(s["text"]) or s.get("takeaway") or "See the full report.", "NS", 11, w - 2 * M, 5):
                     y -= 15; T(M, y, l, 11)

@@ -44,7 +44,7 @@ def field(p, code, shown="1", **font):
 
 STYLES = {  # name: size, colour, bold, centred, space after, keep with the next paragraph
     "Report Campaign": (13, NAVY, True, True, 0, True), "Report Period": (9, MUTED, False, True, 2, False), "Report Warning": (9.5, "#9E5F00", True, True, 6, False),
-    "Report Answer": (15, NAVY, True, False, 3, True), "Report Finding": (10.5, None, True, False, 3, True), "Report Note": (9, MUTED, False, False, 3, True),
+    "Report Tab": (17, NAVY, True, False, 4, True), "Report Answer": (15, NAVY, True, False, 3, True), "Report Finding": (10.5, None, True, False, 3, True), "Report Note": (9, MUTED, False, False, 3, True),
     "Report Notice": (10, "#9E5F00", False, False, 6, False), "Report Detail": (9, None, False, False, 3, False),
 }
 
@@ -377,8 +377,16 @@ def render(doc):
         s.page_width, s.page_height = (Cm(29.7), Cm(21)) if to == "wide" else (Cm(21), Cm(29.7))
         W = s.page_width - s.left_margin - s.right_margin
 
-    nch, run = 0, []
+    nch, run, tab = 0, [], ""
+    def heading(title):
+        nonlocal tab
+        if tab:
+            para(d, tab, "Report Tab"); tab = ""
+        d.add_heading(title, 1)
     for s in rest:
+        if s.get("heading"):
+            tab = s["title"]  # written with the part under it, so it never stands alone on a page
+            continue
         ck = chartable(s)
         if built and s in ones:
             if s in run:
@@ -387,12 +395,12 @@ def render(doc):
             while at < len(rest) and rest[at] in ones:
                 run.append(rest[at]); at += 1
             turn("tall")
-            d.add_heading("Key figures" if len(run) > 1 else run[0]["title"], 1)
+            heading("Key figures" if len(run) > 1 else run[0]["title"])
             pairs(d, figures(run), W, "Key figures")
             d.add_paragraph().paragraph_format.space_after = Pt(4)
             continue
         turn("wide" if s["status"] == "ok" and ck != "map" and (len(table_of(s)[0]) > 9 or len(table_of(s)[0]) > 3 and not columns.size_for(s, TALL / 12700, (8,), needs)) else "tall")
-        d.add_heading(s["title"], 1)
+        heading(s["title"])
         if s.get("takeaway") and s["status"] == "ok":
             para(d, s["takeaway"] + ".", "Report Finding")
         if s["note"]:
