@@ -81,6 +81,12 @@ export interface StoredVisit {
   result: VisitResult | null;
   /** What the write left behind in HCM, by `clientReferenceId`. */
   hcmRefs: Record<string, string>;
+  /**
+   * With two engines (`brain.verify`): "verified" when the thorough check
+   * agreed before filing, "unverified" when it failed or did not answer in
+   * time and the visit was filed on the fast result alone. Null otherwise.
+   */
+  verification: 'verified' | 'unverified' | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -116,7 +122,8 @@ const SCHEMA = `
     sop_json            text not null default '[]',
     result_json         text,
     hcm_refs_json       text not null default '{}',
-    sop_breaches_json   text not null default '[]'
+    sop_breaches_json   text not null default '[]',
+    verification        text
   );
   create index if not exists visits_recorded_at on visits (recorded_at);
 `;
@@ -168,6 +175,10 @@ export function openVisitStore(): SqliteLike | null {
     if (!columns.some((c) => c.name === 'sop_breaches_json')) {
       opened.exec("alter table visits add column sop_breaches_json text not null default '[]'");
     }
+    // Nor one for the second engine's verdict.
+    if (!columns.some((c) => c.name === 'verification')) {
+      opened.exec('alter table visits add column verification text');
+    }
     db = opened;
     return db;
   } catch (err) {
@@ -211,8 +222,8 @@ export function saveVisit(record: StoredVisit): boolean {
       `insert into visits (
          visit_id, kind, worker_id, recorded_at, lat, lng, scenario_id, hcm_outcome,
          skip_reason, skip_spoken_reason, head_name, children_json, sop_json,
-         result_json, hcm_refs_json, sop_breaches_json
-       ) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         result_json, hcm_refs_json, sop_breaches_json, verification
+       ) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        on conflict(visit_id) do update set
          kind=excluded.kind, worker_id=excluded.worker_id,
          recorded_at=excluded.recorded_at, lat=excluded.lat, lng=excluded.lng,
@@ -222,7 +233,8 @@ export function saveVisit(record: StoredVisit): boolean {
          head_name=excluded.head_name, children_json=excluded.children_json,
          sop_json=excluded.sop_json, result_json=excluded.result_json,
          hcm_refs_json=excluded.hcm_refs_json,
-         sop_breaches_json=excluded.sop_breaches_json`,
+         sop_breaches_json=excluded.sop_breaches_json,
+         verification=excluded.verification`,
     )
     .run(
       record.visitId,
@@ -241,6 +253,7 @@ export function saveVisit(record: StoredVisit): boolean {
       record.result ? JSON.stringify(record.result) : null,
       JSON.stringify(record.hcmRefs),
       JSON.stringify(record.sopBreaches),
+      record.verification,
     );
   return true;
 }
@@ -262,6 +275,7 @@ interface VisitRow {
   result_json: string | null;
   hcm_refs_json: string;
   sop_breaches_json: string;
+  verification: string | null;
 }
 
 function toStored(row: VisitRow): StoredVisit {
@@ -282,6 +296,8 @@ function toStored(row: VisitRow): StoredVisit {
     result: row.result_json ? (JSON.parse(row.result_json) as VisitResult) : null,
     hcmRefs: JSON.parse(row.hcm_refs_json) as Record<string, string>,
     sopBreaches: JSON.parse(row.sop_breaches_json) as string[],
+    verification:
+      row.verification === 'verified' || row.verification === 'unverified' ? row.verification : null,
   };
 }
 
@@ -320,8 +336,10 @@ export function visitRecord(
   capture: VisitCapture,
   result: VisitResult,
   hcmRefs: Record<string, string>,
+  verification: StoredVisit['verification'] = null,
 ): StoredVisit {
   return {
+    verification,
     visitId: capture.visitId,
     kind: 'visit',
     workerId: capture.workerId,
@@ -355,6 +373,7 @@ export function skipRecord(
   hcmRefs: Record<string, string>,
 ): StoredVisit {
   return {
+    verification: null,
     visitId: skip.visitId,
     kind: 'skip',
     workerId: '',

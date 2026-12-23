@@ -97,7 +97,7 @@ export interface SpokenLines {
   >;
   couldNotProcess: SpokenLine;
   /** The visit route's own answers, before filing. */
-  visit: Record<'askAge' | 'notClear' | 'analyseFailed', SpokenLine>;
+  visit: Record<'askAge' | 'notClear' | 'analyseFailed' | 'oneMore', SpokenLine>;
   /** The duplicate check's answers at the door. */
   duplicate: Record<'match' | 'clear' | 'couldNotCheck' | 'noLocation', SpokenLine>;
   /** A sick child who was dosed, until the referral is recorded. */
@@ -127,6 +127,26 @@ export interface FramesConfig {
   longSidePx: number;
 }
 
+/** One way of calling the model. */
+export interface EngineConfig {
+  model: string;
+  /** "off" only on models that allow it; claude-sonnet-5-6 answers 400. */
+  thinking: 'adaptive' | 'off';
+}
+
+/** How the brain is run (tenant file `brain`). */
+export interface BrainSwitches {
+  /**
+   * true: FAST answers the worker, THOROUGH checks it before filing
+   * (verify.ts). false: one THOROUGH call per round.
+   */
+  verify: boolean;
+  /** How long confirm waits for THOROUGH before filing unverified. */
+  verifyWaitMs: number;
+  thorough: EngineConfig;
+  fast: EngineConfig;
+}
+
 /** The shape of `config/sops/<name>.json`. */
 export interface SopFile {
   draft: boolean;
@@ -144,6 +164,7 @@ export interface BrainTenantConfig extends Omit<TenantConfig, 'sopScenarios'> {
   products: BrainProduct[];
   mandatoryFields: BrainMandatoryField[];
   frames: FramesConfig;
+  brain: BrainSwitches;
   /** Loaded from the SOP file, never from the tenant file. */
   sopScenarios: BrainSopScenario[];
   lines: SpokenLines;
@@ -200,7 +221,7 @@ function assertSopFileUsable(sop: SopFile, file: string): void {
     ...Object.values(sop.lines?.breach ?? {}),
     ...Object.values(sop.lines?.checks ?? {}),
   ];
-  if (lines.length < 35 || lines.some((l) => !l?.spoken)) {
+  if (lines.length < 36 || lines.some((l) => !l?.spoken)) {
     throw new Error(`SOP file ${file} is missing spoken lines`);
   }
   const ids = new Set<string>();
@@ -251,9 +272,24 @@ export function loadBrainConfig(tenantId?: string): BrainTenantConfig {
         `(frames.maxPerVisit, frames.longSidePx) - the frame budget lives in config, not code`,
     );
   }
+  const engines = [config.brain?.thorough, config.brain?.fast];
+  if (
+    typeof config.brain?.verify !== 'boolean' ||
+    !(config.brain.verifyWaitMs > 0) ||
+    engines.some((e) => !e?.model || (e.thinking !== 'adaptive' && e.thinking !== 'off'))
+  ) {
+    throw new Error(
+      `tenant config for "${config.tenantId}" needs a brain block ` +
+        `(brain.verify, brain.verifyWaitMs, brain.thorough, brain.fast)`,
+    );
+  }
+  // BRAIN_VERIFY=on|off flips the switch without a config edit (sandbox, tests).
+  const override = process.env.BRAIN_VERIFY;
+  const verify = override === 'on' ? true : override === 'off' ? false : config.brain.verify;
   const sop = loadSopFile(config.sop);
   return {
     ...config,
+    brain: { ...config.brain, verify },
     sopScenarios: sop.scenarios,
     lines: sop.lines,
     mishearings: loadMishearings(),

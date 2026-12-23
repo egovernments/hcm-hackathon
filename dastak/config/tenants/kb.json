@@ -414,6 +414,20 @@
     "maxPerVisit": 8,
     "longSidePx": 768
   },
+  "_brainComment": [
+    "How the brain's Claude call is run. verify true: at Dastak done two",
+    "calls start together - fast answers the worker, thorough keeps running",
+    "and is checked at Dastak confirm, which waits for it at most verifyWaitMs",
+    "and files the visit as unverified if it has not answered. verify false:",
+    "one thorough call per round. thinking is adaptive or off; off is refused",
+    "by claude-sonnet-5-6."
+  ],
+  "brain": {
+    "verify": false,
+    "verifyWaitMs": 8000,
+    "thorough": { "model": "claude-sonnet-5-6", "thinking": "adaptive" },
+    "fast": { "model": "claude-haiku-5-5", "thinking": "off" }
+  },
   "_smokeComment": [
     "Used only by the live smoke script (npm run test:hcm). boundaryCode is a",
     "real locality the boundary service knows, for the smoke's own writes; it",

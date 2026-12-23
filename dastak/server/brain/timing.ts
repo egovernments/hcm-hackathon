@@ -20,6 +20,8 @@ export interface CallMeter {
 }
 
 export interface RoundTiming {
+  /** Which engine this call was: "thorough" or "fast". */
+  engine: string;
   round: number;
   frames: number;
   /** Sampling and downscaling the frames (plus building the user text). */

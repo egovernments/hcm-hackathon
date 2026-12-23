@@ -61,6 +61,10 @@ individual id is mandatory for HCM and must never be asked at a door.
 Loaded at boot; the server logs the tenant, product count and scenario count.
 `TENANT` selects the file and defaults to `kb`.
 
+`brain` in the tenant file says how the Claude call is run: `verify` (two
+engines or one), `verifyWaitMs`, and the model and thinking setting of the
+`thorough` and `fast` engines. See `server/brain/NOTES.md`.
+
 ## How to test
 
 ```bash

@@ -658,8 +658,8 @@ test('a rejected reply logs step, attempt and code, and nothing it said', async 
   const replies = ['secret-reply', JSON.stringify({ household: 'secret-reply' })];
   await analyseVisitWithModel(makeCapture(), undefined, async () => replies.shift()!);
   assert.deepEqual(logged, [
-    'visit test-visit-1 AI reply rejected: step=validate attempt=1 code=INVALID_JSON',
-    'visit test-visit-1 AI reply rejected: step=validate attempt=2 code=BAD_SHAPE',
+    'visit test-visit-1 AI reply rejected: step=validate engine=thorough attempt=1 code=INVALID_JSON',
+    'visit test-visit-1 AI reply rejected: step=validate engine=thorough attempt=2 code=BAD_SHAPE',
   ]);
 });
 
