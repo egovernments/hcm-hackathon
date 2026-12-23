@@ -14,7 +14,9 @@
     nav.id = 'sps-nav';
     nav.setAttribute('aria-label', 'Supervisor Next Best Action pages');
     nav.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px;margin:0 0 12px;background:#fff;border:1px solid #d9deee;border-radius:12px;font:500 13.5px/1.2 "DM Sans",system-ui,sans-serif';
-    for (const [file, label, href] of items) {
+    // The rule sets and the campaign list are the administrator's pages: there the bar holds those two only.
+    const ADMIN = ['campaigns.html', 'rule-sets.html'], admin = ADMIN.includes(here);
+    for (const [file, label, href] of items.filter((x) => !admin || ADMIN.includes(x[0]))) {
       const a = document.createElement('a'), on = file === here;
       a.href = href;
       a.textContent = label;
@@ -27,6 +29,12 @@
     // The one who only sees the confirmed plan (the health facility supervisor) gets their own campaign, not the other pages.
     // In the console the sign-in happens after the page has loaded, so the supervisor screen calls this again once it knows who is signed in.
     window.spsRole = (who) => {
+      if (admin && who && who.role && who.role !== 'viewer' && !nav.querySelector('[data-page="index.html"]')) { // also a supervisor: one way back, nothing more
+        const back = document.createElement('a');
+        back.href = withCamp('./'); back.textContent = 'Back to the supervisor screen'; back.dataset.page = 'index.html';
+        back.style.cssText = 'margin-left:auto;padding:8px 12px;border-radius:8px;color:#1A2550;font-weight:400';
+        nav.append(back);
+      }
       if (who && who.role === 'viewer' && !(who.roles || []).includes('SYSTEM_ADMINISTRATOR')) nav.querySelectorAll('a').forEach((a) => { if (['campaigns.html', 'rule-sets.html'].includes(a.dataset.page)) a.remove(); });
     };
     fetch(dir + 'api/session').then((r) => r.json()).then(window.spsRole).catch(() => {});
