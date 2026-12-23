@@ -14,6 +14,8 @@ New campaign type => new JSON file in ``profiles/``, no code change. What each k
 * ``formulas``: the maths per level, in the safe formula language (services/calculation/formulas.py).
 * ``measures``: which fields are exported as package Facts, under which generic code/section/unit.
   ``"total": false`` where adding up the places says nothing, e.g. days.
+* ``hcm_target_columns``: which measure of a village goes into which target column of HCM's campaign file
+  (its hidden key). Suggestions: the columns are set up per HCM tenant, so the user can change them.
 * ``totals_headline``, ``dictionary``: labels for the package header and the UI.
 * ``suggestion_rules``: parameters for the suggestion services (thresholds, candidates).
 """
@@ -78,6 +80,7 @@ class Profile(BaseModel):
     formulas: list[FormulaDef]
     rate_checks: list[RateCheck] = Field(default_factory=list)
     measures: list[dict[str, Any]] = Field(default_factory=list)
+    hcm_target_columns: dict[str, str] = Field(default_factory=dict)  # column key -> measure code
     totals_headline: list[str] = Field(default_factory=list)
     dictionary: dict[str, Any] = Field(default_factory=dict)
     suggestion_rules: dict[str, Any] = Field(default_factory=dict)

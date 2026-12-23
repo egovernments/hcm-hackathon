@@ -1,6 +1,6 @@
 {
   "profile_id": "llin_mass_campaign",
-  "version": 4,
+  "version": 5,
   "label": "LLIN (bed net) mass distribution",
   "_note": "Assumption values are EXAMPLES. Real values are confirmed by the user at campaign setup (LAYER_DESIGN 2.10a).",
 
@@ -69,6 +69,11 @@
     {"field": "days",       "level": "delivery_point", "code": "logistics.distribution_days","section": "logistics",   "unit": "days",       "label": "Distribution days", "total": false},
     {"field": "trips",      "level": "delivery_point", "code": "logistics.trips",            "section": "logistics",   "unit": "trips",      "label": "Transport trips"}
   ],
+  "hcm_target_columns": {
+    "HCM_ADMIN_CONSOLE_TARGET":                 "target.households",
+    "HCM_ADMIN_CONSOLE_TARGET_BEDNET_COLUMN_2": "target.population",
+    "HCM_ADMIN_CONSOLE_TARGET_BEDNET_COLUMN_3": "commodity.llin.nets"
+  },
   "totals_headline": ["target.population", "commodity.llin.nets", "workforce.distributor", "logistics.trips"],
 
   "dictionary": {
