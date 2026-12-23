@@ -48,6 +48,9 @@ public class CalendarCampaign {
     private Boolean selfReported;
     /** true when the signed-in partner asking added this campaign (only when someone is signed in). */
     private Boolean addedByMe;
+
+    /** The logo of the partner who added it (a path of this service), when they set one. */
+    private String organisationLogoUrl;
     private String hierarchyType;
     private String status;
     private Long startDate;
