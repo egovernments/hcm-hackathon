@@ -1928,7 +1928,48 @@ JOIN reference_dataset d ON d.id = v.reference_dataset_id
 WHERE v.microplan_id = 'mp_7f3a' AND d.source = 'hcm_golden_set' AND v.location_id IS NULL;
 ```
 
-### 10.12 Not here (on purpose)
+### 10.12 The districts overview: which areas need someone first
+
+No new table. `GET /microplans/{id}/dashboard` adds up what Chapters 8, 10 and 11 already hold, one row per
+health area and one for the whole plan, so a supervisor sees at a glance where the plan and the outside world
+disagree. It reads only.
+
+| Column | From | Per health area |
+|---|---|---|
+| People in the plan | Ch 8, the sums of the plan screen | the area's villages |
+| Registered last campaign | `reference_value` of the golden set | every HCM village with households, by its `parent_code`, also those the plan does not have |
+| Villages missing | the same rows with `location_id` empty | how many, and their people |
+| WorldPop | `reference_value` of WorldPop | the stored value and `gap_percent` of the area (10.8), so it agrees with the issue |
+| Buildings | `building` with `status` covered, too far or site unknown | by the health area of the building's village |
+| People in the buildings | buildings × `people_per_building` (Ch 9, the area's own rate if it has one) | |
+| In reach | covered / (covered + too far) | |
+| Open issues | Ch 11, by severity | an issue about a village or site counts for its health area |
+
+A source that was not loaded stays empty, never 0. Buildings of nobody, of villages the plan does not have, or
+outside the plan count only for the whole plan: they belong to no health area of the plan.
+
+**What needs someone first.** The limits are the ones the issues use, so the overview and the issues never
+disagree:
+
+- *act*: an open blocking issue, or villages of the last campaign that the plan does not have;
+- *check*: a source that differs by more than `MP_SOURCE_GAP_PERCENT` (15%), less than `MP_MIN_SITE_COVERAGE` (80%)
+  of the buildings in reach of their site, or open warnings;
+- *fine*: none of these. Each row says why, in words. Rows that need someone come first.
+
+**Worked example (synthetic):** the story with the golden set (10.7), WorldPop (10.8), the outlines and the
+buildings (10.9), after the user said where the two sites stand (Site Alpha 1 in Kalgoa 1, Site Beta 1 in
+Mouroum).
+
+| Area | People | Registered | Missing | WorldPop | Buildings → people | In reach | Needs |
+|---|---:|---:|---|---:|---:|---:|---|
+| HA Beta | 1 950 | 2 140 (+9.7%) | Tikem Sud, 470 | 2 380 (+22.1%) | 417 → 1 668 (−14.5%) | 81% | *act*: 1 to decide, 1 village missing, WorldPop +22.1%, 1 warning |
+| HA Alpha | 2 331 | 2 475 (+6.2%) | | 2 610 (+12.0%) | 618 → 2 472 (+6.0%) | 70% | *check*: 70% in reach, 1 warning |
+| **Test District** | **4 281** | **4 615 (+7.8%)** | **1, 470** | **4 990 (+16.6%)** | **1 035 → 4 140 (−3.3%)** | **74%** | ***act*** |
+
+HA Beta comes first. Accepting Tikem Sud (10.7) takes it to *check*: the village is no longer missing, and
+WorldPop's gap falls to −1.7% (10.8).
+
+### 10.13 Not here (on purpose)
 
 | Not here | Where it goes |
 |---|---|
@@ -1940,7 +1981,7 @@ WHERE v.microplan_id = 'mp_7f3a' AND d.source = 'hcm_golden_set' AND v.location_
 | Which sources are switched on | `microplan.reference_sources` (Ch 1) |
 | Site positions | `location.point` and `located_in_id` (Ch 7) |
 
-### 10.13 The database so far
+### 10.14 The database so far
 
 ```
  FILE SIDE                                  PLAN SIDE                         OUTSIDE DATA (Ch 10)
