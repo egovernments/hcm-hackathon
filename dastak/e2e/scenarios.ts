@@ -252,10 +252,14 @@ const D4: Visit = {
         { cmd: 'Dastak done', tag: 'done2' },
       ],
     },
+    // A worker's next answer if the household's head is still asked for on a revisit.
+    { ifBlocked: [{ m: 'Suresh is the head of the household.' }, { cmd: 'Dastak done', tag: 'done3' }] },
     { cmd: 'Dastak confirm', tag: 'confirm' },
   ],
   expect: {
     saved: 'visit',
+    // The revisit adds Ravi to a household already recorded: nothing about it is missing.
+    notLines: ['say the name of the head of the household'],
     after: {
       dastak: ['already visited near here'],
       revisit: ['Check who already had a dose before giving any'],
