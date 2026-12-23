@@ -60,3 +60,10 @@ hackathon/reporting/frontend/node_modules/.bin/vitest run --root DIGIT-Frontend/
 - Real APIs, saved history and templates, and real scheduling (nothing survives a reload).
 - A check of who may see which report.
 - The "what's happening now" insights panel (waiting for its API).
+
+## Report service
+
+Set `REPORT_SERVICE_URL` in the global configuration to the base address of the report service
+(the mock: `http://localhost:4010`). The campaign list then comes from `meta/context/_search`,
+with names from HCM's campaign search. Without the setting the screen uses sample campaigns.
+Reports, templates and notifications are still sample data.
