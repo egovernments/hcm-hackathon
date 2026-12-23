@@ -1,10 +1,15 @@
 package org.egov.hcm.report.api;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.UUID;
 import org.egov.hcm.report.core.scope.Identity;
 import org.egov.hcm.report.model.Notification;
+import org.egov.hcm.report.model.NotificationAcknowledgeRequest;
+import org.egov.hcm.report.model.NotificationAcknowledgeResponse;
 import org.egov.hcm.report.model.NotificationEventType;
 import org.egov.hcm.report.model.NotificationObjectRef;
 import org.egov.hcm.report.model.NotificationSearchRequest;
@@ -40,6 +45,15 @@ public class NotificationsController implements NotificationsApi {
         return ResponseEntity.ok(new NotificationSearchResponse(responseInfo(request.getRequestInfo()),
                 page.items().stream().map(NotificationsController::notification).toList(),
                 Math.toIntExact(page.totalCount()), Math.toIntExact(unread)));
+    }
+
+    @Override
+    public ResponseEntity<NotificationAcknowledgeResponse> acknowledgeNotifications(NotificationAcknowledgeRequest request) {
+        Identity identity = Identity.of(request.getRequestInfo(), request.getTenantId());
+        List<NotificationRepository.Notification> read = notifications.acknowledge(identity.tenantId(),
+                UUID.fromString(identity.uuid()), new LinkedHashSet<>(request.getIds()), Instant.now());
+        return ResponseEntity.ok(new NotificationAcknowledgeResponse(responseInfo(request.getRequestInfo()),
+                read.stream().map(NotificationsController::notification).toList()));
     }
 
     private static ResponseInfo responseInfo(RequestInfo info) {
