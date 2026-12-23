@@ -22,6 +22,7 @@ no", and the SOP check keeps step ids, not the wording.
 | `geo.ts` | Distances in metres; point-to-building distance. |
 | `buildings.ts` | Building footprints from Overpass, with `config/supervisor-buildings.geojson` as the fallback. |
 | `report.ts` | One card per door (status, flags or why it passed, HCM household id, children by number and age band), the Live view with the revisit list, and the Map view. |
+| `days.ts` | The days of the campaign cycle, from `campaign.cycle` in the tenant config. |
 | `route.ts` | `/supervisor` and `/api/supervisor/*`, behind `SUPERVISOR_PASSCODE`. |
 
 ## When evidence is taken
@@ -48,6 +49,15 @@ A building is **possibly missed** only when no door is within
 that day: a street the worker walked. Others are drawn plain. The map's
 headline count, the shading and the revisit list all use the same test, so
 they agree.
+
+## Days and grouped dots
+
+`/api/supervisor/live` and `/day` take `?date=YYYY-MM-DD`; with none they
+answer for today in `timezone`. `/live` also lists the cycle's days, built
+from `campaign.cycle.startDate` and `endDate` in `config/tenants/kb.json`:
+change those for the next cycle.
+
+Doors within `map.groupWithinM` (6 m) share one dot on the map.
 
 ## The flags
 
