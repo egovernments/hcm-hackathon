@@ -47,6 +47,7 @@ All settings live in `src/main/resources/application.yml` and can be overridden 
 | Public base path | `REPORT_API_BASE_PATH` | `/report-service/v1` |
 | Internal base path | `REPORT_API_INTERNAL_BASE_PATH` | `/report-service-internal/v1` |
 | Service credential for internal operations (`report.internal.credential`) | `REPORT_INTERNAL_CREDENTIAL` | none; leading and trailing whitespace is removed, then the service does not start when it is shorter than 32 characters |
+| Secret that signs download links (`report.download.link-secret`) | `REPORT_DOWNLOAD_LINK_SECRET` | none; same length rule as the service credential, and the same value on every instance. Changing it ends all open links |
 | Notification poll interval sent to the UI, seconds | `REPORT_NOTIFICATIONS_POLL_SECONDS` | `60` |
 | Database URL (`spring.datasource.url`) | `REPORT_DB_URL` | none; the service does not start without it |
 | Database user (`spring.datasource.username`) | `REPORT_DB_USER` | none |
@@ -138,6 +139,16 @@ Resolution (`ScopeResolver`, DESIGN section 6):
 - `_search` returns the short form; `_get` adds filters, sheets, formats, schedule types and channels. A system template has version `1` only.
 - A template the caller may not run answers `NOT_FOUND`, the same as an unknown code.
 - Saved templates are not listed yet: `templates/_create` answers `501`, so none can exist.
+
+`reports/_download` and `GET <public base path>/files/<link>`:
+
+- `_download` resolves the caller's scope again for the run's campaign and gives one `downloadPath` per part, valid for `downloadLinkLifetime` of `limits.json`. Each call writes one `REPORT_DOWNLOADED` audit row with the part numbers; fetching a link writes none.
+- An unknown run, a run the caller may not see, or an unknown part answers `NOT_FOUND`. A run that is not `COMPLETED` answers `RUN_NOT_READY`. A completed run without files answers `FILE_EXPIRED`.
+- An owner whose scope key changed since the run (other areas or role) gets `OUT_OF_SCOPE`, audited as `SCOPE_REFUSED`.
+- The link holds tenant, run, part, user, the role chosen at `_download` and the expiry, signed with HMAC-SHA256 and compared in constant time. It never holds the file store reference. It is encoded, not encrypted.
+- The `GET` checks the signature and expiry, then resolves the scope and visibility of the user in the link once more. A changed or expired link, or lost access, answers `NOT_FOUND`. A file the store no longer has answers `FILE_EXPIRED`.
+- The file is streamed as an attachment with `nosniff` and `no-store`. When the store fails after the first bytes, the connection is dropped, so a cut file never looks complete.
+- Limit: a `GET` carries no `RequestInfo`, so the service cannot compare the user who fetches with the user in the link. The gateway must require the user's token on this path. Until the service can check that token's user, another signed-in user who holds the link can fetch the file until it expires. Treat links as secrets: the service never logs them, and the gateway should not log this path.
 
 ## Analytics store
 

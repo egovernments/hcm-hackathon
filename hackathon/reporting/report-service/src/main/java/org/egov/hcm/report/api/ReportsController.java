@@ -1,9 +1,15 @@
 package org.egov.hcm.report.api;
 
+import java.math.BigDecimal;
+import java.time.ZoneOffset;
+import org.egov.hcm.report.core.run.Downloads;
 import org.egov.hcm.report.core.run.PreviewService;
 import org.egov.hcm.report.core.run.RunMapper;
 import org.egov.hcm.report.core.run.RunService;
 import org.egov.hcm.report.core.scope.Identity;
+import org.egov.hcm.report.model.DownloadRequest;
+import org.egov.hcm.report.model.DownloadResponse;
+import org.egov.hcm.report.model.FileLink;
 import org.egov.hcm.report.model.IdRequest;
 import org.egov.hcm.report.model.PreviewRequest;
 import org.egov.hcm.report.model.PreviewResponse;
@@ -13,6 +19,7 @@ import org.egov.hcm.report.model.RunSearchRequest;
 import org.egov.hcm.report.model.RunSearchResponse;
 import org.egov.hcm.report.store.Page;
 import org.egov.hcm.report.store.RunRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -23,11 +30,16 @@ public class ReportsController implements ReportsApi {
 
     private final RunService runs;
     private final RunMapper mapper;
+    private final Downloads downloads;
+    private final String basePath;
 
-    public ReportsController(PreviewService previews, RunService runs, RunMapper mapper) {
+    public ReportsController(PreviewService previews, RunService runs, RunMapper mapper, Downloads downloads,
+            @Value("${report.api.base-path}") String basePath) {
         this.previews = previews;
         this.runs = runs;
         this.mapper = mapper;
+        this.downloads = downloads;
+        this.basePath = basePath;
     }
 
     @Override
@@ -64,5 +76,16 @@ public class ReportsController implements ReportsApi {
         Identity identity = Identity.of(request.getRequestInfo(), request.getTenantId());
         return ResponseEntity.ok(new RunResponse(Responses.ok(request.getRequestInfo()),
                 mapper.run(runs.cancel(identity, request.getId()))));
+    }
+
+    @Override
+    public ResponseEntity<DownloadResponse> downloadReport(DownloadRequest request) {
+        Identity identity = Identity.of(request.getRequestInfo(), request.getTenantId());
+        return ResponseEntity.ok(new DownloadResponse(Responses.ok(request.getRequestInfo()), request.getId(),
+                downloads.links(identity, request.getId(), request.getPart()).stream()
+                        .map(link -> new FileLink(link.file().part(), link.file().fileName(), link.file().contentType(),
+                                basePath + FilesController.PATH + link.token(), link.expiresAt().atOffset(ZoneOffset.UTC))
+                                .sizeMb(link.file().sizeMb() == null ? null : BigDecimal.valueOf(link.file().sizeMb())))
+                        .toList()));
     }
 }

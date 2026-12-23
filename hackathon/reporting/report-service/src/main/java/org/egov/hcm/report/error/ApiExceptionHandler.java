@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdviceAdapter;
 
 @RestControllerAdvice
@@ -96,6 +97,11 @@ public class ApiExceptionHandler extends RequestBodyAdviceAdapter {
 
     private ResponseEntity<ErrorResponse> respond(ErrorCode code, String message, String description,
             Map<String, String> params, Exception cause) {
+        // The file has started: throwing drops the connection, so a cut file never looks complete.
+        if (RequestContextHolder.currentRequestAttributes() instanceof ServletRequestAttributes servlet
+                && servlet.getResponse() != null && servlet.getResponse().isCommitted()) {
+            throw new IllegalStateException("response already started", cause);
+        }
         ErrorCatalogue.Entry entry = catalogue.get(code);
         RequestInfo info = (RequestInfo) RequestContextHolder.currentRequestAttributes()
                 .getAttribute(REQUEST_INFO, RequestAttributes.SCOPE_REQUEST);
