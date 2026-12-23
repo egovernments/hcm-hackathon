@@ -3,7 +3,7 @@
 ```
 draft -> mapping_review -> engine_running -> issue_review -> final
                 ^                                  |
-                +----------- new upload -----------+
+                +------- new upload, reopen -------+
 ```
 
 ``final`` needs no open blocking issue (Ch 11.8). Later layers call :func:`change_status` from their
@@ -21,13 +21,14 @@ from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.actor import Actor
 from app.services.history.change_log import record
 from app.services.issues.commands import open_blocking_count
-from app.services.templates.sync import get_template
+from app.services.planning.rates import add_missing_rates
+from app.services.templates.sync import get_template, template_profile
 
 ALLOWED_MOVES: dict[MicroplanStatus, set[MicroplanStatus]] = {
     MicroplanStatus.DRAFT: {MicroplanStatus.MAPPING_REVIEW},
     MicroplanStatus.MAPPING_REVIEW: {MicroplanStatus.ENGINE_RUNNING},
     MicroplanStatus.ENGINE_RUNNING: {MicroplanStatus.ISSUE_REVIEW},
-    # Back to mapping when a new file arrives during review.
+    # Back to mapping when a new file arrives during review, or when the user reopens it.
     MicroplanStatus.ISSUE_REVIEW: {MicroplanStatus.FINAL, MicroplanStatus.MAPPING_REVIEW},
     MicroplanStatus.FINAL: set(),
 }
@@ -67,6 +68,7 @@ def create_microplan(
     )
     session.add(plan)
     session.flush()
+    add_missing_rates(session, plan.id, template_profile(template))
     record(
         session,
         plan.id,

@@ -23,8 +23,9 @@ from app.api.schemas import (
 )
 from app.core.config import get_settings
 from app.services.history.change_log import history
-from app.services.issues.commands import decide_issue, list_issues
+from app.services.issues.commands import list_issues
 from app.services.microplans.commands import create_microplan, list_microplans
+from app.services.planning.fixes import decide_and_fix
 from app.services.templates.sync import active_templates
 
 router = APIRouter()
@@ -79,5 +80,6 @@ def issues(plan: TenantPlan, db: Db) -> list[IssueOut]:
     "/microplans/{microplan_id}/issues/{issue_id}/decision", response_model=IssueOut, tags=["issues"]
 )
 def decide(plan: TenantPlan, issue_id: IssueId, body: DecideIssue, db: Db, user: CurrentUser) -> IssueOut:
-    issue = decide_issue(db, plan.id, issue_id, body.decision, user, note=body.note)
+    """``accepted`` also runs the suggested fix, if the issue has one."""
+    issue = decide_and_fix(db, plan.id, issue_id, body.decision, user, note=body.note)
     return IssueOut.model_validate(issue)

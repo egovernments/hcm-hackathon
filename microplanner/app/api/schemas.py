@@ -5,10 +5,12 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, model_validator
 
+from app.adapters.db.models import Slot
 from app.services.boundary_matching.queries import PlacesView, PlaceView
 from app.services.mapping.queries import MappingView, SheetMappingView
+from app.services.planning.queries import PlaceDetail, PlaceRow, RateRow
 from app.services.upload.queries import FileView
 
 # Limits for untrusted input. Codes and ids are short tokens; free text is bounded.
@@ -90,7 +92,7 @@ class IssueOut(_FromRow):
 
 class DecideIssue(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    # "edited" arrives in L5, together with running the suggested fix.
+    # "accepted" also runs the suggested fix. "edited" (your own value instead) arrives in L5.
     decision: Literal["accepted", "rejected"]
     note: str | None = Field(default=None, max_length=NOTE_MAX)
 
@@ -326,3 +328,140 @@ class PlacesOut(BaseModel):
             total=view.total,
             places=[PlaceOut.from_view(p) for p in view.places],
         )
+
+
+# ---------------------------------------------------------------- the plan (Ch 7 to 9)
+class TotalOut(_FromRow):
+    field: str
+    label: str
+    unit: str | None
+    value: float
+
+
+class AreaTotalsOut(_FromRow):
+    location_id: str
+    name: str
+    boundary_code: str | None
+    values: dict[str, float]
+
+
+class PlanOut(_FromRow):
+    status: str
+    is_current: bool
+    places: dict[str, int]  # by level
+    totals: list[TotalOut]
+    areas: list[AreaTotalsOut]
+
+
+class NumberOut(_FromRow):
+    """The version that counts."""
+
+    final_value: Any
+    unit: str | None
+    chosen: str
+    flags: list[str]
+
+
+class LocationOut(_FromRow):
+    id: str
+    level: str
+    name: str
+    parent_id: str | None
+    parent_name: str | None = None
+    served_by_id: str | None
+    site_name: str | None = None
+    boundary_code: str | None  # empty: a site, or HCM does not have it
+    latitude: float | None = None
+    longitude: float | None = None
+    point_source: str | None
+    numbers: dict[str, NumberOut] = {}
+
+    @staticmethod
+    def _joined(row: PlaceRow) -> dict[str, Any]:
+        return {
+            "parent_name": row.parent_name,
+            "site_name": row.site_name,
+            "latitude": row.latitude,
+            "longitude": row.longitude,
+        }
+
+    @classmethod
+    def from_row(cls, row: PlaceRow) -> Self:
+        numbers = {v.field: NumberOut.model_validate(v) for v in row.values}
+        return cls.model_validate(row.place).model_copy(update=cls._joined(row) | {"numbers": numbers})
+
+
+class CellOut(_FromRow):
+    file: str
+    sheet: str
+    cell: str
+    text: Any
+
+
+class NumberDetailOut(NumberOut):
+    file_value: Any
+    computed_value: Any
+    user_value: Any
+    formula: str | None
+    filled_down_from: str | None  # the cell above it, if the file left this one empty
+    user_reason: str | None
+    updated_by: str | None
+    updated_at: datetime | None
+    source: CellOut | None = None
+
+
+class LocationDetailOut(LocationOut):
+    numbers: dict[str, NumberDetailOut] = {}  # type: ignore[assignment]
+
+    @classmethod
+    def from_detail(cls, detail: PlaceDetail) -> Self:
+        numbers = {}
+        for v in detail.row.values:
+            cell = detail.cells.get(v.field)
+            source = CellOut.model_validate(cell) if cell else None
+            numbers[v.field] = NumberDetailOut.model_validate(v).model_copy(update={"source": source})
+        update = cls._joined(detail.row) | {"numbers": numbers}
+        return cls.model_validate(detail.row.place).model_copy(update=update)
+
+
+class ChangeValue(BaseModel):
+    """Either an own ``value``, or ``choose`` which version counts."""
+
+    model_config = ConfigDict(extra="forbid")
+    value: StrictInt | StrictFloat | StrictStr | None = Field(default=None, examples=[1040])
+    choose: Slot | None = None
+    reason: str = Field(min_length=1, max_length=NOTE_MAX, examples=["Counted again in March"])
+
+    @model_validator(mode="after")
+    def _one_of_two(self) -> Self:
+        if (self.value is None) == (self.choose is None):
+            raise ValueError("send either value or choose")
+        return self
+
+
+class SetRate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # Required, so that null ("back to the template's value, or to the plan's") is said on purpose.
+    value: StrictFloat | None = Field(examples=[40])
+    # Only for this health area; empty: the whole plan.
+    location_id: str | None = Field(default=None, max_length=CODE_MAX, pattern=CODE_PATTERN)
+    note: str | None = Field(default=None, max_length=NOTE_MAX)
+
+
+class RateOut(_FromRow):
+    key: str
+    category: str
+    value: float
+    unit: str | None
+    default_value: float
+    source: str
+    location_id: str | None
+    location_name: str | None = None
+    note: str | None
+    is_confirmed: bool
+    changed_by: str | None
+    changed_at: datetime | None
+
+    @classmethod
+    def from_row(cls, row: RateRow) -> Self:
+        return cls.model_validate(row.rate).model_copy(update={"location_name": row.location_name})

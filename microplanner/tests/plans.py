@@ -1,0 +1,112 @@
+"""Drives the plan screens of one plan in tests."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi.testclient import TestClient
+
+from tests.api import ME, upload
+from tests.places import Places
+from tests.screen import Screen, map_messy
+from tests.workbooks import Rows, xlsx
+
+Json = dict[str, Any]
+HEADER = ["Health Area", "Site", "Village", "Population"]
+
+
+class Plan:
+    """The plan screens."""
+
+    def __init__(self, client: TestClient, plan_id: str) -> None:
+        self.client, self.plan_id, self.url = client, plan_id, f"/microplans/{plan_id}"
+
+    def _ok(self, response: Any) -> Any:
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    # -------------------------------------------------------- up to the matched places
+    def story(self) -> Plan:
+        """The messy CSV of docs/database.md, every place decided."""
+        screen = Screen(self.client, self.plan_id)
+        map_messy(screen, self.client, self.plan_id).confirm("messy_microplan")
+        return self.match()
+
+    def villages(self, rows: Rows, *, more: list[str] | None = None, **form: str) -> str:
+        """Upload these rows as "Villages"; ``more``: headers after the population. Returns the file id."""
+        data = xlsx({"Villages": [[*HEADER, *(more or [])], *rows]})
+        file = upload(self.client, self.plan_id, f"{len(rows)}.xlsx", data, **form)
+        Screen(self.client, self.plan_id).propose().confirm("Villages")
+        self.match()
+        return str(file["id"])
+
+    def match(self) -> Plan:
+        """What HCM does not know is a new place."""
+        places = Places(self.client, self.plan_id).match()
+        for place in places.body["places"]:
+            if place["status"] in ("suggested", "unmatched"):
+                url = f"{places.url}/{place['id']}"
+                self._ok(self.client.patch(url, json={"boundary_code": None}, headers=ME))
+        return self
+
+    # -------------------------------------------------------- the plan
+    def post_build(self) -> Any:
+        return self.client.post(f"{self.url}/plan", headers=ME)
+
+    def build(self) -> Json:
+        return dict(self._ok(self.post_build()))
+
+    def reopen(self) -> Json:
+        return dict(self._ok(self.client.post(f"{self.url}/plan/reopen", headers=ME)))
+
+    def places(self, **params: Any) -> list[Json]:
+        return list(self._ok(self.client.get(f"{self.url}/plan/locations", params=params)))
+
+    def place(self, name: str) -> Json:
+        [found] = [p for p in self.places(limit=500) if p["name"] == name]
+        return dict(self._ok(self.client.get(f"{self.url}/plan/locations/{found['id']}")))
+
+    def number(self, name: str, field: str) -> Json:
+        return dict(self.place(name)["numbers"][field])
+
+    def finals(self, name: str, *fields: str) -> list[Any]:
+        numbers = self.place(name)["numbers"]
+        return [numbers[f]["final_value"] for f in fields]
+
+    def patch(self, name: str, field: str, **body: Any) -> Any:
+        url = f"{self.url}/plan/locations/{self.place(name)['id']}/values/{field}"
+        return self.client.patch(url, json={"reason": "test"} | body, headers=ME)
+
+    def override(self, name: str, field: str, value: Any, reason: str = "test") -> Json:
+        return dict(self._ok(self.patch(name, field, value=value, reason=reason)))
+
+    def choose(self, name: str, field: str, slot: str) -> Json:
+        return dict(self._ok(self.patch(name, field, choose=slot)))
+
+    # -------------------------------------------------------- rates and issues
+    def rates(self) -> dict[tuple[str, str | None], Json]:
+        """By key and health area; None: the whole plan."""
+        rates = self._ok(self.client.get(f"{self.url}/rates"))
+        return {(r["key"], r["location_name"]): r for r in rates}
+
+    def patch_rate(self, key: str, value: Any, *, area: str | None = None, note: str | None = None) -> Any:
+        body = {"value": value, "note": note, "location_id": self.place(area)["id"] if area else None}
+        return self.client.patch(f"{self.url}/rates/{key}", json=body, headers=ME)
+
+    def rate(self, key: str, value: Any, *, area: str | None = None, note: str | None = None) -> None:
+        self._ok(self.patch_rate(key, value, area=area, note=note))
+
+    def issues(self, rule: str) -> list[Json]:
+        """Open ones first."""
+        return [i for i in self._ok(self.client.get(f"{self.url}/issues")) if i["rule"] == rule]
+
+    def open_issues(self) -> set[str]:
+        issues = self._ok(self.client.get(f"{self.url}/issues"))
+        return {i["rule"] for i in issues if i["status"] == "open"}
+
+    def decide(self, issue: Json, decision: str, note: str | None = None) -> Any:
+        url = f"{self.url}/issues/{issue['id']}/decision"
+        return self.client.post(url, json={"decision": decision, "note": note}, headers=ME)
+
+    def log(self) -> list[Json]:
+        return list(self._ok(self.client.get(f"{self.url}/change-log")))

@@ -8,8 +8,8 @@
 * :func:`decide_issue` records the user's decision and logs it. Issues in :data:`SOLVED_BY_DOING` can't be
   decided; they close when the work they ask for is done.
 
-Not yet in L0: running ``suggested_fix`` on Accept, and the Edit button (it needs the user's own value).
-Both arrive in L5, once the commands they run (``set_override``, ``set_assumption``...) exist.
+The user's Accept also runs the ``suggested_fix``: see ``planning/fixes.py``, which the API calls. The Edit
+button (the user's own value instead of the suggested one) arrives in L5.
 """
 
 from __future__ import annotations
