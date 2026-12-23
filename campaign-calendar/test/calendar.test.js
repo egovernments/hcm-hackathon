@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import http from "node:http";
 import { createApp } from "../app.js";
 import { readForm, replyTo } from "../lib/ask.js";
 import { createReader } from "../lib/claude.js";
+import { momentInZone } from "../lib/dates.js";
 import { districtFinder, parseCsv, readCampaignCsv, readDate } from "../lib/csv.js";
-import { applyHcm, fetchHcm, fromHcm } from "../lib/hcm.js";
+import { applyHcm, createHcmDraft, fetchHcm, fromHcm } from "../lib/hcm.js";
 import { buildIcs, fold } from "../lib/ics.js";
 import { createNotifier } from "../lib/notify.js";
 import { findOverlaps, suggestClearDates } from "../lib/overlaps.js";
@@ -79,14 +81,14 @@ test("ICS uses exclusive end dates, escapes text and folds long lines", () => {
   assert.equal(fold("x".repeat(200)).replaceAll("\r\n ", ""), "x".repeat(200));
 });
 
-const start = async (t, { readQuestion = null, mail = true } = {}) => {
+const start = async (t, { readQuestion = null, createDraft = null, mail = true } = {}) => {
   const store = openStore(":memory:");
   const orgs = await seed(store, { today: TODAY });
   const inbox = [];
   const config = { timeZone: "Asia/Kolkata", windowDays: 7, publicUrl: "http://localhost" };
   const mailer = mail ? { sendMail: async (m) => { inbox.push(m); } } : null;
   const notifier = createNotifier({ store, mailer, from: "calendar@example.org", publicUrl: config.publicUrl, windowDays: 7, today: () => TODAY });
-  const server = createApp({ store, notifier, config, readQuestion, now: () => NOW });
+  const server = createApp({ store, notifier, config, readQuestion, createDraft, now: () => NOW });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => { server.close(); server.closeAllConnections(); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -416,6 +418,10 @@ test("a cancelled campaign never takes a calendar row from a live one", async ()
   const { bars, hidden } = layoutWeek([campaign("a", "cancelled"), campaign("b", "confirmed"), campaign("c", "planned")], week, 2);
   assert.deepEqual(bars.map((b) => b.campaign.id), ["b", "c"]);
   assert.equal(hidden[0], 1);
+  // One that needs attention takes the first row, and a gap beside it is used
+  const urgent = { id: "u", status: "planned", start: "2027-01-22", end: "2027-01-24" }, early = { id: "e", status: "planned", start: "2027-01-18", end: "2027-01-19" };
+  const placed = layoutWeek([campaign("a", "confirmed"), early, urgent], week, 1, (x) => x.id === "u");
+  assert.deepEqual([placed.bars.map((b) => [b.campaign.id, b.lane]), placed.hidden], [[["u", 0], ["e", 0]], [1, 1, 1, 1, 1, 1, 1]]);
 });
 
 /** A partner campaign and an HCM one that meet in Sagara and Ashwati, with an HCM read that can move the second. */
@@ -663,7 +669,37 @@ test("answers use the calendar's own rules, and suggestions never repeat a quest
   const both = replyTo({ kind: "checks", checks: [{ check: "coming", district: "D1" }, { check: "coming", district: "D2" }] }, context);
   assert.deepEqual(both.next[0].form.checks.map((x) => [x.check, x.district]), [["overlaps", "D1"], ["overlaps", "D2"]]); // about both lists
   assert.match(say({ check: "campaign", ids: ["gone"] }).answers[0].text, /no longer/);
-  assert.equal(replyTo({ kind: "unrelated" }, context).next.length, 2);
+});
+
+test("a message it cannot answer leads back to the conversation, with new suggestions each time", () => {
+  const campaigns = [c("a", "2027-02-01", "2027-02-03", "Vitamin A"), c("b", "2027-02-04", "2027-02-05", "Measles-rubella"), c("d", "2027-04-01", "2027-04-02", "Polio", ["D2"])];
+  const overlaps = findOverlaps(campaigns, 7).map((o) => ({ ...o, joint: [], settled: false, decision: null }));
+  const context = { ...askRules, campaigns, overlaps, windowDays: 7, nameOf: (code) => districts.find((d) => d.code === code).name, here: null };
+  const lost = { kind: "unrelated" }, labels = (asked, form = lost) => replyTo(form, context, asked).next.map((s) => s.label);
+  assert.deepEqual(labels([]), ["What is coming to Ashwati?", "When is Ashwati free next?", "Which overlaps still need a decision?"]); // the busiest district
+  assert.equal(new Set([...labels([]), ...labels([lost])]).size, 6);
+  assert.equal(new Set([...labels([lost]), ...labels([lost, { kind: "read_only" }])]).size, 6);
+  const belur = one({ check: "coming", district: "D2" });
+  assert.deepEqual(labels([belur]), ["When is Belur, North free next?", "What overlaps in Belur, North?", "What is on in the next 2 weeks?"]); // not the question already asked
+  assert.deepEqual(labels([lost, belur]), labels([belur])); // earlier off-topic messages do not push the district away
+  // Every suggestion is a form that passes the check unchanged, or it could be offered again after it was used
+  [[], [lost], [lost, lost], [belur]].forEach((asked) => replyTo(lost, context, asked).next.forEach((s) => assert.deepEqual(JSON.stringify(readForm(s.form, context)), JSON.stringify(s.form))));
+  assert.match(replyTo(one({ check: "overlaps", open: true }), context).answers[0].text, /1 overlap without a decision/);
+  assert.equal(replyTo(lost, { ...context, campaigns: [], overlaps: [] }).next.length, 3);
+});
+
+test("asking to add a campaign opens the form with what was said, and saves nothing", () => {
+  const context = { ...askRules, campaigns: [c("a", "2027-03-02", "2027-03-03")], overlaps: [], windowDays: 7, nameOf: (code) => districts.find((d) => d.code === code).name, here: null };
+  const add = (...checks) => replyTo(readForm({ kind: "add", checks }, context), context);
+  const empty = add();
+  assert.deepEqual([empty.next[0].label, empty.next[0].add], ["Add a campaign", {}]);
+  assert.ok(empty.next.length > 1);
+  const full = add({ check: "dates", district: "ashwati", start: "2027-03-01", end: "2027-03-03", category: "polio" });
+  assert.deepEqual(full.next[0].add, { districts: ["D1"], start: "2027-03-01", end: "2027-03-03", category: "Polio" });
+  assert.match(full.answers[0].text, /1 campaign on these dates/);
+  assert.match(full.next[1].label, /^Use .* instead$/);
+  assert.deepEqual(readForm(full.form, context), full.form); // the browser sends it back
+  assert.deepEqual(add({ district: "Atlantis", start: "2026-01-01", end: "x", category: null }).next[0].add, {}); // unusable details are left out
 });
 
 test("only questions and district names reach the AI, and its failure is explained", async (t) => {
@@ -721,4 +757,177 @@ test("Claude's reply is used only when it is complete", async () => {
   reply = { stop_reason: "refusal", content: [] };
   assert.deepEqual(await read(question), { kind: "unrelated" });
   for (const stop_reason of ["max_tokens", "schema_enforcement_failed"]) { reply = { stop_reason, content: [{ type: "text", text: '{"kind":' }] }; await assert.rejects(read(question)); }
+});
+
+/** Answers like HCM: a boundary tree, project types, and campaigns whose names are unique while they are drafts. */
+const standInHcm = async (t) => {
+  const hcm = { campaigns: [], created: 0, loseAnswer: false, down: false, types: ["Bednet", "POLIO"] };
+  const node = (code, boundaryType, children = []) => ({ code, boundaryType, children });
+  const tree = [node("IN", "Country", [node("ST", "State", [node("DEMO_SAGARA", "LGA", [node("W1", "Ward")]), node("DEMO_ASHWATI", "LGA")])])];
+  const server = http.createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const path = req.url.split("?")[0], reply = (status, body) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+    if (hcm.down) return reply(503, {});
+    if (path === "/user/oauth/token") return reply(200, { access_token: "t", UserRequest: {} });
+    const body = JSON.parse(raw), c = body.CampaignDetails;
+    if (path.includes("boundary-relationships")) return reply(200, { TenantBoundary: [{ boundary: tree }] });
+    if (path.includes("localization")) return reply(200, { messages: [] });
+    if (path.includes("mdms")) return reply(200, { mdms: hcm.types.map((code) => ({ isActive: true, data: { code, beneficiaryType: code === "Bednet" ? "HOUSEHOLD" : "INDIVIDUAL" } })) });
+    if (path.endsWith("/search")) return reply(200, { CampaignDetails: hcm.campaigns.filter((x) => x.isActive && (!c.campaignName || x.campaignName === c.campaignName)) });
+    if (hcm.campaigns.some((x) => x.isActive && x.status === "drafted" && x.campaignName === c.campaignName)) return reply(400, { Errors: [{ code: "CAMPAIGN_NAME_ERROR" }] });
+    const made = { ...c, id: `id-${++hcm.created}`, campaignNumber: `CMP-${hcm.created}`, status: "drafted" };
+    hcm.campaigns.push(made);
+    return hcm.loseAnswer ? reply(504, {}) : reply(200, { CampaignDetails: made });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const settings = { baseUrl: `http://127.0.0.1:${server.address().port}`, tenantId: "t", username: "u", password: "p", hierarchyType: "ADMIN", districtLevel: "LGA" };
+  return Object.assign(hcm, { settings, createDraft: (campaign) => createHcmDraft(campaign, "Asia/Kolkata", settings) });
+};
+/** A partner campaign that a coordinator can turn into a draft, and a way to read HCM again. */
+const draftSetup = async (t) => {
+  const hcm = await standInHcm(t);
+  const app = await start(t, { createDraft: hcm.createDraft });
+  const trust = await app.signedIn("Child Health Trust"), cell = await app.signedIn("State Coordination Cell"), network = await app.signedIn("Malaria Relief Network");
+  const { id } = (await trust("POST", "/api/campaigns", { ...CAMPAIGN, name: "Polio round 2", status: "confirmed", source: "DHIS2" })).json;
+  const act = (call, action, reason) => call("POST", `/api/campaigns/${id}/hcm`, { action, reason });
+  const seen = async (call = trust) => (await call("GET", "/api/campaigns")).json.campaigns.find((x) => x.id === id);
+  const missing = new Set();
+  const sync = async (extra = {}) => applyHcm(app.store, await fetchHcm(hcm.settings), { timeZone: "Asia/Kolkata", districtLevel: "LGA", missing, ...extra });
+  return { ...app, hcm, trust, cell, network, id, act, seen, sync };
+};
+
+test("a day in HCM starts and ends in the calendar's time zone", () => {
+  assert.equal(new Date(momentInZone("2027-03-01", "00:00:00", "Asia/Kolkata")).toISOString(), "2027-02-28T18:30:00.000Z");
+  assert.equal(new Date(momentInZone("2027-03-01", "23:59:59", "America/Lima")).toISOString(), "2027-03-02T04:59:59.000Z");
+});
+
+test("a partner asks, a coordinator creates the draft, and the calendar keeps one campaign that follows HCM", async (t) => {
+  const { hcm, trust, cell, network, client, id, act, seen, sync, store } = await draftSetup(t);
+  await sync(); // the example HCM campaigns are not in this HCM
+  assert.deepEqual([(await seen()).hcm.status, (await seen()).hcm.problem], [null, null]);
+  assert.equal((await seen(network)).hcm, undefined);
+  assert.equal((await act(network, "ask")).status, 403);
+  assert.equal((await act(client(), "ask")).status, 401);
+  assert.equal((await act(cell, "create")).status, 409); // nobody asked
+  assert.equal((await act(trust, "ask")).status, 200);
+  assert.equal((await act(trust, "create")).status, 403);
+  assert.equal((await seen(cell)).hcm.status, "asked");
+
+  const both = await Promise.all([act(cell, "create"), act(cell, "create")]); // pressed twice
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(hcm.created, 1);
+  const [sent] = hcm.campaigns;
+  assert.deepEqual([sent.action, sent.projectType, sent.additionalDetails.beneficiaryType], ["draft", "POLIO", "INDIVIDUAL"]);
+  assert.deepEqual(sent.boundaries.map((b) => [b.code, b.type, b.isRoot, b.parent, b.includeAllChildren]), [["IN", "Country", true, undefined, false], ["ST", "State", false, "IN", false], ["DEMO_SAGARA", "LGA", false, "ST", true]]);
+
+  const now = await seen(client());
+  assert.deepEqual([now.inHcm, now.org, now.source, now.status, now.hcm], ["CMP-1", "Child Health Trust", "DHIS2", "planned", undefined]);
+  assert.match((await trust("PUT", `/api/campaigns/${id}`, CAMPAIGN)).json.message, /now in HCM/);
+  const link = (microplan, call = trust, more = {}) => call("PUT", `/api/campaigns/${id}`, { microplan, ...more });
+  assert.equal((await link("https://plan.example.org/a")).status, 200); // the one thing HCM does not hold
+  assert.equal((await link("http://plan.example.org")).status, 400);
+  assert.equal((await link("https://other.example.org", network)).status, 403);
+  assert.equal((await link("https://plan.example.org/b", trust, { name: "Other" })).status, 409);
+  assert.deepEqual([(await seen()).microplan, (await seen()).name, (await seen(client())).microplan], ["https://plan.example.org/a", "Polio round 2", undefined]);
+  Object.assign(sent, { startDate: Date.UTC(2027, 2, 8), endDate: Date.UTC(2027, 2, 9), status: "created" });
+  await sync({ exclude: /polio/i }); // a linked campaign is never hidden
+  assert.deepEqual([(await seen()).start, (await seen()).end, (await seen()).status], ["2027-03-08", "2027-03-09", "confirmed"]);
+  assert.equal((await seen()).microplan, "https://plan.example.org/a"); // reading HCM keeps it
+  await link("");
+  assert.equal((await seen()).microplan, undefined);
+  assert.equal(store.campaigns().filter((x) => x.name === "Polio round 2").length, 1);
+});
+
+test("a draft removed in HCM gives the partner's entry back; a started campaign is cancelled", async (t) => {
+  const { hcm, trust, cell, id, act, seen, sync } = await draftSetup(t);
+  await act(trust, "ask"); await act(cell, "create");
+  Object.assign(hcm.campaigns[0], { startDate: Date.UTC(2027, 2, 8), endDate: Date.UTC(2027, 2, 9) });
+  await sync();
+  hcm.campaigns[0].isActive = false;
+  await sync();
+  assert.equal((await seen()).inHcm, "CMP-1"); // one missing read is not enough
+  await sync();
+  const back = await seen();
+  assert.deepEqual([back.inHcm, back.start, back.end, back.status, back.hcm.status], [null, "2027-03-01", "2027-03-04", "confirmed", "returned"]);
+  assert.equal((await trust("PUT", `/api/campaigns/${id}`, { ...CAMPAIGN, name: "Polio round 2" })).status, 200);
+
+  await act(trust, "ask"); await act(cell, "create");
+  hcm.campaigns[1].status = "created";
+  await sync();
+  hcm.campaigns[1].isActive = false;
+  await sync(); await sync();
+  assert.deepEqual([(await seen()).status, (await seen()).inHcm], ["cancelled", null]);
+});
+
+test("when HCM fails or says no, nothing changes here, and trying again never makes a second draft", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { hcm, trust, cell, act, seen } = await draftSetup(t);
+  await act(trust, "ask");
+  hcm.down = true;
+  assert.equal((await act(cell, "create")).status, 502);
+  assert.equal((await seen()).hcm.status, "asked");
+  hcm.down = false; hcm.types = ["Bednet"];
+  assert.match((await act(cell, "create")).json.message, /not set up for Polio/);
+  hcm.types = ["POLIO"]; hcm.campaigns.push({ campaignName: "Polio round 2", isActive: true, status: "drafted" });
+  assert.match((await act(cell, "create")).json.message, /already has a campaign called/);
+  hcm.campaigns.length = 0; hcm.loseAnswer = true; // created, but the answer never arrived
+  assert.equal((await act(cell, "create")).status, 502);
+  hcm.loseAnswer = false;
+  assert.equal((await act(cell, "create")).json.reference, "CMP-1");
+  assert.equal(hcm.created, 1);
+});
+
+test("a draft is offered only for campaigns HCM can take, and a request can be withdrawn or declined", async (t) => {
+  const { trust, cell, id, act, seen } = await draftSetup(t);
+  const change = (changes) => trust("PUT", `/api/campaigns/${id}`, { ...CAMPAIGN, name: "Polio round 2", ...changes });
+  await change({ category: "Vitamin A" });
+  assert.equal((await seen()).hcm, undefined);
+  assert.match((await act(trust, "ask")).json.message, /no campaign type for Vitamin A/);
+  await change({ start: TODAY });
+  assert.match((await act(trust, "ask")).json.message, /after today/);
+  await change({ end: CAMPAIGN.start });
+  assert.match((await seen()).hcm.problem, /after the start/);
+  await change({});
+  await act(trust, "ask"); await act(trust, "withdraw");
+  assert.equal((await seen()).hcm.status, null);
+  await act(trust, "ask");
+  assert.equal((await act(cell, "decline", " ")).status, 400);
+  await act(cell, "decline", "Use the state plan");
+  assert.deepEqual([(await seen()).hcm.status, (await seen()).hcm.reason], ["declined", "Use the state plan"]);
+  assert.equal((await act(trust, "ask")).status, 200);
+});
+
+test("a joint round and an import survive the move to HCM, and both sides hear about the draft", async (t) => {
+  const { hcm, inbox, notifier, trust, cell, network, id, act, seen, store } = await draftSetup(t);
+  const contact = async (call, email) => {
+    await call("POST", "/api/contact", { email });
+    await call("POST", `${/http:\/\/localhost(\/subscription\?token=\S+)/.exec(inbox.findLast((m) => m.to === email).text)[1]}&action=confirm`);
+  };
+  await contact(trust, "trust@example.org"); await contact(cell, "cell@example.org");
+  const { id: other } = (await network("POST", "/api/campaigns", { ...CAMPAIGN, name: "Nets", category: "Bednet distribution" })).json;
+  const key = [id, other].sort().join("|");
+  assert.equal((await trust("POST", "/api/rounds", { key, districts: ["DEMO_SAGARA"], shared: ["visit"], start: "2027-03-01", end: "2027-03-04", lead: store.one("SELECT org_id FROM campaigns WHERE id = ?", id).org_id, replyBy: "2027-01-10" })).status, 200);
+  const csv = `reference,name,category,districts,start_date,end_date\n${store.one("SELECT reference FROM campaigns WHERE id = ?", id).reference},Old name,Polio,DEMO_SAGARA,2027-04-01,2027-04-02`;
+  await act(trust, "ask"); await notifier.run();
+  assert.match(inbox.findLast((m) => m.to === "cell@example.org").text, /Child Health Trust asks for a draft of Polio round 2 in HCM/);
+  await act(cell, "create"); await notifier.run();
+  assert.match(inbox.findLast((m) => m.to === "trust@example.org").text, /State Coordination Cell created a draft .*: CMP-1/);
+  assert.equal(hcm.campaigns.length, 1);
+  assert.equal((await trust("POST", "/api/import", { csv, save: true })).json.unchanged, 1);
+  assert.equal((await seen()).name, "Polio round 2");
+  const round = (await trust("GET", "/api/rounds")).json.rounds.at(-1);
+  assert.equal((await network("POST", `/api/rounds/${round.id}/answer`, { answer: "yes" })).json.status, "agreed");
+});
+
+test("if HCM is read before the draft is linked, the extra copy goes away", () => {
+  const store = openStore(":memory:");
+  const org = store.createOrg("Partner"), base = { name: "P", category: "Polio", start: "2027-03-01", end: "2027-03-04", status: "planned", districts: ["D1"] };
+  const { id } = store.addCampaign(org.id, { ...base, source: "Manual entry" });
+  store.saveCampaign(store.systemOrg("HCM").id, { ...base, reference: "CMP-9", source: "HCM" });
+  store.overlaps(7);
+  store.joinHcm(id, "CMP-9", "Cell");
+  assert.deepEqual(store.campaigns().map((x) => x.inHcm), ["CMP-9"]);
+  assert.equal(store.all("SELECT * FROM overlaps").length, 0);
 });
