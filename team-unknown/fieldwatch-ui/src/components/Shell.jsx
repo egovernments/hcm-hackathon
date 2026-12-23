@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Button, Modal, Notice, useToast } from "./ui.jsx";
 import { useHealth, useLiveUpdates, useLogout, useMe, useReplay, useReplayControl } from "../hooks/fieldwatch/index.js";
 import { API_MODE } from "../services/http.js";
@@ -97,7 +97,7 @@ const LIVE_PILL = {
 export function Logo({ size = 26 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 26 26" aria-hidden="true">
-      <circle cx="13" cy="13" r="12" fill="none" stroke="#fff" strokeWidth="2" />
+      <circle cx="13" cy="13" r="12" fill="none" stroke="currentColor" strokeWidth="2" />
       <path d="M7 14l4 4 8-9" fill="none" stroke="#f47738" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -120,24 +120,6 @@ function Header({ me, live }) {
           <small>Field activity and anomaly flags</small>
         </span>
       </NavLink>
-      <nav className="fw-nav" aria-label="Main">
-        <NavLink to="/" end>Flags</NavLink>
-        <NavLink to="/rules">Rules</NavLink>
-        {canReviewCampaign(me) && (
-          <NavLink to="/learned-rules" aria-label="Learned rules">
-            <span className="fw-nav-long">Learned rules</span>
-            <span className="fw-nav-short" aria-hidden="true">Learned</span>
-          </NavLink>
-        )}
-        <NavLink to="/scoreboard">Scoreboard</NavLink>
-        {canReviewCampaign(me) && (
-          // "Review" where the header is tight; the link's name stays "Campaign review".
-          <NavLink to="/campaign-review" aria-label="Campaign review">
-            <span className="fw-nav-long">Campaign review</span>
-            <span className="fw-nav-short" aria-hidden="true">Review</span>
-          </NavLink>
-        )}
-      </nav>
       <div className="fw-header-status">
         <span className={`fw-pill ${API_MODE === "engine" ? "engine" : "mock"}`} title={mode.title}>{mode.label}</span>
         <span className="fw-pill" title={status.title}>
@@ -165,6 +147,70 @@ function Header({ me, live }) {
         />
       </div>
     </header>
+  );
+}
+
+const ICONS = {
+  expand: "M6.4 6 5 7.4 9.6 12 5 16.6 6.4 18l6-6zm7 0L12 7.4l4.6 4.6-4.6 4.6 1.4 1.4 6-6z",
+  collapse: "M17.6 6 19 7.4 14.4 12l4.6 4.6-1.4 1.4-6-6zm-7 0L12 7.4 7.4 12l4.6 4.6-1.4 1.4-6-6z",
+  flag: "M14.4 6 14 4H5v17h2v-7h5.6l.4 2h7V6z",
+  rules: "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z",
+  learned: "M9 21h6v-1.5H9V21zm3-19a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zm2.4 11.2-.4.3V16h-4v-2.5l-.4-.3a5 5 0 1 1 4.8 0z",
+  score: "M5 9.2h3V19H5V9.2zM10.6 5h2.8v14h-2.8V5zm5.6 8H19v6h-2.8v-6z",
+  review: "M19 3h-4.2a3 3 0 0 0-5.6 0H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm-2 14-4-4 1.4-1.4L10 14.2l6.6-6.6L18 9l-8 8z",
+};
+
+const RAIL_KEY = "fieldwatch.rail";
+
+/**
+ * The side rail: icons whose label shows on hover and focus. It expands to show
+ * the labels, and the choice is remembered. On a phone it is a labelled row.
+ */
+function SideNav({ me }) {
+  const { pathname } = useLocation();
+  const [wide, setWide] = useState(() => localStorage.getItem(RAIL_KEY) === "wide");
+  const toggle = () => {
+    localStorage.setItem(RAIL_KEY, wide ? "narrow" : "wide");
+    setWide(!wide);
+  };
+  const items = [
+    { to: "/", icon: "flag", label: "Flags", on: pathname === "/" || pathname.startsWith("/flags/") },
+    { to: "/rules", icon: "rules", label: "Rules" },
+    ...(canReviewCampaign(me) ? [{ to: "/learned-rules", icon: "learned", label: "Learned rules" }] : []),
+    { to: "/scoreboard", icon: "score", label: "Scoreboard" },
+    ...(canReviewCampaign(me) ? [{ to: "/campaign-review", icon: "review", label: "Campaign review" }] : []),
+  ];
+  return (
+    <nav className={`fw-rail ${wide ? "wide" : ""}`} aria-label="Main">
+      <div>
+        {items.map((i) => (
+          <Link key={i.to} to={i.to} aria-current={i.on ?? pathname === i.to ? "page" : undefined}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d={ICONS[i.icon]} /></svg>
+            <span>{i.label}</span>
+          </Link>
+        ))}
+        <button type="button" aria-expanded={wide} aria-label="Menu labels" onClick={toggle}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d={wide ? ICONS.collapse : ICONS.expand} /></svg>
+          <span aria-hidden="true">{wide ? "Collapse" : "Expand"}</span>
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+const PAGES = { "/rules": "Rules", "/learned-rules": "Learned rules", "/scoreboard": "Scoreboard", "/campaign-review": "Campaign review" };
+
+function Breadcrumbs() {
+  const { pathname } = useLocation();
+  const flagId = pathname.match(/^\/flags\/([^/]+)/)?.[1];
+  const here = flagId ? `#${flagId}` : PAGES[pathname];
+  if (!here) return null; // the flag queue is the top of the site
+  return (
+    <nav className="fw-crumbs" aria-label="Breadcrumb">
+      <Link to="/">Flags</Link>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{here}</span>
+    </nav>
   );
 }
 
@@ -208,7 +254,7 @@ export function SignedInShell() {
   const location = useLocation();
   const live = useLiveUpdates(!!me);
   const topRef = useTopHeight(!!me);
-  // A new page opens at its top; choosing a flag (?flag=) keeps the place.
+  // A new page opens at its top.
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
@@ -225,10 +271,14 @@ export function SignedInShell() {
           <Header me={me} live={live} />
           {me.permissions?.replay && <ReplayBar tz={tz} />}
         </div>
-        <main id="main" className="fw-main">
-          <EngineNotice areas={me.areas} />
-          <Outlet />
-        </main>
+        <div className="fw-body">
+          <SideNav me={me} />
+          <main id="main" className="fw-main">
+            <Breadcrumbs />
+            <EngineNotice areas={me.areas} />
+            <Outlet />
+          </main>
+        </div>
       </div>
     </SessionContext.Provider>
   );

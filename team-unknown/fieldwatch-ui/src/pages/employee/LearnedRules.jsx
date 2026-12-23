@@ -153,8 +153,10 @@ export default function LearnedRules() {
   const running = run.isPending || last?.status === "RUNNING";
   return (
     <>
+      <div className="fw-page-head"><div>
       <h1>Learned rules</h1>
-      <p className="fw-muted">At the end of a campaign, FieldWatch looks back at it and suggests rules for the next one. You decide. No rule is removed, and nothing changes in the campaign that is running.</p>
+      <p>At the end of a campaign, FieldWatch looks back at it and suggests rules for the next one. You decide. No rule is removed, and nothing changes in the campaign that is running.</p>
+      </div></div>
       <Card>
         <div className="fw-card-head">
           <h2>{data.campaignNumber || "This campaign"}</h2>

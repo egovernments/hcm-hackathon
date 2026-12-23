@@ -182,7 +182,7 @@ src/
     server.js                 the mock engine, both profiles
   pages/employee/
     SignIn.jsx                demo user picker
-    Home.jsx                  counters, flag list, area map or table, flag panel
+    Home.jsx                  counters, area map or table, filters, flag table
     FlagDetails.jsx           full flag card: evidence, the day's activity, notes, trail
     Rules.jsx                 rules, editor + preview, drafts waiting, pause and switch on, version history
     CampaignReview.jsx        campaign manager's look back: outcome, rule review, areas for next round, CSV

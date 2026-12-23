@@ -1,14 +1,11 @@
-// Home: the user's areas, the flag list and the selected flag's card on one
-// screen (requirements doc, "What the supervisor sees"). The list and the card
-// sit side by side; the areas fold away above them.
+// Home: the flag queue. The day's numbers, the user's areas (folded), the
+// filters and one row per flag; "Review" opens the flag's own page.
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useId, useMemo, useState } from "react";
 import { AiTag, Card } from "../../components/ui.jsx";
 import { FlagFilters, FlagList, toQuery } from "../../components/FlagList.jsx";
 import { DayAdvice } from "../../components/DayAdvice.jsx";
 import { AreaMap, AreaTable } from "../../components/AreaMap.jsx";
-import { FlagPanel } from "../../components/FlagCard.jsx";
 import { useSession } from "../../components/Shell.jsx";
 import { isMissing, useAreas, useBrief, useCampaignNow, useFlagList, useRules, useSummary } from "../../hooks/fieldwatch/index.js";
 import { RULE_OPTIONS } from "../../utils/constants.js";
@@ -32,7 +29,7 @@ function Overview({ summary, brief, filters, onFilter }) {
   ];
   const isOn = (patch) => Object.entries(patch).every(([k, v]) => filters[k] === v);
   return (
-    <div className={`fw-overview ${brief === null ? "solo" : ""}`}>
+    <div className="fw-overview">
       <div className="fw-counters" role="group" aria-label="Today in your areas">
         {items.map((i) => {
           const on = isOn(i.patch);
@@ -73,14 +70,14 @@ const AREAS_KEY = "fw-areas-open";
 
 /**
  * The areas as a strip above the list: a map (when the engine serves shapes)
- * or a table, both of which filter the list. Folded at first so the list and
- * the chosen flag come first; opening it is remembered.
+ * or a table, both of which filter the list. Folded at first so the list
+ * comes first; opening it is remembered.
  */
 function AreasStrip({ me, areas, counts = [], selectedArea, onSelectArea }) {
   const noMap = isMissing(areas) || !!areas.error;
   const [view, setView] = useState("map");
   const [saved, setSaved] = useState(() => localStorage.getItem(AREAS_KEY));
-  // Folded until the user opens it, so the list and the card come first.
+  // Folded until the user opens it, so the list comes first.
   const open = saved === "open";
   const toggle = () => {
     const next = open ? "closed" : "open";
@@ -147,7 +144,6 @@ function AreasStrip({ me, areas, counts = [], selectedArea, onSelectArea }) {
 
 export default function Home() {
   const { me, tz } = useSession();
-  const [params, setParams] = useSearchParams();
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const query = useFlagList(toQuery(filters));
   const summary = useSummary();
@@ -155,24 +151,6 @@ export default function Home() {
   const rules = useRules();
   const brief = useBrief();
   const now = useCampaignNow();
-
-  const selectedId = params.get("flag") ? Number(params.get("flag")) : null;
-  const select = (id) => setParams(id ? { flag: String(id) } : {}, { replace: true });
-  // A tap in the list on a phone: the card sits below the list, so show it.
-  const cardRef = useRef(null);
-  const choose = (id, { keyboard = false } = {}) => {
-    select(id);
-    if (!keyboard && window.matchMedia("(max-width: 900px)").matches) {
-      requestAnimationFrame(() => cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
-    }
-  };
-
-  // Open the most urgent flag when nothing is chosen yet.
-  const first = query.data?.pages?.[0]?.Flags?.[0]?.id;
-  useEffect(() => {
-    if (selectedId == null && first != null) select(first);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [first, selectedId]);
 
   const areaOptions = useMemo(() => summary.data?.areas || [], [summary.data]);
   const setArea = (area) => setFilters((f) => ({ ...f, area }));
@@ -195,18 +173,11 @@ export default function Home() {
       />
       <div className="fw-home-stack">
         <AreasStrip me={me} areas={areas} counts={summary.data?.areas} selectedArea={filters.area} onSelectArea={setArea} />
-        <div className="fw-home">
-          <div className="fw-col-list">
-            <Card aria-label="Flag list">
-              <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters((f) => ({ ...DEFAULT_FILTERS, order: f.order }))} rules={ruleOptions} areas={areaOptions} />
-              <FlagList query={query} selectedId={selectedId} onSelect={choose} now={now} tz={tz} emptyText={emptyText(filters)}
-                order={filters.order} onOrder={(order) => setFilters((f) => ({ ...f, order }))} />
-            </Card>
-          </div>
-          <div className="fw-col-card" ref={cardRef}>
-            <FlagPanel id={selectedId} tz={tz} now={now} />
-          </div>
-        </div>
+        <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters((f) => ({ ...DEFAULT_FILTERS, order: f.order }))} rules={ruleOptions} areas={areaOptions} />
+        <Card className="fw-flush" aria-label="Flag queue">
+          <FlagList query={query} now={now} tz={tz} emptyText={emptyText(filters)}
+            order={filters.order} onOrder={(order) => setFilters((f) => ({ ...f, order }))} />
+        </Card>
       </div>
     </>
   );

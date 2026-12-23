@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DayAdvice } from "../src/components/DayAdvice.jsx";
 import { FlagList, toQuery } from "../src/components/FlagList.jsx";
@@ -52,7 +53,7 @@ test("shows nothing on the first day or with an older engine", async () => {
 });
 
 const flag = (id, more) => ({ id, title: `Flag ${id}`, severity: "high", status: "NEW", level: 1, areaPath: "d1/", ...more });
-const list = (page, props) => render(<FlagList query={{ data: { pages: [page] } }} onSelect={() => {}} tz="Asia/Kolkata" {...props} />);
+const list = (page, props) => render(<MemoryRouter><FlagList query={{ data: { pages: [page] } }} onSelect={() => {}} tz="Asia/Kolkata" {...props} /></MemoryRouter>);
 
 test("says why a flag comes first, and lets the user switch back", () => {
   const onOrder = vi.fn();

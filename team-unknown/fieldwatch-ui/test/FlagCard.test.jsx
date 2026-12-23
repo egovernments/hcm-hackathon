@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { FlagSummary } from "../src/components/FlagCard.jsx";
+import { FlagDecision, FlagSummary } from "../src/components/FlagCard.jsx";
 
 afterEach(cleanup);
 
@@ -12,7 +12,7 @@ const FLAG = {
   allowedActions: [], trail: [],
 };
 const show = (flag) =>
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FlagSummary flag={{ ...FLAG, ...flag }} /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FlagSummary flag={{ ...FLAG, ...flag }} /><FlagDecision flag={{ ...FLAG, ...flag }} /></MemoryRouter></QueryClientProvider>);
 
 test("an open flag with no allowed actions says why, and has no buttons", () => {
   show({});

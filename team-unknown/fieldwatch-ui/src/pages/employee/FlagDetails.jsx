@@ -2,7 +2,7 @@
 
 import { Link, useParams } from "react-router-dom";
 import { Card, ErrorState, Loader } from "../../components/ui.jsx";
-import { FlagSummary } from "../../components/FlagCard.jsx";
+import { FlagDecision, FlagStrip, FlagSummary } from "../../components/FlagCard.jsx";
 import { ActivityChart, EvidenceTable, Trail } from "../../components/FlagParts.jsx";
 import { ContextForm } from "../../components/ContextForm.jsx";
 import { AreaMap } from "../../components/AreaMap.jsx";
@@ -23,10 +23,7 @@ export default function FlagDetails() {
   if (flag.isLoading) return <Loader label="Loading flag" />;
   if (flag.error) {
     return (
-      <>
-        <Link className="fw-back" to="/">← All flags</Link>
-        <ErrorState error={flag.error} onRetry={flag.refetch} />
-      </>
+      <ErrorState error={flag.error} onRetry={flag.refetch} />
     );
   }
   const f = flag.data;
@@ -40,11 +37,20 @@ export default function FlagDetails() {
 
   return (
     <>
-      <Link className="fw-back" to={`/?flag=${f.id}`}>← All flags</Link>
+      <div className="fw-page-head">
+        <div>
+          <h1>{f.title}</h1>
+          <p>Worth checking, never a verdict. Look at the data, then choose the next step.</p>
+        </div>
+      </div>
       <div className="fw-detail">
         <div>
-          <Card>
-            <FlagSummary flag={f} tz={tz} now={now} variant="page" />
+          <Card className="fw-lead" aria-label="Flag at a glance">
+            <FlagStrip flag={f} tz={tz} now={now} />
+          </Card>
+          <Card className="fw-lead" aria-labelledby="why-h">
+            <h2 id="why-h" className="fw-section-title">Why this was flagged</h2>
+            <FlagSummary flag={f} tz={tz} />
           </Card>
           <Card aria-labelledby="ev-h">
             <h2 id="ev-h" className="fw-section-title">The data behind the flag</h2>
@@ -86,13 +92,17 @@ export default function FlagDetails() {
           </Card>
         </div>
         <div>
-          <Card aria-labelledby="ctx-h">
-            <h2 id="ctx-h" className="fw-section-title">Your notes on this flag</h2>
-            <ContextForm flag={f} otherFlags={others} />
+          <Card className="fw-lead" aria-labelledby="dec-h">
+            <h2 id="dec-h" className="fw-section-title">Decision</h2>
+            <FlagDecision flag={f} />
           </Card>
           <Card aria-labelledby="trail-h">
             <h2 id="trail-h" className="fw-section-title">Audit trail</h2>
             <Trail trail={f.trail} tz={tz} />
+          </Card>
+          <Card aria-labelledby="ctx-h">
+            <h2 id="ctx-h" className="fw-section-title">Your notes on this flag</h2>
+            <ContextForm flag={f} otherFlags={others} />
           </Card>
           <Card aria-labelledby="map-h">
             <h2 id="map-h" className="fw-section-title">Area: {areaLabel}</h2>
