@@ -10,7 +10,7 @@ from . import score
 from .feedback import Feedback
 from .score import SEVERITIES
 
-AREA = re.compile(r"\b[A-Z]{2}(?:_[A-Z0-9]+)+\b")
+AREA = re.compile(r"\b(?:[A-Z]{2}(?:_[A-Z0-9]+)+|[0-9A-Za-z]{22})\b")      # some campaigns have place codes of 22 random letters and digits
 TEAM = re.compile(r"\bTeam [0-9a-f]{8}\b")
 STAKE = {   # how many children (or records) one finding is about: decides the order inside a severity
     "COVERAGE_BELOW_PLAN": "end_short", "NO_DELIVERIES": "missing", "MISSED_CHILDREN": "missed", "REFUSALS_TODAY": "refused", "REFUSALS_TO_DATE": "refused",
@@ -204,13 +204,13 @@ def plan_id(plan: dict) -> str:
 
 
 def actions(sig: list[dict], F: dict, rules: dict, previous: dict, feedback: Feedback | None = None, shown: dict | None = None) -> list[dict]:
-    """First the priority of every problem, then the best plan for it (engine/score.py). One row per facility + rule + place; more than groupAbove places of one rule become one row.
-    previous: (facility, rule, area, worker) -> days in a row up to yesterday. shown: (facility, rule, plan) -> on how many of the last two days it was proposed."""
+    """First the priority of every problem, then the best plan for it (engine/score.py). One row per facility + rule + place; more than groupAbove places of one rule become one row. A problem of a worker always has its own row.
+    previous: (facility, rule, area, worker, product) -> days in a row up to the list before. shown: (facility, rule, plan) -> on how many of the last two days it was proposed."""
     R, run, S = {r["ruleId"]: r for r in rules["rules"]}, F["_run"], rules["penalty"]
     feedback, shown = feedback or Feedback([], S), shown or {}
     groups, everyone = defaultdict(list), len(F) - 1
     for s in sig:
-        s["days_in_a_row"] = previous.get((s["facility"], s["rule"], s["area"], s["worker"]), 0) + 1
+        s["days_in_a_row"] = previous.get((s["facility"], s["rule"], s["area"], s["worker"], s["evidence"].get("product", "")), 0) + 1
         groups[(s["facility"], s["rule"])].append(s)
     seen_in = Counter(rid for _, rid in groups)
     by = defaultdict(list)
@@ -218,7 +218,7 @@ def actions(sig: list[dict], F: dict, rules: dict, previous: dict, feedback: Fee
         rule, stake, x = R[rid], STAKE.get(rid), F[code]
         size = lambda s, stake=stake: s["evidence"].get(stake) or 0
         items.sort(key=lambda s: (-size(s), -s["days_in_a_row"], s["area"], s["worker"]))
-        for part in ([items] if len(items) > rules.get("groupAbove", 2) else [[s] for s in items]):
+        for part in ([items] if len(items) > rules.get("groupAbove", 2) and not items[0]["worker"] else [[s] for s in items]):
             n, total, streak = len(part), sum(map(size, part)), max(s["days_in_a_row"] for s in part)
             areas, workers = [s["area"] for s in part if s["area"]], [s["worker"] for s in part if s["worker"]]
             areas, workers = list(dict.fromkeys(areas)), list(dict.fromkeys(workers or part[0]["evidence"].get("workers", [])))
@@ -288,7 +288,7 @@ def fact_sheet(code: str, rows: list[dict], F: dict, day: str, feedback: Feedbac
     return {"facility": code, "day": day, "campaign_day": run["day_no"], "days_left": run["days_left"], "plan_percent": run["plan"], "complete_up_to": "yesterday" if run["partial"] else "today",
             "target": x["target"], "given_total": x["given_judged"], "coverage_percent": x["coverage"], "forecast_percent_at_this_pace": x["forecast"],
             "ward_average_coverage": round(sum(near) / len(near), 1) if near else None, "given_by_day": dict(sorted(x["by_day"].items())),
-            "children_per_team_today": x["per_team"], "extra_team_days_needed": x["team_days"], "visits_today": x["visits_today"], "refused_today": x["refused_today"],
+            ("children_per_team_yesterday" if run["partial"] else "children_per_team_today"): x["per_team"], "extra_team_days_needed": x["team_days"], "visits_today": x["visits_today"], "refused_today": x["refused_today"],
             "not_given_other_reason_today": x["not_given_other_today"], "children_dosed_again_today": x["repeats"],
             "teams_today": [{"team": team[w["worker"]], "children": w["given"], "first_dose": w["first_given"], "community": w["area"],
                              "community_children_so_far": run["totals"][w["area"]], "community_expected": run["expected"].get(w["area"])}

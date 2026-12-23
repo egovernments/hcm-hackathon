@@ -136,7 +136,8 @@ def test_what_the_ai_may_not_do(field, new, why):
 
 
 def test_severity_moves_one_step_and_critical_belongs_to_people():
-    at = lambda now, default="medium": learn.may_change({**OLD, "severity": now}, {**OLD, "severity": default}).get("severity")
+    ai_did = lambda new: [{"rule_id": RID, "field": "severity", "old_value": "", "new_value": new}]
+    at = lambda now, default="medium": learn.may_change({**OLD, "severity": now}, {**OLD, "severity": default}, ai_did(now)).get("severity")
     assert at("medium") == ["high", "low"] and at("low") == ["medium"] and at("low", "high") == ["medium"] and at("high", "low") == ["medium"]
     assert at("critical") is None and at("medium", "critical") is None
 

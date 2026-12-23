@@ -83,9 +83,9 @@ def test_widespread_does_not_hide_a_rule_without_that_setting():
     assert coverage(late)["severity"] == "critical"
 
 
-def test_many_teams_become_one_row():
+def test_every_worker_has_an_own_row():
     r = rows(data(worker_day=[worker(worker=f"{c * 8}-x", burst_minutes=6, burst_records=30) for c in "abcd"]))[0]
-    assert len(r) == 1 and r[0]["issue"].startswith("4 teams") and r[0]["children"] == 120 and "and 1 more" in r[0]["detail"]
+    assert [(x["workers"], x["children"], x["rank"]) for x in r] == [([f"{c * 8}-x"], 30, i) for i, c in enumerate("abcd", 1)] and "Team aaaaaaaa" in r[0]["action"]
 
 
 def evening(synced=3, waiting=1, given=190, **k):
@@ -104,6 +104,7 @@ def test_evening_list_judges_coverage_up_to_yesterday():
     assert "Counted up to yesterday" in r[0]["detail"] and "150 of 400" in r[0]["detail"]
     s = evaluate.fact_sheet(FAC, r, F, DAY)
     assert evaluate.summary(s, r).startswith("Up to yesterday 150 of 400 children were reached (37.5%), the plan was 50%.") and s["complete_up_to"] == "yesterday"
+    assert "children_per_team_yesterday" in s and "children_per_team_today" not in s          # the last full day is meant, so it is called that
 
 
 def test_no_coverage_alarm_where_teams_have_not_synced():

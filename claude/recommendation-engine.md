@@ -8,7 +8,7 @@ Python CLI + small FastAPI service. Per campaign day: read campaign data from Cl
 
 ```
 ClickHouse (source, read-only) -> facts.load -> evaluate.signals/actions <- MDMS rules, Postgres nba.penalty_input, previous run
-   -> [ai.answer per listed facility] -> Postgres (only store of our results) -> Superset (views) and app_api -> app
+   -> Postgres (only store of our results) -> [ai.answer per chosen facility -> store.save_ai] -> Superset (views) and app_api -> app
 app -> POST /insights/v1/decision/_create, /insights/v1/suggestion/_create -> nba.decision, nba.suggestion -> next day's penalty + AI facts
 nba.decision -> [learn.py, --learn-model] -> campaign's own MDMS record; suggestions for the type's default -> dashboard
 MDMS <- autofill (Kafka campaign topics: copies the type's default rules per campaign)
@@ -17,11 +17,12 @@ MDMS <- autofill (Kafka campaign topics: copies the type's default rules per cam
 ## Files
 | File | Role |
 |---|---|
-| `engine/run.py` | CLI `--campaign --from --to` (+ `--rules --as-of-time --ai-model --ai-facility --max-calls`); `run_day` orchestrates |
+| `engine/run.py` | CLI `--campaign --from --to` (+ `--rules --as-of-time --ai-model --ai-top --ai-facility --max-calls`); `run_day` orchestrates: list first, then `ai_texts` |
 | `engine/facts.py`, `engine/sql/*.sql` (14) | ClickHouse HTTP client, `lit()` escaping, extract (3 parallel queries, retry on concurrency limit) |
 | `engine/evaluate.py` | signals, cause-based plan choice, severity, grouping, ranking, AI fact sheet, rule summary |
 | `engine/score.py`, `engine/feedback.py` | priority/plan score; suitability from decisions; text scrubbing |
 | `engine/ai.py` | prompt, JSON schema, fact checker, one retry, answer cache |
+| `engine/wording.py` | checks on the sentence, for `ai.py` and `learn.py`: medical advice, blame, "nothing to do", links, a number given to the wrong team, one team in two places |
 | `engine/ruleset.py`, `engine/mdms.py`, `engine/autofill.py` | rule validation, MDMS client, per-campaign rule copies |
 | `engine/store.py`, `engine/app_api.py`, `engine/brief.py` | Postgres reads and writes; the three app calls; the list in the shape the app reads |
 | `engine/learn.py` | One AI call per campaign and day: feedback changes the campaign's rules inside fixed limits, and suggests changes to the default rules |
@@ -48,23 +49,24 @@ MDMS schema only requires `code`, `additionalProperties: true`; the real contrac
 
 ## Data stores
 **ClickHouse source (read, env `CH_*`):** `project_entity` (facility = `boundary_code`, target, start), `project_task_entity`, `project_beneficiary_entity`, `household_member_entity`, `stock_entity`, `stock_reconciliation_entity`, `boundary_hierarchy_localization_dim`.
-**Postgres (`NBA_PG`, schema `nba`), the only store of our results:** `run` (rules used, status, error), `signal` (read back for streaks), `facility_day` (summary, facts, AI fact sheet), `recommendation` (`is_current`, `rule_limit` = the limit in words, `team_names` = login names of `workers`; both used by the app list and Superset), `ai_answer` (cache), `decision` (accept or reject, once per supervisor, rule and rule version), `suggestion` (both append-only by trigger), `rule_change`, `rule_suggestion`; views `penalty_input` (one row per answer, else NO_RESPONSE; `solved_next_day`), `action_list` (`Limit`, `status` new / repeated / solved; solved is worked out in the view, no row is saved) and `facility_list` (Superset). One run saves the whole day in one transaction.
+**Postgres (`NBA_PG`, schema `nba`), the only store of our results:** `run` (rules used, status, error), `signal` (read back for streaks), `facility_day` (summary, facts, AI fact sheet), `recommendation` (`is_current`, `rule_limit` = the limit in words, `team_names` = login name of the one worker, text, empty when the row is not about one worker; both used by the app list and Superset), `ai_answer` (cache), `decision` (accept or reject, once per supervisor, rule and rule version), `suggestion` (both append-only by trigger), `rule_change`, `rule_suggestion`; views `penalty_input` (one row per answer, else NO_RESPONSE; `solved_next_day`), `action_list` (`Limit`, `status` new / repeated / solved; solved is worked out in the view, no row is saved) and `facility_list` (Superset). One run saves the whole day in one transaction; the AI's texts follow, one transaction per facility. In `penalty_input` `team_names` is a list: all names that the texts may have, so they can be hidden from the AI.
 **Kafka:** not used for the list. Autofill consumes `save-project-campaign-details`, `update-project-campaign-details`. No persister involved.
 
 ## API (`app_api.py`, default bind 127.0.0.1:8095)
 - `GET /health`: UP when Postgres answers.
 - Follows `insights-engine/docs/APP_API_CONTRACT.md` (a test compares with its example). Reads and writes schema `nba`, so that answers reach the penalty and the AI.
-- `POST /insights/v1/_search`: `campaignNumber`, `boundaryCode` (facility or one community); the newest day's cards. Most severe card first (`brief.py`). A card can hold more than one rule, each with its own `evidence`, `action` and `decision` (this supervisor's own answer). `team`: login names (`sql/teams.sql`), or the `TM-` code of the Superset dashboards where the source keeps the login encrypted, as in all kb data. `campaignDay` null: list not ready.
+- `POST /insights/v1/_search`: `campaignNumber`, `boundaryCode` (facility or one community); the newest day's cards. Most severe card first (`brief.py`). A card can hold more than one rule, each with its own `evidence`, `action` and `decision` (this supervisor's own answer). `team`: login name of one worker (`sql/teams.sql`), or the `TM-` code of the Superset dashboards where the source keeps the login encrypted, as in all kb data. `campaignDay` null: list not ready.
 - `POST /insights/v1/decision/_create`: `insightId`, `ACCEPTED|REJECTED`, `reason` and/or `reasonCode`. Once per supervisor, rule and rule version, or once per card when the AI wrote the action (`ASKED` in `app_api.py`); the same answer again is 200, another one 409. Answers to an AI text go to the AI only, not to the penalty or `learn.py`.
 - `POST /insights/v1/suggestion/_create`: `insightId`, `suggestion`, optional `id`; only after the answer.
 - Access: a role that may call this API (`engine/access.py`: the gateway's list in MDMS, exact address and role; only `HEALTH_FACILITY_SUPERVISOR` while the API is not in the list), and the boundary must be in a project of this campaign assigned to the login. The service asks HCM with its own login (`HCM_USERNAME`), because a supervisor may not call `/user/_details` or the staff search (401). If HCM has no project with this campaign number (older projects have a number each), the project's campaign type is compared instead. No setting switches this off for a DIGIT login; only laptop mode (`NBA_LOCAL=1` and no `HCM_BASE_URL`) has no check.
 - No caller elsewhere in the repo (grep for `insights/v1`, schema code): no app or web UI yet.
 
 ## AI step (`ai.py`)
-- Runs only with `--ai-model` (`claude-haiku-5-5|sonnet-5-6|opus-5-6`), only for `--ai-facility` codes listed, at most `--max-calls` (default 3) across the whole command; skipped if no critical/high/medium issue. In practice a demo switch.
+- Runs only with `--ai-model` (`claude-haiku-5-5|sonnet-5-6|opus-5-6`), for the `--ai-top N` most urgent facilities and the `--ai-facility` codes, at most `--max-calls` (default 3) across the whole command; skipped if no critical/high/medium issue.
+- Saved answers are used before the list is saved, new calls come after it. Two calls in a row without any answer stop the rest. What is missing goes to `nba.run.error`; the status stays `success`.
 - Input: one facility fact sheet (counts, coverage, boundary codes, "Team A" labels, standard actions, suitability, `past_feedback`). Output (json_schema): `summary`, one `actions[]` per non-low rank, `suggestions[]` (max `maxAiSuggestions`). `effort: low`, `max_tokens 8000`.
 - Cannot re-rank, change severity or generate SQL.
-- Validation (`ai.py:69-95`): ranks match; every number, area code, team label, unit present in the sheet; non-empty. One retry, then rule text stays. Cached by (sheet hash, model, prompt version).
+- Validation (`ai.problems`): ranks match; every number, area code, team label, unit present in the sheet; not empty, not too long; and the patterns of `wording.py`. One retry, then rule text stays. Cached by (sheet hash, model, prompt version).
 - A timeout, 429 or refused key counts as "no answer": the rule text stays and the next run asks again (`ai.call`).
 
 ## Feedback loop
@@ -72,7 +74,7 @@ MDMS schema only requires `code`, `additionalProperties: true`; the real contrac
 - Only codes count for the penalty, own words reach the AI only. Only UNSUITABLE_ACTION lowers suitability (same facility 1, same LGA 2/3, other 1/3). NO_RESOURCES drops the plan for a day; WRONG_TIME costs points for a day.
 - Plan id = id + hash of its text, so rewriting a plan resets its penalty.
 - AI gets per rule: decision and reason counts, "followed and gone next day", up to `examplesForAi` scrubbed examples. No LLM summarisation.
-- `score.py`/`feedback.py` never change rules, severity or priority. `learn.py` changes the campaign's own rules (severity by one step, plan texts; never `critical`, a limit or on/off) and raises that rule's `version`, so supervisors are asked again; the console shows them filled in and the manager can change them and logs each change in `nba.rule_change`. Default rules only get a row in `nba.rule_suggestion`; the campaign manager decides.
+- `score.py`/`feedback.py` never change rules, severity or priority. `learn.py` changes the campaign's own rules (severity by one step, plan texts; never `critical`, a limit, on/off, a value the manager wrote, or a lower severity for `REPEAT_DELIVERIES`) and raises that rule's `version`, so supervisors are asked again; the console shows them filled in and the manager can change them and logs each change in `nba.rule_change`. Default rules only get a row in `nba.rule_suggestion`; the campaign manager decides.
 
 ## Other defects seen (by reading, not reproduced)
 - Autofill writes rules only to a local MDMS (`mdms.py:38-40`); with `HCM_BASE_URL` login it raises `PermissionError`, which `autofill.main` does not catch.
@@ -84,7 +86,7 @@ MDMS schema only requires `code`, `additionalProperties: true`; the real contrac
 Not scheduled: the old DAG `supervisor_nba_daily` that ran it is removed. CI: `.github/workflows/recommendation-engine.yml` (ruff, pytest, tests of `utilities/airflow-dags`, pip-audit, gitleaks, CodeQL). No Dockerfile or Helm chart. `run.py` requires explicit dates; README suggests an external job every 30 minutes in the evening. `autofill` and `app_api` are long-running processes.
 
 ## Tests
-pytest: `test_rules.py` (rules, fact sheet, escaping), `test_score.py` (priority, penalty, feedback), `test_app_login.py` (who may use the app service), `test_team_names.py` (the supervisor reads login names, the AI never does), `test_brief.py` (the list for the app has the contract's fields), `test_action_list.py` (limit, and new / repeated / solved for Superset), `test_mdms.py`, `test_load_rules.py`, `test_run_command.py` (days and AI limit of the job), `test_ai.py` (checker, retry, cache, fallback), `test_autofill.py` (fake MDMS), `test_flow.py` (engine to decision to next day). Needs `NBA_PG`. `test_insights_job.py`: the DAG's rows through the app list, Superset view and penalty. `test_learn.py` covers rule changes and suggestions, `test_facts.py` runs the source SQL on made-up tables (in-process `chdb`) with three campaigns in one place.
+pytest: `test_rules.py` (rules, fact sheet, escaping), `test_score.py` (priority, penalty, feedback), `test_app_login.py` (who may use the app service), `test_team_names.py` (the supervisor reads login names, the AI never does), `test_brief.py` (the list for the app has the contract's fields), `test_action_list.py` (limit, and new / repeated / solved for Superset), `test_mdms.py`, `test_load_rules.py`, `test_run_command.py` (days and AI limit of the job), `test_ai.py` (checker, retry, cache, fallback), `test_wording.py` (texts that must not be shown, and good ones that must), `test_ai_run.py` (list first, AI after it), `test_repeats.py` (days in a row, two products), `test_one_worker.py` (one row and one name per worker), `test_learn_limits.py`, `test_autofill.py` (fake MDMS), `test_flow.py` (engine to decision to next day). Needs `NBA_PG`. `test_insights_job.py`: the DAG's rows through the app list, Superset view and penalty. `test_learn.py` covers rule changes and suggestions, `test_facts.py` runs the source SQL on made-up tables (in-process `chdb`) with three campaigns in one place.
 
 ## Versus `health-campaign-services/insights-engine` + DAG `supervisor_next_best_action_daily`
 Two implementations of the same feature with different rules and MDMS schemas. **Both save into the `nba` tables**, so the app, Superset and the penalty read either one. Only one may run a campaign: `Results.save` here replaces the day's rows.

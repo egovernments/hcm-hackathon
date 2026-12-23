@@ -62,7 +62,7 @@ class Feedback:
         known = [r for r in rows if r["decision"] == "ACCEPTED" and r["solved_next_day"] is not None]
         return {"decisions": dict(Counter(r["decision"].lower() for r in rows)), "reasons": dict(Counter(r["reason_code"] for r in rows if r["reason_code"])),
                 "followed_and_problem_gone_next_day": f"{sum(r['solved_next_day'] for r in known)} of {len(known)}" if known else None,
-                "examples": [{"where": WHERE[self._near(r, facility)], "day": str(r["day"]), "recommended": safe(r["recommended_action"]), "decision": r["decision"].lower(), "reason_code": r["reason_code"],
+                "examples": [{"where": WHERE[self._near(r, facility)], "day": str(r["day"]), "recommended": safe(r["recommended_action"]), **({"your_own_text": True} if r["action_by"] == "ai" else {}), "decision": r["decision"].lower(), "reason_code": r["reason_code"],
                               "reason": safe(r["reason"]), "supervisor_suggests": safe(r["final_action"]) if r["final_action"] != r["recommended_action"] else "",
                               "problem_gone_next_day": r["solved_next_day"]} for r in told[:int(self.set["examplesForAi"])]]}
 
