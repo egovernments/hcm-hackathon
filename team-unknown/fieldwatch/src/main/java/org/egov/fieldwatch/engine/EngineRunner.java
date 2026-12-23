@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.auth.DemoSupervisors;
 import org.egov.fieldwatch.checks.Delivery;
 import org.egov.fieldwatch.checks.Finding;
@@ -15,17 +16,14 @@ import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.TuningProperties;
 import org.egov.fieldwatch.store.FindingStore;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /** Loads the day once, then runs the checks each time the campaign clock has moved. */
+@Slf4j
 @Component
 public class EngineRunner {
-    private static final Logger log = LoggerFactory.getLogger(EngineRunner.class);
-
     private final FieldWatchProperties properties;
     private final DeliverySource source;
     private final HcmDatabase hcm;

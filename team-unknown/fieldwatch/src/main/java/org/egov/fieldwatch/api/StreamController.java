@@ -10,7 +10,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.auth.Viewers;
-import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,9 +35,6 @@ class StreamController {
     @ApiResponse(responseCode = "200", content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE, schema = @Schema(type = "string"),
             examples = @ExampleObject("event:flag\ndata:{\"id\":1042,\"change\":\"updated\",\"status\":\"IN_REVIEW\",\"row_version\":2}\n\n")))
     ResponseEntity<SseEmitter> stream(@Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer, HttpServletRequest request) {
-        SseEmitter emitter = live.open(viewer, viewers.of(request))
-                .orElseThrow(() -> new ApiException(503, "TOO_MANY_OPEN", "Too many live connections. Refresh on a timer instead."));
-        // The last header tells an nginx in front to pass each message on at once.
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-Accel-Buffering", "no").body(emitter);
+        return live.answer(viewer, viewers.of(request), message -> message);
     }
 }

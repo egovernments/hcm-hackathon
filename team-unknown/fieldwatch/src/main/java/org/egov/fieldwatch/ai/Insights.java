@@ -17,19 +17,18 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.engine.CampaignDay;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /** Runs the analysis, district by district, and keeps what supervisors decide about the insights for the next run. */
+@Slf4j
 @Service
 public class Insights {
-    private static final Logger log = LoggerFactory.getLogger(Insights.class);
     private static final int DISTRICT_LEVEL = 2;
 
     /** source is CLAUDE or STANDARD, so nobody mistakes plain counting for AI. aboutUser is a supervisor, never a field worker. */

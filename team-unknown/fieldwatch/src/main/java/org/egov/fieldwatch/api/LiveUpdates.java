@@ -13,14 +13,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.auth.Viewer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.concurrent.CustomizableThreadFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -29,10 +31,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * Tells every open dashboard which flags changed. Looks for changes once a second, and only while a dashboard is open.
  * Has its own threads: loading the campaign day must not delay it, and one slow browser must not delay the others.
  */
+@Slf4j
 @Component
-class LiveUpdates {
-    private static final Logger log = LoggerFactory.getLogger(LiveUpdates.class);
-
+public class LiveUpdates {
     private final FlagChanges changes;
     private final int checkSeconds;
     private final int maxOpen;
@@ -74,12 +75,22 @@ class LiveUpdates {
         senders.shutdown();
     }
 
+    /**
+     * A stream for the browser, ready to return. The last header tells an nginx in front to pass each message on at once.
+     * @param shape turns a message into what this caller reads
+     */
+    public ResponseEntity<SseEmitter> answer(Viewer viewer, Supplier<Optional<Viewer>> signIn, Function<FlagChanges.Message, Object> shape) {
+        SseEmitter emitter = open(viewer, signIn, shape)
+                .orElseThrow(() -> new ApiException(503, "TOO_MANY_OPEN", "Too many live connections. Refresh on a timer instead."));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-Accel-Buffering", "no").body(emitter);
+    }
+
     /** Empty when too many are open. The dashboard then refreshes on a timer, as it does without live updates. */
-    synchronized Optional<SseEmitter> open(Viewer viewer, Supplier<Optional<Viewer>> signIn) {
+    synchronized Optional<SseEmitter> open(Viewer viewer, Supplier<Optional<Viewer>> signIn, Function<FlagChanges.Message, Object> shape) {
         long own = open.stream().filter(l -> l.viewer.userId().equals(viewer.userId())).count();
         if (open.size() >= maxOpen || own >= maxPerUser) return Optional.empty();
         if (open.isEmpty()) changes.startFromNow();
-        Listener listener = new Listener(viewer, signIn);
+        Listener listener = new Listener(viewer, signIn, shape);
         open.add(listener);
         listener.keepAlive(viewer);
         return Optional.of(listener.emitter);
@@ -102,15 +113,17 @@ class LiveUpdates {
     private final class Listener {
         private final SseEmitter emitter = new SseEmitter(0L); // no time limit, the sign-in is checked instead
         private final Supplier<Optional<Viewer>> signIn;
+        private final Function<FlagChanges.Message, Object> shape;
         private final Map<Long, FlagChanges.Message> waiting = new LinkedHashMap<>();
         private volatile Viewer viewer;
         private boolean ping;
         private boolean over;
         private boolean sending;
 
-        Listener(Viewer viewer, Supplier<Optional<Viewer>> signIn) {
+        Listener(Viewer viewer, Supplier<Optional<Viewer>> signIn, Function<FlagChanges.Message, Object> shape) {
             this.viewer = viewer;
             this.signIn = signIn;
+            this.shape = shape;
             emitter.onCompletion(() -> open.remove(this));
             emitter.onError(e -> open.remove(this));
         }
@@ -160,7 +173,7 @@ class LiveUpdates {
                 return events;
             }
             if (ping) events.add(SseEmitter.event().comment("ping"));
-            waiting.values().forEach(m -> events.add(SseEmitter.event().name("flag").data(m, MediaType.APPLICATION_JSON)));
+            waiting.values().forEach(m -> events.add(SseEmitter.event().name("flag").data(shape.apply(m), MediaType.APPLICATION_JSON)));
             waiting.clear();
             ping = false;
             sending = !events.isEmpty();

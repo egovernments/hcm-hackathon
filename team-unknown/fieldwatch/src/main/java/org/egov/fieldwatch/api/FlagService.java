@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.egov.fieldwatch.auth.Viewer;
@@ -18,7 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Rules for reading and changing a flag. Each change and its audit row are saved together. */
 @Service
-class FlagService {
+public class FlagService {
+    private static final Set<String> STATUSES = Set.of("NEW", "IN_REVIEW", "VALIDATED", "ACTION", "CLOSED", "DISMISSED");
+    private static final Set<String> SEVERITIES = Set.of("high", "medium", "low");
+
     private final FlagRepository flags;
     private final CampaignDay day;
     private final ZoneId zone;
@@ -29,12 +33,26 @@ class FlagService {
         this.zone = properties.timezone();
     }
 
-    Dto.Flag get(long id, Viewer viewer) {
+    /** The most urgent flags first, inside the viewer's areas. */
+    public Dto.FlagPage search(FlagFilter filter, int limit, long offset, Viewer viewer) {
+        if (!STATUSES.containsAll(filter.status())) throw invalid("Unknown status.", "status");
+        if (!SEVERITIES.containsAll(filter.severity())) throw invalid("Unknown severity.", "severity");
+        if (filter.area() != null && !filter.area().endsWith("/")) throw invalid("An area ends with a slash.", "area");
+        if (limit < 1 || limit > 200) throw invalid("Limit is 1 to 200.", "limit");
+        if (offset < 0) throw invalid("Use the cursor from the last page.", "cursor");
+        return flags.search(filter, limit, offset, viewer);
+    }
+
+    public Dto.Summary summary(Viewer viewer) {
+        return flags.summary(viewer);
+    }
+
+    public Dto.Flag get(long id, Viewer viewer) {
         return flags.find(id, viewer).orElseThrow(FlagService::notFound);
     }
 
     @Transactional
-    Dto.Flag transition(long id, Dto.TransitionRequest request, Viewer viewer) {
+    public Dto.Flag transition(long id, Dto.TransitionRequest request, Viewer viewer) {
         FlagRepository.Current flag = editable(id, request.rowVersion(), viewer);
         Move move = request.action();
         if (!move.from.contains(flag.status())) {
@@ -62,7 +80,7 @@ class FlagService {
     }
 
     @Transactional
-    Dto.Flag updateContext(long id, Dto.ContextRequest request, Viewer viewer) {
+    public Dto.Flag updateContext(long id, Dto.ContextRequest request, Viewer viewer) {
         FlagRepository.Current flag = editable(id, request.rowVersion(), viewer);
         checkContext(request.context(), viewer);
         flags.saveContext(id, ContextRules.merge(flag.context(), request.context()));
@@ -70,7 +88,7 @@ class FlagService {
         return get(id, viewer);
     }
 
-    Dto.Activity activity(long id, Viewer viewer) {
+    public Dto.Activity activity(long id, Viewer viewer) {
         Dto.Flag flag = get(id, viewer);
         List<Delivery> own = day.arrivedBy(day.now()).stream()
                 .filter(d -> flag.workerRef() != null ? d.workerRef().equals(flag.workerRef()) : d.areaPath().equals(flag.areaPath()))
@@ -101,6 +119,10 @@ class FlagService {
         if (flags.countExisting(linked, viewer) != linked.stream().distinct().count()) {
             throw new ApiException(422, "INVALID", "A linked flag was not found.", "context.linked_flag_ids");
         }
+    }
+
+    private static ApiException invalid(String message, String field) {
+        return new ApiException(422, "INVALID", message, field);
     }
 
     private static ApiException notFound() {

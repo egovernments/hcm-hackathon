@@ -1,5 +1,6 @@
 package org.egov.fieldwatch.api;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,7 +17,7 @@ public final class Dto {
 
     public enum Reason { BULK_ENTRY, GPS_ERROR, APPROVED_HOURS, SHARED_DEVICE, AREA_CHANGED, THRESHOLD_TOO_STRICT, OTHER }
 
-    static final String CONTEXT_HELP = "Any of contact_made (NONE, CALL, VISIT), finding, action_type "
+    public static final String CONTEXT_HELP = "Any of contact_made (NONE, CALL, VISIT), finding, action_type "
             + "(CALL, VISIT, RETRAIN, STOCK_RECOUNT, DATA_FIX, OTHER), action_due (date), outcome, linked_flag_ids. Null clears a field.";
 
     public record TransitionRequest(@NotNull Move action, @NotNull Integer rowVersion, @Size(max = 500) String note,
@@ -29,7 +30,8 @@ public final class Dto {
 
     public record FlagItem(long id, String title, String severity, String status, int level,
                            @Schema(description = TENANT_HELP) String tenant, String campaign, String workerRef,
-                           String areaPath, Instant eventAt, Instant ackDueAt) {}
+                           String areaPath, Instant eventAt, Instant ackDueAt,
+                           @JsonIgnore String ruleId, @JsonIgnore int rowVersion) {}
 
     public record FlagPage(List<FlagItem> items, long total, String nextCursor) {}
 
@@ -43,10 +45,12 @@ public final class Dto {
                        String workerRef, String areaPath, LocalDate day, RuleInfo rule,
                        BigDecimal measured, BigDecimal threshold, @Schema(type = "object") JsonNode evidence,
                        @Schema(type = "object") JsonNode context, Instant eventAt, Instant detectedAt, Instant ackDueAt,
-                       Instant closeDueAt, List<Move> allowedActions, List<TrailItem> trail) {
+                       Instant closeDueAt, List<Move> allowedActions, List<TrailItem> trail,
+                       @JsonIgnore Instant createdAt, @JsonIgnore Instant changedAt) {
         Flag withTrail(List<TrailItem> items) {
             return new Flag(id, status, severity, level, rowVersion, title, explanation, innocentReason, tenant, campaign, workerRef,
-                    areaPath, day, rule, measured, threshold, evidence, context, eventAt, detectedAt, ackDueAt, closeDueAt, allowedActions, items);
+                    areaPath, day, rule, measured, threshold, evidence, context, eventAt, detectedAt, ackDueAt, closeDueAt, allowedActions, items,
+                    createdAt, changedAt);
         }
     }
 

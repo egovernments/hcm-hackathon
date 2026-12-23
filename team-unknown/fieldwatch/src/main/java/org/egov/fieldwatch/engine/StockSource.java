@@ -7,9 +7,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.config.TuningProperties;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -35,6 +34,7 @@ import org.springframework.stereotype.Component;
  * counts bottles, and HCM does not hold the bottle size, so the two numbers cannot be compared.</li>
  * </ul>
  */
+@Slf4j
 @Component
 public class StockSource {
     /** How far back from the campaign day records are read. Longer than any campaign we replay. */
@@ -135,7 +135,6 @@ public class StockSource {
             WHERE c.tenantid = :tenant AND c.campaignnumber = :campaign""";
     /** Up to four months of records, so a big state is read in small parts. With 300 accounts one part took over 60 seconds. */
 
-    private static final Logger log = LoggerFactory.getLogger(StockSource.class);
 
     private final HcmDatabase hcm;
     private final int accountsPerQuery;
