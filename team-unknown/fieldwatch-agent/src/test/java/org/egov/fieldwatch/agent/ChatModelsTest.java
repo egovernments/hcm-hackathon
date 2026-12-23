@@ -85,6 +85,8 @@ class ChatModelsTest {
                 .satisfies(a -> assertThat(a.priority()).isEqualTo(Contract.Priority.FIRST));
         assertThat(request.path("messages").toString()).contains("the data");
         assertThat(request.path("output_config").path("format").toString()).contains("priority", "MANY_NEARBY");
+        assertThat(request.at("/output_config/format/schema/properties/assessments/items/properties").fieldNames()).toIterable()
+                .as("the flag is named before it is judged").containsExactly("ref", "priority", "because");
         answer = stream("{\"advice\":[]}", "end_turn");
         assertThat(claude().ask(Contract.DayAdvice.class, "i", "d").advice()).isEmpty();
         answer = stream("{\"rules\":[]}", "end_turn");

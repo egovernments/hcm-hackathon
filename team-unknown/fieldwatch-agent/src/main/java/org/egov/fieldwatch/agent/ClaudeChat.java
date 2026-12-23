@@ -2,17 +2,20 @@ package org.egov.fieldwatch.agent;
 
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
+import com.anthropic.core.JsonValue;
 import com.anthropic.core.http.StreamResponse;
 import com.anthropic.errors.AnthropicException;
 import com.anthropic.errors.AnthropicInvalidDataException;
 import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.helpers.BetaMessageAccumulator;
+import com.anthropic.models.beta.messages.BetaJsonOutputFormat;
+import com.anthropic.models.beta.messages.BetaMessage;
 import com.anthropic.models.beta.messages.BetaOutputConfig;
 import com.anthropic.models.beta.messages.BetaRawMessageStreamEvent;
 import com.anthropic.models.beta.messages.BetaStopReason;
 import com.anthropic.models.beta.messages.MessageCreateParams;
-import com.anthropic.models.beta.messages.StructuredMessage;
-import com.anthropic.models.beta.messages.StructuredMessageCreateParams;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.function.Supplier;
 
 /**
@@ -21,6 +24,8 @@ import java.util.function.Supplier;
  */
 class ClaudeChat implements ChatModel {
     private static final long MAX_TOKENS = 32_000; // thinking counts towards this too
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final AgentProperties.Model settings;
     private final Supplier<AnthropicClient> connect;
@@ -38,22 +43,28 @@ class ClaudeChat implements ChatModel {
 
     @Override
     public <T> T ask(Class<T> format, String instructions, String data) {
-        StructuredMessageCreateParams<T> request = MessageCreateParams.builder()
+        BetaJsonOutputFormat.Schema.Builder schema = BetaJsonOutputFormat.Schema.builder();
+        // Our own schema, because the client's sorts the fields by name.
+        AnswerSchema.of(format).forEach((name, value) -> schema.putAdditionalProperty(name, JsonValue.from(value)));
+        MessageCreateParams request = MessageCreateParams.builder()
                 .model(settings.name()).maxTokens(MAX_TOKENS)
                 .system(instructions)
                 .addUserMessage(data)
-                .outputConfig(format, BetaOutputConfig.Effort.of(settings.effort()))
+                .outputConfig(BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.of(settings.effort()))
+                        .format(BetaJsonOutputFormat.builder().schema(schema.build()).build()).build())
                 .build();
         BetaMessageAccumulator parts = BetaMessageAccumulator.create();
         try {
             try (StreamResponse<BetaRawMessageStreamEvent> stream = client().beta().messages().createStreaming(request)) {
                 stream.stream().forEach(parts::accumulate);
             }
-            return read(parts.message(format));
+            return JSON.readValue(read(parts.message()), format);
         } catch (AnthropicServiceException e) {
             boolean passing = e.statusCode() == 408 || e.statusCode() == 409 || e.statusCode() == 429 || e.statusCode() >= 500;
             String message = "Claude answered with error " + e.statusCode();
             throw passing ? AgentException.unavailable(message, e) : AgentException.refused(message, e);
+        } catch (JsonProcessingException e) {
+            throw AgentException.badAnswer("Claude's answer could not be read", null); // its text would hold the answer
         } catch (AnthropicInvalidDataException e) {
             throw AgentException.badAnswer("Claude's answer could not be read", e);
         } catch (AnthropicException e) {
@@ -63,7 +74,7 @@ class ClaudeChat implements ChatModel {
         }
     }
 
-    private static <T> T read(StructuredMessage<T> message) {
+    private static String read(BetaMessage message) {
         BetaStopReason stop = message.stopReason().orElse(null);
         if (BetaStopReason.REFUSAL.equals(stop)) throw AgentException.refused("Claude declined to answer", null);
         if (!BetaStopReason.END_TURN.equals(stop)) throw AgentException.badAnswer("Claude gave no full answer", null);

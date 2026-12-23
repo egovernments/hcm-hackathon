@@ -6,7 +6,10 @@ import jakarta.validation.Valid;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
@@ -43,7 +46,12 @@ class AgentController {
 
     @PostMapping("/fieldwatch-agent/flag/v1/_prioritize")
     Contract.Assessments assess(@RequestAttribute(TokenFilter.TENANT) String tenant, @Valid @RequestBody Contract.FlagRequest request) {
-        return ask(tenant, Contract.Assessments.class, flags, request, Contract.Assessments::assessments);
+        Contract.Assessments answer = ask(tenant, Contract.Assessments.class, flags, request, Contract.Assessments::assessments);
+        Set<String> answered = answer.assessments().stream().filter(Objects::nonNull).map(Contract.Assessment::ref).collect(Collectors.toSet());
+        long missing = request.flags().stream().filter(f -> !answered.contains(f.ref())).count();
+        // One forgotten flag keeps its usual place. An answer that leaves out most of them is no answer, and the engine asks again.
+        if (missing * 2 > request.flags().size()) throw AgentException.badAnswer("The model left out " + missing + " of " + request.flags().size() + " flags", null);
+        return answer;
     }
 
     @PostMapping("/fieldwatch-agent/advice/v1/_create")

@@ -124,6 +124,14 @@ class AgentApiTest {
         call("/fieldwatch-agent/advice/v1/_create", TWO, body).andExpect(status().isBadGateway());
     }
 
+    /** Such an answer must not pass as "nothing special about these flags". */
+    @Test
+    void anAnswerThatLeavesOutMostFlagsIsNoAnswer() throws Exception {
+        String body = example("/fieldwatch-agent/flag/v1/_prioritize").toString();
+        when(model.ask(any(), any(), any())).thenReturn(new Contract.Assessments(List.of(new Contract.Assessment("F0", Contract.Priority.NORMAL, List.of()))));
+        call("/fieldwatch-agent/flag/v1/_prioritize", TWO, body).andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("BAD_ANSWER"));
+    }
+
     @Test
     void weakOrSharedTokensStopTheStart() {
         for (String bad : Stream.of("", "one", "one:short", "one:" + ONE + ",two:" + ONE, "one:" + ONE + ",one:" + TWO).toList()) {

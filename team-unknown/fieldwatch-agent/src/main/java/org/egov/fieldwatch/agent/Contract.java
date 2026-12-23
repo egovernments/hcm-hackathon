@@ -50,12 +50,13 @@ final class Contract {
     record FlagRequest(@NotNull @Size(max = 100) List<@Valid @NotNull RuleHistory> rules,
                        @NotEmpty @Size(max = 100) List<@Valid @NotNull MaskedFlag> flags) {}
 
+    /** The model writes the fields in this order, here and in the other answers. When it had to judge before naming the flag, it often sent a placeholder. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Assessment(@JsonPropertyDescription("The ref of the flag, such as F2") String ref, Priority priority,
-                      @JsonPropertyDescription("One to three reasons that are true for this flag") List<Because> because) {}
+                      @JsonPropertyDescription("One to three reasons that are true for this flag") @NotEmpty List<Because> because) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Assessments(List<Assessment> assessments) {}
+    record Assessments(@NotEmpty @JsonPropertyDescription("One for every flag") List<Assessment> assessments) {}
 
     // ---- Advice for the next day ----
 
