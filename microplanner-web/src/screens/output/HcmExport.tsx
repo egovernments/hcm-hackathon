@@ -49,6 +49,7 @@ export function HcmExport({ plan }: { plan: Microplan }) {
         <input
           className="i"
           type="file"
+          aria-label="HCM campaign file"
           accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           onChange={(e) => {
             const f = e.target.files?.[0] ?? null;

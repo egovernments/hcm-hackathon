@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
@@ -11,5 +12,7 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       proxy: { "/api": { target, changeOrigin: true, rewrite: (path) => path.replace(/^\/api/, "") } },
     },
+    // Tests run in a light browser-like DOM, with no network: the API is always faked.
+    test: { environment: "happy-dom", setupFiles: ["./src/test/setup.ts"], css: false, restoreMocks: true },
   };
 });
