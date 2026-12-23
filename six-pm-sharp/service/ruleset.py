@@ -4,6 +4,8 @@ The rules file lists, for each campaign type, the rules prepared for it and any 
 Every prepared rule is on by default. A supervisor can switch a rule off or change a threshold for the
 campaign; that choice is kept in the store and can be reset to the default.
 """
+import math
+
 DEFAULT = "DEFAULT"
 
 
@@ -42,7 +44,8 @@ def clean(rules: dict, campaign_type: str, rule_id: str, body: dict, current: di
     for name, value in given.items():
         if name not in base[rule_id]:
             raise SettingRefused(f"This rule has no threshold called '{name}'.")
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        # json accepts NaN and Infinity: a NaN threshold would never be reached and would switch the rule off unseen
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
             raise SettingRefused(f"Threshold '{name}' must be a number, zero or more.")
         default = base[rule_id][name]
         if is_share(default) and value > 1:

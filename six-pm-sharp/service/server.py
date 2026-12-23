@@ -26,6 +26,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             data = json.dumps(body).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")  # answers hold decisions and who is signed in
+            self._safe_headers()
             if cookie is not None:
                 secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
                 age = SESSION_HOURS * 3600 if cookie else 0
@@ -33,6 +35,10 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+
+        def _safe_headers(self):
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
 
         def _file(self, rel):
             target = (mock_dir / rel).resolve()
@@ -42,6 +48,7 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             data = target.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", mimetypes.guess_type(target.name)[0] or "application/octet-stream")
+            self._safe_headers()
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -73,7 +80,12 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             self._api("DELETE", self.path)
 
         def _body(self):
-            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise Refused("The request length is not a number.", 400) from None
+            if n < 0:
+                raise Refused("The request length is not a number.", 400)
             if n > MAX_BODY:
                 raise Refused("Request too large.", 413)
             if not n:
@@ -117,6 +129,9 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
         def _api(self, method, raw):
             url = urlsplit(raw)
             try:
+                # A write must say it is JSON. A form on another site cannot send that, so it cannot act for a signed-in person.
+                if method in ("POST", "PUT") and (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                    raise Refused("Send the request as application/json.", 415)
                 if url.path.rstrip("/") == "/api/session" and method in ("GET", "POST", "DELETE"):
                     return self._session(method)
                 self.user = sessions.user(self._token())

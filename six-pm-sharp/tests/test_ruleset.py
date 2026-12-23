@@ -166,6 +166,30 @@ class RulesApiTest(unittest.TestCase):
         with urllib.request.urlopen(self.base + "/rules.html") as r:  # noqa: S310 - a local test server
             self.assertIn(b"Rules for this campaign", r.read())
 
+    def test_numbers_that_are_not_finite_are_refused(self):
+        for bad in ("NaN", "Infinity"):
+            for rule, name in (("refusals", "refusal_rate"), ("refusals", "min_households")):
+                req = urllib.request.Request(self.base + "/api/rules/config/" + rule, data=('{"thresholds": {"%s": %s}}' % (name, bad)).encode(),
+                                             method="PUT", headers={"Content-Type": "application/json"})
+                with self.assertRaises(urllib.error.HTTPError) as e:
+                    urllib.request.urlopen(req)  # noqa: S310 - a local test server
+                self.assertEqual(e.exception.code, 400)
+                e.exception.close()
+        self.assertEqual(self.call("POST", "/api/days/2/check", {"hour": 1e999})[0], 400)
+        self.assertFalse(any(r["changed"] for r in self.call("GET", "/api/rules/config")[1]["rules"]))
+
+    def test_a_write_that_is_not_json_is_refused_and_answers_carry_safe_headers(self):
+        req = urllib.request.Request(self.base + "/api/days/2/reset", data=b"", method="POST", headers={"Content-Type": "application/x-www-form-urlencoded"})
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req)  # noqa: S310 - a local test server
+        self.assertEqual(e.exception.code, 415)
+        e.exception.close()
+        for path in ("/api/days/2", "/rules.html"):
+            with urllib.request.urlopen(self.base + path) as r:  # noqa: S310 - a local test server
+                self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
+        with urllib.request.urlopen(self.base + "/api/days/2") as r:  # noqa: S310 - a local test server
+            self.assertEqual(r.headers["Cache-Control"], "no-store")
+
 
 if __name__ == "__main__":
     unittest.main()

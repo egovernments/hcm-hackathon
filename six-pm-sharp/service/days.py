@@ -63,7 +63,7 @@ class Days:
         self._editable(day)
         try:
             hour = hourly_mod.clamp(hourly_mod.DAY_END if hour is None else hour)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise Refused("'hour' must be a whole number.", 400) from None
         rules = self._rules()
         hourly = dict(rules, rules=[r for r in rules["rules"] if r.get("check") == "hourly"])
