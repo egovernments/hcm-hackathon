@@ -7,6 +7,11 @@ knows the real answer, HCM wins.
 - `index.ts` — the shape, the loader (picks the file from `TENANT`), the live
   overlay, and `quantityDue()`.
 - `tenants/kb.json` — the hackathon sandbox tenant.
+- `supervisor-flags.json` — the supervisor page's flag rules, thresholds,
+  plain wording, "why it passed" lines, worker phones (empty: set them on the server, never
+  commit one) and map area. See `server/supervisor/NOTES.md`.
+- `supervisor-buildings.geojson` — OpenStreetMap building footprints for that
+  area (ODbL), the fallback when Overpass does not answer. Fetched 23 Dec 2026.
 
 **`projectId` and the `productVariantId`s are now the real ones**, read from
 HCM on 22 Dec 2026 and verified by writing to them:

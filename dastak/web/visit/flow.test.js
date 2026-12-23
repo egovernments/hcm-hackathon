@@ -125,6 +125,7 @@ const skip = (fields) => [
   '/api/visit/skip',
   {
     visitId: 'visit-1',
+    workerId: '',
     lat: STUB_GPS.lat,
     lng: STUB_GPS.lng,
     doorwayFrame: TEST_IMAGE,

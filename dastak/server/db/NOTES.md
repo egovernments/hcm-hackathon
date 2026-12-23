@@ -12,6 +12,7 @@ of every door Dastak filed, holding what HCM has no field for.
 | File | What it is |
 |---|---|
 | `visits.ts` | Dastak's own record. `saveVisit`, `getVisit`, `recentVisits`. |
+| `visit_evidence` table | The supervisor's evidence: hashes and facts, no images. Kept by `server/supervisor/store.ts` in the same file. |
 
 ## What is in it, and why it has to be
 

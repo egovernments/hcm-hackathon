@@ -27,6 +27,7 @@ import { fill } from '../brain/wording';
 import { saveVisit, skipRecord, visitRecord } from '../db/visits';
 import { getHcmClient, HcmError } from '../hcm';
 import type { SkipReceipt, VisitReceipt } from '../hcm';
+import { recordAnalysed, recordConfirmed, recordSkipped } from '../supervisor/record';
 
 // ---------------------------------------------------------------------------
 // Parsing
@@ -151,6 +152,7 @@ function parseSkip(raw: unknown): { skip: SkipRecord } | { error: string } {
   return {
     skip: {
       visitId,
+      workerId: str(body['workerId']).slice(0, 64),
       lat,
       lng,
       doorwayFrame: str(body['doorwayFrame']),
@@ -293,6 +295,8 @@ export async function analyseVisitHandler(req: Request, res: Response): Promise<
       previous && 'result' in previous ? previous.result : undefined,
     );
     res.status(200).json(result);
+    // After the answer, so hashing the photos adds nothing to the door's wait.
+    void recordAnalysed(parsed.capture, result);
   } catch (err) {
     // The brain answers model failures itself with a safe result, so reaching
     // here means operator misconfiguration or a bug, not a bad door.
@@ -360,6 +364,7 @@ export async function confirmVisitHandler(req: Request, res: Response): Promise<
 
   const refs = refsFromVisit(receipt);
   const stored = saveVisit(visitRecord(capture, result, refs));
+  void recordConfirmed(capture, result, receipt.household?.id || capture.householdId || null);
 
   console.log(`visit ${capture.visitId} filed: ${summarise(receipt)}`);
 
@@ -403,6 +408,7 @@ export async function skipVisitHandler(req: Request, res: Response): Promise<voi
   }
 
   const stored = saveVisit(skipRecord(skip, refsFromSkip(receipt)));
+  void recordSkipped(skip, receipt.household?.id || null);
 
   console.log(`skip ${skip.visitId} filed as a closed household`);
 

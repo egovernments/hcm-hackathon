@@ -497,6 +497,8 @@ export class VisitFlow {
         }
         await this.sendSkip(visit, {
             visitId: visit.id,
+            // There is no login yet, as on the capture.
+            workerId: '',
             lat: gps.lat,
             lng: gps.lng,
             doorwayFrame: visit.doorwayFrame,

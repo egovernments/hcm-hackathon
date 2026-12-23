@@ -9,6 +9,7 @@ import {
   confirmVisitHandler,
   skipVisitHandler,
 } from './visit/route';
+import { mountSupervisor } from './supervisor/route';
 import { voiceTokenHandler } from './voice/route';
 import { WEB_ROOT } from './paths';
 import { getHcmClient, hcmClientReason } from './hcm';
@@ -44,6 +45,10 @@ export function createApp(options: { debug?: DebugDeps } = {}): express.Express 
   app.post('/api/visit/analyse', analyseVisitHandler);
   app.post('/api/visit/confirm', confirmVisitHandler);
   app.post('/api/visit/skip', skipVisitHandler);
+
+  // The supervisor page and its API, behind SUPERVISOR_PASSCODE. Before the
+  // static handler, so a disabled page is a 404 rather than a file.
+  mountSupervisor(app);
 
   // The read-only HCM check page's API, behind CHECK_PASSWORD (404 without it).
   mountDebug(app, options.debug);

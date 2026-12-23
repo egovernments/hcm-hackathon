@@ -10,7 +10,7 @@
   "main": "dist/server/index.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/camera/tsconfig.check.json && tsc -p web/evidence/tsconfig.check.json && tsc -p web/visit/tsconfig.check.json && tsc -p web/voice/tsconfig.check.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/camera/tsconfig.check.json && tsc -p web/evidence/tsconfig.check.json && tsc -p web/visit/tsconfig.check.json && tsc -p web/voice/tsconfig.check.json && tsc -p web/supervisor/tsconfig.check.json",
     "start": "node dist/server/index.js",
     "dev": "tsc -p tsconfig.json --watch",
     "test:brain": "node scripts/run-tests.mjs brain",
