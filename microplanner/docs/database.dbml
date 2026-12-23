@@ -322,7 +322,7 @@ Table microplan_output {
   id text [pk]
   microplan_id text [not null, ref: > microplan.id]
   version int [not null]
-  format text [not null, note: 'package_json | xlsx | hcm_export']
+  format text [not null, note: 'package_json | xlsx (hcm_export: allowed, not used)']
   integrity_run int [not null]
   change_log_seq int [not null]
   quality_score numeric [not null]

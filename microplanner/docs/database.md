@@ -15,6 +15,7 @@
 > | L4 Plan | Ch 7 `location` · Ch 8 `location_value` · Ch 9 `plan_assumption` | built |
 > | L5 Review + output | Ch 13 `integrity_check`, `microplan_output` (and editing an issue's fix, adding and moving places) | built |
 > | L6 Outside data | Ch 10 `reference_dataset`, `reference_point`, `reference_value` (without buildings, 10.9) | built |
+> | L8 HCM export | no table: Ch 13.3 fills HCM's own campaign file | built |
 >
 > The same example runs through every chapter: the village **Kalgoa 1** in **HA Alpha**.
 
@@ -178,6 +179,7 @@ The JSON file in the repo stays the place where a template is **written** (revie
 | `formulas` | households, nets, bales, teams, days, trips | Ch 8 |
 | `lookups` | Tables like vehicle → bales per trip | Ch 8 |
 | `measures` / `suggestion_rules` | Output fields and transport suggestions | Ch 11, 13 |
+| `hcm_target_columns` | Which measure goes into which target column of HCM's campaign file (version 5 and later) | Ch 13.3 |
 
 It's kept as one `jsonb` column rather than split into tables, because nothing in the database queries inside it. The engine reads it as a whole.
 
@@ -2146,6 +2148,7 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | `recalculate` | system | `location_value.computed_value` (Ch 8) |
 | `finalise` | user | `integrity_check` (Ch 13), also when the run is blocked |
 | `export` | user | `microplan_output` (Ch 13) |
+| `fill_hcm_file` | user | nothing: the filled file is handed out, not kept (Ch 13.3) |
 
 ### 12.5 Sample rows: the story of `mp_7f3a`
 
@@ -2239,7 +2242,7 @@ The user clicks **Finalise**. Before anything leaves the system:
 
 1. **The integrity checks run.** Pure code, no AI: they prove nothing was invented, lost or miscounted (D2).
 2. **If a hard check fails, or a blocking issue is open,** the plan stays in `issue_review` and the user sees why.
-3. **If everything passes,** the status becomes `final` and the **output package** is built: one versioned file with the whole plan, its numbers, its proof and its quality, and the same as an Excel file. An HCM-shaped export can be made from it (secondary, D12/D13).
+3. **If everything passes,** the status becomes `final` and the **output package** is built: one versioned file with the whole plan, its numbers, its proof and its quality, and the same as an Excel file. HCM's campaign file can be filled from it (13.3, secondary: D12/D13).
 
 ---
 
@@ -2328,7 +2331,7 @@ Result: **passed** → `microplan.status = final`.
 | The finished plan as a file someone can download and use | One row per generated file |
 | Plans change after export. *"Which version did the district receive?"* | `version` + `change_log_seq`: the exact state it was built from |
 | Prove the file wasn't altered later | `sha256` |
-| Different readers need different shapes | `format`: our full package, a spreadsheet, an HCM export |
+| Different readers need different shapes | `format`: our full package, or a spreadsheet |
 
 #### What's inside the package (`format = package_json`)
 
@@ -2357,7 +2360,7 @@ The **Excel file** is made from the package, so the two can't differ. Tabs: Summ
 | `id` | text | `out_01` | |
 | `microplan_id` | → `microplan.id` | mp_7f3a | |
 | `version` | int | 1 | One higher each time the plan is made final |
-| `format` | enum | `package_json` | `package_json` / `xlsx` / `hcm_export` (later) |
+| `format` | enum | `package_json` | `package_json` / `xlsx`. The database also allows `hcm_export`, which isn't used: that file is never stored (below) |
 | `integrity_run` | int | 2 | The passing run (13.2) |
 | `change_log_seq` | int | 19 | The last change that is in the file |
 | `quality_score` | numeric | 0.94 | From the package's `quality` section |
@@ -2389,18 +2392,43 @@ A final plan can't be changed. If the district counts again, the user opens the 
 
 From the file's 4 281 people to 4 891: +140 from the golden-set check on Kalgoa 1, and +470 for Tikem Sud, the village the file missed. **Both changes are explained, owned and logged.** Site Beta 1 still has 13 motorbike trips because iss_06 (switch to tricycle) is still open. It's a suggestion, so it doesn't block.
 
-#### The HCM export (secondary, later)
+#### The export to HCM
 
-Our engine keeps its own format (D12). The HCM export maps the package onto HCM's services:
+Our engine keeps its own format (D12). HCM takes the targets of a campaign from an Excel file that it makes itself: the user downloads it from the admin console, fills it in and uploads it again. **We fill that file.** Nothing is sent to HCM, so no HCM login is needed.
 
-| Package | HCM |
+**The file** has one sheet per subject. The targets are in "Boundary List": one row per village, row 1 with a hidden key per column, row 2 with the label, the villages from row 3. We find the sheet by its keys, because the labels are translated.
+
+| Column of a bed net campaign (hidden key) | Gets |
 |---|---|
-| settlement population per `boundary_code` | census-service: `totalPopulation` per boundary |
-| `terrain`, `road_condition` | census `additionalDetails.accessibilityDetails` |
-| rates | plan-service assumptions (`key`, `value`, `source`, `category`) |
-| sites and the villages they serve | plan-service facility catchment |
+| `HCM_ADMIN_CONSOLE_BOUNDARY_CODE` | read only: finds the village |
+| `HCM_ADMIN_CONSOLE_TARGET` | households |
+| `HCM_ADMIN_CONSOLE_TARGET_BEDNET_COLUMN_2` | people |
+| `HCM_ADMIN_CONSOLE_TARGET_BEDNET_COLUMN_3` | nets |
 
-New Settlement has no `boundary_code`, so it's listed as *"not in HCM"* in the export, not sent (Ch 6).
+The template suggests this (`hcm_target_columns`). The target columns are set up per HCM tenant, so the user sees the suggestion first and can change it.
+
+1. **Preview.** The user uploads the file and sees which number goes into which column, the totals, and everything that is left out. Nothing is changed.
+2. **Fill.** The same file comes back with the numbers in it. The user uploads it to HCM.
+
+**Rules**
+
+- **Only a final plan.** The numbers are read from its stored package, so HCM gets exactly what the district got.
+- **A village is found by its HCM code,** never by its name. If several places of the plan are one village in HCM, their numbers are added, and the preview says so.
+- **Only target cells of villages in the plan change.** Everything else stays byte for byte: hidden ids, dropdowns, colours, locked cells. HCM refuses a file in which other cells changed.
+- **What was in such a cell is replaced,** and the preview counts how often. A village the plan doesn't have keeps what it had. It never gets a 0.
+- **HCM takes numbers from 1 to 100 000 000.** Another number, or none, leaves the cell empty and is listed.
+- **The totals explain themselves:** plan = written + villages left out + numbers refused.
+- **The file is not kept,** neither the upload nor the result: it also has the campaign's users with their phone numbers and passwords. `change_log` gets the SHA-256 of both, the version, the columns and the counts.
+
+The story: six of the seven villages are in HCM.
+
+| Column | In the plan | Written | Left out: New Settlement (not in HCM) |
+|---|---|---|---|
+| Households | 978 | 918 | 60 |
+| People | 4 891 | 4 591 | 300 |
+| Nets | 2 446 | 2 296 | 150 |
+
+**Not exported:** rates (plan-service), terrain and road condition (census-service), and sites with the villages they serve (our sites have no HCM facility code). Each needs an HCM login.
 
 ### 13.4 What you can now answer
 

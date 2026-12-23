@@ -22,7 +22,7 @@ docker compose up -d db          # Postgres + PostGIS on localhost:5433
 uv run alembic upgrade head      # create the tables
 
 uv run pytest                    # uses its own database, microplanner_test
-uv run python scripts/demo_L6.py # the current layer's demo (its own database, microplanner_demo)
+uv run python scripts/demo_L8.py # the current layer's demo (its own database, microplanner_demo)
 
 uv run uvicorn app.api.main:app --reload   # http://localhost:8000/docs
 ```
@@ -100,6 +100,18 @@ curl -OJ $API/outputs/<output id>/file                          # the package (J
 curl -X POST -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"reason": "Two villages were counted again"}' $API/reopen-review   # change it; makes version 2
 ```
+
+Put the targets of a final plan into HCM's campaign file: download the file from HCM's admin console, look at the
+preview, fill it, and upload the result to HCM. Only the target cells change. The file is not kept on our side,
+because it also has the campaign's users.
+
+```bash
+curl -H "X-User-Id: u_91c2" -F "file=@campaign.xlsx" $API/hcm-export/preview   # what goes where, what is left out
+curl -OJ -H "X-User-Id: u_91c2" -F "file=@campaign.xlsx" $API/hcm-export       # the filled file
+# A column is suggested wrongly? Add: -F 'columns={"HCM_ADMIN_CONSOLE_TARGET": "target.households"}'
+```
+
+`scripts/demo_L8.py --file campaign.xlsx` shows the target columns of a real file and nothing else of it.
 
 HCM is reached at `MP_HCM_BASE_URL` (see `.env.example`). Without a running HCM, use the demo or the tests: they
 read the sample tree in `tests/fixtures/boundaries.json`.

@@ -43,7 +43,8 @@ git show <commit>                               # one commit's change
 | **L5 Review + output** | Edit an issue's fix, move and add villages and sites, finalise, the 9 integrity checks, package and xlsx export | `integrity_check`, `microplan_output` (13) | End-to-end demo works |
 | **L6 Outside data** | Synthetic golden set, WorldPop, comparison issues | `reference_dataset`, `reference_point`, `reference_value` (10) | `demo_L6.py` finds both planted gaps; `demo_L6_score.py` finds at least 9 of 10 |
 | L7 Buildings (stretch) | The buildings switch and smart suggestions, positions of sites | columns added to `reference_point` (10.9) | Suggestions show on the map |
-| L8 HCM export (later) | Census and plan-service mapping, HCM auth, the golden set live from HCM's household service | — | — |
+| **L8 HCM export** | HCM's own campaign file, filled with the targets of the final plan: preview, column choice, left-out villages. No login | no table (13.3) | `demo_L8.py`: only the target cells differ, and the totals explain themselves |
+| HCM login (later) | The user from HCM's auth token, roles, the golden set live from HCM's household service, rates and terrain to plan-service and census-service | — | — |
 
 ## What every layer contains
 
