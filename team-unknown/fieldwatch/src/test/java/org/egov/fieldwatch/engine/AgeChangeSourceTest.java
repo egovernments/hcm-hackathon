@@ -31,6 +31,7 @@ class AgeChangeSourceTest {
              {"condition": "12 <= age and age < 60", "ProductVariants": [{"productVariantId": "SPAQ2", "quantity": 1}]},
              {"condition": "5<=ageandage<=11", "ProductVariants": [{"productVariantId": "AZM", "quantity": 4}]},
              {"condition": "12<=ageandage<=59and87<=heightandheight<=97", "ProductVariants": [{"productVariantId": "AZM", "quantity": 10}]},
+             {"condition": "3<=ageandage<=59", "ProductVariants": [{"productVariantId": "ZINC", "quantity": 1}]},
              {"condition": "MIN(CEIL(memberCount/2), 4)", "ProductVariants": [{"productVariantId": "NET", "quantity": 1}]}]""";
     private static EmbeddedPostgres postgres;
     private static JdbcClient admin;
@@ -105,8 +106,10 @@ class AgeChangeSourceTest {
         dose(child, medicine, amount, phoneTime, GIVEN, "v1");
     }
 
+    /** Every visit also gives zinc, which is for all ages, and vitamins, which have no age in HCM. */
     private static void dose(String child, String medicine, int amount, String phoneTime, String status, String project) {
         String task = "t-" + ++records;
+        admin.sql("INSERT INTO aa.task_resource VALUES (?, 'ZINC', 1, false), (?, 'VITAMINS', 1, false)").params(task, task).update();
         admin.sql("INSERT INTO aa.project_task VALUES (?, 'aa', ?, ?, 'w1', 'w1', ?, ?, ?)")
                 .params(task, project, status, "b-" + child, ms(phoneTime), ms(phoneTime) + 60_000).update();
         admin.sql("INSERT INTO aa.task_resource VALUES (?, ?, ?, false)").params(task, medicine, amount).update();

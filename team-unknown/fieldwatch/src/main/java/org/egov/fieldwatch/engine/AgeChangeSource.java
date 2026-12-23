@@ -64,22 +64,25 @@ public class AgeChangeSource {
             )
             SELECT DISTINCT ON (c.worker, c.child) %s AS worker, c.projectid, before.younger, c.changed_at, c.given_at, c.arrived_at
             FROM changed c
-            CROSS JOIN LATERAL ( -- every earlier dose: whether the new age fits it, and which way the age went since the latest one
-                SELECT bool_or(fit.fits) AS fits, (array_agg(age.months < range.low[1] ORDER BY earlier.at DESC))[1] AS younger
-                FROM (SELECT id, clientcreatedtime AS at FROM project_task
-                      WHERE projectbeneficiaryclientreferenceid = c.child AND status = 'ADMINISTRATION_SUCCESS'
-                        AND clientcreatedtime < c.changed_at) AS earlier
-                CROSS JOIN LATERAL (SELECT productvariantid, quantity FROM task_resource
-                                    WHERE taskid = earlier.id AND isdeleted IS NOT TRUE LIMIT 1) AS dose
-                CROSS JOIN LATERAL (SELECT extract(year FROM a) * 12 + extract(month FROM a) AS months
-                    FROM age(to_timestamp(earlier.at / 1000) AT TIME ZONE 'UTC', c.dateofbirth::timestamp) AS a) AS age
-                CROSS JOIN LATERAL (
-                    SELECT array_agg(a.low ORDER BY a.low) AS low, array_agg(a.high ORDER BY a.low) AS high FROM allowed a
-                    WHERE a.product = dose.productvariantid AND (a.amount = dose.quantity
-                          OR NOT EXISTS (SELECT 1 FROM allowed n WHERE n.product = a.product AND n.amount = dose.quantity))) AS range
-                CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM unnest(range.low, range.high) AS one(low, high)
-                    WHERE age.months BETWEEN one.low - :tolerance::int AND one.high + :tolerance::int) AS fits) AS fit
-                WHERE range.low IS NOT NULL) AS before
+            CROSS JOIN LATERAL ( -- whether the new age fits any earlier dose, and which way the age went since the latest one
+                SELECT bool_or(visit.fits) AS fits, (array_agg(visit.younger ORDER BY visit.at DESC))[1] AS younger
+                FROM ( -- one visit can give several products, such as zinc with the malaria medicine: the age has to fit all of them
+                    SELECT earlier.at, bool_and(fit.fits) AS fits, bool_or(NOT fit.fits AND age.months < range.low[1]) AS younger
+                    FROM (SELECT id, clientcreatedtime AS at FROM project_task
+                          WHERE projectbeneficiaryclientreferenceid = c.child AND status = 'ADMINISTRATION_SUCCESS'
+                            AND clientcreatedtime < c.changed_at) AS earlier
+                    CROSS JOIN LATERAL (SELECT productvariantid, quantity FROM task_resource
+                                        WHERE taskid = earlier.id AND isdeleted IS NOT TRUE) AS dose
+                    CROSS JOIN LATERAL (SELECT extract(year FROM a) * 12 + extract(month FROM a) AS months
+                        FROM age(to_timestamp(earlier.at / 1000) AT TIME ZONE 'UTC', c.dateofbirth::timestamp) AS a) AS age
+                    CROSS JOIN LATERAL (
+                        SELECT array_agg(a.low ORDER BY a.low) AS low, array_agg(a.high ORDER BY a.low) AS high FROM allowed a
+                        WHERE a.product = dose.productvariantid AND (a.amount = dose.quantity
+                              OR NOT EXISTS (SELECT 1 FROM allowed n WHERE n.product = a.product AND n.amount = dose.quantity))) AS range
+                    CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM unnest(range.low, range.high) AS one(low, high)
+                        WHERE age.months BETWEEN one.low - :tolerance::int AND one.high + :tolerance::int) AS fits) AS fit
+                    WHERE range.low IS NOT NULL
+                    GROUP BY earlier.id, earlier.at) AS visit) AS before
             WHERE NOT before.fits
             ORDER BY c.worker, c.child, c.given_at
             """.formatted(HcmDatabase.hashed("c.worker", "W"));

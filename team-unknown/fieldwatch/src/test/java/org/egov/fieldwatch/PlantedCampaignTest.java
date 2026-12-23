@@ -95,15 +95,7 @@ class PlantedCampaignTest {
             task(clock, "f1", "clock-" + i, GIVEN, at, at - HOUR, "1", 0);
         }
 
-        // Ages changed before the dose: more than 4. The children got P1 four weeks ago, which is for 3 to 11 months.
-        String older = worker("made 5 children older just before the dose", "R-AGE-01"), colleague = worker("someone else made 5 children older");
-        edited(older, 5, 24, MINUTE, older);
-        edited(colleague, 5, 24, MINUTE, older);
-        String fourOlder = worker("made only 4 children older"), early = worker("made 5 children older 11 minutes before the dose");
-        edited(fourOlder, 4, 24, MINUTE, fourOlder);
-        edited(early, 5, 24, 11 * MINUTE, early);
-        String corrected = worker("changed 5 birth dates inside the range");
-        edited(corrected, 5, 9, MINUTE, corrected);
+        plantAgeChanges();
 
         // Unusual hours: more than 4 before 05:00 or from 22:00
         String late = worker("5 after ten at night", "R-HOURS-01"), four = worker("exactly 4 after ten at night");
@@ -205,6 +197,18 @@ class PlantedCampaignTest {
 
     private static void burst(String worker, int count, long apart) {
         for (int i = 0; i < count; i++) one(worker, START + 18 * HOUR + i * apart);
+    }
+
+    /** Ages changed before the dose: more than 4. The children got P1 four weeks ago, which is for 3 to 11 months. */
+    private static void plantAgeChanges() {
+        String older = worker("made 5 children older just before the dose", "R-AGE-01"), colleague = worker("someone else made 5 children older");
+        edited(older, 5, 24, MINUTE, older);
+        edited(colleague, 5, 24, MINUTE, older);
+        String fourOlder = worker("made only 4 children older"), early = worker("made 5 children older 11 minutes before the dose");
+        edited(fourOlder, 4, 24, MINUTE, fourOlder);
+        edited(early, 5, 24, 11 * MINUTE, early);
+        String corrected = worker("changed 5 birth dates inside the range");
+        edited(corrected, 5, 9, MINUTE, corrected);
     }
 
     /** Children who are this many months old after this person edited them, with a dose four weeks ago and one today. */
