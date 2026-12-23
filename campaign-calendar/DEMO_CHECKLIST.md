@@ -62,7 +62,7 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 
 ### 7. Ask AI
 - [ ] **Show:** choose **Ask AI** and type "Is 11 to 15 March 2027 free in Bellary for Vitamin A?", then choose the suggested clear dates.
-- **Say:** "Claude only turns the question into a form. Our calendar finds the answer, so it cannot invent a campaign."
+- **Say:** "Claude only turns the question into a form. Our calendar finds the answer from the campaigns in it."
 
 ## Show if there is time
 
@@ -95,11 +95,11 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 - [ ] **AI assistants:** `mcp.js` lets an assistant such as Claude Code ask what is coming, check dates, find free dates and list open clashes. It is read-only.
 - [ ] **Other systems:** [INTEGRATION.md](INTEGRATION.md) shows a developer how to read the calendar and send campaigns to it, with a script that works as written.
 - [ ] **Inside HCM too:** the HCM web app has its own **Campaign calendar** page, for people who create campaigns there.
-- [ ] **What the AI sees:** a question or a plan, today's date, and the names of districts and campaign types, plus for questions the last few questions and the district on screen. Never the names of campaigns or organisations, or emails. For a merge suggestion it also gets the two campaigns' types, dates, districts and past results.
+- [ ] **What the AI sees:** a question or a plan, today's date, and the names of districts and campaign types, plus for questions the last few questions and the district on screen. A Word or PDF plan is read whole, and so is any name typed in a question. We add no names of campaigns or organisations and no emails ourselves. For a merge suggestion it also gets the two campaigns' types, dates, districts and past results.
 - [ ] **AI switched off:** the calendar, overlaps, alerts and importing Excel and CSV files still work.
 - [ ] **HCM changes later:** the next read updates our copy, and a merged bar that no longer fits separates by itself and tells the others.
 - [ ] **Privacy:** a microplan link is seen only by its owner, coordinators and the sides that agreed to a merge.
-- [ ] **Quality:** 85 automated tests, and 71 questions with answers worked out by hand, run on every push. Two packages to install, one file of data.
+- [ ] **Quality:** automated tests, and questions with answers worked out by hand, run on every push. Two packages to install, one file of data.
 - [ ] **Any deployment:** districts come from HCM's own boundary tree, not from our code.
 
 ## What comes next (say it as a plan, it is not built)
