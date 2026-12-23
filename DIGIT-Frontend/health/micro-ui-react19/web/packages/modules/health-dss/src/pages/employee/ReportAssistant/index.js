@@ -11,28 +11,33 @@ import Select from "../../../components/ReportAssistant/Select";
 import { nameOf } from "../../../components/ReportAssistant/format";
 import "../../../components/ReportAssistant/reportAssistant.css";
 import { RA } from "../../../configs/reportAssistant/keys";
+import useCampaigns from "../../../hooks/reportAssistant/useCampaigns";
 import useNotifications from "../../../hooks/reportAssistant/useNotifications";
 import useReportJobs from "../../../hooks/reportAssistant/useReportJobs";
 import { saveReport } from "../../../services/reportAssistant/files";
 import { reportTenant } from "../../../services/reportAssistant/tenant";
-import { DEFAULT_REPORTS, SAMPLE_CAMPAIGNS, SAMPLE_TEMPLATES, reportById, sampleRows } from "../../../services/reportAssistant/mockData";
+import { DEFAULT_REPORTS, SAMPLE_TEMPLATES, reportById, sampleRows } from "../../../services/reportAssistant/mockData";
 
 /** The sample campaigns, plus the one the user came from on the campaign reports page. */
-const campaignList = (number, name) => {
-  if (!number || SAMPLE_CAMPAIGNS.some((campaign) => campaign.number === number)) return SAMPLE_CAMPAIGNS;
-  return [{ number, name: name || number }, ...SAMPLE_CAMPAIGNS];
+const withVisited = (samples, number, name) => {
+  if (!number || samples.some((campaign) => campaign.number === number)) return samples;
+  return [{ number, name: name || number }, ...samples];
 };
+
+/** What to say when there is no campaign to show. */
+const EMPTY_KEYS = { loading: RA.CAMPAIGNS_LOADING, ready: RA.NO_CAMPAIGNS, failed: RA.CAMPAIGNS_FAILED };
 
 /**
  * Report Assistant: the user's reports on one tab, new reports on the other, and a chat that
- * builds a report. The data is made up until the APIs are ready (see services/reportAssistant).
+ * builds a report. Campaigns come from the report service when one is configured; everything else is made up
+ * until its APIs are ready (see services/reportAssistant).
  */
 const ReportAssistant = () => {
   const { t } = useTranslation();
   const { search } = useLocation();
   const query = new URLSearchParams(search);
-  // The campaign the user came from, else the first one in the list.
-  const [campaignNumber, setCampaignNumber] = useState(query.get("campaignNumber") || SAMPLE_CAMPAIGNS[0].number);
+  // Empty until the user picks one, or arrives from the campaign reports page.
+  const [picked, setCampaignNumber] = useState(query.get("campaignNumber") || "");
   // Each report asked for records this tenant, as the report service expects.
   const tenantId = reportTenant(window.globalConfigs, Digit.ULBService.getCurrentTenantId());
   const [tab, setTab] = useState("reports");
@@ -44,7 +49,10 @@ const ReportAssistant = () => {
   const { jobs, add, update, remove } = useReportJobs();
   const { notifications, read, askPermission, canAsk } = useNotifications(jobs, t);
 
-  const campaigns = campaignList(query.get("campaignNumber"), query.get("campaignName"));
+  const { status, campaigns: found } = useCampaigns(tenantId);
+  const campaigns = status === "sample" ? withVisited(found, query.get("campaignNumber"), query.get("campaignName")) : found;
+  // The chosen campaign when the user has it, else the first one.
+  const campaignNumber = campaigns.some((item) => item.number === picked) ? picked : campaigns[0]?.number || "";
   const campaign = campaigns.find((item) => item.number === campaignNumber);
   const closeChat = useCallback(() => setChoice(null), []);
 
@@ -136,7 +144,11 @@ const ReportAssistant = () => {
             {notice}
           </p>
         )}
-        {!campaign && <p className="ra-note">{t(RA.CHOOSE_CAMPAIGN_FIRST)}</p>}
+        {!campaign && (
+          <p className="ra-note" role="status">
+            {t(EMPTY_KEYS[status] || RA.CHOOSE_CAMPAIGN_FIRST)}
+          </p>
+        )}
         {campaign && (
           <>
             <Tab

@@ -147,5 +147,8 @@
   "HCM_RA_NOTIFY_READY_TITLE": "Report ready",
   "HCM_RA_NOTIFY_READY_TEXT": "Your report is ready.",
   "HCM_RA_NOTIFY_FAILED_TITLE": "Report failed",
-  "HCM_RA_NOTIFY_FAILED_TEXT": "Your report could not be made. You can run it again."
+  "HCM_RA_NOTIFY_FAILED_TEXT": "Your report could not be made. You can run it again.",
+  "HCM_RA_CAMPAIGNS_LOADING": "Loading campaigns…",
+  "HCM_RA_NO_CAMPAIGNS": "You have no campaign to report on.",
+  "HCM_RA_CAMPAIGNS_FAILED": "The campaigns could not be loaded. Please try again later."
 }

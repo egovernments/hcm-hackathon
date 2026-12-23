@@ -147,5 +147,8 @@
   "HCM_RA_NOTIFY_READY_TITLE": "Rapport prêt",
   "HCM_RA_NOTIFY_READY_TEXT": "Votre rapport est prêt.",
   "HCM_RA_NOTIFY_FAILED_TITLE": "Échec du rapport",
-  "HCM_RA_NOTIFY_FAILED_TEXT": "Votre rapport n'a pas pu être créé. Vous pouvez le relancer."
+  "HCM_RA_NOTIFY_FAILED_TEXT": "Votre rapport n'a pas pu être créé. Vous pouvez le relancer.",
+  "HCM_RA_CAMPAIGNS_LOADING": "Chargement des campagnes…",
+  "HCM_RA_NO_CAMPAIGNS": "Vous n'avez aucune campagne à rapporter.",
+  "HCM_RA_CAMPAIGNS_FAILED": "Impossible de charger les campagnes. Veuillez réessayer plus tard."
 }
