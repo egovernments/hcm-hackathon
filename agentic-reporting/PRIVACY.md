@@ -22,7 +22,8 @@ Status: 23 December 2026. Everything here runs on made-up data. "Known limits of
 - **Small counts:** for partners, counts from 1 to 9 are held back, and so are some larger counts and percentages. Other roles see exact counts. Some of these held-back figures can still be worked out from the ones that are shown. This must be closed before a real partner gets an account.
 - **Partners** get refusals, referrals and deaths only as totals by area. They never get single visits or distributors, the reasons for a single refusal or referral, side effects, stock, phone sync or data-quality checks.
 - Exact places of homes are closed to every role.
-- National, state, district, supervisor and analyst can see single visits in their area, without names. All of these except national can also see figures for one distributor, by code. State and analyst can download whole datasets for their area too.
+- National, state, district, supervisor and analyst can see single visits in their area, without names and with a grouped result; rare results are shown without the hour. All of these except national can also see figures for one distributor, by code. State and analyst can download whole datasets for their area too, without the exact time or result of a visit.
+- **Rare results can still be counted:** state, district, supervisor and analyst can count a rare result, such as a death, by community and day in their area; national by health facility and day. Such a count can be about one child. This must be closed before real data comes in.
 - Started with `start.sh`, the app, the report writer, the share service and the data service let the made-up people in without a password; so does the report setup console (`ui/console`) unless it is set otherwise. That is a simulation, not protection.
 
 ## What goes to an AI model
@@ -34,7 +35,7 @@ Anthropic is the provider. Without a key and a model name nothing is sent, and t
 | **Report writer**, only when somebody presses "Improve the wording" | the report's sentences, the totals and place names they refer to, and which kind of reader it is for | campaign records, the person's name, sign-in details |
 | **Ask AI** (its code isn't in this copy) | the question and the conversation so far; the person's role, area and campaigns; the open report's titles, texts and settings; titles and descriptions of reports the person can open; explanations of the available figures; results of look-ups, at most 40 rows each, and up to 14 results for an open report; up to 50 names of places or other values; possible recipients by role, place and id | tokens, other people's conversations |
 
-So Ask AI can send more than totals. If a role may see single visits or distributors and the person asks for them, the results sent hold those rows, without names, and distributor codes. Whatever a person types into a question is sent as it is.
+So Ask AI can send more than totals. If a role may see single visits or distributors and the person asks for them, the results sent hold those rows, without names and with the grouped result, and distributor codes. Whatever a person types into a question is sent as it is.
 
 ## What is kept
 

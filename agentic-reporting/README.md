@@ -111,7 +111,8 @@ Every person, place and figure here is made up, so today these limits expose not
 - **Superset's scheduled reports stay off:** they would run with the rights of the report's owner, for everyone on the mailing list.
 - **ClickHouse:** someone who may write SQL can see how many rows a whole table has, though not the rows.
 - **Second organisation:** its people were tested for getting nothing, because it has no figures of its own. One copy of the app, the share service and the writer serves one organisation.
-- **Single visits:** some roles can still see a visit's exact result and time in a small area. A stricter rule follows in a later push.
+- **Single visits:** lists show a grouped result. Treated, refused, absent, house closed and ineligible are named; every other result reads "Not treated, other reason" and has the day only, without the hour. Superset, ClickHouse, the SQL page and downloaded datasets give no role the exact time or the exact result of a visit. Some roles can still count a rare result, such as a death, by community and day. Such a count can be about one child. This must be closed before real data comes in. Who can count what: [PRIVACY.md](PRIVACY.md).
+- **Hours of one worker:** staff roles can still see times of day that belong to a single field worker, such as working hours and phone syncs. This must be closed before real data comes in.
 - **Preview of a partner version:** when a national officer previews one in the editor, the preview uses their own figures. The downloaded file uses partner figures.
 - **Partner versions:** some held-back figures can still be worked out from the ones shown, so no real partner should get an account yet.
 - **Temporary files:** the export service draws files in the system's shared temporary folder. Run it on a machine or in a container of its own. A private folder follows in a later push.
