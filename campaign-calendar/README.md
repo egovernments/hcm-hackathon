@@ -108,7 +108,7 @@ An organisation with a contact email is also told when a campaign near its own m
 
 These are fixed rules, not AI. The chat only reads questions; it does not decide what overlaps. The two organisations, or a coordinator, make the decision. "No problem" is cleared if the dates or districts change.
 
-**Untangle clashes** suggests the fewest date changes that settle a month's open clashes. It takes the move that settles most first, prefers dates that are not confirmed, and picks the nearest dates that clash with nothing. Campaigns that have started or are merged stay. It changes nothing: owners save their own dates.
+**Untangle clashes** suggests a small set of date changes that settles a month's open clashes. It takes the move that settles most first, prefers dates that are not confirmed, and picks the nearest dates that clash with nothing. Campaigns that have started or are merged stay. It changes nothing: owners save their own dates.
 
 A district has **no time to recover** when three or more campaigns follow each other for at least four weeks without a free week.
 
@@ -203,9 +203,9 @@ When you are about to merge two campaigns, Claude says in 2 to 4 short points wh
 3. The server checks the answer. A point is dropped if it names no fact, or holds a number that is not in the facts. The suggestion can be more careful than the fixed rules, never less, and what the rules say about safety always stays. If Claude fails or is not set up, the fixed rules stay on the screen.
 4. **What is this based on?** lists the facts it used. It never blocks a merge.
 
-Past results are private: an organisation gets only its own, and coordinators get all. The same facts are paid for once while the server runs. Suggestions count towards `ASK_DAILY_LIMIT`, and one visitor can ask for 20 in 10 minutes.
+Past results are private: an organisation gets only its own numbers, and coordinators get all. An owner can choose to share the lesson from a campaign (what was missed, what was difficult, what worked) with other verified organisations, with or without its name. The numbers are never shared. The same facts are paid for once while the server runs. Suggestions count towards `ASK_DAILY_LIMIT`, and one visitor can ask for 20 in 10 minutes.
 
-**The past results are sample data** (`seed/results.json`), marked as such on the screen. `npm run seed:results` adds them to an existing calendar. There is no form yet to enter real ones, and results of finished HCM campaigns are not read yet.
+**The past results are sample data** (`seed/results.json`), marked as such on the screen. `npm run seed:results` adds them to an existing calendar. Owners enter real ones after a campaign has finished, and `lib/insights.js` turns them into the **Insights** page and reminders. Results of finished HCM campaigns are not read yet.
 
 ## Ask from an AI assistant
 
