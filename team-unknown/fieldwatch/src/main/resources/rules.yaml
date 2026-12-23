@@ -126,7 +126,7 @@
 - id: R-DUP-01
   version: 4
   check: duplicate_beneficiary
-  title: Child has more than one result in the same round
+  title: Child given the medicine twice in the same round
   severity: low
   params: {max_repeats: 0}
   explanation: "{measured} repeat(s) in one day: children with more than one result in the same cycle. Only one redose is allowed."
