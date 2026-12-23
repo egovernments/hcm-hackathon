@@ -234,9 +234,14 @@ team's own sandbox stack, not through `health-campaign-devops`. Each folder has 
 | Path | Role |
 |---|---|
 | `utilities/airflow-dags/dags/hcm_analytics/` | Our files only, in the `airflow-godeep` layout; the upstream silver/gold DAGs are fetched at build time. `pg_to_bronze.py`: hourly; ClickHouse reads Postgres through named collection `pg_hcm`, then triggers `bronze_to_silver_task_orchestrator` -> `silver_to_gold_mart_refresh`. Upstream Kafka DAGs (`raw_event_*`) not included |
-| `utilities/airflow-dags/hcm_analytics_deploy/` | One Airflow 3.0.6 container. `build.sh` fetches upstream DAGs + DDL at pinned commits, applies `hcm_analytics.patch`, adds our files into git-ignored `stage/`, fills `Dockerfile.template` from a git-ignored `secrets.env` |
+| `utilities/airflow-dags/hcm_analytics_deploy/` | One Airflow 3.0.6 container. `build.sh` fetches upstream DAGs + DDL at pinned commits, applies `hcm_analytics.patch`, adds our files, `supervisor_next_best_action*` and `insights-engine` into git-ignored `stage/`, fills `Dockerfile.template` from a git-ignored `secrets.env`; runtime settings of the NBA DAG via optional `AIRFLOW_ENV_FILE`. 3 parallel tasks. `clickhouse_dump`/`clickhouse_restore` DAGs move all ClickHouse data through the Airflow container (ClickHouse resize without a volume) |
 | `utilities/superset-dashboards/azt_supervisor_eod/` | Superset export `bundle/`; `deploy_marts.py` + `sql/` for the `su_azt_*` marts; `build_dashboard.py` builds dashboard, roles, RLS and users; `check_dashboard.py` checks RLS |
 
+- Frozen history: `hcm_analytics_deploy/freeze_history.py` (run once, by hand) keeps the gold rows of finished
+  campaigns in `analytics_hist`, so the hourly gold views (now writing to `analytics_live`, as user `mart_live`
+  with row policies) only recompute new campaigns. `analytics.dm_*` became views: history `UNION ALL` live.
+  The AZT dashboard tables `su_azt_*` are frozen whole (`deploy_marts.py --freeze` dropped their views; `--apply`
+  brings them back), so the hourly gold run refreshes only the 34 upstream live marts.
 - Load rules: every project of the tenant; other tables through their parent. A table is re-read only when its
   `pg_stat_user_tables` counters change. New campaigns bring activity only from `pg_reload_from` on.
 - Dashboard personas: role `AZT Campaign Manager` (all facilities), `AZT HF Supervisor` (own facility via

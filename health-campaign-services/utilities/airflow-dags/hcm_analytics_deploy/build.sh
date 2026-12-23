@@ -8,6 +8,8 @@
 #   stage/dags  the upstream hcm_analytics DAGs at UPSTREAM_DAGS_SHA, with hcm_analytics.patch applied
 #               (our changes to them), plus our own files from ../dags/hcm_analytics (tests excluded)
 #   stage/ddl   the upstream ClickHouse DDL at UPSTREAM_DDL_SHA, plus ours from ./ddl
+#   stage/dags  also the supervisor next-best-action DAG (../dags/supervisor_next_best_action*), and
+#   stage/insights-engine  the engine it runs (../../../insights-engine, without tests and docs)
 # Upstream files are fetched by commit, so a build always gets the same content.
 #
 # secrets.env (next to this script or set SECRETS_ENV=<path>; never committed) must define:
@@ -15,6 +17,8 @@
 #   AIRFLOW_ADMIN_PASSWORD  password of the Airflow UI user "admin"
 #   CH_PASSWORD             password of the ClickHouse user "admin" (connection clickhouse_default)
 #   AIRFLOW_BASE_URL        public URL of the Airflow UI, e.g. https://airflow.example.org
+# AIRFLOW_ENV_FILE (optional, never committed): extra runtime settings passed to the container, e.g. the
+#   supervisor_next_best_action settings listed in ../dags/supervisor_next_best_action/.env.example
 #
 # The last line deploys with the hackathon sandbox's `hack-deploy` tool. Elsewhere, replace it with
 # your own build and deploy step, e.g.  docker build -t hcm-airflow . && docker run -p 8080:8080 hcm-airflow
@@ -58,6 +62,11 @@ stage() {
     done
     patch --quiet -p1 -d stage/dags < hcm_analytics.patch
     (cd ../dags/hcm_analytics && tar cf - --exclude=tests --exclude=__pycache__ .) | tar xf - -C stage/dags
+    (cd ../dags && tar cf - --exclude=__pycache__ --exclude=.env.example \
+        supervisor_next_best_action_daily.py supervisor_next_best_action) | tar xf - -C stage/dags
+    mkdir -p stage/insights-engine
+    (cd ../../../insights-engine && tar cf - --exclude=tests --exclude=docs --exclude=__pycache__ .) \
+        | tar xf - -C stage/insights-engine
     for f in $UPSTREAM_DDL_FILES; do
         fetch "$UPSTREAM_DDL_REPO" "$UPSTREAM_DDL_SHA" "$UPSTREAM_DDL_DIR" "$f" stage/ddl
     done
@@ -87,4 +96,4 @@ sed -e "s|__AIRFLOW_SECRET_KEY__|${AIRFLOW_SECRET_KEY}|g" \
     -e "s|__AIRFLOW_BASE_URL__|${AIRFLOW_BASE_URL}|g" \
     Dockerfile.template > Dockerfile
 
-hack-deploy airflow --port 8080 --cpu 1 --mem 3Gi
+hack-deploy airflow --port 8080 --cpu 1 --mem 3Gi ${AIRFLOW_ENV_FILE:+--env-file "$AIRFLOW_ENV_FILE"}

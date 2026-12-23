@@ -10,6 +10,9 @@ row-level security, filled by build_dashboard.py.
   python deploy_marts.py --recreate     drops the su_azt_* tables / views first (after changing their SQL), then --apply
   python deploy_marts.py --apply        runs it on ClickHouse (CH_URL, CH_USER, CH_PASSWORD from the environment)
                                         and fills every table once, in order
+  python deploy_marts.py --freeze       drops the mv_su_azt_* views and keeps their tables: the finished AZT
+                                        campaign gets no new data, so the hourly refresh is not needed.
+                                        --apply brings the views back (and refreshes the tables once)
 """
 import os
 import sys
@@ -79,6 +82,26 @@ def drop():
     print("dropped su_azt_* views and tables")
 
 
+def freeze_statements(views):
+    """DROP statements for the given mv_su_azt_* views; their su_azt_* tables stay as they are."""
+    bad = [v for v in views if not v.startswith("mv_su_azt_")]
+    if bad:
+        raise ValueError(f"not an AZT dashboard view: {bad}")
+    return [f"DROP VIEW IF EXISTS {DB}.{v}" for v in views]
+
+
+def freeze():
+    """Stops the hourly refresh: drops every mv_su_azt_* view (also ones added by hand), keeps the tables.
+    The AZT campaign is finished, so its tables never change. --apply brings the views back."""
+    views = ch(f"SELECT name FROM system.tables WHERE database = '{DB}' AND engine = 'MaterializedView' "
+               f"AND name LIKE 'mv\\\\_su\\\\_azt\\\\_%' ORDER BY name FORMAT TSV").split()
+    for stmt in freeze_statements(views):
+        ch(stmt)
+    kept = ch(f"SELECT name, total_rows FROM system.tables WHERE database = '{DB}' AND name LIKE 'su\\\\_azt\\\\_%' "
+              f"ORDER BY name FORMAT TSV").strip().replace("\t", ": ").replace("\n", ", ")
+    print(f"dropped {len(views)} views: {', '.join(views) or '-'}\ntables kept: {kept}")
+
+
 def apply():
     for stmt in statements():
         ch(stmt)
@@ -96,6 +119,8 @@ def apply():
 if __name__ == "__main__":
     if "--write" in sys.argv:
         write()
+    if "--freeze" in sys.argv:
+        freeze()
     if "--recreate" in sys.argv:
         drop()
     if "--apply" in sys.argv or "--recreate" in sys.argv:

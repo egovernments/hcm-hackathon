@@ -3,6 +3,7 @@ Nothing here talks to ClickHouse."""
 import re
 
 import deploy_marts as dm
+import pytest
 
 
 def _views(statements):
@@ -39,6 +40,14 @@ def test_views_refresh_after_the_marts_they_read():
         assert all(position[d] < position[name] for d in deps), name     # the first fill runs in this order
         reads = set(re.findall(r"analytics\.su_azt_(\w+)", dm.query(name))) & set(deps_of)
         assert reads <= upstream(name), (name, reads - upstream(name))
+
+
+def test_freeze_drops_only_the_dashboard_views():
+    assert dm.freeze_statements(["mv_su_azt_task", "mv_su_azt_team_names"]) == [
+        "DROP VIEW IF EXISTS analytics.mv_su_azt_task", "DROP VIEW IF EXISTS analytics.mv_su_azt_team_names"]
+    assert not any("su_azt_task\n" in s or "DROP TABLE" in s for s in dm.freeze_statements(["mv_su_azt_task"]))
+    with pytest.raises(ValueError):
+        dm.freeze_statements(["mv_dm_targets_base"])
 
 
 def test_write_produces_the_ddl_the_pipeline_applies(monkeypatch, tmp_path):
