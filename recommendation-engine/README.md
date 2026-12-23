@@ -125,6 +125,7 @@ Three calls, as written in the team's contract (`health-campaign-services/insigh
 | `POST /insights/v1/decision/_create` | `insightId`, `decision` (`ACCEPTED`, `REJECTED`), `reason`, `reasonCode` | Saves the answer, once per supervisor, rule and version of the rule. It is final |
 | `POST /insights/v1/suggestion/_create` | `insightId`, `suggestion`, `id` | Saves the supervisor's own idea, as often as wanted after the answer |
 
+- The service has no home page: `/` answers 404. `/health` tells if it and its database work, `/docs` lists the calls.
 - `campaignDay` is `null`: the list is not ready yet. `insights` is empty and `campaignDay` is set: no issues.
 - A rejection needs a `reasonCode`, or words in `reason`. **The penalty counts only codes**; words reach only the AI. Codes: `UNSUITABLE_ACTION`, `NO_RESOURCES`, `WRONG_TIME`, `INACCURATE_EVIDENCE`, `ALREADY_DONE`, `DUPLICATE`, `OUTSIDE_RESPONSIBILITY`, `OTHER_PRIORITY`, `OTHER` (needs words too).
 - `insights` starts with the most severe card. Each rule in `rules` has its own `evidence` and `action`.

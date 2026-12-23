@@ -93,7 +93,18 @@ steps:
 ```
 
 ## Deployed URL (optional)
-Not added yet.
+The app service: https://nbaapp-dailydozen.hack.digit.org
+
+It is an API for the field app and has no home page, so the address alone answers `404 Not Found`. To check it:
+
+| Address | What it shows |
+|---|---|
+| https://nbaapp-dailydozen.hack.digit.org/health | `{"status":"UP"}`: the service and its database work |
+| https://nbaapp-dailydozen.hack.digit.org/docs | The three calls of the app, with their fields |
+
+The three calls are `POST` and need the login token of a health facility supervisor. Without a valid login they answer 401, and for a facility of someone else 403.
+
+It has lists for two past days each of an AZT and an MR-DN campaign, made from the sandbox data without AI.
 
 ## Demo video and deck
 - Demo video (3-5 min, link): not ready yet
