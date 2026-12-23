@@ -23,6 +23,8 @@ Ask for a campaign report in plain words, check how each number was counted, cha
 - **Superset:** dashboards for each role, under the same access policy. Turning a dashboard into a report, and back, isn't in this copy yet.
 - **A report writer** that drafts by fixed rules and checks each sentence against the figures. A model can suggest wording; a person accepts or refuses it.
 
+**Try it in nine steps:** [SUBMISSION.md](SUBMISSION.md). **What happens to data:** [PRIVACY.md](PRIVACY.md).
+
 How the parts fit: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The agentic AI layer: [docs/AGENTIC-LAYER.md](docs/AGENTIC-LAYER.md). What our three earlier prototypes taught us: [docs/product/PROTOTYPES.md](docs/product/PROTOTYPES.md); their code is not here.
 
 ## What you can run
@@ -36,37 +38,22 @@ With this copy you can start the app on the made-up data and see its figures. Th
 | Tests listed below, access policy, sentence checker, report writer's rules | Needs no service |
 | Building the web app and the console | Needs only npm packages |
 | Keycloak with the demo people | Needs Docker |
-| Figures in the app, on made-up campaign data | Needs lenspack with our changes: the steps below |
-| Reports to read and share, and files | Also needs the share and export services: the steps below |
+| Figures in the app, on made-up campaign data | Needs lenspack with our changes: `./start.sh` |
+| Reports to read and share, and files | The same |
 | Ask AI | Not in this copy |
 | Reports from Superset dashboards | Follows in a later push |
 
-You need Node 24, pnpm 9, Python 3.12, [uv](https://docs.astral.sh/uv/) and, for some parts, Docker.
+You need git, Node 24, Python 3.12 and, for some parts, Docker and [uv](https://docs.astral.sh/uv/).
 
 ### The app with its figures
 
-Run these from this folder. The first part takes several minutes.
-
 ```bash
-lenspack-changes/apply.sh                                     # public lenspack, with our changes, into lenspack/
-(cd lenspack && pnpm install --frozen-lockfile && pnpm build)
-for d in platform/access platform/identity/lib/node services/share ui/app; do (cd $d && npm ci); done
-(cd ui/app && npm run build)
-mkdir -p app/data && node app/scripts/build-data.mjs app/data/reporting.duckdb   # the made-up data, 1 to 2 minutes, 90 MB
-platform/identity/identity render                             # makes this machine's own keys; starts nothing
-(cd services/export && uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt)
+./start.sh        # then open http://127.0.0.1:8518
 ```
 
-Then start four programs, each in its own terminal:
+The first start takes about ten minutes: it fetches lenspack with our changes, builds it, installs the packages and makes the made-up data (90 MB). Later starts take under a minute. The script is short and shows each step. It starts five programs on this machine only: the data service with the access policy, the share service, the export service, the report writer and the app. With Docker it also starts the test inbox for emails.
 
-```bash
-cd platform/access && node data-service/server.mjs            # the data, with the access policy: 8535
-cd services/share && SHARE_SIGN_IN=both SHARE_TICKETS=off node server.mjs   # reports, sharing, schedules: 8515
-cd services/export && .venv/bin/python server.py              # files: 8514
-cd ui/app && node server/server.mjs                           # the app: http://127.0.0.1:8518
-```
-
-We tried these steps on 22 December 2026 in a folder that held only this copy, and then ran the four programs in a container without a network. As "National programme manager", the reports for SMC 2026 show a target achievement of 85.2%. A partner sees only their own area. The export service made a PDF, a Word and an Excel file. "Ask AI" says that the chat can't be reached.
+We tried it on 23 December 2026 in an empty container with only this copy, git, Node and Python, and then followed the steps in [SUBMISSION.md](SUBMISSION.md) in a browser.
 
 `SHARE_TICKETS=off` means that a scheduled report can't fetch figures for people who sign in for real. The made-up people don't need it.
 
