@@ -6,6 +6,15 @@ We build the whole product. The official brief is loaded here if you have the lo
 
 If it isn't there, say so and ask for it before answering anything about requirements. Our summary is `health-campaign-services/insights-engine/docs/HACKATHON_GUIDELINES.md` section 5.
 
+## Working in this codebase
+
+- Read `claude/README.md` first; it maps the codebase. Update the matching file in `claude/` when you change what it describes.
+- **Use subagents wherever it makes sense**. Keep single lookups and small edits inline.
+  - To keep the main context lean: delegate broad reading and searching, and take back conclusions, not file dumps.
+  - To work in parallel: launch independent tasks (areas, repos, files) together in one message.
+  - Match the agent type and model to the task: `Explore` to locate code, `Plan` for design, `general-purpose` for multi-step work; a lighter model for mechanical work, a stronger one for design, debugging and review.
+- **Ask, don't assume.** When planning or implementing, ask me directly about anything unclear. Keep asking, round after round, until the picture is clear. Don't leave gaps, TBDs or silent assumptions in a plan.
+
 ## Before you recommend, record or build anything
 
 1. **Quote the brief.** Find the line that covers it. If no line does, say "the brief doesn't say".
@@ -30,4 +39,6 @@ If it isn't there, say so and ask for it before answering anything about require
 ## Limits
 
 - Push only to `the-daily-dozen`, and only when asked.
+- Never push directly to `the-daily-dozen`, `main` or any other shared branch unless explicitly told to. When asked to commit, create a new branch and commit there.
+- The two lines above come from different team members and disagree on where to push. Until the team settles it, ask which branch before every push.
 - This repo is public: no secrets, server addresses, data rows or private details about people.

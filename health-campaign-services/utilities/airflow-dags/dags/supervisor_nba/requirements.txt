@@ -1,0 +1,6 @@
+clickhouse-connect==0.8.18
+pyyaml
+confluent-kafka==2.6.1
+requests
+psycopg2-binary
+anthropic
