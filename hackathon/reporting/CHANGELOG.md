@@ -27,6 +27,12 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The campaign list comes from the report service's context search when REPORT_SERVICE_URL is set.
 
 ### Report service on Java
+- Chat: sessions and messages. The model proposes in one strict call per step; the server checks scope, works out every figure and audits every turn.
+- Run summaries are worded by a model when a key is set; if a number differs, the template text is kept.
+- Threshold alerts: create, search and cancel. They fire once per crossing and only tell recipients who may see the area.
+- Insights: three rules, cards per area, acknowledge and mute, and the `insight_refresh` DAG. A card's button opens its report through `specRef`.
+- Sharing, and notifications when a report is ready, failed or shared, or a schedule is suspended. Only the owner may share a private report.
+- The end-to-end check covers insights, alerts, sharing and chat.
 - `report-service/`: the new service, Java 25 and Spring Boot 4.2. Models and API interfaces are generated from the contract at build time; an operation that is not built yet answers 501. Public and internal operations have separate base paths, both from configuration.
 - One error handler: every failure answers in the contract's error shape, with the status read from the contract's error catalogue. An unexpected failure answers `INTERNAL_ERROR` with a correlation id and no detail.
 - CI: a `report-service` job builds and tests on Java 25 and scans the dependencies; the image job also builds the service container.

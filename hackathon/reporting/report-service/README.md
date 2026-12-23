@@ -5,7 +5,7 @@ Java service behind the report API. The contract `../openapi/report-service.yaml
 ## What is here
 
 - API interfaces and models are generated from the contract at build time into `target/generated-sources`. Nothing generated is committed.
-- One controller per contract tag in `org.egov.hcm.report.api`. An operation that is not built yet answers `501`.
+- One controller per contract tag in `org.egov.hcm.report.api`. An operation without an implementation answers `501`.
 - Operations tagged `Internal` are served under their own base path, never under the public one.
 - Every internal operation needs `Authorization: Bearer <service credential>` (`InternalCredential`, an MVC interceptor on the handlers of `InternalApi`). It is checked before the body is read and compared in constant time. A missing, malformed or wrong credential answers `NOT_FOUND` (404) with the same body as a path with no operation, so the answer never tells whether a credential was missing, wrong or close. It does not hide which internal operations exist: they are public in the contract, and a wrong method or `Content-Type` fails during handler lookup and answers `INVALID_REQUEST` (400) before the check runs. The credential is never logged; the public base path ignores it.
 - Internal calls have no end user. `RequestInfo.userInfo` sent to an internal operation is dropped when the body is read. An internal operation acting for a user (run execution, schedule dispatch) takes the owner's uuid and tenant from the stored run or schedule and resolves that owner's scope again (S-9).
@@ -342,7 +342,7 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 
 Spec resolution (`core.spec.SpecResolver`) turns a `ReportSpec` and the caller's `ResolvedScope` into an immutable `ResolvedSpec`:
 
-- `templateCode`, or `dataset` with inline `sheets`, or a template with overrides. `specRef` answers `INVALID_SPEC` until chat exists.
+- `templateCode`, or `dataset` with inline `sheets`, or a template with overrides. `specRef` loads the spec held for a chat or insight button and checks it again; other fields can only narrow it or set format, locale and timezone.
 - Unknown or disabled template, unknown dataset, or a dataset without a source: `INVALID_SPEC`. A template or dataset the role may not use: `FEATURE_NOT_ALLOWED`. An inline dataset is usable when a template allowed for the role reads it; its columns are only those the sheets of those templates show, its filters the union of their filters, and its sheets are lists.
 - A template whose `access.minBoundaryLevel` is set may not be run when the narrowed scope is deeper than that level (level 1 is the top): `FEATURE_NOT_ALLOWED`. The same filter decides which templates an inline dataset spec may draw on.
 - A `tenantId` other than the scope's answers `SCOPE_DENIED`; another `contextId` answers `OUT_OF_SCOPE`. A template for other campaign types answers `INVALID_SPEC`.
@@ -480,3 +480,15 @@ Run summary (`RunSummarizer`, `summary` of a completed run, `source` always `TEM
 | Optional arrays | `null` when absent | `containerDefaultToNull` |
 
 - `FilterValue.values` accepts any JSON value after this mapping. The spec validator must refuse an item that is not a string or a whole number before a filter is used.
+
+## Insights, alerts and chat
+
+| Part | How it works |
+|---|---|
+| Insights | `internal/insights/_refresh` works out the cards per campaign and area; the DAG `insight_refresh` calls it per tenant. Rules and limits: `report.insights` |
+| Alerts | Checked in the same call, under the owner's access at that time. An alert fires when a row crosses the limit that was not over it at the last check. Recipients who may not see the area are not told |
+| Chat | One request to the model per step, at most `report.chat.rounds`. Each ends in one strict tool call: ask, find areas, propose, answer or refuse. The server checks every proposal and works out every figure |
+| Summary wording | The model rewords the template summary. If its numbers are not the same, in the same order, the template text is kept |
+
+- Set `ANTHROPIC_API_KEY` in the environment to turn on chat and summary wording. Never commit it.
+- Models, effort, limits and timeouts: `report.llm.tasks` in `application.yml`.
