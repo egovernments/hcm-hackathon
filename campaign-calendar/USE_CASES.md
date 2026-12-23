@@ -36,7 +36,7 @@ No real partner has tested these stories yet.
 | 22 | Health facility in-charge | Printable district notice | Proposed |
 | 23 | Administrator | Weekly clean-up list | Proposed |
 | 24 | Partner planner | Microplan link | Built |
-| 25 | Partner planner | Create a draft in HCM from the calendar | Proposed |
+| 25 | Partner planner | Create a draft in HCM from the calendar | Built |
 | 26 | District officer, partner planner | Ask the calendar in plain words | Built |
 
 ## Built
@@ -90,6 +90,11 @@ No real partner has tested these stories yet.
 **Story:** As a partner planner, I want to point my joint round partners to our microplan, so that they can plan with it without another copy being made.
 **Based on:** Our view: partners keep microplans in their own tools, and the brief asks for a tool-neutral calendar.
 **Feature:** An optional link, also in the import. Shown only to the owner, coordinators and joint round partners who accepted.
+
+### 25. Create a draft in HCM from the calendar
+**Story:** As a partner who decides to run a campaign in HCM, I want to start from what I already entered, so that I do not type it twice.
+**Based on:** Our view, not yet checked with users.
+**Feature:** The owner asks, and a coordinator creates the draft or declines with a reason. HCM gets the name, type, dates and districts; setup and the microplan are finished there. The calendar keeps one campaign, which then follows HCM. If the draft is removed, the owner's entry comes back.
 
 ### 26. Ask the calendar in plain words
 **Story:** As a district officer, I want to type "is 1 to 3 February free in Bellary?" and get an answer, so that I do not have to learn the filters.
@@ -173,11 +178,6 @@ No real partner has tested these stories yet.
 **Based on:** Source: the same WHO Health Cluster guidance describes merging entries, querying errors and continuous follow-up as part of the job.
 **Feature:** Stale plans, campaigns with no district, emails that failed and likely duplicates.
 
-### 25. Create a draft in HCM from the calendar
-**Story:** As a partner who decides to run a campaign in HCM, I want to start from what I already entered, so that I do not type it twice.
-**Based on:** Our view. Today partner campaigns stay in the calendar and are never created in HCM.
-**Feature:** A button that creates a draft with the name, dates and districts. Setup and the microplan are finished in HCM. It needs an HCM account allowed to create campaigns, and must not show the campaign twice.
-
 ## Who can do what (proposed)
 
 | Action | Viewer, no login | Organisation | Coordinator | Administrator |
@@ -196,7 +196,7 @@ A chief operating officer, product head or donor is a viewer or belongs to an or
 |---|---|
 | Merging campaigns into one record | See story 8 |
 | Custom roles and permission screens | Four fixed levels cover the needs found so far |
-| Automatic date changes | Organisations own their dates, and HCM is read-only here |
+| Automatic date changes | Organisations own their dates, and HCM campaigns are changed in HCM |
 | Chat between organisations | Partners already use email and phone; only the outcome belongs here |
 | Household tasks and worker assignment | This is use case 07 |
 | Tags | The brief lists them, but we found no evidence that users need them. Low priority |
