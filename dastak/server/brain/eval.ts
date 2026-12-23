@@ -339,10 +339,11 @@ async function main(): Promise<void> {
       const timing2 = lastTiming as RoundTiming | undefined;
       if (timing2) split2.push(timing2);
       const l2 = checkExpectations(fixture.round2.expected, result2);
-      const reminded = result.gaps.some((g) => g.spoken === 'Reminders:');
-      if (reminded && result2.gaps.some((g) => g.spoken === 'Reminders:')) {
-        l2.push('reminders spoken again in round 2');
-      }
+      // Round 2 reads the next reminders, never one already read.
+      const reminders = (r: VisitResult) =>
+        r.gaps.filter((g) => !g.blocking && g.priority > 1).map((g) => g.spoken);
+      const again = reminders(result2).filter((line) => reminders(result).includes(line));
+      if (again.length) l2.push(`reminders spoken again in round 2: ${again.length}`);
       if (l2.length === 0) round2Ok += 1;
       console.log(`${l2.length === 0 ? '✓' : '✗'} ${fixture.name} round 2 (${ms2} ms)`);
       for (const l of l2) console.log(`    ${l}`);

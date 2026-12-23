@@ -86,6 +86,14 @@ export function allGoodSummary(lines: SpokenLines, c: SummaryCounts): string {
   return `${s.allGood.spoken} ${capitalise(parts.join(', '))}. ${s.confirm.spoken}`;
 }
 
+/** Said after a batch of reminders when `count` more are still to be read. */
+export function moreRemindersLine(lines: SpokenLines, count: number): string {
+  const s = lines.summary;
+  return count === 1
+    ? s.moreOne.spoken
+    : capitalise(fill(s.moreMany.spoken, { count: numberWord(count) }));
+}
+
 export function fixCountLine(lines: SpokenLines, count: number): string {
   const s = lines.summary;
   return count === 1
