@@ -592,6 +592,59 @@ test('no GPS fix: no duplicate check, and done waits for one', async (t) => {
   assert.deepEqual(s.calls, [sent]);
 });
 
+/** A GPS that answers only after `ms`, as a cold one does at the first door after idle. */
+const slowFix = (camera, ms) => {
+  camera.getGps = () => new Promise((resolve) => setTimeout(() => resolve({ ...STUB_GPS }), ms));
+};
+
+test('a fix slower than the wait still gets the duplicate check, and a match still asks (#300)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
+  slowFix(s.camera, 90);
+  await s.run('dastak');
+  // The visit began without waiting for the fix.
+  assert.deepEqual(s.calls, []);
+  assert.equal(s.voice.tones.at(-1), 'start');
+
+  await pause();
+  assert.deepEqual(s.calls, [DUPLICATE]);
+  assert.equal(s.flow.screen.state, 'duplicate');
+  assert.equal(s.voice.spoken.at(-1), MATCH);
+
+  await s.run('dastak_new_house');
+  assert.equal(s.flow.screen.state, 'visit');
+});
+
+test('a late fix that finds nothing lets the visit carry on unasked', async (t) => {
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, good]],
+    '/api/visit/confirm': [SAVED],
+  });
+  const filed = [];
+  s.flow.deps.log = { start() {}, dropped() {}, filed: (log) => filed.push(log) };
+  slowFix(s.camera, 90);
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
+  assert.deepEqual(s.calls[0], DUPLICATE);
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, good.summarySpoken, SAY.saved]);
+  assert.equal(filed[0].duplicateCheck, 'late clear');
+});
+
+test('a late match after "Dastak done" is not asked', async (t) => {
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [POSSIBLE],
+    '/api/visit/analyse': [[200, good]],
+  });
+  slowFix(s.camera, 200);
+  await s.run('dastak', say(TALK), 'dastak_done');
+  await pause();
+  await pause();
+  await pause();
+  assert.ok(!s.calls.some(([url]) => url === '/api/duplicate/check'));
+  assert.ok(!s.voice.spoken.includes(MATCH));
+});
+
 test('no GPS fix: skip waits for one', async (t) => {
   const s = await shift(t);
   s.camera.fix = null;
@@ -676,6 +729,8 @@ test('a filed visit is reported for the test log, a cancelled one is not', async
   assert.equal(filed[0].transcript, TALK);
   assert.deepEqual(filed[0].said, [SAY.checking, good.summarySpoken]);
   assert.equal(filed[0].frames.length, 10);
+  // No reply was set up for the check, so the phone heard nothing back.
+  assert.equal(filed[0].duplicateCheck, 'no answer');
 });
 
 test('after a failed "done", confirm does not file the earlier all clear', async (t) => {

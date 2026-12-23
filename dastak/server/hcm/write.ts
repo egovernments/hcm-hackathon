@@ -171,7 +171,7 @@ export function isDuplicate(err: unknown): boolean {
  * True when HCM failed in a way that is about the sandbox rather than about
  * the request.
  *
- * Three of them, all seen on this sandbox during a single test run:
+ * Three of them were seen on this sandbox during a single test run:
  *
  * - a write that **timed out** at 60 s — and the M1 pass established that
  *   such a write still lands, so the retry usually meets its own record;
@@ -179,12 +179,20 @@ export function isDuplicate(err: unknown): boolean {
  *   returned as a 400 even though nothing is wrong with the payload;
  * - any 5xx.
  *
- * A validation error is NOT in this list. Re-sending a payload HCM has
+ * And one that reads like a validation error but is about timing:
+ * `HOUSEHOLD_DOES_NOT_HAVE_A_HEAD`. A member is refused until its household's
+ * head member is stored, and a head can be stored a moment after its own
+ * create has answered (#300). On the retry the head is there, or the error
+ * was real and the retry fails the same way.
+ *
+ * Any other validation error is NOT in this list. Re-sending a payload HCM has
  * already rejected on its merits only wastes the worker's time.
  */
 function isTransient(err: unknown): boolean {
   if (!(err instanceof HcmError)) return false;
   if (err.httpStatus !== undefined && err.httpStatus >= 500) return true;
+  // The head's create has answered but HCM has not stored it yet (#300).
+  if (err.code === 'HOUSEHOLD_DOES_NOT_HAVE_A_HEAD') return true;
   return (
     err.message.includes('timed out') ||
     err.message.includes('Failed to obtain JDBC Connection') ||
@@ -318,6 +326,21 @@ async function saveStep<K extends LookupKind>(
 // ---------------------------------------------------------------------------
 
 /**
+ * Start every step at once and wait for all of them to finish, then return
+ * their results in the order given, or throw the first failure in that order.
+ *
+ * It waits for the stragglers even when one has failed, rather than throwing
+ * at the first: a create still in flight lands anyway, and the resend that
+ * follows must find it by `clientReferenceId` instead of racing it.
+ */
+async function allOrFirstError<T>(steps: Array<() => Promise<T>>): Promise<T[]> {
+  const settled = await Promise.allSettled(steps.map((step) => step()));
+  const failed = settled.find((outcome) => outcome.status === 'rejected');
+  if (failed) throw failed.reason;
+  return settled.map((outcome) => (outcome as PromiseFulfilledResult<T>).value);
+}
+
+/**
  * Pair the people heard on a revisit with those already recorded, by full
  * name and then by a first name that only one of each has.
  */
@@ -353,9 +376,14 @@ function matchMembers(
 /**
  * File a whole visit.
  *
- * Order: individuals → household → members → per child (beneficiary → task,
- * or beneficiary → referral). Each step is awaited before the next, and that
- * is not caution — it is required twice over:
+ * Three rounds, each sent at once and awaited whole before the next (#300):
+ *
+ * 1. every individual **and** the household — none of them needs another's id;
+ * 2. every member — each needs its individual and the household;
+ * 3. every child, side by side, each one in order: beneficiary → task, or
+ *    beneficiary → referral.
+ *
+ * The rounds are not caution, they are required twice over:
  *
  * - the member create resolves its parents by `clientReferenceId`, and with
  *   `household.member.relationship.validation` off a member whose parents
@@ -363,8 +391,12 @@ function matchMembers(
  * - `project.relationship.validation` is ON here, so a task whose project
  *   beneficiary does not yet exist is rejected `NON_EXISTENT_RELATED_ENTITY`.
  *
- * Children are written in `individualIndex` order so a partial failure is
- * resumable by re-sending: the same child always lands in the same place.
+ * Why at once: a member create takes about 7.6 s on the sandbox, every other
+ * create about 60 ms. One after another, three members were 23 of the 24
+ * seconds a three-person save took.
+ *
+ * Every step is still a `saveStep`, so a resend finds what landed by
+ * `clientReferenceId` and creates only the rest, whichever step failed first.
  */
 export async function writeVisit(
   writer: HcmWriter,
@@ -378,14 +410,17 @@ export async function writeVisit(
   const startedAt = Date.parse(capture.startedAt) || Date.now();
   const endedAt = Date.parse(capture.endedAt) || startedAt;
 
-  // A revisit adds to the recorded household and never registers a second one.
-  const existing = capture.householdId ? await writer.readHousehold(capture.householdId) : null;
+  // Two reads, neither needing the other: what this door already holds (a
+  // revisit adds to it and never registers a second household), and what an
+  // earlier send of this visit already saved (a resend creates only the rest).
+  const [existing, saved] = await Promise.all([
+    capture.householdId ? writer.readHousehold(capture.householdId) : Promise.resolve(null),
+    SavedRecords.load(writer, capture.visitId, result.individuals.length),
+  ]);
   if (capture.householdId && !existing) {
     throw new HcmError('revisit: the recorded household was not found', 'read household');
   }
   const known = matchMembers(result.individuals, existing?.members ?? []);
-  // A resend continues from the first record not yet saved.
-  const saved = await SavedRecords.load(writer, capture.visitId, result.individuals.length);
   if (saved.unknown) {
     notes.push('could not check what HCM already holds for this visit; every step was sent');
   }
@@ -397,99 +432,114 @@ export async function writeVisit(
     );
   }
 
-  const individuals: IndividualRecord[] = [];
-  for (const [index, person] of result.individuals.entries()) {
-    const member = known.get(index);
-    if (member) {
-      individuals.push(member.individual);
-      continue;
-    }
-    const ref = clientRef(capture.visitId, REF_SUFFIX.individual(index));
-    const [record] = await saveStep(
-      saved,
-      'individuals',
-      ref,
-      () =>
-        writer.createIndividual({
-          clientReferenceId: ref,
-          name: person.name,
-          ...(person.gender ? { gender: person.gender } : {}),
-          ...(person.age !== undefined ? { age: person.age } : {}),
-        }),
-      { id: '', clientReferenceId: ref, name: person.name },
-    );
-    individuals.push(record);
-  }
-
+  // Round 1: the individuals and the household.
   const householdRef = clientRef(capture.visitId, REF_SUFFIX.household);
-  const [household] = existing
-    ? [existing.household]
-    : await saveStep(
-    saved,
-    'household',
-    householdRef,
-    () =>
-      writer.createHousehold({
-        clientReferenceId: householdRef,
-        memberCount: result.household.memberCount,
-        lat: result.household.lat,
-        lng: result.household.lng,
-        accuracyM: capture.gps.accuracyM,
-        ...(result.household.boundaryCode ? { boundaryCode: result.household.boundaryCode } : {}),
-        ...(result.household.landmark ? { landmark: result.household.landmark } : {}),
+  const [individuals, [household]] = await Promise.all([
+    allOrFirstError(
+      result.individuals.map((person, index) => async (): Promise<IndividualRecord> => {
+        const member = known.get(index);
+        if (member) return member.individual;
+        const ref = clientRef(capture.visitId, REF_SUFFIX.individual(index));
+        const [record] = await saveStep(
+          saved,
+          'individuals',
+          ref,
+          () =>
+            writer.createIndividual({
+              clientReferenceId: ref,
+              name: person.name,
+              ...(person.gender ? { gender: person.gender } : {}),
+              ...(person.age !== undefined ? { age: person.age } : {}),
+            }),
+          { id: '', clientReferenceId: ref, name: person.name },
+        );
+        return record;
       }),
-    {
-      id: '',
-      clientReferenceId: householdRef,
-      memberCount: result.household.memberCount,
-      lat: result.household.lat,
-      lng: result.household.lng,
-    },
-  );
+    ),
+    existing
+      ? Promise.resolve<[HouseholdRecord, boolean]>([existing.household, true])
+      : saveStep(
+          saved,
+          'household',
+          householdRef,
+          () =>
+            writer.createHousehold({
+              clientReferenceId: householdRef,
+              memberCount: result.household.memberCount,
+              lat: result.household.lat,
+              lng: result.household.lng,
+              accuracyM: capture.gps.accuracyM,
+              ...(result.household.boundaryCode ? { boundaryCode: result.household.boundaryCode } : {}),
+              ...(result.household.landmark ? { landmark: result.household.landmark } : {}),
+            }),
+          {
+            id: '',
+            clientReferenceId: householdRef,
+            memberCount: result.household.memberCount,
+            lat: result.household.lat,
+            lng: result.household.lng,
+          },
+        ),
+  ]);
 
-  const members: MemberRecord[] = [];
-  for (const [index, person] of result.individuals.entries()) {
+  // Round 2: every member, once both of its parents are there. The head goes
+  // first, alone: HCM refuses any other member of a household with no head
+  // (`HOUSEHOLD_DOES_NOT_HAVE_A_HEAD`), and the head is only stored when its
+  // own create returns. Then everyone else, together.
+  const memberSteps = result.individuals.flatMap((person, index) => {
     const individual = individuals[index];
-    if (!individual || known.has(index)) continue;
+    if (!individual || known.has(index)) return [];
     const isHead = person.isHead && !hasHead;
     const ref = clientRef(capture.visitId, REF_SUFFIX.member(index));
-    const [record] = await saveStep(
-      saved,
-      'members',
-      ref,
-      () =>
-        writer.addMember({
-          clientReferenceId: ref,
-          householdClientReferenceId: household.clientReferenceId,
-          // Only sent when we have it: on a resend the household came back as
-          // a duplicate with no id, and an empty string is not a household id.
-          ...(household.id ? { householdId: household.id } : {}),
-          individualClientReferenceId: individual.clientReferenceId,
-          ...(individual.id ? { individualId: individual.id } : {}),
-          isHeadOfHousehold: isHead,
-        }),
-      { id: '', clientReferenceId: ref, isHeadOfHousehold: isHead },
-    );
-    members.push(record);
-  }
+    const step = async (): Promise<MemberRecord> => {
+      const [record] = await saveStep(
+        saved,
+        'members',
+        ref,
+        () =>
+          writer.addMember({
+            clientReferenceId: ref,
+            householdClientReferenceId: household.clientReferenceId,
+            // Only sent when we have it: on a resend the household came back as
+            // a duplicate with no id, and an empty string is not a household id.
+            ...(household.id ? { householdId: household.id } : {}),
+            individualClientReferenceId: individual.clientReferenceId,
+            ...(individual.id ? { individualId: individual.id } : {}),
+            isHeadOfHousehold: isHead,
+          }),
+        { id: '', clientReferenceId: ref, isHeadOfHousehold: isHead },
+      );
+      return record;
+    };
+    return [{ isHead, step }];
+  });
+  const heads = await allOrFirstError(memberSteps.filter((m) => m.isHead).map((m) => m.step));
+  const others = await allOrFirstError(memberSteps.filter((m) => !m.isHead).map((m) => m.step));
+  // Back in `individualIndex` order, as the receipt has always listed them.
+  const members = memberSteps.map((m) => (m.isHead ? heads.shift() : others.shift())!);
 
-  const children: ChildReceipt[] = [];
-  for (const line of [...result.delivery].sort((a, b) => a.individualIndex - b.individualIndex)) {
-    children.push(
-      await writeChild(
+  // Round 3: every child at once, each one's own records in order. Each keeps
+  // its own notes so the receipt reads in `individualIndex` order whichever
+  // child finishes first.
+  const lines = [...result.delivery].sort((a, b) => a.individualIndex - b.individualIndex);
+  const childNotes = lines.map((): string[] => []);
+  const children = await allOrFirstError(
+    lines.map((line, i) => () =>
+      writeChild(
         writer,
         context,
         capture,
         result,
         line,
         individuals,
-        notes,
+        childNotes[i]!,
         { startedAt, endedAt },
         saved,
         known.get(line.individualIndex),
       ),
-    );
-  }
+    ),
+  );
+  notes.push(...childNotes.flat());
 
   if (!result.delivery.length) {
     notes.push(
@@ -763,37 +813,39 @@ export async function writeSkip(
 
   const saved = await SavedRecords.load(writer, skip.visitId, 1);
 
+  // The head and the household need nothing from each other: sent together.
   const headRef = clientRef(skip.visitId, REF_SUFFIX.individual(0));
-  const [head, headExisted] = await saveStep(
-    saved,
-    'individuals',
-    headRef,
-    () => writer.createIndividual({ clientReferenceId: headRef, name: headName }),
-    { id: '', clientReferenceId: headRef, name: headName },
-  );
-
   const householdRef = clientRef(skip.visitId, REF_SUFFIX.household);
-  const [household, householdExisted] = await saveStep(
-    saved,
-    'household',
-    householdRef,
-    () =>
-      writer.createHousehold({
+  const [[head, headExisted], [household, householdExisted]] = await Promise.all([
+    saveStep(
+      saved,
+      'individuals',
+      headRef,
+      () => writer.createIndividual({ clientReferenceId: headRef, name: headName }),
+      { id: '', clientReferenceId: headRef, name: headName },
+    ),
+    saveStep(
+      saved,
+      'household',
+      householdRef,
+      () =>
+        writer.createHousehold({
+          clientReferenceId: householdRef,
+          memberCount: CLOSED_HOUSEHOLD_MEMBER_COUNT,
+          lat: skip.lat,
+          lng: skip.lng,
+          ...(options.accuracyM !== undefined ? { accuracyM: options.accuracyM } : {}),
+          ...(boundaryCode ? { boundaryCode } : {}),
+        }),
+      {
+        id: '',
         clientReferenceId: householdRef,
         memberCount: CLOSED_HOUSEHOLD_MEMBER_COUNT,
         lat: skip.lat,
         lng: skip.lng,
-        ...(options.accuracyM !== undefined ? { accuracyM: options.accuracyM } : {}),
-        ...(boundaryCode ? { boundaryCode } : {}),
-      }),
-    {
-      id: '',
-      clientReferenceId: householdRef,
-      memberCount: CLOSED_HOUSEHOLD_MEMBER_COUNT,
-      lat: skip.lat,
-      lng: skip.lng,
-    },
-  );
+      },
+    ),
+  ]);
 
   const memberRef = clientRef(skip.visitId, REF_SUFFIX.member(0));
   const [member, memberExisted] = await saveStep(

@@ -17,7 +17,7 @@ HCM has no field for.** It lives in one of two places:
 | File | What it is |
 |---|---|
 | `backend.ts` | Picks the backend, opens it once, creates every registered table (`create table if not exists`), retries a failed Postgres open after 15 s, `pingTeamDb` for `/api/health`. |
-| `visits.ts` | Dastak's own record. `saveVisit`, `getVisit`, `recentVisits` — all async. |
+| `visits.ts` | Dastak's own record. `saveVisit`, `getVisit`, `recentVisits`, and `recentDoorsNear` (the duplicate check's second source, #300) — all async. |
 | `pgConfig.ts` | TLS settings for any Postgres URL (`sslmode` handling). |
 | `fakePg.test-helpers.ts` | An in-process stand-in for a `pg.Pool` over in-memory SQLite, and `useBackend` to run a suite on either backend. |
 | `visit_evidence` table | The supervisor's evidence: hashes and facts, no images. Kept by `server/supervisor/store.ts` in the same store. |

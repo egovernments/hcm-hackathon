@@ -28,7 +28,14 @@ import { pgConfigFor } from '../db/pgConfig';
 import { checkDuplicate, duplicateLines, effectiveRadiusM } from '../duplicate';
 import { boundaryHints, clearBoundaryHints } from '../duplicate/hints';
 import { tenantBoundaryCode } from './boundary';
-import { getVisit, saveVisit, visitRecord, visitStoreError, visitStorePath } from '../db/visits';
+import {
+  getVisit,
+  saveVisit,
+  visitRecord,
+  visitStoreError,
+  visitStorePath,
+  type RecordedDoor,
+} from '../db/visits';
 import type {
   DeliveryLine,
   DuplicateCheckResponse,
@@ -90,6 +97,13 @@ const REFS = {
  * the radius works only if there is nothing else there to find.
  */
 const DOOR = { lat: 12.9716, lng: 77.5946, accuracyM: 5 };
+
+/**
+ * The offline duplicate checks test HCM's path alone, so Dastak's own record,
+ * which the check also reads (#300), is held empty here: on a laptop it holds
+ * every visit earlier runs filed at DOOR.
+ */
+const hcmOnly = async (): Promise<RecordedDoor[]> => [];
 
 /** ~100 m due north. 0.0009 degrees of latitude is 100.1 m anywhere on Earth. */
 const HUNDRED_METRES_AWAY = { lat: DOOR.lat + 0.0009, lng: DOOR.lng, accuracyM: 5 };
@@ -590,7 +604,7 @@ async function phaseOffline(): Promise<void> {
       (code) => (code === home ? [] : [elsewhere]),
       150,
     );
-    const first = await checkDuplicate(DOOR, { client, budgetMs: 50 });
+    const first = await checkDuplicate(DOOR, { client, recordedDoors: hcmOnly, budgetMs: 50 });
     assert(first.spoken === duplicateLines().clear, `first answer: "${first.spoken}"`);
     assert(searched.includes(home), 'the tenant boundary was not searched');
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -599,7 +613,7 @@ async function phaseOffline(): Promise<void> {
       'the search that finished after the budget taught nothing',
     );
     searched.length = 0;
-    await checkDuplicate(DOOR, { client, budgetMs: 50 });
+    await checkDuplicate(DOOR, { client, recordedDoors: hcmOnly, budgetMs: 50 });
     assert(
       searched.includes(home) && searched.includes('STUB_OTHER'),
       `the next check searched ${searched.join(', ')}`,
@@ -612,11 +626,11 @@ async function phaseOffline(): Promise<void> {
     clearBoundaryHints();
     const { client, searched } = stubSearch(() => [], 150);
     const scans = () => searched.filter((code) => !code).length;
-    await checkDuplicate(DOOR, { client });
-    await checkDuplicate(HUNDRED_METRES_AWAY, { client });
+    await checkDuplicate(DOOR, { client, recordedDoors: hcmOnly });
+    await checkDuplicate(HUNDRED_METRES_AWAY, { client, recordedDoors: hcmOnly });
     assert(scans() === 1, `two quick checks started ${scans()} unscoped searches`);
     await new Promise((resolve) => setTimeout(resolve, 250));
-    await checkDuplicate(DOOR, { client });
+    await checkDuplicate(DOOR, { client, recordedDoors: hcmOnly });
     assert(scans() === 2, 'no new unscoped search after the first one finished');
     await new Promise((resolve) => setTimeout(resolve, 250));
     return 'a second check while one was running started none';
@@ -627,7 +641,7 @@ async function phaseOffline(): Promise<void> {
     const { client } = stubSearch(() => {
       throw new Error('stub');
     });
-    const answer = await checkDuplicate(DOOR, { client });
+    const answer = await checkDuplicate(DOOR, { client, recordedDoors: hcmOnly });
     assert(answer.spoken !== duplicateLines().clear, 'a failed search was spoken as clear');
     return `"${answer.spoken}"`;
   });
@@ -980,7 +994,7 @@ async function phaseA(state: SmokeState): Promise<void> {
     // The one behaviour that matters most at a door: a broken dependency must
     // never stall the worker. A zero-millisecond budget stands in for a slow
     // or unreachable HCM.
-    const answer = await checkDuplicate(DOOR, { client, budgetMs: 0 });
+    const answer = await checkDuplicate(DOOR, { client, recordedDoors: hcmOnly, budgetMs: 0 });
     assert(answer.status === 'clear', `status was "${answer.status}"`);
     assert(answer.spoken.length > 0, 'no spoken line');
     return `"${answer.spoken}"`;

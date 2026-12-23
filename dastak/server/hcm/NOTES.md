@@ -108,7 +108,10 @@ not. It never updates or deletes anything.
 
 ## Status
 
-**71 passed, 0 failed** against the sandbox on 23 Dec, with the absent
+**73 passed, 0 failed** against the sandbox on 23 Dec, after the save went to
+rounds (#300).
+
+Earlier: **71 passed, 0 failed** against the sandbox on 23 Dec, with the absent
 household (H10) in Phase C.
 
 **An absent child is filed as `NOT_ADMINISTERED`, not `BENEFICIARY_ABSENT`.**
@@ -133,9 +136,33 @@ not verified. See `pgConfigFor` in `server/db/pgConfig.ts`.
 The unit of work is a **child**, because `beneficiaryType` is `INDIVIDUAL`.
 
 ```
-individuals  →  household  →  members  →  per child under five:
-                                            beneficiary  →  task | referral | nothing
+individuals + household  →  head member  →  other members  →  per child under five:
+                                                               beneficiary  →  task | referral | nothing
 ```
+
+Each arrow is a round (#300). Everything inside one round goes at once, and
+the next round starts only when the whole round has finished. Children run
+side by side, but each child's own records stay in order. The head member
+goes alone because HCM refuses any other member of a household that has no
+head yet (`HOUSEHOLD_DOES_NOT_HAVE_A_HEAD`), and the head is only stored when
+its own create returns.
+
+**How long a save takes**, 3 people with one dosed child, sandbox, 23 Dec:
+
+| | one after another | in rounds |
+|---|---|---|
+| look up what is already saved | 0.14 s | 0.14–0.20 s |
+| 3 individuals + household | 4 × ~0.07 s | 0.07–0.14 s, together |
+| members | 3 × ~7.6 s | 7.1 s (head), then 8.1 s (other two, together) |
+| beneficiary, task | 0.15 s + 0.06 s | 0.14 s + 0.06–0.11 s |
+| **whole save** | **23.6 s** | **15.7 s** (two runs: 15.77, 15.73) |
+
+**A member create takes about 7 s however it is sent**: with or without the
+household and individual ids. The head member doesn't show up in a search until
+its create returns. That is inside HCM, and it sets the floor: two member
+rounds, about 15 s. Under 10 s would need either a faster member service or
+the bulk member endpoint, which answers before it has validated anything (see
+`specs/SUMMARY.md`, "Prefer the non-bulk endpoints").
 
 | `DeliveryLine.status` | Beneficiary | Then | Resources |
 |---|---|---|---|
@@ -276,6 +303,8 @@ different ids), `AZT`, `POLIO` and `Bednet`.
   together (`SAVE_BUDGET_MS` in `live.ts`), so the server answers before the
   phone's own 60 s wait runs out. A write we gave up on still lands; the
   phone's resend finds it by `clientReferenceId` and carries on from there.
+- **A member create takes about 7 s on the sandbox** (#300), so a save is at
+  least two member rounds, about 15 s. See "How long a save takes" above.
 - **The sandbox is unstable under load.** `Failed to obtain JDBC Connection`
   came back as an HTTP 400 mid-run, with nothing wrong with the payload. The
   single retry in `write.ts` covers it; a demo should know it happens.

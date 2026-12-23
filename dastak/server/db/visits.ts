@@ -31,6 +31,7 @@
 
 import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
 import { SICK_CHILD_DOSED, sickChildrenDosed } from '../brain/breach';
+import { distanceMetres } from '../hcm/geo';
 import { clientRef, REF_SUFFIX } from '../hcm/refs';
 import {
   closeStore,
@@ -303,6 +304,74 @@ export async function recentVisits(limit = 50): Promise<StoredVisit[]> {
     console.error(`visit records not read (${safeReason(err)})`);
     return [];
   }
+}
+
+/** A door Dastak filed recently, near a point. For the duplicate check. */
+export interface RecordedDoor {
+  visitId: string;
+  /** The HCM household id, or '' when the write did not return one. */
+  householdId: string;
+  lat: number;
+  lng: number;
+  distanceM: number;
+  recordedAt: string;
+}
+
+/**
+ * Doors filed since `sinceIso` within `radiusM` of a point, closest first.
+ *
+ * The duplicate check's second source (#300). HCM's household search is the
+ * first, and it sees doors filed by anyone; this one sees only Dastak's, but it
+ * answers from the team database when HCM is slow or down, and it is written
+ * the moment a save lands. Only position and ids are read: never a name.
+ *
+ * `recorded_at` is indexed, so the time window keeps this to the last few
+ * hours' rows; the distance is measured here rather than in SQL so the same
+ * query runs on SQLite and Postgres.
+ */
+export async function recentDoorsNear(
+  lat: number,
+  lng: number,
+  radiusM: number,
+  sinceIso: string,
+  limit = 2000,
+): Promise<RecordedDoor[]> {
+  const store = await openVisitStore();
+  if (!store) throw new Error('dastak record unavailable');
+  const rows = await store.all<Pick<VisitRow, 'visit_id' | 'lat' | 'lng' | 'recorded_at' | 'hcm_refs_json'>>(
+    `select visit_id, lat, lng, recorded_at, hcm_refs_json from visits
+     where recorded_at >= ? order by recorded_at desc limit ?`,
+    [sinceIso, limit],
+  );
+  const doors: RecordedDoor[] = [];
+  for (const row of rows) {
+    if (row.lat === null || row.lng === null) continue;
+    // A phone with no fix files at 0,0; that is nowhere, not a door.
+    if (row.lat === 0 && row.lng === 0) continue;
+    const distanceM = distanceMetres(lat, lng, row.lat, row.lng);
+    if (distanceM > radiusM) continue;
+    doors.push({
+      visitId: row.visit_id,
+      householdId: householdIdIn(JSON.parse(row.hcm_refs_json || '{}') as Record<string, string>),
+      lat: row.lat,
+      lng: row.lng,
+      distanceM,
+      recordedAt: row.recorded_at,
+    });
+  }
+  return doors.sort((a, b) => a.distanceM - b.distanceM);
+}
+
+/**
+ * The household's HCM id among a visit's refs. On a revisit it is the first
+ * visit's household, so the key is matched by suffix, not by this visit's id.
+ */
+function householdIdIn(refs: Record<string, string>): string {
+  const suffix = `-${REF_SUFFIX.household}`;
+  for (const [ref, id] of Object.entries(refs)) {
+    if (ref.endsWith(suffix) && id) return id;
+  }
+  return '';
 }
 
 // ---------------------------------------------------------------------------
