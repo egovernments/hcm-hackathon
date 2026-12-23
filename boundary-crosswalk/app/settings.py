@@ -62,6 +62,7 @@ class Settings:
     access_home_tenant: str
     boundary_schema: str
     boundary_table: str
+    boundary_entity_table: str
     records_table: str
     household_table: str
     project_table: str
@@ -125,6 +126,7 @@ _TABLE_SETTINGS = (
     "HOUSEHOLD_TABLE",
     "BOUNDARY_SCHEMA",
     "BOUNDARY_TABLE",
+    "BOUNDARY_ENTITY_TABLE",
     "PROJECT_TABLE",
     "PROJECT_ADDRESS_TABLE",
     "TASK_TABLE",
@@ -210,6 +212,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         access_home_tenant=values["ACCESS_HOME_TENANT"],
         boundary_schema=values["BOUNDARY_SCHEMA"],
         boundary_table=values["BOUNDARY_TABLE"],
+        boundary_entity_table=values["BOUNDARY_ENTITY_TABLE"],
         records_table=values["RECORDS_TABLE"],
         household_table=values["HOUSEHOLD_TABLE"],
         project_table=values["PROJECT_TABLE"],

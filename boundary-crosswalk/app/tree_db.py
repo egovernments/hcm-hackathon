@@ -16,6 +16,7 @@ from app.settings import Settings
 from app.sources import BoundarySource, RequestInfo
 
 _TYPES = sql.SQL("SELECT DISTINCT hierarchytype FROM {table} WHERE tenantid = %s ORDER BY 1")
+_ENTITIES = sql.SQL("SELECT code, geometry FROM {table} WHERE tenantid = %s AND code = ANY(%s)")
 _NODES = sql.SQL(
     "SELECT code, boundarytype, parent FROM {table} WHERE tenantid = %s AND hierarchytype = %s"
 )
@@ -44,6 +45,7 @@ class DatabaseTrees:
         self._hcm = hcm
         self._projects = DatabaseProjects(settings, database)
         self._table = sql.Identifier(settings.boundary_schema, settings.boundary_table)
+        self._entities = sql.Identifier(settings.boundary_schema, settings.boundary_entity_table)
 
     def _gate(self, request_info: RequestInfo) -> None:
         self._hcm.confirm_records_access(self._settings.access_home_tenant, request_info)
@@ -70,8 +72,12 @@ class DatabaseTrees:
         self._gate(request_info)
 
     def boundaries(self, tenant: str, codes: list[str], request_info: RequestInfo) -> list[dict]:
-        """The copy holds the tree only, not the boundary entities: no geometry is known."""
-        return []
+        """The boundary entities of the copy, with whatever geometry they carry. Behind the
+        same check as the tree: unlike the boundary service's own search, this one refuses."""
+        self._gate(request_info)
+        query = _ENTITIES.format(table=self._entities)
+        rows = self._database.rows(query, (tenant, codes), "boundary geometry")
+        return [{"code": code, "tenantId": tenant, "geometry": geometry} for code, geometry in rows]
 
     def projects(
         self, tenant: str, ids: list[str], with_descendants: bool, request_info: RequestInfo

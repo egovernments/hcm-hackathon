@@ -115,7 +115,21 @@ def test_the_service_serves_copied_and_hcm_tenants_side_by_side():
     assert error.value.status == 403
 
 
-def test_a_copied_tenant_has_no_geometry():
-    source, _, _, seen = copied()
-    assert source.boundaries("t1", ["TOWN_A"], {"authToken": "administrator"}) == []
-    assert "query" not in seen
+def test_a_copied_tenants_geometry_is_read_by_code_behind_the_same_check():
+    db, settings, seen = database(rows=[("TOWN_A", {"type": "Point", "coordinates": [2.0, 3.0]})])
+    hcm = Hcm(settings.seed_dir)
+    source = DatabaseTrees(settings, db, hcm)
+    found = source.boundaries("t1", ["TOWN_A", "TOWN_B"], {"authToken": "administrator"})
+    assert found == [
+        {
+            "code": "TOWN_A",
+            "tenantId": "t1",
+            "geometry": {"type": "Point", "coordinates": [2.0, 3.0]},
+        }
+    ]
+    assert 'SELECT code, geometry FROM "public"."boundary" WHERE tenantid = %s' in seen["query"]
+    assert seen["params"] == ("t1", ["TOWN_A", "TOWN_B"])
+    seen.clear()
+    with pytest.raises(CrosswalkError) as error:
+        source.boundaries("t1", ["TOWN_A"], {"authToken": "made-up"})
+    assert error.value.status == 403 and "query" not in seen
