@@ -206,7 +206,7 @@ def test_an_encrypted_login_is_shown_as_the_name_of_the_team(store):
     c.team_names = {"123|abc=": "Team 9"}
     s.save_rule(RUN, c, rule("R12"), "OK", found=[check("C1", subject="123|abc="), check("C2", subject="team_2")])
     save(s)
-    assert cards_of(saved)[0]["team_names"] == ["Team 9", "team_2"]
+    assert cards_of(saved)[0]["team_names"] == "Team 9, team_2"
 
 
 def test_a_card_carries_the_limit_and_counts_children_only_for_rules_about_children(store):

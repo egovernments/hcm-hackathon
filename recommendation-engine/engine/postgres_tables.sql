@@ -36,7 +36,13 @@ CREATE TABLE IF NOT EXISTS nba.recommendation (
   is_current boolean NOT NULL DEFAULT true,       -- false: a later run of the same day no longer has it
   saved_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE nba.recommendation ADD COLUMN IF NOT EXISTS rule_limit text NOT NULL DEFAULT '';      -- the limit of the rule in words, for the reader. Empty: an idea of the AI
-ALTER TABLE nba.recommendation ADD COLUMN IF NOT EXISTS team_names text[] NOT NULL DEFAULT '{}';      -- login names of the workers, in the same order; a TM- code where the source keeps the login encrypted (sql/teams.sql)
+ALTER TABLE nba.recommendation ADD COLUMN IF NOT EXISTS team_names text NOT NULL DEFAULT '';      -- login name of the worker; a TM- code where the source keeps the login encrypted (sql/teams.sql). Empty: the row is not about one worker
+DO $$ BEGIN      -- until 23 Dec 2026 it was a list. The two views below read it, so they are made again
+  IF (SELECT data_type FROM information_schema.columns WHERE table_schema = 'nba' AND table_name = 'recommendation' AND column_name = 'team_names') = 'ARRAY' THEN
+    DROP VIEW IF EXISTS nba.penalty_input, nba.action_list;
+    ALTER TABLE nba.recommendation ALTER COLUMN team_names DROP DEFAULT, ALTER COLUMN team_names TYPE text USING array_to_string(team_names, ', '), ALTER COLUMN team_names SET DEFAULT '';
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS recommendation_day ON nba.recommendation (campaign_number, day, facility);
 -- Accept or reject: each supervisor answers a rule once per version of the rule, or once per card when the AI wrote the action. Feedback never changes the rules or that day's list.
 CREATE TABLE IF NOT EXISTS nba.decision (
@@ -71,8 +77,8 @@ SELECT r.recommendation_id, r.tenant_id, r.campaign_number, r.campaign_type, r.p
   r.severity,
   d.reason_code, d.reason, d.decided_by, d.decided_by_role, d.decided_at,
   CASE WHEN later.day IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM nba.recommendation n WHERE n.campaign_number = r.campaign_number AND n.facility = r.facility AND n.day = later.day
-                     AND n.rule_id = r.rule_id AND n.is_current AND (r.areas = '{}' OR n.areas && r.areas)) END AS solved_next_day,
-  r.team_names
+                     AND n.rule_id = r.rule_id AND n.is_current AND CASE WHEN r.evidence #>> '{0,worker}' <> '' THEN n.workers && r.workers ELSE r.areas = '{}' OR n.areas && r.areas END) END AS solved_next_day,
+  string_to_array(r.team_names, ', ') || ARRAY(SELECT jsonb_array_elements_text(coalesce(r.evidence #> '{0,evidence,names}', '[]'))) AS team_names      -- here a list: every login name that the texts may have
 FROM nba.recommendation r
 LEFT JOIN (SELECT coalesce(x.recommendation_id, s.recommendation_id) AS recommendation_id, coalesce(x.decision, 'SUGGESTED') AS decision, x.shown_action, x.reason_code, x.reason, s.suggestion,
              coalesce(x.decided_by, s.suggested_by) AS decided_by, coalesce(x.decided_by_role, s.suggested_by_role) AS decided_by_role, coalesce(x.decided_at, s.suggested_at) AS decided_at
@@ -96,7 +102,7 @@ CREATE TABLE IF NOT EXISTS nba.rule_suggestion (
 CREATE OR REPLACE VIEW nba.action_list AS
 SELECT r.tenant_id, r.recommendation_id, f.run_id, r.campaign_number, r.campaign_type, f.day, r.campaign_day + (f.day - r.day) AS campaign_day, r.facility, f.facility_name, r.level_two_code, r.level_three_code, r.level_four_code, r.level_five_code,
   CASE WHEN NOT r.solved THEN r.rank END AS rank, CASE WHEN r.solved THEN 5 ELSE array_position(ARRAY['critical', 'high', 'medium', 'low'], r.severity) END AS severity_rank, r.severity AS "Severity",
-  array_to_string(r.team_names, ', ') AS "Team",
+  r.team_names AS "Team",
   CASE WHEN r.area_names = '{}' THEN f.facility_name ELSE array_to_string(r.area_names, ', ') END AS "Locality",
   r.issue AS "Issue", CASE WHEN r.solved THEN 'Flagged on day ' || r.campaign_day || '. The newest check does not find it any more.' ELSE r.detail END AS "Detail",
   CASE WHEN r.solved THEN 'Solved, nothing to do' ELSE r.action END AS "Action for tomorrow",
@@ -111,7 +117,7 @@ FROM nba.facility_day f CROSS JOIN LATERAL (
     AND NOT EXISTS (SELECT 1 FROM nba.facility_day b WHERE b.campaign_number = r.campaign_number AND b.facility = r.facility AND b.day > r.day AND b.day < f.day        -- a list in between has already shown it as solved
                     AND (b.checked ->> r.rule_id)::date > coalesce((o.checked ->> r.rule_id)::date, r.day))
     AND NOT EXISTS (SELECT 1 FROM nba.recommendation n WHERE n.campaign_number = r.campaign_number AND n.facility = r.facility AND n.day > r.day AND n.day <= f.day AND n.rule_id = r.rule_id AND n.is_current
-                    AND (r.areas = '{}' OR n.areas && r.areas OR n.workers && r.workers))
+                    AND CASE WHEN r.evidence #>> '{0,worker}' <> '' THEN n.workers && r.workers ELSE r.areas = '{}' OR n.areas && r.areas OR n.workers && r.workers END)      -- a problem of one worker is solved when this worker no longer has it
     AND (SELECT count(DISTINCT x -> 'params') FROM nba.run u, jsonb_array_elements(u.rules -> 'rules') x WHERE u.run_id IN (r.run_id, f.run_id) AND x ->> 'ruleId' = r.rule_id) = 1) r;
 CREATE OR REPLACE VIEW nba.facility_list AS      -- header and facility filter
 SELECT tenant_id, campaign_number, day, facility, facility_name, level_two_code, level_three_code, level_four_code, level_five_code, summary, summary_by,

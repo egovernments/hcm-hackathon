@@ -83,9 +83,9 @@ def test_widespread_does_not_hide_a_rule_without_that_setting():
     assert coverage(late)["severity"] == "critical"
 
 
-def test_many_teams_become_one_row():
+def test_every_worker_has_an_own_row():
     r = rows(data(worker_day=[worker(worker=f"{c * 8}-x", burst_minutes=6, burst_records=30) for c in "abcd"]))[0]
-    assert len(r) == 1 and r[0]["issue"].startswith("4 teams") and r[0]["children"] == 120 and "and 1 more" in r[0]["detail"]
+    assert [(x["workers"], x["children"], x["rank"]) for x in r] == [([f"{c * 8}-x"], 30, i) for i, c in enumerate("abcd", 1)] and "Team aaaaaaaa" in r[0]["action"]
 
 
 def evening(synced=3, waiting=1, given=190, **k):

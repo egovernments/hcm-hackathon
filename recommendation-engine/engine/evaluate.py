@@ -204,7 +204,7 @@ def plan_id(plan: dict) -> str:
 
 
 def actions(sig: list[dict], F: dict, rules: dict, previous: dict, feedback: Feedback | None = None, shown: dict | None = None) -> list[dict]:
-    """First the priority of every problem, then the best plan for it (engine/score.py). One row per facility + rule + place; more than groupAbove places of one rule become one row.
+    """First the priority of every problem, then the best plan for it (engine/score.py). One row per facility + rule + place; more than groupAbove places of one rule become one row. A problem of a worker always has its own row.
     previous: (facility, rule, area, worker, product) -> days in a row up to the list before. shown: (facility, rule, plan) -> on how many of the last two days it was proposed."""
     R, run, S = {r["ruleId"]: r for r in rules["rules"]}, F["_run"], rules["penalty"]
     feedback, shown = feedback or Feedback([], S), shown or {}
@@ -218,7 +218,7 @@ def actions(sig: list[dict], F: dict, rules: dict, previous: dict, feedback: Fee
         rule, stake, x = R[rid], STAKE.get(rid), F[code]
         size = lambda s, stake=stake: s["evidence"].get(stake) or 0
         items.sort(key=lambda s: (-size(s), -s["days_in_a_row"], s["area"], s["worker"]))
-        for part in ([items] if len(items) > rules.get("groupAbove", 2) else [[s] for s in items]):
+        for part in ([items] if len(items) > rules.get("groupAbove", 2) and not items[0]["worker"] else [[s] for s in items]):
             n, total, streak = len(part), sum(map(size, part)), max(s["days_in_a_row"] for s in part)
             areas, workers = [s["area"] for s in part if s["area"]], [s["worker"] for s in part if s["worker"]]
             areas, workers = list(dict.fromkeys(areas)), list(dict.fromkeys(workers or part[0]["evidence"].get("workers", [])))

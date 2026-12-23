@@ -116,11 +116,19 @@ def facility_rows(run, rules, sheets, names) -> list[dict]:
              "sheet": json.dumps(s["sheet"], ensure_ascii=False), "sheet_hash": s["hash"]} for f, s in sorted(sheets.items())]
 
 
+def with_names(r, say) -> list[dict]:
+    """A row about several teams (they have not synced) has no name of its own. The names in its text are kept here, so they can be taken out before the AI reads it (feedback.clean)."""
+    if len(r["workers"]) < 2:
+        return r["evidence"]
+    first, *rest = r["evidence"]
+    return [{**first, "evidence": {**first["evidence"], "names": [say(team_label(w)) for w in r["workers"]]}}, *rest]
+
+
 def output_rows(run, rules, day_no, rows, names) -> list[dict]:
     keep = ("facility", "rank", "severity", "areas", "workers", "children", "days_in_a_row", "source", "ai_model", "prompt_version", "plan_id", "priority", "score")
     say, version, params = lambda text: named(text, names), {r["ruleId"]: r["version"] for r in rules["rules"]}, {r["ruleId"]: r["params"] for r in rules["rules"]}
     return [{**{k: r[k] for k in keep}, "recommendation_id": rec_id(run["campaign_number"], run["day"], run["rules_hash"], r), "run_id": run["run_id"], "tenant_id": rules["tenantId"], **levels(r["facility"]),
              "campaign_number": run["campaign_number"], "campaign_type": run["campaign_type"], "day": run["day"], "campaign_day": day_no, "rule_id": r["rule"], "rule_version": version.get(r["rule"], 1), "rule_limit": limit(r["rule"], params.get(r["rule"])),
-             "area_names": [names.get(a, a) for a in r["areas"]], "team_names": [say(team_label(w)) for w in r["workers"]], "issue": say(r["issue"]), "detail": say(r["detail"]), "evidence": json.dumps(r["evidence"]), "penalty": round(r["penalty"], 2),
+             "area_names": [names.get(a, a) for a in r["areas"]], "team_names": say(team_label(r["workers"][0])) if len(r["workers"]) == 1 else "", "issue": say(r["issue"]), "detail": say(r["detail"]), "evidence": json.dumps(with_names(r, say)), "penalty": round(r["penalty"], 2),
              "score_parts": json.dumps({"size": r["size"], "group_priority": r["group_priority"], "plans": [{k: v for k, v in p.items() if k != "action"} for p in r["plans"]]} if r["plans"] else {}),
              "standard_action": say(r["action"]), "action": say(r["ai_action"] or r["action"]), "action_by": "ai" if r["ai_action"] else "rule", "ai_reason": say(r["ai_reason"])} for r in rows]
