@@ -146,3 +146,16 @@ These work without HCM.
 - **When there is a problem:** a coordinator can ask for a change. The owner changes the dates or chooses **Keep my dates** with a reason. *"The vaccine arrives on 8 January."*
 - **The owner decides:** the coordinator sees "No reply yet", "Keeping its dates" or "Changed", and nobody else can move the campaign.
 - **Where:** open a partner's campaign, or **Overlaps**.
+
+### 22. Link your own calendar
+- **Before:** a partner that plans in Google Calendar or Outlook had to type its campaigns again here.
+- **After:** it links its calendar once and chooses which events are campaigns. We read it every day. *It moves "Polio round" there, and the new dates are here the next day.*
+- **Private stays private:** meetings and other events are not published. A new event waits for an answer.
+- **For developers:** a page explains how another planning system can send its campaigns.
+- **Where:** **Import** at the top.
+
+### 23. Get alerts for a district in one click
+- **Before:** the button was called **Follow**, and it asked for an email again, even from an organisation that had confirmed one.
+- **After:** **Get alerts for Tumkur** works at once and says where the alerts go. The button then says **Alerts on**, and opens the list of districts, each with **Stop**.
+- **Fewer buttons:** with a confirmed email, **Get alerts** is no longer at the top. The list is in your organisation's window, under **District alerts**.
+- **Where:** a district's page. Without a confirmed email, also **Get alerts** at the top.
