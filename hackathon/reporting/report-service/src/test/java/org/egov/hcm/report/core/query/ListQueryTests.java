@@ -165,7 +165,7 @@ class ListQueryTests {
         SpecColumn unknown = new SpecColumn("household_head_name", QueryFixture.CONFIG.column("household_head_name").orElseThrow(),
                 new ColumnSource(null, "person.name", "r.head_individual_ref"), null, null);
         ResolvedSheet bad = new ResolvedSheet("x", "x", sheet.layout(), List.of(unknown), List.of(), null, null, List.of(),
-                Map.of(), sheet.boundaryLevel(), null);
+                Map.of(), sheet.boundaryLevel(), null, null);
         assertThatThrownBy(() -> BUILDER.rows(spec, bad, null))
                 .isInstanceOfSatisfying(ReportException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.INVALID_SPEC));
     }

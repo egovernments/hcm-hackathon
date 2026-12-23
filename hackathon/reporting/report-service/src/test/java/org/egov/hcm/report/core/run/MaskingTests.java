@@ -27,7 +27,7 @@ class MaskingTests {
     static Masking masking(boolean personalData, Layout layout, List<String> groupBy, OutputColumn... columns) {
         RoleAccess role = new RoleAccess("ROLE", "COUNTRY", List.of("*"), personalData, HistoryVisibility.OWN, List.of());
         return new Masking(TestScopes.of("tenant.a", "CTX-A", role, null, 1, "BND_A"),
-                new ResolvedSheet("data", null, layout, List.of(), groupBy, null, null, List.of(), Map.of(), 1, null), List.of(columns));
+                new ResolvedSheet("data", null, layout, List.of(), groupBy, null, null, List.of(), Map.of(), 1, null, null), List.of(columns));
     }
 
     static boolean hides(Masking masking, String type) {

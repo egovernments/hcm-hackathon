@@ -1,5 +1,8 @@
 package org.egov.hcm.report.core.chat;
 
+import org.egov.hcm.report.core.template.TemplateService;
+import org.egov.hcm.report.model.TemplateSearchRequestCriteria;
+import org.egov.hcm.report.model.TemplateVisibility;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -46,11 +49,13 @@ import org.egov.hcm.report.model.FormAction;
 import org.egov.hcm.report.model.FormField;
 import org.egov.hcm.report.model.PreviewResult;
 import org.egov.hcm.report.model.RefusalReason;
+import org.egov.hcm.report.model.ReportFormat;
 import org.egov.hcm.report.model.ReportSpec;
 import org.egov.hcm.report.model.RunnableSpec;
 import org.egov.hcm.report.model.SuggestedQuestion;
 import org.egov.hcm.report.port.ConfigPort;
 import org.egov.hcm.report.port.LlmPort;
+import org.egov.hcm.report.port.LlmPort.Tool;
 import org.egov.hcm.report.port.LlmPort.LlmException;
 import org.egov.hcm.report.port.LlmPort.Reply;
 import org.egov.hcm.report.port.LlmPort.Task;
@@ -97,6 +102,8 @@ public class ChatService {
     private record Outcome(ChatMessage message, ReportSpec spec, String ref) {
     }
 
+    private static final int MAX_SAVED = 20;
+
     private final ScopeService scopes;
     private final ScopeResolver resolver;
     private final SpecResolver specs;
@@ -116,11 +123,13 @@ public class ChatService {
     private final ChatSettings settings;
     private final Clock clock;
     private final JsonMapper json;
+    private final TemplateService saved;
 
     public ChatService(ScopeService scopes, ScopeResolver resolver, SpecResolver specs, PreviewService previews, ChatTools tools,
             ChatAnswers answers, InsightService insights, BoundaryChildren areas, LocalizationPort labels, ConfigPort config, LlmPort llm,
             ChatRepository chats, SpecStore stored, Idempotency idempotency, Audit audit, TransactionTemplate transaction,
-            ChatSettings settings, Clock clock, JsonMapper json) {
+            ChatSettings settings, Clock clock, JsonMapper json, TemplateService saved) {
+        this.saved = saved;
         this.scopes = scopes;
         this.resolver = resolver;
         this.specs = specs;
@@ -238,13 +247,20 @@ public class ChatService {
         }
         String system = tools.system(scope, templates);
         Map<String, Object> facts = facts(scope, session, history, onScreen, said);
+        List<TemplateService.Found> mine = savedReports(identity, session);
+        List<Tool> offered = new ArrayList<>(tools.tools(templates));
+        if (!mine.isEmpty()) {
+            offered.add(tools.openSaved(mine.stream().map(f -> f.saved().code()).toList()));
+            facts.put("savedReports", mine.stream().map(f -> Map.of("code", f.saved().code(), "name", f.saved().name(),
+                    "report", f.base().code(), "for", f.saved().visibility())).toList());
+        }
         List<Map<String, Object>> found = new ArrayList<>();
         List<String> problems = new ArrayList<>();
         for (int round = 0; round < settings.rounds(); round++) {
             facts.put("areasFound", found);
             facts.put("problems", problems);
             String sent = json.writeValueAsString(facts);
-            Reply reply = llm.ask(Task.CHAT, system, sent, tools.tools(templates));
+            Reply reply = llm.ask(Task.CHAT, system, sent, offered);
             replies.add(reply);
             try {
                 switch (reply.tool()) {
@@ -259,6 +275,9 @@ public class ChatService {
                     }
                     case ChatTools.PROPOSE -> {
                         return preview(identity, scope, session, tools.spec(reply.input(), scope, session.locale(), session.timezone()));
+                    }
+                    case ChatTools.OPEN_SAVED -> {
+                        return openSaved(identity, scope, session, mine, reply.input().path("code").asString());
                     }
                     case ChatTools.ANSWER -> {
                         return answer(identity, scope, session, reply.input());
@@ -375,6 +394,25 @@ public class ChatService {
             actions.add(button(ButtonActionCode.SCHEDULE, ref, "SCHEDULE"));
         }
         return new Outcome(message(session, TypeEnum.PREVIEW, text, actions).preview(preview), preview.getSpec(), ref);
+    }
+
+    private List<TemplateService.Found> savedReports(Identity identity, Session session) {
+        TemplateSearchRequestCriteria criteria = new TemplateSearchRequestCriteria().tenantId(identity.tenantId())
+                .contextId(session.contextId()).visibility(List.of(TemplateVisibility.USER, TemplateVisibility.TEAM));
+        return saved.search(identity, criteria, MAX_SAVED, 0).items();
+    }
+
+    private Outcome openSaved(Identity identity, ResolvedScope scope, Session session, List<TemplateService.Found> mine, String code) {
+        TemplateService.Found found = mine.stream().filter(f -> f.saved().code().equals(code)).findFirst()
+                .orElseThrow(() -> ReportException.invalidSpec("There is no such saved report.", Map.of("field", "code")));
+        ReportSpec spec = json.convertValue(found.saved().spec(), ReportSpec.class)
+                .tenantId(scope.tenantId()).contextId(scope.contextId()).locale(session.locale()).timezone(session.timezone());
+        if (spec.getFormat() == null) {
+            spec.format(ReportFormat.XLSX);
+        }
+        Outcome shown = preview(identity, scope, session, spec);
+        shown.message().setText(Grounding.plain("Yes, \"" + found.saved().name() + "\" is saved. " + shown.message().getText(), MAX_TEXT));
+        return shown;
     }
 
     static String narrowDown(int rows, boolean continueAllowed) {

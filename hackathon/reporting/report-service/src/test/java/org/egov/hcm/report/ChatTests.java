@@ -185,6 +185,31 @@ class ChatTests {
     }
 
     @Test
+    void rowsCanBeKeptBelowANumberFromTheChat() throws Exception {
+        String session = open(national);
+        Map<String, Object> sheet = new HashMap<>(Map.of("key", "coverage", "columns", List.of(), "sort", List.of(),
+                "row_filter", Map.of("column", "coverage_pct", "op", "LT", "value", 0)));
+        model("propose_report", coverage("sheets", List.of(sheet), "format", "XLSX"));
+        JsonNode message = say(national, session, "only coverage below zero");
+        assertThat(message.at("/preview/spec/sheets/0/rowFilter/column").asString()).isEqualTo("coverage_pct");
+        assertThat(message.at("/preview/estimate/rows").asInt()).isZero();
+        assertThat(message.at("/preview/query").asString()).contains("WHERE _c").doesNotContain("north");
+    }
+
+    @Test
+    void aSavedReportIsFoundByAsking() throws Exception {
+        String session = open(national);
+        JsonNode saved = body(call("templates/_create", national, Map.of("idempotencyKey", "tmpl-" + UUID.randomUUID(), "template",
+                Map.of("name", "Ward coverage", "visibility", "TEAM", "spec", Map.of("tenantId", "north", "contextId", "n0",
+                        "templateCode", "COVERAGE_BY_BOUNDARY")))).andExpect(status().isOk()));
+        model("open_saved", Map.of("code", saved.at("/template/code").asString()));
+        JsonNode message = say(national, session, "Is there a ward coverage report?");
+        assertThat(message.get("type").asString()).isEqualTo("preview");
+        assertThat(message.get("text").asString()).startsWith("Yes, \"Ward coverage\" is saved.");
+        assertThat(sent.getLast().at("/savedReports/0/name").asString()).isEqualTo("Ward coverage");
+    }
+
+    @Test
     void anAreaOutsideTheScopeIsRefusedByTheServer() throws Exception {
         String session = open(district);
         model("propose_report", coverage("area_codes", List.of("N_D2"), "sheets", List.of(), "format", "CSV"));

@@ -2644,6 +2644,15 @@ components:
         splitBy:
           type: string
           description: Column code. One sheet (XLSX) or one file (CSV, PDF) per value.
+        rowFilter: { $ref: '#/components/schemas/RowFilter' }
+    RowFilter:
+      type: object
+      description: Keeps only the rows whose number in one selected column passes the comparison. Applied after the rows are grouped.
+      required: [column, op, value]
+      properties:
+        column: { type: string, maxLength: 64, description: "A selected numeric column that is not personal data or repeated." }
+        op: { type: string, enum: [LT, LE, GT, GE] }
+        value: { type: number }
     ReportSpec:
       type: object
       description: |
@@ -2774,6 +2783,7 @@ components:
         estimate: { $ref: '#/components/schemas/Estimate' }
         filePlan: { $ref: '#/components/schemas/FilePlan' }
         advisory: { $ref: '#/components/schemas/LargeReportAdvisory' }
+        query: { type: string, description: "The query behind the sheet shown, with placeholders where values are bound. It holds no values." }
     PreviewRequest:
       type: object
       required: [RequestInfo, spec]

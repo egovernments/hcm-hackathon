@@ -201,6 +201,7 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 | Property | Environment variable | Default |
 |---|---|---|
 | `report.tree.project`, `report.tree.address` | `REPORT_TREE_PROJECT_TABLE`, `REPORT_TREE_ADDRESS_TABLE` | `rpt_project`, `rpt_project_address`: the campaigns a user sees and their areas. Load a campaign with `ddl/20` |
+| `report.clock.start` | `REPORT_CLOCK_START` | empty (real time). A date-time such as `2025-02-15T09:00:00+05:30` makes the service run as if it began then, for a demonstration on a campaign that is over |
 | `report.localization.table` | `REPORT_LOCALIZATION_TABLE` | `rpt_boundary_label` |
 | `report.localization.default-locale` | `REPORT_LOCALIZATION_DEFAULT_LOCALE` | `en_IN`, used when a request names none |
 | `report.localization.batch-size` | `REPORT_LOCALIZATION_BATCH_SIZE` | `200` codes per query; the codes travel in the request address, which the store limits |

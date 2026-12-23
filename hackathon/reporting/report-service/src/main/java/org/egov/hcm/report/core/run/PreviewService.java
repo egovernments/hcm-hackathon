@@ -1,5 +1,6 @@
 package org.egov.hcm.report.core.run;
 
+import org.egov.hcm.report.core.query.QueryBuilder;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -49,7 +50,10 @@ public class PreviewService {
     private final ReportPlanner planner;
     private final ConfigPort config;
 
-    public PreviewService(ReportPlanner planner, ConfigPort config) {
+    private final QueryBuilder queries;
+
+    public PreviewService(ReportPlanner planner, ConfigPort config, QueryBuilder queries) {
+        this.queries = queries;
         this.planner = planner;
         this.config = config;
     }
@@ -76,6 +80,7 @@ public class PreviewService {
         return new PreviewResult(plan.spec().toSpec(), shown.sheet().key(), infos, samples, PreviewResult.SyntheticEnum.TRUE,
                 new Estimate(count(plan.rows()), true), plan.files())
                 .explainCode(plan.spec().explainCode())
+                .query(queries.rows(plan.spec(), shown.sheet(), null).sql())
                 .advisory(plan.large() || plan.overFormatLimit() ? advisory(plan, shown) : null);
     }
 

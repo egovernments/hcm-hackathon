@@ -33,6 +33,7 @@ import org.egov.hcm.report.core.spec.ResolvedSpec;
 import org.egov.hcm.report.core.spec.SpecColumn;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.port.ConfigPort;
+import org.egov.hcm.report.model.RowFilter;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -411,7 +412,28 @@ public class QueryBuilder {
                 selects.add(expressions.get(i) + " AS " + outputs.get(i).alias());
             }
             String sql = "SELECT " + String.join(",\n    ", selects) + "\n" + from() + "\nWHERE " + where();
-            return aggregate && !grouped.isEmpty() ? sql + "\nGROUP BY " + String.join(", ", grouped) : sql;
+            if (aggregate && !grouped.isEmpty()) {
+                sql += "\nGROUP BY " + String.join(", ", grouped);
+            }
+            return filtered(sql);
+        }
+
+        /** The sheet's row filter, on the grouped figures. The column comes from the catalog and the value is bound. */
+        private String filtered(String sql) {
+            RowFilter filter = sheet.rowFilter();
+            if (filter == null) {
+                return sql;
+            }
+            String alias = outputs.stream().filter(o -> o.code().equals(filter.getColumn()) && !o.hidden()).findFirst()
+                    .orElseThrow().alias();
+            String sign = switch (filter.getOp()) {
+                case LT -> "<";
+                case LE -> "<=";
+                case GT -> ">";
+                case GE -> ">=";
+            };
+            return "SELECT * FROM (\n" + sql + "\n)\nWHERE " + alias + " " + sign + " "
+                    + bind("Float64", filter.getValue().doubleValue());
         }
 
         String from() {
