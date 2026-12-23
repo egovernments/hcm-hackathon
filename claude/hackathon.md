@@ -32,7 +32,7 @@ ready before the 18:00 meeting. Shown in Superset. Added scope: push + insight c
 | 10 | README + open licence | `insights-engine/README.md` exists; licence not checked |
 
 Added scope: field app insights / Accept-Reject / push: **not started**. Console severity-rulesets screen: reads and
-saves the campaign's `insights-engine` ruleset in MDMS; tested against a fake MDMS only (see [frontend-health.md](frontend-health.md)).
+saves the campaign's `recommendation-engine` ruleset in MDMS; tested in a browser with stand-in ruleset calls only (see [frontend-health.md](frontend-health.md)).
 
 Code paths: [backend-services.md](backend-services.md) section 8, [frontend-health.md](frontend-health.md).
 

@@ -376,6 +376,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | Local end-to-end test on `tests/seed.sql` passed: 17 scenarios (days in a row, rerun, Kafka replay, hidden until finished, campaign record over DEFAULT, change without new version, version raised, rule off, table missing, outside days, unknown campaign, duplicate rule, invalid param, level codes). Found and fixed: a failed campaign left the DAG run green. Not tested: persister down, real ClickHouse data. | Event |
 | 2026-12-23 | Campaign start date, days, time zone and meeting time come from the campaign JSON file, not MDMS. Whether to read dates from the HCM project service or a second MDMS schema is open. | UNTRACED; open |
 | 2026-12-23 | The old NBA DAG is removed: `dags/supervisor_nba/`, `supervisor_nba_daily.py`, `persister/supervisor-nba-persister.yml` and their two test files. `supervisor_next_best_action_daily` is the only NBA DAG; `recommendation-engine` has no schedule until the team picks one. | USER |
+| 2026-12-23 | The console's severity rulesets page edits the campaign's ruleset of `recommendation-engine` (MDMS `HCM.NBA_RULES`), not the `insights-engine` one. Default rules are defined per campaign type. | USER |
+| 2026-12-23 | The page makes the campaign's copy of the default itself when none exists, and refuses to save over a newer version. | CLAUDE |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
