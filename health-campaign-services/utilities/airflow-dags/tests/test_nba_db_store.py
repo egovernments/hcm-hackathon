@@ -2,7 +2,9 @@
 carré's own count kept and fixed ids; our run log in the same transaction. Postgres is a stand-in."""
 import datetime as dt
 import json
+import re
 import sys
+from pathlib import Path
 from types import ModuleType
 from types import SimpleNamespace as NS
 
@@ -75,7 +77,7 @@ def save(s, status="SUCCESS"):
 
 
 def cards_of(saved):
-    return [{**r, "evidence": json.loads(r["evidence"])} for tables in saved for r in tables.get("recommendation", [])]
+    return [{**r, "evidence": json.loads(r["evidence"])} for tables in saved for r in tables.get("insights_recommendation", [])]
 
 
 def test_fired_checks_of_one_facility_become_one_card(store):
@@ -112,7 +114,7 @@ def test_cards_and_run_log_are_saved_in_one_transaction_with_the_finish_row_last
     s.save_rule(RUN, c, rule("R09"), "FAILED", "bad query")
     out = save(s)
     [tables] = saved
-    assert list(tables) == ["recommendation", "insights_run", "insights_run_rule", "insights_run_finish"]
+    assert list(tables) == ["insights_recommendation", "insights_run", "insights_run_rule", "insights_run_finish"]
     [r] = tables["insights_run"]
     assert (r["run_id"], r["campaign_day"], r["status"], r["meeting_at"]) == (RUN, 3, "SUCCESS", "2026-12-22T17:00:00+00:00")
     assert [(r["rule_id"], r["status"], r["message"]) for r in tables["insights_run_rule"]] == \
@@ -127,7 +129,7 @@ def test_a_failed_run_still_saves_its_log(store):
     s.save_rule(RUN, c, rule("R01"), "FAILED", "timeout")
     save(s, status="FAILED")
     [tables] = saved
-    assert "recommendation" not in tables and tables["insights_run_finish"][0]["status"] == "FAILED"
+    assert "insights_recommendation" not in tables and tables["insights_run_finish"][0]["status"] == "FAILED"
     assert tables["insights_run_rule"][0]["message"] == "timeout"
 
 
@@ -156,11 +158,34 @@ def test_a_rule_whose_version_is_not_a_number_does_not_stop_the_save(store):
 def test_the_database_comes_from_separate_settings_or_one_url(store):
     _, _, _, ks = store
     env = {"INSIGHTS_DB_HOST": "db", "INSIGHTS_DB_NAME": "nba", "INSIGHTS_DB_USER": "u", "INSIGHTS_DB_PASSWORD": "p@:/#"}
-    assert ks.connection(env) == {"host": "db", "port": "5432", "dbname": "nba", "user": "u", "password": "p@:/#"}
+    assert ks.connection(env) == {"host": "db", "port": "5432", "dbname": "nba", "user": "u", "password": "p@:/#",
+                                   "options": "-c search_path=nba"}
     assert ks.connection({**env, "INSIGHTS_DB_PORT": "6000"})["port"] == "6000"
-    assert ks.connection({**env, "INSIGHTS_DATABASE_URL": "postgresql://x"}) == {"conninfo": "postgresql://x"}
+    assert ks.connection({**env, "INSIGHTS_DATABASE_URL": "postgresql://x"}) == \
+        {"conninfo": "postgresql://x", "options": "-c search_path=nba"}
     with pytest.raises(ValueError, match="settings missing: INSIGHTS_DB_NAME, INSIGHTS_DB_PASSWORD"):
         ks.connection({"INSIGHTS_DB_HOST": "db", "INSIGHTS_DB_USER": "u"})
+
+
+def test_the_schema_is_one_setting_and_must_be_a_plain_name(store):
+    _, _, _, ks = store
+    env = {"INSIGHTS_DATABASE_URL": "postgresql://x"}
+    assert ks.connection(env)["options"] == "-c search_path=nba"                                      # not set
+    assert ks.connection({**env, "INSIGHTS_DB_SCHEMA": "public"})["options"] == "-c search_path=public"
+    assert "options" not in ks.connection({**env, "INSIGHTS_DB_SCHEMA": ""})                          # the database's default
+    for bad in ("nba public", "nba,public", "nba -c x=1", "Nba"):
+        with pytest.raises(ValueError, match="INSIGHTS_DB_SCHEMA is not a schema name"):
+            ks.connection({**env, "INSIGHTS_DB_SCHEMA": bad})
+
+
+def test_every_column_saved_is_in_tables_sql(store):
+    s, c, saved, ks = store
+    s.save_rule(RUN, c, rule("R01"), "OK", found=[check("C1")])
+    save(s)
+    ddl = (Path(ks.__file__).parent / "tables.sql").read_text(encoding="utf8")
+    for table, rows in saved[0].items():
+        body = ddl.split(f"CREATE TABLE IF NOT EXISTS {table} (")[1].split(");")[0]
+        assert [k for k in rows[0] if not re.search(rf"\b{k} (uuid|text|int|date|real|boolean|jsonb|timestamptz)\b", body)] == [], table
 
 
 def test_values_are_bound_never_put_in_the_sql(store):
