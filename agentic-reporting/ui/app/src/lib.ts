@@ -270,7 +270,7 @@ export function friendly(pack: Pack, r: Refusal, q: Query): Friendly {
   const out = (title: string, why: string, retry = false): Friendly => ({ title, why, measures, dimensions, retry });
   const A = cap(things), B = badThings;
   switch (r.code) {
-    // Titles and wording follow docs/ux/JOURNEY.md, "When things go wrong".
+    // Titles and wording follow docs/DESIGN.md, "When things go wrong".
     case "FANOUT_REFUSED": return out(`This would count some ${things} more than once.`, `${m} can't be split by ${low(bad?.label ?? "that")}: one of the ${things} can have many ${B}.`);
     case "NO_JOIN_PATH": case "NEEDS_JOIN": return out("These two cannot be combined.", `${A} and ${B} are recorded separately, with nothing that links them.`);
     case "NO_TIME": return out(`${A} have no dates, so we cannot show a trend.`, "They can't be limited to a period either. Show the total instead.");

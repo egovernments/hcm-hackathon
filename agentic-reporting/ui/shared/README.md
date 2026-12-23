@@ -72,7 +72,7 @@ Honesty labels: `<span class="tag" data-tag="simulated">Simulated</span>`, also 
 - No gradients, glows, emoji icons, spaced capitals above headings or monospace labels.
 - Numbers: `.num` in tables (aligned digits, right side), thousands separators, and the count behind every percentage: "73% (29 of 40)".
 - Every number is one step from "How is this counted?".
-- Exact wording for each situation: `../../docs/ux/JOURNEY.md`.
+- Exact wording for each situation: `../../docs/DESIGN.md`.
 
 ## Fonts
 

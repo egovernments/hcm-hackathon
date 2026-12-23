@@ -195,7 +195,7 @@ def look(pdf: bytes, doc: dict, marks: list[dict]) -> tuple[list[Failure], list,
             bad("legend", m["id"], "The status shapes on this chart are not explained on its page.")
         if len(b["chart"].get("series") or []) > 1:
             bad("legend", m["id"], "The chart has more than one series and no legend.")
-    # 10 length for its reader (docs/product/GOOD-REPORT.md)
+    # 10 length for its reader (docs/DESIGN.md)
     most = {"minister-brief": 1, "district-action": 2 if len(next((b["table"]["rows"] for b in doc["blocks"] if b["id"] == "table-all" and b["table"]), [])) <= 25 else 3}.get(doc["design"])
     if most and n > most:
         bad("too long", "document", f"{n} pages; this reader gets {most}.", fix="tighten")

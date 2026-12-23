@@ -66,7 +66,7 @@ export function valueLabel(v: string) {
 export type Why = { head: string; text: string; raw: string; measures: string[]; dims: string[] };
 /** A real link the catalogue knows but the pack does not use: every step from the measure's thing is "each has one". */
 const realPath = (m: Model, a: string, b: string) => { const q = [a], seen = new Set(q); while (q.length) { const k = q.shift()!; if (k === b) return a !== b; for (const l of m.links) if (l.from === k && l.type === "many_to_one" && !seen.has(l.to)) { seen.add(l.to); q.push(l.to); } } return false; };
-/** Turns a refusal from the data service into plain words (docs/ux/JOURNEY.md), with what would work instead. */
+/** Turns a refusal from the data service into plain words (docs/DESIGN.md), with what would work instead. */
 export function why(m: Model, x: Explain, mk?: string, dk?: string): Why {
   const raw = x.error ?? "", me = mk ? m.measures[mk] : undefined, de = dk ? m.dims[dk] : undefined;
   const A = me && m.byKey[me.entity], B = de && m.byKey[de.entity];

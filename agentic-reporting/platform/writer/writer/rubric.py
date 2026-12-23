@@ -1,4 +1,4 @@
-"""The ten checks of docs/product/GOOD-REPORT.md, by rules. Checks 2 to 6 are arithmetic, so no model is ever asked. What a rule
+"""The ten checks of docs/DESIGN.md, by rules. Checks 2 to 6 are arithmetic, so no model is ever asked. What a rule
 can't see (is this the point that matters most? does it read well?) is listed, not guessed."""
 import re
 

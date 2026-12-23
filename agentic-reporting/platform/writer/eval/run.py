@@ -1,4 +1,4 @@
-"""Runs the evaluation set and scores each document with GOOD-REPORT.md's ten checks.
+"""Runs the evaluation set and scores each document with docs/DESIGN.md's ten checks.
   .venv/bin/python eval/run.py                         rules only, no cost
   ANTHROPIC_API_KEY=... .venv/bin/python eval/run.py --model claude-sonnet-5-6 --only one-weak-district,falling
 Keeps eval/results-<writer>.json and, for the pages, runs/."""
