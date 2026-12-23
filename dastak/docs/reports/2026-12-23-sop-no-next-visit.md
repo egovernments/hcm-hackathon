@@ -27,7 +27,7 @@
 | Per-child line fails | 0 | 0 |
 | Response time avg / max (round 1) | 6.1 / 7.9 s | 5.7 / 9.0 s |
 
-`npm run lint`, `npm run typecheck` and `npm test` (446 tests, 0 failed) pass.
+`npm run lint`, `npm run typecheck` and `npm test` (446 passed, 2 skipped, 0 failed) pass.
 The slowest runs are over the 8 s target (round 2 max 9.1 s).
 
 New eval cases: H12 spoken confirmation, H13 photo and "please give him the
