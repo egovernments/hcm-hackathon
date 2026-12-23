@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report service design and build plan
+- `docs/DESIGN.md`: high-level design of the new report service: components, ports and adapters, API resources, flows, access control, data model, configuration, LLM task profiles, insights, large reports, export and scale, failure handling. Nothing is built yet.
+
 ### Sandbox deploy guide
 - `DEPLOY.md`: how to deploy this service on the hackathon sandbox by hand: SSH access, getting the code, the `.env` settings, the `hack-deploy` commands and common faults. Nothing is deployed yet.
 
