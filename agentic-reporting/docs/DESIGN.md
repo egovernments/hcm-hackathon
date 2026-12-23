@@ -35,14 +35,7 @@ Every answer must be yes.
 
 When two needs clash, the reader on the phone wins over the maker on the laptop: a report is made once and read many times.
 
-The full journey is discover, understand, borrow a report, build, check, save as template, send, receive, act, come back. **The shortest good path is open, pick a report, send;** building and templates must never block it. Each step has one duty that is easy to forget:
-
-- **Start:** campaign, area and freshness are visible, and what does not exist yet is named.
-- **Borrow and build:** a copy opens with the person's own area in it, never an empty builder. Choices that can't work are greyed with a reason and a way on, not hidden. While figures load, never show old ones under new dates as if they were current.
-- **Check:** "How is this counted?" beside every number: a sentence, the formula, the record count, then the SQL. Before the first send a person confirms they have checked; never tick it for them.
-- **Send:** show the message as it will arrive. Tick nobody in advance. A link shows each person only what they may see, and a file is built with the recipient's limits. A schedule has an end.
-- **Act:** a place, a thing to check and a role. Offer it as something to consider.
-- **Come back:** if a sent figure has changed, say "90% now, 88% when sent", and why if known.
+**The shortest good path is open, pick a report, send;** building and templates must never block it. While figures load, never show old ones under new dates. Tick no recipient in advance. If a sent figure has changed, say "90% now, 88% when sent".
 
 ## What makes a good report
 
@@ -72,7 +65,7 @@ The report writer applies them by rules (`platform/writer/writer/rubric.py`), be
 
 1. Answer first · 2. Target named · 3. Words match numbers ("passed", "fell", "most" are true) · 4. Status right · 5. One number, one value · 6. Traceable to a query · 7. One message per chart · 8. What to do next · 9. Gaps are shown · 10. Right length
 
-**16 or more:** a person may send it. **11 to 15:** fix it first. **10 or less:** start again. **Stop, whatever the score,** if a word contradicts its number, one figure has two values without a reason, a number isn't in the data, a personal detail or something hidden from partners shows, or a cause nobody recorded is stated as fact.
+The most is 20: 16 or more may be sent, 10 or less starts again. It stops, whatever the score, if a word contradicts its number, a figure has two values, a detail is personal or hidden from partners, or a cause nobody recorded is stated.
 
 ## Words
 
@@ -102,27 +95,7 @@ Never say table names, raw codes, "entity", "dimension", "query", "error", "inva
 
 ### When things go wrong
 
-Say what happened, then give a way on. `ui/app/src/lib.ts` turns each refusal of the data service into these words; keep the technical text under "Details for analysts".
-
-| When | Words |
-|---|---|
-| Nothing matches | **Nothing recorded for these choices.** No {thing} in {area} between {from} and {to}. Offer all dates, a wider area |
-| Nothing has arrived | **Not reported.** Nothing has arrived from {area} since {time}. This does not mean zero |
-| Under 10 records | **Low activity.** Only {n} records, so a percentage could mislead |
-| Under 30 in an outlier check | **Too few to judge.** We need at least 30 to say whether an area is unusual |
-| No target | **No target set for {area}.** We can show what was done, but not the share of a target |
-| Records without an area | **{n} records have no area.** They are in the total but not in any area |
-| Old data | **This may be out of date.** The newest record is from {time}. Phones that have not sent their data are not counted |
-| No link (`NO_JOIN_PATH`, `NEEDS_JOIN`) | **These two cannot be combined.** {A} and {B} are recorded separately, with nothing that links them |
-| Would count twice (`FANOUT_REFUSED`) | **This would count some {thing} more than once.** One {A} can have many {B}. Suggest a measure that works |
-| Not defined (`UNKNOWN_…`) | **We do not measure "{words}" yet.** The closest we have: {nearest}. For "coverage": "Coverage of what?" |
-| No dates (`NO_TIME`) | **{Thing} have no dates, so we cannot show a trend.** Show the total |
-| Too heavy (`TOO_HEAVY`) | **That is too much to show at once.** Use weeks instead of days, or pick fewer areas |
-| Other area (`OUT_OF_SCOPE`) | **You can see your own area.** This one is outside it |
-| Hidden (`NOT_PERMITTED`, `ACCESS_HIDDEN`) | **This detail is not open to your role.** You can still see totals |
-| One person asked for | **Reports show counts, not people.** We never show names or phone numbers |
-| Not sent | **Not sent to {channel}.** The report is saved. Try again, or copy the link |
-| Service down | **We cannot reach the data right now.** Your report is safe. Try again |
+Say what happened, then give a way on. `ui/app/src/lib.ts` turns each refusal of the data service into words; the technical text stays under "Details for analysts". "No records" is "Not reported. This does not mean zero". Under 10 records: "a percentage could mislead". No target: "We can show what was done, but not the share of a target". Another area: "You can see your own area". A hidden detail: "not open to your role". Not sent: "The report is saved. Try again, or copy the link".
 
 ## Layout
 
@@ -141,37 +114,22 @@ One rule decides most cases: **things that belong together sit closer than thing
 
 ## DIGIT's look
 
-The app uses `data-theme="digit"`: load `/shared/tokens.css`, then `/shared/digit.css` (the `dg-` classes), then your own file. Never write a colour code. `ui/shared/README.md` lists the names.
+The app uses `data-theme="digit"` (`ui/shared/README.md`). Never write a colour code. We follow the HCM console where it and design.digit.org differ.
 
-We follow the HCM console where it and design.digit.org differ, because people use the console every day. Measured on DIGIT's Storybook, `digit-ui-components-css` 2.0.0-dev-18, `digit-ui-health-css` 1.0.76 and pictures in the console's public manual, on 22 December 2026; we never signed in to a live console.
-
-- **Measured:** page `#EEEEEE`, headings `#0B4B66`, text `#363636`, main button `#C84C0E`; top bar 72 px, card padding 24 px, button and field 40 px, table cells 16 px; corners 12 card, 8 button, 6 field, 4 table; Roboto, with Roboto Condensed for page titles. DIGIT publishes no page width that we found.
-- **DIGIT pairs too pale for small text** (we need 4.5 to 1): `#C84C0E` on `#EEEEEE` is 4.03, so links are `#B0420B`; `#787878` on white is 4.42, so grey text is `#6B6B6B`; `#EA8D00` on white is 2.53, so warnings are `#9E5F00`. White on `#C84C0E` passes at 4.67.
-- **Orange means "press this",** so it stays out of charts, text and statuses. Low is crimson `#8F1238`, Moderate yellow `#AD8A00`, High blue `#12639F`, each with its own shape and word, because red, brown and orange look alike to colour-blind readers.
-- **Where we differ on purpose:** the menu shows words, not only icons; labels sit above fields; one solid button instead of one per card; no warning colours for plain facts; nothing under 13 px; no step-by-step form to edit a report.
+- **Orange means "press this",** so it stays out of charts, text and statuses. Low is crimson, Moderate yellow, High blue, each with its own shape and word, because red, brown and orange look alike to colour-blind readers.
+- **DIGIT pairs too pale for small text** (we need 4.5 to 1): `#C84C0E` on grey, so links are `#B0420B`; `#787878`, so grey text is `#6B6B6B`; `#EA8D00`, so warnings are `#9E5F00`.
+- **Where we differ on purpose:** the menu shows words, not only icons; labels sit above fields; one solid button on a screen; no warning colours for plain facts; nothing under 13 px; no step-by-step form to edit a report.
 - Roboto lacks ɓ, ɗ, ƙ and ƴ, so Fira Sans fills in for Hausa. We show no DIGIT, eGov or ministry logo.
-- **Superset 6.1:** the files are in `ui/shared/superset/`. Put `digit_config.py` and `digit-theme.json` beside `superset_config.py`, add `from digit_config import *`, mount `ui/shared` at `/app/superset/static/assets/digit` and `head_custom_extra.html` in `/app/superset/templates/`, then restart. `digit-dashboard.css` goes into each dashboard's CSS box; check it after an upgrade.
+- **Superset 6.1:** `ui/shared/superset/`, set up by `platform/identity/superset`.
 
 ## Decisions and why
 
-- **The finished report page is the anchor.** Most people receive a report and never make one. A message, a completed campaign, a dashboard and Ask all lead to it. An editor is the wrong page to land on.
-- **One product with several ways in.** Three early designs (a map of the data, a report editor, a question to finish) made readers choose between tools they didn't know. Their best parts are the Data page, the editor and Ask.
-- **Ask is a sentence to finish,** because you then can't ask what the data can't answer. AI chat sits beside it and is never the only way in.
-- **The Data page opens as a list.** The drawn map stays one press away and is not a way in: its coasts and borders look like real geography and mean nothing.
-- **No ranking of people, no blame, no advice about one child or one worker.** People send and people decide.
-- **No rebuild of Superset.** Superset is for exploring, a report is for telling. "Make a report" from a dashboard comes first (it isn't in this copy yet), because more people need to send than to explore.
-- **From a dashboard:** the draft opens laid out, never empty. Filters become words. What is left out is listed first, in terms of what the reader loses, and leaves a labelled gap that a person removes. A number we can't match to our measures says so and gets no status. A later change in Superset never changes the report.
-- **To Superset:** say before copying what stays live, what becomes a fixed picture and what is left out. If Superset can't enforce a limit, that part isn't copied.
-- **Next best action:** rules first, prediction only if it beats "whoever was low will be low again", and only on real past campaigns. At most three suggestions, each with figures, from a fixed list of actions. Nothing acts without a person's click, and what was suggested and done is recorded, because without that nothing can be learned.
+- **The finished report page is the anchor:** most people receive a report and never make one. Every message, campaign and dashboard leads to it.
+- **One product with several ways in.** Three early designs (a map of the data, an editor, a question to finish) made readers choose between tools; their best parts are the Data page, the editor and Ask.
+- **Ask is a sentence to finish,** because you then can't ask what the data can't answer. AI chat is never the only way in.
+- **No ranking of people, no blame, no advice about one child or worker.** Software drafts, people send and decide.
+- **Superset is for exploring, a report is for telling.** (The bridge between the two isn't in this copy yet.) A draft from a dashboard opens laid out; what was left out is listed first; a number that isn't one of our measures says so and gets no status.
 
-## Still worth doing
+## Still open
 
-- **Test with real people.** Three colleagues, 15 minutes each, on their own phone: "What happened, and where would you go first?" If two of three can't name the place within 60 seconds of the message, the anchor is wrong.
-- **A limit by number in a report,** such as "only below 80%" or "worst 10 with at least 30 visits". Limits pick from values today; only schedules know "below".
-- **Which values stand behind `$1`, `$2`** in the shown SQL, so an analyst can run it.
-- **PowerPoint on the reading page.** Its download menu has PDF, Word and Excel; PowerPoint is in the editor.
-- **One set of words.** The catalogue still says "Still to reach" and "Areas that need a look"; the app says "still to treat" and "worth checking".
-- **"Combine with something else"** on the Data page: the button exists in the code but isn't connected.
-- **A campaign's own measures.** People finish a sentence (count, share, one measure ÷ another, average) instead of a formula, and two others approve it: an analyst the counting, a manager the meaning. Until then it is labelled a draft and stays out of partner and scheduled reports. Today the share service (`/metrics`) stores and approves proposals but calculates nothing.
-- **French** needs a review by a French-speaking campaign officer.
-- **Seen on 22 December, not tested again since:** partners offered "Replay" and "Look inside", which they can't use; the first click after dragging a part does nothing; half-empty last pages in two PDFs. First figures should show within 5 seconds at 400 kbit/s.
+Test with three real colleagues: can they name the place to go first within 60 seconds? · a limit by number, such as "only below 80%" · values behind `$1`, `$2` in the shown SQL · French read by a campaign officer · first figures within 5 seconds at 400 kbit/s.

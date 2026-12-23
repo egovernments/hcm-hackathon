@@ -12,16 +12,7 @@ See everything at once: open `preview.html` (`#field`, `#ministry` or `#night` p
 
 ## Themes
 
-| `data-theme` | For | Character |
-|---|---|---|
-| `field` | Phone or laptop in bright light | White, pure black, hi-vis-vest yellow buttons, heavier borders, larger text and 48px controls |
-| `ministry` (default) | Office and print | White sheets on pale ledger green, register-cover green, serif headings |
-| `night` | Operations room | Deep blue-slate, lamp-amber buttons |
-| `digit` | Everyone who uses the HCM console | DIGIT's orange, dark blue and grey page, Roboto, white rounded cards |
-
-**`digit` is what every screen should move to.** `ministry` stays the fallback only so unfinished screens don't change by surprise. Set `data-theme="digit"` and also load `digit.css` (`dg-` classes: top bar, side menu, breadcrumb, card, button, field, table, tag, stepper, toast and more).
-
-Exports should use `digit` too once the screens do. `tokens.json` has the colours as plain hex for PDF, Word and Excel.
+`digit` is what every screen uses: also load `digit.css` (the `dg-` classes). `ministry` is the fallback, `field` is for bright light, `night` for an operations room. `tokens.json` has the colours as hex for files.
 
 ## Use names by job, never raw hex
 
@@ -65,18 +56,6 @@ Honesty labels: `<span class="tag" data-tag="simulated">Simulated</span>`, also 
 - Target line: `--chart-target`, dashed, labelled "Target". Grid `--chart-grid`; labels `--chart-axis`.
 - Never use status colours for series, or series colours for status. One vertical axis per chart. Label lines directly, and offer the table.
 - Maps and scatter plots: at most three colours, plus labels. The palette is only checked for neighbours in order.
-
-## House style
-
-- Lead with the answer in a sentence, then the evidence. Panels are for grouping, not for every number.
-- No gradients, glows, emoji icons, spaced capitals above headings or monospace labels.
-- Numbers: `.num` in tables (aligned digits, right side), thousands separators, and the count behind every percentage: "73% (29 of 40)".
-- Every number is one step from "How is this counted?".
-- Exact wording for each situation: `../../docs/DESIGN.md`.
-
-## Fonts
-
-Self-hosted in `fonts/`. The `digit` theme uses Roboto and Roboto Condensed (page titles only), as DIGIT does; Roboto lacks the Hausa letters, so Fira Sans fills them in. The others use Fira Sans (drawn for small phone screens) and Charis SIL (drawn to stay readable in poor print). All are under the SIL Open Font Licence and include accents for French and Portuguese and the hooked letters of Hausa. Browsers load the extra-letter files only when needed.
 
 ## Check
 
