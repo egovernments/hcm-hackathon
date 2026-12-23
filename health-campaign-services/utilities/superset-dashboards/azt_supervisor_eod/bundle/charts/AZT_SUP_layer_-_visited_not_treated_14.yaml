@@ -1,0 +1,61 @@
+slice_name: AZT SUP layer - visited, not treated
+description: null
+certified_by: null
+certification_details: null
+viz_type: deck_scatter
+params:
+  spatial:
+    type: latlong
+    latCol: latitude
+    lonCol: longitude
+  point_radius_fixed:
+    type: fix
+    value: '18'
+  point_unit: radius_m
+  multiplier: 1
+  min_radius: 3
+  max_radius: 250
+  row_limit: 10000
+  adhoc_filters:
+  - expressionType: SQL
+    sqlExpression: point_type = 'Visited, not treated'
+    clause: WHERE
+    filterOptionName: filter_2b65d00f169a
+  color_scheme_type: fixed_color
+  color_picker:
+    r: 255
+    g: 127
+    b: 68
+    a: 0.95
+  mapbox_style: https://tile.openstreetmap.org/{z}/{x}/{y}.png
+  viewport:
+    latitude: 14.746841
+    longitude: 76.18884550000001
+    zoom: 9
+    bearing: 0
+    pitch: 0
+  autozoom: true
+  tooltip_template: ''
+  tooltip_contents:
+  - item_type: column
+    column_name: point_type
+    verbose_name: Point
+  - item_type: column
+    column_name: recorded_at
+    verbose_name: Recorded at
+  - item_type: column
+    column_name: team
+    verbose_name: Team
+  - item_type: column
+    column_name: day_label
+    verbose_name: Campaign day
+  - item_type: column
+    column_name: health_facility
+    verbose_name: Health facility
+  viz_type: deck_scatter
+  datasource: 4__table
+query_context: null
+cache_timeout: 600
+uuid: 1585e14e-abbc-4315-9c47-8f2fcf15acd9
+version: 1.0.0
+dataset_uuid: c5510aca-44fb-4e33-8a46-cfc106cdbc37

@@ -1,0 +1,178 @@
+slice_name: Team end-of-day summary
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  query_mode: aggregate
+  groupby:
+  - team
+  - health_facility
+  metrics:
+  - expressionType: SQL
+    sqlExpression: if(uniqExact(team) = 1, multiIf((SUM(treated) = 0 AND SUM(daily_target)
+      > 0), '<span style="display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px
+      8px;background:#EFA1AA;color:#8A1C2B">Critical</span>', (SUM(not_treated) >=
+      10 OR (SUM(daily_target) > 0 AND SUM(treated) / SUM(daily_target) < 0.85)),
+      '<span style="display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px
+      8px;background:#FEC0A1;color:#8A3A10">High</span>', (SUM(missed_not_reached)
+      >= 30 OR (SUM(records) > 0 AND SUM(records_before_17h) = 0) OR SUM(fast_minutes)
+      > 0 OR (MAX(stock_returned_to_date) > MAX(stock_issued_to_date))), '<span style="display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px
+      8px;background:#FDE380;color:#6B5300">Medium</span>', (ifNull(MIN(first_minute),
+      0) > 540), '<span style="display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px
+      8px;background:#F0F0F0;color:#666666">Low</span>', '<span style="display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px
+      8px;background:#ACE1C4;color:#1E5E3B">OK</span>'), '')
+    label: Status
+    hasCustomLabel: true
+    optionName: metric_a3289c2a5d8c
+  - expressionType: SQL
+    sqlExpression: SUM(treated)
+    label: Treated
+    hasCustomLabel: true
+    optionName: metric_d60ac6336873
+  - expressionType: SQL
+    sqlExpression: toInt64(round(SUM(daily_target)))
+    label: Target
+    hasCustomLabel: true
+    optionName: metric_a0c8ee7e4bb7
+  - expressionType: SQL
+    sqlExpression: SUM(treated) / nullIf(SUM(daily_target), 0)
+    label: '% of target'
+    hasCustomLabel: true
+    optionName: metric_7b4f6f63e563
+  - expressionType: SQL
+    sqlExpression: if(NOT (uniqExact(team) = 1), concat(toDecimalString(100 * ifNull((arraySum(mapValues(maxMap(map(team,
+      treated_to_date)))) / nullIf(arraySum(mapValues(maxMap(map(team, team_target)))),
+      0)), 0), 1), '%'), concat('<span style="display:block;margin:-7px -8px;padding:7px
+      8px;text-align:right;color:#323232;background:', multiIf((arraySum(mapValues(maxMap(map(team,
+      treated_to_date)))) / nullIf(arraySum(mapValues(maxMap(map(team, team_target)))),
+      0)) >= (least(MAX(campaign_day), 4) / 4), '#EAF7F0', (arraySum(mapValues(maxMap(map(team,
+      treated_to_date)))) / nullIf(arraySum(mapValues(maxMap(map(team, team_target)))),
+      0)) >= (least(MAX(campaign_day), 4) / 4) - 0.15, '#FFF7D6', '#FCE6E8'), '">',
+      toDecimalString(100 * ifNull((arraySum(mapValues(maxMap(map(team, treated_to_date))))
+      / nullIf(arraySum(mapValues(maxMap(map(team, team_target)))), 0)), 0), 1), '%</span>'))
+    label: Coverage to date
+    hasCustomLabel: true
+    optionName: metric_943f4b833152
+  - expressionType: SQL
+    sqlExpression: SUM(not_treated)
+    label: Visited, not treated
+    hasCustomLabel: true
+    optionName: metric_a38a5eb9e23f
+  - expressionType: SQL
+    sqlExpression: SUM(referred)
+    label: Referred
+    hasCustomLabel: true
+    optionName: metric_3f8410daecc7
+  - expressionType: SQL
+    sqlExpression: SUM(revisit_treated)
+    label: Revisited and treated
+    hasCustomLabel: true
+    optionName: metric_c68ea3f078c0
+  - expressionType: SQL
+    sqlExpression: arraySum(mapValues(maxMap(map(team, missed_not_reached_to_date))))
+    label: Missed outstanding
+    hasCustomLabel: true
+    optionName: metric_1384c5ace83f
+  - expressionType: SQL
+    sqlExpression: "if(NOT uniqExact(team) = 1, '', if(MIN(first_minute) IS NULL,\
+      \ '\u2013', concat(ifNull(concat(leftPad(toString(intDiv(MIN(first_minute),\
+      \ 60)), 2, '0'), ':', leftPad(toString(MIN(first_minute) % 60), 2, '0')), ''),\
+      \ '\u2013', ifNull(concat(leftPad(toString(intDiv(MAX(last_minute), 60)), 2,\
+      \ '0'), ':', leftPad(toString(MAX(last_minute) % 60), 2, '0')), ''))))"
+    label: Worked
+    hasCustomLabel: true
+    optionName: metric_8e443b034e14
+  - expressionType: SQL
+    sqlExpression: SUM(records)
+    label: Records
+    hasCustomLabel: true
+    optionName: metric_27352d7ba15c
+  - expressionType: SQL
+    sqlExpression: "if(NOT uniqExact(team) = 1, '', ifNull(concat(leftPad(toString(MAX(last_sync_hour)),\
+      \ 2, '0'), 'h'), '\u2013'))"
+    label: Last arrival
+    hasCustomLabel: true
+    optionName: metric_95eaa0178c2b
+  all_columns: []
+  percent_metrics: []
+  adhoc_filters: []
+  row_limit: 1000
+  timeseries_limit_metric:
+    expressionType: SQL
+    sqlExpression: multiIf((SUM(treated) = 0 AND SUM(daily_target) > 0), 1, (SUM(not_treated)
+      >= 10 OR (SUM(daily_target) > 0 AND SUM(treated) / SUM(daily_target) < 0.85)),
+      2, (SUM(missed_not_reached) >= 30 OR (SUM(records) > 0 AND SUM(records_before_17h)
+      = 0) OR SUM(fast_minutes) > 0 OR (MAX(stock_returned_to_date) > MAX(stock_issued_to_date))),
+      3, (ifNull(MIN(first_minute), 0) > 540), 4, 5)
+    label: Severity order
+    hasCustomLabel: true
+    optionName: metric_557f5697f3e6
+  order_desc: false
+  server_pagination: false
+  show_totals: true
+  include_search: false
+  show_cell_bars: true
+  align_pn: false
+  color_pn: false
+  allow_rearrange_columns: false
+  allow_render_html: true
+  conditional_formatting:
+  - column: '% of target'
+    operator: <
+    targetValue: 0.85
+    colorScheme: '#FCE6E8'
+  - column: '% of target'
+    operator: between
+    targetValueLeft: 0.85
+    targetValueRight: 1
+    colorScheme: '#FFF7D6'
+  - column: '% of target'
+    operator: '>='
+    targetValue: 1
+    colorScheme: '#EAF7F0'
+  - column: Visited, not treated
+    operator: '>='
+    targetValue: 10
+    colorScheme: '#FCE6E8'
+  - column: Missed outstanding
+    operator: '>='
+    targetValue: 30
+    colorScheme: '#FFEDE3'
+  column_config:
+    Status:
+      showCellBars: false
+      columnWidth: 90
+    Treated:
+      d3NumberFormat: ',d'
+    Target:
+      d3NumberFormat: ',d'
+      showCellBars: false
+    '% of target':
+      d3NumberFormat: .0%
+      showCellBars: false
+    Coverage to date:
+      showCellBars: false
+      columnWidth: 120
+    Visited, not treated:
+      showCellBars: false
+    Referred:
+      showCellBars: false
+    Revisited and treated:
+      showCellBars: false
+    Missed outstanding:
+      showCellBars: false
+    Worked:
+      showCellBars: false
+    Records:
+      showCellBars: false
+    Last arrival:
+      showCellBars: false
+  table_timestamp_format: smart_date
+  viz_type: table
+  datasource: 1__table
+query_context: null
+cache_timeout: 600
+uuid: 6026d661-2649-45cc-8649-d21b1a7403a6
+version: 1.0.0
+dataset_uuid: 16d6451d-837f-4276-9fad-28513535c5c0

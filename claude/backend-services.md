@@ -51,7 +51,8 @@ Context path = service name unless noted. Ports are defaults from `application.p
 |---|---|---|
 | `analytics/auth-proxy` | Node/Express (`server.js`) | Auth proxy in front of Kibana; env in `EnvironmentVariables.js` |
 | `utilities/airflow-trigger-service` | Python/FastAPI (`api/main.py`), schema in `api/migrate.py` (`REPORTS_METADATA`, `REPORTS_SCHEMA`) | Lists/triggers DAGs via Airflow 3 REST v2; report metadata/status. Routes `/airflow-trigger-api/api/{dags,dags/trigger,dags/{id}/runs...,reports-metadata,report-status,reports-in-progress,reports-check-existing}`, `/health`. Its `docker-compose.yml` also references a `ui/` dir that is not present |
-| `utilities/airflow-dags` | Python/Airflow 3 | NBA only (section 8). The `hcm_dynamic_campaigns` DAG named in the trigger service is not here |
+| `utilities/airflow-dags` | Python/Airflow 3 | NBA (section 8) and the HCM analytics pipeline `dags/hcm_analytics` + `hcm_analytics_deploy/` (section 11). The `hcm_dynamic_campaigns` DAG named in the trigger service is not here |
+| `utilities/superset-dashboards` | Superset export (YAML) + Python builders | AZT supervisor end-of-day dashboard on the analytics pipeline (section 11) |
 | `build/` | | CI image config (`build-config.yml`), Dockerfiles `maven/` (Java 8), `maven-java17/` |
 | `docs/health-api-specs/` | OpenAPI, ER and sequence diagrams | Contracts in `contracts/` |
 | `.github/workflows/`, `Jenkinsfile` | CI | build, CodeQL, Trivy, library/project-factory publish |
@@ -208,8 +209,30 @@ Gotchas:
 | NBA campaign/dates | `supervisor_nba/campaign.yaml` |
 | NBA message wording | `advisor.py` `SYSTEM` |
 | New service image | `build/build-config.yml` |
+| Which Postgres rows reach bronze (no Kafka) | `utilities/airflow-dags/dags/hcm_analytics/pg_to_bronze.py` `PLAN` + Airflow Variables `pg_*` |
+| Silver entity logic | `dags/hcm_analytics/sql_based_dags/<entity>_transformation.py` (SPEC), shared code `sql_flatten_common.py` |
+| ClickHouse tables (empty-ClickHouse rebuild) | `utilities/airflow-dags/hcm_analytics_deploy/ddl/` |
+| AZT supervisor dashboard metric or chart | `utilities/superset-dashboards/azt_supervisor_eod/sql/` (+ `deploy_marts.py --write`), `build_dashboard.py` |
 
 ## 10. Risks to keep in mind
 | Risk | Where |
 |---|---|
 | NBA SQL files missing (section 8) | `supervisor_nba/engine.py` |
+| Silver defaults `hierarchy_type` to `'ADMIN'` when a project has none (differs from `airflow-godeep`) | `dags/hcm_analytics/sql_based_dags/*_transformation.py` |
+| Superset import does not restore roles, RLS, users or map layer links; run `build_dashboard.py` | `utilities/superset-dashboards/azt_supervisor_eod/README.md` |
+
+## 11. HCM analytics pipeline and AZT supervisor dashboard, added on `the-daily-dozen-pipeline`
+
+ClickHouse pipeline bronze (`analytics.stg_*`) -> silver (`*_entity`) -> gold (marts) -> Superset. It runs on the
+team's own sandbox stack, not through `health-campaign-devops`. Each folder has a README with details.
+
+| Path | Role |
+|---|---|
+| `utilities/airflow-dags/dags/hcm_analytics/` | Layout of `airflow-godeep` (health-campaign-services). `pg_to_bronze.py`: hourly; ClickHouse reads Postgres through named collection `pg_hcm`, then triggers `bronze_to_silver_task_orchestrator` -> `silver_to_gold_mart_refresh`. Upstream Kafka DAGs (`raw_event_*`) not included |
+| `utilities/airflow-dags/hcm_analytics_deploy/` | One Airflow 3.0.6 container (`build.sh` fills `Dockerfile.template` from a git-ignored `secrets.env`) and the ClickHouse DDL that `ensure_schema` applies when ClickHouse starts empty |
+| `utilities/superset-dashboards/azt_supervisor_eod/` | Superset export `bundle/`; `deploy_marts.py` + `sql/` for the `su_azt_*` marts; `build_dashboard.py` builds dashboard, roles, RLS and users; `check_dashboard.py` checks RLS |
+
+- Load rules: every project of the tenant; other tables through their parent. A table is re-read only when its
+  `pg_stat_user_tables` counters change. New campaigns bring activity only from `pg_reload_from` on.
+- Dashboard personas: role `AZT Campaign Manager` (all facilities), `AZT HF Supervisor` (own facility via
+  `analytics.su_azt_user_facility`). Needs Superset flags `ENABLE_TEMPLATE_PROCESSING` and `DASHBOARD_RBAC`.

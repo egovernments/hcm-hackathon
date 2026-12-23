@@ -1,0 +1,41 @@
+slice_name: Actions for tonight's review meeting
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  query_mode: raw
+  all_columns:
+  - severity
+  - team
+  - health_facility
+  - issue
+  - detail
+  - action_for_tomorrow
+  order_by_cols:
+  - '["severity_order", true]'
+  - '["team", true]'
+  groupby: []
+  metrics: []
+  percent_metrics: []
+  adhoc_filters: []
+  row_limit: 5000
+  server_pagination: false
+  include_search: false
+  show_cell_bars: false
+  align_pn: false
+  color_pn: false
+  allow_rearrange_columns: false
+  allow_render_html: true
+  column_config:
+    severity:
+      columnWidth: 90
+  conditional_formatting: []
+  table_timestamp_format: smart_date
+  viz_type: table
+  datasource: 7__table
+query_context: null
+cache_timeout: 600
+uuid: 2c5107f0-ab30-401b-9fd0-cb6c68286944
+version: 1.0.0
+dataset_uuid: 7e7fdc74-dab8-4867-aba1-fcc53921cb37

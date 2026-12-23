@@ -1,0 +1,40 @@
+slice_name: Coverage to date
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number
+params:
+  metric:
+    expressionType: SQL
+    sqlExpression: SUM(treated_to_date) / nullIf(SUM(team_target), 0)
+    label: Coverage to date
+    hasCustomLabel: true
+    optionName: metric_002b08ea862e
+  x_axis: trend_date
+  granularity_sqla: trend_date
+  time_grain_sqla: P1D
+  time_range: No filter
+  adhoc_filters: []
+  compare_lag: 1
+  compare_suffix: vs previous day
+  show_timestamp: false
+  show_trend_line: true
+  start_y_axis_at_zero: true
+  time_range_fixed: false
+  rolling_type: None
+  y_axis_format: .1%
+  header_font_size: 0.3
+  subheader_font_size: 0.125
+  subheader: "treated this round to date \xF7 round target"
+  color_picker:
+    r: 69
+    g: 78
+    b: 124
+    a: 1
+  viz_type: big_number
+  datasource: 6__table
+query_context: null
+cache_timeout: 600
+uuid: 512c574d-a60e-40ee-99c9-0887baca3fb2
+version: 1.0.0
+dataset_uuid: 374d6f6b-41fd-414a-a59d-178a9cdf0299

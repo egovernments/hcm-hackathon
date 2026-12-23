@@ -1,0 +1,31 @@
+slice_name: Treatments, team routes and missed children
+description: null
+certified_by: null
+certification_details: null
+viz_type: deck_multi
+params:
+  deck_slices:
+  - 11
+  - 12
+  - 13
+  - 14
+  - 15
+  mapbox_style: https://tile.openstreetmap.org/{z}/{x}/{y}.png
+  viewport:
+    latitude: 14.746841
+    longitude: 76.18884550000001
+    zoom: 9
+    bearing: 0
+    pitch: 0
+  autozoom: true
+  adhoc_filters:
+  - clause: WHERE
+    expressionType: SQL
+    sqlExpression: latitude != 0
+  viz_type: deck_multi
+  datasource: 5__table
+query_context: null
+cache_timeout: 600
+uuid: 4a7e8bce-2140-407a-93ee-7bfb59498dfc
+version: 1.0.0
+dataset_uuid: e48fe89b-862b-4c31-9738-02fad8d6cc89
