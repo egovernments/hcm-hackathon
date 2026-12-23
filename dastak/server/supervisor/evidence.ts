@@ -12,7 +12,8 @@
  *   image.
  *
  * No names are kept here either: a child is an index into the visit's own
- * list, and a refusal is "a reason was given", not the reason.
+ * list with its age band (not its age), a refusal is "a reason was given",
+ * not the reason, and an SOP check is a step id, not the wording.
  */
 
 import { createHash } from 'node:crypto';
@@ -21,16 +22,25 @@ import sharp from 'sharp';
 
 import type { SkipRecord, SopCheck, VisitCapture, VisitResult } from '../../contracts';
 import { SICK_CHILD_DOSED, sickChildrenDosed } from '../brain/breach';
+import { bandFor, campaignFacts, productFor, productNamed, type CampaignFacts } from './campaign';
 
 /** One child under five, without the name. */
 export interface ChildEvidence {
   /** Index into the visit's individuals. */
   index: number;
   status: string;
-  /** Product due for the child's age band. */
+  /** Product due for the child's age band, as the brain reported it. */
   product: string | null;
   /** The brain heard or saw the pack handed over (`DeliveryLine.packGiven`). */
   packSeen: boolean;
+  /** `campaign.ageBands[].id` for the child's age; null when the age is unknown or out of every band. */
+  ageBand: string | null;
+  /** That band's months, so the page can say "3-11 months" without the tenant file. */
+  ageBandMonths: [number, number] | null;
+  /** The product configured for that band. */
+  due: string | null;
+  /** The product the pack that was handed over names, when it names one exactly. */
+  given: string | null;
   sick: boolean;
   fever: boolean;
   /** For a refusal: whether the caregiver's reason was recorded. Never the reason. */
@@ -44,6 +54,12 @@ export interface ChildEvidence {
  * can tell, for example a household with no child under five.
  */
 export type CaregiverVoice = 'heard' | 'not_heard' | 'unknown';
+
+/** One SOP step and how the brain judged it. The id, never the wording. */
+export interface SopStepEvidence {
+  id: string;
+  status: SopCheck['status'];
+}
 
 export interface VisitEvidence {
   visitId: string;
@@ -66,7 +82,8 @@ export interface VisitEvidence {
   scenarioId: string | null;
   hcmOutcome: string | null;
   children: ChildEvidence[];
-  sop: SopCheck[];
+  /** The brain's SOP check, as step ids. Lines it reports that match no step are dropped. */
+  sop: SopStepEvidence[];
   breaches: string[];
   /** `closed` or `refused` for a skip. */
   skipReason: string | null;
@@ -176,20 +193,34 @@ export function minutesBetween(startedAt: string | null, endedAt: string | null)
   return Math.round(ms / 6000) / 10;
 }
 
-export function childrenOf(result: VisitResult): ChildEvidence[] {
+export function childrenOf(result: VisitResult, facts: CampaignFacts = campaignFacts()): ChildEvidence[] {
   const eligibility = Array.isArray(result.eligibility) ? result.eligibility : [];
+  const individuals = Array.isArray(result.individuals) ? result.individuals : [];
   return (Array.isArray(result.delivery) ? result.delivery : []).map((line) => {
     const heard = eligibility.filter((e) => e?.individualIndex === line.individualIndex);
+    const band = bandFor(individuals[line.individualIndex]?.age, facts);
     return {
       index: line.individualIndex,
       status: line.status,
       product: line.product || null,
       packSeen: Boolean(line.packGiven?.trim()),
+      ageBand: band?.id ?? null,
+      ageBandMonths: band ? [band.minAgeMonths, band.maxAgeMonths] : null,
+      due: productFor(band, facts),
+      given: productNamed(line.packGiven, facts),
       sick: heard.some((e) => e.sick === true),
       fever: heard.some((e) => e.fever === true),
       refusalReasonGiven: Boolean(line.refusalReason?.trim()),
       referralReason: line.referralReason ?? null,
     };
+  });
+}
+
+/** The SOP check as step ids, matched by the line the brain copied from the SOP file. */
+export function sopSteps(result: VisitResult, facts: CampaignFacts = campaignFacts()): SopStepEvidence[] {
+  return (Array.isArray(result.sop) ? result.sop : []).flatMap((check) => {
+    const id = facts.stepIds.get(check?.item);
+    return id ? [{ id, status: check.status }] : [];
   });
 }
 
@@ -212,6 +243,7 @@ export async function visitEvidence(
   capture: VisitCapture,
   result: VisitResult,
   now: Date = new Date(),
+  facts: CampaignFacts = campaignFacts(),
 ): Promise<VisitEvidence> {
   const gpsKnown = capture.gps.lat !== 0 || capture.gps.lng !== 0;
   const { voice, source } = caregiverVoice(capture.transcript, result);
@@ -232,8 +264,8 @@ export async function visitEvidence(
     caregiverVoiceSource: source,
     scenarioId: result.scenario?.id ?? null,
     hcmOutcome: result.hcmOutcome ?? null,
-    children: childrenOf(result),
-    sop: Array.isArray(result.sop) ? result.sop.map(({ item, kind, status }) => ({ item, kind, status })) : [],
+    children: childrenOf(result, facts),
+    sop: sopSteps(result, facts),
     breaches: breachesOf(result),
     skipReason: null,
     skipReasonGiven: null,

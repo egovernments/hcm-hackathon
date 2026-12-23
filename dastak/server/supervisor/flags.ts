@@ -7,16 +7,23 @@
  */
 
 import { fillWords, localDay, localTime, type FlagCode, type Severity, type SupervisorConfig } from './config';
-import type { VisitEvidence } from './evidence';
+import type { ChildEvidence, VisitEvidence } from './evidence';
 import { hamming } from './evidence';
 import { distanceM } from './geo';
 import { timeOf } from './store';
 
+/** One problem, in four plain parts. */
 export interface Flag {
   code: FlagCode;
   severity: Severity;
-  /** What the supervisor reads. */
+  /** What happened. */
   words: string;
+  /** Why it matters. */
+  why: string;
+  /** What to do during the day. */
+  now: string;
+  /** What to do if it is not sorted today. */
+  later: string;
 }
 
 export interface FlaggedVisit {
@@ -36,9 +43,18 @@ export function shortId(visitId: string): string {
   return visitId.slice(0, 8);
 }
 
-/** "child 2" counts from one for people, though the index counts from zero. */
-function childLabel(index: number): string {
-  return `#${index + 1}`;
+/** "2" for the second child: people count from one, the index from zero. */
+function childNumber(child: ChildEvidence): string {
+  return String(child.index + 1);
+}
+
+/** "3-11 months", from the band: the evidence keeps the band, not the age. */
+export function ageText(child: ChildEvidence): string {
+  return child.ageBandMonths ? `${child.ageBandMonths[0]}-${child.ageBandMonths[1]} months` : 'age not recorded';
+}
+
+function childValues(child: ChildEvidence): Record<string, string> {
+  return { child: childNumber(child), age: ageText(child) };
 }
 
 /**
@@ -58,8 +74,12 @@ export function flagsFor(
   const flags: Flag[] = [];
   const add = (code: FlagCode, values: Record<string, string | number> = {}) => {
     const rule = rules[code];
-    if (rule.enabled) flags.push({ code, severity: rule.severity, words: fillWords(rule.words, values) });
+    if (!rule.enabled) return;
+    const fill = (text: string) => fillWords(text, values);
+    const flag = { code, severity: rule.severity, words: fill(rule.words), why: fill(rule.why), now: fill(rule.now), later: fill(rule.later) };
+    if (!flags.some((f) => f.code === code && f.words === flag.words)) flags.push(flag);
   };
+  const dosed = visit.children.filter((c) => c.status === 'delivered');
 
   if (visit.kind === 'visit' && visit.minutes !== null && visit.minutes < rules.short_visit.minMinutes!) {
     add('short_visit', { minutes: visit.minutes, minMinutes: rules.short_visit.minMinutes! });
@@ -71,16 +91,27 @@ export function flagsFor(
 
   if (visit.kind === 'visit' && visit.caregiverVoice === 'not_heard') add('no_caregiver_voice');
 
-  for (const child of visit.children) {
-    if (child.status === 'delivered' && !child.packSeen) add('no_pack_seen', { child: childLabel(child.index) });
-    if (child.status === 'refused' && !child.refusalReasonGiven) {
-      add('refusal_no_reason', { child: childLabel(child.index) });
-    }
+  if (visit.breaches.includes('sick child dosed')) {
+    for (const child of dosed.filter((c) => c.sick || c.fever)) add('sick_child_dosed', childValues(child));
   }
 
-  if (visit.breaches.includes('sick child dosed')) {
-    const sick = visit.children.filter((c) => c.status === 'delivered' && (c.sick || c.fever));
-    add('sick_child_dosed', { child: sick.map((c) => childLabel(c.index)).join(', ') || '' });
+  for (const child of dosed) {
+    // Only when both sides are known: a pack the brain could not name is not a wrong pack.
+    if (child.given && child.due && child.given !== child.due) {
+      add('wrong_pack', { ...childValues(child), given: child.given, due: child.due });
+    }
+    if (!child.packSeen) add('no_pack_seen', childValues(child));
+  }
+
+  if (visit.children.some((c) => c.status === 'refused' && !c.refusalReasonGiven)) add('refusal_no_reason');
+
+  // The key messages are about the dose, so they count only where a child was dosed.
+  const keyMessages = rules.key_message_missed.messages ?? {};
+  const missed = dosed.length
+    ? (visit.sop ?? []).filter((step) => step.status === 'missed' && step.id in keyMessages)
+    : [];
+  if (missed.length) {
+    add('key_message_missed', { messages: [...new Set(missed.map((step) => keyMessages[step.id]!))].join('; ') });
   }
 
   if (visit.kind === 'skip' && visit.skipReasonGiven === false) add('skip_no_reason');
@@ -121,7 +152,7 @@ export function flagsFor(
     }
   }
 
-  // Critical first, then in the order the file lists the rules.
+  // Critical first, then in the order checked above (sort is stable).
   return flags.sort((a, b) => Number(b.severity === 'critical') - Number(a.severity === 'critical'));
 }
 

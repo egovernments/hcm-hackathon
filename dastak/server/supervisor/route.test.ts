@@ -113,7 +113,7 @@ test('day: counts, targets, revisit list and the map with the cached buildings',
   assert.equal(res.status, 200);
   const body = (await res.json()) as {
     counts: { visits: number; skips: number; flaggedVisits: number };
-    revisit: string[];
+    revisit: { items: Array<{ title: string; points: Array<{ words: string; later: string }> }> };
     map: { points: unknown[]; buildingsSource: string; missedBuildings: number; buildings: { features: unknown[] } };
   };
   assert.equal(body.counts.visits, 1);
@@ -122,8 +122,9 @@ test('day: counts, targets, revisit list and the map with the cached buildings',
   assert.equal(body.map.points.length, 2);
   assert.equal(body.map.buildingsSource, 'cached file');
   assert.ok(body.map.missedBuildings < body.map.buildings.features.length);
-  assert.match(body.revisit[0]!, /^10:30 · Visit day-1 · Visit took 1 min/);
-  assert.ok(body.revisit.some((line) => line.includes('possibly missed: people may live here')));
+  assert.equal(body.revisit.items[0]!.title, '10:30 · Visit day-1');
+  assert.match(body.revisit.items[0]!.points[0]!.words, /^The visit took 1 min/);
+  assert.ok(body.revisit.items.some((item) => item.title.startsWith('Building ')));
 
   assert.equal((await get('/api/supervisor/day?date=yesterday', PASSCODE)).status, 400);
 });

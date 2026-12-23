@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { campaignFacts } from './campaign';
 import {
   FLAG_CODES,
   fillWords,
@@ -42,6 +43,28 @@ test('a broken file is refused with the field named', () => {
     /inside config/,
   );
   assert.throws(broken((c) => (c['dailyTargets'] = { naps: { min: 1 } })), /naps/);
+  const rule = (c: Record<string, unknown>, code: string) =>
+    (c['rules'] as Record<string, Record<string, unknown>>)[code]!;
+  assert.throws(broken((c) => (rule(c, 'wrong_pack')['later'] = ' ')), /rules\.wrong_pack\.later is empty/);
+  assert.throws(broken((c) => delete rule(c, 'poor_gps')['why']), /rules\.poor_gps\.why is empty/);
+  assert.throws(broken((c) => (rule(c, 'key_message_missed')['messages'] = {})), /key_message_missed\.messages/);
+  assert.throws(broken((c) => delete (c['possiblyMissed'] as Record<string, unknown>)['later']), /possiblyMissed\.later/);
+  assert.throws(
+    broken((c) => ((c['skipped'] as Record<string, unknown>)['closed'] = { words: 'Closed.' })),
+    /skipped\.closed\.later/,
+  );
+});
+
+test('every rule has the four plain parts, and the key messages are real SOP steps', () => {
+  const config = loadSupervisorConfig();
+  for (const code of FLAG_CODES) {
+    const rule = config.rules[code];
+    for (const part of [rule.words, rule.why, rule.now, rule.later]) assert.ok(part.trim(), code);
+  }
+  const steps = new Set(campaignFacts().stepIds.values());
+  const ids = Object.keys(config.rules.key_message_missed.messages ?? {});
+  assert.deepEqual(ids.sort(), ['normal.handover', 'normal.msg_fever', 'normal.msg_vomiting']);
+  for (const id of ids) assert.ok(steps.has(id), `${id} is not a step in the SOP file`);
 });
 
 test('fillWords fills known names and leaves the rest', () => {

@@ -6,7 +6,7 @@
  * database, a clock or Overpass.
  */
 
-import { localTime, TARGET_KEYS, type SupervisorConfig, type TargetKey } from './config';
+import { fillWords, localTime, TARGET_KEYS, type SupervisorConfig, type TargetKey } from './config';
 import type { VisitEvidence } from './evidence';
 import { flaggedVisits, isFiled, shortId, type Flag, type FlaggedVisit } from './flags';
 import type { BuildingFeature, Buildings } from './buildings';
@@ -142,45 +142,78 @@ function at(point: Point): string {
   return `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
 }
 
+/** One problem on the revisit list: what happened, and what to do if it is not sorted today. */
+export interface RevisitPoint {
+  words: string;
+  later: string;
+}
+
+/** One door or building to go back to. */
+export interface RevisitItem {
+  /** "10:35 · Visit 3f2a9c1e", or "Building way/123". */
+  title: string;
+  /** "12.93712, 77.62201", or null with no location. */
+  place: string | null;
+  points: RevisitPoint[];
+}
+
+export interface RevisitList {
+  items: RevisitItem[];
+  /** Possibly missed buildings near the route left off the list by `maxMissedOnRevisit`. */
+  moreMissed: number;
+}
+
 /**
- * Doors to go back to, one line each, ready to paste into a message: flagged
- * visits, skips, then buildings near the day's route with no door within the
- * radius. No names: a visit is its short id and its place.
+ * Doors to go back to, ready to paste into a message: flagged visits, skips,
+ * then buildings near the day's route with no door within the radius. No
+ * names: a visit is its short id and its place.
  */
 export function revisitList(
   day: VisitEvidence[],
   flagged: FlaggedVisit[],
   buildings: BuildingStatus[],
   config: SupervisorConfig,
-): string[] {
-  const lines: string[] = [];
+): RevisitList {
+  const items: RevisitItem[] = [];
   const listed = new Set<string>();
-  const place = (e: VisitEvidence) => (e.lat !== null && e.lng !== null ? ` · ${at({ lat: e.lat, lng: e.lng })}` : '');
-  const time = (e: VisitEvidence) => localTime(timeOf(e), config.timezone);
+  const place = (e: VisitEvidence) => (e.lat !== null && e.lng !== null ? at({ lat: e.lat, lng: e.lng }) : null);
+  const title = (e: VisitEvidence) =>
+    `${localTime(timeOf(e), config.timezone)} · ${e.kind === 'skip' ? 'Skip' : 'Visit'} ${shortId(e.visitId)}`;
 
   for (const { evidence, flags } of flagged) {
     listed.add(evidence.visitId);
-    const label = evidence.kind === 'skip' ? 'Skip' : 'Visit';
-    lines.push(
-      `${time(evidence)} · ${label} ${shortId(evidence.visitId)} · ${flags.map((f) => f.words).join('; ')}${place(evidence)}`,
-    );
+    items.push({
+      title: title(evidence),
+      place: place(evidence),
+      points: flags.map(({ words, later }) => ({ words, later })),
+    });
   }
   for (const evidence of day.filter((e) => e.stage === 'skipped' && !listed.has(e.visitId))) {
-    lines.push(
-      `${time(evidence)} · Skip ${shortId(evidence.visitId)} · door ${evidence.skipReason ?? 'skipped'}${place(evidence)}`,
-    );
+    const wording = config.skipped[evidence.skipReason ?? ''];
+    items.push({
+      title: title(evidence),
+      place: place(evidence),
+      points: [
+        wording
+          ? { words: wording.words, later: wording.later }
+          : { words: 'The house was skipped.', later: config.rules.skip_no_reason.later },
+      ],
+    });
   }
+
+  const missed = config.possiblyMissed;
+  const values = { radiusM: config.map.missedRadiusM };
   const near = buildings
     .filter((b) => b.missed && b.nearestM !== null && b.nearestM <= config.map.revisitWithinM)
     .sort((a, b) => a.nearestM! - b.nearestM!);
   for (const building of near.slice(0, config.map.maxMissedOnRevisit)) {
-    lines.push(
-      `Building ${building.feature.properties.id} · possibly missed: people may live here · ${at(building.centre)}`,
-    );
+    items.push({
+      title: `Building ${building.feature.properties.id}`,
+      place: at(building.centre),
+      points: [{ words: fillWords(missed.words, values), later: fillWords(missed.later, values) }],
+    });
   }
-  const more = near.length - config.map.maxMissedOnRevisit;
-  if (more > 0) lines.push(`…and ${more} more possibly missed buildings near the route: see the map`);
-  return lines;
+  return { items, moreMissed: Math.max(0, near.length - config.map.maxMissedOnRevisit) };
 }
 
 // ---------------------------------------------------------------------------
@@ -201,7 +234,7 @@ export interface DayView {
   day: string;
   counts: DayCounts;
   targets: TargetLine[];
-  revisit: string[];
+  revisit: RevisitList;
   live: LiveItem[];
   map: {
     center: [number, number];
@@ -211,6 +244,8 @@ export interface DayView {
     buildingsSource: string;
     missedBuildings: number;
     radiusM: number;
+    /** What a possibly missed building means, for its tooltip. */
+    missedWording: { words: string; why: string; later: string };
   };
 }
 
@@ -263,6 +298,11 @@ export function dayView(
       buildingsSource: buildings.source,
       missedBuildings: status.filter((s) => s.missed).length,
       radiusM: config.map.missedRadiusM,
+      missedWording: {
+        words: fillWords(config.possiblyMissed.words, { radiusM: config.map.missedRadiusM }),
+        why: fillWords(config.possiblyMissed.why, { radiusM: config.map.missedRadiusM }),
+        later: fillWords(config.possiblyMissed.later, { radiusM: config.map.missedRadiusM }),
+      },
     },
   };
 }

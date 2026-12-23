@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { loadSupervisorConfig, type SupervisorConfig } from './config';
 import { flaggedVisits, flagsFor } from './flags';
-import { evidence, skip } from './fixtures.test-helpers';
+import { child, evidence, skip } from './fixtures.test-helpers';
 
 const config = loadSupervisorConfig();
 const codes = (v = evidence(), others = [v]) => flagsFor(v, others, config).map((f) => f.code);
@@ -21,8 +21,8 @@ test('under two minutes is critical and comes first', () => {
       ['poor_gps', 'warning'],
     ],
   );
-  assert.equal(flags[0]!.words, 'Visit took 1.5 min, under the 2 min minimum');
-  assert.equal(flags[1]!.words, 'GPS accuracy was 50 m, worse than 30 m');
+  assert.equal(flags[0]!.words, 'The visit took 1.5 min; a full visit usually takes at least 2 min.');
+  assert.equal(flags[1]!.words, 'The location was only accurate to 50 m.');
   assert.deepEqual(codes(evidence({ minutes: 2 })), []);
   assert.deepEqual(codes(evidence({ minutes: null })), []);
 });
@@ -32,13 +32,26 @@ test('no caregiver voice, only when it could be told', () => {
   assert.deepEqual(codes(evidence({ caregiverVoice: 'unknown' })), []);
 });
 
+test('every flag carries what happened, why, what to do now and if not sorted today', () => {
+  for (const flag of flagsFor(evidence({ minutes: 1, accuracyM: 90, caregiverVoice: 'not_heard' }), [], config)) {
+    for (const part of [flag.words, flag.why, flag.now, flag.later]) {
+      assert.ok(part.trim(), `${flag.code} has an empty part`);
+      assert.doesNotMatch(part, /\{\w+\}/, `${flag.code} left a placeholder unfilled`);
+    }
+  }
+  const [short] = flagsFor(evidence({ minutes: 1 }), [], config);
+  assert.equal(short!.why, 'The household may not have been registered or dosed properly.');
+  assert.equal(short!.now, 'Call the worker: what happened at this door?');
+  assert.equal(short!.later, 'Revisit and check the children were dosed; ask to see the empty blister packs.');
+});
+
 test('delivered with no pack seen, refusal with no reason, sick child dosed', () => {
-  const child = evidence().children[0]!;
   const v = evidence({
     children: [
-      { ...child, index: 1, packSeen: false },
-      { ...child, index: 2, status: 'refused', refusalReasonGiven: false },
-      { ...child, index: 3, sick: true },
+      child({ index: 1, packSeen: false }),
+      child({ index: 2, status: 'refused', refusalReasonGiven: false }),
+      child({ index: 4, status: 'refused', refusalReasonGiven: false }),
+      child({ index: 3, sick: true, ageBand: 'spaq_1', ageBandMonths: [3, 11], due: 'SPAQ 1', given: 'SPAQ 1' }),
     ],
     breaches: ['sick child dosed'],
   });
@@ -46,12 +59,60 @@ test('delivered with no pack seen, refusal with no reason, sick child dosed', ()
   assert.deepEqual(
     flags.map((f) => f.words),
     [
-      'Sick child #4 was dosed',
-      'Child #2 marked delivered, but no pack was seen',
-      'Child #3 refused, with no reason recorded',
+      'A child reported sick or with fever was given the medicine: child 4 (3-11 months).',
+      'Child 2 (12-59 months) was recorded as dosed, but no pack was seen or mentioned.',
+      // Once for the family, however many children refused.
+      'The family refused but no reason was recorded.',
     ],
   );
   assert.equal(flags[0]!.severity, 'critical');
+  assert.equal(flags[0]!.now, 'Call the worker now. Make sure the family was told to take the child to the health facility today.');
+});
+
+test('wrong pack: the product given is not the one for the age band', () => {
+  const infant = { ageBand: 'spaq_1', ageBandMonths: [3, 11] as [number, number], due: 'SPAQ 1' };
+  const flags = flagsFor(evidence({ children: [child({ index: 0, ...infant, given: 'SPAQ 2' })] }), [], config);
+  assert.deepEqual(
+    flags.map((f) => [f.code, f.severity, f.words]),
+    [['wrong_pack', 'critical', 'Child 1 (3-11 months) was given SPAQ 2; SPAQ 1 is for that age.']],
+  );
+  assert.equal(flags[0]!.later, 'Revisit and check the child.');
+  // Right pack, a pack that names no product, an unknown age, or no dose: no flag.
+  assert.deepEqual(codes(evidence({ children: [child({ ...infant, given: 'SPAQ 1' })] })), []);
+  assert.deepEqual(codes(evidence({ children: [child({ ...infant, given: null })] })), []);
+  assert.deepEqual(codes(evidence({ children: [child({ ageBand: null, ageBandMonths: null, due: null })] })), []);
+  assert.deepEqual(codes(evidence({ children: [child({ ...infant, given: 'SPAQ 2', status: 'refused', refusalReasonGiven: true })] })), []);
+});
+
+test('an unknown age says so rather than guessing', () => {
+  const [flag] = flagsFor(evidence({ children: [child({ packSeen: false, ageBand: null, ageBandMonths: null })] }), [], config);
+  assert.equal(flag!.words, 'Child 2 (age not recorded) was recorded as dosed, but no pack was seen or mentioned.');
+});
+
+test('key messages: only the three configured ones, only when a child was dosed', () => {
+  const sop = [
+    { id: 'normal.handover', status: 'missed' as const },
+    { id: 'normal.msg_vomiting', status: 'missed' as const },
+    { id: 'normal.msg_fever', status: 'covered' as const },
+    { id: 'normal.msg_share', status: 'missed' as const },
+    { id: 'normal.health_talk', status: 'missed' as const },
+  ];
+  const flags = flagsFor(evidence({ sop }), [], config);
+  assert.deepEqual(
+    flags.map((f) => [f.code, f.severity, f.words]),
+    [
+      [
+        'key_message_missed',
+        'warning',
+        'The family was not told: the doses for days 2 and 3 are given at home; repeat the dose if the child vomits within 30 minutes.',
+      ],
+    ],
+  );
+  // Partly said is not missed; other missed SOP items are not flags.
+  assert.deepEqual(codes(evidence({ sop: [{ id: 'normal.msg_fever', status: 'partial' }] })), []);
+  assert.deepEqual(codes(evidence({ sop: [{ id: 'normal.msg_share', status: 'missed' }] })), []);
+  // No child dosed: no dose message was due.
+  assert.deepEqual(codes(evidence({ sop, children: [child({ status: 'absent' })] })), []);
 });
 
 test('a skip with no reason, and no duration rule for a skip', () => {
@@ -68,7 +129,7 @@ test('the same doorway photo on another visit is flagged both ways', () => {
   });
   const far = evidence({ visitId: 'c', doorwayDhash: '0f0f0f0f0f0f0f0f', lat: 13 });
   const flags = flagsFor(b, [a, b, far], config);
-  assert.deepEqual(flags.map((f) => f.words), ['Doorway photo matches visit aaaaaaaa at 10:30: same photo or same door']);
+  assert.deepEqual(flags.map((f) => f.words), ["This door's photo looks the same as visit aaaaaaaa at 10:30."]);
   assert.deepEqual(codes(a, [a, b]), ['doorway_reused']);
   assert.deepEqual(codes(far, [a, b, far]), []);
   // A revisit is meant to be the same door.
@@ -82,7 +143,8 @@ test('two filed visits within 10 m are flagged; an unfiled one is not compared',
   const a = evidence({ visitId: 'aaaaaaaa-1' });
   const b = evidence({ visitId: 'b', lat: 12.93645, startedAt: '2026-12-23T05:30:00.000Z' });
   const flags = flagsFor(b, [a, b], config);
-  assert.deepEqual(flags.map((f) => f.words), ['Within 6 m of visit aaaaaaaa at 10:30']);
+  assert.deepEqual(flags.map((f) => f.words), ['Two houses recorded 6 m apart on the same day (visit aaaaaaaa at 10:30).']);
+  assert.equal(flags[0]!.now, 'Nothing.');
   assert.deepEqual(codes(b, [{ ...a, stage: 'analysed' }]), []);
   assert.deepEqual(codes(evidence({ ...b, lat: 12.937 }), [a]), []);
   // A different day is a different round, not a duplicate door.

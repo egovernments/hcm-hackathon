@@ -43,7 +43,10 @@ const result = (over: Partial<VisitResult> = {}): VisitResult => ({
     { name: 'Child A', isHead: false, age: 2 },
   ],
   scenario: { id: 'normal_delivery', confidence: 0.9 },
-  sop: [{ item: 'Watch the dose', kind: 'action', status: 'covered' }],
+  sop: [
+    { item: 'Hand over the tablets for days 2 and 3', kind: 'action', status: 'missed' },
+    { item: 'Something no SOP step says', kind: 'message', status: 'missed' },
+  ],
   delivery: [{ individualIndex: 1, product: 'SPAQ 2', packGiven: 'SPAQ 2', status: 'delivered' }],
   eligibility: [{ individualIndex: 1, sick: false, fever: false, spaqRecently: false }],
   gaps: [],
@@ -116,6 +119,7 @@ test('visit evidence keeps hashes and facts, never a photo or a name', async () 
   const door = await picture(false);
   const frame = await picture(true);
   const evidence = await visitEvidence('analysed', capture({ doorwayFrame: door, frames: [frame] }), result());
+  const stored = () => JSON.stringify(evidence);
 
   assert.equal(evidence.minutes, 4.5);
   assert.equal(evidence.accuracyM, 8);
@@ -128,22 +132,50 @@ test('visit evidence keeps hashes and facts, never a photo or a name', async () 
       status: 'delivered',
       product: 'SPAQ 2',
       packSeen: true,
+      ageBand: 'spaq_2',
+      ageBandMonths: [12, 59],
+      due: 'SPAQ 2',
+      given: 'SPAQ 2',
       sick: false,
       fever: false,
       refusalReasonGiven: false,
       referralReason: null,
     },
   ]);
-  const stored = JSON.stringify(evidence);
-  assert.ok(!stored.includes(door) && !stored.includes(frame), 'no photo');
-  assert.ok(!stored.includes('Child A') && !stored.includes('Test Head'), 'no name');
-  assert.ok(!stored.includes('Test transcript'), 'no transcript');
+  // The SOP check keeps the step id, not its wording; a line that matches no step is dropped.
+  assert.deepEqual(evidence.sop, [{ id: 'normal.handover', status: 'missed' }]);
+  assert.ok(!stored().includes('Hand over the tablets'), 'no SOP wording');
+  assert.ok(!stored().includes(door) && !stored().includes(frame), 'no photo');
+  assert.ok(!stored().includes('Child A') && !stored().includes('Test Head'), 'no name');
+  assert.ok(!stored().includes('Test transcript'), 'no transcript');
 });
 
 test('no GPS fix is unknown, not the Gulf of Guinea', async () => {
   const evidence = await visitEvidence('analysed', capture({ gps: { lat: 0, lng: 0, accuracyM: 0 } }), result());
   assert.equal(evidence.lat, null);
   assert.equal(evidence.accuracyM, null);
+});
+
+test('a wrong pack: the band comes from the age, the product from the pack named', async () => {
+  const infant = result({
+    individuals: [
+      { name: 'Test Head', isHead: true, age: 30 },
+      { name: 'Child A', isHead: false, age: 10 / 12 },
+    ],
+    delivery: [{ individualIndex: 1, product: 'SPAQ 1', packGiven: 'spaq 2', status: 'delivered' }],
+  });
+  const [child] = (await visitEvidence('confirmed', capture(), infant)).children;
+  assert.deepEqual(
+    [child!.ageBand, child!.ageBandMonths, child!.due, child!.given],
+    ['spaq_1', [3, 11], 'SPAQ 1', 'SPAQ 2'],
+  );
+  // "spaq" alone names no product, and an unknown age has no band.
+  const vague = result({
+    individuals: [{ name: 'Test Head', isHead: true }, { name: 'Child A', isHead: false }],
+    delivery: [{ individualIndex: 1, product: 'SPAQ 1', packGiven: 'spaq', status: 'delivered' }],
+  });
+  const [unknown] = (await visitEvidence('confirmed', capture(), vague)).children;
+  assert.deepEqual([unknown!.ageBand, unknown!.due, unknown!.given], [null, null, null]);
 });
 
 test('a sick child dosed is a breach', async () => {

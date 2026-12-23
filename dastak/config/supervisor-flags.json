@@ -1,72 +1,156 @@
 {
-  "//": "The supervisor page's rules, thresholds, daily targets and map area. Read by server/supervisor/config.ts. Each rule's code is fixed in the code; whether it runs, how serious it is, its threshold and its plain words are set here. {placeholders} in 'words' are filled from the visit.",
+  "//": "The supervisor page's rules, thresholds, daily targets and map area. Read by server/supervisor/config.ts. Each rule's code is fixed in the code; whether it runs, how serious it is, its threshold and its four plain parts are set here: 'words' says what happened, 'why' why it matters, 'now' what to do during the day, 'later' what to do if it is not sorted today. Live cards show words, why and now; the revisit list shows words and later. {placeholders} are filled from the visit; a child is its number on the visit and its age band, never a name. MEDICAL WORDING (sick_child_dosed, wrong_pack) still needs checking against the WHO SMC field guide.",
   "timezone": "Asia/Kolkata",
   "liveRefreshSeconds": 30,
   "rules": {
+    "sick_child_dosed": {
+      "enabled": true,
+      "severity": "critical",
+      "words": "A child reported sick or with fever was given the medicine: child {child} ({age}).",
+      "why": "SPAQ should not go to a sick child; the child needs a malaria test.",
+      "now": "Call the worker now. Make sure the family was told to take the child to the health facility today.",
+      "later": "Ask the facility whether the child came. If not, revisit tomorrow."
+    },
     "short_visit": {
       "enabled": true,
       "severity": "critical",
       "minMinutes": 2,
-      "words": "Visit took {minutes} min, under the {minMinutes} min minimum"
+      "words": "The visit took {minutes} min; a full visit usually takes at least {minMinutes} min.",
+      "why": "The household may not have been registered or dosed properly.",
+      "now": "Call the worker: what happened at this door?",
+      "later": "Revisit and check the children were dosed; ask to see the empty blister packs."
     },
-    "poor_gps": {
+    "wrong_pack": {
       "enabled": true,
-      "severity": "warning",
-      "maxAccuracyM": 30,
-      "words": "GPS accuracy was {accuracyM} m, worse than {maxAccuracyM} m"
-    },
-    "no_caregiver_voice": {
-      "enabled": true,
-      "severity": "warning",
-      "words": "No caregiver's voice was heard"
+      "severity": "critical",
+      "words": "Child {child} ({age}) was given {given}; {due} is for that age.",
+      "why": "The wrong strength for the child's age.",
+      "now": "Call the worker and contact the health facility.",
+      "later": "Revisit and check the child."
     },
     "no_pack_seen": {
       "enabled": true,
       "severity": "warning",
-      "words": "Child {child} marked delivered, but no pack was seen"
+      "words": "Child {child} ({age}) was recorded as dosed, but no pack was seen or mentioned.",
+      "why": "The dose may not have been given.",
+      "now": "Ask the worker.",
+      "later": "Revisit and ask to see the blister pack."
+    },
+    "key_message_missed": {
+      "enabled": true,
+      "severity": "warning",
+      "messages": {
+        "normal.handover": "the doses for days 2 and 3 are given at home",
+        "normal.msg_vomiting": "repeat the dose if the child vomits within 30 minutes",
+        "normal.msg_fever": "get care for any fever"
+      },
+      "words": "The family was not told: {messages}.",
+      "why": "The family may not give the next doses or get care in time.",
+      "now": "Ask the worker to call or go back to the family.",
+      "later": "Revisit to give the message."
+    },
+    "no_caregiver_voice": {
+      "enabled": true,
+      "severity": "warning",
+      "words": "Nobody in the family was heard answering.",
+      "why": "The visit may have been recorded without talking to the family.",
+      "now": "Call the worker only if the visit was also short.",
+      "later": "Spot-check with a revisit."
     },
     "doorway_reused": {
       "enabled": true,
       "severity": "warning",
       "maxHammingDistance": 6,
       "lookbackDays": 7,
-      "words": "Doorway photo matches visit {otherVisit} at {otherTime}: same photo or same door"
+      "words": "This door's photo looks the same as visit {otherVisit} at {otherTime}.",
+      "why": "The same house recorded twice, or the same photo reused.",
+      "now": "Ask the worker whether two families live there.",
+      "later": "If one family, mark one record for removal."
     },
     "visits_too_close": {
       "enabled": true,
       "severity": "warning",
       "minDistanceM": 10,
-      "words": "Within {distanceM} m of visit {otherVisit} at {otherTime}"
+      "words": "Two houses recorded {distanceM} m apart on the same day (visit {otherVisit} at {otherTime}).",
+      "why": "Could be flats, which is fine, or one house recorded twice.",
+      "now": "Nothing.",
+      "later": "Check on the map; revisit if it is one building."
     },
-    "sick_child_dosed": {
+    "poor_gps": {
       "enabled": true,
-      "severity": "critical",
-      "words": "Sick child {child} was dosed"
+      "severity": "warning",
+      "maxAccuracyM": 30,
+      "words": "The location was only accurate to {accuracyM} m.",
+      "why": "We can't be sure which house this was.",
+      "now": "Nothing.",
+      "later": "Check the map; act only if a neighbouring house is also unvisited."
     },
     "refusal_no_reason": {
       "enabled": true,
       "severity": "warning",
-      "words": "Child {child} refused, with no reason recorded"
+      "words": "The family refused but no reason was recorded.",
+      "why": "You can't plan a follow-up without knowing why.",
+      "now": "Ask the worker for the reason.",
+      "later": "A supervisor or community leader revisits."
     },
     "skip_no_reason": {
       "enabled": true,
       "severity": "warning",
-      "words": "Door skipped with no reason given"
+      "words": "The house was skipped with no reason.",
+      "why": "You can't tell whether it was closed or why the worker moved on.",
+      "now": "Ask the worker.",
+      "later": "Add to tomorrow's route."
+    }
+  },
+  "possiblyMissed": {
+    "words": "No door was recorded within {radiusM} m of this building.",
+    "why": "People may live here and have been missed.",
+    "later": "Check whether it is a home; if so, add to tomorrow's route."
+  },
+  "skipped": {
+    "//": "A skip with a reason is not a flag, but it is still a door to go back to: the revisit list shows these.",
+    "closed": {
+      "words": "The door was closed or nobody was home.",
+      "later": "Add to tomorrow's route."
+    },
+    "refused": {
+      "words": "The family refused at the door.",
+      "later": "A supervisor or community leader revisits."
     }
   },
   "dailyTargets": {
-    "visits": { "min": 25 },
-    "households": { "min": 25 },
-    "childrenDosed": { "min": 30 },
-    "referrals": { "max": 3 },
-    "skips": { "max": 5 },
-    "flaggedVisits": { "max": 3 }
+    "visits": {
+      "min": 25
+    },
+    "households": {
+      "min": 25
+    },
+    "childrenDosed": {
+      "min": 30
+    },
+    "referrals": {
+      "max": 3
+    },
+    "skips": {
+      "max": 5
+    },
+    "flaggedVisits": {
+      "max": 3
+    }
   },
   "workers": {},
   "map": {
-    "center": [12.9372, 77.622],
+    "center": [
+      12.9372,
+      77.622
+    ],
     "zoom": 17,
-    "bbox": { "south": 12.9345, "west": 77.6185, "north": 12.94, "east": 77.6255 },
+    "bbox": {
+      "south": 12.9345,
+      "west": 77.6185,
+      "north": 12.94,
+      "east": 77.6255
+    },
     "overpassUrl": "https://overpass-api.de/api/interpreter",
     "overpassTimeoutMs": 20000,
     "cacheMinutes": 360,

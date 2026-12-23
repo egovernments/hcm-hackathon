@@ -2,8 +2,8 @@
  * The supervisor page's settings: `config/supervisor-flags.json`.
  *
  * Each flag's code is fixed here, because each one has its own check in
- * `flags.ts`. Whether it runs, how serious it is, its threshold and the words
- * the supervisor reads all come from the file.
+ * `flags.ts`. Whether it runs, how serious it is, its threshold and the four
+ * plain parts the supervisor reads all come from the file.
  */
 
 import fs from 'node:fs';
@@ -12,13 +12,15 @@ import path from 'node:path';
 import { CONFIG_ROOT } from '../paths';
 
 export const FLAG_CODES = [
+  'sick_child_dosed',
   'short_visit',
+  'wrong_pack',
+  'key_message_missed',
   'poor_gps',
   'no_caregiver_voice',
   'no_pack_seen',
   'doorway_reused',
   'visits_too_close',
-  'sick_child_dosed',
   'refusal_no_reason',
   'skip_no_reason',
 ] as const;
@@ -26,16 +28,36 @@ export const FLAG_CODES = [
 export type FlagCode = (typeof FLAG_CODES)[number];
 export type Severity = 'critical' | 'warning';
 
-export interface FlagRule {
+/**
+ * What a reader who never saw the system needs about one problem. Plain
+ * words, with `{placeholders}` filled from the visit.
+ */
+export interface FlagWording {
+  /** What happened. */
+  words: string;
+  /** Why it matters. */
+  why: string;
+  /** What to do during the day. */
+  now: string;
+  /** What to do if it is not sorted today. */
+  later: string;
+}
+
+export const WORDING_PARTS = ['words', 'why', 'now', 'later'] as const;
+
+export interface FlagRule extends FlagWording {
   enabled: boolean;
   severity: Severity;
-  /** Plain words, with `{placeholders}` filled from the visit. */
-  words: string;
   minMinutes?: number;
   maxAccuracyM?: number;
   maxHammingDistance?: number;
   lookbackDays?: number;
   minDistanceM?: number;
+  /**
+   * `key_message_missed` only: the SOP step ids that count, each with the
+   * plain words for it. Any other missed SOP item is not a flag.
+   */
+  messages?: Record<string, string>;
 }
 
 export const TARGET_KEYS = [
@@ -79,6 +101,10 @@ export interface SupervisorConfig {
   timezone: string;
   liveRefreshSeconds: number;
   rules: Record<FlagCode, FlagRule>;
+  /** A building with no door near it: on the map and the revisit list. */
+  possiblyMissed: Omit<FlagWording, 'now'>;
+  /** A skip with a reason, by reason: not a flag, but still a door for the revisit list. */
+  skipped: Record<string, Pick<FlagWording, 'words' | 'later'>>;
   dailyTargets: Partial<Record<TargetKey, Target>>;
   /** By worker id. A phone is personal data: set it on the server, never commit one. */
   workers: Record<string, { phone?: string }>;
@@ -114,7 +140,29 @@ export function validateSupervisorConfig(raw: unknown): SupervisorConfig {
     if (rule.severity !== 'critical' && rule.severity !== 'warning') {
       fail(`rules.${code}.severity must be "critical" or "warning"`);
     }
-    if (typeof rule.words !== 'string' || !rule.words.trim()) fail(`rules.${code}.words is empty`);
+    for (const part of WORDING_PARTS) {
+      if (typeof rule[part] !== 'string' || !rule[part].trim()) fail(`rules.${code}.${part} is empty`);
+    }
+  }
+  const messages = config.rules.key_message_missed.messages;
+  if (
+    typeof messages !== 'object' ||
+    messages === null ||
+    Object.keys(messages).length === 0 ||
+    !Object.values(messages).every((m) => typeof m === 'string' && m.trim())
+  ) {
+    fail('rules.key_message_missed.messages must map SOP step ids to plain words');
+  }
+  for (const part of ['words', 'why', 'later'] as const) {
+    const value = config.possiblyMissed?.[part];
+    if (typeof value !== 'string' || !value.trim()) fail(`possiblyMissed.${part} is empty`);
+  }
+  if (typeof config.skipped !== 'object' || config.skipped === null) fail('skipped must be an object');
+  for (const [reason, wording] of Object.entries(config.skipped)) {
+    if (reason.startsWith('/')) continue;
+    for (const part of ['words', 'later'] as const) {
+      if (typeof wording?.[part] !== 'string' || !wording[part].trim()) fail(`skipped.${reason}.${part} is empty`);
+    }
   }
   const needs: Array<[FlagCode, keyof FlagRule]> = [
     ['short_visit', 'minMinutes'],

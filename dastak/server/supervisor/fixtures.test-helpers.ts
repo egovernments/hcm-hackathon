@@ -1,6 +1,25 @@
 /** Synthetic evidence for the supervisor tests. No real door, person or place. */
 
-import type { VisitEvidence } from './evidence';
+import type { ChildEvidence, VisitEvidence } from './evidence';
+
+/** A dosed 2-year-old with the right pack, seen: no flag. */
+export function child(over: Partial<ChildEvidence> = {}): ChildEvidence {
+  return {
+    index: 1,
+    status: 'delivered',
+    product: 'SPAQ 2',
+    packSeen: true,
+    ageBand: 'spaq_2',
+    ageBandMonths: [12, 59],
+    due: 'SPAQ 2',
+    given: 'SPAQ 2',
+    sick: false,
+    fever: false,
+    refusalReasonGiven: false,
+    referralReason: null,
+    ...over,
+  };
+}
 
 export function evidence(over: Partial<VisitEvidence> = {}): VisitEvidence {
   return {
@@ -20,18 +39,7 @@ export function evidence(over: Partial<VisitEvidence> = {}): VisitEvidence {
     caregiverVoiceSource: 'answers',
     scenarioId: 'normal_delivery',
     hcmOutcome: 'delivered',
-    children: [
-      {
-        index: 1,
-        status: 'delivered',
-        product: 'SPAQ 2',
-        packSeen: true,
-        sick: false,
-        fever: false,
-        refusalReasonGiven: false,
-        referralReason: null,
-      },
-    ],
+    children: [child()],
     sop: [],
     breaches: [],
     skipReason: null,

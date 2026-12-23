@@ -86,14 +86,41 @@ test('a building is missed with no door within 30 m', () => {
 
 test('the revisit list: flagged visits, then other skips, then missed buildings on the route', () => {
   const flagged = flaggedVisits(day, day, config);
-  const lines = revisitList(day, flagged, buildingStatus(buildings, day, 30), config);
-  assert.deepEqual(lines, [
-    '11:30 · Visit v-short- · Visit took 1 min, under the 2 min minimum · 12.90000, 77.61910',
-    '10:35 · Skip s-noreas · Door skipped with no reason given · 12.93000, 77.61910',
-    '10:35 · Skip s-closed · door closed · 12.92000, 77.61910',
-    'Building way/2 · possibly missed: people may live here · 12.93700, 77.61920',
+  const list = revisitList(day, flagged, buildingStatus(buildings, day, 30), config);
+  assert.deepEqual(list.items, [
+    {
+      title: '11:30 · Visit v-short-',
+      place: '12.90000, 77.61910',
+      points: [
+        {
+          words: 'The visit took 1 min; a full visit usually takes at least 2 min.',
+          later: 'Revisit and check the children were dosed; ask to see the empty blister packs.',
+        },
+      ],
+    },
+    {
+      title: '10:35 · Skip s-noreas',
+      place: '12.93000, 77.61910',
+      points: [{ words: 'The house was skipped with no reason.', later: "Add to tomorrow's route." }],
+    },
+    {
+      title: '10:35 · Skip s-closed',
+      place: '12.92000, 77.61910',
+      points: [{ words: 'The door was closed or nobody was home.', later: "Add to tomorrow's route." }],
+    },
+    {
+      title: 'Building way/2',
+      place: '12.93700, 77.61920',
+      points: [
+        {
+          words: 'No door was recorded within 30 m of this building.',
+          later: "Check whether it is a home; if so, add to tomorrow's route.",
+        },
+      ],
+    },
   ]);
-  assert.ok(!lines.join('\n').match(/Test|Child/), 'no names');
+  assert.equal(list.moreMissed, 0);
+  assert.ok(!JSON.stringify(list).match(/Test|Child [A-Z]/), 'no names');
 });
 
 test('live items carry the worker phone only when config has one', () => {
@@ -114,6 +141,11 @@ test('the day view puts filed doors on the map and marks missed buildings', () =
   assert.deepEqual(view.map.buildings.features.map((f) => f.properties.missed), [false, true, true]);
   assert.equal(view.map.buildingsSource, 'cached file');
   assert.equal(view.live.length, 2);
+  assert.deepEqual(view.map.missedWording, {
+    words: 'No door was recorded within 30 m of this building.',
+    why: 'People may live here and have been missed.',
+    later: "Check whether it is a home; if so, add to tomorrow's route.",
+  });
 });
 
 test('the revisit list keeps the nearest missed buildings and points to the map for the rest', () => {
@@ -124,9 +156,7 @@ test('the revisit list keeps the nearest missed buildings and points to the map 
     features: [building('way/far', 12.9369, 77.6191), building('way/near', 12.93675, 77.6191)],
   };
   const doors = [evidence({ visitId: 'only' })];
-  const lines = revisitList(doors, [], buildingStatus(many, doors, 30), capped);
-  assert.deepEqual(lines, [
-    'Building way/near · possibly missed: people may live here · 12.93685, 77.61920',
-    '…and 1 more possibly missed buildings near the route: see the map',
-  ]);
+  const list = revisitList(doors, [], buildingStatus(many, doors, 30), capped);
+  assert.deepEqual(list.items.map((i) => [i.title, i.place]), [['Building way/near', '12.93685, 77.61920']]);
+  assert.equal(list.moreMissed, 1);
 });
