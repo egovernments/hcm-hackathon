@@ -177,9 +177,9 @@ def supervisor_next_best_action_daily():
         try:
             store = DbStore(run_id, reads, campaign.data["campaignType"], _database())
             status = run(campaign, lambda: ruleset.from_mdms(campaign.tenant, campaign.number), retrying(clickhouse.query), store)
+            saved = store.save()        # a failed run is saved too: its rule rows say why. It still needs the reads.
         finally:
             reads.close()
-        saved = store.save()            # a failed run is saved too: its rule rows say why, for the readiness log
         if status == "FAILED":
             raise AirflowFailException(f"{campaign.number} {c['day']}: every rule failed; see nba.run")
         print(f"run {run_id}: {status}, {saved['cards']} cards from {saved['checks']} checks saved")
