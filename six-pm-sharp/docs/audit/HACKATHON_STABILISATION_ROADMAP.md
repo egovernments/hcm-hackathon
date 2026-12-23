@@ -4,8 +4,8 @@ This is the one tracker for all remaining work on the Supervisor Next Best Actio
 improvement mission is part of it, not a second plan. The bug register feeds it; the team's progress page shows the
 same items and is updated from this file.
 
-State on 23 December 2026, 20:10 IST, commit `4dd4f52`. The countdown ends on 24 December at 18:00 IST.
-Phases 1 to 3 are done. **Phases 4 to 9 wait for approval: nothing in them has been started.**
+Plan written on 23 December 2026, 20:10 IST; state kept in "State of each unit" below. The countdown ends on 24 December at 18:00 IST.
+Phases 1 to 3 are done. The plan and decisions D-2 and D-4 to D-7 were approved by Hari on 23 December as recommended.
 
 ## Where we stand
 
@@ -106,6 +106,30 @@ after each. Order is by what a judge sees in the demo.
 | M-62 | Security and hygiene: no secret or deployment address in the repository, CI green, README and SUBMISSION.md current | M-48 | 1 hour | checklist in this file is ticked |
 | M-63 | Freeze: last deploy, both demo days reset, nothing deployed after | all | 15 minutes | recorded here with the commit |
 | M-64 | Hub submission | M-63 | Hari | done by Hari, not by Claude |
+
+## State of each unit
+
+Updated 23 December, 20:30 IST, commit `a45d649`. This table is the one place where state is kept.
+
+| Unit | State | Commit |
+|---|---|---|
+| M-01 to M-03 | Done | `a33965e3` |
+| M-10, M-11 UI/UX audit | Done: `HACKATHON_UI_AUDIT.md`, 18 findings | `a63ecc6c` |
+| M-12 Design system | Proposed in `HACKATHON_DESIGN_SYSTEM.md`; **waits for Hari's approval** | `a63ecc6c` |
+| M-20 to M-22, M-30 to M-36 | Not started; they wait for M-12 | |
+| M-40, M-41 | Done | `a7f9392f` |
+| M-42 Arrears in tomorrow's target | Done; the plan table starts from target today less done today | `4dd4f520`, `bae17728` |
+| M-43 Sign-in required | Approved; to be done with the freeze | |
+| M-44 Practice page removed | Done (B-13, B-21). The API stays as a testing tool behind its setting | `a45d649a` |
+| M-45 | Future days refused: done (B-23). Sign-in limit per login: not started (B-24) | `a45d649a` |
+| M-46, M-47 | Left out unless time is over | |
+| M-48 Documents | Not started | |
+| M-49 | Waits for the organisers | |
+| M-50 | Done | `5466109e` |
+| M-51 Screenshot baseline | Done: `tests/browser/shots.js`, 27 pictures, two runs equal within 0.31% | `a63ecc6c` |
+| M-52 | Runs with each page of phase 6 | |
+| M-53 Checks on sample data | Not started | |
+| M-54, M-60 to M-64 | Not started | |
 
 ## What depends on what
 
