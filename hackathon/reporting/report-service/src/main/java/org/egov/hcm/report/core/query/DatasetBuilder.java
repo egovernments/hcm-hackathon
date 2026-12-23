@@ -13,5 +13,9 @@ interface DatasetBuilder {
         return AnalyticsStorePort.CAMPAIGN;
     }
 
+    default Set<String> notAdditive() {
+        return Set.of();
+    }
+
     String relation(QueryBuilder.Build build);
 }
