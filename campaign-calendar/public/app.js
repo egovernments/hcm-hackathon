@@ -1,4 +1,4 @@
-import { addDays, addMonths, inRange, layoutWeek, monthWeeks, startOfWeek } from "./layout.js";
+import { addDays, addMonths, busyStretches, inRange, layoutWeek, monthWeeks, startOfWeek } from "./layout.js";
 
 const TABS = [["calendar", "Calendar"], ["district", "My district"], ["overlaps", "Overlaps"], ["load", "District load"], ["meeting", "Meeting"], ["impact", "Impact"]];
 const FILTERS = ["district", "category", "org", "source", "status", "from", "to"];
@@ -16,7 +16,7 @@ const narrow = matchMedia("(max-width: 40rem)");
 /** On smaller screens the Ask button floats over the corner, so the month has to end above it. */
 const floating = matchMedia("(max-width: 56rem)");
 
-let boot, campaigns = [], overlaps = [], rounds = [];
+let boot, campaigns = [], overlaps = [], rounds = [], replies = [];
 const state = { tab: "calendar", month: null, view: "month" };
 
 /* ---------- helpers ---------- */
@@ -55,12 +55,27 @@ const hcmMark = () => el("b", { class: "mark" }, "HCM");
 const byId = (id) => campaigns.find((c) => c.id === id);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const decisionLabel = { clash: "Needs a date change", dismissed: "No problem" };
-/** "Run together" was a decision before joint rounds. It can still be on record, but is no longer offered. */
-const decisionText = (d) => decisionLabel[d] || "Run together";
+const decisionText = (d) => decisionLabel[d];
 const roundLabel = { proposed: "Waiting for a reply", agreed: "Agreed", review: "Needs another look", done: "Finished", ended: "Not going ahead" };
 const sharedLabel = { visit: "Same visit", staff: "Staff", transport: "Transport", training: "Training" };
 const refusedLabel = { withdrew: "withdrew its proposal for a joint round", left: "left the joint round", declined: "declined a joint round" };
 const typeLabel = { clash: "Clash", combine: "Chance to combine" };
+const number = new Intl.NumberFormat("en-GB");
+const beneficiaries = { HOUSEHOLD: "households", INDIVIDUAL: "people" };
+/** How many a campaign plans to reach in these districts, by kind. Only campaigns launched in HCM have this. */
+const reachIn = (c, districts) => {
+  const sum = {};
+  districts.forEach((d) => Object.entries(c.targets?.[d] || {}).forEach(([kind, n]) => { sum[kind] = (sum[kind] || 0) + n; }));
+  return sum;
+};
+const reachText = (sum) => Object.entries(sum).map(([kind, n]) => `${number.format(n)} ${beneficiaries[kind] || kind.toLowerCase()}`).join(" and ");
+/** The larger campaign's number. The two are never added up, because they may be the same people. */
+const sizeOf = (o) => Math.max(0, ...[o.a, o.b].map(byId).filter(Boolean).flatMap((c) => Object.values(reachIn(c, o.districts))));
+const progressText = (p) => `${p.percent}% of the target reached in ${districtName(p.district)}, with ${p.daysLeft === 0 ? "no days" : plural(p.daysLeft, "day")} left`;
+const isLate = (c) => (c.progress || []).some((p) => p.late);
+const repliesOf = (c) => replies.filter((r) => r.campaign === c.id && (!state.district || r.district === state.district));
+/** Opens WhatsApp with the message ready. The person chooses who gets it and sends it. */
+const whatsApp = (text, tab, district = state.district) => el("a", { class: "button screen-only", target: "_blank", rel: "noopener noreferrer", href: `https://wa.me/?text=${encodeURIComponent(`${text}\n${boot.publicUrl}/#${new URLSearchParams({ tab, ...(district ? { district } : {}) })}`)}` }, "Share on WhatsApp");
 /** Both kinds offer the same three answers. This says which one is usual, and that one comes first. */
 const usualAnswer = {
   clash: "They get in each other's way. Usually one of them moves its dates. You can also plan a joint round, for example to split the villages between you.",
@@ -78,7 +93,7 @@ const visible = ({ dates = true, cancelled = false } = {}) => campaigns.filter((
 /** With a district chosen, only what happens there counts as an overlap. */
 const isHere = (o) => !state.district || o.districts.includes(state.district);
 const overlapsOf = (c) => overlaps.filter((o) => o.a === c.id || o.b === c.id);
-const settledHere = (o) => (state.district ? Boolean(o.decision) || o.joint.includes(state.district) : o.settled);
+const settledHere = (o) => (state.district ? o.decision === "dismissed" || o.joint.includes(state.district) : o.settled);
 const isActive = (r) => ["proposed", "agreed", "review"].includes(r.status);
 const inRound = (r, id) => r.members.some((m) => m.campaign === id && m.answer !== "no");
 const roundsOf = (c) => rounds.filter((r) => r.status !== "ended" && inRound(r, c.id) && (!state.district || r.districts.includes(state.district)));
@@ -105,8 +120,8 @@ const go = (changes) => {
   render();
 };
 const refresh = async () => {
-  const [b, c, o, r] = await Promise.all([api("GET", "/api/bootstrap"), api("GET", "/api/campaigns"), api("GET", "/api/overlaps"), api("GET", "/api/rounds")]);
-  boot = b; campaigns = c.campaigns; overlaps = o.overlaps; rounds = r.rounds;
+  const [b, c, o, r, p] = await Promise.all([api("GET", "/api/bootstrap"), api("GET", "/api/campaigns"), api("GET", "/api/overlaps"), api("GET", "/api/rounds"), api("GET", "/api/replies")]);
+  replies = p.replies; boot = b; campaigns = c.campaigns; overlaps = o.overlaps; rounds = r.rounds;
 };
 
 /* ---------- dialog and forms ---------- */
@@ -193,7 +208,7 @@ const profileDialog = () => {
 const needOrg = (action) => (boot.org ? action() : signInDialog(action));
 
 const campaignDialog = (existing = null, preset = {}) => {
-  const c = existing || { status: "planned", start: addDays(boot.today, 30), end: addDays(boot.today, 34), districts: state.district ? [state.district] : [], ...preset };
+  const c = existing ? { ...existing, ...preset } : { status: "planned", start: addDays(boot.today, 30), end: addDays(boot.today, 34), districts: state.district ? [state.district] : [], ...preset };
   const result = el("div", { class: "check", "aria-live": "polite" });
   const search = el("input", { type: "search", placeholder: "Find a district", "aria-label": "Find a district" });
   const boxes = boot.districts.map((d) => el("label", { class: "tick" }, el("input", { type: "checkbox", name: "districts", value: d.code, checked: c.districts.includes(d.code) }), d.name));
@@ -238,31 +253,149 @@ const campaignDialog = (existing = null, preset = {}) => {
   check();
 };
 
+/* ---------- import: a pasted plan, any file, or our template ---------- */
+/** The plan being checked. It outlives the pop-up, so signing in or closing it by mistake loses nothing. */
+let plan = null;
+const fileText = (file) => new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(",")[1] ?? ""); r.onerror = () => fail(new Error("This file could not be opened")); r.readAsDataURL(file); });
+const MAX_FILE_MB = 4;
 const importDialog = () => {
-  const report = el("div", { "aria-live": "polite" });
-  let csv = "";
-  const save = el("button", { class: "primary", hidden: true, onclick: async () => {
-    save.disabled = true;
+  if (plan) return reviewDialog();
+  const kinds = boot.planEnabled ? ".xlsx,.docx,.pdf,.csv,.txt" : ".xlsx,.csv";
+  const area = el("textarea", { name: "text", rows: 6, maxlength: 60000, "aria-label": "Your plan", placeholder: "For example: Vitamin A in Bellary 11-15 March, deworming the week after." });
+  const status = el("div", { "aria-live": "polite" });
+  let file = null, busy = false;
+  const read = el("button", { class: "primary", onclick: async () => {
+    if (busy) return;
+    if (!file && !area.value.trim()) { status.replaceChildren(el("p", { class: "error" }, boot.planEnabled ? "Paste your plan, or choose a file." : "Choose a file.")); return; }
+    busy = true; read.disabled = true;
+    status.replaceChildren(el("p", { class: "muted reading" }, "Reading your plan…"));
+    const mine = status;
     try {
-      const r = await api("POST", "/api/import", { csv, save: true });
-      await refresh(); render(); $("dialog").close();
-      toast(`Import finished: ${r.created} added, ${r.updated} updated, ${r.unchanged} unchanged`);
-    } catch (e) { report.replaceChildren(el("p", { class: "error" }, e.message)); } finally { save.disabled = false; }
-  } });
-  const file = el("input", { type: "file", accept: ".csv,text/csv", onchange: async () => {
-    save.hidden = true;
-    if (!file.files[0]) return;
-    csv = await file.files[0].text();
+      const r = await api("POST", "/api/import/read", file ? { file: await fileText(file) } : { text: area.value });
+      if (!r.rows.length) throw new Error("No campaigns were found. Check that the plan names places and dates.");
+      plan = { by: r.by, more: r.more, rows: r.rows.map((x) => ({ ...x, on: !x.over })) };
+      if (mine.isConnected && $("dialog").open) reviewDialog();
+      else toast("Your plan is ready to check. Open Import.");
+    } catch (e) { status.replaceChildren(el("p", { class: "error", role: "alert" }, e.message)); } finally { busy = false; read.disabled = false; }
+  } }, "Read my plan");
+  const chosen = el("span", { class: "muted" }, "or drop it here");
+  const clear = el("button", { type: "button", class: "link", hidden: true, onclick: () => take(null) }, "Remove");
+  const input = el("input", { type: "file", accept: kinds, onchange: () => input.files[0] && take(input.files[0]) });
+  const take = (f) => {
+    status.replaceChildren();
+    if (f && f.size > MAX_FILE_MB * 1024 * 1024) { status.replaceChildren(el("p", { class: "error" }, `Choose a file under ${MAX_FILE_MB} MB.`)); f = null; }
+    file = f; input.value = "";
+    chosen.textContent = f ? f.name : "or drop it here"; clear.hidden = !f; area.disabled = Boolean(f);
+    touched = Boolean(f) || Boolean(area.value);
+    if (f) read.focus();
+  };
+  const drop = el("div", { class: "drop" }, el("label", { class: "button" }, input, "Choose a file"), chosen, clear);
+  const box = el("div", { class: "plan" }, boot.planEnabled && area, drop);
+  ["dragover", "dragleave", "drop"].forEach((type) => box.addEventListener(type, (e) => {
+    if (!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    box.classList.toggle("over", type === "dragover");
+    if (type === "drop" && e.dataTransfer.files[0]) take(e.dataTransfer.files[0]);
+  }));
+  openDialog("Add your campaigns from a plan",
+    el("p", {}, boot.planEnabled ? "Paste an email or a plan, or choose a file: Excel, Word, PDF or CSV. You check every campaign before it is published." : "Choose an Excel or CSV file made from our template. You check every campaign before it is published."),
+    box, status, el("div", { class: "row" }, read, el("a", { href: "/api/template.csv" }, boot.planEnabled ? "Or use our template" : "Download the template")));
+};
+
+const fieldLabel = { start: "start date", end: "end date", districts: "districts" };
+/** Every campaign found, to correct and publish. Rows keep their own controls, so checking again never interrupts typing. */
+const reviewDialog = () => {
+  const mine = plan, head = el("div", { "aria-live": "polite" }), problem = el("p", { class: "error", role: "alert" });
+  const publish = el("button", { class: "primary" });
+  let number = 0, timer;
+  const send = () => mine.rows.map((r) => ({ ...r.entry, line: r.line, districts: [...r.entry.districts, ...r.unknown], asNew: r.asNew, skip: !r.on, quote: r.quote, organiser: r.organiser, worked: r.worked }));
+  const check = async () => {
+    const turn = ++number;
+    publish.disabled = true;
     try {
-      const r = await api("POST", "/api/import", { csv });
-      report.replaceChildren(el("p", {}, `${r.valid} of ${plural(r.total, "row")} can be imported.`), el("ul", {}, r.errors.slice(0, 20).map((x) => el("li", {}, `Line ${x.line}${x.name ? ` (${x.name})` : ""}: ${x.errors.join(". ")}`))), r.errors.length > 20 ? el("p", {}, `And ${r.errors.length - 20} more rows with problems.`) : "");
-      save.textContent = r.errors.length ? `Import the ${plural(r.valid, "good row")}` : `Import ${plural(r.valid, "row")}`;
-      save.hidden = r.valid === 0;
-    } catch (e) { report.replaceChildren(el("p", { class: "error" }, e.message)); }
-  } });
-  openDialog("Import a spreadsheet",
-    el("p", {}, "In Excel or Google Sheets, save the sheet as CSV. Separate several districts with a semicolon. Importing the same file again updates your campaigns instead of adding copies."),
-    el("p", {}, el("a", { href: "/api/template.csv" }, "Download the template")), field("CSV file", file), report, save);
+      const r = await api("POST", "/api/import", { rows: send() });
+      if (turn !== number) return;
+      r.rows.forEach((x, i) => Object.assign(mine.rows[i], { errors: x.errors, over: x.over, action: x.action, was: x.was, overlaps: x.overlaps }));
+      problem.textContent = "";
+    } catch (e) { if (turn === number) problem.textContent = e.message; }
+    if (turn === number) draw();
+  };
+  const later = () => { clearTimeout(timer); publish.disabled = true; timer = setTimeout(check, 300); };
+  const ready = () => mine.rows.filter((r) => r.on && !r.errors.length);
+
+  const cards = mine.rows.map((r) => {
+    const e = r.entry, state = el("div", { "aria-live": "polite" }), title = el("strong", {}), line = el("div", {});
+    const set = (key) => (ev) => { e[key] = ev.target.value; r.worked = r.worked.filter((w) => w !== key); paint(); later(); };
+    const chips = el("div", { class: "chips" });
+    const drawChips = () => chips.replaceChildren(
+      ...e.districts.map((d) => el("span", { class: "chip" }, districtName(d), el("button", { type: "button", "aria-label": `Remove ${districtName(d)}`, onclick: () => { e.districts = e.districts.filter((x) => x !== d); changed(); } }, "×"))),
+      ...r.unknown.map((d) => el("span", { class: "chip bad" }, `${d}?`, el("button", { type: "button", "aria-label": `Remove ${d}`, onclick: () => { r.unknown = r.unknown.filter((x) => x !== d); changed(); } }, "×"))));
+    const changed = () => { r.worked = r.worked.filter((w) => w !== "districts"); drawChips(); paint(); later(); };
+    const add = select([["", "Add a district"], ...boot.districts.map((d) => [d.code, d.name])], "", { "aria-label": "Add a district", onchange: () => { if (add.value && !e.districts.includes(add.value)) { e.districts = [...e.districts, add.value]; r.unknown = r.unknown.slice(1); changed(); } add.value = ""; } });
+    const tick = el("input", { type: "checkbox", checked: r.on, "aria-label": `Include ${e.name}`, onchange: () => { r.on = tick.checked; paint(); later(); } });
+    const edit = el("details", { open: r.errors.length > 0 && r.on }, el("summary", {}, "Edit"),
+      field("Campaign name", el("input", { value: e.name, maxlength: 120, oninput: set("name") })),
+      field("Category", el("input", { value: e.category, maxlength: 80, list: "plan-categories", oninput: set("category") })),
+      el("div", { class: "two" }, field("Start date", el("input", { type: "date", value: e.start, oninput: set("start") })), field("End date", el("input", { type: "date", value: e.end, oninput: set("end") }))),
+      el("div", { class: "field" }, el("span", {}, "Districts"), chips, add),
+      field("Status", select(boot.statuses.map((s) => [s, s[0].toUpperCase() + s.slice(1)]), e.status, { onchange: set("status") })));
+    const paint = () => {
+      title.textContent = e.name || "No name yet";
+      line.textContent = [e.category || "type?", e.start && e.end ? range(e.start, e.end) : e.start ? `from ${date(e.start)}, end date?` : "dates?", e.districts.length || r.unknown.length ? [e.districts.length && places(e.districts), ...r.unknown.map((d) => `${d}?`)].filter(Boolean).join(", ") : "district?"].join(" · ");
+      card.classList.toggle("off", !r.on);
+      const worked = r.worked.filter((w) => fieldLabel[w]);
+      const moved = r.was && (r.was.start !== e.start || r.was.end !== e.end);
+      state.replaceChildren(...[
+        r.on && r.errors.map((x) => el("p", { class: "error" }, x)),
+        r.over && el("p", { class: "muted" }, "Already over."),
+        r.on && r.organiser && r.organiser.toLowerCase() !== boot.org?.name.toLowerCase() && el("p", { class: "muted" }, `The plan says ${r.organiser} runs this. Untick it if it is not yours.`),
+        r.on && worked.length > 0 && el("p", { class: "warn" }, `Please check the ${new Intl.ListFormat("en").format(worked.map((w) => fieldLabel[w]))}: worked out from the plan.`),
+        r.on && r.action === "update" && el("p", {}, moved ? `Updates your campaign. It was ${range(r.was.start, r.was.end)}. ` : "Updates your campaign. ", !e.reference && el("button", { type: "button", class: "link", onclick: () => { r.asNew = true; check(); } }, "It is a new one instead")),
+        r.on && r.asNew && el("p", {}, "Will be added as a new campaign. ", el("button", { type: "button", class: "link", onclick: () => { r.asNew = false; check(); } }, "Undo")),
+        r.on && r.action === "same" && el("p", { class: "muted" }, "Already in the calendar. Publishing says it is still correct."),
+        r.on && r.action === "hcm" && el("p", { class: "muted" }, "Already in HCM, which decides its dates. Nothing changes."),
+        r.on && r.overlaps.slice(0, 3).map((o) => el("p", {}, el("span", { class: `tag ${o.type}` }, typeLabel[o.type]), ` ${o.other.name} (${o.other.org}), ${range(o.other.start, o.other.end)}. ${o.reason}`)),
+        r.on && r.overlaps.length > 3 && el("p", { class: "muted" }, `And ${r.overlaps.length - 3} more.`),
+        r.on && !r.errors.length && !r.over && !r.overlaps.length && e.status !== "cancelled" && !["same", "hcm"].includes(r.action) && el("p", { class: "clear" }, "No overlap on these dates"),
+      ].flat().filter(Boolean));
+    };
+    const card = el("li", { class: "card found" }, el("label", { class: "tick" }, tick, title), line, state, r.quote && el("p", { class: "quote" }, `“${r.quote}”`), edit);
+    drawChips();
+    return { card, paint };
+  });
+
+  const draw = () => {
+    cards.forEach((c) => c.paint());
+    const on = mine.rows.filter((r) => r.on), count = (test) => on.filter(test).length;
+    const clash = count((r) => r.overlaps.some((o) => o.type === "clash")), combine = count((r) => r.overlaps.some((o) => o.type === "combine")), ask = count((r) => r.errors.length);
+    head.replaceChildren(el("p", {}, el("strong", {}, `${plural(mine.rows.length, "campaign")} found.`), ...[
+      clash && ` ${clash} ${clash === 1 ? "clashes" : "clash"} with another campaign.`, combine && ` ${combine} could be combined.`, ask && ` ${ask} ${ask === 1 ? "needs" : "need"} your answer.`].filter(Boolean)),
+    mine.more ? el("p", { class: "warn" }, "The plan has more campaigns than can be read at once. Publish these, then send the rest.") : "");
+    const n = ready().length;
+    publish.textContent = n ? `Publish ${plural(n, "campaign")}` : "Nothing to publish yet";
+    publish.disabled = !n;
+  };
+  const save = async () => {
+    publish.disabled = true;
+    const chosen = ready();
+    try {
+      const r = await api("POST", "/api/import", { rows: send().filter((_, i) => chosen.includes(mine.rows[i])), save: true });
+      const left = mine.rows.filter((x) => x.on && !chosen.includes(x));
+      plan = left.length ? { ...mine, rows: left, more: false } : null;
+      await refresh();
+      const first = chosen.map((x) => x.entry.start).sort().find((d) => d >= boot.today) || chosen[0].entry.start;
+      $("dialog").close();
+      go({ month: first.slice(0, 7) });
+      toast([r.created && `${r.created} added`, r.updated && `${r.updated} updated`, r.unchanged && `${r.unchanged} unchanged`].filter(Boolean).join(", ") + (left.length ? `. ${left.length} still ${left.length === 1 ? "needs" : "need"} your answer: open Import.` : ". Everyone can see your plan now."));
+    } catch (e) { problem.textContent = e.message; publish.disabled = false; }
+  };
+  // After signing in, some rows may turn out to be campaigns the organisation already has, so they are shown once more
+  publish.addEventListener("click", () => (boot.org ? save() : signInDialog(reviewDialog)));
+  openDialog("Check your campaigns", head, el("datalist", { id: "plan-categories" }, boot.categories.map((x) => el("option", { value: x }))), el("ul", { class: "cards" }, cards.map((c) => c.card)), problem,
+    el("div", { class: "row publish" }, publish, el("button", { onclick: () => { plan = null; importDialog(); } }, "Start again")), !boot.org && el("p", { class: "muted" }, "You sign in or join when you publish. It takes one step."));
+  touched = true;
+  draw();
+  check();
 };
 
 const feedUrl = () => { const p = new URLSearchParams(); if (state.district) p.set("district", state.district); if (state.category) p.set("category", state.category); return `${boot.publicUrl}/calendar.ics${p.size ? `?${p}` : ""}`; };
@@ -298,11 +431,11 @@ const createDraftDialog = (c) => openDialog("Create a draft in HCM?",
   form([], "Create draft", () => onHcm(c, { action: "create" })));
 /** A partner's request, for a coordinator to answer. The owner sees it too, and can take it back. */
 const requestCard = (c) => {
-  const undecided = overlapsOf(c).filter((o) => o.open && o.end >= boot.today).length;
+  const undecided = overlapsOf(c).filter((o) => (o.open || o.waiting) && o.end >= boot.today).length;
   const reason = el("input", { name: "reason", required: true, maxlength: 300, "aria-label": "Reason", placeholder: "Reason, for the campaign's owner" });
   return el("li", { class: "card partner" },
     el("p", {}, nameLink(c), ` (${c.org})`), el("p", {}, `${range(c.start, c.end)} · ${c.category} · ${places(c.districts)}`),
-    el("p", { class: undecided ? "warn" : "muted" }, undecided ? `${plural(undecided, "overlap")} without a decision. Settle ${undecided === 1 ? "it" : "them"} first if the dates may change.` : "No overlap is waiting for a decision."),
+    el("p", { class: undecided ? "warn" : "muted" }, undecided ? `${plural(undecided, "overlap")} still open. Settle ${undecided === 1 ? "it" : "them"} first if the dates may change.` : "No overlap is still open."),
     c.hcm.problem && el("p", { class: "error" }, `${c.hcm.problem} Ask ${c.org} to change it first.`),
     boot.org.role === "coordinator" ? [el("div", { class: "row" }, el("button", { class: "primary", disabled: Boolean(c.hcm.problem), onclick: () => createDraftDialog(c) }, "Create draft in HCM")),
       el("details", {}, el("summary", {}, "Decline"), form([reason], "Decline", () => onHcm(c, { action: "decline", reason: reason.value }, "Declined. The owner can see your reason.")))]
@@ -330,7 +463,8 @@ const detailsDialog = (c) => {
   const related = overlapsOf(c);
   const here = related.filter(isHere), elsewhere = related.filter((o) => !isHere(o));
   openDialog(c.name,
-    el("dl", {}, [["Organisation", c.org], ["Category", c.category], ["Dates", range(c.start, c.end)], ["Districts", c.districts.length > 4 ? c.districts.map(districtName).join(", ") : c.districts.length ? places(c.districts) : "Not set yet, so overlaps cannot be checked."], ["Status", c.status], ["Planned in", c.source], ...(c.inHcm ? [["Now in HCM", c.inHcm]] : []), ...(c.microplan ? [["Microplan", el("a", { href: c.microplan, target: "_blank", rel: "noopener noreferrer" }, "Open the microplan")]] : []), ["Last changed or checked", date(new Date(c.updated).toISOString().slice(0, 10))]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
+    el("dl", {}, [["Organisation", c.org], ["Category", c.category], ["Dates", range(c.start, c.end)], ["Districts", c.districts.length > 4 ? c.districts.map(districtName).join(", ") : c.districts.length ? places(c.districts) : "Not set yet, so overlaps cannot be checked."], ["Status", c.status], ...(c.targets ? [["To reach", reachText(reachIn(c, Object.keys(c.targets)))]] : []), ...(c.progress ? [["Progress", el("span", { class: isLate(c) ? "warn" : "" }, c.progress.map(progressText).join("; "), ". Phones that have not sent their data yet are not counted.")]] : []), ...(c.districtDates ? [["Different dates", Object.entries(c.districtDates).map(([d, [s, e]]) => `${districtName(d)}: ${range(s, e)}`).join("; ")]] : []), ["Planned in", c.source], ...(c.inHcm ? [["Now in HCM", c.inHcm]] : []), ...(c.microplan ? [["Microplan", el("a", { href: c.microplan, target: "_blank", rel: "noopener noreferrer" }, "Open the microplan")]] : []), ...(c.tell && toldText(c.tell) ? [["Workers", el("span", { class: c.tell.outdated ? "warn" : "clear" }, toldText(c.tell))]] : []), ["Last changed or checked", date(new Date(c.updated).toISOString().slice(0, 10))]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
+    repliesOf(c).length > 0 && el("h3", {}, "From the districts"), repliesOf(c).length > 0 && el("ul", { class: "cards" }, repliesOf(c).map((r) => replyCard(r))),
     roundsOf(c).length > 0 && el("h3", {}, "Joint round"), roundsOf(c).length > 0 && el("ul", { class: "cards" }, roundsOf(c).map(roundCard)),
     related.length > 0 && el("h3", {}, state.district ? `${plural(here.length, "overlap")} in ${districtName(state.district)}` : plural(related.length, "overlap")),
     el("ul", { class: "cards" }, here.map(overlapCard)),
@@ -341,6 +475,8 @@ const detailsDialog = (c) => {
       boot.org?.id === c.orgId && !c.inHcm && el("button", { onclick: () => campaignDialog(c) }, "Edit"),
       boot.org?.id === c.orgId && !c.inHcm && c.status !== "cancelled" && c.end >= boot.today && el("button", { title: "Tells everyone you checked these dates today", onclick: async () => { try { await api("POST", `/api/campaigns/${c.id}/confirm`, {}); await refresh(); $("dialog").close(); render(); toast("Thank you. Others can see these dates were checked today."); } catch (e) { toast(e.message); } } }, "Still correct"),
       boot.org?.id === c.orgId && c.inHcm && el("button", { onclick: () => microplanDialog(c) }, c.microplan ? "Change microplan link" : "Add microplan link"),
+      c.tell && el("button", { onclick: () => whoToTellDialog(c) }, "Who to tell"),
+      boot.org && boot.org.id !== c.orgId && c.status !== "cancelled" && c.start > boot.today && c.districts.length > 0 && el("button", { onclick: () => wontWorkDialog(c) }, "Dates will not work"),
       (c.source === "HCM" || c.inHcm) && el("span", { class: "muted" }, c.inHcm ? "Its dates come from HCM. Change them there." : "Read from HCM. Change it there.")));
 };
 
@@ -515,24 +651,153 @@ const overlapCard = (o) => {
   const canDecide = boot.org && (boot.org.role === "coordinator" || [a.orgId, b.orgId].includes(boot.org.id));
   const decide = (decision) => async (e) => {
     e.target.disabled = true;
-    try { await api("POST", "/api/overlaps/decision", { key: o.key, decision, note: e.target.closest("li").querySelector("input").value }); await refresh(); $("dialog").close(); render(); toast("Decision saved"); } catch (x) { e.target.disabled = false; toast(x.message); }
+    try { await api("POST", "/api/overlaps/decision", { key: o.key, decision, note: e.target.closest("li").querySelector("input").value }); await refresh(); $("dialog").close(); render(); toast(decision === "clash" ? "Saved. It stays open until the dates change." : "Decision saved"); } catch (x) { e.target.disabled = false; toast(x.message); }
   };
   const deciders = whoDecides(a, b);
+  // One side could once record "run together" on its own. That is a wish until the other side agrees to a joint round
+  const wish = o.decision === "combine", decided = Boolean(o.decision) && !wish;
+  const others = [...new Set([a, b].map((c) => (c.org === "HCM" ? "The HCM campaign team" : c.org)))].filter((name) => name !== o.decidedBy);
   return el("li", { class: `card ${o.decision === "dismissed" ? "quiet" : type}` },
     el("div", { class: "row" }, el("span", { class: `tag ${type}` }, typeLabel[type]), el("strong", {}, places([...o.districts].sort((x, y) => (y === state.district) - (x === state.district))))),
     el("p", {}, nameLink(a), ` (${a.org}), ${range(a.start, a.end)}`, el("br"), nameLink(b), ` (${b.org}), ${range(b.start, b.end)}`),
     el("p", { class: "muted" }, o.reason),
-    o.decision && el("p", {}, `${o.decidedBy} decided: ${decisionText(o.decision).toLowerCase()}${o.note ? `. “${o.note}”` : ""}`),
-    boot.org && !canDecide && el("p", { class: "muted" }, deciders.length ? `${deciders.join(", ")} or a coordinator can decide this.` : "A coordinator can decide this."),
+    sizeOf(o) > 0 && el("p", {}, `To reach here: ${[a, b].map((c) => [c, reachText(reachIn(c, o.districts))]).filter(([, t]) => t).map(([c, t]) => `${c.name}, ${t}`).join("; ")}.`),
+    o.shared?.staff > 0 && el("p", { class: "warn" }, `${plural(o.shared.staff, "health worker")} ${o.shared.staff === 1 ? "is" : "are"} assigned to both campaigns.`),
+    o.shared?.storeCount > 0 && el("p", { class: "warn" }, o.shared.stores.length ? `Both use ${listNames(o.shared.stores, o.shared.storeCount)}.` : `Both use the same ${o.shared.storeCount === 1 ? "store" : `${o.shared.storeCount} stores`}.`),
+    [a, b].filter(isLate).map((c) => el("p", { class: "warn" }, `${c.name} may run late: ${progressText(c.progress.find((p) => p.late))}.`)),
+    wish && o.open && el("p", { class: "warn" }, `${o.decidedBy} would like to run these together.${others.length ? ` ${new Intl.ListFormat("en-GB").format(others)} ${others.length === 1 ? "has" : "have"} not agreed yet.` : ""}${o.note ? ` “${o.note}”` : ""}`),
+    decided && el("p", {}, `${o.decidedBy} decided: ${decisionText(o.decision).toLowerCase()}${o.note ? `. “${o.note}”` : ""}`),
+    o.waiting && el("p", { class: "warn" }, "The dates have not changed yet. This closes when they no longer meet."),
+    boot.org && !canDecide && el("p", { class: "muted" }, deciders.length ? `Only ${deciders.join(", ")} or a coordinator can answer this.` : "Only a coordinator can answer this."),
     linked.filter((r) => r.status !== "ended").map((r) => el("p", {}, "🔗 ", el("button", { class: "link", onclick: () => openDialog("Joint round", el("ul", { class: "cards" }, roundCard(r))) }, `Joint round in ${places(r.districts)}: ${roundLabel[r.status].toLowerCase()}`))),
     no && !linked.some(isActive) && el("p", { class: "muted" }, `${no.by} ${refusedLabel[no.how]}: “${no.reason}”`),
-    canDecide && (o.open || o.decision) && el(o.decision ? "details" : "div", { class: o.decision ? "" : "decide" }, el(o.decision ? "summary" : "strong", {}, o.decision ? "Change" : "What next?"),
+    canDecide && (o.open || o.decision) && el(decided ? "details" : "div", { class: decided ? "" : "decide" }, el(decided ? "summary" : "strong", {}, decided ? "Change" : "What next?"),
       el("p", { class: "muted" }, usualAnswer[type]),
       el("input", { placeholder: "Note for the other organisation (optional)", "aria-label": "Note for the other organisation, saved with a date change or no problem", maxlength: 300 }),
       el("div", { class: "row" }, (type === "clash" ? ["clash", "round", "dismissed"] : ["round", "clash", "dismissed"]).filter((key) => key !== "round" || o.end >= boot.today)
-        .map((key, i) => el("button", { class: i === 0 ? "primary" : "", onclick: key === "round" ? (e) => planDialog(o, e.target.closest("li").querySelector("input").value) : decide(key) }, key === "round" ? "Plan a joint round" : decisionLabel[key])))));
+        .map((key, i) => el("button", { class: i === 0 ? "primary" : "", onclick: key === "round" ? (e) => planDialog(o, e.target.closest("li").querySelector("input").value) : decide(key) }, key === "round" ? "Plan a joint round" : decisionLabel[key])))),
+    !settledHere(o) && el("div", { class: "row share" }, whatsApp(`${typeLabel[type]} in ${places(o.districts)}:\n• ${a.name} (${a.org}), ${range(a.start, a.end)}\n• ${b.name} (${b.org}), ${range(b.start, b.end)}\n${o.reason}`, "overlaps", state.district || (o.districts.length === 1 ? o.districts[0] : ""))));
 };
-const campaignCard = (c) => el("li", { class: `card ${sourceKind(c)} ${c.status}` }, nameLink(c), el("p", {}, `${range(c.start, c.end)} · ${c.category}`), el("p", { class: "muted" }, `${c.org} · ${c.status} · ${places(c.districts)}${c.inHcm ? " · Now in HCM" : ""}`));
+/* ---------- a district says that dates will not work ---------- */
+const listNames = (names, total) => new Intl.ListFormat("en-GB").format([...names.slice(0, 3), ...(total > Math.min(3, names.length) ? [`${total - Math.min(3, names.length)} more`] : [])]);
+const saveAnd = (path, body, message) => async () => { await api("POST", path, body()); await refresh(); $("dialog").close(); render(); toast(message); };
+const replyCard = (r, named = false) => {
+  const c = byId(r.campaign);
+  if (!c) return null;
+  const answer = el("input", { required: true, maxlength: 300, placeholder: "Why the dates stay", "aria-label": "Why the dates stay" });
+  return el("li", { class: "card says" }, named && el("div", {}, nameLink(c), ` (${c.org}), ${range(c.start, c.end)}`),
+    el("p", {}, el("strong", {}, `These dates will not work in ${districtName(r.district)}: `), boot.reasons[r.reason].toLowerCase(), r.note && `. “${r.note}”`),
+    el("p", { class: "muted" }, r.by ? `Said by ${r.by}` : `Said by someone who follows ${districtName(r.district)}`),
+    r.answer && el("p", {}, `${r.answeredBy} keeps the dates: “${r.answer}”`),
+    actsFor(c) && !r.answer && el("div", { class: "decide" }, c.source !== "HCM" && !c.inHcm ? el("div", { class: "row" }, el("button", { class: "primary", onclick: () => campaignDialog(c) }, "Change the dates")) : el("p", { class: "muted" }, "To change the dates, change them in HCM."),
+      el("details", {}, el("summary", {}, "The dates stay"), form([answer], "Send answer", saveAnd("/api/replies/answer", () => ({ id: r.id, answer: answer.value }), "Answer saved. The district is told.")))),
+    r.by && r.by === boot.org?.name && el("button", { class: "link", onclick: () => saveAnd("/api/replies/remove", () => ({ id: r.id }), "Taken back")().catch((e) => toast(e.message)) }, "Take it back"));
+};
+const wontWorkDialog = (c) => {
+  const district = select([["", "Choose a district"], ...c.districts.map((d) => [d, districtName(d)])], c.districts.includes(state.district) ? state.district : c.districts.length === 1 ? c.districts[0] : "", { required: true });
+  const reason = select([["", "Choose a reason"], ...Object.entries(boot.reasons)], "", { required: true }), note = el("input", { maxlength: 300 });
+  openDialog("These dates will not work", el("p", {}, `${c.name} (${c.org}), ${range(c.start, c.end)}`),
+    form([field("Where?", district), field("Why?", reason), field("Note (optional)", note, "Everyone can see it. Leave out names and health details.")], "Tell the planners", saveAnd("/api/replies", () => ({ campaign: c.id, district: district.value, reason: reason.value, note: note.value }), "Saved. The planners are told.")));
+};
+
+/* ---------- who to tell ---------- */
+/** A straight line between two approximate points, so never more exact than ten kilometres. */
+const kmText = (km) => (km === null ? "distance not known" : km < 10 ? "less than 10 km away" : `about ${Math.round(km / 10) * 10} km away`);
+/** Workers by the campaigns they were assigned to before. A person checks the list, and nothing is saved until they press the button. */
+const whoToTellDialog = async (c) => {
+  let found;
+  const find = async (within) => { found = await api("POST", "/api/workers/find", { campaign: c.id, within }); };
+  try { await find(); } catch (e) { toast(e.message); return; }
+  const picked = new Map(); // what the person ticked or unticked, kept while the list changes
+  const results = el("div", { "aria-live": "polite" }), wants = el("div"), send = el("button", { class: "primary" });
+  const everyone = () => [...found.match, ...found.nearby, ...found.further, ...found.others];
+  const isPicked = (w) => picked.get(w.id) ?? (found.match.includes(w) && (!w.told || w.told.outdated));
+  const count = () => { const n = everyone().filter(isPicked).length; send.textContent = n ? `Tell ${plural(n, "worker")}` : "Tell workers"; send.disabled = !n; };
+  const change = (work) => async (e) => { touched = true; try { await work(e.target.value); draw(); } catch (x) { toast(x.message); } };
+  const month = (d) => new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(d));
+  const FIT = { same: "Same type of campaign", similar: "Similar work", supplies: "Managed supplies", other: "Different work" };
+  const why = (w) => (w.because ? `${FIT[w.fit]}: assigned to ${w.because.name}, ${month(w.because.start)}, as ${w.because.role.toLowerCase()}${w.past > 1 ? `, and to ${w.past - 1} more` : ""}` : "No past campaign on record");
+  const row = (w) => el("li", {}, el("label", { class: "tick" }, el("input", { type: "checkbox", checked: isPicked(w), onchange: (e) => { touched = true; picked.set(w.id, e.target.checked); count(); } }),
+    el("span", {}, el("strong", {}, w.name), ` · ${districtName(w.district)}${w.km === undefined ? "" : ` · ${kmText(w.km)}`}`, el("br"), `${why(w)}.`, w.told && el("span", { class: w.told.outdated ? "warn" : "clear" }, w.told.outdated ? " Has the old dates." : ` ${w.told.emailed ? "Emailed" : "Message saved"} on ${date(new Date(w.told.at).toISOString().slice(0, 10))}.`))));
+  const group = (list, title) => list.length > 0 && el("details", {}, el("summary", {}, title), el("ul", { class: "people" }, list.map(row)));
+  const area = c.districts.length === 1 ? districtName(c.districts[0]) : `these ${c.districts.length} districts`;
+  const draw = () => {
+    const { match, nearby, further, others, within, ranges, kind, known } = found, suits = kind ? "the same or similar work" : "the same work";
+    wants.replaceChildren(...[
+      known ? el("p", { class: "muted" }, `Similar work means ${boot.kinds[kind].toLowerCase()}.`)
+        : el("div", { class: "chips" }, el("strong", {}, "Kind of work"), select([...(kind ? [] : [["", "Choose one"]]), ...Object.entries(boot.kinds)], kind || "", { "aria-label": "Kind of work", onchange: change(async (k) => { if (k) { await api("POST", "/api/workers/kind", { campaign: c.id, kind: k }); await find(found.within); } }) })),
+      !kind && el("p", { class: "warn" }, `“${c.category}” is new here. Choose its kind of work to find people with similar past work. It is remembered for the next campaign of this type.`),
+      ranges.length > 0 && el("div", { class: "chips" }, el("strong", {}, "Nearby"), select(ranges.map((km) => [km, `Within ${km} km`]), within, { "aria-label": "Nearby means", onchange: change((km) => find(Number(km))) })),
+    ].filter(Boolean));
+    results.replaceChildren(...[
+      el("h3", {}, match.length ? `${plural(match.length, "worker")} in ${area} ${match.length === 1 ? "was" : "were"} assigned to ${suits} before` : `No one in ${area} was assigned to ${suits} before`),
+      !match.length && nearby.length + further.length > 0 && el("p", { class: "muted" }, `Workers from ${nearby.length ? "nearby" : "other"} districts could help. Open the list below.`),
+      match.length > 0 && el("ul", { class: "people" }, match.slice(0, 5).map(row)),
+      group(match.slice(5), `Show ${match.length - 5} more`),
+      group(nearby, `${nearby.length} nearby with ${suits}`),
+      group(further, `${further.length} ${ranges.length ? "further away" : "in other areas"} with ${suits}`),
+      group(others, `${others.length} more in ${area}, with other work or none yet`),
+      el("p", { class: "muted" }, "Assigned does not always mean they took part. Check their training before they start."),
+    ].filter(Boolean));
+    count();
+  };
+  const where = c.districts.length > 4 ? `${c.districts.length} districts` : new Intl.ListFormat("en-GB").format(c.districts.map(districtName));
+  const message = el("textarea", { rows: 3, maxlength: 300, required: true }, c.start > boot.today ? `${c.name} starts in ${where} on ${date(c.start)}. You may be needed.` : `${c.name} is running in ${where} until ${date(c.end)}. You may be needed.`);
+  const error = el("p", { class: "error", role: "alert" });
+  send.addEventListener("click", async () => {
+    error.textContent = ""; send.disabled = true;
+    try {
+      const r = await api("POST", "/api/workers/tell", { campaign: c.id, workers: everyone().filter(isPicked).map((w) => w.id), message: message.value });
+      await refresh(); render(); detailsDialog(byId(c.id)); toast([`Message saved for ${plural(r.count, "worker")}`, r.emailed && `${r.emailed} emailed`, r.failed && `${r.failed} could not be emailed`].filter(Boolean).join(", "));
+    } catch (e) { error.textContent = e.message; count(); }
+  });
+  draw();
+  openDialog("Who to tell", el("p", {}, `${c.name} · ${range(c.start, c.end)}`), wants, results, field("Message", message), error,
+    el("div", { class: "row publish" }, send, el("button", { type: "button", onclick: () => detailsDialog(byId(c.id) || c) }, "Back")));
+};
+const toldText = ({ count, at, outdated }) => [count && `Message saved for ${plural(count, "worker")} on ${date(new Date(at).toISOString().slice(0, 10))}`, outdated && `${plural(outdated, "worker")} ${outdated === 1 ? "has" : "have"} the old dates`].filter(Boolean).join(". ");
+
+/* ---------- untangle a month ---------- */
+const monthLabel = (month) => new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01`));
+/** Suggests which campaigns to move. Nothing changes until the owner of a campaign saves its new dates. */
+const untangleDialog = async (month = "") => {
+  let r;
+  try { r = await api("GET", `/api/untangle?${new URLSearchParams({ ...(month ? { month } : {}), ...(state.district ? { district: state.district } : {}) })}`); } catch (e) { toast(e.message); return; }
+  if (r.moves.some((m) => !byId(m.id))) await refresh();
+  const days = (n) => `${plural(Math.abs(n), "day")} ${n > 0 ? "later" : "earlier"}`;
+  const row = (m) => {
+    const c = byId(m.id), to = range(m.start, m.end), inHcm = c.source === "HCM" || c.inHcm;
+    const pairs = overlaps.filter((o) => m.settles.some((id) => [o.a, o.b].includes(id) && [o.a, o.b].includes(m.id)) && !settledHere(o) && o.decision !== "clash" && o.open);
+    const may = pairs.filter((o) => boot.org && (boot.org.role === "coordinator" || [o.a, o.b].some((id) => byId(id)?.orgId === boot.org.id)));
+    const mine = boot.org?.id === c.orgId;
+    return el("li", { class: `card ${sourceKind(c)}` }, el("div", {}, nameLink(c), ` (${c.org})`),
+      el("p", {}, el("s", { class: "muted" }, range(c.start, c.end)), " → ", el("strong", {}, to), ` (${days(m.days)})`),
+      el("p", { class: "muted" }, `Settles ${plural(m.settles.length, "clash").replace(/clashs$/, "clashes")}: ${m.settles.map((id) => byId(id)?.name).filter(Boolean).join(", ")}`),
+      c.status === "confirmed" && el("p", { class: "warn" }, "Its dates are confirmed, so talk to its team first."),
+      el("div", { class: "row" },
+        mine && !inHcm && el("button", { class: "primary", onclick: () => campaignDialog(c, { start: m.start, end: m.end }) }, "Use these dates"),
+        inHcm && el("span", { class: "muted" }, "Its dates are changed in HCM."),
+        !mine && may.length > 0 && el("button", { onclick: async (e) => {
+          e.target.disabled = true;
+          try { for (const o of may) await api("POST", "/api/overlaps/decision", { key: o.key, decision: "clash", note: `Suggestion: ${c.name} moves to ${to}.` }); await refresh(); render(); e.target.replaceWith(el("span", { class: "clear" }, inHcm ? "Recorded. It is on the Meeting page until the dates change in HCM." : "Suggested. The other side is told, and the clash stays open until the dates change.")); } catch (x) { e.target.disabled = false; toast(x.message); }
+        } }, inHcm ? "Record this date change" : "Suggest this to its owner"),
+        whatsApp(`${c.name} (${c.org}) could move from ${range(c.start, c.end)} to ${to}. That would settle ${m.settles.length === 1 ? "a clash" : `${m.settles.length} clashes`} with ${m.settles.map((id) => byId(id)?.name).filter(Boolean).join(", ")}.`, "overlaps")));
+  };
+  const left = r.left.map((key) => overlaps.find((o) => o.key === key)).filter(Boolean);
+  openDialog(`Untangle ${monthLabel(r.month)}`,
+    r.months.length > 1 && field("Month", select([...new Set([...r.months, r.month])].sort().map((m) => [m, monthLabel(m)]), r.month, { onchange: (e) => untangleDialog(e.target.value) })),
+    !r.before ? el("p", { class: "clear" }, "No clash is open in this month.")
+      : el("p", {}, r.moves.length ? `Moving ${plural(r.moves.length, "campaign")} would bring the open clashes${state.district ? ` in ${districtName(state.district)}` : ""} from ${r.before} to ${r.after}.` : `${r.before === 1 ? "The open clash" : `None of the ${r.before} open clashes`} can${r.before === 1 ? "not" : ""} be settled by moving a campaign.`),
+    r.moves.length > 0 && el("p", { class: "muted" }, "These are suggestions. Each new date is the nearest one that clashes with nothing. Campaigns that have started or are in a joint round stay where they are."),
+    r.moves.length > 0 && el("ul", { class: "cards" }, r.moves.map(row)),
+    left.length > 0 && el("h3", {}, "Still open after that"), left.length > 0 && el("ul", { class: "cards" }, left.map(overlapCard)));
+};
+const untangleButton = () => overlaps.some((o) => o.type === "clash" && !settledHere(o) && o.end >= boot.today && isHere(o)) && el("button", { class: "screen-only", onclick: () => untangleDialog() }, "Untangle clashes");
+
+/* ---------- districts without a free week ---------- */
+const busyIn = (district) => busyStretches(campaigns.filter((c) => c.districts.includes(district) && c.end >= boot.today), { rest: 7 });
+const busyText = (r) => `${r.campaigns.length} campaigns from ${date(r.start)} to ${date(r.end)}, with no free week in between`;
+const campaignCard = (c) => el("li", { class: `card ${sourceKind(c)} ${c.status}` }, nameLink(c), el("p", {}, `${range(c.start, c.end)} · ${c.category}`), el("p", { class: "muted" }, `${c.org} · ${c.status} · ${places(c.districts)}${c.inHcm ? " · Now in HCM" : ""}`), isLate(c) && el("p", { class: "warn" }, `May run late: ${progressText(c.progress.find((p) => p.late))}.`), repliesOf(c).some((r) => !r.answer) && el("p", { class: "warn" }, `${state.district ? districtName(state.district) : plural(new Set(repliesOf(c).filter((r) => !r.answer).map((r) => r.district)).size, "district")} said these dates will not work.`));
 
 const hasClash = (c) => overlapsOf(c).some((o) => isHere(o) && o.type === "clash" && !settledHere(o));
 const viewSwitch = () => el("div", { class: "switch screen-only", role: "group", "aria-label": "Show as" }, [["month", "Month"], ["list", "List"]].map(([id, label]) => el("button", { "aria-pressed": String(state.view === id), onclick: () => go({ view: id }) }, label)));
@@ -541,7 +806,7 @@ const listView = () => {
   const list = visible({ cancelled: true }).sort((a, b) => a.start.localeCompare(b.start) || a.name.localeCompare(b.name));
   const ahead = list.filter((c) => c.end >= boot.today), over = list.filter((c) => c.end < boot.today);
   const row = (c) => el("tr", { class: c.status }, el("th", { scope: "row" }, range(c.start, c.end)), el("td", {}, c.inHcm && hcmMark(), nameLink(c)), el("td", {}, c.org), el("td", {}, c.category), el("td", {}, places(c.districts)),
-    el("td", {}, c.status, isJoint(c) && el("div", { class: "muted" }, "🔗 Joint round"), hasClash(c) && el("div", { class: "muted" }, "⚠ Clash, no decision yet")));
+    el("td", {}, c.status, isJoint(c) && el("div", { class: "muted" }, "🔗 Joint round"), hasClash(c) && el("div", { class: "muted" }, "⚠ Clash, still open")));
   const show = (rows, label) => (narrow.matches ? el("ul", { class: "cards" }, rows.map(campaignCard))
     : el("div", { class: "scroll", tabindex: 0, role: "region", "aria-label": label }, el("table", { class: "agenda all" }, el("thead", {}, el("tr", {}, ["Dates", "Campaign", "Organisation", "Category", "Districts", "Status"].map((h) => el("th", { scope: "col" }, h)))), el("tbody", {}, rows.map(row)))));
   const cancelled = ahead.filter((c) => c.status === "cancelled").length;
@@ -607,7 +872,7 @@ const views = {
     };
     return [
       el("div", { class: "row month" }, el("button", { onclick: () => go({ month: boot.today.slice(0, 7) }) }, "Today"), el("button", { "aria-label": "Previous month", onclick: () => go({ month: addMonths(state.month, -1) }) }, "‹"), el("button", { "aria-label": "Next month", onclick: () => go({ month: addMonths(state.month, 1) }) }, "›"), el("h2", { "aria-live": "polite" }, monthName),
-        el("span", { class: "legend" }, keyItem("hcm", "HCM"), keyItem("partner", "Partner"), el("span", { title: "No decision yet" }, "⚠ Clash"),
+        el("span", { class: "legend" }, keyItem("hcm", "HCM"), keyItem("partner", "Partner"), el("span", { title: "Still open" }, "⚠ Clash"),
           el("button", { class: "help", "aria-label": "What the other marks mean", title: "What the other marks mean", "aria-expanded": String(marksOpen), "aria-controls": "marks", onclick: (e) => { marksOpen = !marksOpen; $("marks").hidden = !marksOpen; e.currentTarget.setAttribute("aria-expanded", String(marksOpen)); drawMonth?.(); } }, "?")), filterButton(), viewSwitch()),
       el("p", { id: "marks", class: "legend", hidden: !marksOpen }, keyItem("planned", "Dashed: not confirmed yet"), el("span", {}, "✓ Completed"), el("span", {}, el("s", {}, "Crossed out"), ": cancelled"), el("span", {}, "🔗 Joint round"), campaigns.some((c) => c.inHcm) && el("span", {}, hcmMark(), "Partner campaign, now in HCM")),
       !inRange(list, `${state.month}-01`, addDays(`${addMonths(state.month, 1)}-01`, -1)).length && el("p", {}, isFiltered() ? "No campaigns this month match the filters." : "No campaigns this month."),
@@ -621,34 +886,39 @@ const views = {
     const flagged = visibleOverlaps().filter((o) => o.end >= boot.today && o.decision !== "dismissed" && !o.joint.includes(state.district));
     const together = rounds.filter((r) => isActive(r) && r.districts.includes(state.district));
     return [el("h2", {}, `What is coming to ${districtName(state.district)}`), el("p", {}, `${plural(ahead, "campaign")} and ${plural(flagged.length, "overlap")} ahead.`), el("button", { class: "primary", onclick: shareDialog }, "Tell me about changes"),
+      ...busyIn(state.district).map((r) => el("p", { class: "note" }, `No time to recover: ${busyText(r)}.`)),
+      !boot.org && boot.emailEnabled && ahead > 0 && el("p", { class: "muted" }, "Will some dates not work here? Follow this district by email, and tell the planners from there."),
       el("div", { class: "columns" }, el("section", {}, el("h3", {}, "Campaigns"), upcoming.length ? el("ul", { class: "cards" }, upcoming.map(campaignCard)) : el("p", {}, "No upcoming campaigns match.")), el("section", {}, together.length > 0 && el("h3", {}, "Joint rounds"), together.length > 0 && el("ul", { class: "cards" }, together.map(roundCard)), el("h3", {}, "Overlaps to look at"), flagged.length > 0 && overlapGuide(), flagged.length ? el("ul", { class: "cards" }, flagged.map(overlapCard)) : el("p", {}, "None.")))];
   },
   overlaps: () => {
     const list = visibleOverlaps().filter((o) => o.end >= boot.today).sort((x, y) => settledHere(x) - settledHere(y) || x.start.localeCompare(y.start));
     const open = list.filter((o) => !settledHere(o));
-    return [el("h2", {}, "Campaigns that meet in the same district"), el("p", {}, `Within ${boot.windowDays} days of each other. ${plural(open.filter((o) => o.type === "clash").length, "open clash").replace("clashs", "clashes")}, ${plural(open.filter((o) => o.type === "combine").length, "open chance")} to combine.`), overlapGuide(), !boot.org && el("p", { class: "muted" }, "Sign in to record a decision on your own campaigns."), list.length ? el("ul", { class: "cards wide" }, list.slice(0, 100).map(overlapCard)) : el("p", {}, "No overlaps match these filters."), list.length > 100 && el("p", {}, `Showing the first 100 of ${list.length}. Filter by district to see fewer.`)];
+    return [el("div", { class: "row" }, el("h2", {}, "Campaigns that meet in the same district"), untangleButton()), el("p", {}, `Within ${boot.windowDays} days of each other. ${plural(open.filter((o) => o.type === "clash").length, "open clash").replace("clashs", "clashes")}, ${plural(open.filter((o) => o.type === "combine").length, "open chance")} to combine.`), overlapGuide(), !boot.org && el("p", { class: "muted" }, "Sign in to record a decision on your own campaigns."), list.length ? el("ul", { class: "cards wide" }, list.slice(0, 100).map(overlapCard)) : el("p", {}, "No overlaps match these filters."), list.length > 100 && el("p", {}, `Showing the first 100 of ${list.length}. Filter by district to see fewer.`)];
   },
   load: () => {
     const first = startOfWeek(boot.today);
     const weeks = Array.from({ length: 12 }, (_, i) => addDays(first, i * 7));
     const list = visible({ dates: false });
     const rows = boot.districts.filter((d) => !state.district || d.code === state.district).map((d) => ({ d, counts: weeks.map((w) => inRange(list, w, addDays(w, 6)).filter((c) => c.districts.includes(d.code)).length) })).sort((a, b) => Math.max(...b.counts) - Math.max(...a.counts) || a.d.name.localeCompare(b.d.name));
-    return [el("h2", {}, "How much is happening at once"), el("p", {}, `Campaigns per district in each week. Weeks with ${HEAVY_WEEK} or more are marked, because routine care suffers when campaigns pile up. ${state.status === "cancelled" ? "" : "Cancelled campaigns are not counted."}`),
+    return [el("h2", {}, "How much is happening at once"), el("p", {}, `Campaigns per district in each week. Weeks with ${HEAVY_WEEK} or more are marked, because routine care can suffer when campaigns pile up. ${state.status === "cancelled" ? "" : "Cancelled campaigns are not counted."}`),
+      ...((busy) => (busy.length ? [el("div", { class: "note" }, el("strong", {}, "Districts with no time to recover"), el("ul", {}, busy.slice(0, 5).map(({ d, r }) => el("li", {}, el("button", { class: "link", onclick: () => go({ tab: "district", district: d.code }) }, d.name), `: ${busyText(r)}`))), busy.length > 5 && el("p", { class: "muted" }, `And ${busy.length - 5} more.`))] : []))(rows.flatMap(({ d }) => busyIn(d.code).map((r) => ({ d, r }))).sort((x, y) => y.r.campaigns.length - x.r.campaigns.length)),
       el("div", { class: "scroll", tabindex: 0, role: "region", "aria-label": "Campaigns per district and week" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "District"), weeks.map((w) => el("th", { scope: "col" }, fmtShort.format(new Date(w)))))), el("tbody", {}, rows.map(({ d, counts }) => el("tr", {}, el("th", { scope: "row" }, el("button", { class: "link", onclick: () => go({ tab: "district", district: d.code }) }, d.name)), counts.map((n) => el("td", { class: n >= HEAVY_WEEK ? "heavy" : n ? "some" : "" }, n ? String(n) : "·"))))))),
       el("p", { class: "legend key" }, keyItem("heavy", `Red: ${HEAVY_WEEK} or more campaigns that week`), keyItem("some", "Light blue: fewer than that"), keyItem("none", "White: none")),
       isFiltered(["category", "org", "source", "status"]) && el("p", { class: "muted" }, "Counting only campaigns that match the filters.")];
   },
   meeting: () => {
-    const list = visibleOverlaps().filter((o) => o.end >= boot.today && byId(o.a) && byId(o.b)).sort((x, y) => x.start.localeCompare(y.start));
+    const list = visibleOverlaps().filter((o) => o.end >= boot.today && byId(o.a) && byId(o.b)).sort((x, y) => sizeOf(y) - sizeOf(x) || x.start.localeCompare(y.start));
+    const sized = list.some(sizeOf), order = sized ? " Those that reach most people come first, where HCM has the numbers." : "";
     // A proposal waits under its own heading, so it is not listed twice
-    const here = (o) => (state.district ? !settledHere(o) && !o.talking.includes(state.district) : o.open);
-    const open = list.filter(here), decided = list.filter((o) => o.decision);
+    const here = (o) => (state.district ? !settledHere(o) && !o.waiting && !o.talking.includes(state.district) : o.open);
+    const open = list.filter(here), moving = list.filter((o) => o.waiting && !settledHere(o)), decided = list.filter((o) => o.decision === "dismissed");
     const shownIds = new Set(visible().map((c) => c.id));
     const together = rounds.filter((r) => r.members.some((m) => m.answer !== "no" && shownIds.has(m.campaign)) && (!state.district || r.districts.includes(state.district)));
     const pending = together.filter((r) => isActive(r) && (r.status !== "agreed" || r.members.some((m) => m.answer === "waiting"))).sort((x, y) => y.late - x.late || x.replyBy.localeCompare(y.replyBy));
     const agreed = together.filter((r) => r.status === "agreed" && !pending.includes(r));
     const soon = open.filter((o) => o.start <= addDays(boot.today, SOON_DAYS)), later = open.filter((o) => o.start > addDays(boot.today, SOON_DAYS));
     const requests = visible().filter((c) => askedFor(c) && c.end >= boot.today).sort((x, y) => x.start.localeCompare(y.start));
+    const told = replies.filter((r) => !r.answer && shownIds.has(r.campaign) && (!state.district || r.district === state.district));
     let step = 0;
     const heading = (title) => el("h3", {}, `${++step}. ${title}`);
     const unchecked = visible().filter((c) => !c.districts.length && c.end >= boot.today);
@@ -656,16 +926,18 @@ const views = {
     const table = (rows, last, cell) => el("div", { class: "scroll", tabindex: 0, role: "region", "aria-label": last }, el("table", { class: "agenda" }, el("thead", {}, el("tr", {}, ["Decide by", "District", "Campaigns", "Why", last].map((h) => el("th", { scope: "col" }, h)), el("th", { scope: "col", class: "screen-only" }, "Details"))),
       el("tbody", {}, rows.map((o) => {
         const a = byId(o.a), b = byId(o.b);
-        return el("tr", {}, el("th", { scope: "row" }, o.start <= boot.today ? "Now" : date(o.start)), el("td", {}, places(o.districts)), el("td", {}, `${a.name} (${a.org})`, el("br"), `${b.name} (${b.org})`), el("td", {}, el("span", { class: `tag ${o.type}` }, typeLabel[o.type]), ` ${o.reason}`), el("td", {}, cell(o, a, b)), el("td", { class: "screen-only" }, openCard(o, a, b)));
+        return el("tr", {}, el("th", { scope: "row" }, o.start <= boot.today ? "Now" : date(o.start)), el("td", {}, places(o.districts)), el("td", {}, `${a.name} (${a.org})`, el("br"), `${b.name} (${b.org})`), el("td", {}, el("span", { class: `tag ${o.type}` }, typeLabel[o.type]), ` ${o.reason}`, sizeOf(o) > 0 && el("div", { class: "muted" }, `To reach: ${[a, b].map((c) => reachText(reachIn(c, o.districts))).filter(Boolean).join("; ")}`), o.shared?.staff > 0 && el("div", { class: "muted" }, `${plural(o.shared.staff, "worker")} in both`)), el("td", {}, cell(o, a, b)), el("td", { class: "screen-only" }, openCard(o, a, b)));
       }))));
     const openCard = (o, a, b) => el("button", { "aria-label": `Open the overlap of ${a.name} and ${b.name}`, onclick: () => openDialog("Record a decision", el("ul", { class: "cards" }, overlapCard(o))) }, "Open");
     const undecided = (rows) => table(rows, "Who decides", (o, a, b) => whoDecides(a, b).join(", ") || "Coordinator");
     return [
-      el("div", { class: "row" }, el("h2", {}, "Coordination meeting"), el("button", { class: "screen-only", onclick: () => print() }, "Print or save as PDF")),
+      el("div", { class: "row" }, el("h2", {}, "Coordination meeting"), untangleButton(), el("button", { class: "screen-only", onclick: () => print() }, "Print or save as PDF")),
       el("p", {}, "A ready-made agenda for planners from different organisations. Go down the list, agree what to do about each overlap, and press Open to plan a joint round or record a decision."),
-      el("p", {}, `As of ${date(boot.today)}. ${filters.length ? `Showing: ${filters.join(", ")}.` : "All districts and organisations."} ${plural(visible().filter((c) => c.end >= boot.today).length, "campaign")} running or ahead, ${plural(open.length, "overlap")} without a decision, ${plural(pending.length, "joint round")} waiting, ${decided.length + agreed.length} settled.`),
-      heading("Decide now"), el("p", { class: "muted" }, `These campaigns meet within ${SOON_DAYS} days, or already do.`), soon.length ? undecided(soon) : el("p", {}, "Nothing urgent."),
-      heading("Decide next"), el("p", { class: "muted" }, `These meet more than ${SOON_DAYS} days from now, so there is still time to move dates.`), later.length ? undecided(later) : el("p", {}, "Nothing else is waiting."),
+      el("p", {}, `As of ${date(boot.today)}. ${filters.length ? `Showing: ${filters.join(", ")}.` : "All districts and organisations."} ${plural(visible().filter((c) => c.end >= boot.today).length, "campaign")} running or ahead, ${plural(open.length, "overlap")} without a decision, ${plural(moving.length, "date change")} to make, ${plural(pending.length, "joint round")} waiting, ${decided.length + agreed.length} settled.`),
+      heading("Decide now"), el("p", { class: "muted" }, `These campaigns meet within ${SOON_DAYS} days, or already do.${order}`), soon.length ? undecided(soon) : el("p", {}, "Nothing urgent."),
+      heading("Decide next"), el("p", { class: "muted" }, `These meet more than ${SOON_DAYS} days from now, so there is still time to move dates.${order}`), later.length ? undecided(later) : el("p", {}, "Nothing else is waiting."),
+      ...(moving.length ? [heading("Dates still to change"), el("p", { class: "muted" }, "It was agreed that one of them moves, but they still meet. Each closes by itself when the dates change."), table(moving, "Agreed", (o) => `${decisionText(o.decision)} (${o.decidedBy})${o.note ? `: “${o.note}”` : ""}`)] : []),
+      ...(told.length ? [heading("Dates that will not work in a district"), el("p", { class: "muted" }, "People in the district said so. The owner changes the dates, or says why they stay."), el("ul", { class: "cards wide" }, told.map((r) => replyCard(r, true)))] : []),
       heading("Joint rounds waiting"), el("p", { class: "muted" }, "Someone still has to reply, or a campaign changed after it was agreed. Late replies come first."), pending.length ? el("ul", { class: "cards wide" }, pending.map(roundCard)) : el("p", {}, "None waiting."),
       ...(requests.length ? [heading("Asked to run in HCM"), el("p", { class: "muted" }, "A partner wants to run its campaign in HCM. A coordinator creates a draft, and the setup is completed there."), el("ul", { class: "cards wide" }, requests.map(requestCard))] : []),
       heading("Already settled"), el("p", { class: "muted" }, "Check that what was agreed is happening."), agreed.length > 0 && el("ul", { class: "cards wide" }, agreed.map(roundCard)), decided.length ? table(decided, "Decision", (o) => `${decisionText(o.decision)} (${o.decidedBy})${o.note ? `: “${o.note}”` : ""}`) : !agreed.length && el("p", {}, "Nothing settled yet."),
@@ -677,7 +949,7 @@ const views = {
     const box = el("dl", { class: "metrics" }, "Loading…");
     api("GET", "/api/metrics").then((m) => box.replaceChildren(...[
       [m.partnersActive, "partner organisations with campaigns"], [`${m.outsideHcmPercent}%`, `of ${m.campaigns} campaigns come from outside HCM`], [`${m.freshPercent}%`, `of partner campaigns added, changed or checked in the last ${m.freshDays} days`],
-      [`${m.overlapsActedBeforeStart} of ${m.overlapsFlagged}`, "overlaps acted on before the campaigns met: a decision recorded, a joint round agreed, or a campaign moved or cancelled"], [m.jointRounds, "joint rounds agreed"], [m.icsDownloads, "calendar feed downloads and refreshes"], [m.emailSubscribers, "email subscribers"], [m.alertsSent, "alert emails sent"], [m.imports, "spreadsheet imports"], ...(boot.askEnabled ? [[m.questions, "questions typed to the calendar"]] : []),
+      [`${m.overlapsActedBeforeStart} of ${m.overlapsFlagged}`, "overlaps acted on before the campaigns met: marked as no problem, a joint round agreed, or a campaign moved or cancelled"], [m.jointRounds, "joint rounds agreed"], [m.districtReplies, "times a district said that dates will not work"], [m.emailUpdates, "plans confirmed or changed from an email"], [m.icsDownloads, "calendar feed downloads and refreshes"], [m.emailSubscribers, "email subscribers"], [m.alertsSent, "alert emails sent"], [m.imports, "plans and files imported"], ...(boot.askEnabled ? [[m.questions, "questions typed to the calendar"]] : []),
     ].map(([n, label]) => el("div", {}, el("dt", {}, label), el("dd", {}, String(n)))))).catch((e) => box.replaceChildren(e.message));
     return [el("h2", {}, "Is the calendar being used?"), el("p", {}, "Partners will keep their campaigns here only if it helps them straight away. These numbers test that."), box];
   },
@@ -688,7 +960,7 @@ const views = {
 const accountButtons = () => {
   const add = el("button", { class: "primary", onclick: () => needOrg(() => campaignDialog()) }, "Add campaign");
   const who = boot.org && el("button", { class: "who", title: "Your organisation", "aria-label": narrow.matches ? boot.org.name : null, onclick: profileDialog }, avatar(boot.org.name), !narrow.matches && el("span", {}, boot.org.name));
-  const others = [!boot.org && ["Sign in or join", () => signInDialog()], ["Import", () => needOrg(importDialog)], ["Follow", shareDialog]].filter(Boolean);
+  const others = [!boot.org && ["Sign in or join", () => signInDialog()], ["Import", () => importDialog()], ["Follow", shareDialog]].filter(Boolean);
   if (!narrow.matches) return [who, ...others.map(([label, onclick]) => el("button", { onclick }, label)), add];
   const menu = el("div", { id: "menu", popover: "auto" }, others.map(([label, act]) => el("button", { onclick: () => { menu.hidePopover(); act(); } }, label)));
   const open = el("button", { class: "dots", "aria-label": "More actions", popovertarget: "menu" }, "⋯");
