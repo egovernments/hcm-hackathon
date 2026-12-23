@@ -36,3 +36,97 @@ h3 {
   margin: 0 auto;
   padding: 1rem 1rem 8rem;
 }
+
+/* Shared helpers */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Table */
+.data-table-scroll {
+  max-height: 26rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+.data-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.data-table th,
+.data-table td {
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--brand-soft);
+  color: var(--heading);
+  font-weight: 700;
+}
+.data-table tbody tr:nth-child(even) {
+  background: var(--page);
+}
+.data-table tbody tr:hover {
+  background: var(--brand-soft);
+}
+.col-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.col-arrow {
+  padding: 0 0.2rem;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  cursor: pointer;
+}
+.col-arrow:disabled {
+  color: var(--line);
+  cursor: default;
+}
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding-top: 0.75rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+/* Column picker */
+.column-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+pre {
+  overflow-x: auto;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--page);
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+}
