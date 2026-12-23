@@ -24,9 +24,10 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.adapters.db.migrate import ensure_schema_current
 from app.adapters.db.session import make_session_factory, transaction
 from app.adapters.hcm.boundary import BoundarySource, HcmBoundarySource
-from app.api.routes import microplans, pipeline_legacy
+from app.adapters.storage import FileStore, LocalFileStore
+from app.api.routes import microplans, pipeline_legacy, uploads
 from app.core.config import ConfigurationError, get_settings
-from app.core.errors import ConflictError, DomainError, InvalidInputError, NotFoundError
+from app.core.errors import ConflictError, DomainError, InvalidInputError, NotFoundError, TooLargeError
 from app.services.templates.sync import sync_templates
 
 log = logging.getLogger(__name__)
@@ -34,8 +35,12 @@ log = logging.getLogger(__name__)
 _STATUS = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
     ConflictError: status.HTTP_409_CONFLICT,
+    TooLargeError: status.HTTP_413_CONTENT_TOO_LARGE,
     InvalidInputError: status.HTTP_422_UNPROCESSABLE_CONTENT,
 }
+
+# A request may be this much larger than the largest file: the form fields and separators around it.
+FORM_OVERHEAD_BYTES = 64 * 1024
 
 
 def _hcm_boundaries() -> BoundarySource:
@@ -59,8 +64,9 @@ def _prepare_database(factory: sessionmaker[Session]) -> None:
 def create_app(
     session_factory: sessionmaker[Session] | None = None,
     boundaries: BoundarySource | None = None,
+    file_store: FileStore | None = None,
 ) -> FastAPI:
-    """Tests pass their own session factory (test database) and a static boundary tree.
+    """Tests pass their own session factory (test database), a static boundary tree and a temporary store.
 
     The database connection is made on startup, not on import, so importing the app needs no database.
     """
@@ -72,9 +78,17 @@ def create_app(
         _prepare_database(app.state.session_factory)
         yield
 
-    app = FastAPI(title="Smart Microplanning Tool", version="0.1.0", lifespan=lifespan)
+    settings = get_settings()
+    app = FastAPI(
+        title="Smart Microplanning Tool",
+        version="0.1.0",
+        lifespan=lifespan,
+        # Refuses a larger body while it arrives; our own checks only run once all of it is read.
+        max_body_size=settings.max_upload_bytes + FORM_OVERHEAD_BYTES,
+    )
     app.state.session_factory = session_factory
     app.state.boundaries = boundaries or _hcm_boundaries()
+    app.state.file_store = file_store or LocalFileStore(settings.storage_dir)
 
     @app.exception_handler(DomainError)
     async def domain_error(_: Request, exc: DomainError) -> JSONResponse:
@@ -98,6 +112,7 @@ def create_app(
         return {"status": "ok"}
 
     app.include_router(microplans.router)
+    app.include_router(uploads.router)
     app.include_router(pipeline_legacy.router)
     return app
 

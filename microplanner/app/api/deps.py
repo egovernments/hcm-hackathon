@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.adapters.db.models import Microplan
 from app.adapters.db.session import transaction
 from app.adapters.hcm.boundary import BoundarySource
+from app.adapters.storage import FileStore
 from app.api.schemas import CODE_MAX, CODE_PATTERN
 from app.core.config import get_settings
 from app.core.errors import NotFoundError
@@ -28,6 +29,11 @@ def get_db(request: Request) -> Iterator[Session]:
 def get_boundaries(request: Request) -> BoundarySource:
     source: BoundarySource = request.app.state.boundaries
     return source
+
+
+def get_file_store(request: Request) -> FileStore:
+    store: FileStore = request.app.state.file_store
+    return store
 
 
 UserIdHeader = Header(alias="X-User-Id", min_length=1, max_length=CODE_MAX, pattern=CODE_PATTERN)
@@ -62,4 +68,5 @@ def tenant_plan(
 
 TenantPlan = Annotated[Microplan, Depends(tenant_plan)]
 Boundaries = Annotated[BoundarySource, Depends(get_boundaries)]
+Files = Annotated[FileStore, Depends(get_file_store)]
 CurrentUser = Annotated[Actor, Depends(current_user)]

@@ -130,6 +130,8 @@ def file_store(tmp_path: Path) -> LocalFileStore:
 
 
 @pytest.fixture
-def client(session_factory: sessionmaker[Session], boundaries: StaticBoundarySource) -> Iterator[TestClient]:
-    with TestClient(create_app(session_factory, boundaries)) as test_client:
+def client(
+    session_factory: sessionmaker[Session], boundaries: StaticBoundarySource, file_store: LocalFileStore
+) -> Iterator[TestClient]:
+    with TestClient(create_app(session_factory, boundaries, file_store)) as test_client:
         yield test_client

@@ -1202,7 +1202,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.13" },
     { name = "anthropic", specifier = ">=1.0" },
     { name = "duckdb", marker = "extra == 'geo'", specifier = ">=1.0" },
-    { name = "fastapi", specifier = ">=0.115" },
+    { name = "fastapi", specifier = ">=0.168" },
     { name = "geoalchemy2", specifier = ">=0.15" },
     { name = "geopandas", marker = "extra == 'geo'", specifier = ">=1.0" },
     { name = "httpx", specifier = ">=0.27" },
