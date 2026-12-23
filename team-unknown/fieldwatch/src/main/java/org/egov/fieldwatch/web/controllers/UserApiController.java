@@ -12,6 +12,7 @@ import org.egov.fieldwatch.auth.AuthProperties;
 import org.egov.fieldwatch.auth.SignIn;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.config.FieldWatchProperties;
+import org.egov.fieldwatch.engine.AreaNames;
 import org.egov.fieldwatch.web.access.HcmUsers;
 import org.egov.fieldwatch.web.access.RequestAccess;
 import org.egov.fieldwatch.web.models.EmptyResponse;
@@ -38,6 +39,7 @@ class UserApiController {
     private final SignIn signIn;
     private final AuthProperties auth;
     private final FieldWatchProperties properties;
+    private final AreaNames names;
 
     @PostMapping(value = RequestAccess.SIGN_IN, consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     @SecurityRequirements
@@ -66,7 +68,7 @@ class UserApiController {
     ResponseEntity<SupervisorResponse> supervisor(@RequestBody RequestInfoWrapper request,
                                                   @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
         var areas = viewer.assignments().stream()
-                .map(a -> Assignment.builder().areaPath(a.path()).level(a.level()).role(auth.roleOf(a.level())).build()).toList();
+                .map(a -> Assignment.builder().areaPath(a.path()).areaName(names.of(a.path())).level(a.level()).role(auth.roleOf(a.level())).build()).toList();
         return ResponseEntity.ok(SupervisorResponse.builder().responseInfo(ResponseInfoFactory.createResponseInfo(request.getRequestInfo(), true))
                 .supervisor(Supervisor.builder().userName(viewer.userId()).tenantId(properties.tenant())
                         .roles(areas.stream().map(Assignment::getRole).distinct().toList()).assignments(areas).build()).build());

@@ -1,5 +1,6 @@
 package org.egov.fieldwatch.api;
 
+import static org.egov.fieldwatch.store.FlagScope.DISMISSAL_REASON;
 import static org.egov.fieldwatch.store.FlagScope.MOST_URGENT;
 import static org.egov.fieldwatch.store.FlagScope.OPEN;
 import static org.egov.fieldwatch.store.FlagScope.VISIBLE;
@@ -25,6 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.egov.fieldwatch.ai.FlagOrder;
 import org.egov.fieldwatch.auth.Viewer;
+import org.egov.fieldwatch.engine.AreaNames;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.store.FlagScope;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -39,13 +41,15 @@ class FlagRepository {
     private final FlagOrder order;
     private final CampaignDay day;
     private final FlagScope scope;
+    private final AreaNames names;
 
-    FlagRepository(JdbcClient db, ObjectMapper mapper, FlagScope scope, FlagOrder order, CampaignDay day) {
+    FlagRepository(JdbcClient db, ObjectMapper mapper, FlagScope scope, FlagOrder order, CampaignDay day, AreaNames names) {
         this.db = db;
         this.mapper = mapper;
         this.scope = scope;
         this.order = order;
         this.day = day;
+        this.names = names;
     }
 
     Dto.FlagPage search(FlagFilter filter, boolean suggested, int limit, long offset, Viewer viewer) {
@@ -65,7 +69,7 @@ class FlagRepository {
         List<Dto.FlagItem> items = scope.query(sql, viewer).params(params).query((rs, n) -> new Dto.FlagItem(rs.getLong("id"),
                 read(rs, "body").path("title").asText(), rs.getString("severity"), rs.getString("status"), rs.getInt("level"),
                 rs.getString("tenant"), rs.getString("campaign"), rs.getString("worker_ref"), rs.getString("area_path"),
-                time(rs, "event_at"), time(rs, "ack_due_at"),
+                names.of(rs.getString("area_path")), time(rs, "event_at"), time(rs, "ack_due_at"),
                 rs.getString("rule_id"), rs.getInt("row_version"), rs.getString("priority"), texts(rs, "because"))).list();
         long next = offset + items.size();
         return new Dto.FlagPage(items, total, next < total ? String.valueOf(next) : null, shown);
@@ -82,7 +86,7 @@ class FlagRepository {
             return new Dto.Flag(id, status, rs.getString("severity"), rs.getInt("level"), rs.getInt("row_version"),
                     rule.path("title").asText(), explain(rule, measured, threshold), rule.path("innocent_reason").asText(),
                     rs.getString("tenant"), rs.getString("campaign"), rs.getString("worker_ref"), rs.getString("area_path"),
-                    rs.getObject("day", LocalDate.class),
+                    names.of(rs.getString("area_path")), rs.getObject("day", LocalDate.class),
                     new Dto.RuleInfo(rs.getString("rule_id"), rs.getInt("rule_version"), rule.path("params")),
                     measured, threshold, read(rs, "evidence"), read(rs, "context"), time(rs, "event_at"),
                     time(rs, "detected_at"), time(rs, "ack_due_at"), time(rs, "close_due_at"), actions, List.of(),
@@ -132,18 +136,21 @@ class FlagRepository {
                 .param("ids", ids).query(Long.class).single();
     }
 
-    List<Long> othersOfWorker(Dto.Flag flag, Viewer viewer) {
+    /** The newest first, and how each one ended. Only flags the viewer may see. */
+    List<Dto.WorkerFlag> othersOfWorker(Dto.Flag flag, Viewer viewer) {
         if (flag.workerRef() == null) return List.of();
-        return scope.query("SELECT f.id FROM flag f WHERE f.worker_ref = :worker AND f.id <> :id AND " + VISIBLE + " ORDER BY f.id", viewer)
+        return scope.query("SELECT f.id, f.status, f.event_at, r.body->>'title' AS title, " + DISMISSAL_REASON + " AS reason_code FROM flag f" + WITH_RULE
+                + " WHERE f.worker_ref = :worker AND f.id <> :id AND " + VISIBLE + " ORDER BY f.event_at DESC, f.id DESC LIMIT 50", viewer)
                 .param("worker", flag.workerRef()).param("id", flag.id())
-                .query(Long.class).list();
+                .query((rs, n) -> new Dto.WorkerFlag(rs.getLong("id"), rs.getString("title"), rs.getString("status"), rs.getString("reason_code"),
+                        time(rs, "event_at"))).list();
     }
 
     Dto.Summary summary(Viewer viewer) {
         List<Dto.AreaCount> areas = scope.query("""
                 SELECT f.area_path, count(*) AS open, count(*) FILTER (WHERE f.severity = 'high') AS high
                 FROM flag f WHERE\s""" + OPEN + " AND " + VISIBLE + " GROUP BY f.area_path ORDER BY high DESC, open DESC, f.area_path", viewer)
-                .query((rs, n) -> new Dto.AreaCount(rs.getString(1), rs.getLong(2), rs.getLong(3))).list();
+                .query((rs, n) -> new Dto.AreaCount(rs.getString(1), names.of(rs.getString(1)), rs.getLong(2), rs.getLong(3))).list();
         long escalated = scope.query("SELECT count(*) FROM flag f WHERE f.level > 1 AND " + OPEN + " AND " + VISIBLE, viewer).query(Long.class).single();
         return new Dto.Summary(areas.stream().mapToLong(Dto.AreaCount::open).sum(),
                 areas.stream().mapToLong(Dto.AreaCount::high).sum(), escalated, areas);

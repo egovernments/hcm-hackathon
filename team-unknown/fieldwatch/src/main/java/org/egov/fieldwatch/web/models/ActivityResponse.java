@@ -36,7 +36,24 @@ public class ActivityResponse {
         private String areaPath;
         private LocalDate day;
         private List<Dto.HourCount> hours;
+        @Schema(description = Dto.USUAL_HELP)
+        private List<Dto.HourCount> usualHours;
         private Long lastSyncAt;
         private List<Long> otherFlagIds;
+        private List<OtherFlag> otherFlags;
+    }
+
+    /** Another flag of the same worker, and how it ended. */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
+    public static class OtherFlag {
+        private Long id;
+        private String title;
+        private String status;
+        private String reasonCode;
+        private Long eventAt;
     }
 }
