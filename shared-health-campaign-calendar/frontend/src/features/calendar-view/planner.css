@@ -6,6 +6,19 @@
 
 .pl{ min-height: 100vh; background: #fff; }
 .pl h1:focus, .pl h2:focus{ outline: none; }
+
+/* DIGIT buttons at Studio size (prototype): 32px tall, 14px bold label, 16px icon, label centred */
+.pl .digit-button-primary.medium h2, .pl .digit-button-secondary.medium h2{ font-size: 14px !important; font-weight: 700; line-height: 1.14; height: auto; }
+.pl .digit-button-primary.medium svg, .pl .digit-button-secondary.medium svg{ width: 16px; height: 16px; }
+.pl .digit-button-secondary.medium, .pl .digit-button-primary.medium{ padding: 0 16px; border-radius: 4px; }
+.pl .digit-button-link h2{ font-size: 14px !important; }
+.pl .digit-button-primary, .pl .digit-button-secondary{ align-items: center; }
+.pl .digit-button-primary .icon-label-container, .pl .digit-button-secondary .icon-label-container{ display: flex; align-items: center; gap: 8px; height: 100%; }
+/* line-height 1.3, not the prototype's 1: DIGIT hides the label's overflow, and at 1 it cuts off the tails of g, p and y. */
+.pl .digit-button-primary h2, .pl .digit-button-secondary h2{ margin: 0 !important; height: auto !important; line-height: 1.3 !important; }
+.pl .digit-button-primary h2{ color: #fff !important; }
+.pl .digit-button-secondary h2{ color: #c84c0e !important; }
+.pl .digit-button-link{ min-height: 24px; }
 .pl-skip{ position: absolute; left: 16px; top: -60px; z-index: 100; padding: 10px 16px; border-radius: 4px; background: #0b4b66; color: #fff !important; font-weight: 500; }
 .pl-skip:focus{ top: 12px; }
 
@@ -14,15 +27,9 @@
 .pl-top .hcal-brand{ min-width: 0; }
 .pl-top-right{ display: flex; align-items: center; gap: 12px; }
 .pl-top-country{ width: 260px; }
-.pl-add, .pl-signin-link{
-  display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px; border-radius: 4px;
-  font: 700 14px/1 "Roboto", sans-serif; text-decoration: none; white-space: nowrap;
-}
-.pl-add{ border: 1px solid #c84c0e; background: #c84c0e; color: #fff !important; }
-.pl-add:hover{ background: #a33e0b; border-color: #a33e0b; }
-.pl-signin-link{ border: 1px solid #c84c0e; background: #fff; color: #c84c0e !important; }
-.pl-signin-link:hover{ background: #fbeee8; }
-.pl-add:focus-visible, .pl-signin-link:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 2px; }
+/* "Add Campaign to Calendar": a small DIGIT primary button, 32px high like the prototype's. */
+.pl .pl-login.digit-button-primary{ width: auto; height: 32px; padding: 0 12px; gap: 4px; white-space: nowrap; }
+.pl .pl-login h2{ font-size: 14px !important; }
 
 /* DIGIT dropdowns: no stray margin; one focus ring on the whole field */
 .pl .digit-dropdown-select-wrap, .pl .digit-dropdown-employee-select-wrap{ margin-bottom: 0 !important; }
@@ -42,9 +49,6 @@
 .pl-find .digit-dropdown-select{ height: 40px; }
 .pl .pl-find-note{ margin: 10px 0 0; font-size: 14px; line-height: 1.37; color: #505a5f; }
 .pl .pl-find-note.is-error{ color: #b91900; }
-.pl-all-link{ display: inline-flex; align-items: center; min-height: 32px; margin-top: 8px; font: 500 16px "Roboto", sans-serif; color: #c84c0e; text-decoration: underline; text-underline-offset: 3px; }
-.pl-all-link:hover{ color: #a33e0b; }
-.pl-all-link:focus-visible{ outline: 2px solid #0b4b66; outline-offset: 2px; }
 
 .pl-home-globe{
   position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 24px;
@@ -57,7 +61,7 @@
 .pl-globe{ position: relative; display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 100%; }
 .pl-globe .hcal-globe{ max-width: min(420px, calc(100vh - 300px)); margin: 0 auto; }
 .pl-globe .hcal-globe-live{ display: none; }
-.pl-globe-count{ display: inline-flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 6px 14px; border: 1px solid #cfe7da; border-radius: 20px; background: #fff; font-size: 14px; font-weight: 500; color: #00703c; }
+.pl-globe-count{ display: inline-flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 6px 14px; border: 1px solid #cfe7da; border-radius: 20px; background: #fff; font-size: 14px; font-weight: 500; line-height: 1.5; color: #00703c; }
 .pl-globe-count i{ width: 8px; height: 8px; border-radius: 50%; background: #00703c; box-shadow: 0 0 0 4px rgba(0, 112, 60, .15); animation: hcal-pulse 1.6s infinite; }
 
 /* the key: each item filters the globe */
@@ -267,7 +271,7 @@
 }
 @media (max-width: 560px) {
   .pl-top-country{ width: 140px; }
-  .pl-add span:not(.hcal-sr){ position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .pl .pl-login.digit-button-primary{ min-width: max-content !important; flex-shrink: 0; padding: 0 10px; }
   .pl .hcal-datefield{ width: 100%; }
 }
 .pl .hcal-filter-toggle:focus-visible { outline: 2px solid #0b4b66; outline-offset: 2px; }
@@ -279,10 +283,6 @@
 /* ---------- DIGIT UI components in the planner layout ----------
    The components bring their own look (digit-ui-components-css). These rules only fit them into the
    prototype's layout: widths, spacing, and the few colours the calendar gives meaning to. */
-
-/* Header: Add Campaign (primary) and Sign in (secondary) side by side. */
-.pl-top-right .digit-button-primary,
-.pl-top-right .digit-button-secondary { width: auto; white-space: nowrap; }
 
 /* Filter panel: the FilterCard fills the side column instead of floating as a card of its own. */
 .hcal-side .filter-card { width: 100%; max-width: none; height: auto; max-height: none; box-shadow: none; border: 0; padding: 0; background: transparent; }
@@ -335,19 +335,6 @@
 .digit-toast-success.hcal-toast,
 .hcal .digit-toast-success { z-index: 60; }
 
-/* Globe key: DIGIT Toggle for the disease, each option with its colour (set per option as --k2, --k3…). */
-.pl-key .digit-toggle-toolbar { flex-wrap: wrap; }
-.pl-key .toggle-option-container { width: auto !important; max-width: none !important; }
-.pl-key .digit-toggle-btn-wrap { width: auto !important; padding: 4px 12px; }
-.pl-key .toggle-option-container .digit-toggle-label::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--swatch, transparent); vertical-align: middle; }
-.pl-key .toggle-option-container:nth-child(2) { --swatch: var(--k2); }
-.pl-key .toggle-option-container:nth-child(3) { --swatch: var(--k3); }
-.pl-key .toggle-option-container:nth-child(4) { --swatch: var(--k4); }
-.pl-key .toggle-option-container:nth-child(5) { --swatch: var(--k5); }
-.pl-key .toggle-option-container:nth-child(6) { --swatch: var(--k6); }
-.pl-key .toggle-option-container:nth-child(7) { --swatch: var(--k7); }
-.pl-key .pl-key-live.digit-switch-container { margin-top: 8px; }
-.pl-key-clear .digit-button-link { width: auto; }
 
 /* Calendar page heading: Back link and the counts as tags. */
 .pl-back-link.digit-back-link { width: auto; margin-bottom: 8px; }

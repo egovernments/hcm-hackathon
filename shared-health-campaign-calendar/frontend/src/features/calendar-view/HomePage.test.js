@@ -69,21 +69,36 @@ describe("HeroGlobe", () => {
   it("shows one disease, or only what runs today, and back to all", () => {
     showGlobe();
     const key = screen.getByRole("group", { name: "SHCC_SHOW_ON_GLOBE" });
-    expect(within(key).getAllByRole("radio").map((r) => r.closest("label").textContent)).toEqual([
-      "SHCC_ALL_DISEASES",
+    const names = within(key).getAllByRole("button").map((b) => b.textContent);
+    expect(names).toEqual([
       "SHCC_DISEASE_POLIO_SHORT",
+      "SHCC_DISEASE_MEASLES_SHORT",
       "SHCC_DISEASE_MALARIA_SHORT",
+      "SHCC_DISEASE_NTD_SHORT",
+      "SHCC_DISEASE_VITA_SHORT",
+      "SHCC_RUNNING_TODAY",
     ]);
-    expect(key.style.getPropertyValue("--k2")).not.toBe("");
-    fireEvent.click(within(key).getByRole("radio", { name: "SHCC_DISEASE_POLIO_SHORT" }));
+    const polio = within(key).getByRole("button", { name: "SHCC_DISEASE_POLIO_SHORT" });
+    expect(polio.querySelector("i").style.background).not.toBe("");
+    fireEvent.click(polio);
+    expect(polio).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("SHCC_GLOBE_COUNT")).toBeInTheDocument();
     expect(screen.getByTestId("on-map")).toHaveTextContent(/^NGA$/);
-    fireEvent.click(within(key).getByRole("radio", { name: "SHCC_ALL_DISEASES" }));
-    fireEvent.click(within(key).getByRole("switch", { name: "SHCC_RUNNING_TODAY" }));
+    expect(screen.getByText("SHCC_SHOW_ALL")).toBeVisible();
+    fireEvent.click(polio);
+    expect(polio).toHaveAttribute("aria-pressed", "false");
+    const live = within(key).getByRole("button", { name: "SHCC_RUNNING_TODAY" });
+    fireEvent.click(live);
+    expect(live).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("SHCC_GLOBE_COUNT_LIVE")).toBeInTheDocument();
-    expect(within(key).getByRole("switch", { name: "SHCC_RUNNING_TODAY" })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByRole("button", { name: "SHCC_SHOW_ALL" }));
+    expect(live).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByText("SHCC_GLOBE_COUNT_TODAY")).toBeInTheDocument();
+  });
+
+  it("adds Other to the key only when a campaign is of no listed kind", () => {
+    showGlobe({ campaigns: [...campaigns, { ...campaigns[0], id: "x", disease: "other" }] });
+    expect(screen.getByRole("button", { name: "SHCC_DISEASE_OTHER_SHORT" })).toBeInTheDocument();
   });
 
   it("tells what runs in a country today and later when it is hovered", () => {
@@ -116,13 +131,12 @@ describe("HeroGlobe", () => {
 });
 
 describe("HomePage", () => {
-  it("names the calendar, links to every campaign and says how many name no country", () => {
+  it("names the calendar and, like the design, has no footer or no-country note", () => {
     showHome();
     expect(screen.getByRole("heading", { level: 1, name: "SHCC_HOME_TITLE" })).toBeInTheDocument();
     expect(document.title).toBe("SHCC_APP_TITLE");
-    expect(screen.getByText("SHCC_N_WITHOUT_COUNTRY_ONE")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "SHCC_SEE_ALL_CAMPAIGNS_MANY" })).toHaveAttribute("href", "/all");
-    expect(screen.getByRole("link", { name: "SHCC_NAV_PRIVACY" })).toHaveAttribute("href", "/privacy");
+    expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /SHCC_SEE_ALL/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "SHCC_KALENDA_OPEN" })).toBeInTheDocument();
   });
 

@@ -1,13 +1,12 @@
 /**
  * The public home page (design prototype "#/view"): text on the left with a country search, a live
  * globe on the right. Picking a country, on the globe or in the search, opens its calendar.
- * Campaigns whose country the service does not know are on the all-countries page, linked from here.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Button, Dropdown, Switch, Toggle } from "@egovernments/digit-ui-components";
+import { useNavigate } from "react-router-dom";
+import { Button, Dropdown } from "@egovernments/digit-ui-components";
 import Assistant from "../../components/Assistant";
-import { countryPath, ROUTES } from "../../config/routes";
+import { countryPath } from "../../config/routes";
 import { track, EVENTS } from "../../telemetry";
 import { todayDay } from "./dates";
 import Globe from "./Globe";
@@ -18,7 +17,10 @@ import { useCampaigns, useCountries } from "./useCalendarData";
 import "./calendarView.css";
 import "./planner.css";
 
-/** The globe and its key: each disease in the key filters the globe; so does "Running today". */
+/**
+ * The globe and its key (as in the prototype): each disease in the key shows only that disease on the globe,
+ * "Running today" only what runs today; press again to undo. "Show all" clears both.
+ */
 export const HeroGlobe = ({ campaigns, countries, world, today, onPick }) => {
   const { t, n, diseaseShort } = useCalendarText();
   const [hover, setHover] = useState(null);
@@ -37,9 +39,8 @@ export const HeroGlobe = ({ campaigns, countries, world, today, onPick }) => {
     if (code) info.set(code, value);
   });
 
-  const kinds = DISEASES.filter((d) => campaigns.some((c) => c.disease === d.key));
-  // The key's colours, one CSS variable per Toggle option (the first option is "All diseases").
-  const swatches = Object.fromEntries(kinds.map((d, i) => [`--k${i + 2}`, d.map]));
+  // The five campaign kinds always; "Other" only when a campaign is of no listed kind.
+  const kinds = DISEASES.filter((d) => d.key !== "other" || campaigns.some((c) => c.disease === "other"));
 
   const live = campaigns.filter((c) => isRunningOn(c, today) && (!only || c.disease === only));
   const filtered = Boolean(only) || liveOnly;
@@ -111,35 +112,42 @@ export const HeroGlobe = ({ campaigns, countries, world, today, onPick }) => {
           turnOnHover={false}
         />
       )}
-      <div className="pl-key" role="group" aria-label={t("SHCC_SHOW_ON_GLOBE")} style={swatches}>
-        <Toggle
-          name="pl-key-disease"
-          additionalWrapperClass="pl-key-kinds"
-          options={[{ code: "all", name: t("SHCC_ALL_DISEASES") }, ...kinds.map((d) => ({ code: d.key, name: diseaseShort(d.key) }))]}
-          optionsKey="name"
-          selectedOption={only || "all"}
-          onSelect={(code) => setOnly(code === "all" ? null : code)}
-        />
-        <Switch className="pl-key-live" label={t("SHCC_RUNNING_TODAY")} isCheckedInitially={liveOnly} onToggle={(on) => setLiveOnly(on)} />
+      <div className="pl-key" role="group" aria-label={t("SHCC_SHOW_ON_GLOBE")}>
+        {kinds.map((d) => (
+          <button
+            key={d.key}
+            type="button"
+            aria-pressed={only === d.key}
+            className={only === d.key ? "is-on" : ""}
+            onClick={() => setOnly(only === d.key ? null : d.key)}
+          >
+            <i style={{ background: d.map }} aria-hidden="true" />
+            {diseaseShort(d.key)}
+          </button>
+        ))}
+        <button type="button" aria-pressed={liveOnly} className={`pl-key-live${liveOnly ? " is-on" : ""}`} onClick={() => setLiveOnly(!liveOnly)}>
+          <i aria-hidden="true" />
+          {t("SHCC_RUNNING_TODAY")}
+        </button>
       </div>
       {/* Always takes its space, so the key never shifts under the pointer. */}
-      <div className="pl-key-clear" hidden={!filtered}>
-        <Button
-          variation="link"
-          size="medium"
-          label={t("SHCC_SHOW_ALL")}
-          onClick={() => {
-            setOnly(null);
-            setLiveOnly(false);
-          }}
-        />
-      </div>
+      <button
+        type="button"
+        className="pl-key-clear"
+        hidden={!filtered}
+        onClick={() => {
+          setOnly(null);
+          setLiveOnly(false);
+        }}
+      >
+        {t("SHCC_SHOW_ALL")}
+      </button>
     </div>
   );
 };
 
 const HomePage = () => {
-  const { t, n } = useCalendarText();
+  const { t } = useCalendarText();
   const navigate = useNavigate();
   const { campaigns, isLoading, isError, refetch } = useCampaigns();
   const { world, countries } = useCountries(campaigns);
@@ -155,7 +163,6 @@ const HomePage = () => {
     navigate(countryPath(key));
   };
   const options = countries.map((c) => ({ key: c.key, name: c.name }));
-  const noCountry = campaigns.filter((c) => !c.countryKey).length;
 
   return (
     <div className="hcal pl">
@@ -193,7 +200,6 @@ const HomePage = () => {
                   isSearchable
                   ariaLabel={t("SHCC_FIND_COUNTRY_TITLE")}
                   t={(x) => x}
-                  disabled={!options.length}
                 />
                 {isLoading && <p className="pl-find-note">{t("SHCC_LOADING_CAMPAIGNS")}</p>}
                 {isError && (
@@ -202,10 +208,6 @@ const HomePage = () => {
                   </div>
                 )}
                 {!isLoading && !isError && !campaigns.length && <p className="pl-find-note">{t("SHCC_NONE_SHARED")}</p>}
-                {noCountry > 0 && <p className="pl-find-note">{n(noCountry, "SHCC_N_WITHOUT_COUNTRY")}</p>}
-                <Link className="pl-all-link" to={ROUTES.ALL}>
-                  {n(campaigns.length, "SHCC_SEE_ALL_CAMPAIGNS")}
-                </Link>
               </div>
             </div>
           </div>
@@ -214,9 +216,6 @@ const HomePage = () => {
           </div>
         </section>
       </main>
-      <footer className="hcal-foot">
-        <Link to={ROUTES.PRIVACY}>{t("SHCC_NAV_PRIVACY")}</Link>
-      </footer>
       <Assistant />
     </div>
   );

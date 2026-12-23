@@ -1,7 +1,7 @@
 /* Kalenda, the calendar's helper (prototype planner.css, "pl-assist"). DIGIT colours: #C84C0E, #0B4B66, #505A5F. */
 .kal { position: fixed; right: 24px; bottom: 24px; z-index: 45; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; font-family: "Roboto", sans-serif; }
 .kal-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.kal-open { display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 22px 0 6px; border: 0; border-radius: 28px; background: #c84c0e; box-shadow: 0 10px 28px rgba(200, 76, 14, .35); font: 700 16px "Roboto", sans-serif; color: #fff; cursor: pointer; transition: transform .15s, background .15s; }
+.kal-open { display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 22px 0 6px; border: 0; border-radius: 28px; background: #c84c0e; box-shadow: 0 10px 28px rgba(200, 76, 14, .35); font: 700 16px "Roboto", sans-serif; color: #fff !important; cursor: pointer; transition: transform .15s, background .15s; }
 .kal-open:hover { background: #a33e0b; transform: translateY(-1px); }
 .kal-open:focus-visible { outline: 3px solid #0b4b66; outline-offset: 3px; }
 .kal-open .kal-bud { box-shadow: 0 0 0 2px #fff; }

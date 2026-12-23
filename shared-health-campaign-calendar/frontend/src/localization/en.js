@@ -6,8 +6,7 @@
 import enConsole from "./en.console";
 
 const en = {
-  SHCC_APP_TITLE: "Shared Health Campaign Calendar",
-  SHCC_NAV_PRIVACY: "Privacy",
+  SHCC_APP_TITLE: "Health Campaign Calendar",
 
   // Calendar view (public, no sign-in)
   SHCC_HOME_LINK: "Health Campaign Calendar, home",
@@ -43,8 +42,6 @@ const en = {
   SHCC_SKIP_TO_CONTENT: "Skip to content",
   SHCC_CHANGE_COUNTRY: "Change country",
   SHCC_ADD_CAMPAIGN: "Add Campaign to Calendar",
-  SHCC_OPENS_HCM_CONSOLE: "(opens HCM Console, where campaigns are added)",
-  SHCC_SIGN_IN: "Sign in",
 
   // Home: the globe and the country search
   SHCC_HOME_TITLE: "Health campaigns, on one shared calendar.",
@@ -53,10 +50,6 @@ const en = {
   SHCC_FIND_COUNTRY_TITLE: "See campaigns in a country",
   SHCC_FIND_COUNTRY_HINT: "Choose a country to open its campaign calendar.",
   SHCC_TYPE_COUNTRY: "Type a country name",
-  SHCC_N_WITHOUT_COUNTRY_ONE: "{{count}} campaign does not name its country yet. It is listed under all campaigns.",
-  SHCC_N_WITHOUT_COUNTRY_MANY: "{{count}} campaigns do not name their country yet. They are listed under all campaigns.",
-  SHCC_SEE_ALL_CAMPAIGNS_ONE: "See all {{count}} campaign",
-  SHCC_SEE_ALL_CAMPAIGNS_MANY: "See all {{count}} campaigns",
   SHCC_GLOBE_COUNT_TODAY: "{{campaigns}} running today in {{countries}}",
   SHCC_GLOBE_COUNT: "{{campaigns}} in {{countries}}",
   SHCC_GLOBE_COUNT_LIVE: "{{campaigns}} running today in {{countries}}",
