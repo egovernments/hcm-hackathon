@@ -1,3 +1,4 @@
+import { whoReads } from "./edit/typed";
 import { named } from "./names.mjs";
 import { useEffect, useState } from "react";
 import { ISSUE_COLS, parseIssues, Refused, writeIssues, type Focus } from "./Blocks";
@@ -103,6 +104,7 @@ export function ChangePanel({ section: s, spec, onChange, onSpec, say }: { secti
     <label className="field">Title<input value={named(s.title)} maxLength={120} onChange={(ev) => onChange({ ...s, title: ev.target.value, auto: false } as Section, s.id + "title")} /></label>
     {s.show !== "text" && <label className="field">Note under it<textarea rows={2} value={s.note ?? ""} placeholder="Anything the reader should know" onChange={(ev) => onChange({ ...s, note: ev.target.value }, s.id + "note")} /></label>}
     <label className="tick"><input type="checkbox" checked={!!s.internalOnly} onChange={(ev) => onChange({ ...s, internalOnly: ev.target.checked })} /> Leave this out of the partner version</label>
+    <p className="hint">{whoReads(spec, s)}</p>
     {s.from && <p className="hint">Borrowed from "{s.from}". The original has not changed.</p>}
     <span hidden>{list(cols)}</span>
   </div>;

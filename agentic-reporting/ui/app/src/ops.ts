@@ -1,5 +1,7 @@
 /* Every change to a report's parts, by name. Hand, keyboard and chat are meant to end here, so a change means the same whoever makes it.
    Each one takes the report and returns a new one, or the same one when there is nothing to change. None of them touches what it was given. */
+// @ts-ignore plain JavaScript, shared with the sharing service and Report setup
+import { changeText } from "../../../services/share/said.mjs";
 import type { Section, Spec } from "./types";
 
 /** `before`: the part it lands in front of; null is the end of the page. */
@@ -22,4 +24,11 @@ export function run(spec: Spec, o: Op): Spec {
   if (o.before === o.id) return spec;
   const n = put(l[i], o.before, l.filter((x) => x.id !== o.id));
   return n.every((x, k) => x === l[k]) ? spec : { ...spec, sections: n };
+}
+
+/** One text changed, by the sharing service's own rules: "title", "subtitle", "PART.title", "PART.note" or "PART.text". `why`: it can't be kept, in words to show. */
+export function reword(spec: Spec, place: string, text: string): { spec: Spec; why?: undefined } | { why: string } {
+  const r = changeText(spec, place, text) as { spec: Spec; why?: undefined } | { why: string }; if (!("spec" in r)) return r;
+  const id = place.endsWith(".title") ? place.slice(0, -6) : null; // a title somebody typed stays when the figures change
+  return { spec: id ? { ...r.spec, sections: r.spec.sections.map((s) => s.id === id ? { ...s, auto: false } as Section : s) } : r.spec };
 }

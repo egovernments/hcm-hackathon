@@ -21,6 +21,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 /** Links come from outside. Only web addresses are ever made clickable. */
 export const webLink = (v: unknown): string => { try { const u = new URL(str(v)); return u.protocol === "http:" || u.protocol === "https:" ? u.href : ""; } catch { return ""; } };
 export const draftOf = (s: Spec): Draft | null => { const d = s.draft as Draft | undefined; return d?.dashboard && d.was && d.changes ? d : null; };
+/** Since when a change of the dashboard is news for this report: since it began to read it, so a change while it was reading counts too. The bridge compares Superset's times as text: UTC without a Z. */
+export const newsSince = (d?: Pick<Draft, "changedAt" | "readAt"> | null): string => d?.changedAt ? (d.readAt || d.changedAt).replace(/Z$/, "") : "";
 const listOf = (v: any): Change[] => (Array.isArray(v) ? v : []).filter((x) => x?.words).map((x) => ({ part: str(x.part), words: str(x.words) }));
 const wordsOf = (v: unknown) => (Array.isArray(v) ? v.join(", ") : String(v));
 

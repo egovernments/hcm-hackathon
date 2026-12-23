@@ -1,6 +1,7 @@
 /* Send a report now, or again and again, or only when something falls below a limit. The sharing service decides who may get what; this shows
    its words before anything leaves. Nobody is ticked in advance, and nothing is saved or sent until a button that says so is pressed. */
 import { useRef, useEffect, useMemo, useState } from "react";
+import { someSeeLess, typedIn } from "./edit/typed";
 import { ShareExtra } from "./supersetParts";
 import { ClaimSummary, useClaims } from "./claims/ClaimsUi";
 import { Dialog } from "./Popover";
@@ -11,7 +12,7 @@ import { PARTNER_DATES, saying } from "./dates";
 import { share, ShareError, useApp, type Saved } from "./store";
 import type { Spec } from "./types";
 
-type Who = { id: string; label: string; /** With the name, for people with an account. Shown here, never kept. */ line?: string; roleLabel: string; area?: { label: string }; inReport: boolean; why?: string };
+type Who = { id: string; label: string; /** With the name, for people with an account. Shown here, never kept. */ line?: string; roleLabel: string; area?: { code?: string; label: string }; inReport: boolean; why?: string };
 type People = { people: Who[]; groups: { key: string; label: string; people: string[] }[]; me: { id: string; label: string }; linkNote: string | null; note: string | null };
 type Channel = { key: string; label: string; connected: boolean; formats: string[]; notice: string };
 type Condition = { measure: string; per: string; op: "below" | "above"; value: number };
@@ -51,6 +52,8 @@ export function SendDialog({ kind, spec, saved, mine, onClose, ensureSaved, show
 
   const groups = who?.groups ?? [], byId = new Map((who?.people ?? []).map((p) => [p.id, p])), inGroup = (id: string) => groups.some((g) => to.includes(g.key) && g.people.includes(id));
   const toPartner = to.includes("role:partner") || (who?.people ?? []).some((p) => to.includes(p.id) && groups.find((g) => g.key === "role:partner")?.people.includes(p.id));
+  // Asked anew for other words and other readers.
+  const typed = useMemo(() => typedIn(pack, spec), [pack, spec]), away = typed.length > 0 && someSeeLess(app.me?.area?.code, [...to.filter((x) => x !== "me" && !x.startsWith("role:")), ...groups.filter((g) => to.includes(g.key) && g.key !== "role:partner").flatMap((g) => g.people)].map((id) => byId.get(id))), asked = JSON.stringify([typed, to]), [yes, setYes] = useState("");
   const channel = chans.find((c) => c.key === ch), preview = ch !== "app" && channel?.connected === false, noMail = !sched && !may("share.email");
   const rule = useMemo(() => ({ ...(when === "weekly" ? { type: when, weekday, time } : when === "monthly" ? { type: when, monthDay: monthDay === "last" ? "last" : +monthDay, time } : when === "condition" ? { type: when, time, condition: cond } : { type: when, time }), ...(ends ? { endsOn: ends } : {}), ...(last ? { range: { last: +last } } : {}) }), [when, time, weekday, monthDay, ends, last, cond]);
   const pickCond = (c: Condition) => setCond(c);
@@ -84,7 +87,7 @@ export function SendDialog({ kind, spec, saved, mine, onClose, ensureSaved, show
   };
   const tryAgain = async (run: string) => { setBusy(true); try { const d = await share(app.role, `/runs/${run}/try-again`, "POST", {}), s = d.share ?? d.run ?? d; setMsg((m) => ({ ...m!, t: s.summary ?? "Sent again.", again: s.canTryAgain ? s.runId : undefined, more: [] })); } catch (e) { setMsg({ ok: false, t: sendError(e) }); } setBusy(false); };
   const tick = (key: string, on: boolean) => { const g = groups.find((x) => x.key === key); setMsg(null); setTo(on ? [...to.filter((x) => !g?.people.includes(x)), key] : to.filter((x) => x !== key)); };
-  const text = prev && (prev.text ?? prev.body ?? prev.message), left = !to.length ? "Choose who gets it." : noteAsk ? "Say if partners may read your message." : preview ? `${channel?.label} is not connected, so nothing can be sent this way.` : "";
+  const text = prev && (prev.text ?? prev.body ?? prev.message), left = !to.length ? "Choose who gets it." : away && yes !== asked ? "Say if they may all see the numbers you typed." : noteAsk ? "Say if partners may read your message." : preview ? `${channel?.label} is not connected, so nothing can be sent this way.` : "";
   const nobody = !sched && noMail && !!who && !groups.length, foot = !checked || !can || nobody ? undefined : msg ? <><span className={"told " + (msg.ok ? "ok" : "err")} role={msg.ok ? "status" : "alert"} tabIndex={-1} ref={told}>{msg.ok ? msg.short ?? msg.t : msg.t}</span>{msg.ok ? <><button className="btn text" onClick={onClose}>Close</button><button className="btn primary" disabled>{sched ? "Set" : "Sent"}</button></> : <button className="btn primary" disabled={busy || !!left} onClick={go}>{busy ? "Working…" : rep ? sched ? "Start sending" : "Send" : sched ? "Save and start sending" : "Save and send"}</button>}</> : !rep
     ? <><span className="hint">{ask1 ? "First answer the question about the titles." : left || (partner ? "This also saves the partner version, without the parts partners don't get." : mine ? "This also saves the report." : "This is someone else's report. Yours is saved beside it, and theirs doesn't change.")}</span><button className="btn text" disabled={busy || !!ask1} onClick={keep}>{sched ? "See the days first" : "See the message first"}</button><button className="btn primary" disabled={busy || !!ask1 || !!left} onClick={go}>{busy ? "Working…" : sched ? "Save and start sending" : "Save and send"}</button></>
     : <><span className="hint">{left || (ch === "app" ? "People open it in this tool." : "Test only: this goes to the test inbox, not to real people.")}</span><button className="btn primary" disabled={busy || !!left} onClick={go}>{busy ? "Working…" : sched ? "Start sending" : "Send"}</button></>;
@@ -106,6 +109,7 @@ export function SendDialog({ kind, spec, saved, mine, onClose, ensureSaved, show
           {who.note && <p className="hint">{who.note}</p>}
           {signedIn.value && <p className="hint">You can send to people in this list only. Someone outside it can't get the report by email.</p>}
           {!partner && app.role !== "partner" && <p className="hint">{may("share.partner") ? "Partners aren't listed, because this is the internal version. Switch to the partner version to send it to them." : "Partners aren't listed. Only national and state officers can send to them."}</p>}</>}</fieldset>
+        {away && <fieldset className="ask-typed"><legend>This report has {typed.length === 1 ? "a text with a number" : `${typed.length} texts with numbers`} you typed. Some of the people who get it may not see all of your area's figures.</legend><ul>{typed.map((t) => <li key={t}>{t.length > 200 ? t.slice(0, 200) + "…" : t}</li>)}</ul><label className="tick"><input type="checkbox" checked={yes === asked} onChange={(e) => setYes(e.target.checked ? asked : "")} />Yes, they may see them</label></fieldset>}
         {!sched && onRepeat && <p><button type="button" className="link" onClick={onRepeat}>Repeat every week</button></p>}
         {sched && <fieldset><legend>When</legend><div className="when">
           <select value={when} onChange={(e) => setWhen(e.target.value)} aria-label="How often"><option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option><option value="campaign_days">On campaign days</option><option value="end_of_cycle">At the end of a cycle</option>{conds.length > 0 && <option value="condition">Tell me when…</option>}</select>

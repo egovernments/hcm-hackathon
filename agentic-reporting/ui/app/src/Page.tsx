@@ -5,6 +5,9 @@ import { Body, MAP_H, MAP_MIN, MapRoom, Paper, scopeLine, type Focus } from "./B
 import { areaOf, closedWords, day, extrasFor, filterWords, forAudience, limitsOf, low, periodWords, unwritten, usePack, useSection } from "./lib";
 import { type Covers, useApp } from "./store";
 import { Grip } from "./icons";
+import { Tools, type Hand } from "./edit/Tools";
+import { TypeHere } from "./edit/TypeHere";
+import { whoReads } from "./edit/typed";
 import { DRAFTED, isDrafted } from "./superset/plain";
 import type { Query, Section, Spec } from "./types";
 
@@ -16,6 +19,7 @@ const EMPTY: Plan = { gap: {}, splits: {}, breaks: {}, pages: 1, map: {} };
 export type PageProps = {
   spec: Spec; scoped?: Spec | null; covers?: Covers | null; mode: "edit" | "view" | "thumb"; scale?: number; selected?: string | null; sheetGap?: number; dropping?: boolean; /** As it goes out: parts nobody has written yet are left out. */ final?: boolean; phone?: number; /** The role's limits for the newest change are still being worked in, so what shows is the last answer. */ waiting?: boolean;
   onSelect?: (id: string | null, f?: Focus) => void; onPatch?: (id: string, p: Partial<Section>) => void; onQuery?: (id: string, q: Query) => void; /** Puts back the limits a map took off. */ onPutBack?: (id: string) => void;
+  /** The text being typed on the page: "title", "subtitle", "PART.title", "PART.note" or "PART.text". */ typing?: string | null; onType?: (place: string | null) => void; onText?: (place: string, text: string) => string | null; say?: (m: string) => void; hand?: Hand;
   /** `now`: by its handle, so it moves at once. */ onGrab?: (id: string, e: React.PointerEvent, now?: boolean) => void; /** What an empty page offers. */ blank?: ReactNode; onKeyMove?: (id: string, d: -1 | 1) => void; onPages?: (n: number) => void;
 };
 
@@ -104,9 +108,11 @@ export function Page({ spec, scoped, covers, mode, scale = 1, selected, sheetGap
   const across = new Map<string, number>();
   for (let i = 0; i < rows.length; i++) { const r = rows[i], n = r.items.length; if (!r.kpi || across.has(r.id)) continue; const per = n <= 4 ? n : n % 3 === 0 || n % 4 === 1 ? 3 : 4; across.set(r.id, per); for (let at = i, left = r.items.splice(per); left.length; left = left.slice(per)) { rows.splice(++at, 0, { id: left[0].id, kpi: true, items: left.slice(0, per) }); across.set(left[0].id, per); } }
   const pages = mode === "thumb" || phone ? 1 : plan.pages, total: number | string = phone ? "auto" : pages * H + (pages - 1) * G;
+  const words = mode === "edit" && !final && on.onType ? (place: string) => (e: React.MouseEvent) => { e.stopPropagation(); on.onType!(place); } : null;
+  const here = (place: string, value: string, label: string) => words && on.typing === place ? <TypeHere value={value} label={label} about={place === "title" && spec.audience === "partner" ? null : whoReads(spec, spec as { internalOnly?: boolean })} keep={(t) => on.onText!(place, t)} say={on.say!} done={() => on.onType!(null)} /> : null;
   const where = spec.filters.map((f) => filterWords(pack, f)).join(", ");
   return (<Paper.Provider value={phone ? phone - 32 : 0}>
-    <div ref={root} className={`paper ${mode}${spec.orientation === "landscape" ? " land" : ""}${dropping ? " dropping" : ""}${phone ? " phone" : ""}`} style={{ width: geo.w * scale, height: typeof total === "number" ? total * scale : undefined }} data-audience={spec.audience} onClick={() => on.onSelect?.(null)}>
+    <div ref={root} className={`paper ${mode}${spec.orientation === "landscape" ? " land" : ""}${dropping ? " dropping" : ""}${phone ? " phone" : ""}`} style={{ "--k": 1 / scale, width: geo.w * scale, height: typeof total === "number" ? total * scale : undefined } as React.CSSProperties} data-audience={spec.audience} onClick={() => on.onSelect?.(null)}>
       <div className="paper-in" style={{ width: geo.w, height: total, transform: scale === 1 ? undefined : `scale(${scale})` }}>
         {Array.from({ length: pages }, (_, i) => (
           <div key={i} className="sheet" style={phone ? { top: 0, bottom: 0 } : { top: i * (H + G), height: H }}>
@@ -115,8 +121,8 @@ export function Page({ spec, scoped, covers, mode, scale = 1, selected, sheetGap
           </div>))}
         <div className="flow" ref={flow} style={{ paddingTop: phone ? 26 : TOP }}>
           <header className="doc-head">
-            <h1>{spec.title || "Untitled report"}</h1>
-            {spec.subtitle && <p className="doc-sub">{spec.subtitle}</p>}
+            <h1>{here("title", spec.title, "Report title") ?? (words ? <button className="here" title="Change the title" onClick={words("title")}>{spec.title || "Untitled report"}</button> : spec.title || "Untitled report")}</h1>
+            {on.typing === "subtitle" ? <p className="doc-sub">{here("subtitle", spec.subtitle, "Line under the title")}</p> : spec.subtitle && <p className="doc-sub">{words ? <button className="here" title="Change this line" onClick={words("subtitle")}>{spec.subtitle}</button> : spec.subtitle}</p>}
             <dl><div><dt>Campaign</dt><dd>{spec.campaign || where || "All in the data"}</dd></div>
               <div><dt>Area</dt><dd>{picked ?? (area || (limited(spec) ? "Some figures are limited: see each one" : "All areas"))}</dd></div>
               {pack.periods.length > 0 && (() => { const d = saying(pack, { ...spec, range: scoped && !waiting ? scoped.range : spec.range }, spec.audience === "partner" ? covers : null); return <div><dt>Dates</dt><dd>{d.main}{d.hint && <small className="doc-hint">{d.hint}</small>}</dd></div>; })()}
@@ -150,21 +156,25 @@ function Sec({ waiting, section: s, shown, spec, mode, selected, going, splits, 
   const pack = usePack(), data = useSection(s.hidden ? {} : s.query, spec.filters, !s.hidden, mode !== "thumb", s.hidden ? [] : extrasFor(pack, s)), edit = mode === "edit";
   const line = scopeLine(pack, shown), old = !!data.result && !(s.hidden && s.hidden !== "wait") && (data.loading || (waiting && !!s.query.kind));
   const small = s.show === "kpi" && !(s.query.measures?.length);
-  const T = small ? "h3" : "h2";
+  const T = small ? "h3" : "h2", root = useRef<HTMLElement>(null), type = (f: string) => { on.onSelect?.(s.id); on.onType?.(`${s.id}.${f}`); };
+  const here = (f: "title" | "note" | "text", value: string, label: string, hint?: string) => edit && on.typing === `${s.id}.${f}` ? <TypeHere value={value} label={label} hint={hint} about={f === "title" && spec.audience === "partner" ? null : whoReads(spec, s)} many={f !== "title"} next={f === "title" && s.show !== "text"} keep={(t) => on.onText!(`${s.id}.${f}`, t)} say={on.say!}
+    done={(next) => { on.onType!(next ? `${s.id}.${next}` : null); if (!next) requestAnimationFrame(() => { if (document.activeElement === document.body) root.current?.querySelector<HTMLElement>(".sec-title")?.focus({ preventScroll: true }); }); }} /> : null;
+  const title = here("title", named(shown.title), "Title of this part"), note = here("note", shown.note ?? "", "Note under this part", "Anything the reader should know");
   return (
-    <section onPointerDown={edit ? (e) => on.onGrab?.(s.id, e) : undefined} className={`sec ${s.show}${selected ? " on" : ""}${going ? " going" : ""}${old ? " stale" : ""}${unwritten(s) ? " unwritten" : ""}`} data-sec={s.id} aria-label={s.title || undefined}
+    <section ref={root} onPointerDown={edit ? (e) => on.onGrab?.(s.id, e) : undefined} className={`sec ${s.show}${selected ? " on" : ""}${going ? " going" : ""}${old ? " stale" : ""}${unwritten(s) ? " unwritten" : ""}`} data-sec={s.id} aria-label={s.title || undefined}
       onClick={edit ? (e) => { e.stopPropagation(); on.onSelect?.(s.id); } : (e) => mode === "view" && e.stopPropagation()}>
       {edit && <button className="grip" aria-label={`Move ${s.title || "this part"}. Use the up and down arrow keys, or drag.`} title="Drag to move, or use the arrow keys"
         onPointerDown={(e) => { e.stopPropagation(); on.onGrab?.(s.id, e, true); }} onClick={(e) => { e.stopPropagation(); on.onSelect?.(s.id); }}
         onKeyDown={(e) => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); on.onKeyMove?.(s.id, e.key === "ArrowUp" ? -1 : 1); } }}><Grip /></button>}
       <div className="sec-head">
-        {s.title && (edit ? <T><button className="sec-title" aria-pressed={selected} onClick={(e) => { e.stopPropagation(); on.onSelect?.(s.id); }}>{named(s.title)}</button></T> : <T>{named(s.title)}</T>)}
+        {title ? <T className="sec-title">{title}</T> : s.title && (edit ? <T><button className="sec-title" title={selected ? "Click again to change the title" : undefined} aria-pressed={selected} onClick={(e) => { e.stopPropagation(); selected && on.onType ? type("title") : on.onSelect?.(s.id); }}>{named(s.title)}</button></T> : <T>{named(s.title)}</T>)}
         {line && <p className="sec-scope">{line}</p>}
         {old && <span className="updating">Updating</span>}
       </div>
-      <Guard k={JSON.stringify([s.show, s.query])} of={data.result}>{s.hidden && s.hidden !== "wait" ? <div className="empty"><strong>{closedWords(s)[0]}</strong> {closedWords(s)[1]}</div> : <Body section={s} spec={spec} data={data} live={mode !== "thumb"} splits={splits} breaks={breaks}
-        onFocus={mode === "thumb" || !on.onSelect ? undefined : (f) => on.onSelect?.(s.id, f)} onQuery={edit ? (q) => on.onQuery?.(shown.id, { ...shown.query, measure: q.measure, measures: q.measures, dimension: q.dimension }) : undefined} />}</Guard>
-      {s.note ? <p className="sec-note">{s.note}</p> : edit && isDrafted(s) && <p className="sec-note">{DRAFTED}</p>}
+      {edit && selected && on.hand && !on.typing?.startsWith(s.id + ".") && <Tools s={shown} hand={on.hand} edit={on.onType && type} />}
+      <Guard k={JSON.stringify([s.show, s.query])} of={data.result}>{here("text", shown.text ?? "", "The words of this part", "Write here") ?? (s.hidden && s.hidden !== "wait" ? <div className="empty"><strong>{closedWords(s)[0]}</strong> {closedWords(s)[1]}</div> : <Body section={s} spec={spec} data={data} live={mode !== "thumb"} splits={splits} breaks={breaks}
+        onFocus={mode === "thumb" || !on.onSelect ? undefined : (f) => on.onSelect?.(s.id, f)} onQuery={edit ? (q) => on.onQuery?.(shown.id, { ...shown.query, measure: q.measure, measures: q.measures, dimension: q.dimension }) : undefined} />)}</Guard>
+      {note ? <p className="sec-note">{note}</p> : s.note ? <p className="sec-note" onClick={selected && edit && on.onType ? (e) => { e.stopPropagation(); type("note"); } : undefined}>{s.note}</p> : edit && isDrafted(s) && <p className="sec-note">{DRAFTED}</p>}
       {edit && s.off && <p className="sec-note warn">Taken off for the map: {[...s.off.filters.map((f) => filterWords(pack, f)), ...(s.off.time ? [low(periodWords(s.off.time))] : [])].join(", ")}. The figures are now about more records. <button type="button" className="link" onClick={(e) => { e.stopPropagation(); on.onPutBack?.(s.id); }}>Undo</button></p>}
       {limitsOf(data.notNarrowed).length > 0 && <p className="sec-note warn">Not limited to {limitsOf(data.notNarrowed).map((f) => filterWords(pack, f)).join(", ")}: these records don't carry that detail.</p>}
     </section>

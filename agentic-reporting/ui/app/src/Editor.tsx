@@ -18,7 +18,8 @@ import { DraftLine, SuppliedCounted } from "./supersetParts";
 import { useDrag } from "./edit/drag";
 import { Picture } from "./edit/pictures";
 import { Starts } from "./edit/Starts";
-import { after, run } from "./ops";
+import { ON_PAGE } from "./edit/TypeHere";
+import { after, reword, run } from "./ops";
 import { DatesBar } from "./Dates";
 import { forPartners as wholeFor, inDates, setDates } from "./dates";
 import { save, share, useApp, useHistory, useScoped, type Saved } from "./store";
@@ -60,11 +61,12 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
   // Tools show only for what was picked. The page makes room for them, and the picked part stays where the person clicked it.
   const anchor = useRef<{ id: string; top: number } | null>(null), hold = (id: string | null) => { const e = id && document.querySelector(`[data-sec="${id}"]`); anchor.current = e ? { id: id!, top: e.getBoundingClientRect().top } : null; setTimeout(() => { anchor.current = null; }, 600);
     // On a phone the tools come up from below: the picked part moves above them.
-    if (e && matchMedia("(max-width: 1000px)").matches) setTimeout(() => { const d = desk.current, r = e.isConnected && e.getBoundingClientRect(); if (d && r) d.scrollTop += r.top - d.getBoundingClientRect().top - 12; }, 260); };
+    if (e && matchMedia("(max-width: 1000px)").matches) setTimeout(() => { const d = desk.current, r = e.isConnected && e.getBoundingClientRect(); if (d && r) d.scrollTop += r.top - d.getBoundingClientRect().top - 64; }, 260); };
   useLayoutEffect(() => { const a = anchor.current, e = a && document.querySelector(`[data-sec="${a.id}"]`); if (a && e && desk.current) desk.current.scrollTop += e.getBoundingClientRect().top - a.top; }, [scale]);
   const closeTools = () => { hold(sel); setOpen(""); if (matchMedia("(min-width: 1240px)").matches) setSel(null); };
   useEffect(() => { let on = true; setReach(false); if (!app.share) setReach(true); else anyoneToSend(() => share(app.role, "/people?for=send&audience=internal")).then((v) => on && setReach(v)); return () => { on = false; }; }, [app.share, app.role, app.me?.id]);
-  const select = useCallback((id: string | null, f?: Focus) => { hold(id); setSel(id); setFocus(f ?? {}); setTab(f ? "counted" : "change"); if (id) setOpen("panel"); }, []);
+  const select = useCallback((id: string | null, f?: Focus) => { hold(id); setSel(id); setFocus(f ?? {}); setTab(f ? "counted" : "change"); // On a phone the bar on the part does the usual things; the panel covers half the page, so it waits to be asked for.
+    if (id && (f || !matchMedia("(max-width: 640px)").matches)) setOpen("panel"); }, []);
   const onSpec = (p: Partial<Spec> | ((s: Spec) => Spec), key?: string) => h.change(typeof p === "function" ? p : (s) => ({ ...s, ...p }), key);
   const claims = useClaimCheck(spec, scoped?.spec, !!scoped && !!scoped.pending, (id, m) => { select(id, m ? { measure: m.split("|")[0] } : undefined); document.querySelector(`[data-sec="${id}"]`)?.scrollIntoView({ block: "center" }); });
   const [gate, setGate] = useState<{ what: string; go: () => void } | null>(null), fixWords = () => { setGate(null); setDlg(""); const id = [...claims.by].find(([, c]) => c.issues.length)?.[0]; if (id) { select(id); document.querySelector(`[data-sec="${id}"]`)?.scrollIntoView({ block: "center" }); } };
@@ -75,6 +77,8 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
   const add = async (k: Kind, before?: string | null) => { insert({ ...(await makeBlock(pack, k, inside(app.me?.area?.code, spec.filters))), id: uid() }, before); setOpen(""); };
   const move = (id: string, by: -1 | 1) => { h.change((x) => run(x, { op: "step", id, by })); setTimeout(() => { const g = document.querySelector<HTMLElement>(`[data-sec="${id}"] .grip`); g?.focus(); g?.scrollIntoView({ block: "nearest" }); }, 60); };
   const drag = useDrag(desk), grab = (id: string, e: React.PointerEvent, now?: boolean) => drag.start(e, { self: id, now, drop: (before) => { h.change((x) => run(x, { op: "move", id, before })); show(id, "nearest"); } });
+  const [typing, setTyping] = useState<string | null>(null), keepText = (place: string, text: string) => { const r = reword(spec, place, text); if (r.why !== undefined) return r.why; h.change(() => place.includes(".") ? r.spec : wholeFor(pack, r.spec)); return null; };
+  const copy = (s: Section) => insert({ ...clone(s), id: uid() }, after(spec, s.id));
   const remove = (s: Section) => { h.change((x) => run(x, { op: "remove", id: s.id })); setSel(null); setOpen(""); say(`Removed "${s.title || "a part"}". Undo brings it back.`); };
 
   const cut = useMemo(() => forAudience({ ...spec, audience: "partner" }), [spec]);
@@ -159,7 +163,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
           : left.length ? <><p>{spec.sections.length && !cut.sections.length ? "Nothing in this report is open to partners, so there is nothing to send them." : "Partners get fewer parts than you see here. Download it to check before you send it."}</p><details><summary>See which {left.length === 1 ? "one is" : `${left.length} are`} left out</summary><ul>{left.map((x, i) => <li key={i}>{x}</li>)}</ul></details></>
           : <p>Partners get every part. Counts from 1 to 9 show as “under 10”.</p>}</div>}
         <Page spec={spec} covers={scoped?.covers} scoped={scoped?.spec} waiting={!!scoped?.pending} phone={phone} mode="edit" scale={scale} selected={sel} dropping={dropping} final={printing} sheetGap={printing ? 0 : 30} onSelect={select} onPages={setPages}
-          onQuery={(id, q) => { const s = spec.sections.find((x) => x.id === id); if (s) setSec({ ...s, query: q }); }} onGrab={grab} blank={<Starts add={add} borrow={() => setDlg("borrow")} />} onKeyMove={move} onPutBack={(id) => { const s = spec.sections.find((x) => x.id === id); if (s) setSec(putBack(s)); }} />
+          onQuery={(id, q) => { const s = spec.sections.find((x) => x.id === id); if (s) setSec({ ...s, query: q }); }} typing={typing} onType={ON_PAGE ? setTyping : undefined} onText={keepText} say={say} hand={{ more: phone ? () => { hold(sel); setOpen("panel"); } : undefined, step: move, set: setSec, copy, remove, first: spec.sections[0]?.id ?? null, last: spec.sections.at(-1)?.id ?? null }} onGrab={grab} blank={<Starts add={add} borrow={() => setDlg("borrow")} />} onKeyMove={move} onPutBack={(id) => { const s = spec.sections.find((x) => x.id === id); if (s) setSec(putBack(s)); }} />
         {scoped && scoped.notes.length > 0 && <p className="desk-note">{scoped.notes.slice(0, 2).join(" ")}</p>}
         {app.theme === "night" && <p className="desk-note">Shown dark on this screen. Files and paper come out black on white.</p>}
       </div>
@@ -169,7 +173,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
       {cur ? <>
         <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === "change"} onClick={() => setTab("change")}>Change</button>{cur.show !== "text" && <button role="tab" aria-selected={tab === "counted"} onClick={() => setTab("counted")}>How is this counted?</button>}<button className="icon-btn drawer-x" aria-label="Close" onClick={closeTools}><Icon n="x" /></button></div>
         <div className="panel-in" key={cur.id + tab}>{tab === "change" || cur.show === "text" ? <ChangePanel section={cur} spec={spec} onChange={setSec} onSpec={onSpec} say={say} /> : cur.data ? <SuppliedCounted section={cur} focus={focus} /> : <CountedPanel section={shownSection!} spec={shownSpec} focus={focus} onFocus={setFocus} />}</div>
-        <div className="panel-foot"><button className="icon-btn" aria-label="Move up" title="Move up" disabled={spec.sections[0]?.id === cur.id} onClick={() => move(cur.id, -1)}><Icon n="up" /></button><button className="icon-btn" aria-label="Move down" title="Move down" disabled={spec.sections.at(-1)?.id === cur.id} onClick={() => move(cur.id, 1)}><Icon n="down" /></button><button className="icon-btn" aria-label="Duplicate" title="Duplicate" onClick={() => insert({ ...clone(cur), id: uid() })}><Icon n="copy" /></button><button className="btn small quiet danger" title="Remove (Delete)" onClick={() => remove(cur)}><Icon n="trash" s={16} />Remove</button></div>
+        <div className="panel-foot"><button className="icon-btn" aria-label="Move up" title="Move up" disabled={spec.sections[0]?.id === cur.id} onClick={() => move(cur.id, -1)}><Icon n="up" /></button><button className="icon-btn" aria-label="Move down" title="Move down" disabled={spec.sections.at(-1)?.id === cur.id} onClick={() => move(cur.id, 1)}><Icon n="down" /></button><button className="icon-btn" aria-label="Duplicate" title="Duplicate" onClick={() => copy(cur)}><Icon n="copy" /></button><button className="btn small quiet danger" title="Remove (Delete)" onClick={() => remove(cur)}><Icon n="trash" s={16} />Remove</button></div>
       </> : <><div className="tabs"><h2>This report</h2><button className="icon-btn drawer-x" aria-label="Close" onClick={closeTools}><Icon n="x" /></button></div><div className="panel-in"><ReportPanel spec={spec} onSpec={onSpec} say={say} /><p className="hint">Records that came in later are included.</p></div></>}
     </aside>
     <div className="scrim" onClick={() => setOpen("")} />

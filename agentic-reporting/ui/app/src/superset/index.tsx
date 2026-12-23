@@ -11,7 +11,7 @@ import { fmt, PackCtx, uid } from "../lib";
 import { openReport, type OpenReport } from "../openReport";
 import { Dialog } from "../Popover";
 import type { Col, Data, Measure, Dimension, Query, Section, Spec } from "../types";
-import { draftOf, fromModel, mayRead, update, webLink, type Change, type Given, type Merged, type Part } from "./draft.ts";
+import { draftOf, fromModel, mayRead, update, webLink, type Change, type Given, type Merged, type Part, newsSince } from "./draft.ts";
 
 /* ---------- asking our server ---------- */
 async function get(path: string, body?: unknown) {
@@ -55,7 +55,7 @@ const names = (l: string[]) => l.map((x) => `“${x}”`).join(", ");
 export function DraftLine({ spec }: { spec: Spec }) {
   const d = draftOf(spec), [gone, setGone] = useState(hiddenLines), [list, setList] = useState(false), [news, setNews] = useState<"" | "yes" | "busy" | "later" | "gone">(""), [err, setErr] = useState("");
   const done = arrived.value?.key === d?.key ? arrived.value : null;
-  const who = person.value.id, dash = d?.dashboard ?? "", since = d?.changedAt ?? "";
+  const who = person.value.id, dash = d?.dashboard ?? "", since = newsSince(d);
   // Has the dashboard moved on? Asked when the report opens and when the person comes back to this window.
   useEffect(() => {
     if (!dash || !since) return; let on = true, last = 0; setNews("");
