@@ -23,7 +23,7 @@ export const MISSING = Object.keys(ASK_BACK);
 const SAY = {
   too_many: `That is too much for one answer. I can give up to ${MAX_CHECKS} answers at a time. Which part first?`,
   read_only: "I can add a campaign, but I cannot change anything that is already in the calendar. To edit or cancel your campaign, open it in the calendar. To plan together or record a decision, use the Overlaps tab.",
-  unsupported: "The calendar does not hold that. It knows each campaign's name, type, organisation, districts, dates and status, and its overlaps, decisions, joint rounds and objections from districts.",
+  unsupported: "The calendar does not hold that. It knows each campaign's name, type, organisation, districts, dates and status, and its overlaps, decisions, merges and objections from districts.",
   unrelated: "I can only answer questions about the campaigns in this calendar.",
 };
 
@@ -42,18 +42,18 @@ const fromPlan = (input, context) => {
 /** Questions about the calendar itself. Claude only chooses the topic. */
 const HELP = {
   clash: "A clash is two campaigns in the same district, on the same days or up to 7 days apart, that get in each other's way. They deliver the same thing, or need the same health workers and households. Usually one moves its dates.",
-  combine: "A chance to combine is two campaigns, close in place and time, that one visit could deliver together, such as polio and vitamin A. Usually you plan a joint round. It is a suggestion, and you decide.",
-  joint_round: "In a joint round, organisations deliver their campaigns together and agree on dates, who leads, and what they share: the same visit, staff, transport or training. To plan one, open the Overlaps tab and choose Plan a joint round.",
+  combine: "A chance to combine is two campaigns, close in place and time, that one visit could deliver together, such as polio and vitamin A. Usually you merge them into one bar. It is a suggestion, and you decide.",
+  joint_round: "Merging shows two campaigns as one bar in the districts they share. Drag one bar onto the other in the calendar, or open a campaign and choose Merge with. If both are yours, it happens at once. If the other belongs to another organisation, they have to agree first. A coordinator answers for HCM. Either side can separate them again, and the campaigns themselves do not change.",
   status: "Planned: the dates may still change. Confirmed: the dates are fixed. Completed: it has finished. Cancelled: it will not take place, and it is left out of overlaps.",
   add: "Tell me the type, districts and dates, and I will ask for what is missing. Or choose Add campaign. You need to be signed in to save it.",
   import: "Choose Import and paste your plan, or choose a file. You check every campaign before it is published.",
   change: "Open your campaign in the calendar and choose Edit. Only the organisation that owns a campaign can change it. A campaign that is in HCM is changed there.",
-  decide: "Open the Overlaps tab. There you can record that dates need to change, that there is no problem, or plan a joint round. Everyone can see the decision.",
+  decide: "Open the Overlaps tab. There you can record that dates need to change, that there is no problem, or merge the two campaigns. Everyone can see the decision.",
   follow: "Choose Follow to put the calendar into Google, Outlook or Apple Calendar, or to get emails about a district.",
   sign_in: "Viewing needs no account. To add campaigns, choose Sign in or join. A new organisation gets an access code straight away.",
-  hcm: "Campaigns in HCM appear here by themselves, and their dates follow HCM. A partner can ask to run its campaign in HCM, and a coordinator then creates a draft there.",
-  visibility: "Everyone can see campaigns, overlaps, decisions and joint rounds. Microplan links, health workers' names and email addresses are shown only to those who need them.",
-  ai: "Claude, an AI service, reads your question. The calendar's own rules find the answer. For an unusual question, Claude writes a search, and the calendar runs it. Claude is not shown the result.",
+  hcm: "Campaigns in HCM appear here by themselves, and their dates follow HCM. Partners add their own campaigns here. Campaigns that run in HCM are created in HCM.",
+  visibility: "Everyone can see campaigns, overlaps, decisions and merges. Microplan links, health workers' names and email addresses are shown only to those who need them.",
+  ai: "Claude, an AI service, reads your question. The calendar's own rules find the answer. For an unusual question, Claude writes a search, and the calendar runs it. Claude is not shown the result. When you merge two campaigns, Claude also writes a suggestion. For that it is sent their types, dates, districts and results, without names.",
   abilities: "I can list, count, compare and add up campaigns, check dates, find clear dates, find overlaps and ways to settle them, and add a campaign. If a question is unusual, I try a special search.",
 };
 export const TOPICS = Object.keys(HELP);
@@ -111,7 +111,7 @@ const suggest = (checks, answers, { nameOf, today }, open) => {
   if (c.check === "dates") {
     if (a.passed) return [whenFree];
     if (a.free) return [add(a.free, c, open), month(start)];
-    return [a.clear && ask(`What about ${readableRange(a.clear.start, a.clear.end)}?`, { check: "dates", district, ...a.clear, category }), a.combine && ask("Could we do a joint round?", { ...c, only: "combine" }), month(start)];
+    return [a.clear && ask(`What about ${readableRange(a.clear.start, a.clear.end)}?`, { check: "dates", district, ...a.clear, category }), a.combine && ask("Could we merge with another campaign?", { ...c, only: "combine" }), month(start)];
   }
   const which = { state: c.state, organisation: c.organisation, status: c.status, source: c.source, name: c.name, include_past: c.include_past, min_days: c.min_days, max_days: c.max_days }; // a follow-up keeps what was asked
   if (c.check === "count") {

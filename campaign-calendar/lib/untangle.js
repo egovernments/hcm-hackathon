@@ -38,7 +38,7 @@ export const untangle = (all, { month, today, windowDays, settled = new Set(), f
     if (!open.length) break;
     const candidates = [...new Map(open.flatMap((o) => [o.a, o.b]).filter((c) => canMove(c) && !done.has(c.id)).map((c) => [c.id, c])).values()];
     const best = candidates.map((c) => ({ c, settles: clashesOf(c), free: nearestFree(c, { campaigns, today, windowDays, settled }) })).filter((x) => x.free)
-      .sort((x, y) => y.settles.length - x.settles.length || (x.c.status === "confirmed") - (y.c.status === "confirmed") || (x.c.source === "HCM" || Boolean(x.c.inHcm)) - (y.c.source === "HCM" || Boolean(y.c.inHcm)) || x.free.days - y.free.days || x.c.id.localeCompare(y.c.id))[0];
+      .sort((x, y) => y.settles.length - x.settles.length || (x.c.status === "confirmed") - (y.c.status === "confirmed") || (x.c.source === "HCM") - (y.c.source === "HCM") || x.free.days - y.free.days || x.c.id.localeCompare(y.c.id))[0];
     if (!best) break;
     const { moved } = best.free;
     done.add(moved.id);

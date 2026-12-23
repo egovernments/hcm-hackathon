@@ -1,30 +1,35 @@
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { MAX_ENTRIES, MAX_QUESTION, readForm, replyTo } from "./lib/ask.js";
+import { factsAbout, readAdvice } from "./lib/advice.js";
 import { isIn, openDraft, stepOf } from "./lib/ask-add.js";
 import { copyFor, runQuery, search } from "./lib/search.js";
 import { list as listOfValues, packed } from "./lib/plan.js";
-import { CATEGORIES, hcmTypeOf } from "./lib/categories.js";
+import { CATEGORIES } from "./lib/categories.js";
 import { PlanTooLong } from "./lib/claude.js";
 import { COLUMNS, STATUSES, checkEntries, districtFinder, isTemplate, parseCsv, readDate, readLink, readTable, validateCampaign } from "./lib/csv.js";
 import { addDays, dayInZone, daysBetween, isDay, readableRange } from "./lib/dates.js";
 import { UnreadableFile, readUpload } from "./lib/files.js";
-import { HcmRefused } from "./lib/hcm.js";
 import { progressOf } from "./lib/facts.js";
 import { buildIcs } from "./lib/ics.js";
 import { matchRows } from "./lib/match.js";
 import { orgTopic } from "./lib/notify.js";
 import { REASONS } from "./lib/replies.js";
 import { tangledMonths, untangle } from "./lib/untangle.js";
+import { SheetProblem, fetchSheet as readLinkedSheet, sheetUrl } from "./lib/sheet.js";
+import { planState } from "./lib/plans.js";
 import { SHARED, activeRoundOf, actsFor, termsOf, withRounds } from "./lib/rounds.js";
 import { findOverlaps, overlapsWith, suggestClearDates } from "./lib/overlaps.js";
 import { KINDS, NEARBY, WITHIN, findWorkers, kindOf, typeKey } from "./lib/workers.js";
 
-const FILES = { "/": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/layout.js": ["layout.js", "text/javascript"], "/style.css": ["style.css", "text/css"], "/icon.svg": ["icon.svg", "image/svg+xml"] };
+import { typeOf } from "./public/parts.js";
+
+const FILES = { "/": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/parts.js": ["parts.js", "text/javascript"], "/layout.js": ["layout.js", "text/javascript"], "/fit.js": ["fit.js", "text/javascript"], "/drag.js": ["drag.js", "text/javascript"], "/style.css": ["style.css", "text/css"], "/icon.svg": ["icon.svg", "image/svg+xml"] };
 const MAX_BODY = 1024 * 1024, MAX_FILE = 4 * 1024 * 1024;
 const MAX_ROWS = 200, MAX_PLAN = 60000; // characters
 const FRESH_DAYS = 14;
 const MAX_IN_ROUND = 8;
+const REPLY_DAYS = 7;
 const MAX_CAMPAIGNS = 300; // for each organisation, so one cannot slow the calendar for everyone
 const HEADERS = {
   "content-security-policy": "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
@@ -50,22 +55,24 @@ const readBody = async (req, max) => {
 /** Slows down guessing and mail flooding. In memory, so it is per server process. */
 const createLimiter = (limit, windowMs, message = "Too many attempts. Try again in a few minutes.") => {
   const hits = new Map();
-  return (key) => {
+  /** With `count` false it only asks whether the limit is reached. */
+  return (key, count = true) => {
     const now = Date.now();
     if (hits.size > 5000) hits.clear();
     const recent = (hits.get(key) || []).filter((t) => now - t < windowMs);
     if (recent.length >= limit) throw new HttpError(429, message);
-    hits.set(key, [...recent, now]);
+    if (count) hits.set(key, [...recent, now]);
   };
 };
 
-export const createApp = ({ store, notifier, config, sync = null, syncState = {}, readQuestion = null, writeQuery = null, readPlan = null, readKind = null, createDraft = null, now = () => Date.now() }) => {
+export const createApp = ({ store, notifier, config, sync = null, syncState = {}, readQuestion = null, writeQuery = null, readPlan = null, readKind = null, advise = null, fetchSheet = readLinkedSheet, now = () => Date.now() }) => {
   const today = () => dayInZone(now(), config.timeZone);
   const limitSignIn = createLimiter(10, 600000), limitMail = createLimiter(5, 600000), limitJoin = createLimiter(5, 600000);
   // Each question costs money: a limit for one person, and one for everybody together
   const limitSearch = createLimiter(60, 600000, "That is a lot of searches. Try again in a few minutes.");
   const limitAsk = createLimiter(20, 600000, "That is a lot of questions. Try again in a few minutes."), limitAskAll = createLimiter(config.askDailyLimit ?? 300, 86400000, "The calendar has answered its limit of questions for today. Everything else still works.");
   const limitPlan = createLimiter(8, 600000, "That is a lot of plans. Try again in a few minutes, or use the template."), limitPlanAll = createLimiter(config.planDailyLimit ?? 100, 86400000, "The calendar has read its limit of plans for today. Files made from the template still work.");
+  const limitAdvice = createLimiter(20, 600000, "That is a lot of suggestions. Try again in a few minutes.");
   const alertSoon = () => notifier.run().catch((e) => console.error("Alerts failed:", e.message));
   const changed = () => { store.overlaps(config.windowDays); alertSoon(); };
   const districtName = (code) => store.one("SELECT name FROM districts WHERE code = ?", code)?.name || code;
@@ -100,12 +107,13 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     return {
       partnersActive: new Set(partner.map((c) => c.orgId)).size, campaigns: campaigns.length,
       outsideHcmPercent: share(partner.length, campaigns.length),
-      freshPercent: share(partner.filter((c) => c.inHcm || now() - c.updated < FRESH_DAYS * 86400000).length, partner.length), freshDays: FRESH_DAYS,
+      freshPercent: share(partner.filter((c) => now() - c.updated < FRESH_DAYS * 86400000).length, partner.length), freshDays: FRESH_DAYS,
       overlapsFlagged: flagged.length, overlapsActedBeforeStart: acted.length, jointRounds: rounds.filter((r) => ["agreed", "done"].includes(r.status)).length,
       emailSubscribers: store.one("SELECT count(*) n FROM subscribers WHERE confirmed = 1").n, alertsSent: count("alert_sent"), icsDownloads: count("ics_fetched"), imports: count("import_saved"), questions: count("question_asked"), districtReplies: count("district_reply"), emailUpdates: count("updated_by_email"),
     };
   };
 
+  const limitSheet = createLimiter(12, 600000);
   const checkRoom = (org) => {
     if (store.one("SELECT count(*) n FROM campaigns WHERE org_id = ?", org.id).n > MAX_CAMPAIGNS) throw new HttpError(400, `An organisation can have at most ${MAX_CAMPAIGNS} campaigns`);
   };
@@ -115,15 +123,6 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       const existing = store.one("SELECT org_id FROM campaigns WHERE id = ?", id);
       if (!existing) throw new HttpError(404, "Campaign not found");
       if (existing.org_id !== org.id) throw new HttpError(403, "Only the organisation that owns a campaign can change it");
-      if (sending.has(id)) throw new HttpError(409, "This campaign is being sent to HCM. Try again in a minute.");
-      if (store.hcmRequests().get(id)?.reference) {
-        // HCM does not hold the microplan link, so the owner can still change that and nothing else
-        if (Object.keys(input).join() !== "microplan") throw new HttpError(409, "This campaign is now in HCM. Change it there.");
-        const typed = String(input.microplan ?? "").trim(), link = typed && readLink(typed);
-        if (link === null) throw new HttpError(400, "Microplan link must be a full address that starts with https://");
-        store.run("UPDATE campaigns SET microplan = ? WHERE id = ?", link, id);
-        return { id, result: "updated" };
-      }
     }
     const { errors, value } = validateCampaign(input, districtFinder(store.districts()), today());
     if (errors) throw new HttpError(400, errors.join(". "), { errors });
@@ -140,8 +139,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
   /* Many campaigns at once: from a file, or from a plan the AI has read. */
   /** Checks each row and finds the campaign it is about, if this organisation already has it. */
   const checkPlan = (org, entries) => {
-    const originals = store.originals();
-    const mine = org ? store.campaigns().filter((c) => c.orgId === org.id).map((c) => ({ ...c, original: originals.get(c.id) })) : [];
+    const mine = org ? store.campaigns().filter((c) => c.orgId === org.id) : [];
     const rows = checkEntries(entries, districtFinder(store.districts()), today());
     const matches = matchRows(rows.map((r, i) => (r.value && !entries[i].skip ? { ...r.value, asNew: entries[i].asNew } : null)), mine, today());
     return rows.map((r, i) => {
@@ -150,10 +148,12 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       return { ...r, entry, match, value: match ? { ...r.value, ...(text(entry.status) ? {} : { status: match.status }), ...(text(entry.source) && entry.source !== "Imported plan" ? {} : { source: match.source }) } : r.value };
     });
   };
+  /** What saving a row would do: add a campaign, change one, or nothing. */
+  const actionOf = ({ value, match }) => (!value ? null : !match ? "new" : ["name", "category", "start", "end", "status"].every((k) => match[k] === value[k]) && [...match.districts].sort().join() === [...value.districts].sort().join() ? "same" : "update");
   const summary = (plan) => ({ total: plan.length, valid: plan.filter((r) => r.value).length, errors: plan.filter((r) => r.errors).map(({ line, name, errors }) => ({ line, name, errors })) });
   /** What the person sees before publishing: each row as read, what is missing, and what else is planned there. */
   const planReport = (org, entries) => {
-    const find = districtFinder(store.districts()), plan = checkPlan(org, entries), linked = store.originals();
+    const find = districtFinder(store.districts()), plan = checkPlan(org, entries);
     const replaced = new Set(plan.flatMap((r) => (r.match ? [r.match.id] : [])));
     const drafts = plan.map((r, i) => (r.value && !r.entry.skip ? { ...r.value, id: `row-${i}`, org: "in this plan" } : null));
     const others = [...store.campaigns().filter((c) => !replaced.has(c.id)), ...drafts.filter(Boolean)];
@@ -161,7 +161,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     return { ...summary(plan), rows: plan.map(({ line: number, errors = [], value, entry, match }, i) => {
       const asked = (Array.isArray(entry.districts) ? entry.districts : []).map((d) => line(d, 120)).filter(Boolean), known = asked.map(find);
       const over = Boolean(value) && value.end < today();
-      const action = !value ? null : !match ? "new" : linked.has(match.id) ? "hcm" : ["name", "category", "start", "end", "status"].every((k) => match[k] === value[k]) && [...match.districts].sort().join() === [...value.districts].sort().join() ? "same" : "update";
+      const action = actionOf({ value, match });
       return {
         line: number, errors, over, action, was: action === "update" ? { start: match.start, end: match.end } : null,
         entry: {
@@ -169,9 +169,101 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
           status: STATUSES.includes(line(value?.status ?? entry.status, 20).toLowerCase()) ? line(value?.status ?? entry.status, 20).toLowerCase() : "planned", source: line(entry.source, 60), reference: line(entry.reference, 80), ...(entry.microplan === undefined ? {} : { microplan: line(entry.microplan, 500) }),
         },
         unknown: asked.filter((_, n) => typeof known[n] !== "string"), quote: line(entry.quote, 300), organiser: line(entry.organiser, 80), worked: Array.isArray(entry.worked) ? entry.worked.map((w) => line(w, 20)).slice(0, 5) : [],
-        overlaps: drafts[i] && !over && value.status !== "cancelled" ? overlapsWith(drafts[i], others, config.windowDays).filter((o) => o.other.end >= today()).map(({ other, type, reason, districts }) => ({ type, reason, districts, other: { name: other.name, org: other.org, start: other.start, end: other.end } })) : [],
+        overlaps: drafts[i] && !over && value.status !== "cancelled" ? overlapsWith(drafts[i], others, config.windowDays).filter((o) => o.other.end >= today()).map(({ other, type, reason, districts }) => ({ type, reason, districts, other: { name: other.name, org: other.org, category: other.category, status: other.status, start: other.start, end: other.end } })) : [],
       };
     }) };
+  };
+
+  /** Saves the good rows of a checked plan. Returns how many were added and changed, and which campaigns they are. */
+  const savePlan = (org, plan) => {
+    const counts = { created: 0, updated: 0, unchanged: 0 }, ids = [];
+    plan.filter((r) => r.value && !r.entry.skip).forEach(({ value, match }) => {
+      const { id, result } = match ? store.saveCampaign(org.id, value, match.id) : store.addCampaign(org.id, value);
+      counts[result]++; ids.push(id);
+      if (result === "unchanged") store.confirmCampaign(org.id, id); // sending the same row again says it still holds
+    });
+    checkRoom(org);
+    return { counts, ids };
+  };
+
+  /* An organisation's own sheet, read every day, so that nothing has to be entered twice. */
+  const SHEET_MS = 23 * 3600000, FEW = 5;
+  const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const readSheet = async (org, url) => {
+    const upload = readUpload(await fetchSheet(url)), tables = upload.sheets?.map((s) => s.rows) ?? (upload.text ? [parseCsv(upload.text)] : []), table = tables.find(isTemplate);
+    if (!table) throw new SheetProblem(`The sheet needs these columns in its first row: ${COLUMNS.slice(1, 6).join(", ")}. Our template has them.`);
+    const { fatal, entries } = readTable(table, districtFinder(store.districts()));
+    if (fatal) throw new SheetProblem(fatal);
+    // What was already over before the calendar knew the sheet stays out of it
+    return checkPlan(org, entries).map((r) => (r.value && !r.match && r.value.end < today() ? { ...r, entry: { ...r.entry, skip: true } } : r));
+  };
+  /** Publishes what the sheet says now. Many changes at once may be a mistake in the sheet, so those wait for its owner. */
+  const applySheet = async (org, { url, known, note: before = "" }, { sure = false } = {}) => {
+    const save = (x) => store.saveSheet(org.id, { url, known, news: x.note !== before, ...x });
+    let plan;
+    try { plan = await readSheet(org, url); } catch (e) {
+      if (!(e instanceof SheetProblem || e instanceof UnreadableFile)) throw e;
+      if (sure) throw new HttpError(400, e.message);
+      return save({ state: "problem", note: e.message });
+    }
+    const changes = plan.filter((r) => !r.entry.skip && ["new", "update"].includes(actionOf(r))).length;
+    if (!sure && changes > Math.max(FEW, known.length / 2)) return save({ state: "held", note: `${count(changes, "campaign")} would change at once, so nothing was published. Look at the sheet, then publish it.` });
+    let saved;
+    try { saved = store.transaction(() => savePlan(org, plan)); } catch (e) {
+      if (sure || !(e instanceof HttpError)) throw e;
+      return save({ state: "problem", note: e.message });
+    }
+    const { counts: { created, updated }, ids } = saved, bad = plan.filter((r) => r.errors), here = new Map(store.campaigns().map((c) => [c.id, c]));
+    // A row that is gone may be a mistake too. Its campaign stays until its owner cancels it
+    const gone = known.filter((id) => !ids.includes(id)).map((id) => here.get(id)).filter((c) => c && canRun(c));
+    const done = [created && `${created} added`, updated && `${updated} changed`].filter(Boolean).join(", ");
+    const note = [done ? `${done}. Published.` : "Nothing new in the sheet.", bad.length && `${count(bad.length, "row")} could not be read: ${bad.slice(0, 3).map((r) => `row ${r.line}, ${r.errors[0]}`).join("; ")}.`, gone.length && `No longer in the sheet: ${gone.slice(0, 3).map((c) => c.name).join(", ")}${gone.length > 3 ? ` and ${gone.length - 3} more` : ""}. Cancel ${gone.length === 1 ? "it" : "them"} here if ${gone.length === 1 ? "it" : "they"} will not take place.`].filter(Boolean).join(" ");
+    save({ state: bad.length || gone.length ? "look" : "ok", known: [...ids, ...gone.map((c) => c.id)], note, news: Boolean(created || updated) || ((bad.length || gone.length) > 0 && note !== before) });
+    store.log("sheet_read", org.id, { created, updated, errors: bad.length });
+    if (created || updated) changed();
+  };
+  const onSheet = async (org, body) => {
+    const old = store.sheet(org.id);
+    if (body.action === "remove") { store.dropSheet(org.id); return { ok: true }; }
+    limitSheet(org.id);
+    if (["read", "publish"].includes(body.action)) {
+      if (!old) throw new HttpError(404, "No sheet is linked");
+      await applySheet(org, old, { sure: body.action === "publish" });
+      alertSoon();
+      return { ok: true };
+    }
+    const url = sheetUrl(body.url) && String(body.url).trim();
+    if (!url) throw new HttpError(400, "Use a full link that starts with https://");
+    if (body.action === "link") { await applySheet(org, { url, known: old?.known ?? [] }, { sure: true }); return { ok: true }; }
+    let plan;
+    try { plan = await readSheet(org, url); } catch (e) { if (e instanceof SheetProblem || e instanceof UnreadableFile) throw new HttpError(400, e.message); throw e; }
+    if (!plan.length) throw new HttpError(400, "There are no campaigns in this sheet yet");
+    return planReport(org, plan.map((r) => r.entry));
+  };
+  /** Runs every hour. Each sheet is read once a day. */
+  const readSheets = async () => {
+    for (const sheet of store.sheets()) {
+      if (Date.now() - sheet.checked < SHEET_MS) continue;
+      const org = store.one("SELECT id, name, role FROM orgs WHERE id = ?", sheet.org_id);
+      try { await applySheet(org, sheet); } catch (e) { console.error("A linked sheet could not be read:", e.name); } // never the link
+    }
+  };
+
+  /** A coordinator accepts a partner's plan, or says what should change. */
+  const answerPlan = (org, id, body) => {
+    if (org.role !== "coordinator") throw new HttpError(403, "Only a coordinator can answer a plan");
+    const c = store.campaigns().find((x) => x.id === id);
+    if (!c) throw new HttpError(404, "Campaign not found");
+    if (c.source === "HCM") throw new HttpError(409, "This campaign is in HCM, so it needs no answer here");
+    if (c.orgId === org.id) throw new HttpError(409, "This is your own campaign");
+    if (!canRun(c)) throw new HttpError(409, "This campaign is over or cancelled");
+    if (!["accepted", "change"].includes(body.answer)) throw new HttpError(400, "Unknown answer");
+    if (body.start !== undefined && (body.start !== c.start || body.end !== c.end)) throw new HttpError(409, "The dates changed a moment ago. Look at them again.");
+    if (body.answer === "change" && !text(body.reason)) throw new HttpError(400, "Say what should change, so the owner knows what to do next");
+    store.answerPlan(c, body.answer, text(body.reason), org.name);
+    store.log("plan_answered", org.id, { answer: body.answer });
+    alertSoon();
+    return { ok: true };
   };
 
   const confirmOne = (org, id) => {
@@ -180,60 +272,9 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     return { ok: true };
   };
 
-  /* A draft in HCM: the owner asks, a coordinator creates it. */
-  const sending = new Set(); // so that pressing twice makes one draft
-  const hcmProblem = (c) => (!hcmTypeOf(c.category) ? `HCM has no campaign type for ${c.category}.` : c.name.length < 2 ? "HCM needs a longer name." : c.start <= today() ? "HCM needs a start date after today." : c.end <= c.start ? "HCM needs an end date after the start date." : null);
   const canRun = (c) => ["planned", "confirmed"].includes(c.status) && c.end >= today();
-  /** What the owner and coordinators see about it. Everyone else sees only the number of a finished one. */
-  const hcmState = (org, c, request) => {
-    if (!createDraft || !org || c.source === "HCM" || c.inHcm || !canRun(c) || (org.id !== c.orgId && org.role !== "coordinator") || (!request && !hcmTypeOf(c.category))) return {};
-    return { hcm: { status: request?.status ?? null, by: request?.by, reason: request?.reason, at: request?.at, problem: hcmProblem(c) } };
-  };
-  const onHcm = async (org, id, body) => {
-    if (!createDraft) throw new HttpError(503, "This server is not connected to HCM");
-    const campaign = store.campaigns().find((c) => c.id === id);
-    if (!campaign) throw new HttpError(404, "Campaign not found");
-    const asked = store.hcmRequests().get(id)?.status === "asked";
-    if (campaign.inHcm) throw new HttpError(409, `This campaign is already in HCM: ${campaign.inHcm}`);
-    if (sending.has(id)) throw new HttpError(409, "The draft is already being created");
-    if (["ask", "withdraw"].includes(body.action)) {
-      if (campaign.orgId !== org.id || campaign.source === "HCM") throw new HttpError(403, "Only the organisation that owns a campaign can ask for this");
-      if (body.action === "withdraw") { if (asked) store.dropHcmRequest(id); return { ok: true }; }
-      if (asked) return { ok: true };
-    } else if (["create", "decline"].includes(body.action)) {
-      if (org.role !== "coordinator") throw new HttpError(403, "Only a coordinator can answer this");
-      if (!asked) throw new HttpError(409, "No one is asking for this any more");
-    } else throw new HttpError(400, "Unknown action");
-    if (body.action === "decline") {
-      if (!text(body.reason)) throw new HttpError(400, "Say why, so the owner knows what to do next");
-      store.setHcmRequest(id, "declined", org.name, text(body.reason));
-      store.log("hcm_draft_declined", org.id);
-      alertSoon();
-      return { ok: true };
-    }
-    const problem = canRun(campaign) ? hcmProblem(campaign) : "This campaign is over or cancelled.";
-    if (problem) throw new HttpError(400, problem);
-    if (body.action === "ask") {
-      store.setHcmRequest(id, "asked", org.name);
-      store.log("hcm_draft_asked", org.id);
-      alertSoon();
-      return { ok: true };
-    }
-    sending.add(id);
-    try {
-      const reference = await createDraft(campaign);
-      store.joinHcm(id, reference, org.name);
-      store.log("hcm_draft_created", org.id);
-      changed();
-      return { reference };
-    } catch (e) {
-      if (e instanceof HcmRefused) throw new HttpError(409, e.message);
-      console.error("HCM draft failed:", e.message, (e.codes || []).join());
-      throw new HttpError(502, "HCM did not answer as expected, so nothing has changed here. Try again in a few minutes. It will not be created twice.");
-    } finally { sending.delete(id); }
-  };
-
   const text = (v) => String(v ?? "").trim().slice(0, 300);
+  const sheetFor = (org) => { const s = store.sheet(org.id); return s && { url: s.url, checked: s.checked, note: s.note, state: s.state }; };
 
   /** What the chat needs to check a form and to answer it. */
   const inRounds = (rounds) => new Set(rounds.filter((r) => ["proposed", "agreed", "review"].includes(r.status)).flatMap((r) => r.live.map((m) => m.campaignId)));
@@ -252,7 +293,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
   };
 
   /* What HCM's project service adds to a campaign, once it is launched there. */
-  const hcmNumber = (c) => (c.source === "HCM" ? c.reference : c.inHcm);
+  const hcmNumber = (c) => (c.source === "HCM" ? c.reference : null);
   /** Everyone sees how many people are to be reached. How far a campaign has come is for its owner, coordinators, and those whose campaigns meet it. */
   const factsFor = (org, overlaps) => {
     const facts = store.facts();
@@ -299,7 +340,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
   };
 
   /* Who to tell: workers by the campaigns they were assigned to before. They are HCM's people, so only coordinators see them, and only for a campaign that is in HCM. */
-  const isHcm = (c) => c.source === "HCM" || Boolean(c.inHcm);
+  const isHcm = (c) => c.source === "HCM";
   const mayTell = (org, c) => org?.role === "coordinator" && isHcm(c) && canRun(c) && c.districts.length > 0;
   const toldState = (org, c, messages) => {
     if (!messages || !mayTell(org, c)) return {};
@@ -357,7 +398,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
 
   /** What anyone may see of a joint round. */
   const openRound = (r) => ({
-    id: r.id, status: r.status, districts: r.districts, shared: r.shared, start: r.start, end: r.end, replyBy: r.replyBy, late: r.late, note: r.note, lead: orgName(r.lead), createdBy: orgName(r.createdBy), changes: r.changes.map((x) => x.text), blocked: r.blocked, started: r.started,
+    id: r.id, status: r.status, districts: r.districts, shared: r.shared, start: r.start, end: r.end, replyBy: r.replyBy, late: r.late, note: r.note, lead: orgName(r.lead), createdBy: orgName(r.createdBy), changes: r.changes.map((x) => x.text), blocked: r.blocked, started: r.started, merge: Boolean(r.merge), split: r.split ?? null,
     members: r.members.map((m) => ({ campaign: m.campaignId, answer: m.answer, reason: m.reason, by: m.by, how: m.how, look: r.look.includes(m.campaignId) })),
   });
 
@@ -414,13 +455,71 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     return changeRound(org, id, (r) => agree(org, r, campaigns.filter((c) => actsFor(org, c))));
   };
 
+  /**
+   * Puts two campaigns into one bar. Nothing is changed in either. Whoever may act for both does it at once; otherwise
+   * the other organisation is asked first. A third one can join only when the same organisation acts for all of them.
+   */
+  const advised = new Map(); // by the facts it is about, so that the same question is paid for once
+  /** What the AI makes of merging two campaigns. Past results are used only for the people who may see them. */
+  const adviceOn = async (org, body, ip) => {
+    if (!advise) throw new HttpError(503, "AI suggestions are not set up on this server");
+    const all = store.campaigns(), ids = Array.isArray(body.campaigns) ? [...new Set(body.campaigns.map(String))] : [], [a, b] = ids.map((id) => all.find((c) => c.id === id));
+    if (ids.length !== 2 || !a || !b) throw new HttpError(400, "Choose two campaigns");
+    const mine = (c) => org.role === "coordinator" || actsFor(org, c);
+    if (!mine(a) && !mine(b)) throw new HttpError(403, "One of the two campaigns must be yours");
+    if (!a.districts.some((d) => b.districts.includes(d))) throw new HttpError(409, "They do not share a district");
+    const facts = store.facts(), past = (c) => (mine(c) ? store.pastResults(c.orgId) : []);
+    const about = factsAbout(a, b, { campaigns: all, districtName, today: today(), windowDays: config.windowDays, targets: (c) => facts.get(hcmNumber(c))?.targets || {}, sharedStaff: sharedFor(org)({ a, b }).shared?.staff || 0, past });
+    const sample = about.facts.some((f) => f.kind === "past") && [a, b].flatMap(past).some((p) => p.sample), key = JSON.stringify(about.facts);
+    if (!advised.has(key)) {
+      limitAdvice(ip); limitAskAll("all");
+      if (advised.size > 300) advised.clear();
+      store.log("merge_advice", org.id);
+      const answer = advise(about.facts).then((raw) => { const read = readAdvice(raw, about); if (!read) throw new Error("nothing in it could be checked"); return read; });
+      advised.set(key, answer);
+      answer.catch(() => advised.delete(key));
+    }
+    try { return { ...(await advised.get(key)), sample }; } catch (e) {
+      console.error("No merge suggestion:", e.status || e.name, e.status ? e.type || "" : e.message);
+      throw new HttpError(502, "The suggestion could not be written just now");
+    }
+  };
+  const mergeCampaigns = (org, body) => {
+    const ids = Array.isArray(body.campaigns) ? [...new Set(body.campaigns.map(String))] : [], known = new Map(store.campaigns().map((c) => [c.id, c])), [a, b] = ids.map((id) => known.get(id));
+    if (ids.length !== 2 || !a || !b) throw new HttpError(400, "Choose two campaigns");
+    if ([a, b].some((c) => c.status === "cancelled" || c.end < today())) throw new HttpError(409, "A campaign that is over or cancelled cannot be merged");
+    if (org.role !== "coordinator" && ![a, b].some((c) => actsFor(org, c))) throw new HttpError(403, "One of the two campaigns must be yours");
+    const active = store.rounds(today()).filter((r) => ["proposed", "agreed", "review"].includes(r.status)), roundOf = (c) => active.find((r) => r.live.some((m) => m.campaignId === c.id)), [ra, rb] = [roundOf(a), roundOf(b)];
+    if (ra && ra === rb) throw new HttpError(409, ra.status === "proposed" ? "These two are already waiting for approval" : "These two are already merged");
+    if (ra && rb) throw new HttpError(409, "Both are already merged with others. Separate one of them first.");
+    const overlap = store.overlaps(config.windowDays).find((o) => o.key === [a.id, b.id].sort().join("|"));
+    if (!overlap) throw new HttpError(409, a.districts.some((d) => b.districts.includes(d)) ? `They are more than ${config.windowDays} days apart, so one bar would not fit both` : "They do not share a district");
+    const into = ra || rb, added = ra ? b : a;
+    if (into) {
+      if (!into.merge || into.status !== "agreed" || ![...into.live.map((m) => m.campaign), added].every((c) => actsFor(org, c))) throw new HttpError(409, "One of them is already merged, and its other side would have to agree too. Separate it first, then merge again.");
+      if (into.live.length >= MAX_IN_ROUND) throw new HttpError(409, `One bar can hold at most ${MAX_IN_ROUND} campaigns`);
+      if (!into.districts.some((d) => added.districts.includes(d))) throw new HttpError(409, "All campaigns in one bar must share a district");
+      return changeRound(org, into.id, (r) => agree(org, { ...r, live: [...r.live, { campaign: added }] }, [added]));
+    }
+    const [start, end] = [a.start < b.start ? a.start : b.start, a.end > b.end ? a.end : b.end], lead = [a, b].find((c) => actsFor(org, c)) || a;
+    const id = store.transaction(() => {
+      const made = store.addRound({ districts: overlap.districts, shared: ["visit"], start, end, lead: lead.orgId, replyBy: addDays(today(), REPLY_DAYS), note: text(body.note), createdBy: org.id, gap: config.windowDays });
+      [a, b].forEach((c) => store.answerRound(made, c.id, { answer: "waiting" }));
+      store.run("UPDATE overlaps SET decision = NULL, note = NULL, decided_by = NULL, decided_at = NULL WHERE key = ?", overlap.key);
+      return made;
+    });
+    store.log("merge_asked", org.id, { districts: overlap.districts.length });
+    return changeRound(org, id, (r) => agree(org, r, [a, b].filter((c) => actsFor(org, c))));
+  };
+
   const answerRound = (org, id, body) => changeRound(org, id, (r) => {
     const mine = r.live.filter((m) => actsFor(org, m.campaign));
     if (!mine.length) throw new HttpError(403, "Only the organisations in this joint round can answer. A coordinator answers for HCM campaigns.");
     if (body.answer === "no") {
-      if (!text(body.reason)) throw new HttpError(400, "Say why, so the others know what to do next");
+      // Two bars instead of one needs no explanation. Turning down another organisation does
+      if (!text(body.reason) && !(r.merge && (r.agreedAt || r.createdBy === org.id))) throw new HttpError(400, "Say why, so the others know what to do next");
       // Once it is running, a side can still refuse a change, but not walk away from what it agreed
-      if (r.started && !r.blocked && mine.every((m) => m.answer === "yes" && !r.look.includes(m.campaignId))) throw new HttpError(409, "This joint round has started. If your campaign cannot go on, change its dates or cancel it. The others are told.");
+      if (!r.merge && r.started && !r.blocked && mine.every((m) => m.answer === "yes" && !r.look.includes(m.campaignId))) throw new HttpError(409, "This joint round has started. If your campaign cannot go on, change its dates or cancel it. The others are told.");
       mine.forEach((m) => store.answerRound(id, m.campaignId, { answer: "no", reason: text(body.reason), by: org.name, terms: m.terms }));
     } else if (body.answer === "yes") {
       if (r.blocked) throw new HttpError(409, `${r.changes.map((x) => x.text).join(" ")} Leave this joint round and plan a new one.`);
@@ -430,6 +529,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
   });
 
   const inviteToRound = (org, id, body) => changeRound(org, id, (r) => {
+    if (r.merge) throw new HttpError(409, "Merge the campaigns instead");
     if (org.role !== "coordinator" && !r.accepted.some((m) => m.campaign.orgId === org.id)) throw new HttpError(403, "Only an organisation that has accepted, or a coordinator, can invite others");
     const campaign = store.campaigns().find((c) => c.id === body.campaign);
     if (!campaign || campaign.status === "cancelled" || campaign.end < today()) throw new HttpError(404, "Campaign not found");
@@ -444,17 +544,20 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
 
   const routes = {
     "GET /api/bootstrap": ({ org }) => ({
-      org: org && { ...org, contact: store.one("SELECT email, confirmed FROM subscribers WHERE district = ? ORDER BY confirmed DESC", orgTopic(org.id)) ?? null }, today: today(), windowDays: config.windowDays, reasons: REASONS, categories: CATEGORIES, statuses: STATUSES, districts: store.districts(),
-      emailEnabled: notifier.enabled, askEnabled: Boolean(readQuestion), planEnabled: Boolean(readPlan), publicUrl: config.publicUrl, hcm: { live: Boolean(sync), lastSync: syncState.at || null, error: syncState.error || null, hidden: syncState.hidden || 0 },
+      org: org && { ...org, sheet: sheetFor(org), contact: store.one("SELECT email, confirmed FROM subscribers WHERE district = ? ORDER BY confirmed DESC", orgTopic(org.id)) ?? null }, today: today(), windowDays: config.windowDays, reasons: REASONS, categories: CATEGORIES, statuses: STATUSES, districts: store.districts(),
+      emailEnabled: notifier.enabled, askEnabled: Boolean(readQuestion), adviceEnabled: Boolean(advise), planEnabled: Boolean(readPlan), publicUrl: config.publicUrl, hcm: { live: Boolean(sync), lastSync: syncState.at || null, error: syncState.error || null, hidden: syncState.hidden || 0 },
     }),
     /** The microplan link goes only to its owner, coordinators, and the sides of a joint round that accepted. */
     "GET /api/campaigns": ({ org }) => {
       const links = org ? store.microplans() : new Map();
       const partners = new Set(org ? store.rounds(today()).filter((r) => r.agreedAt && r.status !== "ended" && r.accepted.some((m) => m.campaign.orgId === org.id)).flatMap((r) => r.accepted.map((m) => m.campaignId)) : []);
-      const requests = store.hcmRequests(), messages = org && store.hasWorkers() ? store.messages() : null, all = store.campaigns(), facts = factsFor(org, org ? findOverlaps(all, config.windowDays) : []);
-      return { campaigns: all.map((c) => ({ ...c, ...facts(c), ...hcmState(org, c, requests.get(c.id)), ...toldState(org, c, messages), ...(links.has(c.id) && (org.role === "coordinator" || c.orgId === org.id || partners.has(c.id)) ? { microplan: links.get(c.id) } : {}) })) };
+      const answers = planState(store, today()), hidden = (c) => (org && (org.role === "coordinator" || c.orgId === org.id) ? {} : { reference: undefined }); // an owner's own number is not public
+      const messages = org && store.hasWorkers() ? store.messages() : null, all = store.campaigns(), facts = factsFor(org, org ? findOverlaps(all, config.windowDays) : []);
+      return { campaigns: all.map((c) => ({ ...c, ...hidden(c), ...answers(c, org), ...facts(c), ...toldState(org, c, messages), ...(links.has(c.id) && (org.role === "coordinator" || c.orgId === org.id || partners.has(c.id)) ? { microplan: links.get(c.id) } : {}) })) };
     },
     "GET /api/rounds": () => ({ rounds: store.rounds(today()).filter((r) => r.members.length > 1).map(openRound) }),
+    "POST /api/merge/advice": ({ org, body, ip }) => adviceOn(requireOrg(org), body, ip),
+    "POST /api/merge": ({ org, body }) => mergeCampaigns(requireOrg(org), body),
     "POST /api/rounds": ({ org, body }) => proposeRound(requireOrg(org), body),
     "GET /api/overlaps": ({ query, org }) => {
       const shared = sharedFor(org);
@@ -465,6 +568,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       return { windowDays: days, overlaps: withRounds(findOverlaps(store.campaigns(), days).map((o) => { const s = saved.get(o.key); return { ...o, decision: s?.decision ?? null, note: s?.note ?? null, decidedBy: s?.decided_by ?? null }; }), store.rounds(today())).map((o) => ({ ...openOverlap(o), ...shared(o) })) };
     },
     "GET /api/metrics": () => metrics(),
+    "POST /api/sheet": ({ org, body }) => onSheet(requireOrg(org), body),
     /** Suggests which campaigns to move so that a month's clashes go away. Changes nothing. */
     "GET /api/untangle": ({ query }) => {
       const rounds = store.rounds(today()), overlaps = withRounds(store.overlaps(config.windowDays), rounds), months = tangledMonths(overlaps, today());
@@ -498,7 +602,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       if (!isDay(start) || !isDay(end) || end < start || daysBetween(start, end) > 730 || !districts.length) return { overlaps: [], suggestion: null };
       const campaigns = store.campaigns();
       const draft = { id, category: String(category), start, end, districts };
-      const overlaps = overlapsWith(draft, campaigns, config.windowDays).map(({ other, type, reason, districts }) => ({ type, reason, districts, other: { name: other.name, org: other.org, start: other.start, end: other.end } }));
+      const overlaps = overlapsWith(draft, campaigns, config.windowDays).map(({ other, type, reason, districts }) => ({ type, reason, districts, other: { name: other.name, org: other.org, category: other.category, status: other.status, start: other.start, end: other.end } }));
       return { overlaps, suggestion: overlaps.length ? suggestClearDates(draft, campaigns, config.windowDays, addDays(today(), 1)) : null };
     },
 
@@ -566,7 +670,11 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       store.log("org_joined", org.id);
       return { code: org.code, ...signIn(name, org.code) };
     },
-    "POST /api/login": ({ body, ip }) => { limitSignIn(ip); return signIn(String(body.name ?? "").trim(), String(body.code ?? "").trim()); },
+    "POST /api/login": ({ body, ip }) => {
+      // Only wrong codes count, so that an office behind one address is not locked out
+      limitSignIn(ip, false);
+      try { return signIn(String(body.name ?? "").trim(), String(body.code ?? "").trim()); } catch (e) { limitSignIn(ip); throw e; }
+    },
     "POST /api/logout": ({ token }) => { if (token) store.signOut(token); return { cookie: "" }; },
 
     "POST /api/campaigns": ({ org, body }) => saveOne(requireOrg(org), body),
@@ -612,18 +720,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
         entries = table.entries;
       }
       if (!body.save) return planReport(org, entries);
-      const counts = { created: 0, updated: 0, unchanged: 0 };
-      let report;
-      store.transaction(() => {
-        const plan = checkPlan(org, entries);
-        report = summary(plan);
-        plan.filter((r) => r.value && !r.entry.skip).forEach(({ value, match }) => {
-          const { id, result } = match ? store.saveCampaign(org.id, value, match.id) : store.addCampaign(org.id, value);
-          counts[result]++;
-          if (result === "unchanged") store.confirmCampaign(org.id, id); // sending the same row again says it still holds
-        });
-        checkRoom(org);
-      });
+      const { report, counts } = store.transaction(() => { const plan = checkPlan(org, entries); return { report: summary(plan), counts: savePlan(org, plan).counts }; });
       store.log("import_saved", org.id, { ...counts, errors: report.errors.length });
       changed();
       return { ...report, ...counts };
@@ -670,20 +767,25 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
   const calendarFeed = (query) => {
     const district = query.get("district"), category = query.get("category");
     if (district && !districtExists(district)) throw new HttpError(404, "Unknown district");
-    const wanted = (c) => (!district || c.districts.includes(district)) && (!category || c.category === category);
+    // An organisation's own campaigns, and those that meet them
+    const name = query.get("org"), owner = name && store.one("SELECT id, name FROM orgs WHERE name = ?", name);
+    if (name && !owner) throw new HttpError(404, "Unknown organisation");
+    const near = owner && new Set(store.campaigns().filter((c) => c.orgId === owner.id).map((c) => c.id)), own = (o) => o.a.orgId === owner?.id || o.b.orgId === owner?.id;
+    if (owner) store.overlaps(config.windowDays).filter(own).forEach((o) => { near.add(o.a.id); near.add(o.b.id); });
+    const wanted = (c) => (!near || near.has(c.id)) && (!district || c.districts.includes(district)) && (!category || c.category === category);
     store.log("ics_fetched", null, { district: Boolean(district) });
     return {
       raw: buildIcs({
-        title: district ? `Campaigns in ${districtName(district)}` : "Health campaigns", districtName, campaigns: store.campaigns().filter(wanted),
-        rounds: store.rounds(today()).filter((r) => r.status === "agreed" && (!district || r.districts.includes(district))),
-        // Overlaps only in a district feed: across every district they would bury the campaigns
-        overlaps: district ? withRounds(store.overlaps(config.windowDays), store.rounds(today())).filter((o) => o.districts.includes(district) && !o.joint.includes(district) && o.decision !== "dismissed" && (wanted(o.a) || wanted(o.b))) : [],
+        title: owner ? `${owner.name} and campaigns nearby` : district ? `Campaigns in ${districtName(district)}` : "Health campaigns", districtName, campaigns: store.campaigns().filter(wanted),
+        rounds: store.rounds(today()).filter((r) => r.status === "agreed" && (!district || r.districts.includes(district)) && (!owner || r.accepted.some((m) => m.campaign.orgId === owner.id))),
+        // Overlaps only in the feed of a district or an organisation: across everything they would bury the campaigns
+        overlaps: district || owner ? withRounds(store.overlaps(config.windowDays), store.rounds(today())).filter((o) => (district ? o.districts.includes(district) && !o.joint.includes(district) : !o.settled) && (!owner || own(o)) && o.decision !== "dismissed" && (wanted(o.a) || wanted(o.b))) : [],
       }),
       type: "text/calendar", name: "campaigns.ics",
     };
   };
 
-  const htmlPage = (title, inner, status = 200) => ({ raw: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${html(title)}</title><link rel="stylesheet" href="/style.css"><main class="narrow"><h1>${html(title)}</h1>${inner}<p><a href="/">Open the campaign calendar</a></p></main></html>`, type: "text/html", status });
+  const htmlPage = (title, inner, status = 200) => ({ raw: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${html(title)}</title><link rel="stylesheet" href="/style.css"><body class="mail"><header class="top"><div class="brand"><img src="/icon.svg" alt=""><strong>Shared campaign calendar</strong></div></header><main class="narrow"><h1>${html(title)}</h1>${inner}<p><a href="/">Open the campaign calendar</a></p></main></body></html>`, type: "text/html", status });
   const deadLink = () => htmlPage("Link not found", "<p>This link has expired or was already used.</p>", 404);
   const said = (message, kind = "clear") => (message ? `<p class="${kind}" role="status">${html(message)}</p>` : "");
   const answered = (work) => { try { return said(work()); } catch (e) { if (!(e instanceof HttpError)) throw e; return said(e.message, "error"); } };
@@ -692,7 +794,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
   const plansPage = (method, token, input) => {
     const s = store.subscriberForLink(token), org = s?.district.startsWith("org:") ? store.one("SELECT id, name, role FROM orgs WHERE id = ?", s.district.slice(4)) : null;
     if (!org) return deadLink();
-    const mine = () => store.campaigns().filter((c) => c.orgId === org.id && !c.inHcm && ["planned", "confirmed"].includes(c.status) && c.end >= today());
+    const mine = () => store.campaigns().filter((c) => c.orgId === org.id && ["planned", "confirmed"].includes(c.status) && c.end >= today());
     const message = method === "POST" ? answered(() => {
       const c = mine().find((x) => x.id === input.get("campaign"));
       if (!c) throw new HttpError(404, "This campaign can no longer be changed here");
@@ -703,9 +805,9 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       const met = overlapsWith({ ...c, start, end }, store.campaigns(), config.windowDays).filter((o) => o.other.end >= today());
       return `Saved. ${c.name} now runs ${readableRange(start, end)}. ${met.length ? `It meets ${met.slice(0, 3).map((o) => `${o.other.name} (${o.other.org}), ${readableRange(o.other.start, o.other.end)}: ${o.type === "clash" ? "a clash" : "a chance to combine"}`).join("; ")}${met.length > 3 ? `; and ${met.length - 3} more` : ""}.` : "It overlaps nothing."}`;
     }) : "";
-    const rows = mine().map((c) => `<li class="card partner"><strong>${html(c.name)}</strong><p class="muted">${html(readableRange(c.start, c.end))} · ${html(c.category)} · ${html(c.districts.map(districtName).join(", "))}</p>
-      <form method="post" action="/plans?token=${encodeURIComponent(token)}"><input type="hidden" name="campaign" value="${html(c.id)}"><button class="primary" name="action" value="keep">Still correct</button></form>
-      <details><summary>The dates changed</summary><form method="post" action="/plans?token=${encodeURIComponent(token)}"><input type="hidden" name="campaign" value="${html(c.id)}"><div class="two"><label class="field"><span>Start date</span><input type="date" name="start" value="${c.start}" required></label><label class="field"><span>End date</span><input type="date" name="end" value="${c.end}" required></label></div><button name="action" value="move">Save new dates</button></form></details></li>`).join("");
+    const rows = mine().map((c) => `<li class="card t-${typeOf(c.category)}"><strong>${html(c.name)}</strong><p class="muted">${html(readableRange(c.start, c.end))} · ${html(c.category)} · ${html(c.districts.map(districtName).join(", "))}</p>
+      <div class="answers"><form method="post" action="/plans?token=${encodeURIComponent(token)}"><input type="hidden" name="campaign" value="${html(c.id)}"><button class="primary" name="action" value="keep">Still correct</button></form>
+      <details><summary>The dates changed</summary><form method="post" action="/plans?token=${encodeURIComponent(token)}"><input type="hidden" name="campaign" value="${html(c.id)}"><div class="two"><label class="field"><span>Start date</span><input type="date" name="start" value="${c.start}" required></label><label class="field"><span>End date</span><input type="date" name="end" value="${c.end}" required></label></div><button name="action" value="move">Save new dates</button></form></details></div></li>`).join("");
     return htmlPage(`Plans of ${org.name}`, `${message}<p>Are these dates still correct? Everyone sees your answer straight away.</p>${rows ? `<ul class="cards">${rows}</ul>` : "<p>There are no plans to check.</p>"}`);
   };
 
@@ -722,7 +824,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     const action = `/reply?token=${encodeURIComponent(token)}`, before = store.replies(today()).filter((r) => r.who === who);
     const ahead = store.campaigns().filter((c) => c.districts.includes(s.district) && c.status !== "cancelled" && c.start > today());
     const options = (list, first) => [`<option value="">${first}</option>`, ...list.map(([v, label]) => `<option value="${html(v)}">${html(label)}</option>`)].join("");
-    return htmlPage(`Dates that will not work in ${place}`, `${message}${before.length ? `<h2>What you told us</h2><ul class="cards">${before.map((r) => `<li class="card"><strong>${html(r.campaign.name)}</strong><p>${html(REASONS[r.reason])}${r.note ? `. “${html(r.note)}”` : ""}</p>${r.answer ? `<p>${html(r.answeredBy)}: “${html(r.answer)}”</p>` : ""}<form method="post" action="${action}"><input type="hidden" name="id" value="${html(r.id)}"><button name="action" value="remove">Take it back</button></form></li>`).join("")}</ul>` : ""}
+    return htmlPage(`Dates that will not work in ${place}`, `${message}${before.length ? `<h2>What you told us</h2><ul class="cards">${before.map((r) => `<li class="card t-${typeOf(r.campaign.category)}"><strong>${html(r.campaign.name)}</strong><p>${html(REASONS[r.reason])}${r.note ? `. “${html(r.note)}”` : ""}</p>${r.answer ? `<p>${html(r.answeredBy)}: “${html(r.answer)}”</p>` : ""}<form method="post" action="${action}"><input type="hidden" name="id" value="${html(r.id)}"><button name="action" value="remove">Take it back</button></form></li>`).join("")}</ul>` : ""}
       ${ahead.length ? `<form method="post" action="${action}"><label class="field"><span>Campaign</span><select name="campaign" required>${options(ahead.map((c) => [c.id, `${c.name} (${c.org}), ${readableRange(c.start, c.end)}`]), "Choose a campaign")}</select></label><label class="field"><span>Why will the dates not work?</span><select name="reason" required>${options(Object.entries(REASONS), "Choose a reason")}</select></label><label class="field"><span>Note (optional)</span><input name="note" maxlength="300" placeholder="For example: exams until 20 March"><small class="muted">Everyone can see the reason and the note, but not your email address. Leave out names and health details.</small></label><button class="primary">Tell the planners</button></form>` : `<p>No campaign is planned in ${html(place)} after today.</p>`}`);
   };
 
@@ -742,7 +844,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     return page("Alerts are on", `<p>You will hear about overlaps and upcoming campaigns in ${place}.</p>${districtExists(s.district) ? `<p><a href="/reply?token=${encodeURIComponent(token)}">Will some dates not work there? Tell the planners</a></p>` : ""}`);
   };
 
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     const reply = (status, body, type = "application/json", headers = {}) => {
       res.writeHead(status, { ...HEADERS, "content-type": `${type}; charset=utf-8`, "cache-control": "no-store", ...headers });
       res.end(req.method === "HEAD" ? undefined : body);
@@ -766,9 +868,9 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       } else {
         const edit = method === "PUT" && /^\/api\/campaigns\/([\w-]+)$/.exec(url.pathname);
         const confirm = method === "POST" && /^\/api\/campaigns\/([\w-]+)\/confirm$/.exec(url.pathname);
-        const hcm = method === "POST" && /^\/api\/campaigns\/([\w-]+)\/hcm$/.exec(url.pathname);
+        const answer = method === "POST" && /^\/api\/campaigns\/([\w-]+)\/answer$/.exec(url.pathname);
         const onRound = method === "POST" && /^\/api\/rounds\/([\w-]+)\/(answer|invite)$/.exec(url.pathname);
-        const route = onRound ? ({ org, body }) => (onRound[2] === "answer" ? answerRound : inviteToRound)(requireOrg(org), onRound[1], body) : hcm ? ({ org, body }) => onHcm(requireOrg(org), hcm[1], body) : confirm ? ({ org }) => confirmOne(requireOrg(org), confirm[1]) : edit ? ({ org, body }) => saveOne(requireOrg(org), body, edit[1]) : routes[`${method} ${url.pathname}`];
+        const route = onRound ? ({ org, body }) => (onRound[2] === "answer" ? answerRound : inviteToRound)(requireOrg(org), onRound[1], body) : answer ? ({ org, body }) => answerPlan(requireOrg(org), answer[1], body) : confirm ? ({ org }) => confirmOne(requireOrg(org), confirm[1]) : edit ? ({ org, body }) => saveOne(requireOrg(org), body, edit[1]) : routes[`${method} ${url.pathname}`];
         if (!route) throw new HttpError(404, "Not found");
         if (method !== "GET") {
           // A JSON content type cannot be sent by another site's form, and the cookie is SameSite=Strict
@@ -787,4 +889,6 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       return reply(e.status || 500, JSON.stringify({ message: e instanceof HttpError ? e.message : "Something went wrong", ...e.extra }));
     }
   });
+  server.readSheets = readSheets;
+  return server;
 };

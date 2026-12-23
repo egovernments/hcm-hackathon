@@ -1,10 +1,10 @@
 import nodemailer from "nodemailer";
 import { createApp } from "./app.js";
-import { createKindReader, createPlanReader, createQueryWriter, createReader } from "./lib/claude.js";
+import { createAdviser, createKindReader, createPlanReader, createQueryWriter, createReader } from "./lib/claude.js";
 import { config, hcmConfigured } from "./lib/config.js";
 import { dayInZone } from "./lib/dates.js";
 import { fetchFacts } from "./lib/facts.js";
-import { applyHcm, createHcmDraft, fetchHcm } from "./lib/hcm.js";
+import { applyHcm, fetchHcm } from "./lib/hcm.js";
 import { createNotifier } from "./lib/notify.js";
 import { openStore } from "./lib/store.js";
 
@@ -20,8 +20,8 @@ const readFacts = async (raw) => {
   if (Date.now() - factsAt < FACTS_MS) return;
   factsAt = Date.now();
   const today = dayInZone(factsAt, config.timeZone), known = new Map(raw.map((c) => [c.campaignNumber || c.id, c]));
-  const launched = store.campaigns().filter((c) => (c.source === "HCM" || c.inHcm) && c.status === "confirmed" && c.end >= today && c.districts.length).map((c) => {
-    const reference = c.inHcm || c.reference, from = known.get(reference);
+  const launched = store.campaigns().filter((c) => c.source === "HCM" && c.status === "confirmed" && c.end >= today && c.districts.length).map((c) => {
+    const { reference } = c, from = known.get(reference);
     return { ...c, reference, beneficiaryType: from?.additionalDetails?.beneficiaryType, cycles: from?.deliveryRules?.[0]?.cycles?.length || 1 };
   });
   try {
@@ -58,6 +58,11 @@ if (live) {
 // Campaigns come into the "starting soon" window as days pass, even when nothing is edited
 setInterval(() => notifier.run().catch((e) => console.error("Alerts failed:", e.message)), 3600000);
 
-createApp({ store, notifier, config, sync: live ? sync : null, syncState, readQuestion: config.askEnabled ? createReader() : null, writeQuery: config.askEnabled ? createQueryWriter() : null, readPlan: config.askEnabled ? createPlanReader() : null, readKind: config.askEnabled ? createKindReader() : null, createDraft: live ? (campaign) => createHcmDraft(campaign, config.timeZone) : null }).listen(config.port, config.host, () => {
+const app = createApp({ store, notifier, config, sync: live ? sync : null, syncState, readQuestion: config.askEnabled ? createReader() : null, writeQuery: config.askEnabled ? createQueryWriter() : null, readPlan: config.askEnabled ? createPlanReader() : null, readKind: config.askEnabled ? createKindReader() : null, advise: config.askEnabled ? createAdviser() : null });
+// Linked sheets are read once a day, starting soon after the server does
+const readSheets = () => app.readSheets().catch((e) => console.error("Linked sheets failed:", e.name));
+setTimeout(readSheets, 30000).unref();
+setInterval(readSheets, 3600000);
+app.listen(config.port, config.host, () => {
   console.log(`Campaign calendar on ${config.publicUrl}  HCM: ${live ? "live" : "not connected"}  Email: ${mailer ? "on" : "off"}  Questions: ${config.askEnabled ? "on" : "off"}`);
 });

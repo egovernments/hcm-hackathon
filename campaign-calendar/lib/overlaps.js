@@ -11,7 +11,7 @@ export const explain = (a, b, gap) => {
   const when = gap === 0 ? `Both run ${readableRange(max(a.start, b.start), min(a.end, b.end))}` : `They run ${gap} day${gap === 1 ? "" : "s"} apart`;
   if (a.category === b.category) return { type: "clash", reason: `${when} and deliver the same thing (${a.category}), so people could be reached twice.` };
   const why = combineReason(a.category, b.category);
-  if (why) return { type: "combine", reason: `${when}; ${why}. Consider one joint round.` };
+  if (why) return { type: "combine", reason: `${when}; ${why}. Consider merging them.` };
   return { type: "clash", reason: `${when} and compete for the same health workers and households.` };
 };
 

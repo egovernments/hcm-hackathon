@@ -3,6 +3,8 @@ import { addDays, readable, readableRange, startOfWeek } from "./dates.js";
 import { buildIcs } from "./ics.js";
 import { REASONS } from "./replies.js";
 import { SHARED, actsFor, withRounds } from "./rounds.js";
+import { overlapsWith } from "./overlaps.js";
+import { planState } from "./plans.js";
 
 const UPCOMING_DAYS = 14;
 const MAX_LISTED = 20;
@@ -13,6 +15,7 @@ const STALE_DAYS = 14, STALE_AHEAD = 30; // ask about plans untouched this long 
 export const orgTopic = (orgId) => `org:${orgId}`;
 const listed = (words) => new Intl.ListFormat("en").format(words);
 const REFUSED = { withdrew: "withdrew its proposal for a joint round", left: "left the joint round", declined: "declined the joint round" };
+const NOT_MERGED = { withdrew: "no longer asks to merge", left: "separated the merged campaigns", declined: "did not agree to merge" };
 const DECISIONS = { combine: "would like to run these together", clash: "decided: needs a date change", dismissed: "decided: no problem" };
 
 /** Email to people who never log in. `mailer` is null when SMTP is not set up; nothing is then marked as sent. */
@@ -57,6 +60,18 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
       const names = (members) => listed(members.map((m) => `${m.campaign.name} (${m.campaign.org})`));
       const plan = `${names(r.live)} in ${where}, ${readableRange(r.start, r.end)}.\n  Sharing ${listed(r.shared.map((k) => SHARED[k]))}. Led by ${store.one("SELECT name FROM orgs WHERE id = ?", r.lead)?.name}.${r.note ? ` Note: ${r.note}` : ""}`;
       const news = [];
+      if (r.merge) {
+        const push = (key, subject, body) => news.push({ item: `round:${r.id}:${key}`, subject: `${subject} in ${where}`, text: `- ${body}` }), both = `${names(r.live)} in ${where}, ${readableRange(r.start, r.end)}`;
+        const others = r.members.some((m) => !actsFor(org, m.campaign)); // no news about what you did alone
+        if (r.live.some((m) => r.waiting.includes(m.campaignId) && actsFor(org, m.campaign))) {
+          push("ask", "Please answer: merge campaigns", `${r.createdByName} asks to show these as one on the calendar: ${both}.${r.note ? ` "${r.note}"` : ""}\n  Your campaign keeps its own dates and results. Please reply by ${readable(r.replyBy)}.`);
+          if (r.late) push("late", "Still waiting for your answer about a merge", `Your answer was due ${readable(r.replyBy)}: ${both}.`);
+        }
+        if (r.status === "agreed" && others) push(`agreed:${r.agreedAt}`, "Merged", `Now one on the calendar: ${both}.`);
+        if (r.split && r.agreedAt && others) push("split", "No longer merged", `${names(r.members)} are separate again. ${r.split}`);
+        r.members.forEach((m) => { if (m.answer === "no" && !actsFor(org, m.campaign)) push(`no:${m.campaignId}:${m.at}`, `${m.by} ${NOT_MERGED[m.how]}`, `${m.by} ${NOT_MERGED[m.how]}: ${names(r.members)} in ${where}.${m.reason ? ` "${m.reason}"` : ""} Your campaign carries on as planned.`); });
+        return news.filter((n) => !done.has(n.item));
+      }
       const asked = r.live.filter((m) => r.waiting.includes(m.campaignId) && actsFor(org, m.campaign));
       if (asked.length) {
         news.push({ item: `round:${r.id}:ask`, subject: `Joint round proposed in ${where}: reply by ${readable(r.replyBy)}`, text: `- Please reply by ${readable(r.replyBy)}: ${plan}` });
@@ -71,32 +86,41 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
       return news.filter((n) => !done.has(n.item));
     }),
 
-    /** Coordinators hear that a draft was asked for. The owner hears what became of it. */
-    draftNews: (org, campaigns, day) => {
-      const requests = store.hcmRequests();
-      return campaigns.filter((c) => c.end >= day && requests.has(c.id)).flatMap((c) => {
-        const { status, by, at, reason, reference } = requests.get(c.id), item = `hcm:${c.id}:${status}:${at}`;
-        const where = `${c.districts.length > 4 ? `${c.districts.length} districts` : c.districts.map(districtName).join(", ")}, ${readableRange(c.start, c.end)}`;
-        if (status === "asked") return org.role === "coordinator" && c.orgId !== org.id ? [{ item, asks: true, subject: `${c.org} asks to run ${c.name} in HCM`, text: `- ${c.org} asks for a draft of ${c.name} in HCM: ${where}.` }] : [];
-        if (c.orgId !== org.id || by === org.name) return [];
-        if (status === "created") return [{ item, subject: `${c.name} is now a draft in HCM`, text: `- ${by} created a draft of ${c.name} in HCM: ${reference}. It starts only when its setup is completed there. Dates now come from HCM.` }];
-        if (status === "declined") return [{ item, subject: `${c.name} will not be created in HCM`, text: `- ${by} declined to create ${c.name} in HCM: ${reason}\n  Your campaign stays in the calendar as it is.` }];
-        return [{ item, subject: `The HCM draft of ${c.name} was removed`, text: `- The draft of ${c.name} was removed in HCM. Your own entry is back, and you can edit it again.` }];
+    /**
+     * For an organisation: campaigns near its own that moved or were cancelled since we last told it.
+     * `still` holds the pairs that go on overlapping, so that they are not listed a second time.
+     */
+    neighbourNews: (org, everyCampaign, own, subscriberId, day) => {
+      const mine = [...everyCampaign.values()].filter((c) => c.orgId === org.id && c.status !== "cancelled" && c.end >= day), still = new Set(), names = (list) => listed(list.map((c) => c.name));
+      const moves = store.all("SELECT * FROM told WHERE subscriber_id = ? AND end >= ?", subscriberId, day).flatMap((t) => {
+        const c = everyCampaign.get(t.campaign_id), off = c?.status === "cancelled";
+        if (!c || (!off && c.start === t.start && c.end === t.end)) return [];
+        const met = overlapsWith({ ...c, start: t.start, end: t.end }, mine, windowDays).map((o) => o.other);
+        if (!met.length) return []; // our own campaign moved away first
+        const pairs = own.filter((o) => [o.a.id, o.b.id].includes(c.id)), stays = met.filter((m) => pairs.some((o) => [o.a.id, o.b.id].includes(m.id))), left = met.filter((m) => !stays.includes(m));
+        pairs.filter((o) => stays.some((m) => [o.a.id, o.b.id].includes(m.id))).forEach((o) => still.add(o.key));
+        const clear = left.filter((m) => !own.some((o) => [o.a.id, o.b.id].includes(m.id))), rest = left.filter((m) => !clear.includes(m));
+        const what = off ? `${t.name} (${c.org}), ${readableRange(t.start, t.end)}, is cancelled.` : `${c.name} (${c.org}) moved. New dates: ${readableRange(c.start, c.end)}. Before: ${readableRange(t.start, t.end)}.`;
+        return [{ what, text: `- ${what}${stays.length ? `\n  It still meets your ${names(stays)}.` : ""}${rest.length ? `\n  It no longer meets your ${names(rest)}.` : ""}${clear.length ? `\n  The dates of your ${names(clear)} are now clear.` : ""}` }];
       });
+      return { moves, still };
     },
 
     /** For an organisation: overlaps with its campaigns, what others decided, and plans to check. For a coordinator: a weekly list of undecided overlaps. */
-    orgNews: (org, campaigns, allOverlaps, rounds, done, day, subscriberId = null) => {
+    orgNews: (org, campaigns, allOverlaps, rounds, done, day, subscriberId = null, { moves = [], still = new Set() } = {}) => {
       const own = allOverlaps.filter((o) => o.end >= day && [o.a.orgId, o.b.orgId].includes(org.id));
       const joint = notifier.roundNews(org, rounds, done, day);
       const flagged = own.filter((o) => o.open && !done.has(`overlap:${o.key}:${o.start}`));
       const decided = own.filter((o) => o.decision && o.decidedBy !== org.name && !done.has(`decision:${o.key}:${o.decidedAt}`));
-      const stale = campaigns.filter((c) => c.orgId === org.id && !c.inHcm && c.status === "planned" && c.start >= day && c.start <= addDays(day, STALE_AHEAD) && c.updated < Date.parse(day) - STALE_DAYS * 86400000 && !done.has(`stale:${c.id}:${c.updated}`));
+      const stale = campaigns.filter((c) => c.orgId === org.id && c.status === "planned" && c.start >= day && c.start <= addDays(day, STALE_AHEAD) && c.updated < Date.parse(day) - STALE_DAYS * 86400000 && !done.has(`stale:${c.id}:${c.updated}`));
       const digest = `digest:${startOfWeek(day)}`;
       const undecided = org.role === "coordinator" && !done.has(digest) ? allOverlaps.filter((o) => !o.settled && o.end >= day && o.start <= addDays(day, ESCALATE_DAYS)) : [];
-      const drafts = notifier.draftNews(org, campaigns, day).filter((n) => !done.has(n.item));
+      const state = planState(store, day), plans = campaigns.map((c) => ({ c, ...state(c, org).answer }));
+      const answered = plans.filter((p) => p.c.orgId === org.id && ["accepted", "change"].includes(p.state) && !done.has(`plan:${p.c.id}:${p.at}`));
+      const waiting = org.role === "coordinator" && !done.has(digest) ? plans.filter((p) => p.state === "waiting" && p.c.orgId !== org.id) : [];
+      const linked = store.sheet(org.id), sheet = linked?.news_at && !done.has(`sheet:${linked.news_at}`) ? [linked] : [];
       const objections = store.replies(day).filter((r) => !r.answer && actsFor(org, r.campaign) && !done.has(`reply:${r.id}`));
-      if (!objections.length && !drafts.length && !joint.length && !flagged.length && !decided.length && !stale.length && !undecided.length) return null;
+      if (!objections.length && !joint.length && !flagged.length && !decided.length && !stale.length && !undecided.length && !moves.length && !answered.length && !waiting.length && !sheet.length) return null;
       const line = (o) => {
         const [mine, other] = o.a.orgId === org.id ? [o.a, o.b] : [o.b, o.a];
         const contact = other.orgId !== org.id && contactOf(other.orgId);
@@ -106,22 +130,26 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
       return {
         subject: joint.length ? joint.at(-1).subject
           : objections.length ? `${districtName(objections.at(-1).district)}: the dates of ${objections.at(-1).campaign.name} will not work`
-          : drafts.length ? drafts.at(-1).subject
+          : moves.length ? (moves.length === 1 ? moves[0].what.replace(/\.$/, "") : `${moves.length} campaigns near yours changed`)
+          : answered.length ? (answered.at(-1).state === "accepted" ? `${answered.at(-1).c.name} is accepted` : `${answered.at(-1).by} asks you to change ${answered.at(-1).c.name}`)
           : undecided.length ? `This week: ${undecided.length} campaign overlap${undecided.length === 1 ? "" : "s"} still open`
           : flagged.length ? `${flagged.length} campaign overlap${flagged.length === 1 ? "" : "s"} for ${org.name} to decide`
-          : decided.length ? `A decision about ${org.name}'s campaigns` : `${org.name}: are these dates still correct?`,
+          : decided.length ? `A decision about ${org.name}'s campaigns` : waiting.length ? `${waiting.length} partner plan${waiting.length === 1 ? "" : "s"} waiting for your answer` : sheet.length ? (sheet[0].state === "ok" ? "Your sheet was read" : "Your sheet needs a look") : `${org.name}: are these dates still correct?`,
         parts: [
           ...list("JOINT ROUNDS", joint, (n) => n.text),
           ...list("DATES THAT WILL NOT WORK IN A DISTRICT", objections, (r) => `- ${r.campaign.name}, ${readableRange(r.campaign.start, r.campaign.end)}: ${r.by ? `${r.by} says for ${districtName(r.district)}` : `someone who follows ${districtName(r.district)} says`}: ${REASONS[r.reason].toLowerCase()}.${r.note ? ` "${r.note}"` : ""}\n  Change the dates, or answer in the calendar.`),
-          ...list("CAMPAIGNS AND HCM", drafts, (n) => n.text),
+          ...list("CHANGED NEAR YOUR CAMPAIGNS", moves, (m) => m.text),
+          ...list("ANSWERS TO YOUR PLANS", answered, (p) => `- ${p.c.name}, ${readableRange(p.c.start, p.c.end)}: ${p.state === "accepted" ? `accepted by ${p.by}.${p.reason ? ` "${p.reason}"` : ""}` : `${p.by} asks for a change. "${p.reason}"`}`),
           ...list(`STILL OPEN, SECOND CAMPAIGN STARTS WITHIN ${ESCALATE_DAYS} DAYS`, undecided, (o) => `- ${readable(o.start)}: ${o.a.name} (${o.a.org}) and ${o.b.name} (${o.b.org}) in ${o.districts.length > 4 ? `${o.districts.length} districts` : o.districts.map(districtName).join(", ")}.${o.waiting ? ` ${o.decidedBy} recorded that dates must change, but they have not changed yet.` : ""}`),
           ...list("DECISIONS BY OTHERS", decided, (o) => `${line(o)}\n  ${o.decidedBy} ${DECISIONS[o.decision]}.${o.note ? ` Note: ${o.note}` : ""}`),
-          ...list("OVERLAPS WITH YOUR CAMPAIGNS", flagged, line),
+          ...list("OVERLAPS WITH YOUR CAMPAIGNS", flagged.filter((o) => !still.has(o.key)), line),
+          ...list("PLANS WAITING FOR YOUR ANSWER", waiting, (p) => `- ${p.c.name} (${p.c.org}), ${readableRange(p.c.start, p.c.end)}, in ${p.c.districts.length > 4 ? `${p.c.districts.length} districts` : p.c.districts.map(districtName).join(", ")}.`),
+          ...list("YOUR SHEET", sheet, (s) => `- ${s.note}`),
           ...list("ARE THESE DATES STILL CORRECT?", stale, (c) => `- ${c.name}: ${readableRange(c.start, c.end)}.`),
           ...(stale.length && subscriberId ? [`Confirm or change these dates without signing in (works for ${LINK_DAYS} days):\n${publicUrl}/plans?token=${store.createLink(subscriberId, LINK_DAYS)}`, ""] : []),
-          !joint.length && !flagged.length && !decided.length && !undecided.length && !objections.length ? `Open the calendar: ${publicUrl}/#tab=${drafts.some((n) => n.asks) ? "meeting" : "calendar"}` : undecided.length ? `Go through them together: ${publicUrl}/#tab=meeting` : `Sign in and record what you agree: ${publicUrl}/#tab=${flagged.length || decided.length || joint.length ? "overlaps" : "meeting"}`,
+          !joint.length && !flagged.length && !decided.length && !undecided.length && !objections.length && !waiting.length ? `Open the calendar: ${publicUrl}/#tab=calendar` : undecided.length ? `Go through them together: ${publicUrl}/#tab=overlaps&mode=meeting` : `Sign in and record what you agree: ${publicUrl}/#tab=${flagged.length || decided.length || joint.length ? "overlaps" : "overlaps&mode=meeting"}`,
         ],
-        items: [...[...joint, ...drafts].map((n) => n.item), ...objections.map((r) => `reply:${r.id}`), ...flagged.map((o) => `overlap:${o.key}:${o.start}`), ...decided.map((o) => `decision:${o.key}:${o.decidedAt}`), ...stale.map((c) => `stale:${c.id}:${c.updated}`), ...(undecided.length ? [digest] : [])],
+        items: [...joint.map((n) => n.item), ...objections.map((r) => `reply:${r.id}`), ...flagged.map((o) => `overlap:${o.key}:${o.start}`), ...decided.map((o) => `decision:${o.key}:${o.decidedAt}`), ...stale.map((c) => `stale:${c.id}:${c.updated}`), ...answered.map((p) => `plan:${p.c.id}:${p.at}`), ...sheet.map((s) => `sheet:${s.news_at}`), ...(undecided.length || waiting.length ? [digest] : [])],
       };
     },
 
@@ -139,12 +167,19 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
         const done = new Set(store.all("SELECT item FROM sent WHERE subscriber_id = ?", s.id).map((r) => r.item));
         const org = orgOf(s.district);
         if (org) {
-          const news = notifier.orgNews(org, campaigns, allOverlaps, rounds, done, day, s.id);
-          if (!news) continue;
+          const own = allOverlaps.filter((o) => o.end >= day && [o.a.orgId, o.b.orgId].includes(org.id)), nearby = notifier.neighbourNews(org, everyCampaign, own, s.id, day);
+          // From now on these are the dates this organisation knows
+          const remember = () => {
+            store.run("DELETE FROM told WHERE subscriber_id = ?", s.id);
+            own.map((o) => (o.a.orgId === org.id ? o.b : o.a)).filter((c) => c.orgId !== org.id).forEach((c) => store.run("INSERT OR REPLACE INTO told VALUES (?,?,?,?,?)", s.id, c.id, c.name, c.start, c.end));
+          };
+          const news = notifier.orgNews(org, campaigns, allOverlaps, rounds, done, day, s.id, nearby);
+          if (!news) { remember(); continue; }
           try { await send({ to: s.email, subject: news.subject, text: [...news.parts, `Stop these emails: ${publicUrl}/subscription?token=${s.token}`].join("\n") }); } catch (e) {
             console.error("Alert email failed:", e.code || e.message);
             continue;
           }
+          remember();
           news.items.forEach((item) => store.run("INSERT INTO sent VALUES (?,?,?)", s.id, item, Date.now()));
           store.log("alert_sent", org.id, { organisation: true, items: news.items.length });
           count++;
@@ -153,9 +188,9 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
         const agreedKey = (r) => `round:${r.id}:agreed:${r.agreedAt}`;
         const joint = rounds.filter((r) => r.agreedAt && r.districts.includes(s.district)).flatMap((r) => {
           const names = listed(r.members.filter((m) => m.answer === "yes").map((m) => `${m.campaign.name} (${m.campaign.org})`));
-          if (r.status === "agreed" && !done.has(agreedKey(r))) return [{ item: agreedKey(r), text: `- ${names} will work together, ${readableRange(r.start, r.end)}, sharing ${listed(r.shared.map((k) => SHARED[k]))}.` }];
+          if (r.status === "agreed" && !done.has(agreedKey(r))) return [{ item: agreedKey(r), text: r.merge ? `- ${names} are planned together, ${readableRange(r.start, r.end)}.` : `- ${names} will work together, ${readableRange(r.start, r.end)}, sharing ${listed(r.shared.map((k) => SHARED[k]))}.` }];
           // Only people who heard about the agreement need to hear that it is off
-          if (r.status === "ended" && done.has(agreedKey(r)) && !done.has(`round:${r.id}:off`) && r.members.some((m) => m.campaign.end >= day)) return [{ item: `round:${r.id}:off`, text: `- No longer a joint round: ${listed(r.members.map((m) => m.campaign.name))}. Each campaign now runs on its own unless it is cancelled.` }];
+          if (r.status === "ended" && done.has(agreedKey(r)) && !done.has(`round:${r.id}:off`) && r.members.some((m) => m.campaign.end >= day)) return [{ item: `round:${r.id}:off`, text: `- No longer ${r.merge ? "planned together" : "a joint round"}: ${listed(r.members.map((m) => m.campaign.name))}. Each campaign now runs on its own unless it is cancelled.` }];
           return [];
         });
         const newOverlaps = overlaps.filter((o) => o.districts.includes(s.district) && !o.joint.includes(s.district) && !done.has(`overlap:${o.key}:${o.start}`));

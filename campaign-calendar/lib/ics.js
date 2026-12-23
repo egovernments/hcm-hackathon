@@ -24,7 +24,7 @@ const event = ({ uid, start, end, title, description, status, updated }) => [
 
 export const buildIcs = ({ title, campaigns, overlaps, rounds = [], districtName }) => {
   const names = (codes) => codes.map(districtName).join(", ");
-  const jointWith = (c) => rounds.filter((r) => r.accepted.some((m) => m.campaignId === c.id)).map((r) => `\nJoint round in ${names(r.districts)} with ${r.accepted.filter((m) => m.campaignId !== c.id).map((m) => `${m.campaign.name} (${m.campaign.org})`).join(", ")}`).join("");
+  const jointWith = (c) => rounds.filter((r) => r.accepted.some((m) => m.campaignId === c.id)).map((r) => `\n${r.merge ? "Merged" : "Joint round"} in ${names(r.districts)} with ${r.accepted.filter((m) => m.campaignId !== c.id).map((m) => `${m.campaign.name} (${m.campaign.org})`).join(", ")}`).join("");
   const lines = [
     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Shared Campaign Calendar//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
     `X-WR-CALNAME:${esc(title)}`, "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H",

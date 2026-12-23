@@ -231,7 +231,7 @@ const run = (c, context, isUsed, results) => {
   if (c.check === "fix") {
     // The same choice as Untangle clashes: dates that are not confirmed move first, then partners' campaigns, then the shortest move
     const settled = new Set(overlaps.filter((o) => o.settled).map((o) => o.key)), live = campaigns.filter((x) => x.status !== "cancelled" && x.end >= today);
-    const canMove = (x) => x.start > today && ["planned", "confirmed"].includes(x.status) && !fixed.has(x.id), isHcm = (x) => x.source === "HCM" || Boolean(x.inHcm);
+    const canMove = (x) => x.start > today && ["planned", "confirmed"].includes(x.status) && !fixed.has(x.id), isHcm = (x) => x.source === "HCM";
     const open = pairs().filter((o) => kindOf(o) === "clash" && !settledIn(o, places)).sort((a, b) => a.start.localeCompare(b.start));
     const moves = open.map((o) => [o.a, o.b].filter(canMove).map((x) => ({ x, to: nearestFree(x, { campaigns: live, today, windowDays, settled }) })).filter((m) => m.to)
       .sort((p, q) => (p.x.status === "confirmed") - (q.x.status === "confirmed") || isHcm(p.x) - isHcm(q.x) || p.to.days - q.to.days || p.x.id.localeCompare(q.x.id))[0]);
@@ -249,7 +249,7 @@ const runDates = (c, { campaigns, today, windowDays, title, places }) => {
   const near = overlapsWith(draft, campaigns, windowDays).sort((a, b) => a.gap - b.gap || a.other.start.localeCompare(b.other.start));
   const rows = near.filter((o) => !c.only || o.type === c.only)
     .map((o) => ({ ids: [o.other.id], ...(c.category ? { type: o.type, note: o.reason } : { note: o.gap ? `${plural(o.gap, "day")} apart.` : "On the same days." }) }));
-  if (c.only === "combine") return { title, rows, text: rows.length ? `${plural(rows.length, "campaign")} nearby could be combined with yours. Add your campaign first, then choose Plan a joint round on the Overlaps tab.` : "No campaign nearby is one that is usually combined with this type." };
+  if (c.only === "combine") return { title, rows, text: rows.length ? `${plural(rows.length, "campaign")} nearby could be combined with yours. Add your campaign first, then choose Merge on the Overlaps tab.` : "No campaign nearby is one that is usually combined with this type." };
   if (!near.length) return { title, rows, text: `These dates are clear. No other campaign is within ${windowDays} days.`, free: { start: c.start, end: c.end } };
   const clear = suggestClearDates(draft, campaigns, windowDays, addDays(today, 1));
   return { title, rows, clear, combine: near.some((o) => c.category && o.type === "combine"), text: `${plural(rows.length, "campaign")} on these dates or within ${windowDays} days of them. ${clear ? `Nearest clear dates: ${readableRange(clear.start, clear.end)}.` : "There are no clear dates within 90 days."}` };

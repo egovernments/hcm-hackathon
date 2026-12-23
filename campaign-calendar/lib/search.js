@@ -36,7 +36,7 @@ export const copyFor = ({ campaigns, districts, overlaps, rounds = [], replies =
   return {
     today: [[today]],
     districts: districts.map((d) => [place(d.code), d.state || null]),
-    campaigns: campaigns.map((c) => [c.id, c.name, c.category, c.org, yes(me && c.org === me), c.source === "HCM" || c.inHcm ? "HCM" : "partner", c.status, c.start, c.end, Math.round((Date.parse(c.end) - Date.parse(c.start)) / 86400000) + 1, dayOf(added.get(c.id)), dayOf(c.updated), reach(c, "INDIVIDUAL"), reach(c, "HOUSEHOLD")]),
+    campaigns: campaigns.map((c) => [c.id, c.name, c.category, c.org, yes(me && c.org === me), c.source === "HCM" ? "HCM" : "partner", c.status, c.start, c.end, Math.round((Date.parse(c.end) - Date.parse(c.start)) / 86400000) + 1, dayOf(added.get(c.id)), dayOf(c.updated), reach(c, "INDIVIDUAL"), reach(c, "HOUSEHOLD")]),
     campaign_districts: campaigns.flatMap((c) => c.districts.map((d) => [c.id, place(d), state.get(d) ?? null])),
     overlaps: overlaps.map((o) => [keyOf(o), kindOf(o), o.a.id, o.b.id, o.start, o.end, gapBetween(o.a, o.b), { clash: "needs a date change", dismissed: "no problem", combine: "run together" }[o.decision] || null, o.decidedBy || null, yes(o.settled)]),
     overlap_districts: overlaps.flatMap((o) => o.districts.map((d) => [keyOf(o), place(d), state.get(d) ?? null])),

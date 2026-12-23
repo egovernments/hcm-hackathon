@@ -1,4 +1,4 @@
-import { readableRange } from "./dates.js";
+import { addDays, readableRange } from "./dates.js";
 
 export const SHARED = { visit: "the same visit", staff: "staff", transport: "transport", training: "training" };
 
@@ -7,6 +7,24 @@ export const actsFor = (org, campaign) => Boolean(org) && (campaign.orgId === or
 
 /** What a side agreed to. Kept with its answer, so a later change to another campaign can be noticed. */
 export const termsOf = (campaigns) => Object.fromEntries(campaigns.map((c) => [c.id, [c.start, c.end, c.category]]));
+
+/**
+ * A merge puts campaigns into one bar on the calendar. Underneath, each stays as it is, so this only reads where they
+ * are now: the bar runs from the first start to the last end, in the districts they all cover. When one moves too far
+ * away (`gap` days), or no district is left, they are separate again. `split` keeps the reason once that has happened.
+ */
+const readMerge = (round, members, live, accepted, today) => {
+  const parts = live.map((m) => m.campaign).sort((a, b) => a.start.localeCompare(b.start));
+  const districts = round.districts.filter((d) => parts.every((c) => c.districts.includes(d)));
+  let end = parts[0]?.end ?? round.end, apart = false;
+  parts.slice(1).forEach((c) => { if (c.start > addDays(end, round.gap)) apart = true; if (c.end > end) end = c.end; });
+  const start = parts[0]?.start ?? round.start, was = Object.assign({}, ...accepted.map((m) => m.terms));
+  const moved = parts.find((c) => was[c.id] && (was[c.id][0] !== c.start || was[c.id][1] !== c.end));
+  const split = round.split ?? (parts.length < 2 ? null : apart ? (moved ? `${moved.name} moved to ${readableRange(moved.start, moved.end)}.` : "Their dates are too far apart now.") : districts.length ? null : "They no longer share a district.");
+  const status = live.length < 2 || split ? "ended" : live.every((m) => m.campaign.end < today) ? (round.agreedAt ? "done" : "ended") : accepted.length < live.length ? "proposed" : "agreed";
+  const waiting = status === "proposed" ? live.filter((m) => m.answer === "waiting").map((m) => m.campaignId) : [];
+  return { ...round, merge: true, districts: districts.length ? districts : round.districts, members, live, accepted, status, start, end, split, waiting, look: [], changes: [], blocked: false, started: start <= today, late: waiting.length > 0 && round.replyBy < today };
+};
 
 /**
  * Works out where a joint round stands from the campaigns as they are now. Nothing here is stored, so an HCM
@@ -23,6 +41,7 @@ export const readRound = (round, campaigns, today, districtName) => {
   const members = round.members.flatMap((m) => (campaigns.has(m.campaignId) ? [{ ...m, how: how(m), campaign: campaigns.get(m.campaignId) }] : []));
   const live = members.filter((m) => m.answer !== "no" && m.campaign.status !== "cancelled");
   const accepted = live.filter((m) => m.answer === "yes");
+  if (round.gap != null) return readMerge(round, members, live, accepted, today);
   const same = (c, start, end) => c.start === start && c.end === end;
   const covers = (c) => c.start <= round.start && c.end >= round.end;
   const aligned = live.length > 0 && live.every((m) => same(m.campaign, live[0].campaign.start, live[0].campaign.end));

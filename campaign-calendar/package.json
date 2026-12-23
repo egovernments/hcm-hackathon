@@ -12,6 +12,7 @@
     "start": "node server.js",
     "seed": "node seed/seed.js",
     "seed:workers": "node seed/seed.js --workers",
+    "seed:results": "node seed/seed.js --results",
     "mcp": "node mcp.js",
     "test": "node --test test/*.test.js",
     "questions": "node test/ask-claude.js"

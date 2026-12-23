@@ -117,7 +117,7 @@ export const replyToCreated = ({ id }, { campaigns, windowDays }) => {
   if (!c) return { text: "This campaign is no longer in the calendar.", answers: [], next: [] };
   const found = overlapsWith(c, campaigns, windowDays), combine = found.some((o) => o.type === "combine");
   return {
-    text: `Created. Everyone who uses this calendar can now see it.${combine ? " To deliver it together with another campaign, choose Plan a joint round on the Overlaps tab." : ""}`,
+    text: `Created. Everyone who uses this calendar can now see it.${combine ? " To deliver it together with another campaign, choose Merge on the Overlaps tab, or drag one bar onto the other in the calendar." : ""}`,
     answers: [{ title: "Your new campaign", text: "", rows: [{ ids: [id] }] }],
     next: [found.length && { label: "What does it overlap with?", form: { kind: "checks", checks: [{ check: "overlaps", ids: [id] }] } }, { label: "Add another campaign", form: { kind: "add", draft: {} } }].filter(Boolean),
   };

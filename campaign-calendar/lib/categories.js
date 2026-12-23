@@ -5,9 +5,6 @@ export const CATEGORIES = [
 ];
 const HCM_TYPES = [[/bednet|llin|itn/i, "Bednet distribution"], [/^mr-dn$|smc/i, "Seasonal malaria chemoprevention"], [/polio/i, "Polio"], [/azt|azithro|mda/i, "Mass drug administration"]];
 export const categoryFromHcm = (type) => HCM_TYPES.find(([re]) => re.test(type || ""))?.[1] || type || "Other";
-/** The other way round, for a draft. Only categories that HCM has a project type for. */
-const HCM_TYPE_OF = { "bednet distribution": "Bednet", "seasonal malaria chemoprevention": "MR-DN", polio: "POLIO", "mass drug administration": "AZT" };
-export const hcmTypeOf = (category) => (Object.hasOwn(HCM_TYPE_OF, category.toLowerCase()) ? HCM_TYPE_OF[category.toLowerCase()] : null);
 
 /**
  * Pairs worth planning together. A starting point for discussion, not clinical guidance: teams

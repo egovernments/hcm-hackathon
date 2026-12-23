@@ -12,6 +12,8 @@ const codeMatches = (code, stored) => {
   return timingSafeEqual(scryptSync(code, salt, 32), Buffer.from(hash, "hex"));
 };
 const SESSION_MS = 7 * 86400000;
+/** What a coordinator answered about. */
+export const planBasis = (c) => [c.start, c.end, c.category, ...[...c.districts].sort()].join("|");
 
 export const openStore = (path) => {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -32,7 +34,6 @@ export const openStore = (path) => {
     CREATE TABLE IF NOT EXISTS told (subscriber_id TEXT NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE, campaign_id TEXT NOT NULL, name TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, PRIMARY KEY (subscriber_id, campaign_id));
     CREATE TABLE IF NOT EXISTS rounds (id TEXT PRIMARY KEY, districts TEXT NOT NULL, shared TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, lead TEXT NOT NULL REFERENCES orgs(id), reply_by TEXT NOT NULL, note TEXT NOT NULL, created_by TEXT NOT NULL REFERENCES orgs(id), created INTEGER NOT NULL, agreed_at INTEGER);
     CREATE TABLE IF NOT EXISTS round_members (round_id TEXT NOT NULL REFERENCES rounds(id) ON DELETE CASCADE, campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, answer TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', answered_by TEXT, answered_at INTEGER, terms TEXT NOT NULL DEFAULT '{}', PRIMARY KEY (round_id, campaign_id));
-    CREATE TABLE IF NOT EXISTS hcm_requests (campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id) ON DELETE CASCADE, status TEXT NOT NULL, at INTEGER NOT NULL, by TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', reference TEXT UNIQUE, original TEXT);
     CREATE TABLE IF NOT EXISTS hcm_facts (reference TEXT PRIMARY KEY, detail TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS hcm_pairs (a TEXT NOT NULL, b TEXT NOT NULL, staff INTEGER NOT NULL, stores TEXT NOT NULL, store_count INTEGER NOT NULL, PRIMARY KEY (a, b));
     CREATE TABLE IF NOT EXISTS links (token TEXT PRIMARY KEY, subscriber_id TEXT NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
@@ -41,6 +42,9 @@ export const openStore = (path) => {
     CREATE TABLE IF NOT EXISTS worker_campaigns (worker_id TEXT NOT NULL REFERENCES workers(id) ON DELETE CASCADE, name TEXT NOT NULL, category TEXT NOT NULL, role TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, PRIMARY KEY (worker_id, name, start));
     CREATE TABLE IF NOT EXISTS work_kinds (type TEXT PRIMARY KEY, kind TEXT);
     CREATE TABLE IF NOT EXISTS worker_messages (campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, worker_id TEXT NOT NULL REFERENCES workers(id) ON DELETE CASCADE, message TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, emailed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (campaign_id, worker_id));
+    CREATE TABLE IF NOT EXISTS plan_answers (campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id) ON DELETE CASCADE, answer TEXT NOT NULL, reason TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, basis TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS sheets (org_id TEXT PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE, url TEXT NOT NULL, known TEXT NOT NULL DEFAULT '[]', checked INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'ok', news_at INTEGER);
+    CREATE TABLE IF NOT EXISTS past_results (id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, category TEXT NOT NULL, district TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, target INTEGER NOT NULL, reached INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '', sample INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS events (at INTEGER NOT NULL, type TEXT NOT NULL, org_id TEXT, detail TEXT NOT NULL DEFAULT '{}');
   `);
   const all = (sql, ...a) => db.prepare(sql).all(...a);
@@ -51,6 +55,8 @@ export const openStore = (path) => {
   // Map points came later. They are optional, and reading the districts again keeps them
   if (!all("PRAGMA table_info(districts)").some((c) => c.name === "lat")) db.exec("ALTER TABLE districts ADD COLUMN lat REAL; ALTER TABLE districts ADD COLUMN lng REAL");
   if (!all("PRAGMA table_info(workers)").some((c) => c.name === "email")) db.exec("ALTER TABLE workers ADD COLUMN email TEXT; ALTER TABLE worker_messages ADD COLUMN emailed INTEGER NOT NULL DEFAULT 0");
+  // A merge is a round with a gap: how far apart its campaigns may move before they are separate again
+  if (!all("PRAGMA table_info(rounds)").some((c) => c.name === "gap")) db.exec("ALTER TABLE rounds ADD COLUMN gap INTEGER; ALTER TABLE rounds ADD COLUMN split TEXT");
   const transaction = (fn) => {
     db.exec("BEGIN");
     try { const r = fn(); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; }
@@ -90,66 +96,41 @@ export const openStore = (path) => {
     /** Leaves out the microplan link, which is not public. Ask for it with microplans(). */
     campaigns: () => {
       const byCampaign = Map.groupBy(all("SELECT * FROM campaign_districts ORDER BY district"), (r) => r.campaign_id);
-      return all("SELECT c.id, c.name, c.category, c.start, c.end, c.status, c.source, c.reference, c.updated, c.org_id AS orgId, o.name AS org, h.reference AS inHcm FROM campaigns c JOIN orgs o ON o.id = c.org_id LEFT JOIN hcm_requests h ON h.campaign_id = c.id ORDER BY c.start, c.name")
+      return all("SELECT c.id, c.name, c.category, c.start, c.end, c.status, c.source, c.reference, c.updated, c.org_id AS orgId, o.name AS org FROM campaigns c JOIN orgs o ON o.id = c.org_id ORDER BY c.start, c.name")
         .map((c) => ({ ...c, districts: (byCampaign.get(c.id) || []).map((r) => r.district) }));
     },
     addedOn: () => new Map(all("SELECT id, created FROM campaigns").map((r) => [r.id, r.created])),
     orgName: (id) => one("SELECT name FROM orgs WHERE id = ?", id)?.name ?? null,
     microplans: () => new Map(all("SELECT id, microplan FROM campaigns WHERE microplan <> ''").map((r) => [r.id, r.microplan])),
 
-    /**
-     * Partner campaigns and HCM drafts, by campaign id:
-     *   asked     its owner asked for a draft, and a coordinator has not answered
-     *   declined  a coordinator said no, with a reason
-     *   created   the draft exists, `reference` is its number, and our record follows HCM
-     *   returned  the draft was removed in HCM, so the record is the owner's again
-     */
-    hcmRequests: () => new Map(all("SELECT campaign_id, status, at, by, reason, reference FROM hcm_requests").map((r) => [r.campaign_id, r])),
-    setHcmRequest: (id, status, by, reason = "") => run(`INSERT INTO hcm_requests (campaign_id, status, at, by, reason) VALUES (?,?,?,?,?) ON CONFLICT(campaign_id) DO UPDATE SET
-      status = excluded.status, at = excluded.at, by = excluded.by, reason = excluded.reason, reference = NULL, original = NULL`, id, status, Date.now(), by, reason),
-    dropHcmRequest: (id) => run("DELETE FROM hcm_requests WHERE campaign_id = ? AND reference IS NULL", id),
-    /** What the owners of campaigns that now follow HCM had entered, by campaign id. */
-    originals: () => new Map(all("SELECT campaign_id AS id, original FROM hcm_requests WHERE reference IS NOT NULL AND original IS NOT NULL").map((r) => [r.id, JSON.parse(r.original)])),
-    linkedToHcm: () => all("SELECT campaign_id AS id, reference FROM hcm_requests WHERE reference IS NOT NULL"),
-    /** From now on the record follows HCM. What the owner entered is kept, in case the draft is removed. */
-    joinHcm: (id, reference, by) => transaction(() => {
-      const original = JSON.stringify(store.campaigns().find((c) => c.id === id));
-      // HCM may have been read between creating the draft and this moment: one campaign, not two
-      const copy = one("SELECT c.id FROM campaigns c JOIN orgs o ON o.id = c.org_id WHERE o.role = 'system' AND c.reference = ?", reference);
-      if (copy) {
-        run("DELETE FROM campaigns WHERE id = ?", copy.id);
-        run("DELETE FROM overlaps WHERE instr('|' || key || '|', '|' || ? || '|') > 0", copy.id);
-      }
-      store.setHcmRequest(id, "created", by);
-      run("UPDATE hcm_requests SET reference = ?, original = ? WHERE campaign_id = ?", reference, original, id);
-      run("UPDATE campaigns SET status = 'planned', updated = ? WHERE id = ?", Date.now(), id);
-    }),
-    followHcm: (id, { name, category, start, end, status, districts }) => {
-      const { org_id: orgId, source, reference } = one("SELECT org_id, source, reference FROM campaigns WHERE id = ?", id);
-      return store.saveCampaign(orgId, { name, category, start, end, status, districts, source, reference, fromHcm: true }, id).result;
-    },
-    /** A removed draft gives the owner's entry back. A campaign HCM had already started is cancelled. */
-    leaveHcm: (id) => {
-      const { original } = one("SELECT original FROM hcm_requests WHERE campaign_id = ?", id);
-      const now = one("SELECT status FROM campaigns WHERE id = ?", id);
-      store.setHcmRequest(id, "returned", "HCM");
-      if (now.status === "planned") store.saveCampaign(JSON.parse(original).orgId, JSON.parse(original), id);
-      else run("UPDATE campaigns SET status = 'cancelled', updated = ? WHERE id = ?", Date.now(), id);
-    },
+    /** A coordinator's answer to a partner's plan. It is about those dates and places, so it lapses when they change. */
+    planAnswers: () => new Map(all("SELECT * FROM plan_answers").map((r) => [r.campaign_id, r])),
+    answerPlan: (c, answer, reason, by) => run("INSERT OR REPLACE INTO plan_answers VALUES (?,?,?,?,?,?)", c.id, answer, reason, by, Date.now(), planBasis(c)),
+
+    /** An organisation's own sheet, read once a day. The link opens the sheet, so only its owner sees it. */
+    sheet: (orgId) => { const r = one("SELECT * FROM sheets WHERE org_id = ?", orgId); return r ? { ...r, known: JSON.parse(r.known) } : null; },
+    sheets: () => all("SELECT org_id FROM sheets").map((r) => store.sheet(r.org_id)),
+    /** `news` is true when the owner should hear about it. */
+    saveSheet: (orgId, { url, known, note, state, news }) => run(`INSERT INTO sheets VALUES (?,?,?,?,?,?,?) ON CONFLICT(org_id) DO UPDATE SET
+      url = excluded.url, known = excluded.known, checked = excluded.checked, note = excluded.note, state = excluded.state, news_at = coalesce(excluded.news_at, news_at)`, orgId, url, JSON.stringify(known), Date.now(), note, state, news ? Date.now() : null),
+    dropSheet: (orgId) => run("DELETE FROM sheets WHERE org_id = ?", orgId),
 
     /** Joint rounds as they stand today, given what each campaign says now. */
     rounds: (today) => {
       const campaigns = new Map(store.campaigns().map((c) => [c.id, c]));
       const names = new Map(store.districts().map((d) => [d.code, d.name]));
       const members = Map.groupBy(all("SELECT * FROM round_members ORDER BY rowid"), (r) => r.round_id);
-      return all("SELECT r.*, o.name AS created_by_name FROM rounds r JOIN orgs o ON o.id = r.created_by ORDER BY r.created, r.rowid").map((r) => readRound({
-        id: r.id, districts: JSON.parse(r.districts), shared: JSON.parse(r.shared), start: r.start, end: r.end, lead: r.lead, replyBy: r.reply_by, note: r.note, createdBy: r.created_by, createdByName: r.created_by_name, agreedAt: r.agreed_at,
+      const read = all("SELECT r.*, o.name AS created_by_name FROM rounds r JOIN orgs o ON o.id = r.created_by ORDER BY r.created, r.rowid").map((r) => readRound({
+        id: r.id, districts: JSON.parse(r.districts), shared: JSON.parse(r.shared), start: r.start, end: r.end, lead: r.lead, replyBy: r.reply_by, note: r.note, createdBy: r.created_by, createdByName: r.created_by_name, agreedAt: r.agreed_at, gap: r.gap, split: r.split,
         members: (members.get(r.id) || []).map((m) => ({ campaignId: m.campaign_id, answer: m.answer, reason: m.reason, by: m.answered_by, at: m.answered_at, terms: JSON.parse(m.terms) })),
       }, campaigns, today, (d) => names.get(d) || d));
+      // Once separated they stay so, even if the dates come close again later
+      read.forEach((r) => { if (r.split) run("UPDATE rounds SET split = ? WHERE id = ? AND split IS NULL", r.split, r.id); });
+      return read;
     },
     addRound: (r) => {
       const id = randomUUID();
-      run("INSERT INTO rounds VALUES (?,?,?,?,?,?,?,?,?,?,NULL)", id, JSON.stringify(r.districts), JSON.stringify(r.shared), r.start, r.end, r.lead, r.replyBy, r.note, r.createdBy, Date.now());
+      run("INSERT INTO rounds (id, districts, shared, start, end, lead, reply_by, note, created_by, created, gap) VALUES (?,?,?,?,?,?,?,?,?,?,?)", id, JSON.stringify(r.districts), JSON.stringify(r.shared), r.start, r.end, r.lead, r.replyBy, r.note, r.createdBy, Date.now(), r.gap ?? null);
       return id;
     },
     /** One side's answer. Also used to invite: a new member starts as "waiting". */
@@ -164,6 +145,10 @@ export const openStore = (path) => {
     }),
     facts: () => new Map(all("SELECT reference, detail FROM hcm_facts").map((r) => [r.reference, JSON.parse(r.detail)])),
     pairs: () => new Map(all("SELECT * FROM hcm_pairs").map((p) => [[p.a, p.b].sort().join("|"), { staff: p.staff, stores: JSON.parse(p.stores), storeCount: p.store_count }])),
+
+    /** What an organisation's earlier campaigns reached, one row for each district. Only that organisation and coordinators may see it. */
+    pastResults: (orgId) => all("SELECT * FROM past_results WHERE org_id = ? ORDER BY end DESC, district", orgId),
+    addPastResult: (orgId, id, r) => run("INSERT OR IGNORE INTO past_results VALUES (?,?,?,?,?,?,?,?,?,?)", id, orgId, r.category, r.district, r.start, r.end, r.target, r.reached, r.note || "", r.sample ? 1 : 0),
 
     /** A link in an email that opens an organisation's plans without signing in. Only its hash is kept. */
     createLink: (subscriberId, days) => {
@@ -222,8 +207,6 @@ export const openStore = (path) => {
         c.districts.forEach((d) => run("INSERT INTO campaign_districts VALUES (?,?)", newId, d));
         return { id: newId, result: "created" };
       }
-      // Importing an older file must not undo what HCM says now
-      if (!c.fromHcm && one("SELECT 1 FROM hcm_requests WHERE campaign_id = ? AND reference IS NOT NULL", old.id)) return { id: old.id, result: "unchanged" };
       const before = all("SELECT district FROM campaign_districts WHERE campaign_id = ? ORDER BY district", old.id).map((r) => r.district).join();
       const microplan = c.microplan ?? old.microplan;
       const same = microplan === old.microplan && ["name", "category", "start", "end", "status", "source"].every((k) => old[k] === c[k]) && old.reference === reference && before === [...c.districts].sort().join();
@@ -258,6 +241,11 @@ export const openStore = (path) => {
       return list.map((o) => { const r = saved.get(o.key); return { ...o, decision: r.decision, note: r.note, decidedBy: r.decided_by, decidedAt: r.decided_at }; });
     },
   };
+  // Partner campaigns could once be sent to HCM, and then followed it. They are their owner's again, as the owner entered them
+  if (one("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'hcm_requests'")) transaction(() => {
+    all("SELECT campaign_id AS id, original FROM hcm_requests WHERE reference IS NOT NULL AND original IS NOT NULL").forEach((r) => { const c = JSON.parse(r.original); store.saveCampaign(c.orgId, c, r.id); });
+    db.exec("DROP TABLE hcm_requests");
+  });
   store.systemOrg("HCM"); // takes the name before anyone can join with it
   return store;
 };

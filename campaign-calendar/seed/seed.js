@@ -19,6 +19,16 @@ export const seedWorkers = (store, today) => {
   return list.length;
 };
 
+/** Made-up results of partners' earlier campaigns, for the merge suggestion. They are marked as sample data. Adding them twice changes nothing. */
+export const seedResults = (store, today) => {
+  const districts = store.districts();
+  if (!districts.length) return 0;
+  return read("./results.json").organisations.flatMap(({ name, results }) => {
+    const org = store.one("SELECT id FROM orgs WHERE name = ?", name);
+    return org ? results.map(({ startInDays, days, slot, ...r }, i) => store.addPastResult(org.id, `sample-${org.id}-${i + 1}`, { ...r, sample: true, district: districts[(slot - 1) % districts.length].code, start: addDays(today, startInDays), end: addDays(today, startInDays + days - 1) })) : [];
+  }).length;
+};
+
 /** Fills an empty calendar. Districts and HCM campaigns come from live HCM when it is configured. */
 export const seed = async (store, { live = false, today }) => {
   const options = { timeZone: config.timeZone, districtLevel: config.hcm.districtLevel, exclude: config.hcm.exclude };
@@ -33,7 +43,7 @@ export const seed = async (store, { live = false, today }) => {
   }
   const districts = store.districts();
   seedWorkers(store, today);
-  return read("./partners.json").organisations.map(({ name, role = "partner", campaigns }) => {
+  const orgs = read("./partners.json").organisations.map(({ name, role = "partner", campaigns }) => {
     const existing = store.one("SELECT id FROM orgs WHERE name = ?", name);
     const org = existing || store.createOrg(name, role);
     campaigns.forEach(({ startInDays, days, slots, ...c }) => {
@@ -42,12 +52,19 @@ export const seed = async (store, { live = false, today }) => {
     });
     return { name, role, code: org.code };
   });
+  seedResults(store, today);
+  return orgs;
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const store = openStore(config.databasePath);
   if (process.argv.includes("--workers")) {
     console.log(`Sample workers: ${seedWorkers(store, dayInZone(Date.now(), config.timeZone))}`);
+    store.close();
+    process.exit();
+  }
+  if (process.argv.includes("--results")) {
+    console.log(`Sample past results: ${seedResults(store, dayInZone(Date.now(), config.timeZone))}`);
     store.close();
     process.exit();
   }

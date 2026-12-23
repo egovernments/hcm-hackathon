@@ -1,0 +1,20 @@
+{
+  "note": "Made-up results of partners' earlier campaigns. Slots are positions in the sorted district list, as in partners.json.",
+  "organisations": [
+    { "name": "Child Health Trust", "results": [
+      { "category": "Vitamin A", "slot": 2, "startInDays": -190, "days": 5, "target": 42000, "reached": 38600, "note": "" },
+      { "category": "Vitamin A", "slot": 3, "startInDays": -190, "days": 5, "target": 36500, "reached": 22300, "note": "Villages across the river were not visited, no transport on two days" },
+      { "category": "Vitamin A", "slot": 6, "startInDays": -190, "days": 5, "target": 51200, "reached": 33800, "note": "Many families were away for seasonal farm work" },
+      { "category": "Deworming", "slot": 1, "startInDays": -310, "days": 4, "target": 28400, "reached": 26700, "note": "" },
+      { "category": "Deworming", "slot": 7, "startInDays": -310, "days": 4, "target": 31900, "reached": 20100, "note": "Children who do not go to school were missed" }
+    ] },
+    { "name": "Malaria Relief Network", "results": [
+      { "category": "Bednet distribution", "slot": 3, "startInDays": -400, "days": 8, "target": 19800, "reached": 12700, "note": "Nets arrived three days late and ran out in remote villages" },
+      { "category": "Bednet distribution", "slot": 8, "startInDays": -400, "days": 8, "target": 22600, "reached": 20800, "note": "" }
+    ] },
+    { "name": "Immunisation Alliance", "results": [
+      { "category": "Measles-rubella", "slot": 6, "startInDays": -260, "days": 10, "target": 47300, "reached": 43900, "note": "Fixed posts near markets worked well" },
+      { "category": "Measles-rubella", "slot": 7, "startInDays": -260, "days": 10, "target": 33100, "reached": 24200, "note": "Too few trained vaccinators for the outer villages" }
+    ] }
+  ]
+}
