@@ -60,6 +60,9 @@ class Settings(BaseSettings):
 
     # --- Matching thresholds (rapidfuzz scores, 0-100) ---
     column_auto_accept: float = 90.0
+    # A category (vehicle, road type...) has few different values. A column with more is not one, and its
+    # values, perhaps names, are never sent to the AI.
+    max_category_values: int = Field(default=50, gt=0)
     boundary_auto_match: float = 92.0
     boundary_suggest: float = 70.0
 

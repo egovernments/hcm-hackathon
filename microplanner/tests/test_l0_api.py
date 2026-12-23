@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.adapters.db.models import IssueSeverity, IssueType
 from app.adapters.hcm.boundary import StaticBoundarySource
 from app.domain.actor import Actor
+from app.domain.profile import load_profile
 from app.services.issues.commands import NewIssue, raise_issue
 from app.services.microplans.commands import create_microplan
 
@@ -35,7 +36,7 @@ def _create(client: TestClient, boundary: str = "TST_DIST", headers: dict[str, s
 def test_dropdown_lists_active_templates(client: TestClient) -> None:
     templates = client.get("/campaign-templates").json()
     assert [(t["code"], t["version"], t["label"]) for t in templates] == [
-        ("llin_mass_campaign", 2, "LLIN (bed net) mass distribution")
+        ("llin_mass_campaign", load_profile("llin_mass_campaign").version, "LLIN (bed net) mass distribution")
     ]
 
 

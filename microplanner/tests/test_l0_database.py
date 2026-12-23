@@ -29,6 +29,7 @@ from app.adapters.hcm.boundary import StaticBoundarySource
 from app.core.config import get_settings
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.actor import Actor, ActorType
+from app.domain.profile import load_profile
 from app.services.history.change_log import history, record
 from app.services.issues.commands import NewIssue, decide_issue, list_issues, raise_issue, sync_issues
 from app.services.microplans.commands import change_status, create_microplan
@@ -81,7 +82,9 @@ def _gap_issue(**changes: Any) -> NewIssue:
 # ---------------------------------------------------------------- Ch 1: campaign_template
 def test_sync_loads_llin_template_once(db: Session) -> None:
     first = sync_templates(db, get_settings().profiles_dir)
-    assert [(r.code, r.version, r.outcome) for r in first] == [("llin_mass_campaign", 2, "added")]
+    assert [(r.code, r.version, r.outcome) for r in first] == [
+        ("llin_mass_campaign", load_profile("llin_mass_campaign").version, "added")
+    ]
     again = sync_templates(db, get_settings().profiles_dir)
     assert [r.outcome for r in again] == ["unchanged"]
     rows = list(db.scalars(select(CampaignTemplate)))
@@ -117,11 +120,12 @@ def test_new_version_becomes_active_old_plan_keeps_old_version(
     db: Session, tmp_path: Path, llin_template: CampaignTemplate, boundaries: StaticBoundarySource
 ) -> None:
     old_plan = _new_plan(db, llin_template, boundaries)
-    v3 = _copy_template(tmp_path, version=3)
+    newer = llin_template.version + 1
+    folder = _copy_template(tmp_path, version=newer).parent
     sync_templates(db, get_settings().profiles_dir)
-    sync_templates(db, v3.parent)  # both folders hold llin; v3 is newest
+    sync_templates(db, folder)  # both folders hold llin; this one is newest
     active = active_templates(db)
-    assert [(t.code, t.version) for t in active] == [("llin_mass_campaign", 3)]
+    assert [(t.code, t.version) for t in active] == [("llin_mass_campaign", newer)]
     db.refresh(llin_template)
     assert llin_template.is_active is False
     assert old_plan.campaign_template_id == llin_template.id  # still v2

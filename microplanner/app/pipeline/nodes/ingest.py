@@ -7,6 +7,7 @@ from typing import Any
 
 from langgraph.types import interrupt
 
+from app.adapters.db.models import MappingMethod
 from app.adapters.file_readers import RawSheet, read_file
 from app.domain.models import Event, Issue, Severity
 from app.pipeline.deps import Deps
@@ -103,10 +104,10 @@ def confirm_mapping(state: PlanState, *, deps: Deps) -> dict[str, Any]:
     for m in mappings:
         for c in m.columns:
             if c.field != "unmapped":
-                c.confirmed, c.method = True, "human" if not c.confirmed else c.method
+                c.confirmed, c.method = True, MappingMethod.USER if not c.confirmed else c.method
         for maps in m.value_maps.values():
             for v in maps:
-                v.confirmed, v.method = True, "human" if not v.confirmed else v.method
+                v.confirmed, v.method = True, MappingMethod.USER if not v.confirmed else v.method
         m.missing_required = missing_required(m, profile)
         if m.missing_required:
             issues.append(

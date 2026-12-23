@@ -52,4 +52,7 @@ def run_gate(
         }
     )
 
+    # 3. nothing read is not "nothing wrong": without this, 0 = 0 would pass
+    checks.append({"check": "has_villages", "passed": bool(records), "count": len(records)})
+
     return {"passed": all(c["passed"] for c in checks), "checks": checks}
