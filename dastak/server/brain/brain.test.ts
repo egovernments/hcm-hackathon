@@ -24,6 +24,7 @@ import { prepareFrames, sampleFrames } from './frames';
 import { buildSystemPrompt } from './prompt';
 import { toVisitResult } from './rules';
 import { parseModelOutput, type RawModelResult } from './schema';
+import { setTimingSink, type RoundTiming } from './timing';
 
 const config = loadBrainConfig('kb');
 
@@ -671,4 +672,27 @@ test('an unknown scenario id counts as invalid output', async () => {
   });
   assert.equal(calls, 2);
   assert.equal(result.scenario.id, 'normal_delivery');
+});
+
+test('a round reports its timing split: numbers only, one report per round', async (t) => {
+  const seen: RoundTiming[] = [];
+  const previous = setTimingSink((timing) => seen.push(timing));
+  t.after(() => setTimingSink(previous));
+
+  const replies = ['not json', JSON.stringify(makeRaw())];
+  await analyseVisitWithModel(makeCapture(), undefined, async (_system, _content, _note, meter) => {
+    if (meter) meter.outputTokens = 7;
+    return replies.shift()!;
+  });
+
+  assert.equal(seen.length, 1);
+  const timing = seen[0]!;
+  assert.equal(timing.attempts, 2);
+  assert.equal(timing.round, 1);
+  assert.equal(timing.frames, 0);
+  assert.equal(timing.call.outputTokens, 7);
+  for (const ms of [timing.imagePrepMs, timing.callMs, timing.rulesMs, timing.totalMs]) {
+    assert.ok(Number.isFinite(ms) && ms >= 0);
+  }
+  assert.doesNotMatch(JSON.stringify(timing), /Sunita|Aarav|namaste/);
 });

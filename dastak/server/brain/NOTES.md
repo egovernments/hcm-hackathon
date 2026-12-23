@@ -53,6 +53,9 @@ error message, not in a request dump.
   Also loads the SOP scenarios from `config/sops/<sop>.json` (named by the
   tenant's `sop` key) — the tenant file's own `sopScenarios` array stays
   empty, kept only because the shared loader requires the key.
+- `timing.ts` — where a round's wait goes (image prep, Claude call with time
+  to first token, rule code): milliseconds and token counts only. Recorded
+  only when a sink is set; the eval sets one and prints the split.
 - `env.ts` — key + model. Model defaults to `claude-sonnet-5-6` per the build
   plan; override with `BRAIN_MODEL`. Verified live against the API.
 
