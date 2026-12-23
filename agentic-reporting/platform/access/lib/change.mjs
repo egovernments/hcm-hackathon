@@ -4,7 +4,7 @@ import { compileClickhouse, diff, hash } from "./compile.mjs";
 import { compileShare } from "./tool-share.mjs";
 import { compileStorage } from "./tool-storage.mjs";
 import { compileSuperset } from "./tool-superset.mjs";
-import { PolicyError, claimsOf, parsePolicy, resolve, roleRules, setting } from "./policy.mjs";
+import { PolicyError, WITHOUT_NUMBERS, claimsOf, parsePolicy, resolve, roleRules, setting } from "./policy.mjs";
 
 export class ChangeError extends Error {}
 const SHOW = ["never", "area_totals", "shown"];
@@ -18,7 +18,7 @@ export function applyChange(P, c) {
   if (c?.kind === "action") {
     if (!has(data.actions, c.action) || typeof c.allow !== "boolean") throw new ChangeError("There is no such action.");
     const a = data.actions[c.action], who = role(), before = [...a.who]; if (before.includes(c.role) === c.allow) throw new ChangeError(`The policy already says that.`);
-    if (c.allow && roles[c.role].version === "none" && !["manage_people", "propose_access_change", "approve_access_change"].includes(c.action)) throw new ChangeError(`${who}s see no campaign numbers, so this action would give them nothing.`);
+    if (c.allow && roles[c.role].version === "none" && !WITHOUT_NUMBERS.includes(c.action)) throw new ChangeError(`${who}s see no campaign numbers, so this action would give them nothing.`);
     a.who = c.allow ? Object.keys(roles).filter((r) => r === c.role || before.includes(r)) : before.filter((r) => r !== c.role);
     if (!a.who.length) throw new ChangeError("Then nobody could do it.");
     if (!c.allow && a.only?.[c.role]) throw new ChangeError(`This action has a condition for ${who.toLowerCase()}s. Take both out in the file.`);

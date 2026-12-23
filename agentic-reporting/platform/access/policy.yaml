@@ -280,6 +280,10 @@ actions:
   manage_people:
     label: Add people and set their role and places
     who: [admin]
+  setup_without_figures:            # the preview shows XX.X% and asks for no number. Only for a role that sees no numbers
+    label: Set up reports without seeing figures
+    who: [admin]
+    only: { admin: "for the campaign team, never for themselves or partners" }
   propose_access_change:
     label: Propose a change to this policy
     who: [admin, national]

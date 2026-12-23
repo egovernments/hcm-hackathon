@@ -47,11 +47,18 @@ export const loadPolicy = (file = POLICY_FILE) => {
   return parsePolicy(text);
 };
 
+/** All that a role without numbers may ever do. */
+export const WITHOUT_NUMBERS = ["manage_people", "propose_access_change", "approve_access_change", "setup_without_figures"];
 function crossChecks(p) {
   const out = [], role = (r, where) => { if (!Object.hasOwn(p.roles, r)) out.push(`${where} names the role "${r}", which is not defined`); };
   for (const [k, a] of Object.entries(p.actions)) {
     a.who.forEach((r) => role(r, `actions > ${k}`));
     for (const r of Object.keys(a.only ?? {})) if (!a.who.includes(r)) out.push(`actions > ${k} limits "${r}", who may not do it at all`);
+  }
+  // A role that sees no numbers can't be given an action that would show one, whatever somebody writes in the file.
+  for (const [k, x] of Object.entries(p.actions)) for (const r of x.who) if (Object.hasOwn(p.roles, r)) {
+    if (p.roles[r].version === "none" && !WITHOUT_NUMBERS.includes(k)) out.push(`actions > ${k} is open to "${r}", a role that sees no numbers`);
+    if (p.roles[r].version !== "none" && k === "setup_without_figures") out.push(`actions > ${k} is open to "${r}", a role that sees numbers. It is only for a role that sees none`);
   }
   const groups = new Set([...Object.keys(p.measures), ...Object.keys(p.splits), ...Object.keys(p.columns)]);
   for (const [k, r] of Object.entries(p.roles)) for (const g of r.hidden) if (!groups.has(g)) out.push(`roles > ${k} hides "${g}", which is not a group`);
