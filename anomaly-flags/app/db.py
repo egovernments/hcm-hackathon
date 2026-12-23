@@ -117,14 +117,34 @@ class Db:
             finally:
                 self._tx = False
 
+    def in_tx(self):
+        """True if the CALLING thread is inside transaction() (the lock is re-entrant, so another thread's transaction is waited for,
+        never mistaken for ours)."""
+        with self.lock:
+            return self._tx
+
     def _commit(self):
         if not self._tx:                  # inside transaction() the commit is deferred to its end
             self.conn.commit()
 
+    def _abort(self):
+        """A failed write outside transaction(): SQLite has already opened an implicit transaction, and it would stay open
+        (holding the write lock against every other process) and be committed by the next unrelated write. Roll it back.
+        Inside transaction() the block's own handler does this."""
+        if not self._tx:
+            try:
+                self.conn.rollback()
+            except Exception:
+                log.critical("rollback failed after a failed write", exc_info=True)
+
     def has_data(self):
-        """True if any application table holds a row. A database is 'empty' only when every one of them is empty."""
+        """True if ANY application table holds a row. The tables are found in the database itself, not from a fixed list, so a table
+        this code does not know about still counts: a database is 'empty' only when every table except the provenance
+        metadata is empty."""
         with self.lock:
-            return any(self.conn.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in DATA_TABLES)   # constant table names
+            names = [r[0] for r in self.conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name != 'app_meta'")]
+            return any(self.conn.execute('SELECT 1 FROM "' + n.replace('"', '""') + '" LIMIT 1').fetchone() for n in names)
 
     def meta(self, key):
         r = self.one("SELECT value FROM app_meta WHERE key=?", (key,))
@@ -174,14 +194,22 @@ class Db:
 
     def run(self, sql, args=()):
         with self.lock:
-            cur = self.conn.execute(sql, args)
-            self._commit()
-            return cur
+            try:
+                cur = self.conn.execute(sql, args)
+                self._commit()
+                return cur
+            except BaseException:
+                self._abort()
+                raise
 
     def many(self, sql, rows):
         with self.lock:
-            self.conn.executemany(sql, rows)
-            self._commit()
+            try:
+                self.conn.executemany(sql, rows)
+                self._commit()
+            except BaseException:
+                self._abort()
+                raise
 
 
 def jd(o):

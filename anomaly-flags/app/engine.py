@@ -220,6 +220,7 @@ class Engine:
         # detection); any error it raises is logged and ignored so it can never block detection or notification.
         self.on_flag_created = on_flag_created
         self._reported = set()      # bad-record diagnostics already logged, so a replay tick does not repeat them
+        self._deferred = []         # side effects (alerts, hooks) of flags stored inside a CALLER's transaction: run after its commit
 
     def rules(self):
         out = {}
@@ -238,7 +239,8 @@ class Engine:
                     (flag_id, now, time.time(), actor, role, action, frm, to, note))
 
     def evaluate(self, now, rule_ids=None, reconcile=False):
-        self._alert("retry")
+        if not self.db.in_tx():          # inside a caller's transaction nothing is sent: it may still roll back
+            self._alert("retry")
         ctx = self._ctx()
         res = {"created": 0, "updated": 0, "superseded": 0}
         for rid, rule in ctx["rules"].items():
@@ -282,16 +284,33 @@ class Engine:
                 log.exception("notifier %s failed; flags are unaffected", method)
 
     def _upsert(self, rule, c, now, ctx):
+        nested = self.db.in_tx()             # the caller owns the commit (for example an atomic rule edit)
         with self.db.transaction():          # a new flag, its creation record and its queued alerts exist together or not at all
             out, fid = self._store(rule, c, now, ctx)
         if out == "created":
-            self._alert("send_flag", fid)
-            if self.on_flag_created:
-                try:
-                    self.on_flag_created(fid)
-                except Exception:
-                    log.exception("on_flag_created hook failed for flag %s; flag creation is unaffected", fid)
+            if nested:
+                self._deferred.append(fid)   # NOTHING external may happen until the caller's transaction has committed
+            else:
+                self._after_commit(fid)
         return out
+
+    def _after_commit(self, fid):
+        self._alert("send_flag", fid)
+        if self.on_flag_created:
+            try:
+                self.on_flag_created(fid)
+            except Exception:
+                log.exception("on_flag_created hook failed for flag %s; flag creation is unaffected", fid)
+
+    def flush_deferred(self):
+        """Call once the enclosing transaction has COMMITTED: sends the alerts and runs the hooks of the flags it created.
+        If it rolled back, call discard_deferred() instead (those flags do not exist)."""
+        items, self._deferred = self._deferred, []
+        for fid in items:
+            self._after_commit(fid)
+
+    def discard_deferred(self):
+        self._deferred = []
 
     def _store(self, rule, c, now, ctx):
         row = self.db.one("SELECT id, status, evidence FROM flags WHERE dedupe_key=?", (c["key"],))

@@ -300,15 +300,23 @@ class RulePatch(BaseModel):
 def rule_update(rule_id: str, body: RulePatch, u=Depends(current_user)):
     now = replay.now()
     patch = body.model_dump(exclude_none=True)
-    try:
-        before, after = workflow.update_rule(db, rule_id, u, now, patch, DEFAULT_PARAMS.get(rule_id, {}))
-    except workflow.WorkflowError as e:
-        raise HTTPException(e.status, str(e))
     effect = {"created": 0, "updated": 0, "superseded": 0}
-    if before != after:
-        effect = replay.engine.evaluate(now, rule_ids=[rule_id], reconcile=True)
-        db.run("INSERT INTO config_audit(rule_id,ts_sim,ts_wall,actor,before,after,effect) VALUES(?,?,?,?,?,?,?)",
-               (rule_id, now, time.time(), u["id"], jd(before), jd(after), jd(effect)))
+    try:
+        # ONE transaction: the rule change, the flags it creates or supersedes, their audit/outbox rows and the config_audit record
+        # commit together or not at all. Alerts and hooks of new flags wait until after the commit.
+        with db.transaction():
+            before, after = workflow.update_rule(db, rule_id, u, now, patch, DEFAULT_PARAMS.get(rule_id, {}))
+            if before != after:
+                effect = replay.engine.evaluate(now, rule_ids=[rule_id], reconcile=True)
+                db.run("INSERT INTO config_audit(rule_id,ts_sim,ts_wall,actor,before,after,effect) VALUES(?,?,?,?,?,?,?)",
+                       (rule_id, now, time.time(), u["id"], jd(before), jd(after), jd(effect)))
+    except workflow.WorkflowError as e:
+        replay.engine.discard_deferred()
+        raise HTTPException(e.status, str(e))
+    except BaseException:
+        replay.engine.discard_deferred()      # rolled back: those flags do not exist, so no alert is sent for them
+        raise
+    replay.engine.flush_deferred()
     return {"before": before, "after": after, "effect": effect}
 
 
