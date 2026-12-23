@@ -98,6 +98,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `schedules/_search`: the caller's schedules, and those with the same scope key when the role's `historyVisibility` is `SCOPE`; without `contextId` it covers every campaign the caller can resolve. Paged.
 - `schedules/_cancel`: owner only. A schedule the caller cannot see is `NOT_FOUND`; one they can see but do not own is `FEATURE_NOT_ALLOWED`; a cancelled or ended schedule is returned unchanged. Audited as `SCHEDULE_CANCELLED`.
 - `internal/schedules/_dispatch`: each due schedule becomes one `QUEUED` run, unique per schedule and due time, in its own savepoint so one failure leaves the others alone. The owner's scope and the campaign end are read again: no scope gives `SUSPENDED` (audited as `SCOPE_REFUSED`), past the end gives `ENDED`, and a scope source outage leaves it due. Missed due times give one run for the latest. The owner's roles come from the user directory at each due time; an owner with no roles is suspended.
+- `notification`: one row per recipient and event, with each channel's send status; reads and acknowledgements are bound to the tenant and the recipient (migration V7).
+- `notifications/_search` returns only the caller's own rows in their tenant, newest first, filtered by `unreadOnly`, `since` and `eventTypes`, paged, with `totalCount` and an `unreadCount` that ignores the filters.
+- `notifications/_acknowledge` marks only the caller's own rows in their tenant as read and keeps the first read time; other users' ids, other tenants' ids and unknown ids are ignored.
+- `NotificationService.notify`: checks a send before writing, stores one row per recipient and event so a repeated event is not sent again, and sends through a channel registry with `IN_APP` always first; channels, recipient limit and retries come from configuration.
+- Notification channels: `EMAIL` logs one line with ids and codes; each channel is retried on its own, and a channel that still fails is recorded as `FAILED` with `NOTIFICATION_FAILED` while the others still go out.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
