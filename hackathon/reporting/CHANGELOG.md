@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Added (frontend)
+- React project in `frontend/`, set up with the DIGIT UI components, lint, formatting and tests.
+
 ### Added (data)
 - Draft reporting marts in `hackathon/ddl/17`–`19`, built once per campaign: stock movements and holder totals (same rules as the stock in hand report), bednet household registration and distribution, users, work per user per day, last sync per user, and registrations per minute and per 5 m square for the anomalies report. Checked on an empty local ClickHouse with tables made from the data dictionary; not yet built on the server.
 

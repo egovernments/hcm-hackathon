@@ -1,0 +1,38 @@
+/* Page layout. Controls are DIGIT components; only what they do not cover is styled here. */
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font-family: var(--font);
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+  color: var(--heading);
+  font-family: var(--font-heading);
+}
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--heading);
+}
+.app-header h1 {
+  color: #fff;
+  font-size: 1.35rem;
+}
+.app-main {
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 1rem 1rem 8rem;
+}
