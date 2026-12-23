@@ -1,4 +1,4 @@
-"""The store: runs, recommendations, decisions, plan changes and plan versions. SQLite, one file."""
+"""The store: runs, recommendations, decisions, plan changes and versions, each day's target and result, extensions, notices. SQLite, one file."""
 import json
 import sqlite3
 from contextlib import closing
@@ -29,6 +29,15 @@ CREATE TABLE IF NOT EXISTS type_setting (
   changed_by TEXT NOT NULL DEFAULT '', PRIMARY KEY (campaign_type, rule_id));
 CREATE TABLE IF NOT EXISTS campaign_type_added (
   key TEXT PRIMARY KEY, name TEXT NOT NULL, at TEXT NOT NULL, added_by TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS day_ledger (
+  day INTEGER NOT NULL, team TEXT NOT NULL, planned INTEGER NOT NULL, target INTEGER NOT NULL, achieved INTEGER NOT NULL,
+  basis TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (day, team));
+CREATE TABLE IF NOT EXISTS extension (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, day INTEGER NOT NULL, extra_days INTEGER NOT NULL, total_days INTEGER NOT NULL,
+  at TEXT NOT NULL, extended_by TEXT NOT NULL DEFAULT '', body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notice (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, day INTEGER NOT NULL, version INTEGER NOT NULL, to_kind TEXT NOT NULL, to_id TEXT NOT NULL,
+  at TEXT NOT NULL, body TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
 """
 
 
@@ -90,7 +99,7 @@ class Store:
         """Forget everything stored for a day. For starting a demo again on sample data."""
         with closing(self._open()) as c, c:
             c.execute("DELETE FROM recommendation WHERE run_id IN (SELECT id FROM run WHERE day = ?)", (day,))
-            for table in ("run", "own_recommendation", "decision", "plan_change", "plan_version", "alert"):
+            for table in ("run", "own_recommendation", "decision", "plan_change", "plan_version", "alert", "day_ledger", "extension", "notice"):
                 c.execute(f"DELETE FROM {table} WHERE day = ?", (day,))  # noqa: S608 - table names are fixed above
 
     def earlier_days(self, day, key):
@@ -193,3 +202,49 @@ class Store:
 
     def mark_alerts_seen(self, day):
         self._write("UPDATE alert SET seen = 1 WHERE day = ?", (day,))
+
+    # each day's target and what was achieved, kept together
+    def set_ledger(self, day, rows):
+        """One row for each team: what the campaign planned, the target the team was given, and what it achieved."""
+        with closing(self._open()) as c, c:
+            c.executemany("INSERT INTO day_ledger (day, team, planned, target, achieved, basis, at) VALUES (?,?,?,?,?,?,?) "
+                          "ON CONFLICT(day, team) DO UPDATE SET planned = excluded.planned, target = excluded.target, "
+                          "achieved = excluded.achieved, basis = excluded.basis, at = excluded.at",
+                          [(day, r["team"], r["planned"], r["target"], r["achieved"], r["basis"], _now()) for r in rows])
+
+    def ledger(self):
+        return [dict(day=x["day"], team=x["team"], planned=x["planned"], target=x["target"], achieved=x["achieved"], basis=x["basis"], at=x["at"])
+                for x in self._rows("SELECT * FROM day_ledger ORDER BY day, team")]
+
+    # extensions of the campaign
+    def add_extension(self, day, extra_days, total_days, body, by=""):
+        self._write("INSERT INTO extension (day, extra_days, total_days, at, extended_by, body) VALUES (?,?,?,?,?,?)",
+                    (day, extra_days, total_days, _now(), by, json.dumps(body)))
+
+    def extensions(self):
+        return [dict(id=x["id"], day=x["day"], extra_days=x["extra_days"], total_days=x["total_days"], at=x["at"], by=x["extended_by"], **json.loads(x["body"]))
+                for x in self._rows("SELECT * FROM extension ORDER BY id")]
+
+    def extension_for(self, day):
+        """The extension in force on a day: the latest one decided on that day or before it."""
+        found = [e for e in self.extensions() if e["day"] <= day]
+        return found[-1] if found else None
+
+    def remove_extension(self, ext_id):
+        self._write("DELETE FROM extension WHERE id = ?", (ext_id,))
+
+    # notices sent when a plan is confirmed
+    def add_notices(self, day, version, notices):
+        with closing(self._open()) as c, c:
+            c.executemany("INSERT INTO notice (day, version, to_kind, to_id, at, body) VALUES (?,?,?,?,?,?)",
+                          [(day, version, n["to_kind"], n["to_id"], _now(), json.dumps(n["body"])) for n in notices])
+
+    def notices(self, day):
+        return [dict(json.loads(x["body"]), id=x["id"], version=x["version"], to_kind=x["to_kind"], to_id=x["to_id"], at=x["at"], seen=bool(x["seen"]))
+                for x in self._rows("SELECT * FROM notice WHERE day = ? ORDER BY id DESC", (day,))]
+
+    def mark_notices_seen(self, day, to_kind, to_id=None):
+        if to_id is None:
+            self._write("UPDATE notice SET seen = 1 WHERE day = ? AND to_kind = ?", (day, to_kind))
+        else:
+            self._write("UPDATE notice SET seen = 1 WHERE day = ? AND to_kind = ? AND to_id = ?", (day, to_kind, to_id))

@@ -11,11 +11,13 @@ def _chosen(recs, decisions):
             yield r, r["actions"][d["action"]]
 
 
-def build(facts, recs, decisions, changes=None, with_changes=True):
+def build(facts, recs, decisions, changes=None, with_changes=True, spread=None):
     """Per team: target, the parts it is made of, capacity, instructions, and `next`: what the team does tomorrow.
 
     Every team has a `next` list, also one with no risk: first its target and why, then what it was told by the
     decisions taken, in the order the recommendations are ranked.
+    `spread` is given once the campaign has been extended: for each team the children still to reach and the days
+    left. The target then starts from that share and not from the day's plan with today's gap on top.
     """
     changes = changes if (changes and with_changes) else dict(adjust={}, moves=[])
     names = {t["id"]: t["name"] for t in facts["teams"]}
@@ -24,7 +26,15 @@ def build(facts, recs, decisions, changes=None, with_changes=True):
         parts, v, cap, tell = [], t["planned"], t["capacity"], []
         gap = t["planned"] - t["done"]
         why = "as planned"
-        if t["sync"] == "none":
+        sp = (spread or {}).get(t["id"])
+        if sp:
+            v = sp["target"]
+            over = f"{sp['days']} day{'' if sp['days'] == 1 else 's'}"
+            parts.append(f"{sp['pending']} left over {over}")
+            why = f"{sp['pending']} children still to reach, spread over the {over} left after the extension"
+            if t["sync"] == "none":
+                parts.append("no data today")
+        elif t["sync"] == "none":
             parts.append("no data, kept as planned")
             why = "today's data has not arrived, so the plan is unchanged"
         elif gap > BUFFER * t["planned"]:
@@ -67,10 +77,10 @@ def build(facts, recs, decisions, changes=None, with_changes=True):
     return out
 
 
-def check(facts, recs, decisions, changes):
+def check(facts, recs, decisions, changes, spread=None):
     """Problems block confirmation. Warnings do not. Tips offer a better split."""
-    teams = build(facts, recs, decisions, changes)
-    suggested = {t["id"]: t["target"] for t in build(facts, recs, decisions, changes, with_changes=False)}
+    teams = build(facts, recs, decisions, changes, spread=spread)
+    suggested = {t["id"]: t["target"] for t in build(facts, recs, decisions, changes, with_changes=False, spread=spread)}
     moves = (changes or {}).get("moves", [])
     items = []
     for t in teams:

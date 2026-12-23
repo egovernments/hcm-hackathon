@@ -31,6 +31,9 @@ class Settings:
     login_roles: tuple = ()  # HCM role codes that may sign in; empty means any HCM employee login
     hcm_console_url: str = ""  # where the screen's 'HCM Console' link goes
     admin_roles: tuple = ()  # HCM role codes that may change the rule set of a campaign type; empty means: no check
+    # HCM role codes that prepare and confirm the plan (the district supervisor). A signed-in user without one sees the
+    # confirmed plan and cannot change it (the health facility supervisor). Empty means: no check.
+    planner_roles: tuple = ()
     campaigns_dir: Path = ROOT / "service" / "campaigns"  # more campaigns to offer beside the main one, one file each
     campaign_type: str = ""  # which prepared rule set the campaign gets; empty means: from the campaign file, else the default set
     hourly_check: bool = False  # run the hourly check for today in the background, on the hour
@@ -101,6 +104,7 @@ def load(env=None) -> Settings:
         login_roles=tuple(r.strip() for r in env.get("LOGIN_ROLES", "").split(",") if r.strip()),
         hcm_console_url=env.get("HCM_CONSOLE_URL", ""),
         admin_roles=tuple(r.strip() for r in env.get("ADMIN_ROLES", "").split(",") if r.strip()),
+        planner_roles=tuple(r.strip() for r in env.get("PLANNER_ROLES", "").split(",") if r.strip()),
         clickhouse_port=int(env.get("CLICKHOUSE_PORT", "443")),
         tenant=env.get("HCM_TENANT", ""),
         campaign_number=env.get("HCM_CAMPAIGN", ""),

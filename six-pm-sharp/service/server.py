@@ -72,7 +72,7 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             if path == "/api/rules":
                 return self._json(rules)
             if path.startswith("/api/"):
-                return self._api("GET", path)
+                return self._api("GET", self.path)  # with its query: ?to=, ?figures=
             return self._file("index.html" if path == "/" else path.lstrip("/"))
 
         def do_POST(self):
@@ -115,7 +115,8 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             state = dict(required=settings.require_login, available=bool(settings.hcm_url), hcm_console=settings.hcm_console_url)
             if method == "GET":
                 user = sessions.user(self._token())
-                return self._json(dict(state, signed_in=bool(user), **({"name": user["name"], "roles": user["roles"]} if user else {})))
+                return self._json(dict(state, signed_in=bool(user), planner_roles=list(settings.planner_roles),
+                                           **({"name": user["name"], "roles": user["roles"]} if user else {})))
             if method == "DELETE":
                 sessions.sign_out(self._token())
                 return self._json(dict(state, signed_in=False), cookie="")
@@ -154,6 +155,21 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                 return True
             return bool(self.user) and bool(set(settings.admin_roles) & set(self.user.get("roles", [])))
 
+        def _role(self):
+            """'planner' prepares and confirms the plan; 'viewer' sees it once it is confirmed.
+
+            With PLANNER_ROLES set, a signed-in user is a planner only with one of those HCM roles. Nobody signed in
+            (possible only without REQUIRE_LOGIN) is treated as a planner, so the open demo address still works.
+            """
+            if not settings.planner_roles or not self.user:
+                return "planner"
+            return "planner" if set(settings.planner_roles) & set(self.user.get("roles", [])) else "viewer"
+
+        def _planner(self):
+            if self._role() != "planner":
+                raise Refused("The district supervisor prepares the plan. You see it here once it is confirmed.", 403)
+            return (self.user or {}).get("id", "")
+
         def _types(self, method, rest):
             if types is None:
                 raise Refused("not found", 404)
@@ -189,6 +205,14 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                 return self._types(method, path.rstrip("/")[len(TYPES):].lstrip("/"))
             if days is not None and (method, path.rstrip("/")) == ("GET", "/api/campaign/summary"):
                 return days.campaign()
+            if days is not None and path.rstrip("/") == "/api/campaign/extension":
+                if method == "POST":
+                    body = self._body()
+                    return days.extend(body.get("days"), body.get("reason", ""), by=self._planner())
+                if method == "DELETE":
+                    self._planner()
+                    return days.undo_extension()
+                raise Refused("not found", 404)
             if days is not None and path.rstrip("/").startswith("/api/rules/config"):
                 rest = path.rstrip("/")[len("/api/rules/config"):].lstrip("/")
                 if (method, rest) == ("GET", ""):
@@ -203,12 +227,19 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                 raise Refused("not found", 404)
             day, rest = int(m.group(1)), (m.group(2) or "").rstrip("/")
             body = self._body() if method in ("POST", "PUT") else {}
+            viewer = self._role() == "viewer"
             if (method, rest) == ("GET", ""):
-                return days.view(day)
+                return days.view(day, published=viewer)
+            if (method, rest) == ("GET", "/notices"):
+                return days.notices(day, (query.get("to") or [""])[0])
+            if (method, rest) == ("POST", "/notices/seen"):
+                return days.notices_seen(day, body.get("to") or "facility")
+            if method != "GET" and rest in ("/reset", "/runs", "/decisions", "/own", "/plan", "/plan/confirm"):
+                self._planner()
             if (method, rest) == ("GET", "/live"):
                 return days.live(day)
             if (method, rest) == ("GET", "/summary"):
-                return days.summary(day)
+                return days.summary(day, published=viewer)
             if (method, rest) == ("POST", "/reset"):
                 return days.reset(day)
             if (method, rest) == ("POST", "/check"):
@@ -230,7 +261,7 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
             if (method, rest) == ("POST", "/plan/validate"):
                 return days.validate(day, body or None)
             if (method, rest) == ("POST", "/plan/confirm"):
-                return days.confirm(day)
+                return days.confirm(day, by=(self.user or {}).get("id", ""))
             raise Refused("not found", 404)
 
         def log_message(self, fmt, *args):  # keep request logs short; never log headers

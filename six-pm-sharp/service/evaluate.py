@@ -114,11 +114,13 @@ def will_not_finish(rule, th, facts):
     pace = done / facts["day"]
     if pace <= 0:
         return
-    finish = math.ceil(planned_day * facts["total_days"] / pace)
+    # After an extension the target stays what was planned at the start; only the days to reach it grow.
+    target = facts.get("campaign_target") or planned_day * facts["total_days"]
+    finish = math.ceil(target / pace)
     if finish - facts["total_days"] >= th["days_late"]:
         yield _rec(rule, "Campaign", f"At the pace so far the work runs to Day {finish}, past the planned end on Day {facts['total_days']}.",
                    [f"{round(done / (planned_day * facts['day']) * 100)}%", f"Day {finish}", f"Day {facts['total_days']}"], _acts(rule),
-                   stake=((planned_day - pace) * facts["total_days"], "children unreached at the planned end"))
+                   stake=(max(0, target - pace * facts["total_days"]), "children unreached at the planned end"))
 
 
 def person_no_data(rule, th, facts):

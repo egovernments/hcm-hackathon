@@ -7,6 +7,8 @@ from . import live as live_mod
 from . import plan as plan_mod
 from . import ruleset, sample
 
+MAX_EXTRA_DAYS = 14  # the most days one campaign can be extended by (assumed)
+
 
 class Refused(Exception):
     """A request that is understood but not allowed. Carries the HTTP status."""
@@ -104,10 +106,115 @@ class Days:
 
     def run(self, day, include_late=False):
         """Read the day, evaluate the rules and store the result. Decisions are kept, by recommendation key."""
-        facts = self.facts_for(self._day(day), include_late=include_late)
+        facts = self._extended(day, self.facts_for(self._day(day), include_late=include_late))
         recs = evaluate_mod.evaluate(self._rules(), facts)
         self.store.add_run(day, facts, recs, self.rules["version"], include_late)
+        self._keep_ledger(day, facts)
         return self.view(day)
+
+    # the campaign extended: more days for the same children
+    def _extended(self, day, facts):
+        """The day's facts once an extension is in force: the new end, the unchanged target, and from the day after
+        the extension each team's plan for the day as recalculated from what was left."""
+        ext = self.store.extension_for(day)
+        if not ext:
+            return facts
+        facts = dict(facts, total_days=ext["total_days"], planned_days=ext["planned_days"], campaign_target=ext["campaign_target"])
+        if day > ext["day"]:
+            spread = self._spread(day - 1) or {}
+            facts["teams"] = [dict(t, planned_before=t["planned"], planned=spread[t["id"]]["target"]) if t["id"] in spread else t
+                              for t in facts["teams"]]
+        return facts
+
+    def _done_through(self, day):
+        """Each team's children reached up to and including a day, as each day's latest run counted them."""
+        done = {}
+        for d in [d for d in self.known_days() if d <= day]:
+            for t in self._state(d)[0]["facts"]["teams"]:
+                done[t["id"]] = done.get(t["id"], 0) + t["done"]
+        return done
+
+    def _spread(self, day):
+        """After an extension: each team's children still to reach, spread evenly over the days left after this day."""
+        ext = self.store.extension_for(day)
+        left = ext["total_days"] - day if ext else 0
+        if left <= 0:
+            return None
+        done = self._done_through(day)
+        out = {}
+        for tid, goal in ext["team_targets"].items():
+            pending = max(0, goal - done.get(tid, 0))
+            out[tid] = dict(pending=pending, days=left, target=math.ceil(pending / left))
+        return out
+
+    def _keep_ledger(self, day, facts):
+        """Save each team's target for the day and what it achieved, together. The target is what the team was told:
+        the confirmed plan of the day before when there is one, else the day's plan."""
+        before = self.store.versions(day - 1) if day > 1 else []
+        told = {t["id"]: t["target"] for t in before[-1]["teams"]} if before else {}
+        rows = []
+        for t in facts["teams"]:
+            basis = (f"plan of Day {day - 1}, version {before[-1]['version']}" if t["id"] in told
+                     else "recalculated after the extension" if "planned_before" in t else "campaign plan")
+            rows.append(dict(team=t["id"], planned=t.get("planned_before", t["planned"]), target=told.get(t["id"], t["planned"]),
+                             achieved=t["done"], basis=basis))
+        self.store.set_ledger(day, rows)
+
+    def extend(self, extra, reason="", by=""):
+        """Add days to the campaign from today. The target stays; what is left is spread over the days left."""
+        if not isinstance(extra, int) or isinstance(extra, bool) or not 1 <= extra <= MAX_EXTRA_DAYS:
+            raise Refused(f"Give the number of days to add: a whole number from 1 to {MAX_EXTRA_DAYS}.", 400)
+        day = self.today
+        run = self._state(day)[0]
+        facts, now = run["facts"], self.store.extension_for(day)
+        planned_days = now["planned_days"] if now else facts["total_days"]
+        if facts["total_days"] + extra > planned_days + MAX_EXTRA_DAYS:
+            raise Refused(f"A campaign can be extended by {MAX_EXTRA_DAYS} days in all.", 400)
+        was_total = facts["total_days"]  # a second extension adds to the first
+        targets = now["team_targets"] if now else {t["id"]: t["planned"] * planned_days for t in facts["teams"]}
+        self.store.add_extension(day, was_total + extra - planned_days, was_total + extra, dict(
+            reason=str(reason or "").strip()[:300], planned_days=planned_days, campaign_target=sum(targets.values()), team_targets=targets), by)
+        self.run(day, include_late=run["include_late"])  # the risks and the plan are worked out again with the new end
+        return self.campaign()
+
+    def undo_extension(self):
+        """Take back an extension decided today. One decided on an earlier day stays: plans were made with it."""
+        now = self.store.extension_for(self.today)
+        if not now:
+            raise Refused("This campaign has not been extended.", 404)
+        if now["day"] != self.today:
+            raise Refused(f"The extension was decided on Day {now['day']}, which is closed.")
+        include_late = self._state(self.today)[0]["include_late"]
+        self.store.remove_extension(now["id"])
+        self.run(self.today, include_late=include_late)
+        return self.campaign()
+
+    def schedule(self, upto=None):
+        """Every day of the campaign: target and achieved together for the days run, and the target of the days still to come."""
+        upto = self.today if upto is None else upto
+        for d in [d for d in self.known_days() if d <= upto]:
+            self._state(d)  # a day that has a run has its rows
+        rows, by_day = self.store.ledger(), {}
+        for r in rows:
+            if r["day"] <= upto:
+                by_day.setdefault(r["day"], []).append(r)
+        facts = self._state(upto)[0]["facts"]
+        names = {t["id"]: t["name"] for t in facts["teams"]}
+        ext, spread = self.store.extension_for(upto), self._spread(upto)
+        out = []
+        for d in range(1, (facts.get("total_days") or upto) + 1):
+            if d in by_day:
+                teams = [dict(id=r["team"], name=names.get(r["team"], r["team"]), planned=r["planned"], target=r["target"],
+                              achieved=r["achieved"], basis=r["basis"]) for r in by_day[d]]
+                out.append(dict(day=d, state="today" if d == upto else "closed", target=sum(t["target"] for t in teams),
+                                achieved=sum(t["achieved"] for t in teams), teams=teams))
+            elif d > upto:
+                planned = {t["id"]: t.get("planned_before", t["planned"]) for t in facts["teams"]}
+                extra = bool(ext) and d > ext["planned_days"]
+                teams = [dict(id=tid, name=names[tid], planned=0 if extra else planned[tid], target=spread[tid]["target"] if spread else planned[tid],
+                              achieved=None, basis="recalculated after the extension" if spread else "campaign plan") for tid in sorted(names)]
+                out.append(dict(day=d, state="added" if extra else "to come", target=sum(t["target"] for t in teams), achieved=None, teams=teams))
+        return out
 
     def _state(self, day):
         run = self.store.latest_run(self._day(day))
@@ -117,16 +224,27 @@ class Days:
         recs = run["recommendations"] + self.store.own(day)
         return run, recs, self.store.decisions(day), self.store.changes(day)
 
-    def view(self, day):
+    def view(self, day, published=False):
+        """The day as the person preparing the plan sees it. With `published`: as the health facility supervisor sees
+        it, with the decisions and the plan as last confirmed and nothing of what is still being prepared."""
         run, recs, decisions, changes = self._state(day)
         facts = run["facts"]
         versions = self.store.versions(day)
+        last = versions[-1] if versions else None
+        if published:
+            decisions = {k: d for k, d in decisions.items() if last and last["decisions"].get(k) == d["action"]}
+            changes = last["changes"] if last else dict(adjust={}, moves=[])
+        spread, ext = self._spread(day), self.store.extension_for(day)
+        current = bool(last) and last.get("total_days", facts.get("total_days")) == facts.get("total_days")
         shown = [dict(r, decision=decisions.get(r["key"]), follow_up=_follow_up(r, decisions.get(r["key"]), run["run_no"])) for r in recs]
         for r in shown:
             r["history"] = self._history(day, r)
             r["state"] = _lifecycle(r)
         return dict(
-            day=day, today=self.today, editable=day >= self.today, source=run["source"],
+            day=day, today=self.today, editable=day >= self.today and not published, role="viewer" if published else "planner", source=run["source"],
+            campaign_target=facts.get("campaign_target"),
+            extension=dict(day=ext["day"], extra_days=ext["extra_days"], total_days=ext["total_days"], planned_days=ext["planned_days"],
+                           at=ext["at"], reason=ext["reason"]) if ext else None,
             campaign=facts.get("campaign", ""), total_days=facts.get("total_days"), not_read=facts.get("not_read", []), done_before=facts.get("done_before", 0),
             run=dict(number=run["run_no"], at=run["at"], include_late=run["include_late"], rules_version=run["rules_version"]),
             teams=facts["teams"],
@@ -135,10 +253,16 @@ class Days:
             no_reply=sum(1 for r in shown if r["follow_up"] and r["follow_up"]["status"] == "no_reply"),
             resolved=self._resolved(day, recs, decisions),
             came_back=sum(1 for r in shown if r["state"] == "came_back"),
-            plan=dict(teams=plan_mod.build(facts, recs, decisions, changes), changes=changes,
-                      check=plan_mod.check(facts, recs, decisions, changes),
+            plan=dict(teams=plan_mod.build(facts, recs, decisions, changes, spread=spread), changes=changes,
+                      check=plan_mod.check(facts, recs, decisions, changes, spread=spread),
+                      spread=spread,
                       versions=[dict(version=v["version"], at=v["at"], total=v["total"]) for v in versions],
-                      confirmed=bool(versions) and versions[-1]["changes"] == changes and versions[-1]["decisions"] == _acts(decisions)))
+                      # A plan confirmed before the campaign was extended no longer holds: its targets were worked out for the old end.
+                      outdated=bool(last) and not current,
+                      waiting=published and not (last and current),
+                      published=dict(version=last["version"], at=last["at"], total=last["total"]) if last else None,
+                      sent=_sent(self.store.notices(day), last["version"]) if last else None,
+                      confirmed=current and last["changes"] == changes and last["decisions"] == _acts(decisions)))
 
     def _history(self, day, rec):
         """Whether a risk is new today or was already raised on an earlier day, and what was decided the last time."""
@@ -169,9 +293,9 @@ class Days:
                 out.append(dict(key=key, name=rec["name"], place=rec["place"], action=rec["actions"][d["action"]]["label"]))
         return out
 
-    def summary(self, day):
+    def summary(self, day, published=False):
         """What went well, what went badly and what was done, from the day's run and decisions."""
-        v = self.view(day)
+        v = self.view(day, published)
         teams = v["teams"]
         met = [t for t in teams if t["sync"] != "none" and t["done"] >= t["planned"] * (1 - plan_mod.BUFFER)]
         below = [t for t in teams if t["sync"] != "none" and t not in met]
@@ -222,9 +346,13 @@ class Days:
         at_runs = sum(d["done"] for d in days)
         later = max(0, run["facts"].get("done_before", 0) - sum(d["done"] for d in days[:-1])) if days else 0
         done = at_runs + later
-        target = planned_day * (total_days or 0)
+        ext = self.store.extension_for(self.today) if days else None
+        target = ext["campaign_target"] if ext else planned_day * (total_days or 0)
         pace = done / len(days) if days else 0
         return dict(source=self.store.latest_run(days[-1]["day"])["source"] if days else None, today=self.today, total_days=total_days,
+                    planned_days=ext["planned_days"] if ext else total_days,
+                    extension=dict(day=ext["day"], extra_days=ext["extra_days"], at=ext["at"], reason=ext["reason"]) if ext else None,
+                    schedule=self.schedule() if days else [],
                     target=target, done=done, arrived_later=later, left=max(0, target - done), percent=round(100 * done / target) if target else 0,
                     finish_day=math.ceil(target / pace) if pace else None,
                     days=days, teams=sorted(team_totals.values(), key=lambda t: t["id"]))
@@ -300,8 +428,9 @@ class Days:
         run, recs, decisions, changes = self._state(day)
         if body is not None:
             changes = self._clean(run["facts"], body)
-        return dict(teams=plan_mod.build(run["facts"], recs, decisions, changes), changes=changes,
-                    check=plan_mod.check(run["facts"], recs, decisions, changes))
+        spread = self._spread(day)
+        return dict(teams=plan_mod.build(run["facts"], recs, decisions, changes, spread=spread), changes=changes,
+                    check=plan_mod.check(run["facts"], recs, decisions, changes, spread=spread))
 
     def set_plan(self, day, body):
         self._editable(day)
@@ -309,17 +438,51 @@ class Days:
         self.store.set_changes(day, self._clean(run["facts"], body))
         return self.view(day)
 
-    def confirm(self, day):
+    def confirm(self, day, by=""):
+        """Confirm the plan. From then on the health facility supervisor sees it, and a notice goes to that supervisor
+        and to every team. The notices are kept here and shown on the screens; nothing is sent to a phone."""
         self._editable(day)
         run, recs, decisions, changes = self._state(day)
-        check = plan_mod.check(run["facts"], recs, decisions, changes)
+        spread = self._spread(day)
+        check = plan_mod.check(run["facts"], recs, decisions, changes, spread=spread)
         if check["problems"]:
             raise Refused("The plan has a problem that must be fixed before it can be confirmed.", 409, check=check)
-        teams = plan_mod.build(run["facts"], recs, decisions, changes)
-        self.store.add_version(day, dict(
-            total=check["total"], warnings=check["warnings"], changes=changes, decisions=_acts(decisions),
+        teams = plan_mod.build(run["facts"], recs, decisions, changes, spread=spread)
+        version = self.store.add_version(day, dict(
+            total=check["total"], warnings=check["warnings"], changes=changes, decisions=_acts(decisions), by=by,
+            total_days=run["facts"].get("total_days"),
             teams=[dict(id=t["id"], target=t["target"], parts=t["parts"], tell=t["tell"]) for t in teams]))
+        again = f" It replaces version {version - 1}." if version > 1 else ""
+        notices = [dict(to_kind="facility", to_id="", body=dict(
+            title=f"The plan for Day {day + 1} is confirmed (version {version})",
+            lines=[f"{len(teams)} teams, {check['total']} children in all. Prepared by the district supervisor.{again}",
+                   f"{len(decisions)} of {len(recs)} risks have a decision."]))]
+        notices += [dict(to_kind="team", to_id=t["id"], body=dict(
+            title=f"{t['name']}: your plan for Day {day + 1} (version {version})", lines=t["next"], target=t["target"])) for t in teams]
+        self.store.add_notices(day, version, notices)
         return self.view(day)
+
+    def notices(self, day, to=None):
+        """The notices of a day, newest first. `to` narrows them: 'facility', 'team' or 'team:<id>'."""
+        found = self.store.notices(self._day(day))
+        kind, _, one = (to or "").partition(":")
+        if kind:
+            found = [n for n in found if n["to_kind"] == kind and (not one or n["to_id"] == one)]
+        return dict(notices=found, unseen=sum(1 for n in found if not n["seen"]))
+
+    def notices_seen(self, day, to="facility"):
+        kind, _, one = (to or "facility").partition(":")
+        if kind not in ("facility", "team"):
+            raise Refused("'to' is 'facility' or 'team:<id>'.", 400)
+        self.store.mark_notices_seen(self._day(day), kind, one or None)
+        return self.notices(day, to)
+
+
+def _sent(notices, version):
+    """How many notices the latest confirmed version sent, and how many of them were read."""
+    mine = [n for n in notices if n["version"] == version]
+    return dict(facility=sum(1 for n in mine if n["to_kind"] == "facility"), teams=sum(1 for n in mine if n["to_kind"] == "team"),
+                read=sum(1 for n in mine if n["seen"]))
 
 
 def _follow_up(rec, decision, run_no):
