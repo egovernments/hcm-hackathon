@@ -63,16 +63,31 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
       return news.filter((n) => !done.has(n.item));
     }),
 
+    /** Coordinators hear that a draft was asked for. The owner hears what became of it. */
+    draftNews: (org, campaigns, day) => {
+      const requests = store.hcmRequests();
+      return campaigns.filter((c) => c.end >= day && requests.has(c.id)).flatMap((c) => {
+        const { status, by, at, reason, reference } = requests.get(c.id), item = `hcm:${c.id}:${status}:${at}`;
+        const where = `${c.districts.length > 4 ? `${c.districts.length} districts` : c.districts.map(districtName).join(", ")}, ${readableRange(c.start, c.end)}`;
+        if (status === "asked") return org.role === "coordinator" && c.orgId !== org.id ? [{ item, asks: true, subject: `${c.org} asks to run ${c.name} in HCM`, text: `- ${c.org} asks for a draft of ${c.name} in HCM: ${where}.` }] : [];
+        if (c.orgId !== org.id || by === org.name) return [];
+        if (status === "created") return [{ item, subject: `${c.name} is now a draft in HCM`, text: `- ${by} created a draft of ${c.name} in HCM: ${reference}. It starts only when its setup is completed there. Dates now come from HCM.` }];
+        if (status === "declined") return [{ item, subject: `${c.name} will not be created in HCM`, text: `- ${by} declined to create ${c.name} in HCM: ${reason}\n  Your campaign stays in the calendar as it is.` }];
+        return [{ item, subject: `The HCM draft of ${c.name} was removed`, text: `- The draft of ${c.name} was removed in HCM. Your own entry is back, and you can edit it again.` }];
+      });
+    },
+
     /** For an organisation: overlaps with its campaigns, what others decided, and plans to check. For a coordinator: a weekly list of undecided overlaps. */
     orgNews: (org, campaigns, allOverlaps, rounds, done, day) => {
       const own = allOverlaps.filter((o) => o.end >= day && [o.a.orgId, o.b.orgId].includes(org.id));
       const joint = notifier.roundNews(org, rounds, done, day);
       const flagged = own.filter((o) => o.open && !done.has(`overlap:${o.key}:${o.start}`));
       const decided = own.filter((o) => o.decision && o.decidedBy !== org.name && !done.has(`decision:${o.key}:${o.decidedAt}`));
-      const stale = campaigns.filter((c) => c.orgId === org.id && c.status === "planned" && c.start >= day && c.start <= addDays(day, STALE_AHEAD) && c.updated < Date.parse(day) - STALE_DAYS * 86400000 && !done.has(`stale:${c.id}:${c.updated}`));
+      const stale = campaigns.filter((c) => c.orgId === org.id && !c.inHcm && c.status === "planned" && c.start >= day && c.start <= addDays(day, STALE_AHEAD) && c.updated < Date.parse(day) - STALE_DAYS * 86400000 && !done.has(`stale:${c.id}:${c.updated}`));
       const digest = `digest:${startOfWeek(day)}`;
       const undecided = org.role === "coordinator" && !done.has(digest) ? allOverlaps.filter((o) => !o.settled && o.end >= day && o.start <= addDays(day, ESCALATE_DAYS)) : [];
-      if (!joint.length && !flagged.length && !decided.length && !stale.length && !undecided.length) return null;
+      const drafts = notifier.draftNews(org, campaigns, day).filter((n) => !done.has(n.item));
+      if (!drafts.length && !joint.length && !flagged.length && !decided.length && !stale.length && !undecided.length) return null;
       const line = (o) => {
         const [mine, other] = o.a.orgId === org.id ? [o.a, o.b] : [o.b, o.a];
         const contact = other.orgId !== org.id && contactOf(other.orgId);
@@ -81,18 +96,20 @@ export const createNotifier = ({ store, mailer, from, publicUrl, windowDays, tod
       const list = (title, items, text) => (items.length ? [title, ...items.slice(0, MAX_LISTED).map(text), ...(items.length > MAX_LISTED ? [`And ${items.length - MAX_LISTED} more in the calendar.`] : []), ""] : []);
       return {
         subject: joint.length ? joint.at(-1).subject
+          : drafts.length ? drafts.at(-1).subject
           : undecided.length ? `This week: ${undecided.length} campaign overlap${undecided.length === 1 ? "" : "s"} without a decision`
           : flagged.length ? `${flagged.length} campaign overlap${flagged.length === 1 ? "" : "s"} for ${org.name} to decide`
           : decided.length ? `A decision about ${org.name}'s campaigns` : `${org.name}: are these dates still correct?`,
         parts: [
           ...list("JOINT ROUNDS", joint, (n) => n.text),
+          ...list("CAMPAIGNS AND HCM", drafts, (n) => n.text),
           ...list(`NO DECISION YET, SECOND CAMPAIGN STARTS WITHIN ${ESCALATE_DAYS} DAYS`, undecided, (o) => `- ${readable(o.start)}: ${o.a.name} (${o.a.org}) and ${o.b.name} (${o.b.org}) in ${o.districts.length > 4 ? `${o.districts.length} districts` : o.districts.map(districtName).join(", ")}.`),
           ...list("DECISIONS BY OTHERS", decided, (o) => `${line(o)}\n  ${o.decidedBy} decided: ${DECISIONS[o.decision]}.${o.note ? ` Note: ${o.note}` : ""}`),
           ...list("OVERLAPS WITH YOUR CAMPAIGNS", flagged, line),
           ...list("ARE THESE DATES STILL CORRECT?", stale, (c) => `- ${c.name}: ${readableRange(c.start, c.end)}. Open it in the calendar and choose "Still correct" or "Edit".`),
-          undecided.length ? `Go through them together: ${publicUrl}/#tab=meeting` : `Sign in and record what you agree: ${publicUrl}/#tab=overlaps`,
+          !joint.length && !flagged.length && !decided.length && !undecided.length ? `Open the calendar: ${publicUrl}/#tab=${drafts.some((n) => n.asks) ? "meeting" : "calendar"}` : undecided.length ? `Go through them together: ${publicUrl}/#tab=meeting` : `Sign in and record what you agree: ${publicUrl}/#tab=overlaps`,
         ],
-        items: [...joint.map((n) => n.item), ...flagged.map((o) => `overlap:${o.key}:${o.start}`), ...decided.map((o) => `decision:${o.key}:${o.decidedAt}`), ...stale.map((c) => `stale:${c.id}:${c.updated}`), ...(undecided.length ? [digest] : [])],
+        items: [...[...joint, ...drafts].map((n) => n.item), ...flagged.map((o) => `overlap:${o.key}:${o.start}`), ...decided.map((o) => `decision:${o.key}:${o.decidedAt}`), ...stale.map((c) => `stale:${c.id}:${c.updated}`), ...(undecided.length ? [digest] : [])],
       };
     },
 
