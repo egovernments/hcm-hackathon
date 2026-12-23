@@ -7,8 +7,9 @@
 import { headNameFromReply, headNameIn, reasonIn } from './heard.js';
 /**
  * Every line the visit speaks. The closing lines (`saved`, `cancelled`,
- * `cancelledAfterFailedSave`) are `lines.close` in config/sops/smc.json; a test
- * keeps them equal, as this page has no build step to read the file.
+ * `cancelledAfterFailedSave`) and `confirmToSave` are `lines.close` in
+ * config/sops/smc.json; a test keeps them equal, as this page has no build
+ * step to read the file.
  */
 export const SAY = {
     ready: 'Dastak ready. Say Dastak at each door.',
@@ -29,6 +30,7 @@ export const SAY = {
     saved: 'Saved. Say Dastak at the next door.',
     cancelled: 'Visit cancelled. Nothing recorded. Say Dastak at the next door.',
     cancelledAfterFailedSave: 'Visit cancelled. Part of it may already be saved. Say Dastak at the next door.',
+    confirmToSave: 'Say Dastak confirm to save.',
     noGpsDone: 'No GPS fix. Step into the open, then say Dastak done again.',
     noGpsSkip: 'No GPS fix. Step into the open, then say Dastak skip again.',
 };
@@ -56,11 +58,13 @@ function isResult(body) {
         Array.isArray(result.individuals) &&
         typeof result.summarySpoken === 'string');
 }
-/** The server's `remindersHeard`, which rides along on a result outside the contract. */
-function remindersIn(result) {
-    const lines = result.remindersHeard;
+/** A list of lines that rides along on a result outside the contract. */
+function linesIn(result, key) {
+    const lines = result[key];
     return Array.isArray(lines) ? lines.filter((line) => typeof line === 'string') : [];
 }
+/** Reminders read per "Dastak confirm" that were never heard at this door. */
+const CONFIRM_REMINDERS = 2;
 function evenly(items, max) {
     if (items.length <= max)
         return items;
@@ -448,7 +452,7 @@ export class VisitFlow {
             return this.resume(visit, turn);
         }
         visit.answered++;
-        for (const line of remindersIn(result)) {
+        for (const line of linesIn(result, 'remindersHeard')) {
             if (!visit.remindersHeard.includes(line))
                 visit.remindersHeard.push(line);
         }
@@ -460,7 +464,8 @@ export class VisitFlow {
         visit.doneFailed = result.gaps.some((gap) => gap.type === 'evidence' && gap.blocking);
         this.to('reading');
         const lines = result.gaps.map((gap) => gap.spoken);
-        if (result.allClear || !lines.length)
+        // Empty while reminders are left: nothing is said after them.
+        if ((result.allClear || !lines.length) && result.summarySpoken)
             lines.push(result.summarySpoken);
         for (const line of lines) {
             await this.say(line);
@@ -489,6 +494,19 @@ export class VisitFlow {
             return void this.say(visit.doneFailed ? SAY.doneAgain : SAY.notReady);
         const turn = ++this.turn;
         const { capture, result } = visit.confirmable;
+        // Every reminder is heard at least once before a save, acted on or not (#314).
+        const unheard = linesIn(result, 'remindersOpen')
+            .filter((line) => !visit.remindersHeard.includes(line))
+            .slice(0, CONFIRM_REMINDERS);
+        if (unheard.length) {
+            visit.remindersHeard.push(...unheard);
+            for (const line of [...unheard, SAY.confirmToSave]) {
+                await this.say(line);
+                if (turn !== this.turn)
+                    return;
+            }
+            return;
+        }
         this.to('saving');
         // Confirm needs neither picture, so they are not sent again. The visit ends
         // here, at "Dastak confirm", not at the last "Dastak done": the readback and

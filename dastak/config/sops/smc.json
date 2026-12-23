@@ -167,6 +167,11 @@
       "cancelledAfterFailedSave": {
         "spoken": "Visit cancelled. Part of it may already be saved. Say Dastak at the next door.",
         "draft": true
+      },
+      "confirmToSave": {
+        "spoken": "Say Dastak confirm to save.",
+        "draft": true,
+        "_note": "Said by the phone at Dastak confirm, after reading up to two reminders never heard at this door. The visit is not saved until the next Dastak confirm."
       }
     },
     "couldNotProcess": {

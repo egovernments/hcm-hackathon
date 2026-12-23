@@ -950,7 +950,7 @@ test('revisit and new house start the visit, so its words are kept', async (t) =
 test('the closing lines are the ones in config/sops/smc.json', async () => {
   const { readFile } = await import('node:fs/promises');
   const smc = JSON.parse(await readFile(new URL('../../config/sops/smc.json', import.meta.url), 'utf8'));
-  for (const key of ['saved', 'cancelled', 'cancelledAfterFailedSave']) {
+  for (const key of ['saved', 'cancelled', 'cancelledAfterFailedSave', 'confirmToSave']) {
     assert.equal(SAY[key], smc.lines.close[key].spoken, key);
   }
 });
@@ -979,4 +979,62 @@ test('the reminders already read are sent every round, even after a result that 
   assert.deepEqual(bodies[2].remindersHeard, [a, b, c, d]);
   // A "could not process" answer loses none of them.
   assert.deepEqual(bodies[3].remindersHeard, [a, b, c, d]);
+});
+
+// --- One thing at a time (#314): what confirm says. ---
+
+test('with nothing left but reminders, nothing is said after them', async (t) => {
+  const advised = {
+    ...result({ summary: '' }),
+    gaps: [{ blocking: false, priority: 1, spoken: 'Reminders:' }, { blocking: false, priority: 3, spoken: 'Give the health talk.' }],
+  };
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR], '/api/visit/analyse': [[200, advised]] });
+  await s.run('dastak', say(TALK), 'dastak_done');
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.checking, 'Reminders:', 'Give the health talk.']);
+});
+
+test('confirm reads reminders never heard, two at a time, and saves once all were heard', async (t) => {
+  const [a, b, c] = ['Give the health talk.', 'Tell the family about fever.', 'Ask them to keep the blister packs.'];
+  // A must-fix kept every reminder back; it was fixed, and the round after named none of them.
+  const good = { ...result(), remindersOpen: [a, b, c], remindersHeard: [] };
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, good]],
+    '/api/visit/confirm': [SAVED],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
+  assert.deepEqual(s.voice.spoken.slice(-3), [a, b, SAY.confirmToSave]);
+  assert.ok(!s.calls.some(([url]) => url === '/api/visit/confirm'), 'not saved yet');
+
+  await s.run('dastak_confirm');
+  assert.deepEqual(s.voice.spoken.slice(-2), [c, SAY.confirmToSave]);
+  assert.ok(!s.calls.some(([url]) => url === '/api/visit/confirm'), 'not saved yet');
+
+  await s.run('dastak_confirm');
+  assert.deepEqual(s.calls.at(-1), confirm({}, good));
+  assert.equal(s.voice.spoken.at(-1), SAY.saved);
+});
+
+test('confirm saves straight away when every reminder was heard, acted on or not', async (t) => {
+  const [a, b] = ['Give the health talk.', 'Tell the family about fever.'];
+  const good = { ...result({ summary: '' }), remindersOpen: [a, b], remindersHeard: [a, b] };
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, good]],
+    '/api/visit/confirm': [SAVED],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
+  assert.deepEqual(s.calls.at(-1), confirm({}, good));
+  assert.equal(s.voice.spoken.at(-1), SAY.saved);
+});
+
+test('the confirm-time reminders count as heard in the next round', async (t) => {
+  const [a, b] = ['Give the health talk.', 'Tell the family about fever.'];
+  const good = { ...result(), remindersOpen: [a, b], remindersHeard: [] };
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, good], [200, good]],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm', 'dastak_done');
+  assert.deepEqual(s.calls.at(-1)[1].remindersHeard, [a, b]);
 });
