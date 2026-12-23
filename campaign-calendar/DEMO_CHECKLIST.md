@@ -7,7 +7,7 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 ## If you remember only five things
 
 1. **HCM campaigns appear on their own**, next to partners who use other tools.
-2. **Paste an email, get checked campaigns.** AI reads the plan, a person reviews it, then publishes.
+2. **Upload your own file, get checked campaigns.** The calendar matches its columns, a person reviews it, then publishes.
 3. **Every overlap is explained**: a clash, or a chance to combine, with the reason and clear dates.
 4. **It ends in a decision**: a merge both sides agree to, or a date change that stays open until the dates really move.
 5. **People who never log in still find out**, by email or in their own calendar.
@@ -15,9 +15,9 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 ## Before you start
 
 - [ ] The page header says when HCM was last read. If it says "Not connected to HCM.", the `HCM_*` settings are missing: fix them and restart.
-- [ ] **Import** reads a pasted plan and **Ask AI** answers a typed question. Both need the Claude key, credit on it, and the network.
+- [ ] **Import** reads a Word or PDF file and **Ask AI** answers a typed question. Both need the Claude key, credit on it, and the network.
 - [ ] A phone follows one district, has confirmed, and has received one alert. Links in the email open on the phone only if `PUBLIC_URL` is a public address.
-- [ ] Two browsers: one signed in as a partner, one as the coordinator. Access codes at hand, never on screen.
+- [ ] Two browsers: one signed in as a partner, one as the coordinator. Passwords at hand, never on screen.
 - [ ] Every campaign name on the calendar is one you are happy to show.
 - [ ] One full run-through today, and screenshots of each step in case the network fails.
 - [ ] Say that the partner organisations are made up.
@@ -28,18 +28,15 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 - [ ] **Show:** **Calendar**, January 2027. Point at one HCM bar and one partner bar.
 - **Say:** "Nobody typed the HCM campaigns. They are read through HCM's APIs every 10 minutes. The others come from partners who use other tools."
 
-### 2. Import: from an email to checked campaigns
-- [ ] **Show:** signed out, choose **Import**, paste this, choose **Read my plan**:
-
-  > Hi all, our plan for next quarter: Vitamin A in Ballari 11-15 March, deworming the week after. We also want a measles catch-up in Chitradurga, dates to be decided. Thanks
-
+### 2. Import: from a partner's own file to checked campaigns
+- [ ] **Before:** keep an Excel file ready with your own headings, for example *Activity, Programme, Location, From, To*. Leave one end date empty, misspell one district, and let one campaign clash.
+- [ ] **Show:** signed out, choose **Import**, then **Choose a file**.
 - **Point at:**
-  - three campaigns, each with the plan's own words beside it
-  - "Ballari" became Bellary, and "the week after" became 18 to 22 March, marked to be checked
-  - the measles row asks for dates; it does not guess them
-  - Vitamin A clashes with an HCM bednet campaign, found before anything was saved
-- **Say:** "AI reads the plan. Our rules check it. A person publishes it."
-- [ ] **Also say:** it takes Excel, Word, PDF and CSV too. It needs no login until you publish. Sending the plan again updates the campaigns instead of making copies.
+  - the calendar matched the headings by itself, and you only check them
+  - what needs an answer comes first, with the empty box marked
+  - the clash was found before anything was saved, with free dates to use instead
+- **Say:** "The partner keeps their own file. The calendar asks only what is missing. A person publishes it."
+- [ ] **Also say:** Excel and CSV need no AI. Word and PDF are read by AI and marked to be checked. It needs no login until you publish. Sending the file again updates the campaigns instead of making copies.
 
 ### 3. Overlaps that explain themselves
 - [ ] **Show:** **Overlaps**. One **Clash**, one **Chance to combine**.
@@ -72,7 +69,7 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 - [ ] **Meeting**, a switch on **Overlaps**: the agenda writes itself: what to decide now and next, who decides, by when, and dates still to change. **Print or save as PDF**.
 - [ ] **Why would a partner join?** Sign out and choose **Add campaign**: the form shows clashes and clear dates before any account. **Say:** "They get something back before they give us anything."
 - [ ] **Their own sheet:** as a partner, choose your name, then **Link a sheet**. **Say:** "They keep planning where they plan today. We read it every day." Prepare a sheet that anyone with the link can view.
-- [ ] **An answer to every plan:** as the coordinator, open **Overlaps** and choose **Accept this plan**, or **Ask for a change** with a reason. The partner sees it on the campaign.
+- [ ] **Asking for a change:** as the coordinator, open a partner's campaign and choose **Ask for a change** with a reason. As the partner, choose **Keep my dates** and say why. The coordinator sees the reason under **Overlaps**.
 - [ ] **Ask AI adds a campaign:** type "Add a polio campaign in Bellary", then "10 to 14 March 2027". It warns about a clash and offers clear dates; choose them, choose the name, check the summary, then **Create campaign**. This adds a real entry to the calendar. **Say:** "It asks only for what is missing, and warns about the clash before the campaign exists. A person presses Create."
 - [ ] **Ask AI compares:** type "Which campaigns could be combined in January?"
 - [ ] **Ask AI, several steps:** type "When is the busiest district free next?", then "Which districts have vitamin A but no polio?". The answer shows its steps. **Say:** "Claude makes the plan, and does not see the campaigns. Our rules run it and show how they got there."
@@ -98,7 +95,7 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 - [ ] **Other systems:** [INTEGRATION.md](INTEGRATION.md) shows a developer how to read the calendar and send campaigns to it, with a script that works as written.
 - [ ] **Inside HCM too:** the HCM web app has its own **Campaign calendar** page, for people who create campaigns there.
 - [ ] **What the AI sees:** a question or a plan, today's date, and the names of districts and campaign types, plus for questions the last few questions and the district on screen. Never the names of campaigns or organisations, or emails. For a merge suggestion it also gets the two campaigns' types, dates, districts and past results.
-- [ ] **AI switched off:** the calendar, overlaps, alerts and the import template still work.
+- [ ] **AI switched off:** the calendar, overlaps, alerts and importing Excel and CSV files still work.
 - [ ] **HCM changes later:** the next read updates our copy, and a merged bar that no longer fits separates by itself and tells the others.
 - [ ] **Privacy:** a microplan link is seen only by its owner, coordinators and the sides that agreed to a merge.
 - [ ] **Quality:** 85 automated tests, and 71 questions with answers worked out by hand, run on every push. Two packages to install, one file of data.
