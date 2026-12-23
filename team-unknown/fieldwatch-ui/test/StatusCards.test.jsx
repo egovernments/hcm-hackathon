@@ -62,7 +62,7 @@ test("a flag opened from a group shows the way back: flag, group, flags", async 
   );
   const path = () => screen.getByRole("navigation", { name: "Breadcrumb" }).textContent;
   const [flag] = await screen.findAllByRole("link", { name: /^Open flag/ });
-  expect(path()).toBe("← BackFlags/Group 1");
+  expect(path()).toBe("BackFlags/Group 1");
   fireEvent.click(flag);
   fireEvent.click(await screen.findByRole("link", { name: "Back to group 1" }));
   expect(await screen.findByText("Why these are together")).toBeTruthy();

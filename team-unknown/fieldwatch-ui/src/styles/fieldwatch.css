@@ -120,7 +120,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .fw-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--fw-ink-2); margin-bottom: 12px; }
 .fw-crumbs a { text-decoration: none; }
 .fw-crumbs a:hover { text-decoration: underline; }
-.fw-crumbs .fw-btn { margin-right: 8px; }
+/* An icon, not the "←" letter: that sits lower than the word beside it. */
+.fw-crumbs .fw-btn { margin-right: 8px; display: inline-flex; align-items: center; gap: 6px; }
+.fw-crumbs .fw-btn svg { flex: none; }
 .fw-crumbs .fw-btn:hover { text-decoration: none; }
 /* The chips stay on one row; when room runs out, the user's name and role line shrink instead. */
 .fw-header-status { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
