@@ -129,3 +129,13 @@ test("only the box ticks, the row links to the flag, and an unticked flag stays 
   expect((await screen.findAllByRole("checkbox")).map((b) => b.checked)).toEqual([false, true]);
   expect(screen.getByText("1 flag will be taken out")).toBeTruthy();
 });
+
+test("a flag not escalated to the user has no box, and the page says why", async () => {
+  S.group.mockResolvedValue({ ...OTHER, flags: [{ ...flags[0], canAct: false }, flags[1]], sample: [1, 2] });
+  show("/?group=8");
+  expect(await screen.findByText("Read only")).toBeTruthy();
+  expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+  expect(screen.getByText(/1 flag marked Read only has not been escalated to your level/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Start review (1)" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open flag #1" })).toBeTruthy();
+});

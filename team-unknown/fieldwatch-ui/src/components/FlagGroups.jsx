@@ -42,14 +42,19 @@ function whyTogether(g) {
   return `The same rule, area and day (${formatDate(g.day)}), for ${plural(g.workers, "worker")}.`;
 }
 
-/** One flag of the group. The box only ticks; the rest of the row is the link to the flag's page. */
+/** One flag of the group. The box only ticks; the rest of the row is the link to the flag's page. A flag the user may only read has no box. */
 function FlagTick({ flag, ticked, onTick }) {
   const unit = RULE_INFO[flag.ruleId]?.unit || "";
   return (
     <li>
-      <input type="checkbox" checked={ticked} disabled={!flag.canAct} onChange={(e) => onTick(e.target.checked)}
-        aria-label={`Keep flag #${flag.id} of ${flag.workerRef || "the whole area"} in the group`} />
-      <span><b>{flag.workerRef || "Whole area"}</b> <span className="fw-small fw-muted">{flag.title}</span></span>
+      {flag.canAct ? (
+        <input type="checkbox" checked={ticked} onChange={(e) => onTick(e.target.checked)}
+          aria-label={`Keep flag #${flag.id} of ${flag.workerRef || "the whole area"} in the group`} />
+      ) : <span aria-hidden="true" />}
+      <span>
+        <b>{flag.workerRef || "Whole area"}</b> <span className="fw-small fw-muted">{flag.title}</span>
+        {!flag.canAct && <> <span className="fw-tag readonly">Read only</span></>}
+      </span>
       <span className="fw-small fw-num" title={unit}>{flag.measured} <span className="fw-muted">limit {flag.threshold}</span></span>
       <StatusTag status={flag.status} />
       <Link className="fw-small open-flag" to={`/flags/${flag.id}`} aria-label={`Open flag #${flag.id}`}>#{flag.id}</Link>
@@ -87,6 +92,7 @@ function OpenGroup({ id, onFinished, onNext, hasNext }) {
   const sample = flags.filter((f) => group.sample?.includes(f.id));
   const shown = all ? flags : sample;
   const kept = flags.filter((f) => f.canAct && !out.has(f.id));
+  const locked = flags.filter((f) => !f.canAct).length;
   const takeOut = flags.filter((f) => out.has(f.id)).map((f) => f.id);
   const actions = ACTION_ORDER.filter((a) => group.allowedActions.includes(a));
 
@@ -119,7 +125,9 @@ function OpenGroup({ id, onFinished, onNext, hasNext }) {
       )}
       <h4>{all || sample.length === flags.length ? `All ${plural(flags.length, "flag")}` : `Look at these ${sample.length} of ${flags.length} first`}</h4>
       <p className="fw-small fw-muted">
-        {!all && sample.length < flags.length && "From the highest to the lowest value. "}Untick a flag that does not belong here. It leaves the group with your decision and stays open.
+        {!all && sample.length < flags.length && "From the highest to the lowest value. "}
+        {locked < flags.length && "Untick a flag that does not belong here. It leaves the group with your decision and stays open. "}
+        {locked > 0 && locked < flags.length && `${plural(locked, "flag")} marked Read only ${locked === 1 ? "has" : "have"} not been escalated to your level, so your decision leaves ${locked === 1 ? "it" : "them"} as before.`}
       </p>
       <ul className={`flags ${all ? "all" : ""}`}>{shown.map((f) => <FlagTick key={f.id} flag={f} ticked={f.canAct && !out.has(f.id)} onTick={(on) => tick(f, on)} />)}</ul>
       {sample.length < flags.length && <Button variation="link" size="small" label={all ? "Show only the sample" : `Show all ${flags.length} flags`} onClick={() => setAll(!all)} />}

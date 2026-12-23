@@ -29,7 +29,6 @@
 .fw-groups .flags .open-flag:focus-visible { outline: none; }
 .fw-groups .flags .open-flag:focus-visible::after { outline: 3px solid var(--fw-primary); outline-offset: -3px; }
 .fw-groups .flags input { position: relative; z-index: 1; width: 18px; height: 18px; margin: 0; accent-color: var(--fw-primary); cursor: pointer; }
-.fw-groups .flags input:disabled { cursor: default; }
 .fw-groups .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; }
 .fw-groups .foot .next { margin-left: auto; }
 
