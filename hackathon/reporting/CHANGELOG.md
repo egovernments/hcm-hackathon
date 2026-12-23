@@ -6,6 +6,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Report service on Java
 - `report-service/`: the new service, Java 25 and Spring Boot 4.2. Models and API interfaces are generated from the contract at build time; an operation that is not built yet answers 501. Public and internal operations have separate base paths, both from configuration.
+- One error handler: every failure answers in the contract's error shape, with the status read from the contract's error catalogue. An unexpected failure answers `INTERNAL_ERROR` with a correlation id and no detail.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
