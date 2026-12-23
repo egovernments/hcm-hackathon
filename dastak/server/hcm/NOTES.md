@@ -108,6 +108,13 @@ not. It never updates or deletes anything.
 
 ## Status
 
+**An absent child (`BENEFICIARY_ABSENT`) has not been written to the sandbox
+by this check yet.** H10 was added to Phase C on 23 Dec after a phone visit
+with an absent child failed to save four times; the laptop it was added on
+had no HCM credentials, so the live part did not run. Run `npm run test:hcm`
+where `HCM_URL`, `HCM_USERNAME` and `HCM_PASSWORD` are set and read the three
+`h10_child_absent` lines.
+
 **63 passed, 0 failed** against the sandbox on 22 Dec. Writes there can time
 out; an earlier run that day failed for that reason and passed on a rerun.
 
