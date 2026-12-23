@@ -1,3 +1,6 @@
+import 'package:digit_ui_components/digit_components.dart';
+import 'package:digit_ui_components/theme/digit_extended_theme.dart';
+import 'package:digit_ui_components/widgets/molecules/digit_card.dart';
 import 'package:flutter/material.dart';
 
 import '../integrated_config.dart';
@@ -6,6 +9,7 @@ import '../integrated_strings.dart';
 import '../visit_planner.dart';
 import 'integrated_format.dart';
 import 'integrated_visit_page.dart';
+import 'integrated_widgets.dart';
 
 /// The village screen: which interventions run here and how, how far the
 /// village has got, and the families to visit.
@@ -85,36 +89,61 @@ class _IntegratedVillagePageState extends State<IntegratedVillagePage> {
         service.context.boundaryName ?? service.context.boundaryCode;
     final visits = _visits;
 
+    final theme = Theme.of(context);
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text('${t('INTEGRATED_VISIT_TITLE')} · $village'),
-      ),
-      floatingActionButton: widget.onRegisterNew == null
+      backgroundColor: theme.colorTheme.generic.background,
+      bottomNavigationBar: widget.onRegisterNew == null
           ? null
-          : FloatingActionButton.extended(
-              key: const Key('integrated-register-new'),
-              onPressed: _registerNew,
-              icon: const Icon(Icons.person_add_alt_1),
-              label: Text(t('INTEGRATED_REGISTER_NEW')),
-            ),
-      body: _error != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('$_error', textAlign: TextAlign.center),
+          : SafeArea(
+              child: DigitCard(
+                margin: const EdgeInsets.only(top: spacer2),
+                children: [
+                  DigitButton(
+                    key: const Key('integrated-register-new'),
+                    label: t('INTEGRATED_REGISTER_NEW'),
+                    onPressed: _registerNew,
+                    type: DigitButtonType.primary,
+                    size: DigitButtonSize.large,
+                    mainAxisSize: MainAxisSize.max,
+                    capitalizeLetters: false,
+                  ),
+                ],
               ),
-            )
-          : visits == null
-              ? const Center(child: CircularProgressIndicator())
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: _content(context, visits),
-                ),
+            ),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            IntegratedBackHeader(label: t('INTEGRATED_BACK')),
+            Expanded(
+              child: _error != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(spacer6),
+                        child: Text('$_error', textAlign: TextAlign.center),
+                      ),
+                    )
+                  : visits == null
+                      ? const Center(child: CircularProgressIndicator())
+                      : RefreshIndicator(
+                          onRefresh: _load,
+                          child: _content(context, visits, village),
+                        ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _content(BuildContext context, List<HouseholdVisit> visits) {
+  Widget _content(
+    BuildContext context,
+    List<HouseholdVisit> visits,
+    String village,
+  ) {
     final theme = Theme.of(context);
+    final textTheme = theme.digitTextTheme(context);
     final service = widget.service;
     final summary = service.summarise(visits);
     final dueCount = visits.where((v) => v.hasDue).length;
@@ -124,87 +153,115 @@ class _IntegratedVillagePageState extends State<IntegratedVillagePage> {
     final savedAt = widget.settingsSavedAt;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+      key: const Key('integrated-village-list'),
+      padding: const EdgeInsets.fromLTRB(spacer2, 0, spacer2, spacer4),
       children: [
-        Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  t('INTEGRATED_TODAY_IN_VILLAGE'),
-                  style: theme.textTheme.titleMedium,
+        DigitCard(
+          spacing: spacer2,
+          children: [
+            Text(
+              '${t('INTEGRATED_VISIT_TITLE')} · $village',
+              style: textTheme.headingXl
+                  .copyWith(color: theme.colorTheme.primary.primary2),
+            ),
+            Text(
+              t('INTEGRATED_TODAY_IN_VILLAGE'),
+              style: textTheme.headingS
+                  .copyWith(color: theme.colorTheme.text.secondary),
+            ),
+            if (summary.tallies.isEmpty)
+              Text(t('INTEGRATED_NOTHING_ACTIVE'), style: textTheme.bodyS)
+            else
+              for (final tally in summary.tallies)
+                _InterventionRow(
+                  tally: tally,
+                  strings: t,
+                  now: service.now.millisecondsSinceEpoch,
                 ),
-                const SizedBox(height: 8),
-                if (summary.tallies.isEmpty)
-                  Text(t('INTEGRATED_NOTHING_ACTIVE'))
-                else
-                  for (final tally in summary.tallies)
-                    _InterventionRow(
-                      tally: tally,
-                      strings: t,
-                      now: service.now.millisecondsSinceEpoch,
-                    ),
-                if (summary.combinedDeliverable > 0) ...[
-                  const SizedBox(height: 8),
+            if (summary.combinedDeliverable > 0)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   LinearProgressIndicator(
                     value: summary.combinedCoverage,
-                    minHeight: 6,
+                    minHeight: spacer2,
+                    color: theme.colorTheme.alert.success,
+                    backgroundColor: theme.colorTheme.generic.background,
+                    borderRadius: BorderRadius.circular(spacer1),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: spacer1),
                   Text(
                     t('INTEGRATED_COVERAGE', {
                       'done': summary.combinedDelivered,
                       'total': summary.combinedDeliverable,
                     }),
                     key: const Key('integrated-coverage'),
-                    style: theme.textTheme.bodySmall,
+                    style: textTheme.bodyXS,
                   ),
                 ],
-                if (savedAt != null && savedAt > 0) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    t('INTEGRATED_SETTINGS_FROM', {'date': formatDay(savedAt)}),
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: theme.hintColor),
-                  ),
-                ],
-              ],
-            ),
-          ),
+              ),
+            if (savedAt != null && savedAt > 0)
+              Text(
+                t('INTEGRATED_SETTINGS_FROM', {'date': formatDay(savedAt)}),
+                style: textTheme.bodyXS
+                    .copyWith(color: theme.colorTheme.text.secondary),
+              ),
+          ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: spacer4),
         TextField(
           key: const Key('integrated-search'),
+          style: textTheme.bodyL,
           decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search),
+            prefixIcon: Icon(
+              Icons.search,
+              color: theme.colorTheme.text.secondary,
+            ),
             hintText: t('INTEGRATED_SEARCH'),
-            border: const OutlineInputBorder(),
+            hintStyle:
+                textTheme.bodyL.copyWith(color: theme.colorTheme.text.disabled),
+            filled: true,
+            fillColor: theme.colorTheme.paper.primary,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.zero,
+              borderSide:
+                  BorderSide(color: theme.colorTheme.generic.inputBorder),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.zero,
+              borderSide:
+                  BorderSide(color: theme.colorTheme.generic.inputBorder),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.zero,
+              borderSide: BorderSide(
+                color: theme.colorTheme.primary.primary1,
+                width: 1.5,
+              ),
+            ),
             isDense: true,
           ),
           onChanged: (value) => setState(() => _query = value),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: spacer2),
         Wrap(
-          spacing: 8,
+          spacing: spacer2,
           children: [
-            ChoiceChip(
+            IntegratedChoice(
               key: const Key('integrated-filter-all'),
-              label: Text(t('INTEGRATED_FILTER_ALL', {'n': visits.length})),
+              label: t('INTEGRATED_FILTER_ALL', {'n': visits.length}),
               selected: !_dueOnly,
-              onSelected: (_) => setState(() => _dueOnly = false),
+              onSelected: () => setState(() => _dueOnly = false),
             ),
-            ChoiceChip(
+            IntegratedChoice(
               key: const Key('integrated-filter-due'),
-              label: Text(t('INTEGRATED_FILTER_DUE', {'n': dueCount})),
+              label: t('INTEGRATED_FILTER_DUE', {'n': dueCount}),
               selected: _dueOnly,
-              onSelected: (_) => setState(() => _dueOnly = true),
+              onSelected: () => setState(() => _dueOnly = true),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: spacer2),
         if (visits.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 32),
@@ -245,39 +302,48 @@ class _InterventionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final textTheme = theme.digitTextTheme(context);
     final phase = tally.intervention.phaseAt(now);
-    final open = phase == InterventionPhase.live;
     final closed = phase == InterventionPhase.closed;
+    final mark = switch (phase) {
+      InterventionPhase.live => IntegratedMark.done,
+      InterventionPhase.closed => IntegratedMark.closed,
+      InterventionPhase.upcoming => IntegratedMark.waiting,
+    };
 
-    return Padding(
+    return Container(
       key: Key('integrated-intervention-${tally.intervention.code}'),
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(spacer2),
+      decoration: BoxDecoration(
+        color: theme.colorTheme.paper.secondary,
+        border: Border.all(color: theme.colorTheme.generic.divider),
+        borderRadius: BorderRadius.circular(spacer1),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            open
-                ? Icons.check_circle
-                : closed
-                    ? Icons.lock_outline
-                    : Icons.schedule,
-            size: 20,
-            color: open
-                ? Colors.green.shade700
-                : closed
-                    ? Colors.grey.shade700
-                    : Colors.orange.shade800,
-          ),
-          const SizedBox(width: 8),
+          Icon(mark.icon, size: spacer5, color: mark.color(theme)),
+          const SizedBox(width: spacer2),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   tally.intervention.name,
-                  style: theme.textTheme.titleSmall,
+                  style: textTheme.headingS
+                      .copyWith(color: theme.colorTheme.primary.primary2),
                 ),
-                Text(describeWindow(strings, tally.intervention, now)),
+                if (tally.intervention.projectName != null)
+                  Text(
+                    strings('INTEGRATED_FROM_CAMPAIGN',
+                        {'campaign': tally.intervention.projectName}),
+                    style: textTheme.bodyXS
+                        .copyWith(color: theme.colorTheme.text.secondary),
+                  ),
+                Text(
+                  describeWindow(strings, tally.intervention, now),
+                  style: textTheme.bodyS,
+                ),
                 Text(
                   closed
                       ? strings('INTEGRATED_TALLY_CLOSED', {
@@ -289,7 +355,8 @@ class _InterventionRow extends StatelessWidget {
                           'due': tally.due,
                           'waiting': tally.waiting,
                         }),
-                  style: theme.textTheme.bodySmall,
+                  style: textTheme.bodyXS
+                      .copyWith(color: theme.colorTheme.text.secondary),
                 ),
               ],
             ),
@@ -320,77 +387,81 @@ class _HouseholdTile extends StatelessWidget {
     final needsInfo = visit.countOf(VisitLineStatus.needsInfo);
     final missed = visit.countOf(VisitLineStatus.closed);
 
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      child: ListTile(
-        onTap: onTap,
-        title: Text(visit.title),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(strings('INTEGRATED_MEMBERS',
-                {'n': visit.planned.effectiveMemberCount})),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                if (visit.unenrolledSubjectIds.isNotEmpty)
-                  _Pill(
-                    strings('INTEGRATED_CHIP_NOT_ENROLLED'),
-                    Colors.red.shade700,
-                  ),
-                if (due > 0)
-                  _Pill(
-                    strings('INTEGRATED_CHIP_DUE', {'n': due}),
-                    Colors.blue.shade800,
-                  ),
-                if (waiting > 0)
-                  _Pill(
-                    strings('INTEGRATED_CHIP_WAITING', {'n': waiting}),
-                    Colors.orange.shade900,
-                  ),
-                if (done > 0)
-                  _Pill(
-                    strings('INTEGRATED_CHIP_DONE', {'n': done}),
-                    Colors.green.shade800,
-                  ),
-                if (missed > 0)
-                  _Pill(
-                    strings('INTEGRATED_CHIP_MISSED', {'n': missed}),
-                    Colors.grey.shade700,
-                  ),
-                if (needsInfo > 0)
-                  _Pill(
-                    strings('INTEGRATED_CHIP_NEEDS_INFO', {'n': needsInfo}),
-                    Colors.red.shade700,
-                  ),
-              ],
-            ),
-          ],
-        ),
-        trailing: const Icon(Icons.chevron_right),
+    final theme = Theme.of(context);
+    final textTheme = theme.digitTextTheme(context);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: spacer1),
+      child: DigitCard(
+        onPressed: onTap,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      visit.title,
+                      style: textTheme.headingS
+                          .copyWith(color: theme.colorTheme.primary.primary2),
+                    ),
+                    Text(
+                      strings('INTEGRATED_MEMBERS',
+                          {'n': visit.planned.effectiveMemberCount}),
+                      style: textTheme.bodyS
+                          .copyWith(color: theme.colorTheme.text.secondary),
+                    ),
+                    const SizedBox(height: spacer2),
+                    Wrap(
+                      spacing: spacer1 + 2,
+                      runSpacing: spacer1,
+                      children: [
+                        if (visit.unenrolledSubjectIds.isNotEmpty)
+                          IntegratedTag(
+                            strings('INTEGRATED_CHIP_NOT_ENROLLED'),
+                            theme.colorTheme.alert.error,
+                          ),
+                        if (due > 0)
+                          IntegratedTag(
+                            strings('INTEGRATED_CHIP_DUE', {'n': due}),
+                            theme.colorTheme.primary.primary1,
+                          ),
+                        if (waiting > 0)
+                          IntegratedTag(
+                            strings('INTEGRATED_CHIP_WAITING', {'n': waiting}),
+                            theme.colorTheme.alert.warning,
+                          ),
+                        if (done > 0)
+                          IntegratedTag(
+                            strings('INTEGRATED_CHIP_DONE', {'n': done}),
+                            theme.colorTheme.alert.success,
+                          ),
+                        if (missed > 0)
+                          IntegratedTag(
+                            strings('INTEGRATED_CHIP_MISSED', {'n': missed}),
+                            theme.colorTheme.text.secondary,
+                          ),
+                        if (needsInfo > 0)
+                          IntegratedTag(
+                            strings(
+                                'INTEGRATED_CHIP_NEEDS_INFO', {'n': needsInfo}),
+                            theme.colorTheme.alert.error,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.arrow_right,
+                size: spacer6,
+                color: theme.colorTheme.primary.primary1,
+              ),
+            ],
+          ),
+        ],
       ),
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  const _Pill(this.text, this.color);
-
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        border: Border.all(color: color),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(text, style: TextStyle(color: color, fontSize: 12)),
     );
   }
 }

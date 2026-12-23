@@ -1,4 +1,5 @@
 import 'package:digit_data_model/data_model.dart';
+import 'package:digit_ui_components/digit_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:health_campaign_field_worker_app/integrated_campaign/integrated_service.dart';
@@ -358,8 +359,8 @@ void main() {
       await open(tester);
 
       final button =
-          tester.widget<FilledButton>(deliverButton('POLIO', 'IND-BABY'));
-      expect(button.onPressed, isNull);
+          tester.widget<DigitButton>(deliverButton('POLIO', 'IND-BABY'));
+      expect(button.isDisabled, isTrue);
       expect(find.byKey(const Key('integrated-deliver-all')), findsNothing);
 
       await tester.tap(find.byKey(const Key('integrated-enrol')));
@@ -370,9 +371,9 @@ void main() {
       expect(find.byKey(const Key('integrated-enrol')), findsNothing);
       expect(
         tester
-            .widget<FilledButton>(deliverButton('POLIO', 'IND-BABY'))
-            .onPressed,
-        isNotNull,
+            .widget<DigitButton>(deliverButton('POLIO', 'IND-BABY'))
+            .isDisabled,
+        isFalse,
       );
     });
 

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'integrated_config.dart';
+import 'integrated_merge.dart';
 import 'visit_planner.dart';
 
 /// What happened when the settings were refreshed from the server.
@@ -205,6 +206,31 @@ class IntegratedConfigStore {
     }
 
     return IntegratedRefreshOutcome.updated;
+  }
+
+  /// Merges the lists of [sources], already downloaded with [refresh], and
+  /// stores the result under [IntegratedMerge.mergedId]. Works offline once
+  /// the lists are on the device. Returns null, and stores nothing, when the
+  /// campaigns cannot be merged or one of them has no list on the device.
+  static Future<MergeResult?> saveMerged(
+    List<MergeSource> sources, {
+    DateTime? now,
+  }) async {
+    if (IntegratedMerge.refusal(sources) != null) return null;
+    final lists = <String, IntegratedCampaignConfig>{};
+    for (final source in sources) {
+      final stored = cached(source.projectId) ?? await load(source.projectId);
+      if (stored == null) return null;
+      lists[source.projectId] = stored.config;
+    }
+    final result = IntegratedMerge.merge(sources, lists);
+    await save(
+      IntegratedMerge.mergedId(sources.map((source) => source.projectId)),
+      result.config.toJson(),
+      now: now,
+    );
+
+    return result;
   }
 
   static StoredIntegratedConfig? _decode(String? stored) {

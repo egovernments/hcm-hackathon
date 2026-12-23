@@ -152,3 +152,42 @@ starts next, and the cases where dates overlap.
 - Eligibility by age needs the date of birth; without it the line says which
   detail is missing instead of guessing.
 - Not yet run on a phone against a live server.
+
+## Videos that start at login
+
+`test/integrated_campaign/recording/4_login_rampur.mp4`, `5_login_madhopur.mp4`, `6_login_devgaon.mp4`
+and `7_merged_campaigns.mp4` show the whole flow: login, project, village, home, then the visit.
+`8_full_showcase.mp4` puts it all in one video with one worker: a single campaign in Rampur
+(register, deliver before and after the dates), then the merged campaign in two wards.
+`9_merge_in_app.mp4` shows the merge on the phone: the project screen lists two campaigns of the
+same locality separately and, below them, merged (see "Merging campaigns on the phone" below).
+`10_final_normal_flow.mp4` (one campaign, no merging) and `11_final_merged_flow.mp4` (two campaigns of
+one locality, merged by the app) are the final demo pair: no boundary screen, and the home tile reads
+"Register and Delivery".
+Videos 7 and 8 run on `integrated-campaign-data/part2/merged.json`, the output of project-factory's
+campaign merge. Record them again with `test/integrated_campaign/record_flow_videos.sh`.
+
+- Real app code: the integrated-visit screens, the download and storage of the project's list,
+  planning and saving of deliveries.
+- Stand-ins: the login, project, village and home screens (`test/integrated_campaign/flow_shell.dart`,
+  built from the app's theme and components), the registration form, the server (a local one) and
+  the phone database (memory).
+
+The videos are drawn by a test run on a laptop. Nothing here has run on a phone or a DIGIT server.
+
+## Merging campaigns on the phone
+
+A worker can have several campaigns in the same locality, each with its own project and list.
+`integrated_merge.dart` finds the campaigns that share a locality (`IntegratedMerge.groups`) and puts
+their lists into one; `IntegratedConfigStore.saveMerged` stores it. There is no button: the project
+list shows each campaign and, below those of a shared locality, one more entry that holds them merged.
+
+- Only campaigns of the same locality are merged, and at least two.
+- Every entry of the merged list keeps `projectId` and `projectName` of its campaign. The family is
+  enrolled in each campaign, and each delivery is saved under its own project, so the server sees
+  ordinary records of separate projects.
+- An entry both campaigns have (same `code`) is kept once, under the campaign listed first.
+- Checks: `test/integrated_campaign/integrated_merge_test.dart`.
+- Not done: the app's real project screen (`lib/pages/project_selection.dart`) does not show the
+  merged entry yet. The video uses the look-alike project screen with the real grouping, download,
+  merge and visit code.
