@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { BASENAME } from "../../config/appConfig";
 import { ROUTES } from "../../config/routes";
+import { clearDraft } from "./draftStore";
 import ManualForm from "./ManualForm";
 import { getToken } from "./session";
 import { useConsoleText } from "./useConsole";
@@ -18,6 +19,11 @@ const StartCampaignPage = () => {
   useEffect(() => {
     document.title = `${t("SHCC_AC_CRUMB_ADD")} · ${t("SHCC_APP_TITLE")}`;
   }, [t]);
+  // Leaving by Back gives the campaign up, so the next one starts with an empty form.
+  const leave = () => {
+    clearDraft();
+    navigate(ROUTES.HOME);
+  };
   if (getToken()) return <Navigate to={ROUTES.MY_ADD} replace />;
   return (
     <div className="cs is-guest">
@@ -30,7 +36,7 @@ const StartCampaignPage = () => {
         </Link>
       </header>
       <main id="cs-main" className="cs-main" tabIndex={-1}>
-        <ManualForm guest onBack={() => navigate(ROUTES.HOME)} />
+        <ManualForm guest onBack={leave} />
       </main>
     </div>
   );

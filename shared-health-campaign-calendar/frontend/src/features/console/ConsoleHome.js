@@ -17,6 +17,7 @@ import { DiseaseIcon } from "../calendar-view/icons";
 import { diseaseOf } from "../calendar-view/model";
 import { useCampaigns, useCountries } from "../calendar-view/useCalendarData";
 import CampaignCard, { titleOf } from "./CampaignCard";
+import { clearDraft } from "./draftStore";
 import FindArt from "./FindArt";
 import HistoryList from "./HistoryList";
 import { comingUp, jumpTo, keysForCountry, myCounts, sameDays, unreadOf } from "./homeData";
@@ -49,6 +50,10 @@ const Metric = ({ tone, to, label, value, icon, sub, green }) => (
 const ConsoleHome = () => {
   const { t, n } = useConsoleText();
   const navigate = useNavigate();
+  const addCampaign = () => {
+    clearDraft(); // always an empty form
+    navigate(ROUTES.MY_ADD);
+  };
   const location = useLocation();
   const { me, profile } = useOutletContext() || {};
   const h1 = useRef(null);
@@ -164,7 +169,7 @@ const ConsoleHome = () => {
           </div>
           <div className="cs-sec-cta">
             {mine.length > 0 && <Button variation="secondary" label={t("SHCC_CS_VIEW_ALL_MINE")} onClick={() => navigate(ROUTES.MY_CAMPAIGNS)} />}
-            <Button variation="primary" icon="Add" label={t("SHCC_CS_ADD_CAMPAIGN")} onClick={() => navigate(ROUTES.MY_ADD)} />
+            <Button variation="primary" icon="Add" label={t("SHCC_CS_ADD_CAMPAIGN")} onClick={addCampaign} />
           </div>
         </div>
         {mineLoading ? (
