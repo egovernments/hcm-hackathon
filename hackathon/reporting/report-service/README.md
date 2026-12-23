@@ -351,6 +351,13 @@ Package `org.egov.hcm.report.core.run` connects the query engine, the writers, t
 - A row count above `warnRows`, or a PDF above its row limit, adds the `LARGE_REPORT` advisory. Suggestions, best first: another format (PDF only), the later half of the date range, one boundary level up (aggregates), split by child boundary, drop the masked columns. Each `specPatch` can be merged and previewed again. A row count above `hardMaxRows` answers `HARD_LIMIT_EXCEEDED`.
 - A format the template does not offer answers `INVALID_SPEC`.
 
+`reports/_create` (`RunService`):
+
+- A known `idempotencyKey` of the caller returns the first run without reading the store; another body under the same key answers `IDEMPOTENCY_KEY_CONFLICT`. The body is the spec, `acknowledgeLarge` and `private`; the order of filters does not matter.
+- Plans the report as the preview does. A PDF above its row limit answers `FORMAT_LIMIT_EXCEEDED`, a format with no writer `INVALID_REQUEST`, and a large report without `acknowledgeLarge` `LARGE_REPORT_NOT_ACKNOWLEDGED`.
+- Stores the resolved spec as `QUEUED`, audits `REPORT_CREATED` (and `LARGE_REPORT_ACKNOWLEDGED`), then triggers the workflow `report-generate` with the run key `report__<run id>` and the conf `{runId, tenantId}`.
+- A failed trigger is logged with the run id and code; the run stays `QUEUED` and is returned.
+
 ## Generator notes
 
 | Contract shape | Generated as | Fix in `pom.xml` |

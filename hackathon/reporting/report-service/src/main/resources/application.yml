@@ -80,6 +80,13 @@ report:
     dags:
       report-generate: ${REPORT_WORKFLOW_DAG_REPORT_GENERATE}
       schedule-dispatch: ${REPORT_WORKFLOW_DAG_SCHEDULE_DISPATCH}
+  run:
+    queued-check-after: ${REPORT_RUN_QUEUED_CHECK_AFTER:PT1M}
+    lease: ${REPORT_RUN_LEASE:PT2M}
+    heartbeat: ${REPORT_RUN_HEARTBEAT:PT5S}
+    attempts: ${REPORT_RUN_ATTEMPTS:3}
+    retry-delay: ${REPORT_RUN_RETRY_DELAY:PT5S}
+    retry-multiplier: ${REPORT_RUN_RETRY_MULTIPLIER:2.0}
   filestore:
     adapter: ${REPORT_FILESTORE_ADAPTER:}
     idle-timeout: ${REPORT_FILESTORE_IDLE_TIMEOUT:60s}

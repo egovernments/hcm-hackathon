@@ -98,14 +98,18 @@ public class RunRepository {
 
     private Run existing(NewRun n) {
         if (n.idempotencyKey() != null) {
-            Optional<Run> byKey = jdbc.sql("SELECT * FROM report_run WHERE tenant_id = :tenant AND owner_uuid = :owner AND idempotency_key = :key")
-                    .param("tenant", n.tenantId()).param("owner", n.owner()).param("key", n.idempotencyKey())
-                    .query(this::map).optional();
+            Optional<Run> byKey = findByKey(n.tenantId(), n.owner(), n.idempotencyKey());
             if (byKey.isPresent()) return byKey.get();
         }
         return jdbc.sql("SELECT * FROM report_run WHERE schedule_id = :scheduleId AND due_at = :dueAt")
                 .param("scheduleId", n.scheduleId()).param("dueAt", Db.ts(n.dueAt()))
                 .query(this::map).single();
+    }
+
+    public Optional<Run> findByKey(String tenant, UUID owner, String idempotencyKey) {
+        return jdbc.sql("SELECT * FROM report_run WHERE tenant_id = :tenant AND owner_uuid = :owner AND idempotency_key = :key")
+                .param("tenant", tenant).param("owner", owner).param("key", idempotencyKey)
+                .query(this::map).optional();
     }
 
     public Optional<Run> findVisible(UUID id, String tenant, String contextId, UUID caller, String scopeKey, HistoryVisibility visibility) {

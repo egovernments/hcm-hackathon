@@ -1,9 +1,13 @@
 package org.egov.hcm.report.api;
 
 import org.egov.hcm.report.core.run.PreviewService;
+import org.egov.hcm.report.core.run.RunMapper;
+import org.egov.hcm.report.core.run.RunService;
 import org.egov.hcm.report.core.scope.Identity;
 import org.egov.hcm.report.model.PreviewRequest;
 import org.egov.hcm.report.model.PreviewResponse;
+import org.egov.hcm.report.model.RunCreateRequest;
+import org.egov.hcm.report.model.RunResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -12,8 +16,13 @@ public class ReportsController implements ReportsApi {
 
     private final PreviewService previews;
 
-    public ReportsController(PreviewService previews) {
+    private final RunService runs;
+    private final RunMapper mapper;
+
+    public ReportsController(PreviewService previews, RunService runs, RunMapper mapper) {
         this.previews = previews;
+        this.runs = runs;
+        this.mapper = mapper;
     }
 
     @Override
@@ -21,5 +30,11 @@ public class ReportsController implements ReportsApi {
         Identity identity = Identity.of(request.getRequestInfo(), request.getSpec().getTenantId());
         return ResponseEntity.ok(new PreviewResponse(Responses.ok(request.getRequestInfo()),
                 previews.preview(identity, request.getSpec(), request.getSheetKey())));
+    }
+
+    @Override
+    public ResponseEntity<RunResponse> createReport(RunCreateRequest request) {
+        Identity identity = Identity.of(request.getRequestInfo(), request.getSpec().getTenantId());
+        return ResponseEntity.ok(new RunResponse(Responses.ok(request.getRequestInfo()), mapper.run(runs.create(identity, request))));
     }
 }
