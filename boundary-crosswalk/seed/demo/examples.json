@@ -1,0 +1,190 @@
+{
+  "note": "Made up. The names, question cards and tour steps the page shows for this seed tenant. Each call is sent to the service as it is; nothing about the examples is written into the page.",
+  "names": {
+    "trees": {
+      "HEALTH": "Health map",
+      "LOGISTICS": "Supply map",
+      "SCHOOLS": "Schools map",
+      "WATER": "Water map"
+    },
+    "levels": {
+      "COUNTRY": "Country",
+      "DISTRICT": "District",
+      "HEALTH_FACILITY": "Health facility",
+      "VILLAGE": "Village",
+      "DEPOT_REGION": "Depot region",
+      "DISTRIBUTION_HUB": "Distribution hub",
+      "SCHOOL_ZONE": "School zone",
+      "CATCHMENT": "School catchment",
+      "WATER_SCHEME": "Water scheme",
+      "SUPPLY_AREA": "Supply area"
+    },
+    "areas": {
+      "NOR": "Norland",
+      "WNOR": "Norland",
+      "D_EAST": "East district",
+      "D_WEST": "West district",
+      "HF_ALDER": "Alder health facility",
+      "HF_BIRCH": "Birch health facility",
+      "HF_CEDAR": "Cedar health facility",
+      "HF_DOVE": "Dove health facility",
+      "R_NORTH": "North depot region",
+      "R_SOUTH": "South depot region",
+      "HUB_1": "Hub 1",
+      "HUB_2": "Hub 2",
+      "HUB_3": "Hub 3",
+      "Z_CENTRAL": "Central school zone",
+      "C_RIVER": "River catchment",
+      "C_HILL": "Hill catchment",
+      "C_NEW": "New catchment",
+      "SCHEME_A": "Water scheme A",
+      "SCHEME_B": "Water scheme B",
+      "W01": "Supply area 1",
+      "W02": "Supply area 2",
+      "W03": "Supply area 3",
+      "V01": "Ashby",
+      "V02": "Brook",
+      "V03": "Corran",
+      "V04": "Dell",
+      "V05": "Elm Row",
+      "V06": "Farrow",
+      "V07": "Glen",
+      "V08": "Harrow",
+      "V09": "Inch",
+      "V10": "Juniper",
+      "V11": "Kestrel",
+      "V12": "Lark",
+      "V90": "Mill End"
+    },
+    "projects": {
+      "bn-root": "Bed nets",
+      "smc-root": "Malaria prevention",
+      "va-root": "Vitamin A"
+    }
+  },
+  "picture": {
+    "title": "The same villages, drawn two ways",
+    "left": {"hierarchyType": "HEALTH", "level": "HEALTH_FACILITY"},
+    "right": {"hierarchyType": "LOGISTICS", "level": "DISTRIBUTION_HUB"},
+    "shared": "VILLAGE"
+  },
+  "cards": [
+    {
+      "id": "overlap",
+      "question": "Do these areas overlap, and by how much?",
+      "tool": "compare",
+      "call": {
+        "path": "/compare",
+        "body": {
+          "subjects": [
+            {"hierarchyType": "HEALTH", "code": "HF_BIRCH"},
+            {"hierarchyType": "LOGISTICS", "code": "HUB_1"}
+          ],
+          "includeAtoms": true
+        }
+      }
+    },
+    {
+      "id": "restate",
+      "question": "What is this area called in the other map?",
+      "tool": "translate",
+      "call": {
+        "path": "/translate",
+        "body": {
+          "subject": {"hierarchyType": "HEALTH", "code": "HF_BIRCH"},
+          "target": {"hierarchyType": "LOGISTICS", "boundaryType": "DISTRIBUTION_HUB"}
+        }
+      }
+    },
+    {
+      "id": "worked",
+      "question": "Where did a campaign really work?",
+      "tool": "footprint",
+      "call": {
+        "path": "/footprint",
+        "body": {
+          "subject": {"kind": "campaign", "rootProjectId": "bn-root", "hierarchyType": "HEALTH"},
+          "mode": "records",
+          "recordsKind": "tasks",
+          "includeAtoms": true,
+          "includeOutlines": true
+        }
+      }
+    }
+  ],
+  "tour": [
+    {
+      "id": "shared-villages",
+      "title": "Two areas from two maps",
+      "question": "A health facility and a distribution hub: do they cover the same villages?",
+      "whatThisMeans": "The facility and the hub are different shapes over the same ground. A team planned by facility and stock planned by hub meet in only part of each.",
+      "call": {
+        "path": "/compare",
+        "body": {
+          "subjects": [
+            {"hierarchyType": "HEALTH", "code": "HF_BIRCH"},
+            {"hierarchyType": "LOGISTICS", "code": "HUB_1"}
+          ],
+          "includeAtoms": true
+        }
+      }
+    },
+    {
+      "id": "three-campaigns",
+      "title": "Three campaigns with dates",
+      "question": "Bed nets, malaria prevention and vitamin A: where do they run together, and for how long?",
+      "whatThisMeans": "Where all three run on the same days, one visit can serve them. Where one runs alone, it needs its own visit.",
+      "call": {
+        "path": "/compare",
+        "body": {
+          "subjects": [
+            {"kind": "campaign", "rootProjectId": "bn-root", "hierarchyType": "HEALTH"},
+            {"kind": "campaign", "rootProjectId": "smc-root", "hierarchyType": "LOGISTICS"},
+            {"kind": "campaign", "rootProjectId": "va-root", "hierarchyType": "HEALTH"}
+          ],
+          "includeAtoms": true
+        }
+      }
+    },
+    {
+      "id": "no-shared-codes",
+      "title": "Two maps with nothing in common",
+      "question": "A health facility and a water scheme share no village names at all. Do they overlap?",
+      "whatThisMeans": "When two maps share no names, their shapes still can be laid over each other. The answer is in area, not in people.",
+      "call": {
+        "path": "/compare",
+        "body": {
+          "subjects": [
+            {"hierarchyType": "HEALTH", "code": "HF_ALDER"},
+            {"hierarchyType": "WATER", "code": "SCHEME_A"}
+          ],
+          "includeAtoms": true,
+          "includeOutlines": true
+        }
+      }
+    },
+    {
+      "id": "planned-against-recorded",
+      "title": "Planned against recorded",
+      "question": "The bed net campaign planned nine villages. Where was work actually recorded?",
+      "whatThisMeans": "Villages planned with nothing recorded need a follow-up. Work recorded outside the plan is either a mistake in the records or ground the plan missed.",
+      "call": {
+        "path": "/footprint",
+        "body": {
+          "subject": {"kind": "campaign", "rootProjectId": "bn-root", "hierarchyType": "HEALTH"},
+          "mode": "records",
+          "recordsKind": "tasks",
+          "includeAtoms": true,
+          "includeOutlines": true
+        }
+      }
+    }
+  ],
+  "realExample": {
+    "title": "One facility, two levels",
+    "intro": "The same health facility restated in the other map, first in its smallest units and then one level up.",
+    "fine": "In the smallest units the facility is spread thinly: no unit holds much of it.",
+    "coarse": "One level up, a few units hold most of it.",
+    "lesson": "Units smaller than a cell cannot be told apart by position. Choose a level whose units are larger than a cell, and check that a few units hold most of the area before trusting it."
+  }
+}

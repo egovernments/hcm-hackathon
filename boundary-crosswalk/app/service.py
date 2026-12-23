@@ -33,6 +33,7 @@ from app.schemas import (
     BrowseRequest,
     CampaignSubject,
     CompareRequest,
+    ExamplesRequest,
     FootprintRequest,
     LocateRequest,
     ProjectSubject,
@@ -41,9 +42,11 @@ from app.schemas import (
     TranslateRequest,
 )
 from app.settings import Settings
-from app.sources import BoundarySource, all_projects
+from app.sources import BoundarySource, SeedSource, all_projects
 from app.subjects import campaign_footprint, holds, project_footprint, trees_holding_all
 from app.tree import Tree, build_tree
+
+EXAMPLE_PATHS = ("/footprint", "/compare", "/locate", "/translate")
 
 
 class Crosswalk:
@@ -444,6 +447,20 @@ class Crosswalk:
             "recordsMode": settings.records_enabled,
         }
         return answer if accepted is None else {**answer, "signInAccepted": accepted}
+
+    def examples(self, request: ExamplesRequest) -> dict:
+        """Worked examples for a seed tenant, from its seed file. Each example is a call to
+        this service and the words to show with it; a page runs the call, so nothing about
+        an example is written into the page. Real tenants have none."""
+        found = None
+        if request.tenantId in self.seed_tenants:
+            found = SeedSource(self.settings.seed_dir).examples(request.tenantId)
+        if found is None:
+            raise not_found(f"tenant {request.tenantId} has no worked examples")
+        steps = [*found.get("cards", []), *found.get("tour", [])]
+        if any(step["call"]["path"] not in EXAMPLE_PATHS for step in steps):
+            raise invalid("the examples file names a call this service does not have")
+        return {"tenantId": request.tenantId, **{k: v for k, v in found.items() if k != "note"}}
 
     def browse(self, request: BrowseRequest) -> dict:
         """One step of walking a tree: its hierarchy types, or one page of one node's

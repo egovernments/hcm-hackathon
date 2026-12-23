@@ -153,6 +153,10 @@ class SeedSource:
     def confirm_records_access(self, tenant: str, request_info: RequestInfo) -> None:
         """The seed records are made up and open to every caller."""
 
+    def examples(self, tenant: str) -> dict | None:
+        """The names, question cards and tour steps a page shows for a seed tenant."""
+        return self._read(tenant, "examples.json")
+
     def boundaries(self, tenant: str, codes: list[str], request_info: RequestInfo) -> list[dict]:
         body = self._read(tenant, "boundaries.json")
         wanted = set(codes)

@@ -65,7 +65,9 @@ def make(env=None, source_type=SeedSource):
     source = source_type(settings.seed_dir)
     cache = TreeCache(settings.tree_cache_max_trees, settings.tree_cache_seconds)
     observer = Observer(settings, SeedRecords(settings.seed_dir))
-    return Crosswalk(settings, source, cache, observer), source
+    service = Crosswalk(settings, source, cache, observer)
+    service.seed_tenants = frozenset({TENANT})
+    return service, source
 
 
 def subject(hierarchy_type, code, label=None):

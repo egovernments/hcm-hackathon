@@ -135,6 +135,45 @@
       "projectHierarchy": "smc-root.smc-north.smc-hub2"
     },
     {
+      "id": "va-root",
+      "tenantId": "demo",
+      "projectNumber": "PJ-va-root",
+      "name": "Vitamin A campaign",
+      "projectType": "VITAMIN_A",
+      "referenceID": "CMP-VITA",
+      "address": {"tenantId": "demo", "boundary": "NOR", "boundaryType": "COUNTRY"},
+      "startDate": 1773532800000,
+      "endDate": 1775433599000,
+      "parent": null,
+      "projectHierarchy": "va-root"
+    },
+    {
+      "id": "va-east",
+      "tenantId": "demo",
+      "projectNumber": "PJ-va-east",
+      "name": "Vitamin A campaign, east",
+      "projectType": "VITAMIN_A",
+      "referenceID": "CMP-VITA",
+      "address": {"tenantId": "demo", "boundary": "D_EAST", "boundaryType": "DISTRICT"},
+      "startDate": 1773532800000,
+      "endDate": 1775433599000,
+      "parent": "va-root",
+      "projectHierarchy": "va-root.va-east"
+    },
+    {
+      "id": "va-birch",
+      "tenantId": "demo",
+      "projectNumber": "PJ-va-birch",
+      "name": "Vitamin A campaign, Birch",
+      "projectType": "VITAMIN_A",
+      "referenceID": "CMP-VITA",
+      "address": {"tenantId": "demo", "boundary": "HF_BIRCH", "boundaryType": "HEALTH_FACILITY"},
+      "startDate": 1773532800000,
+      "endDate": 1775433599000,
+      "parent": "va-east",
+      "projectHierarchy": "va-root.va-east.va-birch"
+    },
+    {
       "id": "sch-river",
       "tenantId": "demo",
       "projectNumber": "PJ-sch-river",
@@ -161,5 +200,5 @@
       "projectHierarchy": "open-dove"
     }
   ],
-  "TotalCount": 12
+  "TotalCount": 15
 }

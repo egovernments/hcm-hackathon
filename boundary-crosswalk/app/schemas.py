@@ -117,6 +117,10 @@ class TenantsRequest(BaseModel):
     RequestInfo: dict[str, Any] = Field(default_factory=dict)
 
 
+class ExamplesRequest(BaseModel):
+    tenantId: str = Name
+
+
 class BrowseRequest(Signed):
     """Without a hierarchy type: the tenant's hierarchy types. With one: a page of the
     children of `parent`, or of the top of the tree when no parent is given."""

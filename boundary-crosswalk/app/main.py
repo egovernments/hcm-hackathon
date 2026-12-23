@@ -17,6 +17,7 @@ from app.records_db import PostgresRecords
 from app.schemas import (
     BrowseRequest,
     CompareRequest,
+    ExamplesRequest,
     FootprintRequest,
     LocateRequest,
     Signed,
@@ -90,7 +91,7 @@ def create_app(settings: Settings | None = None, source: BoundarySource | None =
             "treeLoads": cache.loads,
         }
 
-    def marked(request: Signed, answer: dict) -> dict:
+    def marked(request: Signed | ExamplesRequest, answer: dict) -> dict:
         """Every answer about a seed tenant says first that nothing in it is real."""
         return {"dataIs": MADE_UP, **answer} if request.tenantId in made_up else answer
 
@@ -106,6 +107,10 @@ def create_app(settings: Settings | None = None, source: BoundarySource | None =
     @app.post("/tenants")
     def tenants(request: TenantsRequest) -> dict:
         return service.tenants(request)
+
+    @app.post("/examples")
+    def examples(request: ExamplesRequest) -> dict:
+        return marked(request, service.examples(request))
 
     @app.post("/browse")
     def browse(request: BrowseRequest) -> dict:
