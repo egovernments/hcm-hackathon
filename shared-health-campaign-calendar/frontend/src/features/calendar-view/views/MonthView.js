@@ -110,7 +110,7 @@ const MonthView = ({ cursor, today, list, countryName, onOpen, onDay, onWeek, on
                       <span>{countryName(sg.c.countryKey)}</span>
                     </span>
                     <OverlapMark c={sg.c} />
-                    {days > 1 && <OrgBadge name={sg.c.organisation} size="sm" />}
+                    {days > 1 && <OrgBadge campaign={sg.c} size="sm" />}
                   </button>
                 );
               })}

@@ -1,0 +1,25 @@
+{
+  "moduleName": "campaign-calendar",
+  "Languages": [
+    {
+      "code": "en",
+      "name": "English",
+      "active": true
+    },
+    {
+      "code": "fr",
+      "name": "Français",
+      "active": true
+    },
+    {
+      "code": "pt",
+      "name": "Português",
+      "active": true
+    },
+    {
+      "code": "sw",
+      "name": "Kiswahili",
+      "active": true
+    }
+  ]
+}

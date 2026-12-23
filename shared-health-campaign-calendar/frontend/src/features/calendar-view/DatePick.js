@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Button } from "@egovernments/digit-ui-components";
 import { mk, monthName, parts, weekdayName } from "./dates";
 import { Ico } from "./icons";
 import { useCalendarText } from "./text";
@@ -49,12 +48,16 @@ const DatePick = ({ mode, cursor, today, list, onPick }) => {
   return (
     <div className="hcal-dp">
       <div className="hcal-dp-head">
-        <Button className="hcal-dp-arrow" variation="teritiary" size="small" icon="ChevronLeft" label="" ariaLabel={t("SHCC_PREVIOUS_UNIT", { unit: t(unit) })} onClick={() => move(-1)} />
+        <button type="button" className="hcal-dp-arrow" aria-label={t("SHCC_PREVIOUS_UNIT", { unit: t(unit) })} onClick={() => move(-1)}>
+          <Ico name="chevL" size={20} />
+        </button>
         <button type="button" className="hcal-dp-label" aria-expanded={layer === "years"} onClick={() => setLayer(layer === "years" ? home : "years")}>
           {label}
           <Ico name="chevD" size={18} />
         </button>
-        <Button className="hcal-dp-arrow" variation="teritiary" size="small" icon="ChevronRight" label="" ariaLabel={t("SHCC_NEXT_UNIT", { unit: t(unit) })} onClick={() => move(1)} />
+        <button type="button" className="hcal-dp-arrow" aria-label={t("SHCC_NEXT_UNIT", { unit: t(unit) })} onClick={() => move(1)}>
+          <Ico name="chevR" size={20} />
+        </button>
       </div>
 
       {layer === "days" && (

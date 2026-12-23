@@ -1,15 +1,16 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import SignInPage from "./SignInPage";
-import { renderGoogleButton } from "./googleSignIn";
+import { readGoogleReturn, startGoogleSignIn } from "./googleSignIn";
 import { getToken, setToken } from "./session";
 import { ME_KEY } from "./useConsole";
 import { calendarApi } from "../../services/calendarApi";
 import { track } from "../../telemetry";
 import { renderAt, Where } from "../../../tests/features/console/helpers";
 
-jest.mock("./googleSignIn", () => ({ renderGoogleButton: jest.fn() }));
+jest.mock("./googleSignIn", () => ({ readGoogleReturn: jest.fn(() => null), startGoogleSignIn: jest.fn() }));
 jest.mock("../../services/calendarApi", () => ({ calendarApi: { signInWithGoogle: jest.fn() } }));
 jest.mock("../../telemetry", () => ({ track: jest.fn(), EVENTS: { LOGIN: "login" } }));
 
@@ -17,32 +18,57 @@ const withClientId = () => {
   window.globalConfigs = { getConfig: (key) => (key === "GOOGLE_CLIENT_ID" ? "client-1" : undefined) };
 };
 
-/** Renders the page and gives back the ID-token callback Google would call. */
-const open = async (options) => {
-  let onIdToken;
-  renderGoogleButton.mockImplementation((el, id, cb) => {
-    onIdToken = cb;
-    return Promise.resolve();
-  });
-  const utils = renderAt(<SignInPage />, { path: "/sign-in", ...options });
-  await waitFor(() => expect(renderGoogleButton).toHaveBeenCalled());
-  return {
-    ...utils,
-    signIn: (token) =>
-      act(async () => {
-        await onIdToken(token);
-      }),
-    callback: (token) => onIdToken(token),
-  };
+/** Opens the page as Google sends people back to it, with this answer. */
+const backFromGoogle = async (answer, options = {}) => {
+  readGoogleReturn.mockReturnValue(answer);
+  const utils = renderAt(<SignInPage />, { path: "/sign-in", hash: "#id_token=x&state=y", ...options });
+  await act(async () => {});
+  return utils;
 };
 
+const button = () => screen.getByRole("button", { name: "SHCC_CS_CONTINUE_WITH_GOOGLE" });
+
 describe("SignInPage", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    readGoogleReturn.mockReturnValue(null);
+    delete window.globalConfigs;
+  });
+
+  it("is step 1 of the sign-up card, as in the prototype: the Google picture, Step 1 of 6 and the first bar", () => {
+    withClientId();
+    const { container } = renderAt(<SignInPage />, { path: "/sign-in" });
+    expect(container.querySelector(".sf-card .sf-panel svg.sf-art")).toBeInTheDocument();
+    expect(screen.getByText("SHCC_SU_STEP_OF")).toBeInTheDocument();
+    expect(container.querySelectorAll(".sf-bar span")).toHaveLength(6);
+    expect(container.querySelectorAll(".sf-bar span.is-on")).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1, name: "SHCC_CS_SIGN_IN_TITLE" })).toHaveFocus();
+    expect(screen.getByText("SHCC_CS_SIGN_IN_NOTE")).toBeInTheDocument();
+    // "Continue with Google" is a DIGIT primary Button, the main action pinned to the bottom like every step's.
+    expect(container.querySelector(".sf-actions")).toContainElement(button());
+    expect(button()).toHaveAttribute("data-variation", "primary");
+    expect(button()).toBeEnabled();
+  });
+
+  it("goes to Google's sign-in page from our DIGIT Button, to come back to the console", () => {
+    withClientId();
+    renderAt(<SignInPage />, { path: "/sign-in" });
+    fireEvent.click(button());
+    expect(startGoogleSignIn).toHaveBeenCalledWith({ clientId: "client-1", from: "/my" });
+    expect(button()).toBeDisabled();
+  });
+
+  it("remembers the page that asked for sign-in while the person is at Google", () => {
+    withClientId();
+    renderAt(<SignInPage />, { path: "/sign-in", state: { from: "/my/add" } });
+    fireEvent.click(button());
+    expect(startGoogleSignIn).toHaveBeenCalledWith({ clientId: "client-1", from: "/my/add" });
+  });
 
   it("says sign-in is off when this calendar has no Google client id", () => {
     renderAt(<SignInPage />, { path: "/sign-in" });
     expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_SIGN_IN_OFF");
-    expect(renderGoogleButton).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "SHCC_CS_CONTINUE_WITH_GOOGLE" })).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: "SHCC_CS_SIGN_IN_TITLE" })).toBeInTheDocument();
     expect(screen.getByText("SHCC_CS_SIGN_IN_OFF_TITLE")).toBeInTheDocument();
     expect(document.title).toBe("SHCC_CS_SIGN_IN_TITLE · SHCC_APP_TITLE");
@@ -69,24 +95,49 @@ describe("SignInPage", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/all");
   });
 
-  it("signs in with Google and goes to the console", async () => {
+  it("reads Google's answer from the address it was sent back to", async () => {
     withClientId();
-    calendarApi.signInWithGoogle.mockResolvedValue({ token: "tok", User: { name: "Amina" } });
-    const { signIn, queryClient } = await open();
-    expect(renderGoogleButton.mock.calls[0][1]).toBe("client-1");
-    await signIn("id-token");
+    await backFromGoogle(null);
+    expect(readGoogleReturn).toHaveBeenCalledWith("#id_token=x&state=y");
+  });
+
+  it("back from Google, signs in with the ID token and goes to the console", async () => {
+    withClientId();
+    calendarApi.signInWithGoogle.mockResolvedValue({ token: "tok", User: { name: "Amina", organisation: "Helping Hands" } });
+    const { queryClient } = await backFromGoogle({ idToken: "id-token" });
     expect(calendarApi.signInWithGoogle).toHaveBeenCalledWith("id-token");
     expect(getToken()).toBe("tok");
-    expect(queryClient.getQueryData(ME_KEY)).toEqual({ name: "Amina" });
+    expect(queryClient.getQueryData(ME_KEY)).toEqual({ name: "Amina", organisation: "Helping Hands" });
     expect(track).toHaveBeenCalledWith("login", { method: "google" });
     expect(screen.getByTestId("where")).toHaveTextContent("/my");
+  });
+
+  it("uses the ID token once, even when React runs effects twice", async () => {
+    withClientId();
+    readGoogleReturn.mockReturnValue({ idToken: "id-token" });
+    calendarApi.signInWithGoogle.mockReturnValue(new Promise(() => {}));
+    renderAt(
+      <StrictMode>
+        <SignInPage />
+      </StrictMode>,
+      { path: "/sign-in" }
+    );
+    await act(async () => {});
+    expect(calendarApi.signInWithGoogle).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks a partner signing in for the first time a few questions first", async () => {
+    withClientId();
+    calendarApi.signInWithGoogle.mockResolvedValue({ token: "tok", User: { id: "u1", name: "Amina", organisation: "" } });
+    await backFromGoogle({ idToken: "id-token", from: "/my/add" });
+    expect(getToken()).toBe("tok");
+    expect(screen.getByTestId("where")).toHaveTextContent("/welcome");
   });
 
   it("goes back to the page that asked for sign-in", async () => {
     withClientId();
     calendarApi.signInWithGoogle.mockResolvedValue({ token: "tok" });
-    const { signIn, queryClient } = await open({ state: { from: "/my/add" } });
-    await signIn("id-token");
+    const { queryClient } = await backFromGoogle({ idToken: "id-token", from: "/my/add" });
     expect(queryClient.getQueryData(ME_KEY)).toBeNull();
     expect(screen.getByTestId("where")).toHaveTextContent("/my/add");
   });
@@ -94,53 +145,43 @@ describe("SignInPage", () => {
   it("says when the service has sign-in off", async () => {
     withClientId();
     calendarApi.signInWithGoogle.mockRejectedValue(Object.assign(new Error("off"), { code: "GOOGLE_SIGN_IN_OFF" }));
-    const { signIn } = await open();
-    await signIn("id-token");
+    await backFromGoogle({ idToken: "id-token" });
     expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_SIGN_IN_OFF");
   });
 
   it("treats a 503 as sign-in off", async () => {
     withClientId();
     calendarApi.signInWithGoogle.mockRejectedValue(Object.assign(new Error("down"), { status: 503 }));
-    const { signIn } = await open();
-    await signIn("id-token");
+    await backFromGoogle({ idToken: "id-token" });
     expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_SIGN_IN_OFF");
   });
 
-  it("says when sign-in failed", async () => {
+  it("shows it is signing in, then says when sign-in failed", async () => {
     withClientId();
     let fail;
     calendarApi.signInWithGoogle.mockReturnValue(new Promise((resolve, reject) => (fail = reject)));
-    const { callback } = await open();
-    act(() => {
-      callback("id-token");
-    });
-    expect(await screen.findByRole("status")).toHaveTextContent("SHCC_CS_SIGNING_IN...");
+    await backFromGoogle({ idToken: "id-token" });
+    expect(screen.getByRole("status")).toHaveTextContent("SHCC_CS_SIGNING_IN...");
+    expect(button()).toBeDisabled();
     await act(async () => fail(Object.assign(new Error("bad"), { status: 401 })));
     expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_SIGN_IN_FAILED");
+    expect(button()).toBeEnabled();
   });
 
-  it("shows our DIGIT Button under Google's button, which takes the click and is the one keyboards reach", async () => {
+  it("says when the person cancelled at Google, and lets them try again", async () => {
     withClientId();
-    const { container } = await open();
-    const hit = renderGoogleButton.mock.calls[0][0];
-    expect(hit).toHaveClass("gsi-hit");
-    expect(hit).toBeVisible();
-    const face = container.querySelector(".gsi-face");
-    expect(face).toHaveAttribute("aria-hidden", "true");
-    expect(face).toHaveAttribute("inert");
-    const digit = within(face).getByRole("button", { hidden: true, name: "SHCC_CS_CONTINUE_WITH_GOOGLE" });
-    expect(digit).toHaveAttribute("data-variation", "primary");
-    await waitFor(() => expect(digit).toBeEnabled());
+    await backFromGoogle({ error: "access_denied" });
+    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_SIGN_IN_CANCELLED");
+    expect(calendarApi.signInWithGoogle).not.toHaveBeenCalled();
+    fireEvent.click(button());
+    expect(startGoogleSignIn).toHaveBeenCalled();
   });
 
-  it("says when Google's button cannot load", async () => {
+  it("refuses an answer that is not for its own request", async () => {
     withClientId();
-    renderGoogleButton.mockRejectedValue(new Error("blocked"));
-    const { container } = renderAt(<SignInPage />, { path: "/sign-in" });
-    expect(await screen.findByRole("alert")).toHaveTextContent("SHCC_CS_SIGN_IN_NO_GOOGLE");
-    expect(container.querySelector(".gsi-hit")).not.toBeVisible();
-    expect(within(container.querySelector(".gsi-face")).getByRole("button", { hidden: true })).toBeDisabled();
+    await backFromGoogle({ error: "not_ours" });
+    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_SIGN_IN_FAILED");
+    expect(calendarApi.signInWithGoogle).not.toHaveBeenCalled();
   });
 
   it("skips the page for a partner already signed in", () => {

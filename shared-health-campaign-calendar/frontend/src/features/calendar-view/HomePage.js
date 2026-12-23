@@ -2,7 +2,7 @@
  * The public home page (design prototype "#/view"): text on the left with a country search, a live
  * globe on the right. Picking a country, on the globe or in the search, opens its calendar.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button, Dropdown } from "@egovernments/digit-ui-components";
 import Assistant from "../../components/Assistant";
@@ -10,7 +10,7 @@ import { countryPath } from "../../config/routes";
 import { track, EVENTS } from "../../telemetry";
 import { todayDay } from "./dates";
 import Globe from "./Globe";
-import { countryColours, DISEASES, isRunningOn } from "./model";
+import { countryColours, DISEASES, isRunningOn, span } from "./model";
 import SiteHeader from "./SiteHeader";
 import { useCalendarText } from "./text";
 import { useCampaigns, useCountries } from "./useCalendarData";
@@ -53,40 +53,40 @@ export const HeroGlobe = ({ campaigns, countries, world, today, onPick }) => {
       })
     : t("SHCC_GLOBE_COUNT_TODAY", { campaigns: n(live.length, "SHCC_N_CAMPAIGNS"), countries: n(placesOf(live), "SHCC_N_COUNTRIES") });
 
+  // As in the prototype: three plain groups (running today, not started yet, already over), each disease
+  // with its count, for example "Polio - 2 campaigns".
   const tip = (code) => {
     const key = keyOf(code);
     const mine = shown.filter((c) => c.countryKey === key);
-    const group = (running) =>
-      DISEASES.map((d) => ({ d, count: mine.filter((c) => c.disease === d.key && isRunningOn(c, today) === running).length })).filter((x) => x.count);
+    const when = (c) => (isRunningOn(c, today) ? "now" : span(c).s > today ? "soon" : "done");
+    const group = (w) => DISEASES.map((d) => ({ d, count: mine.filter((c) => c.disease === d.key && when(c) === w).length })).filter((x) => x.count);
     const row = ({ d, count: k }) => (
       <li key={d.key}>
         <i style={{ background: d.map }} />
-        {diseaseShort(d.key)}
-        {k > 1 && <b> ×{k}</b>}
+        {t("SHCC_GLOBE_TIP_ROW", { kind: diseaseShort(d.key), campaigns: n(k, "SHCC_N_CAMPAIGNS") })}
       </li>
     );
-    const running = group(true);
-    const later = group(false);
+    const groups = [
+      { w: "now", label: "SHCC_RUNNING_TODAY", live: true },
+      { w: "soon", label: "SHCC_COMING_UP" },
+      { w: "done", label: "SHCC_FINISHED" },
+    ].map((g) => ({ ...g, rows: group(g.w) }));
     return (
       <div className="pl-tipcard">
         <strong>
           {countries.find((c) => c.code === code)?.name} <span>· {n(mine.length, "SHCC_N_CAMPAIGNS")}</span>
         </strong>
-        {running.length > 0 && (
-          <>
-            <span className="pl-tip-grp is-live">
-              <b />
-              {t("SHCC_RUNNING_TODAY")}
-            </span>
-            <ul className="pl-tip-dz">{running.map(row)}</ul>
-          </>
-        )}
-        {later.length > 0 && (
-          <>
-            <span className="pl-tip-grp">{t(running.length ? "SHCC_LATER" : "SHCC_COMING_UP_OR_DONE")}</span>
-            <ul className="pl-tip-dz">{later.map(row)}</ul>
-          </>
-        )}
+        {groups
+          .filter((g) => g.rows.length)
+          .map((g) => (
+            <Fragment key={g.w}>
+              <span className={`pl-tip-grp${g.live ? " is-live" : ""}`}>
+                {g.live && <b />}
+                {t(g.label)}
+              </span>
+              <ul className="pl-tip-dz">{g.rows.map(row)}</ul>
+            </Fragment>
+          ))}
       </div>
     );
   };

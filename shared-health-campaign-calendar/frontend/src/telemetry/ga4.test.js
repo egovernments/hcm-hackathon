@@ -29,7 +29,7 @@ describe("GA4 provider", () => {
     expect(gtagScripts()).toHaveLength(1);
     expect(gtagScripts()[0].src).toContain("id=G-TEST");
     const config = dataLayerCalls().find(([command]) => command === "config");
-    expect(config).toEqual(["config", "G-TEST", { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false }]);
+    expect(config).toEqual(["config", "G-TEST", { allow_google_signals: false, allow_ad_personalization_signals: false }]);
     const consentDefault = dataLayerCalls().find(([command, type]) => command === "consent" && type === "default");
     expect(consentDefault[2]).toMatchObject({ ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
   });
@@ -40,7 +40,7 @@ describe("GA4 provider", () => {
     expect(config[2].debug_mode).toBe(true);
   });
 
-  it("sends events, page views and user properties after consent", () => {
+  it("sends events after consent, and leaves page views to Google Analytics", () => {
     const ga4 = createGa4Provider({ measurementId: "G-TEST" });
     ga4.setConsent(true);
     ga4.event("calendar_view_changed", { view: "week" });
@@ -48,11 +48,7 @@ describe("GA4 provider", () => {
 
     const calls = dataLayerCalls();
     expect(calls).toContainEqual(["event", "calendar_view_changed", { view: "week" }]);
-    expect(calls).toContainEqual([
-      "event",
-      "page_view",
-      { page_path: "/alerts", page_location: `${window.location.origin}/alerts`, page_title: "Alerts" },
-    ]);
+    expect(calls.filter(([command, name]) => command === "event" && name === "page_view")).toHaveLength(0);
   });
 
   it("stops and removes its cookies when consent is withdrawn", () => {

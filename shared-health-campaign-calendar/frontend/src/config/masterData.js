@@ -8,12 +8,20 @@ import CampaignStatuses from "@master-data/CampaignStatuses.json";
 import CampaignTypes from "@master-data/CampaignTypes.json";
 import Countries from "@master-data/Countries.json";
 import DiseaseGroups from "@master-data/DiseaseGroups.json";
+import Languages from "@master-data/Languages.json";
+import OrganisationTypes from "@master-data/OrganisationTypes.json";
+import PartnerUses from "@master-data/PartnerUses.json";
 import Platforms from "@master-data/Platforms.json";
+import Stages from "@master-data/Stages.json";
 
 export const masterData = Object.freeze({
   CampaignStatuses: CampaignStatuses.CampaignStatuses,
   CampaignTypes: CampaignTypes.CampaignTypes,
   Countries: Countries.Countries,
   DiseaseGroups: DiseaseGroups.DiseaseGroups,
+  Languages: Languages.Languages,
+  OrganisationTypes: OrganisationTypes.OrganisationTypes,
+  PartnerUses: PartnerUses.PartnerUses,
   Platforms: Platforms.Platforms,
+  Stages: Stages.Stages,
 });

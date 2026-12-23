@@ -7,6 +7,12 @@ jest.mock("../../telemetry", () => ({
   EVENTS: jest.requireActual("../../telemetry/events").EVENTS,
 }));
 jest.mock("./useCalendarData", () => ({ useCampaignAreas: jest.fn() }));
+// The DIGIT Button as the tests' stand-in draws it, watched so a test can read the props the panel gives it.
+jest.mock("@egovernments/digit-ui-components", () => {
+  const digit = jest.requireActual("@egovernments/digit-ui-components");
+  return { ...digit, Button: jest.fn(digit.Button) };
+});
+const { Button } = require("@egovernments/digit-ui-components");
 
 const { track, EVENTS } = require("../../telemetry");
 const { useCampaignAreas } = require("./useCalendarData");
@@ -31,9 +37,10 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe("openLink", () => {
-  it("opens HCM campaigns in HCM Console and others at their plan link", () => {
-    expect(openLink(campaign({ campaignNumber: "CMP 1" }))).toBe("https://console.example.org/workbench-ui/employee/campaign/view-details?campaignNumber=CMP%201");
-    expect(openLink(campaign({ campaignNumber: null }))).toBeNull();
+  it("opens HCM campaigns at HCM Console's home, exactly as configured, and others at their plan link", () => {
+    expect(openLink(campaign({ campaignNumber: "CMP 1" }))).toBe("https://console.example.org/workbench-ui");
+    // No campaign page, no tenant: the link does not depend on the campaign number.
+    expect(openLink(campaign({ campaignNumber: null }))).toBe("https://console.example.org/workbench-ui");
     expect(openLink(campaign({ source: "dhis2", planUrl: "https://plan.example.org" }))).toBe("https://plan.example.org");
     expect(openLink(campaign({ source: "paper" }))).toBeNull();
   });
@@ -45,14 +52,13 @@ describe("openLink", () => {
 });
 
 describe("DetailsPanel", () => {
-  it("leads with the campaign type and lists who runs it, when and where", () => {
+  it("leads with the campaign type and lists, as the prototype, who runs it, when, its boundaries and platform", () => {
     const { dialog } = renderPanel();
     expect(within(dialog).getByRole("heading", { level: 2, name: "nOPV2" })).toBeInTheDocument();
     expect(within(dialog).getByRole("heading", { level: 3, name: "SHCC_ABOUT_CAMPAIGN" })).toBeInTheDocument();
     const rows = Object.fromEntries(within(dialog).getAllByRole("term").map((dt) => [dt.textContent, dt.nextElementSibling.textContent]));
-    expect(rows.SHCC_CAMPAIGN_NAME).toBe("Polio NID");
+    expect(Object.keys(rows)).toEqual(["SHCC_RUN_BY", "SHCC_DATES", "SHCC_BOUNDARIES", "SHCC_CAMPAIGN_PLATFORM"]);
     expect(rows.SHCC_RUN_BY).toContain("Org A");
-    expect(rows.SHCC_COUNTRY).toBe("Nigeria");
     expect(rows.SHCC_DATES).toMatch(/Feb/);
     expect(dialog).toHaveTextContent("SHCC_STATUS_ONGOING");
     expect(within(dialog).getByText("SHCC_OPEN_IN").closest("a")).toHaveAttribute("target", "_blank");
@@ -76,7 +82,7 @@ describe("DetailsPanel", () => {
     expect(dialog).toHaveTextContent("SHCC_LOADING");
     useCampaignAreas.mockReturnValue({ areas: ["Kano", "Kaduna"], isLoading: false });
     rerender(<DetailsPanel c={campaign()} today={today} countryName={countryName} closeRef={createRef()} onClose={jest.fn()} onToast={onToast} />);
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /SHCC_VIEW_ALL_BOUNDARIES_MANY/ }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /SHCC_VIEW_ALL_BOUNDARIES/ }));
     const blob = URL.createObjectURL.mock.calls[0][0];
     expect(blob.type).toBe("text/csv;charset=utf-8");
     expect(onToast).toHaveBeenCalledWith("SHCC_BOUNDARIES_DONE_MANY");
@@ -89,9 +95,8 @@ describe("DetailsPanel", () => {
     expect(renderPanel().dialog).toHaveTextContent("SHCC_NO_BOUNDARIES");
   });
 
-  it("says when the country is not given, and hides Follow until there is a place to follow", () => {
+  it("hides Follow until there is a place to follow", () => {
     const { dialog } = renderPanel(campaign({ countryKey: "" }));
-    expect(dialog).toHaveTextContent("SHCC_COUNTRY_NOT_GIVEN");
     expect(within(dialog).queryByText("SHCC_FOLLOW")).not.toBeInTheDocument();
   });
 
@@ -110,15 +115,50 @@ describe("DetailsPanel", () => {
     const { dialog } = renderPanel(campaign({ reported }));
     expect(dialog).toHaveTextContent("SHCC_INSIDE_FROM_TEAM");
     const items = within(dialog).getAllByRole("listitem");
-    expect(items.map((li) => li.className)).toEqual(["completed", "inprogress", "upcoming"]);
+    expect(items.map((li) => li.className)).toEqual(["is-done", "is-live", ""]);
     expect(items[0]).toHaveTextContent("SHCC_TONE_DONE");
     expect(items[1]).toHaveTextContent("SHCC_STATUS_ONGOING");
     expect(items[2]).toHaveTextContent("SHCC_IN_N_DAYS_CAP_MANY");
   });
 
-  it("leaves out what happens during the campaign when nothing was reported", () => {
+  it("shows an HCM Console campaign's cycles and says only their dates are shared", () => {
+    const rounds = [
+      { s: day("2027-01-10"), e: day("2027-01-12") },
+      { s: day("2027-02-01"), e: day("2027-02-05") },
+    ];
+    const { dialog } = renderPanel(campaign({ rounds }));
+    const section = within(dialog).getByRole("region", { name: "SHCC_INSIDE_TITLE" });
+    expect(section).toHaveTextContent("SHCC_INSIDE_FROM_SOURCE");
+    const items = within(section).getAllByRole("listitem");
+    expect(items.map((li) => li.className)).toEqual(["is-done", "is-live"]);
+    expect(items[0]).toHaveTextContent("SHCC_CYCLE_N");
+    expect(items[1]).toHaveTextContent("SHCC_STATUS_ONGOING");
+    expect(section).toHaveTextContent("SHCC_INSIDE_ONLY_DATES");
+  });
+
+  it("calls a one-cycle HCM Console campaign 'Campaign'", () => {
     const { dialog } = renderPanel();
+    const section = within(dialog).getByRole("region", { name: "SHCC_INSIDE_TITLE" });
+    expect(within(section).getByRole("listitem")).toHaveTextContent("SHCC_INSIDE_CAMPAIGN");
+  });
+
+  it("says a non-digital campaign's team has not told what happens yet, inventing nothing", () => {
+    const { dialog } = renderPanel(campaign({ source: "paper", sourceSystem: "MANUAL" }));
+    const section = within(dialog).getByRole("region", { name: "SHCC_INSIDE_TITLE" });
+    expect(section).toHaveTextContent("SHCC_INSIDE_FROM_TEAM");
+    expect(section).toHaveTextContent("SHCC_INSIDE_NOT_TOLD");
+    expect(within(section).queryByRole("listitem")).not.toBeInTheDocument();
+  });
+
+  it("leaves out what happens during the campaign for other systems when nothing was reported", () => {
+    const { dialog } = renderPanel(campaign({ source: "dhis2", sourceSystem: "DHIS2" }));
     expect(within(dialog).queryByText("SHCC_INSIDE_TITLE")).not.toBeInTheDocument();
+  });
+
+  it("opens the Add to my calendar menu below its button, so it never covers the title", () => {
+    renderPanel();
+    const menu = Button.mock.calls.map(([props]) => props).find((p) => p.type === "actionButton");
+    expect(menu).toEqual(expect.objectContaining({ label: "SHCC_ADD_TO_CALENDAR", showBottom: true }));
   });
 
   it("closes with the close button", () => {
@@ -146,20 +186,39 @@ describe("DetailsPanel", () => {
       fireEvent.submit(within(dialog).getByLabelText("SHCC_FOLLOW_EMAIL").closest("form"));
     });
     expect(subscribe).toHaveBeenCalledWith("someone@example.org", "Nigeria");
-    expect(onToast).toHaveBeenCalledWith("SHCC_FOLLOW_EMAIL_OFF");
+    expect(onToast).toHaveBeenCalledWith("SHCC_FOLLOW_EMAIL_OFF", "warning");
     expect(track).toHaveBeenCalledWith(EVENTS.SUBSCRIPTION_CREATED, { scope: "area" });
     expect(JSON.stringify(track.mock.calls)).not.toContain("someone@example.org");
-    expect(within(dialog).getByText("SHCC_FOLLOW_CHECK_EMAIL")).toBeInTheDocument();
+    expect(within(dialog).getByText("SHCC_FOLLOWING")).toBeInTheDocument();
+    // Only the place is remembered in this browser, never the email address.
+    expect(window.localStorage.getItem("shcc-following")).toBe(JSON.stringify(["Nigeria"]));
+    expect(JSON.stringify(window.localStorage)).not.toContain("someone@example.org");
   });
 
+  it("shows Following for a place this browser followed, and pressing it forgets it and says how to stop the emails", () => {
+    window.localStorage.setItem("shcc-following", JSON.stringify(["Nigeria"]));
+    const { dialog, onToast } = renderPanel();
+    fireEvent.click(within(dialog).getByText("SHCC_FOLLOWING"));
+    expect(onToast).toHaveBeenCalledWith("SHCC_FOLLOW_STOPPED", "info");
+    expect(within(dialog).getByText("SHCC_FOLLOW")).toBeInTheDocument();
+    expect(window.localStorage.getItem("shcc-following")).toBe("[]");
+  });
 });
 
 describe("DetailsPanel follow and calendar file", () => {
+  afterEach(() => window.localStorage.clear());
+
   it("checks the email address, and says when the service fails", async () => {
     const subscribe = jest.spyOn(calendarApi, "subscribeToArea").mockRejectedValue({ status: 404 });
     const { dialog } = renderPanel();
     fireEvent.click(within(dialog).getByText("SHCC_FOLLOW"));
     const input = within(dialog).getByLabelText("SHCC_FOLLOW_EMAIL");
+    // DIGIT's TextInput and Buttons: Follow sends the form, Cancel is the secondary one.
+    const form = within(input.closest("form"));
+    expect(input).toHaveAttribute("name", "email");
+    expect(form.getByRole("button", { name: "SHCC_FOLLOW" })).toHaveAttribute("type", "submit");
+    expect(form.getByRole("button", { name: "SHCC_FOLLOW" })).toHaveAttribute("data-variation", "primary");
+    expect(form.getByRole("button", { name: "SHCC_CANCEL" })).toHaveAttribute("data-variation", "secondary");
     fireEvent.change(input, { target: { value: "not-an-email" } });
     fireEvent.submit(input.closest("form"));
     expect(within(dialog).getByRole("alert")).toHaveTextContent("SHCC_FOLLOW_EMAIL_INVALID");

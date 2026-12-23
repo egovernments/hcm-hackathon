@@ -10,6 +10,7 @@ import { APP_VERSION, getConfig } from "../config/appConfig";
 import { EVENTS } from "./events";
 import { sanitizeEvent, sanitizePath } from "./sanitize";
 import { createGa4Provider } from "./providers/ga4";
+import { createGtmProvider } from "./providers/gtm";
 import { createConsoleProvider } from "./providers/console";
 import { createBackendProvider } from "./providers/backend";
 import { readConsent, writeConsent, CONSENT } from "./consent";
@@ -31,6 +32,9 @@ export const initTelemetry = () => {
 
   const measurementId = getConfig("GA_MEASUREMENT_ID");
   if (measurementId) providers.push(createGa4Provider({ measurementId, debug }));
+
+  const containerId = getConfig("GTM_CONTAINER_ID");
+  if (containerId) providers.push(createGtmProvider({ containerId }));
 
   // Without the consent requirement, consent-gated providers start straight away.
   consent = isTrue(getConfig("TELEMETRY_REQUIRE_CONSENT")) ? readConsent() : CONSENT.GRANTED;

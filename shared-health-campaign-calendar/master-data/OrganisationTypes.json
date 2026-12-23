@@ -4,31 +4,37 @@
     {
       "code": "NGO",
       "name": "NGO",
+      "labelKey": "SHCC_ORG_TYPE_NGO",
       "active": true
     },
     {
       "code": "GOVERNMENT",
       "name": "Ministry of health or government",
+      "labelKey": "SHCC_ORG_TYPE_GOVERNMENT",
       "active": true
     },
     {
       "code": "UN_AGENCY",
       "name": "UN agency",
+      "labelKey": "SHCC_ORG_TYPE_UN_AGENCY",
       "active": true
     },
     {
       "code": "DONOR",
       "name": "Donor or foundation",
+      "labelKey": "SHCC_ORG_TYPE_DONOR",
       "active": true
     },
     {
       "code": "RESEARCH",
       "name": "Research or academic",
+      "labelKey": "SHCC_ORG_TYPE_RESEARCH",
       "active": true
     },
     {
       "code": "OTHER",
       "name": "Other",
+      "labelKey": "SHCC_ORG_TYPE_OTHER",
       "active": true
     }
   ]

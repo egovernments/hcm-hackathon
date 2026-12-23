@@ -1,38 +1,140 @@
 /**
- * Rules of the "add by hand" form, apart from the screens: the empty draft, each step's checks, and the
- * CampaignDetails the calendar service takes (POST /v1/campaign/addToCalendar, POST /v1/clash/_check).
+ * Rules of "Add Campaign", apart from the screens (design prototype Connect.tsx): the empty draft, each step's
+ * checks, the places picked level by level, and what the calendar service takes (POST /v1/clash/_check,
+ * POST /v1/campaign/addToCalendar, /v1/connectors). Disease groups and campaign types come from master-data.
  */
+import { masterData } from "../../config/masterData";
 
-export const STEPS = ["details", "dates", "where", "stage", "review"];
+/** The questions when adding details manually, in order (the DIGIT Stepper's steps). */
+export const STEPS = ["type", "when", "where", "stage"];
 
-/** Where a campaign added by hand comes from: its sourceSystem. HCM is never sent by a partner. */
-export const PLATFORMS = Object.freeze([
-  { key: "MANUAL", name: "SHCC_CS_PLATFORM_MANUAL", idLabel: null },
-  { key: "DHIS2", name: "SHCC_CS_PLATFORM_DHIS2", idLabel: "SHCC_CS_ID_DHIS2", idHint: "SHCC_CS_ID_DHIS2_HINT" },
-  { key: "COMMCARE", name: "SHCC_CS_PLATFORM_COMMCARE", idLabel: "SHCC_CS_ID_COMMCARE", idHint: "SHCC_CS_ID_COMMCARE_HINT" },
-  { key: "REVEAL", name: "SHCC_CS_PLATFORM_REVEAL", idLabel: "SHCC_CS_ID_REVEAL", idHint: "SHCC_CS_ID_REVEAL_HINT" },
-]);
-export const platformOf = (key) => PLATFORMS.find((p) => p.key === key) || PLATFORMS[0];
+/** Events the events table starts with; the partner can remove them and add their own. */
+export const PRESET_EVENTS = [
+  "SHCC_AC_EVENT_PLANNING",
+  "SHCC_AC_EVENT_TRAINING",
+  "SHCC_AC_EVENT_DELIVERY",
+];
 
-export const emptyDraft = (organisation = "") => ({
+/** Levels of boundaries under the country that can be picked. */
+export const MAX_LEVELS = 4;
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Disease groups that can be chosen, in their order. */
+export const diseaseGroups = () =>
+  masterData.DiseaseGroups.filter((d) => d.active !== false).sort(
+    (a, b) => (a.order ?? 0) - (b.order ?? 0),
+  );
+export const diseaseGroupOf = (code) =>
+  masterData.DiseaseGroups.find((d) => d.code === code) || null;
+
+/** Campaign types of one disease group: [{ code, name }]. None until a group is chosen. */
+export const typesFor = (disease) =>
+  disease
+    ? masterData.CampaignTypes.filter(
+        (x) => x.active !== false && x.disease === disease,
+      )
+    : [];
+
+/** One campaign type by its code. */
+export const typeOf = (code) =>
+  masterData.CampaignTypes.find((x) => x.code === code) || null;
+
+/** Today as YYYY-MM-DD, in the partner's own time zone. */
+export const todayIso = (now = new Date()) =>
+  `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+/** The events table as it starts: the three preset events, no dates. */
+export const presetEvents = () =>
+  PRESET_EVENTS.map((key, i) => ({
+    id: i + 1,
+    key,
+    name: "",
+    start: "",
+    end: "",
+  }));
+
+/** A new row of the partner's own, after the others. */
+export const ownEvent = (events) => ({
+  id: Math.max(0, ...events.map((e) => e.id)) + 1,
+  key: null,
   name: "",
-  type: "",
-  organisation,
-  planUrl: "",
-  externalId: "",
   start: "",
   end: "",
-  activities: [],
-  country: "",
-  areas: [],
+});
+
+export const emptyDraft = () => ({
+  disease: "",
+  type: "",
+  start: "",
+  end: "",
+  showEvents: false,
+  events: presetEvents(),
+  // { key, name } from the area list, or { key: "", name } when typed (no area list).
+  country: null,
+  // picks[n]: the boundaries picked at level n + 1, as the area list gives them: [{ key, name, path }].
+  picks: [],
   stage: "",
 });
 
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
-const URL_RE = /^https?:\/\/\S+$/i;
+/** A disease group chosen: the campaign type stays only when it belongs to that group. */
+export const pickDisease = (d, disease) => ({
+  ...d,
+  disease,
+  type: typeOf(d.type)?.disease === disease ? d.type : "",
+});
 
-/** Midday UTC of a calendar date: the same calendar day in any time zone the service may use. */
-export const dayMs = (iso) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)), 12);
+/** A start date chosen: an end date that no longer fits is cleared. */
+export const pickStart = (d, start) => ({
+  ...d,
+  start,
+  end: d.end && start && d.end < start ? "" : d.end,
+});
+
+/** An end date chosen: days before the start are not taken. */
+export const pickEnd = (d, end) =>
+  d.start && end && end < d.start ? d : { ...d, end };
+
+/** The events table without the rows left empty. A preset row counts once it has a date. */
+export const filledEvents = (d) =>
+  d.showEvents
+    ? d.events.filter((e) => e.start || e.end || (!e.key && e.name.trim()))
+    : [];
+
+/** The campaign has started: its start date is today or earlier. Its stage is then Ongoing. */
+export const hasStarted = (d, today) => ISO.test(d.start) && d.start <= today;
+
+/** PLANNED, CONFIRMED or ONGOING: what the Stage step shows. */
+export const stageNow = (d, today) =>
+  hasStarted(d, today) ? "ONGOING" : d.stage;
+
+/** What the service takes: PLANNED or CONFIRMED (it works Ongoing out from the dates itself). */
+export const stageToSend = (d, today) =>
+  hasStarted(d, today) ? "CONFIRMED" : d.stage;
+
+/** Boundaries picked at level n change: everything picked under a boundary no longer picked goes too. */
+export const setLevel = (picks, n, list) => {
+  const next = [...picks.slice(0, n), list];
+  for (let m = n + 1; m < picks.length; m += 1) {
+    const above = next[m - 1];
+    next.push(
+      (picks[m] || []).filter((a) =>
+        above.some((p) => a.key.startsWith(`${p.key}/`)),
+      ),
+    );
+  }
+  while (next.length && !next[next.length - 1].length) next.pop();
+  return next;
+};
+
+/** The boundaries picked with nothing picked under them: the campaign's places. */
+export const deepest = (picks) => {
+  const all = picks.flat();
+  return all.filter((a) => !all.some((b) => b.key.startsWith(`${a.key}/`)));
+};
+
+/** Every boundary ticked, at every level, added up (as the summary counts them). */
+export const pickedCount = (picks) => picks.flat().length;
 
 /** "Nigeria / Plateau / Jos North" to ["Nigeria", "Plateau", "Jos North"]. */
 export const toPath = (text) =>
@@ -41,47 +143,193 @@ export const toPath = (text) =>
     .map((p) => p.trim())
     .filter(Boolean);
 
-/** The checks of one step: { field: messageKey }. Empty when the step is fine. */
-export const checkStep = (step, d) => {
+/** Midday UTC of a calendar date: the same calendar day in any time zone the service may use. */
+export const dayMs = (iso) =>
+  Date.UTC(
+    Number(iso.slice(0, 4)),
+    Number(iso.slice(5, 7)) - 1,
+    Number(iso.slice(8, 10)),
+    12,
+  );
+
+/** A calendar date (YYYY-MM-DD) as the calendar views count days. */
+export const isoDay = (iso) => Math.floor(dayMs(iso) / 86400000);
+
+/** Days from start to end, both counted. */
+export const daysBetween = (start, end) => isoDay(end) - isoDay(start) + 1;
+
+/**
+ * The checks of one step: { field: [messageKey, values] }. Empty when the step is fine. `eventName(ev)` names an
+ * event in its messages. `where` knows whether the country lists boundaries (levelOne) and whether countries are listed.
+ */
+export const checkStep = (
+  step,
+  d,
+  today,
+  { levelOne = false, countryListed = true, eventName = () => "" } = {},
+) => {
   const e = {};
-  if (step === "details") {
-    if (!d.name.trim()) e.name = "SHCC_CS_ERR_NAME";
-    if (!d.type) e.type = "SHCC_CS_ERR_TYPE";
-    if (d.planUrl.trim() && !URL_RE.test(d.planUrl.trim())) e.planUrl = "SHCC_CS_ERR_PLAN_URL";
+  if (step === "type") {
+    if (!d.disease) e.disease = ["SHCC_AC_ERR_DISEASE"];
+    if (!d.type) e.type = ["SHCC_AC_ERR_TYPE"];
   }
-  if (step === "dates") {
-    if (!ISO.test(d.start)) e.start = "SHCC_CS_ERR_START";
-    if (!ISO.test(d.end)) e.end = "SHCC_CS_ERR_END";
-    else if (ISO.test(d.start) && d.end < d.start) e.end = "SHCC_CS_ERR_END_BEFORE";
-    d.activities.forEach((a, i) => {
-      if (!a.what.trim()) e[`what-${i}`] = "SHCC_CS_ERR_STEP_WHAT";
-      if (!ISO.test(a.start) || !ISO.test(a.end) || a.end < a.start) e[`when-${i}`] = "SHCC_CS_ERR_STEP_DATES";
-      else if (ISO.test(d.start) && ISO.test(d.end) && (a.start < d.start || a.end > d.end)) e[`when-${i}`] = "SHCC_CS_ERR_STEP_OUTSIDE";
+  if (step === "when") {
+    if (!ISO.test(d.start)) e.start = ["SHCC_AC_ERR_START"];
+    if (!ISO.test(d.end)) e.end = ["SHCC_AC_ERR_END"];
+    else if (ISO.test(d.start) && d.end < d.start)
+      e.end = ["SHCC_AC_ERR_END_BEFORE"];
+    filledEvents(d).forEach((ev) => {
+      const k = `ev-${ev.id}`;
+      const name = eventName(ev);
+      if (!ev.key && !ev.name.trim()) e[k] = ["SHCC_AC_ERR_EVENT_NAME"];
+      else if (!ISO.test(ev.start) || !ISO.test(ev.end))
+        e[k] = ["SHCC_AC_ERR_EVENT_DATES", { name }];
+      else if (ev.end < ev.start) e[k] = ["SHCC_AC_ERR_EVENT_END", { name }];
+      else if (
+        ISO.test(d.start) &&
+        ISO.test(d.end) &&
+        (ev.start < d.start || ev.end > d.end)
+      )
+        e[k] = ["SHCC_AC_ERR_EVENT_OUTSIDE", { name }];
     });
   }
-  if (step === "where" && !d.country.trim()) e.country = "SHCC_CS_ERR_COUNTRY";
-  if (step === "stage" && !d.stage) e.stage = "SHCC_CS_ERR_STAGE";
+  if (step === "where") {
+    if (!d.country || !String(d.country.name || "").trim())
+      e.country = [
+        countryListed ? "SHCC_AC_ERR_COUNTRY" : "SHCC_AC_ERR_COUNTRY_TYPED",
+      ];
+    else if (levelOne && !(d.picks[0] || []).length)
+      e["level-0"] = ["SHCC_AC_ERR_FIRST_LEVEL"];
+  }
+  if (step === "stage" && !stageNow(d, today)) e.stage = ["SHCC_AC_ERR_STAGE"];
   return e;
 };
 
-/** The first step with a problem, or null when the whole draft is fine. */
-export const firstProblem = (d) => STEPS.find((s) => Object.keys(checkStep(s, d)).length) || null;
-
-/** The draft as the service's CampaignDetails. No areas picked: the whole country. */
-export const toDetails = (d, sourceSystem) => {
+/**
+ * The draft as the service's CampaignDetails. The campaign is named after its type; `eventName(ev)` gives an
+ * event's words (the preset's name, or the partner's own). No boundary picked: the whole country.
+ */
+export const toDetails = (d, { organisation = "", today, eventName }) => {
+  const type = typeOf(d.type);
+  const places = deepest(d.picks);
+  const country = String(d.country?.name || "").trim();
   const out = {
-    campaignName: d.name.trim(),
+    campaignName: type?.name || d.type,
     projectType: d.type,
     startDate: dayMs(d.start),
     endDate: dayMs(d.end),
-    areas: d.areas.length ? d.areas.map((a) => ({ path: toPath(a) })) : [{ path: [d.country.trim()] }],
-    sourceSystem,
-    stage: d.stage,
+    areas: places.length
+      ? places.map((a) => ({ path: toPath(a.path) }))
+      : [{ path: [country] }],
+    sourceSystem: "MANUAL",
+    stage: stageToSend(d, today),
   };
-  if (d.externalId.trim()) out.id = d.externalId.trim();
-  if (d.organisation.trim()) out.organisationName = d.organisation.trim();
-  if (d.planUrl.trim()) out.planUrl = d.planUrl.trim();
-  const steps = d.activities.filter((a) => a.what.trim());
-  if (steps.length) out.activities = steps.map((a) => ({ what: a.what.trim(), startDate: dayMs(a.start), endDate: dayMs(a.end) }));
+  if (organisation.trim()) out.organisationName = organisation.trim();
+  const events = filledEvents(d);
+  if (events.length)
+    out.activities = events.map((ev) => ({
+      what: eventName(ev),
+      startDate: dayMs(ev.start),
+      endDate: dayMs(ev.end),
+    }));
   return out;
 };
+
+/* ---------- another platform (DHIS2) ---------- */
+
+/** Platforms under "Connect another platform", in the prototype's order. */
+export const REMOTES = ["DHIS2", "COMMCARE", "REVEAL"];
+
+/**
+ * Where and when to look on the other platform. The service takes each program's dates from its first and last
+ * activity inside the from/to window, so the window is asked for: without it a program that has run for years
+ * would become a campaign spanning all of them. By default: the first of this month to the end of the third
+ * month after.
+ */
+export const emptyConnection = (today = new Date()) => {
+  const y = today.getFullYear();
+  const m = today.getMonth();
+  return {
+    url: "",
+    how: "password",
+    username: "",
+    password: "",
+    token: "",
+    from: new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10),
+    to: new Date(Date.UTC(y, m + 4, 0)).toISOString().slice(0, 10),
+  };
+};
+
+/** The sign-in as the service's Connection: username and password, or a personal access token. */
+export const toConnection = (c) => {
+  const url = c.url.trim();
+  return c.how === "token"
+    ? { url, token: c.token.trim() }
+    : { url, username: c.username.trim(), password: c.password };
+};
+
+/** What is missing from the sign-in and the window: { field: [messageKey] }. The service takes https:// only. */
+export const checkConnection = (c) => {
+  const e = {};
+  if (!/^https:\/\/\S+$/i.test(c.url.trim())) e.url = ["SHCC_AC_ERR_URL"];
+  if (c.how === "token") {
+    if (!c.token.trim()) e.token = ["SHCC_AC_ERR_TOKEN"];
+  } else {
+    if (!c.username.trim()) e.username = ["SHCC_AC_ERR_USERNAME"];
+    if (!c.password) e.password = ["SHCC_AC_ERR_PASSWORD"];
+  }
+  if (!ISO.test(c.from || "")) e.from = ["SHCC_AC_ERR_FROM"];
+  if (!ISO.test(c.to || "")) e.to = ["SHCC_AC_ERR_TO"];
+  else if (ISO.test(c.from || "") && c.to < c.from) e.to = ["SHCC_AC_ERR_END_BEFORE"];
+  return e;
+};
+
+/** The window as the service takes it. The service reads each as a calendar day in its own time zone, both days included. */
+export const toWindow = (c) => ({ fromDate: dayMs(c.from), toDate: dayMs(c.to) });
+
+/** The service's connector errors as messages; anything else is null (show the service's own message). */
+const CONNECTOR_ERRORS = {
+  CONNECTOR_SIGN_IN_FAILED: "SHCC_AC_ERR_SIGN_IN_FAILED",
+  CONNECTOR_UNREACHABLE: "SHCC_AC_ERR_UNREACHABLE",
+  INVALID_CONNECTION: "SHCC_AC_ERR_CONNECTION",
+  INVALID_DATES: "SHCC_AC_ERR_WINDOW",
+  PLATFORM_NOT_SUPPORTED: "SHCC_AC_ERR_NOT_SUPPORTED",
+};
+export const connectorErrorKey = (e) => CONNECTOR_ERRORS[e?.code] || null;
+
+/** A program found on the platform can be picked unless it is already on the calendar or could not be read. */
+export const canPick = (p) =>
+  p.action !== "ALREADY_IN_CALENDAR" && p.action !== "FAILED";
+
+/** The choices picked programs still need: { programId: [messageKey] }. */
+export const checkPrograms = (found, picked, choices) => {
+  const e = {};
+  found
+    .filter((p) => picked.includes(p.programId))
+    .forEach((p) => {
+      const c = choices[p.programId] || {};
+      if (p.action === "NEEDS_TYPE" && !c.campaignType)
+        e[p.programId] = ["SHCC_AC_ERR_PROGRAM_TYPE"];
+      if (p.action === "NEEDS_DATES") {
+        if (!ISO.test(c.start || "") || !ISO.test(c.end || ""))
+          e[p.programId] = ["SHCC_AC_ERR_PROGRAM_DATES"];
+        else if (c.end < c.start) e[p.programId] = ["SHCC_AC_ERR_END_BEFORE"];
+      }
+    });
+  return e;
+};
+
+/** The picked programs, with the partner's choices, as the service's programs. */
+export const toPrograms = (found, picked, choices) =>
+  found
+    .filter((p) => picked.includes(p.programId))
+    .map((p) => {
+      const c = choices[p.programId] || {};
+      const out = { id: p.programId };
+      if (c.campaignType) out.campaignType = c.campaignType;
+      if (p.action === "NEEDS_DATES" && c.start && c.end) {
+        out.startDate = dayMs(c.start);
+        out.endDate = dayMs(c.end);
+      }
+      return out;
+    });

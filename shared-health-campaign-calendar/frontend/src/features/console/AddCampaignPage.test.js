@@ -1,80 +1,91 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import AddCampaignPage from "./AddCampaignPage";
 import { ME, renderAt } from "../../../tests/features/console/helpers";
 
 jest.mock("./ManualForm", () => ({
   __esModule: true,
-  default: ({ platform, organisation, onBack }) => (
+  default: ({ organisation, onBack }) => (
     <div>
-      <p data-testid="manual">{`${platform}:${organisation}`}</p>
+      <p>manual for {organisation}</p>
       <button type="button" onClick={onBack}>
-        back-from-form
+        back from manual
       </button>
     </div>
   ),
 }));
+jest.mock("./ConnectPlatform", () => ({
+  __esModule: true,
+  default: () => <p>connect a platform</p>,
+}));
 jest.mock("./FileImport", () => ({
   __esModule: true,
-  default: ({ onBack }) => (
-    <button type="button" onClick={onBack}>
-      back-from-file
-    </button>
-  ),
+  default: () => <p>upload a file</p>,
 }));
 
-const open = (me = ME) => renderAt(<AddCampaignPage />, { path: "/my/add", context: { me } });
-const choose = (name) => fireEvent.click(screen.getByRole("button", { name: new RegExp(name) }));
+const open = () =>
+  renderAt(<AddCampaignPage />, { path: "/my/add", context: { me: ME } });
+const click = (name) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("AddCampaignPage", () => {
-  it("offers the four ways to add a campaign", () => {
+  it("asks how to add, with three ways and a breadcrumb", () => {
     open();
-    expect(document.title).toBe("SHCC_CS_ADD_CAMPAIGN · SHCC_APP_TITLE");
-    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
-    expect(screen.getAllByRole("button")).toHaveLength(4);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "SHCC_AC_TITLE_START",
+    );
+    expect(
+      screen.getAllByRole("radio").map((r) => r.closest("label").textContent),
+    ).toEqual([
+      expect.stringContaining("SHCC_AC_WAY_CONNECT"),
+      expect.stringContaining("SHCC_AC_WAY_MANUAL"),
+      expect.stringContaining("SHCC_AC_WAY_FILE"),
+    ]);
+    const crumbs = screen.getByRole("navigation", { name: "breadcrumb" });
+    expect(crumbs).toHaveTextContent("SHCC_AC_CRUMB_HOME");
+    expect(crumbs).toHaveTextContent("SHCC_AC_CRUMB_ADD");
   });
 
-  it("adds by hand, as the partner's organisation", () => {
+  it("asks for a choice first and moves focus to it", () => {
+    jest.useFakeTimers();
     open();
-    choose("SHCC_CS_METHOD_MANUAL");
-    expect(screen.getByTestId("manual")).toHaveTextContent("MANUAL:Helping Hands");
-    fireEvent.click(screen.getByRole("button", { name: "back-from-form" }));
-    expect(screen.getByRole("heading", { name: "SHCC_CS_ADD_TITLE" })).toBeInTheDocument();
+    click("SHCC_AC_CONTINUE");
+    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_AC_ERR_WAY");
+    act(() => jest.runAllTimers());
+    expect(screen.getAllByRole("radio")[0]).toHaveFocus();
+    fireEvent.click(screen.getAllByRole("radio")[1]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    jest.useRealTimers();
   });
 
-  it("adds from a file", () => {
-    open(null);
-    choose("SHCC_CS_METHOD_FILE");
-    fireEvent.click(screen.getByRole("button", { name: "back-from-file" }));
-    expect(screen.getByRole("heading", { name: "SHCC_CS_ADD_TITLE" })).toBeInTheDocument();
-  });
-
-  it("says other platforms are not connected, and adds their campaigns by hand", () => {
-    open(null);
-    choose("SHCC_CS_METHOD_PLATFORM");
-    expect(screen.getByRole("alert")).toHaveTextContent("SHCC_CS_PLATFORM_NOT_CONNECTED");
-    choose("SHCC_CS_PLATFORM_DHIS2");
-    expect(screen.getByTestId("manual")).toHaveTextContent("DHIS2:");
-    fireEvent.click(screen.getByRole("button", { name: "back-from-form" }));
-    choose("SHCC_CS_METHOD_PLATFORM");
-    choose("SHCC_CS_BACK");
-    expect(screen.getByRole("heading", { name: "SHCC_CS_ADD_TITLE" })).toBeInTheDocument();
-    choose("SHCC_CS_METHOD_MANUAL");
-    expect(screen.getByTestId("manual")).toHaveTextContent("MANUAL:");
-  });
-
-  it("explains that HCM campaigns come from HCM Console", () => {
-    window.globalConfigs = { getConfig: (key) => (key === "HCM_CONSOLE_URL" ? "https://hcm.example.org/console" : undefined) };
+  it("opens the manual form with the partner's organisation, and comes back", () => {
     open();
-    choose("SHCC_CS_METHOD_HCM");
-    expect(screen.getByRole("link", { name: /SHCC_CS_OPEN_HCM/ })).toHaveAttribute("href", "https://hcm.example.org/console");
-    choose("SHCC_CS_BACK");
-    expect(screen.getByRole("heading", { name: "SHCC_CS_ADD_TITLE" })).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("radio")[1]);
+    click("SHCC_AC_CONTINUE");
+    expect(
+      screen.getByText(`manual for ${ME.organisation}`),
+    ).toBeInTheDocument();
+    click("back from manual");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "SHCC_AC_TITLE_START",
+    );
   });
 
-  it("says when HCM Console's address is not set", () => {
+  it("opens the platform and file flows", () => {
     open();
-    choose("SHCC_CS_METHOD_HCM");
-    expect(screen.getByText("SHCC_CS_HCM_NOT_SET")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /SHCC_CS_OPEN_HCM/ })).toBeNull();
+    fireEvent.click(screen.getAllByRole("radio")[0]);
+    click("SHCC_AC_CONTINUE");
+    expect(screen.getByText("connect a platform")).toBeInTheDocument();
+  });
+
+  it("opens the file upload", () => {
+    open();
+    fireEvent.click(screen.getAllByRole("radio")[2]);
+    click("SHCC_AC_CONTINUE");
+    expect(screen.getByText("upload a file")).toBeInTheDocument();
+  });
+
+  it("goes Home from the first screen", () => {
+    open();
+    click("SHCC_AC_BACK");
+    expect(screen.getByTestId("where")).toHaveTextContent("/my");
   });
 });

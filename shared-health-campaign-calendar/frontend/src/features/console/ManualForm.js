@@ -1,185 +1,179 @@
 /**
- * Adding one campaign by hand (design prototype Connect.tsx, "Add details manually"): one question a screen,
- * then a review. Publishing first asks the calendar for overlaps (_check, which saves nothing); when there are
- * any, the partner sees them and decides. Then the campaign is added (addToCalendar).
+ * "Add details manually" (design prototype Connect.tsx): the DIGIT Stepper over four questions (Type, When,
+ * Where, Stage), one a screen, with "Your Campaign Summary" beside them once the type is chosen. Publish (on the
+ * Stage step) first asks the calendar for overlaps (_check, which saves nothing): when there are any, the
+ * partner sees them and decides. Then the campaign is added (addToCalendar) and they land on My Campaigns.
  */
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
+import {
+  Button,
+  Dropdown,
+  Stepper,
+  TextInput,
+} from "@egovernments/digit-ui-components";
 import { ROUTES } from "../../config/routes";
 import { calendarApi } from "../../services/calendarApi";
 import { track, EVENTS } from "../../telemetry";
 import { fmtRange, toDay } from "../calendar-view/dates";
-import { checkStep, emptyDraft, firstProblem, platformOf, STEPS, toDetails } from "./addCampaign";
+import { DiseaseIcon } from "../calendar-view/icons";
+import { diseaseForCode } from "../calendar-view/model";
 import {
-  AlertCard,
-  Button,
-  Card,
-  CardText,
-  Dropdown,
-  ErrorMessage,
-  Footer,
-  LabelFieldPair,
-  PopUp,
-  RadioButtons,
-  Stepper,
-  SummaryCard,
-  Tag,
-  TextInput,
-} from "@egovernments/digit-ui-components";
-import AreaPicker from "./AreaPicker";
+  checkStep,
+  daysBetween,
+  deepest,
+  diseaseGroupOf,
+  diseaseGroups,
+  emptyDraft,
+  hasStarted,
+  ownEvent,
+  pickDisease,
+  pickedCount,
+  pickEnd,
+  pickStart,
+  presetEvents,
+  stageNow,
+  STEPS,
+  toDetails,
+  todayIso,
+  typeOf,
+  typesFor,
+} from "./addCampaign";
+import AddLayout, { ErrMsg, ErrorToast, Field, focusFirstError } from "./AddLayout";
+import { AddIcon } from "./addIcons";
+import AreaPicker, { useLevelOne } from "./AreaPicker";
+import OverlapPopup from "./OverlapPopup";
 import { authed } from "./session";
-import { MINE_KEY, useCampaignTypes, useConsoleText } from "./useConsole";
+import { MINE_KEY, useAreaCountries, useConsoleText } from "./useConsole";
 
-const STEP_TITLE = {
-  details: ["SHCC_CS_STEP_DETAILS", "SHCC_CS_STEP_DETAILS_LEAD"],
-  dates: ["SHCC_CS_STEP_DATES", "SHCC_CS_STEP_DATES_LEAD"],
-  where: ["SHCC_CS_STEP_WHERE", "SHCC_CS_STEP_WHERE_LEAD"],
-  stage: ["SHCC_CS_STEP_STAGE", "SHCC_CS_STEP_STAGE_LEAD"],
-  review: ["SHCC_CS_STEP_REVIEW", "SHCC_CS_STEP_REVIEW_LEAD"],
+const STEP_COPY = {
+  type: ["SHCC_AC_STEP_TYPE", "SHCC_AC_TITLE_TYPE", "SHCC_AC_LEAD_TYPE"],
+  when: ["SHCC_AC_STEP_WHEN", "SHCC_AC_TITLE_WHEN", "SHCC_AC_LEAD_WHEN"],
+  where: ["SHCC_AC_STEP_WHERE", "SHCC_AC_TITLE_WHERE", "SHCC_AC_LEAD_WHERE"],
+  stage: ["SHCC_AC_STEP_STAGE", "SHCC_AC_TITLE_STAGE", "SHCC_AC_LEAD_STAGE"],
 };
 const STAGES = [
-  ["PLANNED", "SHCC_CS_STAGE_PLANNED", "SHCC_CS_STAGE_PLANNED_HINT"],
-  ["CONFIRMED", "SHCC_CS_STAGE_CONFIRMED", "SHCC_CS_STAGE_CONFIRMED_HINT"],
+  [
+    "PLANNED",
+    "SHCC_AC_STAGE_PLANNED",
+    "SHCC_AC_STAGE_PLANNED_HINT",
+    "schedule",
+  ],
+  [
+    "CONFIRMED",
+    "SHCC_AC_STAGE_CONFIRMED",
+    "SHCC_AC_STAGE_CONFIRMED_HINT",
+    "checkCircle",
+  ],
+  [
+    "ONGOING",
+    "SHCC_AC_STAGE_ONGOING",
+    "SHCC_AC_STAGE_ONGOING_HINT",
+    "playCircle",
+  ],
 ];
-
-/** A question: its visible label (tied to the input by id), an optional hint, the input, and its error. */
-const Field = ({ id, label, hint, error, children, labelFor = true }) => {
-  const { t } = useConsoleText();
-  return (
-    <LabelFieldPair vertical removeMargin className="cs-field">
-      {labelFor ? (
-        <label htmlFor={id}>{label}</label>
-      ) : (
-        <span className="cs-field-label" aria-hidden="true">
-          {label}
-        </span>
-      )}
-      {hint && <p className="cs-hint">{hint}</p>}
-      {children}
-      {error && (
-        <div id={`${id}-error`}>
-          <ErrorMessage message={t(error)} showIcon />
-        </div>
-      )}
-    </LabelFieldPair>
-  );
+const STAGE_SUB = {
+  ONGOING: "SHCC_AC_SUM_ONGOING",
+  CONFIRMED: "SHCC_AC_SUM_CONFIRMED",
+  PLANNED: "SHCC_AC_SUM_PLANNED",
+};
+const STAGE_ICON = {
+  ONGOING: "playCircle",
+  CONFIRMED: "checkCircle",
+  PLANNED: "schedule",
 };
 
-/** Other campaigns the new one would overlap (from _check): the partner goes back or publishes anyway. */
-export const SimilarAlert = ({ results, onEdit, onPublish, busy }) => {
-  const { t } = useConsoleText();
-  const ref = useRef(null);
-  useEffect(() => ref.current?.focus(), []);
-  // DIGIT's PopUp draws the overlay and card but gives them no dialog role, so the content carries it,
-  // with the two choices inside so they belong to the dialog.
-  return (
-    <PopUp className="cs-similar-pop" onClose={onEdit} onOverlayClick={onEdit}>
-      <div className="cs-alert" role="alertdialog" aria-modal="true" aria-labelledby="cs-alert-h" aria-describedby="cs-alert-p">
-        <h2 id="cs-alert-h" ref={ref} tabIndex={-1}>
-          {t("SHCC_CS_SIMILAR_TITLE")}
-        </h2>
-        <p id="cs-alert-p">{t("SHCC_CS_SIMILAR_LEAD")}</p>
-        <ul className="cs-similar">
-          {results.map((r, i) => {
-            const o = r.otherCampaign || {};
-            const s = toDay(o.startDate);
-            const e = toDay(o.endDate);
-            return (
-              <li key={r.clashId || o.id || i}>
-                <strong>{o.campaignName || o.campaignNumber || t("SHCC_CS_A_CAMPAIGN")}</strong>
-                <span>
-                  {[o.organisationName, s !== null && e !== null ? fmtRange(s, e) : null].filter(Boolean).join(" · ")}
-                </span>
-                <Tag
-                  className="cs-match"
-                  type={r.strength === "STRONG" ? "error" : "warning"}
-                  label={t(r.strength === "STRONG" ? "SHCC_CS_MATCH_STRONG" : "SHCC_CS_MATCH_GOOD", { score: r.matchScore ?? 0 })}
-                />
-                {r.reason && <span>{r.reason}</span>}
-              </li>
-            );
-          })}
-        </ul>
-        <div className="cs-actions">
-          <Button variation="primary" label={t("SHCC_CS_GO_BACK_EDIT")} onClick={onEdit} />
-          <Button variation="secondary" label={t("SHCC_CS_PUBLISH_ANYWAY")} onClick={onPublish} isDisabled={busy} />
-        </div>
-      </div>
-    </PopUp>
-  );
-};
-
-const ManualForm = ({ platform = "MANUAL", organisation = "", onBack }) => {
-  const { t } = useConsoleText();
+const ManualForm = ({ organisation = "", onBack }) => {
+  const { t, n } = useConsoleText();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { data: types = [], isError: typesFailed } = useCampaignTypes();
-  const p = platformOf(platform);
-  const [draft, setDraft] = useState(() => emptyDraft(organisation));
+  const today = useMemo(() => todayIso(), []);
+  const { data: countries = [] } = useAreaCountries();
+  const [d, setD] = useState(emptyDraft);
   const [step, setStep] = useState(0);
-  const [fromReview, setFromReview] = useState(false);
   const [errors, setErrors] = useState({});
   const [similar, setSimilar] = useState(null);
   const [state, setState] = useState("idle"); // idle | checking | publishing
   const [failure, setFailure] = useState("");
-  const heading = useRef(null);
+  const levelOne = useLevelOne(d.country);
   const key = STEPS[step];
 
-  useEffect(() => {
-    heading.current?.focus();
-  }, [step]);
+  const eventName = (ev) => (ev.key ? t(ev.key) : ev.name.trim());
+  const opts = { levelOne, countryListed: countries.length > 0, eventName };
 
+  /** Changes the draft and clears the errors of what changed. */
   const set = (patch) => {
-    setDraft((d) => ({ ...d, ...patch }));
-    setErrors({});
+    setD((x) => ({ ...x, ...patch }));
+    setErrors((x) =>
+      Object.fromEntries(
+        Object.entries(x).filter(
+          ([k]) =>
+            !(k in patch) && !(k.startsWith("level-") && "picks" in patch),
+        ),
+      ),
+    );
   };
-  const goTo = (i) => {
+  const setNext = (next, fields) => {
+    setD(next);
+    setErrors((x) =>
+      Object.fromEntries(
+        Object.entries(x).filter(([k]) => !fields.includes(k)),
+      ),
+    );
+  };
+  const fail = (e) => {
+    setErrors(e);
+    focusFirstError(e);
+    return Object.keys(e).length > 0;
+  };
+  const go = (i) => {
+    setErrors({});
+    setFailure("");
     setStep(i);
-    setErrors({});
-  };
-  const next = () => {
-    const e = checkStep(key, draft);
-    if (Object.keys(e).length) {
-      setErrors(e);
-      return;
-    }
-    goTo(fromReview ? STEPS.length - 1 : step + 1);
-  };
-  const back = () => (step === 0 ? onBack() : goTo(fromReview ? STEPS.length - 1 : step - 1));
-  const change = (s) => {
-    setFromReview(true);
-    goTo(STEPS.indexOf(s));
   };
 
   const add = async () => {
     setState("publishing");
     setFailure("");
     try {
-      await authed((token) => calendarApi.addToCalendar(toDetails(draft, platform), token));
-      track(EVENTS.CAMPAIGN_ADDED, { source: platform.toLowerCase(), campaign_type: draft.type });
+      const res = await authed((token) =>
+        calendarApi.addToCalendar(
+          toDetails(d, { organisation, today, eventName }),
+          token,
+        ),
+      );
+      track(EVENTS.CAMPAIGN_ADDED, { source: "manual", campaign_type: d.type });
       await queryClient.invalidateQueries({ queryKey: MINE_KEY });
       await queryClient.invalidateQueries({ queryKey: ["calendar-campaigns"] });
       await queryClient.invalidateQueries({ queryKey: ["calendar-overlaps"] });
-      navigate(ROUTES.MY_CAMPAIGNS, { state: { added: draft.name.trim() } });
+      navigate(ROUTES.MY_CAMPAIGNS, {
+        state: {
+          added: typeOf(d.type)?.name || d.type,
+          addedId: res?.Campaign?.id || null,
+        },
+      });
     } catch (error) {
       setSimilar(null);
       setState("idle");
-      setFailure(error?.code === "CAMPAIGN_ALREADY_IN_CALENDAR" ? t("SHCC_CS_ALREADY_IN_CALENDAR") : error?.message || t("SHCC_CS_ADD_FAILED"));
+      setFailure(
+        error?.code === "CAMPAIGN_ALREADY_IN_CALENDAR"
+          ? t("SHCC_AC_ALREADY")
+          : error?.message || t("SHCC_AC_ADD_FAILED"),
+      );
     }
   };
 
   const publish = async () => {
-    const problem = firstProblem(draft);
-    if (problem) {
-      change(problem);
-      setErrors(checkStep(problem, draft));
-      return;
-    }
     setState("checking");
     setFailure("");
     try {
-      const res = await authed((token) => calendarApi.checkCampaign(toDetails(draft, platform), token));
+      const res = await authed((token) =>
+        calendarApi.checkCampaign(
+          toDetails(d, { organisation, today, eventName }),
+          token,
+        ),
+      );
       const results = res?.results || [];
       if (results.length) {
         setState("idle");
@@ -188,205 +182,467 @@ const ManualForm = ({ platform = "MANUAL", organisation = "", onBack }) => {
       }
     } catch (error) {
       // The check only advises: a problem the add would also report is shown then; anything else does not block.
-      if (error?.status === 401) return;
+      if (error?.status === 401) {
+        setState("idle");
+        return;
+      }
     }
     await add();
   };
 
-  const [title, lead] = STEP_TITLE[key];
-  const typeName = types.find((x) => x.code === draft.type)?.name || draft.type;
-  const stages = STAGES.map(([code, label, hint]) => ({ code, name: t(label), hint: t(hint) }));
-  const stage = stages.find((s) => s.code === draft.stage);
-  const steps = Object.fromEntries(STEPS.map((s, i) => [i, t(STEP_TITLE[s][0])]));
-  const review = [
-    ["details", "SHCC_CS_FIELD_NAME", draft.name],
-    ["details", "SHCC_CS_FIELD_TYPE", typeName],
-    ["details", "SHCC_CS_FIELD_ORGANISATION", draft.organisation || "—"],
-    ["dates", "SHCC_CS_FIELD_DATES", draft.start && draft.end ? fmtRange(toDay(draft.start), toDay(draft.end)) : "—"],
-    ["dates", "SHCC_CS_ACTIVITIES", draft.activities.length ? draft.activities.map((a) => a.what).join(", ") : "—"],
-    ["where", "SHCC_CS_FIELD_COUNTRY", draft.country || "—"],
-    ["where", "SHCC_CS_FIELD_PLACES", draft.areas.length ? draft.areas.join("; ") : t("SHCC_CS_WHOLE_COUNTRY_SHORT")],
-    ["stage", "SHCC_CS_FIELD_STAGE", stage ? stage.name : "—"],
-  ];
-  const input = (id, value, onChange, extra = {}) => ({ id, name: id, value, onChange: (e) => onChange(e.target.value), ...extra });
+  const onContinue = () => {
+    if (fail(checkStep(key, d, today, opts))) return;
+    if (key === "stage") publish();
+    else go(step + 1);
+  };
+  const onBackStep = () => (step === 0 ? onBack() : go(step - 1));
 
-  return (
-    <div className="cs-add">
-      <Stepper
-        className="cs-stepper"
-        customSteps={steps}
-        totalSteps={STEPS.length}
-        currentStep={step + 1}
-        // Only finished steps can be opened again.
-        onStepClick={(i) => i < step && goTo(i)}
-      />
-      <p className="cs-step-count">{t("SHCC_CS_STEP_OF", { n: step + 1, total: STEPS.length })}</p>
-      <h1 ref={heading} tabIndex={-1}>
-        {t(title)}
-      </h1>
-      <CardText className="cs-lead">{t(lead)}</CardText>
-      {platform !== "MANUAL" && <AlertCard variant="default" label={t(p.name)} text={t("SHCC_CS_FROM_PLATFORM_NOTE", { platform: t(p.name) })} />}
+  /* ----- the screens ----- */
+  const [, title, lead] = STEP_COPY[key];
+  const started = hasStarted(d, today);
+  const err = (k) => errors[k];
+  let body = null;
 
-      <Card className="cs-box cs-step">
-        {key === "details" && (
-          <>
-            <Field id="cs-name" label={t("SHCC_CS_FIELD_NAME")} hint={t("SHCC_CS_NAME_HINT")} error={errors.name}>
-              <TextInput {...input("cs-name", draft.name, (name) => set({ name }), { label: t("SHCC_CS_FIELD_NAME"), maxlength: 512, error: errors.name })} />
-            </Field>
-            <Field id="cs-type" label={t("SHCC_CS_FIELD_TYPE")} error={errors.type} labelFor={false}>
-              <Dropdown
-                option={types}
-                optionKey="name"
-                selected={types.find((x) => x.code === draft.type)}
-                select={(o) => set({ type: o.code })}
-                placeholder={t("SHCC_CS_CHOOSE_TYPE")}
-                ariaLabel={t("SHCC_CS_FIELD_TYPE")}
-                isSearchable
-              />
-              {typesFailed && <ErrorMessage message={t("SHCC_CS_TYPES_FAILED")} />}
-            </Field>
-            {p.idLabel && (
-              <Field id="cs-ext" label={t(p.idLabel)} hint={t(p.idHint)}>
-                <TextInput {...input("cs-ext", draft.externalId, (externalId) => set({ externalId }), { label: t(p.idLabel), maxlength: 128 })} />
-              </Field>
+  if (key === "type") {
+    const groups = diseaseGroups().map((g) => ({
+      code: g.code,
+      name: t(g.labelKey),
+    }));
+    const types = typesFor(d.disease).map((x) => ({
+      code: x.code,
+      name: x.name,
+    }));
+    body = (
+      <>
+        <Field
+          id="disease"
+          label={t("SHCC_AC_DISEASE")}
+          error={err("disease")}
+          labelFor={false}
+        >
+          <Dropdown
+            option={groups}
+            optionKey="name"
+            selected={groups.find((o) => o.code === d.disease)}
+            select={(o) => setNext(pickDisease(d, o.code), ["disease"])}
+            placeholder={t("SHCC_AC_CHOOSE_DISEASE")}
+            ariaLabel={t("SHCC_AC_DISEASE")}
+            isSearchable
+            t={(x) => x}
+          />
+        </Field>
+        <Field
+          id="type"
+          label={t("SHCC_AC_CAMPAIGN_TYPE")}
+          error={err("type")}
+          labelFor={false}
+        >
+          <Dropdown
+            key={d.disease || "none"}
+            option={types}
+            optionKey="name"
+            selected={types.find((o) => o.code === d.type)}
+            select={(o) => set({ type: o.code })}
+            placeholder={t(
+              d.disease
+                ? "SHCC_AC_CHOOSE_TYPE"
+                : "SHCC_AC_CHOOSE_DISEASE_FIRST",
             )}
-            <Field id="cs-org" label={t("SHCC_CS_FIELD_ORGANISATION")} hint={t("SHCC_CS_ORG_FIELD_HINT")}>
-              <TextInput {...input("cs-org", draft.organisation, (organisation) => set({ organisation }), { label: t("SHCC_CS_FIELD_ORGANISATION"), maxlength: 256 })} />
-            </Field>
-            <Field id="cs-plan" label={t("SHCC_CS_FIELD_PLAN")} hint={t("SHCC_CS_PLAN_HINT")} error={errors.planUrl}>
-              <TextInput {...input("cs-plan", draft.planUrl, (planUrl) => set({ planUrl }), { label: t("SHCC_CS_FIELD_PLAN"), type: "url", error: errors.planUrl })} />
-            </Field>
-          </>
-        )}
-
-        {key === "dates" && (
-          <>
-            <div className="cs-two">
-              <Field id="cs-start" label={t("SHCC_CS_FIELD_START")} error={errors.start}>
-                <TextInput {...input("cs-start", draft.start, (start) => set({ start }), { label: t("SHCC_CS_FIELD_START"), type: "date", error: errors.start })} />
-              </Field>
-              <Field id="cs-end" label={t("SHCC_CS_FIELD_END")} error={errors.end}>
-                <TextInput {...input("cs-end", draft.end, (end) => set({ end }), { label: t("SHCC_CS_FIELD_END"), type: "date", min: draft.start || undefined, error: errors.end })} />
-              </Field>
-            </div>
-            <section className="cs-steps" aria-labelledby="cs-steps-h">
-              <h2 id="cs-steps-h">
-                {t("SHCC_CS_ACTIVITIES")} <span className="cs-opt">{t("SHCC_CS_OPTIONAL")}</span>
+            ariaLabel={t("SHCC_AC_CAMPAIGN_TYPE")}
+            disabled={!d.disease}
+            isSearchable
+            t={(x) => x}
+          />
+        </Field>
+      </>
+    );
+  } else if (key === "when") {
+    const setEv = (id, patch) => {
+      setD((x) => ({
+        ...x,
+        events: x.events.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+      }));
+      setErrors((x) =>
+        Object.fromEntries(Object.entries(x).filter(([k]) => k !== `ev-${id}`)),
+      );
+    };
+    body = (
+      <>
+        <div className="ac-grid">
+          <Field id="start" label={t("SHCC_AC_START")} error={err("start")}>
+            <TextInput
+              id="ac-start"
+              name="start"
+              type="date"
+              value={d.start}
+              error={err("start") ? t(err("start")[0]) : undefined}
+              onChange={(e) =>
+                setNext(pickStart(d, e.target.value), ["start", "end"])
+              }
+            />
+          </Field>
+          <Field id="end" label={t("SHCC_AC_END")} error={err("end")}>
+            <TextInput
+              id="ac-end"
+              name="end"
+              type="date"
+              value={d.end}
+              min={d.start || undefined}
+              populators={d.start ? { min: d.start } : undefined}
+              error={err("end") ? t(err("end")[0]) : undefined}
+              onChange={(e) => setNext(pickEnd(d, e.target.value), ["end"])}
+            />
+          </Field>
+        </div>
+        {!d.showEvents ? (
+          <div className="ac-link">
+            <Button
+              variation="link"
+              icon="Add"
+              label={t("SHCC_AC_ADD_EVENTS")}
+              onClick={() => set({ showEvents: true })}
+            />
+          </div>
+        ) : (
+          <section className="ac-box ac-events" aria-labelledby="ac-ev-h">
+            <div className="ac-ev-top">
+              <h2 id="ac-ev-h">
+                {t("SHCC_AC_EVENTS")}{" "}
+                <span className="ac-opt">{t("SHCC_AC_OPTIONAL")}</span>
               </h2>
-              <p className="cs-hint">{t("SHCC_CS_ACTIVITIES_HINT")}</p>
-              {draft.activities.map((a, i) => {
-                const update = (patch) => set({ activities: draft.activities.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
-                return (
-                  <fieldset key={i} className="cs-activity">
-                    <legend>{t("SHCC_CS_ACTIVITY_N", { n: i + 1 })}</legend>
-                    <Field id={`cs-what-${i}`} label={t("SHCC_CS_ACTIVITY_WHAT")} error={errors[`what-${i}`]}>
-                      <TextInput {...input(`cs-what-${i}`, a.what, (what) => update({ what }), { label: t("SHCC_CS_ACTIVITY_WHAT"), maxlength: 200, error: errors[`what-${i}`] })} />
-                    </Field>
-                    <div className="cs-two">
-                      <Field id={`cs-as-${i}`} label={t("SHCC_CS_FIELD_START")}>
-                        <TextInput {...input(`cs-as-${i}`, a.start, (start) => update({ start }), { label: t("SHCC_CS_FIELD_START"), type: "date" })} />
-                      </Field>
-                      <Field id={`cs-ae-${i}`} label={t("SHCC_CS_FIELD_END")} error={errors[`when-${i}`]}>
-                        <TextInput {...input(`cs-ae-${i}`, a.end, (end) => update({ end }), { label: t("SHCC_CS_FIELD_END"), type: "date", error: errors[`when-${i}`] })} />
-                      </Field>
-                    </div>
-                    <Button
-                      variation="link"
-                      icon="Delete"
-                      label={t("SHCC_CS_REMOVE_ACTIVITY", { n: i + 1 })}
-                      onClick={() => set({ activities: draft.activities.filter((_, j) => j !== i) })}
-                    />
-                  </fieldset>
-                );
-              })}
-              {draft.activities.length < 20 && (
+              {/* Changed their mind: close the table and drop what was entered in it. */}
+              <div className="ac-ev-x">
                 <Button
                   variation="link"
-                  icon="Add"
-                  label={t("SHCC_CS_ADD_ACTIVITY")}
-                  onClick={() => set({ activities: [...draft.activities, { what: "", start: draft.start, end: draft.end }] })}
+                  size="medium"
+                  icon="Close"
+                  label=""
+                  ariaLabel={t("SHCC_AC_REMOVE_EVENTS")}
+                  title={t("SHCC_AC_REMOVE_EVENTS")}
+                  onClick={() => {
+                    setD((x) => ({
+                      ...x,
+                      showEvents: false,
+                      events: presetEvents(),
+                    }));
+                    setErrors((x) =>
+                      Object.fromEntries(
+                        Object.entries(x).filter(([k]) => !k.startsWith("ev-")),
+                      ),
+                    );
+                    window.setTimeout(
+                      () =>
+                        document
+                          .querySelector(".ac-form .ac-link button")
+                          ?.focus(),
+                      0,
+                    );
+                  }}
                 />
-              )}
-            </section>
-          </>
+              </div>
+            </div>
+            <p className="ac-ev-lead">
+              {d.start && d.end
+                ? t("SHCC_AC_EVENTS_LEAD_DATES", {
+                    dates: fmtRange(toDay(d.start), toDay(d.end)),
+                  })
+                : t("SHCC_AC_EVENTS_LEAD")}
+            </p>
+            <div className="ac-ev-tbl">
+              <div className="ac-ev-head" aria-hidden="true">
+                <span>{t("SHCC_AC_EVENT")}</span>
+                <span>{t("SHCC_AC_START")}</span>
+                <span>{t("SHCC_AC_END")}</span>
+                <span />
+              </div>
+              <ul>
+                {d.events.map((ev) => {
+                  const k = `ev-${ev.id}`;
+                  const name = eventName(ev) || t("SHCC_AC_THIS_EVENT");
+                  return (
+                    <li
+                      key={ev.id}
+                      className={`ac-ev${err(k) ? " has-error" : ""}`}
+                      id={`ac-${k}-wrap`}
+                    >
+                      <div className="ac-ev-row">
+                        {ev.key ? (
+                          <strong className="ac-ev-name">{t(ev.key)}</strong>
+                        ) : (
+                          <div className="ac-ev-field">
+                            <TextInput
+                              id={`ac-${k}-name`}
+                              name={`${k}-name`}
+                              value={ev.name}
+                              placeholder={t("SHCC_AC_EVENT_NAME")}
+                              ariaLabel={t("SHCC_AC_EVENT_NAME")}
+                              onChange={(e) =>
+                                setEv(ev.id, { name: e.target.value })
+                              }
+                            />
+                          </div>
+                        )}
+                        {["start", "end"].map((w) => (
+                          <div key={w} className="ac-ev-field">
+                            <TextInput
+                              id={`ac-${k}-${w}`}
+                              name={`${k}-${w}`}
+                              type="date"
+                              value={ev[w]}
+                              min={
+                                (w === "end" && ev.start) ||
+                                d.start ||
+                                undefined
+                              }
+                              max={d.end || undefined}
+                              populators={{
+                                min:
+                                  (w === "end" && ev.start) ||
+                                  d.start ||
+                                  undefined,
+                                max: d.end || undefined,
+                              }}
+                              ariaLabel={t(
+                                w === "start"
+                                  ? "SHCC_AC_EVENT_START_OF"
+                                  : "SHCC_AC_EVENT_END_OF",
+                                { name },
+                              )}
+                              onChange={(e) =>
+                                setEv(ev.id, { [w]: e.target.value })
+                              }
+                            />
+                          </div>
+                        ))}
+                        <div className="ac-x">
+                          <Button
+                            variation="link"
+                            size="medium"
+                            icon="Delete"
+                            label=""
+                            ariaLabel={t("SHCC_AC_REMOVE_EVENT", { name })}
+                            title={t("SHCC_AC_REMOVE_EVENT", { name })}
+                            onClick={() =>
+                              setD((x) => ({
+                                ...x,
+                                events: x.events.filter((y) => y.id !== ev.id),
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
+                      {err(k) && <ErrMsg id={`ac-${k}-error`} error={err(k)} />}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            <div className="ac-link">
+              <Button
+                variation="link"
+                icon="Add"
+                label={t("SHCC_AC_ADD_OWN_EVENT")}
+                onClick={() => {
+                  const row = ownEvent(d.events);
+                  setD((x) => ({ ...x, events: [...x.events, row] }));
+                  window.setTimeout(
+                    () =>
+                      document.getElementById(`ac-ev-${row.id}-name`)?.focus(),
+                    0,
+                  );
+                }}
+              />
+            </div>
+          </section>
         )}
+      </>
+    );
+  } else if (key === "where") {
+    body = <AreaPicker draft={d} errors={errors} onChange={set} />;
+  } else {
+    body = (
+      <fieldset
+        className="ac-stages"
+        id="ac-stage-wrap"
+        aria-describedby={err("stage") ? "ac-stage-error" : undefined}
+      >
+        <legend className="ma-sr">{t("SHCC_AC_TITLE_STAGE")}</legend>
+        {err("stage") && <ErrMsg id="ac-stage-error" error={err("stage")} />}
+        {STAGES.map(([code, label, hint, icon]) => {
+          // Ongoing only once the start date has passed; then it is the only choice.
+          const on = stageNow(d, today) === code;
+          const off = started ? code !== "ONGOING" : code === "ONGOING";
+          return (
+            <label
+              key={code}
+              className={`ac-stage${on ? " is-on" : ""}${off ? " is-off" : ""}`}
+            >
+              <input
+                type="radio"
+                name="ac-stage"
+                checked={on}
+                disabled={off}
+                onChange={() => code !== "ONGOING" && set({ stage: code })}
+              />
+              <span className="ac-stage-ic" aria-hidden="true">
+                <AddIcon name={icon} size={24} />
+              </span>
+              <span className="ac-stage-text">
+                <strong>{t(label)}</strong>
+                <span>{t(hint)}</span>
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
+    );
+  }
 
-        {key === "where" && (
-          <AreaPicker country={draft.country} areas={draft.areas} errors={errors} onCountry={(country) => set({ country })} onAreas={(areas) => set({ areas })} />
-        )}
+  /* ----- "Your Campaign Summary": once disease and type are chosen; each point once answered ----- */
+  const ty = typeOf(d.type);
+  const group = diseaseGroupOf(d.disease);
+  const boundaries = pickedCount(d.picks);
+  const stage = stageNow(d, today);
+  const sum =
+    ty && group
+      ? [
+          {
+            key: "what",
+            icon: (
+              <DiseaseIcon
+                k={diseaseForCode(group.code) || "other"}
+                size={22}
+              />
+            ),
+            label: "SHCC_AC_SUM_CAMPAIGN",
+            value: ty.name,
+            sub: t("SHCC_AC_SUM_FOR", { disease: t(group.labelKey) }),
+          },
+          {
+            key: "when",
+            icon: <AddIcon name="calendar" size={22} />,
+            label: "SHCC_AC_SUM_DATES",
+            value:
+              d.start && d.end ? fmtRange(toDay(d.start), toDay(d.end)) : "",
+            sub:
+              d.start && d.end
+                ? n(daysBetween(d.start, d.end), "SHCC_AC_N_DAYS")
+                : null,
+          },
+          {
+            key: "where",
+            icon: <AddIcon name="place" size={22} />,
+            label: "SHCC_AC_SUM_BOUNDARIES",
+            value:
+              d.country?.key && boundaries
+                ? n(boundaries, "SHCC_AC_N_BOUNDARIES")
+                : "",
+            sub: d.country?.name
+              ? t("SHCC_AC_SUM_IN", { country: d.country.name })
+              : null,
+          },
+          {
+            key: "stage",
+            icon: <AddIcon name={STAGE_ICON[stage] || "schedule"} size={22} />,
+            label: "SHCC_AC_SUM_STAGE",
+            value: stage ? t(STAGES.find((s) => s[0] === stage)[1]) : "",
+            sub: stage ? t(STAGE_SUB[stage]) : null,
+          },
+        ].filter((it) => it.value)
+      : [];
+  const aside = sum.length ? (
+    <aside className="ac-side" aria-labelledby="ac-sum-h">
+      <h2 id="ac-sum-h">
+        <AddIcon name="summary" />
+        {t("SHCC_AC_SUMMARY")}
+      </h2>
+      <ul>
+        {sum.map((it) => (
+          <li key={it.key}>
+            <span className="ac-side-ic" aria-hidden="true">
+              {it.icon}
+            </span>
+            <span className="ac-side-text">
+              <span className="ac-side-k">{t(it.label)}</span>
+              <strong>{it.value}</strong>
+              {it.sub && <span className="ac-side-sub">{it.sub}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  ) : null;
 
-        {key === "stage" && (
-          <div className="cs-stage">
-            <RadioButtons
-              name="cs-stage"
-              label={t("SHCC_CS_STEP_STAGE")}
-              options={stages}
-              optionsKey="name"
-              selectedOption={stage}
-              onSelect={(o) => set({ stage: o.code })}
-              alignVertical
-            />
-            <dl className="cs-dl cs-stage-hints">
-              {stages.map((s) => (
-                <div key={s.code}>
-                  <dt>{s.name}</dt>
-                  <dd>{s.hint}</dd>
-                </div>
-              ))}
-            </dl>
-            {errors.stage && <ErrorMessage message={t(errors.stage)} showIcon />}
-          </div>
-        )}
-
-        {key === "review" && (
-          <SummaryCard
-            className="cs-review"
-            sections={[
-              {
-                fieldPairs: review.map(([s, label, value]) => ({
-                  label: t(label),
-                  value,
-                  inline: true,
-                  type: "custom",
-                  renderCustomContent: (v) => (
-                    <span className="cs-review-val">
-                      <span>{v}</span>
-                      <Button variation="link" size="small" label={t("SHCC_CS_CHANGE")} ariaLabel={`${t("SHCC_CS_CHANGE")} ${t(label)}`} onClick={() => change(s)} />
-                    </span>
-                  ),
-                })),
-              },
-            ]}
-          />
-        )}
-      </Card>
-
-      {failure && <ErrorMessage message={failure} showIcon />}
-
-      <Footer
-        className="cs-footer"
-        actionFields={[
-          <Button key="back" variation="secondary" icon="ArrowBack" label={t("SHCC_CS_BACK")} onClick={back} />,
-          key === "review" ? (
-            <Button key="go" variation="primary" label={t(state === "idle" ? "SHCC_CS_PUBLISH" : "SHCC_CS_PUBLISHING")} onClick={publish} isDisabled={state !== "idle"} />
-          ) : (
-            <Button key="go" variation="primary" label={t(fromReview ? "SHCC_CS_BACK_TO_REVIEW" : "SHCC_CS_CONTINUE")} onClick={next} />
-          ),
-        ]}
+  const steps = Object.fromEntries(
+    STEPS.map((s, i) => [i, t(STEP_COPY[s][0])]),
+  );
+  const stepper = (
+    <div className="ac-stepper-wrap" style={{ "--n": STEPS.length }}>
+      {/* A plain box a little wider than the card, so the first and last steps' circles line up with its edges. */}
+      <div className="ac-stepper-in">
+        <Stepper
+          customSteps={steps}
+          totalSteps={STEPS.length}
+          currentStep={step + 1}
+          // Only finished steps can be opened again.
+          onStepClick={(i) => i < step && go(i)}
+        />
+      </div>
+    </div>
+  );
+  const busy = state !== "idle";
+  const primary =
+    key === "stage" ? (
+      <Button
+        variation="primary"
+        size="medium"
+        label={t(busy ? "SHCC_AC_PUBLISHING" : "SHCC_AC_PUBLISH")}
+        onClick={onContinue}
+        isDisabled={busy}
       />
+    ) : (
+      <Button
+        variation="primary"
+        size="medium"
+        label={t("SHCC_AC_CONTINUE")}
+        onClick={onContinue}
+      />
+    );
 
+  return (
+    <>
+      <AddLayout
+        screen={key}
+        title={t(title)}
+        lead={
+          key === "stage" && started ? t("SHCC_AC_LEAD_STAGE_STARTED") : t(lead)
+        }
+        stepper={stepper}
+        aside={aside}
+        onBack={onBackStep}
+        primary={primary}
+      >
+        {body}
+        {failure && <ErrorToast title={t("SHCC_AC_ADD_FAILED_TITLE")} text={failure} onClose={() => setFailure("")} />}
+      </AddLayout>
       {similar && (
-        <SimilarAlert
+        <OverlapPopup
           results={similar}
           busy={state === "publishing"}
-          onEdit={() => {
-            setSimilar(null);
-            change("details");
+          mine={{
+            name: ty?.name || d.type,
+            disease: d.disease,
+            type: d.type,
+            start: d.start,
+            end: d.end,
+            boundaries: Math.max(1, deepest(d.picks).length),
+            country: d.country?.name || "",
           }}
+          onEdit={() => setSimilar(null)}
           onPublish={add}
         />
       )}
-    </div>
+    </>
   );
 };
 

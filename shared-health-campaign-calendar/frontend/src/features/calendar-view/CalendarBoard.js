@@ -26,14 +26,16 @@ export const VIEWS = [
   { key: "year", label: "SHCC_VIEW_YEAR", shortcut: "y" },
 ];
 
-const NO_FILTERS = { diseases: [], organisations: [], sources: [] };
+const NO_FILTERS = { diseases: [], types: [], organisations: [], sources: [] };
+/** How long a short note (Toast) stays. */
+const TOAST_MS = 3200;
 
 /**
  * campaigns: every campaign of the page (one country, or all); the filters narrow them.
- * countries: on the all-countries page, the countries to choose from (picking one calls onCountry).
+ * countries: the countries to choose from; pickedCountries: the page's countries. Picking countries calls onCountries.
  * openId: a campaign to open once it is loaded (the /campaigns/:campaignId address).
  */
-const CalendarBoard = ({ campaigns, status, heading, countries = null, onCountry, countryName, openId = null }) => {
+const CalendarBoard = ({ campaigns, status, heading, countries = null, pickedCountries = [], onCountries, countryName, openId = null }) => {
   const { t, n, locale } = useCalendarText();
   const { isLoading, isError, refetch, sample, empty } = status;
 
@@ -46,7 +48,7 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, onCountry
   const [filters, setFilters] = useState(NO_FILTERS);
   const [selected, setSelected] = useState(null);
   const [tip, setTip] = useState(null);
-  const [toast, setToast] = useState(null);
+  const [toast, setToast] = useState(null); // { id, label, type }
   const lastFocus = useRef(null);
   const closeBtn = useRef(null);
   const dateField = useRef(null);
@@ -54,8 +56,10 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, onCountry
   const opened = useRef(null);
 
   const base = filterCampaigns(campaigns, { organisations: filters.organisations, sources: filters.sources });
-  const list = filters.diseases.length ? base.filter((c) => filters.diseases.includes(c.disease)) : base;
-  const filtersOn = filters.diseases.length + filters.organisations.length + filters.sources.length;
+  const list = base.filter(
+    (c) => (!filters.diseases.length || filters.diseases.includes(c.disease)) && (!filters.types.length || filters.types.includes(c.intervention)),
+  );
+  const filtersOn = filters.diseases.length + filters.types.length + filters.organisations.length + filters.sources.length;
 
   const setView = (next) => {
     setViewState(next);
@@ -67,6 +71,7 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, onCountry
     if (value.length === filters[name].length && value.every((v) => filters[name].includes(v))) return;
     setFilters((f) => ({ ...f, [name]: value }));
     if (name === "diseases") track(EVENTS.FILTER_APPLIED, { filter_type: "disease", filter_value: value.join(",") });
+    else if (name === "types") track(EVENTS.FILTER_APPLIED, { filter_type: "campaign_type", filter_value: value.join(",") });
     else if (name === "sources") track(EVENTS.FILTER_APPLIED, { filter_type: "source", filter_value: value.join(",") });
     else track(EVENTS.FILTER_APPLIED, { filter_type: "organisation" });
   };
@@ -146,6 +151,9 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, onCountry
     };
   }, [selected]);
   useEffect(() => setTip(null), [view, cursor, selected]);
+  // A short note (DIGIT Toast), gone after a few seconds. type: success | warning | error. The Toast restarts its
+  // timer whenever onClose changes, so onClose keeps its identity; each note gets its own Toast (key).
+  const showToast = useCallback((label, type = "success") => setToast({ id: Date.now(), label, type }), []);
   const hideToast = useCallback(() => setToast(null), []);
 
   // The date picker closes on a click outside it, and on Esc (back to the Date field).
@@ -171,11 +179,11 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, onCountry
   // On small screens the filters slide in over the calendar; Esc closes them.
   const closeFilters = () => {
     setFiltersOpen(false);
-    filterToggle.current?.querySelector("button")?.focus();
+    filterToggle.current?.focus();
   };
   useEffect(() => {
     if (!filtersOpen) return undefined;
-    document.querySelector(".hcal-side .close-icon")?.focus();
+    document.querySelector(".hcal-side .hcal-filter-close")?.focus();
     const onKey = (e) => {
       if (e.key === "Escape") closeFilters();
     };
@@ -212,14 +220,14 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, onCountry
     offTip: () => setTip(null),
   };
 
-  // Like any calendar, the dates are always shown. Loading, errors and "nothing here" are a note above them.
+  // Loading, errors and "nothing shared here" are a note above the dates; no campaign matching the filters
+  // takes the place of the view, as in the prototype.
   let notice = null;
   if (isLoading) {
-    notice = <Loader className="hcal-notice" variant="OverlayLoader" loaderText={t("SHCC_LOADING_CAMPAIGNS")} />;
+    notice = <Loader variant="Basic" loaderText={t("SHCC_LOADING_CAMPAIGNS")} />;
   } else if (isError) {
     notice = (
       <AlertCard
-        className="hcal-notice"
         variant="error"
         label={t("SHCC_LOAD_FAILED")}
         text={t("SHCC_LOAD_FAILED_HINT")}
@@ -227,21 +235,20 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, onCountry
       />
     );
   } else if (!campaigns.length) {
-    notice = <AlertCard className="hcal-notice" variant="default" label={t(empty || "SHCC_NONE_SHARED")} text={t("SHCC_NONE_SHARED_HINT")} />;
-  } else if (!list.length) {
-    notice = (
-      <AlertCard
-        className="hcal-notice"
-        variant="warning"
-        label={t("SHCC_NO_MATCH")}
-        text={t("SHCC_NO_MATCH_HINT")}
-        additionalElements={[<Button key="clear" variation="secondary" size="medium" label={t("SHCC_CLEAR_FILTERS")} onClick={clearAll} />]}
-      />
-    );
+    notice = <AlertCard variant="default" label={t(empty || "SHCC_NONE_SHARED")} text={t("SHCC_NONE_SHARED_HINT")} />;
   }
+  const noMatch = !isLoading && !isError && campaigns.length > 0 && !list.length;
 
   let body;
-  if (view === "week") {
+  if (noMatch) {
+    body = (
+      <div className="hcal-empty">
+        <h2>{t("SHCC_NO_MATCH")}</h2>
+        <p>{t("SHCC_NO_MATCH_HINT")}</p>
+        <Button variation="primary" size="medium" label={t("SHCC_CLEAR_FILTERS")} onClick={clearAll} />
+      </div>
+    );
+  } else if (view === "week") {
     body = <WeekView cursor={cursor} today={today} list={list} countryName={countryName} onOpen={open} picked={picked} />;
   } else if (view === "year") {
     body = <YearView year={cp.y} today={today} list={list} onDay={openDay} />;
@@ -274,22 +281,18 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, onCountry
           filtersOn={filtersOn}
           onClearAll={clearAll}
           countries={countries}
-          onCountry={onCountry}
+          picked={pickedCountries}
+          onCountries={onCountries}
           onClose={closeFilters}
           sample={sample}
         />
 
         <main className="hcal-main" id="main">
           {heading}
-          <div className="hcal-filter-toggle" ref={filterToggle}>
-            <Button
-              variation="secondary"
-              size="medium"
-              icon="FilterAlt"
-              label={filtersOn > 0 ? t("SHCC_FILTER_N", { count: filtersOn }) : t("SHCC_FILTER")}
-              onClick={() => setFiltersOpen(true)}
-            />
-          </div>
+          <button ref={filterToggle} type="button" className="hcal-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(true)}>
+            <Ico name="filterFilled" size={18} />
+            {filtersOn > 0 ? t("SHCC_FILTER_N", { count: filtersOn }) : t("SHCC_FILTER")}
+          </button>
 
           <div className="hcal-panel">
             <div className="hcal-bar">
@@ -332,15 +335,17 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, onCountry
                   )}
                 </div>
                 {!showsToday && (
-                  <Button
-                    className="hcal-nav-today"
-                    variation="teritiary"
-                    size="medium"
-                    icon="Restore"
-                    title={t("SHCC_TODAY_SHORTCUT")}
-                    label={t("SHCC_BACK_TO_TODAY")}
-                    onClick={backToToday}
-                  />
+                  <span className="hcal-nav-today">
+                    <Button
+                      variation="secondary"
+                      size="medium"
+                      icon="Today"
+                      label={t("SHCC_BACK_TO_TODAY")}
+                      ariaLabel={t("SHCC_BACK_TO_TODAY")}
+                      title={t("SHCC_TODAY_SHORTCUT")}
+                      onClick={backToToday}
+                    />
+                  </span>
                 )}
               </div>
               <div className="hcal-viewtoggle" role="radiogroup" aria-label={t("SHCC_VIEW")}>
@@ -357,7 +362,7 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, onCountry
             <p className="hcal-sr" aria-live="polite">
               {!isLoading && !isError ? n(list.length, "SHCC_N_CAMPAIGNS_SHOWN") : ""}
             </p>
-            {notice}
+            {notice && <div className="hcal-notice">{notice}</div>}
             <div className="hcal-view" aria-busy={isLoading || undefined}>
               {body}
             </div>
@@ -375,12 +380,16 @@ const CalendarBoard = ({ campaigns, status, heading, countries = null, onCountry
           countryName={countryName}
           closeRef={closeBtn}
           onClose={close}
-          onToast={setToast}
+          onToast={showToast}
           canOpen={(id) => campaigns.some((c) => c.id === id)}
           onOpen={(id) => open(id, lastFocus.current)}
         />
       )}
-      {toast && <Toast className="hcal-toast" type="success" label={toast} transitionTime={3200} onClose={hideToast} />}
+      {toast && (
+        <div className="hcal-toast-layer">
+          <Toast key={toast.id} type={toast.type} label={toast.label} transitionTime={TOAST_MS} onClose={hideToast} />
+        </div>
+      )}
     </div>
   );
 };

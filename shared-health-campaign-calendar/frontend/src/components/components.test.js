@@ -57,7 +57,22 @@ describe("PublicShell", () => {
 });
 
 describe("PrivacyPage", () => {
-  it("shows the current choice and changes it both ways", () => {
+  afterEach(() => {
+    delete window.globalConfigs;
+  });
+
+  it("says analytics is used, with no switch, when it is always on", () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>
+    );
+    expect(screen.getByText("SHCC_PRIVACY_BODY_ALWAYS")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows the current choice and changes it both ways when consent is required", () => {
+    window.globalConfigs = { getConfig: (key) => (key === "TELEMETRY_REQUIRE_CONSENT" ? true : undefined) };
     render(
       <MemoryRouter>
         <PrivacyPage />

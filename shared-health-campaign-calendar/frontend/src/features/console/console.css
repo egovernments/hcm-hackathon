@@ -3,63 +3,54 @@
 
 .cs { min-height: 100vh; background: #f5f5f5; font-family: "Roboto", sans-serif; color: #363636; }
 .cs *, .su * { box-sizing: border-box; }
-.cs h1, .cs h2 { color: #0b4b66; }
+/* Our headings only: DIGIT buttons draw their labels as h2.digit-button-label and keep their own colour. */
+.cs h1, .cs h2:not(.digit-button-label) { color: #0b4b66; }
 .cs h1:focus, .cs h2:focus { outline: none; }
 .cs-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .cs-skip { position: absolute; left: 16px; top: -60px; z-index: 100; padding: 10px 16px; border-radius: 4px; background: #0b4b66; color: #fff; font-weight: 500; }
 .cs-skip:focus { top: 12px; }
 .cs a:focus-visible { outline: 2px solid #0b4b66; outline-offset: 2px; }
 
-/* top bar */
-.cs-top { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 64px; padding: 0 24px; background: #fff; border-bottom: 1px solid #d6d5d4; }
-.cs-brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
-.cs-brand img { height: 22px; width: auto; }
-.cs-brand-rule { width: 1px; height: 24px; background: #d6d5d4; }
-.cs-brand-name { font-weight: 700; font-size: 16px; color: #0b4b66; }
+/* top bar (prototype shell.css: logo left; bell, a rule and the organisation right) */
+.cs-top { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 60px; padding: 0 24px; background: #fff; border-bottom: 1px solid #d6d5d4; }
+.cs-brand { display: flex; align-items: center; padding: 4px; border-radius: 6px; text-decoration: none; }
+.cs-brand img { height: 24px; width: auto; }
 .cs-top-end { display: flex; align-items: center; gap: 16px; }
+.cs-top-rule { width: 1px; height: 28px; background: #d6d5d4; }
+.cs-bell { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: #363636; }
+.cs-bell:hover { background: #f3f3f3; }
+.cs-badge { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #b91900; color: #fff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
 .cs-org { display: flex; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 4px; text-decoration: none; color: #363636; }
-.cs-org:hover { background: #f3f3f3; }
-.cs-org-mark, .cs-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: #0b4b66; color: #fff; font-weight: 700; }
-.cs-org-name { font-weight: 700; }
+.cs-org:hover .cs-org-name { text-decoration: underline; }
+.cs-org-mark, .cs-org-logo { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: #0b4b66; color: #fff; font-weight: 700; }
+.cs-org-logo { object-fit: contain; background: #fff; border: 1px solid #d6d5d4; }
+.cs-org-name { font-weight: 500; font-size: 16px; }
 
 /* body: side nav + page */
-.cs-body { display: flex; min-height: calc(100vh - 64px); }
-.cs-nav { flex: none; display: flex; flex-direction: column; gap: 12px; width: 240px; padding: 16px 0 0; background: #fff; border-right: 1px solid #d6d5d4; }
-.cs-nav ul { list-style: none; margin: 0; padding: 0; }
-.cs-nav-add { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; margin: 0 16px 8px; border-radius: 4px; background: #c84c0e; font-weight: 700; color: #fff; text-decoration: none; }
-.cs-nav-add:hover { background: #a33e0b; }
-.cs-nav-item { display: flex; align-items: center; gap: 12px; padding: 12px 24px; color: #363636; text-decoration: none; font-size: 16px; }
-.cs-nav-item:hover { background: #f5f5f5; }
-.cs-nav-item[aria-current="page"] { background: #c84c0e; color: #fff; font-weight: 700; }
-.cs-nav-foot { display: flex; flex-direction: column; gap: 12px; margin-top: auto; padding: 16px 24px 24px; font-size: 14px; }
+.cs-body { display: flex; min-height: calc(100vh - 60px); }
+.cs-nav { flex: none; position: sticky; top: 60px; align-self: flex-start; display: flex; flex-direction: column; width: 248px; height: calc(100vh - 60px); padding: 24px 0 0; background: #fafafa; border-right: 1px solid #d6d5d4; border-radius: 0 8px 0 0; }
+.cs-nav ul { list-style: none; margin: 0; padding: 0 0 0 0; display: flex; flex-direction: column; gap: 2px; }
+.cs-nav-item { position: relative; display: flex; align-items: center; gap: 12px; margin-right: 0; padding: 13px 16px 13px 12px; border-radius: 0 8px 8px 0; color: #0b4b66; text-decoration: none; font-size: 15px; font-weight: 500; }
+.cs-nav-item:hover { background: #f0f0f0; }
+.cs-nav-item[aria-current="page"] { background: #fbeee8; font-weight: 700; }
+.cs-nav-item[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 0 4px 4px 0; background: #c84c0e; }
+.cs-nav-item:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #0b4b66; }
+.cs-nav-foot { display: flex; justify-content: center; margin-top: auto; padding: 16px; border-top: 1px solid #d6d5d4; font-size: 13px; }
 .cs-powered { display: flex; align-items: center; gap: 6px; margin: 0; color: #505a5f; }
-.cs-powered img { height: 14px; width: auto; }
-.cs-main { flex: 1; min-width: 0; padding: 32px clamp(24px, 4vw, 56px) 120px; }
+.cs-powered img { height: 13px; width: auto; }
+.cs-main { flex: 1; min-width: 0; padding: 32px clamp(24px, 4vw, 56px) 120px; background: #fff; }
 .cs-main:focus { outline: none; }
 
 /* shared pieces */
-.cs-link { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: 500 16px "Roboto", sans-serif; color: #a33e0b; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.cs-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 20px; border-radius: 4px; font: 700 16px "Roboto", sans-serif; text-decoration: none; cursor: pointer; }
-.cs-btn-primary { border: 0; background: #c84c0e; color: #fff; }
-.cs-btn-primary:hover { background: #a33e0b; }
-.cs-box { padding: 24px; border: 1px solid #e6e8ea; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgb(16 24 40 / 0.06); }
+
 .cs-none { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .cs-none p, .cs-empty-text { margin: 0; color: #505a5f; }
-.cs-note { padding: 12px 16px; border-left: 4px solid #0b4b66; border-radius: 4px; background: #e7f0f4; color: #0b4b66; }
-.cs-hint { margin: 2px 0 8px; font-size: 14px; color: #505a5f; }
-.cs-actions { display: flex; flex-wrap: wrap; gap: 12px; }
-.cs-page-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
-.cs-page-head h1, .cs-add h1, .cs-head h1 { margin: 0; font: 700 32px/1.2 "Roboto", sans-serif; }
 
 /* form controls */
-.cs-field { display: flex; flex-direction: column; margin-bottom: 20px; }
-.cs-field > label, .cs-field-label, .cs-form label { font-weight: 500; font-size: 16px; color: #363636; }
-.cs-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.cs-row > :first-child { flex: 1 1 280px; }
-.cs-two { display: grid; grid-template-columns: repeat(2, minmax(0, 260px)); gap: 16px; }
 
 /* sign in */
-/* Sign-in (prototype "#/login", setup.css "su" and "gsi" rules, values as the browser computes them). */
+/* The sign-up page frame, step 1 (Google) to 6 (prototype setup.css "su" rules, values as the browser computes them).
+   The split card itself is in setup.css. */
 .su { position: relative; display: flex; flex-direction: column; min-height: 100vh; overflow: hidden; background: #fafafa; font: 400 16px/1.5 "Roboto", sans-serif; color: #363636; }
 .su-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #fafafa; }
 .su-glow { position: absolute; width: 720px; height: 720px; border-radius: 50%; filter: blur(110px); }
@@ -71,186 +62,152 @@
   -webkit-mask-image: radial-gradient(ellipse 60% 60% at 50% 45%, transparent 28%, #000 62%, transparent 100%);
   mask-image: radial-gradient(ellipse 60% 60% at 50% 45%, transparent 28%, #000 62%, transparent 100%);
 }
-.su-top .digit-header-wrap { margin: 0; }
 .su-top { position: relative; z-index: 3; display: flex; flex-shrink: 0; align-items: center; height: 64px; padding: 0 40px; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .16); }
 .su-logo { display: block; width: 104px; height: auto; }
-.su-main { position: relative; z-index: 2; flex: 1; display: grid; justify-items: center; align-items: center; padding: 72px 16px; }
-.su-stack { position: relative; display: flex; flex-direction: column; gap: 12px; width: min(480px, 100%); }
-/* Back hangs above the card without pushing it down: a DIGIT link button in plain orange, no underline. */
-.su .su-back.digit-button-link { position: absolute; left: 0; bottom: calc(100% + 12px); z-index: 1; height: 32px; min-width: 0; gap: 6px; padding: 0; }
-.su .su-back h2 { font: 500 16px/1.5 "Roboto", sans-serif !important; color: #a33e0b !important; text-decoration: none !important; }
-.su .su-back .icon-label-container { gap: 6px; }
-.su .su-back svg { width: 20px; height: 20px; fill: #a33e0b; }
-.su .su-back:hover h2 { text-decoration: underline !important; }
-.su .su-back:focus-visible { outline: 2px solid #0b4b66; outline-offset: 2px; }
-.su .su-card.digit-card-component { display: block; gap: 0; padding: 0; width: 100%; border: 1px solid rgb(11 75 102 / .08); border-radius: 12px; background: #fff; box-shadow: 0 1px 2px rgb(16 24 40 / .04), 0 12px 24px -6px rgb(16 24 40 / .08), 0 40px 80px -20px rgb(11 75 102 / .22); }
-.su-inner { padding: 44px 48px 36px; }
-.gsi-head { display: flex; flex-direction: column; align-items: center; margin-bottom: 24px; text-align: center; }
-.gsi-mark { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 16px; border: 1px solid #d6d5d4; border-radius: 50%; background: #fff; }
-.su h1 { margin: 0 0 8px; font: 700 30px/1.25 "Roboto", sans-serif; letter-spacing: -.01em; color: #0b4b66; }
-.su .gsi-sub { margin: 0; font-size: 16px; line-height: 1.37; text-align: center; color: #505a5f; }
-/* Google's own button, the card's full width (Google draws it in an iframe). */
-/* "Continue with Google": the DIGIT Button, full width as the prototype's; Google's button lies over it at opacity 0
-   and takes the click, so the DIGIT Button shows hover and focus for it. */
-.gsi-cta { position: relative; }
-.gsi-face .digit-button-primary { width: 100%; }
-.gsi-hit { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; opacity: 0; }
-.gsi-hit[hidden] { display: none; }
-.gsi-cta:has(.gsi-hit:hover) .digit-button-primary:not(.disabled) { box-shadow: inset 0 -2px 0 0 #363636; }
-.gsi-cta:has(.gsi-hit:focus-within) .digit-button-primary { outline: 2px solid #0b4b66; outline-offset: 2px; }
+.su-status { margin-top: 4px; }
 .su .cs-alert-card { width: 100%; max-width: none; }
-.su .cs-loader, .su .digit-error-message { margin-top: 12px; }
 @media (max-width: 640px) {
   .su-top { padding: 0 16px; }
-  .su-inner { padding: 32px 24px 24px; }
 }
 
-/* home */
-.cs-day { margin: 0 0 6px; font-size: 15px; font-weight: 500; color: #a33e0b; }
-.cs-head { margin-bottom: 24px; }
-.cs-head p:last-child { max-width: 720px; margin: 8px 0 0; font-size: 16px; color: #505a5f; }
-.cs-find { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px 32px; margin: 0 0 24px; padding: 20px 24px; border: 1px solid #e6e8ea; border-radius: 12px; background: #fff; }
-.cs-find h2 { margin: 0; font: 700 20px/1.3 "Roboto", sans-serif; }
-.cs-find p { margin: 4px 0 0; color: #505a5f; }
-.cs-find-dd { display: flex; flex-direction: column; gap: 8px; flex: 1 1 320px; max-width: 520px; }
-.cs-find-dd .digit-dropdown-employee-select-wrap, .cs-find-dd .digit-dropdown-select { width: 100%; max-width: none; margin-bottom: 0 !important; }
+/* home (prototype home.css .hw-*) */
+.cs-home-band { margin-bottom: 16px; }
+.cs-box { padding: 24px; border: 1px solid #e6e8ea; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgb(16 24 40 / 0.06), 0 6px 18px rgb(16 24 40 / 0.05); }
+.cs-find { position: relative; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 0 0 24px; padding: 20px 24px 24px; border: 1px solid #e6e8ea; border-radius: 12px; background: #fff; text-align: center; box-shadow: 0 1px 3px rgb(16 24 40 / 0.06), 0 6px 18px rgb(16 24 40 / 0.05); }
+.cs-find-art { display: block; width: 260px; max-width: 100%; height: auto; }
+.cs-find h2 { margin: 0; font: 700 24px/1.3 "Roboto", sans-serif; }
+.cs-find p { margin: 4px 0 0; font-size: 15px; color: #505a5f; }
+.cs-find-dd { width: 100%; max-width: 680px; text-align: left; }
+
 .cs-metrics { margin: 0 0 32px; }
+.cs-metrics ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.cs-metrics li { border-radius: 12px; transition: transform .15s, box-shadow .15s; }
+.cs-metrics li:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgb(16 24 40 / 0.12); }
+.cs-metrics a { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 18px 20px; border-radius: 12px; text-decoration: none; color: inherit; }
+.cs-metrics a:focus-visible { outline: 3px solid #0b4b66; outline-offset: 2px; }
+.cs-m-l { font-size: 15px; font-weight: 500; color: #363636; }
+.cs-metrics strong { font: 700 28px/1.1 "Roboto", sans-serif; }
+.cs-m-t { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; }
+.cs-m-t svg { flex: none; }
+.cs-m-t::after { content: "\2192"; margin-left: auto; padding-left: 8px; }
+.cs-metrics .is-orange { background: #fbeee8; }
+.cs-metrics .is-green { background: #e3f4ee; }
+.cs-metrics .is-purple { background: #f1ecfb; }
+.cs-metrics .is-blue { background: #e6f0fa; }
+.cs-metrics .is-orange strong, .cs-metrics .is-orange .cs-m-t { color: #a33e0b; }
+.cs-metrics .is-green strong, .cs-metrics .is-green .cs-m-t { color: #00703c; }
+.cs-metrics .is-purple strong, .cs-metrics .is-purple .cs-m-t { color: #5b3fa8; }
+.cs-metrics .is-blue strong, .cs-metrics .is-blue .cs-m-t { color: #1a62a3; }
+
 .cs-sec { margin: 0 0 32px; }
+.cs-sec:focus, .cs-card:focus { outline: none; }
+#cs-mine, #cs-same, #cs-recent, #cs-coming { scroll-margin-top: 80px; }
+.is-flash { animation: cs-flash 1.8s ease-out; }
+@keyframes cs-flash { 0%, 30% { box-shadow: 0 0 0 4px #c84c0e; } 100% { box-shadow: 0 0 0 4px rgb(200 76 14 / 0); } }
 .cs-sec-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 16px; }
 .cs-sec-head h2 { margin: 0; font: 700 24px/1.2 "Roboto", sans-serif; }
-.cs-sec-head p { margin: 6px 0 0; color: #505a5f; }
+.cs-sec-head p { margin: 6px 0 0; font-size: 15px; color: #505a5f; }
 .cs-sec-cta { display: flex; flex-wrap: wrap; gap: 12px; }
-.cs-all { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: #a33e0b; text-decoration: none; }
+.cs-dashed { padding: 28px 24px; border: 1px dashed #d6d5d4; border-radius: 12px; align-items: center; text-align: center; }
 .cs-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .cs-cards > li { display: flex; }
-.cs-camp, .cs-mycard { display: flex; flex-direction: column; width: 100%; overflow: hidden; border: 1px solid #e6e8ea; border-radius: 12px; background: #fff; text-align: left; text-decoration: none; color: inherit; font: inherit; cursor: pointer; box-shadow: 0 1px 3px rgb(16 24 40 / 0.06); transition: box-shadow .15s, transform .15s; }
-.cs-camp:hover, .cs-mycard:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgb(16 24 40 / 0.12); }
-.cs-camp-top, .cs-mycard-band { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; background: var(--t); border-bottom: 3px solid var(--c); font-size: 14px; font-weight: 700; color: var(--c); }
+.cs-camp { display: flex; flex-direction: column; width: 100%; overflow: hidden; border: 1px solid #e6e8ea; border-radius: 12px; background: #fff; text-align: left; text-decoration: none; color: inherit; font: inherit; cursor: pointer; box-shadow: none; transition: box-shadow .15s, transform .15s; }
+.cs-camp:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgb(16 24 40 / 0.12); }
+.cs-camp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; background: var(--t); border-bottom: 3px solid var(--c); font-size: 14px; font-weight: 700; color: var(--c); }
 .cs-camp-dz { display: inline-flex; align-items: center; gap: 6px; }
-.cs-camp-st { white-space: nowrap; }
-.cs-camp-body, .cs-mycard-body { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 16px; }
-.cs-camp-body strong, .cs-mycard-body strong { font-size: 16px; line-height: 1.3; color: #363636; }
-.cs-camp-body > span, .cs-mycard-body > span { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: #505a5f; }
-.cs-camp-sub, .cs-mycard-src { margin-top: 4px; padding-top: 8px; border-top: 1px solid #f0f0f0; }
-.cs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0 0 32px; }
-.cs-card { display: flex; flex-direction: column; max-height: 440px; overflow: hidden; border: 1px solid #e6e8ea; border-radius: 12px; background: #fff; }
+.cs-camp-st { padding: 2px 10px; border-radius: 12px; background: #fff; font-size: 13px; font-weight: 500; white-space: nowrap; color: #363636; }
+.cs-camp-st.is-live { color: #00602f; }
+.cs-camp:focus-visible { outline: 3px solid #0b4b66; outline-offset: 2px; }
+.cs-camp-body { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 16px; }
+.cs-camp-body strong { font-size: 16px; line-height: 1.3; color: #363636; }
+.cs-camp-body > span { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: #505a5f; }
+.cs-camp-sub { margin-top: 4px; padding-top: 8px; border-top: 1px solid #f0f0f0; }
+.cs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin: 0 0 32px; }
+.cs-card { display: flex; flex-direction: column; align-items: stretch; height: 440px; overflow: hidden; border: 1px solid #e6e8ea; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgb(16 24 40 / 0.06), 0 6px 18px rgb(16 24 40 / 0.05); }
 .cs-card-head { display: flex; align-items: flex-start; gap: 14px; padding: 20px 24px 14px; border-bottom: 1px solid #eee; }
 .cs-card-head h2 { margin: 0; font: 700 18px/1.3 "Roboto", sans-serif; }
-.cs-card-head p { margin: 4px 0 0; font-size: 14px; color: #505a5f; }
-.cs-card-body { flex: 1; overflow-y: auto; padding: 12px 24px 20px; }
-.cs-ic { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; }
+.cs-card-head p { margin: 4px 0 0; font-size: 14px; line-height: 1.4; color: #505a5f; }
+.cs-card-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 24px; }
+.cs-card-foot { display: flex; justify-content: flex-end; padding: 12px 24px; border-top: 1px solid #eee; }
+.cs-empty { display: flex; align-items: center; justify-content: center; height: 100%; text-align: center; }
+.cs-empty .cs-empty-text { max-width: 320px; }
+.cs-ic { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 10px; }
 .cs-ic.is-green { background: #e3f4ee; color: #00703c; }
-.cs-ic.is-blue { background: #e7f0f4; color: #0b4b66; }
+.cs-ic.is-blue { background: #e6f0fa; color: #1d6fb8; }
+.cs-ic.is-purple { background: #f1ecfb; color: #5b3fa8; }
 .cs-list { list-style: none; margin: 0; padding: 0; }
 .cs-list li { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid #f0f0f0; }
 .cs-list li:first-child { border-top: 0; }
 .cs-pair { display: flex; flex: none; }
 .cs-pair span { display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid #fff; border-radius: 50%; }
 .cs-pair span + span { margin-left: -10px; }
-.cs-list-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: #505a5f; }
-.cs-list-text strong { color: #363636; }
-.cs-go { flex: none; font-weight: 700; color: #a33e0b; }
-.cs-history { font-size: 14px; color: #505a5f; }
-.cs-history em { font-style: normal; font-size: 13px; }
+.cs-list-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 1.4; color: #505a5f; }
+.cs-list-text strong { font-size: 15px; font-weight: 500; color: #363636; }
+.cs-go { flex: none; padding: 4px 6px; border-radius: 4px; font-size: 14px; font-weight: 500; color: #a33e0b; text-decoration: underline; text-underline-offset: 3px; }
+.cs-go:hover { background: #fbeee8; }
+/* Updates (prototype home.css #cs-updates): every update has a dot in the icon's column, purple when new, grey once read. */
+.cs-updates li { position: relative; align-items: flex-start; padding-left: 54px; }
+.cs-updates li::before { content: ""; position: absolute; left: 17px; top: 20px; width: 6px; height: 6px; border-radius: 50%; background: #b1b4b6; }
+.cs-updates li.is-unread::before { background: #5b3fa8; }
+.cs-updates em { font-style: normal; font-size: 13px; font-weight: 400; color: #505a5f; }
+.cs-updates .cs-go { align-self: center; }
+.cs-new { display: inline-block; margin-left: 8px; padding: 2px 8px; white-space: nowrap; border-radius: 10px; background: #5b3fa8; color: #fff; font-size: 13px; font-weight: 700; vertical-align: middle; }
 
 /* my campaigns */
-.cs-h2-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
-.cs-h2-row h2 { margin: 0; font: 700 24px/1.2 "Roboto", sans-serif; }
-.cs-count { padding: 2px 10px; border-radius: 12px; background: #e7f0f4; font-size: 14px; font-weight: 500; color: #0b4b66; }
-.cs-views { margin-left: auto; }
-.cs-table-wrap { overflow-x: auto; border: 1px solid #e6e8ea; border-radius: 12px; background: #fff; }
-.cs-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.cs-table th { padding: 12px 16px; background: #fbeee8; text-align: left; font-weight: 700; color: #0b4b66; }
-.cs-table td { padding: 12px 16px; border-top: 1px solid #f0f0f0; vertical-align: top; }
-.cs-table tr.is-failed td { background: #fff6f5; }
-.cs-t-name { display: block; font-weight: 700; color: #363636; }
-.cs-t-sub { display: block; margin-top: 2px; font-size: 13px; color: #505a5f; }
-.cs-t-err { color: #b91900; }
-.cs-scrim { position: fixed; inset: 0; z-index: 80; display: flex; justify-content: flex-end; background: rgb(11 30 40 / 0.45); }
-.cs-panel { display: flex; flex-direction: column; width: min(520px, 100vw); height: 100%; background: #fff; box-shadow: -12px 0 40px rgb(0 0 0 / 0.2); }
-.cs-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 24px 24px 12px; }
-.cs-panel-head h2 { margin: 0; font: 700 24px/1.2 "Roboto", sans-serif; }
-.cs-tabs { padding: 0 24px; }
-.cs-pane { flex: 1; overflow-y: auto; padding: 20px 24px; }
-.cs-dl { display: grid; margin: 0 0 16px; }
-.cs-dl > div { display: grid; grid-template-columns: 160px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid #eef0f1; }
-.cs-dl > div:first-child { border-top: 0; }
-.cs-dl dt { font-size: 14px; color: #505a5f; }
-.cs-dl dd { margin: 0; font-size: 14px; font-weight: 500; }
-.cs-review-val { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
 
-/* profile */
-.cs-profile { display: flex; gap: 24px; align-items: flex-start; margin-bottom: 24px; padding: 24px; border: 1px solid #e6e8ea; border-radius: 12px; background: #fff; }
-.cs-avatar { width: 72px; height: 72px; border-radius: 16px; font-size: 24px; flex: none; }
-.cs-profile-body { flex: 1; min-width: 0; }
-.cs-profile-body h2 { margin: 0 0 12px; font: 700 24px/1.2 "Roboto", sans-serif; }
-.cs-form { display: flex; flex-direction: column; max-width: 620px; }
+/* profile (prototype my.css .my-profile, .pf-details) */
+.cs-profile { display: flex; align-items: center; gap: 32px; padding: 32px; border: 1px solid #d6d5d4; border-radius: 12px; background: #fff; }
+.cs-avatar-wrap { flex: none; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.cs-avatar { display: grid; place-items: center; width: 120px; height: 120px; border-radius: 50%; overflow: hidden; background: #fbeee8; color: #c84c0e; font: 700 40px/1 "Roboto", sans-serif; box-shadow: 0 0 0 4px #fff, 0 0 0 6px #c84c0e; }
+.cs-avatar img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.cs-who { flex: 1; min-width: 0; }
+.cs-who h2 { margin: 0; font: 700 28px/1.14 "Roboto", sans-serif; }
+.cs-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 8px 0 0; }
+.cs-type { padding: 2px 10px; border: 1px solid #b9d3df; border-radius: 4px; background: #e7f0f4; color: #0b4b66; font-size: 14px; font-weight: 500; }
+.cs-details { margin-top: 24px; padding: 24px 32px; border: 1px solid #d6d5d4; border-radius: 12px; background: #fff; }
+.cs-details > h2 { margin: 0 0 16px; font: 700 20px/1.3 "Roboto", sans-serif; }
+.cs-details dl { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 32px; }
+.cs-details dt { font-size: 14px; color: #505a5f; }
+.cs-details dd { margin: 4px 0 0; font-size: 16px; color: #363636; }
+.cs-profile-out { margin-top: 24px; }
+@media (max-width: 720px) {
+  .cs-profile { flex-direction: column; align-items: flex-start; gap: 16px; padding: 20px; }
+  .cs-avatar { width: 88px; height: 88px; font-size: 30px; }
+  .cs-details { padding: 20px; }
+  .cs-details dl { grid-template-columns: 1fr; }
+}
 
 /* add campaign */
-.cs-add { max-width: 860px; }
-.cs-lead { margin: 8px 0 24px; font-size: 16px; color: #505a5f; }
-.cs-step-count { margin: 0 0 6px; font-size: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #a33e0b; }
-.cs-step { margin-bottom: 24px; }
-.cs-step h2 { margin: 0 0 8px; font: 700 18px/1.3 "Roboto", sans-serif; }
-/* DIGIT's Footer is a bar fixed to the bottom of the window; here it sits under the form, in the page column. */
-.cs .digit-action-bar-wrap.cs-footer { position: sticky; left: auto; right: auto; bottom: 0; z-index: 30; height: auto; margin-top: 8px; padding: 12px 0; background: #f5f5f5; box-shadow: none; }
-.cs-stepper { margin-bottom: 24px; }
-.cs-stage-hints { margin-top: 16px; }
-.cs-methods { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.cs-method { display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px 20px; border: 1px solid #d6d5d4; border-radius: 12px; background: #fff; text-align: left; font: inherit; color: inherit; cursor: pointer; }
-.cs-method:hover { border-color: #c84c0e; background: #fffaf7; }
-.cs-method > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 4px; }
-.cs-method strong { font-size: 16px; color: #0b4b66; }
-.cs-method small { font-size: 14px; color: #505a5f; }
-.cs-method-ic, .cs-method-mark { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 12px; background: #fbeee8; color: #a33e0b; font-weight: 700; }
-.cs-howto { margin: 0 0 20px; padding-left: 20px; line-height: 1.6; }
-.cs-steps { margin-top: 8px; padding-top: 16px; border-top: 1px solid #eef0f1; }
-.cs-opt { font-weight: 400; font-size: 14px; color: #505a5f; }
-.cs-activity { margin: 0 0 16px; padding: 16px; border: 1px solid #e6e8ea; border-radius: 8px; }
-.cs-activity legend { padding: 0 6px; font-weight: 700; color: #0b4b66; }
-.cs-found { list-style: none; max-width: 520px; margin: 8px 0; padding: 4px; border: 1px solid #d6d5d4; border-radius: 4px; }
-.cs-found li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px; }
-.cs-found li + li { border-top: 1px solid #f0f0f0; }
-.cs-found span { display: flex; flex-direction: column; }
-.cs-found small { color: #505a5f; font-size: 13px; }
-.cs-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
-.cs-chips li { display: inline-flex; align-items: center; gap: 4px; }
-.cs-file { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 20px; border: 2px dashed #d6d5d4; border-radius: 8px; color: #505a5f; }
-.cs-file strong { flex: 1; color: #363636; }
-.cs-alert h2 { margin: 0 0 8px; font: 700 22px/1.2 "Roboto", sans-serif; }
-.cs-similar { list-style: none; margin: 16px 0; padding: 0; }
-.cs-similar li { display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 1px solid #e6e8ea; border-radius: 8px; font-size: 14px; color: #505a5f; }
-.cs-similar li + li { margin-top: 8px; }
-.cs-similar strong { color: #363636; font-size: 16px; }
 
-@media (max-width: 1200px) { .cs-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* DIGIT's Footer is a bar fixed to the bottom of the window; here it sits under the form, in the page column. */
+
+.cs-alert h2 { margin: 0 0 8px; font: 700 22px/1.2 "Roboto", sans-serif; }
+
+@media (max-width: 1200px) { .cs-cards, .cs-metrics ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
   .cs-body { flex-direction: column; }
-  .cs-nav { width: auto; border-right: 0; border-bottom: 1px solid #d6d5d4; padding-bottom: 8px; }
+  .cs-nav { position: static; width: auto; height: auto; padding: 8px 0; border-right: 0; border-bottom: 1px solid #d6d5d4; border-radius: 0; }
   .cs-nav ul { display: flex; overflow-x: auto; }
   .cs-nav-item { padding: 10px 16px; white-space: nowrap; }
   .cs-nav-foot { display: none; }
   .cs-grid { grid-template-columns: 1fr; }
-  .cs-brand-name, .cs-brand-rule, .cs-org-name, .cs-signout span { display: none; }
+  .cs-org-name { display: none; }
 }
 @media (max-width: 560px) {
-  .cs-cards, .cs-two { grid-template-columns: 1fr; }
-  .cs-dl > div { grid-template-columns: 1fr; gap: 4px; }
-  .cs-profile { flex-direction: column; }
+  .cs-cards, .cs-metrics ul { grid-template-columns: 1fr; }
+  
 }
-@media (prefers-reduced-motion: reduce) { .cs-camp, .cs-mycard { transition: none; } .cs-camp:hover, .cs-mycard:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cs-camp, .cs-metrics li { transition: none; } .cs-camp:hover, .cs-metrics li:hover { transform: none; } .is-flash { animation: none; } }
 
-/* DIGIT button labels are h2, so ".cs h2" turned them dark and too big */
-.cs .digit-button-label { margin: 0; font: 500 16px/24px "Roboto", sans-serif; }
-.cs .digit-button-primary .digit-button-label { color: #fff; }
-.cs .digit-button-secondary .digit-button-label,
-.cs .digit-button-teritiary .digit-button-label { color: #c84c0e; }
+/* Cards never grow wider than their column, even with a long name in them. */
+.cs-cards > li, .cs-camp { min-width: 0; }
 
-/* cards were wider than their column */
-.cs-cards > li { min-width: 0; }
-.cs-cards > li > * { flex: 1 1 0; min-width: 0; }
-.cs-camp, .cs-mycard { min-width: 0; padding: 0; }
-.cs-camp-top, .cs-mycard-band { flex-wrap: wrap; }
+/* ---------- shared by every console page (design prototype .pk-head and .ac-crumbs) ---------- */
+/* The page's title band: a peach wash from the top of the content area. Use <header className="cs-band"> with an
+   optional DIGIT BreadCrumb (in a <div className="cs-crumbs"> wrapper; the BreadCrumb itself is not restyled), the h1, a lead <p>, and optional actions in .cs-band-actions. */
+.cs-band { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin: -32px calc(-1 * clamp(24px, 4vw, 56px)) 24px; padding: 32px clamp(24px, 4vw, 56px) 40px; background: linear-gradient(180deg, #fbeee8 0%, rgb(251 238 232 / 0.6) 55%, rgb(251 238 232 / 0) 100%); }
+.cs-band > div:first-child { min-width: 0; }
+.cs-band h1 { margin: 0; font: 700 32px/1.14 "Roboto", sans-serif; color: #0b4b66; }
+.cs-band p { margin: 8px 0 0; font-size: 16px; color: #505a5f; max-width: 760px; }
+.cs-band-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 
-/* the hidden "Actions" heading pushed the phone page 320px sideways */
-.cs-table-wrap { position: relative; }

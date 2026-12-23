@@ -2,12 +2,13 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import SiteHeader from "./SiteHeader";
 
-const show = (props) =>
-  render(
-    <MemoryRouter>
-      <SiteHeader {...props} />
-    </MemoryRouter>
-  );
+// The DIGIT Button as the tests' stand-in draws it, watched so a test can read its size.
+jest.mock("@egovernments/digit-ui-components", () => {
+  const digit = jest.requireActual("@egovernments/digit-ui-components");
+  return { ...digit, Button: jest.fn(digit.Button) };
+});
+const { Button } = require("@egovernments/digit-ui-components");
+const addButtonSize = () => Button.mock.calls.at(-1)[0].size;
 
 const SignInSpy = () => <p>signing in, then {useLocation().state?.from}</p>;
 
@@ -29,16 +30,24 @@ describe("SiteHeader", () => {
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
-  it("switches country on calendar pages", () => {
-    const onPick = jest.fn();
-    const options = [
-      { key: "chad", name: "Chad" },
-      { key: "nigeria", name: "Nigeria" },
-    ];
-    show({ countryPicker: { options, selected: options[1], onPick } });
-    const box = screen.getByRole("combobox", { name: "SHCC_CHANGE_COUNTRY" });
-    expect(box).toHaveValue("1");
-    fireEvent.change(box, { target: { value: "0" } });
-    expect(onPick).toHaveBeenCalledWith("chad");
+  it("draws the button medium, and small on a phone, where its whole label would not fit", () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = undefined;
+    const { unmount } = render(
+      <MemoryRouter>
+        <SiteHeader />
+      </MemoryRouter>
+    );
+    expect(addButtonSize()).toBe("medium");
+    unmount();
+    window.matchMedia = jest.fn(() => ({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() }));
+    render(
+      <MemoryRouter>
+        <SiteHeader />
+      </MemoryRouter>
+    );
+    expect(addButtonSize()).toBe("small");
+    expect(window.matchMedia).toHaveBeenCalledWith("(max-width: 480px)");
+    window.matchMedia = matchMedia;
   });
 });

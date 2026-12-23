@@ -1,272 +1,391 @@
 /**
- * The campaigns the partner added (design prototype "My Campaigns"): as cards or as a table, with a side panel
- * that shows a campaign's details and its history. Campaigns come from search with mine: true.
+ * The campaigns the partner put on the calendar (design prototype "My Campaigns"): as a list (the default) or as
+ * cards. Each row can be deleted, changed (a reason first, then the form) or opened in the Change Log.
+ * Campaigns come from search with mine: true; changes go to the calendar service with the partner's token.
  */
-import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import {
-  AlertCard,
-  Button,
-  Card,
-  CardText,
-  ErrorMessage,
-  Loader,
-  SummaryCard,
-  Tab,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableMain,
-  TableRow,
-  Tag,
-  Toggle,
-} from "@egovernments/digit-ui-components";
-import { ROUTES } from "../../config/routes";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useOutletContext } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import Assistant from "../../components/Assistant";
+import { useTranslation } from "react-i18next";
+import { AlertCard, Button, Loader, Toast, Toggle } from "@egovernments/digit-ui-components";
+import { getConfig } from "../../config/appConfig";
+import { changesPath, countryPath, ROUTES } from "../../config/routes";
 import { calendarApi } from "../../services/calendarApi";
-import { fmtRange, todayDay } from "../calendar-view/dates";
+import { fmtRange, todayDay, toLocale } from "../calendar-view/dates";
 import { diseaseOf, sourceOf, span, statusOf, STATUS_LABEL } from "../calendar-view/model";
-import { useWorld } from "../calendar-view/useCalendarData";
-import { titleOf, useTiming } from "./CampaignCard";
-import HistoryList from "./HistoryList";
-import { useConsoleText, useMyCampaigns } from "./useConsole";
+import { masterData } from "../../config/masterData";
+import { useCampaigns, useCountries } from "../calendar-view/useCalendarData";
+import EditDialog from "./EditDialog";
+import { PencilIcon } from "./myIcons";
+import ReasonDialog from "./ReasonDialog";
+import { authed } from "./session";
+import { MINE_KEY, useConsoleText, useMyCampaigns } from "./useConsole";
+import "./my.css";
 
-const CampaignPanel = ({ c, countryName, today, onClose }) => {
-  const { t } = useConsoleText();
-  const [tab, setTab] = useState("details");
-  const title = useRef(null);
-  const history = useQuery({
-    queryKey: ["campaign-history", c.id, "all"],
-    queryFn: () => calendarApi.getCampaignHistory(c.id, 50),
-    enabled: tab === "history",
-  });
-  useEffect(() => {
-    title.current?.focus();
-    const onKey = (e) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  const { s, e } = span(c);
-  const rows = [
-    ["SHCC_CS_FIELD_NAME", c.name],
-    ["SHCC_CS_FIELD_TYPE", c.intervention || "—"],
-    ["SHCC_CS_FIELD_COUNTRY", countryName(c.countryKey)],
-    ["SHCC_CS_FIELD_DATES", fmtRange(s, e)],
-    ["SHCC_CS_FIELD_STATUS", t(STATUS_LABEL[statusOf(c, today)])],
-    ["SHCC_CS_FIELD_ORGANISATION", c.organisation || "—"],
-    ["SHCC_CS_FIELD_FROM", t(sourceOf(c.source).label)],
-    ["SHCC_CS_FIELD_AREAS", c.areaCount ?? "—"],
-  ];
-  const tabs = [
-    { code: "details", name: t("SHCC_CS_TAB_DETAILS") },
-    { code: "history", name: t("SHCC_CS_TAB_HISTORY") },
-  ];
+/** How each platform is marked (design prototype PlatformMark): letters on its colour, a pencil for "added manually". */
+const MARKS = {
+  hcm: ["H", "#A33E0B", "#FBEEE8"],
+  dhis2: ["D2", "#234F72", "#E6EEF5"],
+  commcare: ["CC", "#175C39", "#E4F2EA"],
+  reveal: ["R", "#563889", "#EFE9F7"],
+  other: ["+", "#505A5F", "#EEF0F1"],
+};
+const manual = (c) => c.source === "paper";
+
+export const PlatformMark = ({ c, size = 24 }) => {
+  const [mark, colour, tint] = MARKS[c.source] || MARKS.other;
   return (
-    <div className="cs-scrim" onMouseDown={(ev) => ev.target === ev.currentTarget && onClose()}>
-      <aside className="cs-panel" role="dialog" aria-modal="true" aria-labelledby="cs-panel-h">
-        <div className="cs-panel-head">
-          <h2 id="cs-panel-h" ref={title} tabIndex={-1}>
-            {titleOf(c)}
-          </h2>
-          <Button variation="teritiary" size="medium" icon="Close" label="" ariaLabel={t("SHCC_CLOSE")} onClick={onClose} />
-        </div>
-        <Tab
-          className="cs-tabs"
-          showNav
-          configNavItems={tabs}
-          configItemKey="code"
-          configDisplayKey="name"
-          activeLink={tab}
-          setActiveLink={setTab}
-        >
-          <div className="cs-pane" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-            {tab === "details" ? (
-              <>
-                <SummaryCard
-                  className="cs-summary"
-                  type="secondary"
-                  layout={1}
-                  sections={[{ fieldPairs: rows.map(([k, v]) => ({ label: t(k), value: String(v), inline: true })) }]}
-                />
-                <Link className="cs-link" to={`/campaigns/${encodeURIComponent(c.id)}`}>
-                  {t("SHCC_CS_OPEN_ON_CALENDAR")}
-                </Link>
-              </>
-            ) : history.isLoading ? (
-              <Loader className="cs-loader" loaderText={t("SHCC_CS_LOADING")} />
-            ) : history.isError ? (
-              <ErrorMessage message={t("SHCC_CS_HISTORY_FAILED")} showIcon />
-            ) : (
-              <HistoryList items={history.data?.History || []} empty={t("SHCC_CS_HISTORY_NONE")} />
-            )}
-          </div>
-        </Tab>
-      </aside>
-    </div>
+    <span className="my-mark" style={{ width: size, height: size, background: manual(c) ? "#EEF0F1" : tint, color: manual(c) ? "#505A5F" : colour, fontSize: size * 0.36 }} aria-hidden="true">
+      {manual(c) ? <PencilIcon size={size * 0.5} /> : mark}
+    </span>
+  );
+};
+
+const Pill = ({ status, t }) => (
+  <span className={`my-pill is-${status}`}>
+    {status === "ongoing" && <i aria-hidden="true" />}
+    {t(STATUS_LABEL[status])}
+  </span>
+);
+
+/**
+ * Where a campaign from another system is changed: HCM Console's home exactly as configured (HCM_CONSOLE_URL).
+ * The calendar service changes HCM campaigns only through HCM Console. Other platforms (DHIS2 and the rest) have
+ * no address the calendar knows, and the partner's own copies of them are changed here.
+ */
+export const editElsewhere = (c) => (c.source === "hcm" ? getConfig("HCM_CONSOLE_URL") || null : null);
+
+/** Studio row actions: Delete on the left; Change Log and Edit on the right, or "Edit in HCM Console" for its campaigns. */
+const RowActions = ({ c, t, onAsk, onLog }) => {
+  const link = editElsewhere(c);
+  const platform = t(sourceOf(c.source).label);
+  return (
+    <span className="dl-acts">
+      {!link && (
+        <Button
+          variation="link"
+          size="small"
+          icon="Delete"
+          label={t("SHCC_MY_DELETE")}
+          ariaLabel={t("SHCC_MY_DELETE_FOR", { name: c.name })}
+          onClick={(e) => onAsk("delete", c, e.currentTarget)}
+        />
+      )}
+      <span className="dl-right">
+        {link ? (
+          <Button
+            variation="secondary"
+            size="small"
+            icon="OpenInNew"
+            label={t("SHCC_MY_EDIT_IN", { platform })}
+            ariaLabel={t("SHCC_MY_EDIT_IN_FOR", { name: c.name, platform })}
+            onClick={() => window.open(link, "_blank", "noopener")}
+          />
+        ) : (
+          <>
+            <Button variation="secondary" size="small" icon="History" label={t("SHCC_MY_CHANGE_LOG")} ariaLabel={t("SHCC_MY_CHANGE_LOG_FOR", { name: c.name })} onClick={() => onLog(c)} />
+            <Button
+              variation="secondary"
+              size="small"
+              icon="Edit"
+              label={t("SHCC_MY_EDIT")}
+              ariaLabel={t("SHCC_MY_EDIT_FOR", { name: c.name })}
+              onClick={(e) => onAsk("edit", c, e.currentTarget)}
+            />
+          </>
+        )}
+      </span>
+    </span>
   );
 };
 
 const MyCampaignsPage = () => {
   const { t, n } = useConsoleText();
+  const { i18n } = useTranslation();
+  const locale = toLocale(i18n?.language);
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const h1 = useRef(null);
-  const today = todayDay();
-  const timing = useTiming();
-  const { mine, isLoading, isError, refetch } = useMyCampaigns();
-  const { resolve } = useWorld();
-  const countryName = (key) => (key ? resolve(key).name : t("SHCC_CS_NO_COUNTRY"));
-  const [layout, setLayout] = useState("cards");
-  const [open, setOpen] = useState(null);
-  const [added, setAdded] = useState(location.state?.added || "");
   const opener = useRef(null);
+  const today = todayDay();
+  const { mine, isLoading, isError, refetch } = useMyCampaigns();
+  const { profile } = useOutletContext() || {};
+  const { campaigns } = useCampaigns();
+  const { resolve } = useCountries(campaigns);
+  // Kalenda answers about the country chosen at first sign-in, when there is one.
+  const myCountry = masterData.Countries.find((c) => c.code === profile?.country);
+  const countryName = (key) => (key ? resolve(key).name : t("SHCC_MY_NO_COUNTRY"));
+  const [layout, setLayout] = useState("list");
+  const [added, setAdded] = useState(location.state?.added || "");
+  // The campaign just added, to open it on the calendar.
+  const addedId = location.state?.addedId || "";
+  const [ask, setAsk] = useState(null); // { mode: "edit" | "delete", c }
+  const [edit, setEdit] = useState(null); // { c, reason }
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
+  const [toast, setToast] = useState("");
+  // DIGIT's Toast hides itself; it restarts its timer when onClose changes, so it gets one stable function.
+  const hideToast = useCallback(() => setToast(""), []);
 
   useEffect(() => {
-    document.title = `${t("SHCC_CS_NAV_MY_CAMPAIGNS")} · ${t("SHCC_APP_TITLE")}`;
+    document.title = `${t("SHCC_MY_TITLE")} · ${t("SHCC_APP_TITLE")}`;
     h1.current?.focus();
   }, [t]);
 
-  const openPanel = (c, el) => {
-    opener.current = el;
-    setOpen(c);
-  };
-  const closePanel = () => {
-    setOpen(null);
-    opener.current?.focus?.();
-  };
   const addCampaign = () => navigate(ROUTES.MY_ADD);
+  const onAsk = (mode, c, el) => {
+    opener.current = el;
+    setFailed("");
+    setAsk({ mode, c });
+  };
+  const backToOpener = () => requestAnimationFrame(() => opener.current?.focus?.());
+  const refresh = async (id) => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: MINE_KEY }),
+      queryClient.invalidateQueries({ queryKey: ["calendar-campaigns"] }),
+      queryClient.invalidateQueries({ queryKey: ["campaign-history", id] }),
+      queryClient.invalidateQueries({ queryKey: ["campaign-detail", id] }),
+      queryClient.invalidateQueries({ queryKey: ["my-deleted"] }),
+    ]);
+  };
+
+  const remove = async (c, reason) => {
+    setBusy(true);
+    setFailed("");
+    try {
+      await authed((token) => calendarApi.deleteCampaign({ id: c.id, sourceSystem: c.sourceSystem }, reason || undefined, token));
+      setAsk(null);
+      setToast(reason ? t("SHCC_MY_DELETED_WHY", { name: c.name, reason: reason.toLowerCase() }) : t("SHCC_MY_DELETED", { name: c.name }));
+      await refresh(c.id);
+      requestAnimationFrame(() => h1.current?.focus());
+    } catch (error) {
+      setFailed(error?.status === 401 ? "" : t("SHCC_MY_DELETE_FAILED"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = async (details, name) => {
+    const { c, reason } = edit;
+    setBusy(true);
+    setFailed("");
+    try {
+      await authed((token) => calendarApi.updateCampaign(details, reason || undefined, token));
+      setEdit(null);
+      setToast(t("SHCC_MY_SAVED", { name }));
+      await refresh(c.id);
+      backToOpener();
+    } catch (error) {
+      setFailed(error?.status === 401 ? "" : error?.message || t("SHCC_MY_SAVE_FAILED"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const dismissAdded = useCallback(() => {
+    setAdded("");
+    navigate(location.pathname, { replace: true, state: null });
+  }, [navigate, location.pathname]);
+  // The "on the calendar" message goes away by itself after one minute.
+  useEffect(() => {
+    if (!added) return undefined;
+    const timer = setTimeout(dismissAdded, 60000);
+    return () => clearTimeout(timer);
+  }, [added, dismissAdded]);
+  const toLog = (c) => navigate(changesPath(c.id));
+  const source = (c) => (manual(c) ? t("SHCC_MY_ADDED_MANUALLY") : t(sourceOf(c.source).label));
 
   return (
-    <div className="cs-my">
-      <div className="cs-page-head">
-        <h1 ref={h1} tabIndex={-1}>
-          {t("SHCC_CS_NAV_MY_CAMPAIGNS")}
-        </h1>
-        <Button label={t("SHCC_CS_ADD_CAMPAIGN")} variation="primary" icon="Add" onClick={addCampaign} />
-      </div>
+    <div className="my-page">
+      <header className="cs-band">
+        <div>
+          <h1 ref={h1} tabIndex={-1}>
+            {t("SHCC_MY_TITLE")}
+          </h1>
+          <p>{t("SHCC_MY_LEAD")}</p>
+        </div>
+        <div className="cs-band-actions">
+          <Button label={t("SHCC_MY_ADD")} variation="primary" size="medium" icon="Add" onClick={addCampaign} />
+        </div>
+      </header>
 
       {added && (
-        <AlertCard
-          className="cs-alert-card"
-          variant="success"
-          label={t("SHCC_CS_ADDED_BANNER", { name: added })}
-          additionalElements={[<Button key="dismiss" variation="link" label={t("SHCC_CS_DISMISS")} onClick={() => setAdded("")} />]}
-          inline
-        />
+        <div className="my-live" role="status">
+          <div>
+            <strong>{t("SHCC_MY_LIVE_TITLE")}</strong>
+            <p>{t("SHCC_MY_LIVE_TEXT", { name: added })}</p>
+            {addedId && (
+              <div className="my-live-go">
+                <Button
+                  variation="primary"
+                  size="medium"
+                  label={t("SHCC_MY_LIVE_SEE")}
+                  onClick={() => {
+                    // The country's calendar, opened on the campaign's start date with its details showing.
+                    const c = mine.find((x) => x.id === addedId);
+                    if (c?.countryKey) navigate(countryPath(c.countryKey), { state: { openId: addedId } });
+                    else navigate(`/campaigns/${encodeURIComponent(addedId)}`);
+                  }}
+                />
+              </div>
+            )}
+          </div>
+          <div className="my-live-close">
+            <Button variation="link" size="medium" icon="Close" label="" ariaLabel={t("SHCC_MY_DISMISS")} title={t("SHCC_MY_DISMISS")} onClick={dismissAdded} />
+          </div>
+        </div>
       )}
 
-      <div className="cs-h2-row">
-        <h2>{t("SHCC_CS_ON_THE_CALENDAR")}</h2>
-        <span className="cs-count">{n(mine.length, "SHCC_CS_N_CAMPAIGNS")}</span>
+      <div className="my-h2-row">
+        <h2 className="my-h2">{t("SHCC_MY_ON_CALENDAR")}</h2>
+        <span className="my-count">{n(mine.length, "SHCC_MY_N_CAMPAIGNS")}</span>
         {mine.length > 0 && (
-          <div className="cs-views" role="group" aria-label={t("SHCC_CS_SHOW_AS")}>
+          <div className="my-views" role="group" aria-label={t("SHCC_MY_SHOW_AS")}>
             <Toggle
-              name="cs-layout"
-              numberOfToggleItems={2}
+              name="my-layout"
               options={[
-                { code: "cards", name: t("SHCC_CS_AS_CARDS") },
-                { code: "table", name: t("SHCC_CS_AS_TABLE") },
+                { code: "list", name: t("SHCC_MY_AS_LIST") },
+                { code: "cards", name: t("SHCC_MY_AS_CARDS") },
               ]}
               optionsKey="name"
               selectedOption={layout}
-              onSelect={setLayout}
+              onSelect={(code) => setLayout(code)}
             />
           </div>
         )}
       </div>
 
       {isLoading ? (
-        <Loader className="cs-loader" loaderText={t("SHCC_CS_LOADING")} />
+        <Loader loaderText={t("SHCC_MY_LOADING")} />
       ) : isError ? (
         <AlertCard
-          className="cs-alert-card"
           variant="error"
-          label={t("SHCC_CS_MINE_FAILED")}
-          additionalElements={[<Button key="retry" label={t("SHCC_CS_TRY_AGAIN")} variation="secondary" onClick={() => refetch()} />]}
+          label={t("SHCC_MY_LOAD_FAILED")}
+          additionalElements={[<Button key="retry" label={t("SHCC_MY_TRY_AGAIN")} variation="secondary" onClick={() => refetch()} />]}
         />
       ) : !mine.length ? (
-        <Card className="cs-none">
-          <CardText>{t("SHCC_CS_NO_CAMPAIGNS_YET")}</CardText>
-          <Button label={t("SHCC_CS_ADD_CAMPAIGN")} variation="secondary" icon="Add" onClick={addCampaign} />
-        </Card>
+        <div className="my-empty">
+          <p>{t("SHCC_MY_NONE_YET")}</p>
+          <Button label={t("SHCC_MY_ADD")} variation="secondary" size="medium" icon="Add" onClick={addCampaign} />
+        </div>
       ) : layout === "cards" ? (
-        <ul className="cs-cards">
+        <ul className="my-grid">
           {mine.map((c) => {
             const d = diseaseOf(c.disease);
             const { s, e } = span(c);
-            const live = s <= today && e >= today;
+            const st = statusOf(c, today);
             return (
               <li key={c.id}>
-                <Card className="cs-mycard" style={{ "--c": d.colour, "--t": d.tint }} onClick={(ev) => openPanel(c, ev.currentTarget)}>
-                  <span className="cs-mycard-band">
-                    <span>{t(d.label)}</span>
-                    <Tag className="cs-camp-st" type={live ? "success" : "monochrome"} label={timing(s, e, today)} />
+                <div className="my-card" style={{ "--c": d.colour, "--t": d.tint }}>
+                  <span className="my-card-band">
+                    <span className="my-card-disease">{t(d.label)}</span>
+                    <Pill status={st} t={t} />
                   </span>
-                  <span className="cs-mycard-body">
-                    <strong>{titleOf(c)}</strong>
-                    <span>
-                      {countryName(c.countryKey)} · {fmtRange(s, e)}
+                  <span className="my-card-body">
+                    <strong className="my-card-name">{c.name}</strong>
+                    <span className="my-card-line">
+                      {countryName(c.countryKey)} · {fmtRange(s, e, locale)}
                     </span>
-                    <span>{c.name}</span>
-                    <span className="cs-mycard-src">{t("SHCC_CS_FROM_SOURCE", { source: t(sourceOf(c.source).label) })}</span>
+                    <span className="my-card-src">
+                      <PlatformMark c={c} />
+                      {manual(c) ? t("SHCC_MY_ADDED_MANUALLY") : t("SHCC_MY_FROM_PLATFORM", { platform: t(sourceOf(c.source).label) })}
+                    </span>
                   </span>
-                </Card>
+                  <span className="my-card-foot">
+                    <RowActions c={c} t={t} onAsk={onAsk} onLog={toLog} />
+                  </span>
+                </div>
               </li>
             );
           })}
         </ul>
       ) : (
-        <div className="cs-table-wrap">
-          <TableMain className="cs-table">
-            <TableHeader>
-              <TableRow>
-                <TableCell isHeader>{t("SHCC_CS_FIELD_NAME")}</TableCell>
-                <TableCell isHeader>{t("SHCC_CS_FIELD_COUNTRY")}</TableCell>
-                <TableCell isHeader>{t("SHCC_CS_FIELD_DATES")}</TableCell>
-                <TableCell isHeader>{t("SHCC_CS_FIELD_FROM")}</TableCell>
-                <TableCell isHeader>
-                  <span className="cs-sr">{t("SHCC_CS_ACTIONS")}</span>
-                </TableCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+        <div className="my-table-wrap">
+          <table className="my-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("SHCC_MY_COL_CAMPAIGN")}</th>
+                <th scope="col">{t("SHCC_MY_COL_COUNTRY")}</th>
+                <th scope="col">{t("SHCC_MY_COL_DATES")}</th>
+                <th scope="col">{t("SHCC_MY_COL_STATUS")}</th>
+                <th scope="col">{t("SHCC_MY_COL_ADDED_THROUGH")}</th>
+                <th scope="col">
+                  <span className="my-sr">{t("SHCC_MY_COL_ACTIONS")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
               {mine.map((c) => {
+                const d = diseaseOf(c.disease);
                 const { s, e } = span(c);
                 return (
-                  <TableRow key={c.id}>
-                    <TableCell
-                      columnType="custom"
-                      cellData={
-                        <>
-                          <span className="cs-t-name">{titleOf(c)}</span>
-                          <span className="cs-t-sub">{c.name}</span>
-                        </>
-                      }
-                    />
-                    <TableCell columnType="custom" cellData={countryName(c.countryKey)} />
-                    <TableCell columnType="custom" cellData={fmtRange(s, e)} />
-                    <TableCell columnType="custom" cellData={t(sourceOf(c.source).label)} />
-                    <TableCell
-                      columnType="custom"
-                      cellData={
-                        <Button
-                          variation="secondary"
-                          size="small"
-                          label={t("SHCC_CS_VIEW_DETAILS")}
-                          ariaLabel={`${t("SHCC_CS_VIEW_DETAILS")} ${titleOf(c)}`}
-                          onClick={(ev) => openPanel(c, ev.currentTarget)}
-                        />
-                      }
-                    />
-                  </TableRow>
+                  <tr key={c.id}>
+                    <th scope="row">
+                      <span className="my-t-name">{c.name}</span>
+                      <span className="my-t-dz" style={{ "--c": d.colour, "--t": d.tint }}>
+                        {t(d.short)}
+                      </span>
+                    </th>
+                    <td>{countryName(c.countryKey)}</td>
+                    <td>{fmtRange(s, e, locale)}</td>
+                    <td>
+                      <Pill status={statusOf(c, today)} t={t} />
+                    </td>
+                    <td>
+                      <span className="my-t-src">
+                        <PlatformMark c={c} />
+                        {source(c)}
+                      </span>
+                    </td>
+                    <td>
+                      <RowActions c={c} t={t} onAsk={onAsk} onLog={toLog} />
+                    </td>
+                  </tr>
                 );
               })}
-            </TableBody>
-          </TableMain>
+            </tbody>
+          </table>
         </div>
       )}
 
-      {open && <CampaignPanel c={open} countryName={countryName} today={today} onClose={closePanel} />}
+      {ask && (
+        <ReasonDialog
+          mode={ask.mode}
+          name={ask.c.name}
+          busy={busy}
+          error={failed}
+          onCancel={() => {
+            setAsk(null);
+            backToOpener();
+          }}
+          onContinue={(reason) => {
+            if (ask.mode === "delete") {
+              remove(ask.c, reason);
+              return;
+            }
+            setEdit({ c: ask.c, reason });
+            setAsk(null);
+          }}
+        />
+      )}
+      {edit && (
+        <EditDialog
+          c={edit.c}
+          busy={busy}
+          error={failed}
+          onCancel={() => {
+            setEdit(null);
+            setFailed("");
+            backToOpener();
+          }}
+          onSave={save}
+        />
+      )}
+      {toast && <Toast type="success" label={toast} onClose={hideToast} />}
+      {/* Kalenda, as on Home (design prototype: on Home and My Campaigns). */}
+      <Assistant place={myCountry?.name || null} />
     </div>
   );
 };
