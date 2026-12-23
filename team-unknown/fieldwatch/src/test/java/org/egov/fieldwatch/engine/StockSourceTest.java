@@ -43,7 +43,8 @@ class StockSourceTest {
                 CREATE TABLE aa.project_address (projectid text, boundary text);
                 CREATE TABLE aa.stock (id text, tenantid text, productvariantid text, quantity bigint, referenceid text,
                     referenceidtype text, transactiontype text, transactionreason text, sendertype text, senderid text,
-                    receivertype text, receiverid text, additionaldetails jsonb, createdtime bigint, isdeleted boolean, lastmodifiedtime bigint, waybillnumber text);
+                    receivertype text, receiverid text, additionaldetails jsonb, createdtime bigint, isdeleted boolean,
+                    lastmodifiedtime bigint, waybillnumber text, clientreferenceid text);
                 CREATE TABLE aa.project_task (id text, tenantid text, projectid text, status text, clientcreatedby text,
                     additionaldetails jsonb, createdtime bigint, isdeleted boolean,
                     createdby text GENERATED ALWAYS AS (clientcreatedby) STORED);
@@ -203,6 +204,40 @@ class StockSourceTest {
         admin.sql("UPDATE aa.stock SET waybillnumber = ? WHERE id = ?").params(number, id).update();
         admin.sql("INSERT INTO aa.stock (id, tenantid, transactiontype, waybillnumber, createdtime, isdeleted) VALUES (?, 'aa', 'RECEIVED', ?, ?, false)")
                 .params("r" + id, number, at(at).toEpochMilli()).update();
+    }
+
+    /**
+     * Field app v2.1: a CDD who scans the store's QR code saves a RECEIVED record naming the dispatch, and the dispatch stays
+     * IN_TRANSIT. It counts as accepted, unless the scan reached the server only after the day.
+     */
+    @Test
+    void aDispatchACddReceivedByScanningTheQrCodeCountsAsAccepted() {
+        try {
+            move(admin, "c1", "WAREHOUSE", "wh", "STAFF", "u1", 70, "IN_TRANSIT", "2026-06-09T08:00", "v1");
+            move(admin, "c2", "WAREHOUSE", "wh", "STAFF", "u1", 30, "IN_TRANSIT", "2026-06-09T09:00", "v1");
+            admin.sql("UPDATE aa.stock SET clientreferenceid = id WHERE id IN ('c1', 'c2')").update();
+            scan("c1", "2026-06-09T12:00");
+            scan("c2", "2026-06-13T09:00"); // after the day
+            StockSource fresh = new StockSource(hcm);
+            assertThat(fresh.movements()).extracting(Movement::status, Movement::quantity).containsExactly(
+                    org.assertj.core.groups.Tuple.tuple("ACCEPTED", 300L),
+                    org.assertj.core.groups.Tuple.tuple("ACCEPTED", 70L),
+                    org.assertj.core.groups.Tuple.tuple("IN_TRANSIT", 30L),
+                    org.assertj.core.groups.Tuple.tuple("IN_TRANSIT", 50L),
+                    org.assertj.core.groups.Tuple.tuple("ACCEPTED", 40L),
+                    org.assertj.core.groups.Tuple.tuple("ACCEPTED", 12L));
+            assertThat(fresh.openShipments()).extracting(Shipment::quantity).containsExactly(30L, 50L);
+        } finally {
+            admin.sql("DELETE FROM aa.stock WHERE id LIKE 'c%' OR id LIKE 'rc%'").update();
+        }
+    }
+
+    /** The RECEIVED record the v2.1 app saves when a CDD scans the QR code of a dispatch. */
+    private static void scan(String dispatch, String at) {
+        admin.sql("INSERT INTO aa.stock (id, tenantid, transactiontype, receivertype, receiverid, additionaldetails, createdtime, isdeleted) "
+                + "VALUES (?, 'aa', 'RECEIVED', 'STAFF', 'u1', ?::jsonb, ?, false)")
+                .params("r" + dispatch, "{\"fields\": [{\"key\": \"dispatchClientReferenceId\", \"value\": \"" + dispatch + "\"}]}",
+                        at(at).toEpochMilli()).update();
     }
 
     @Test

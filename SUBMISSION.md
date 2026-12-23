@@ -89,7 +89,7 @@ Run `mvn verify` in the engine folder. It runs the tests, a linter and a code an
 
 Ten of them cover alert timing, digests, retries, escalation and the exact message the HCM mail service reads. We also replayed the real campaign day at high speed for one area, with the released `egov-notification-mail` image and a test inbox: all 69 alerts arrived once.
 
-About 30 of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Eleven check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas. Fifteen check late and missing syncs, including that a quiet block is a rest day, not a missing sync. More than 30 check stock: each limit, returns and whether the store confirmed them, a product never issued, stock not yet accepted, stock in the bag during a round, when a round closes, shipments nobody confirmed on each route, the older app's waybill receipts, and reading HCM's stock and task resource tables.
+About 30 of them read a small made-up HCM database: day limits, duplicates, other campaigns, missing boundary levels and refused writes. Eleven check the metrics: totals, per rule and per area, medians, and only the signed-in user's areas. Fifteen check late and missing syncs, including that a quiet block is a rest day, not a missing sync. More than 30 check stock: each limit, returns and whether the store confirmed them, a product never issued, stock not yet accepted, stock in the bag during a round, when a round closes, shipments nobody confirmed on each route, the older app's waybill receipts, a CDD receiving by scanning the store's QR code (field app v2.1), and reading HCM's stock and task resource tables.
 
 One test runs the whole engine, with the real rules file, on a made-up campaign of 31 cases with known answers. Each limit has a case just over it, which must be flagged, and one just under it, which must not.
 
@@ -113,6 +113,7 @@ Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-o
 - A flag is a reason to look, not proof of wrongdoing. Every rule carries a possible innocent reason.
 - A campaign whose stock is counted in another unit than its doses, such as azithromycin in bottles and millilitres, gets no flags for given-out versus received stock. HCM does not hold the bottle size. Unconfirmed shipments are still flagged for it.
 - An older-app return carries no waybill, so it cannot be matched to its receipt and is not checked for confirmation.
+- With field app v2.1 a CDD can receive stock by scanning the store's QR code. The app then saves a receipt that names the dispatch but leaves the dispatch itself in transit. The stock checks count such a dispatch as received, as the app does. None of the 16 states in the sandbox has data from v2.1 yet, so this is tested on made-up records only.
 
 ## Roadmap
 
