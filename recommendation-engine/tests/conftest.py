@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 from engine import ruleset, store  # noqa: E402
 
-RULES = {**ruleset.from_file("mdms/rules/azt-default.json"), "code": "AZT.camp-1", "campaignNumber": "camp-1", "startDate": "2026-02-12", "plannedDays": 4,
+RULES = {**ruleset.from_file("tests/data/rules-for-tests.json"), "code": "AZT.camp-1", "campaignNumber": "camp-1", "startDate": "2026-02-12", "plannedDays": 4,
          "previousRounds": [["2025-09-05", "2025-09-20"], ["2025-02-15", "2025-02-22"]]}
 DAY, FAC = "2026-02-14", "IN_X_1_1_1"
 
