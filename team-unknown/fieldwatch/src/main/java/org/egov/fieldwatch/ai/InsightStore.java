@@ -101,7 +101,7 @@ class InsightStore {
         return db.sql("""
                 SELECT r.* FROM ai_run r WHERE EXISTS (SELECT 1 FROM unnest(:areas::text[]) AS mine(path)
                   WHERE starts_with(mine.path, r.scope_path) OR starts_with(r.scope_path, mine.path)) ORDER BY r.id DESC LIMIT 1""")
-                .param("areas", viewer.areaArray()).query((rs, n) -> new Insights.Run(rs.getString("status"), rs.getString("source"),
+                .param("areas", viewer.areaArray()).query((rs, n) -> new Insights.Run(rs.getLong("id"), rs.getString("status"), rs.getString("source"),
                         rs.getString("problem"), time(rs, "started_at"), time(rs, "finished_at"))).optional();
     }
 

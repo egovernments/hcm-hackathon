@@ -1,0 +1,19 @@
+/* The insights page. Uses the tokens of fieldwatch.css. */
+.fw-insights { display: grid; gap: 14px; list-style: none; margin: 14px 0 0; padding: 0; }
+.fw-insight h2 { font-size: 18px; margin: 6px 0; overflow-wrap: anywhere; }
+.fw-insight .tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fw-insight .kind { font-weight: 700; font-size: 14px; }
+.fw-insight .points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.fw-insight .points > div { background: var(--fw-surface-2); border-left: 3px solid var(--fw-line); border-radius: var(--fw-radius); padding: 10px 12px; }
+.fw-insight .points > .today { border-left-color: var(--fw-primary); background: var(--fw-primary-bg); }
+.fw-insight .points dt { font-weight: 700; font-size: 14px; }
+.fw-insight .points dd { margin: 4px 0 0; font-size: 15px; overflow-wrap: anywhere; }
+.fw-insight .meta { font-size: 14px; color: var(--fw-ink-2); margin: 0 0 12px; overflow-wrap: anywhere; }
+.fw-insight .meta a { display: inline-block; padding: 2px 3px; }
+.fw-insight-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+@media (max-width: 900px) {
+  .fw-insight .points { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .fw-insight .fw-btn-row .fw-btn { flex: 1; min-height: 44px; }
+}

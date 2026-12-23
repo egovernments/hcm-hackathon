@@ -18,6 +18,7 @@ import {
   ROLE_LABEL, RULES, USERS, at, supervisorOf,
 } from "./seed.js";
 import { ACTORS } from "../utils/constants.js";
+import { createInsights } from "./insights.js";
 
 const ENGINE = import.meta.env.VITE_MOCK_PROFILE === "engine";
 // The engine has one shared access token and records every step as this actor.
@@ -120,6 +121,7 @@ function createDb(startAt) {
     flags: new Map(FLAG_SCRIPT.map((def) => [def.id, newFlag(def)])),
     suggestions: [],
     nextSuggestionId: 1,
+    insights: createInsights(fail),
     changed: new Map(),
   };
   advanceTo(startAt);
@@ -949,6 +951,9 @@ route("POST", /^\/api\/suggestions\/(\d+)\/decision$/, ([id], _, body) => {
   Object.assign(s, { decision: body.decision, decided_by: user.user_id, decided_at: iso(db.now) });
   return { suggestion: clone(s), rule };
 });
+route("GET", /^\/api\/insights$/, (_, q) => db.insights.list(requireUser(), q.status || "OPEN", iso(db.now)));
+route("POST", /^\/api\/insights\/run$/, () => db.insights.run(requireUser()));
+route("POST", /^\/api\/insights\/(\d+)\/decision$/, ([id], _, body) => db.insights.decide(requireUser(), id, body, iso(db.now)));
 route("GET", /^\/api\/metrics$/, () => metrics(requireUser()));
 route("GET", /^\/api\/brief$/, () => brief(requireUser()));
 

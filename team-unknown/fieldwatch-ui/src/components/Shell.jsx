@@ -122,6 +122,7 @@ function Header({ me, live }) {
       </NavLink>
       <nav className="fw-nav" aria-label="Main">
         <NavLink to="/" end>Flags</NavLink>
+        <NavLink to="/insights">Insights</NavLink>
         <NavLink to="/rules">Rules</NavLink>
         <NavLink to="/scoreboard">Scoreboard</NavLink>
       </nav>
