@@ -1,0 +1,9 @@
+{
+  "note": "Differences somebody has looked at and accepted for a time. They are still printed, but don't make the check fail before `until`. `measure` may be * for all.",
+  "known": [
+    { "kind": "name", "place": "Superset", "measure": "*", "until": "2026-12-28", "why": "The dashboards say Coverage. Their file is final for the demo; decided on 23 December." },
+    { "kind": "name", "place": "Pack", "measure": "*", "until": "2026-12-28", "why": "Older labels in pack.yaml. Readers see the catalogue's names. Changed on the branch one-source, after the demo." },
+    { "kind": "figure", "place": "Superset", "measure": "treated_in_coverage", "scope": "smc-silent", "until": "2027-01-31", "why": "Superset shows nothing instead of 0 treated where there are no records. On purpose, see metrics.mjs." },
+    { "kind": "figure", "place": "Superset", "measure": "treated_without_target", "scope": "smc-silent", "until": "2027-01-31", "why": "The same." }
+  ]
+}
