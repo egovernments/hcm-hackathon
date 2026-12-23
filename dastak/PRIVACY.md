@@ -59,8 +59,8 @@ their error text. Dastak's log lines do not include transcripts, names, phone
 numbers, GPS, photos, credentials or the HCM username. They do include visit ids
 and counts.
 
-**Known gap:** a request whose body is not valid JSON is logged by Express, and
-that message can quote a piece of the body.
+A request whose body is not valid JSON gets a generic 400. The log line has the
+route, status and an error code, and no part of the body.
 
 ## Synthetic data only
 

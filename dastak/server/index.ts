@@ -17,6 +17,22 @@ import { errorLogDetail } from './log-detail';
 import { loadDotEnv } from './hcm/env';
 import { currentTenantId, loadTenantConfig } from '../config';
 
+/** The routes that take a body. Any other path is the caller's own text, so it is not logged. */
+const BODY_ROUTES = ['/api/duplicate/check', '/api/visit/analyse', '/api/visit/confirm', '/api/visit/skip'];
+
+/** Express's own handler would log the parse error, which quotes the body. */
+function rejectInvalidJson(
+  err: unknown,
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+): void {
+  if ((err as { type?: unknown } | null)?.type !== 'entity.parse.failed') return next(err);
+  const route = BODY_ROUTES.find((known) => known === req.path) ?? 'other';
+  console.error('request rejected: route=%s status=400 code=INVALID_JSON', route);
+  res.status(400).json({ error: 'request body is not valid JSON' });
+}
+
 /**
  * The whole HTTP surface, as a value.
  *
@@ -29,6 +45,7 @@ export function createApp(options: { debug?: DebugDeps } = {}): express.Express 
 
   // Visits carry base64 frames, so the default 100kb body limit is far too small.
   app.use(express.json({ limit: '25mb' }));
+  app.use(rejectInvalidJson);
 
   // Always-on liveness + dependency report. Mounted before the static handler so
   // a stray web/api-health file can never shadow it.
