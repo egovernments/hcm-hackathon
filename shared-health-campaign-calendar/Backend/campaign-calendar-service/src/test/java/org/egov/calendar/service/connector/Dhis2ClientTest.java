@@ -136,6 +136,13 @@ class Dhis2ClientTest {
         assertThat(client.eventDays(base, auth, "P1", null, null)).isEmpty();
     }
 
+    @Test
+    void aSignedInUserWithoutAccessToOneProgramIsNoAccessNotUnreachable() {
+        answers.put("/dev/api/tracker/events", new Object[]{403, "{\"message\":\"User has no access to program\"}"});
+        assertThatThrownBy(() -> client.eventDays(base, auth, "P1", null, null)).isInstanceOfSatisfying(CustomException.class,
+                e -> assertThat(e.getErrors()).containsKey(ErrorCodes.CONNECTOR_NO_ACCESS));
+    }
+
     private void unreachable(String messagePart) {
         assertThatThrownBy(() -> client.signIn(base, auth)).isInstanceOfSatisfying(CustomException.class, e -> {
             assertThat(e.getErrors()).containsKey(ErrorCodes.CONNECTOR_UNREACHABLE);

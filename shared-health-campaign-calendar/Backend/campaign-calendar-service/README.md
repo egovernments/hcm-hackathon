@@ -318,10 +318,11 @@ Each result gives the program, its places, dates, `campaignType` or `typeChoices
 the same checks and the same save as `addToCalendar`, so overlaps are flagged and emailed the same way. Totals:
 `programs`, `added`, `alreadyInCalendar`, `needsChoice`, `failed`.
 
-Try it on the public DHIS2 demo (`https://play.im.dhis2.org/dev`, user `admin`, password `district`; there is no
-sign-up, and it is reset from time to time). Its programs are health programs, not campaigns, so most need a type.
-Its upcoming events are in December 2026 (use `fromDate` 20 Dec and `toDate` 31 Dec 2026). The demo's country,
-Sierra Leone, and its 13 districts (as DHIS2 names them) are loaded at start, so its campaigns get country
+Try it on the public DHIS2 demo (`https://play.im.dhis2.org/stable-2-43-3`, user `admin`, password `district`; there
+is no sign-up, and it is reset from time to time). Give the server's address only, not a page of it such as `/login/`.
+Its programs are health programs, not campaigns, so most need a type. Use dates from 1 Dec 2026 to 31 Mar 2027 (its
+events are in that range). The demo's country, Sierra Leone, is in the default countries, so its provinces and districts
+are loaded from OpenStreetMap at start; DHIS2's district names ("Bo") match them, so its campaigns get country
 `sierra leone` and are compared with HCM's and partners' campaigns there. Set the partner's organisation in their
 profile (`POST /v1/auth/me`) first: it is the campaign's "run by".
 
@@ -520,14 +521,14 @@ codes are then looked up, and partners pick names. Without an area list, campaig
 
 ### Which countries the calendar shows
 
-`calendar.countries` (env `CALENDAR_COUNTRIES`, default `india,nigeria`; names or ISO codes, comma separated) is the
+`calendar.countries` (env `CALENDAR_COUNTRIES`, default `india,nigeria,sierra leone`; names or ISO codes, comma separated) is the
 list of countries the calendar shows: `GET /v1/areas` with no `parent` returns only these, and `POST /v1/campaign/_search`
 returns only campaigns in these countries (a partner's own list, `mine: true`, still shows all of theirs, and
 `GET /v1/campaign/{id}` still opens any campaign). Empty shows every country and every campaign. Campaigns in other
 countries are still matched, saved and checked for overlaps.
 
 At start, each listed country that has no places yet is loaded from OpenStreetMap in the background, with the levels
-in `calendar.osm.levels.<ISO code>` (`IN=4:State,5:LGA`, `NG=4:Province,6:District`; others `4:Province,6:District`).
+in `calendar.osm.levels.<ISO code>` (`IN=4:State,5:LGA`, `NG=4:Province,6:District`, `SL=4:Province,5:District`; others `4:Province,6:District`).
 A country that already has places (from a migration, an HCM upload or an earlier load) is left as it is, so nothing
 is loaded twice. If OpenStreetMap can't be reached the service still starts; the log says so and the next start
 tries again. Turn it off with `OSM_LOAD_ON_STARTUP=false`. Later this list is meant to come from MDMS.
@@ -539,7 +540,8 @@ country and campaigns from HCM and from partners land on the same places. **Nige
 migration): the country, its 37 states as `Province` and its 773 LGAs as `District`, fetched on 2026-12-23.
 Two more countries load at start: **India**, with its 36 states and union territories (`State`) and their districts
 (`LGA`) from OpenStreetMap, except Karnataka, which keeps the 21 LGAs from HCM's boundary export for tenant `kb` (with
-HCM's codes); and **Sierra Leone** and its 13 districts as the DHIS2 demo names them (for DHIS2 campaigns).
+HCM's codes); and **Sierra Leone**, loaded from OpenStreetMap at the first start (its 5 provinces and 15 districts,
+named as people write them: "Bo", not "Bo District"), so DHIS2 demo campaigns land on its districts.
 
 - `POST /v1/areas/_fetchOsm` `{"countryCode": "KE", "levels": [{"adminLevel": 4, "name": "County"}, {"adminLevel": 6,
   "name": "Sub-county"}]}` reads the country (OSM admin level 2) and the levels asked, each place inside its parent,
@@ -784,7 +786,7 @@ hack-logs calendar   # startup log: Flyway migrations, then "Started"
 | `CONNECTORS_ALLOWED_HOSTS` | empty (any public address) | only these DHIS2 server names, comma separated |
 | `CONNECTORS_ALLOW_HTTP`, `CONNECTORS_ALLOW_PRIVATE_ADDRESSES` | false, false | only for testing with a DHIS2 on your own network |
 | `CONNECTORS_TIMEOUT_SECONDS`, `CONNECTORS_DHIS2_AREA_LEVEL` | 30, 2 | wait per DHIS2 call; the level places are rolled up to |
-| `CALENDAR_COUNTRIES` | `india,nigeria` | the countries shown; each with no places yet is loaded from OpenStreetMap at start |
+| `CALENDAR_COUNTRIES` | `india,nigeria,sierra leone` | the countries shown; each with no places yet is loaded from OpenStreetMap at start |
 | `OSM_OVERPASS_URL`, `OSM_TIMEOUT_SECONDS` | `https://overpass-api.de/api/interpreter`, 180 | where a country's places are fetched from OpenStreetMap |
 | `CALENDAR_TIMEZONE` | UTC | zone HCM Console users work in (for example `Africa/Maputo`); campaign dates are stored and compared as whole days in this zone; also used in calendar files and AI prompts |
 

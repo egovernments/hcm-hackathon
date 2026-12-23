@@ -97,6 +97,7 @@ public class OsmImportService {
                 skipped++;
                 continue;
             }
+            path = tidy(path, names);
             String key = AreaNames.pathKey(path);
             int level = path.size();
             String parentKey = level == 1 ? null : AreaNames.pathKey(path.subList(0, level - 1));
@@ -165,6 +166,27 @@ public class OsmImportService {
                 effective.typeWeight()));
         notes.add("Overlap checks for this country now run at its lowest level, " + lowest);
         return lowest;
+    }
+
+    /**
+     * Names as people write them: OpenStreetMap's "Southern Province, Sierra Leone" is "Southern Province", and at a level
+     * named District, "Bo District" is "Bo" (as DHIS2 and HCM name it).
+     */
+    static List<String> tidy(List<String> path, Map<Integer, String> levelNames) {
+        List<String> out = new ArrayList<>(path);
+        String countrySuffix = ", " + path.get(0).trim().toLowerCase(Locale.ROOT);
+        for (int i = 1; i < out.size(); i++) {
+            String n = out.get(i).trim();
+            if (n.toLowerCase(Locale.ROOT).endsWith(countrySuffix) && n.length() > countrySuffix.length()) {
+                n = n.substring(0, n.length() - countrySuffix.length()).trim();
+            }
+            String levelName = levelNames.getOrDefault(i + 1, "");
+            if (levelName.equalsIgnoreCase("District") && n.toLowerCase(Locale.ROOT).endsWith(" district") && n.length() > 9) {
+                n = n.substring(0, n.length() - 9).trim();
+            }
+            out.set(i, n);
+        }
+        return out;
     }
 
     /** Names from the country down, or null when a place has no name or its parent is missing. */
