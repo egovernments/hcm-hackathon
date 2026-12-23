@@ -12,8 +12,8 @@
 > | L1 Upload | Ch 2 `uploaded_file`, `file_sheet` · Ch 3 `sheet_row` (raw) | built |
 > | L2 Mapping | Ch 3 `sheet_row` (clean) · Ch 4 `column_mapping` · Ch 5 `value_mapping` | built |
 > | L3 Boundaries | Ch 6 `boundary_match` (and `microplan.level_map`) | built |
-> | L4 Plan | Ch 7 `location` · Ch 8 `location_value` · Ch 9 `plan_assumption` | |
-> | L5 Review + output | Ch 13 `integrity_check`, `microplan_output` (and running issue fixes) | |
+> | L4 Plan | Ch 7 `location` · Ch 8 `location_value` · Ch 9 `plan_assumption` | built |
+> | L5 Review + output | Ch 13 `integrity_check`, `microplan_output` (and editing an issue's fix) | |
 > | L6 Outside data | Ch 10 `reference_dataset`, `reference_point`, `reference_value` | |
 >
 > The same example runs through every chapter: the village **Kalgoa 1** in **HA Alpha**.
@@ -1137,6 +1137,8 @@ Test District                      level: district      (the plan's area, Ch 1)
 
 Each box is **one row** in `location`, so our example has 1 + 2 + 2 + 6 = **11 rows**.
 
+The user starts the build with one click, once every sheet is confirmed and every place decided (Ch 6). It runs in one transaction: `mapping_review` → `engine_running` → `issue_review`. If anything fails, nothing is saved and the plan is still in `mapping_review`.
+
 ### 7.2 Why we need this table
 
 | Need | How this table meets it |
@@ -1168,11 +1170,11 @@ The old `site_catchment` table is now this one column.
 
 | Column | Type | Example (Kalgoa 1) | Meaning |
 |---|---|---|---|
-| `id` | text | `loc_kal1` | |
+| `id` | text | `loc_kal1` | Stays the same when the plan is built again (7.6) |
 | `microplan_id` | → `microplan.id` | mp_7f3a | |
 | `level` | enum | `settlement` | `district` / `health_area` / `site` / `settlement` (more levels can be added in the template, e.g. `block`) |
 | `name` | text | Kalgoa 1 | As written in the file |
-| `parent_id` | → `location.id` | loc_ha_a | The area it sits in. Empty only for the district |
+| `parent_id` | → `location.id` | loc_ha_a | The area it sits in. Empty only for the plan's own area |
 | `served_by_id` | → `location.id` | loc_site_a1 | Settlements only: the site that serves it |
 | `located_in_id` | → `location.id` | *(empty)* | Sites only: the village the site sits in ("Site Alpha 1 is in Kalgoa 1"). Gives the site a point (Ch 10) |
 | `boundary_code` | text | TST_A_V1 | HCM code. Empty for sites and for places HCM doesn't know |
@@ -1211,10 +1213,15 @@ Points worth noticing:
 | Rule | Why |
 |---|---|
 | One `settlement` row per **kept** file row | Every village in the file is planned |
-| The same village twice in a file is **kept twice and flagged** (Ch 11) | Never silently merged; the user decides |
+| The same village twice in a sheet is **kept twice and flagged** (Ch 11). Twice in two sheets is reported by Ch 3 | Never silently merged; the user decides |
 | One `site` row per (health area, site name) | "Site Alpha 1" written on 3 rows is one site |
 | A row with no site gets a default site named after its health area | Every village needs someone to deliver to it |
-| Rebuilt when mappings or matches change | Same as `clean_values` (Ch 3): the file is the source; the tree follows it |
+| Two spellings of a health area that match the **same HCM boundary** are one health area | "Alpha" and "HA Alpha" would otherwise split its totals |
+| A plan made for one health area has that health area at the top, and no district | The top of the tree is the area the user chose in Ch 1 |
+| Coordinates outside the map, half of a pair, or 0, 0 are left out and flagged | A wrong point is worse than none |
+| Built again when the mapping, the files or the matches changed | Same as `clean_values` (Ch 3): the file is the source; the tree follows it |
+
+**Building again.** The user presses *Reopen* (or uploads a corrected file), changes the mapping, and builds again. A place is recognised by its health area and name, so it keeps its `id`, and with it the user's own numbers (Ch 8), rates (Ch 9) and decided issues (Ch 11). A health area is also recognised by its HCM code. Places that are no longer in the files are removed. If the user had set a number or a rate there, one warning (`user_numbers_lost`) lists each of them: nothing the user typed disappears silently.
 
 ### 7.7 What you can now answer
 
@@ -1306,13 +1313,22 @@ Each row holds up to **three versions** of one number, and says which one counts
 | **`chosen`** | Which slot wins: `file` / `computed` / `user` | `file` |
 | **`final_value`** | The winning slot's value | **900** |
 
+**Who wins:**
+
+1. What the user decided, until they decide again.
+2. Our formula. Files often hold households, nets and bales of their own; they stay visible in `file_value`, but the plan uses one rule for every village. If the file was made with another rate, one issue (`file_rate_differs`, Ch 11) offers to use that rate. For a single place the user can choose the file's number.
+3. The file's value, for facts like population.
+4. The template's default, when the file has nothing (`transport_mode`: motorbike).
+
+A text the template has no code for ("Jet") is kept in `file_value`, flagged `no_code`, and can't win.
+
 Nothing is overwritten. If the user later types 1,040, `file_value` still says 900 and `chosen` becomes `user`. Anyone can see that the file said 900 and the user changed it.
 
 ### 8.4 Columns
 
 | Column | Type | Example (Kalgoa 1, population) | Meaning |
 |---|---|---|---|
-| `id` | text | `lv_001` | |
+| `id` | text | `loc_kal1:population` | The place and the field, so it never changes |
 | `microplan_id` | → `microplan.id` | mp_7f3a | |
 | `location_id` | → `location.id` | loc_kal1 | Which place |
 | `field` | text | `population` | A template field: population, households, nets, bales, trips… |
@@ -1321,14 +1337,14 @@ Nothing is overwritten. If the user later types 1,040, `file_value` still says 9
 | `computed_value` | jsonb | | |
 | `user_value` | jsonb | | |
 | `chosen` | enum | `file` | `file` / `computed` / `user` |
-| `final_value` | jsonb | `900` | The winner, kept in step automatically |
+| `final_value` | jsonb | `900` | The winner. The database works it out itself (a generated column) and refuses a row whose winner is empty |
 | `source_row_id` | → `sheet_row.id` | S1:4 | File values only: which row |
 | `source_column` | text | D | File values only: which column. Row + column = cell **D4** |
 | `filled_down_from` | text | | Set if the value was copied from a cell above, e.g. `G4` (Ch 3) |
 | `formula` | text | | Computed values only: the formula used |
-| `flags` | text[] | | e.g. `template_default`, `stale_user_value` |
-| `user_reason` | text | | Why the user changed it |
-| `updated_by` / `updated_at` | text / timestamp | | |
+| `flags` | text[] | | `template_default` (the file had no usable value) · `no_code` (the file's text is not one of the codes) · `stale_user_value` (what the user replaced has changed since) |
+| `user_reason` | text | | Why the user changed it. Always asked for |
+| `updated_by` / `updated_at` | text / timestamp | | Set when a **user** decided which slot wins. Empty: the rule of 8.3 decides |
 | `created_at` | timestamp | | |
 
 **Unique:** (`location_id`, `field`): one row per place per number.
@@ -1440,6 +1456,8 @@ Then the engine recalculates everything that depends on it:
 
 Each change is also written to `change_log` (Ch 12): who, when, old and new value.
 
+Numbers can only be changed during `issue_review`. Only the village's own site and its villages are calculated again. If a formula can't be calculated (a rate or a value is missing), its slot stays empty and a **blocking** issue names it; an old result is never kept.
+
 ### 8.8 What you can now answer
 
 ```sql
@@ -1504,7 +1522,7 @@ When the plan is created (Ch 1), every template rate is **copied** into `plan_as
 | Two plans of the same template can use different rates (urban Bengaluru vs rural Wayanad) | One copy of each rate per plan |
 | *"Why does Site Alpha 1 need 24 bales?"* needs the rate that was used | The formula names the rate; this table holds its value |
 | The user must see what is a **default** and what they **chose** | `value` vs `default_value`, plus `source` |
-| Changing a rate recalculates the whole plan | Every `computed_value` in Ch 8 that uses the rate is rewritten |
+| Changing a rate recalculates the plan | Every `computed_value` in Ch 8 that uses the rate is rewritten |
 | Some rates come from data, not people: *people per building* from the golden set (Ch 10) | `source = golden_set_calibration` |
 | The HCM export needs the plan's assumptions | HCM's plan-service has the same shape: `key`, `value`, `source`, `category` |
 
@@ -1515,7 +1533,7 @@ When the plan is created (Ch 1), every template rate is **copied** into `plan_as
 | `id` | text | `pa_01` | |
 | `microplan_id` | → `microplan.id` | mp_7f3a | |
 | `key` | text | `people_per_household` | The rate's name, used inside formulas |
-| `category` | text | `targets` | For grouping on screen: targets, commodities, workforce, logistics |
+| `category` | text | `targets` | For grouping on screen: targets, commodities, workforce, logistics. From the template (version 4 and later) |
 | `value` | numeric | 5 | **The value this plan uses** |
 | `unit` | text | people | |
 | `default_value` | numeric | 5 | The template's value, kept so "reset to default" works |
@@ -1577,6 +1595,8 @@ Then:
 
 "Reset to default" just copies `default_value` back into `value` and sets `source = template`.
 
+Rates can be changed as soon as the plan exists, also before it is built; only a plan in `issue_review` is recalculated at once. Sending the same value again **confirms** the rate: `is_confirmed = true`, no recalculation.
+
 ### 9.6 A rate for one place only (optional)
 
 Sometimes one area differs: rural HA Beta has bigger families than the plan's average.
@@ -1586,7 +1606,7 @@ Sometimes one area differs: rural HA Beta has bigger families than the plan's av
 | people_per_household | 5 | *(empty: whole plan)* | template |
 | people_per_household | **6** | loc_ha_b | user |
 
-The engine uses the **nearest** row going up the tree: Mouroum (in HA Beta) uses 6, and Kalgoa 1 (in HA Alpha) uses 5. Most plans never need this; the column simply stays empty.
+Mouroum (in HA Beta) uses 6, and Kalgoa 1 (in HA Alpha) uses 5. Only a **health area** can have its own rate. Its villages and its sites use it, and a later change of the plan's rate doesn't touch it. Taking it back removes the row. Most plans never need this.
 
 ### 9.7 What you can now answer
 
@@ -1876,8 +1896,13 @@ Every check in every chapter writes into this **one table**, so the user has one
 | Ch 5 values | `value_no_code` | "bicycle" has no transport code (old plan) | problem |
 | Ch 6 matching | `boundary_unmatched` | 1 place is not linked to an HCM boundary yet: New Settlement. One issue per plan (blocking) | problem |
 | Ch 6 matching | `same_boundary` | Kalgoa 1 and Kalgoa 2 of the file both have `TST_A_V2` | problem |
-| Ch 7 tree | `duplicate_settlement` | the same village twice in a file | problem |
-| Ch 8 numbers | `population_not_positive` | a village with 0 people | problem |
+| Ch 7 tree | `duplicate_settlement` | The same village twice in a sheet. One issue lists all of them | problem |
+| Ch 7 tree | `site_values_differ` | The rows of one site name two vehicles; the first one is used | problem |
+| Ch 7 tree | `point_unusable` | Coordinates that can't be right; the village is planned without a position | problem |
+| Ch 7 tree | `user_numbers_lost` | After building again: numbers the user set for places that are gone | problem |
+| Ch 8 numbers | `population_not_positive` | Villages with 0 people. One issue lists all of them | problem |
+| Ch 8 numbers | `calculation_failed` | A formula lacks a value or a rate (blocking) | problem |
+| Ch 9 rates | `file_rate_differs` | The households in the file fit 5.3 people per household, the plan uses 5. One question per rate, not one per village; asked when the totals differ by more than 2% | problem |
 | Ch 10 golden set | `source_gap_golden` | Kalgoa 1 +15.6% | source_gap |
 | Ch 10 golden set | `missing_from_file` | Tikem Sud | problem |
 | Ch 10 WorldPop | `area_gap_worldpop` | HA Beta +22.1% | source_gap |
@@ -1943,6 +1968,8 @@ A fix is always one of a few **commands**, the same ones the screen uses:
 | `move_settlement` | Serve a village from another site | `location.served_by_id` (Ch 7) *(a new command)* |
 | `add_site` | Add a booth at a point | A new `site` location *(a new command)* |
 
+The first two run since L4; the other three, and **Edit**, come with L5. Accepting and running the fix is one transaction: if the fix can't run, the issue stays open.
+
 After any command: recalculate (Ch 8), log it (Ch 12), and run the checks again. Because of `dedupe_key`, a decided issue isn't raised again. A **new** finding with a new key still appears.
 
 When a problem is gone (the user picks another code, or ignores the sheet), the engine closes the open issue itself, with `decided_by = engine`. If the problem comes back, the engine opens that same issue again. It never reopens what a **user** decided.
@@ -1989,7 +2016,7 @@ WHERE microplan_id = 'mp_7f3a' AND status = 'open' AND severity = 'blocking';
 -- The issue list, most important first
 SELECT severity, type, message, status FROM issue
 WHERE microplan_id = 'mp_7f3a'
-ORDER BY status = 'open' DESC, severity, created_at;
+ORDER BY status = 'open' DESC, severity, created_at, message;
 
 -- What did the user reject, and why? (teaches us which checks are too noisy)
 SELECT rule, message, decision_note FROM issue
@@ -2054,13 +2081,13 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | `actor_id` | text | u_91c2 | HCM user id, `claude`, or `engine` (D8: ids, never names) |
 | `command` | text | `set_override` | What was done (12.4) |
 | `target_table` | text | location_value | Which table changed |
-| `target_id` | text | lv_001 | Which row |
+| `target_id` | text | loc_kal1:population | Which row |
 | `field` | text | population | Which number, if it's about one |
 | `before` | jsonb | `900` | Value before |
 | `after` | jsonb | `1040` | Value after |
 | `issue_id` | → `issue.id` | iss_02 | Set if the change came from an issue's Accept/Edit/Reject |
 | `reason` | text | "Golden set is more recent" | Why, in the user's words |
-| `payload` | jsonb | `{"location_id": "loc_kal1", "field": "population", "value": 1040}` | The full command, so it can be replayed |
+| `payload` | jsonb | `{"chosen": "user"}` | What the other columns don't say |
 
 ### 12.4 The commands
 
@@ -2111,7 +2138,7 @@ A proposal is one `map_column` row per sheet and one `map_value` row, with the d
 
 Matching is one `resolve_boundary` row per run, by the engine; `payload` holds the counts per status, the `level_map`, which places got another code, and who asked for it (`requested_by`). A place the user decides is one row of its own.
 
-A `recalculate` row summarises what it changed rather than adding one row per number. The detail is in `payload`: `{"changed": [{"location": "loc_site_a1", "field": "bales", "before": 24, "after": 25}, …]}`.
+A `recalculate` row summarises what it changed rather than adding one row per number. The detail is in `payload`: `{"after_seq": 10, "changed_count": 8, "changed": [{"location": "loc_site_a1", "field": "bales", "before": 24, "after": 25}, …]}`. `changed` lists 100 numbers at most, `changed_count` counts all of them. If nothing else changed, there is no such row.
 
 ### 12.6 Undo
 

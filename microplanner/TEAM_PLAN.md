@@ -39,8 +39,8 @@ git show <commit>                               # one commit's change
 | **L1 Upload** | Upload API, file storage, xlsx/csv readers into the database, raw rows saved | `uploaded_file`, `file_sheet` (2), `sheet_row` raw (3) | An upload shows its sheets and raw rows |
 | **L2 Mapping** | Header row, AI-first column and value mapping with the code check, confirm API, clean rows, fill-down, skip reasons. First live Claude call | `column_mapping` (4), `value_mapping` (5), `sheet_row` clean | Mapping screen data is right, with the AI on and off |
 | **L3 Boundaries** | HCM boundary adapter, `level_map`, top-down and bottom-up matching, suffix stripping, user resolve API | `boundary_match` (6) | All file names resolved |
-| **L4 Plan** | Plan tree, three slots and a winner, formulas, recalculation, overrides, rates, transport suggestion | `location` (7), `location_value` (8), `plan_assumption` (9) | Numbers equal the story's tables |
-| **L5 Review + output** | Issue decisions run their fix, finalise, the 9 integrity checks, package and xlsx export | `integrity_check`, `microplan_output` (13) | End-to-end demo works |
+| **L4 Plan** | Plan tree, three slots and a winner, formulas, recalculation, overrides, rates, transport suggestion, Accept runs an issue's fix | `location` (7), `location_value` (8), `plan_assumption` (9) | Numbers equal the story's tables |
+| **L5 Review + output** | Edit an issue's fix, move and add villages and sites, finalise, the 9 integrity checks, package and xlsx export | `integrity_check`, `microplan_output` (13) | End-to-end demo works |
 | **L6 Outside data** | Synthetic golden set, WorldPop, comparison issues | `reference_dataset`, `reference_point`, `reference_value` (10) | Planted gaps are all found |
 | L7 Buildings (stretch) | The buildings switch and smart suggestions | same as L6 | Suggestions show on the map |
 | L8 HCM export (later) | Census and plan-service mapping, HCM auth | — | — |
@@ -71,4 +71,4 @@ git show <commit>                               # one commit's change
    `Event` → `change_log`, `profile` → `campaign_template`. Each layer renames only what it touches.
 
 [CONTRACT.md](CONTRACT.md) describes the old two-owner hand-off. As the layers land, the database
-tables replace that hand-off: since L3 the hand-off is `sheet_row`, `value_mapping` and `boundary_match`.
+tables replace that hand-off: since L3 the hand-off is `sheet_row`, `value_mapping` and `boundary_match`, and L4 builds the plan from them.

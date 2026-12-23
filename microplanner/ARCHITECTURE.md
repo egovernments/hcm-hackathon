@@ -303,8 +303,8 @@ microplanner/
 │   │   ├── mapping/               ← what columns and values mean (AI-first + code check), clean rows, confirm
 │   │   ├── ingestion/             ← the in-memory pipeline's entry to the same mapping rules
 │   │   ├── boundary_matching/     ← place names → HCM codes: rules, top-down matching, the user's decisions
-│   │   ├── planning/              ← build_plan (records → entities + field values)
-│   │   ├── calculation/           ← formulas (safe evaluator), recalculate
+│   │   ├── planning/              ← build the plan in the database, change numbers and rates, checks; build_plan.py is the in-memory one
+│   │   ├── calculation/           ← formulas (safe evaluator), numbers (three slots and a winner); recalculate.py is the in-memory one
 │   │   ├── validation/            ← rules (registry), gate (D2 proof)
 │   │   ├── suggestions/           ← transport …
 │   │   └── export/                ← package_builder (later: HCM exporters)
@@ -453,7 +453,7 @@ One owner per layer. The owner reviews every PR touching that layer. Look for `T
 |---|---|---|---|
 | L1 Ingest | `receive, read_files, map_columns, confirm_mapping, extract_records` · `services/ingestion/`, `adapters/file_readers/` | _TBD_ | multi-sheet xlsx, merged cells, LLM mapping prompt tuning, multi-file merge |
 | L4 Boundaries | `match_boundaries, resolve_boundaries` · `services/boundary_matching/`, `adapters/hcm/` | _TBD_ | run against a real HCM, map / lat-long resolution, aliases |
-| L2/L3 Plan & engine | `build_plan, run_checks, gate, recalculate` · `services/planning/ calculation/ validation/` | _TBD_ | more rules, gate on all measures, assumptions UI commands, scenarios |
+| L2/L3 Plan & engine | `build_plan, run_checks, gate, recalculate` · `services/planning/ calculation/ validation/` | _TBD_ | more rules, gate on all measures, scenarios |
 | L5–L7 Insights & export | `compare_sources, suggest, review, export_package` · `services/suggestions/ export/` | _TBD_ | external comparison (Layer 6), more suggestions, HCM export (option A) |
 | Platform | `api/ cli.py core/ pipeline/builder.py adapters/db/` · CI · DB | _TBD_ | Postgres checkpointer, persistence, auth, UI endpoints |
 

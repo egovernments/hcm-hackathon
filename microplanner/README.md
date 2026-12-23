@@ -21,7 +21,7 @@ docker compose up -d db          # Postgres + PostGIS on localhost:5433
 uv run alembic upgrade head      # create the tables
 
 uv run pytest                    # uses its own database, microplanner_test
-uv run python scripts/demo_L3.py # the current layer's demo (its own database, microplanner_demo)
+uv run python scripts/demo_L4.py # the current layer's demo (its own database, microplanner_demo)
 
 uv run uvicorn app.api.main:app --reload   # http://localhost:8000/docs
 ```
@@ -52,6 +52,20 @@ curl -X POST -H "X-User-Id: u_91c2" $API/boundaries             # match; answers
 curl "$API/boundaries/search?level=settlement&q=tikem"          # search the HCM tree
 curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"boundary_code": null, "note": "New village"}' $API/boundaries/<place id>
+```
+
+When every place is decided, build the plan. Change a number or a rate and the rest is recalculated; accepting an
+issue runs its suggested fix.
+
+```bash
+curl -X POST -H "X-User-Id: u_91c2" $API/plan                   # build; answers with the totals
+curl "$API/plan/locations?level=site"                           # places with their numbers
+curl $API/plan/locations/<location id>                          # each number with its cell or formula
+curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
+    -d '{"value": 1040, "reason": "Counted again"}' $API/plan/locations/<location id>/values/population
+curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
+    -d '{"value": 40}' $API/rates/nets_per_bale
+curl -X POST -H "X-User-Id: u_91c2" $API/plan/reopen            # back to the mapping; build again after it
 ```
 
 HCM is reached at `MP_HCM_BASE_URL` (see `.env.example`). Without a running HCM, use the demo or the tests: they
