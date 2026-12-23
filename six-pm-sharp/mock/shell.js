@@ -34,16 +34,17 @@
   }
   const camp = el('p', {id: 'sps-camp', textContent: 'Campaign'}), tree = el('div', {id: 'sps-tree'}), more = el('div', {id: 'sps-more'});
   rail.append(camp, tree, more);
-  // More than one campaign: the name on top becomes the place to switch. The one who only reads the plan has one campaign and no list.
+  // A campaign that runs in more than one health facility area: one list under the campaign's name to switch between them.
+  // The data names an area by its boundary code, not by the facility, so the code is what is shown.
   if (location.protocol.startsWith('http')) fetch(ROOT + 'api/campaigns').then((r) => r.ok ? r.json() : null).then((d) => {
-    const list = (d && d.campaigns) || [];
+    const all = (d && d.campaigns) || [], key = (c) => (c.main ? '' : c.slug), root = (c) => String(c.name).split(' \u00b7 ')[0];
+    const mine = all.find((c) => key(c) === CAMP), list = mine ? all.filter((c) => root(c) === root(mine)) : [];
     if (list.length < 2) return;
     const pick = el('select', {id: 'sps-pick'});
-    pick.setAttribute('aria-label', 'Campaign');
-    list.forEach((c) => pick.append(el('option', {value: c.main ? '' : c.slug, textContent: c.name + ' \u00b7 Day ' + c.today + ' of ' + c.days, selected: (c.main ? '' : c.slug) === CAMP})));
+    list.forEach((c) => pick.append(el('option', {value: key(c), textContent: 'Area ' + String(c.area || '').split('_').slice(-2).join('_'), selected: key(c) === CAMP})));
     pick.onchange = () => { const p = new URLSearchParams(); if (EMBED) p.set('embed', '1'); if (pick.value) p.set('c', pick.value); const t = p.toString(); location.href = (screen ? './' : here) + (t ? '?' + t : ''); };
-    camp.before(el('label', {id: 'sps-picklabel', htmlFor: 'sps-pick', textContent: 'Campaign'}), pick);
-    rail.classList.add('has-pick');
+    camp.textContent = root(mine);
+    camp.after(el('label', {id: 'sps-picklabel', htmlFor: 'sps-pick', textContent: 'Health facility area'}), pick);
   }).catch(() => {});
   const teamsLink = el('a', {id: 'sps-teams', href: href('team-plans.html'), textContent: 'Team plans', className: here === 'team-plans.html' && !q.has('day') ? 'on' : ''});
   more.append(teamsLink);
@@ -120,7 +121,7 @@
     teamsLink.textContent = 'Team plans for Day ' + (TODAY + 1);
     const crumb = document.querySelector('.crumb');
     const name = crumb ? crumb.textContent.split('›').map((x) => x.trim()).filter(Boolean).slice(1, -1).join(' › ') : '';
-    if (name && !end) camp.textContent = name;
+    if (name && !end) camp.textContent = document.getElementById('sps-pick') ? name.split(' \u00b7 ')[0] : name; // the area is in the list below
     if (RX && RX.viewer && !camp.querySelector('span')) camp.append(el('span', {textContent: 'View only'}));
   }
 
