@@ -138,5 +138,14 @@
   "HCM_RA_TEMPLATE_STOCK": "Weekly stock check",
   "HCM_RA_TEMPLATE_REFERRED": "Referred children",
   "HCM_RA_NEW_REPORT": "New report",
-  "HCM_RA_START_WITH": "Start with one of these:"
+  "HCM_RA_START_WITH": "Start with one of these:",
+  "HCM_RA_NOTIFICATIONS": "Notifications",
+  "HCM_RA_UNREAD": "unread",
+  "HCM_RA_MARK_ALL_READ": "Mark all as read",
+  "HCM_RA_NO_NOTIFICATIONS": "No notifications yet.",
+  "HCM_RA_DESKTOP_ALERTS": "Turn on desktop alerts",
+  "HCM_RA_NOTIFY_READY_TITLE": "Report ready",
+  "HCM_RA_NOTIFY_READY_TEXT": "Your report is ready.",
+  "HCM_RA_NOTIFY_FAILED_TITLE": "Report failed",
+  "HCM_RA_NOTIFY_FAILED_TEXT": "Your report could not be made. You can run it again."
 }

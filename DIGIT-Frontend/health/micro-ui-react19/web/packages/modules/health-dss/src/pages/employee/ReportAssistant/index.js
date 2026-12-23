@@ -5,11 +5,13 @@ import { HeaderComponent, Tab } from "@egovernments/digit-ui-components";
 import AssistantPopup from "../../../components/ReportAssistant/AssistantPopup";
 import Catalogue from "../../../components/ReportAssistant/Catalogue";
 import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
+import NotificationBell from "../../../components/ReportAssistant/NotificationBell";
 import ReportsTable from "../../../components/ReportAssistant/ReportsTable";
 import Select from "../../../components/ReportAssistant/Select";
 import { nameOf } from "../../../components/ReportAssistant/format";
 import "../../../components/ReportAssistant/reportAssistant.css";
 import { RA } from "../../../configs/reportAssistant/keys";
+import useNotifications from "../../../hooks/reportAssistant/useNotifications";
 import useReportJobs from "../../../hooks/reportAssistant/useReportJobs";
 import { saveReport } from "../../../services/reportAssistant/files";
 import { DEFAULT_REPORTS, SAMPLE_CAMPAIGNS, SAMPLE_TEMPLATES, reportById, sampleRows } from "../../../services/reportAssistant/mockData";
@@ -37,6 +39,7 @@ const ReportAssistant = () => {
   // The report just asked for, so that it can be pointed out in the table.
   const [highlight, setHighlight] = useState("");
   const { jobs, add, update, remove } = useReportJobs();
+  const { notifications, read, askPermission, canAsk } = useNotifications(jobs, t);
 
   const campaigns = campaignList(query.get("campaignNumber"), query.get("campaignName"));
   const campaign = campaigns.find((item) => item.number === campaignNumber);
@@ -78,6 +81,18 @@ const ReportAssistant = () => {
     }
   };
 
+  const jobOf = (notification) => jobs.find((job) => job.id === notification.objectRef.id);
+
+  /** Show the report a notification is about. */
+  const openNotification = (notification) => {
+    read([notification.id]);
+    const job = jobOf(notification);
+    if (!job) return;
+    if (job.campaign) setCampaignNumber(job.campaign);
+    setTab("reports");
+    setHighlight(job.id);
+  };
+
   const chatChoices = [
     ...DEFAULT_REPORTS.map((report) => ({ report, name: t(report.name), answers: {} })),
     ...templates.map((item) => ({ report: reportById(item.base), name: nameOf(item, t), answers: item.answers, columns: item.columns })),
@@ -86,7 +101,20 @@ const ReportAssistant = () => {
   return (
     <div className="ra">
       <div className="ra-main">
-        <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>
+        <div className="ra-title-row">
+          <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>
+          <NotificationBell
+            notifications={notifications}
+            subjectOf={(notification) => {
+              const job = jobOf(notification);
+              return job && nameOf(job, t);
+            }}
+            onOpen={openNotification}
+            onReadAll={() => read(notifications.map((item) => item.id))}
+            canAsk={canAsk}
+            onAskPermission={askPermission}
+          />
+        </div>
         <p className="ra-note">{t(RA.PROTOTYPE_NOTE)}</p>
         <section className="ra-panel ra-scope" aria-label={t(RA.CAMPAIGN)}>
           <Select

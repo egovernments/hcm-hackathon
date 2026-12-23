@@ -21,6 +21,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The new report's highlight now shows, and the chat button stays small after a report is closed.
 - The tenant is no longer shown: there is only one, and the top bar already names it.
 - The campaign dates are level with the middle of the campaign drop-down.
+- A notification bell with an unread count and a list: a report that finishes or fails appears there, opens the report when clicked, and can raise a desktop alert. Sample data, shaped like the report service contract.
 
 ### Report Assistant prototype (for UI and UX review)
 - The assistant now shows chat and preview side by side, takes a whole request in one sentence, shows what it understood as tags, changes the preview by chatting, shows progress steps and "How this was calculated", and fills the screen on a phone.
