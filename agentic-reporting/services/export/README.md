@@ -30,7 +30,7 @@ Errors are JSON `{"error", "message"}` with 400, 401, 403, 404, 413, 415, 429, 5
 
 ## Finished documents, from the report writer only
 
-`POST /render` with `{"document": {...}, "format": "docx"}` and no `spec` draws a finished document as Word, exactly as given. No data service is asked, and none of its text is kept or logged.
+`POST /render` with `{"document": {...}, "format": "docx"}` and no `spec` draws a finished document as Word, exactly as given (charts in a partner version hold the figure as written, not the full value). No data service is asked, and none of its text is kept or logged.
 
 - Only the writer (8527) can use it: header `X-Writer-Key`, from this machine. Otherwise 403. The key is read once at start from `platform/writer/state/keys/export.key` (`EXPORT_WRITER_KEY_FILE` for another place), so restart this service after a new key.
 - The person headers are needed as for any file. A wrong shape gives 400 and names the block.
@@ -84,6 +84,8 @@ A section with no `query.kind` but with `data.rows` (the neutral report model) i
 - Most people may not read the measure definitions, so `definitions` in `config.json` holds copies of the few needed here. A test fails when they differ from the published ones. Superset bundles for those people are fixed copies, and say so.
 - Status limits come from the pack's own status dimension at run time.
 - **Partner files**, by audience or by role: internal and unmarked measures go. Counts of people, visits and events from 1 to 9, rates on such counts, and some larger figures are held back. Targets and stock stay. The rule is in the file's notes.
+- **Stored equals printed** in partner files: the cell behind 83.5% holds 0.835, in every format. Internal files keep the full value.
+- **Numbers never break** across two lines in a table: a column is at least as wide as its longest number, total included. A table too wide for that gets smaller type, then a page on its side, then goes on in a second table under the first.
 - **No partner version from real data.** Partner files are made only from the data services listed as made up in `config.json` (`made_up_data`); any other is refused with 403 before it is asked anything. A finished document that mentions partners needs a header line starting with "Made-up data" or "Données fictives", else 403 `no_partner_version`. A test copy of the made-up data can be named with `EXPORT_MADE_UP_DATA`.
 - **One source for partner versions.** Whoever makes one, every number comes from 8535's partner address (`/api/campaign_partner`), which answers as a partner of that state would be answered; only national and state officers may (others: 403). If that address is missing, the file is refused; the ordinary address is never asked instead. A number beside it from elsewhere could give a left-out one away. This doesn't cover partner files made before 22 December 2026.
 - **Dates in partner versions.** Partners' totals have no days. A partner version of a report with dates covers the whole campaign, and the period line, notes and file name say so. A part that asks for a single day by itself is refused. Planned for all tools together: dates inside one cycle become that whole cycle.

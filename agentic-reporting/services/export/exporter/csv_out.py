@@ -1,4 +1,4 @@
-"""CSV for other tools. Raw values, one header row; facts about the file follow as "# " lines, as the data service does."""
+"""CSV for other tools. Raw values (partner versions: as printed), one header row; facts about the file follow as "# " lines, as the data service does."""
 import csv, io, re, zipfile
 
 from .fmt import plain

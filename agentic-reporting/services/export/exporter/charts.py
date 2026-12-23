@@ -94,12 +94,7 @@ def status_tone(v):
 
 def bar_fill(d, i):
     """A coverage bar in the colour of its place's status."""
-    return TONE_FILL["few"] if d["few"][i] else band_fill(d["series"][0][1][i])
-
-
-def band_fill(v):
-    b = policy.bands()
-    return TONE_FILL["none" if v is None else "bad" if v < b["low_below"] else "good" if v >= b["high_from"] else "warn"]
+    return TONE_FILL["few" if d["few"][i] else d["tones"][i] or "none"]
 
 
 def legend(c, x, y, w, names):
@@ -243,7 +238,7 @@ def draw_time(c, x, y, w, h, d, kind):
                 if d["words"][0][i]:
                     text(c, X(i), Y(0) + 3, fit(d["words"][0][i], "NSI", 6, slot), 6, "NSI", MUTED, align="center")
                 continue
-            c.setFillColor(HexColor(band_fill(v) if d["coverage"] else SERIES[0]))
+            c.setFillColor(HexColor(TONE_FILL[d["tones"][i] or "none"] if d["coverage"] else SERIES[0]))
             a, b = sorted((Y(0), Y(v)))
             c.rect(X(i) - bw / 2, a, bw, max(0.6, b - a), stroke=0, fill=1)
             s = number(v, d["format"])

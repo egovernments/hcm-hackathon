@@ -1,5 +1,5 @@
 """Numbers, dates and words as people read them. Every format uses these, so files agree."""
-import re, unicodedata
+import math, re, unicodedata
 import threading
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
@@ -174,6 +174,17 @@ def number(v, kind="number", signed=False):
     if abs(v) >= 100:
         return f"{sign}{v:,.0f}"
     return f"{sign}{v:,.1f}" if abs(v) >= 10 else f"{sign}{v:,.2f}"
+
+
+def printed(v, kind="number"):
+    """The number that `number` prints, as a number: 0.8353607 is printed 83.5%, so 0.835."""
+    if not isinstance(v, float) or not math.isfinite(v):
+        return v
+    if kind == "percent":
+        return round(float(f"{v * 100:.1f}") / 100, 4)
+    if kind == "geo":
+        return round(v, 2)  # about 1 km
+    return v if v.is_integer() else float(number(v, kind).replace(",", ""))
 
 
 def cell(v, col, short=False):

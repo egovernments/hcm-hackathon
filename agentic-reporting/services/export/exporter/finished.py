@@ -3,11 +3,26 @@ Nothing is asked of the data service, and nothing is added. Every string is plai
 import math, re
 
 from . import policy
-from .fmt import clean
+from .fmt import clean, printed
 from .lens import Denied
 from .model import BadSpec
 
 STATUS = ("low", "moderate", "high", "no_target", "low_activity")
+
+
+def as_shown(v, shown, unit):
+    """The value of a figure as it is written: 0.8353607 written "83.5%" or "83,5 %" is 0.835. Written another way, it is rounded as we would write it."""
+    if v is None:
+        return None
+    t = re.sub(r"[\s\u00a0\u202f%+]", "", shown).replace("\u2212", "-")
+    t = re.sub(r"[.,](?=\d{3}(?:\D|$))", "", t) if unit == "count" else t
+    try:
+        n = float(t.replace(",", ".")) / (100 if unit == "percent" else 1)
+        if abs(n - v) <= (.01 if unit == "percent" else max(1, abs(v) * .01)):
+            return round(n, 5)
+    except ValueError:
+        pass
+    return printed(v, "percent" if unit == "percent" else "number")
 
 
 def check(doc, lim, role=None):
@@ -117,7 +132,8 @@ def check(doc, lim, role=None):
     if not out["header"]:
         bad("header", "must say what the file is: at least one line")
     # For partners only from made-up data, and the header has to say so: real data is labelled as anonymised there, and in doubt it is refused.
-    if (role == "partner" or re.search(r"(?i)partner|partenaire", " ".join([out["title"] or "", out["subtitle"] or "", out["kind"] or "", *out["header"]]))) and not any(re.search(policy.config()["made_up_line"], h) for h in out["header"]):
+    partner = role == "partner" or bool(re.search(r"(?i)partner|partenaire", " ".join([out["title"] or "", out["subtitle"] or "", out["kind"] or "", *out["header"]])))
+    if partner and not any(re.search(policy.config()["made_up_line"], h) for h in out["header"]):
         raise Denied(403, policy.NO_PARTNER_VERSION)
     sw = obj({} if d.get("status_words") is None else d["status_words"], "status_words")
     out["status_words"] = {k: words(sw.get(k), f"status_words {k}", 40) for k in STATUS}
@@ -126,6 +142,10 @@ def check(doc, lim, role=None):
         bad("blocks", f"must hold at most {lim['charts']} charts")
     if sum(len(b["rows"]) for b in out["blocks"] if b["type"] == "table") > lim["table_rows_total"]:
         bad("blocks", f"must hold at most {lim['table_rows_total']} table rows in all")
+    if partner:  # what a partner file stores is what it prints: the chart holds the figure as written, not the full one
+        for b in out["blocks"]:
+            for r in b["rows"] if b["type"] == "chart" else ():
+                r["value"] = as_shown(r["value"], r["shown"], b["unit"])
     m = obj({} if d.get("method") is None else d["method"], "method")
     ms = [obj(x, f"method measure {i}") for i, x in enumerate(many(m.get("measures"), "method measures", 200), 1)]
     heads = [words(x, "method measures_columns", 80) for x in many(m.get("measures_columns"), "method measures_columns", 2, 2 if ms else 0)]

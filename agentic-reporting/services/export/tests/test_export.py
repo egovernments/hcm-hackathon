@@ -1953,7 +1953,8 @@ class PartnersOwnShare(unittest.TestCase):
             s = doc["sections"][0]; i = [c["key"] for c in s["columns"]].index("target_achievement"); self.assertNotIn("treated", [c["key"] for c in s["columns"]])
             for r in s["rows"]:
                 v, m = want[r[0] if d else 0]; same = v is not None and m["target"] is not None and m["target"] >= 10 and (v * m["target"] >= 10 if m["treated"] is None else abs(v * m["target"] - m["treated"]) < .01 and m["treated"] >= 10)
-                self.assertEqual(r[i], v if same else r[i] if v is None else small.FEW, r)
+                # The data service's own share, stored as it is printed (tests/test_stored.py); which ones are kept back is decided on the exact one.
+                self.assertEqual(r[i], round(float(f"{v * 100:.1f}") / 100, 4) if same else r[i] if v is None else small.FEW, r)
             self.assertTrue(any(isinstance(r[i], float) for r in s["rows"]))
 
 

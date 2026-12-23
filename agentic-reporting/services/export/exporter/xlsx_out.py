@@ -70,7 +70,7 @@ def render(doc):
         if doc["synthetic"]:
             ws.set_header("&R&8Synthetic data")
 
-    def sheet(name, sec, rows, note, tab=None, with_total=True):
+    def sheet(name, sec, rows, note, tab=None, with_total=True, tones=None):
         """Title row, header row, data from row 3: as in today's performance workbook."""
         cols = table_of(sec)[0]
         ws = wb.add_worksheet(name)
@@ -102,6 +102,7 @@ def render(doc):
         for i, w in enumerate(widths):
             ws.set_column(i + 1, i + 1, w)
         band = None if sec.get("grid") else (sec.get("band") or {}).get("col")
+        main = next((i for i, c in enumerate(cols) if c["label"] == sec["band"]["from"]), None) if band is not None and sec["band"]["derived"] else None
         for ri, r in enumerate(rows):
             bg = {"bg_color": PALE} if ri % 2 else {}
             ws.write_number(ri + 2, 0, ri + 1, F(font_color="#505A5F", align="center", bottom=1, bottom_color="#DDE2E5", **bg))
@@ -109,7 +110,8 @@ def render(doc):
                 x = {"bottom": 1, "bottom_color": "#DDE2E5", **bg}
                 if c["kind"] == "measure":
                     if isinstance(v, (int, float)):
-                        ws.write_number(ri + 2, i + 1, v, F(num_format=fm[i], **x))
+                        # A partner version is rounded, so its colour comes with the row; elsewhere a rule in the sheet sets it.
+                        ws.write_number(ri + 2, i + 1, v, F(num_format=fm[i], **x, **({"font_color": TONE[tones[ri]][0], "bold": True} if tones and i == main and tones[ri] else {})))
                     else:
                         ws.write_string(ri + 2, i + 1, "–" if v is None else str(v), F(align="right", **x))
                 elif c["kind"] == "time" and v:
@@ -137,7 +139,7 @@ def render(doc):
                 b_ = doc["bands"]
                 ci = next(i for i, c in enumerate(cols) if c["label"] == sec["band"]["from"])
                 cc = xl_col_to_name(ci + 1)
-                for t, rule in (("bad", f"{cc}3<{b_['low_below']}"), ("good", f"{cc}3>={b_['high_from']}"), ("warn", f"{cc}3>={b_['low_below']}")):
+                for t, rule in () if tones else (("bad", f"{cc}3<{b_['low_below']}"), ("good", f"{cc}3>={b_['high_from']}"), ("warn", f"{cc}3>={b_['low_below']}")):
                     ws.conditional_format(2, ci + 1, last, ci + 1, {"type": "formula", "criteria": f"=AND(ISNUMBER({cc}3),{rule})", "format": wb.add_format({"font_color": TONE[t][0], "bold": True}), "stop_if_true": True})
         tot = totals(sec) if with_total and rows else None
         if tot:
@@ -160,7 +162,8 @@ def render(doc):
         cols, rows = table_of(sec)
         name = names.get(sec["title"])
         note = " ".join(x for x in ((sec.get("takeaway") or "") + ("." if sec.get("takeaway") else ""), sec["note"], sec["message"]) if x)
-        ws, right = sheet(name, sec, rows, note)
+        own = next((t for t, c in zip(sec["tones"], cols) if c["label"] == sec["band"]["from"]), None) if sec.get("tones") and sec.get("band") and sec["band"]["derived"] and not sec.get("grid") else None
+        ws, right = sheet(name, sec, rows, note, tones=own)
         index.append((sec, name))
         ck = chartable(sec)
         at = max(right + 1, 2)
@@ -219,7 +222,7 @@ def render(doc):
             for word in sec["band"]["words"]:
                 hit = [r for r in rows if str(r[bi]).upper() == word.upper()]
                 nm = names.get(status_word(word))
-                sheet(nm, sec, hit, f"{status_word(word)}: {len(hit)} of {len(rows)}" if sec.get("whole", True) else f"{status_word(word)}: {len(hit)} in this list", TONE_FILL[tone(word) or "none"])
+                sheet(nm, sec, hit, f"{status_word(word)}: {len(hit)} of {len(rows)}" if sec.get("whole", True) else f"{status_word(word)}: {len(hit)} in this list", TONE_FILL[tone(word) or "none"], tones=[t for r, t in zip(rows, own) if str(r[bi]).upper() == word.upper()] if own else None)
                 index.append((None, nm, len(hit), status_word(word)))
 
     # Summary
@@ -303,7 +306,7 @@ def render(doc):
             continue
         r += 1
     ws.write_url(r, 0, "internal:'Definitions'!A1", link, "Definitions"); ws.write_string(r, 3, "What each number means and how it was worked out", F()); r += 1
-    ws.write_url(r, 0, "internal:'Data'!A1", link, "Data"); ws.write_string(r, 3, "Every figure as the data service sent it, not rounded: for pivot tables", F()); r += 2
+    ws.write_url(r, 0, "internal:'Data'!A1", link, "Data"); ws.write_string(r, 3, "Every figure as this file prints it: for pivot tables" if doc["audience"] == "partner" else "Every figure as the data service sent it, not rounded: for pivot tables", F()); r += 2
     for s in doc["sections"]:
         if s["text"]:
             ws.write_string(r, 0, s["title"], F(bold=True, font_size=12, font_color=NAVY)); r += 1
@@ -339,7 +342,7 @@ def render(doc):
     # Data
     ws = wb.add_worksheet("Data"); page(ws)
     heads = [("Section", 28), ("Row", 28), ("Split by", 26), ("Also", 26), ("Measure", 32), ("Value", 16), ("Name in the data", 24), ("Unit", 12)]
-    ws.merge_range(0, 0, 0, 7, "", title_f); ws.write_string(0, 0, f"Every figure as the data service sent it  |  {doc['campaign']}  |  {doc['upto']}" + ("  |  Synthetic data" if doc["synthetic"] else ""), title_f); ws.set_row(0, 24)
+    ws.merge_range(0, 0, 0, 7, "", title_f); ws.write_string(0, 0, ("Every figure as this file prints it" if doc["audience"] == "partner" else "Every figure as the data service sent it") + f"  |  {doc['campaign']}  |  {doc['upto']}" + ("  |  Synthetic data" if doc["synthetic"] else ""), title_f); ws.set_row(0, 24)
     for i, (h, w) in enumerate(heads):
         ws.write_string(1, i, h, head_l); ws.set_column(i, i, w)
     r, stop = 2, 200000

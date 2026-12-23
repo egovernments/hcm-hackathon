@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from zoneinfo import ZoneInfo
 from . import answer, fmt as words_, maps, places, policy, ranges, small, supplied
-from .fmt import at, cell, clean, day, label_value, number, one_line, parse_time, status_word, time_words, upto, when
+from .fmt import at, cell, clean, day, label_value, number, one_line, parse_time, printed, status_word, time_words, upto, when
 from .silent import CHANGE, COMPARED, COUNTS as RECORDS, CYCLE, FEW, LOST, NONE_SENT, SILENT, few_out
 from .lens import Denied, Lens, Listing, NotAsked, Refused, Unavailable
 
@@ -1250,6 +1250,24 @@ def write_out(spec, role, lens, fmt, now=None):
     if not doc["sections"]:
         doc["sections"].append({"id": "none", "title": "No parts for partners" if partner else "No parts to show", "note": "", "show": "text", "text": "Every part of this report is for internal use, so its partner version is empty. Its author can mark parts for partners." if partner else "No part of this report applies here. The notes say why.",
                                 "status": "text", "message": "", "columns": [], "rows": [], "query": {}, "total": 0})
+    return stored_as_printed(doc) if partner else doc
+
+
+def band_of(v):
+    """Which of the three coverage colours an exact share gets."""
+    b = policy.bands()
+    return None if not isinstance(v, (int, float)) else "bad" if v < b["low_below"] else "good" if v >= b["high_from"] else "warn"
+
+
+def stored_as_printed(doc):
+    """Partner versions: what a file stores is what it prints, so all formats agree. Done once, here, for every format: the cell behind 83.5%
+    holds 0.835, and so do charts, hidden sheets, workbooks inside Word and PowerPoint, CSV and Superset."""
+    for s in doc["sections"]:
+        # One list per column, not a dict: the document goes to the drawing process as JSON, where a number as a key would turn into text.
+        s["tones"] = [[band_of(r[i]) for r in s["rows"]] if c.get("format") == "percent" and c["kind"] == "measure" else None for i, c in enumerate(s["columns"])]
+        for t in (s, s.get("grid")):
+            if t:
+                t["rows"] = [[printed(v, c.get("format", "number")) if c["kind"] == "measure" else v for v, c in zip(r, t["columns"])] for r in t["rows"]]
     return doc
 
 
@@ -1331,6 +1349,7 @@ def chart_data(sec, max_groups=20):
     return {"cats": [cell(r[0], cols[0], short=True) for r in shown], "series": [(cols[i]["label"], [None if isinstance(r[i], str) else r[i] for r in shown]) for i in idx],
             "words": [[r[i] if isinstance(r[i], str) else "" for r in shown] for i in idx],
             "few": [str(r[sec["band"]["col"]]).upper() == "LOW ACTIVITY" for r in shown] if (sec.get("band") or {}).get("derived") and not sec.get("grid") else [False] * len(shown),
+            "tones": sec["tones"][idx[0]][:len(shown)] if not sec.get("grid") and sec.get("tones") and sec["tones"][idx[0]] else [None if isinstance(r[idx[0]], str) else band_of(r[idx[0]]) for r in shown],
             "format": cols[idx[0]].get("format", "number"), "label": next(c["label"] for c in sec["columns"] if c["key"] == sec["query"]["measure"]),
             "left_out_groups": len(rows) - len(shown), "left_out_series": len(cols) - 1 - len(idx) if sec.get("grid") else 0,
             "coverage": policy.matches(policy.bands()["coverage_measure"], sec["query"]["measure"]) and cols[idx[0]].get("format") == "percent" and sec.get("good") != "down"}
