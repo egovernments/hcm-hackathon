@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.migrate import ensure_schema_current
 from app.adapters.db.session import make_session_factory, transaction
-from app.adapters.hcm.boundary import BoundarySource, HcmBoundarySource
+from app.adapters.hcm.boundary import BoundarySource, HcmBoundarySource, HcmResponseError
 from app.adapters.llm import LLMProvider, build_llm
 from app.adapters.storage import FileStore, LocalFileStore
 from app.api.routes import mapping, microplans, pipeline_legacy, uploads
@@ -42,11 +42,6 @@ _STATUS = {
 
 # A request may be this much larger than the largest file: the form fields and separators around it.
 FORM_OVERHEAD_BYTES = 64 * 1024
-
-
-def _hcm_boundaries() -> BoundarySource:
-    s = get_settings()
-    return HcmBoundarySource(s.hcm_base_url, s.hcm_tenant_id, s.hcm_hierarchy_type, s.hcm_auth_token)
 
 
 def _prepare_database(factory: sessionmaker[Session]) -> None:
@@ -89,7 +84,7 @@ def create_app(
         max_body_size=settings.max_upload_bytes + FORM_OVERHEAD_BYTES,
     )
     app.state.session_factory = session_factory
-    app.state.boundaries = boundaries or _hcm_boundaries()
+    app.state.boundaries = boundaries or HcmBoundarySource(settings)
     app.state.file_store = file_store or LocalFileStore(settings.storage_dir)
     app.state.llm = llm or build_llm()
 
@@ -104,8 +99,9 @@ def create_app(
         errors = [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in exc.errors()]
         return JSONResponse({"detail": errors}, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
 
+    @app.exception_handler(HcmResponseError)
     @app.exception_handler(httpx.HTTPError)
-    async def hcm_failed(_: Request, exc: httpx.HTTPError) -> JSONResponse:
+    async def hcm_failed(_: Request, exc: Exception) -> JSONResponse:
         # Details go to the log only; the caller gets a generic message (no internal URLs or payloads).
         log.warning("HCM call failed: %s", exc)
         return JSONResponse({"detail": "The HCM request failed"}, status_code=status.HTTP_502_BAD_GATEWAY)

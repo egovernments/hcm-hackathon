@@ -28,12 +28,7 @@ _settings = get_settings()
 _graph = build_graph(
     Deps(
         llm=build_llm(),
-        boundaries=HcmBoundarySource(
-            _settings.hcm_base_url,
-            _settings.hcm_tenant_id,
-            _settings.hcm_hierarchy_type,
-            _settings.hcm_auth_token,
-        ),
+        boundaries=HcmBoundarySource(_settings),
     )
 )
 _plans: dict[str, dict[str, Any]] = {}

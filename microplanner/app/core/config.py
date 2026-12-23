@@ -41,7 +41,8 @@ class Settings(BaseSettings):
     hcm_tenant_id: str = "kb"
     hcm_hierarchy_type: str = "ADMIN"
     hcm_locale: str = "en_IN"
-    hcm_auth_token: str | None = None
+    hcm_auth_token: SecretStr | None = None
+    hcm_cache_seconds: float = Field(default=300, ge=0)  # boundaries change rarely; matching asks again
 
     # --- Storage ---
     storage_dir: Path = PROJECT_DIR / "var"  # uploaded files go to <storage_dir>/uploads/<plan>/
