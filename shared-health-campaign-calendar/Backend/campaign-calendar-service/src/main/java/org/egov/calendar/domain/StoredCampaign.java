@@ -47,4 +47,23 @@ public class StoredCampaign {
     List<Activity> activities;
     /** Filled only in a clash check: the boundary codes it shares with the checked campaign. */
     List<String> sharedBoundaryCodes;
+
+    /** Who it is shown as run by; see {@link #runBy(String, String, String)}. */
+    public String runBy() {
+        return runBy(organisationName, sourceSystem, externalId);
+    }
+
+    /** Pulled in from a partner's platform (see ConnectorService), whose ids start with the platform's name. */
+    public static boolean isPulledIn(String sourceSystem, String externalId) {
+        return SourceKind.of(sourceSystem) == SourceKind.OTHER_PLATFORM && externalId != null
+                && externalId.startsWith(sourceSystem.trim().toUpperCase(java.util.Locale.ROOT) + "-");
+    }
+
+    /**
+     * A campaign pulled in from another platform is shown as that platform's: its organisationName is only the partner
+     * who pulled it in (kept to compare campaigns), not who runs it. Any other campaign is its organisation's.
+     */
+    public static String runBy(String organisationName, String sourceSystem, String externalId) {
+        return isPulledIn(sourceSystem, externalId) ? sourceSystem.trim().toUpperCase(java.util.Locale.ROOT) : organisationName;
+    }
 }

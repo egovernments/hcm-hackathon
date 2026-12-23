@@ -90,6 +90,10 @@ export const calendarApi = {
   // Overlaps a campaign would have; saves nothing. CampaignDetails as for addToCalendar.
   checkCampaign: (details, token) =>
     request("/v1/clash/_check", { method: "POST", body: { RequestInfo: {}, CampaignDetails: details }, token }),
+  // Writes to the owner of a campaign the check found. message: { otherCampaignId, note, shareCampaign, shareContact }; both
+  // shares must be true. Answers { status: "QUEUED", organisationName }.
+  messageOwner: (details, message, token) =>
+    request("/v1/clash/_message", { method: "POST", body: { RequestInfo: {}, CampaignDetails: details, Message: message }, token }),
   // CampaignDetails: campaignName, projectType, startDate, endDate, areas [{ path }], sourceSystem (not HCM),
   // stage, organisationName, planUrl, activities. Answers { action, Campaign, ClashCheck }.
   addToCalendar: (details, token) =>

@@ -173,7 +173,7 @@ public class CampaignMapper {
                 .campaignNumber(c.getCampaignNumber())
                 .campaignName(c.getName())
                 .projectType(c.getProjectType())
-                .organisationName(c.getOrganisationName())
+                .organisationName(c.runBy())
                 .tags(c.getTags())
                 .planUrl(c.getPlanUrl())
                 .hierarchyType(c.getHierarchyType())

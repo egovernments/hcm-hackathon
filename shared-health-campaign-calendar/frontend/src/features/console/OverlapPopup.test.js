@@ -37,6 +37,7 @@ const MINE = {
 };
 const onEdit = jest.fn();
 const onPublish = jest.fn();
+const onSend = jest.fn();
 const open = (results, mine = MINE) =>
   render(
     <QueryClientProvider
@@ -47,6 +48,7 @@ const open = (results, mine = MINE) =>
         mine={mine}
         onEdit={onEdit}
         onPublish={onPublish}
+        onSend={onSend}
       />
     </QueryClientProvider>,
   );
@@ -195,8 +197,9 @@ describe("OverlapPopup", () => {
     expect(
       screen.queryByRole("button", { name: "SHCC_AC_OV_VIEW_THEIRS" }),
     ).toBeNull();
-    // No message step: the service cannot send one.
-    expect(screen.queryByRole("button", { name: /MESSAGE/ })).toBeNull();
+    // Its owner gave no email (contactable is not set): no message step, and it says so.
+    expect(screen.queryByRole("button", { name: "SHCC_AC_MSG_OPEN" })).toBeNull();
+    expect(screen.getByText("SHCC_AC_MSG_NO_CONTACT")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "SHCC_AC_ADD_ANYWAY" }));
     expect(onPublish).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "close" }));
@@ -224,6 +227,58 @@ describe("OverlapPopup", () => {
     expect(document.querySelector(".ma-them-head img").getAttribute("src")).toContain("/v1/partners/p1/logo");
     // The shared one is named too, not shown as the service's key.
     expect(screen.getByText("Place 1")).toBeInTheDocument();
+  });
+
+  describe("Send a Message", () => {
+    const press = (name) => fireEvent.click(screen.getByRole("button", { name }));
+    const openMessage = () => {
+      const r = result({ strength: "STRONG" });
+      r.match = { ...r.match, sameType: true, shares: { o1: { daysOverlapPct: 60, areasSharedPct: 40 } } };
+      open([{ ...r, otherCampaign: { ...r.otherCampaign, contactable: true } }]);
+      press("SHCC_AC_OV_VIEW_THEIRS");
+      press("SHCC_AC_MSG_OPEN");
+    };
+
+    it("sends only after both are agreed to, then offers to add the campaign", async () => {
+      onSend.mockResolvedValue({ status: "QUEUED" });
+      openMessage();
+      expect(screen.getByText("SHCC_AC_MSG_STRONG")).toBeInTheDocument();
+      expect(screen.getByText("SHCC_AC_MSG_DAYS")).toBeInTheDocument();
+      expect(screen.getByText("SHCC_AC_MSG_TYPE_SAME")).toBeInTheDocument();
+      const [campaign, contact] = screen.getAllByRole("checkbox");
+      expect(campaign).not.toBeChecked();
+      expect(screen.getByRole("button", { name: "SHCC_AC_MSG_SEND" })).toBeDisabled();
+      fireEvent.click(campaign);
+      expect(screen.getByRole("button", { name: "SHCC_AC_MSG_SEND" })).toBeDisabled();
+      fireEvent.click(contact);
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: " Share teams? " } });
+      press("SHCC_AC_MSG_SEND");
+      expect(await screen.findByText("SHCC_AC_MSG_SENT_TITLE")).toBeInTheDocument();
+      expect(onSend).toHaveBeenCalledWith({ otherCampaignId: "o1", note: "Share teams?", shareCampaign: true, shareContact: true });
+      press("SHCC_AC_MSG_ADD_MINE");
+      expect(onPublish).toHaveBeenCalledTimes(1);
+    });
+
+    it("says a campaign pulled in from a platform is that platform's, and the message is for who added it", () => {
+      const r = result();
+      open([{ ...r, otherCampaign: { ...r.otherCampaign, organisationName: "DHIS2", sourceSystem: "DHIS2", contactable: true } }]);
+      press("SHCC_AC_OV_VIEW_THEIRS");
+      expect(screen.getAllByText("DHIS2").length).toBeGreaterThan(0);
+      press("SHCC_AC_MSG_OPEN");
+      expect(screen.queryByText("DHIS2")).toBeNull();
+    });
+
+    it("keeps what was written when it could not be sent, and says why", async () => {
+      onSend.mockRejectedValue(Object.assign(new Error("x"), { code: "ALREADY_MESSAGED" }));
+      openMessage();
+      screen.getAllByRole("checkbox").forEach((c) => fireEvent.click(c));
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hello" } });
+      press("SHCC_AC_MSG_SEND");
+      expect(await screen.findByText("SHCC_AC_MSG_ERR_ALREADY")).toBeInTheDocument();
+      expect(screen.getByRole("textbox")).toHaveValue("Hello");
+      press("SHCC_AC_MSG_CANCEL");
+      expect(screen.getByRole("button", { name: "SHCC_AC_MSG_OPEN" })).toBeInTheDocument();
+    });
   });
 
   it("names a boundary from its key and leaves codes alone", () => {

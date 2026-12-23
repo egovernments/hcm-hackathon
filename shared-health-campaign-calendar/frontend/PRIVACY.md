@@ -11,6 +11,7 @@ checked. The calendar service (`../Backend`) has its own rules for what it store
 | Public visitor | Nothing. Browsing the calendar needs no account. | Campaign searches go to the calendar service (`src/services/calendarApi.js`). |
 | Visitor who follows a country | Their email address. | Only to the calendar service (`POST /v1/subscriptions/_subscribe`), which emails a link to confirm before anything else is sent. |
 | Partner who signs in | Their Google account, on Google's own sign-in page (`src/features/console/googleSignIn.js`). The site never sees their Google password. | Google sends the person back with an ID token in the address's `#` part, which never reaches any server. The site takes it out of the address at once, sends it once to the calendar service (`POST /v1/auth/google`) and then drops it. |
+| Partner who sends a message about an overlap | Their name, email address, organisation, the campaign they are adding (name, type and dates, and the boundaries both share) and a note, if they write one. | To the calendar service (`POST /v1/clash/_message`), which emails it to the owner of the other campaign. Only after the partner ticks both agreements in the popup (`src/features/console/OverlapPopup.js`); the service checks them again. The owner's email address is never shown to the partner. |
 | Partner who adds a logo | Their organisation's logo. | To the calendar service (`POST /v1/auth/me`). It is public: anyone can see it with that partner's campaigns. |
 
 ## Analytics (Google Tag Manager and Google Analytics 4)

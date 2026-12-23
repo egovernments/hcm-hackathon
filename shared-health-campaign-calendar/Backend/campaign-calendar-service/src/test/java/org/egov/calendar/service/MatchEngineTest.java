@@ -123,19 +123,29 @@ class MatchEngineTest {
         assertThat(m.calculation()).startsWith("Place 50 x 1/1 = 50.");
     }
 
+    private static Side round(String origin, String series, String first, String last) {
+        return new Side("SMC", origin, series, SourceKind.HCM, Stage.PLANNED, LocalDate.parse(first), LocalDate.parse(last), "SMC", "SMC");
+    }
+
     @Test
-    void roundsOfOneCampaignAreNotCompared_butOnlyForTheSameOwner() {
-        Side r1 = new Side("SMC round 1", "org:nmep", "smc-2027", SourceKind.HCM, Stage.CONFIRMED,
-                LocalDate.parse("2027-03-10"), LocalDate.parse("2027-03-14"), "SMC", "SMC");
-        Side r2 = new Side("SMC round 2", "org:nmep", "smc-2027", SourceKind.HCM, Stage.CONFIRMED,
-                LocalDate.parse("2027-03-20"), LocalDate.parse("2027-03-24"), "SMC", "SMC");
-        assertThat(MatchEngine.evaluate(r1, r2, SAME_AREA, DEFAULT, TODAY)).isNull();
-        Side otherOwnerSameSeries = new Side("SMC partner", "org:partner", "smc-2027", SourceKind.OTHER_PLATFORM,
-                Stage.PLANNED, LocalDate.parse("2027-03-20"), LocalDate.parse("2027-03-24"), "SMC", "SMC");
-        assertThat(MatchEngine.evaluate(r1, otherOwnerSameSeries, SAME_AREA, DEFAULT, TODAY)).isNotNull();
-        Side sameOwnerSameName = new Side("SMC round 1", "org:nmep", null, SourceKind.HCM, Stage.CONFIRMED,
-                LocalDate.parse("2027-03-12"), LocalDate.parse("2027-03-14"), "SMC", "SMC");
-        assertThat(MatchEngine.evaluate(r1, sameOwnerSameName, SAME_AREA, DEFAULT, TODAY)).isNull();
+    void roundsOfOneSeriesAreNotCompared_unlessTheyShareADay() {
+        Side r1 = round("HCM|ng", "smc-2027", "2027-03-10", "2027-03-14");
+        assertThat(MatchEngine.evaluate(r1, round("HCM|ng", "SMC-2027 ", "2027-03-20", "2027-03-24"), SAME_AREA, DEFAULT, TODAY)).isNull();
+        // the same id elsewhere is another series, and no id is no series
+        assertThat(MatchEngine.evaluate(r1, round("CSV|", "smc-2027", "2027-03-20", "2027-03-24"), SAME_AREA, DEFAULT, TODAY)).isNotNull();
+        assertThat(MatchEngine.evaluate(round("HCM|ng", null, "2027-03-10", "2027-03-14"),
+                round("HCM|ng", null, "2027-03-20", "2027-03-24"), SAME_AREA, DEFAULT, TODAY)).isNotNull();
+        assertThat(MatchEngine.evaluate(r1, round("HCM|ng", "smc-2027", "2027-03-14", "2027-03-18"), SAME_AREA, DEFAULT, TODAY)).isNotNull();
+    }
+
+    @Test
+    void theSameNameOnTheSameDaysIsAnOverlap() {
+        // two people each added "Polio vaccination" in the calendar: 24-29 and 24-26
+        Side a = side("Polio vaccination", "MANUAL|", "POLIO", "2027-03-24", "2027-03-29", Stage.CONFIRMED, SourceKind.PAPER);
+        Side b = side("Polio vaccination", "MANUAL|", "POLIO", "2027-03-24", "2027-03-26", Stage.CONFIRMED, SourceKind.PAPER);
+        var m = MatchEngine.evaluate(a, b, SAME_AREA, DEFAULT, TODAY);
+        assertThat(m.score()).isEqualTo(85);
+        assertThat(m.strength()).isEqualTo(Strength.STRONG);
     }
 
     @Test

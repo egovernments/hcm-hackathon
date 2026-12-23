@@ -338,7 +338,8 @@ public class ClashRepository {
                 .sourceSystem(rs.getString(p + "source_system"))
                 .campaignName(rs.getString(p + "name"))
                 .projectType(rs.getString(p + "project_type"))
-                .organisationName(rs.getString(p + "organisation_name"))
+                .organisationName(org.egov.calendar.domain.StoredCampaign.runBy(rs.getString(p + "organisation_name"),
+                        rs.getString(p + "source_system"), rs.getString(p + "external_id")))
                 .status(rs.getString(p + "status"))
                 .startDate(rs.getLong(p + "start_date"))
                 .endDate(rs.getLong(p + "end_date"))

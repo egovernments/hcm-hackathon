@@ -11,7 +11,7 @@ const AHEAD = 90; // days: "the next 3 months"
 /** The countries of the partner's campaigns (known ones only). */
 export const countriesOf = (mine) => [...new Set(mine.map((c) => c.countryKey).filter(Boolean))];
 
-/** Other organisations' campaigns that are not finished, in the partner's countries, on the same days as one of theirs. */
+/** Campaigns others added (a colleague's too) that are not finished, in the partner's countries, on the same days as one of theirs. */
 export const sameDays = (mine, all, today) => {
   const ids = new Set(mine.map((c) => c.id));
   const out = [];
@@ -20,7 +20,6 @@ export const sameDays = (mine, all, today) => {
     const sa = span(a);
     all.forEach((b) => {
       if (ids.has(b.id) || b.countryKey !== a.countryKey) return;
-      if (a.organisation && b.organisation && a.organisation === b.organisation) return;
       const sb = span(b);
       const from = Math.max(sa.s, sb.s, today);
       const to = Math.min(sa.e, sb.e);

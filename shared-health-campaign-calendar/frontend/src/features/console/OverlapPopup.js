@@ -1,9 +1,9 @@
 /**
  * The overlap popup (design prototype MatchAlert): campaigns already on the calendar on the same days, from the
  * service's check (POST /v1/clash/_check, nothing saved). A side-by-side table with a Result per row, then what
- * the partner can do; "View Their Campaign" opens the other campaign's details in a popup of their own. The cross
- * closes either popup to go back and edit; "Skip and Add My Campaign" adds it.
- * The prototype's "Send a Message" step is left out: the calendar service has no way to send one yet.
+ * the partner can do; "View Their Campaign" opens the other campaign's details in a popup of their own, and "Send a
+ * Message" writes to its owner (POST /v1/clash/_message) once the partner agreed to share their campaign and contact.
+ * The cross closes any of these popups to go back and edit; "Skip and Add My Campaign" adds it.
  */
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -18,6 +18,7 @@ import { calendarApi } from "../../services/calendarApi";
 import { fmtRange, toDay } from "../calendar-view/dates";
 import { areasOf, mapCalendarCampaign } from "../calendar-view/mapCalendarCampaign";
 import { OrgBadge } from "../calendar-view/parts";
+import { AddIcon } from "./addIcons";
 import { diseaseGroupOf, typeOf } from "./addCampaign";
 import { deepestAreas, titleCase } from "./campaignEdit";
 import { useConsoleText } from "./useConsole";
@@ -28,6 +29,14 @@ const STAGE = {
   CONFIRMED: "SHCC_AC_STAGE_CONFIRMED",
   ONGOING: "SHCC_AC_STAGE_ONGOING",
 };
+
+/** What went wrong with a message, by the service's code; anything else is the general one. */
+const SEND_ERRORS = {
+  ALREADY_MESSAGED: "SHCC_AC_MSG_ERR_ALREADY",
+  TOO_MANY_MESSAGES: "SHCC_AC_MSG_ERR_LIMIT",
+  NO_CONTACT: "SHCC_AC_MSG_NO_CONTACT",
+};
+const NO_DRAFT = { note: "", shareCampaign: false, shareContact: false };
 
 /** How many of the other campaign's boundaries are named; the rest are counted. */
 const MAX_PLACES = 12;
@@ -46,10 +55,14 @@ export const headingOf = (results) => {
 /**
  * mine: { name, disease (group code), type (code), start, end (YYYY-MM-DD), boundaries (count), country (name) }.
  */
-const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
+const OverlapPopup = ({ results, mine, busy, onEdit, onPublish, onSend }) => {
   const { t, n } = useConsoleText();
   const [at, setAt] = useState(0);
-  const [pane, setPane] = useState("compare"); // compare | view
+  const [pane, setPane] = useState("compare"); // compare | view | message | sent
+  const [draft, setDraft] = useState(NO_DRAFT);
+  const [sentTo, setSentTo] = useState([]); // ids of the campaigns whose owner was written to
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
   const box = useRef(null);
   const otherId = results[Math.min(at, results.length - 1)].otherCampaign?.id;
   // The check gives only what is shared: the logo and every boundary come from the campaign's own details.
@@ -73,6 +86,11 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
     o.campaignNumber ||
     t("SHCC_AC_OV_A_CAMPAIGN");
   const theirOrg = o.organisationName || t("SHCC_AC_OV_AN_ORGANISATION");
+  // A campaign pulled in from a platform names the platform, but a message goes to the team that added it.
+  const recipient =
+    o.organisationName && o.organisationName === o.sourceSystem
+      ? t("SHCC_AC_MSG_THEIR_TEAM", { source: o.organisationName })
+      : theirOrg;
   const theirGroup = diseaseGroupOf(theirType?.disease);
   const mineGroup = diseaseGroupOf(mine.disease);
   const mineRange = range(toDay(mine.start), toDay(mine.end));
@@ -160,9 +178,162 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
     />
   );
 
+  const send = async () => {
+    setSending(true);
+    setSendError("");
+    try {
+      await onSend({ otherCampaignId: o.id, ...draft, note: draft.note.trim() });
+      setSentTo((x) => [...x, o.id]);
+      setDraft(NO_DRAFT);
+      setPane("sent");
+    } catch (error) {
+      setSendError(t(SEND_ERRORS[error?.code] || "SHCC_AC_MSG_ERR_FAILED"));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (pane === "sent") {
+    return (
+      <PopUp
+        className="ma-ok"
+        onClose={onEdit}
+        onOverlayClick={onEdit}
+        footerChildren={[
+          <Button
+            key="add"
+            variation="primary"
+            label={t("SHCC_AC_MSG_ADD_MINE")}
+            onClick={onPublish}
+            isDisabled={busy}
+          />,
+        ]}
+      >
+        <div
+          className="ma ma-ok-body"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ma-ok-h"
+          aria-describedby="ma-ok-p"
+          ref={box}
+          tabIndex={-1}
+        >
+          <span className="ma-ok-ic">
+            <AddIcon name="checkCircle" size={72} />
+          </span>
+          <h2 id="ma-ok-h">{t("SHCC_AC_MSG_SENT_TITLE")}</h2>
+          <p id="ma-ok-p">{t("SHCC_AC_MSG_SENT_TEXT", { org: recipient })}</p>
+        </div>
+      </PopUp>
+    );
+  }
+
+  if (pane === "message") {
+    const msgHeading = t("SHCC_AC_MSG_TITLE", { org: recipient });
+    const share = match.shares?.[o.id] || {};
+    const lines = [
+      share.daysOverlapPct > 0 && t("SHCC_AC_MSG_DAYS", { pct: share.daysOverlapPct }),
+      share.areasSharedPct > 0 &&
+        t("SHCC_AC_MSG_BOUNDARIES", { pct: share.areasSharedPct }),
+      t(match.sameType ? "SHCC_AC_MSG_TYPE_SAME" : "SHCC_AC_MSG_TYPE_OTHER"),
+    ].filter(Boolean);
+    const consent = (key, label) => (
+      <label className="ma-ck">
+        <input
+          type="checkbox"
+          checked={draft[key]}
+          onChange={(e) => {
+            const on = e.target.checked;
+            setDraft((x) => ({ ...x, [key]: on }));
+          }}
+        />
+        <span>{t(label, { org: recipient })}</span>
+      </label>
+    );
+    return (
+      <PopUp
+        className="ma-side"
+        heading={msgHeading}
+        description={t("SHCC_AC_MSG_LEAD", { org: recipient })}
+        onClose={onEdit}
+        onOverlayClick={onEdit}
+        footerChildren={[
+          <Button
+            key="cancel"
+            variation="secondary"
+            label={t("SHCC_AC_MSG_CANCEL")}
+            onClick={() => {
+              setSendError("");
+              setPane("view");
+            }}
+            isDisabled={sending}
+          />,
+          <Button
+            key="send"
+            variation="primary"
+            label={t(sending ? "SHCC_AC_MSG_SENDING" : "SHCC_AC_MSG_SEND")}
+            onClick={send}
+            isDisabled={sending || !(draft.shareCampaign && draft.shareContact)}
+          />,
+        ]}
+      >
+        <div
+          className="ma ma-msg"
+          role="dialog"
+          aria-modal="true"
+          aria-label={msgHeading}
+          ref={box}
+          tabIndex={-1}
+        >
+          <div
+            className={`ma-msg-box ${r.strength === "STRONG" ? "is-strong" : "is-good"}`}
+          >
+            <strong>
+              {t(r.strength === "STRONG" ? "SHCC_AC_MSG_STRONG" : "SHCC_AC_MSG_GOOD", {
+                score: r.matchScore ?? 0,
+              })}
+            </strong>
+            <ul>
+              {lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+          <label htmlFor="ma-note" className="ma-msg-label">
+            {t("SHCC_AC_MSG_NOTE")}{" "}
+            <span className="ac-opt">{t("SHCC_AC_OPTIONAL")}</span>
+          </label>
+          <textarea
+            id="ma-note"
+            className="ma-note-in"
+            rows={3}
+            maxLength={1000}
+            value={draft.note}
+            onChange={(e) => {
+              const note = e.target.value;
+              setDraft((x) => ({ ...x, note }));
+            }}
+          />
+          {/* Nothing is shared unless the partner ticks it; the service checks both too. */}
+          <fieldset className="ma-consent">
+            <legend className="ma-sr">
+              {t("SHCC_AC_MSG_CONSENT", { org: recipient })}
+            </legend>
+            {consent("shareCampaign", "SHCC_AC_MSG_SHARE_CAMPAIGN")}
+            {consent("shareContact", "SHCC_AC_MSG_SHARE_CONTACT")}
+          </fieldset>
+          <div role="alert">
+            {sendError && <p className="ma-msg-err">{sendError}</p>}
+          </div>
+        </div>
+      </PopUp>
+    );
+  }
+
   // Their campaign is a popup of its own: the alert closes, the draft stays as it is.
   if (pane === "view") {
     const sideHeading = t("SHCC_AC_OV_THEIR_CAMPAIGN");
+    const canMessage = Boolean(onSend && o.id && o.contactable);
     const full = mapCalendarCampaign(details.data?.Campaign);
     const places = deepestAreas(areasOf(details.data)).map(placeName);
     const sharedNames = (r.sharedBoundaries || []).map(placeName).join(", ");
@@ -173,7 +344,18 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
         description={t("SHCC_AC_OV_THEIR_LEAD", { org: theirOrg })}
         onClose={onEdit}
         onOverlayClick={onEdit}
-        footerChildren={[skip]}
+        footerChildren={[
+          skip,
+          canMessage && !sentTo.includes(o.id) && (
+            <Button
+              key="msg"
+              variation="primary"
+              icon="Email"
+              label={t("SHCC_AC_MSG_OPEN")}
+              onClick={() => setPane("message")}
+            />
+          ),
+        ].filter(Boolean)}
       >
         <div
           className="ma"
@@ -236,6 +418,9 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
               </div>
             </dl>
           </div>
+          {onSend && !canMessage && (
+            <p className="ma-note">{t("SHCC_AC_MSG_NO_CONTACT")}</p>
+          )}
         </div>
       </PopUp>
     );
@@ -312,6 +497,7 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
               selectedOption={String(at)}
               onSelect={(code) => {
                 setAt(Number(code));
+                setDraft(NO_DRAFT);
                 setPane("compare");
               }}
             />

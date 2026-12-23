@@ -130,6 +130,8 @@ public class CalendarProperties {
         private int maxFlagsPerEmail = 3;
         /** Most confirmation emails to one address per day. */
         private int maxVerifyEmailsPerDay = 5;
+        /** Most messages one partner can send to other campaigns' owners per day. */
+        private int maxMessagesPerDay = 10;
     }
 
     /** Calendar files (.ics). Days are worked out in {@link #timezone}. */

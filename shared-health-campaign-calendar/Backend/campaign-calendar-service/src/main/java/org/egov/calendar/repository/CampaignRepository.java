@@ -32,6 +32,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CampaignRepository {
 
+    /** StoredCampaign.runBy in SQL, lower case: a campaign pulled in from another platform is that platform's. */
+    private static final String RUN_BY = "lower(CASE WHEN upper(c.source_system) NOT IN ('HCM', 'MANUAL', 'PAPER', 'FORM', "
+            + "'SELF_REPORTED', 'CALENDAR', 'CSV') AND starts_with(c.external_id, upper(c.source_system) || '-') "
+            + "THEN c.source_system ELSE c.organisation_name END)";
+
     private static final String COLUMNS = "c.id, c.tenant_id, c.source_system, c.external_id, c.campaign_number, "
             + "c.name, c.project_type, c.organisation_name, c.hierarchy_type, c.status, c.start_date, c.end_date, "
             + "c.created_time, c.last_modified_time, c.tags, c.plan_url, c.campaign_type, c.owner_stage, c.series_id, "
@@ -370,7 +375,7 @@ public class CampaignRepository {
             args.add(SqlArray.ofText(s.getShownCountries()));
         }
         if (s.getOrganisations() != null && s.getOrganisations().stream().anyMatch(StringUtils::hasText)) {
-            where.append(" AND lower(c.organisation_name) = ANY(?)");
+            where.append(" AND ").append(RUN_BY).append(" = ANY(?)");
             args.add(SqlArray.ofText(s.getOrganisations().stream().filter(StringUtils::hasText)
                     .map(o -> o.trim().toLowerCase(Locale.ROOT)).distinct().toList()));
         }

@@ -646,6 +646,15 @@ const ManualForm = ({ organisation = "", onBack }) => {
             requestAnimationFrame(() => opener.current?.focus?.());
           }}
           onPublish={add}
+          onSend={(message) =>
+            authed((token) =>
+              calendarApi.messageOwner(
+                toDetails(d, { organisation, today, eventName }),
+                message,
+                token,
+              ),
+            )
+          }
         />
       )}
     </>

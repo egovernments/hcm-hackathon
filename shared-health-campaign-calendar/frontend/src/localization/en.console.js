@@ -55,7 +55,7 @@ const enConsole = {
   SHCC_CS_VIEW_ALL_MINE: "View All My Campaigns",
   SHCC_CS_NO_CAMPAIGNS_YET: "You have not added a campaign yet.",
   SHCC_CS_SAME_DAYS_TITLE: "Campaigns on the same days as yours",
-  SHCC_CS_SAME_DAYS_LEAD: "Other organisations’ campaigns in the same country. Talk to them about delivering together.",
+  SHCC_CS_SAME_DAYS_LEAD: "Campaigns others added in the same country. Talk to them about delivering together.",
   SHCC_CS_BY_ORG: "{{what}} by {{org}}",
   SHCC_CS_AN_ORGANISATION: "Organisation not given",
   SHCC_CS_SAME_DAYS_AS: "Same days as your {{what}}: {{dates}}, in {{place}}",

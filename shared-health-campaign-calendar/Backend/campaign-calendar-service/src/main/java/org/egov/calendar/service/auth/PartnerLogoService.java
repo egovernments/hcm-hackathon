@@ -95,7 +95,7 @@ public class PartnerLogoService {
         Map<UUID, String> out = new HashMap<>();
         for (StoredCampaign c : campaigns) {
             PartnerLogoRepository.Owner o = c.getCreatedBy() == null ? null : owners.get(c.getCreatedBy());
-            if (o != null && sameOrganisation(o.organisation(), c.getOrganisationName())) {
+            if (o != null && sameOrganisation(o.organisation(), c.runBy())) {
                 out.put(c.getId(), path(c.getCreatedBy(), o.updatedTime()));
             }
         }
