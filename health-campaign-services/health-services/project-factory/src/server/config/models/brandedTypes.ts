@@ -25,3 +25,18 @@ export type IndividualId = Brand<string, "IndividualId">;
 export type MdmsSchemaCode = Brand<string, "MdmsSchemaCode">;
 
 export type AppModuleName = Brand<string, "AppModuleName">;
+
+export type BoundaryCode = Brand<string, "BoundaryCode">;
+
+export type IntegratedTaskCode = Brand<string, "IntegratedTaskCode">;
+
+/** Code the field app saves on a delivery: the task code, plus the round for tasks with several rounds. */
+export type InterventionCode = Brand<string, "InterventionCode">;
+
+export type HierarchyType = Brand<string, "HierarchyType">;
+
+export type ProjectTypeCode = Brand<string, "ProjectTypeCode">;
+
+export type ProductVariantId = Brand<string, "ProductVariantId">;
+
+export type EpochMs = Brand<number, "EpochMs">;

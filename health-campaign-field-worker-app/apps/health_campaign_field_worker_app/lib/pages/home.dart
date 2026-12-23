@@ -71,6 +71,9 @@ import '../utils/debound.dart';
 import '../utils/eligibility_navigation_executor.dart';
 import '../utils/environment_config.dart';
 import '../utils/feature_flags.dart';
+import '../integrated_campaign/integrated_config_store.dart';
+import '../integrated_campaign/integrated_entry.dart';
+import '../integrated_campaign/integrated_strings.dart';
 import '../utils/flow_navigation_utils.dart';
 import '../utils/function_registries.dart';
 import '../utils/i18_key_constants.dart' as i18;
@@ -177,12 +180,23 @@ class _HomePageState extends LocalizedState<HomePage> {
   /// still-running inner one.
   int _openModuleOwners = 0;
 
+  void _onIntegratedSettingsChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   initState() {
     super.initState();
 
     // Check if the user needs face enrollment (first time after login).
     _checkFaceEnrollment();
+
+    // Integrated campaign settings are kept on the device per project; read
+    // them once so the tile can show, and redraw when they change.
+    IntegratedConfigStore.changes.addListener(_onIntegratedSettingsChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) IntegratedCampaignEntry.loadForSelectedProject(context);
+    });
 
     // If background service was killed with the app, release orphaned lock
     // and restart the service.
@@ -1580,6 +1594,7 @@ class _HomePageState extends LocalizedState<HomePage> {
   //  Be sure to cancel subscription after you are done
   @override
   dispose() {
+    IntegratedConfigStore.changes.removeListener(_onIntegratedSettingsChanged);
     subscription.cancel();
     stockDownloadProgress.close();
     _hideLoader();
@@ -2193,6 +2208,183 @@ class _HomePageState extends LocalizedState<HomePage> {
     );
   }
 
+  /// Opens the registration flow of the selected project.
+  ///
+  /// The beneficiary tile and the integrated-visit screen ("register a new
+  /// family") both start it. With [waitUntilClosed] the future completes when
+  /// the worker leaves the flow, so the caller can reload its list.
+  Future<void> _openRegistration(
+    BuildContext ctx,
+    bool isPolio, {
+    bool waitUntilClosed = false,
+  }) async {
+    Future<Object?>? closed;
+    await _openModule(() async {
+      final moduleName = isPolio
+          ? 'hcm-householdstrategy-${context.selectedProject.referenceID},hcm-beneficiary'
+          : 'hcm-registration-${context.selectedProject.referenceID},hcm-beneficiary';
+      triggerLocalization(module: moduleName);
+      isTriggerLocalisation = false;
+
+      final prefs = await SharedPreferences.getInstance();
+      final schemaJsonRaw = prefs.getString('app_config_schemas');
+
+      FlowBuilderSingleton().setPersistenceConfiguration(
+          persistenceConfiguration:
+              PersistenceConfiguration.offlineFirst);
+      WidgetRegistry.initialize();
+      CrudBlocSingleton().setData(
+        crudService: DigitCrudService(
+          context: ctx,
+          relationshipMap: [
+            const RelationshipMapping(
+                from: 'name',
+                to: 'individual',
+                localKey: 'individualClientReferenceId',
+                foreignKey: 'clientReferenceId'),
+            const RelationshipMapping(
+                from: 'identifier',
+                to: 'individual',
+                localKey: 'individualClientReferenceId',
+                foreignKey: 'clientReferenceId'),
+            const RelationshipMapping(
+                from: 'householdMember',
+                to: 'individual',
+                localKey: 'individualClientReferenceId',
+                foreignKey: 'clientReferenceId'),
+            const RelationshipMapping(
+                from: 'address',
+                to: 'household',
+                localKey: 'relatedClientReferenceId',
+                foreignKey: 'clientReferenceId'),
+            const RelationshipMapping(
+                from: 'householdMember',
+                to: 'household',
+                localKey: 'householdClientReferenceId',
+                foreignKey: 'clientReferenceId'),
+            const RelationshipMapping(
+                from: 'projectBeneficiary',
+                to: 'task',
+                localKey: 'clientReferenceId',
+                foreignKey: 'projectBeneficiaryClientReferenceId'),
+            const RelationshipMapping(
+                from: 'identifier',
+                to: 'hFReferral',
+                localKey: 'identifierId',
+                foreignKey: 'beneficiaryId'),
+            if (FlowBuilderSingleton().beneficiaryType ==
+                BeneficiaryType.household)
+              const RelationshipMapping(
+                from: 'projectBeneficiary',
+                to: 'household',
+                localKey: 'beneficiaryClientReferenceId',
+                foreignKey: 'clientReferenceId',
+              )
+            else
+              const RelationshipMapping(
+                from: 'projectBeneficiary',
+                to: 'individual',
+                localKey: 'beneficiaryClientReferenceId',
+                foreignKey: 'clientReferenceId',
+              ),
+          ],
+          nestedModelMappings: [
+            const NestedModelMapping(
+              rootModel: 'individual',
+              fields: {
+                'name': NestedFieldMapping(
+                  table: 'name',
+                  localKey: 'clientReferenceId',
+                  foreignKey: 'individualClientReferenceId',
+                  type: NestedMappingType.one,
+                ),
+                'address': NestedFieldMapping(
+                  table: 'address',
+                  localKey: 'clientReferenceId',
+                  foreignKey: 'relatedClientReferenceId',
+                  type: NestedMappingType.many,
+                ),
+                'identifiers': NestedFieldMapping(
+                  table: 'identifier',
+                  localKey: 'clientReferenceId',
+                  foreignKey: 'individualClientReferenceId',
+                  type: NestedMappingType.many,
+                ),
+              },
+            ),
+            const NestedModelMapping(
+              rootModel: 'household',
+              fields: {
+                'address': NestedFieldMapping(
+                  table: 'address',
+                  localKey: 'clientReferenceId',
+                  foreignKey: 'relatedClientReferenceId',
+                  type: NestedMappingType.one,
+                ),
+              },
+            ),
+            const NestedModelMapping(
+              rootModel: 'task',
+              fields: {
+                'resource': NestedFieldMapping(
+                  table: 'resource',
+                  localKey: 'taskclientReferenceId',
+                  foreignKey: 'clientReferenceId',
+                  type: NestedMappingType.many,
+                ),
+              },
+            ),
+          ],
+          searchEntityRepository: ctx.read<SearchEntityRepository>(),
+        ),
+        dynamicEntityModelListener: EntityModelMapMapper(),
+      );
+      // Scope delivery-method filter to this module. For polio the
+      // beneficiary card is the HOUSEHOLDSTRATEGY flow; non-polio
+      // apps use REGISTRATION (no method-tagged deliveries expected).
+      FlowBuilderSingleton().setActiveDeliveryMethod(
+          isPolio ? 'HOUSEHOLDSTRATEGY' : 'REGISTRATION');
+      try {
+        if (schemaJsonRaw != null) {
+          final allSchemas =
+              json.decode(schemaJsonRaw) as Map<String, dynamic>;
+          final data = isPolio
+              ? allSchemas['HOUSEHOLDSTRATEGY']
+              : allSchemas['REGISTRATION'];
+
+          final registrationDeliveryData = data?['data'];
+          final flowsData = (registrationDeliveryData['flows']
+                      as List<dynamic>?)
+                  ?.map((e) => Map<String, dynamic>.from(e as Map))
+                  .toList() ??
+              [];
+          FlowRegistry.setConfig(flowsData);
+          NavigationRegistry.setupNavigation(ctx);
+
+          closed = ctx.router.push(
+            FlowBuilderHomeRoute(
+                pageName: registrationDeliveryData["initialPage"]),
+          );
+        } else {
+          // No schema downloaded: fall back to the bundled sample
+          // for this campaign type (bednet on master).
+          final fallback = isPolio
+              ? samplePolioHouseholdStrategyFlows
+              : sampleBednetFlows;
+          FlowRegistry.setConfig(
+              fallback["flows"] as List<Map<String, dynamic>>);
+          NavigationRegistry.setupNavigation(ctx);
+          closed = ctx.router.push(
+            FlowBuilderHomeRoute(pageName: fallback["initialPage"]),
+          );
+        }
+      } catch (e) {
+        debugPrint('error $e');
+      }
+    });
+    if (waitUntilClosed) await closed;
+  }
+
   _HomeItemDataModel? _getItems(BuildContext context) {
     final state = context.read<AuthBloc>().state;
     if (state is! AuthAuthenticatedState) {
@@ -2284,169 +2476,7 @@ class _HomePageState extends LocalizedState<HomePage> {
               : i18.home.beneficiaryLabel,
           onPressed: () async {
             context.router.push(CurrentBoundaryRoute(
-              onBoundarySelected: (ctx) => _openModule(() async {
-                final moduleName = isPolio
-                    ? 'hcm-householdstrategy-${context.selectedProject.referenceID},hcm-beneficiary'
-                    : 'hcm-registration-${context.selectedProject.referenceID},hcm-beneficiary';
-                triggerLocalization(module: moduleName);
-                isTriggerLocalisation = false;
-
-                final prefs = await SharedPreferences.getInstance();
-                final schemaJsonRaw = prefs.getString('app_config_schemas');
-
-                FlowBuilderSingleton().setPersistenceConfiguration(
-                    persistenceConfiguration:
-                        PersistenceConfiguration.offlineFirst);
-                WidgetRegistry.initialize();
-                CrudBlocSingleton().setData(
-                  crudService: DigitCrudService(
-                    context: ctx,
-                    relationshipMap: [
-                      const RelationshipMapping(
-                          from: 'name',
-                          to: 'individual',
-                          localKey: 'individualClientReferenceId',
-                          foreignKey: 'clientReferenceId'),
-                      const RelationshipMapping(
-                          from: 'identifier',
-                          to: 'individual',
-                          localKey: 'individualClientReferenceId',
-                          foreignKey: 'clientReferenceId'),
-                      const RelationshipMapping(
-                          from: 'householdMember',
-                          to: 'individual',
-                          localKey: 'individualClientReferenceId',
-                          foreignKey: 'clientReferenceId'),
-                      const RelationshipMapping(
-                          from: 'address',
-                          to: 'household',
-                          localKey: 'relatedClientReferenceId',
-                          foreignKey: 'clientReferenceId'),
-                      const RelationshipMapping(
-                          from: 'householdMember',
-                          to: 'household',
-                          localKey: 'householdClientReferenceId',
-                          foreignKey: 'clientReferenceId'),
-                      const RelationshipMapping(
-                          from: 'projectBeneficiary',
-                          to: 'task',
-                          localKey: 'clientReferenceId',
-                          foreignKey: 'projectBeneficiaryClientReferenceId'),
-                      const RelationshipMapping(
-                          from: 'identifier',
-                          to: 'hFReferral',
-                          localKey: 'identifierId',
-                          foreignKey: 'beneficiaryId'),
-                      if (FlowBuilderSingleton().beneficiaryType ==
-                          BeneficiaryType.household)
-                        const RelationshipMapping(
-                          from: 'projectBeneficiary',
-                          to: 'household',
-                          localKey: 'beneficiaryClientReferenceId',
-                          foreignKey: 'clientReferenceId',
-                        )
-                      else
-                        const RelationshipMapping(
-                          from: 'projectBeneficiary',
-                          to: 'individual',
-                          localKey: 'beneficiaryClientReferenceId',
-                          foreignKey: 'clientReferenceId',
-                        ),
-                    ],
-                    nestedModelMappings: [
-                      const NestedModelMapping(
-                        rootModel: 'individual',
-                        fields: {
-                          'name': NestedFieldMapping(
-                            table: 'name',
-                            localKey: 'clientReferenceId',
-                            foreignKey: 'individualClientReferenceId',
-                            type: NestedMappingType.one,
-                          ),
-                          'address': NestedFieldMapping(
-                            table: 'address',
-                            localKey: 'clientReferenceId',
-                            foreignKey: 'relatedClientReferenceId',
-                            type: NestedMappingType.many,
-                          ),
-                          'identifiers': NestedFieldMapping(
-                            table: 'identifier',
-                            localKey: 'clientReferenceId',
-                            foreignKey: 'individualClientReferenceId',
-                            type: NestedMappingType.many,
-                          ),
-                        },
-                      ),
-                      const NestedModelMapping(
-                        rootModel: 'household',
-                        fields: {
-                          'address': NestedFieldMapping(
-                            table: 'address',
-                            localKey: 'clientReferenceId',
-                            foreignKey: 'relatedClientReferenceId',
-                            type: NestedMappingType.one,
-                          ),
-                        },
-                      ),
-                      const NestedModelMapping(
-                        rootModel: 'task',
-                        fields: {
-                          'resource': NestedFieldMapping(
-                            table: 'resource',
-                            localKey: 'taskclientReferenceId',
-                            foreignKey: 'clientReferenceId',
-                            type: NestedMappingType.many,
-                          ),
-                        },
-                      ),
-                    ],
-                    searchEntityRepository: ctx.read<SearchEntityRepository>(),
-                  ),
-                  dynamicEntityModelListener: EntityModelMapMapper(),
-                );
-                // Scope delivery-method filter to this module. For polio the
-                // beneficiary card is the HOUSEHOLDSTRATEGY flow; non-polio
-                // apps use REGISTRATION (no method-tagged deliveries expected).
-                FlowBuilderSingleton().setActiveDeliveryMethod(
-                    isPolio ? 'HOUSEHOLDSTRATEGY' : 'REGISTRATION');
-                try {
-                  if (schemaJsonRaw != null) {
-                    final allSchemas =
-                        json.decode(schemaJsonRaw) as Map<String, dynamic>;
-                    final data = isPolio
-                        ? allSchemas['HOUSEHOLDSTRATEGY']
-                        : allSchemas['REGISTRATION'];
-
-                    final registrationDeliveryData = data?['data'];
-                    final flowsData = (registrationDeliveryData['flows']
-                                as List<dynamic>?)
-                            ?.map((e) => Map<String, dynamic>.from(e as Map))
-                            .toList() ??
-                        [];
-                    FlowRegistry.setConfig(flowsData);
-                    NavigationRegistry.setupNavigation(ctx);
-
-                    ctx.router.push(
-                      FlowBuilderHomeRoute(
-                          pageName: registrationDeliveryData["initialPage"]),
-                    );
-                  } else {
-                    // No schema downloaded: fall back to the bundled sample
-                    // for this campaign type (bednet on master).
-                    final fallback = isPolio
-                        ? samplePolioHouseholdStrategyFlows
-                        : sampleBednetFlows;
-                    FlowRegistry.setConfig(
-                        fallback["flows"] as List<Map<String, dynamic>>);
-                    NavigationRegistry.setupNavigation(ctx);
-                    ctx.router.push(
-                      FlowBuilderHomeRoute(pageName: fallback["initialPage"]),
-                    );
-                  }
-                } catch (e) {
-                  debugPrint('error $e');
-                }
-              }),
+              onBoundarySelected: (ctx) => _openRegistration(ctx, isPolio),
             ));
           },
         ),
@@ -3238,6 +3268,38 @@ class _HomePageState extends LocalizedState<HomePage> {
         .where((label) => homeItemsMap.containsKey(label))
         .map((label) => homeItemsMap[label]!)
         .toList();
+
+    // Integrated campaign: one visit, every intervention of the village.
+    // Shown when the selected project carries integrated settings and the
+    // user is allowed to register beneficiaries.
+    final canRegister = state.actionsWrapper.actions
+        .any((action) => action.displayName == i18.home.beneficiaryLabel);
+    if (canRegister && IntegratedCampaignEntry.isAvailable(context)) {
+      widgetList.insert(
+        0,
+        HomeItemCard(
+          key: const Key('integrated-visit-tile'),
+          icon: Icons.diversity_1,
+          label: IntegratedStrings(localizations.translate)(
+            IntegratedStrings.homeTile,
+          ),
+          translateLabel: false,
+          onPressed: () {
+            context.router.push(CurrentBoundaryRoute(
+              onBoundarySelected: (ctx) => IntegratedCampaignEntry.open(
+                ctx,
+                strings: IntegratedStrings(localizations.translate),
+                onRegisterNew: (pageContext) => _openRegistration(
+                  pageContext,
+                  isPolio,
+                  waitUntilClosed: true,
+                ),
+              ),
+            ));
+          },
+        ),
+      );
+    }
 
     return _HomeItemDataModel(
       widgetList,

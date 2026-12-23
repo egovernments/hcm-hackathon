@@ -109,6 +109,7 @@ All tenants share one DB schema (`config.DB_CONFIG.DB_SCHEMA`) and unprefixed Ka
 | DB access | `utils/db/index.ts` → `executeQuery`, `getTableName` |
 | HTTP client | `utils/request.ts` → `httpRequest`, `defaultheader` |
 | Response helpers | `utils/genericUtils.ts` → `sendResponse`, `errorResponder`, `throwError` |
+| Tasks per boundary, merging campaigns | `service/integratedCampaignService.ts`, `utils/integratedCampaignUtils.ts`, `campaignMergeUtils.ts`, `interventionUtils.ts`; `INTEGRATED_CAMPAIGNS.md` |
 | Request context | `utils/requestContext.ts` → `runWithRequestContext` |
 | Kafka topic prefix | `utils/kafkaTopicUtils.ts` |
 | Polling | `utils/pollUtils.ts` → `pollForTemplateGeneration`, `createAndPollForCompletion` |

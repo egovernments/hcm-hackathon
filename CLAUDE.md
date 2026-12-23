@@ -7,7 +7,7 @@ Flat snapshot of six DIGIT Health Campaign Management (HCM) source trees, plus `
 - Upstream `.git` directories were removed. There is no fork or submodule link: nothing can be pulled from or sent back to the `egovernments` repos. Root `README.md` shows a manual sparse-checkout + rsync recipe for refreshing a path.
 - `health-campaign-devops/.gitmodules` names a `ci-as-code` submodule; that directory is not present.
 - `health-campaign-devops/infra-as-code/terraform/dev/terraform.tfstate` is excluded on purpose (see `.gitignore`).
-- `.github/` directories inside snapshot directories (`health-campaign-services`, `health-campaign-devops`, `health-campaign-field-worker-app`) are inert copies. Only root `.github/workflows/pulse.yml` runs.
+- `.github/` directories inside snapshot directories (`health-campaign-services`, `health-campaign-devops`, `health-campaign-field-worker-app`) are inert copies. Only the root `.github/workflows/` run: `pulse.yml`, `pulse-trigger.yml`, `integrated-campaign.yml`.
 
 Provenance, as recorded in root `README.md`:
 
@@ -32,6 +32,8 @@ Provenance, as recorded in root `README.md`:
 | `DIGIT-UI-LIBRARIES/react/` | Shared UI packages: `ui-components`, `react-components`, `libraries`, `css`, `svg-components`, `storybook` | React 19, webpack, Storybook |
 | `health-campaign-devops/` | Helm charts, environment values, Go deployer, Terraform | Helm, Go, Terraform |
 | `hackathon/` | `README.md`, `teams.yml`, `usecases.yml`, `scripts/build_pulse_data.py` | YAML, Python |
+| `integrated-campaign-app/` | Demo web app for integrated campaigns, with its own demo server | React, Vite, Node |
+| `integrated-campaign-data/` | Synthetic campaigns, merge script, demo videos and privacy note for integrated campaigns | JSON, Node, Dart tests |
 | `docs/` | Dashboard page (`index.html`) and generated `data.json` | Static HTML |
 
 ## Backend services (`health-campaign-services/`)

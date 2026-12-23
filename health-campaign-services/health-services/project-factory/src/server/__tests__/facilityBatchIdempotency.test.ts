@@ -35,6 +35,8 @@ jest.mock('../config', () => ({
 
 import { handleFacilityBatch } from '../utils/facilityBatchHandler';
 import { httpRequest } from '../utils/request';
+import { DataTransformer } from '../utils/transFormUtil';
+import { sendCampaignFailureMessage } from '../utils/campaignFailureHandler';
 import { produceModifiedMessages } from '../kafka/Producer';
 import { searchProjectTypeCampaignService } from '../service/campaignManageService';
 import { getCampaignDataRowsWithUniqueIdentifiers } from '../utils/genericUtils';
@@ -46,6 +48,10 @@ const mockGetRows = getCampaignDataRowsWithUniqueIdentifiers as jest.Mock;
 
 function facilityRecord(id: string) {
     return { type: 'facility', status: 'pending', data: { HCM_ADMIN_CONSOLE_FACILITY_NAME: `Facility ${id}` }, uniqueIdAfterProcess: null };
+}
+
+function completedRow(uniqueIdentifier: string, campaignNumber = 'CMP-1') {
+    return { uniqueIdentifier, campaignNumber };
 }
 
 function buildMessage(ids: string[]) {
@@ -75,18 +81,43 @@ describe('handleFacilityBatch idempotency (at-least-once)', () => {
 
     it('redelivery: all rows already completed — creates nothing and returns', async () => {
         mockGetRows.mockResolvedValue([
-            { uniqueIdentifier: 'a' }, { uniqueIdentifier: 'b' }, { uniqueIdentifier: 'c' },
+            completedRow('a'), completedRow('b'), completedRow('c'),
         ]);
         await handleFacilityBatch(buildMessage(['a', 'b', 'c']));
         expect(mockHttpRequest).not.toHaveBeenCalled();
     });
 
     it('partial redelivery: only rows not already completed are created', async () => {
-        mockGetRows.mockResolvedValue([{ uniqueIdentifier: 'a' }]);
+        mockGetRows.mockResolvedValue([completedRow('a')]);
         await handleFacilityBatch(buildMessage(['a', 'b', 'c']));
         expect(mockHttpRequest).toHaveBeenCalledTimes(2);
         const createdNames = mockHttpRequest.mock.calls.map((c: any[]) => c[1]?.Facility?.name).sort();
         expect(createdNames).toEqual(['Facility b', 'Facility c']);
+    });
+
+    it('still creates a facility that only another campaign has completed', async () => {
+        mockGetRows.mockResolvedValue([completedRow('a', 'CMP-OTHER')]);
+        await handleFacilityBatch(buildMessage(['a']));
+        expect(mockHttpRequest).toHaveBeenCalledTimes(1);
+    });
+
+    describe('when the batch itself fails', () => {
+        const markedAsFailed = () => mockProduce.mock.calls.filter((c: any[]) => c[1] === 'update-sheet').flatMap((c: any[]) => c[0].datas.map((row: any) => row.data.HCM_ADMIN_CONSOLE_FACILITY_NAME));
+
+        it('leaves facilities that already exist completed', async () => {
+            mockGetRows.mockResolvedValue([completedRow('a')]);
+            jest.mocked(DataTransformer).mockImplementationOnce(() => ({ transform: jest.fn().mockRejectedValue(new Error('no template')) }) as any);
+            await handleFacilityBatch(buildMessage(['a', 'b']));
+            expect(markedAsFailed()).toEqual(['Facility b']);
+            expect(sendCampaignFailureMessage).toHaveBeenCalledTimes(1);
+        });
+
+        it('marks no row when the stored statuses cannot be read', async () => {
+            mockGetRows.mockRejectedValue(new Error('database is down'));
+            await handleFacilityBatch(buildMessage(['a']));
+            expect(markedAsFailed()).toEqual([]);
+            expect(sendCampaignFailureMessage).toHaveBeenCalledTimes(1);
+        });
     });
 
     it('re-reads live status by the row type and completed status', async () => {

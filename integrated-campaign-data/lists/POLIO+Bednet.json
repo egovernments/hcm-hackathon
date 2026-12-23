@@ -1,0 +1,61 @@
+[
+  {
+    "code": "POLIO",
+    "name": "Polio",
+    "beneficiaryType": "INDIVIDUAL",
+    "startDate": 1797964200000,
+    "endDate": 1798741799000,
+    "doseCriteria": [
+      {
+        "condition": "0<=age and age<=59",
+        "ProductVariants": [
+          {
+            "productVariantId": "PVAR-2026-12-22-000097",
+            "name": "nOPV2",
+            "quantity": 1
+          },
+          {
+            "productVariantId": "PVAR-2026-12-22-000098",
+            "name": "mOPV2",
+            "quantity": 1
+          },
+          {
+            "productVariantId": "PVAR-2026-12-22-000099",
+            "name": "bOPV",
+            "quantity": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "Bednet",
+    "name": "Bed nets",
+    "beneficiaryType": "HOUSEHOLD",
+    "startDate": 1797964200000,
+    "endDate": 1798828199000,
+    "doseCriteria": [
+      {
+        "condition": "memberCount>4",
+        "ProductVariants": [
+          {
+            "productVariantId": "PVAR-2026-12-22-000100",
+            "name": "ITN",
+            "quantity": 3
+          }
+        ]
+      },
+      {
+        "condition": "memberCount>=1",
+        "perMembers": 2,
+        "ProductVariants": [
+          {
+            "productVariantId": "PVAR-2026-12-22-000100",
+            "name": "ITN",
+            "quantity": 1
+          }
+        ]
+      }
+    ]
+  }
+]

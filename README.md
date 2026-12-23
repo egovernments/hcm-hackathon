@@ -48,6 +48,17 @@ Several modules are not where their common names suggest:
 | deployment | `health-campaign-devops/` |
 | Flutter field worker app | `health-campaign-field-worker-app/` |
 
+## Integrated campaigns (The Outliers, use case 07)
+
+Several campaigns become one, so a family gets one visit for everything planned in its boundary.
+
+| Part | Path |
+|---|---|
+| How it works, and the format | `health-campaign-services/health-services/project-factory/INTEGRATED_CAMPAIGNS.md` |
+| Visit screens in the field app | `health-campaign-field-worker-app/apps/health_campaign_field_worker_app/lib/integrated_campaign/` |
+| Demo web app, runs without a backend | `integrated-campaign-app/` |
+| Synthetic data, demo videos, privacy note | `integrated-campaign-data/` |
+
 ## Working here
 
 Clone once and everything is present — no bootstrap step:

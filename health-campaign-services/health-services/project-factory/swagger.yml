@@ -1075,7 +1075,7 @@ components:
           description: Rules for campaign delivery
         additionalDetails:
           type: object
-          description: Additional campaign configuration
+          description: Additional campaign configuration. `integratedCampaign` configures several tasks with a subset per boundary, or names existing campaigns to merge (`sourceCampaigns`), see INTEGRATED_CAMPAIGNS.md
 
     CampaignSearchCriteria:
       type: object

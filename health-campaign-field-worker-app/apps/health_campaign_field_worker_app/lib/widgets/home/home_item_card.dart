@@ -17,6 +17,10 @@ class HomeItemCard extends StatelessWidget {
   final double? iconSize;
   final EdgeInsets? iconPadding;
 
+  /// False when [label] is already display text and must not be looked up
+  /// as a localization code.
+  final bool translateLabel;
+
   const HomeItemCard({
     required this.icon,
     required this.label,
@@ -26,6 +30,7 @@ class HomeItemCard extends StatelessWidget {
     this.onPressed,
     this.iconSize,
     this.iconPadding,
+    this.translateLabel = true,
     super.key,
   });
 
@@ -96,8 +101,10 @@ class HomeItemCard extends StatelessWidget {
                     // Per-project-type label, e.g.
                     // HOME_BENEFICIARY_LABEL_POLIO. No fallback to the base
                     // code, so a missing string shows as its raw code.
-                    AppLocalizations.of(context)
-                        .translateWithSuffix(label, _projectType(context)),
+                    translateLabel
+                        ? AppLocalizations.of(context)
+                            .translateWithSuffix(label, _projectType(context))
+                        : label,
                     style: textTheme.bodyS,
                     textAlign: TextAlign.center,
                     maxLines: 3,
