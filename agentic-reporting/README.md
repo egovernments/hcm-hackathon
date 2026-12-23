@@ -21,6 +21,7 @@ Ask for a campaign report in plain words, check how each number was counted, cha
 - **Sharing, schedules, alerts and an audit trail.** Email goes to a test inbox only. WhatsApp and SMS are previews.
 - **One access policy** for every tool, by role and area: `platform/access/policy.yaml`.
 - **Superset:** dashboards for each role, under the same access policy. Turning a dashboard into a report, and back, isn't in this copy yet.
+- **Event log and replay:** a past campaign runs again as if it were live; rules and system agents propose actions, and one gate decides. Every channel is a stand-in, nothing is sent: [platform/engine](platform/engine/README.md).
 - **A report writer** that drafts by fixed rules and checks each sentence against the figures. A model can suggest wording; a person accepts or refuses it.
 
 **Try it in nine steps:** [SUBMISSION.md](SUBMISSION.md). **What happens to data:** [PRIVACY.md](PRIVACY.md).
@@ -83,7 +84,7 @@ Every address is a setting that defaults to this machine: [docs/SETTINGS.md](doc
 
 ```bash
 ./test.sh            # every test that needs no running service; installs what it needs
-./test.sh writer     # one part: data, field, access, share, writer, export or app
+./test.sh writer     # one part: data, field, engine, access, share, writer, export or app
 ```
 
 What this leaves out, and why, is in [ci/README.md](ci/README.md).
@@ -105,7 +106,7 @@ Other tests ask the running services the same questions as each made-up person, 
 
 Every person, place and figure here is made up, so today these limits expose nothing real. Each must be closed before real data comes in.
 
-- **Demo people:** by default the app, the report setup console, the report writer and the data service also accept made-up people without a password, so that you can try each role. The share service does so only with `SHARE_SIGN_IN=both`, which `start.sh` sets. That is a simulation, not security. `SIGN_IN=token` (app and console), `WRITER_SIGN_IN=token`, `SHARE_SIGN_IN=token` and `DEMO_HEADERS=no` (data service) end it.
+- **Demo people:** by default the app, the report setup console, the report writer, the data service and the engine also accept made-up people without a password, so that you can try each role. The share service does so only with `SHARE_SIGN_IN=both`, which `start.sh` sets. That is a simulation, not security. `SIGN_IN=token` (app, console and engine), `WRITER_SIGN_IN=token`, `SHARE_SIGN_IN=token` and `DEMO_HEADERS=no` (data service) end it.
 - **Partners and Superset:** partners get no dashboards when Superset reads DuckDB files, because Superset shows a dataset's SQL text to everyone who may open the dataset. Partners use the app and its partner versions instead.
 - **Lists of staff:** the app and the share service give names only of people someone may send to. The share service can still list others by role and place. While the made-up people are switched on, the menu to pick one is open to everybody.
 - **Superset's scheduled reports stay off:** they would run with the rights of the report's owner, for everyone on the mailing list.

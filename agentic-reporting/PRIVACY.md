@@ -34,6 +34,7 @@ Anthropic is the provider. Without a key and a model name nothing is sent, and t
 |---|---|---|
 | **Report writer**, only when somebody presses "Improve the wording" | the report's sentences, the totals and place names they refer to, and which kind of reader it is for | campaign records, the person's name, sign-in details |
 | **Ask AI** (its code isn't in this copy) | the question and the conversation so far; the person's role, area and campaigns; the open report's titles, texts and settings; titles and descriptions of reports the person can open; explanations of the available figures; results of look-ups, at most 40 rows each, and up to 14 results for an open report; up to 50 names of places or other values; possible recipients by role, place and id | tokens, other people's conversations |
+| **Event log and replay** (`platform/engine`), only with `ENGINE_REAL_MODEL` and `ENGINE_SPEND_FILE` set; otherwise a stand-in answers on this machine | the text of a report from the field, with its place and time, and the figures the rule looked up. Names in the text are not masked | phone numbers and email addresses it recognises: they are masked before a report is stored |
 
 So Ask AI can send more than totals. If a role may see single visits or distributors and the person asks for them, the results sent hold those rows, without names and with the grouped result, and distributor codes. Whatever a person types into a question is sent as it is.
 
@@ -43,6 +44,7 @@ So Ask AI can send more than totals. If a role may see single visits or distribu
 |---|---|---|
 | Who opened what: data service, access console, app, report writer, files service, SQL page, front door | time, organisation, person id, action, id of the thing, refused or not; no figures, nothing typed | 30 days |
 | Activity list of the share service | who did what with which report, its title, who it was sent to, and why something was refused | no end yet; it can't be changed or deleted |
+| Log of the engine (`platform/engine/state`) | every event with its text, also reports about a child's health, and the messages its stand-ins show | no end yet; delete the folder to begin again |
 | Reports, templates, schedules and sent messages, with their figures | what people saved or sent | no end yet |
 | SQL page | each statement as typed, with the person's account name | no end yet |
 | Files service | links given out and files received, with the person's id; uploaded data files | no end yet; uploaded data files 7 days |

@@ -11,4 +11,4 @@ node --test test/*.test.mjs          # the calculation, its built-in faults and 
 
 The calculation is in `world.js`, `team.js`, `plan.js`, `round.js` and `many.js`; the other files in `public/js` draw the page. The first design and what became of it: `docs/product/FIELD-SIMULATION.md`.
 
-`server.mjs` uses two small files from `platform/engine/core/http`; the engine itself isn't in this copy.
+`server.mjs` uses two small files from the engine in `platform/engine`.

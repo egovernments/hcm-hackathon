@@ -5,7 +5,7 @@
 | Check | Command |
 |---|---|
 | Mistakes in the code | `npm ci --prefix ci`, `pip install -r ci/requirements.txt`, then `ci/lint.sh` (needs shellcheck) |
-| Tests | `./test.sh` for every part, or `ci/test.sh ci`, or `data`, `field`, `access`, `share`, `writer`, `export`, `app` for one |
+| Tests | `./test.sh` for every part, or `ci/test.sh ci`, or `data`, `field`, `engine`, `access`, `share`, `writer`, `export`, `app` for one |
 | Keys and passwords | `gitleaks dir . --config ci/gitleaks.toml --redact=100` |
 | Known holes in packages | `osv-scanner scan source --config ci/osv-scanner.toml --recursive .` |
 | Commit messages, by [COMMITS.md](COMMITS.md) | `node ci/commits.mjs` |

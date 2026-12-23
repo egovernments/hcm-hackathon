@@ -69,6 +69,11 @@ jobs:
           - part: ci
           - part: data
           - part: field
+          - part: engine
+            npm: |
+              agentic-reporting/platform/access/package-lock.json
+              agentic-reporting/platform/engine/package-lock.json
+              agentic-reporting/platform/identity/lib/node/package-lock.json
           - part: access
             npm: |
               agentic-reporting/platform/access/package-lock.json

@@ -1,0 +1,51 @@
+# Event log and replay
+
+Something happens in the field: a place reports that a medicine ran out, or that a child became ill after a dose. The engine writes it into one log, checks it against rules and facts, asks a system agent where a rule says so, and proposes an action. One gate decides whether that action is refused, only logged, told to somebody, asked for or done.
+
+Everything here is made up. A past campaign is replayed as if it were live. SMS, WhatsApp, calls, email and HCM are stand-ins: they show the finished message on the page and send nothing.
+
+## Start
+
+Node 24. From `agentic-reporting/`:
+
+```bash
+npm ci --prefix platform/access && npm ci --prefix platform/engine
+cd platform/engine && node index.mjs        # http://127.0.0.1:8580
+```
+
+It starts with a small invented campaign and a stand-in for the language model. No key is needed and nothing costs money. Choose a made-up person on the page; there is no password, so keep it on your own machine. The first start only logs. "Mode" on the page lets it act.
+
+`ENGINE_RULES=gate/rules-demo` starts it with rules for showing: the same place may ask for medicine again after two minutes.
+
+The log is in `state/`. Delete that folder to begin again.
+
+## Tests
+
+From `agentic-reporting/`, `./test.sh engine` installs what is needed and runs them. By hand, after `npm ci --prefix platform/identity/lib/node`, from this folder:
+
+```bash
+node --test --test-concurrency=1 "core/test/*.test.mjs" "gate/test/*.test.mjs" "agents/test/*.test.mjs" "ui/test/*.test.mjs"
+```
+
+## Where things are
+
+| | |
+|---|---|
+| `CONTRACT.md` | what the parts promise each other; the numbers in comments point to its section 12 |
+| `core/` | log, clock, replay, server |
+| `gate/` | rules, levels, permission, limits, stand-ins for the channels |
+| `agents/` | the agents, the model call and the check of every answer: [agents/README.md](agents/README.md) |
+| `ui/` | the pages |
+
+What people may see and do comes from the same access policy as the app: `platform/access`.
+
+## Known limits
+
+- The stand-in for the model knows only certain wordings. A report worded differently is treated as unsure and goes to a person.
+- A message in free words and a report sent as "stock ran out" about the same shortage lead to two requests, not one.
+- **Many reports at once:** in our tests with 300 unclear reports at the same moment and a stand-in for the model, the engine gave up waiting for the model's answer 7 to 9 seconds after the newest report arrived. The message to a person, which says that there are more than 20 such reports, went out after 7 to 18 seconds, and the newest report stood on the page after 8 to 34 seconds. The long times are from runs with deliberately overloaded processor cores.
+- Signing out in another tool doesn't end an open engine page at once. It ends when the page's sign-in is next renewed, about ten minutes later at most.
+- It has never run with real data or real channels, and no field user has tried it.
+- With a real model switched on, the text of field reports goes to its provider, Anthropic. The log keeps every report's text, also about a child's health, and has no end date yet.
+- Free text can hold names. Phone numbers and email addresses are masked before they are stored; names are not.
+- French and Hindi sentences have not been read by a native speaker.

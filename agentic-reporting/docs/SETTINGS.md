@@ -37,6 +37,12 @@ Some programs also have an older name of their own, such as `WRITER_LENS`, `SHAR
 | `HOST`, `PORT` | App, console, front door, share, files service, SQL page, bridge, data service |
 | `WRITER_HOST`, `WRITER_PORT`; `EXPORT_HOST`, `EXPORT_PORT`; `ACCESS_HOST`, `ACCESS_PORT` | Report writer; export; access console |
 | `FIELD_HOST`, `FIELD_PORT` | Field simulation, 18595 unless set |
+| `ENGINE_HOST`, `ENGINE_PORT` | Event log and replay, 8580 unless set |
+| `ENGINE_STATE` | Folder for the engine's log and its simulated messages, `platform/engine/state` unless set |
+| `ENGINE_RULES` | Folder with the engine's rules, `gate/rules` unless set |
+| `ENGINE_SIGNIN_URL`, `ENGINE_SIGNIN_PORT` | The engine's entrance with Keycloak: its address for people, and its port |
+| `ENGINE_THINK` | The engine's stand-in for a model: `stand-in` unless set, or `off` |
+| `ENGINE_REAL_MODEL`, `ENGINE_SPEND_FILE` | Both are needed, with a key, before the engine asks a real model. It costs money |
 | `TASKS_PORT` | Background tasks, served by the files service |
 | `BIND` with `IDENTITY_PORT`, `SUPERSET_PORT`, `CLICKHOUSE_PORT`, `S3_PORT`, `INBOX_PORT` | Ports of the containers |
 | `S3_ADMIN_PORT`, `SMTP_PORT` | On this machine only, whatever `BIND` says |

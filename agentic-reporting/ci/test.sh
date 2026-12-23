@@ -1,5 +1,5 @@
 #!/bin/bash
-# The tests that need no running service, one part at a time: ci/test.sh ci|data|field|access|share|writer|export|app
+# The tests that need no running service, one part at a time: ci/test.sh ci|data|field|engine|access|share|writer|export|app
 # Used by the workflow and by people. What it leaves out, and why: ci/README.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,6 +16,12 @@ data)
   node --test app/catalogue/anomalies.test.mjs app/catalogue/place-state.test.mjs app/catalogue/compare-years.test.mjs ;;
 field)
   node --test platform/field/test/*.test.mjs ;;
+engine)
+  npm ci --prefix platform/access               # the engine reads the access policy with it
+  npm ci --prefix platform/identity/lib/node
+  npm ci --prefix platform/engine
+  cd platform/engine
+  node --test --test-concurrency=1 "core/test/*.test.mjs" "gate/test/*.test.mjs" "agents/test/*.test.mjs" "ui/test/*.test.mjs" ;;
 access)
   npm ci --prefix platform/access
   npm ci --prefix platform/identity/lib/node
