@@ -104,13 +104,20 @@ export function Field({ label, hint, error, warning, required, children }) {
 }
 
 /** A radio group drawn as cards. */
-export function Choices({ legend, name, options, value, onChange, error, required, hint }) {
+/** Says that Claude wrote the details about the choices. */
+const AiGenerated = () => (
+  <span className="fw-tag ai" title="The details about each reason, except Other, are written by Claude from the flag's numbers. Nobody has checked them.">AI Generated</span>
+);
+
+/** Radio choices. detail: { text, ai, foot } about the chosen one is shown under the list, tinted when `ai`; `tag` marks the legend as AI Generated. */
+export function Choices({ legend, name, options, value, onChange, error, required, hint, detail }) {
   const id = useId();
   return (
     <fieldset className={`fw-field ${error ? "invalid" : ""}`} aria-describedby={error ? `${id}-err` : undefined}>
       <legend>
         {legend}
         {required && <span className="fw-muted"> (required)</span>}
+        {detail?.tag && <> <AiGenerated /></>}
       </legend>
       {hint && <span className="hint">{hint}</span>}
       {error && <span className="error-text" id={`${id}-err`}>{error}</span>}
@@ -121,6 +128,14 @@ export function Choices({ legend, name, options, value, onChange, error, require
             {label}
           </label>
         ))}
+      </div>
+      <div role="status">
+        {detail?.text && (
+          <div className={`fw-choice-detail ${detail.ai ? "ai" : ""}`}>
+            <p>{detail.text}</p>
+            {detail.foot && <p className="fw-small fw-muted">{detail.foot}</p>}
+          </div>
+        )}
       </div>
     </fieldset>
   );

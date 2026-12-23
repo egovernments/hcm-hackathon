@@ -1,6 +1,7 @@
 // The dashboard's AI helper (server/ai), which only `npm run dev` serves.
-// It checks the comments on a flag step before they are saved. A built site
-// has no helper, so aiStatus() says "off" and the check is skipped there.
+// It checks the comments on a flag step before they are saved, and suggests
+// dismiss reasons. A built site has no helper, so aiStatus() says "off" and
+// both are skipped there.
 // These calls go to the dev server only, never to the engine, and carry no
 // engine sign-in token.
 

@@ -1,6 +1,6 @@
-import { useRef } from "react";
+import { Link } from "react-router-dom";
 import { AiTag, SeverityTag, StatusTag, Loader, ErrorState, Button } from "./ui.jsx";
-import { timerFor, areaShort } from "../utils/format.js";
+import { areaShort, formatDateTime, plural, timerFor } from "../utils/format.js";
 import { BECAUSE, LEVELS, OPEN_STATUSES, RULE_INFO } from "../utils/constants.js";
 import "../styles/agent.css";
 
@@ -41,101 +41,92 @@ const isFiltered = (f) => f.view !== "open" || f.severity || f.ruleId || f.area 
 export function FlagFilters({ filters, onChange, onReset, rules = [], areas = [] }) {
   const set = (patch) => onChange({ ...filters, ...patch });
   return (
-    <div className="fw-filters" role="group" aria-label="Filter flags">
-      <div className="wide line">
-        <div className="fw-segment" role="group" aria-label="Status">
+    <div className="fw-card fw-filters" role="group" aria-label="Filter flags">
+      <div className="fw-filter fit">
+        <span className="label" id="f-status">Status</span>
+        <div className="fw-segment" role="group" aria-labelledby="f-status">
           {Object.entries(VIEWS).map(([key, v]) => (
             <button key={key} type="button" aria-pressed={filters.view === key} onClick={() => set({ view: key })}>
               {v.label}
             </button>
           ))}
         </div>
-        <button type="button" className="fw-toggle" aria-pressed={filters.escalated} onClick={() => set({ escalated: !filters.escalated })}>
-          {filters.escalated ? "✓ " : ""}Escalated
-        </button>
       </div>
-      <label className="fw-sr" htmlFor="f-rule">Rule</label>
-      <select id="f-rule" className="fw-select wide" value={filters.ruleId} onChange={(e) => set({ ruleId: e.target.value })}>
-        <option value="">Any rule</option>
-        {rules.map((r) => (
-          <option key={r.ruleId} value={r.ruleId}>{r.title}</option>
-        ))}
-      </select>
-      <label className="fw-sr" htmlFor="f-sev">Severity</label>
-      <select id="f-sev" className="fw-select" value={filters.severity} onChange={(e) => set({ severity: e.target.value })}>
-        <option value="">Any severity</option>
-        <option value="high">High</option>
-        <option value="medium">Medium</option>
-        <option value="low">Low</option>
-      </select>
-      <label className="fw-sr" htmlFor="f-area">Area</label>
-      <select id="f-area" className="fw-select" value={filters.area} onChange={(e) => set({ area: e.target.value })}>
-        <option value="">All my areas</option>
-        {areas.map((a) => (
-          <option key={a.areaPath} value={a.areaPath}>{a.name || areaShort(a.areaPath)}</option>
-        ))}
-      </select>
-      {onReset && isFiltered(filters) && (
-        <div className="wide">
-          <button type="button" className="fw-btn link small" onClick={onReset}>Clear filters</button>
-        </div>
-      )}
+      <div className="fw-filter">
+        <label htmlFor="f-rule">Rule</label>
+        <select id="f-rule" className="fw-select" value={filters.ruleId} onChange={(e) => set({ ruleId: e.target.value })}>
+          <option value="">All rules</option>
+          {rules.map((r) => (
+            <option key={r.ruleId} value={r.ruleId}>{r.title}</option>
+          ))}
+        </select>
+      </div>
+      <div className="fw-filter">
+        <label htmlFor="f-sev">Severity</label>
+        <select id="f-sev" className="fw-select" value={filters.severity} onChange={(e) => set({ severity: e.target.value })}>
+          <option value="">All severities</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+      </div>
+      <div className="fw-filter">
+        <label htmlFor="f-area">Area</label>
+        <select id="f-area" className="fw-select" value={filters.area} onChange={(e) => set({ area: e.target.value })}>
+          <option value="">All my areas</option>
+          {areas.map((a) => (
+            <option key={a.areaPath} value={a.areaPath}>{a.name || areaShort(a.areaPath)}</option>
+          ))}
+        </select>
+      </div>
+      <button type="button" className="fw-btn link small" onClick={onReset} disabled={!isFiltered(filters)}>Clear</button>
     </div>
   );
 }
 
-export function FlagRow({ item, selected, onSelect, onKeyDown, now, tz }) {
+function FlagRow({ item, now, tz }) {
   const timer = timerFor(item, now, tz);
   const m = measureText(item);
-  const escalated = item.level > 1;
+  const open = OPEN_STATUSES.includes(item.status) && item.canAct !== false;
   return (
-    <li>
-      <button
-        type="button"
-        className={`fw-flagrow ${item.severity}`}
-        aria-current={selected ? "true" : undefined}
-        data-flag-id={item.id}
-        onClick={() => onSelect(item.id)}
-        onKeyDown={onKeyDown}
-      >
-        <span className="top">
-          <span className="title">{item.title}</span>
-          <SeverityTag severity={item.severity} />
-        </span>
-        {m && (
-          <span className="measure">
-            <b className="fw-num">{m.value}</b> <span className="fw-muted">· {m.limit}</span>
-          </span>
-        )}
+    <tr className={item.severity === "high" ? "alert" : undefined}>
+      <td data-label="Flag">
+        <b className="fw-num">#{item.id}</b>
+        <span className="sub">{formatDateTime(item.eventAt, tz)}</span>
+      </td>
+      <td data-label="Issue" className="issue">
+        <b>{item.title}</b>
+        {m && <span className="sub">{m.value} · {m.limit}</span>}
         {item.priority && item.priority !== "NORMAL" && item.because?.length > 0 && (
           <span className="suggested">
             {item.priority === "FIRST" ? <span className="fw-tag first">Look at first</span> : <span className="fw-muted">Can come later:</span>}
             <span className="fw-muted">{item.because.map((b) => BECAUSE[b]).filter(Boolean).join(" · ")}</span>
           </span>
         )}
-        <span className="meta">
+      </td>
+      <td data-label="Severity"><SeverityTag severity={item.severity} /></td>
+      <td data-label="Status">
+        <span className="fw-tags">
           <StatusTag status={item.status} />
-          <span>{item.workerRef || "Whole area"}</span>
-          <span className="sep">{item.areaName || areaShort(item.areaPath)}</span>
-          <span className="sep">#{item.id}</span>
+          {item.level > 1 && <span className="fw-tag escalated" title={`Escalated to ${LEVELS[item.level].toLowerCase()}`}>Escalated</span>}
+          {item.canAct === false && <span className="fw-tag readonly" title="You can read this flag but not change it">Read only</span>}
         </span>
-        {(timer || escalated || item.canAct === false) && (
-          <span className="foot">
-            {timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : <span />}
-            <span className="fw-btn-row">
-              {escalated && <span className="fw-tag escalated" title={`Escalated to ${LEVELS[item.level].toLowerCase()}`}>Escalated</span>}
-              {item.canAct === false && <span className="fw-tag readonly" title="You can read this flag but not change it">Read only</span>}
-            </span>
-          </span>
-        )}
-      </button>
-    </li>
+      </td>
+      <td data-label="Area">{item.areaName || areaShort(item.areaPath)}</td>
+      <td data-label="Worker">{item.workerRef || "Whole area"}</td>
+      <td data-label="Due">{timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : "–"}</td>
+      <td className="act">
+        <Link className="fw-btn small" to={`/flags/${item.id}`} aria-label={`${open ? "Review" : "View"} flag #${item.id}`}>
+          {open ? "Review" : "View"}
+        </Link>
+      </td>
+    </tr>
   );
 }
 
-export function FlagList({ query, selectedId, onSelect, now, tz, emptyText = "No flags match these filters.", order, onOrder }) {
+/** The flag queue: one row per flag, most urgent first or in the engine's suggested order. */
+export function FlagList({ query, now, tz, emptyText = "No flags match these filters.", order, onOrder }) {
   const { data, error, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = query;
-  const listRef = useRef(null);
   if (isLoading) return <Loader label="Loading flags" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
   const items = data.pages.flatMap((p) => p.Flags || []);
@@ -143,35 +134,9 @@ export function FlagList({ query, selectedId, onSelect, now, tz, emptyText = "No
   // The engine offers an order only while its AI agent is connected.
   const offered = !!data.pages[0]?.suggestedOrder && !!onOrder;
   const suggested = offered && order === "suggested";
-
-  // Up and down arrows move through the list and open the flag they land on.
-  const onKeyDown = (e) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const buttons = [...(listRef.current?.querySelectorAll("button[data-flag-id]") || [])];
-    const at = buttons.indexOf(e.currentTarget);
-    const next = buttons[at + (e.key === "ArrowDown" ? 1 : -1)];
-    if (!next) return;
-    e.preventDefault();
-    next.focus();
-    next.scrollIntoView({ block: "nearest" });
-    onSelect(Number(next.dataset.flagId), { keyboard: true });
-  };
-
   return (
     <>
-      <div aria-live="polite">
-        {total > 0 ? (
-          <div className="fw-list-head">
-            <p className="fw-small fw-muted">{`${total} flag${total === 1 ? "" : "s"}, ${suggested ? "in the suggested order" : "most urgent first"}`}</p>
-            {total > 1 && <span className="fw-tiny fw-muted fw-kbd-hint" aria-hidden="true">↑↓ to move</span>}
-          </div>
-        ) : (
-          <div className="fw-empty">
-            <span className="fw-empty-icon" aria-hidden="true">✓</span>
-            {emptyText}
-          </div>
-        )}
-      </div>
+      <p className="fw-queue-bar" aria-live="polite">{total > 0 ? `${plural(total, "flag")}, ${suggested ? "in the suggested order" : "most urgent first"}` : "0 flags"}</p>
       {offered && total > 1 && (
         <div className="fw-list-order">
           <div className="fw-segment" role="group" aria-label="Order of flags">
@@ -182,16 +147,36 @@ export function FlagList({ query, selectedId, onSelect, now, tz, emptyText = "No
           <span className="fw-tiny fw-muted">Overdue flags are always on top. No flag is hidden.</span>
         </div>
       )}
-      {items.length > 0 && (
-        <ul className="fw-flaglist" aria-label="Flags" ref={listRef}>
-          {items.map((item) => (
-            <FlagRow key={item.id} item={item} selected={item.id === selectedId} onSelect={onSelect} onKeyDown={onKeyDown} now={now} tz={tz} />
-          ))}
-        </ul>
+      {items.length > 0 ? (
+        <div className="fw-table-wrap">
+          <table className="fw-table fw-queue">
+            <thead>
+              <tr>
+                <th scope="col">Flag</th>
+                <th scope="col">Issue</th>
+                <th scope="col">Severity</th>
+                <th scope="col">Status</th>
+                <th scope="col">Area</th>
+                <th scope="col">Worker</th>
+                <th scope="col">Due</th>
+                <th scope="col"><span className="fw-sr">Action</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => <FlagRow key={item.id} item={item} now={now} tz={tz} />)}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="fw-empty">
+          <span className="fw-empty-icon" aria-hidden="true">✓</span>
+          {emptyText}
+        </div>
       )}
-      {hasNextPage && (
-        <div className="fw-mt">
-          <Button size="small" label={isFetchingNextPage ? "Loading…" : "Show more"} onClick={() => fetchNextPage()} disabled={isFetchingNextPage} />
+      {items.length > 0 && (
+        <div className="fw-queue-foot">
+          {hasNextPage && <Button size="small" label={isFetchingNextPage ? "Loading…" : "Show more"} onClick={() => fetchNextPage()} disabled={isFetchingNextPage} />}
+          <span className="fw-num">1–{items.length} of {total}</span>
         </div>
       )}
     </>

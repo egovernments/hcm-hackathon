@@ -54,7 +54,7 @@ const MOVES = {
   CONFIRM: { from: ["IN_REVIEW"], to: "VALIDATED", requires: ["context.finding"] },
   RECORD_ACTION: { from: ["VALIDATED"], to: "ACTION", requires: ["context.action_type"] },
   CLOSE: { from: ["ACTION"], to: "CLOSED", requires: ["context.outcome"] },
-  DISMISS: { from: ["NEW", "IN_REVIEW", "VALIDATED"], to: "DISMISSED", requires: ["workflow.reasonCode", "workflow.comments"] },
+  DISMISS: { from: ["NEW", "IN_REVIEW", "VALIDATED"], to: "DISMISSED", requires: ["workflow.reasonCode"] },
 };
 const CONTEXT_RULES = {
   contact_made: { enum: ["NONE", "CALL", "VISIT"] },
@@ -386,7 +386,9 @@ function doTransition(f, user, step, time, simulated = false, key = null) {
     if (v === null) delete merged[k];
     else merged[k] = v;
   }
-  const missing = move.requires.filter((field) => (field.startsWith("context.") ? blank(merged[field.slice(8)]) : blank(step[field.slice(9)])));
+  // The engine wants a note on every dismissal; the dashboard only for "Other".
+  const needsNote = step.action === "DISMISS" && (ENGINE || step.reasonCode === "OTHER");
+  const missing = [...move.requires, ...(needsNote ? ["workflow.comments"] : [])].filter((field) => (field.startsWith("context.") ? blank(merged[field.slice(8)]) : blank(step[field.slice(9)])));
   if (missing.length) fail(400, "MISSING_FIELD", MISSING, { fields: missing });
 
   const from = f.status;

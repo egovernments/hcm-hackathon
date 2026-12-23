@@ -99,9 +99,9 @@ are skipped, because the engine allows other origins on its API calls only.
 | `VITE_CAMPAIGN_TIMEZONE` | `Asia/Kolkata` | Time zone for showing times; the engine does not send it |
 | `VITE_API_BASE` | (empty) | Call the engine on another origin |
 | `VITE_MAP_TILE_URL` | OpenStreetMap | Street tiles; off by default in the UI, needs internet |
-| `FIELDWATCH_ANTHROPIC_API_KEY` | (empty) | Claude API key for the comment check. Read by the dev server only, never bundled |
-| `FIELDWATCH_AI_REAL_COMMENTS` | (empty) | `on` lets the check send engine comments to Claude. Leave empty until that is approved |
-| `FIELDWATCH_AI_MODEL` | `claude-opus-5-5` | Claude model for the comment check |
+| `FIELDWATCH_ANTHROPIC_API_KEY` | (empty) | Claude API key for the comment check and dismiss suggestions. Read by the dev server only, never bundled |
+| `FIELDWATCH_AI_REAL_COMMENTS` | (empty) | `on` lets engine comments and flag counts go to Claude. Leave empty until that is approved |
+| `FIELDWATCH_AI_MODEL` | `claude-opus-5-5` | Claude model for both |
 
 ### Comment check
 
@@ -118,7 +118,22 @@ one by one; nothing is scored and **"… anyway"** always saves it as written.
   it is off unless `FIELDWATCH_AI_REAL_COMMENTS=on`. A built site skips it. If
   Claude does not answer, the step is saved and the toast says the comments
   were not checked. Each check costs about US$0.002 to 0.01 and is logged in
-  the dev server's terminal.
+  the dev server's terminal. Phone numbers, emails and worker codes are taken
+  out of the comment first; typed names cannot be recognised.
+
+### Dismiss suggestions
+
+A dismissal needs a reason; the note is required for *Other* and optional for
+the rest. The engine (`FlagService`) asks for a note on every dismissal, and
+the dialog then marks the field.
+When the dialog opens, Claude writes a line about each reason except *Other* for
+this flag: how it could explain it, or why that is unlikely. Only the chosen reason's line shows,
+below the list, with an *AI Generated* tag beside "Reason"; without AI, a fixed description shows instead.
+Claude chooses nothing and never
+fills the note. Claude
+gets the rule, severity, measured value, limit and the counts listed in
+`src/services/dismissFacts.js`: no worker, area, flag id, product, time, note
+or other text. It runs under the same conditions as the comment check.
 
 ## The mock
 
@@ -176,13 +191,14 @@ src/
       stream.js               the flag stream (fetch POST, server-sent events), the mock's subscription, or polling
     ai.js                     the dev server's AI helper: status and calls
     commentCheck.js           the comment check: used before, then Claude
+    dismissFacts.js           the only facts Claude gets for dismiss suggestions
   hooks/fieldwatch/index.js   React Query hooks, cache keys, live updates, not-built handling
   mock/
     seed.js                   synthetic day: wards, users, rules, scripted flags
     server.js                 the mock engine, both profiles
   pages/employee/
     SignIn.jsx                demo user picker
-    Home.jsx                  counters, flag list, area map or table, flag panel
+    Home.jsx                  counters, area map or table, filters, flag table
     FlagDetails.jsx           full flag card: evidence, the day's activity, notes, trail
     Rules.jsx                 rules, editor + preview, drafts waiting, pause and switch on, version history
     CampaignReview.jsx        campaign manager's look back: outcome, rule review, areas for next round, CSV
@@ -190,7 +206,7 @@ src/
   components/                 DIGIT-styled UI pieces (ui.jsx) and flag parts
   utils/                      labels and codes (rule info, checks), time and number formatting
   styles/fieldwatch.css       DIGIT tokens (colours, type) and layout
-server/ai/                    dev-server plugin that asks Claude to check comments (key stays in Node)
+server/ai/                    dev-server plugin that asks Claude to check comments and suggest dismiss reasons (key stays in Node)
 ```
 
 ## Design choices

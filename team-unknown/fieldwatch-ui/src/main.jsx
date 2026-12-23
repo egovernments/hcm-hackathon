@@ -5,6 +5,10 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@ta
 import App from "./App.jsx";
 import { ToastProvider } from "./components/ui.jsx";
 import { ApiError } from "./services/errors.js";
+import "@fontsource/roboto/400.css";
+import "@fontsource/roboto/500.css";
+import "@fontsource/roboto/700.css";
+import "@fontsource/roboto-condensed/700.css";
 import "./styles/fieldwatch.css";
 
 // A lapsed session, on a read or a save, sends the user to sign-in, then back.

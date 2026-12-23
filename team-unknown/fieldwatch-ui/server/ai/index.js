@@ -1,5 +1,5 @@
 // The dashboard's AI helper: a Vite dev-server plugin that answers
-// POST /ai/comment by calling Claude, and GET /ai/status.
+// POST /ai/comment and /ai/dismiss by calling Claude, and GET /ai/status.
 //
 // It runs only under `npm run dev`, in Node. The key comes from
 // FIELDWATCH_ANTHROPIC_API_KEY in .env.local (no VITE_ prefix), so it never
@@ -11,7 +11,8 @@
 //
 // Comments are free text that can name people. With VITE_USE_MOCK=false they
 // are real engine data, so the check stays off there unless
-// FIELDWATCH_AI_REAL_COMMENTS=on: send them only once that is approved.
+// FIELDWATCH_AI_REAL_COMMENTS=on: send them only once that is approved. The
+// same switch covers the dismiss suggestions, which send counts only.
 
 import { createHash } from "node:crypto";
 import { FEATURES } from "./features.js";
@@ -101,7 +102,7 @@ export function offReason(env) {
   if (!env.FIELDWATCH_ANTHROPIC_API_KEY) return "No FIELDWATCH_ANTHROPIC_API_KEY in .env.local.";
   if (env.FIELDWATCH_AI === "off") return "FIELDWATCH_AI=off in .env.local.";
   if (env.VITE_USE_MOCK === "false" && env.FIELDWATCH_AI_REAL_COMMENTS !== "on") {
-    return "The comment check is off for engine data: comments are not sent to an AI service until that is approved.";
+    return "Claude is off for engine data: nothing is sent to an AI service until that is approved.";
   }
   return null;
 }
@@ -162,7 +163,7 @@ export function fieldwatchAi(env, { client: testClient } = {}) {
         `${usd === null ? "" : `, about $${usd.toFixed(4)} (this run $${spent.toFixed(4)})`}`,
       { timestamp: true },
     );
-    if (msg.stop_reason === "refusal") throw new AiFail(422, "AI_DECLINED", "Claude declined to check this one.");
+    if (msg.stop_reason === "refusal") throw new AiFail(422, "AI_DECLINED", "Claude declined to answer this one.");
     if (msg.stop_reason === "max_tokens") throw new AiFail(502, "AI_CUT_OFF", "Claude's answer was cut off. Try again.");
     const block = msg.content.find((b) => b.type === "text");
     let answer;
@@ -226,8 +227,8 @@ export function fieldwatchAi(env, { client: testClient } = {}) {
       const log = server.config.logger;
       log.info(
         off
-          ? `[fieldwatch-ai] Comment check off: ${off}`
-          : `[fieldwatch-ai] Comment check on (${model}). Each check is billed to the key in .env.local and logged here.`,
+          ? `[fieldwatch-ai] Off: ${off}`
+          : `[fieldwatch-ai] Comment check and dismiss suggestions on (${model}). Each call is billed to the key in .env.local and logged here.`,
       );
       server.middlewares.use("/ai", (req, res) => {
         handle(req, res, log).catch((e) => {

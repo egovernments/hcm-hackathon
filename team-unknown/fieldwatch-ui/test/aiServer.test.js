@@ -90,3 +90,29 @@ test("in engine mode the status says off and a check is refused", async () => {
   expect(status.body).toEqual({ enabled: false, reason: expect.stringMatching(/off for engine data/) });
   await expect(ai.handle(request(BODY), response(), log)).rejects.toMatchObject({ status: 503, code: "AI_OFF" });
 });
+
+test("dismiss suggestions: no user data reaches Claude, whatever the browser sends", async () => {
+  const client = fakeClient({ BULK_ENTRY: "The receipt may be entered later.", GPS_ERROR: "Position does not change stock.", OTHER: "x", MADE_UP: "x" });
+  const ai = fieldwatchAi(KEY, { client });
+  const flag = {
+    id: 987654, tenantId: "TENANT-X", ruleId: "R-LOAD-01", severity: "high", measured: 18.5, threshold: 5,
+    title: "SECRET title", explanation: "SECRET W-00000000AB", innocentReason: "SECRET", workerRef: "W-00000000AB", areaPath: "SECRET/a1/", areaName: "SECRET ward",
+    eventAt: 1781230000000, context: { finding: "SECRET Asha" }, trail: [{ actorLabel: "SECRET Asha", comments: "SECRET" }],
+    evidence: { given_out: 242, never_issued: false, product: "SECRET-P", last_given_at: "2026-06-12T04:28:00Z", received_accepted: "SECRET Asha", latitude: 17.123456, beneficiary_name: "SECRET Asha" },
+  };
+  const res = response();
+  await ai.handle(request({ flag, comments: "SECRET" }, { url: "/dismiss" }), res, log);
+  expect(res.body.reasons).toEqual({ BULK_ENTRY: "The receipt may be entered later.", GPS_ERROR: "Position does not change stock." });
+  const params = client.beta.messages.create.mock.calls[0][0];
+  expect(JSON.stringify(params)).not.toMatch(/SECRET|Asha|W-0000|987654|TENANT-X|17\.123|1781230000000|2026-06-12/);
+  expect(JSON.parse(params.messages[0].content)).toEqual({
+    check: "More stock given out than received", severity: "high", measured: 18.5, limit: 5, measured_is: expect.any(String),
+    possible_innocent_reason: expect.any(String), counts: { given_out: 242, never_issued: false },
+  });
+  await expect(ai.handle(request({ flag: { ...flag, ruleId: "R-NEW-01" } }, { url: "/dismiss" }), response(), log)).rejects.toMatchObject({ status: 422 });
+});
+
+test("phone numbers, emails and worker codes are taken out of a typed comment", () => {
+  const sent = FEATURES.comment.input({ action: "DISMISS", comments: [{ field: "note", text: "Called +91 98765 43210 and a.b@c.org about W-00000000AB on 2026-06-12: 28 visits, 20 allowed." }] });
+  expect(sent.comments[0].text).toBe("Called [number removed] and [email removed] about the worker on 2026-06-12: 28 visits, 20 allowed.");
+});

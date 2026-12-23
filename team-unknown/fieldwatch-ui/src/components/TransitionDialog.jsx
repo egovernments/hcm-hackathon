@@ -12,15 +12,21 @@
 // dismissal also says whether it was saved after a warning
 // (workflow.commentCheck), where the API stores it (the full mock only), for
 // the district summary on the scoreboard.
+//
+// The chosen dismiss reason shows a line about this flag, written by Claude. It
+// is told the rule and counts only (services/dismissFacts), and it chooses
+// nothing and never fills the note. "Other" has no such line: there the person
+// has to explain in the note.
 
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Choices, Field, Modal, Notice, useToast } from "./ui.jsx";
-import { ACTIONS, ACTION_TYPES, CONTACT, NO_PERSONAL_DETAILS, REASONS, THRESHOLD_REASONS } from "../utils/constants.js";
+import { ACTIONS, ACTION_TYPES, CONTACT, NO_PERSONAL_DETAILS, REASONS, REASON_DETAILS, THRESHOLD_REASONS } from "../utils/constants.js";
 import { useMe, useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError, FIELD_CODES, fieldName, isCode } from "../services/errors.js";
-import { aiStatusQuery } from "../services/ai.js";
+import { aiStatusQuery, askAi } from "../services/ai.js";
 import { RECORDS_COMMENT_CHECK } from "../services/http.js";
+import { dismissFacts } from "../services/dismissFacts.js";
 import { VERDICT_LABELS, checkComments, remember } from "../services/commentCheck.js";
 
 // `ctx` fields go in Flag.context (their keys stay snake_case); the others
@@ -43,9 +49,24 @@ const FORMS = {
   ],
   DISMISS: [
     { name: "reasonCode", kind: "choices", label: "Reason", required: true, options: REASONS },
-    { name: "comments", kind: "textarea", label: "Note", required: true, hint: "Explain why this is a false alarm. Campaign managers read these when tuning thresholds." },
+    { name: "comments", kind: "textarea", label: "Note", requiredIf: (v) => v.reasonCode === "OTHER", hint: "Required for Other, optional for the rest. Why this is a false alarm. Campaign managers read these when tuning thresholds." },
   ],
 };
+
+/** Claude's line about each dismiss reason for this flag: { [reasonCode]: text }. Empty while loading, or where AI is off or fails. */
+function useAiReasons(flag, enabled) {
+  const facts = enabled ? dismissFacts(flag) : null;
+  const { data } = useQuery({
+    queryKey: ["ai-dismiss", facts],
+    queryFn: () => askAi("dismiss", { flag: facts }),
+    enabled: !!facts,
+    staleTime: Infinity,
+    retry: false,
+  });
+  return data?.reasons || {};
+}
+
+const isRequired = (f, values) => f.required || !!f.requiredIf?.(values);
 
 export function TransitionDialog({ flag, action, onClose }) {
   const form = FORMS[action];
@@ -55,6 +76,7 @@ export function TransitionDialog({ flag, action, onClose }) {
   const qc = useQueryClient();
   const user = useMe().data?.userId ?? null;
   const ai = useQuery(aiStatusQuery).data?.enabled === true;
+  const aiReasons = useAiReasons(flag, ai && action === "DISMISS");
   const [values, setValues] = useState(() =>
     Object.fromEntries(form.map((f) => [f.name, (f.ctx ? flag.context?.[f.name] : "") ?? ""])),
   );
@@ -73,8 +95,17 @@ export function TransitionDialog({ flag, action, onClose }) {
 
   const set = (name, value) => {
     setValues((v) => ({ ...v, [name]: value }));
-    setErrors((e) => ({ ...e, [name]: undefined }));
+    // The reason also decides whether the note is required.
+    setErrors((e) => ({ ...e, [name]: undefined, ...(name === "reasonCode" && { comments: undefined }) }));
     setWarnings((w) => ({ ...w, [name]: undefined }));
+  };
+
+  const written = aiReasons[values.reasonCode];
+  const reasonDetail = {
+    text: written || REASON_DETAILS[values.reasonCode],
+    ai: !!written,
+    tag: Object.keys(aiReasons).length > 0, // beside "Reason", whichever one is chosen
+    foot: THRESHOLD_REASONS.includes(values.reasonCode) && `This reason feeds threshold suggestions for rule ${flag.ruleId}.`,
   };
 
   const warned = Object.values(warnings).some(Boolean);
@@ -84,7 +115,7 @@ export function TransitionDialog({ flag, action, onClose }) {
     e.preventDefault();
     const missing = {};
     for (const f of form) {
-      if (f.required && !String(values[f.name] ?? "").trim()) missing[f.name] = `${f.label} is required.`;
+      if (isRequired(f, values) && !String(values[f.name] ?? "").trim()) missing[f.name] = `${f.label} is required.`;
     }
     if (Object.keys(missing).length) {
       setErrors(missing);
@@ -175,13 +206,12 @@ export function TransitionDialog({ flag, action, onClose }) {
           )}
         </div>
         {ai && !anyway && <p className="fw-small fw-muted">Before saving, Claude checks that each comment fits this flag. You can still save if you disagree.</p>}
-        {action === "DISMISS" && THRESHOLD_REASONS.includes(values.reasonCode) && (
-          <Notice tone="info">This reason feeds threshold suggestions for rule {flag.ruleId}.</Notice>
-        )}
         {form.map((f) => {
           if (f.kind === "choices") {
             return (
-              <Choices key={f.name} legend={f.label} name={f.name} options={f.options} value={values[f.name]} onChange={(v) => set(f.name, v)} error={errors[f.name]} required={f.required} hint={f.hint} />
+              <Choices key={f.name} legend={f.label} name={f.name} options={f.options} value={values[f.name]} error={errors[f.name]} required={f.required} hint={f.hint}
+                onChange={(v) => set(f.name, v)} detail={f.name === "reasonCode" ? reasonDetail : undefined}
+              />
             );
           }
           return (
@@ -191,7 +221,7 @@ export function TransitionDialog({ flag, action, onClose }) {
               hint={f.kind === "textarea" ? [f.hint, NO_PERSONAL_DETAILS].filter(Boolean).join(" ") : f.hint}
               error={errors[f.name]}
               warning={warnings[f.name] && { title: VERDICT_LABELS[warnings[f.name].verdict], text: warnings[f.name].reason }}
-              required={f.required}
+              required={isRequired(f, values)}
             >
               {(props) =>
                 f.kind === "textarea" ? (

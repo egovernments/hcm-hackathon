@@ -50,28 +50,17 @@ export default function SignIn() {
 
   return (
     <div className="fw-signin-page">
-      <aside className="fw-signin-hero">
+      <header className="fw-header">
         <span className="fw-brand">
-          <Logo size={34} />
-          <b>FieldWatch</b>
+          <Logo />
+          <span className="fw-brand-text">
+            <b>FieldWatch</b>
+            <small>Field activity and anomaly flags</small>
+          </span>
         </span>
-        <h1>Flags worth checking, while the campaign is still running</h1>
-        <p>Field activity is checked against fixed rules as it syncs. Supervisors see what needs a look in their areas and follow each flag to closure.</p>
-        <ul className="fw-promises">
-          {PROMISES.map((p) => (
-            <li key={p.title}>
-              <span aria-hidden="true">{p.mark}</span>
-              <span>
-                <b>{p.title}</b>
-                <small>{p.text}</small>
-              </span>
-            </li>
-          ))}
-        </ul>
-        <p className="foot">A hackathon prototype for HCM health campaign supervisors.</p>
-      </aside>
+      </header>
       <main className="fw-signin-main">
-        <h2>{USE_MOCK ? "Choose who you are" : "Sign in"}</h2>
+        <h1>{USE_MOCK ? "Choose who you are" : "Sign in"}</h1>
         <p>
           {USE_MOCK
             ? "There is no password in the demo; in HCM this would be your HCM login and role."
@@ -91,8 +80,8 @@ export default function SignIn() {
                 <b>{u.displayName}</b>
                 <span className="role">{ROLES[u.role]}</span>
                 {u.areasLabel && <span className="areas">{u.areasLabel}</span>}
-                {ROLE_SUMMARY[u.role] && <span className="can">{ROLE_SUMMARY[u.role]}</span>}
-                <span className="go" aria-hidden="true">{login.isPending && login.variables === u.userId ? "Signing in…" : "Continue →"}</span>
+                <span className="can">{ROLE_SUMMARY[u.role]}</span>
+                <span className="fw-btn primary" aria-hidden="true">{login.isPending && login.variables === u.userId ? "Signing in…" : "Continue"}</span>
               </button>
             ))}
           </div>
@@ -106,6 +95,18 @@ export default function SignIn() {
             </Notice>
           )}
         </div>
+        <ul className="fw-promises">
+          {PROMISES.map((p) => (
+            <li key={p.title}>
+              <span className="mark" aria-hidden="true">{p.mark}</span>
+              <span>
+                <b>{p.title}</b>
+                <small>{p.text}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="foot">A hackathon prototype for HCM health campaign supervisors.</p>
       </main>
     </div>
   );
