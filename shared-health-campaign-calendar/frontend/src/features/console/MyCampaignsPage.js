@@ -160,6 +160,8 @@ const MyCampaignsPage = () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: MINE_KEY }),
       queryClient.invalidateQueries({ queryKey: ["calendar-campaigns"] }),
+      queryClient.invalidateQueries({ queryKey: ["calendar-overlaps"] }),
+      queryClient.invalidateQueries({ queryKey: ["calendar-campaign", id] }),
       queryClient.invalidateQueries({ queryKey: ["campaign-history", id] }),
       queryClient.invalidateQueries({ queryKey: ["campaign-detail", id] }),
       queryClient.invalidateQueries({ queryKey: ["my-deleted"] }),

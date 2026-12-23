@@ -150,6 +150,9 @@ describe("MyCampaignsPage", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["my-deleted"] }));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["campaign-history", "m1"] });
+    // The calendar's overlaps and this campaign's details are read again too, so neither shows the old dates.
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["calendar-overlaps"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["calendar-campaign", "m1"] });
   });
 
   it("deletes without a reason when the partner chose not to answer", async () => {

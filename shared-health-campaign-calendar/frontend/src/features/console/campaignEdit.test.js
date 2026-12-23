@@ -90,7 +90,7 @@ describe("toEditDetails", () => {
       tags: ["north"],
       seriesId: "s1",
       tenantId: "pg",
-      activities: [{ what: "Training", startDate: 1, endDate: 2, extra: true }],
+      activities: [{ what: "Training", startDate: Date.UTC(2027, 0, 10, 12), endDate: Date.UTC(2027, 0, 11, 12), extra: true }],
     });
     const start = draftOf(d);
     const out = toEditDetails(d, start, { ...start, name: " New name ", end: "2027-01-20" });
@@ -109,7 +109,7 @@ describe("toEditDetails", () => {
       tags: ["north"],
       seriesId: "s1",
       tenantId: "pg",
-      activities: [{ what: "Training", startDate: 1, endDate: 2 }],
+      activities: [{ what: "Training", startDate: Date.UTC(2027, 0, 10, 12), endDate: Date.UTC(2027, 0, 11, 12) }],
     });
   });
 
@@ -117,13 +117,30 @@ describe("toEditDetails", () => {
     const d = detail({ stage: "ONGOING" });
     const start = draftOf(d);
     const named = toEditDetails(d, start, { ...start, places: "Kano, , Plateau", type: "SMC" }, () => "Nigeria");
-    expect(named.areas).toEqual([{ path: ["Nigeria", "Kano"] }, { path: ["Nigeria", "Plateau"] }]);
+    // Kano was there before: it keeps its district. Plateau is new: all of it.
+    expect(named.areas).toEqual([{ path: ["Nigeria", "Kano", "Dala"] }, { path: ["Nigeria", "Plateau"] }]);
     expect(named.projectType).toBe("SMC");
     expect(named.stage).toBe("CONFIRMED");
     expect(named).not.toHaveProperty("organisationName");
 
     const whole = toEditDetails(d, start, { ...start, country: "ghana", places: "" });
     expect(whole.areas).toEqual([{ path: ["Ghana"] }]);
+  });
+
+  it("moves the events with the dates, and cuts what would fall outside them", () => {
+    const at = (d) => Date.UTC(2027, 0, d, 12);
+    const d = detail({
+      activities: [
+        { what: "Training", startDate: at(10), endDate: at(11) },
+        { what: "Delivery", startDate: at(12), endDate: at(14) },
+      ],
+    });
+    const start = draftOf(d);
+    expect(toEditDetails(d, start, { ...start, start: "2027-01-20", end: "2027-01-22" }).activities).toEqual([
+      { what: "Training", startDate: at(20), endDate: at(21) },
+      { what: "Delivery", startDate: at(22), endDate: at(22) },
+    ]);
+    expect(toEditDetails(d, start, { ...start, name: "Other name" }).activities).toEqual(d.Campaign.activities);
   });
 
   it("uses the form's places when the campaign had none stored", () => {

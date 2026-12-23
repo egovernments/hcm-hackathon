@@ -55,9 +55,23 @@ export const checkDraft = (d) => {
 export const sameDraft = (a, b) => ["name", "country", "type", "start", "end", "places"].every((k) => String(a[k]).trim() === String(b[k]).trim());
 
 /**
+ * The campaign's events on its new days: they move with the start date, and one that would fall outside the campaign
+ * is cut at its first or last day (the service takes events only within the campaign's dates).
+ */
+const movedEvents = (events, by, first, last) => {
+  const day = (ms) => Math.min(Math.max(toDay(ms) + by, first), last);
+  return events.map(({ what, startDate, endDate }) => ({
+    what,
+    startDate: dayMs(isoOf(day(startDate))),
+    endDate: dayMs(isoOf(day(endDate))),
+  }));
+};
+
+/**
  * The CampaignDetails for syncToCalendar: the stored campaign with the form's values.
  * `countryName` names a country key as the service's area list does ("Nigeria"). Areas are only rebuilt when the
- * country or the places changed; otherwise the stored ones (at every depth) go back as they were.
+ * country or the places changed; otherwise the stored ones (at every depth) go back as they were. A place that was
+ * there before keeps the boundaries stored under it: only a new one is taken whole.
  */
 export const toEditDetails = (detail, start, draft, countryName = titleCase) => {
   const c = detail.Campaign;
@@ -68,7 +82,11 @@ export const toEditDetails = (detail, start, draft, countryName = titleCase) => 
     .map((p) => p.trim())
     .filter(Boolean);
   const stored = deepestAreas(detail.areas || []).map((k) => k.split("/").map(titleCase));
-  const areas = placesChanged || !stored.length ? (named.length ? named.map((p) => [country, p]) : [[country]]) : stored;
+  const under = (p) => {
+    const kept = draft.country === start.country ? stored.filter((a) => a[1]?.toLowerCase() === p.toLowerCase()) : [];
+    return kept.length ? kept : [[country, p]];
+  };
+  const areas = placesChanged || !stored.length ? (named.length ? named.flatMap(under) : [[country]]) : stored;
   // The owner's choice of stage: a started or finished campaign's dates are fixed, so it counts as confirmed.
   const stage = String(c.stage || "").toUpperCase() === "PLANNED" ? "PLANNED" : "CONFIRMED";
   const out = {
@@ -88,6 +106,11 @@ export const toEditDetails = (detail, start, draft, countryName = titleCase) => 
   if (c.tags?.length) out.tags = c.tags;
   if (c.seriesId) out.seriesId = c.seriesId;
   if (c.tenantId) out.tenantId = c.tenantId;
-  if (c.activities?.length) out.activities = c.activities.map(({ what, startDate, endDate }) => ({ what, startDate, endDate }));
+  if (c.activities?.length) {
+    const datesChanged = draft.start !== start.start || draft.end !== start.end;
+    out.activities = datesChanged
+      ? movedEvents(c.activities, toDay(draft.start) - toDay(start.start), toDay(draft.start), toDay(draft.end))
+      : c.activities.map(({ what, startDate, endDate }) => ({ what, startDate, endDate }));
+  }
   return out;
 };
