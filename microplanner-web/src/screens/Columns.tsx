@@ -6,7 +6,9 @@ import { codeLabel, fieldLabel, METHOD_LABEL, plural } from "../labels";
 import { go } from "../route";
 import { RowsPreview } from "./RowsPreview";
 
-const SPECIAL_FIELDS = ["not_needed", "personal_data", "unmapped"];
+const EXTRA_INFO = "extra_info";
+const SPECIAL_FIELDS = [EXTRA_INFO, "not_needed", "personal_data", "unmapped"];
+const LABEL_MAX = 60; // as in the backend's schemas
 
 export function Columns({ plan, onChange }: { plan: Microplan; onChange: () => Promise<void> }) {
   const mapping = useLoad(() => api.mapping(plan.id), [plan.id]);
@@ -100,7 +102,7 @@ export function Columns({ plan, onChange }: { plan: Microplan; onChange: () => P
             fields={m.fields}
             busy={action.busy}
             planId={plan.id}
-            onColumn={(letter, field) => apply(() => api.setColumn(plan.id, sheet.id, letter, field))}
+            onColumn={(letter, field, label) => apply(() => api.setColumn(plan.id, sheet.id, letter, field, label))}
             onConfirm={() => apply(() => api.confirmSheet(plan.id, sheet.id))}
             onIgnore={(reason) => apply(() => api.ignoreSheet(plan.id, sheet.id, reason))}
             onHeaderRow={(row) => apply(() => api.remapSheet(plan.id, sheet.id, row))}
@@ -132,7 +134,7 @@ function SheetCard(props: {
   fields: TemplateField[];
   busy: boolean;
   planId: string;
-  onColumn: (letter: string, field: string) => Promise<void>;
+  onColumn: (letter: string, field: string, label?: string) => Promise<void>;
   onConfirm: () => Promise<void>;
   onIgnore: (reason?: string) => Promise<void>;
   onHeaderRow: (row: number | null) => Promise<void>;
@@ -198,7 +200,7 @@ function SheetCard(props: {
                     fields={props.fields}
                     competing={competing.has(c.column_letter)}
                     disabled={props.busy || sheet.status !== "pending"}
-                    onChange={(field) => props.onColumn(c.column_letter, field)}
+                    onChange={(field, label) => props.onColumn(c.column_letter, field, label)}
                   />
                 ))}
               </tbody>
@@ -257,11 +259,13 @@ function ColumnRow(props: {
   fields: TemplateField[];
   competing: boolean;
   disabled: boolean;
-  onChange: (field: string) => Promise<void>;
+  onChange: (field: string, label?: string) => Promise<void>;
 }) {
   const c = props.column;
   const options = [...props.fields.map((f) => f.field), ...SPECIAL_FIELDS];
   const confidence = c.ai_confidence ?? c.rule_score;
+  const [naming, setNaming] = useState(false);
+  const kept = c.field === EXTRA_INFO;
   return (
     <tr>
       <td className="muted">{c.column_letter}</td>
@@ -271,9 +275,14 @@ function ColumnRow(props: {
           <select
             className="i"
             style={{ height: 40, width: "auto", minWidth: 210 }}
-            value={c.field}
+            aria-label={`Meaning of ${c.header_text ?? `column ${c.column_letter}`}`}
+            value={naming ? EXTRA_INFO : c.field}
             disabled={props.disabled}
-            onChange={(e) => void props.onChange(e.target.value)}
+            onChange={(e) => {
+              const toKeep = e.target.value === EXTRA_INFO;
+              setNaming(toKeep);
+              if (!toKeep) void props.onChange(e.target.value);
+            }}
           >
             {options.map((f) => (
               <option key={f} value={f}>
@@ -286,14 +295,35 @@ function ColumnRow(props: {
               ✓
             </span>
           ) : (
-            !props.disabled && (
-              <button className="q" onClick={() => void props.onChange(c.field)}>
+            !props.disabled &&
+            !naming && (
+              <button className="q" onClick={() => void props.onChange(c.field, c.extra_label ?? undefined)}>
                 Looks right
               </button>
             )
           )}
           {props.competing && <Chip tone="amber">Another column seems to mean this too</Chip>}
         </div>
+        {kept && !naming && (
+          <div className="small gap-above">
+            Kept as “{c.extra_label}”. It is shown in the plan and its Excel file, and changes no number.{" "}
+            {!props.disabled && (
+              <button className="q small" onClick={() => setNaming(true)}>
+                Change the name
+              </button>
+            )}
+          </div>
+        )}
+        {naming && (
+          <KeepForm
+            name={c.extra_label ?? c.header_text ?? ""}
+            onSave={async (label) => {
+              await props.onChange(EXTRA_INFO, label);
+              setNaming(false);
+            }}
+            onCancel={() => setNaming(false)}
+          />
+        )}
         {c.ai_reason && (
           <div className="muted small" style={{ marginTop: 4 }}>
             {c.ai_reason}
@@ -302,11 +332,44 @@ function ColumnRow(props: {
       </td>
       <td className="small">
         <span className="muted">{METHOD_LABEL[c.method] ?? c.method}</span>
-        {confidence !== null && (
+        {confidence !== null && c.method !== "user" && (
           <span className="muted"> · {Math.round(confidence <= 1 ? confidence * 100 : confidence)}%</span>
         )}
       </td>
     </tr>
+  );
+}
+
+/** The name to keep a column under that the plan has no use for. */
+function KeepForm({
+  name,
+  onSave,
+  onCancel,
+}: {
+  name: string;
+  onSave: (label: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [label, setLabel] = useState(name);
+  return (
+    <form
+      className="row tight gap-above rise"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onSave(label.trim());
+      }}
+    >
+      <label className="small">
+        Name in the plan
+        <input className="i" value={label} maxLength={LABEL_MAX} onChange={(e) => setLabel(e.target.value)} />
+      </label>
+      <button className="s" disabled={!label.trim()}>
+        Keep it
+      </button>
+      <button type="button" className="q" onClick={onCancel}>
+        Cancel
+      </button>
+    </form>
   );
 }
 
@@ -354,11 +417,15 @@ function ValuesCard({
                         ))}
                       </select>
                     </td>
-                    <td style={{ width: 30 }}>
+                    <td>
                       {v.is_confirmed ? (
-                        <span style={{ color: "var(--green)" }}>✓</span>
+                        <span style={{ color: "var(--green)" }} aria-label="confirmed">
+                          ✓
+                        </span>
                       ) : (
-                        <Chip tone="amber">Check</Chip>
+                        <button className="q" disabled={busy} onClick={() => void onValue(v.id, v.code)}>
+                          Looks right
+                        </button>
                       )}
                     </td>
                   </tr>

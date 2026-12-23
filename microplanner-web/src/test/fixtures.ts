@@ -65,6 +65,7 @@ export function makePlace(overrides: Partial<Location> & { values?: Record<strin
     located_in_id: null,
     is_temporary: false,
     numbers: numbers(values),
+    extras: {},
     ...rest,
   };
 }

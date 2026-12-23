@@ -111,6 +111,7 @@ export interface ColumnMapping {
   column_letter: string;
   header_text: string | null;
   field: string;
+  extra_label: string | null; // only with "extra_info": the name it is kept under
   ai_field: string | null;
   ai_confidence: number | null;
   ai_reason: string | null;
@@ -306,6 +307,7 @@ export interface Location {
   located_in_id: string | null; // a site: the village it stands in
   is_temporary: boolean; // a site: a camp for this campaign, not a health centre
   numbers: Record<string, PlanNumber>;
+  extras: Record<string, unknown>; // columns of the files the user keeps; the plan does not use them
 }
 
 export interface SourceCell {

@@ -20,6 +20,7 @@ const FIELD_LABELS: Record<string, string> = {
   terrain: "Terrain",
   lat: "Latitude",
   lon: "Longitude",
+  extra_info: "Keep as extra information",
   not_needed: "Not needed",
   unmapped: "Not understood yet",
   personal_data: "Personal data: removed",
@@ -87,7 +88,7 @@ export const STATUS_LABEL: Record<string, { text: string; tone: Tone }> = {
   draft: { text: "Draft: add files", tone: "grey" },
   mapping_review: { text: "Checking files", tone: "blue" },
   engine_running: { text: "Calculating", tone: "blue" },
-  issue_review: { text: "Plan & improve", tone: "amber" },
+  issue_review: { text: "Decisions", tone: "amber" },
   final: { text: "Ready", tone: "green" },
 };
 

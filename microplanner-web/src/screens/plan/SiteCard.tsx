@@ -170,6 +170,11 @@ function VillageTable({
           <tr key={v.id}>
             <td>
               {v.name} {v.added_by && <Chip tone="blue">Added</Chip>} {v.moved_by && <Chip tone="blue">Moved</Chip>}
+              {Object.entries(v.extras).map(([label, value]) => (
+                <span key={label} className="muted small block">
+                  {label}: {String(value)}
+                </span>
+              ))}
             </td>
             <td className="r">
               <N place={v} field="population" onNumber={onNumber} />

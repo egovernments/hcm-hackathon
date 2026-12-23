@@ -195,8 +195,9 @@ export const api = {
   proposeMapping: (id: string) => request<Mapping>("POST", `${plan(id)}/mapping`),
   remapSheet: (id: string, sheetId: string, headerRow: number | null) =>
     request<Mapping>("POST", `${plan(id)}/sheets/${sheetId}/mapping`, { header_row_number: headerRow }),
-  setColumn: (id: string, sheetId: string, letter: string, field: string) =>
-    request<Mapping>("PATCH", `${plan(id)}/sheets/${sheetId}/columns/${letter}`, { field }),
+  /** `label`: only for "extra_info", the name to keep the column under. */
+  setColumn: (id: string, sheetId: string, letter: string, field: string, label?: string) =>
+    request<Mapping>("PATCH", `${plan(id)}/sheets/${sheetId}/columns/${letter}`, { field, label: label ?? null }),
   setValue: (id: string, valueId: string, code: string | null) =>
     request<Mapping>("PATCH", `${plan(id)}/values/${valueId}`, { code }),
   confirmSheet: (id: string, sheetId: string) => request<Mapping>("POST", `${plan(id)}/sheets/${sheetId}/confirm`),
