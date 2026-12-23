@@ -781,7 +781,7 @@ function drawSum(){
   if(S.view==='sum'){
     $('runinfo').textContent=RX?RX.runinfo:'Day '+S.day+' · run '+(S.day>1&&S.refreshed?2:1)+' · Rules v3';
     $('statusline').innerHTML=`<span class="pill p-info">Day ${S.day} of ${DAYS}</span><span class="pill ${S.confirmed?'p-ok':'p-low'}">Plan for Day ${S.day+1} ${S.confirmed?'confirmed':'is a draft'}</span>`;
-    $('sumv').innerHTML=`<div class="panel"><div class="ph"><h3 class="grow">${RO()?'The day':'Today\'s work'} in numbers · Day ${S.day}</h3><span class="small">${RO()?'Closed day, as recorded':'Updates as you decide in Close the day'}</span></div><div class="pb">
+    $('sumv').innerHTML=`<div class="panel"><div class="ph"><h3 class="grow">${RO()?'The day':'Today\'s work'} in numbers · Day ${S.day}</h3><span class="small">${RO()?'Closed day, as recorded':'Updates as you decide at End of day'}</span></div><div class="pb">
       <div class="kp k4"><div><span class="label">Children reached</span><span class="big">${fmt(tot)}</span><span class="small num">of ${fmt(day)} planned · ${pct}%</span></div>
       <div><span class="label">Teams at target</span><span class="big">${atT} of ${NT}</span><span class="small">Within 5% counts as achieved</span></div>
       <div><span class="label">Risks decided</span><span class="big">${nd} of ${R.length}</span><span class="small">${ups} sent upward</span></div>
@@ -809,7 +809,7 @@ function drawSum(){
       ['The campaign is behind.','At this pace it runs to Day 8, three days past the planned end.']])}</div>
     <div class="sumgrid"><div class="panel"><div class="ph"><h3>By team</h3></div><div class="pb">${T.map(t=>{const d=done(t),pp=Math.min(100,Math.round(d/pl(t)*100)),o=syncOf(t)==='none',k=o?['p-low','No data','var(--muted)']:d>=pl(t)?['p-ok','Ahead','var(--ok)']:pl(t)-d<=bf(t)?['p-ok','Achieved','var(--ok)']:pp<60?['p-high','Far behind','var(--high)']:['p-med','Behind','var(--med)'];
       return `<div><div class="row between" style="margin-bottom:5px"><span class="strong">${t.n}</span><span class="row"><span class="small num">${o?'nothing received':d+' of '+pl(t)}</span><span class="pill ${k[0]}">${k[1]}</span></span></div><div class="track" title="${t.n}: ${d} of ${pl(t)}" style="--f:${k[2]}"><i style="width:${pp}%"></i></div></div>`}).join('')}</div></div>
-    <div class="panel"><div class="ph"><h3 class="grow">What you did about it</h3><span class="small">${nd} decisions</span></div><div class="pb">${nd?R.filter(r=>S.dec[r.id]!==undefined).map(r=>`<div class="tell"><span><b>${r.place}:</b> ${r.acts[S.dec[r.id]].l}</span></div>`).join(''):'<span class="small">No decisions yet. Open Close the day and choose the next actions.</span>'}
+    <div class="panel"><div class="ph"><h3 class="grow">What you did about it</h3><span class="small">${nd} decisions</span></div><div class="pb">${nd?R.filter(r=>S.dec[r.id]!==undefined).map(r=>`<div class="tell"><span><b>${r.place}:</b> ${r.acts[S.dec[r.id]].l}</span></div>`).join(''):'<span class="small">No decisions yet. Open End of day and choose the next actions.</span>'}
       ${R.length-nd?`<div class="warn">${ic('info')}<span>${R.length-nd} risks are still open and go into tomorrow.</span></div>`:''}</div>
       <div class="foot"><button class="btn brand grow" data-toclose="1">${RO()?'See the closed day':'Open End of day'}${ic('arrow')}</button></div></div></div>`;
   } else if(RX&&RX.campaign){
