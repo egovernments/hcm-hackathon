@@ -38,7 +38,15 @@ service makes one household search with the caller's own sign-in; if HCM refuses
 **Nothing stored.** No database and no files of its own. Trees and record counts are held in memory for a limited
 time (15 minutes by default) and are gone when the service stops. Projects are not kept at all. The service has no
 login of its own to HCM; the database connection is given in the environment and is never logged, and neither are
-sign-in tokens, boundary codes from queries or HCM's error text.
+sign-in tokens, boundary codes from queries, the addresses it calls or HCM's error text.
+
+**Signing in on its page.** The service has a page, and a person can sign in to it with their HCM username and
+password. Where the HCM gateway does not accept the page's origin, the password is sent to this service, which
+passes it straight to HCM's own sign-in and returns the token with the person's name, roles and tenant. The
+username and password are used for that one request and are not stored or logged; the token is held only in the
+open page's memory and is gone when the page is reloaded. This pass-through is off unless a setting turns it on,
+and attempts are limited. The better arrangement, where it is available, is for the browser to sign in to HCM
+directly so that no password reaches this service.
 
 **In this repository.** The seed dataset in `boundary-crosswalk/seed/` is made up: places, projects, record counts
 and coordinates (which are in the sea). Nothing from a real environment is committed.
@@ -47,6 +55,7 @@ and coordinates (which are in the sea). Nothing from a real environment is commi
 database and the caller is checked against one home tenant named in settings, not against the copied tenant.
 Counts of address records cover everything filed under a boundary code, not one campaign or date; only task counts
 are tied to a campaign and its dates. An exact count of address records and a rounded count of tasks for the same
-place can be put side by side, which shows a range for the other records there, not a count. A change between
+place can be put side by side, which shows a range for the other records there, not a count. Five wrong
+passwords for one username lock that username out of the page's sign-in for five minutes, whoever typed them. A change between
 two answers about tasks can still show that something was filed in a cell in that period, though not how much;
 the fix is to count tasks in fixed periods and accept only date windows aligned to them, which is not built.
