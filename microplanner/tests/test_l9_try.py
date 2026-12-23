@@ -296,6 +296,20 @@ def test_no_suggestion_when_no_candidate_can_use_the_road(plan: Plan) -> None:
     assert suggestion_for(plan, "Site Beta 1") is not None
 
 
+def test_the_smallest_saving_worth_it_is_a_figure_of_the_plan(plan: Plan) -> None:
+    """By pickup: 2 trips x 2 x 10 km x 450 x 1.3 = 23,400. The other candidate, a tricycle: 2 trips,
+    2 x 2 x 10 x 300 x 1.3 = 15,600. No trip saved, so only the saving counts: 23,400 - 15,600 = 7,800.
+    """
+    plan.override("Site Alpha 1", "transport_mode", "pickup")
+    assert suggestion_for(plan, "Site Alpha 1") is None  # the figures of the tests: min_cost_saved 10,000
+    plan.rate("min_cost_saved", 7800)  # the plan's figure wins; exactly the saving is enough
+    issue = suggestion_for(plan, "Site Alpha 1")
+    assert issue is not None
+    assert issue["evidence"]["proposed"] == {"vehicle": "tricycle", "trips": 2, "transport_cost": 15600}
+    plan.rate("min_cost_saved", 7801)
+    assert suggestion_for(plan, "Site Alpha 1") is None
+
+
 def option(vehicle: str, trips: float, cost: float | None, *, allowed: bool = True) -> VehicleOption:
     return VehicleOption(vehicle, trips, cost, allowed, None if allowed else "no", False)
 
