@@ -148,7 +148,7 @@
           (typeof finish === 'number' ? (finish > DAYS ? ' At this pace the work runs to <em>Day ' + finish + '</em>; the plan ends on Day ' + DAYS + '.' : ' At this pace the campaign finishes by Day ' + DAYS + '.') : '');
         sub = closed ? 'This day is closed: it can be read, not changed.' : viewer ? (S.confirmed ? 'The plan for Day ' + (S.day + 1) + ' is confirmed.' : 'The district supervisor is deciding. You see the plan once it is confirmed.')
           : S.confirmed ? 'All done for today. The plan for Day ' + (S.day + 1) + ' is with the teams.'
-            : open ? (open === 1 ? '1 decision is waiting.' : open + ' decisions are waiting.') : 'Every risk has a next action. Check tomorrow\u2019s targets and confirm.';
+            : open ? (open === 1 ? '1 decision is waiting.' : open + ' decisions are waiting.') : R.length ? 'Every risk has a next action. Check tomorrow\u2019s targets and confirm.' : 'No rule raised a risk today. Check tomorrow\u2019s targets and confirm.';
       }
       const target = RX && RX.target ? RX.target() || plan * DAYS : 0, before = RX && RX.before ? RX.before() : null;
       if (target && before !== null && S.view !== 'close') { // at the end of the day the same figures sit beside the plan
