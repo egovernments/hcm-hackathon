@@ -198,6 +198,15 @@ class AgeChangeSourceTest {
     }
 
     @Test
+    void theEarlierDoseCanBelongToAnotherRegistrationOfTheChild() {
+        String child = person("2025-08-15", "2026-01-15T11:59", "w1");
+        dose(child, "SPAQ1", 1, NOON);
+        admin.sql("INSERT INTO aa.project_beneficiary VALUES ('b-last round', ?)").param(child).update();
+        dose("last round", "SPAQ2", 1, BEFORE);
+        assertThat(read(1)).singleElement().extracting(AgeChange::younger).isEqualTo(true);
+    }
+
+    @Test
     void theAmountShowsTheAgeToo() {
         String grown = person("2024-01-15", "2026-01-15T11:59", "w1"); // 23 months last month
         dose(grown, "AZM", 4, BEFORE); // the amount for a baby

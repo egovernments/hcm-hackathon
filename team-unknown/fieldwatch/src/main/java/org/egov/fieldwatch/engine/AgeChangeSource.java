@@ -44,7 +44,7 @@ public class AgeChangeSource {
                 SELECT product, amount::numeric AS amount, low::int AS low, high::int AS high
                 FROM unnest(:products, :amounts, :low, :high) AS a(product, amount, low, high)
             ), changed AS MATERIALIZED (
-                SELECT t.*, i.dateofbirth, i.clientlastmodifiedtime AS changed_at
+                SELECT t.*, b.person, i.dateofbirth, i.clientlastmodifiedtime AS changed_at
                 FROM unnest(:accounts) AS account(id) CROSS JOIN LATERAL (
                     SELECT clientcreatedby AS worker, projectbeneficiaryclientreferenceid AS child, projectid, clientcreatedtime AS given_at,
                            createdtime AS arrived_at
@@ -62,15 +62,17 @@ public class AgeChangeSource {
                 WHERE i.dateofbirth IS NOT NULL AND i.clientlastmodifiedtime > i.clientcreatedtime AND i.clientlastmodifiedby = t.worker
                   AND i.clientlastmodifiedtime BETWEEN t.given_at - :before::bigint AND t.given_at
             )
-            SELECT DISTINCT ON (c.worker, c.child) %s AS worker, c.projectid, before.younger, c.changed_at, c.given_at, c.arrived_at
+            SELECT DISTINCT ON (c.worker, c.person) %s AS worker, c.projectid, before.younger, c.changed_at, c.given_at, c.arrived_at
             FROM changed c
             CROSS JOIN LATERAL ( -- whether the new age fits any earlier dose, and which way the age went since the latest one
                 SELECT bool_or(visit.fits) AS fits, (array_agg(visit.younger ORDER BY visit.at DESC))[1] AS younger
                 FROM ( -- one visit can give several products, such as zinc with the malaria medicine: the age has to fit all of them
                     SELECT earlier.at, bool_and(fit.fits) AS fits, bool_or(NOT fit.fits AND age.months < range.low[1]) AS younger
-                    FROM (SELECT id, clientcreatedtime AS at FROM project_task
-                          WHERE projectbeneficiaryclientreferenceid = c.child AND status = 'ADMINISTRATION_SUCCESS'
-                            AND clientcreatedtime < c.changed_at) AS earlier
+                    FROM (SELECT clientreferenceid AS child FROM project_beneficiary
+                          WHERE beneficiaryclientreferenceid = c.person OFFSET 0) AS registration -- some campaigns register a child again each round
+                    CROSS JOIN LATERAL (SELECT id, clientcreatedtime AS at FROM project_task
+                          WHERE projectbeneficiaryclientreferenceid = registration.child AND status = 'ADMINISTRATION_SUCCESS'
+                            AND clientcreatedtime < c.changed_at OFFSET 0) AS earlier
                     CROSS JOIN LATERAL (SELECT productvariantid, quantity FROM task_resource
                                         WHERE taskid = earlier.id AND isdeleted IS NOT TRUE) AS dose
                     CROSS JOIN LATERAL (SELECT extract(year FROM a) * 12 + extract(month FROM a) AS months
@@ -84,7 +86,7 @@ public class AgeChangeSource {
                     WHERE range.low IS NOT NULL
                     GROUP BY earlier.id, earlier.at) AS visit) AS before
             WHERE NOT before.fits
-            ORDER BY c.worker, c.child, c.given_at
+            ORDER BY c.worker, c.person, c.given_at
             """.formatted(HcmDatabase.hashed("c.worker", "W"));
 
     private static final Logger log = LoggerFactory.getLogger(AgeChangeSource.class);
