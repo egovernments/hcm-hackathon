@@ -37,7 +37,7 @@ minute, then `GET /api/insights`. Sign in as `s1` or `s2` to see what a field su
 
 ```
               masked fields, this state's token
-   Engine  ─────────────────────────────────────>  AI agent  ──>  our own model (default)
+   Engine  ─────────────────────────────────────>  AI agent  ──>  Claude (default)
  counts, masks,                                  no database,
  checks, saves  <─────────────────────────────────  no memory
               labels (F1, A1, S1, C1), choices, short texts
@@ -135,8 +135,9 @@ The agent gets one text for each job: `MaskedBrief`, `MaskedDay` or `MaskedFlags
 | Number of worker days, rounded to 10 | Single records and what supervisors wrote |
 
 A count of 1 to 4 is sent as "under 5". The exact text is kept with the analysis, and the manager can read it under "What the AI was given".
-Totals are still campaign data, and masking lowers the risk without making it zero. So the agent is off by default. When it is on, it uses a model on
-our own network and refuses any other address. An outside model needs `AGENT_MODEL_PROVIDER=CLAUDE`, and the organisation's approval first.
+Totals are still campaign data, and masking lowers the risk without making it zero. So the agent is off by default. When it is on, the
+masked data goes to Claude, an outside service that keeps it for 30 days. Get approval before using it with a real campaign. With
+`AGENT_MODEL_PROVIDER=OWN` the agent uses a model on our own network instead, and refuses any other address.
 
 ### Memory
 

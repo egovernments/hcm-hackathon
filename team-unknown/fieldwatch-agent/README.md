@@ -10,16 +10,17 @@ Java 17. Make a token of at least 32 characters for each tenant, such as with `o
 
 ```sh
 mvn package
-AGENT_TOKENS="$TENANT:$TOKEN" AGENT_MODEL_URL=http://127.0.0.1:11434 PORT=8095 java -jar target/fieldwatch-agent.jar
+# ANTHROPIC_API_KEY is set in the environment, never on this line or in Git
+AGENT_TOKENS="$TENANT:$TOKEN" PORT=8095 java -jar target/fieldwatch-agent.jar
 ```
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `AGENT_TOKENS` | | `tenant:token,tenant:token`. The tenant is taken from the token, never from the request. |
-| `AGENT_MODEL_PROVIDER` | `OWN` | `OWN` is a model on our own network. `CLAUDE` is an outside service: get approval before sending real data. |
-| `ANTHROPIC_API_KEY` | | Only for `CLAUDE` |
+| `AGENT_MODEL_PROVIDER` | `CLAUDE` | `CLAUDE` is an outside service: get approval before sending data of a real campaign, even masked. `OWN` is a model on our own network. |
+| `ANTHROPIC_API_KEY` | | Needed for `CLAUDE` |
 | `AGENT_MODEL_URL` | | Needed for `OWN`: a server with the OpenAI chat format, such as Ollama or vLLM. An address outside our network is refused. |
-| `AGENT_MODEL_NAME` | `qwen3.5:9b`, or `claude-opus-5-6` for `CLAUDE` | That Claude model needs 30-day data retention at Anthropic |
+| `AGENT_MODEL_NAME` | `claude-opus-5-6`, or `qwen3.5:9b` for `OWN` | That Claude model needs 30-day data retention at Anthropic |
 | `AGENT_MODEL_EFFORT`, `AGENT_MODEL_TIMEOUT` | `medium`, `100s` | Keep the timeout below the engine's 120 seconds |
 
 Give the service an internal address only. Tokens and keys belong in the environment, never in Git.
