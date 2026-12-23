@@ -1,0 +1,19 @@
+{
+  "name": "hack-engine",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Event engine: one append-only log, rules and system agents, one gate for every action",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node index.mjs",
+    "test:core": "node --test \"core/test/*.test.mjs\""
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "ajv": "8.20.0",
+    "yaml": "2.9.1"
+  }
+}
