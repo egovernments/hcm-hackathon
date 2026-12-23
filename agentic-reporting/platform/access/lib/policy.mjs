@@ -134,7 +134,7 @@ export function roleRules(P, tenant, role) {
 export function tableColumns(P, tenant, role, table, columns) {
   const p = P.data, t = p.tables[table], r = roleRules(P, tenant, role);
   if (!t || r.version !== "internal") return null;
-  const drop = new Set(p.columns.nobody);
+  const drop = new Set(p.columns.nobody); if (p.columns.visit_tables.includes(table)) { [...p.columns.visit_times, ...p.columns.visit_reasons].forEach((c) => drop.add(c)); columns.forEach((c) => { if (!p.columns.visit_open.includes(c)) drop.add(c); }); }
   if (t.needs.every((g) => r.hidden.includes(g))) return null;
   if (r.hidden.includes("distributors") && p.columns.per_distributor.includes(table)) return null;
   if (r.hidden.includes("distributors")) { p.columns.distributors.forEach((c) => drop.add(c)); if (p.columns.distributor_code_in_id_of.includes(table)) drop.add("id"); }

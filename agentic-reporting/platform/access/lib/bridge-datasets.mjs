@@ -16,6 +16,8 @@ export function look(P, d) {
   const from = [...d.sql.matchAll(/FROM "([a-z_]+)"(?: WHERE "tenantid" = '([^']+)')?/g)], rows = new Set(from.map((m) => m[2])); if (!from.length || rows.size !== 1 || rows.has(undefined)) return { why: "not every table in it is limited to one tenant" };
   const tenant = Object.keys(P.data.tenants).find((t) => P.data.tenants[t].rows === [...rows][0]); if (!tenant) return { why: "its tenant isn't in the policy" };
   if (from.some((m) => !P.data.tables[m[1]]?.superset)) return { why: "it reads a table the policy doesn't give to Superset" };
+  const { visit_tables, visit_times, visit_reasons } = P.data.columns, visits = from.some((m) => visit_tables.includes(m[1])), exact = visits && [...visit_times, ...visit_reasons].find((c) => new RegExp(`\\b${c}\\b`).test(d.sql)); if (exact) return { why: `it has the exact time or reason of single visits (${exact})` };
+  if (visits && /(SELECT\s+|,\s*|\.)\*/i.test(d.sql)) return { why: "it reads every column of single visits, so an exact time could be among them" };
   const pins = cols.includes("latitude") || cols.includes("longitude"); if (pins && !P.data.columns.facility_positions_in.includes(from[0][1])) return { why: "it has positions that aren't health facilities" };
   return { tenant, cols, keys: { splits: cols.filter((c) => !PLAIN.has(c) && !c.startsWith("m_")), measures: [...new Set([...d.metrics.filter((m) => m !== "count"), ...cols.filter((c) => c.startsWith("m_")).map((c) => c.slice(2))])] } };
 }

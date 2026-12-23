@@ -117,28 +117,28 @@ roles:
     covers: all
     lowest: facility
     version: internal
-    hidden: [distributors, exact_places]
+    hidden: [distributors, exact_places, visit_numbers]
   state:
     label: State programme manager
     plain: Sees one state. Publishes for the state and may share with partners.
     covers: state
     lowest: community
     version: internal
-    hidden: [exact_places]
+    hidden: [exact_places, visit_numbers]
   district:
     label: District data officer
     plain: Sees one district. Builds, shares and schedules inside the campaign team.
     covers: lga
     lowest: community
     version: internal
-    hidden: [exact_places]
+    hidden: [exact_places, visit_numbers]
   supervisor:
     label: Field supervisor
     plain: Sees one ward, with its teams. Shares inside their own district.
     covers: ward          # follows OPEN 7
     lowest: community
     version: internal
-    hidden: [whole_lga_results, whole_lga_gaps, exact_places]     # the first two open again if OPEN 7 becomes the whole LGA
+    hidden: [whole_lga_results, whole_lga_gaps, exact_places, visit_numbers]     # the first two open again if OPEN 7 becomes the whole LGA
   partner:
     label: Partner
     plain: Sees partner versions only, as totals by district, for the states they support.
@@ -152,7 +152,7 @@ roles:
     covers: state         # follows OPEN 2
     lowest: community
     version: internal
-    hidden: [exact_places]
+    hidden: [exact_places, visit_numbers]
   admin:
     label: Access administrator
     plain: Looks after people and access. Sees no campaign numbers.
@@ -408,13 +408,18 @@ splits:
   visit_details:
     label: Details of a visit
     partners: never                  # splits refusals and referrals into single reasons
-    keys: [status, outcome, child_age, recipient_type, referral_reason, non_delivery_reason, symptom, visit_id, registered]
+    keys: [status, outcome, visit_result, child_age, recipient_type, referral_reason, non_delivery_reason, symptom, registered]
+  visit_numbers:                      # closed to every role: visits are numbered in the order they were made, so the numbers next to it tell a hidden visit's time
+    label: The number of a single visit
+    partners: never
+    keys: [visit_id, quality_record]
   distributors:
     label: Single distributors and teams
     partners: never
     keys: [distributor, team, sync_who, sync_where, sync_when, last_sync, stock_place, stock_from, stock_to, finding_reason, sop_level, sop_level_number, sop_reason,
       sop_records, sop_max_in_minute, sop_fast_times, sop_fast_at, sop_with_location, sop_max_5, sop_percent_5, sop_max_10, sop_percent_10,
-      sop_spot_households, sop_no_location, sop_outside_hours, sop_accuracy, sop_accuracy_note, sop_who, sop_where, sop_when]
+      sop_spot_households, sop_no_location, sop_outside_hours, sop_accuracy, sop_accuracy_note, sop_who, sop_where, sop_when,
+      visit_time, visit_in_minute, visit_near_5, visit_location, visit_at_spot]   # one visit, in the list of a round. Never a split: ask-rules.json
   whole_lga_results:                 # results of a whole LGA, also written on the rows of its wards. Hidden from whoever covers one ward
     label: The whole district's result
     partners: shown
@@ -430,7 +435,7 @@ splits:
   quality_and_checks:
     label: Quality problems, issues and checks
     partners: never
-    keys: [duplicate, quality_issue, quality_severity, quality_record, issue_theme, issue_priority, issue_place, issue_where, issue_when,
+    keys: [duplicate, quality_issue, quality_severity, issue_theme, issue_priority, issue_place, issue_where, issue_when,
       issue_finding, issue_finding_own, area, area_campaign, check, check_result, check_reason, check_reason_own, net_code_entry,
       issue_known_day, issue_state, issue_next_step, procedure_check, finding_level, capture_hours, capture_hour, entry_speed,
       check_share, check_share_band, check_share_campaign, check_share_band_campaign]
@@ -457,6 +462,16 @@ splits:
 # Tables, for tools that read tables rather than measures (ClickHouse, Superset, Parquet files).
 # A table or a column that is not here is not given to anyone.
 # ------------------------------------------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------------------------------------------
+# Lists of single visits. A death never stands beside a community and an exact time, for any role. If only deaths were hidden, the hiding would
+# say "died", so every result that isn't named here is shown with the same words and with the day only. A new result is hidden until it is named.
+# ------------------------------------------------------------------------------------------------------------------
+single_visits:
+  shown_with_time: [Treated, Refused, Absent, House closed, Ineligible]
+  others_say: "Not treated, other reason"
+  hour_says: Hour not shown
+  day_says: ", time not shown"       # after the day. The comma puts such a visit after the timed ones of its day, whoever sorts the list
+
 tables:
   fact_performance:     { label: Targets and results per community and day, needs: [results, reasons, refusals_referrals_deaths, data_quality], superset: true }
   fact_facility_cycle:  { label: Health facilities per cycle, needs: [results], superset: true }
@@ -504,10 +519,28 @@ partner_table:
     treated: [spaq1, spaq2]
 
 columns:
-  nobody: [mobilenumber, dateofbirth, doorno, landmark, first_login]         # personal. No role gets these. first_login: see start_of_places above
+  # fast_at: the clock times when a distributor recorded too fast. They still count visits whose time is hidden; the new data (visits with a shown time only)
+  # may open it again. How fast, and how often, stays open.
+  # createdtime, dateofregistration: a household may be registered during the visit itself, so this would be the visit's time.
+  nobody: [mobilenumber, dateofbirth, doorno, landmark, first_login, createdtime, dateofregistration, fast_at]         # personal. No role gets these. first_login: see start_of_places above
   exact_places: [latitude, longitude, locationaccuracy, coordinates, spot_rounded]                      # where a home is
   facility_positions_in: [fact_facility_cycle]                               # here a position is a health facility, not a home, so it is open
-  distributors: [distributor, team, waybill, from_place, to_place, stock_place]
+  # A death never stands beside a community and an exact time, and its reason is never on the row of one visit. Table tools (Superset, ClickHouse, SQL,
+  # Parquet) can't change one row by its result, so in these tables no role gets a time finer than the day, or the exact reason. The columns `date` and
+  # `visit_result` (made by the data build, in the words of single_visits below) take their place. Exact reasons stay in the totals of fact_performance.
+  # synchours is a time too: with the moment of the sync it gives the moment of the visit.
+  visit_tables: [fact_task, fact_resource, fact_side_effect, fact_referral, fact_quality_issue]
+  visit_times: [visit_time, clientcreatedtime, createdtime, actualstartdate, actualenddate, plannedstartdate, capture_hour, busiest_minute, synchours, entry_speed]
+  visit_reasons: [outcome, status, reasonifnotdelivered]
+  # id, taskid and record_id are left out on purpose: visits are numbered in the order they were made.
+  # A column that is new in one of these tables stays closed to everybody until it is listed here.
+  # So are householdid, beneficiaryid, projectbeneficiaryid and addressid: another child of the same home was visited a minute or two before or after.
+  visit_open: [tenantid, projectid, redose, date, campaign_day, dayid, cycle, cycleid, campaign, campaignid, campaign_type,
+    country, state, lga, ward, facility, community, localitycode, distributor, team, members, gender, child_age, has_side_effect,
+    duplicate, missing_gps, missing_head, missing_household, missing_child, missing_gender, age_zero, age_over_59, has_issue, capture_hours, near_5, near_10,
+    near_5_day, near_10_day, near_5_anyone, near_10_anyone, at_spot, checked, followed, visit_result, productvariantid, product, quantity, isdelivered,
+    codeentry, net_code_entry, symptoms, recipienttype, reason, issue, severity]
+  distributors: [distributor, team, waybill, from_place, to_place, stock_place, at_spot, near_5, near_10, near_5_day, near_10_day, near_5_anyone, near_10_anyone]
   per_distributor: [fact_procedure_worker, fact_procedure_day, fact_procedure_finding]   # a whole table with one row per distributor
   distributor_code_in_id_of: [fact_sync_day, fact_sync_cycle]                # these tables' own id has the distributor's code inside it
   below_facility: [community, localitycode, city]

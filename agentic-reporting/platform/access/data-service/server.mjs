@@ -15,8 +15,10 @@ import { DATA_FILE, openData } from "../lib/source.mjs";
 import { parse, stringify } from "yaml";
 import { definitions } from "./definitions.mjs";
 import { claimsFor, makeLists } from "./lists.mjs";
+import { LIST_ONLY, askAge, newWordsInAddress, readAskRules, splitsByListOnly, tellsOneVisit, ONE_VISIT, withNewWords } from "./ask-rules.mjs";
+import { NO_HOUR, NO_UPTO, asksForAnHour, byHour, canShowHours, dataUpTo, visitMeasures } from "./hours.mjs";
 import { LEVELS, limitsOf, outsideArea, sayLimits } from "./say.mjs";
-import { PACK_FILE, headersFor, writeLenspack } from "../lib/tool-lenspack.mjs";
+import { PACK_FILE, headersFor, shuffled, writeLenspack } from "../lib/tool-lenspack.mjs";
 
 const PEOPLE = process.env.PEOPLE_FILE ?? join(ROOT, "state/people.json");
 const HERE = import.meta.dirname, STATE = process.env.STATE_DIR ?? join(HERE, "../state/data-service"), LENSPACK = process.env.LENSPACK_DIR ?? join(ROOT, "../../lenspack"), CLI = join(LENSPACK, "packages/hosts/serve/dist/cli.js");
@@ -27,7 +29,7 @@ const log = (x) => console.log(JSON.stringify({ at: new Date().toISOString(), ..
 
 // ---- The policy and the servers that hold it. A server is only used for the exact policy and code it was started with.
 const CODE = ["lib/policy.mjs", "lib/compile.mjs", "lib/tool-lenspack.mjs", "lib/partner.mjs", "policy.schema.json"].map((f) => join(ROOT, f)), POLICY = join(ROOT, "policy.yaml"), PACK = PACK_FILE;
-const age = (...f) => f.map((x) => statSync(x).mtimeMs).join(), born = age(...CODE), rulesAge = () => age(POLICY, PACK);
+const age = (...f) => f.map((x) => statSync(x).mtimeMs).join(), born = age(...CODE), rulesAge = () => `${age(POLICY, PACK)},${askAge(PACK)}`;
 let now = null, building = null, failed = null;
 // It empties STATE when it starts. A second one, for a test, must have its own folder, or it would empty the running one's.
 if (!process.env.STATE_DIR && (cfg.port !== file.port || cfg.host !== file.host)) { console.error("Set STATE_DIR to a folder of its own: this isn't the usual address."); process.exit(2); }
@@ -36,14 +38,15 @@ const stop = (set) => { for (const c of set?.children ?? []) c.kill("SIGTERM"); 
 /** A board as this service can draw it: without the maps of homes and visits. */
 const withoutHomes = (board, pack) => ({ ...board, ops: board.ops.filter((o) => { const q = (o.widget ?? o).query; return q?.kind !== "points" || pack.entities[q.entity]?.geo; }) });
 async function build() {
-  const rules = rulesAge(), data = age(DATA_FILE), P = loadPolicy(), dir = join(STATE, `${Date.now()}`), set = { rules, data, P, dir, base: {}, kept: new Kept(), limits: new Map(), children: [], secret: randomBytes(24).toString("base64url"), dead: false };
+  const rules = rulesAge(), data = age(DATA_FILE), P = loadPolicy(), dir = join(STATE, `${Date.now()}`), set = { rules, data, P, dir, base: {}, kept: new Kept(), limits: new Map(), askRules: readAskRules(PACK), children: [], secret: randomBytes(24).toString("base64url"), dead: false };
   try {
     { // Which places exist, so that a question about somewhere else can be told apart from a place with no records yet.
       const d = await openData(); try { const parts = Object.entries(d.columns).filter(([, c]) => c.some((x) => x.name === "tenantid") && c.some((x) => x.name === "state")).map(([t, c]) => `SELECT tenantid, ${LEVELS.map((l) => c.some((x) => x.name === l) ? `CAST("${l}" AS VARCHAR) AS "${l}"` : `NULL AS "${l}"`).join(", ")} FROM "${t}"`); set.columns = d.columns; set.places = await d.all(`SELECT DISTINCT * FROM (${parts.join(" UNION ALL ")})`); } finally { d.close(); }
     }
+    const source = join(dir, "shuffled.duckdb"); mkdirSync(dir, { recursive: true, mode: 0o700 }); await shuffled(P, DATA_FILE, source);
     for (const tenant of Object.keys(P.data.tenants)) {
       const d = join(dir, tenant.toLowerCase()), port = await freePort(); mkdirSync(d, { recursive: true, mode: 0o700 });
-      const made = await writeLenspack(P, tenant, { dir: d, port }); (set.hide ??= {})[tenant] = Object.fromEntries(made.config.packs[0].access.map((r) => [r.match.role, new Set(r.hide ?? [])])); set.pack = made.pack; set.noPins = new Set(Object.entries(parse(readFileSync(PACK, "utf8")).entities).filter(([k, e]) => e.geo && !made.pack.entities[k].geo).map(([k]) => k));
+      const made = await writeLenspack(P, tenant, { dir: d, port, source }); (set.hide ??= {})[tenant] = Object.fromEntries(made.config.packs[0].access.map((r) => [r.match.role, new Set(r.hide ?? [])])); set.pack = made.pack; set.visitMeasures = visitMeasures(made.pack, P.data.columns.visit_tables); set.noPins = new Set(Object.entries(parse(readFileSync(PACK, "utf8")).entities).filter(([k, e]) => e.geo && !made.pack.entities[k].geo).map(([k]) => k));
       for (const f of readdirSync(join(PACK, "../boards"))) writeFileSync(join(d, "boards", f), JSON.stringify(withoutHomes(JSON.parse(readFileSync(join(PACK, "../boards", f), "utf8")), made.pack)));
       // Several servers read the same files: one runs its questions one after another, so a slow one would hold up everybody.
       const ports = [port]; for (let n = 1; n < (cfg.servers?.[tenant] ?? 1); n++) ports.push(await freePort());
@@ -62,6 +65,7 @@ async function build() {
       }));
       set.base[tenant] = new Servers(ports);
     }
+    rmSync(source, { force: true });
     if (age(DATA_FILE) !== data || rulesAge() !== rules) throw new Error("the data or the policy changed meanwhile");
     return set;
   } catch (e) { stop(set); throw e; }
@@ -119,7 +123,7 @@ async function words(req, url, set, tenant, name, no) {
   const say = async (claims, path, body) => { const as = headersFor(set.P, claims); if (!as) throw new Error("the account's own role gives nothing"); const r = await ask(set.base[tenant], { path, method: body ? "POST" : "GET", headers: { ...as, "x-hcm-gateway": set.secret, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) }, body: body && JSON.stringify(body) }), t = await whole(r); if (r.statusCode !== 200) throw new Error(`the data server answered ${r.statusCode}`); return JSON.parse(t); };
   const state = set.places.find((p) => p.tenantid === set.P.data.tenants[tenant].rows && p.state)?.state, analyst = claimsFor(tenant, "analyst", state);
   if (url.pathname === "/api/campaign" && only([])) return say(analyst, "/api/campaign");
-  if (url.pathname === "/api/campaign/explain" && only(["q"])) { const a = await say(analyst, `/api/campaign/explain${url.search}`); return { ok: a.ok === true, code: a.ok === true ? null : a.code ?? "NOT_POSSIBLE" }; }
+  if (url.pathname === "/api/campaign/explain" && only(["q"])) { newWordsInAddress(set.askRules, url); const why = refusedQuestion(set, parsed(url.searchParams.get("q")), true); if (why) return { ok: false, code: why.code }; const a = await say(analyst, `/api/campaign/explain${url.search}`); return { ok: a.ok === true, code: a.ok === true ? null : a.code ?? "NOT_POSSIBLE" }; }
   if (url.pathname === "/api/campaign/lists" && only([])) {
     set.lists ??= {}; set.lists[tenant] ??= makeLists({ P: set.P, tenant, dataVersion: new Date(Number(set.data)).toISOString(), catalogue: async (c) => (await say(c, "/api/campaign")).catalogue, asks: async (c, queries) => (await say(c, "/api/campaign/query", { queries })).results }).catch((e) => { delete set.lists[tenant]; throw e; });
     try { return await set.lists[tenant]; } catch (e) { log({ what: "no lists", why: e.message }); throw new No(503, "NO_LISTS", "The lists can't be made right now."); }
@@ -169,6 +173,7 @@ function refuseOneLogin(P, questions) {
   }
 }
 
+const refusedQuestion = (set, x, hoursFine = false) => (splitsByListOnly(set.askRules, x) ? LIST_ONLY : tellsOneVisit(set.P.data.single_visits.shown_with_time, x) ? ONE_VISIT : asksForAnHour(set.visitMeasures, x) && !(hoursFine && canShowHours(x)) ? NO_HOUR : null);
 const parsed = (s) => { try { return JSON.parse(s); } catch { return null; } };
 async function body(req) {
   const got = []; let size = 0; for await (const x of req) { if ((size += x.length) > 1_000_000) throw new No(413, "TOO_BIG", "That is too much in one request."); got.push(x); }
@@ -198,9 +203,21 @@ createServer(async (req, res) => {
     }
     // Partners have ready-made totals of their own, with the small counts left out. Callers needn't know.
     const path = w.version === "partner" ? url.pathname.replace(/^\/api\/campaign(?=\/|$)/, "/api/campaign_partner") : url.pathname;
-    const rights = rightsKey(w.tenant, w.version, as, how === "ticket" ? "ticket" : "person", set.P.id, set.data), lim = rights && set.limits.has(rights) ? set.limits.get(rights) : limitsOf(w, set.places), asked = req.method === "POST" ? await body(req) : null;
+    const rights = rightsKey(w.tenant, w.version, as, how === "ticket" ? "ticket" : "person", set.P.id, set.data), lim = rights && set.limits.has(rights) ? set.limits.get(rights) : limitsOf(w, set.places), asked = req.method === "POST" ? withNewWords(set.askRules, await body(req)) : null;
     if (rights) set.limits.set(rights, lim);
     count(req, who, Object.keys(asked?.queries ?? {}).length || 1);
+    // Today's words before anything is asked or remembered. Then only the questions that split by a list-only key are refused, not their neighbours.
+    newWordsInAddress(set.askRules, url); const shut = {}, open = asked?.queries;
+    if (asked && open && typeof open === "object" && !Array.isArray(open)) { for (const [id, x] of Object.entries(open)) { const why = refusedQuestion(set, x, true); if (why) { shut[id] = why; delete open[id]; } }
+      // Two kinds are put together here from questions by whole days: hours of visits, and how far the data goes.
+      const own = Object.fromEntries(Object.entries(open).filter(([, x]) => x?.kind === "data_up_to" || (w.version !== "partner" && canShowHours(x) && asksForAnHour(set.visitMeasures, x)))), ids = Object.keys(own);
+      if (ids.length > 40) throw new No(400, "TOO_MANY", "That is too many questions in one request.");
+      if (ids.length) { refuseOneLogin(set.P, Object.values(own)); for (const id of ids) delete open[id];
+        const asks = async (queries) => { const part = { ...(asked.now ? { now: asked.now } : {}), queries }, r = await ask(set.base[w.tenant], { path, method: "POST", headers: { ...as, "x-hcm-gateway": set.secret, accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(part) }), text = await whole(r); if (r.statusCode !== 200) throw new No(r.statusCode === 429 ? 429 : 502, "DATA_DOWN", "The data can't be reached right now."); const a = JSON.parse(text); set.clock = a.now ?? set.clock; return sayLimits(a, part, lim, set.noPins).results; };
+        const make = async (list) => ({ results: Object.fromEntries(await Promise.all(Object.entries(list).map(async ([id, x]) => [id, x.kind !== "data_up_to" ? await byHour(asks, set.P.data.single_visits.hour_says, x) : w.version === "partner" ? NO_UPTO : await dataUpTo(asks, LEVELS, x)]))) });
+        const got = rights ? Object.fromEntries((await set.kept.answers(rights, `${path}#own`, asked.now ?? null, own, make)).out.map(([id, t]) => [id, JSON.parse(t)])) : (await make(own)).results; Object.assign(shut, got); }
+      if (Object.keys(shut).length && !Object.keys(open).length) return send(res, 200, { now: asked.now ? new Date(asked.now).toISOString() : set.clock ?? new Date().toISOString(), results: shut }); }
+    else { const why = (asked ? [asked, ...(Array.isArray(open) ? open : [])] : [...url.searchParams.values()].map(parsed)).map((x) => refusedQuestion(set, x)).find(Boolean); if (why) throw new No(403, why.code, why.error); }
     refuseOneLogin(set.P, asked ? Object.values(asked.queries ?? { asked }) : [...url.searchParams.values()].map((x) => parsed(x) ?? x));
     const head = (h = {}) => ({ ...Object.fromEntries(["content-type", "content-disposition", "content-length", "retry-after"].filter((k) => h[k]).map((k) => [k, h[k]])), "cache-control": "no-store", vary: "Authorization, X-Demo-Role, X-Demo-Person", "x-content-type-options": "nosniff", "x-access": { demo: "demo role, not a sign-in", ticket: "on behalf of someone" }[how] ?? "signed in", ...(lim ? { "x-limited-to": encodeURIComponent(lim.label) } : {}), ...(lim && url.pathname.endsWith("/export") && outsideArea(lim, parsed(url.searchParams.get("q"))) ? { "x-reason": "OUTSIDE_AREA" } : {}) });
     const up = (b) => ask(set.base[w.tenant], { path: path + url.search, method: req.method, headers: { ...as, "x-hcm-gateway": set.secret, accept: req.headers.accept ?? "*/*", ...(b ? { "content-type": "application/json" } : {}) }, body: b });
@@ -213,11 +230,11 @@ createServer(async (req, res) => {
           const a = JSON.parse(text); set.clock = a.now ?? set.clock; return sayLimits(a, part, lim, set.noPins);
         });
         if (got.other) { res.writeHead(got.other.status, head(got.other.head)); return void res.end(got.other.text); }
-        res.writeHead(200, head({ "content-type": "application/json; charset=utf-8" })); return void res.end(`{"now":${JSON.stringify(asked.now ? new Date(asked.now).toISOString() : set.clock)},"results":{${got.out.map(([id, t]) => `${JSON.stringify(id)}:${t}`).join(",")}}}`);
+        res.writeHead(200, head({ "content-type": "application/json; charset=utf-8" })); return void res.end(`{"now":${JSON.stringify(asked.now ? new Date(asked.now).toISOString() : set.clock)},"results":{${got.out.map(([id, t]) => `${JSON.stringify(id)}:${t}`).concat(Object.entries(shut).map(([id, x]) => `${JSON.stringify(id)}:${JSON.stringify(x)}`)).join(",")}}}`);
       }
       const r = await up(asked ? JSON.stringify(asked) : undefined);
       if (!asked || r.statusCode !== 200) { res.writeHead(r.statusCode, head(r.headers)); r.on("error", () => res.destroy()); res.on("close", () => r.destroy()); return void r.pipe(res); }
-      const { "content-length": _, ...h } = head(r.headers), out = JSON.stringify(sayLimits(JSON.parse(await whole(r)), asked, lim, set.noPins)); res.writeHead(200, h); res.end(out);
+      const { "content-length": _, ...h } = head(r.headers), said = sayLimits(JSON.parse(await whole(r)), asked, lim, set.noPins), out = JSON.stringify(Object.keys(shut).length ? { ...said, results: { ...said.results, ...shut } } : said); res.writeHead(200, h); res.end(out);
     } catch (e) { if (e instanceof No) throw e; log({ what: "data server", why: e.message }); if (res.headersSent) return void res.destroy(); throw new No(502, "DATA_DOWN", "The data can't be reached right now."); } // if an answer can't be read, it isn't passed on unmarked
   } catch (e) {
     const no = e instanceof No ? e : new No(500, "FAILED", "Something went wrong, so nothing is shown."); if (!(e instanceof No)) console.error(e);

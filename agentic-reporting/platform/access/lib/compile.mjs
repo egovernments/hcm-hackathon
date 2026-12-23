@@ -113,7 +113,7 @@ export function versions(P, tenant) {
   }
   return [...seen.values()].map((roles) => ({ key: roles.includes("partner") ? "partner" : roles[0] === "national" && roles.length === 1 ? "national" : roles.length > 1 ? "internal" : roles[0], label: roles.map((r) => P.data.roles[r].label.toLowerCase()).join(", "), roles }));
 }
-const SAMPLE = ["id", "tenantid", "state", "reason", "finding", "distributor", "team", "waybill", "from_place", "to_place", "stock_place", "community", "localitycode", "city", "latitude", "longitude", "locationaccuracy", "lga_status", "usual", "score"];
+const SAMPLE = ["id", "at_spot", "tenantid", "state", "reason", "finding", "distributor", "team", "waybill", "from_place", "to_place", "stock_place", "community", "localitycode", "city", "latitude", "longitude", "locationaccuracy", "lga_status", "usual", "score"];
 /** The partner table's columns whose measure has another name. The top of a coverage percentage is open when that percentage is. */
 const OWN = { nets: "nets_distributed", cov_records: "population_coverage", cov_treated: "target_achievement", cov_households: "household_coverage", cov_people: "people_coverage", cov_nets: "net_coverage" };
 export function partnerCounts(P, tenant, r) {

@@ -2,8 +2,8 @@ const $ = (s) => document.querySelector(s), el = (t, p = {}, ...c) => { const e 
 const api = async (path, o) => { const r = await fetch(path, o), b = await r.json(); if (!r.ok) throw Object.assign(new Error(b.error.message), b.error, { status: r.status }); return b; };
 const EXAMPLES = {
   "Coverage by district and cycle": "SELECT campaign, cycle, state, lga,\n       sum(cov_treated) AS treated_where_target, sum(target) AS target_sum,\n       if(sum(records) = 0, NULL, round(100 * sum(cov_treated) / nullIf(sum(target), 0), 1)) AS percent_of_target\nFROM fact_performance\nGROUP BY campaign, cycle, state, lga\nORDER BY campaign, cycle, percent_of_target",
-  "Visits per day": "SELECT date, count() AS visits, countIf(status = 'ADMINISTRATION_SUCCESS') AS treated\nFROM fact_task\nGROUP BY date\nORDER BY date",
-  "Why children were not treated": "SELECT outcome, count() AS visits\nFROM fact_task\nWHERE campaign = 'SMC 2026' AND status != 'ADMINISTRATION_SUCCESS'\nGROUP BY outcome\nORDER BY visits DESC",
+  "Visits per day": "SELECT date, sum(records) AS visits, sum(treated) AS treated\nFROM fact_performance\nGROUP BY date\nHAVING visits > 0\nORDER BY date",
+  "Why children were not treated": "SELECT reason, sum(n) AS visits\nFROM (\n  SELECT arrayJoin([('Refused', refused), ('Absent', absent), ('House closed', house_closed), ('Ineligible', ineligible),\n    ('Migrated', migrated), ('Referred', referred), ('Vomited or failed', failed), ('No stock', no_stock), ('Died', died)]) AS x,\n    x.1 AS reason, x.2 AS n\n  FROM fact_performance\n  WHERE campaign = 'SMC 2026'\n)\nGROUP BY reason\nORDER BY visits DESC",
   "Phones that never synced": "SELECT lga, count() AS distributors\nFROM fact_sync_cycle\nWHERE latest AND sync_status = 'Never synced'\nGROUP BY lga\nORDER BY distributors DESC",
 };
 const me = await api("/api/me");

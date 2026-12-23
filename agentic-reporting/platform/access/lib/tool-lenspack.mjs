@@ -1,7 +1,7 @@
 // lenspack: writes the access rules for one server per tenant, and a second small pack for partners built on the partner table.
 // lenspack signs nobody in here: a gateway that checked the Keycloak token sends the person's role and places with a shared secret.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { parse, stringify } from "yaml";
@@ -24,8 +24,32 @@ export function headersFor(P, claims, { now } = {}) {
   if (w.places !== "all") for (const [k, v] of Object.entries(w.places[0])) h[`x-hcm-${k}`] = v;
   return h;
 }
+/** The copy that the data servers read. Rows are stored in the order they were made, and a list without an order comes back like that: so they are shuffled,
+ *  with a word that is never kept. And "how many in the same minute" counts only visits whose time is shown: else it would tell that one is missing. */
+export async function shuffled(P, source, target) {
+  copyFileSync(source, target); const i = await DuckDBInstance.create(target, { memory_limit: "700MB", threads: "2" }), k = await i.connect(), named = namedSql(P), word = randomBytes(16).toString("hex");
+  try { const has = new Set((await k.runAndReadAll("SELECT table_name || '.' || column_name AS c FROM information_schema.columns")).getRowObjectsJson().map((r) => r.c));
+    for (const t of P.data.columns.visit_tables) { if (!has.has(`${t}.id`)) continue; const count = t === "fact_task" && has.has("fact_task.busiest_minute"), by = "PARTITION BY distributor, date ORDER BY clientcreatedtime RANGE BETWEEN";
+      await k.run(count ? `CREATE OR REPLACE TABLE fact_task AS WITH shown AS (SELECT id, clientcreatedtime, distributor, date, count(*) OVER (${by} CURRENT ROW AND 59999 FOLLOWING) AS n FROM fact_task WHERE ${named} AND busiest_minute IS NOT NULL), most AS (SELECT id, max(n) OVER (${by} 59999 PRECEDING AND CURRENT ROW) AS m FROM shown) SELECT t.* REPLACE (CAST(most.m AS BIGINT) AS busiest_minute) FROM fact_task t LEFT JOIN most USING (id) ORDER BY md5(id || '${word}')` : `CREATE OR REPLACE TABLE ${t} AS SELECT * FROM ${t} ORDER BY md5(id || '${word}')`); }
+  } finally { k.closeSync(); i.closeSync(); }
+}
+const namedSql = (P) => `outcome IN (${P.data.single_visits.shown_with_time.map((x) => `'${x.replaceAll("'", "''")}'`).join(", ")})`;
+/** One visit in the pack: its exact time only beside a result that is named in the policy. Written into the definitions, so no question can go round it. */
+export function dayOnly(P, pack) {
+  const v = P.data.single_visits, q = (x) => `'${String(x).replaceAll("'", "''")}'`, named = namedSql(P), dims = pack.dimensions;
+  for (const e of Object.values(pack.entities)) if (e.time && P.data.columns.visit_tables.includes(e.source)) e.time = { field: "date", type: "date" }; // time windows and buckets are whole days
+  const visits = Object.keys(pack.entities).filter((k) => pack.entities[k].source === "fact_task"), set = (field, sql, more = {}) => { for (const d of dims) if (visits.includes(d.entity) && d.field === field) { delete d.field; d.sql = sql; Object.assign(d, more); } };
+  set("visit_time", `CASE WHEN ${named} THEN visit_time ELSE CAST(date AS VARCHAR) || ${q(v.day_says)} END`); set("busiest_minute", `CASE WHEN ${named} THEN busiest_minute END`); set("capture_hour", `CASE WHEN ${named} THEN capture_hour ELSE ${q(v.hour_says)} END`);
+  for (const d of dims) if (visits.includes(d.entity) && ["visit_near_5", "visit_at_spot", "visit_location"].includes(d.key)) { d.sql = `CASE WHEN ${named} THEN (${d.sql ?? d.field}) END`; delete d.field; } // the next visit of the same home is a minute or two away
+  // The clock times of fast entries count hidden visits too, so they stay away while the policy closes the column; the reports that list them keep their column.
+  if (P.data.columns.nobody.includes("fast_at")) for (const d of dims) if (d.field === "fast_at") { const says = `CASE WHEN fast_times > 0 THEN ${q(v.hour_says)} END`; delete d.field; d.sql = says; for (const x of Object.values(d.also ?? {})) if (x.field === "fast_at") { delete x.field; x.sql = says; } }
+  const registered = dims.find((d) => d.key === "registered"); if (registered) registered.sql = { postgres: "date_trunc('day', to_timestamp(createdtime / 1000.0) AT TIME ZONE 'UTC')", duckdb: "date_trunc('day', epoch_ms(createdtime))" };
+  const outcome = dims.find((d) => d.key === "outcome" && visits.includes(d.entity)); if (!outcome) return;
+  const mine = { key: "visit_result", entity: outcome.entity, sql: `CASE WHEN ${named} THEN outcome ELSE ${q(v.others_say)} END`, label: outcome.label ?? "Visit result", type: "enum", hint: `For lists of single visits: ${v.shown_with_time.join(", ")}, or "${v.others_say}", which is shown with the day only.` }, i = dims.findIndex((d) => d.key === "visit_result");
+  if (i < 0) dims.push(mine); else dims[i] = mine;
+}
 export function compileLenspack(P, tenant, { port = 8519, host = "127.0.0.1", dir = outDir(tenant) } = {}) {
-  const rules = [], T = P.data.tenants[tenant], notes = [], pack = parse(readFileSync(PACK_FILE, "utf8")), have = new Set([...pack.measures, ...pack.dimensions].map((x) => x.key));
+  const rules = [], T = P.data.tenants[tenant], notes = [], pack = parse(readFileSync(PACK_FILE, "utf8")), _ = dayOnly(P, pack), have = new Set([...pack.measures, ...pack.dimensions].map((x) => x.key));
   const attributes = (r) => ["tenant", "campaigns", ...LEVELS[r.covers]];
   const scope = (r) => [{ dimension: "campaign", op: "in", value: "{attribute:campaigns}" }, ...LEVELS[r.covers].map((l) => ({ dimension: l, op: "eq", value: `{attribute:${l}}` }))];
   const known = new Set(Object.values(P.data.measures).concat(Object.values(P.data.splits)).flatMap((g) => g.keys)), stray = [...have].filter((k) => !known.has(k));
@@ -57,6 +81,8 @@ export function compileLenspack(P, tenant, { port = 8519, host = "127.0.0.1", di
   for (const e of Object.values(pack.entities)) if (e.geo && !P.data.columns.facility_positions_in.includes(e.source)) delete e.geo;
   return { config, pack, partnerPack: partner && partnerPack(P, tenant, pack), notes, attributes };
 }
+/** Counts that only bed nets have. For malaria medicine they are empty, never "0 nets given out", as in the campaign pack. */
+const NETS_ONLY = new Set(["nets", "target_nets", "target_people", "target_households", "people_covered", "cov_nets", "cov_people", "cov_households"]);
 /** A small pack over the partner table. A total that would leave out a hidden count shows as empty, not as a smaller number. */
 function partnerPack(P, tenant, pack) {
   // The words come from the campaign pack, so a new name there is the new name here. A rate that the campaign pack no longer has is left out here too.
@@ -68,7 +94,7 @@ function partnerPack(P, tenant, pack) {
     entities: { totals: { source: P.data.partner_table.name, grain: "one row per campaign, cycle and LGA", tenant: "tenantid" } },
     dimensions: P.data.partner_table.by.map((k) => ({ key: k, entity: "totals", field: k, label: ({ campaign_type: "Campaign type", ...P.data.place_names })[k] ?? label(k) })),
     measures: [...counts.flatMap((c) => [
-      { key: `${key(c)}_part`, entity: "totals", agg: "sum", field: c, label: `${label(c)}, only the parts shown (helper)` },
+      { key: `${key(c)}_part`, entity: "totals", agg: "sum", field: c, ...(NETS_ONLY.has(c) ? { filter: "campaign_type = 'ITN'" } : {}), label: `${label(c)}, only the parts shown (helper)` },
       { key: `${key(c)}_left_out`, entity: "totals", agg: "max", sql: `CASE WHEN ${c} IS NULL THEN 1 ELSE 0 END`, label: `${label(c)}: 1 if something was left out (helper)` },
       { key: key(c), entity: "totals", derived: `${key(c)}_part / (1 - ${key(c)}_left_out)`, label: label(c) },
     ]), ...rate("target_achievement", "cov_treated", "target"), ...rate("treatment_coverage", "treated", "records"), ...rate("population_coverage", "cov_records", "target"), ...rate("net_coverage", "cov_nets", "target_nets"), ...rate("household_coverage", "cov_households", "target_households"), ...rate("people_coverage", "cov_people", "target_people")],
@@ -106,8 +132,8 @@ export function lenspackTool(P) {
         if (tenant === Object.keys(P.data.tenants)[0]) notes.push(...c.notes);
         if (had[0] === null) changes.push({ do: "add", kind: "file", id: `rules:${tenant}`, tenant, plain: `The data service gets its access rules for ${tenant}` });
         else {
-          const a = parse(had[0]), b = c.config, by = (x) => new Map(x.packs.flatMap((p) => p.access).map((r) => [r.match.role, r])), A = by(a), B = by(b);
-          for (const [role, r] of B) { const o = A.get(role), l = P.data.roles[role].label; if (JSON.stringify(o) === JSON.stringify(r)) continue; const more = (o?.hide ?? []).filter((k) => !(r.hide ?? []).includes(k)), less = (r.hide ?? []).filter((k) => !(o?.hide ?? []).includes(k)); changes.push({ do: o ? "change" : "add", kind: "file", id: `rules:${tenant}:${role}`, tenant, plain: `${l}s of ${tenant}: ${[more.length && `can now use ${more.join(", ")}`, less.length && `can no longer use ${less.join(", ")}`].filter(Boolean).join("; ") || "their rows or places change"}` }); }
+          const a = parse(had[0]), b = c.config, by = (x) => new Map(x.packs.flatMap((p, i) => p.access.map((r) => [i ? `${r.match.role}, as a partner sees it` : r.match.role, r]))), A = by(a), B = by(b);
+          for (const [role, r] of B) { const o = A.get(role), l = `${P.data.roles[role.split(",")[0]].label}`, as = role.includes(",") ? " (as a partner sees it)" : ""; if (JSON.stringify(o) === JSON.stringify(r)) continue; const more = (o?.hide ?? []).filter((k) => !(r.hide ?? []).includes(k)), less = (r.hide ?? []).filter((k) => !(o?.hide ?? []).includes(k)); changes.push({ do: o ? "change" : "add", kind: "file", id: `rules:${tenant}:${role}`, tenant, plain: `${l}s of ${tenant}${as}: ${[more.length && `can now use ${more.join(", ")}`, less.length && `can no longer use ${less.join(", ")}`].filter(Boolean).join("; ") || "their rows or places change"}` }); }
           for (const role of A.keys()) if (!B.has(role)) changes.push({ do: "remove", kind: "file", id: `rules:${tenant}:${role}`, tenant, plain: `${role} loses all access in ${tenant}` });
           if (!changes.some((x) => x.tenant === tenant) && (had[0] !== text[0] || had[1] !== text[1] || had[2] !== text[2])) changes.push({ do: "change", kind: "file", id: `rules:${tenant}`, tenant, plain: `The rule files of ${tenant} differ from the policy, or were edited by hand` });
         }

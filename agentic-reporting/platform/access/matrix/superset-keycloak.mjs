@@ -20,7 +20,7 @@ export async function keycloakSession({ url, tenant, user }) {
   if (new URL(end.at).origin !== site) throw new Error(`Keycloak kept ${tenant}.${user} on its own page (${end.status})`); // not a refusal by Superset, so not a pass
   const me = await go(`${home}/api/v1/me/`), who = me.status === 200 ? (await me.json()).result : null;
   if (!who?.username) return { refused: `${end.status} at ${new URL(end.at).pathname}`, text: end.text, landed: new URL(end.at).pathname };
-  const csrf = (await (await go(`${home}/api/v1/security/csrf_token/`)).json()).result, head = { "content-type": "application/json", referer: home, "x-csrftoken": csrf }, { "content-type": _, ...bare } = head; // Superset answers 400 to a JSON header without a body
+  const csrf = (await (await go(`${home}/api/v1/security/csrf_token/`)).json()).result, head = { "content-type": "application/json", referer: home, "x-csrftoken": csrf ?? "" }, { "content-type": _, ...bare } = head; // Superset answers 400 to a JSON header without a body
   const call = async (path, { method = "GET", body, raw } = {}) => {
     const r = await go(home + path, { method, headers: body === undefined ? bare : head, body: body === undefined ? undefined : JSON.stringify(body) }), text = await r.text(); let json; try { json = JSON.parse(text); } catch { /* a page */ }
     if (raw) return { status: r.status, text, json };

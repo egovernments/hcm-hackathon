@@ -169,7 +169,10 @@ export async function supersetTool(P, { rulesOnly = false, bridgeFile = undefine
     await refresh();
     // People first, and one that fails must not stop the others or the rules: it is reported at the end.
     const failed = []; for (const c of changes.filter((x) => x.do === "remove" && x.kind === "user")) try { await removeUser(call, id(ref.users, c.name, "username"), ref.roles); } catch (e) { failed.push(`${c.name} still has access (${e.message.slice(0, 160)})`); }
-    for (const c of changes.filter((x) => x.do === "remove" && !["words", "user"].includes(x.kind)).sort((a, b) => order[b.kind] - order[a.kind])) await call(`${del[c.kind]}${id(list()[c.kind][0], c.name, list()[c.kind][1])}`, { method: "DELETE" });
+    // Whoever loses something loses it now, before anything else is touched: a run that stops halfway must leave less open, never more.
+    for (const c of changes.filter((x) => x.do === "change" && x.kind === "role")) { const at = `/api/v1/security/roles/${id(ref.roles, c.name, "name")}/permissions`, has = (await call(`${at}/`)).result, words = new Map(ref.perms.map((p) => [p.id, permText(p)])), stay = has.filter((p) => c.perms.includes(words.get(p.id))); if (stay.length < has.length) await call(at, { method: "POST", body: { permission_view_menu_ids: stay.map((p) => p.id) } }); }
+    const drop = (kinds) => changes.filter((x) => x.do === "remove" && kinds(x.kind)).sort((a, b) => order[b.kind] - order[a.kind]);
+    for (const c of drop((k) => !["words", "user", "database"].includes(k))) await call(`${del[c.kind]}${id(list()[c.kind][0], c.name, list()[c.kind][1])}`, { method: "DELETE" });
     const todo = changes.filter((x) => x.do !== "remove"), of = (k) => todo.filter((x) => x.kind === k), save = async (c, path, l, k, body) => c.do === "add" ? call(path, { method: "POST", body }) : call(`${path}${id(l, c.name, k)}`, { method: "PUT", body });
     for (const _ of of("file")) await writeFile(file(), P.data.partner_table);
     for (const c of of("database")) {
@@ -179,6 +182,8 @@ export async function supersetTool(P, { rulesOnly = false, bridgeFile = undefine
     await refresh();
     // The base rule must exist before anybody can open a dataset, so datasets are made first, then roles without permissions, rules, permissions, people.
     for (const c of of("dataset")) await save(c, "/api/v1/dataset/", ref.datasets, "table_name", c.do === "add" ? { database: id(ref.databases, c.db, "database_name"), table_name: c.name, sql: c.sql } : { database_id: id(ref.databases, c.db, "database_name"), sql: c.sql });
+    // A connection can go only when no dataset stands on it any more.
+    for (const c of drop((k) => k === "database")) await call(`${del.database}${id(ref.databases, c.name, "database_name")}`, { method: "DELETE" });
     // Superset keeps the names of columns that have left the SQL until it is asked to look again.
     for (const c of of("dataset")) if (c.do === "change") await call(`/api/v1/dataset/${id(ref.datasets, c.name, "table_name")}/refresh`, { method: "PUT" });
     for (const c of of("role")) if (c.do === "add") await call("/api/v1/security/roles/", { method: "POST", body: { name: c.name } });
