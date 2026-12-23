@@ -50,7 +50,7 @@ report:
       max-entries: ${REPORT_SCOPE_CACHE_MAX_ENTRIES:10000}
   notifications:
     poll-seconds: ${REPORT_NOTIFICATIONS_POLL_SECONDS:60}
-    channels: ${REPORT_NOTIFICATIONS_CHANNELS:IN_APP}
+    channels: ${REPORT_NOTIFICATIONS_CHANNELS:IN_APP,EMAIL}
     max-recipients: ${REPORT_NOTIFICATIONS_MAX_RECIPIENTS:500}
     retry:
       attempts: ${REPORT_NOTIFICATIONS_RETRY_ATTEMPTS:2}

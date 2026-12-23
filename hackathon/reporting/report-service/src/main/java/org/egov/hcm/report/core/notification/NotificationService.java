@@ -28,6 +28,8 @@ import org.egov.hcm.report.store.NotificationRepository.ChannelStatus;
 import org.egov.hcm.report.store.NotificationRepository.Inserted;
 import org.egov.hcm.report.store.NotificationRepository.NewNotification;
 import org.egov.hcm.report.store.NotificationRepository.Notification;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
@@ -37,6 +39,7 @@ import org.springframework.validation.annotation.Validated;
 @EnableConfigurationProperties(NotificationService.Settings.class)
 public class NotificationService {
 
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
     private static final int TEXT_MAX_LENGTH = 200;
 
     @Validated
@@ -65,11 +68,15 @@ public class NotificationService {
     private final NotificationRepository repository;
     private final NotificationChannels channels;
     private final Settings settings;
+    private final Retries.Runner retry;
 
     public NotificationService(NotificationRepository repository, NotificationChannels channels, Settings settings) {
         this.repository = repository;
         this.channels = channels;
         this.settings = settings;
+        this.retry = Retries.runner(settings.retry().attempts(), settings.retry().initialDelay(), settings.retry().multiplier(),
+                failure -> true, () -> new ReportException(ErrorCode.NOTIFICATION_FAILED, "Notification not sent",
+                        "The channel did not take the notification", Map.of()));
     }
 
     public List<Delivery> notify(String tenantId, Collection<UUID> recipients, String eventType, String titleCode,
@@ -117,7 +124,18 @@ public class NotificationService {
     }
 
     private List<ChannelStatus> deliver(Notification n, List<NotificationChannel> sendOn) {
-        return sendOn.stream().map(channel -> new ChannelStatus(channel.code(), channel.send(n), null)).toList();
+        List<ChannelStatus> statuses = new ArrayList<>();
+        for (NotificationChannel channel : sendOn) {
+            try {
+                statuses.add(new ChannelStatus(channel.code(), retry.run(() -> channel.send(n)), null));
+            } catch (RuntimeException failure) {
+                String code = ErrorCode.NOTIFICATION_FAILED.getValue();
+                log.warn("notification channel failed notificationId={} tenant={} channel={} code={}",
+                        n.id(), n.tenantId(), channel.code(), code);
+                statuses.add(new ChannelStatus(channel.code(), "FAILED", code));
+            }
+        }
+        return statuses;
     }
 
     private Set<UUID> recipients(Collection<UUID> recipients) {

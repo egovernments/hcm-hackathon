@@ -95,6 +95,12 @@ class NotificationServiceTests {
     }
 
     @Test
+    void emailIsEnabledByDefaultAndOnlyLogged() {
+        assertThat(service.notify(tenant, List.of(a), "REPORT_READY", TITLE, TEXT, run, List.of("EMAIL")).getFirst().channels())
+                .containsExactly(new ChannelStatus("IN_APP", "SENT", null), new ChannelStatus("EMAIL", "LOGGED", null));
+    }
+
+    @Test
     void anInvalidSendIsRefusedBeforeAnythingIsWritten() {
         List<UUID> tooMany = new ArrayList<>(IntStream.range(0, 501).mapToObj(i -> UUID.randomUUID()).toList());
         tooMany.add(a);

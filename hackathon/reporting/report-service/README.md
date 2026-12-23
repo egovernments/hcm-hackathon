@@ -46,7 +46,7 @@ All settings live in `src/main/resources/application.yml` and can be overridden 
 | Internal base path | `REPORT_API_INTERNAL_BASE_PATH` | `/report-service-internal/v1` |
 | Service credential for internal operations (`report.internal.credential`) | `REPORT_INTERNAL_CREDENTIAL` | none; leading and trailing whitespace is removed, then the service does not start when it is shorter than 32 characters |
 | Notification poll interval sent to the UI, seconds | `REPORT_NOTIFICATIONS_POLL_SECONDS` | `60` |
-| Notification channels that may be used; must include `IN_APP`, and each needs a registered channel, else the service does not start | `REPORT_NOTIFICATIONS_CHANNELS` | `IN_APP` |
+| Notification channels that may be used; must include `IN_APP`, and each needs a registered channel, else the service does not start | `REPORT_NOTIFICATIONS_CHANNELS` | `IN_APP,EMAIL` |
 | Most recipients of one notification send | `REPORT_NOTIFICATIONS_MAX_RECIPIENTS` | `500` |
 | Attempts per notification channel | `REPORT_NOTIFICATIONS_RETRY_ATTEMPTS` | `2` |
 | Delay before the first channel retry | `REPORT_NOTIFICATIONS_RETRY_INITIAL_DELAY` | `200ms` |
@@ -266,7 +266,9 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 
 - Other features call `NotificationService.notify(tenantId, recipients, eventType, titleCode, text, objectRef, channels)`. Everything is checked before anything is written: tenant, recipients (at most `max-recipients`, duplicates removed), event and object types from the contract, title code, a text of at most 200 characters, and channels that are enabled and registered. A failed check is `INVALID_REQUEST`.
 - One row per recipient and event. A repeated event writes no second row and sends nothing again; its delivery says `created: false` with the stored channel statuses.
-- Channels are a registry (`NotificationChannels`): a new channel is one `NotificationChannel` bean and one entry in `report.notifications.channels`. `IN_APP` is always sent and always first, because the row is the in-app entry.
+- Channels are a registry (`NotificationChannels`): a new channel is one `NotificationChannel` bean and one entry in `report.notifications.channels`. `IN_APP` is always sent and always first, because the row is the in-app entry. `EMAIL` only logs one line with ids and codes (`LOGGED`); it is sent through the platform at integration.
+- Each channel is tried up to `retry.attempts` times with backoff. A channel that still fails is recorded as `FAILED` with code `NOTIFICATION_FAILED` and a warning with ids, channel and code; the other channels still go out. The statuses are stored on the row after delivery.
+- Logs carry ids and codes only, never the text, recipient details or figures.
 - `notifications/_search` and `notifications/_acknowledge` read and mark only the caller's own rows in the caller's tenant; a request without `userInfo` is `SCOPE_DENIED`. Channel statuses are stored, not returned.
 
 ## Query engine
