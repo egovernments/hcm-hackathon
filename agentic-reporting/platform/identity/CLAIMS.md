@@ -33,6 +33,8 @@ Real shapes from the running Keycloak. The people are made up. Other owners buil
 
 Same username, other tenant: `district` also exists in `HCMOTHER`, with the same area name and a different `iss`, `sub` and `tenant`. Tools that need one flat username use `TENANT.username`, such as `HCMDEMO.district`; a tenant code can't contain a dot.
 
+In `issuers.json`, a tenant can also have `alsoIssuer`, other names of the same realm that are trusted too, and `privateUrl`, where our servers fetch keys and tokens. `alsoIssuer` needs `privateUrl`.
+
 A token lasts 10 minutes (the access policy's limit). A sign-in lasts up to 10 hours, 8 if idle.
 
 ## Who exists

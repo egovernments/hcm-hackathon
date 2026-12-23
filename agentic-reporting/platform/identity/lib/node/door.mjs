@@ -26,7 +26,9 @@ export function createDoor({ client, baseUrl, private: guarded, mode = "both", .
     try {
       const a = await signIn.access(req);
       if (a) { for (const h of DEMO) delete req.headers[h]; req.headers.authorization = `Bearer ${a.token}`; req.person = a.person; return false; }
-    } catch (e) { if (!(e instanceof SignInError)) throw e; return json(res, e.status, e.code, e.message); }
+    } catch (e) { if (!(e instanceof SignInError)) throw e;
+      if (page && e.status === 503) { res.writeHead(503, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "10", "content-security-policy": "default-src 'none'" }).end(`<!doctype html><meta name="viewport" content="width=device-width"><title>Try again shortly</title><h1>Try again shortly</h1><p>Sign-in is not available right now.</p><p><a href="">Try again</a></p>`); return true; }
+      return json(res, e.status, e.code, e.message); }
     if (mode === "both" && !signIn.hasCookie(req)) return false;
     if (page) { res.writeHead(302, { location: signIn.loginUrl(req.url), "cache-control": "no-store" }).end(); return true; }
     return json(res, 401, "SIGN_IN", "Your sign-in has ended. Sign in again.");

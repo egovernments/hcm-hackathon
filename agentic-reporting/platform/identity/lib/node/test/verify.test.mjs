@@ -73,3 +73,14 @@ test("a bad Bearer token is refused, never treated as no sign-in; other schemes 
   await assert.rejects(s.person({ method: "GET", headers: { authorization: "Basic eA==" } }), { status: 401 });
   assert.equal(await s.person({ method: "GET", headers: {} }), null);
 });
+test("two names for one Keycloak: both are accepted, a third is not, and other tenants stay apart", async () => {
+  published.HCMDEMO = [one.jwk]; // an earlier test changed the keys
+  const both = createVerifier({ audience: "share", issuers: issuers.map((i) => ({ ...i, privateUrl: i.issuer, alsoIssuer: [`https://signin.example/realms/${i.tenant}`] })) });
+  for (const iss of [issuers[0].issuer, "https://signin.example/realms/HCMDEMO"]) assert.equal((await both(await sign(claims({ iss })))).id, "HCMDEMO.district");
+  const no = async (token, code) => assert.rejects(both(token), (e) => e.code === code || assert.fail(e.code));
+  await no(await sign(claims({ iss: "https://signin.example.org/realms/HCMDEMO" })), "UNKNOWN_ISSUER");
+  await no(await sign(claims({ iss: "https://signin.example/realms/HCMDEMO" }), other), "NOT_VALID");
+  await no(await sign(claims({ iss: "https://signin.example/realms/HCMOTHER" }), other), "TENANT_MISMATCH");
+  await no(await sign(claims({ iss: "https://signin.example/realms/HCMDEMO", iat: now() - 700, exp: now() - 100 })), "EXPIRED");
+  assert.throws(() => createVerifier({ audience: "share", issuers: [{ ...issuers[0], alsoIssuer: ["https://signin.example/realms/HCMDEMO"] }] }), /privateUrl/);
+});

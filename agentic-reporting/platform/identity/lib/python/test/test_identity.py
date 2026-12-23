@@ -107,6 +107,17 @@ class Tokens(unittest.TestCase):
             with self.assertRaises(SignInError): slow(self.sign(STRANGER))
         self.assertEqual(len(HITS), before + 1, "made-up key ids must not make us hammer Keycloak")
 
+    def test_two_names(self):
+        """A change of address: one Keycloak under two names, with one set of keys."""
+        PUBLISHED["HCMDEMO"] = [ONE.jwk]
+        new = "https://signin.example/realms/"
+        v = Verifier([{**i, "privateUrl": i["issuer"], "alsoIssuer": [new + i["tenant"]]} for i in self.issuers], "share", key_cooldown=0)
+        for iss in (self.issuers[0]["issuer"], new + "HCMDEMO"): self.assertEqual(v(self.sign(iss=iss)).tenant, "HCMDEMO")
+        for code, token in (("UNKNOWN_ISSUER", self.sign(iss="https://signin.example.org/realms/HCMDEMO")), ("NOT_VALID", self.sign(OTHER, iss=new + "HCMDEMO")), ("TENANT_MISMATCH", self.sign(OTHER, iss=new + "HCMOTHER"))):
+            with self.assertRaises(SignInError) as e: v(token)
+            self.assertEqual(e.exception.code, code)
+        with self.assertRaises(ValueError): Verifier([{**self.issuers[0], "alsoIssuer": [new + "HCMDEMO"]}], "share")
+
     def test_rubbish(self):
         for t in ("", "x", "a.b.c", None): self.refused(t, "NOT_A_TOKEN")
         self.assertIsNone(bearer(None))

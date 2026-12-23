@@ -110,8 +110,8 @@ test("live updates end when the sign-in does: signed out, expired, or not renewe
     refreshing = false; const c = await browser("district"); const d = await open({ cookie: c }).catch(() => null); if (d) assert.equal(await d(9000), true, "not renewed"); assert.equal((await get("/api/me", { cookie: c })).status, 401); } finally { life = 300; refreshing = true; }
 });
 
-test("signed out somewhere else: this page ends with it, live updates too", async (t) => {
-  const cookie = await browser("national"); asked = 0; await wait(3200); assert.equal((await get("/api/me", { cookie })).status, 200); if (!asked) return t.skip("the shared library doesn't ask Keycloak about it yet");
+test("signed out somewhere else: this page ends with it, live updates too", async () => {
+  const cookie = await browser("national"); asked = 0; await wait(3200); assert.equal((await get("/api/me", { cookie })).status, 200); assert.ok(asked, "Keycloak was asked whether the sign-in still stands");
   const r = await get("/api/stream", { cookie }); let over = 0; (async () => { try { for await (const _ of r.body); } catch { /* cut */ } over = Date.now(); })();
   left.add("sub-national"); const at = Date.now(); while (!over && Date.now() - at < 15_000) await wait(50); assert.ok(over, "cut"); assert.ok(over - at < 10_000, `${over - at} ms`); assert.equal((await get("/api/me", { cookie })).status, 401); left.clear();
 });

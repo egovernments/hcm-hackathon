@@ -77,11 +77,43 @@ class _Keys:
             return self.keys.get(kid)
 
 
+def near(issuer):
+    """Where our servers reach this Keycloak: `privateUrl` if there is one. Tokens and browsers always keep the issuer's own address."""
+    return issuer.get("privateUrl") or issuer["issuer"]
+
+
+def names(issuer):
+    """Every name one Keycloak may sign with. `alsoIssuer` is for a change of address: the same realm and the same keys, known by both names until the old one is taken off the list."""
+    also = issuer.get("alsoIssuer") or []
+    if also and not issuer.get("privateUrl"): raise ValueError("alsoIssuer needs privateUrl: one place to fetch the keys, whichever name a sign-in carries")
+    return list(dict.fromkeys([issuer["issuer"], *also]))
+
+
+_current = {}
+
+
+def named(issuer):
+    """The name Keycloak goes by now, asked at most once a minute. It must be one we were told to trust."""
+    all_ = names(issuer)
+    if len(all_) == 1: return all_[0]
+    at, name = _current.get(near(issuer), (0, None))
+    if name and time.monotonic() - at < 60: return name
+    try:
+        with urllib.request.urlopen(f"{near(issuer)}/.well-known/openid-configuration", timeout=5) as r: name = json.load(r)["issuer"]
+    except (OSError, ValueError, KeyError) as e: raise _down("Sign-in") from e
+    if name not in all_: raise _down("Sign-in")
+    _current[near(issuer)] = (time.monotonic(), name)
+    return name
+
+
 class Verifier:
     def __init__(self, issuers, audience, max_age=600, leeway=10, key_cooldown=30):
         if not audience or not issuers: raise ValueError("Verifier needs an audience and at least one trusted issuer")
         self.audience, self.max_age, self.leeway = audience, max_age, leeway
-        self.known = {i["issuer"]: (i, _Keys(i.get("jwksUri") or f"{i['issuer']}/protocol/openid-connect/certs", key_cooldown)) for i in issuers}
+        self.known = {}
+        for i in issuers:
+            keys = _Keys(i.get("jwksUri") or f"{near(i)}/protocol/openid-connect/certs", key_cooldown)
+            for name in names(i): self.known[name] = ({**i, "issuer": name}, keys)
 
     def claims(self, token, audience=None, typ="Bearer", max_age=None):
         """Checked claims and the issuer they came from. `person` is what most callers want."""
@@ -166,7 +198,7 @@ class SignIn:
         i = self.tenants[tenant]
         # Basic client authentication: both parts are form-encoded first (RFC 6749, 2.3.1).
         auth = base64.b64encode(":".join(urllib.parse.quote(x, safe="") for x in (self.client["client"], i["clientSecret"])).encode()).decode()
-        req = urllib.request.Request(f"{i['issuer']}/protocol/openid-connect/{what}", urllib.parse.urlencode(data).encode(), {"Authorization": f"Basic {auth}"})
+        req = urllib.request.Request(f"{near(i)}/protocol/openid-connect/{what}", urllib.parse.urlencode(data).encode(), {"Authorization": f"Basic {auth}"})
         try:
             with urllib.request.urlopen(req, timeout=10) as r: return json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
@@ -185,7 +217,7 @@ class SignIn:
         state = self.pending.put((tenant, verifier, nonce, self._next(next)))
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         q = {"client_id": self.client["client"], "response_type": "code", "scope": "openid", "redirect_uri": self.redirect_uri, "state": state, "nonce": nonce, "code_challenge": challenge, "code_challenge_method": "S256"}
-        return f"{self.tenants[tenant]['issuer']}/protocol/openid-connect/auth?{urllib.parse.urlencode(q)}", state
+        return f"{named(self.tenants[tenant])}/protocol/openid-connect/auth?{urllib.parse.urlencode(q)}", state
 
     def finish(self, query, login_cookie):
         """`query`: the callback's parameters as a dict. -> (address inside the app, value for session_cookie)"""
@@ -193,7 +225,7 @@ class SignIn:
         if not login_cookie or not hmac.compare_digest(state.encode(), login_cookie.encode()) or not (p := self.pending.pop(state)):
             raise SignInError("START_AGAIN", "This sign-in was not started here, or it took too long. Start again.", 400)
         tenant, verifier, nonce, next_ = p
-        if query.get("error") or not query.get("code") or query.get("iss", self.tenants[tenant]["issuer"]) != self.tenants[tenant]["issuer"]:
+        if query.get("error") or not query.get("code") or (query.get("iss") and query["iss"] not in names(self.tenants[tenant])):
             raise SignInError("REFUSED", "Keycloak did not confirm this sign-in. Start again.")
         t = self._post(tenant, "token", grant_type="authorization_code", code=query["code"], redirect_uri=self.redirect_uri, code_verifier=verifier)
         who, _ = self.verify.claims(t.get("id_token"), typ="ID")
@@ -229,4 +261,4 @@ class SignIn:
         s = self.sessions.pop(session_cookie) if session_cookie else None
         if not s: return "/"
         q = {"id_token_hint": s["tokens"]["id_token"], "post_logout_redirect_uri": self.origin + "/"}
-        return f"{self.tenants[s['person'].tenant]['issuer']}/protocol/openid-connect/logout?{urllib.parse.urlencode(q)}"
+        return f"{named(self.tenants[s['person'].tenant])}/protocol/openid-connect/logout?{urllib.parse.urlencode(q)}"

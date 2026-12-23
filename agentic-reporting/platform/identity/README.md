@@ -75,7 +75,7 @@ Signature (RS256 only), issuer on the trusted list, tenant matches issuer, audie
 ## Limits
 
 - **An `admin` can give themselves any role or area in their own tenant.** Accepted for the demo. Keycloak has no simple "not to yourself" rule: it would need a separate permission for each administrator. It also wouldn't help much, because an administrator can make a second account and give that one the role. What we do have is a record: every change by an administrator is kept in Keycloak's admin events, with who made it. Real use needs approval by a second person, outside Keycloak or in the access console.
-- A changed role, area or closed account reaches a signed-in person within 10 minutes, not at once.
+- A changed role or area reaches a signed-in person within 10 minutes, not at once. The Node library asks Keycloak every 3 seconds whether a sign-in still stands, so a closed account or a sign-out in another tool ends it within seconds. The Python library, and a service that only receives tokens, notice it when the token ends.
 - ClickHouse roles follow only after `./access apply`. See [clickhouse/RECIPE.md](clickhouse/RECIPE.md).
 - **Secrets are kept apart by convention only.** In our demo every service runs as the same Linux user, so any of them could read another's file in `state/clients/`, and `.env`, which holds them all. Mode 600 keeps out other users, not other services. A break-in to one service is a break-in to all. A real DIGIT 3 set-up should instead:
   - run each service in its own pod, under its own service account, with only its own secret mounted;
@@ -99,4 +99,4 @@ Signature (RS256 only), issuer on the trusted list, tenant matches issuer, audie
 8. Turn off the "pick a role" mode.
 9. Back up the database, and practise restoring it.
 10. Limit sign-in attempts at the proxy too. Keycloak only locks single accounts.
-11. End tokens at once on sign-out, as DIGIT 3's gateway does, if 10 minutes is too long.
+11. End tokens at once on sign-out, as DIGIT 3's gateway does, if 10 minutes is too long for the services that only receive them.

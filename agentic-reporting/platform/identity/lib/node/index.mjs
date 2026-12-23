@@ -23,12 +23,14 @@ export class SignInError extends Error {
 }
 
 const list = (v) => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]).filter((x) => typeof x === "string" && x);
+/** Every name one Keycloak may sign with. `alsoIssuer` is for a change of address: the same realm and the same keys, known by both names until the old one is taken off the list. */
+const names = (i) => { if (i.alsoIssuer?.length && !i.privateUrl) throw new Error("alsoIssuer needs privateUrl: one place to fetch the keys, whichever name a sign-in carries"); return [...new Set([i.issuer, ...(i.alsoIssuer ?? [])])]; };
 const KEYCLOAK_OWN = /^(offline_access|uma_authorization|default-roles-.*)$/;
 
 export function createVerifier({ issuers, audience, maxAgeSeconds = 600, clockToleranceSeconds = 10, keyCooldownMs = 30_000 }) {
   if (!audience || !issuers?.length) throw new Error("createVerifier needs an audience and at least one trusted issuer");
   // Keys are fetched only for issuers on the list. An unknown key id fetches them again (at most every 30 s), so rotation needs no restart.
-  const known = new Map(issuers.map((i) => [i.issuer, { ...i, keys: createRemoteJWKSet(new URL(i.jwksUri ?? `${i.issuer}/protocol/openid-connect/certs`), { cooldownDuration: keyCooldownMs, cacheMaxAge: 600_000, timeoutDuration: 5000 }) }]));
+  const known = new Map(issuers.flatMap((i) => { const keys = createRemoteJWKSet(new URL(i.jwksUri ?? `${i.privateUrl ?? i.issuer}/protocol/openid-connect/certs`), { cooldownDuration: keyCooldownMs, cacheMaxAge: 600_000, timeoutDuration: 5000 }); return names(i).map((name) => [name, { ...i, issuer: name, keys }]); }));
   return async function verify(token) {
     let iss;
     try { iss = decodeJwt(token).iss; } catch { throw new SignInError("NOT_A_TOKEN", "This is not a sign-in token."); }
@@ -58,7 +60,7 @@ export function createVerifier({ issuers, audience, maxAgeSeconds = 600, clockTo
 export const bearer = (req) => /^Bearer +(\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
 const cookies = (req) => Object.fromEntries((req.headers.cookie ?? "").split(/; */).map((c) => [c.slice(0, c.indexOf("=")), c.slice(c.indexOf("=") + 1)]));
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const MINUTE = 60_000;
+const MINUTE = 60_000, REMEMBER = 3000, CHECK_TIMEOUT = 3000; // how long an answer of Keycloak counts, and how long we wait for it
 
 /** Keeps values in memory for a while. A restart signs everyone out of this app; Keycloak then signs them straight back in. */
 class Shelf {
@@ -79,30 +81,59 @@ export function createSignIn({ client, baseUrl, path = "/auth", audience = clien
   const cookie = (n, v, age) => `${n}=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${secure ? "; Secure" : ""}`;
 
   const configs = new Map();
-  function config(i) {
-    if (!configs.has(i.tenant)) configs.set(i.tenant, oidc.discovery(new URL(i.issuer), client.client, i.clientSecret, undefined, {
-      execute: [oidc.enableNonRepudiationChecks, ...(i.issuer.startsWith("http://") ? [oidc.allowInsecureRequests] : [])], timeout: 10,
-    }).catch((e) => { configs.delete(i.tenant); throw new SignInError("KEYCLOAK_UNAVAILABLE", "Sign-in is not available right now. Try again shortly.", 503); }));
+  const unavailable = () => new SignInError("KEYCLOAK_UNAVAILABLE", "Sign-in is not available right now. Try again shortly.", 503);
+  /** The name Keycloak goes by now, asked at most once a minute. It must be one we were told to trust. */
+  const current = new Map();
+  async function named(i) {
+    if (names(i).length === 1) return i.issuer;
+    const c = current.get(i.tenant);
+    if (c && Date.now() - c.at < MINUTE) return c.name;
+    const name = await fetch(`${i.privateUrl}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(5000) }).then((r) => r.json()).then((d) => d.issuer, () => { throw unavailable(); });
+    if (!names(i).includes(name)) throw unavailable();
+    if (c && c.name !== name) configs.delete(i.tenant);
+    current.set(i.tenant, { name, at: Date.now() });
+    return name;
+  }
+  async function config(i) {
+    const issuer = await named(i);
+    // privateUrl: the same Keycloak, reached without passing the public door. Tokens and browsers keep the public issuer, so that is still what we check.
+    const near = i.privateUrl && ((u, o) => fetch(String(u).startsWith(`${issuer}/`) ? i.privateUrl + String(u).slice(issuer.length) : u, o));
+    if (!configs.has(i.tenant)) configs.set(i.tenant, oidc.discovery(new URL(issuer), client.client, i.clientSecret, undefined, {
+      ...(near ? { [oidc.customFetch]: near } : {}),
+      execute: [oidc.enableNonRepudiationChecks, ...((i.privateUrl ?? i.issuer).startsWith("http://") ? [oidc.allowInsecureRequests] : [])], timeout: 10,
+    }).catch((e) => { configs.delete(i.tenant); throw unavailable(); }));
     return configs.get(i.tenant);
   }
   const keep = async (tenant, t, before = {}) => ({ tenant, person: await verify(t.access_token), access: t.access_token, refresh: t.refresh_token ?? before.refresh, idToken: t.id_token ?? before.idToken });
 
+  /** Does the sign-in behind this token still stand? Keycloak says no as soon as the person has signed out anywhere, or is closed. It answers within 3 seconds, or counts as away. */
+  async function stands(now) {
+    const i = byTenant.get(now.tenant), url = `${i.privateUrl ?? i.issuer}/protocol/openid-connect/userinfo`;
+    const r = await fetch(url, { headers: { authorization: `Bearer ${now.access}` }, signal: AbortSignal.timeout(CHECK_TIMEOUT) }).catch(() => { throw unavailable(); });
+    if (r.status === 401 || r.status === 403) return false;
+    if (!r.ok) throw unavailable();
+    return (await r.json().catch(() => { throw unavailable(); })).sub === now.person.sub;
+  }
+
   async function session(req) {
     const key = cookies(req)[name], s = key && sessions.get(key);
     if (!s) return null;
-    if (s.now.person.expiresAt * 1000 - Date.now() < 30_000) {
-      // Renewing asks Keycloak again, so a changed role, a closed account or a sign-out elsewhere takes effect within one token's life.
-      s.renewing ??= (async () => {
-        const before = s.now.person;
-        const next = await keep(s.now.tenant, await oidc.refreshTokenGrant(await config(byTenant.get(s.now.tenant)), s.now.refresh), s.now);
-        if (next.person.sub !== before.sub) throw new SignInError("NOT_VALID", "This sign-in changed person.");
-        s.now = next;
-      })().finally(() => { s.renewing = undefined; });
-      try { await s.renewing; } catch (e) {
-        if (e.status === 503 || !(e instanceof SignInError || e instanceof oidc.ResponseBodyError || e instanceof oidc.ClientError)) throw new SignInError("KEYCLOAK_UNAVAILABLE", "Sign-in is not available right now. Try again shortly.", 503);
-        sessions.delete(key);
-        return null;
-      }
+    const ending = () => s.now.person.expiresAt * 1000 - Date.now() < 30_000;
+    if (!s.asking && !ending() && Date.now() - s.asked < REMEMBER) return { key, ...s.now };
+    // Every page and every figure waits for this, so nobody sees the person before them at this browser. Requests that come together share one question.
+    s.asking ??= (async () => {
+      const at = Date.now();
+      if (!ending()) { if (!await stands(s.now)) throw new SignInError("ENDED", "This sign-in has ended."); s.asked = at; return; }
+      // Renewing brings a changed role or area.
+      const before = s.now.person;
+      const next = await keep(s.now.tenant, await oidc.refreshTokenGrant(await config(byTenant.get(s.now.tenant)), s.now.refresh), s.now);
+      if (next.person.sub !== before.sub) throw new SignInError("NOT_VALID", "This sign-in changed person.");
+      s.now = next; s.asked = at;
+    })().finally(() => { s.asking = undefined; });
+    try { await s.asking; } catch (e) {
+      if (e.status === 503 || !(e instanceof SignInError || e instanceof oidc.ResponseBodyError || e instanceof oidc.ClientError)) throw unavailable();
+      sessions.delete(key);
+      return null;
     }
     return { key, ...s.now };
   }
@@ -145,13 +176,15 @@ export function createSignIn({ client, baseUrl, path = "/auth", audience = clien
     const s = await keep(p.tenant, tokens);
     if (s.person.sub !== tokens.claims().sub || s.person.tenant !== p.tenant) throw new SignInError("NOT_VALID", "This sign-in does not match.");
     const old = cookies(req)[name]; if (old) sessions.delete(old);
-    return send(res, 302, "", { location: p.next, "set-cookie": [cookie(name, sessions.set({ now: s }), 36000), cookie(`${name}_login`, "", 0), cookie("hcm_tenant", p.tenant, 36000)] });
+    return send(res, 302, "", { location: p.next, "set-cookie": [cookie(name, sessions.set({ now: s, asked: Date.now() }), 36000), cookie(`${name}_login`, "", 0), cookie("hcm_tenant", p.tenant, 36000)] });
   }
 
   async function logout(req, res) {
     const key = cookies(req)[name], s = key && sessions.get(key);
     sessions.delete(key);
-    const to = s ? oidc.buildEndSessionUrl(await config(byTenant.get(s.now.tenant)), { id_token_hint: s.now.idToken, post_logout_redirect_uri: base.href }).href : "/";
+    // After a restart this tool has forgotten them, but Keycloak has not. Then Keycloak ends the sign-in itself, after a question.
+    const tenant = s?.now.tenant ?? (byTenant.has(cookies(req).hcm_tenant) ? cookies(req).hcm_tenant : null);
+    const to = tenant ? oidc.buildEndSessionUrl(await config(byTenant.get(tenant)), { ...(s ? { id_token_hint: s.now.idToken } : {}), post_logout_redirect_uri: base.href }).href : "/";
     return send(res, 302, "", { location: to, "set-cookie": [cookie(name, "", 0), cookie("hcm_tenant", "", 0)] });
   }
 
