@@ -62,6 +62,15 @@ Tenant configuration is read from files at start-up. Each path has no default: a
 - The rest of the service reads configuration through `ConfigPort`. `ConfigFileAdapter` is the only implementation; an MDMS-backed adapter replaces it at integration.
 - A role may run a template when the role mapping lists it (or `*`), the template's `access.roles` contains the role (or `*`), and the template is enabled. A role with no mapping gets no templates.
 
+## Scope
+
+Identity:
+
+- The caller is read only from `RequestInfo.userInfo`, which the gateway fills (assumption A-1). Nothing else in the body or the headers names the caller.
+- No `userInfo`, no `uuid` or no `tenantId` answers `SCOPE_DENIED`.
+- A tenant in the request must equal `userInfo.tenantId` exactly. The contract defines no sub-tenant rule, so a city tenant under the user's tenant is also refused with `SCOPE_DENIED`.
+- Roles are the `userInfo.roles` codes whose `tenantId` is empty or equals the user's tenant. Roles of another tenant are ignored.
+
 ## Analytics store
 
 The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`. `ClickHouseAnalyticsStore` is the only implementation.
