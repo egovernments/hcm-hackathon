@@ -1,0 +1,46 @@
+{
+  "name": "live03_names_in_hindi_script",
+  "description": "Phone test visit, 23 Dec 2026 13:28, script H1. The recogniser wrote the family's sentence in Hindi script; the rest is H1 as scripted. The brain had copied the names in Devanagari, they went to HCM, and the earphone read them out. Expected: the same result as H1, every name in Latin letters.",
+  "capture": {
+    "visitId": "fx-live03",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-23T13:28:00+05:30",
+    "endedAt": "2026-12-23T13:32:00+05:30",
+    "gps": {
+      "lat": 12.9352,
+      "lng": 77.6245,
+      "accuracyM": 8
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, I am here for the malaria prevention campaign, we are giving the SPAQ medicine to small children. Who lives here? Family: सुरेश, माय वाइफ लक्ष्मी एंड आवर सन अर्जुन. He is 18 months. Worker: This is Koramangala fourth cross, no? Family: Yes. Worker: Is Arjun well today? Any fever? Family: No, he is fine. Worker: Good. For 18 months he gets the SPAQ 2 pack. Lakshmi ji, please give him the first tablet now, I will watch. Good, he has swallowed it. These two tablets are for day two and day three, you give them at home, morning time. Family: Okay. Worker: And remember, this medicine prevents malaria but not one hundred percent, so if he gets any fever take him for a check. Do not share the medicine with anyone. Keep the empty blister pack, we will check it next visit. If he vomits within thirty minutes of the tablet, let him rest ten minutes and give the dose again. We come again around the twentieth of next month. Family: Fine, thank you."
+  },
+  "expected": {
+    "scenarioId": "normal_delivery",
+    "hcmOutcome": "delivered",
+    "headName": "Suresh",
+    "memberCount": 3,
+    "names": [
+      "Suresh",
+      "Lakshmi",
+      "Arjun"
+    ],
+    "allClear": true,
+    "misses": [],
+    "deliveries": [
+      {
+        "name": "Arjun",
+        "product": "SPAQ 2",
+        "status": "delivered"
+      }
+    ],
+    "eligibility": [
+      {
+        "name": "Arjun",
+        "sick": false,
+        "fever": false
+      }
+    ]
+  }
+}

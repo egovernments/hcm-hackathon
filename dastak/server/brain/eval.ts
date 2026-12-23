@@ -1,7 +1,7 @@
 /**
  * npm run eval:brain - runs fixtures H1-H11 against the real API and scores:
  *
- *   scenario correct        target 11/11
+ *   scenario correct        target all fixtures
  *   mandatory fields        target 100% (head name + member count)
  *   names                   target 90%+
  *   SOP misses caught       target all but one
@@ -18,6 +18,7 @@ import path from 'node:path';
 import type { VisitCapture, VisitResult } from '../../contracts';
 import { analyseVisit } from './index';
 import { anthropicApiKey, brainModel } from './env';
+import { hasNonLatin } from './latin';
 import { setTimingSink, type RoundTiming } from './timing';
 
 interface ExpectedMiss {
@@ -52,6 +53,10 @@ interface Expected {
   mustFix?: string[];
   deliveries?: ExpectedDelivery[];
   eligibility?: ExpectedEligibility[];
+  /** Children who must have no delivery line: at home, no outcome said. */
+  noDelivery?: string[];
+  /** Words that must not be in any line the worker hears. */
+  notSpoken?: string[];
 }
 
 interface Fixture {
@@ -136,6 +141,24 @@ function checkExpectations(e: Partial<Expected>, result: VisitResult): string[] 
       }
     }
   }
+
+  for (const name of e.noDelivery ?? []) {
+    const line = lineFor(name, result);
+    if (line) lines.push(`${name}: delivery line ${line.status}, want none`);
+  }
+
+  const heard = [result.summarySpoken, ...result.gaps.map((g) => g.spoken)].join(' | ');
+  for (const words of e.notSpoken ?? []) {
+    if (norm(heard).includes(norm(words))) lines.push(`spoken: "${words}" must not be said`);
+  }
+  // Names go to HCM and the earphone: Latin letters only, whatever the transcript's script.
+  const written = [
+    result.household.headName,
+    ...result.individuals.map((p) => p.name),
+    ...result.delivery.map((d) => d.recipientName ?? ''),
+    heard,
+  ].join(' ');
+  if (hasNonLatin(written)) lines.push('a name or spoken line holds non-Latin letters');
 
   for (const el of e.eligibility ?? []) {
     const got = eligibilityFor(el.name, result);
