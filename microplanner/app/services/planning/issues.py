@@ -18,7 +18,7 @@ from app.adapters.db.models import (
     LocationValue,
 )
 from app.domain.profile import RateCheck
-from app.services.issues.commands import NewIssue, raise_issue, sync_issues
+from app.services.issues.commands import NOT_CALCULATED, NewIssue, raise_issue, sync_issues
 from app.services.planning.fields import LEVELS_WITH_NUMBERS, PlanFields
 from app.services.planning.rates import RateBook
 from app.services.planning.store import as_number
@@ -30,7 +30,6 @@ DUPLICATE = "duplicate_settlement"
 SITE_VALUES = "site_values_differ"
 BAD_POINT = "point_unusable"
 NOT_POSITIVE = "population_not_positive"
-NOT_CALCULATED = "calculation_failed"
 FILE_RATE = "file_rate_differs"
 TRANSPORT = "transport_suggestion"
 EMPTY_SITE = "site_without_villages"

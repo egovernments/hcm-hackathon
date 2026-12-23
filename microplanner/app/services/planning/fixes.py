@@ -1,52 +1,97 @@
-"""The user's decision about an issue; Accept also runs its suggested fix (docs/database.md, Ch 11.5)."""
+"""The user's decision about an issue; Accept and Edit also run its fix (docs/database.md, Ch 11.5)."""
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from collections.abc import Mapping
+from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.adapters.db.models import Issue
-from app.core.errors import ConflictError
+from app.adapters.db.models import Issue, MicroplanStatus
+from app.adapters.hcm.boundary import BoundarySource
+from app.core.errors import ConflictError, InvalidInputError
 from app.domain.actor import Actor
-from app.services.issues.commands import decide_issue
+from app.services.boundary_matching.area import Area
+from app.services.issues.commands import Decision, decide_issue, get_issue
 from app.services.microplans.commands import lock_microplan
 from app.services.planning.commands import set_assumption, set_override
+from app.services.planning.places import (
+    NewSettlement,
+    NewSite,
+    add_settlement,
+    add_site,
+    hcm_area,
+    move_settlement,
+)
+
+# What Edit may change. The rest says what the issue is about: another place would be another change.
+EDITABLE = {
+    "set_override": {"value"},
+    "set_assumption": {"value"},
+    "add_settlement": {"name", "served_by_id", "population", "latitude", "longitude"},
+    "add_site": {"name", "latitude", "longitude"},
+    "move_settlement": {"served_by_id"},
+}
 
 
 def decide_and_fix(
     session: Session,
     microplan_id: str,
     issue_id: str,
-    decision: Literal["accepted", "rejected"],
+    decision: Decision,
     actor: Actor,
     *,
     note: str | None = None,
+    edit: Mapping[str, Any] | None = None,
+    boundaries: BoundarySource | None = None,
 ) -> Issue:
-    """One transaction: an issue is never accepted while its fix failed."""
-    lock_microplan(session, microplan_id)  # before the issue, like every other command
+    """One transaction: an issue is never accepted while its fix failed.
+
+    ``edit``: the user's own values, for ``edited`` only. ``boundaries``: to check a code a fix brings.
+    """
+    if edit and decision != "edited":
+        raise InvalidInputError("own values go with the decision 'edited'")
+    hcm = None
+    seen = get_issue(session, microplan_id, issue_id).suggested_fix
+    if seen and seen.get("boundary_code") and decision != "rejected" and boundaries is not None:
+        hcm = hcm_area(session, microplan_id, boundaries)
+    plan = lock_microplan(session, microplan_id)  # before the issue, like every other command
+    if plan.status is MicroplanStatus.FINAL:
+        raise ConflictError("the plan is final; reopen the review to decide about it")
     issue = decide_issue(session, microplan_id, issue_id, decision, actor, note=note)
-    if decision == "accepted" and issue.suggested_fix:
-        _run(session, issue, issue.suggested_fix, actor, note or issue.message)
+    fix = issue.suggested_fix  # read again under the lock
+    if decision == "edited":
+        fix = _edited(fix, edit or {})
+    if fix and decision != "rejected":
+        _run(session, issue, fix, actor, reason=note or issue.message, hcm=hcm)
     return issue
 
 
-def _run(session: Session, issue: Issue, fix: dict[str, Any], actor: Actor, reason: str) -> None:
-    match fix:
-        case {"command": "set_override", "location_id": location_id, "field": field, "value": value}:
-            set_override(
-                session,
-                issue.microplan_id,
-                actor,
-                location_id=location_id,
-                field=field,
-                value=value,
-                reason=reason,
-                issue_id=issue.id,
-            )
-        case {"command": "set_assumption", "key": key, "value": value}:
-            set_assumption(
-                session, issue.microplan_id, actor, key=key, value=value, note=reason, issue_id=issue.id
-            )
+def _edited(fix: dict[str, Any] | None, edit: Mapping[str, Any]) -> dict[str, Any]:
+    if not fix:
+        raise ConflictError("this issue has no fix to edit; accept or reject it")
+    allowed = EDITABLE.get(fix["command"], set())
+    if not edit or not edit.keys() <= allowed:
+        raise InvalidInputError(f"this fix can be edited with: {', '.join(sorted(allowed))}")
+    return fix | dict(edit)
+
+
+def _run(
+    session: Session, issue: Issue, fix: dict[str, Any], actor: Actor, *, reason: str, hcm: Area | None
+) -> None:
+    values = {k: v for k, v in fix.items() if k != "command"}
+    plan_id = issue.microplan_id
+    match fix["command"]:
+        case "set_override":
+            set_override(session, plan_id, actor, **values, reason=reason, issue_id=issue.id)
+        case "set_assumption":
+            set_assumption(session, plan_id, actor, **values, note=reason, issue_id=issue.id)
+        case "add_settlement":
+            new = NewSettlement(**values)
+            add_settlement(session, plan_id, actor, new, reason=reason, hcm=hcm, issue_id=issue.id)
+        case "add_site":
+            add_site(session, plan_id, actor, NewSite(**values), reason=reason, issue_id=issue.id)
+        case "move_settlement":
+            move_settlement(session, plan_id, actor, **values, reason=reason, issue_id=issue.id)
         case _:
             raise ConflictError("this tool can't run the suggested fix yet")

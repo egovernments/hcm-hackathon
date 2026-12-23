@@ -8,8 +8,7 @@
 * :func:`decide_issue` records the user's decision and logs it. Issues in :data:`SOLVED_BY_DOING` can't be
   decided; they close when the work they ask for is done.
 
-The user's Accept also runs the ``suggested_fix``: see ``planning/fixes.py``, which the API calls. The Edit
-button (the user's own value instead of the suggested one) arrives in L5.
+The user's Accept and Edit also run the ``suggested_fix``: see ``planning/fixes.py``, which the API calls.
 """
 
 from __future__ import annotations
@@ -32,8 +31,17 @@ from app.services.history.change_log import record, record_many
 from app.utils.ids import row_id
 
 BOUNDARY_UNMATCHED = "boundary_unmatched"
-# One issue for many open points: waving it away would also hide the points that come later.
-SOLVED_BY_DOING = {BOUNDARY_UNMATCHED: "decide each of its places"}
+NOT_CALCULATED = "calculation_failed"
+TOTALS_MISMATCH = "totals_mismatch"
+# Waving these away would hide the places that come later, or let a plan with a gap become final.
+SOLVED_BY_DOING = {
+    BOUNDARY_UNMATCHED: "decide each of its places",
+    NOT_CALCULATED: "set the missing value or rate",
+    TOTALS_MISMATCH: "open the mapping again, build the plan and finalise it",
+}
+
+
+Decision = Literal["accepted", "edited", "rejected"]
 
 
 @dataclass(frozen=True)
@@ -184,18 +192,23 @@ def open_blocking_count(session: Session, microplan_id: str) -> int:
     return int(session.scalar(stmt) or 0)
 
 
+def get_issue(session: Session, microplan_id: str, issue_id: str, *, lock: bool = False) -> Issue:
+    issue = session.get(Issue, issue_id, with_for_update=lock or None, populate_existing=True)
+    if issue is None or issue.microplan_id != microplan_id:
+        raise NotFoundError(f"issue {issue_id!r} not found in microplan {microplan_id!r}")
+    return issue
+
+
 def decide_issue(
     session: Session,
     microplan_id: str,
     issue_id: str,
-    decision: Literal["accepted", "rejected"],
+    decision: Decision,
     actor: Actor,
     *,
     note: str | None = None,
 ) -> Issue:
-    issue = session.get(Issue, issue_id, with_for_update=True)
-    if issue is None or issue.microplan_id != microplan_id:
-        raise NotFoundError(f"issue {issue_id!r} not found in microplan {microplan_id!r}")
+    issue = get_issue(session, microplan_id, issue_id, lock=True)
     if issue.status is not IssueStatus.OPEN:
         raise ConflictError(f"issue {issue_id} was already decided ({issue.status.value})")
     if issue.rule in SOLVED_BY_DOING and actor.type is ActorType.USER:

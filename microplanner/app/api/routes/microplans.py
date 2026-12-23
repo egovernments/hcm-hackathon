@@ -79,7 +79,24 @@ def issues(plan: TenantPlan, db: Db) -> list[IssueOut]:
 @router.post(
     "/microplans/{microplan_id}/issues/{issue_id}/decision", response_model=IssueOut, tags=["issues"]
 )
-def decide(plan: TenantPlan, issue_id: IssueId, body: DecideIssue, db: Db, user: CurrentUser) -> IssueOut:
-    """``accepted`` also runs the suggested fix, if the issue has one."""
-    issue = decide_and_fix(db, plan.id, issue_id, body.decision, user, note=body.note)
+def decide(
+    *,
+    plan: TenantPlan,
+    issue_id: IssueId,
+    body: DecideIssue,
+    db: Db,
+    user: CurrentUser,
+    boundaries: Boundaries,
+) -> IssueOut:
+    """``accepted`` also runs the suggested fix, if the issue has one; ``edited`` runs it with your values."""
+    issue = decide_and_fix(
+        db,
+        plan.id,
+        issue_id,
+        body.decision,
+        user,
+        note=body.note,
+        edit=body.own_values(),
+        boundaries=boundaries,
+    )
     return IssueOut.model_validate(issue)

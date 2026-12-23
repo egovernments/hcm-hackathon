@@ -153,7 +153,7 @@ def test_issue_list_and_decision(client: TestClient, session_factory: sessionmak
     decided = client.post(url, json={"decision": "accepted"}, headers=ME)
     assert decided.status_code == 200 and decided.json()["status"] == "accepted"
     assert client.post(url, json={"decision": "rejected"}, headers=ME).status_code == 409
-    assert client.post(url, json={"decision": "edited"}, headers=ME).status_code == 422  # arrives in L5
+    assert client.post(url, json={"decision": "maybe"}, headers=ME).status_code == 422
 
     commands = [e["command"] for e in client.get(f"/microplans/{plan_id}/change-log").json()]
     assert commands == ["create_microplan", "decide_issue"]

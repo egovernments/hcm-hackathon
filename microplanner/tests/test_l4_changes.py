@@ -249,9 +249,9 @@ def test_a_fix_that_cannot_run_leaves_the_issue_open(
                 type=IssueType.SUGGESTION,
                 severity=IssueSeverity.INFO,
                 rule="later",
-                message="Add a village",
+                message="Hire a truck",
                 dedupe_key="later",
-                suggested_fix={"command": "add_settlement"},
+                suggested_fix={"command": "hire_a_truck"},
             ),
         )
         db.commit()

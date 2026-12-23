@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, Stric
 
 from app.adapters.db.models import Slot
 from app.services.boundary_matching.queries import PlacesView, PlaceView
+from app.services.issues.commands import Decision
 from app.services.mapping.queries import MappingView, SheetMappingView
 from app.services.planning.queries import PlaceDetail, PlaceRow, RateRow
 from app.services.upload.queries import FileView
@@ -95,11 +96,27 @@ class IssueOut(_FromRow):
     created_at: datetime
 
 
+class EditFix(BaseModel):
+    """Only what the fix of this issue has: a number has a ``value``, a new village the other ones."""
+
+    model_config = ConfigDict(extra="forbid")
+    value: StrictInt | StrictFloat | StrictStr | None = None
+    name: Name | None = None
+    served_by_id: Id | None = None
+    population: StrictInt | None = None
+    latitude: Latitude | None = None
+    longitude: Longitude | None = None
+
+
 class DecideIssue(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    # "accepted" also runs the suggested fix. "edited" (your own value instead) arrives in L5.
-    decision: Literal["accepted", "rejected"]
+    # "accepted" also runs the suggested fix, "edited" runs it with the values in ``edit``.
+    decision: Decision
     note: str | None = Field(default=None, max_length=NOTE_MAX)
+    edit: EditFix | None = Field(default=None, examples=[{"value": 1000}])
+
+    def own_values(self) -> dict[str, Any]:
+        return self.edit.model_dump(exclude_none=True) if self.edit else {}
 
 
 class SheetOut(_FromRow):

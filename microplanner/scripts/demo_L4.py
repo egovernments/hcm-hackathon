@@ -62,7 +62,7 @@ def title(text: str) -> None:
 class Demo:
     def __init__(self, tools: MappingTools, places: BoundaryTools) -> None:
         """L0 to L3: a plan whose sheet is confirmed and whose places are decided."""
-        self.sessions = tools.sessions
+        self.sessions, self.boundaries = tools.sessions, places.boundaries
         with transaction(self.sessions) as db:
             sync_templates(db, tools.settings.profiles_dir)
             self.plan_id = create_microplan(
@@ -162,7 +162,11 @@ class Demo:
         issue = next(
             i for i in self.run(lambda db: list_issues(db, self.plan_id)) if i.message.startswith(start)
         )
-        self.run(lambda db: decide_and_fix(db, self.plan_id, issue.id, "accepted", USER))
+        self.run(
+            lambda db: decide_and_fix(
+                db, self.plan_id, issue.id, "accepted", USER, boundaries=self.boundaries
+            )
+        )
         print(f"Accepted: {issue.message}\n")
         self.show_sites()
 

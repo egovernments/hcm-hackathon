@@ -5,7 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.adapters.db.models import IssueSeverity, IssueType
+from app.services.issues.commands import NewIssue, raise_issue
 from tests.api import ME, upload
 from tests.places import Places
 from tests.screen import Screen, map_messy
@@ -144,9 +147,24 @@ class Plan:
         issues = self._ok(self.client.get(f"{self.url}/issues"))
         return {i["rule"] for i in issues if i["status"] == "open"}
 
-    def decide(self, issue: Json, decision: str, note: str | None = None) -> Any:
+    def decide(self, issue: Json, decision: str, note: str | None = None, **edit: Any) -> Any:
         url = f"{self.url}/issues/{issue['id']}/decision"
-        return self.client.post(url, json={"decision": decision, "note": note}, headers=ME)
+        body = {"decision": decision, "note": note} | ({"edit": edit} if edit else {})
+        return self.client.post(url, json=body, headers=ME)
+
+    def suggest(
+        self,
+        sessions: sessionmaker[Session],
+        rule: str,
+        fix: Json | None,
+        severity: IssueSeverity = IssueSeverity.WARNING,
+    ) -> Json:
+        """An issue as L6 will raise it."""
+        new = NewIssue(IssueType.PROBLEM, severity, rule, f"About {rule}", rule, suggested_fix=fix)
+        with sessions() as db:
+            raise_issue(db, self.plan_id, new)
+            db.commit()
+        return self.issues(rule)[0]
 
     def log(self) -> list[Json]:
         return list(self._ok(self.client.get(f"{self.url}/change-log")))
