@@ -204,7 +204,7 @@ tr.uncertain td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
     $('cname').textContent = p.campaign; $('home').href = './' + q; $('ruleslink').href = 'rules.html' + q;
     $('ctype').textContent = p.campaign_type || 'Campaign';
     $('dates').textContent = p.first_day ? date(p.first_day) + ' to ' + date(p.last_day) + ' · ' + p.days + ' days' : p.days + ' days';
-    if (p.source === 'sample') { $('src').hidden = false; $('src').textContent = 'Sample data'; }
+    if (p.source === 'sample' || p.source === 'practice') { $('src').hidden = false; $('src').textContent = p.source === 'practice' ? 'Made-up practice data' : 'Sample data'; }
     // The Plan comes first, then the days. A day that has not started cannot be opened.
     $('days').innerHTML = '<span class="small muted">Day</span><a class="on" aria-current="page" href="plan.html' + q + '">Plan</a>' + p.schedule.map((d) => d.day <= p.today
       ? '<a href="./' + (CAMP ? '?c=' + CAMP + '&' : '?') + 'day=' + d.day + '">Day ' + d.day + '</a>'

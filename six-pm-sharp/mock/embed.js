@@ -8,7 +8,7 @@
   const here = location.pathname.slice(dir.length) || 'index.html';
   const withCamp = (page) => page + '?embed=1' + (camp ? '&c=' + camp : '');
   const items = [['index.html', 'Supervisor screen', withCamp('./')], ['plan.html', 'Campaign plan', withCamp('plan.html')], ['campaigns.html', 'Campaigns', 'campaigns.html?embed=1'],
-    ['rule-sets.html', 'Rule sets by campaign type', 'rule-sets.html?embed=1'], ['rules.html', 'Rules for this campaign', withCamp('rules.html')]];
+    ['rule-sets.html', 'Rule sets by campaign type', 'rule-sets.html?embed=1'], ['rules.html', 'Rules for this campaign', withCamp('rules.html')], ['practice.html', 'Practice campaign', 'practice.html?embed=1']];
   document.addEventListener('DOMContentLoaded', () => {
     const nav = document.createElement('nav');
     nav.id = 'sps-nav';

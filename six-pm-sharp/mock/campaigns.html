@@ -159,7 +159,7 @@ input[type=text],input[type=password]{padding:9px 10px;border:1px solid var(--li
     const want = $('ftype').value, rows = list.filter(c => !want || c.type === want);
     $('camps').innerHTML = rows.length ? rows.map(c => { const f = c.figures; return `
       <tr class="${c.main ? 'sel' : ''}">
-        <td><b>${esc(c.name)}</b>${c.main ? ' <span class="pill ok">main</span>' : ''}${c.checked ? '' : ' <span class="pill off" title="The figures of this campaign were not matched against a hand query">figures not hand-checked</span>'}</td>
+        <td><b>${esc(c.name)}</b>${c.main ? ' <span class="pill ok">main</span>' : ''}${c.practice ? ' <span class="pill">practice</span> <a href="practice.html">Set up the days</a>' : ''}${c.checked ? '' : ' <span class="pill off" title="The figures of this campaign were not matched against a hand query">figures not hand-checked</span>'}</td>
         <td><span class="pill" title="${esc(c.type_name)}">${esc(c.type)}</span></td>
         <td class="small">${esc(c.state || '')}${c.area ? '<br><span class="muted">' + esc(c.area) + (c.teams ? ' · ' + c.teams + ' teams' : '') + '</span>' : ''}</td>
         <td class="small muted">${c.first_day ? esc(c.first_day) + ' to ' + esc(c.last_day) + '<br>' : ''}Day ${c.today} of ${f && f.total_days ? f.total_days : c.days}</td>

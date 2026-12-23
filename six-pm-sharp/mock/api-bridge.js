@@ -108,9 +108,9 @@
   }
 
   async function loadReal(health) {
-    if (CAMP) { // another campaign than the main one has its own "today"
-      const first = await call('GET', '/api/days/' + health.days[0]);
-      health = Object.assign({}, health, {today: first.today});
+    if (CAMP) { // another campaign than the main one has its own "today" and its own days
+      const first = await call('GET', '/api/days/1');
+      health = Object.assign({}, health, {today: first.today, days: Array.from({length: first.today}, (_, i) => i + 1)});
     }
     DAY = health.today;
     base = '/api/days/' + DAY;
@@ -475,7 +475,7 @@
     }
     showWho();
     planTab();
-    real = health.data_source !== 'sample';
+    real = health.data_source !== 'sample' || CAMP === 'practice'; // the practice campaign has its own days, so it is always read from the service
     try {
       await (real ? loadReal(health) : loadSample());
     } catch (e) {

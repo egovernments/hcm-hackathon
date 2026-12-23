@@ -89,6 +89,8 @@ Anything in Wave 2 that is not built by the evening of 23 December is shown from
 
 **W2-09 (added 23 December; owner: Hari). The plan before Day 1.** Done. A Plan tab is the first option beside the day buttons. It shows how the campaign is meant to go and what is not ready: a team without people, a team short of people, a day plan above what a team can do, stock not issued. Each open point comes with what to do, and the page suggests a day plan that allows for them. Details: [plan-before-day-1.md](plan-before-day-1.md).
 
+**W2-10 (added 23 December; owner: Hari). A practice campaign for trying out each situation.** Done. With `PRACTICE_CAMPAIGN=1` the service adds one campaign on made-up data. The tester ticks what is not ready before Day 1 and what happens on a day, starts the next day, and sees the risks the supervisor gets. Every screen works on it as on a real campaign. Nothing is read from or written to HCM. Details: [practice-campaign.md](practice-campaign.md).
+
 **Wave 3 owner: Pradeep Kumar C M**, claimed 22 December for W3-01 to W3-05.
 
 | ID | Status 22 Dec |
