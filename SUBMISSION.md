@@ -20,64 +20,76 @@ District health officers are the second reader. They never log in: the calendar 
 
 - **A score anyone can check by hand:** place 40, dates 30, campaign type 30. Every flag shows its own sum. Fixed rules decide, not AI.
 - **Both teams have to agree** before two campaigns are marked as combined.
+- **Medicine rounds move together.** When new dates fall on a medicine round, the assistant shows every later round of that series that would start later if that team waits, and by how many days.
 - **It never blocks anyone.** If the calendar is down, the campaign is still created in HCM.
 
 ## run
 
-You need Git and Docker. No key or login. From a clean copy, the first build took about 4 minutes on a laptop.
+You need Git, Docker and a Bash shell (on Windows, Git Bash). No key or login. A first build took about 4 minutes on a laptop.
 
 ```bash
 git clone --depth 1 --branch exception-handlers https://github.com/egovernments/hcm-hackathon.git
 cd hcm-hackathon
 ```
 
+Once, before the first start: the service needs three local passwords. This makes random ones in a `.env` file that git ignores.
+
+```bash
+for k in DB_PASSWORD CALENDAR_ADMIN_KEY CALENDAR_MAIL_TOKEN_SECRET; do echo "$k=$(openssl rand -hex 24)"; done > shared-health-campaign-calendar/Backend/campaign-calendar-service/.env
+```
+
 ```run
 cd shared-health-campaign-calendar/Backend/campaign-calendar-service && docker compose up --build
 ```
 
-It starts the calendar service with made-up campaigns, its database, and a test mailbox at `http://localhost:8025` that catches every email. To stop it and clear its data: `docker compose down -v` in the same folder.
+It starts the calendar service, its database, and a test mailbox at `http://localhost:8025` that catches every email. To stop it and clear its data: `docker compose down -v` in the same folder. Run the commands below in a second terminal, from that folder.
 
 ## journey
 
 ```journey
 1. Open http://localhost:8080/campaign-calendar/actuator/health. It shows "status":"UP".
-2. Run command A to see what is planned in Moma district. It lists five campaigns: three from HCM, one from DHIS2 and one a partner added by hand.
-3. Run command B to check a new polio round, 6 to 11 February 2027 in Moma and Mogovolas. It meets three campaigns, scored 96%, 80% and 76%, each with its sum. Nothing is saved.
-4. Run command C to see the open flags. There are four, each with the choices the teams have.
-5. Open http://localhost:8080/campaign-calendar/v1/calendar/area/MZ_NAMPULA_MOMA.ics. The district's campaigns open in Google Calendar, Outlook or a phone.
-6. Run command D to follow the district by email. Wait 20 seconds and open http://localhost:8025. The confirmation email is there.
+2. Run command A to add 16 made-up campaigns in India and Nigeria from a spreadsheet file, as a partner would. It answers "added":16.
+3. Run command B to see what is planned in Toro district, Bauchi. It lists six campaigns: polio, vitamin A and four rounds of malaria medicine.
+4. Run command C to check a new polio round, 23 to 26 January 2027 in Toro and Ningi. It meets another team's polio round (88%) and a vitamin A week (64%), each with its sum. Nothing is saved.
+5. Run command D to see the open flags. There are four, scored 89%, 83%, 66% and 64%, each with the choices the teams have.
+6. Open http://localhost:8080/campaign-calendar/v1/calendar/area.ics?area=Nigeria/Bauchi/Toro. The district's six campaigns open in Google Calendar, Outlook or a phone.
+7. Run command E to follow the district by email. Wait 20 seconds and open http://localhost:8025. The confirmation email is there.
 ```
 
 ```bash
-# A: what is planned in Moma
+# A: add the sample campaigns from a file
+curl -s -F file=@demo/sample-campaigns.csv http://localhost:8080/campaign-calendar/v1/campaign/_import
+```
+
+```bash
+# B: what is planned in Toro
 curl -s -X POST http://localhost:8080/campaign-calendar/v1/campaign/_search \
-  -H 'Content-Type: application/json' \
-  -d '{"SearchCriteria":{"boundaryCodes":["MZ_NAMPULA_MOMA"],"status":"PLANNED"}}'
+  -H 'Content-Type: application/json' -d '{"SearchCriteria":{"area":"Nigeria/Bauchi/Toro"}}'
 ```
 
 ```bash
-# B: are these dates a problem
+# C: are these dates a problem
 curl -s -X POST http://localhost:8080/campaign-calendar/v1/clash/_check \
   -H 'Content-Type: application/json' \
-  -d '{"CampaignDetails":{"campaignName":"Polio round, planned","projectType":"POLIO","hierarchyType":"ADMIN",
-       "startDate":1801872000000,"endDate":1802390399999,
-       "boundaries":[{"code":"MZ_NAMPULA_MOMA","type":"District"},{"code":"MZ_NAMPULA_MOGOVOLAS","type":"District"}]}}'
+  -d '{"CampaignDetails":{"campaignName":"Polio round, planned","projectType":"POLIO","sourceSystem":"MANUAL",
+       "organisationName":"Example partner","startDate":1800662400000,"endDate":1801007999999,
+       "areas":[{"path":["Nigeria","Bauchi","Toro"]},{"path":["Nigeria","Bauchi","Ningi"]}]}}'
 ```
 
 ```bash
-# C: open flags
+# D: open flags
 curl -s -X POST http://localhost:8080/campaign-calendar/v1/clash/_search \
   -H 'Content-Type: application/json' -d '{"SearchCriteria":{"limit":20}}'
 ```
 
 ```bash
-# D: follow a district by email
+# E: follow a district by email
 curl -s -X POST http://localhost:8080/campaign-calendar/v1/subscriptions/_subscribe \
   -H 'Content-Type: application/json' \
-  -d '{"Subscription":{"email":"officer@example.org","area":"MZ_NAMPULA_MOMA"}}'
+  -d '{"Subscription":{"email":"officer@example.org","area":"Nigeria/Bauchi/Toro"}}'
 ```
 
-**The 96% from step 3, worked out:** same two districts, 40 × 2/2 = 40. Six shared days out of seven, 30 × 6/7 = 25.71. Both polio, 30. Total 95.71, shown as 96%. From 60% it is flagged, from 80% it is a strong match.
+**The 88% from step 4, worked out:** place is measured against the smaller campaign, and both of its districts are shared, 40 × 2/2 = 40. Three shared days out of five, 30 × 3/5 = 18. Both polio, 30. Total 88. From 60% it is flagged, from 80% it is a strong match.
 
 **The website** is in `shared-health-campaign-calendar/frontend` and **the chat assistant** in `shared-health-campaign-calendar/assistant`. Each has its own README with the start commands.
 
@@ -86,24 +98,25 @@ curl -s -X POST http://localhost:8080/campaign-calendar/v1/subscriptions/_subscr
 | Part | Host | Path |
 |---|---|---|
 | Website | `console-exceptionhandlers.hack.digit.org` | `/shared-calendar/` |
+| Chat assistant | the same | the "Ask Kalenda" button on the website |
 | Calendar service | `calendar-exceptionhandlers.hack.digit.org` | `/campaign-calendar` |
 
 ## The ten baseline items
 
-"Works" is used only for what was run on 22 or 23 December 2026. On 23 December the service's 327 unit tests, its 106 Postman requests and the website's 431 tests passed.
+"Works" is used only for what was run on 22 or 23 December 2026. On 23 December the service's 354 unit tests and 128 Postman requests, the website's 600 tests and the assistant's 127 tests passed, and the steps above were run from a clean copy.
 
 | # | Item | State | How to see it, or what is missing |
 |---|---|---|---|
 | 1 | HCM campaigns appear by themselves | **Partly** | HCM Console asks whether to share a new campaign and sends it in HCM's own shape. Tested on our sandbox on 22 December 2026: a campaign created in HCM Console showed up in the live calendar. Older HCM campaigns are not read in |
-| 2 | Partners add campaigns easily | **Partly** | The website has a form and a CSV or Excel upload, both after Google sign-in. The upload's check was run on the service: it says row by row what is wrong. The two screens are covered by tests, not yet by a full run with a partner's Google account |
-| 3 | Common record for every tool | **Works** | Command A: HCM, DHIS2 and hand-added campaigns in one shape |
-| 4 | One view, filters, district view | **Partly** | The website shows day, week, month and year, by country, disease, organisation and platform. By district: command A or the assistant; the website has no district filter yet |
-| 5 | Overlaps found and explained | **Works** | Commands B and C. On the website a mark shows them, and a campaign's details list the others with the days they share |
-| 6 | Calendar file or feed | **Works** | Step 5 of the journey |
-| 7 | One notification | **Works** | With the test mailbox: both owners get an email when a flag starts. Not yet tried with a real mail provider |
-| 8 | Edit only your own campaigns | **Partly** | The service refuses a change to another partner's campaign (`403 NOT_YOUR_CAMPAIGN`). The website has no edit or delete button yet |
-| 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"default"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM. A usage page shows the same for the team |
-| 10 | Runnable and reusable | **Partly** | README, demo data and one start command. An open licence is missing |
+| 2 | Partners add campaigns easily | **Partly** | The website has a form and a CSV or Excel upload, both after Google sign-in. The upload's check was run on the service: it says row by row what is wrong. On 23 December the form was opened on the sandbox after a real Google sign-in and filled to its last step. The file upload was run on the service, not yet through its screen with a partner's account |
+| 3 | Common record for every tool | **Works** | Campaigns from HCM, DHIS2, a file and the form are kept in one shape. Command B shows the ones from a file; the Postman collection adds the others |
+| 4 | One view, filters, district view | **Partly** | The website shows day, week, month and year, by country, disease, organisation and platform. By district: command B or the assistant; the website has no district filter yet |
+| 5 | Overlaps found and explained | **Works** | Commands C and D. On the website a mark shows them, and a campaign's details list the others with the days they share |
+| 6 | Calendar file or feed | **Works** | Step 6 of the journey |
+| 7 | One notification | **Works** | With the test mailbox: when a flag starts, each owner gets one email about their campaign's best match. On the sandbox the service is set up with a real mail server |
+| 8 | Edit only your own campaigns | **Works** | The service refuses a change to another partner's campaign (`403 NOT_YOUR_CAMPAIGN`). On the website, My Campaigns lists only your own, each with Edit, Delete and a change log |
+| 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"Nigeria"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM. A usage page shows the same for the team |
+| 10 | Runnable and reusable | **Partly** | README, a sample file and one start command. An open licence is missing |
 
 ## How it fits HCM
 
@@ -114,6 +127,7 @@ flowchart LR
   C --> D[(Its own PostgreSQL)]
   C -->|flags and choices| T[Both teams]
   C -->|email and calendar feed| O[District officers]
+  C -->|read only| K[Chat assistant and usage page]
 ```
 
 | Choice | Why |
@@ -121,26 +135,28 @@ flowchart LR
 | A separate service with its own database | Partners who don't use HCM need it too, and it can't disturb HCM's data |
 | HCM's own campaign shape and area codes | HCM Console sends what it already has |
 | Fixed rules for the score | A planner can check the sum and explain it to the other team |
+| The assistant only reads | It answers questions, drafts a message to the other team and links to the right form. It never adds, moves or deletes a campaign, so a wrong answer can't change the calendar |
 | Weights, limits and the 14-day window as country settings | A new country changes settings, not code |
 | Java 17, Spring Boot, PostgreSQL | The same line as the HCM services, so an HCM team can take it over |
 
-**Data:** all campaigns here are made up, and no sandbox data was copied. Keys and passwords come from environment variables.
+**Data:** the sample campaigns are made up and say "(sample)" in their organisation's name, and no sandbox data was copied. Keys and passwords come from environment variables.
 
 ## Known gaps
 
-- One district inside a state-wide campaign scores low and may not be flagged, because the score divides by all the areas of both. Dividing by the smaller campaign fixes it.
 - The whole period between first and last day counts as busy, even when teams work only some of those days.
 - A draft campaign can still be found by the service's search. It is never compared with others and raises no flag, and the website hides it.
 - Days are cut in one time zone for the whole service (`CALENDAR_TIMEZONE`, UTC unless set).
+- Rounds are seen as one series when they carry the same series id, or when their names end in "round 1", "round 2" and the organisation and type are the same. HCM does not send rounds as a series by itself.
+- The assistant uses Claude for most questions. After its daily budget it answers only short questions in English.
 - Calls from HCM Console are not checked for a sign-in, so anyone who can reach the service could change an HCM campaign.
 
 ## What comes next
 
 | Order | Step | Done when |
 |---|---|---|
-| 1 | This version on the sandbox, with the chat assistant | A campaign made in HCM Console reaches an officer's inbox, and the assistant answers on the live page |
-| 2 | Close the baseline: a district filter, edit and delete on the website, older HCM campaigns, a licence, the small-campaign fix | Every row above says "Works" |
-| 3 | Medicine rounds as separate dates | A planner sees which later rounds move when one date moves |
+| 1 | This version on the sandbox | A campaign made in HCM Console reaches an officer's inbox |
+| 2 | Close the baseline: a district filter on the website, older HCM campaigns, a licence | Every row above says "Works" |
+| 3 | Rounds as one series from HCM itself | A campaign with four cycles in HCM shows as four linked rounds without anyone typing a series id |
 
 ## Where to look
 
