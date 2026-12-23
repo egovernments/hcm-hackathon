@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.db.models import Location, Microplan, MicroplanStatus
+from app.adapters.db.models import Location, Microplan, MicroplanStatus, PlanAssumption
 from app.core.errors import ConflictError
 from app.domain.actor import Actor
 from app.services.calculation.numbers import Values
@@ -70,7 +70,8 @@ def try_rates(session: Session, plan: Microplan, changes: Sequence[RateChange]) 
     fields = PlanFields(plan_profile(session, plan))
     numbers = load_numbers(session, plan.id)
     before = numbers.snapshot()
-    numbers.calculate(fields, RateBook(rate_rows(session, plan.id)).with_changes(changes))
+    rows = rate_rows(session, plan.id)
+    numbers.calculate(fields, RateBook(rows).with_changes(_back_to_default(changes, rows)))
     measures = [m for m in fields.profile.measures if m.get("total", True)]
     old, new = _by_area(numbers, before, measures), _by_area(numbers, numbers.values, measures)
     names = _names(session, plan.id)
@@ -95,6 +96,23 @@ def apply_changes(
     before = plan_view(session, plan).totals
     apply_rates(session, plan.id, actor, changes, reason=reason)
     return total_changes(before, plan_view(session, plan).totals)
+
+
+def _back_to_default(changes: Sequence[RateChange], rows: Sequence[PlanAssumption]) -> list[RateChange]:
+    """None for the whole plan is the rate's default; for a health area, refused like the change would be."""
+    default = {r.key: r.default_value for r in rows if r.location_id is None}
+    own = {(r.key, r.location_id) for r in rows if r.location_id is not None}
+    for change in changes:
+        if (
+            change.value is None
+            and change.location_id is not None
+            and (change.key, change.location_id) not in own
+        ):
+            raise ConflictError(f"this health area has no {change.key} of its own")
+    return [
+        RateChange(c.key, None, default[c.key]) if c.value is None and c.location_id is None else c
+        for c in changes
+    ]
 
 
 def _check_built(plan: Microplan) -> None:

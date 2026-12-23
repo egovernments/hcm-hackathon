@@ -56,7 +56,7 @@ def apply(plan: Plan, *changes: Json, reason: str = "Rainy season") -> Any:
     return plan.client.post(f"{plan.url}/rates/apply", json=body, headers=ME)
 
 
-def change(key: str, value: float, location_id: str | None = None) -> Json:
+def change(key: str, value: float | None, location_id: str | None = None) -> Json:
     return {"key": key, "location_id": location_id, "value": value}
 
 
@@ -337,3 +337,28 @@ def test_a_plan_of_an_older_template_keeps_its_suggestion(
     seen = tried(plan, change("vehicle.motorbike.bales_per_trip", 4))
     assert totals(seen["totals"])["trips"] == (22, 11)
     assert seen["currency"] is None
+
+
+def test_a_preview_needs_no_reason(plan: Plan) -> None:
+    site = plan.place("Site Alpha 1")["id"]
+    url = f"{plan.url}/plan/locations/{site}/values/transport_mode/preview"
+    response = plan.client.post(url, json={"value": "tricycle"}, headers=ME)
+    assert response.status_code == 200, response.text
+    move = f"{plan.url}/plan/locations/{plan.place('Dembe')['id']}/preview"
+    body = {"served_by_id": plan.place("Site Beta 1")["id"]}
+    assert plan.client.post(move, json=body, headers=ME).status_code == 200
+
+
+def test_null_tries_and_applies_the_default(plan: Plan) -> None:
+    beta = plan.place("HA Beta")["id"]
+    plan.rate(MOTORBIKE_KM, 200)
+    plan.rate(MOTORBIKE_KM, 300, area="HA Beta")
+    # Back to 150 for the plan; HA Beta back to the plan's: 46,800 + 39,000
+    changes = (change(MOTORBIKE_KM, None), change(MOTORBIKE_KM, None, beta))
+    seen = tried(plan, *changes)
+    assert totals(seen["totals"])["transport_cost"] == (62400 + 78000, 85800)
+    response = apply(plan, *changes)
+    assert response.status_code == 200, response.text
+    assert totals(response.json()) == totals(seen["totals"])
+    assert (MOTORBIKE_KM, "HA Beta") not in plan.rates()
+    assert post_try(plan, change(MOTORBIKE_KM, None, beta)).status_code == 409

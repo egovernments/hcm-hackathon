@@ -35,6 +35,7 @@ NAME_MAX = 200
 NOTE_MAX = 1000
 LABEL_MAX = 60
 MAX_ASKED = 500
+PREVIEW_REASON = "Preview: nothing is stored"  # a preview needs no reason of the user
 Id = Annotated[str, Field(max_length=CODE_MAX, pattern=CODE_PATTERN)]
 Name = Annotated[str, Field(min_length=1, max_length=NAME_MAX)]
 Reason = Annotated[str, Field(min_length=1, max_length=NOTE_MAX)]
@@ -632,6 +633,12 @@ class MoveSettlement(BaseModel):
     reason: Reason = Field(examples=["Closer to this site"])
 
 
+class PreviewMove(MoveSettlement):
+    """As :class:`MoveSettlement`; the reason may be left out, nothing is stored."""
+
+    reason: Reason = PREVIEW_REASON
+
+
 class EarlierPlaceOut(BaseModel):
     """A facility of HCM from an earlier campaign."""
 
@@ -687,6 +694,12 @@ class ChangeValue(BaseModel):
         return self
 
 
+class PreviewValue(ChangeValue):
+    """As :class:`ChangeValue`; the reason may be left out, nothing is stored."""
+
+    reason: str = Field(default=PREVIEW_REASON, min_length=1, max_length=NOTE_MAX)
+
+
 class SetRate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # Required, so that null ("back to the template's value, or to the plan's") is said on purpose.
@@ -725,7 +738,8 @@ class RateChangeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     key: Id = Field(examples=["vehicle.motorbike.cost_per_km"])
     location_id: Id | None = None
-    value: StrictInt | StrictFloat = Field(examples=[200])
+    # Required, so that null (back to the default; a health area: to the plan's) is said on purpose.
+    value: StrictInt | StrictFloat | None = Field(examples=[200])
 
     def as_change(self) -> RateChange:
         return RateChange(self.key, self.location_id, self.value)

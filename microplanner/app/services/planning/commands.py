@@ -256,7 +256,8 @@ def check_rate_changes(session: Session, microplan_id: str, changes: Sequence[Ra
     for change in changes:
         if change.key not in keys:
             raise NotFoundError(f"the plan has no rate {change.key!r}")
-        _check_rate(change.key, change.value)
+        if change.value is not None:
+            _check_rate(change.key, change.value)
     wanted = {c.location_id for c in changes if c.location_id is not None}
     places = select(Location.id, Location.level).where(
         Location.microplan_id == microplan_id, Location.id.in_(sorted(wanted))

@@ -132,11 +132,14 @@ def find_rate(
 
 @dataclass(frozen=True, slots=True)
 class RateChange:
-    """A rate's new value, for the whole plan (``location_id`` None) or for one health area."""
+    """A rate's new value, for the whole plan (``location_id`` None) or for one health area.
+
+    ``value`` None: back to where it came from (the default; for a health area: the plan's value).
+    """
 
     key: str
     location_id: str | None
-    value: float
+    value: float | None
 
 
 class RateBook:
@@ -153,13 +156,17 @@ class RateBook:
         """A copy with other values, to try them out: nothing is stored.
 
         As in :func:`~app.services.planning.commands.set_assumption`, a health area's own rate stays when the
-        plan's changes.
+        plan's changes, and None for a health area drops its own. None for the whole plan: the caller passes
+        the default instead, which this book does not know.
         """
         book = RateBook(())
         book._of_plan = dict(self._of_plan)
         book._of_area.update((area, dict(own)) for area, own in self._of_area.items())
         for change in changes:
-            book._set(change.key, change.location_id, change.value)
+            if change.value is not None:
+                book._set(change.key, change.location_id, change.value)
+            elif change.location_id is not None:
+                book._of_area[change.location_id].pop(change.key, None)
         book._merge()
         return book
 
