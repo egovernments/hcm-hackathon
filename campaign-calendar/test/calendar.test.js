@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -22,7 +22,7 @@ import { buildIcs, fold } from "../lib/ics.js";
 import { createNotifier } from "../lib/notify.js";
 import { findOverlaps, suggestClearDates } from "../lib/overlaps.js";
 import { untangle } from "../lib/untangle.js";
-import { busyStretches, nestParts } from "../public/layout.js";
+import { busyStretches, equalWeeks, nestParts } from "../public/layout.js";
 import { openStore } from "../lib/store.js";
 import { seed, seedWorkers } from "../seed/seed.js";
 import { findWorkers, kindOf, kmBetween } from "../lib/workers.js";
@@ -137,12 +137,18 @@ test("everyone can view, only the owner can edit, and HCM campaigns are read onl
 
 test("a new partner joins in one step; the name cannot be taken twice", async (t) => {
   const call = (await start(t)).client();
-  const joined = await call("POST", "/api/join", { name: "Village Health Forum" });
-  assert.equal(joined.json.code.length, 12);
+  const forum = { name: "Village Health Forum", email: "forum@example.org", password: "river stones 9" };
+  for (const [wrong, words] of [[{ email: "" }, /valid email/], [{ email: "forum" }, /valid email/], [{ password: "short" }, /at least 8/], [{ password: "12345678" }, /easy to guess/], [{ password: "Password123" }, /easy to guess/], [{ password: "villagehealthforum" }, /organisation's name/], [{ name: "a@b.org" }, /organisation's name/]]) {
+    const no = await (await start(t)).client()("POST", "/api/join", { ...forum, ...wrong });
+    assert.equal(no.status, 400); assert.match(no.json.message, words);
+  }
+  const joined = await call("POST", "/api/join", forum);
+  assert.equal(joined.status, 200); assert.doesNotMatch(joined.text, /river stones/);
   assert.match(joined.headers.get("set-cookie"), /HttpOnly; SameSite=Strict/);
   assert.equal((await call("POST", "/api/campaigns", CAMPAIGN)).status, 200);
-  assert.equal((await call("POST", "/api/join", { name: "village health FORUM" })).status, 409);
-  assert.equal((await call("POST", "/api/join", { name: "hcm" })).status, 409);
+  assert.equal((await call("POST", "/api/join", { ...forum, name: "village health FORUM", email: "other@example.org" })).status, 409);
+  assert.equal((await call("POST", "/api/join", { ...forum, name: "Another", email: "FORUM@example.org" })).status, 409);
+  assert.equal((await call("POST", "/api/join", { ...forum, name: "hcm", email: "h@example.org" })).status, 409);
 });
 
 test("import previews first, saves good rows, and is safe to repeat", async (t) => {
@@ -230,7 +236,7 @@ test("a district officer without a login gets an alert once, after confirming, a
 
 test("a failed email is tried again", async (t) => {
   const { store } = await start(t, { mail: false });
-  store.run("INSERT INTO subscribers VALUES ('s','o@example.org','DEMO_CHANDRA','tok',1)");
+  store.run("INSERT INTO subscribers (id, email, district, token, confirmed) VALUES ('s','o@example.org','DEMO_CHANDRA','tok',1)");
   let fail = true;
   const n = createNotifier({ store, from: "x@example.org", publicUrl: "http://localhost", windowDays: 7, today: () => TODAY, mailer: { sendMail: async () => { if (fail) throw new Error("down"); } } });
   assert.equal(await n.run(), 0);
@@ -325,7 +331,7 @@ test("an organisation is told about overlaps and about decisions by others, once
   const trust = await signedIn("Child Health Trust"), network = await signedIn("Malaria Relief Network");
   assert.equal((await client()("POST", "/api/contact", { email: "a@example.org" })).status, 401);
   const confirm = async (call, email) => {
-    assert.equal((await call("POST", "/api/contact", { email })).status, 200);
+    assert.equal((await call("POST", "/api/contact", { email, shared: true })).status, 200);
     const path = /http:\/\/localhost(\/subscription\?token=\S+)/.exec(inbox.findLast((m) => m.to === email).text)[1];
     await call("POST", `${path}&action=confirm`);
     await settle();
@@ -1150,13 +1156,14 @@ test("Excel and Word files are read without extra libraries", () => {
 });
 
 const FOUND = { quote: "Vitamin A in Sagara 11-15 March", name: "Vitamin A, Sagara", category: "Vitamin A", start: "2027-03-11", end: "2027-03-15", districts: ["Sagara"], status: "planned", organiser: null, worked_out: [] };
+const upload = (text) => Buffer.from(text).toString("base64");
 test("a plan is read before signing in, checked by a person, and published after joining", async (t) => {
   const seen = [];
   let answer = { more: false, campaigns: [FOUND, { ...FOUND, quote: "words that are not in the plan", name: "Deworming", category: "Deworming", start: "2027-03-18", end: null, districts: ["Sagara", "Atlantis"], worked_out: ["start"] }, { ...FOUND, name: "Old", start: "2026-01-01", end: "2026-01-02" }] };
   const { client, store } = await start(t, { readPlan: async (p) => { seen.push(p); if (answer instanceof Error) throw answer; return answer; } });
   const call = client(), before = store.campaigns().length;
   assert.equal((await call("GET", "/api/bootstrap")).json.planEnabled, true);
-  const read = (await call("POST", "/api/import/read", { text: "Hello,\n vitamin a in  Sagara 11-15 March, deworming the week after" })).json;
+  const read = (await call("POST", "/api/import/read", { file: upload("Hello,\n vitamin a in  Sagara 11-15 March, deworming the week after") })).json;
   assert.equal(read.by, "ai");
   assert.equal(read.rows[0].quote, FOUND.quote); // spacing and capitals do not matter
   assert.equal(read.rows[1].quote, "");
@@ -1170,7 +1177,7 @@ test("a plan is read before signing in, checked by a person, and published after
   const checked = (await call("POST", "/api/import", { rows })).json;
   assert.deepEqual(checked.rows.slice(0, 2).map((r) => r.overlaps.map((o) => [o.type, o.other.org])), [[["combine", "in this plan"]], [["combine", "in this plan"]]]);
   assert.equal((await call("POST", "/api/import", { rows, save: true })).status, 401);
-  await call("POST", "/api/join", { name: "Village Health Forum" });
+  await call("POST", "/api/join", { name: "Village Health Forum", email: "forum@example.org", password: "river stones 9" });
   assert.equal((await call("POST", "/api/import", { rows, save: true })).json.created, 2);
   assert.ok(store.campaigns().filter((x) => x.org === "Village Health Forum").every((x) => x.source === "Imported plan"));
   // Our template is read without the AI, also from Excel
@@ -1181,22 +1188,44 @@ test("a plan is read before signing in, checked by a person, and published after
   const log = console.error; console.error = () => {};
   t.after(() => { console.error = log; });
   answer = new Error("secret detail");
-  const failed = await call("POST", "/api/import/read", { text: "A plan" });
+  const failed = await call("POST", "/api/import/read", { file: upload("A plan") });
   assert.equal(failed.status, 502);
   assert.doesNotMatch(failed.text, /secret/);
-  assert.equal((await call("POST", "/api/import/read", { text: " " })).status, 400);
-  assert.equal((await call("POST", "/api/import/read", { text: "x".repeat(60001) })).status, 413);
-  for (let i = 0; i < 6; i++) await call("POST", "/api/import/read", { text: "A plan" });
-  assert.equal((await call("POST", "/api/import/read", { text: "A plan" })).status, 429);
+  assert.equal((await call("POST", "/api/import/read", { file: upload(" ") })).status, 400);
+  assert.equal((await call("POST", "/api/import/read", { file: upload("x".repeat(60001)) })).status, 413);
+  for (let i = 0; i < 6; i++) await call("POST", "/api/import/read", { file: upload("A plan") });
+  assert.equal((await call("POST", "/api/import/read", { file: upload("A plan") })).status, 429);
   assert.equal((await call("POST", "/api/import/read", { file })).status, 200); // the template has no limit
 });
 
 test("without an AI key, only the template can be read", async (t) => {
   const call = (await start(t)).client();
   assert.equal((await call("GET", "/api/bootstrap")).json.planEnabled, false);
-  assert.equal((await call("POST", "/api/import/read", { text: "Polio in Sagara in May" })).status, 503);
-  assert.equal((await call("POST", "/api/import/read", { text: `${HEAD}Nets,Polio,Sagara,2027-05-01,2027-05-02` })).json.valid, 1);
+  assert.equal((await call("POST", "/api/import/read", { file: upload("Polio in Sagara in May") })).status, 503);
+  assert.equal((await call("POST", "/api/import/read", { file: upload(`${HEAD}Nets,Polio,Sagara,2027-05-01,2027-05-02`) })).json.valid, 1);
   assert.equal((await call("POST", "/api/import", { rows: [null] })).status, 400);
+});
+
+test("a table with its own column names is read without the AI, once the columns are checked", async (t) => {
+  const { client, store } = await start(t), call = client(), read = (body) => call("POST", "/api/import/read", body);
+  const plan = "Plan for 2027;;;;\nActivity;Programme;Location;From;To\nNets round 1;Bednet distribution;Sagara, Atlantis;07/06/2027;11/06/2027\nTotal;;;;\nPolio day;Polio;Sagara;13/09/2027;14/09/2027";
+  const { by, tables: [table] } = (await read({ file: upload(plan) })).json;
+  assert.equal(by, "table");
+  assert.deepEqual(table.guess, { name: 0, category: 1, districts: 2, start: 3, end: 4 });
+  assert.deepEqual(table.columns.map((c) => c.sample), ["Nets round 1", "Bednet distribution", "Sagara, Atlantis", "07/06/2027", "11/06/2027"]);
+  const { json } = await read({ file: upload(plan), columns: { sheet: 0, ...table.guess } });
+  assert.deepEqual(json.rows.map((r) => [r.line, r.entry.name, r.entry.start, r.entry.end, r.unknown]), [[3, "Nets round 1", "2027-06-07", "2027-06-11", ["Atlantis"]], [5, "Polio day", "2027-09-13", "2027-09-14", []]]);
+  const noType = (await read({ file: upload(plan), columns: { sheet: 0, ...table.guess, category: null } })).json;
+  assert.deepEqual(noType.rows[1].errors, ["Category is missing"]);
+  for (const columns of [{}, { sheet: 0, ...table.guess, start: 99 }, { sheet: 7, ...table.guess }, { sheet: 0, ...table.guess, name: null }]) assert.equal((await read({ file: upload(plan), columns })).status, 400);
+  // Dates are found by what is in the column, and a type is not taken for a name
+  const other = (await read({ file: upload("Campaign type,Campaign,District name,When,Closing\nPolio,Day one,Sagara,2027-06-01,2027-06-02") })).json.tables[0];
+  assert.deepEqual(other.guess, { name: 1, category: 0, districts: 2, start: 3, end: 4 });
+  // A clash comes with dates that are free
+  const c = store.campaigns().find((x) => x.start > new Date().toISOString().slice(0, 10) && x.status !== "cancelled");
+  const [row] = (await call("POST", "/api/import", { rows: [{ name: "Same again", category: c.category, districts: c.districts, start: c.start, end: c.end }] })).json.rows;
+  assert.equal(row.overlaps[0].type, "clash");
+  assert.deepEqual((await call("POST", "/api/import", { rows: [{ ...row.entry, ...row.suggestion }] })).json.rows[0].overlaps, []);
 });
 
 test("a plan goes to Claude as material, and only a complete list is used", async () => {
@@ -1210,7 +1239,7 @@ test("a plan goes to Claude as material, and only a complete list is used", asyn
   assert.equal(request.messages[0].content[0].source.media_type, "application/pdf");
   tokens = 60001;
   await assert.rejects(read({ ...plan, pdf: Buffer.from("%PDF") }), /too long/);
-  await assert.rejects(createPlanReader({ client, key: "sk-or-x" })({ ...plan, pdf: Buffer.from("%PDF") }), /Paste/);
+  await assert.rejects(createPlanReader({ client, key: "sk-or-x" })({ ...plan, pdf: Buffer.from("%PDF") }), /Save your plan as Word/);
   for (const stop_reason of ["max_tokens", "refusal", "schema_enforcement_failed"]) { reply = { ...reply, stop_reason }; await assert.rejects(read({ ...plan, text: "x" })); }
 });
 
@@ -1555,44 +1584,67 @@ test("an owner's own reference number is not public", async (t) => {
   assert.doesNotMatch((await client()("GET", "/calendar.ics")).text, /INTERNAL-7/);
 });
 
-test("a coordinator answers a partner's plan, and the answer lapses when the plan changes", async (t) => {
-  const { client, signedIn, store, notifier, inbox } = await start(t), trust = await signedIn("Child Health Trust"), cell = await signedIn("State Coordination Cell"), guest = client();
-  const { id } = (await trust("POST", "/api/campaigns", CAMPAIGN)).json, path = `/api/campaigns/${id}/answer`;
-  const state = async (call) => (await call("GET", "/api/campaigns")).json.campaigns.find((x) => x.id === id).answer;
-  assert.equal((await state(trust)).state, "waiting");
-  assert.equal(await state(guest), undefined);
-  assert.equal((await guest("POST", path, { answer: "accepted" })).status, 401);
-  assert.equal((await trust("POST", path, { answer: "accepted" })).status, 403);
-  assert.equal((await cell("POST", path, { answer: "change" })).status, 400); // a reason is needed
-  assert.equal((await cell("POST", path, { answer: "maybe" })).status, 400);
-  assert.equal((await cell("POST", path, { answer: "accepted", start: "2027-02-01", end: "2027-02-02" })).status, 409); // about other dates
-  const hcm = store.campaigns().find((x) => x.source === "HCM");
-  assert.equal((await cell("POST", `/api/campaigns/${hcm.id}/answer`, { answer: "accepted" })).status, 409);
-  await notifier.run();
-  alertsFor(store, "Child Health Trust");
-  await notifier.run();
-  inbox.length = 0;
-  assert.equal((await cell("POST", path, { answer: "change", reason: "School exams that week" })).status, 200);
-  await notifier.run();
-  assert.match(inbox[0].subject, /State Coordination Cell asks you to change New round/);
-  assert.match(inbox[0].text, /School exams that week/);
-  assert.deepEqual([(await state(trust)).state, (await state(trust)).reason], ["change", "School exams that week"]);
-  assert.equal(await state(guest), undefined); // a request to change is not for everyone
-  await trust("PUT", `/api/campaigns/${id}`, { ...CAMPAIGN, start: "2027-03-10", end: "2027-03-12" });
-  assert.deepEqual(await state(trust), { state: "waiting", again: true });
-  await cell("POST", path, { answer: "accepted" });
-  assert.equal((await state(guest)).state, "accepted");
-  await trust("PUT", `/api/campaigns/${id}`, { ...CAMPAIGN, start: "2027-03-10", end: "2027-03-12", status: "cancelled" });
+test("a partner's campaign waits for nobody, and a coordinator may ask for a change", async (t) => {
+  const { client, signedIn, store, notifier, inbox } = await start(t), trust = await signedIn("Child Health Trust"), cell = await signedIn("State Coordination Cell"), other = await signedIn("Malaria Relief Network"), guest = client();
+  const { id } = (await trust("POST", "/api/campaigns", CAMPAIGN)).json, path = `/api/campaigns/${id}/request`;
+  const seen = async (call) => (await call("GET", "/api/campaigns")).json.campaigns.find((x) => x.id === id), state = async (call) => (await seen(call)).request;
+  const ask = { reason: "School exams that week", start: CAMPAIGN.start, end: CAMPAIGN.end };
   assert.equal(await state(trust), undefined);
+  assert.equal((await seen(cell)).canAsk, true);
+  assert.equal((await seen(trust)).canAsk, undefined);
+  assert.equal((await guest("POST", path, ask)).status, 401);
+  assert.equal((await trust("POST", path, ask)).status, 403);
+  assert.equal((await cell("POST", path, { ...ask, reason: " " })).status, 400);
+  assert.equal((await cell("POST", path, { ...ask, start: "2027-02-01" })).status, 409); // about other dates
+  assert.equal((await cell("POST", `${path}/close`, {})).status, 409); // nothing to close
+  const hcm = store.campaigns().find((x) => x.source === "HCM");
+  assert.equal((await cell("POST", `/api/campaigns/${hcm.id}/request`, { ...ask, start: hcm.start, end: hcm.end })).status, 409);
+  alertsFor(store, "Child Health Trust"); alertsFor(store, "State Coordination Cell");
+  await notifier.run();
+  assert.ok(inbox.every((m) => !/WAITING FOR YOUR ANSWER/.test(m.text)));
+  inbox.length = 0;
+
+  assert.equal((await cell("POST", path, ask)).status, 200);
+  await notifier.run();
+  assert.equal(inbox.length, 1);
+  assert.match(inbox[0].subject, /State Coordination Cell asks you to change New round/);
+  assert.match(inbox[0].text, /School exams that week[^]*say why they stay/);
+  const asked = await state(trust);
+  assert.deepEqual([asked.state, asked.reason], ["asked", "School exams that week"]);
+  for (const call of [guest, other]) assert.equal(await state(call), undefined); // not for everyone
+
+  // The owner keeps the dates, with a reason
+  const reply = { reason: "The vaccine arrives on 8 March", at: asked.at };
+  assert.equal((await cell("POST", `${path}/reply`, reply)).status, 403);
+  assert.equal((await trust("POST", `${path}/reply`, { ...reply, reason: "" })).status, 400);
+  assert.equal((await trust("POST", `${path}/reply`, { ...reply, at: 1 })).status, 409); // an older request
+  inbox.length = 0;
+  assert.equal((await trust("POST", `${path}/reply`, reply)).status, 200);
+  assert.deepEqual([(await state(cell)).state, (await state(cell)).reply], ["kept", reply.reason]);
+  assert.equal((await seen(guest)).start, CAMPAIGN.start);
+  await notifier.run();
+  assert.equal(inbox.length, 1);
+  assert.match(inbox[0].subject, /Child Health Trust keeps the dates of New round/);
+  assert.match(inbox[0].text, /The vaccine arrives on 8 March/);
+  assert.equal(await notifier.run(), 0);
+
+  // The owner changes the dates after all
+  inbox.length = 0;
+  await trust("PUT", `/api/campaigns/${id}`, { ...CAMPAIGN, start: "2027-03-10", end: "2027-03-12" });
+  assert.equal((await state(cell)).state, "changed");
+  assert.equal((await trust("POST", `${path}/reply`, reply)).status, 409);
+  await notifier.run();
+  assert.ok(inbox.some((m) => /Child Health Trust changed New round/.test(m.subject)));
+  assert.equal((await trust("POST", `${path}/close`, {})).status, 403);
+  assert.equal((await cell("POST", `${path}/close`, {})).status, 200);
+  assert.equal(await state(cell), undefined);
 });
 
-test("a coordinator's weekly email lists plans that wait for an answer", async (t) => {
-  const { signedIn, store, notifier, inbox } = await start(t), trust = await signedIn("Child Health Trust");
-  await trust("POST", "/api/campaigns", CAMPAIGN);
-  alertsFor(store, "State Coordination Cell");
-  await notifier.run();
-  assert.match(inbox.at(-1).text, /PLANS WAITING FOR YOUR ANSWER[^]*New round \(Child Health Trust\)/);
-  assert.equal(await notifier.run(), 0);
+test("an old accepted plan is no longer shown as anything", async (t) => {
+  const { signedIn, store } = await start(t), trust = await signedIn("Child Health Trust");
+  const { id } = (await trust("POST", "/api/campaigns", CAMPAIGN)).json;
+  store.run("INSERT INTO plan_answers (campaign_id, answer, reason, by, at, basis) VALUES (?,'accepted','','State Coordination Cell',1,'x')", id);
+  assert.equal((await trust("GET", "/api/campaigns")).json.campaigns.find((x) => x.id === id).request, undefined);
 });
 
 test("an organisation hears when a campaign near its own moves or is cancelled", async (t) => {
@@ -1854,4 +1906,146 @@ test("in a merged bar the first campaign holds the others, each on its own days"
   assert.deepEqual(insets([v("04", "10"), v("05", "07", "p"), v("06", "09", "q")]), [0, 11.5, 23]); // three: in even steps
   assert.deepEqual(insets([v("04", "17"), v("05", "12", "p"), v("06", "09", "q")], "11", "17"), [0, 11.5]); // the same height in the next week
   assert.deepEqual(nest([v("01", "12"), v("11", "14", "p")], "11", "17"), [["v", 0, 2, 0, null], ["p", 0, 4, 1, [0, 4]]]); // the next week shows its own part
+});
+
+const FORUM = { name: "Village Health Forum", email: "forum@example.org", password: "river stones 9" };
+const mailLink = (mail, page) => new RegExp(`http://localhost(/${page}\\?token=\\S+)`).exec(mail.text)[1];
+const press = (call, path) => call("POST", path);
+
+test("a partner can start before confirming the email; confirming turns on alerts and password resets", async (t) => {
+  const { client, signedIn, store, inbox, base } = await start(t);
+  const forum = client();
+  await forum("POST", "/api/join", FORUM);
+  let me = (await forum("GET", "/api/bootstrap")).json.org;
+  assert.deepEqual([me.name, me.email, me.confirmed, me.contact.shared], ["Village Health Forum", "forum@example.org", false, 0]);
+  assert.equal((await forum("POST", "/api/campaigns", CAMPAIGN)).status, 200);
+  assert.match(inbox.at(-1).subject, /Confirm your email/);
+  // Only coordinators see that it is not confirmed, and nobody else sees the address
+  const cell = await signedIn("State Coordination Cell"), trust = await signedIn("Child Health Trust"), own = (r) => r.json.campaigns.find((x) => x.org === "Village Health Forum");
+  assert.equal(own(await cell("GET", "/api/campaigns")).unconfirmed, true);
+  assert.equal(own(await trust("GET", "/api/campaigns")).unconfirmed, undefined);
+  for (const call of [client(), trust]) for (const at of ["/api/bootstrap", "/api/campaigns", "/api/overlaps", "/api/metrics", "/calendar.ics"]) assert.doesNotMatch((await call("GET", at)).text, /forum@example/);
+
+  const link = mailLink(inbox.at(-1), "subscription");
+  assert.match((await client()("GET", link)).text, /Confirm your email/);
+  assert.equal((await forum("GET", "/api/bootstrap")).json.org.confirmed, false); // opening the link is not enough: mail scanners do that
+  assert.match((await press(client(), `${link}&action=confirm`)).text, /Email confirmed/);
+  assert.equal((await forum("GET", "/api/bootstrap")).json.org.confirmed, true);
+  await new Promise((r) => setTimeout(r, 30));
+
+  const say = (await client()("POST", "/api/forgot", { email: "Forum@Example.org" })).text;
+  assert.equal((await client()("POST", "/api/forgot", { email: "nobody@example.org" })).text, say); // the same answer
+  const reset = mailLink(inbox.findLast((m) => /new password/.test(m.subject)), "password");
+  assert.match((await client()("GET", reset)).text, /Village Health Forum/);
+  const choose = (password) => fetch(base + reset, { method: "POST", body: new URLSearchParams({ password }) }).then((x) => x.text());
+  assert.match(await choose("12345678"), /too easy/);
+  assert.match(await choose("green hills 7"), /Password changed/);
+  assert.match(await choose("green hills 8"), /expired or was already used/);
+  assert.equal((await forum("GET", "/api/bootstrap")).json.org, null); // signed out everywhere
+  assert.equal((await client()("POST", "/api/login", { email: FORUM.email, password: FORUM.password })).status, 401);
+  assert.equal((await client()("POST", "/api/login", { email: "FORUM@example.org", password: "green hills 7" })).status, 200);
+  assert.equal((await client()("POST", "/api/login", { email: "village health forum", password: "green hills 7" })).status, 200); // the name works as well
+  const kept = store.one("SELECT code, email FROM orgs WHERE name = ?", FORUM.name);
+  assert.doesNotMatch(kept.code, /green|hills/);
+});
+
+test("alerts can stop while the email stays, and the address is shared only when its owner says so", async (t) => {
+  const { client, signedIn, inbox, notifier } = await start(t);
+  const forum = client(), network = await signedIn("Malaria Relief Network");
+  await forum("POST", "/api/join", FORUM);
+  await press(client(), `${mailLink(inbox.at(-1), "subscription")}&action=confirm`);
+  await network("POST", "/api/contact", { email: "network@example.org" });
+  await press(client(), `${mailLink(inbox.findLast((m) => m.to === "network@example.org"), "subscription")}&action=confirm`);
+  await forum("POST", "/api/campaigns", CAMPAIGN);
+  await network("POST", "/api/campaigns", { ...CAMPAIGN, category: "Bednet distribution", start: "2027-03-02", end: "2027-03-03" });
+  await notifier.run();
+  const told = inbox.filter((m) => m.to === "network@example.org").map((m) => m.text).join();
+  assert.match(told, /Village Health Forum/); assert.doesNotMatch(told, /forum@example/);
+  assert.equal((await forum("POST", "/api/contact", { email: "" })).status, 200);
+  const me = (await forum("GET", "/api/bootstrap")).json.org;
+  assert.deepEqual([me.contact, me.email, me.confirmed], [null, FORUM.email, true]);
+});
+
+test("changing the email or password needs the current password, and ends other sign-ins", async (t) => {
+  const { client, signedIn, inbox } = await start(t);
+  const forum = client(), colleague = client();
+  await forum("POST", "/api/join", FORUM); await colleague("POST", "/api/login", FORUM);
+  assert.equal((await client()("POST", "/api/account", { password: FORUM.password })).status, 401);
+  assert.equal((await forum("POST", "/api/account", { email: "new@example.org", password: "wrong" })).status, 403);
+  assert.equal((await forum("POST", "/api/account", { email: "new@example.org", next: "quiet river 5", password: FORUM.password })).status, 200);
+  assert.equal(inbox.at(-1).to, "new@example.org");
+  assert.equal((await forum("GET", "/api/bootstrap")).json.org.email, "new@example.org");
+  assert.equal((await colleague("GET", "/api/bootstrap")).json.org, null);
+  assert.equal((await client()("POST", "/api/login", { email: "new@example.org", password: "quiet river 5" })).status, 200);
+  // An organisation from before there were emails signs in with its name, then adds one
+  const trust = await signedIn("Child Health Trust");
+  assert.equal((await trust("GET", "/api/bootstrap")).json.org.email, null);
+  assert.equal((await trust("POST", "/api/account", { email: "new@example.org", password: "x" })).status, 403);
+});
+
+test("a coordinator gives a partner a new password, and frees an address that nobody confirmed", async (t) => {
+  const { client, signedIn, inbox } = await start(t);
+  const forum = client(), cell = await signedIn("State Coordination Cell"), trust = await signedIn("Child Health Trust");
+  await forum("POST", "/api/join", FORUM);
+  assert.equal((await client()("GET", "/api/partners")).status, 401);
+  assert.equal((await trust("GET", "/api/partners")).status, 403);
+  const { partners } = (await cell("GET", "/api/partners")).json, p = partners.find((x) => x.name === FORUM.name);
+  assert.ok(!partners.some((x) => ["HCM", "State Coordination Cell"].includes(x.name)) && !("code" in p));
+  assert.equal((await trust("POST", "/api/partners", { id: p.id, action: "reset" })).status, 403);
+  const { password } = (await cell("POST", "/api/partners", { id: p.id, action: "reset" })).json;
+  assert.equal((await forum("GET", "/api/bootstrap")).json.org, null);
+  assert.equal((await client()("POST", "/api/login", { email: FORUM.email, password })).status, 200);
+  const link = mailLink(inbox.at(-1), "subscription");
+  assert.equal((await cell("POST", "/api/partners", { id: p.id, action: "free" })).status, 200);
+  assert.equal((await client()("GET", link)).status, 404); // the old link confirms nothing
+  assert.equal((await client()("POST", "/api/join", { ...FORUM, name: "The real owner" })).status, 200);
+  await press(client(), `${mailLink(inbox.at(-1), "subscription")}&action=confirm`);
+  const owner = (await cell("GET", "/api/partners")).json.partners.find((x) => x.name === "The real owner");
+  assert.equal((await cell("POST", "/api/partners", { id: owner.id, action: "free" })).status, 409);
+});
+
+test("a calendar from before passwords still opens, and its codes still work", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "cal-")); t.after(() => rmSync(dir, { recursive: true }));
+  const file = path.join(dir, "old.db"), now = openStore(file), { code, id } = now.createOrg("Old Partner");
+  now.run("INSERT INTO subscribers (id, email, district, token, confirmed) VALUES ('s','old@example.org',?,'tok',1)", `org:${id}`);
+  now.run("DROP INDEX orgs_email"); for (const x of ["orgs DROP COLUMN email", "orgs DROP COLUMN confirmed", "subscribers DROP COLUMN shared"]) now.run(`ALTER TABLE ${x}`);
+  now.close();
+  const store = openStore(file); t.after(() => store.close());
+  assert.equal(store.signIn("old partner", code).org.name, "Old Partner");
+  assert.equal(store.one("SELECT shared FROM subscribers").shared, 1);
+  store.setEmail(id, "old@example.org"); // already confirmed for alerts
+  assert.equal(store.account(id).confirmed, 1);
+});
+
+test("a forgotten password can be reset before the email is confirmed, and that confirms it", async (t) => {
+  const { client, inbox, base, signedIn } = await start(t), ask = (email) => client()("POST", "/api/forgot", { email });
+  const reset = (link) => fetch(base + link, { method: "POST", body: new URLSearchParams({ password: "green hills 7" }) }).then((r) => r.text());
+  await client()("POST", "/api/join", FORUM);
+  const before = inbox.length;
+  assert.equal((await ask("nobody@example.org")).status, 200);
+  assert.equal(inbox.length, before);
+  await ask(FORUM.email);
+  const link = mailLink(inbox.at(-1), "password"), cell = await signedIn("State Coordination Cell"), state = async () => (await cell("GET", "/api/partners")).json.partners.find((p) => p.name === FORUM.name).confirmed;
+  await client()("GET", link);
+  assert.equal(await state(), false); // only opening it proves nothing
+  assert.match(await reset(link), /Password changed/);
+  assert.equal(await state(), true);
+  const forum = client();
+  assert.equal((await forum("POST", "/api/login", { email: FORUM.email, password: "green hills 7" })).status, 200);
+  assert.equal((await forum("GET", "/api/bootstrap")).json.org.contact.confirmed, 1); // alerts start as well
+  // A link that was asked for before the email changed must not work any more
+  await ask(FORUM.email);
+  const old = mailLink(inbox.findLast((m) => /new password/.test(m.subject)), "password");
+  await forum("POST", "/api/account", { email: "new@example.org", password: "green hills 7" });
+  assert.match(await reset(old), /expired or was already used/);
+});
+
+test("every week of the month is equally tall, and together they fit the window", () => {
+  const dates = 30.6, least = 20.4, most = 24;
+  for (const weeks of [4, 5, 6]) for (let all = weeks * Math.ceil(dates + least); all < 1400; all += 7) {
+    const { height, lanes, bar } = equalWeeks(weeks, all, dates, least, most);
+    assert.ok(height * weeks <= all && height * weeks > all - weeks, `${weeks} weeks in ${all}`);
+    assert.ok(lanes >= 1 && bar >= least && bar <= most && dates + lanes * bar <= height + 0.01);
+  }
+  assert.deepEqual([365, 660].map((all) => equalWeeks(5, all, dates, least, most).lanes), [2, 4]); // a small laptop, a large screen
 });
