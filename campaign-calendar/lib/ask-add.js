@@ -9,7 +9,7 @@ export const tidy = (v, max) => String(v ?? "").trim().replace(/\s+/g, " ").slic
 export const given = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined));
 export const listed = (words) => new Intl.ListFormat("en-GB").format(words.length > 4 ? [...words.slice(0, 3), `${words.length - 3} more`] : words);
 export const readCategory = (v) => { const typed = tidy(v, 80); return CATEGORIES.find((x) => x.toLowerCase() === typed.toLowerCase()) || typed || null; };
-const plain = (v) => String(v ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export const plain = (v) => String(v ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** Whether these words are in the question. What Claude adds in its own words is never shown. */
 export const isIn = (words, question) => Boolean(plain(words)) && ` ${plain(question)} `.includes(` ${plain(words)} `);
 
@@ -47,12 +47,14 @@ const nearestClear = (d, { campaigns, windowDays, today, made }) => suggestClear
 const monthYear = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
 const suggestName = (d, { nameOf }) => `${d.category}${d.districts.length > 2 ? `, ${d.districts.length} districts` : ` ${d.districts.map(nameOf).join(" and ")}`}, ${monthYear.format(new Date(d.start))}`.slice(0, 120);
 
+/** The steps that led to a district or dates. They are kept as text, because the calendar may change before it is opened again. */
+const readHow = ({ how }) => { const steps = (Array.isArray(how) ? how : []).slice(0, 5).filter((s) => Number.isInteger(s?.n)).map((s) => ({ n: s.n, title: tidy(s.title, 400), text: tidy(s.text, 1000) })); return steps.length ? { how: steps } : {}; };
 /** Reads a draft that a browser kept, or adds what the AI read in the last message to the open draft. */
 export const readAdd = (input, context) => {
   if (input.stopped === true) return { kind: "add", draft: {}, stopped: true };
   if (input.draft) {
     const { draft, problems } = clean(input.draft, context), seen = Array.isArray(input.unknown) ? input.unknown.filter((x) => typeof x === "string").map((x) => tidy(x, 60)).filter(Boolean).slice(0, 4) : [];
-    return { kind: "add", draft, ...problems, ...(seen.length ? { unknown: seen } : {}), ...given({ late: input.late === true || problems.late || null, wrong: input.wrong === true || problems.wrong || null, change: input.change === true || null }) };
+    return { kind: "add", draft, ...problems, ...(seen.length ? { unknown: seen } : {}), ...given({ late: input.late === true || problems.late || null, wrong: input.wrong === true || problems.wrong || null, change: input.change === true || null }), ...readHow(input) };
   }
   const c = input.campaign || {}, base = (!c.is_new && context.open) || {};
   if (c.accept === "stop") return { kind: "add", draft: {}, stopped: true };
@@ -71,7 +73,7 @@ export const readAdd = (input, context) => {
     if (step === "clash") Object.assign(draft, nearestClear(draft, context));
     if (step === "name") draft.name = suggestName(draft, context);
   }
-  return { kind: "add", draft: clean(draft, context).draft, ...problems, ...given({ unknown: read.problems.unknown, change: c.accept === "change" || null }) };
+  return { kind: "add", draft: clean(draft, context).draft, ...problems, ...given({ unknown: read.problems.unknown, change: c.accept === "change" || null }), ...readHow(input) };
 };
 
 const wordsFor = (found) => { const n = found.filter((o) => o.type === "combine").length, m = found.length - n; return [m && `${m} ${m === 1 ? "clash" : "clashes"}`, n && `${n} ${n === 1 ? "chance" : "chances"} to combine`].filter(Boolean).join(" and "); };
@@ -83,7 +85,7 @@ export const replyToAdd = (form, context) => {
   const dates = d.end ? readableRange(d.start, d.end) : d.start && `from ${readable(d.start)}`;
   const known = [d.name, d.category, d.districts && listed(d.districts.map(nameOf)), dates].filter(Boolean);
   const sorry = [form.unknown && `${form.unknown.map((x) => `“${x}”`).join(", ")} ${form.unknown.length === 1 ? "is not a district" : "are not districts"} in this calendar.`, form.late && "The first day must be after today.", form.wrong && "The last day must be on or after the first, and at most two years later."].filter(Boolean).join(" ");
-  const reply = (text, next, more = {}) => ({ text: [sorry, known.length && !more.card ? "" : text].filter(Boolean).join(" "), answers: known.length && !more.card ? [{ title: `New campaign: ${known.join(", ")}`, text, rows: more.rows || [] }] : [], next, ...(more.card ? { card: more.card } : {}), asks: true });
+  const reply = (text, next, more = {}) => ({ text: [sorry, known.length && !more.card ? "" : text].filter(Boolean).join(" "), answers: known.length && !more.card ? [{ title: `New campaign: ${known.join(", ")}`, text, rows: more.rows || [] }] : [], next, ...(more.card ? { card: more.card } : {}), ...(form.how ? { steps: form.how } : {}), asks: true });
   const live = campaigns.filter((c) => c.status !== "cancelled"), most = (values) => { const n = new Map(); values.forEach((v) => n.set(v, (n.get(v) || 0) + 1)); return [...n].sort((a, b) => b[1] - a[1]).map(([v]) => v); };
   const step = stepOf(d, context);
 

@@ -493,7 +493,7 @@ const loadChat = () => {
   if (!chat.entries.length) { try { const saved = JSON.parse(sessionStorage.getItem(CHAT_KEY)); if (Array.isArray(saved?.entries)) chat = saved; } catch { /* start empty */ } }
   if (chat.org !== org) { chat = { org, entries: [] }; saveChat(); }
 };
-const rowsOf = (entry) => (entry?.reply?.answers || []).flatMap((a) => a.rows);
+const rowsOf = (entry) => (entry?.reply?.answers || []).flatMap((a) => (a.table ? a.table.rows.filter((r) => r.id).map((r) => ({ ids: [r.id] })) : a.rows));
 
 const askDialog = async (createNow = false) => {
   loadChat();
@@ -514,16 +514,26 @@ const askDialog = async (createNow = false) => {
   /** One line for each place, month and so on. The bar only repeats the number, so screen readers skip it. */
   const counted = (groups) => {
     const most = Math.max(...groups.map((g) => g.count), 1), bar = (n) => { const b = el("i", { "aria-hidden": "true" }); b.style.width = `${(100 * n) / most}%`; return b; };
-    const table = (list) => el("ul", { class: "counts" }, list.map((g) => el("li", {}, el("span", {}, g.label), el("span", { class: "track" }, bar(g.count)), el("strong", {}, g.count))));
+    const table = (list) => el("ul", { class: "counts" }, list.map((g) => el("li", {}, el("span", {}, g.label, g.text?.includes(", ") && el("small", { class: "muted" }, g.text.slice(g.text.indexOf(", ") + 2))), el("span", { class: "track" }, bar(g.count)), el("strong", {}, g.count))));
     return [table(groups.slice(0, ROWS_SHOWN)), groups.length > ROWS_SHOWN && el("details", {}, el("summary", {}, `Show ${groups.length - ROWS_SHOWN} more`), table(groups.slice(ROWS_SHOWN)))];
   };
+  /** What a special search found: a table, or a short list when it is one line. Days are written as everywhere else. */
+  const found = ({ columns, rows }) => {
+    const show = (v) => (v === null || v === undefined ? "–" : /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? monthLabel(v) : String(v).replace(/\b\d{4}-\d\d-\d\d\b/g, (day) => (Number.isNaN(Date.parse(day)) ? day : date(day))));
+    const cell = (r, i) => { const c = r.id && byId(r.id), at = c ? Math.max(r.cells.indexOf(c.name), 0) : -1; return i === at ? link(c) : show(r.cells[i]); };
+    const name = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+    if (rows.length === 1) return el("dl", {}, columns.flatMap((c, i) => [el("dt", {}, name(c)), el("dd", {}, cell(rows[0], i))]));
+    const body = (list) => list.map((r) => el("tr", {}, columns.map((_, i) => el("td", {}, cell(r, i)))));
+    const lines = el("tbody", {}, body(rows.slice(0, ROWS_SHOWN))), more = rows.length > ROWS_SHOWN && el("button", { type: "button", class: "link", onclick: () => { lines.append(...body(rows.slice(ROWS_SHOWN))); more.remove(); } }, `Show ${rows.length - ROWS_SHOWN} more`);
+    return [el("div", { class: "found", tabindex: "0", role: "region", "aria-label": "Search result" }, el("table", {}, el("thead", {}, el("tr", {}, columns.map((c) => el("th", { scope: "col" }, name(c))))), lines)), more];
+  };
   /** Numbered through the whole reply, so that "the second one" means what people see. */
-  const answer = (a, from) => el("div", {}, el("strong", {}, a.title), a.text && el("p", {}, a.text), a.groups?.length > 0 && counted(a.groups),
+  const answer = (a, from) => el("div", {}, el("strong", {}, a.title), a.text && el("p", {}, a.text), a.groups?.length > 0 && counted(a.groups), a.table && found(a.table),
     a.rows.length > 0 && el("ol", { start: from }, a.rows.slice(0, ROWS_SHOWN).map(line)),
     a.rows.length > ROWS_SHOWN && el("details", {}, el("summary", {}, `Show ${a.rows.length - ROWS_SHOWN} more`), el("ol", { start: from + ROWS_SHOWN }, a.rows.slice(ROWS_SHOWN).map(line))));
   const bubble = ({ question, reply }) => {
     let from = 1;
-    return [el("p", { class: "you" }, question), el("div", { class: "said" }, !reply ? el("p", { class: "muted" }, "Checking the calendar…") : [reply.note && el("p", { class: "warn" }, reply.note), reply.text && el("p", {}, reply.text), reply.card && el("dl", {}, reply.card.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])), ...reply.answers.map((a) => { const node = answer(a, from); from += a.rows.length; return node; })])];
+    return [el("p", { class: "you" }, question), el("div", { class: "said" }, !reply ? el("p", { class: "muted" }, "Checking the calendar…") : [reply.note && el("p", { class: "warn" }, reply.note), reply.steps && el("ol", { class: "steps" }, reply.steps.map((s) => el("li", { value: s.n }, el("strong", {}, s.title), " ", s.text))), reply.text && el("p", {}, reply.text), reply.card && el("dl", {}, reply.card.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])), ...reply.answers.map((a) => { const node = answer(a, from); from += a.rows.length; return node; }), reply.special && reply.answers.length > 0 && el("p", { class: "muted" }, "This needed a special search. Check it in the calendar before you rely on it.")])];
   };
   const examples = () => {
     const busiest = boot.districts.map((d) => [d.code, campaigns.filter((c) => c.status !== "cancelled" && c.end >= boot.today && c.districts.includes(d.code)).length]).sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -570,7 +580,7 @@ const askDialog = async (createNow = false) => {
   node.addEventListener("input", (e) => e.stopPropagation()); // the conversation is kept, so a click outside may close this
   const again = el("button", { type: "button", class: "link", onclick: () => { chat = { org: mine.org, entries: [] }; saveChat(); askDialog(); } }, "Start again");
   openDialog("Ask the calendar",
-    el("p", { class: "muted" }, "Ask about campaigns, dates and overlaps, or add a campaign. Claude, an AI service, reads your question; the calendar's own rules write the answer. Do not type personal details. ", again), log, next, node);
+    el("p", { class: "muted" }, "Ask about campaigns, dates and overlaps, or add a campaign. Claude, an AI service, reads your question; the calendar finds the answer. Do not type personal details. ", again), log, next, node);
   if (mine.entries.length) {
     busy = true;
     draw();

@@ -1,17 +1,15 @@
 // "Ask the calendar". An AI model turns a question into a small form. Everything here is ours: it checks
 // that form, runs the same rules as the rest of the calendar, writes the answer and suggests what to ask next.
-import { CATEGORIES } from "./categories.js";
-import { addDays, daysBetween, isDay, readable, readableRange } from "./dates.js";
-import { given, listed, openDraft, plural, readAdd, readCategory, replyToAdd, replyToCreated, tidy } from "./ask-add.js";
-import { gapBetween, overlapsWith, suggestClearDates } from "./overlaps.js";
+// Only when no step fits does the model write a query instead: see search.js.
+import { addDays, readableRange } from "./dates.js";
+import { given, listed, openDraft, readAdd, replyToAdd, replyToCreated, tidy } from "./ask-add.js";
+import { MAX_CHECKS, MAX_STEPS, groupName, list, measureName, monthOf, nameMonth, nextMonth, readPlan, runPlan, unclear } from "./plan.js";
+import { readSearch, replyToSearch } from "./search.js";
 
-export const MAX_QUESTION = 300, MAX_CHECKS = 3, MAX_ENTRIES = 20;
-export const KINDS = ["checks", "add", "unclear", "too_many", "read_only", "unsupported", "unrelated"];
-export const CHECKS = ["coming", "dates", "free", "overlaps", "count", "campaign"];
-/** What can be counted, and for each of what. */
-export const MEASURES = ["campaigns", "overlaps", "clashes", "chances_to_combine"], GROUPS = ["district", "state", "organisation", "type", "month", "status", "source"];
-export const STATUSES = ["planned", "confirmed", "cancelled"], SOURCES = ["hcm", "partner"];
-const ONLY = { clashes: "clash", chances_to_combine: "combine" };
+export const MAX_QUESTION = 300, MAX_ENTRIES = 20;
+export const KINDS = ["checks", "add", "unclear", "too_many", "read_only", "search", "help", "unsupported", "unrelated"];
+/** What the person is trying to do. It only decides which suggestions come first. */
+export const GOALS = ["planning", "clashes", "overview"];
 const ASK_BACK = {
   district: "Which district do you mean?",
   dates: "Which dates do you mean? For example, 1 to 3 February 2027.",
@@ -23,193 +21,62 @@ const ASK_BACK = {
 };
 export const MISSING = Object.keys(ASK_BACK);
 const SAY = {
-  too_many: `I can compare ${MAX_CHECKS} at a time. Which ${MAX_CHECKS}?`,
+  too_many: `That is too much for one answer. I can give up to ${MAX_CHECKS} answers at a time. Which part first?`,
   read_only: "I can add a campaign, but I cannot change anything that is already in the calendar. To edit or cancel your campaign, open it in the calendar. To plan together or record a decision, use the Overlaps tab.",
-  unsupported: "I cannot answer that one. I can list and count campaigns by district, dates, type, organisation and status, check dates, find clear dates, and find overlaps.",
+  unsupported: "The calendar does not hold that. It knows each campaign's name, type, organisation, districts, dates and status, and its overlaps, decisions, joint rounds and objections from districts.",
   unrelated: "I can only answer questions about the campaigns in this calendar.",
-};
-
-const unclear = (missing, said) => ({ kind: "unclear", ...given({ missing, said }) });
-
-/** The full name of an organisation with campaigns here. Part of the name is enough when only one fits. */
-const findOrg = (typed, orgs) => {
-  const wanted = typed.toLowerCase(), near = orgs.filter((o) => wanted.length > 2 && (o.toLowerCase().includes(wanted) || wanted.includes(o.toLowerCase())));
-  return orgs.find((o) => o.toLowerCase() === wanted) || (near.length === 1 ? near[0] : null);
-};
-
-/** Returns a checked copy, or {kind: "unclear"} naming what to ask back. */
-const readCheck = (c, { find, today, shown, districts = [], orgs = [], me = null }) => {
-  if (!CHECKS.includes(c?.check)) return unclear("question");
-  let district = null, ids = null, state = null, organisation = null;
-  const stateOf = (name) => districts.find((d) => d.state && d.state.toLowerCase() === tidy(name, 80).toLowerCase())?.state || null;
-  if (c.state) state = stateOf(c.state);
-  if (c.district) {
-    district = find(c.district);
-    if (typeof district !== "string" && ["coming", "overlaps", "count"].includes(c.check) && stateOf(c.district)) { state = stateOf(c.district); district = null; }
-    else if (typeof district !== "string") return unclear("district", tidy(c.district, 60)); // also when two states share the name
-  }
-  if (Array.isArray(c.ids) || Number.isInteger(c.item)) {
-    ids = Array.isArray(c.ids) ? c.ids : shown[c.item - 1];
-    if (!Array.isArray(ids) || !ids.length || ids.length > 2 || !ids.every((id) => typeof id === "string" && id.length <= 80)) return unclear("item");
-  }
-  let start = c.start || null, end = c.end || null;
-  if ((start && !isDay(start)) || (end && !isDay(end))) return unclear("dates");
-  if (end && !start) start = today;
-  if (end && (end < start || daysBetween(start, end) > 730)) return unclear("dates");
-  const category = readCategory(c.category);
-  const only = ["clash", "combine"].includes(c.only) ? c.only : null;
-  if (c.organisation && ["coming", "overlaps", "count"].includes(c.check)) {
-    const name = tidy(c.organisation, 80);
-    if (name.toLowerCase() === "me" && !me) return unclear("sign_in");
-    organisation = name.toLowerCase() === "me" ? me : findOrg(name, orgs);
-    if (!organisation) return unclear("organisation", name.slice(0, 60));
-  }
-  const which = { state, organisation, status: STATUSES.includes(c.status) ? c.status : null, source: SOURCES.includes(c.source) ? c.source : null };
-  switch (c.check) {
-    case "coming": return given({ check: "coming", district, start, end, category, ...which });
-    case "count": {
-      const measure = MEASURES.includes(c.measure) ? c.measure : "campaigns", open = (measure !== "campaigns" && c.open === true) || null;
-      // Without groups the ordinary list answers it, and also shows which ones
-      if (!GROUPS.includes(c.for_each)) return measure === "campaigns" ? given({ check: "coming", district, start, end, category, ...which }) : given({ check: "overlaps", district, start, end, category, only: ONLY[measure], open, ...which });
-      return given({ check: "count", measure, for_each: c.for_each, order: c.order === "fewest" ? "fewest" : "most", district, start, end, category, open, ...which });
-    }
-    case "dates":
-      if (!district) return unclear("district");
-      if (!start) return unclear("dates");
-      if (only && !category) return unclear("category");
-      return given({ check: "dates", district, start, end: end || start, category, only });
-    case "free":
-      if (!district) return unclear("district");
-      return given({ check: "free", district, start, days: Number.isInteger(c.days) && c.days >= 1 && c.days <= 60 ? c.days : 5 });
-    case "overlaps": return given({ check: "overlaps", district, start, end, category, only, ids, open: c.open === true || null, ...which });
-    default: return ids ? { check: "campaign", ids } : unclear("item");
-  }
 };
 
 /** The person's own words for what no check could use. */
 const unusedOf = ({ unused }) => { const list = (Array.isArray(unused) ? unused : []).filter((x) => typeof x === "string").map((x) => tidy(x, 60)).filter(Boolean).slice(0, 4); return list.length ? { unused: [...new Set(list)] } : {}; };
 
+/** "Add polio in the quietest district": what a plan found goes into the new campaign, and its steps are shown. */
+const fromPlan = (input, context) => {
+  const plan = Array.isArray(input.checks) && input.checks.length ? readPlan(input.checks.map((c) => (c?.check === "count" && !c.take ? { ...c, take: 1 } : c)), context) : {};
+  if (!plan.steps) return input;
+  const results = runPlan(plan.steps, context, true), found = (...kinds) => results.findLast((r) => kinds.includes(r.out.kind) && r.out.keys.length)?.out;
+  const place = found("district", "state"), dates = found("dates")?.keys[0], c = input.campaign || {};
+  return { ...input, campaign: { ...c, ...(place ? { districts: place.keys } : {}), ...(dates || {}) }, how: results.map(({ n, answer }) => ({ n, title: answer.title, text: answer.text })) };
+};
+
+/** Questions about the calendar itself. Claude only chooses the topic. */
+const HELP = {
+  clash: "A clash is two campaigns in the same district, on the same days or up to 7 days apart, that get in each other's way. They deliver the same thing, or need the same health workers and households. Usually one moves its dates.",
+  combine: "A chance to combine is two campaigns, close in place and time, that one visit could deliver together, such as polio and vitamin A. Usually you plan a joint round. It is a suggestion, and you decide.",
+  joint_round: "In a joint round, organisations deliver their campaigns together and agree on dates, who leads, and what they share: the same visit, staff, transport or training. To plan one, open the Overlaps tab and choose Plan a joint round.",
+  status: "Planned: the dates may still change. Confirmed: the dates are fixed. Completed: it has finished. Cancelled: it will not take place, and it is left out of overlaps.",
+  add: "Tell me the type, districts and dates, and I will ask for what is missing. Or choose Add campaign. You need to be signed in to save it.",
+  import: "Choose Import and paste your plan, or choose a file. You check every campaign before it is published.",
+  change: "Open your campaign in the calendar and choose Edit. Only the organisation that owns a campaign can change it. A campaign that is in HCM is changed there.",
+  decide: "Open the Overlaps tab. There you can record that dates need to change, that there is no problem, or plan a joint round. Everyone can see the decision.",
+  follow: "Choose Follow to put the calendar into Google, Outlook or Apple Calendar, or to get emails about a district.",
+  sign_in: "Viewing needs no account. To add campaigns, choose Sign in or join. A new organisation gets an access code straight away.",
+  hcm: "Campaigns in HCM appear here by themselves, and their dates follow HCM. A partner can ask to run its campaign in HCM, and a coordinator then creates a draft there.",
+  visibility: "Everyone can see campaigns, overlaps, decisions and joint rounds. Microplan links, health workers' names and email addresses are shown only to those who need them.",
+  ai: "Claude, an AI service, reads your question. The calendar's own rules find the answer. For an unusual question, Claude writes a search, and the calendar runs it. Claude is not shown the result.",
+  abilities: "I can list, count, compare and add up campaigns, check dates, find clear dates, find overlaps and ways to settle them, and add a campaign. If a question is unusual, I try a special search.",
+};
+export const TOPICS = Object.keys(HELP);
+const helpWith = (topic, { today, me, windowDays }) => ({ today: `Today is ${readableRange(today, today)}.`, me: me ? `You are signed in as ${me}.` : "You are not signed in." })[topic] || HELP[topic].replace("up to 7 days apart", `up to ${windowDays} days apart`);
+
 /** Checks a form from the AI model, or one that a browser saved. Neither is trusted. */
 export const readForm = (input, context) => {
   if (![...KINDS, "created"].includes(input?.kind)) return unclear("question");
   if (input.kind === "unclear") return unclear(MISSING.includes(input.missing) ? input.missing : "question", tidy(input.said, 60) || null);
-  if (input.kind === "add") return { ...readAdd(input, context), ...unusedOf(input) };
+  if (input.kind === "add") return { ...readAdd(input.draft ? input : fromPlan(input, context), context), ...unusedOf(input) };
   if (input.kind === "created") return typeof input.id === "string" && input.id.length <= 80 ? { kind: "created", id: input.id } : unclear("question");
+  if (input.kind === "search") return readSearch(input);
+  if (input.kind === "help") return [...TOPICS, "today", "me"].includes(input.topic) ? { kind: "help", topic: input.topic } : { kind: "help", topic: "abilities" };
   if (input.kind !== "checks") return { kind: input.kind };
-  if (!Array.isArray(input.checks) || !input.checks.length) return unclear("question");
-  if (input.checks.length > MAX_CHECKS) return { kind: "too_many" };
-  const checks = input.checks.map((c) => readCheck(c, context));
-  return checks.find((c) => c.kind) || { kind: "checks", checks, ...unusedOf(input) };
+  const plan = readPlan(input.checks, context);
+  return plan.steps ? { kind: "checks", checks: plan.steps, ...(["planning", "clashes"].includes(input.goal) ? { goal: input.goal } : {}), ...unusedOf(input) } : plan;
 };
-
-const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
-const nameMonth = (day) => monthName.format(new Date(day));
-const monthOf = (day) => { const start = `${day.slice(0, 7)}-01`; return { start, end: addDays(`${addDays(start, 31).slice(0, 7)}-01`, -1) }; };
-const nextMonth = (day) => monthOf(addDays(monthOf(day).end, 1));
-
-/**
- * One answer: a title that repeats what was understood, a sentence, and rows. Each row is one campaign,
- * or the two campaigns of an overlap. The page fills in names and dates from the calendar it already has.
- */
-const runCheck = (c, { campaigns, overlaps, today, windowDays, nameOf, districts = [] }) => {
-  const live = campaigns.filter((x) => x.status !== "cancelled");
-  const place = c.district ? nameOf(c.district) : c.state || "All districts";
-  const inState = new Set(c.state ? districts.filter((d) => d.state === c.state).map((d) => d.code) : []);
-  const isPlace = (d) => (c.district ? d === c.district : !c.state || inState.has(d));
-  // "Malaria" also finds "Seasonal malaria chemoprevention", unless some campaign's type is exactly "Malaria"
-  const wanted = c.category?.toLowerCase(), isExact = [...CATEGORIES, ...campaigns.map((x) => x.category)].some((x) => x.toLowerCase() === wanted);
-  const isType = (type) => !wanted || type.toLowerCase() === wanted || (!isExact && wanted.length > 2 && type.toLowerCase().includes(wanted));
-  /** One campaign must fit everything that was asked about it. */
-  const fits = (x) => isType(x.category) && (!c.organisation || x.org === c.organisation) && (c.status ? x.status === c.status : x.status !== "cancelled") && (!c.source || (x.source === "HCM") === (c.source === "hcm"));
-  const when = c.end ? readableRange(c.start, c.end) : c.start ? `from ${readable(c.start)}` : "from today";
-  const title = [place, when, c.category, c.organisation, c.status, c.source && SOURCE_NAME[c.source]].filter(Boolean).join(", ");
-  const from = c.start || today;
-
-  if (c.check === "coming") {
-    const found = campaigns.filter((x) => fits(x) && ((!c.district && !c.state) || x.districts.some(isPlace)) && x.end >= from && (!c.end || x.start <= c.end))
-      .sort((a, b) => a.start.localeCompare(b.start));
-    return { title, text: found.length ? `${plural(found.length, "campaign")}.` : "No campaigns found.", rows: found.map((x) => ({ ids: [x.id] })) };
-  }
-  if (c.check === "dates") {
-    if (c.end < today) return { title, text: "These dates have passed.", rows: [], passed: true };
-    const draft = { id: null, category: c.category || "", start: c.start, end: c.end, districts: [c.district] };
-    const near = overlapsWith(draft, campaigns, windowDays).sort((a, b) => a.gap - b.gap || a.other.start.localeCompare(b.other.start));
-    const rows = near.filter((o) => !c.only || o.type === c.only)
-      .map((o) => ({ ids: [o.other.id], ...(c.category ? { type: o.type, note: o.reason } : { note: o.gap ? `${plural(o.gap, "day")} apart.` : "On the same days." }) }));
-    if (c.only === "combine") return { title, rows, text: rows.length ? `${plural(rows.length, "campaign")} nearby could be combined with yours. Add your campaign first, then choose Plan a joint round on the Overlaps tab.` : "No campaign nearby is one that is usually combined with this type." };
-    if (!near.length) return { title, rows, text: `These dates are clear. No other campaign is within ${windowDays} days.`, free: { start: c.start, end: c.end } };
-    const clear = suggestClearDates(draft, campaigns, windowDays, addDays(today, 1));
-    return { title, rows, clear, combine: near.some((o) => c.category && o.type === "combine"), text: `${plural(rows.length, "campaign")} on these dates or within ${windowDays} days of them. ${clear ? `Nearest clear dates: ${readableRange(clear.start, clear.end)}.` : "There are no clear dates within 90 days."}` };
-  }
-  if (c.check === "free") {
-    const earliest = from > today ? from : addDays(today, 1);
-    const draft = { id: null, category: "", start: earliest, end: addDays(earliest, c.days - 1), districts: [c.district] };
-    const near = live.filter((x) => x.districts.includes(c.district)).some((x) => gapBetween(draft, x) <= windowDays);
-    const free = near ? suggestClearDates(draft, campaigns, windowDays, earliest, 365) : { start: draft.start, end: draft.end };
-    return { title: `${place}, ${plural(c.days, "day")}${c.days === 1 ? "" : " in a row"}, ${c.start ? when : "from tomorrow"}`, rows: [], free, text: free ? `The first clear dates are ${readableRange(free.start, free.end)}. No other campaign is within ${windowDays} days.` : "There are no clear dates in the next year." };
-  }
-  if (c.check === "count") return { title: `${MEASURE_NAME[c.measure]} by ${c.for_each}: ${title}`, rows: [], ...countUp(c, { campaigns, overlaps, districts, nameOf, from, fits, isPlace }) };
-  if (c.check === "overlaps") {
-    const found = overlaps.filter((o) => o.districts.some(isPlace) && o.end >= from && (!c.end || o.start <= c.end) && (!c.only || kindOf(o) === c.only)
-      && [o.a, o.b].some(fits) && (!c.ids || c.ids.some((id) => o.a.id === id || o.b.id === id))).sort((a, b) => a.start.localeCompare(b.start));
-    const isSettled = (o) => settledIn(o, c.district);
-    if (c.open) {
-      const waiting = found.filter((o) => !isSettled(o));
-      return { title, rows: waiting.map((o) => ({ ids: [o.a.id, o.b.id], type: kindOf(o), note: `${o.reason}${toMove(o)}` })), text: waiting.length ? `${plural(waiting.length, "overlap")} still open.` : "Every overlap is settled." };
-    }
-    const open = found.filter((o) => !isSettled(o)).length;
-    const word = c.only === "combine" ? "chance to combine" : c.only === "clash" ? "clash" : "overlap";
-    const count = c.only === "combine" ? `${found.length} ${found.length === 1 ? word : "chances to combine"}` : c.only === "clash" ? `${found.length} ${found.length === 1 ? word : "clashes"}` : plural(found.length, word);
-    const names = c.ids && campaigns.filter((x) => c.ids.includes(x.id)).map((x) => x.name).join(" and ");
-    return { title: names ? `Overlaps with ${names}` : title, combine: !c.only && found.some((o) => kindOf(o) === "combine"), rows: found.map((o) => ({ ids: [o.a.id, o.b.id], type: kindOf(o), note: `${o.reason}${isSettled(o) ? " Already settled." : toMove(o)}` })), text: found.length ? `${count}. ${open ? `${open} still open.` : "All are settled."}` : "No overlaps found." };
-  }
-  const found = c.ids.filter((id) => campaigns.some((x) => x.id === id));
-  return { title: found.length > 1 ? "The two campaigns" : "The campaign", text: found.length ? "" : "It is no longer in the calendar.", rows: found.map((id) => ({ ids: [id] })) };
-};
-const toMove = (o) => (o.waiting ? " Needs a date change, and the dates have not changed yet." : "");
-const settledIn = (o, district) => o.decision === "dismissed" || (district ? o.joint.includes(district) : o.settled);
-const SOURCE_NAME = { hcm: "HCM campaigns", partner: "partner campaigns" };
-const MEASURE_NAME = { campaigns: "Campaigns", overlaps: "Overlaps", clashes: "Clashes", chances_to_combine: "Chances to combine" };
-const GROUP_NAME = { district: ["district", "districts"], state: ["state", "states"], organisation: ["organisation", "organisations"], type: ["campaign type", "campaign types"], month: ["month", "months"], status: ["status", "statuses"], source: ["source", "sources"] };
-
-/** Counts campaigns or overlaps for each district, organisation, type, month and so on. Places and months with none are counted too: a gap is an answer. */
-const countUp = (c, { campaigns, overlaps, districts, nameOf, from, fits, isPlace }) => {
-  const inTime = (x) => x.end >= from && (!c.end || x.start <= c.end), isAnywhere = !c.district && !c.state;
-  const things = c.measure === "campaigns" ? campaigns.filter((x) => fits(x) && inTime(x) && (isAnywhere || x.districts.some(isPlace))).map((x) => ({ ...x, sides: [x] }))
-    : overlaps.filter((o) => inTime(o) && o.districts.some(isPlace) && [o.a, o.b].some(fits) && (!ONLY[c.measure] || kindOf(o) === ONLY[c.measure]) && (!c.open || !settledIn(o, c.district))).map((o) => ({ ...o, sides: [o.a, o.b] }));
-  const last = c.end || things.reduce((m, x) => (x.end > m ? x.end : m), from), months = [];
-  for (let m = monthOf(from); m.start <= last && months.length < 25; m = nextMonth(m.start)) months.push(m);
-  const state = new Map(districts.map((d) => [d.code, d.state]));
-  // When a person asks about one organisation, type or source, only that side of an overlap counts
-  const sides = (x) => (c.for_each === "organisation" && c.organisation) || (c.for_each === "type" && c.category) || (c.for_each === "source" && c.source) || (c.for_each === "status" && c.status) ? x.sides.filter(fits) : x.sides;
-  const keysOf = {
-    district: (x) => x.districts.filter(isPlace), state: (x) => x.districts.filter(isPlace).map((d) => state.get(d)).filter(Boolean),
-    month: (x) => months.filter((m) => x.end >= m.start && x.start <= m.end && x.end >= from).map((m) => m.start),
-    organisation: (x) => sides(x).map((s) => s.org), type: (x) => sides(x).map((s) => s.category), status: (x) => sides(x).map((s) => s.status), source: (x) => sides(x).map((s) => (s.source === "HCM" ? "hcm" : "partner")),
-  }[c.for_each];
-  const count = new Map(c.for_each === "district" ? districts.filter((d) => isPlace(d.code)).map((d) => [d.code, 0]) : c.for_each === "state" ? districts.filter((d) => isPlace(d.code)).map((d) => [d.state, 0]) : c.for_each === "month" ? months.map((m) => [m.start, 0]) : []);
-  things.forEach((x) => new Set(keysOf(x)).forEach((k) => count.set(k, (count.get(k) || 0) + 1)));
-  const label = { district: nameOf, month: nameMonth, source: (k) => ({ hcm: "HCM", partner: "Partners" })[k] }[c.for_each] || ((k) => k);
-  const way = c.order === "fewest" ? 1 : -1;
-  const groups = [...count].map(([key, n]) => ({ key, label: label(key), count: n })).sort((a, b) => way * (a.count - b.count) || (c.for_each === "month" ? a.key.localeCompare(b.key) : a.label.localeCompare(b.label)));
-  const unit = (n) => { const [one, many] = { campaigns: ["campaign", "campaigns"], overlaps: ["overlap", "overlaps"], clashes: ["clash", "clashes"], chances_to_combine: ["chance to combine", "chances to combine"] }[c.measure]; return `${n} ${c.open ? "open " : ""}${n === 1 ? one : many}`; };
-  if (!things.length && c.order === "most") return { groups: [], text: c.measure === "campaigns" ? "No campaigns found." : `No ${c.open ? "open " : ""}${MEASURE_NAME[c.measure].toLowerCase()} found.` };
-  if (!groups.length) return { groups, text: "There is nothing to count." };
-  const top = groups.filter((g) => g.count === groups[0].count), names = listed(top.map((g) => g.label)), none = groups[0].count === 0;
-  const lead = none ? `${names} ${top.length === 1 ? "has" : "have"} none.` : groups.length === 1 ? `${names}: ${unit(top[0].count)}.` : top.length === groups.length ? `${top.length > 4 ? `All ${groups.length} ${GROUP_NAME[c.for_each][1]}` : names} have the same: ${unit(top[0].count)} each.` : `${names} ${top.length === 1 ? "has" : "have"} the ${c.order}: ${unit(top[0].count)}${top.length === 1 ? "" : " each"}.`;
-  const several = groups.reduce((n, g) => n + g.count, 0) > things.length;
-  // HCM campaigns can arrive before their district is chosen
-  const nowhere = ["district", "state"].includes(c.for_each) ? things.filter((x) => !x.districts.length).length : 0;
-  return { groups, text: `${lead} ${unit(things.length)} in all${several ? `, and one can count in more than one ${GROUP_NAME[c.for_each][0]}` : ""}.${c.for_each === "month" && !c.end && months.length < 25 ? ` None after ${nameMonth(months.at(-1).start)}.` : ""}${nowhere ? ` ${nowhere} of them ${nowhere === 1 ? "has" : "have"} no district yet.` : ""}` };
-};
-/** The same reading as the Overlaps page: a recorded "needs a date change" makes it a clash. */
-const kindOf = (o) => (o.decision === "clash" ? "clash" : o.type);
 
 const ask = (label, ...checks) => ({ label, form: { kind: "checks", checks: checks.map(given) } });
 /** Starts a campaign on dates that were found clear, or uses them for the one being added there. */
 const add = ({ start, end }, c, open) => {
-  const isHere = open && (!open.districts || open.districts.includes(c.district)), { kept, ...rest } = isHere ? open : {};
-  return { label: isHere ? "Use these dates for the new campaign" : "Add a campaign on these dates", form: { kind: "add", draft: given({ category: rest.category || c.category, districts: rest.districts || [c.district], start, end, name: rest.name, status: rest.status }) } };
+  const isHere = open && (!open.districts || list(c.district).every((d) => open.districts.includes(d))), { kept, ...rest } = isHere ? open : {};
+  return { label: isHere ? "Use these dates for the new campaign" : "Add a campaign on these dates", form: { kind: "add", draft: given({ category: rest.category || list(c.category)[0], districts: rest.districts || list(c.district), start, end, name: rest.name, status: rest.status }) } };
 };
 
 /**
@@ -220,7 +87,7 @@ const wayBack = ({ campaigns, here, nameOf, today }, asked) => {
   const count = new Map();
   campaigns.filter((x) => x.status !== "cancelled" && x.end >= today).forEach((x) => x.districts.forEach((d) => count.set(d, (count.get(d) || 0) + 1)));
   const busiest = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([d]) => d);
-  const topic = asked.flatMap((f) => f.checks || []).findLast((c) => c.district)?.district || here;
+  const topic = list(asked.flatMap((f) => f.checks || []).findLast((c) => c.district)?.district)[0] || here;
   const [first, second] = [...new Set([topic, ...busiest].filter(Boolean))];
   const coming = (d) => d && ask(`What is coming to ${nameOf(d)}?`, { check: "coming", district: d });
   const free = (d) => d && ask(`When is ${nameOf(d)} free next?`, { check: "free", district: d, days: 5 });
@@ -234,11 +101,11 @@ const isLost = (form) => ["read_only", "unsupported", "unrelated"].includes(form
 
 const BUSIEST = { check: "count", measure: "campaigns", for_each: "district", order: "most" };
 /** Likely next questions. Each carries its own form, so choosing one does not use the AI. */
-const suggest = (form, answers, { nameOf, today }, open) => {
-  const c = form.checks?.at(-1), a = answers.at(-1);
+const suggest = (checks, answers, { nameOf, today }, open) => {
+  const c = checks.at(-1), a = answers.at(-1);
   if (!c) return [];
   const { district, start, end, category } = c;
-  const name = district && nameOf(district);
+  const name = district && listed(list(district).map(nameOf));
   const whenFree = district && ask(`When is ${name} free next?`, { check: "free", district, days: 5 });
   const month = (day) => ask(`What else is on in ${name} in ${nameMonth(day)}?`, { check: "coming", district, ...monthOf(day) });
   if (c.check === "dates") {
@@ -246,24 +113,29 @@ const suggest = (form, answers, { nameOf, today }, open) => {
     if (a.free) return [add(a.free, c, open), month(start)];
     return [a.clear && ask(`What about ${readableRange(a.clear.start, a.clear.end)}?`, { check: "dates", district, ...a.clear, category }), a.combine && ask("Could we do a joint round?", { ...c, only: "combine" }), month(start)];
   }
-  const which = { state: c.state, organisation: c.organisation, status: c.status, source: c.source }; // a follow-up keeps what was asked
+  const which = { state: c.state, organisation: c.organisation, status: c.status, source: c.source, name: c.name, include_past: c.include_past, min_days: c.min_days, max_days: c.max_days }; // a follow-up keeps what was asked
   if (c.check === "count") {
-    const top = a.groups.find((g) => g.count > 0), { for_each: by, order, measure, open } = c, scope = { district, start, end, category, ...which };
+    const { for_each: by, order, measure, open: isOpen, with_organisation, with_category, with_source } = c, groups = a.groups || [], isLimited = c.at_least !== undefined || c.at_most !== undefined;
+    const top = groups.find((g) => g.count > 0), scope = { district, start, end, category, ...which }, quiet = by === "district" && order === "fewest" && groups[0];
     const zoom = top && { district: { district: top.key, state: null }, state: { state: top.key }, organisation: { organisation: top.key }, type: { category: top.key }, month: by === "month" && monthOf(top.key), status: { status: top.key }, source: { source: top.key } }[by];
     if (zoom?.start && (start || today) > zoom.start) zoom.start = start || today;
     if (zoom?.end && end && end < zoom.end) zoom.end = end;
-    return [zoom && order === "most" && ask(`Show the ${MEASURE_NAME[measure].toLowerCase()} ${{ district: "in", state: "in", month: "in", organisation: "of", type: "of type", status: "that are", source: "from" }[by]} ${top.label}`, measure === "campaigns" ? { check: "coming", ...scope, ...zoom } : { check: "overlaps", ...scope, ...zoom, only: ONLY[measure], open }),
-      ["district", "month"].includes(by) && ask(order === "most" ? `Which ${GROUP_NAME[by][1]} have the fewest?` : `Which ${GROUP_NAME[by][1]} have the most?`, { ...c, order: order === "most" ? "fewest" : "most" }),
-      measure === "campaigns" && by !== "status" && a.groups.length > 1 && ask("Where are the most clashes?", { ...c, for_each: "district", measure: "clashes", order: "most" })];
+    return [zoom && order === "most" && !c.take && ask(`Show the ${measureName(measure)} ${{ district: "in", state: "in", month: "in", organisation: "of", type: "of type", status: "that are", source: "from" }[by]} ${top.label}`, measure === "campaigns" ? { check: "coming", ...scope, ...zoom } : { check: "overlaps", ...scope, ...zoom, only: { clashes: "clash", chances_to_combine: "combine" }[measure], open: isOpen, with_organisation, with_category, with_source }),
+      quiet && ask(`When is ${quiet.label} free next?`, { check: "free", district: quiet.key, days: 5 }),
+      ["district", "month"].includes(by) && !isLimited && ask(order === "most" ? `Which ${groupName(by)} have the fewest?` : `Which ${groupName(by)} have the most?`, { ...c, order: order === "most" ? "fewest" : "most" }),
+      measure === "campaigns" && by !== "status" && groups.length > 1 && !isLimited && ask("Where are the most clashes?", { ...c, for_each: "district", measure: "clashes", order: "most", take: null })];
   }
   if (c.check === "free") return [a.free && add(a.free, c, open), a.free && month(a.free.start)];
   if (c.check === "coming") {
     const next = nextMonth(end || start || today);
-    const listed = form.checks.filter((x) => x.check === "coming").map((x) => ({ check: "overlaps", district: x.district, start: x.start, end: x.end, category: x.category, state: x.state, organisation: x.organisation, status: x.status, source: x.source }));
-    return answers.some((x) => x.rows.length) ? [answers.some((x) => x.rows.length > 1) && ask("Do any of these overlap?", ...listed), whenFree]
+    const same = checks.filter((x) => x.check === "coming").map((x) => ({ ...x, check: "overlaps" }));
+    return answers.some((x) => x.rows.length) ? [answers.some((x) => x.rows.length > 1) && !checks.some((x) => x.take) && ask("Do any of these overlap?", ...same), whenFree]
       : [end && ask(`What about ${nameMonth(next.start)}?`, { check: "coming", district, ...next, category, ...which }), whenFree];
   }
-  if (c.check === "overlaps") return [a.combine && a.rows.some((r) => r.type === "clash") && ask("Which could be combined?", { ...c, only: "combine" }), district && !a.rows.length && ask(`What is coming to ${name}?`, { check: "coming", district }), whenFree];
+  if (c.check === "fix") return [a.rows.length > 0 && ask("Show these clashes", { ...c, check: "overlaps", only: "clash", open: true }), whenFree];
+  if (c.check === "sets") return [];
+  if (c.check === "calc") { const { calc, for_each, order, take, at_least, at_most, ...scope } = c; return [ask("Show these campaigns", { ...scope, check: "coming" }), !for_each && ask("Show it for each district", { ...c, for_each: "district", order: "most" }), for_each === "district" && ask("Show it for each month", { ...c, for_each: "month" })]; }
+  if (c.check === "overlaps") return [a.open > 0 && a.open < a.rows.length && ask(`Show only the ${a.open} still open`, { ...c, open: true }), a.open > 0 && a.rows.some((r) => r.type === "clash") && ask("Which could be settled by moving one campaign?", { ...c, check: "fix", only: null, open: null }), a.combine && a.rows.some((r) => r.type === "clash") && ask("Which could be combined?", { ...c, only: "combine" }), district && !a.rows.length && ask(`What is coming to ${name}?`, { check: "coming", district }), whenFree];
   return [a.rows.length > 0 && ask("Does it overlap with anything?", { check: "overlaps", ids: c.ids })];
 };
 
@@ -271,16 +143,26 @@ const note = (form) => (form.unused ? { note: `I could not take this into accoun
 
 /** The whole reply to one checked form. `asked` holds earlier forms, so a suggestion never repeats one. */
 export const replyTo = (form, context, asked = []) => {
-  const done = new Set([form, ...asked].map((f) => JSON.stringify(f)));
-  const fresh = (list) => list.filter((s) => s && (s.form.kind === "add" || !done.has(JSON.stringify(s.form))));
-  const strip = ({ title, text, rows, free, groups }) => ({ title, text, rows, ...(free ? { free } : {}), ...(groups ? { groups: groups.map(({ label, count }) => ({ label, count })) } : {}) });
+  const keyOf = ({ goal, unused, ...f }) => JSON.stringify(f), done = new Set([form, ...asked].map(keyOf));
+  const fresh = (list) => list.filter((s) => s && (s.form.kind === "add" || !done.has(keyOf(s.form))));
+  const strip = ({ title, text, rows, free, groups }) => ({ title, text, rows, ...(free ? { free } : {}), ...(groups ? { groups: groups.map(({ label, count, text }) => given({ label, count, text })) } : {}) });
   const open = openDraft(asked);
   if (form.kind === "created") return { form, ...replyToCreated(form, context) };
+  if (form.kind === "search") return { ...replyToSearch(form, context.found), next: open ? [{ label: "Continue with the new campaign", form: { kind: "add", draft: open } }] : [] };
+  if (form.kind === "help") return { form, text: helpWith(form.topic, context), answers: [], next: open ? [{ label: "Continue with the new campaign", form: { kind: "add", draft: open } }] : fresh(wayBack(context, asked)).slice(0, 3) };
   if (form.kind === "add" && !form.stopped) return { form, ...replyToAdd(form, context), ...note(form) };
   if (form.stopped) return { form, text: "All right, I stopped. Nothing was created.", answers: [], next: fresh(wayBack(context, asked)).slice(0, 3) };
-  const answers = (form.checks || []).map((c) => runCheck(c, context));
+  const results = runPlan(form.checks || [], context), shown = results.filter((r) => r.shown), answers = shown.map((r) => r.answer);
+  const steps = results.filter((r) => !r.shown).map(({ n, answer }) => ({ n, title: answer.title, text: answer.text }));
   const text = form.kind === "unclear" ? `${form.said ? `“${form.said}” ${form.missing === "organisation" ? "is not an organisation with campaigns" : "is not a district"} in this calendar. ` : ""}${ASK_BACK[form.missing]}` : SAY[form.kind] || "";
-  let next = suggest(form, answers, context, open);
+  // A step that used several months or a list of campaigns cannot be asked again as a simple question
+  const simple = shown.length > 0 && shown.every((r) => r.step && !r.step.within && !r.step.ranges);
+  let next = simple ? suggest(shown.map((r) => r.step), answers, context, open).filter(Boolean) : [];
+  // Districts that were found, such as those with polio but no vitamin A, lead on to what is there
+  const at = shown.length === 1 && shown[0].out.kind === "district" && shown[0].out.keys.length && (shown[0].step?.check === "sets" || shown[0].step?.at_least) ? shown[0] : null;
+  if (at && form.checks.length < MAX_STEPS) next = [ask("What is coming there?", ...form.checks, { check: "coming", use: [at.n] }), at.out.keys.length < 6 && ask(at.out.keys.length === 1 ? "When is it free next?" : "When are they all free?", ...form.checks, { check: "free", use: [at.n], days: 5 }), ...next].filter(Boolean);
+  const goal = form.goal || asked.findLast((f) => f.goal)?.goal, fitsGoal = (s) => (s.form.kind === "add" || ["free", "dates"].includes(s.form.checks.at(-1).check)) === (goal === "planning") && (goal === "planning" || ["overlaps", "fix"].includes(s.form.checks.at(-1).check));
+  if (goal) next = [...next.filter(fitsGoal), ...next.filter((s) => !fitsGoal(s))];
   if (isLost(form)) {
     const way = wayBack(context, asked), since = asked.findLastIndex((f) => f.checks?.some((c) => c.district)); // a new district starts the list again
     const from = (3 * asked.slice(since + 1).filter(isLost).length) % way.length;
@@ -289,5 +171,5 @@ export const replyTo = (form, context, asked = []) => {
   next = fresh(next);
   // A question in the middle of adding a campaign does not lose it
   if (open && !next.slice(0, 3).some((s) => s.form.kind === "add")) next = [...next.slice(0, 2), { label: "Continue with the new campaign", form: { kind: "add", draft: open } }];
-  return { form, text, answers: answers.map(strip), next: next.slice(0, 3), ...note(form) };
+  return { form, text, answers: answers.map(strip), next: next.slice(0, 3), ...(steps.length ? { steps } : {}), ...note(form) };
 };

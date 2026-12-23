@@ -2,6 +2,8 @@ import http from "node:http";
 import { readFileSync } from "node:fs";
 import { MAX_ENTRIES, MAX_QUESTION, readForm, replyTo } from "./lib/ask.js";
 import { isIn, openDraft, stepOf } from "./lib/ask-add.js";
+import { copyFor, runQuery, search } from "./lib/search.js";
+import { list as listOfValues, packed } from "./lib/plan.js";
 import { CATEGORIES, hcmTypeOf } from "./lib/categories.js";
 import { PlanTooLong } from "./lib/claude.js";
 import { COLUMNS, STATUSES, checkEntries, districtFinder, isTemplate, parseCsv, readDate, readLink, readTable, validateCampaign } from "./lib/csv.js";
@@ -57,10 +59,11 @@ const createLimiter = (limit, windowMs, message = "Too many attempts. Try again 
   };
 };
 
-export const createApp = ({ store, notifier, config, sync = null, syncState = {}, readQuestion = null, readPlan = null, readKind = null, createDraft = null, now = () => Date.now() }) => {
+export const createApp = ({ store, notifier, config, sync = null, syncState = {}, readQuestion = null, writeQuery = null, readPlan = null, readKind = null, createDraft = null, now = () => Date.now() }) => {
   const today = () => dayInZone(now(), config.timeZone);
   const limitSignIn = createLimiter(10, 600000), limitMail = createLimiter(5, 600000), limitJoin = createLimiter(5, 600000);
   // Each question costs money: a limit for one person, and one for everybody together
+  const limitSearch = createLimiter(60, 600000, "That is a lot of searches. Try again in a few minutes.");
   const limitAsk = createLimiter(20, 600000, "That is a lot of questions. Try again in a few minutes."), limitAskAll = createLimiter(config.askDailyLimit ?? 300, 86400000, "The calendar has answered its limit of questions for today. Everything else still works.");
   const limitPlan = createLimiter(8, 600000, "That is a lot of plans. Try again in a few minutes, or use the template."), limitPlanAll = createLimiter(config.planDailyLimit ?? 100, 86400000, "The calendar has read its limit of plans for today. Files made from the template still work.");
   const alertSoon = () => notifier.run().catch((e) => console.error("Alerts failed:", e.message));
@@ -233,14 +236,20 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
   const text = (v) => String(v ?? "").trim().slice(0, 300);
 
   /** What the chat needs to check a form and to answer it. */
+  const inRounds = (rounds) => new Set(rounds.filter((r) => ["proposed", "agreed", "review"].includes(r.status)).flatMap((r) => r.live.map((m) => m.campaignId)));
   const askContext = (body, org) => {
-    const campaigns = store.campaigns(), districts = store.districts();
+    const campaigns = store.campaigns(), districts = store.districts(), rounds = store.rounds(today());
     return {
-      campaigns, districts, orgs: [...new Set(campaigns.map((c) => c.org))], me: org?.name || null, overlaps: withRounds(store.overlaps(config.windowDays), store.rounds(today())), today: today(), windowDays: config.windowDays,
+      campaigns, districts, orgs: [...new Set(campaigns.map((c) => c.org))], me: org?.name || null, overlaps: withRounds(store.overlaps(config.windowDays), rounds), fixed: inRounds(rounds), today: today(), windowDays: config.windowDays,
       find: districtFinder(districts), nameOf: districtName, here: districtExists(String(body.here ?? "")) ? body.here : null, shown: Array.isArray(body.shown) ? body.shown : [],
     };
   };
   const listOf = (v) => (Array.isArray(v) ? v.slice(-MAX_ENTRIES) : []);
+  /** What a special search runs on. It holds only what everyone can see in the calendar. */
+  const searchCopy = (context) => {
+    const facts = factsFor(null, []), rounds = store.rounds(today()).filter((r) => r.members.length > 1);
+    return copyFor({ ...context, campaigns: context.campaigns.map((c) => ({ ...c, targets: facts(c).targets })), rounds, replies: store.replies(today()), added: store.addedOn(), orgName: store.orgName });
+  };
 
   /* What HCM's project service adds to a campaign, once it is launched there. */
   const hcmNumber = (c) => (c.source === "HCM" ? c.reference : c.inHcm);
@@ -462,7 +471,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       const asked = query.get("month"), district = query.get("district") || "";
       if (asked && !/^20\d{2}-(0[1-9]|1[0-2])$/.test(asked)) throw new HttpError(400, "month must look like 2027-01");
       if (district && !districtExists(district)) throw new HttpError(404, "Unknown district");
-      const fixed = new Set(rounds.filter((r) => ["proposed", "agreed", "review"].includes(r.status)).flatMap((r) => r.live.map((m) => m.campaignId)));
+      const fixed = inRounds(rounds);
       const options = { district, today: today(), windowDays: config.windowDays, fixed, settled: new Set(overlaps.filter((o) => o.settled).map((o) => o.key)) }, campaigns = store.campaigns();
       const plan = (month) => untangle(campaigns, { ...options, month });
       // Without a month, the first one in which moving a campaign helps
@@ -502,28 +511,37 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       limitAsk(ip); limitAskAll("all");
       const context = askContext(body, org);
       const history = listOf(body.history).map((h) => ({ question: text(h?.question), form: readForm(h?.form, context) }));
-      const named = ({ ids, district, organisation, ...c }) => ({ ...c, ...(district ? { district: districtName(district) } : {}), ...(organisation ? { organisation: organisation === context.me ? "me" : organisation } : {}) });
+      const orgWord = (v) => packed(listOfValues(v).map((x) => (x === context.me ? "me" : x)));
+      const named = ({ ids, district, state, organisation, with_organisation, ...c }) => ({ ...c, ...(district || state ? { district: packed([...listOfValues(district).map(districtName), ...listOfValues(state)]) } : {}), ...(organisation ? { organisation: orgWord(organisation) } : {}), ...(with_organisation ? { with_organisation: orgWord(with_organisation) } : {}) });
       const open = openDraft(history.map((h) => h.form)), { districts: codes, kept, ...said } = open || {};
       const adding = open && { ...said, ...(codes ? { districts: codes.map(districtName) } : {}), waiting_for: stepOf(open, context) };
-      let raw;
+      const asked = { question, today: context.today, districts: context.districts, here: context.here && districtName(context.here), earlier: history.slice(-5).map((h) => ({ question: h.question, form: h.form.checks ? { kind: h.form.kind, checks: h.form.checks.map(named) } : ["add", "created"].includes(h.form.kind) ? { kind: h.form.kind } : h.form.kind === "search" ? { kind: "search", title: h.form.meaning, sql: h.form.sql } : h.form })) };
+      let raw, form, found;
       try {
-        raw = await readQuestion({ question, adding, today: context.today, districts: store.districts(), here: context.here && districtName(context.here), earlier: history.slice(-5).map((h) => ({ question: h.question, form: h.form.checks ? { kind: h.form.kind, checks: h.form.checks.map(named) } : ["add", "created"].includes(h.form.kind) ? { kind: h.form.kind } : h.form })) });
+        raw = await readQuestion({ ...asked, adding });
+        const unused = (Array.isArray(raw?.not_used) ? raw.not_used : []).filter((x) => isIn(x, question));
+        form = readForm({ ...raw, draft: undefined, unused }, { ...context, question, open });
+        // No step fits: Claude writes a query instead, and our server runs it
+        if (form.kind === "search" || (raw?.kind === "checks" && form.kind === "unclear" && form.missing === "question"))
+          ({ form, found } = writeQuery ? await search({ ...asked, isSignedIn: Boolean(org), tables: searchCopy(context), write: (x) => { if (x.tries.length) limitAskAll("all"); return writeQuery(x); } }) : { form: { kind: "unsupported" } });
       } catch (e) {
+        if (e instanceof HttpError) throw e;
         console.error("Question could not be read:", e.status || e.name, e.type || ""); // never the question itself
         throw new HttpError(502, "I could not read your question just now. Try again, or use the filters.");
       }
       store.log("question_asked");
-      const unused = (Array.isArray(raw?.not_used) ? raw.not_used : []).filter((x) => isIn(x, question)), forms = history.map((h) => h.form);
-      return replyTo(readForm({ ...raw, draft: undefined, unused }, { ...context, question, open }), context, forms);
+      return replyTo(form, { ...context, found }, history.map((h) => h.form));
     },
     /** Answers forms that are already filled in: a suggested question, or a conversation opened again. No AI. */
-    "POST /api/ask/run": ({ body, org }) => {
+    "POST /api/ask/run": async ({ body, ip, org }) => {
       const context = askContext(body, org);
       const asked = listOf(body.asked).map((f) => readForm(f, context));
-      return { replies: listOf(body.forms).map((f) => readForm(f, context)).map((form, i, all) => {
+      const forms = listOf(body.forms).map((f) => readForm(f, context)), searches = [...new Set(forms.filter((f) => f.sql).map((f) => f.sql))], results = new Map(), tables = searches.length ? searchCopy(context) : null;
+      for (const sql of searches) { limitSearch(ip); results.set(sql, await runQuery(sql, tables)); } // one at a time
+      return { replies: forms.map((form, i, all) => {
         // Opened again: a campaign created later in this conversation must not clash with its own draft
         const made = new Set(all.slice(i).filter((f) => f.kind === "created").map((f) => f.id));
-        return replyTo(form, { ...context, made }, [...asked, ...all.slice(0, i)]);
+        return replyTo(form, { ...context, made, found: results.get(form.sql) }, [...asked, ...all.slice(0, i)]);
       }) };
     },
     /** The Create button in the chat. A typed message never comes here. */

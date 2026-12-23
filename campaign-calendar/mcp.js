@@ -20,6 +20,23 @@ const MAX_DAYS = 60;
 const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
 const show = (c) => ({ name: c.name, organisation: c.org, category: c.category, start: c.start, end: c.end, status: c.status, source: c.source });
 
+const names = (description) => ({ type: "array", items: text, description }), number = (description) => ({ type: "integer", description }), choice = (values, description) => ({ ...text, enum: values, description });
+/** One step for run_plan. lib/plan.js checks and runs it, and a test keeps the two lists the same. */
+const STEP = {
+  check: choice(["coming", "dates", "free", "overlaps", "count", "sets", "fix", "calc"], "coming lists campaigns; dates checks dates for a new one; free finds clear dates, in all the districts at once; overlaps lists pairs; count counts for each district, month and so on; sets puts two earlier steps together; fix says which campaign to move to settle each open clash; calc adds up days"),
+  use: { type: "array", items: { type: "integer" }, description: "Numbers of earlier steps, from 1, whose results fill the matching field of this one" },
+  district: names("District names, any of them. A state's name for a whole state"), start: day, end: day, category: names("Campaign types, any of them"), organisation: names("Organisations, any of them"),
+  name: names("Words in the campaign's name"), include_past: { type: "boolean", description: "Also campaigns that have ended. Without it, and without start, only those from today on" },
+  status: choice(["planned", "confirmed", "completed", "cancelled"], "Leave out for all but cancelled"), source: choice(["hcm", "partner"], "Planned in HCM, or by partners"),
+  min_days: number("Lasts at least this many days"), max_days: number("Lasts at most this many days"),
+  with_organisation: names("The other side of an overlap"), with_category: names("The type on the other side of an overlap"), with_source: choice(["hcm", "partner"], "HCM or partners on the other side of an overlap"),
+  only: choice(["clash", "combine"], "For overlaps"), open: { type: "boolean", description: "Only overlaps that still need a decision" }, days: number("For free: days in a row, 1 to 60"),
+  measure: choice(["campaigns", "overlaps", "clashes", "chances_to_combine"], "For count"), for_each: choice(["district", "state", "organisation", "type", "month", "status", "source"], "For count and calc"),
+  calc: choice(["total_days", "average_days", "busy_days", "longest_gap"], "For calc. busy_days are days with at least one campaign, longest_gap is the longest run of days without any"), sort: choice(["start", "end", "days", "name", "changed"], "For coming. order most puts the latest or longest first"),
+  order: choice(["most", "fewest"], "For count, calc, and coming with sort"), take: number("For count, calc and coming: keep the first this many"), at_least: number("For count"), at_most: number("For count. 0 finds those with none"),
+  op: choice(["both", "either", "but_not"], "For sets"), a: number("For sets: a step number"), b: number("For sets: a step number"),
+};
+
 const tools = {
   whats_coming: {
     description: "Lists health campaigns running or coming to a district, with any overlaps between them.",
@@ -69,6 +86,16 @@ const tools = {
         district: d?.name ?? "All districts", count: clashes.length,
         clashes: clashes.map((o) => ({ districts: o.districts.map((x) => places.get(x) || x), campaigns: [o.a, o.b].map((id) => show(byId.get(id))), reason: o.reason, state: o.waiting ? "A date change was agreed, but the dates have not changed yet" : "No decision yet" })),
       };
+    },
+  },
+  run_plan: {
+    description: "Answers questions that the other tools cannot, in up to 5 steps. A step can use what earlier ones found. For example, when is the busiest district free next: [{check: count, measure: campaigns, for_each: district, order: most, take: 1}, {check: free, use: [1], days: 5}]. Which districts have polio but no vitamin A: count Polio for_each district at_least 1, the same for Vitamin A, then {check: sets, op: but_not, a: 1, b: 2}. Clash rules are the calendar's own. Saves nothing.",
+    inputSchema: { type: "object", properties: { steps: { type: "array", minItems: 1, maxItems: 5, items: { type: "object", properties: STEP, required: ["check"] } } }, required: ["steps"] },
+    run: async ({ steps }) => {
+      const reply = (await api("/api/ask/run", { forms: [{ kind: "checks", checks: steps }] })).replies[0];
+      if (reply.form.kind !== "checks") throw new Error(reply.text || "These steps do not fit together");
+      const byId = new Map((await api("/api/campaigns")).campaigns.map((c) => [c.id, c]));
+      return { steps: (reply.steps || []).map(({ title, text }) => ({ title, text })), answers: reply.answers.map(({ title, text, rows, free, groups }) => ({ title, text, ...(free ? { free } : {}), ...(groups?.length ? { groups } : {}), ...(rows.length ? { found: rows.map((r) => ({ campaigns: r.ids.map((id) => byId.get(id)).filter(Boolean).map(show), type: r.type, note: r.note })) } : {}) })) };
     },
   },
 };

@@ -93,6 +93,8 @@ export const openStore = (path) => {
       return all("SELECT c.id, c.name, c.category, c.start, c.end, c.status, c.source, c.reference, c.updated, c.org_id AS orgId, o.name AS org, h.reference AS inHcm FROM campaigns c JOIN orgs o ON o.id = c.org_id LEFT JOIN hcm_requests h ON h.campaign_id = c.id ORDER BY c.start, c.name")
         .map((c) => ({ ...c, districts: (byCampaign.get(c.id) || []).map((r) => r.district) }));
     },
+    addedOn: () => new Map(all("SELECT id, created FROM campaigns").map((r) => [r.id, r.created])),
+    orgName: (id) => one("SELECT name FROM orgs WHERE id = ?", id)?.name ?? null,
     microplans: () => new Map(all("SELECT id, microplan FROM campaigns WHERE microplan <> ''").map((r) => [r.id, r.microplan])),
 
     /**
