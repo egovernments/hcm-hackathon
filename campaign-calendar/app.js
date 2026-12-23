@@ -19,6 +19,8 @@ import { REASONS } from "./lib/replies.js";
 import { tangledMonths, untangle } from "./lib/untangle.js";
 import { describeTables, readChosen, tableOf } from "./lib/columns.js";
 import { SheetProblem, fetchSheet as readLinkedSheet, sheetUrl } from "./lib/sheet.js";
+import { isCalendar, readEvents } from "./lib/events.js";
+import { guidePage } from "./lib/guide.js";
 import { planState } from "./lib/plans.js";
 import { SHARED, activeRoundOf, actsFor, termsOf, withRounds } from "./lib/rounds.js";
 import { findOverlaps, overlapsWith, suggestClearDates } from "./lib/overlaps.js";
@@ -212,39 +214,63 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     return { counts, ids };
   };
 
-  /* An organisation's own sheet, read every day, so that nothing has to be entered twice. */
-  const SHEET_MS = 23 * 3600000, FEW = 5;
+  /* An organisation's own sheet or online calendar, read every day, so that nothing has to be entered twice. */
+  const SHEET_MS = 23 * 3600000, FEW = 5, MOST_EVENTS = 200;
   const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-  const readSheet = async (org, url) => {
-    const upload = readUpload(await fetchSheet(url)), tables = upload.sheets?.map((s) => s.rows) ?? (upload.text ? [parseCsv(upload.text)] : []), table = tables.find(isTemplate);
+  /**
+   * What the events of a calendar say. One that already is a campaign keeps the type and districts it has here, and takes its name and dates from
+   * the calendar. A new one is a campaign only once its owner says so (`answers`): a calendar may hold meetings and private events too.
+   */
+  const readCalendar = (org, file, { skipped = [], answers = null }) => {
+    const districts = store.districts(), findDistrict = districtFinder(districts), mine = new Map(store.campaigns().filter((c) => c.orgId === org.id).map((c) => [c.reference, c])), left = new Set(skipped);
+    const events = readEvents(file.toString("utf8"), { timeZone: config.timeZone, districts, findDistrict }), entries = [], fresh = [];
+    events.forEach((e, i) => {
+      const c = mine.get(e.reference), a = answers?.get(e.reference), entry = { line: i + 1, reference: e.reference, name: e.name, start: e.start, end: e.end, quote: e.note, source: "" };
+      if (a?.skip) { left.add(e.reference); return; }
+      if (a) left.delete(e.reference);
+      if (left.has(e.reference)) { if (e.end >= today() && !e.cancelled) fresh.push({ ...entry, category: c?.category ?? e.category, districts: c?.districts ?? e.districts, skip: true }); return; }
+      if (c) return entries.push({ ...entry, category: a?.category ?? c.category, districts: a?.districts ?? c.districts, status: e.cancelled ? "cancelled" : a?.status ?? "", quote: "" });
+      if (e.end < today() || e.cancelled) return;
+      if (a) return entries.push({ ...entry, category: a.category, districts: a.districts, status: a.status, asNew: a.asNew, source: "Online calendar" });
+      fresh.push({ ...entry, category: e.category, districts: e.districts, source: "Online calendar", worked: [e.category && "category", e.districts.length && "districts"].filter(Boolean), skip: !e.likely });
+    });
+    const waiting = fresh.filter((e) => !e.skip);
+    return { kind: "calendar", plan: checkPlan(org, entries), fresh, waiting, skipped: events.map((e) => e.reference).filter((r) => left.has(r)), empty: !events.length };
+  };
+  const readSheet = async (org, url, how = {}) => {
+    const file = await fetchSheet(url);
+    if (isCalendar(file)) return readCalendar(org, file, how);
+    const upload = readUpload(file), tables = upload.sheets?.map((s) => s.rows) ?? (upload.text ? [parseCsv(upload.text)] : []), table = tables.find(isTemplate);
     if (!table) throw new SheetProblem(`The sheet needs these columns in its first row: ${COLUMNS.slice(1, 6).join(", ")}. Our template has them.`);
     const { fatal, entries } = readTable(table, districtFinder(store.districts()));
     if (fatal) throw new SheetProblem(fatal);
     // What was already over before the calendar knew the sheet stays out of it
-    return checkPlan(org, entries).map((r) => (r.value && !r.match && r.value.end < today() ? { ...r, entry: { ...r.entry, skip: true } } : r));
+    return { kind: "sheet", plan: checkPlan(org, entries).map((r) => (r.value && !r.match && r.value.end < today() ? { ...r, entry: { ...r.entry, skip: true } } : r)), waiting: [], skipped: [] };
   };
-  /** Publishes what the sheet says now. Many changes at once may be a mistake in the sheet, so those wait for its owner. */
-  const applySheet = async (org, { url, known, note: before = "" }, { sure = false } = {}) => {
-    const save = (x) => store.saveSheet(org.id, { url, known, news: x.note !== before, ...x });
-    let plan;
-    try { plan = await readSheet(org, url); } catch (e) {
+  /** Publishes what the sheet or calendar says now. Many changes at once may be a mistake in it, so those wait for its owner. */
+  const applySheet = async (org, { url, known, note: before = "", kind = "sheet", skipped = [], waiting = 0 }, { sure = false, answers = null } = {}) => {
+    const save = (x) => store.saveSheet(org.id, { url, known, kind, skipped, waiting, news: x.note !== before, ...x });
+    let plan, read;
+    try { read = await readSheet(org, url, { skipped, answers }); plan = read.plan; } catch (e) {
       if (!(e instanceof SheetProblem || e instanceof UnreadableFile)) throw e;
       if (sure) throw new HttpError(400, e.message);
       return save({ state: "problem", note: e.message });
     }
     const changes = plan.filter((r) => !r.entry.skip && ["new", "update"].includes(actionOf(r))).length;
-    if (!sure && changes > Math.max(FEW, known.length / 2)) return save({ state: "held", note: `${count(changes, "campaign")} would change at once, so nothing was published. Look at the sheet, then publish it.` });
+    if (!sure && changes > Math.max(FEW, known.length / 2)) return save({ state: "held", note: `${count(changes, "campaign")} would change at once, so nothing was published. Look at the ${kind}, then publish it.` });
     let saved;
     try { saved = store.transaction(() => savePlan(org, plan)); } catch (e) {
       if (sure || !(e instanceof HttpError)) throw e;
       return save({ state: "problem", note: e.message });
     }
-    const { counts: { created, updated }, ids } = saved, bad = plan.filter((r) => r.errors), here = new Map(store.campaigns().map((c) => [c.id, c]));
+    const { counts: { created, updated }, ids } = saved, bad = plan.filter((r) => r.errors), here = new Map(store.campaigns().map((c) => [c.id, c])), isEvent = read.kind === "calendar", dropped = new Set(read.skipped), news = read.waiting;
     // A row that is gone may be a mistake too. Its campaign stays until its owner cancels it
-    const gone = known.filter((id) => !ids.includes(id)).map((id) => here.get(id)).filter((c) => c && canRun(c));
+    const gone = known.filter((id) => !ids.includes(id)).map((id) => here.get(id)).filter((c) => c && canRun(c) && !dropped.has(c.reference)), some = (names) => `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}`;
     const done = [created && `${created} added`, updated && `${updated} changed`].filter(Boolean).join(", ");
-    const note = [done ? `${done}. Published.` : "Nothing new in the sheet.", bad.length && `${count(bad.length, "row")} could not be read: ${bad.slice(0, 3).map((r) => `row ${r.line}, ${r.errors[0]}`).join("; ")}.`, gone.length && `No longer in the sheet: ${gone.slice(0, 3).map((c) => c.name).join(", ")}${gone.length > 3 ? ` and ${gone.length - 3} more` : ""}. Cancel ${gone.length === 1 ? "it" : "them"} here if ${gone.length === 1 ? "it" : "they"} will not take place.`].filter(Boolean).join(" ");
-    save({ state: bad.length || gone.length ? "look" : "ok", known: [...ids, ...gone.map((c) => c.id)], note, news: Boolean(created || updated) || ((bad.length || gone.length) > 0 && note !== before) });
+    const note = [done ? `${done}. Published.` : `Nothing new in the ${read.kind}.`, news.length && `${count(news.length, "event")} ${news.length === 1 ? "waits" : "wait"} for your answer: ${some(news.map((e) => e.name))}.`,
+      bad.length && `${count(bad.length, isEvent ? "event" : "row")} could not be read: ${bad.slice(0, 3).map((r) => `${isEvent ? r.entry.name : `row ${r.line}`}, ${r.errors[0]}`).join("; ")}.`, gone.length && `No longer in the ${read.kind}: ${some(gone.map((c) => c.name))}. Cancel ${gone.length === 1 ? "it" : "them"} here if ${gone.length === 1 ? "it" : "they"} will not take place.`].filter(Boolean).join(" ");
+    const look = bad.length || gone.length || news.length;
+    save({ kind: read.kind, skipped: read.skipped, waiting: news.length, state: look ? "look" : "ok", known: [...ids, ...gone.map((c) => c.id)], note, news: Boolean(created || updated) || (look > 0 && note !== before) });
     store.log("sheet_read", org.id, { created, updated, errors: bad.length });
     if (created || updated) changed();
   };
@@ -253,18 +279,28 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     if (body.action === "remove") { store.dropSheet(org.id); return { ok: true }; }
     limitSheet(org.id);
     if (["read", "publish"].includes(body.action)) {
-      if (!old) throw new HttpError(404, "No sheet is linked");
+      if (!old) throw new HttpError(404, "Nothing is linked");
       await applySheet(org, old, { sure: body.action === "publish" });
       alertSoon();
       return { ok: true };
     }
-    const url = sheetUrl(body.url) && String(body.url).trim();
+    const url = sheetUrl(body.url) && String(body.url).trim(), skipped = old?.url === url ? old.skipped : [];
     if (!url) throw new HttpError(400, "Use a full link that starts with https://");
-    if (body.action === "link") { await applySheet(org, { url, known: old?.known ?? [] }, { sure: true }); return { ok: true }; }
-    let plan;
-    try { plan = await readSheet(org, url); } catch (e) { if (e instanceof SheetProblem || e instanceof UnreadableFile) throw new HttpError(400, e.message); throw e; }
-    if (!plan.length) throw new HttpError(400, "There are no campaigns in this sheet yet");
-    return planReport(org, plan.map((r) => r.entry));
+    if (body.action === "link") {
+      const answers = new Map((Array.isArray(body.rows) ? body.rows.slice(0, MOST_EVENTS) : []).map((r) => [text(r?.reference), { category: text(r?.category), districts: Array.isArray(r?.districts) ? r.districts.map(text) : [], status: text(r?.status), asNew: r?.asNew === true, skip: r?.skip === true }]));
+      await applySheet(org, { url, known: old?.known ?? [], skipped }, { sure: true, answers });
+      return { ok: true };
+    }
+    let read;
+    try { read = await readSheet(org, url, { skipped }); } catch (e) { if (e instanceof SheetProblem || e instanceof UnreadableFile) throw new HttpError(400, e.message); throw e; }
+    if (read.kind === "calendar") {
+      const all = [...read.plan.map((r) => r.entry).filter((e) => e.end >= today()), ...read.fresh.sort((x, y) => Boolean(x.skip) - Boolean(y.skip))], shown = all.slice(0, MOST_EVENTS);
+      if (!shown.length) throw new HttpError(400, "There are no coming events in this calendar. Repeating events do not count.");
+      const report = planReport(org, shown);
+      return { ...report, kind: "calendar", more: all.length > shown.length, rows: report.rows.map((r, i) => ({ ...r, on: !shown[i].skip })) };
+    }
+    if (!read.plan.length) throw new HttpError(400, "There are no campaigns in this sheet yet");
+    return { ...planReport(org, read.plan.map((r) => r.entry)), kind: "sheet" };
   };
   /** Runs every hour. Each sheet is read once a day. */
   const readSheets = async () => {
@@ -314,7 +350,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
 
   const canRun = (c) => ["planned", "confirmed"].includes(c.status) && c.end >= today();
   const text = (v) => String(v ?? "").trim().slice(0, 300);
-  const sheetFor = (org) => { const s = store.sheet(org.id); return s && { url: s.url, checked: s.checked, note: s.note, state: s.state }; };
+  const sheetFor = (org) => { const s = store.sheet(org.id); return s && { url: s.url, checked: s.checked, note: s.note, state: s.state, kind: s.kind, waiting: s.waiting }; };
 
   /** What the chat needs to check a form and to answer it. */
   const inRounds = (rounds) => new Set(rounds.filter((r) => ["proposed", "agreed", "review"].includes(r.status)).flatMap((r) => r.live.map((m) => m.campaignId)));
@@ -584,7 +620,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
 
   const routes = {
     "GET /api/bootstrap": ({ org }) => ({
-      org: org && { ...org, email: store.account(org.id).email, confirmed: Boolean(store.account(org.id).confirmed), sheet: sheetFor(org), contact: store.one("SELECT email, confirmed, shared FROM subscribers WHERE district = ? ORDER BY confirmed DESC", orgTopic(org.id)) ?? null }, today: today(), windowDays: config.windowDays, reasons: REASONS, categories: CATEGORIES, statuses: STATUSES, districts: store.districts(),
+      org: org && { ...org, email: store.account(org.id).email, confirmed: Boolean(store.account(org.id).confirmed), sheet: sheetFor(org), alertEmail: store.alertEmail(org.id), follows: store.follows(store.alertEmail(org.id)), contact: store.one("SELECT email, confirmed, shared FROM subscribers WHERE district = ? ORDER BY confirmed DESC", orgTopic(org.id)) ?? null }, today: today(), windowDays: config.windowDays, reasons: REASONS, categories: CATEGORIES, statuses: STATUSES, districts: store.districts(),
       emailEnabled: notifier.enabled, askEnabled: Boolean(readQuestion), adviceEnabled: Boolean(advise), planEnabled: Boolean(readPlan), publicUrl: config.publicUrl, hcm: { live: Boolean(sync), lastSync: syncState.at || null, error: syncState.error || null, hidden: syncState.hidden || 0 },
     }),
     /** The microplan link goes only to its owner, coordinators, and the sides of a joint round that accepted. */
@@ -608,6 +644,11 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       return { windowDays: days, overlaps: withRounds(findOverlaps(store.campaigns(), days).map((o) => { const s = saved.get(o.key); return { ...o, decision: s?.decision ?? null, note: s?.note ?? null, decidedBy: s?.decided_by ?? null }; }), store.rounds(today())).map((o) => ({ ...openOverlap(o), ...shared(o) })) };
     },
     "GET /api/metrics": () => metrics(),
+    "POST /api/subscriptions/stop": ({ org, body }) => {
+      const email = store.alertEmail(requireOrg(org).id);
+      if (email && districtExists(body.district)) store.unfollow(email, body.district);
+      return { ok: true };
+    },
     "POST /api/sheet": ({ org, body }) => onSheet(requireOrg(org), body),
     /** Suggests which campaigns to move so that a month's clashes go away. Changes nothing. */
     "GET /api/untangle": ({ query }) => {
@@ -841,8 +882,15 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       alertSoon();
       return { ok: true };
     },
-    "POST /api/subscriptions": async ({ body, ip }) => {
+    // An organisation that has confirmed its email follows a district at once. Anyone else gets an email to confirm
+    "POST /api/subscriptions": async ({ org, body, ip }) => {
       if (!districtExists(body.district)) throw new HttpError(400, "Choose a district");
+      if (org && body.email === undefined) {
+        const email = notifier.enabled && store.alertEmail(org.id);
+        if (!email) throw new HttpError(409, "Confirm your email first");
+        if (!store.follows(email).includes(body.district)) { store.follow(email, body.district); store.log("subscription_confirmed", org.id); alertSoon(); }
+        return { ok: true, email };
+      }
       await requestAlerts(body.email, body.district, ip);
       return { ok: true };
     },
@@ -983,6 +1031,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       const context = { query: url.searchParams, token, org: store.orgForToken(token), ip: (config.trustProxy && req.headers["x-forwarded-for"]?.split(",").pop().trim()) || req.socket.remoteAddress };
       let result;
       if (method === "GET" && url.pathname === "/calendar.ics") result = calendarFeed(url.searchParams);
+      else if (method === "GET" && url.pathname === "/connect") result = htmlPage("Connect your system to the calendar", guidePage(config.publicUrl));
       else if (url.pathname === "/subscription" && ["GET", "POST"].includes(method)) result = subscriptionPage(method, url.searchParams.get("token"), url.searchParams.get("action"));
       else if (["/plans", "/reply", "/password"].includes(url.pathname) && ["GET", "POST"].includes(method)) {
         const input = method === "POST" ? new URLSearchParams(await readBody(req, MAX_BODY)) : null;
