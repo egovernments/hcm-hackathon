@@ -29,7 +29,11 @@ export interface RawDeliveryLine {
   individualIndex: number;
   /** "SPAQ 1" (3-11 months), "SPAQ 2" (12-59 months), or "" when not due. */
   product: string;
-  status: 'delivered' | 'refused' | 'absent' | 'referred' | 'not_due';
+  /**
+   * `pending`: the child is at home and no dose, refusal or referral was said.
+   * It never leaves the brain: the rules turn it into a blocking gap.
+   */
+  status: 'delivered' | 'refused' | 'absent' | 'referred' | 'not_due' | 'pending';
   referralReason: 'child_sick' | 'child_vomiting' | 'allergic_reaction' | null;
   refusalReason: string | null;
   recipientName: string | null;
@@ -37,6 +41,8 @@ export interface RawDeliveryLine {
   referralQuote: string | null;
   /** The pack actually handed over, as said or seen; never inferred from age. */
   packGiven: string | null;
+  /** Transcript words saying the child is not at home; needed with absent. */
+  absentQuote: string | null;
 }
 
 export interface RawEligibility {
@@ -71,7 +77,7 @@ export interface RawModelResult {
 
 const OUTCOMES = ['delivered', 'refused', 'referred', 'closed', 'ineligible'] as const;
 const SOP_STATUSES = ['covered', 'partial', 'missed'] as const;
-const DELIVERY_STATUSES = ['delivered', 'refused', 'absent', 'referred', 'not_due'] as const;
+const DELIVERY_STATUSES = ['delivered', 'refused', 'absent', 'referred', 'not_due', 'pending'] as const;
 const REFERRAL_REASONS = ['child_sick', 'child_vomiting', 'allergic_reaction'] as const;
 
 /** `code` is safe to log; the message may quote the reply and is not. */
@@ -192,6 +198,7 @@ export function parseModelOutput(text: string): RawModelResult {
       recipientName: strOrNull(o.recipientName, `${p}.recipientName`),
       referralQuote: strOrNull(o.referralQuote, `${p}.referralQuote`),
       packGiven: strOrNull(o.packGiven, `${p}.packGiven`),
+      absentQuote: strOrNull(o.absentQuote, `${p}.absentQuote`),
     };
   });
 

@@ -88,7 +88,7 @@ export interface SpokenLine {
 
 /** Fixed wording that belongs to no single SOP step. */
 export interface SpokenLines {
-  fields: Record<'memberCount' | 'headName' | 'name' | 'names' | 'age', SpokenLine>;
+  fields: Record<'memberCount' | 'headName' | 'name' | 'names' | 'age' | 'outcome', SpokenLine>;
   summary: Record<
     | 'allGood' | 'memberOne' | 'membersMany' | 'dosedNone' | 'dosedOne' | 'dosedMany'
     | 'refused' | 'referredOne' | 'referredMany' | 'absentOne' | 'absentMany'
@@ -200,7 +200,7 @@ function assertSopFileUsable(sop: SopFile, file: string): void {
     ...Object.values(sop.lines?.breach ?? {}),
     ...Object.values(sop.lines?.checks ?? {}),
   ];
-  if (lines.length < 35 || lines.some((l) => !l?.spoken)) {
+  if (lines.length < 36 || lines.some((l) => !l?.spoken)) {
     throw new Error(`SOP file ${file} is missing spoken lines`);
   }
   const ids = new Set<string>();

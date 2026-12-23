@@ -8,6 +8,8 @@
  *    the SOP file marks ifMissed "blocking";
  *  - optional fields (DOB, gender, phone, address lines) never produce a gap;
  *  - fewer names than members is itself blocking;
+ *  - a child under five with no dose, refusal, referral or absence said is
+ *    blocking, and absent needs the transcript's word for it (merge.ts);
  *  - round 2+ can only supply facts, never take them back (merge.ts);
  *  - no dose instruction is spoken in a household with a sick child;
  *  - a sick child who was dosed blocks until a referral is recorded;
@@ -251,6 +253,13 @@ export function filingBlockers(result: VisitResult, config: BrainTenantConfig): 
     config,
   );
   if (count) lines.push(count);
+  // Not left to the gaps alone: every child under five needs an outcome.
+  const delivery = Array.isArray(result.delivery) ? result.delivery : [];
+  result.individuals.forEach((person, i) => {
+    const age = typeof person?.age === 'number' ? person.age : null;
+    if (age === null || age >= config.campaign.ageMandatoryUnderYears) return;
+    if (!delivery.some((d) => d?.individualIndex === i)) lines.push(outcomeLine(person.name, config));
+  });
   lines.push(...breachLines(sickChildrenDosed(result), result.individuals, config));
   return [...new Set(lines)];
 }
@@ -287,8 +296,32 @@ function fieldGaps(raw: RawModelResult, config: BrainTenantConfig, facts: ChildF
   ].map((spoken) => ({ type: 'mandatory_field', blocking: true, priority: 1, spoken }));
 }
 
+/** The blocking line asking what happened with this child's dose. */
+function outcomeLine(name: string | undefined, config: BrainTenantConfig): string {
+  const child = safeName(name ?? '') || 'the child';
+  return mustFix(config, fill(config.lines.fields.outcome.spoken, { child }));
+}
+
+/** Children under five with no outcome yet: at home, and nothing said. */
+function outcomeGaps(raw: RawModelResult, config: BrainTenantConfig, facts: ChildFacts): Gap[] {
+  const decided = new Set(
+    raw.delivery.filter((d) => d.status !== 'pending').map((d) => d.individualIndex),
+  );
+  return facts.children
+    .filter((i) => !decided.has(i))
+    .map((i) => ({
+      type: 'delivery' as const,
+      blocking: true,
+      priority: 1 as const,
+      spoken: outcomeLine(raw.individuals[i]?.name, config),
+    }));
+}
+
 function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): DeliveryLine[] {
-  return raw.delivery.map((line) => {
+  return raw.delivery.flatMap((line) => {
+    // Pending is not an outcome: the wire result has no line for that child,
+    // and the blocking gap stands in its place.
+    if (line.status === 'pending') return [];
     // Normalise the product to the configured name ("SPAQ 1" / "SPAQ 2") so
     // the hcm layer can resolve the variant; keep whatever the model said
     // when it matches nothing (a not_due line is usually "").
@@ -302,7 +335,7 @@ function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): Delive
       line.status === 'delivered'
         ? config.products.find((p) => norm(p.name) === norm(line.packGiven ?? ''))
         : undefined;
-    return {
+    return [{
       individualIndex: line.individualIndex,
       product: configured?.name ?? line.product,
       status: line.status,
@@ -310,7 +343,7 @@ function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): Delive
       ...(line.referralReason ? { referralReason: line.referralReason } : {}),
       ...(line.refusalReason ? { refusalReason: line.refusalReason } : {}),
       ...(line.recipientName ? { recipientName: line.recipientName } : {}),
-    };
+    }];
   });
 }
 
@@ -370,6 +403,7 @@ export function toVisitResult(
     ...breachLines(breaches, raw.individuals, config).map((line) => gap('sop', true, line)),
     ...steps.filter((g) => g.blocking),
     ...fieldGaps(raw, config, facts),
+    ...outcomeGaps(raw, config, facts),
   ];
   const reminded = previous?.remindersSpoken === true;
   const reminders = reminded

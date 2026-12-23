@@ -140,6 +140,7 @@ export function mergeWithPrevious(
     const line = delivery.find((d) => d.individualIndex === index);
     if (!line) {
       delivery.push({
+        absentQuote: null,
         referralQuote: null,
         packGiven: old.packGiven ?? null,
         individualIndex: index,
@@ -154,6 +155,16 @@ export function mergeWithPrevious(
     line.packGiven ??= old.packGiven ?? null;
     line.refusalReason ??= old.refusalReason ?? null;
     line.recipientName ??= old.recipientName ?? null;
+  }
+
+  // Absent only on the transcript's word that the child is not at home. Without
+  // it the child is taken as present with nothing said yet, which blocks.
+  for (const line of delivery) {
+    if (line.status !== 'absent' || quoted(transcript, line.absentQuote ?? '')) continue;
+    const wasAbsent = (previous?.delivery ?? []).some(
+      (old) => old.status === 'absent' && matched.get(old.individualIndex) === line.individualIndex,
+    );
+    if (!wasAbsent) line.status = 'pending';
   }
 
   const eligibility = raw.eligibility.map((e) => ({ ...e }));

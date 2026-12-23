@@ -25,6 +25,7 @@ const DELIVERY_CODES = {
   ab: 'absent',
   rr: 'referred',
   nd: 'not_due',
+  no: 'pending',
 } as const;
 const GENDER_CODES = { M: 'MALE', F: 'FEMALE', O: 'OTHER', T: 'TRANSGENDER' } as const;
 const OUTCOMES = ['delivered', 'refused', 'referred', 'closed', 'ineligible'] as const;
@@ -49,6 +50,7 @@ export interface CompactResult {
     why: string | null;
     to: string | null;
     pk: string | null;
+    aw: string | null;
   }>;
   e: Array<{ i: number; s: boolean | null; f: boolean | null; q: boolean | null }>;
   ph: { n: number | null; u: boolean };
@@ -116,13 +118,14 @@ export function buildCompactSchema(config: BrainTenantConfig): Record<string, un
         st: {
           type: 'string',
           enum: Object.keys(DELIVERY_CODES),
-          description: 'd delivered, rf refused, ab absent, rr referred, nd not due.',
+          description: 'd delivered, rf refused, ab not at home, rr referred, nd not due, no nothing said yet.',
         },
         rr: nullable({ type: 'string', enum: [...config.referral.fallbackReasons] }),
         rq: { type: ['string', 'null'], description: 'Exact transcript words recording the referral.' },
         why: { type: ['string', 'null'], description: "The caregiver's reason for refusing, in their words." },
         to: { type: ['string', 'null'], description: 'The adult who received the doses, when not the head.' },
         pk: nullable({ type: 'string', enum: products }),
+        aw: { type: ['string', 'null'], description: 'With ab: exact transcript words saying the child is not at home.' },
       }),
     },
     e: {
@@ -215,6 +218,7 @@ export function parseCompactOutput(text: string, config: BrainTenantConfig): Raw
         refusalReason: x?.why ?? null,
         recipientName: x?.to ?? null,
         packGiven: x?.pk ?? null,
+        absentQuote: x?.aw ?? null,
       };
     }),
     eligibility: list(root.e, '$.e').map((x) => ({
@@ -261,6 +265,7 @@ export function toCompact(raw: RawModelResult): CompactResult {
       why: x.refusalReason,
       to: x.recipientName,
       pk: x.packGiven,
+      aw: x.absentQuote,
     })),
     e: raw.eligibility.map((x) => ({ i: x.individualIndex, s: x.sick, f: x.fever, q: x.spaqRecently })),
     ph: { n: raw.photos.dosesSeen, u: raw.photos.unclear },

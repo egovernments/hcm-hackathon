@@ -44,6 +44,11 @@
       "age": {
         "spoken": "say {child}'s age in months.",
         "draft": true
+      },
+      "outcome": {
+        "spoken": "say if {child} was given today's dose, or why not.",
+        "draft": true,
+        "_note": "A child under five who is at home, with no dose, refusal or referral said. Blocking. Worded as a question to the worker, not an instruction to dose, so it is safe for a sick child."
       }
     },
     "summary": {

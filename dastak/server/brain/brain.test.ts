@@ -23,7 +23,7 @@ import { buildCompactSchema, parseCompactOutput, toCompact } from './compact';
 import { loadBrainConfig } from './config';
 import { prepareFrames, sampleFrames } from './frames';
 import { buildSystemPrompt, cachedSystem } from './prompt';
-import { toVisitResult } from './rules';
+import { filingBlockers, toVisitResult } from './rules';
 import { parseModelOutput, type RawModelResult } from './schema';
 import { setTimingSink, type RoundTiming } from './timing';
 
@@ -68,6 +68,7 @@ function makeRaw(overrides: Partial<RawModelResult> = {}): RawModelResult {
         recipientName: null,
         referralQuote: null,
         packGiven: null,
+        absentQuote: null,
       },
     ],
     photos: { dosesSeen: null, unclear: false },
@@ -559,6 +560,62 @@ test('the confirm route refuses more members than names, and writes nothing', as
   } finally {
     server.close();
   }
+});
+
+// ---------------------------------------------------------------------------
+// A child's outcome: absent needs the words, and no outcome blocks
+// ---------------------------------------------------------------------------
+
+const OUTCOME_LINE = "Must fix: say if Aarav was given today's dose, or why not.";
+const withLine = (line: Partial<RawModelResult['delivery'][number]>): RawModelResult => {
+  const raw = makeRaw({ hcmOutcome: 'closed' });
+  Object.assign(raw.delivery[0]!, line);
+  return raw;
+};
+
+test('absent without the words that say so is no outcome, and blocks', () => {
+  const said = 'Worker: namaste. Family: Sunita Devi and our son Aarav. The next dose is tomorrow.';
+  for (const absentQuote of [null, 'Aarav is at school', 'The next dose is tomorrow']) {
+    const result = run(withLine({ status: 'absent', absentQuote }), undefined, said);
+    const proven = absentQuote === 'The next dose is tomorrow';
+    assert.equal(result.allClear, proven, String(absentQuote));
+    if (proven) continue;
+    assert.deepEqual(result.delivery, []);
+    assert.ok(spokenOf(result).includes(OUTCOME_LINE));
+    assert.doesNotMatch(result.summarySpoken, /All good|absent/);
+  }
+});
+
+test('absent with the words that say so is kept, and stays through a later round', () => {
+  const said = 'Family: Sunita Devi and our son Aarav. Aarav is at his grandparents house this week.';
+  const raw = withLine({ status: 'absent', absentQuote: 'Aarav is at his grandparents house' });
+  const first = run(raw, undefined, said);
+  assert.equal(first.delivery[0]!.status, 'absent');
+  assert.equal(first.allClear, true);
+  const second = run(withLine({ status: 'absent', absentQuote: null }), first, said);
+  assert.equal(second.delivery[0]!.status, 'absent');
+});
+
+test('a child at home with nothing said blocks until an outcome is said', () => {
+  const first = run(withLine({ status: 'pending' }));
+  assert.equal(first.allClear, false);
+  assert.deepEqual(first.delivery, []);
+  assert.ok(spokenOf(first).includes(OUTCOME_LINE));
+  // The child is still there on the next round, and still blocks.
+  assert.equal(run(withLine({ status: 'pending' }), first).allClear, false);
+  const dosed = run(makeRaw(), first);
+  assert.equal(dosed.delivery[0]!.status, 'delivered');
+  assert.equal(dosed.allClear, true);
+});
+
+test('a child under five with no delivery line at all blocks, in the brain and at confirm', () => {
+  const raw = makeRaw({ delivery: [], hcmOutcome: 'closed' });
+  const result = run(raw);
+  assert.equal(result.allClear, false);
+  assert.ok(spokenOf(result).includes(OUTCOME_LINE));
+  // A result that reaches confirm claiming to be clear is still refused.
+  const forged = { ...result, gaps: [], allClear: true };
+  assert.deepEqual(filingBlockers(forged, config), [OUTCOME_LINE]);
 });
 
 test('toVisitResult normalises products to the configured names and keeps eligibility', () => {

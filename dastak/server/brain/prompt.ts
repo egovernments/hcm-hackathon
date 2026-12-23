@@ -82,9 +82,10 @@ Answer in the compact JSON form: short keys and codes only, as the schema descri
 3. d: for EVERY child under 5 (or who may be under 5, when the age was not said), one line (i = index into p[]) with status st:
    - d (delivered): today's dose was given, even if the child is sick and even if a referral was recorded afterwards;
    - rf (refused): the caregiver declined - set why in the caregiver's own words, null if no reason was said;
-   - ab (absent): the child or caregiver is away and the dose could not happen;
+   - ab (absent): ONLY when someone says the child is not at home (away, at school, at a relative's house). Set aw to the exact transcript words that say so. A child who is talked about, asked about or simply not dosed is NOT absent;
    - rr (referred): the dose was held because the child is sick - set rr (${referralReasons});
-   - nd (not due): the child is outside ${c.eligibility.minAgeMonths}-${c.eligibility.maxAgeMonths} months, registered only.
+   - nd (not due): the child is outside ${c.eligibility.minAgeMonths}-${c.eligibility.maxAgeMonths} months, registered only;
+   - no (nothing yet): the child is at home and the transcript shows no dose given, no refusal, no referral. Use it whenever none of the others is clearly said; never guess an outcome to finish the visit.
    Also set rr on a d line when the worker records a referral for that sick child. Whenever rr is set, rq is the exact transcript words that record the referral; advice to visit a clinic is not a record. pk is the product actually handed over to this child (${productNames}), only if said or clearly visible in a photo, else null; never work it out from the age.
    When an adult other than the head received the doses, set to on the d line to that adult's name, null if never named. i always points at the CHILD.
 4. e: for EVERY such child, one entry (s = sick, f = fever, q = SPAQ in the last month). null = not asked. If recent SPAQ is never mentioned and the child was dosed, record q false. Record s and f true whenever the family reports it, even if the child was dosed anyway. Vomiting a dose within 30 minutes is not "sick".
