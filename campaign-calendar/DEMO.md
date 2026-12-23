@@ -5,7 +5,7 @@ Everything worth showing, with what to click and say, is in [DEMO_CHECKLIST.md](
 ## Before you start
 
 - Follow **one district** from the phone you will hold up, confirm, and let the first email arrive.
-- Sign in as a partner in one browser, and as the coordinator in another. Add the partner's contact email.
+- Sign in as a partner in one browser, and as the coordinator in another. Confirm the partner's email.
 - Run through it once and note how long the email takes. Keep a screenshot of an earlier alert in case the network fails.
 - The partner organisations are made up. Say so.
 
