@@ -4,6 +4,7 @@
 #             No database, secrets or network services are needed; dependencies come from Maven Central.
 #   ui      - the campaign-manager shared-calendar code (HCM Console): lint and Jest tests. They live in an
 #             isolated test folder with its own package.json, so the workspace yarn.lock is not touched.
+#   security - looks for committed keys (gitleaks) and for libraries with known security issues (osv-scanner).
 #
 # Follows the health-campaign-services workflow conventions: read-only token, actions pinned to a commit
 # SHA (version in the comment), no persisted credentials.
@@ -15,12 +16,14 @@ on:
     branches: [ "exception-handlers", "exception-handler-backend", "exception-handlers-*" ]
     paths:
       - "shared-health-campaign-calendar/Backend/**"
+      - "shared-health-campaign-calendar/frontend/**"
       - "DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager/**"
       - ".github/workflows/shared-calendar-ci.yml"
   pull_request:
     branches: [ "exception-handlers", "exception-handler-backend" ]
     paths:
       - "shared-health-campaign-calendar/Backend/**"
+      - "shared-health-campaign-calendar/frontend/**"
       - "DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager/**"
       - ".github/workflows/shared-calendar-ci.yml"
   workflow_dispatch:
@@ -105,3 +108,39 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+  security:
+    name: Security (keys and libraries)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      OSV_VERSION: "2.8.1"
+      OSV_SHA256: 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Get the scanners and check their checksums
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o osv-scanner "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          echo "${OSV_SHA256}  osv-scanner" | sha256sum -c -
+          tar xzf gitleaks.tar.gz gitleaks
+          chmod +x osv-scanner
+
+      - name: No keys or passwords in the code
+        run: '"$RUNNER_TEMP/gitleaks" dir shared-health-campaign-calendar --no-banner --redact -v'
+
+      # Shown, not blocking yet: the website builds on older DIGIT libraries, and these need their own upgrade.
+      - name: Website and backend libraries (report only)
+        continue-on-error: true
+        run: >-
+          "$RUNNER_TEMP/osv-scanner" scan source --no-resolve
+          -L shared-health-campaign-calendar/frontend/yarn.lock
+          -L shared-health-campaign-calendar/Backend/campaign-calendar-service/pom.xml
