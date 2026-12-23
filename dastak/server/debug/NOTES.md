@@ -61,6 +61,6 @@ entity ticked, H1 the top row of each Raw table).
 
 ## Known issues
 
-- Visits come from Dastak's own SQLite, **wiped on every redeploy**; the Visits tab is empty after one until new visits are pushed.
+- Visits come from Dastak's own record. With `TEAMDB_URL` set (deployed) they survive a redeploy; on SQLite (no `TEAMDB_URL`) they are **wiped on every redeploy** and the Visits tab is empty after one until new visits are pushed.
 - The login throttle keys on the client address; behind the sandbox proxy that may be one shared address.
 - Counts and lists cover the 1000 newest scoped records at most.
