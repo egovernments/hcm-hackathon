@@ -56,6 +56,7 @@ export)
 app)
   npm ci --prefix ui/app
   npm ci --prefix platform/identity/lib/node     # the app's server checks sign-ins with it
+  npm ci --prefix platform/access                # the setup page reads the data pack with its yaml package
   [ -e platform/identity/state/clients/app.json ] || python3.12 platform/identity/identity render      # the server doesn't start without its own key
   npm run build --prefix ui/app                 # checks the types first
   node ui/console/build.mjs
