@@ -472,7 +472,9 @@ class Crosswalk:
         through the trees' own access check like every other call."""
         call = self._open(request)
         trees = []
-        for name in sorted(self._hierarchy_types(request)):
+        # At most as many trees are tried as the cache may hold, whatever a tenant has.
+        names = sorted(self._hierarchy_types(request))[: self.settings.tree_cache_max_trees]
+        for name in names:
             try:
                 tree = call.tree(name)
             except CrosswalkError as error:

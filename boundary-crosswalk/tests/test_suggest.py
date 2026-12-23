@@ -66,3 +66,10 @@ def test_a_tenant_with_fewer_than_two_maps_has_no_example(tmp_path):
     seeded = TestClient(create_app(load_settings({})))
     answer = seeded.post("/suggest", json={"tenantId": TENANT}).json()
     assert answer["dataIs"].startswith("made up") and answer["subject"]["code"]
+
+
+def test_no_more_trees_are_tried_than_the_cache_may_hold():
+    service, source = make({"TREE_CACHE_MAX_TREES": "1"}, source_type=CheckedSource)
+    with pytest.raises(CrosswalkError) as error:
+        suggest(service)  # one tree is not enough for an example, and no second one is loaded
+    assert (error.value.status, source.tree_calls) == (404, 1)
