@@ -21,6 +21,6 @@ You need Node 24 and Python 3.12. An exception stands in `ci/gitleaks.toml` or `
 | `platform/access/matrix` | It asks every running service the same questions as each person |
 | `platform/identity/test`, `platform/identity/gateway`, `platform/door/test/door.test.mjs`, the sign-in through Keycloak in the two identity libraries | They need Keycloak |
 | `platform/storage/test`, all but `opened.test.mjs`, `decide.test.mjs` and `server.test.mjs` | They need Keycloak and the file store |
-| `platform/warehouse/test`, `platform/superset-dashboards/test` | They need ClickHouse or Superset |
+| `platform/warehouse/test`, all but `load.test.mjs`; `platform/superset-dashboards/test` | They need ClickHouse or Superset |
 | `app/catalogue/ranges.test.mjs`, `app/catalogue/validate.mjs` | They need the made-up data and the data service |
 | `platform/writer/eval` | It scores whole reports rather than testing code; the cases named `live-` need the data service |
