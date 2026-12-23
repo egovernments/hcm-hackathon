@@ -25,7 +25,7 @@
  "ui/app/src/guide/ask.ts": 488,
  "ui/console/src/setup.tsx": 477,
  "services/share/app.mjs": 474,
- "platform/engine/ui/public/js/words.js": 457,
+ "platform/engine/ui/public/js/words.js": 423,
  "ui/app/src/Blocks.tsx": 455,
  "ui/app/server/guide-model.ts": 454,
  "services/export/exporter/charts.py": 453,

@@ -78,6 +78,8 @@ const requestsOf = (actions, m) => m.actions.map((id) => actions.get(id)).filter
 /** Somebody said yes, and a limit didn't let it through: that settles nothing, so the next report gets its own turn. */
 const stuck = (actions, m) => requestsOf(actions, m).some((a) => a.state === "refused" && a.end.data.decided_by === "limit" && a.end.data.yes);
 const waitingOf = (actions, m) => requestsOf(actions, m).find((a) => a.state === "waiting");
+/** The last request somebody said yes or no to. One that ran out, or was never asked, had no answer. */
+const answeredOf = (actions, m) => requestsOf(actions, m).filter((a) => a.asked && (a.approved || a.state === "rejected" || a.end?.data.yes)).at(-1);
 /** The match that `once_per` counts. A sure match also covers an unsure one, not the other way round. While its request waits for an answer, it counts however old it is. */
 function earlier(ctx, rule, event, place, unsure) {
   if (!rule.once_per) return null;
@@ -90,8 +92,8 @@ function earlier(ctx, rule, event, place, unsure) {
 }
 function again(ctx, open, event, report, skip, more) {
   if (!report) return skip("Already handled a short time ago.", { why: "once" });
-  const n = open.again.length + 1, waiting = waitingOf(ctx.ledger.actionsById(), open);
-  return skip(`${waiting ? `A request for ${open.event.place?.split("/").at(-1)} is already waiting. ` : ""}Reported again, ${n} ${n === 1 ? "time" : "times"}.`, { why: "again", again: n, ...(waiting && { joined: { chain: open.event.chain, request: waiting.id, waiting: true } }), ...more }, [open.event.id, event.id]);
+  const n = open.again.length + 1, actions = ctx.ledger.actionsById(), waiting = waitingOf(actions, open), request = waiting ?? answeredOf(actions, open);
+  return skip(`${waiting ? `A request for ${open.event.place?.split("/").at(-1)} is already waiting. ` : ""}Reported again, ${n} ${n === 1 ? "time" : "times"}.`, { why: "again", again: n, ...(request && { joined: { chain: open.event.chain, request: request.id, waiting: Boolean(waiting) } }), ...more }, [open.event.id, event.id]);
 }
 function tooDeep(ctx, rule, event, place, agent, skip) {
   const by = performerOf(ctx, rule, { place, data: { agent: agent?.id } }, agent ? { kind: "agent", id: agent.id } : { kind: "rule", id: rule.id });

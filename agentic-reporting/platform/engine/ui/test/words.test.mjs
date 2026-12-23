@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { busy, written, counts, setViewer, aboutHealth, healthOpen, areaLine, amount, step, steps, standing, story, joined, setLabels, factLabel } from "../public/js/words.js";
+import { busy, written, counts, setViewer, aboutHealth, healthOpen, areaLine, amount, step, steps, standing, story, joined, setLabels, factLabel, notForYou } from "../public/js/words.js";
 
 let n = 0;
 const ev = (type, data = {}, more = {}) => ({ id: "e" + ++n, chain: "c", type, at: "2026-07-14T09:00:00Z", place: "Z/Belepim/Belozu", data, ...more });
@@ -128,6 +128,9 @@ test("an unclear answer doesn't bring the red card back, a clear sign in it does
   assert.equal(healthOpen(open), true); assert.equal(healthOpen([...open, reply, again]), false);
   for (const why of ["unclear", "unchecked"]) { assert.equal(healthOpen([...open, reply, again, ev("rule.skipped", { why, report: reply.id }, { cause: again.id })]), false, why); assert.equal(healthOpen([...open, ev("rule.skipped", { why, report: report.id })]), true, why); }
   assert.equal(healthOpen([...open, reply, again, ev("agent.failed", { purpose: "judge", urgent: true, last: true }, { cause: again.id })]), false);
+  // As the engine writes it: the failed look names the answer in `for`, and its cause is the call.
+  assert.equal(healthOpen([...open, reply, ev("agent.failed", { purpose: "judge", urgent: true, last: true, for: reply.id }, { cause: "the-call" })]), false, "the model failed on the answer");
+  assert.equal(healthOpen([...open, reply, ev("agent.failed", { purpose: "judge", urgent: true, last: true, for: "another-report" }, { cause: "the-call" })]), true, "it failed on a new report");
   assert.equal(healthOpen([...open, reply, again, ev("action.proposed", { action_id: "up", health: true, to: { role: "state", place: "Z" } }, { cause: again.id })]), true);
 });
 
@@ -184,4 +187,16 @@ test("after the yes the story says so; what else is open keeps its own name", as
     const later = { ...e("y3", "action.approved", { action_id: "r3", by: you }), at: "2026-07-05T18:20:00Z" }; assert.deepEqual(decided([asked, yes, ev("x", "action.refused", {}), later]).map((o) => o.end), ["stopped", "going"], "the one that didn't go out stays"); assert.equal(inVain([asked, yes, ev("x", "action.refused", {}), e("a3", "action.asked", { action_id: "r4" })]).length, 1, "also while another request is open");
     assert.deepEqual(unanswered([told, ill]).map((m) => m.name), ["Reply to the message about Belozu", "Reply to the message about somebody's health"]); assert.deepEqual(unanswered([told, ill, e("z", "reply.received", { action_id: "n" })]).map((m) => m.id), ["m"]);
   } finally { setViewer(null); }
+});
+
+test("an administrator isn't told that the finished reports are made for them; they can't open those either", () => {
+  assert.match(notForYou({ role: "partner", role_label: "Partner" }), /finished reports are made for you/);
+  const admin = notForYou({ role: "admin", role_label: "Access administrator" });
+  assert.match(admin, /^As Access administrator .*shows no figures\.$/); assert.doesNotMatch(admin, /made for you/);
+});
+
+test("the same report shortly after a yes leads to the request that was already answered", () => {
+  const skip = (joined) => step(ev("rule.skipped", { why: "again", again: 1, reason: "Reported again, 1 time.", ...(joined && { joined }) }));
+  const s = skip({ chain: "old", request: "r", waiting: false }); assert.equal(s.text, "Reported again, once"); assert.deepEqual(s.link, { chain: "old", words: "See the request that was already answered" });
+  assert.equal(skip(null).link, undefined); assert.equal(skip({ chain: "old", request: "r", waiting: true }).link.words, "See the request and its story");
 });

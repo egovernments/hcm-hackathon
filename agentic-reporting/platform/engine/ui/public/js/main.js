@@ -5,7 +5,7 @@ import { inside, signInLink, mayGo, leave, comeBack, forget } from "./session.js
 import { Feed } from "./feed.js";
 import { setZone, moment, own, zoneNote, days } from "./time.js";
 import { nobodyGets, prepared, setSending } from "./sending.js";
-import { longPlace, setLabels, setRoles, setViewer } from "./words.js";
+import { longPlace, notForYou, setLabels, setRoles, setViewer } from "./words.js";
 import { live } from "./live.js";
 import { capture } from "./capture.js";
 import { waiting } from "./waiting.js";
@@ -138,7 +138,7 @@ async function begin() {
   if (!me.may.see) {
     if (real() && !["partner", "admin"].includes(me.person.role)) return noRole();
     const box = h("div", { class: "stack" });
-    alone("This page isn't for your role", h("p", null, `As ${me.person.role_label} you have no access to the live engine. The finished reports are made for you.`), box);
+    alone("This page isn't for your role", h("p", null, notForYou(me.person)), box);
     if (real()) { forget(); return set(box, me.person.name && h("p", null, `You are signed in as ${me.person.name}.`), signOut()); }
     return people(box);
   }

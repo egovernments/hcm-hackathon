@@ -1,6 +1,8 @@
 // Events in plain words. The only file that knows event types; no other page shows a type, a code or an id.
 import { moment, day, clock } from "./time.js";
 import { isPreview } from "./sending.js";
+import { aboutHealth, asksHealth, careOf, healthOpen } from "./health.js";
+export { aboutHealth, HEALTH, healthOpen } from "./health.js";
 
 /** Counts belong in "Today so far", not in the list of what is happening. */
 export const COUNTS = new Set(["delivery.recorded_batch", "visit.recorded_batch", "stock.received", "stock.level", "sync.up", "sync.down", "login",
@@ -92,6 +94,8 @@ export const factLabel = (f) => f.label || labels.get(f.fact) || "A figure this 
 /** Without a name the figure is the total of all medicines, never one of them. */
 const stockOf = (d) => (d.item ? ` of ${d.item}` : ", all medicines together,");
 /** The story whose open request already covers this report. */
+/** A repeat shortly after the request was answered: nothing waits any more, but there is a request to look at. */
+const answeredIn = (d) => (d?.joined?.waiting === false && typeof d.joined.chain === "string" ? { link: { chain: d.joined.chain, words: "See the request that was already answered" } } : {});
 const joinedTo = (d) => (d?.joined?.waiting === true && typeof d.joined.chain === "string" ? d.joined.chain : null);
 /** One step: { text, quote, why, facts, simulated, quiet }. quiet: only worth a line while nothing has followed yet. */
 const STEPS = {
@@ -108,7 +112,7 @@ const STEPS = {
   "visit.recorded_batch": (d, e) => ({ text: `New visit records from ${place(e.place)}` }),
   "clock.hour": () => ({ text: "The hourly check" }),
   "rule.matched": () => ({ text: "The engine is finding out who should look at it", quiet: true }),
-  "rule.skipped": (d) => (joinedTo(d) ? { text: (d.reason ?? "").replace(/\s*Reported again, \d+ times?\.$/, "") || "A request for this place is already waiting.", link: { chain: joinedTo(d), words: "See the request and its story" } } : d.again ? { text: `Reported again, ${d.again === 1 ? "once" : `${d.again} times`}`, again: true } : { text: "Not followed up", why: d.reason, skipped: true }),
+  "rule.skipped": (d) => (joinedTo(d) ? { text: (d.reason ?? "").replace(/\s*Reported again, \d+ times?\.$/, "") || "A request for this place is already waiting.", link: { chain: joinedTo(d), words: "See the request and its story" } } : d.again ? { text: `Reported again, ${d.again === 1 ? "once" : `${d.again} times`}`, again: true, ...answeredIn(d) } : { text: "Not followed up", why: d.reason, skipped: true }),
   "agent.called": (d) => ({ text: `${the(d.agent_name)} is checking it`, quiet: true }),
   "agent.answered": (d) => (d.purpose === "judge" ? { text: `${d.agent_name === "Judge" ? "An agent" : the(d.agent_name)} read the message. ${(asksHealth({ data: d }) ? JUDGED_HEALTH : JUDGED)[d.answer] ?? "The answer isn't known."}`, quiet: d.answer === "yes" } : { text: `${the(d.agent_name)}: ${stop(d.finding) || "checked it."}`, why: d.reason, facts: d.facts }),
   "agent.failed": (d) => (d.result === "no_pattern" ? { text: `${the(d.agent_name)} couldn't put its finding into words`, why: "A fixed message goes out instead." } : d.last === false ? { text: `${the(d.agent_name)} is trying a second time`, quiet: true } : { text: `${the(d.agent_name)} couldn't check it`, why: d.reason ?? FAILED[d.result] }),
@@ -275,34 +279,6 @@ export function standing(events) {
 /** Reports that joined another story; they would stand in the list twice. */
 export const joined = (stories) => new Set([...stories.values()].flat().filter((e) => e.data?.again && e.data.report && e.chain !== e.data.report).map((e) => e.data.report));
 
-const HEALTH_SKIPS = { unchecked: "unchecked", unclear: "maybe" };
-/** The judge's question about health: marked `urgent`; events stored before that mark existed only show it in the id of the rule. */
-const asksHealth = (e) => e.data?.purpose === "judge" && (e.data.urgent === true || /health/.test(e.data.rule ?? ""));
-const gaveUp = (e) => e.type === "agent.failed" && e.data?.last !== false && asksHealth(e);
-/** How sure it is that a story is about a child's health. "yes": reported as a side effect, a word of the list was found (`alert`), or the judge said yes.
-    "maybe": the judge read it and couldn't tell. "unchecked": nobody has read it for that. null: nothing points to it. A word found always wins. */
-export function aboutHealth(events) {
-  if (events.some((e) => e.type === "side_effect.reported")) return "yes";
-  const rules = new Set(events.filter((e) => e.data?.health === true).map((e) => e.data.rule)), skipped = events.map((e) => e.type === "rule.skipped" && HEALTH_SKIPS[e.data?.why]).filter(Boolean), failed = events.some(gaveUp);
-  if (!rules.size && !skipped.length && !failed) return null;
-  if (events.some((e) => rules.has(e.data?.rule) && e.type === "rule.matched" && e.data.alert === true)) return "yes";
-  const said = events.filter((e) => e.type === "agent.answered" && (asksHealth(e) || (e.data?.purpose === "judge" && rules.has(e.data.rule)))).map((e) => e.data.answer);
-  return said.includes("yes") ? "yes" : said.length || skipped.includes("maybe") ? "maybe" : "unchecked";
-}
-export const HEALTH = { yes: "About a child's health", maybe: "Not clear whether it is about a child's health", unchecked: "Nobody has checked whether it is about a child's health" };
-/** Open until somebody answered the message about it, or marked the report as seen, after the last sign of it. "The medicine has arrived" closes nothing here. */
-export function healthOpen(events) {
-  if (!aboutHealth(events)) return false;
-  const about = new Set(events.filter((e) => e.type === "action.done" && e.data?.health === true).flatMap((e) => [e.id, e.data.action_id]));
-  const closes = (e) => e.type === "report.seen" || (e.type === "reply.received" && [e.cause, ...(e.causes ?? []), e.data?.action_id].some((x) => x && about.has(x)));
-  // Somebody's own answer, sent back to them, is no new sign.
-  const own = (e, i) => { const r = events.slice(0, i).findLast((x) => x.type === "reply.received"), by = r?.data?.by, to = e.data?.to; return Boolean(by && to && by.role === to.role && (by.place ?? null) === (to.place ?? null)); };
-  // Whether the answer itself is about somebody's health may stay unclear. That stands under "Not looked at yet"; it doesn't undo the answer. A clear sign in it does: then a health message goes out.
-  const answers = (e) => { const id = e.data?.report ?? events.find((x) => x.id === e.cause)?.data?.report, r = id && events.find((x) => x.id === id); return Boolean(r && closes(r)); };
-  return events.findLastIndex(closes) < events.findLastIndex((e, i) => e.type === "side_effect.reported" || ((gaveUp(e) || (e.type === "rule.skipped" && HEALTH_SKIPS[e.data?.why])) && !answers(e)) || (e.type === "action.proposed" && e.data?.health === true && !e.data.own_answer && !own(e, i)));
-}
-/** Who said "I'm looking after this" last. It closes nothing. */
-export const careOf = (events) => { const e = events.findLast((x) => x.type === "report.taken"); return e ? { by: e.data.by, at: e.at } : null; };
 const roleNames = new Map();
 export const setRoles = (roles) => { for (const r of roles ?? []) roleNames.set(r.id, r.label); };
 /** Who is responsible for a place: the district it lies in, or the state above it. */
@@ -328,3 +304,5 @@ export function story(chain, events) {
   return { chain, unconfirmed: events.some((e) => !e.foreign && unconfirmed(e)), title: start.text, quote: start.quote, place: first?.place ?? hit?.place, from: times[0], to: times.at(-1), again: joins(events) ? 0 : seen.findLast((e) => e.data?.again)?.data.again ?? 0,
     state, health: aboutHealth(events), healthOpen: healthOpen(events), care: careOf(events), mine: events.some((e) => e.type === "action.done" && e.data?.health === true && isYou(e.data.to)) || isYou(responsible(first?.place)), told: events.findLast((e) => e.type === "action.done" && e.data?.to && e.data.health === true)?.data.to ?? null, latest: waits ? waits : (first?.type === "report.received" || healthOpen(events)) && start.quote ? `“${start.quote}”` : list.length > 1 ? last.text : start.quote ? `“${start.quote}”` : "", size: events.length, duty: state.word === "Not looked at yet" ? responsible(first?.place) : null };
 }
+/** For roles without the live engine: where their own pages are. An administrator manages access and sees no reports either. */
+export const notForYou = (person) => `As ${person.role_label} you have no access to the live engine. ` + (person.role === "admin" ? "You manage who may see what; this account shows no figures." : "The finished reports are made for you.");

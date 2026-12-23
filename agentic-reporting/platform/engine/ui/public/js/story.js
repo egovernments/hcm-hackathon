@@ -19,6 +19,7 @@ export function fold(list, events) {
 }
 const code = (label, value) => value != null && value !== "" && h("div", null, h("dt", null, label), h("dd", null, value));
 
+const LATE_MS = 6000;
 export function story(root, { feed, me, draft }, chain) {
   const typed = new Map();
   let soon, drawn = [], replies = new Set(), alive = true, lastDay = null;
@@ -99,7 +100,8 @@ export function story(root, { feed, me, draft }, chain) {
     const left = said.length ? unanswered(events).filter((m) => replyTo(m.id)) : [], alarm = said.length && s.healthOpen ? HEALTH[s.health] : null, sign2 = JSON.stringify([left, alarm, vain]);
     if (rest.dataset.has !== sign2) {
       rest.dataset.has = sign2; const go = (m, cls) => h("button", { class: cls, type: "button", onclick: () => openReply(replyTo(m.id)) }, m.name), first = alarm && left.find((m) => m.health), small = left.filter((m) => m !== first);
-      set(rest, vain.map((o) => h("div", { class: "alarm vain", "data-kind": "maybe" }, h("p", null, icon("warning"), h("b", null, `${o.name}: ${{ stopped: "stopped, not sent", failed: "not sent", not_arrived: "didn't arrive" }[o.end]}. `), o.reason))), alarm && h("div", { class: "alarm", "data-kind": s.health === "yes" ? "yes" : "maybe" }, h("p", null, icon("warning"), h("b", null, `${alarm}. `), "Nobody has answered this yet."), first && go(first, "dg-btn")), small.length > 0 && h("p", { class: "also" }, h("span", null, "Also open: "), small.map((m) => go(m, "linklike"))));
+      // The health message comes first: several stopped requests above it would push it below the edge of a phone.
+      set(rest, alarm && h("div", { class: "alarm", "data-kind": s.health === "yes" ? "yes" : "maybe" }, h("p", null, icon("warning"), h("b", null, `${alarm}. `), "Nobody has answered this yet."), first && go(first, "dg-btn")), vain.map((o) => h("div", { class: "alarm vain", "data-kind": "maybe" }, h("p", null, icon("warning"), h("b", null, `${o.name}: ${{ stopped: "stopped, not sent", failed: "not sent", not_arrived: "didn't arrive" }[o.end]}. `), o.reason))), small.length > 0 && h("p", { class: "also" }, h("span", null, "Also open: "), small.map((m) => go(m, "linklike"))));
     }
     if (act.dataset.wants !== wants) {
       act.dataset.wants = wants;
@@ -111,7 +113,12 @@ export function story(root, { feed, me, draft }, chain) {
   const details = (e) => h("dl", { class: "tech-item", "data-id": e.id }, h("div", { class: "tech-head" }, h("dt", { class: "visually-hidden" }, "Step"), h("dd", null, e.foreign ? "A step outside your area" : e.type)), !e.foreign && [code("Time", moment(e.at)), code("From", e.source), code("Rule", e.data?.rule), code("Agent", e.data?.agent),
     code("Level", e.data?.level && `${LEVELS[e.data.level] ?? e.data.level}${e.data.decided_by ? `, set by ${DECIDED[e.data.decided_by] ?? e.data.decided_by}` : ""}`), code("Place", e.place), code("Follows from", (e.causes ?? [e.cause]).filter(Boolean).join(", ")), code("Id", e.id)]);
 
-  let held = false;
+  let held = false, late = null, note = null;
+  /** The story is there, the engine's status isn't: say so instead of loading forever. It opens by itself when the status comes. */
+  function waits() {
+    if (!alive || !held) return;
+    say(title, "The story isn't open yet"); note = card(h("p", { role: "status" }, "The engine doesn't answer at the moment. The story opens by itself as soon as it does."), h("div", null, h("a", { class: "dg-btn", href: "#/live" }, "Back to Live"))); set(body, note);
+  }
   async function load() {
     let r;
     try { r = await get("/api/chain/" + encodeURIComponent(chain)); }
@@ -121,8 +128,8 @@ export function story(root, { feed, me, draft }, chain) {
       return void set(body, card(h("p", null, e.message), h("div", null, h("a", { class: "dg-btn", href: "#/live" }, "Back to Live"))));
     }
     if (!alive) return;
-    if (!feed.status) return void (held = true); // which ways only preview is said by the status; without it a step would claim more than was sent
-    held = false; // from here on a fault is a fault of this page and must show up, not vanish in a catch
+    if (!feed.status) { held = true; return void (late ??= setTimeout(waits, LATE_MS)); } // which ways only preview is said by the status; without it a step would claim more than was sent
+    held = false; clearTimeout(late); if (note) { note = null; set(body); } // from here on a fault is a fault of this page and must show up, not vanish in a catch
     replies = new Set(me.may.capture ? r.can_reply ?? [] : []);
     feed.book.whole(chain, r.events);
     if (!body.firstChild) set(body, h("div", { class: "split story" }, card(line), h("div", { class: "stack-wide" }, card(stand, careBox, glance), h("details", { class: "dg-card" }, h("summary", null, h("b", { class: "sum" }, "Details for specialists"), icon("down")), tech))));
@@ -136,6 +143,6 @@ export function story(root, { feed, me, draft }, chain) {
     draft: () => { const all = [...typed].map(([id, read]) => [id, read()]).filter(([, v]) => v); return all.length ? Object.fromEntries(all) : null; },
     status: () => { if (held) { held = false; load(); } },
     link: () => { if (drawn.length) draw(drawn); },
-    end: () => { alive = false; clearTimeout(timer); clearTimeout(soon); },
+    end: () => { alive = false; clearTimeout(late); clearTimeout(timer); clearTimeout(soon); },
   };
 }

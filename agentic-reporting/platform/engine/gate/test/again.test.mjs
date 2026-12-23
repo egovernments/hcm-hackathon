@@ -26,11 +26,18 @@ test("the request still waits: a new report joins it, however old it is, and the
 });
 test("once it is answered or has run out: a new request 2 minutes later with the demo's rules, 12 hours after the report with the normal ones", async () => {
   for (const type of TYPES) for (const how of ["yes", "no", "expired"]) for (const [dir, before, after] of [[DEMO, 1, 1.5], [RULES, 11 * 60, 90]]) {
-    const w = start(dir), name = `${type}, ${how}, ${dir === DEMO ? "demo" : "normal"}`; await says(w, type, "We ran out");
+    const w = start(dir), name = `${type}, ${how}, ${dir === DEMO ? "demo" : "normal"}`; await says(w, type, "We ran out"); const [r] = open(w);
     if (how === "expired") { w.realLater(61); w.realLater(61); assert.equal(w.all("action.expired").length, 1); } else w.yes(open(w)[0], people.district, { yes: how === "yes" });
     await w.rest(); assert.equal(open(w).length, 0, name);
-    await minutes(w, before); const e = await says(w, type, "still empty"); assert.equal(open(w).length, 0, `${name}: too early`); assert.equal(joined(w, e).data.joined, undefined); assert.match(joined(w, e).data.reason, /^Reported again/);
+    await minutes(w, before); const e = await says(w, type, "still empty"); assert.equal(open(w).length, 0, `${name}: too early`); assert.match(joined(w, e).data.reason, /^Reported again, 1 time\.$/);
+    assert.deepEqual(joined(w, e).data.joined, how === "expired" ? undefined : { chain: r.chain, request: r.action_id, waiting: false }, `${name}: leads to the request that was answered`);
     await minutes(w, after); await says(w, type, "empty again"); assert.equal(open(w).length, 1, `${name}: a new request`); assert.equal(w.of("stock.request", "action.asked").length, 2, name);
+  }
+});
+test("a repeat of something that was never asked leads to no request", async () => {
+  for (const mode of ["log_only", "ask_first"]) {
+    const w = start(RULES); w.gate.setMode(mode, people.national); await says(w, "stock.reported_out", "We ran out"); const e = await says(w, "stock.reported_out", "still empty");
+    assert.equal(joined(w, e).data.joined?.waiting, mode === "log_only" ? undefined : true, mode); if (mode === "log_only") assert.equal(w.all("action.asked").length, 0);
   }
 });
 const person = (i) => ({ trust: "untrusted", actor: { kind: "person", id: `p${i}`, role: "supervisor" } });

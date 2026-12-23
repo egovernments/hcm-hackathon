@@ -1,22 +1,8 @@
 // What only a real browser shows, against the mock: nothing moves by itself, a double click counts once, lost connections, keyboard, sizes.
 // PLAYWRIGHT=<folder of the playwright package> CHROME=<browser> [ONLY=<part of a name>] node ui/dev/browser-check.mjs
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { serve } from "./mock.mjs";
+import { check, finish } from "./browser.mjs";
 
-const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? "playwright");
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--no-sandbox"] });
-let failed = 0;
-async function check(name, { scene = "day", person = "p_district", width = 1366, pace = 150, signIn }, work) {
-  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
-  const s = await serve({ scene, port: 0, pace, soonMs: 55000, signIn }), base = `http://127.0.0.1:${s.port}`, c = await browser.newContext({ viewport: { width, height: 844 } }), p = await c.newPage(), errors = [];
-  p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => { if (/Content Security|Refused/.test(m.text())) errors.push(m.text()); });
-  try {
-    if (signIn) await c.request.get(`${base}/dev/next?person=${person}`); else await c.request.post(`${base}/api/sign-in`, { data: { person }, headers: { origin: base } });
-    const go = async (hash) => { await p.goto(`${base}/#/${hash}`); await p.waitForSelector("h1"); await p.waitForTimeout(500); }, dev = (what) => c.request.get(`${base}/dev/${what}`);
-    await work({ p, go, dev, s, c, base }); assert.deepEqual(errors, []); console.log("ok   ", name);
-  } catch (e) { failed++; console.log("FAIL ", name, "\n      ", e.message.split("\n").slice(0, 6).join("\n       ")); } finally { await c.close(); await s.close(); }
-}
 const text = (p, sel) => p.locator(sel).first().innerText();
 
 await check("news waits behind a button and nothing in the list moves", {}, async ({ p, go, dev }) => {
@@ -155,6 +141,16 @@ for (const width of [360, 1366]) for (const [end, words] of [["refused", "but it
   const title = await p.locator("h1").boundingBox(), said = await p.locator(".act .decided").boundingBox(); assert.ok(title.width >= Math.min(300, width * 0.4) && title.height < 150, `the title has room: ${title.width} x ${title.height}`); if (width === 360) assert.ok(said.y >= title.y + title.height && said.y + said.height < 640, `the sentence stands under it, in sight: ${said.y}`);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
+for (const width of [390, 1366]) await check(`a story whose status never comes says so and opens by itself later (${width})`, { width }, async ({ p, go }) => {
+  await go("live"); await p.locator('.rows a[href*="#/story/"]').first().waitFor(); const href = await p.locator('.rows a[href*="#/story/"]').first().getAttribute("href"); let away = true;
+  await p.route("**/api/status", (r) => (away ? r.abort() : r.continue())); await go(href.replace(/^.*#\//, "")); await p.reload(); await p.getByText("The story opens by itself as soon as it does.").waitFor({ timeout: 12_000 }); assert.equal(await p.getByText("Loading the story").count(), 0); assert.equal(await p.locator(".step-text").count(), 0);
+  away = false; await p.locator(".step-text").first().waitFor({ timeout: 45_000 }); assert.equal(await p.getByText("The story opens by itself").count(), 0); assert.notEqual(await p.locator("h1").innerText(), "The story isn't open yet"); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+for (const width of [360, 1366]) await check(`a stopped yes beside an unanswered health message at ${width}: the health message stands first, in sight`, { width }, async ({ p, go }) => {
+  await go("send"); await p.locator("select[name=place]").selectOption({ label: "Belozu, Belepim" }); await p.locator("#text").fill("No more medicine, and a child is very tired, stop the yes: refused"); await p.locator("form button[type=submit]").click(); await p.getByRole("link", { name: "See what happens with it" }).click(); await p.getByRole("link", { name: "Answer it" }).waitFor(); const story = p.url();
+  await go("waiting"); const card = p.locator("details.request", { hasText: "stop the yes: refused" }); if ((await card.getAttribute("open")) === null) await card.locator("summary").click(); await card.getByRole("button", { name: "Yes, send it" }).click(); await card.getByText("You said yes").waitFor(); await p.goto(story); await p.locator(".alarm.vain").waitFor();
+  const health = p.locator(".rest .alarm").first(); assert.equal(await health.evaluate((e) => e.classList.contains("vain")), false, "the stopped yes stands above it"); await health.getByRole("button", { name: "Reply to the message about somebody's health" }).waitFor(); const box = await health.boundingBox(); assert.ok(box.y + box.height < 640, `in sight: ${box.y + box.height}`);
+});
 for (const [width, height] of [[360, 740], [390, 844], [1366, 844]]) await check(`an unclear health message comes first at ${width}, and nothing says that nothing needs you`, { scene: "empty", width }, async ({ p, go, dev, c }) => {
   await p.setViewportSize({ width, height }); await go("live"); await p.locator("h1", { hasText: "Nothing needs you now" }).waitFor();
   await dev("unclear"); await p.locator("h1", { hasText: "1 health report is unanswered" }).waitFor(); await p.locator(".toast", { hasText: "New report that may be about a child's health" }).waitFor(); await p.waitForTimeout(800); await p.getByRole("button", { name: "Show it" }).click(); // said at once, moved only on wish
@@ -189,4 +185,4 @@ for (const width of [1366, 390]) await check(`emails to the test inbox: previews
   await p.unroute("**/api/status"); assert.doesNotMatch(direct, /got a message by WhatsApp|Also sent by email\./); assert.match(direct, /Preview only: it is shown here/);
   assert.match(words, /Preview only: it is shown here and wasn't sent this way\./); assert.match(words, /The email wasn't sent: The test inbox didn't answer\./); assert.match(words, /Also sent by email, to our test inbox\./); assert.doesNotMatch(words, /got a message by WhatsApp|reach nobody/);
 });
-await browser.close(); console.log(failed ? `${failed} failed` : "all well"); process.exit(failed ? 1 : 0);
+await finish();
