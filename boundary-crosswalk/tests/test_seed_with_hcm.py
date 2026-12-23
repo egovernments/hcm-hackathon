@@ -92,3 +92,35 @@ def test_a_copied_tenant_keeps_its_own_route_and_its_check(hcm_calls):
     body = {"tenantId": "copied", "subject": PAIR[0], "RequestInfo": {"authToken": "made-up"}}
     refused = on.post("/footprint", json=body)
     assert refused.status_code == 403 and hcm_calls == ["home"]
+
+
+MARK = "made up: seed data for demonstration, no real place, project, person or count"
+
+
+def test_every_answer_about_a_seed_tenant_says_the_data_is_made_up(hcm_calls):
+    on = client(SEED_WITH_HCM="true")
+    target = {"hierarchyType": "LOGISTICS", "boundaryType": "DISTRIBUTION_HUB"}
+    requests = [
+        ("/footprint", {"subject": PAIR[0]}),
+        ("/footprint", {"subject": PAIR[0], "mode": "geometry"}),
+        ("/footprint", {"subject": PAIR[0], "mode": "records"}),
+        ("/compare", {"subjects": PAIR}),
+        ("/locate", {"code": "V05", "hierarchyTypes": ["HEALTH"]}),
+        ("/locate", {"latitude": 1.991, "longitude": 1.994, "hierarchyTypes": ["HEALTH"]}),
+        ("/translate", {"subject": PAIR[0], "target": target}),
+    ]
+    for path, body in requests:
+        answer = on.post(path, json={"tenantId": TENANT, **body})
+        assert answer.status_code == 200, path
+        assert next(iter(answer.json().items())) == ("dataIs", MARK)  # the first thing said
+
+
+def test_the_marker_is_there_without_hcm_too_and_never_on_another_tenant(hcm_calls):
+    seed_only = TestClient(main.create_app(load_settings({})))
+    answer = seed_only.post("/compare", json={"tenantId": TENANT, "subjects": PAIR})
+    assert answer.json()["dataIs"] == MARK
+    on = client(SEED_WITH_HCM="true")
+    refused = on.post("/compare", json={"tenantId": "real", "subjects": PAIR})
+    assert "dataIs" not in refused.text
+    off = client()
+    assert "dataIs" not in off.post("/compare", json={"tenantId": TENANT, "subjects": PAIR}).text

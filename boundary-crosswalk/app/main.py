@@ -18,6 +18,7 @@ from app.schemas import (
     CompareRequest,
     FootprintRequest,
     LocateRequest,
+    Signed,
     TranslateRequest,
     describe_rejection,
 )
@@ -25,6 +26,8 @@ from app.service import Crosswalk
 from app.settings import DEPLOY_FILE, Settings, load_settings
 from app.sources import BoundarySource, RoutedSource, SeedSource, seed_tenants
 from app.tree_db import DatabaseTrees
+
+MADE_UP = "made up: seed data for demonstration, no real place, project, person or count"
 
 
 def create_app(settings: Settings | None = None, source: BoundarySource | None = None) -> FastAPI:
@@ -84,22 +87,26 @@ def create_app(settings: Settings | None = None, source: BoundarySource | None =
             "treeLoads": cache.loads,
         }
 
+    def marked(request: Signed, answer: dict) -> dict:
+        """Every answer about a seed tenant says first that nothing in it is real."""
+        return {"dataIs": MADE_UP, **answer} if request.tenantId in made_up else answer
+
     # Plain functions, not coroutines: the HCM client blocks, so each runs on a worker thread.
     @app.post("/footprint")
     def footprint(request: FootprintRequest) -> dict:
-        return service.footprint(request)
+        return marked(request, service.footprint(request))
 
     @app.post("/compare")
     def compare(request: CompareRequest) -> dict:
-        return service.compare(request)
+        return marked(request, service.compare(request))
 
     @app.post("/locate")
     def locate(request: LocateRequest) -> dict:
-        return service.locate(request)
+        return marked(request, service.locate(request))
 
     @app.post("/translate")
     def translate(request: TranslateRequest) -> dict:
-        return service.translate(request)
+        return marked(request, service.translate(request))
 
     return app
 
