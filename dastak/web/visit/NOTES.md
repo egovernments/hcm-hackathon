@@ -24,6 +24,13 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
 
 ## Rules it keeps
 
+- Between visits the page is idle: the mic and speech line stay open, but the
+  voice engine keeps, shows and reports nothing it hears, and only "Dastak"
+  counts; the other six commands are ignored. Each close (a saved confirm, a
+  saved skip, cancel) drops the transcript and photos, stops the photo capture
+  and the `?log` recording, clears the heard line from the screen, and speaks
+  one closing line (`lines.close` in `config/sops/smc.json`). Words said after
+  "Dastak" in the same breath belong to the new visit; words before it do not.
 - While a visit is open, "Dastak" starts nothing. A visit closes only on
   confirm, skip or cancel. A bare "Dastak" at the duplicate prompt repeats the
   question.
@@ -94,7 +101,8 @@ network or key.
 
 ## Status
 
-37 tests pass, including the confirm route on a revisit. On 23 Dec 2026 the real page also ran in desktop headless Chrome
+45 tests pass, including the confirm route on a revisit and idling after
+each kind of close. On 23 Dec 2026 the real page also ran in desktop headless Chrome
 with a fake camera, speech service and speech output, against the real
 duplicate, confirm and skip routes on the fixture HCM client (`analyse` was
 mocked). **Not yet tried on a phone**; the checklist is in
