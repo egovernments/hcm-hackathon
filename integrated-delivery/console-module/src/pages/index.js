@@ -8,9 +8,10 @@ import { canClearAll } from "../logic";
 import { CSS } from "../style";
 import { SCREENS, screenPath } from "../menu";
 import { ActionButton } from "../components/parts";
+import Supply from "./Supply";
 
 const SLOTS = ["var(--p1)", "var(--p2)", "var(--p3)"];
-const PAGES = {};
+const PAGES = { supply: Supply };
 const NotYet = () => <p className="idel-muted">This screen is not added yet.</p>;
 
 const App = () => {
