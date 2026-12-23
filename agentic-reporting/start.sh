@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts the app on the made-up figures with one command: ./start.sh, then open http://127.0.0.1:8518
-# The first time it also fetches and builds what is missing, which takes about ten minutes. Ctrl+C stops everything.
+# The first time it also fetches and builds what is missing, which takes ten to twenty minutes. Ctrl+C stops everything.
 # Needs git, Node 24 and Python 3.12. Everything listens on this machine only. With Docker, sent emails arrive in a test inbox.
 set -euo pipefail
 cd "$(dirname "$0")"

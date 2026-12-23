@@ -19,7 +19,7 @@ You need git, Node 24 and Python 3.12. Docker is optional; it adds a test inbox 
 ./start.sh
 ```
 
-Open http://127.0.0.1:8518 when it says "Ready". The first start fetches and builds everything, about ten minutes; later ones take under a minute. Ctrl+C stops everything.
+Open http://127.0.0.1:8518 when it says "Ready". The first start fetches and builds everything, ten to twenty minutes; later ones take under a minute. Ctrl+C stops everything.
 
 ## The demo, step by step
 
@@ -27,7 +27,7 @@ Pick a person at the top right. There is no password: this is a simulation of ro
 
 1. **District data officer, Belepim. Home.** The result in one sentence: 90% of the target, down from 91% in cycle 1 to 86% in cycle 3.
 2. **"See the report".** Below the result it says where to look first: Belozu, 81%, and the health centre where a medicine ran out.
-3. **"Ask", then "Look inside Belozu".** Two health centres: 71% and 91%. Every underlined part of the question can be changed.
+3. **"Ask about this report", then "Look inside Belozu".** Two health centres: 71% and 91%. Every underlined part of the question can be changed.
 4. **"How is this counted?"** The formula, the number of records, the dates and the query.
 5. **"Add to report".** Under "Dates" choose "Last 3 days": 12.3% and 94.7%. The curved arrow at the top takes it back.
 6. **"Save", then "Download", "Word".**

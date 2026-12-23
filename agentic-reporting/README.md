@@ -51,7 +51,7 @@ You need git, Node 24, Python 3.12 and, for some parts, Docker and [uv](https://
 ./start.sh        # then open http://127.0.0.1:8518
 ```
 
-The first start takes about ten minutes: it fetches lenspack with our changes, builds it, installs the packages and makes the made-up data (90 MB). Later starts take under a minute. The script is short and shows each step. It starts five programs on this machine only: the data service with the access policy, the share service, the export service, the report writer and the app. With Docker it also starts the test inbox for emails.
+The first start takes ten to twenty minutes: it fetches lenspack with our changes, builds it, installs the packages and makes the made-up data (90 MB). Later starts take under a minute. The script is short and shows each step. It starts five programs on this machine only: the data service with the access policy, the share service, the export service, the report writer and the app. With Docker it also starts the test inbox for emails.
 
 We tried it on 23 December 2026 in an empty container with only this copy, git, Node and Python, and then followed the steps in [SUBMISSION.md](SUBMISSION.md) in a browser.
 
