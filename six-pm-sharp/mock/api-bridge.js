@@ -64,7 +64,8 @@
             : x.extra ? 'needs campaign manager approval' : 'no change to targets';
       return x;
     });
-    return {id: r.key, key: r.key, rule: r.rule_id, sev: SEV[r.severity] || 'med', place: esc(r.place), issue: esc(r.name),
+    const fu = r.follow_up && r.follow_up.status === 'no_reply' ? r.follow_up : null; // a later run still raises it: the action did not work
+    return {nr: fu ? esc(fu.next_label || '') : undefined, id: r.key, key: r.key, rule: r.rule_id, sev: SEV[r.severity] || 'med', place: esc(r.place), issue: esc(r.name),
       tag: (r.rank ? 'Priority ' + r.rank + ' · ' : '') + esc(r.history ? r.history.label : 'New today'), what: esc(r.what), ev: r.evidence.map((e) => [esc(e.value), esc(e.label)]).concat(owes ? [[fmt(owes), 'owed from earlier days']] : []),
       risk: (r.at_stake && r.at_stake.value ? 'At stake: ' + fmt(r.at_stake.value) + ' ' + esc(r.at_stake.unit) + '. ' : '') + esc(r.risk), rec: 'Suggested first step: ' + acts[0].l.charAt(0).toLowerCase() + acts[0].l.slice(1) + '.', acts};
   }
