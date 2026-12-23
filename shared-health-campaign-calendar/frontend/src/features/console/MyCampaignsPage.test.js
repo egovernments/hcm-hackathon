@@ -261,18 +261,22 @@ describe("MyCampaignsPage", () => {
 });
 
 describe("PlatformMark", () => {
-  it("marks platforms with letters and manual campaigns with a pencil", () => {
+  it("shows a platform's logo, letters for one without, and a pencil for manual campaigns", () => {
     const { container } = render(
       <>
         <PlatformMark c={{ source: "hcm" }} />
+        <PlatformMark c={{ source: "dhis2" }} size={32} />
         <PlatformMark c={{ source: "unknown" }} size={32} />
         <PlatformMark c={{ source: "paper" }} />
       </>,
     );
     const marks = container.querySelectorAll(".my-mark");
-    expect(marks[0]).toHaveTextContent("H");
-    expect(marks[1]).toHaveTextContent("+");
-    expect(marks[1]).toHaveStyle({ width: "32px" });
-    expect(marks[2].querySelector("svg")).not.toBeNull();
+    expect(marks[0].querySelector("img")).toHaveAttribute("src", expect.stringMatching(/\/digit-logo\.png$/));
+    expect(marks[1].querySelector("img")).toHaveAttribute("src", expect.stringMatching(/\/integrations\/dhis2\.svg$/));
+    expect(marks[1]).toHaveStyle({ height: "24px" });
+    expect(marks[2]).toHaveTextContent("+");
+    expect(marks[2]).toHaveStyle({ width: "32px" });
+    expect(marks[3].querySelector("svg")).not.toBeNull();
+    expect(marks[3].querySelector("img")).toBeNull();
   });
 });

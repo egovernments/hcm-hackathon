@@ -1,24 +1,23 @@
-import { useEffect, useState } from "react";
+import { useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@egovernments/digit-ui-components";
+import useFit, { cutShort } from "../../components/useFit";
 import { BASENAME } from "../../config/appConfig";
 import { ROUTES } from "../../config/routes";
 import { useCalendarText } from "./text";
 
-// Phone width: the medium button's whole label does not fit beside the logo there, so it is small.
-const NARROW = "(max-width: 480px)";
-const narrowNow = () => typeof window.matchMedia === "function" && window.matchMedia(NARROW).matches;
-const useNarrow = () => {
-  const [narrow, setNarrow] = useState(narrowNow);
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return undefined;
-    const query = window.matchMedia(NARROW);
-    const update = () => setNarrow(query.matches);
-    query.addEventListener?.("change", update);
-    return () => query.removeEventListener?.("change", update);
-  }, []);
-  return narrow;
-};
+// The Add button as it fits beside the logo, largest first: the medium button with its whole label, the medium button
+// with the short label (most phones), the small one, and the small one with one word (320px wide in a long language).
+// Whatever it shows, it is named by its whole label.
+export const FITS = [
+  { size: "medium", label: "SHCC_ADD_CAMPAIGN" },
+  { size: "medium", label: "SHCC_ADD_CAMPAIGN_SHORT" },
+  { size: "small", label: "SHCC_ADD_CAMPAIGN_SHORT" },
+  { size: "small", label: "SHCC_ADD_CAMPAIGN_WORD" },
+];
+
+// The header is too narrow while it spills over, or the button cuts its label short ("…").
+const tooNarrow = (header) => cutShort(header) || cutShort(header.querySelector(".pl-login .digit-button-label"));
 
 /**
  * The public pages' header (design prototype "#/view"): the calendar's name (home) and one button,
@@ -26,11 +25,12 @@ const useNarrow = () => {
  * sign-in; once signed in, the partner lands on the console's Add Campaign page.
  */
 const SiteHeader = () => {
-  const { t } = useCalendarText();
+  const { t, locale } = useCalendarText();
   const navigate = useNavigate();
-  const narrow = useNarrow();
+  const header = useRef(null);
+  const fit = FITS[useFit(header, FITS.length, tooNarrow, locale)];
   return (
-    <header className="pl-top" id="pl-top">
+    <header className="pl-top" id="pl-top" ref={header}>
       <Link className="hcal-brand" to={ROUTES.HOME} aria-label={t("SHCC_HOME_LINK")}>
         <img src={`${BASENAME}/digit-logo.png`} alt="DIGIT" className="hcal-digit" />
         <span className="hcal-brand-rule" aria-hidden="true" />
@@ -40,9 +40,10 @@ const SiteHeader = () => {
         <Button
           className="pl-login"
           variation="primary"
-          size={narrow ? "small" : "medium"}
+          size={fit.size}
           icon="Add"
-          label={t("SHCC_ADD_CAMPAIGN")}
+          label={t(fit.label)}
+          ariaLabel={t("SHCC_ADD_CAMPAIGN")}
           onClick={() => navigate(ROUTES.SIGN_IN, { state: { from: ROUTES.MY_ADD } })}
         />
       </div>

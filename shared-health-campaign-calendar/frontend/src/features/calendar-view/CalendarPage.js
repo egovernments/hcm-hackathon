@@ -38,6 +38,13 @@ const CalendarPage = () => {
     return (only.length ? campaigns.filter((c) => only.includes(c.countryKey)) : campaigns).map((c) => ({ ...c, overlaps: overlaps.get(c.id) || [] }));
   }, [campaigns, countryKey, overlaps]);
   const running = mine.filter((c) => isRunningOn(c, today)).length;
+  // The country filter lists the countries with campaigns, and those in the address even without any, so that
+  // /country/kenya stays on Kenya (and says it has none yet) instead of the filter dropping it.
+  const listed = useMemo(() => {
+    const have = new Set(countries.map((ct) => ct.key));
+    const named = countryKey.split(",").filter((k) => k && !have.has(k)).map(resolve);
+    return named.length ? [...countries, ...named].sort((a, b) => a.name.localeCompare(b.name)) : countries;
+  }, [countries, countryKey, resolve]);
 
   useEffect(() => {
     document.title = `${name} · ${t("SHCC_APP_TITLE")}`;
@@ -91,7 +98,7 @@ const CalendarPage = () => {
         campaigns={mine}
         status={{ isLoading, isError, refetch, sample, empty: keys.length ? "SHCC_NONE_IN_COUNTRY" : null }}
         heading={heading}
-        countries={countries}
+        countries={listed}
         pickedCountries={keys}
         onCountries={goCountries}
         countryName={countryName}

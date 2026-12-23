@@ -36,7 +36,7 @@ describe("SetupPage", () => {
     const language = await screen.findByRole("combobox", { name: "SHCC_SU_LANGUAGE" });
     fireEvent.change(language, { target: { value: "1" } });
     expect(setLanguage).toHaveBeenCalledWith("fr");
-    expect(language).toHaveDisplayValue("Français");
+    expect(language).toHaveDisplayValue("Français (French)");
   });
 
   it("sends anyone not signed in to the sign-in page", () => {
@@ -61,7 +61,7 @@ describe("SetupPage", () => {
     const language = screen.getByRole("combobox", { name: "SHCC_SU_LANGUAGE" });
     expect(language).toHaveDisplayValue("English");
     // The placeholder, then the site's languages, each in its own words.
-    expect([...language.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["", "English", "Français", "Português", "Kiswahili"]);
+    expect([...language.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["", "English", "Français (French)", "Português (Portuguese)", "Kiswahili (Swahili)"]);
     press("SHCC_SU_CONTINUE");
 
     // 3. Name: filled in from Google, first letter capitalised; required.

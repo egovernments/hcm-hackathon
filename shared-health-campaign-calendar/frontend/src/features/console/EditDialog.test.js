@@ -93,10 +93,12 @@ describe("EditDialog", () => {
     fireEvent.change(await screen.findByLabelText("SHCC_MY_FIELD_END"), { target: { value: "2027-01-01" } });
     fireEvent.click(screen.getByRole("button", { name: "SHCC_MY_SAVE" }));
     expect(screen.getByRole("alert")).toHaveTextContent("SHCC_MY_ERR_END");
+    expect(screen.getByLabelText("SHCC_MY_FIELD_END")).toHaveFocus();
     fireEvent.change(screen.getByLabelText("SHCC_MY_FIELD_NAME"), { target: { value: " " } });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "SHCC_MY_SAVE" }));
     expect(screen.getByRole("alert")).toHaveTextContent("SHCC_MY_ERR_FIELDS");
+    expect(screen.getByLabelText("SHCC_MY_FIELD_NAME")).toHaveFocus();
     expect(onSave).not.toHaveBeenCalled();
   });
 

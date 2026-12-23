@@ -1,4 +1,5 @@
 /** Icons of Add Campaign's own markup (way cards, stage tiles, summary): Material Design paths, as DIGIT's icon set. Decorative. */
+import { BASENAME } from "../../config/appConfig";
 const PATHS = {
   check: "M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
   edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
@@ -33,14 +34,32 @@ export const AddIcon = ({ name, size = 20, className }) => (
   </svg>
 );
 
-/** A platform's mark: its initials on its colour (no third-party logos). */
+/** The platforms' own logos, in public/ (design prototype Connect LOGOS). HCM campaigns carry DIGIT's. */
+const LOGOS = {
+  DHIS2: "integrations/dhis2.svg",
+  COMMCARE: "integrations/commcare.png",
+  REVEAL: "integrations/reveal.png",
+  HCM: "digit-logo.png",
+};
+/** The address of a platform's logo ("dhis2" or "DHIS2"), or null when the calendar has none. */
+export const logoOf = (k) => (LOGOS[String(k || "").toUpperCase()] ? `${BASENAME}/${LOGOS[String(k).toUpperCase()]}` : null);
+
+/** A platform's mark when it has no logo: its initials on its colour. */
 const MARKS = {
   DHIS2: { mark: "D2", colour: "#234F72", tint: "#E6EEF5" },
   COMMCARE: { mark: "CC", colour: "#175C39", tint: "#E4F2EA" },
   REVEAL: { mark: "R", colour: "#563889", tint: "#EFE9F7" },
 };
 
-export const PlatformMark = ({ k, size = 36 }) => {
+/** A platform's mark (design prototype PlatformMark): its logo, three quarters of `size` tall, else its initials. */
+export const PlatformMark = ({ k, size = 40 }) => {
+  const logo = logoOf(k);
+  if (logo)
+    return (
+      <span className="ac-mark is-logo" style={{ height: size * 0.75 }} aria-hidden="true">
+        <img src={logo} alt="" />
+      </span>
+    );
   const m = MARKS[k] || {
     mark: String(k || "?").slice(0, 2),
     colour: "#505A5F",
