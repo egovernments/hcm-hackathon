@@ -7,6 +7,8 @@ This folder runs [`../dags/hcm_analytics`](../dags/hcm_analytics) in one contain
 It was built for the HCM hackathon sandbox, but nothing in it is specific to that sandbox except the
 deploy command on the last line of `build.sh`.
 
+To run your own copy next to the team's live one without touching it, follow [DEPLOY.md](DEPLOY.md).
+
 | File | What it is |
 |---|---|
 | `Dockerfile.template` | Image and Airflow settings. `__PLACEHOLDERS__` are filled by `build.sh`. |
