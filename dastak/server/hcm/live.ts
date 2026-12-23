@@ -47,7 +47,7 @@ import type {
 } from './client';
 import { HcmError } from './client';
 import { distanceMetres } from './geo';
-import { hcmFormPost, hcmPost } from './http';
+import { hcmFormPost, hcmPost, withDeadline } from './http';
 import {
   DEFAULT_MAX_INDIVIDUALS,
   visitRefs,
@@ -56,6 +56,16 @@ import {
   type WriteContext,
 } from './write';
 import { tenantBoundaryCode } from './boundary';
+
+/**
+ * How long one confirm or skip may spend in HCM, all calls together.
+ *
+ * The phone waits 60 s for an answer (`web/visit/flow.ts`, `saveMs`) and then
+ * resends. Ten seconds under that, so the server answers — saved, or a 502
+ * the phone resends — before the phone stops listening, rather than still
+ * writing while the phone's resend starts the same records again.
+ */
+export const SAVE_BUDGET_MS = 50_000;
 
 // ---------------------------------------------------------------------------
 // Paths
@@ -847,12 +857,12 @@ export class LiveHcmClient implements HcmClient {
    * so what a visit becomes cannot differ between the two.
    */
   async writeVisit(capture: VisitCapture, result: VisitResult): Promise<VisitReceipt> {
-    return planVisit(this, this.writeContext(), capture, result);
+    return withDeadline(SAVE_BUDGET_MS, () => planVisit(this, this.writeContext(), capture, result));
   }
 
   /** File a skipped door as a closed household. */
   async writeSkip(skip: SkipRecord): Promise<SkipReceipt> {
-    return planSkip(this, this.writeContext(), skip);
+    return withDeadline(SAVE_BUDGET_MS, () => planSkip(this, this.writeContext(), skip));
   }
 
   /**

@@ -217,10 +217,13 @@ different ids), `AZT`, `POLIO` and `Bednet`.
 
 ## Known issues
 
-- **Writes are slow and the timeout is generous because of it.** A first write
-  against a cold service can take 20–30 s, and one write genuinely timed out
-  at 60 s during this pass. A write we gave up on still lands, so the timeout
-  is 60 s and the retry relies on the deterministic `clientReferenceId`.
+- **Writes are slow, so every call has its own timeout and a confirm has a
+  budget.** A first write against a cold service can take 20–30 s, and a
+  household member write has hung past 60 s. Each create gets 25 s and each
+  search 10 s (`http.ts`), and one confirm or skip gets 50 s for all its calls
+  together (`SAVE_BUDGET_MS` in `live.ts`), so the server answers before the
+  phone's own 60 s wait runs out. A write we gave up on still lands; the
+  phone's resend finds it by `clientReferenceId` and carries on from there.
 - **The sandbox is unstable under load.** `Failed to obtain JDBC Connection`
   came back as an HTTP 400 mid-run, with nothing wrong with the payload. The
   single retry in `write.ts` covers it; a demo should know it happens.
