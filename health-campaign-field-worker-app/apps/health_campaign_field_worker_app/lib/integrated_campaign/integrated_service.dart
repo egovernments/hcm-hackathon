@@ -60,6 +60,8 @@ class HouseholdVisit {
     required this.lines,
     required this.enrolmentBySubject,
     required this.unenrolledSubjectIds,
+    this.enrolmentsByProject = const {},
+    this.missingEnrolments = const [],
   });
 
   final HouseholdModel household;
@@ -70,8 +72,16 @@ class HouseholdVisit {
   /// the project.
   final Map<String, ProjectBeneficiaryModel> enrolmentBySubject;
 
-  /// People (or the household) with no enrolment in this project yet.
+  /// People (or the household) with no enrolment in this project yet. With
+  /// campaigns merged on the phone: missing in at least one of them.
   final List<String> unenrolledSubjectIds;
+
+  /// Project id to that project's enrolments by subject id. Holds one
+  /// project, or one for each campaign merged on the phone.
+  final Map<String, Map<String, ProjectBeneficiaryModel>> enrolmentsByProject;
+
+  /// Each enrolment still to be created.
+  final List<({String projectId, String subjectId})> missingEnrolments;
 
   String get householdId => household.clientReferenceId;
 
@@ -132,6 +142,18 @@ class IntegratedVisitService {
 
   /// The interventions of the selected project, in configuration order.
   List<Intervention> get interventions => config.interventions;
+
+  /// The project an intervention's records belong to: its own campaign when
+  /// the list was merged on the phone, otherwise the selected project.
+  String projectOf(Intervention intervention) =>
+      intervention.projectId ?? context.projectId;
+
+  /// The selected project, then any other campaign merged into the list.
+  List<String> get projectIds => {
+        context.projectId,
+        for (final intervention in config.interventions)
+          projectOf(intervention),
+      }.toList();
 
   /// Every household of the selected village, planned as of now.
   Future<List<HouseholdVisit>> loadVillage() async {
@@ -198,21 +220,26 @@ class IntegratedVisitService {
     };
 
     final perPerson = context.beneficiaryType == BeneficiaryType.individual;
-    final enrolments = await data.enrolments(
-      context.projectId,
-      perPerson ? individuals.keys.toList() : householdIds,
-    );
-    final enrolmentByBeneficiary = <String, ProjectBeneficiaryModel>{};
-    for (final enrolment in enrolments) {
-      final beneficiaryId = enrolment.beneficiaryClientReferenceId;
-      if (beneficiaryId == null || enrolment.isDeleted == true) continue;
-      enrolmentByBeneficiary.putIfAbsent(beneficiaryId, () => enrolment);
+    // Enrolments and deliveries are kept per project, so merged campaigns
+    // are read one by one.
+    final beneficiaryIds = perPerson ? individuals.keys.toList() : householdIds;
+    final enrolments = <ProjectBeneficiaryModel>[];
+    final tasks = <TaskModel>[];
+    final enrolmentByProject = <String, Map<String, ProjectBeneficiaryModel>>{};
+    for (final projectId in projectIds) {
+      final found = await data.enrolments(projectId, beneficiaryIds);
+      final byBeneficiary = enrolmentByProject[projectId] = {};
+      for (final enrolment in found) {
+        final beneficiaryId = enrolment.beneficiaryClientReferenceId;
+        if (beneficiaryId == null || enrolment.isDeleted == true) continue;
+        byBeneficiary.putIfAbsent(beneficiaryId, () => enrolment);
+      }
+      enrolments.addAll(found);
+      tasks.addAll(await data.tasks(
+        projectId,
+        found.map((e) => e.clientReferenceId).toList(),
+      ));
     }
-
-    final tasks = await data.tasks(
-      context.projectId,
-      enrolments.map((e) => e.clientReferenceId).toList(),
-    );
     final householdByBeneficiary = {
       for (final id in householdIds) id: id,
       for (final member in members)
@@ -274,32 +301,39 @@ class IntegratedVisitService {
         ],
       );
 
-      final enrolmentBySubject = <String, ProjectBeneficiaryModel>{};
-      final unenrolled = <String>[];
-      if (perPerson) {
-        for (final person in people) {
-          final enrolment = enrolmentByBeneficiary[person.id];
-          if (enrolment == null) {
-            unenrolled.add(person.id);
-          } else {
-            enrolmentBySubject[person.id] = enrolment;
-          }
-        }
-        // A household-level delivery is saved against the head's enrolment.
-        final head = planned.head;
-        final headEnrolment = head == null ? null : enrolmentBySubject[head.id];
-        if (headEnrolment != null) {
-          enrolmentBySubject[householdId] = headEnrolment;
-        }
-      } else {
-        final enrolment = enrolmentByBeneficiary[householdId];
-        if (enrolment == null) {
-          unenrolled.add(householdId);
-        } else {
-          // One enrolment for the household covers every member.
-          enrolmentBySubject[householdId] = enrolment;
+      final enrolmentsByProject =
+          <String, Map<String, ProjectBeneficiaryModel>>{};
+      final missing = <({String projectId, String subjectId})>[];
+      for (final projectId in projectIds) {
+        final enrolmentByBeneficiary = enrolmentByProject[projectId]!;
+        final enrolmentBySubject = enrolmentsByProject[projectId] =
+            <String, ProjectBeneficiaryModel>{};
+        if (perPerson) {
           for (final person in people) {
-            enrolmentBySubject[person.id] = enrolment;
+            final enrolment = enrolmentByBeneficiary[person.id];
+            if (enrolment == null) {
+              missing.add((projectId: projectId, subjectId: person.id));
+            } else {
+              enrolmentBySubject[person.id] = enrolment;
+            }
+          }
+          // A household-level delivery is saved against the head's enrolment.
+          final head = planned.head;
+          final headEnrolment =
+              head == null ? null : enrolmentBySubject[head.id];
+          if (headEnrolment != null) {
+            enrolmentBySubject[householdId] = headEnrolment;
+          }
+        } else {
+          final enrolment = enrolmentByBeneficiary[householdId];
+          if (enrolment == null) {
+            missing.add((projectId: projectId, subjectId: householdId));
+          } else {
+            // One enrolment for the household covers every member.
+            enrolmentBySubject[householdId] = enrolment;
+            for (final person in people) {
+              enrolmentBySubject[person.id] = enrolment;
+            }
           }
         }
       }
@@ -308,8 +342,11 @@ class IntegratedVisitService {
         household: household,
         planned: planned,
         lines: lines,
-        enrolmentBySubject: enrolmentBySubject,
-        unenrolledSubjectIds: unenrolled,
+        enrolmentBySubject: enrolmentsByProject[context.projectId]!,
+        unenrolledSubjectIds:
+            {for (final item in missing) item.subjectId}.toList(),
+        enrolmentsByProject: enrolmentsByProject,
+        missingEnrolments: missing,
       ));
     }
 
@@ -324,16 +361,17 @@ class IntegratedVisitService {
   ///
   /// This is the "register" half of register-only: the family is registered
   /// once, and one enrolment per person (or per household) is all any of the
-  /// interventions needs. Returns the number of enrolments created.
+  /// interventions needs. With campaigns merged on the phone, one enrolment
+  /// is made in each of them. Returns the number of enrolments created.
   Future<int> ensureEnrolled(HouseholdVisit visit) async {
     var created = 0;
-    for (final subjectId in visit.unenrolledSubjectIds) {
+    for (final item in visit.missingEnrolments) {
       final timestamp = now.millisecondsSinceEpoch;
       await data.createEnrolment(ProjectBeneficiaryModel(
         clientReferenceId: _newId(),
-        projectId: context.projectId,
+        projectId: item.projectId,
         tenantId: context.tenantId,
-        beneficiaryClientReferenceId: subjectId,
+        beneficiaryClientReferenceId: item.subjectId,
         dateOfRegistration: timestamp,
         rowVersion: 1,
         auditDetails: AuditDetails(
@@ -386,7 +424,9 @@ class IntegratedVisitService {
       );
     }
 
-    final enrolment = fresh.enrolmentBySubject[current.subjectId];
+    // Saved under the campaign the intervention came from.
+    final projectId = projectOf(current.intervention);
+    final enrolment = fresh.enrolmentsByProject[projectId]?[current.subjectId];
     if (enrolment == null) {
       throw const IntegratedDeliveryException(
         'Register this beneficiary in the campaign before delivering.',
@@ -428,7 +468,7 @@ class IntegratedVisitService {
     final householdAddress = fresh.household.address;
     final task = TaskModel(
       clientReferenceId: taskId,
-      projectId: context.projectId,
+      projectId: projectId,
       tenantId: context.tenantId,
       projectBeneficiaryClientReferenceId: enrolment.clientReferenceId,
       // The server id is left out on purpose. It is known only for families

@@ -1,4 +1,9 @@
+import 'package:digit_ui_components/digit_components.dart';
+import 'package:digit_ui_components/theme/digit_extended_theme.dart';
+import 'package:digit_ui_components/widgets/molecules/digit_card.dart';
 import 'package:flutter/material.dart';
+
+import '../pages/integrated_widgets.dart';
 
 /// One person as typed into the preview's registration form.
 class DemoPerson {
@@ -101,135 +106,199 @@ class _DemoRegisterPageState extends State<DemoRegisterPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final textTheme = theme.digitTextTheme(context);
     final use = widget.use;
-    InputDecoration field(String label, List<String>? deliveries) =>
-        InputDecoration(
-          labelText: label,
-          helperText: deliveries == null ? null : _decides(deliveries),
-          helperMaxLines: 2,
-          helperStyle: TextStyle(
-            color: (deliveries?.isEmpty ?? true)
-                ? theme.hintColor
-                : Colors.green.shade800,
-            fontWeight: FontWeight.w500,
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.zero,
+      borderSide: BorderSide(color: theme.colorTheme.generic.inputBorder),
+    );
+
+    Widget decides(List<String> deliveries) => Text(
+          _decides(deliveries),
+          style: textTheme.bodyXS.copyWith(
+            color: deliveries.isEmpty
+                ? theme.colorTheme.text.secondary
+                : theme.colorTheme.alert.success,
+            fontWeight: FontWeight.w700,
           ),
-          border: const OutlineInputBorder(),
-          isDense: true,
+        );
+
+    // A question as the app's forms show it: label above, box below.
+    Widget question(
+      String label,
+      Key key,
+      TextEditingController controller, {
+      List<String>? deliveries,
+      TextInputType? keyboardType,
+    }) =>
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: textTheme.bodyL),
+            const SizedBox(height: spacer1),
+            TextField(
+              key: key,
+              controller: controller,
+              keyboardType: keyboardType,
+              style: textTheme.bodyL,
+              decoration: InputDecoration(
+                border: border,
+                enabledBorder: border,
+                focusedBorder: border.copyWith(
+                  borderSide: BorderSide(
+                    color: theme.colorTheme.primary.primary1,
+                    width: 1.5,
+                  ),
+                ),
+                isDense: true,
+                contentPadding: const EdgeInsets.all(spacer3),
+              ),
+            ),
+            if (deliveries != null) ...[
+              const SizedBox(height: spacer1),
+              decides(deliveries),
+            ],
+          ],
         );
 
     return Scaffold(
-      appBar: AppBar(title: Text('Register a family · ${widget.village}')),
+      backgroundColor: theme.colorTheme.generic.background,
       bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: FilledButton(
-            key: const Key('reg-save'),
-            onPressed: _save,
-            child: const Text('Register'),
-          ),
+        child: DigitCard(
+          margin: const EdgeInsets.only(top: spacer2),
+          children: [
+            DigitButton(
+              key: const Key('reg-save'),
+              label: 'Register',
+              onPressed: _save,
+              type: DigitButtonType.primary,
+              size: DigitButtonSize.large,
+              mainAxisSize: MainAxisSize.max,
+              capitalizeLetters: false,
+            ),
+          ],
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+      body: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              key: const Key('reg-members'),
-              controller: _members,
-              keyboardType: TextInputType.number,
-              decoration:
-                  field('Number of members in the family', use.memberCount),
-            ),
-            for (var i = 0; i < _people.length; i++) ...[
-              const SizedBox(height: 12),
-              Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        i == 0 ? 'Head of the family' : 'Member ${i + 1}',
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        key: Key('reg-name-$i'),
-                        controller: _people[i].name,
-                        decoration: field('Name', null),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        key: Key('reg-dob-$i'),
-                        controller: _people[i].dob,
-                        decoration: field(
-                          'Date of birth (dd/mm/yyyy)',
-                          use.dateOfBirth,
+            const IntegratedBackHeader(label: 'Back'),
+            Expanded(
+              child: SingleChildScrollView(
+                key: const Key('reg-scroll'),
+                padding:
+                    const EdgeInsets.fromLTRB(spacer2, 0, spacer2, spacer4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DigitCard(
+                      children: [
+                        Text(
+                          'Register a family · ${widget.village}',
+                          style: textTheme.headingXl.copyWith(
+                            color: theme.colorTheme.primary.primary2,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
+                        question(
+                          'Number of members in the family',
+                          const Key('reg-members'),
+                          _members,
+                          deliveries: use.memberCount,
+                          keyboardType: TextInputType.number,
+                        ),
+                      ],
+                    ),
+                    for (var i = 0; i < _people.length; i++) ...[
+                      const SizedBox(height: spacer2),
+                      DigitCard(
                         children: [
-                          const Text('Gender'),
-                          const SizedBox(width: 12),
-                          ChoiceChip(
-                            key: Key('reg-female-$i'),
-                            label: const Text('Female'),
-                            selected: _people[i].female == true,
-                            onSelected: (_) =>
-                                setState(() => _people[i].female = true),
-                          ),
-                          const SizedBox(width: 8),
-                          ChoiceChip(
-                            key: Key('reg-male-$i'),
-                            label: const Text('Male'),
-                            selected: _people[i].female == false,
-                            onSelected: (_) =>
-                                setState(() => _people[i].female = false),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        _decides(use.gender),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: use.gender.isEmpty
-                              ? theme.hintColor
-                              : Colors.green.shade800,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      if (_people[i].female == true)
-                        SwitchListTile(
-                          key: Key('reg-pregnant-$i'),
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          title: const Text('Is she pregnant?'),
-                          subtitle: Text(
-                            _decides(use.pregnant),
-                            style: TextStyle(
-                              color: use.pregnant.isEmpty
-                                  ? theme.hintColor
-                                  : Colors.green.shade800,
-                              fontWeight: FontWeight.w500,
+                          Text(
+                            i == 0 ? 'Head of the family' : 'Member ${i + 1}',
+                            style: textTheme.headingM.copyWith(
+                              color: theme.colorTheme.primary.primary2,
                             ),
                           ),
-                          value: _people[i].pregnant,
-                          onChanged: (value) =>
-                              setState(() => _people[i].pregnant = value),
-                        ),
+                          question('Name', Key('reg-name-$i'), _people[i].name),
+                          question(
+                            'Date of birth (dd/mm/yyyy)',
+                            Key('reg-dob-$i'),
+                            _people[i].dob,
+                            deliveries: use.dateOfBirth,
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Gender', style: textTheme.bodyL),
+                              const SizedBox(height: spacer1),
+                              Row(
+                                children: [
+                                  IntegratedChoice(
+                                    key: Key('reg-female-$i'),
+                                    label: 'Female',
+                                    selected: _people[i].female == true,
+                                    onSelected: () => setState(
+                                        () => _people[i].female = true),
+                                  ),
+                                  const SizedBox(width: spacer2),
+                                  IntegratedChoice(
+                                    key: Key('reg-male-$i'),
+                                    label: 'Male',
+                                    selected: _people[i].female == false,
+                                    onSelected: () => setState(
+                                        () => _people[i].female = false),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: spacer1),
+                              decides(use.gender),
+                            ],
+                          ),
+                          if (_people[i].female == true)
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Is she pregnant?',
+                                        style: textTheme.bodyL,
+                                      ),
+                                    ),
+                                    Switch(
+                                      key: Key('reg-pregnant-$i'),
+                                      activeColor:
+                                          theme.colorTheme.paper.primary,
+                                      activeTrackColor:
+                                          theme.colorTheme.primary.primary1,
+                                      value: _people[i].pregnant,
+                                      onChanged: (value) => setState(
+                                          () => _people[i].pregnant = value),
+                                    ),
+                                  ],
+                                ),
+                                decides(use.pregnant),
+                              ],
+                            ),
+                        ],
+                      ),
                     ],
-                  ),
+                    const SizedBox(height: spacer3),
+                    DigitButton(
+                      key: const Key('reg-add'),
+                      label: 'Add another member',
+                      prefixIcon: Icons.add,
+                      onPressed: () =>
+                          setState(() => _people.add(_PersonDraft())),
+                      type: DigitButtonType.secondary,
+                      size: DigitButtonSize.large,
+                      mainAxisSize: MainAxisSize.max,
+                      capitalizeLetters: false,
+                    ),
+                  ],
                 ),
               ),
-            ],
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              key: const Key('reg-add'),
-              onPressed: () => setState(() => _people.add(_PersonDraft())),
-              icon: const Icon(Icons.add),
-              label: const Text('Add another member'),
             ),
           ],
         ),

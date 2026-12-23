@@ -308,6 +308,11 @@ class _DemoHomeState extends State<DemoHome> {
   }
 }
 
+/// The sample list on each village's project, as its
+/// `additionalDetails.interventions` would hold it.
+List<Map<String, Object?>> demoInterventionsOf(String village) =>
+    _projectInterventions[village]!;
+
 /// Shared by every start of the preview, so records survive a restart of
 /// the widget tree.
 final _demoData = _MemoryData()..seed();

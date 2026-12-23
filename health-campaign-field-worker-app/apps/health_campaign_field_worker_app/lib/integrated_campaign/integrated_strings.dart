@@ -12,8 +12,9 @@ class IntegratedStrings {
   static const homeTile = 'INTEGRATED_VISIT_HOME_LABEL';
 
   static const english = <String, String>{
-    homeTile: 'Integrated Visit',
+    homeTile: 'Register and Delivery',
     'INTEGRATED_VISIT_TITLE': 'Integrated visit',
+    'INTEGRATED_BACK': 'Back',
     'INTEGRATED_TODAY_IN_VILLAGE': 'In this village',
     'INTEGRATED_SETTINGS_FROM': 'Settings downloaded on {date}',
     'INTEGRATED_NOTHING_ACTIVE': 'No intervention is set up for this project.',
@@ -67,6 +68,8 @@ class IntegratedStrings {
     'INTEGRATED_ENROL': 'Register for this campaign',
     'INTEGRATED_ENROLLED': 'Registered',
     'INTEGRATED_HOUSEHOLD_GONE': 'This family is no longer on the device.',
+    'INTEGRATED_FROM_CAMPAIGN': 'From: {campaign}',
+    'INTEGRATED_MERGED_TAG': 'Merged · {n} campaigns',
     'INTEGRATED_NO_SETTINGS':
         'Integrated campaign settings are not on this device. Connect to the internet and select the project again.',
   };

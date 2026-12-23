@@ -1,9 +1,13 @@
+import 'package:digit_ui_components/digit_components.dart';
+import 'package:digit_ui_components/theme/digit_extended_theme.dart';
+import 'package:digit_ui_components/widgets/molecules/digit_card.dart';
 import 'package:flutter/material.dart';
 
 import '../integrated_service.dart';
 import '../integrated_strings.dart';
 import '../visit_planner.dart';
 import 'integrated_format.dart';
+import 'integrated_widgets.dart';
 
 /// One family's visit: every member, every intervention that applies in this
 /// village, and a Deliver button only where delivery is open today.
@@ -86,6 +90,10 @@ class _IntegratedVisitPageState extends State<IntegratedVisitPage> {
     final entry = await showModalBottomSheet<DeliveryEntry>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorTheme.paper.primary,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(spacer1)),
+      ),
       builder: (_) => _DeliverySheet(line: line, strings: t),
     );
     if (entry == null) return;
@@ -99,36 +107,72 @@ class _IntegratedVisitPageState extends State<IntegratedVisitPage> {
   Future<void> _deliverAll(HouseholdVisit visit, List<VisitLine> due) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(t('INTEGRATED_DELIVER_ALL_CONFIRM')),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final line in due)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Text(
-                    '${line.subjectName}: ${line.intervention.name} '
-                    '(${describeProducts(line)})',
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        final textTheme = theme.digitTextTheme(dialogContext);
+
+        return AlertDialog(
+          backgroundColor: theme.colorTheme.paper.primary,
+          surfaceTintColor: theme.colorTheme.paper.primary,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(spacer1),
+          ),
+          titlePadding:
+              const EdgeInsets.fromLTRB(spacer4, spacer4, spacer4, spacer2),
+          contentPadding: const EdgeInsets.symmetric(horizontal: spacer4),
+          actionsPadding: const EdgeInsets.all(spacer4),
+          title: Text(
+            t('INTEGRATED_DELIVER_ALL_CONFIRM'),
+            style: textTheme.headingL
+                .copyWith(color: theme.colorTheme.primary.primary2),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final line in due)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: spacer1),
+                    child: Text(
+                      '${line.subjectName}: ${line.intervention.name} '
+                      '(${describeProducts(line)})',
+                      style: textTheme.bodyS,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            Row(
+              children: [
+                Expanded(
+                  child: DigitButton(
+                    label: t('INTEGRATED_CANCEL'),
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    type: DigitButtonType.secondary,
+                    size: DigitButtonSize.large,
+                    mainAxisSize: MainAxisSize.max,
+                    capitalizeLetters: false,
                   ),
                 ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(t('INTEGRATED_CANCEL')),
-          ),
-          FilledButton(
-            key: const Key('integrated-confirm-all'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(t('INTEGRATED_CONFIRM')),
-          ),
-        ],
-      ),
+                const SizedBox(width: spacer2),
+                Expanded(
+                  child: DigitButton(
+                    key: const Key('integrated-confirm-all'),
+                    label: t('INTEGRATED_CONFIRM'),
+                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                    type: DigitButtonType.primary,
+                    size: DigitButtonSize.large,
+                    mainAxisSize: MainAxisSize.max,
+                    capitalizeLetters: false,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
     );
     if (confirmed != true) return;
     await _guarded(() async {
@@ -153,13 +197,25 @@ class _IntegratedVisitPageState extends State<IntegratedVisitPage> {
   Widget build(BuildContext context) {
     final visit = _visit;
 
+    final theme = Theme.of(context);
+
     return Scaffold(
-      appBar: AppBar(title: Text(visit?.title ?? t('INTEGRATED_VISIT_TITLE'))),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : visit == null
-              ? Center(child: Text(t('INTEGRATED_HOUSEHOLD_GONE')))
-              : _content(context, visit),
+      backgroundColor: theme.colorTheme.generic.background,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            IntegratedBackHeader(label: t('INTEGRATED_BACK')),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : visit == null
+                      ? Center(child: Text(t('INTEGRATED_HOUSEHOLD_GONE')))
+                      : _content(context, visit),
+            ),
+          ],
+        ),
+      ),
       bottomNavigationBar: visit == null ? null : _bottomBar(visit),
     );
   }
@@ -171,13 +227,20 @@ class _IntegratedVisitPageState extends State<IntegratedVisitPage> {
     if (!enrolled || due.length < 2) return null;
 
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: FilledButton(
-          key: const Key('integrated-deliver-all'),
-          onPressed: _busy ? null : () => _deliverAll(visit, due),
-          child: Text(t('INTEGRATED_DELIVER_ALL', {'n': due.length})),
-        ),
+      child: DigitCard(
+        margin: const EdgeInsets.only(top: spacer2),
+        children: [
+          DigitButton(
+            key: const Key('integrated-deliver-all'),
+            label: t('INTEGRATED_DELIVER_ALL', {'n': due.length}),
+            onPressed: () => _deliverAll(visit, due),
+            isDisabled: _busy,
+            type: DigitButtonType.primary,
+            size: DigitButtonSize.large,
+            mainAxisSize: MainAxisSize.max,
+            capitalizeLetters: false,
+          ),
+        ],
       ),
     );
   }
@@ -189,28 +252,42 @@ class _IntegratedVisitPageState extends State<IntegratedVisitPage> {
     final householdLines = lines.where((l) => l.isHouseholdLevel).toList();
     final now = widget.service.now;
 
+    final textTheme = theme.digitTextTheme(context);
+
     return ListView(
-      padding: const EdgeInsets.all(16),
+      key: const Key('integrated-visit-list'),
+      padding: const EdgeInsets.fromLTRB(spacer2, 0, spacer2, spacer4),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(spacer2, 0, spacer2, spacer3),
+          child: Text(
+            visit.title,
+            style: textTheme.headingXl
+                .copyWith(color: theme.colorTheme.primary.primary2),
+          ),
+        ),
         if (!enrolled)
-          Card(
-            color: Colors.orange.shade50,
-            margin: const EdgeInsets.only(bottom: 12),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(t('INTEGRATED_ENROL_BANNER',
-                      {'n': visit.unenrolledSubjectIds.length})),
-                  const SizedBox(height: 8),
-                  FilledButton(
-                    key: const Key('integrated-enrol'),
-                    onPressed: _busy ? null : () => _enrol(visit),
-                    child: Text(t('INTEGRATED_ENROL')),
-                  ),
-                ],
-              ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: spacer2),
+            child: DigitCard(
+              cardType: CardType.secondary,
+              borderColor: theme.colorTheme.alert.warning,
+              children: [
+                Text(
+                  t('INTEGRATED_ENROL_BANNER',
+                      {'n': visit.unenrolledSubjectIds.length}),
+                  style: textTheme.bodyS,
+                ),
+                DigitButton(
+                  key: const Key('integrated-enrol'),
+                  label: t('INTEGRATED_ENROL'),
+                  onPressed: () => _enrol(visit),
+                  isDisabled: _busy,
+                  type: DigitButtonType.primary,
+                  size: DigitButtonSize.medium,
+                  capitalizeLetters: false,
+                ),
+              ],
             ),
           ),
         if (lines.isEmpty)
@@ -219,6 +296,7 @@ class _IntegratedVisitPageState extends State<IntegratedVisitPage> {
             child: Text(
               t('INTEGRATED_NOTHING_FOR_HOUSEHOLD'),
               textAlign: TextAlign.center,
+              style: textTheme.bodyS,
             ),
           ),
         if (householdLines.isNotEmpty)
@@ -253,54 +331,62 @@ class _IntegratedVisitPageState extends State<IntegratedVisitPage> {
     bool enrolled,
   ) {
     final id = '${line.intervention.code}-${line.subjectId}';
+    final textTheme = theme.digitTextTheme(context);
     final due = line.status == VisitLineStatus.due;
     final done = line.status == VisitLineStatus.done;
+    final mark = switch (line.status) {
+      VisitLineStatus.done => IntegratedMark.done,
+      VisitLineStatus.due => IntegratedMark.live,
+      VisitLineStatus.needsInfo => IntegratedMark.needsInfo,
+      VisitLineStatus.closed => IntegratedMark.closed,
+      _ => IntegratedMark.waiting,
+    };
 
     return Padding(
       key: Key('integrated-line-$id'),
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: spacer1),
       child: Row(
         children: [
-          Icon(
-            done
-                ? Icons.check_circle
-                : due
-                    ? Icons.medical_services_outlined
-                    : line.status == VisitLineStatus.needsInfo
-                        ? Icons.help_outline
-                        : line.status == VisitLineStatus.closed
-                            ? Icons.lock_outline
-                            : Icons.schedule,
-            color: done
-                ? Colors.green.shade700
-                : due
-                    ? theme.colorScheme.primary
-                    : line.status == VisitLineStatus.closed
-                        ? Colors.grey.shade700
-                        : Colors.orange.shade800,
-          ),
-          const SizedBox(width: 12),
+          Icon(mark.icon, color: mark.color(theme)),
+          const SizedBox(width: spacer3),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(line.intervention.name, style: theme.textTheme.titleSmall),
-                Text(describeLine(t, line)),
+                Text(
+                  line.intervention.name,
+                  style: textTheme.headingS
+                      .copyWith(color: theme.colorTheme.text.primary),
+                ),
+                Text(
+                  describeLine(t, line),
+                  style: textTheme.bodyS.copyWith(
+                    color: done
+                        ? theme.colorTheme.alert.success
+                        : theme.colorTheme.text.primary,
+                  ),
+                ),
                 if (line.products.isNotEmpty && !done)
                   Text(
                     describeProducts(line),
-                    style: theme.textTheme.bodySmall,
+                    style: textTheme.bodyXS
+                        .copyWith(color: theme.colorTheme.text.secondary),
                   ),
               ],
             ),
           ),
-          if (due)
-            FilledButton.tonal(
+          if (due) ...[
+            const SizedBox(width: spacer2),
+            DigitButton(
               key: Key('integrated-deliver-$id'),
-              onPressed:
-                  (_busy || !enrolled) ? null : () => _deliver(visit, line),
-              child: Text(t('INTEGRATED_DELIVER')),
+              label: t('INTEGRATED_DELIVER'),
+              onPressed: () => _deliver(visit, line),
+              isDisabled: _busy || !enrolled,
+              type: DigitButtonType.primary,
+              size: DigitButtonSize.medium,
+              capitalizeLetters: false,
             ),
+          ],
         ],
       ),
     );
@@ -321,24 +407,26 @@ class _SubjectCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final textTheme = theme.digitTextTheme(context);
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: theme.textTheme.titleMedium),
-            Text(
-              subtitle,
-              style:
-                  theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
-            ),
-            const Divider(),
-            ...children,
-          ],
-        ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: spacer2),
+      child: DigitCard(
+        spacing: spacer1,
+        children: [
+          Text(
+            title,
+            style: textTheme.headingM
+                .copyWith(color: theme.colorTheme.primary.primary2),
+          ),
+          Text(
+            subtitle,
+            style: textTheme.bodyS
+                .copyWith(color: theme.colorTheme.text.secondary),
+          ),
+          Divider(color: theme.colorTheme.generic.divider),
+          ...children,
+        ],
       ),
     );
   }
@@ -372,15 +460,20 @@ class _DeliverySheetState extends State<_DeliverySheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final textTheme = theme.digitTextTheme(context);
     final t = widget.strings;
     final line = widget.line;
+    final inputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.zero,
+      borderSide: BorderSide(color: theme.colorTheme.generic.inputBorder),
+    );
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        16,
-        16,
-        16,
-        16 + MediaQuery.of(context).viewInsets.bottom,
+        spacer4,
+        spacer4,
+        spacer4,
+        spacer4 + MediaQuery.of(context).viewInsets.bottom,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -388,17 +481,23 @@ class _DeliverySheetState extends State<_DeliverySheet> {
         children: [
           Text(
             '${line.intervention.name} · ${line.subjectName}',
-            style: theme.textTheme.titleMedium,
+            style: textTheme.headingL
+                .copyWith(color: theme.colorTheme.primary.primary2),
           ),
-          const SizedBox(height: 4),
-          Text(t('INTEGRATED_QUANTITY'), style: theme.textTheme.bodySmall),
+          const SizedBox(height: spacer2),
+          Text(
+            t('INTEGRATED_QUANTITY'),
+            style: textTheme.bodyS
+                .copyWith(color: theme.colorTheme.text.secondary),
+          ),
           for (final product in line.products)
             Row(
               children: [
-                Expanded(child: Text(product.name)),
+                Expanded(child: Text(product.name, style: textTheme.bodyL)),
                 IconButton(
                   key: Key('integrated-minus-${product.productVariantId}'),
                   icon: const Icon(Icons.remove_circle_outline),
+                  color: theme.colorTheme.primary.primary1,
                   onPressed: _quantities[product.productVariantId]! > 1
                       ? () => setState(() =>
                           _quantities[product.productVariantId] =
@@ -408,11 +507,12 @@ class _DeliverySheetState extends State<_DeliverySheet> {
                 Text(
                   '${_quantities[product.productVariantId]}',
                   key: Key('integrated-qty-${product.productVariantId}'),
-                  style: theme.textTheme.titleMedium,
+                  style: textTheme.headingM,
                 ),
                 IconButton(
                   key: Key('integrated-plus-${product.productVariantId}'),
                   icon: const Icon(Icons.add_circle_outline),
+                  color: theme.colorTheme.primary.primary1,
                   onPressed:
                       _quantities[product.productVariantId]! < product.quantity
                           ? () => setState(() =>
@@ -422,29 +522,54 @@ class _DeliverySheetState extends State<_DeliverySheet> {
                 ),
               ],
             ),
+          const SizedBox(height: spacer2),
           TextField(
             key: const Key('integrated-comment'),
             controller: _comment,
-            decoration: InputDecoration(labelText: t('INTEGRATED_COMMENT')),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(t('INTEGRATED_CANCEL')),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                key: const Key('integrated-confirm'),
-                onPressed: () => Navigator.of(context).pop(
-                  DeliveryEntry(
-                    quantities: Map.of(_quantities),
-                    comment: _comment.text,
-                  ),
+            style: textTheme.bodyL,
+            decoration: InputDecoration(
+              labelText: t('INTEGRATED_COMMENT'),
+              labelStyle: textTheme.bodyL
+                  .copyWith(color: theme.colorTheme.text.secondary),
+              border: inputBorder,
+              enabledBorder: inputBorder,
+              focusedBorder: inputBorder.copyWith(
+                borderSide: BorderSide(
+                  color: theme.colorTheme.primary.primary1,
+                  width: 1.5,
                 ),
-                child: Text(t('INTEGRATED_CONFIRM')),
+              ),
+            ),
+          ),
+          const SizedBox(height: spacer4),
+          Row(
+            children: [
+              Expanded(
+                child: DigitButton(
+                  label: t('INTEGRATED_CANCEL'),
+                  onPressed: () => Navigator.of(context).pop(),
+                  type: DigitButtonType.secondary,
+                  size: DigitButtonSize.large,
+                  mainAxisSize: MainAxisSize.max,
+                  capitalizeLetters: false,
+                ),
+              ),
+              const SizedBox(width: spacer2),
+              Expanded(
+                child: DigitButton(
+                  key: const Key('integrated-confirm'),
+                  label: t('INTEGRATED_CONFIRM'),
+                  onPressed: () => Navigator.of(context).pop(
+                    DeliveryEntry(
+                      quantities: Map.of(_quantities),
+                      comment: _comment.text,
+                    ),
+                  ),
+                  type: DigitButtonType.primary,
+                  size: DigitButtonSize.large,
+                  mainAxisSize: MainAxisSize.max,
+                  capitalizeLetters: false,
+                ),
               ),
             ],
           ),

@@ -102,8 +102,10 @@ class _Recorder {
   /// Scrolls until [finder] is on screen.
   Future<void> reveal(Finder finder) async {
     await tester.pumpAndSettle();
-    final list = find
-        .byWidgetPredicate((w) => w is ListView || w is SingleChildScrollView);
+    // Only the screens' own lists, which carry a key; cards scroll too.
+    final list = find.byWidgetPredicate((w) =>
+        (w is ListView || w is SingleChildScrollView) &&
+        w.key is ValueKey<String>);
     for (var i = 0; i < 8 && finder.evaluate().isEmpty; i++) {
       await tester.drag(list.last, const Offset(0, -220));
       await play(5);
@@ -138,7 +140,7 @@ class _Recorder {
     await hold(0.5);
   }
 
-  Future<void> back() => tap(find.byTooltip('Back'));
+  Future<void> back() => tap(find.byTooltip('Back').last);
 
   Future<void> pickDate(String label) async {
     await tapKey('demo-date');

@@ -123,6 +123,8 @@ class Intervention {
     required this.criteria,
     this.startDate,
     this.endDate,
+    this.projectId,
+    this.projectName,
   });
 
   /// Stable identifier saved on every delivery, for example `POLIO`.
@@ -139,6 +141,25 @@ class Intervention {
   /// Last moment delivery is allowed (epoch millis). Null: never closes.
   final int? endDate;
 
+  /// Set only in a list merged on the phone from several campaigns: the
+  /// project this entry came from. Its deliveries are saved under that
+  /// project. Null means the selected project.
+  final String? projectId;
+
+  /// The name of that campaign, shown next to the entry.
+  final String? projectName;
+
+  Intervention fromProject(String id, String name) => Intervention(
+        code: code,
+        name: this.name,
+        target: target,
+        criteria: criteria,
+        startDate: startDate,
+        endDate: endDate,
+        projectId: id,
+        projectName: name,
+      );
+
   InterventionPhase phaseAt(int now) {
     final start = startDate;
     final end = endDate;
@@ -154,6 +175,8 @@ class Intervention {
         'beneficiaryType': target.code,
         if (startDate != null) 'startDate': startDate,
         if (endDate != null) 'endDate': endDate,
+        if (projectId != null) 'projectId': projectId,
+        if (projectName != null) 'projectName': projectName,
         'doseCriteria': criteria.map((e) => e.toJson()).toList(),
       };
 }
@@ -363,6 +386,8 @@ class IntegratedCampaignConfig {
     }
 
     final name = raw['name']?.toString().trim() ?? '';
+    final projectId = raw['projectId']?.toString().trim() ?? '';
+    final projectName = raw['projectName']?.toString().trim() ?? '';
 
     return Intervention(
       code: code,
@@ -371,6 +396,8 @@ class IntegratedCampaignConfig {
       criteria: criteria,
       startDate: startDate,
       endDate: endDate,
+      projectId: projectId.isEmpty ? null : projectId,
+      projectName: projectName.isEmpty ? null : projectName,
     );
   }
 
