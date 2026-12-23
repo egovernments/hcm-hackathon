@@ -18,7 +18,8 @@ the most useful first. Name the signals that stand out, and use the others only 
 - `step`: one thing the supervisor can do this morning, such as a talk, a visit or a check of the stock
 
 Write plain English for a busy person on a phone. Use only numbers from those signals, exactly as given, and no refs such as A1 or S1 in the texts.
-Never copy a field name such as usual_high into the texts: write "longer than the usual 7 hours" or "more than is normal here".
+Never copy a field name such as usual_high into the texts: write the number itself.
+`workers_above` always belongs to `usual_high`: with workers_above 12, usual 5 and usual_high 6, write "12 workers had more than 6, and 5 is usual".
 Say "on the last working day", never "yesterday", because a rest day may lie between. Never blame anybody, never ask for a penalty, and never promise a result. Do not write words such as fraud, fake, cheating or lying.
 
 Answer with JSON only: {"advice": [{"area": "A1", "signals": ["S1"], "title": "...", "message": "...", "step": "..."}]}.
