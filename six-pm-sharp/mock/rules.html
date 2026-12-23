@@ -49,6 +49,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .th label{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
 .th input{width:92px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;font:500 14px/1 inherit;font-family:inherit;color:var(--ink);text-align:right}
 .th .unit{width:14px;color:var(--muted)}
+.th input.diff{border-color:var(--accent);background:#FFF6EC;font-weight:700}
+.chg{border-left:4px solid var(--accent);padding:6px 12px;background:#FFF6EC;border-radius:8px;font-size:13px}
 /* switch: a real checkbox, so it works with a keyboard and a screen reader */
 .sw{position:relative;display:inline-block;width:46px;height:26px}
 .sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
@@ -71,21 +73,22 @@ select{font:500 14px/1 inherit;font-family:inherit;padding:9px 10px;border:1px s
 <div class="wrap">
   <div class="row between">
     <div>
-      <p class="small muted"><a href="./">Supervisor screen</a> › Settings</p>
+      <p class="small muted"><a href="./" id="back">Supervisor screen</a> › <a href="campaigns.html">Campaigns</a> › <span id="cname">…</span> › Rules</p>
       <h1>Rules for this campaign</h1>
     </div>
-    <div class="row"><span class="pill" id="ctype">…</span><span class="pill ok" id="count">…</span></div>
+    <div class="row"><span class="pill" id="ctype">…</span><span class="pill ok" id="count">…</span><span class="pill hourly" id="nchanged" hidden></span></div>
   </div>
 
   <div class="card">
     <p id="intro">Loading the rules…</p>
-    <p class="small muted" style="margin-top:8px">Every rule prepared for this type of campaign is on. Switch a rule off if it does not apply here, or change its threshold. A change applies from the next run and the next hourly check, and can be reset to the default at any time. Thresholds are assumed values, to be agreed with the programme team.</p>
+    <p class="small muted" style="margin-top:8px">Every rule in the set of this campaign type is on. Switch a rule off if it does not apply here, or change its threshold. A change applies to this campaign only, from the next run and the next hourly check, and can be reset to the type's set at any time. Thresholds are assumed values, to be agreed with the programme team.</p>
+    <div id="mine" style="margin-top:12px;display:flex;flex-direction:column;gap:6px"></div>
   </div>
 
   <div class="card">
     <div class="row between">
       <h2>Rules</h2>
-      <div class="row"><span id="msg" class="small muted" role="status" aria-live="polite"></span><button id="runnow">Run the day again</button><button id="resetall">Reset all to default</button></div>
+      <div class="row"><span id="msg" class="small muted" role="status" aria-live="polite"></span><button id="runnow">Run the day again</button><button id="resetall">Reset all to the type's set</button></div>
     </div>
     <div id="rules"></div>
   </div>
@@ -115,9 +118,12 @@ select{font:500 14px/1 inherit;font-family:inherit;padding:9px 10px;border:1px s
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   let cfg = null;
+  // ?c=<key> shows another campaign than the main one.
+  const CAMP = (new URLSearchParams(location.search).get('c') || '').replace(/[^a-z0-9-]/g, ''), Q = CAMP ? '?c=' + CAMP : '';
+  const of = path => CAMP ? path.replace(/^api\/(days|rules\/config)/, 'api/c/' + CAMP + '/$1') : path;
 
   async function call(method, path, body) {
-    const r = await fetch(ROOT + path, {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
+    const r = await fetch(ROOT + of(path), {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || ('The service answered ' + r.status));
     return j;
@@ -129,8 +135,15 @@ select{font:500 14px/1 inherit;font-family:inherit;padding:9px 10px;border:1px s
   function draw() {
     $('ctype').textContent = cfg.campaign_type_name + ' (' + cfg.campaign_type + ')';
     $('count').textContent = cfg.on + ' on · ' + cfg.off + ' off';
-    $('intro').innerHTML = '<strong>' + esc(cfg.campaign) + '</strong> is a campaign of type <strong>' + esc(cfg.campaign_type_name) + '</strong>. '
-      + cfg.rules.length + ' rules are prepared for this type (rules file version ' + cfg.rules_version + ').';
+    const setName = cfg.campaign_type === 'DEFAULT' ? 'default set' : cfg.campaign_type + ' set';
+    $('cname').textContent = cfg.campaign; $('back').href = './' + Q;
+    const changed = cfg.rules.filter(r => r.changed);
+    $('nchanged').hidden = !changed.length; $('nchanged').textContent = changed.length + ' changed here';
+    $('intro').innerHTML = '<strong>' + esc(cfg.campaign) + '</strong> starts from the rule set for <a href="rule-sets.html#' + encodeURIComponent(cfg.campaign_type) + '">'
+      + esc(cfg.campaign_type_name) + '</a> campaigns: ' + cfg.rules.length + ' rules (rules file version ' + cfg.rules_version + ').';
+    const when = r => (r.changed_at ? ' Changed ' + esc(r.changed_at.slice(0, 16).replace('T', ' ')) + ' UTC' + (r.changed_by ? ' by the signed-in supervisor' : '') + '.' : '');
+    $('mine').innerHTML = changed.map(r => !r.enabled ? `<div class="chg"><b>${esc(r.name)}</b> is switched off for this campaign.${when(r)}</div>`
+      : r.thresholds.filter(t => t.value !== t.default).map(t => `<div class="chg"><b>${esc(r.name)}</b>: ${esc(label(t.name).toLowerCase())} is ${shown(t)}${t.share ? '%' : ''}, the ${esc(setName)} says ${t.share ? Math.round(t.default * 1000) / 10 + '%' : t.default}.${when(r)}</div>`).join('')).join('');
     $('rules').innerHTML = cfg.rules.map(r => `
       <div class="rule ${r.enabled ? '' : 'is-off'}">
         <div><label class="sw" title="${r.enabled ? 'On' : 'Off'}"><input type="checkbox" data-on="${r.id}" ${r.enabled ? 'checked' : ''} aria-label="${esc(r.name)}: on or off"><span></span></label></div>
@@ -139,7 +152,7 @@ select{font:500 14px/1 inherit;font-family:inherit;padding:9px 10px;border:1px s
             <span class="pill ${r.severity}">${esc(r.severity)}</span>
             <span class="pill ${r.check === 'hourly' ? 'hourly' : ''}">${r.check === 'hourly' ? 'Every hour, and at the daily run' : 'At the daily run'}</span>
             ${r.enabled ? '' : '<span class="pill off">Off for this campaign</span>'}
-            ${r.changed ? `<button class="link small" data-reset="${r.id}">Reset to default</button>` : ''}
+            ${r.changed ? `<button class="link small" data-reset="${r.id}">Reset to the type's set</button>` : ''}
           </div>
           <p>${esc(r.when)}</p>
           <p class="small muted">If nothing is done: ${esc(r.risk)}</p>
@@ -147,10 +160,10 @@ select{font:500 14px/1 inherit;font-family:inherit;padding:9px 10px;border:1px s
         </div>
         <div class="th">${r.thresholds.map(t => `
           <label>${esc(label(t.name))}<span class="row" style="gap:4px;flex-wrap:nowrap">
-            <input type="number" min="0" ${t.share ? 'max="100" step="0.5"' : 'step="any"'} value="${shown(t)}" data-rule="${r.id}" data-th="${t.name}" data-share="${t.share ? 1 : 0}"
+            <input type="number" min="0" ${t.share ? 'max="100" step="0.5"' : 'step="any"'} class="${t.value !== t.default ? 'diff' : ''}" value="${shown(t)}" data-rule="${r.id}" data-th="${t.name}" data-share="${t.share ? 1 : 0}"
               aria-label="${esc(r.name)}: ${esc(label(t.name))}${t.share ? ', percent' : ''}" ${r.enabled ? '' : 'disabled'}>
             <span class="unit">${t.share ? '%' : ''}</span></span></label>
-          ${t.value !== t.default ? `<span class="small muted" style="text-align:right">default ${t.share ? Math.round(t.default * 1000) / 10 + '%' : t.default}</span>` : ''}`).join('')}
+          <span class="small muted" style="text-align:right">${t.value !== t.default ? esc(setName) + ' ' + (t.share ? Math.round(t.default * 1000) / 10 + '%' : t.default) : 'from the ' + esc(setName)}</span>`).join('')}
         </div>
       </div>`).join('');
     $('check').disabled = !cfg.hourly_check;
@@ -189,9 +202,9 @@ select{font:500 14px/1 inherit;font-family:inherit;padding:9px 10px;border:1px s
   });
   $('rules').addEventListener('click', e => {
     const id = e.target.dataset.reset;
-    if (id) change(() => call('POST', 'api/rules/config/reset', {rule: id}), 'Back to the default.');
+    if (id) change(() => call('POST', 'api/rules/config/reset', {rule: id}), 'Back to the type\u2019s set.');
   });
-  $('resetall').addEventListener('click', () => change(() => call('POST', 'api/rules/config/reset', {}), 'All rules are back to the default.'));
+  $('resetall').addEventListener('click', () => change(() => call('POST', 'api/rules/config/reset', {}), 'All rules are back to the type\u2019s set.'));
   $('runnow').addEventListener('click', async () => {
     try { const v = await call('POST', 'api/days/' + cfg.today + '/runs', {}); say('Run ' + v.run.number + ' done: ' + v.recommendations.length + ' risks raised.'); } catch (e) { say(e.message, true); }
   });

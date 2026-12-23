@@ -24,8 +24,12 @@
 
   // The screen may be served under a prefix (behind the HCM Console's address), so every call is made relative to the page.
   const ROOT = location.pathname.replace(/[^/]*$/, ''), EMBED = new URLSearchParams(location.search).has('embed');
+  // ?c=<key> opens another campaign than the main one: its days, summaries and rules are under /api/c/<key>/.
+  const CAMP = (new URLSearchParams(location.search).get('c') || '').replace(/[^a-z0-9-]/g, '');
+  const of = (path) => CAMP ? path.replace(/^\/api\/(days|campaign\/|rules\/config)/, '/api/c/' + CAMP + '/$1') : path;
+  document.addEventListener('DOMContentLoaded', () => { const a = document.getElementById('ruleslink'); if (a && CAMP) a.href = 'rules.html?c=' + CAMP; });
   async function call(method, path, body) {
-    const r = await fetch(ROOT + path.replace(/^\//, ''), {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
+    const r = await fetch(ROOT + of(path).replace(/^\//, ''), {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || ('The service answered ' + r.status));
     return data;
