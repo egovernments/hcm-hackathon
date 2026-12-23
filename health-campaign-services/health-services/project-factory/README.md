@@ -26,6 +26,23 @@ Changes from v2.0 to v2.1, in plain language for product owners, QA and ops.
 - Campaigns without the block are handled as before.
 - Format, rules and limits: [INTEGRATED_CAMPAIGNS.md](INTEGRATED_CAMPAIGNS.md).
 
+**What is stored.** The merged campaign is one new campaign with its own campaign number, and it creates one project per boundary, not one per source campaign. For example, when Polio covers villages A and B, and Bed nets covers B and C:
+
+| Boundary | Projects of the merged campaign | Tasks in that project |
+|---|---|---|
+| A | 1 | Polio |
+| B | 1 | Polio, Bed nets |
+| C | 1 | Bed nets |
+
+**What happens on a merge**
+
+1. The source campaigns are loaded and only read. The merge is refused when two are of the same type, use different boundary hierarchies, or do not run within the merged campaign's dates.
+2. They are combined: one delivery rule per source, every boundary any of them selected, and the tasks of each boundary. A task keeps its source's dates, shortened to the merged campaign's if needed, and its campaign number.
+3. The result is validated and saved like any other campaign, and the normal flow creates the projects.
+4. In the field app the family is registered once. Each delivery is saved as its own record, tagged with its task's code, so every programme can still be reported on separately.
+
+**Avoid double work.** The source campaigns are not changed or removed. If one has already created projects, those stay next to the merged ones. Merge campaigns while they are drafts, or do not run the sources once the merged campaign is created.
+
 ## 1. Purpose
 
 Project Factory turns an admin clicking **"Create Campaign"** into a fully set-up campaign — boundaries, projects, facilities, workers, and products all created and linked, in the right order, behind the scenes. It is a **Node.js / TypeScript** service (not a Java/Maven service) and is the **orchestrator** of the health vertical: it owns the campaign lifecycle, validates the Excel files the admin uploads, calls every other registry to create records, and tracks status until the campaign is ready.
