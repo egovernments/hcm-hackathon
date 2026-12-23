@@ -2,7 +2,7 @@
 -- Only the columns the report service reads. Person details are in 21.
 --
 -- Run once per campaign with --param_tenant and --param_campaign (the campaign
--- number of the top project). Needs a write account on unifyhack_workspace.
+-- number or the id of the top project; use the id if two campaigns share it). Needs a write account on unifyhack_workspace.
 -- Running it again replaces rows with the same key. Rows that were removed from
 -- the source stay until they are deleted by hand.
 -- Read these tables with FINAL.
@@ -57,7 +57,7 @@ FROM analytics.stg_project FINAL
 WHERE tenant_id = {tenant:String}
   AND splitByChar('.', if(project_hierarchy = '', id, project_hierarchy))[1] IN
       (SELECT id FROM analytics.stg_project FINAL
-       WHERE tenant_id = {tenant:String} AND reference_id = {campaign:String} AND NOT is_deleted
+       WHERE tenant_id = {tenant:String} AND (reference_id = {campaign:String} OR id = {campaign:String}) AND NOT is_deleted
          AND (project_hierarchy = '' OR project_hierarchy = id));
 
 INSERT INTO unifyhack_workspace.rpt_project_address
@@ -69,7 +69,7 @@ WHERE tenant_id = {tenant:String}
        WHERE tenant_id = {tenant:String}
          AND splitByChar('.', if(project_hierarchy = '', id, project_hierarchy))[1] IN
              (SELECT id FROM analytics.stg_project FINAL
-              WHERE tenant_id = {tenant:String} AND reference_id = {campaign:String} AND NOT is_deleted
+              WHERE tenant_id = {tenant:String} AND (reference_id = {campaign:String} OR id = {campaign:String}) AND NOT is_deleted
                 AND (project_hierarchy = '' OR project_hierarchy = id)));
 
 INSERT INTO unifyhack_workspace.rpt_project_target
@@ -80,5 +80,25 @@ WHERE project_id IN
        WHERE tenant_id = {tenant:String}
          AND splitByChar('.', if(project_hierarchy = '', id, project_hierarchy))[1] IN
              (SELECT id FROM analytics.stg_project FINAL
-              WHERE tenant_id = {tenant:String} AND reference_id = {campaign:String} AND NOT is_deleted
+              WHERE tenant_id = {tenant:String} AND (reference_id = {campaign:String} OR id = {campaign:String}) AND NOT is_deleted
                 AND (project_hierarchy = '' OR project_hierarchy = id)));
+
+-- Area names of the campaign's tenant, in every language.
+CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_boundary_label
+(
+    tenant_id           LowCardinality(String),
+    hierarchy_type      LowCardinality(String),
+    module              LowCardinality(String),
+    locale              LowCardinality(String),
+    code                String,
+    value               String,
+    last_modified_date  DateTime64(3, 'UTC')
+)
+ENGINE = ReplacingMergeTree(last_modified_date)
+ORDER BY (tenant_id, locale, code, hierarchy_type, module)
+COMMENT 'Reporting: area names. See hackathon/ddl/20_reporting_project_tables.sql';
+
+INSERT INTO unifyhack_workspace.rpt_boundary_label
+SELECT tenant_id, hierarchy_type, module, locale, code, value, last_modified_date
+FROM analytics.boundary_hierarchy_localization_dim FINAL
+WHERE tenant_id = {tenant:String};

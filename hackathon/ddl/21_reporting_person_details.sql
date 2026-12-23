@@ -3,7 +3,7 @@
 -- heads: name only. Bednet household heads: also gender, date of birth and
 -- mobile number, which the bednet household reports show.
 --
--- Run once per campaign, after 16 and 18, with --param_tenant and
+-- Run once per campaign, after 16, 18 and 20, with --param_tenant and
 -- --param_campaign. Needs a write account on unifyhack_workspace. Everyone who
 -- can read that database can read this table: drop it when it is not needed.
 -- Rows of all versions are kept; take the latest with argMax(..., row_version).
@@ -30,7 +30,12 @@ WHERE tenant_id = {tenant:String}
   AND client_reference_id IN
       (SELECT arrayJoin([individual_client_reference_id, head_individual_client_reference_id])
        FROM unifyhack_workspace.rpt_combined_child_report
-       WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String})
+       WHERE tenant_id = {tenant:String} AND campaign_number IN
+             (SELECT reference_id FROM unifyhack_workspace.rpt_project
+              WHERE tenant_id = {tenant:String} AND reference_id != '' AND splitByChar('.', if(project_hierarchy = '', id, project_hierarchy))[1] IN
+                    (SELECT id FROM unifyhack_workspace.rpt_project
+                     WHERE tenant_id = {tenant:String} AND (reference_id = {campaign:String} OR id = {campaign:String})
+                       AND (project_hierarchy = '' OR project_hierarchy = id))))
   AND client_reference_id != '';
 
 INSERT INTO unifyhack_workspace.rpt_individual
@@ -40,5 +45,10 @@ FROM analytics.stg_individual
 WHERE tenant_id = {tenant:String}
   AND client_reference_id IN
       (SELECT head_individual_ref FROM unifyhack_workspace.rpt_household_registration
-       WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String})
+       WHERE tenant_id = {tenant:String} AND campaign_number IN
+             (SELECT reference_id FROM unifyhack_workspace.rpt_project
+              WHERE tenant_id = {tenant:String} AND reference_id != '' AND splitByChar('.', if(project_hierarchy = '', id, project_hierarchy))[1] IN
+                    (SELECT id FROM unifyhack_workspace.rpt_project
+                     WHERE tenant_id = {tenant:String} AND (reference_id = {campaign:String} OR id = {campaign:String})
+                       AND (project_hierarchy = '' OR project_hierarchy = id))))
   AND client_reference_id != '';
