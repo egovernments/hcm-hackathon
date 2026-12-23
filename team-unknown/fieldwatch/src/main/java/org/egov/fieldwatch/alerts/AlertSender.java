@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.egov.fieldwatch.config.MailProperties;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.KafkaException;
 import org.springframework.stereotype.Component;
@@ -30,14 +31,16 @@ public class AlertSender {
     private final JdbcClient db;
     private final EmailChannel email;
     private final String dashboard;
+    private final String note;
     private final List<Duration> retry;
     private final int emailsPerRun;
     private final int linesPerDigest;
 
-    AlertSender(JdbcClient db, EmailChannel email, AlertProperties properties) {
+    AlertSender(JdbcClient db, EmailChannel email, AlertProperties properties, MailProperties mail) {
         this.db = db;
         this.email = email;
         this.dashboard = properties.dashboardUrl().replaceAll("/+$", "");
+        this.note = mail.text().note();
         this.retry = List.copyOf(properties.retry());
         this.emailsPerRun = properties.emailsPerRun();
         this.linesPerDigest = properties.linesPerDigest();
@@ -100,7 +103,7 @@ public class AlertSender {
         int more = group.size() - linesPerDigest;
         return (group.get(0).level() > 1 ? "This flag was not handled in time and now needs you.\n\n" : "") + flags
                 + (more > 0 ? "\n\nAnd " + more + " more: " + dashboard + "/" : "")
-                + "\n\nA flag is a reason to check, not proof of wrongdoing.";
+                + (note.isEmpty() ? "" : "\n\n" + note);
     }
 
     private static String plain(BigDecimal value) {

@@ -65,7 +65,9 @@ class AreaNamesTest {
     void takesTheSetLanguageFirstAndOnlyAreaTextsOfThisState() {
         texts("aa.message");
         assertThat(names.of("d1/")).isNull(); // not loaded yet
+        assertThat(names.isSettled()).isFalse();
         names.load();
+        assertThat(names.isSettled()).isTrue();
         assertThat(names.of("d1/")).isEqualTo("North");
         assertThat(names.of("d1/b1/v-1/")).isEqualTo("Colline"); // a slash inside a code is a dash in a path
         assertThat(names.of("d1/b1/")).isNull();

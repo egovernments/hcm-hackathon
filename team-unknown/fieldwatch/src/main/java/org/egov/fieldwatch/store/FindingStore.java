@@ -11,6 +11,7 @@ import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.JsonText;
 import org.egov.fieldwatch.config.Limits;
+import org.egov.fieldwatch.config.SummaryProperties;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,12 +23,14 @@ public class FindingStore {
     private final ObjectMapper mapper;
     private final FieldWatchProperties properties;
     private final Timers timers;
+    private final SummaryProperties summary;
 
-    FindingStore(JdbcClient db, ObjectMapper mapper, FieldWatchProperties properties, Timers timers) {
+    FindingStore(JdbcClient db, ObjectMapper mapper, FieldWatchProperties properties, Timers timers, SummaryProperties summary) {
         this.db = db;
         this.mapper = mapper;
         this.properties = properties;
         this.timers = timers;
+        this.summary = summary;
     }
 
     /** Fails when the flag store is gone, for example after its container restarted empty. */
@@ -63,7 +66,8 @@ public class FindingStore {
         }
         db.sql("INSERT INTO flag_event (flag_id, actor, action, to_status, at) VALUES (?, 'engine', 'RAISED', 'NEW', ?)")
                 .params(id, at(now)).update();
-        queueAlerts(id, 1, f.areaPath(), Timers.firstAlert(severity, now, properties.timezone()));
+        // Only a flag without a deadline can wait for the daily summary. The others move up, and their supervisor must hear of them first.
+        if (ackDue != null || !summary.isOn()) queueAlerts(id, 1, f.areaPath(), Timers.firstAlert(severity, now, properties.timezone()));
         return true;
     }
 

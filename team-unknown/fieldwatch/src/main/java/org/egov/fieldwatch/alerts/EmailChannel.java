@@ -36,11 +36,20 @@ public class EmailChannel {
         return !brokers.isBlank();
     }
 
-    /** Returns once Kafka has stored the message, so a lost one is retried by AlertSender. */
+    /** Plain text. Returns once Kafka has stored the message, so a lost one is retried by its sender. */
     public void send(String to, String subject, String body) {
+        send(to, subject, body, false);
+    }
+
+    /** The same with a formatted body, as HCM payments sends its emails. */
+    public void sendHtml(String to, String subject, String html) {
+        send(to, subject, html, true);
+    }
+
+    private void send(String to, String subject, String body, boolean isHtml) {
         Map<String, Object> message = Map.of(
                 "requestInfo", Map.of("apiId", "fieldwatch", "ts", System.currentTimeMillis(), "msgId", UUID.randomUUID().toString()),
-                "email", Map.of("emailTo", List.of(to), "subject", subject, "body", body, "tenantId", tenant, "isHTML", false));
+                "email", Map.of("emailTo", List.of(to), "subject", subject, "body", body, "tenantId", tenant, "isHTML", isHtml));
         try {
             kafka.send(topic, message).get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (ExecutionException | TimeoutException e) {
