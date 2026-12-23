@@ -12,7 +12,7 @@ class Clock:
 def loader(calls, name):
     def load():
         calls.append(name)
-        return build_tree("demo", name, [{"code": name, "children": []}], None)
+        return build_tree("demo", name, [{"code": name, "children": []}])
 
     return load
 

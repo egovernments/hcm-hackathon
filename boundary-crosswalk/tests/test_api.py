@@ -74,8 +74,8 @@ def test_errors_have_one_shape(client):
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "NOT_FOUND"
     assert post(client, "/compare", subjects=[]).status_code == 422
-    one = post(client, "/locate", code="V01", hierarchyTypes=["../x"])
-    assert one.status_code == 404
+    assert post(client, "/locate", code="V01", hierarchyTypes=["../x"]).status_code == 422
+    assert post(client, "/locate", code="V01", hierarchyTypes=["ROADS"]).status_code == 404
 
 
 def test_trees_with_no_common_codes_are_not_compared(tmp_path):

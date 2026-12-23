@@ -34,7 +34,7 @@ class Tree:
 
     @property
     def ragged_leaves(self) -> frozenset[str]:
-        """Leaves that stop above the lowest level of the hierarchy definition."""
+        """Leaves that stop above the lowest level found in the tree."""
         lowest = self.levels[-1] if self.levels else None
         return frozenset(c for c in self.all_leaves if self.nodes[c].boundary_type != lowest)
 
@@ -63,22 +63,15 @@ class Tree:
         return [c for c, n in self.nodes.items() if n.boundary_type == boundary_type]
 
 
-def ordered_levels(definition: dict | None) -> tuple[str, ...]:
-    """Boundary types from the top level down, following parentBoundaryType."""
-    entries = (definition or {}).get("boundaryHierarchy") or []
-    child_of = {e.get("parentBoundaryType"): e["boundaryType"] for e in entries}
-    levels, current = [], child_of.get(None)
-    while current is not None and current not in levels:
-        levels.append(current)
-        current = child_of.get(current)
-    return tuple(levels)
+def build_tree(tenant: str, hierarchy_type: str, roots: list) -> Tree:
+    """Index the nested relationship response. A repeated code keeps its first place.
 
-
-def build_tree(tenant: str, hierarchy_type: str, roots: list, definition: dict | None) -> Tree:
-    """Index the nested relationship response. A repeated code keeps its first place."""
+    The level order is read from the tree itself (each node carries its boundaryType), so a
+    caller who may read the tree but not the hierarchy definition is still served."""
     nodes: dict[str, Node] = {}
     children: dict[str, list[str]] = {}
     duplicates = 0
+    type_at_depth: dict[int, str] = {}
     stack = [(root, ()) for root in reversed(roots)]
     while stack:
         raw, parent_path = stack.pop()
@@ -87,13 +80,14 @@ def build_tree(tenant: str, hierarchy_type: str, roots: list, definition: dict |
             duplicates += 1
             continue
         nodes[code] = Node(code, raw.get("boundaryType") or "", (*parent_path, code))
+        type_at_depth.setdefault(len(parent_path), nodes[code].boundary_type)
         if parent_path:
             children.setdefault(parent_path[-1], []).append(code)
         stack.extend((child, nodes[code].path) for child in reversed(raw.get("children") or []))
     return Tree(
         tenant=tenant,
         hierarchy_type=hierarchy_type,
-        levels=ordered_levels(definition),
+        levels=tuple(dict.fromkeys(type_at_depth[d] for d in sorted(type_at_depth))),
         nodes=nodes,
         children={code: tuple(kids) for code, kids in children.items()},
         duplicate_codes=duplicates,

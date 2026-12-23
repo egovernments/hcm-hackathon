@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from app import compare as engine
 from app.cache import TreeCache
-from app.errors import invalid, not_found
+from app.errors import CrosswalkError, invalid, not_found
 from app.footprint import ATOM_LEAF_CODE, SOURCE_SHARED_CODES, Footprint, boundary_footprint
 from app.locate import locate_code, translate
 from app.schemas import (
@@ -27,12 +27,25 @@ class Crosswalk:
         self.cache = cache
 
     def _open(self, request: Signed) -> _Call:
-        """Asked on every request with the caller's own sign-in, before any cached tree is
-        read: HCM decides who may see a tenant's boundaries, the cache never does."""
-        found = self.source.hierarchy_definitions(request.tenantId, request.RequestInfo)
+        return _Call(self, request)
+
+    def _hierarchy_types(self, request: Signed) -> list[str]:
+        """Every hierarchy type of the tenant, for a caller HCM lets list them. Asked with the
+        caller's own sign-in each time and never kept: some roles may read a tree but not
+        the definitions, and one caller's list must not reach another."""
+        try:
+            found = self.source.hierarchy_definitions(request.tenantId, request.RequestInfo)
+        except CrosswalkError as error:
+            if error.status in (401, 403):
+                raise CrosswalkError(
+                    error.status,
+                    error.code,
+                    "this sign-in cannot list hierarchy types; name them in hierarchyTypes",
+                ) from None
+            raise
         if not found:
             raise not_found(f"tenant {request.tenantId} has no hierarchy types")
-        return _Call(self, request, {d["hierarchyType"]: d for d in found})
+        return [definition["hierarchyType"] for definition in found]
 
     def _atoms(self, atoms: frozenset[str], budget: list[int]) -> list[str]:
         """Sorted atoms, up to what is left of the response's allowance."""
@@ -98,7 +111,9 @@ class Crosswalk:
     def locate(self, request: LocateRequest) -> dict:
         call = self._open(request)
         names = (
-            list(call.definitions) if request.hierarchyTypes == "all" else request.hierarchyTypes
+            self._hierarchy_types(request)
+            if request.hierarchyTypes == "all"
+            else request.hierarchyTypes
         )
         if not names:
             raise invalid("name at least one hierarchy type")
@@ -135,12 +150,16 @@ class Crosswalk:
 
 
 class _Call:
-    """One request: the caller's sign-in, and each tree it needs, fetched or confirmed once."""
+    """One request: the caller's sign-in, and each tree it needs, fetched or confirmed once.
 
-    def __init__(self, service: Crosswalk, request: Signed, definitions: dict[str, dict]) -> None:
+    The relationship search is the only access check, and it runs for every tree on every
+    request. A tree not in the cache is loaded with the caller's sign-in, which is the check.
+    A tree another request loaded is served only after a top-level relationship search with
+    this caller's sign-in succeeds."""
+
+    def __init__(self, service: Crosswalk, request: Signed) -> None:
         self.service = service
         self.request = request
-        self.definitions = definitions
         self.trees: dict[str, Tree] = {}
 
     def tree(self, hierarchy_type: str) -> Tree:
@@ -157,18 +176,15 @@ class _Call:
             self.request.RequestInfo,
             self.service.source,
         )
-        if hierarchy_type not in self.definitions:
-            raise not_found(f"hierarchy type {hierarchy_type} is not defined in tenant {tenant}")
         loaded_now = []
 
         def load() -> Tree:
             roots = source.relationships(tenant, hierarchy_type, sign_in)
             loaded_now.append(True)
-            return build_tree(tenant, hierarchy_type, roots, self.definitions[hierarchy_type])
+            return build_tree(tenant, hierarchy_type, roots)
 
         tree = self.service.cache.get((tenant, hierarchy_type), load)
         if not loaded_now:
-            # Someone else's request loaded this tree: ask HCM whether this caller may read it.
             source.confirm_access(
                 tenant, hierarchy_type, tree.levels[0] if tree.levels else None, sign_in
             )

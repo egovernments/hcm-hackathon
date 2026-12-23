@@ -1,16 +1,11 @@
 import pytest
 
-from app.tree import build_tree, ordered_levels
+from app.tree import build_tree
 from tests.conftest import TENANT
 
 
 def load(seed, hierarchy_type):
-    definition = next(
-        d for d in seed.hierarchy_definitions(TENANT, {}) if d["hierarchyType"] == hierarchy_type
-    )
-    return build_tree(
-        TENANT, hierarchy_type, seed.relationships(TENANT, hierarchy_type, {}), definition
-    )
+    return build_tree(TENANT, hierarchy_type, seed.relationships(TENANT, hierarchy_type, {}))
 
 
 @pytest.fixture
@@ -18,16 +13,10 @@ def health(seed):
     return load(seed, "HEALTH")
 
 
-def test_levels_follow_the_parent_chain_whatever_the_listed_order():
-    definition = {
-        "boundaryHierarchy": [
-            {"boundaryType": "VILLAGE", "parentBoundaryType": "DISTRICT"},
-            {"boundaryType": "COUNTRY", "parentBoundaryType": None},
-            {"boundaryType": "DISTRICT", "parentBoundaryType": "COUNTRY"},
-        ]
-    }
-    assert ordered_levels(definition) == ("COUNTRY", "DISTRICT", "VILLAGE")
-    assert ordered_levels(None) == ()
+def test_level_order_is_read_from_the_tree_and_matches_the_definition(seed):
+    for definition in seed.hierarchy_definitions(TENANT, {}):
+        listed = tuple(level["boundaryType"] for level in definition["boundaryHierarchy"])
+        assert load(seed, definition["hierarchyType"]).levels == listed
 
 
 def test_every_node_knows_its_path_from_the_root(health):
@@ -74,7 +63,7 @@ def test_a_repeated_code_keeps_its_first_place_and_is_counted():
             ],
         }
     ]
-    tree = build_tree(TENANT, "T", roots, None)
+    tree = build_tree(TENANT, "T", roots)
     assert tree.duplicate_codes == 1
     assert tree.nodes["X"].path == ("R", "A", "X")
     assert tree.leaves_of("B") == {"B"}
@@ -86,5 +75,5 @@ def test_a_deep_tree_does_not_hit_the_recursion_limit():
         child = {"code": f"N{i}", "boundaryType": "L", "children": []}
         node["children"].append(child)
         node = child
-    tree = build_tree(TENANT, "DEEP", [root], None)
+    tree = build_tree(TENANT, "DEEP", [root])
     assert tree.leaves_of("N0") == {"N2999"}

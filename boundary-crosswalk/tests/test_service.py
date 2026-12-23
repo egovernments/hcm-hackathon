@@ -8,9 +8,12 @@ from app.settings import load_settings
 from app.sources import SeedSource
 from tests.conftest import TENANT
 
+# What the sandbox showed for three roles: (may search definitions, may search relationships).
+ROLES = {"administrator": (True, True), "distributor": (False, True), "supervisor": (False, False)}
+
 
 class CheckedSource(SeedSource):
-    """The seed data behind a sign-in check, counting the calls it receives."""
+    """The seed data behind HCM's per-call access rules, counting the calls it receives."""
 
     name = "checked"
 
@@ -20,20 +23,23 @@ class CheckedSource(SeedSource):
         self.tree_calls = 0
         self.probes = []
 
+    def _allow(self, request_info, call):
+        if not ROLES.get(request_info.get("authToken"), (False, False))[call]:
+            raise CrosswalkError(401, "NOT_AUTHORISED", "HCM refused the sign-in")
+
     def hierarchy_definitions(self, tenant, request_info):
         self.definition_calls += 1
-        if request_info.get("authToken") != "good":
-            raise CrosswalkError(401, "NOT_AUTHORISED", "HCM refused the sign-in")
+        self._allow(request_info, 0)
         return super().hierarchy_definitions(tenant, request_info)
 
     def relationships(self, tenant, hierarchy_type, request_info):
+        self._allow(request_info, 1)
         self.tree_calls += 1
         return super().relationships(tenant, hierarchy_type, request_info)
 
     def confirm_access(self, tenant, hierarchy_type, top_level, request_info):
         self.probes.append((hierarchy_type, top_level))
-        if request_info.get("role") == "definitions only":
-            raise CrosswalkError(403, "NOT_AUTHORISED", "HCM refused the sign-in")
+        self._allow(request_info, 1)
 
 
 def make(env=None, source_type=SeedSource):
@@ -47,7 +53,7 @@ def subject(hierarchy_type, code, label=None):
     return {"hierarchyType": hierarchy_type, "code": code, "label": label}
 
 
-def compare(service, subjects, token="good", **extra):
+def compare(service, subjects, token="administrator", **extra):
     request = {"tenantId": TENANT, "RequestInfo": {"authToken": token}, "subjects": subjects}
     return service.compare(CompareRequest(**request, **extra))
 
@@ -55,39 +61,56 @@ def compare(service, subjects, token="good", **extra):
 PAIR = [subject("HEALTH", "HF_BIRCH", "facility"), subject("LOGISTICS", "HUB_1", "hub")]
 
 
-def test_a_cached_tree_is_not_served_to_a_caller_hcm_refuses():
-    service, source = make(source_type=CheckedSource)
-    compare(service, PAIR)
-    assert source.tree_calls == 2
-    for token in ("stolen", ""):
-        with pytest.raises(CrosswalkError) as error:
-            compare(service, PAIR, token=token)
-        assert error.value.status == 401
-    assert source.tree_calls == 2
+def locate(service, token, hierarchy_types):
+    request = {"tenantId": TENANT, "RequestInfo": {"authToken": token}, "code": "V05"}
+    return service.locate(LocateRequest(**request, hierarchyTypes=hierarchy_types))
 
 
-def test_a_cached_tree_is_not_served_to_a_caller_who_may_only_read_definitions():
+@pytest.mark.parametrize("cached", [False, True])
+def test_a_caller_allowed_both_calls_is_served(cached):
     service, source = make(source_type=CheckedSource)
-    compare(service, PAIR)
-    assert source.probes == []  # the first caller loaded the trees with their own sign-in
-    request = CompareRequest(
-        tenantId=TENANT,
-        RequestInfo={"authToken": "good", "role": "definitions only"},
-        subjects=PAIR,
-    )
+    if cached:
+        compare(service, PAIR)
+    assert compare(service, PAIR, token="administrator")["comparable"] is True
+    assert len(locate(service, "administrator", "all")["trees"]) == 3
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_a_caller_allowed_relationships_only_is_served_without_definitions(cached):
+    service, source = make(source_type=CheckedSource)
+    if cached:
+        compare(service, PAIR)
+    result = compare(service, PAIR, token="distributor")
+    assert result["matrix"][0]["sharedUnits"] == 1
+    assert result["subjects"][0]["boundaryType"] == "HEALTH_FACILITY"
+    assert source.definition_calls == 0
+    assert locate(service, "distributor", ["HEALTH"])["trees"][0]["found"] is True
+    with pytest.raises(CrosswalkError, match="name them in hierarchyTypes") as error:
+        locate(service, "distributor", "all")
+    assert error.value.status == 401
+
+
+@pytest.mark.parametrize("cached", [False, True])
+@pytest.mark.parametrize("token", ["supervisor", "made-up", ""])
+def test_a_caller_allowed_neither_call_is_refused(cached, token):
+    service, source = make(source_type=CheckedSource)
+    if cached:
+        compare(service, PAIR)
+    loaded = source.tree_calls
     with pytest.raises(CrosswalkError) as error:
-        service.compare(request)
-    assert error.value.status == 403
-    assert source.probes == [("HEALTH", "COUNTRY")]
-    assert source.tree_calls == 2
+        compare(service, PAIR, token=token)
+    assert error.value.status == 401
+    assert source.tree_calls == loaded
+    with pytest.raises(CrosswalkError):
+        locate(service, token, "all")
 
 
-def test_the_sign_in_is_checked_on_every_request_and_trees_are_loaded_once():
+def test_access_is_checked_for_every_tree_on_every_request_and_trees_load_once():
     service, source = make(source_type=CheckedSource)
     for _ in range(3):
         compare(service, PAIR)
-    assert (source.definition_calls, source.tree_calls) == (3, 2)
-    assert len(source.probes) == 4  # one per tree on each of the two later requests
+    assert (source.definition_calls, source.tree_calls) == (0, 2)
+    assert source.probes == [("HEALTH", "COUNTRY"), ("LOGISTICS", "COUNTRY")] * 2
 
 
 def test_compare_names_its_source_and_returns_zones_and_matrix():

@@ -88,7 +88,7 @@ def test_zones_partition_the_union_and_the_matrix_agrees_with_plain_sets(trees):
 
 
 def test_an_empty_footprint_has_no_share():
-    empty = build_tree("demo", "EMPTY", [], None)
+    empty = build_tree("demo", "EMPTY", [])
     assert tree_overlap([empty, empty])[0]["commonWith"] == []
     assert tree_overlap([empty])[0]["leaves"] == 0
 
@@ -103,7 +103,7 @@ def test_each_tree_reports_the_share_of_its_leaves_that_are_common(trees):
 
 
 def test_trees_with_no_common_leaf_are_refused_and_partly_shared_ones_are_not(trees):
-    other = build_tree("demo", "ROADS", [{"code": "X1", "children": []}], None)
+    other = build_tree("demo", "ROADS", [{"code": "X1", "children": []}])
     reason = not_comparable_reason([trees["HEALTH"], trees["SCHOOLS"], other])
     assert "HEALTH" in reason and "ROADS" in reason
     assert not_comparable_reason([trees["HEALTH"]]) is None

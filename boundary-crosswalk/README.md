@@ -45,10 +45,7 @@ Rules the service follows:
 - **Every response names its source** (`source: shared codes`) and its atom kind.
 - **Computed on demand.** A loaded tree is kept per (tenant, hierarchy type) for a limited
   time, up to a cap on the number of trees. A lookup by code is a dictionary read.
-- **Sign-in is checked on every request.** The caller's `RequestInfo` is sent to the boundary
-  service's hierarchy definition search first. A tree that another request loaded is served
-  only after a small relationship search (top level only) with this caller's sign-in, so the
-  cache never decides who may read a tree.
+- **Sign-in is checked on every request.** See "Sign-in and access" below.
 
 ## Run it
 
@@ -91,6 +88,33 @@ HCM_URL=https://<hcm-host> .venv/bin/uvicorn app.main:app --port 8080
 
 Each request must then carry the caller's own HCM sign-in as `RequestInfo` (with `authToken`).
 The service forwards it to the boundary service and keeps no login of its own. It only reads.
+
+### Sign-in and access
+
+The service has no users or roles of its own. HCM decides, through the boundary service's
+relationship search, which is the call that returns a tree:
+
+- A tree that is not in the cache is loaded with the caller's sign-in. If HCM refuses, so
+  does this service, and nothing is cached.
+- A tree that an earlier request loaded is served only after a small relationship search
+  (top level only) with this caller's sign-in succeeds and returns a node.
+- This happens for every tree on every request. A request over two trees costs two small
+  HCM calls when both are cached.
+
+The hierarchy definition search is not used as a check, because HCM grants it separately.
+Verified on the sandbox:
+
+| Caller | Definition search | Relationship search | This service |
+|---|---|---|---|
+| Made-up token, or none | 401 | 401 | refused |
+| System administrator | allowed | allowed | served |
+| Distributor | 401 | allowed | served |
+| Health facility supervisor | 401 | 401 | refused |
+
+So that a caller without the definition search is still served, the order of levels is read
+from the tree itself: each node carries its boundary type. Definitions are asked for only by
+`/locate` with `"hierarchyTypes": "all"`, with the caller's own sign-in, and are never kept;
+a caller who may not list them is told to name the hierarchy types instead.
 
 ### Settings
 
@@ -217,9 +241,8 @@ and 502 when HCM fails. HCM's own error text is never passed on or logged.
   "repeated code" finding.
 - Every leaf weighs the same. Weighting by households needs counts, which arrive with the
   records mode.
-- The per-request sign-in checks rely on the boundary service refusing a false token, and
-  on its relationship search accepting `includeChildren=false` with a `boundaryType`. Both
-  have been tested against a stand-in, not yet against a live environment.
+- Level order comes from the tree, so a level that has no boundaries yet is not known to the
+  service, and a "ragged leaf" is judged against the lowest level that has boundaries.
 - The whole tree of a hierarchy type is loaded in one call and held in memory. That was
   enough for a tree of about ten thousand nodes; much larger trees are untested.
 - The cache is per process. Two copies of the service each load their own trees, and a
