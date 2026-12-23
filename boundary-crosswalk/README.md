@@ -148,6 +148,28 @@ Each request must then carry the caller's own HCM sign-in as `RequestInfo` (with
 The service forwards it to the boundary service and the project service and keeps no login
 of its own. It only reads.
 
+With `HCM_URL` set, the seed dataset is normally out of reach: every tenant is asked of HCM.
+`SEED_WITH_HCM=true` keeps it available beside the real tenants, for showing the service
+where it is deployed:
+
+- A tenant that has a folder in `SEED_DIR` is answered from the seed files, and HCM is never
+  asked about it. That includes its made-up records, tasks and geometry.
+- **The seed tenant needs no sign-in.** It holds nothing real, so there is nothing to
+  protect. No other tenant's access rule changes: a request for any other tenant without a
+  sign-in is refused exactly as before, and a test holds that.
+- Every answer about a seed tenant starts with `"dataIs": "made up: seed data for
+  demonstration, no real place, project, person or count"`. The same marker is there when the
+  service runs on seed data alone.
+- A seed tenant's id takes precedence: do not give a seed folder the id of a real tenant.
+
+### Deploying where few settings can be passed
+
+Some places pass a service only a handful of values at run time. For those, settings can be
+put in a `deploy.env` beside the Dockerfile before the image is built. It is read after
+`defaults.env` and before the environment, is copied into the image only when present, and is
+git-ignored: it describes one environment and must never be committed. `deploy.env.example`
+shows the shape. A setting name it does not know stops the service at start.
+
 Records mode is off unless `RECORDS_ENABLED=true`. The seed dataset has made-up records, so
 the local demo of records mode is `RECORDS_ENABLED=true .venv/bin/uvicorn app.main:app`.
 
@@ -227,6 +249,7 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `HCM_URL` | Environment address. Empty serves the seed dataset. |
 | `HCM_TIMEOUT_SECONDS` | Time allowed for one boundary service call. |
 | `SEED_DIR` | Folder of the seed dataset. |
+| `SEED_WITH_HCM` | Keeps seed tenants available, unsigned and marked as made up, when `HCM_URL` is set. Off by default. |
 | `BOUNDARY_DEFINITIONS_PATH`, `BOUNDARY_RELATIONSHIPS_PATH`, `BOUNDARY_DEFINITIONS_LIMIT` | The two boundary service calls used. |
 | `PROJECT_SEARCH_PATH`, `PROJECT_SEARCH_LIMIT` | The project search, and the most ids sent in one call. |
 | `TREE_CACHE_SECONDS`, `TREE_CACHE_MAX_TREES` | How long a loaded tree is kept, and how many. |
@@ -717,7 +740,8 @@ pairwise shares are overlap figures, and the response says so in `sharesAre`.
 
 ### `GET /health`
 
-Says whether data comes from the seed files or from HCM, and how many trees are cached.
+Says where data comes from (`dataFrom`), which made-up seed tenants are being served
+(`seedTenants`, empty when none), and how many trees are cached.
 
 ### Errors
 
