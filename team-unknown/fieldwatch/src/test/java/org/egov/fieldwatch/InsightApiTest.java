@@ -39,7 +39,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** The whole path from made-up flags to insights, with a made-up Claude. */
-@SpringBootTest(properties = {"fieldwatch.ai.enabled=true", "fieldwatch.ai.first-run-ms=86400000", "fieldwatch.day=2026-01-15"})
+@SpringBootTest(properties = {"fieldwatch.ai.enabled=true", "fieldwatch.ai.first-run-ms=86400000", "fieldwatch.day=2026-01-15",
+        "fieldwatch.tenant=aa"})
 @AutoConfigureMockMvc
 class InsightApiTest {
     private static EmbeddedPostgres postgres;
@@ -120,6 +121,33 @@ class InsightApiTest {
         insights("s2").andExpect(jsonPath("$.items.length()").value(0));
         insights("other").andExpect(jsonPath("$.items.length()").value(0)).andExpect(jsonPath("$.last_run").isEmpty());
         as("s2", post("/api/insights/" + id("d") + "/decision").content("{\"decision\":\"ACCEPT\"}")).andExpect(status().isNotFound());
+    }
+
+    ResultActions digit(String user, String path, String rest) throws Exception {
+        return mvc.perform(post("/fieldwatch/insight/v1/" + path + "?tenantId=aa").contentType("application/json")
+                .content(("{'RequestInfo':{'authToken':'" + TestUsers.signIn(mvc, user) + "'}" + rest + "}").replace('\'', '"')));
+    }
+
+    @Test
+    void theHcmStyleCallsDoTheSame() throws Exception {
+        digit("s1", "_create", "").andExpect(status().isForbidden()).andExpect(jsonPath("$.Errors[0].code").value("NOT_AUTHORIZED"));
+        digit("d", "_search", "").andExpect(status().isOk()).andExpect(jsonPath("$.TotalCount").value(0)).andExpect(jsonPath("$.lastRun").isEmpty())
+                .andExpect(jsonPath("$.aiOn").value(true)).andExpect(jsonPath("$.mayRun").value(true));
+        digit("d", "_create", "").andExpect(status().isAccepted()).andExpect(jsonPath("$.started").value(1));
+        await().until(() -> !insights("d").andReturn().getResponse().getContentAsString().contains("\"items\":[]"));
+        long id = id("d");
+        digit("s1", "_search", ",'Insight':{'status':'OPEN'}").andExpect(jsonPath("$.Insights[0].id").value(id)).andExpect(jsonPath("$.mayRun").value(false))
+                .andExpect(jsonPath("$.Insights[0].areaPath").value("d1/b1/a1/")).andExpect(jsonPath("$.Insights[0].flagIds.length()").value(6))
+                .andExpect(jsonPath("$.Insights[0].createdAt").isNumber()).andExpect(jsonPath("$.lastRun.startedAt").isNumber());
+        String insight = ",'Insight':{'id':" + id + "},'workflow':{'action':";
+        digit("s2", "_update", insight + "'ACCEPT'}").andExpect(jsonPath("$.Errors[0].code").value("NON_EXISTENT_ENTITY"));
+        digit("s1", "_update", insight + "'REJECT'}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].params[0]").value("workflow.reasonCode"));
+        digit("s1", "_update", ",'Insight':{},'workflow':{'action':'ACCEPT'}").andExpect(jsonPath("$.Errors[0].params[0]").value("Insight.id"));
+        digit("s1", "_update", insight + "'REJECT','reasonCode':'ALREADY_KNOWN','comments':'Seen'}").andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.Insight.status").value("REJECTED")).andExpect(jsonPath("$.Insight.comments").value("Seen"))
+                .andExpect(jsonPath("$.Insight.decidedBy").value("s1"));
+        digit("s1", "_update", insight + "'ACCEPT'}").andExpect(jsonPath("$.Errors[0].code").value("MISMATCHED_ROW_VERSION"));
+        digit("s1", "_search", ",'Insight':{'status':'REJECTED'}").andExpect(jsonPath("$.TotalCount").value(1));
     }
 
     @Test

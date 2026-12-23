@@ -1,8 +1,10 @@
 package org.egov.fieldwatch;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -40,6 +42,7 @@ class MetricsApiTest {
         postgres = EmbeddedPostgres.start();
         registry.add("spring.datasource.url", () -> postgres.getJdbcUrl("postgres", "postgres"));
         registry.add("fieldwatch.auth.users", TestUsers::all);
+        registry.add("fieldwatch.tenant", () -> "aa");
         registry.add("fieldwatch.day", () -> ""); // a day in the shell would stop the clock, and then there are no medians
     }
 
@@ -143,6 +146,33 @@ class MetricsApiTest {
         flag(RATE, DAY, "DISMISSED", 10, null);
         flag(RATE, DAY, "CLOSED", 10, 20);
         metrics("").andExpect(jsonPath("$.by_rule[0].flags").value(4)).andExpect(jsonPath("$.by_rule[0].dismissal_rate").value(0.5));
+    }
+
+    ResultActions digit(String tenant, String rest) throws Exception {
+        return mvc.perform(post("/fieldwatch/metrics/v1/_search?tenantId=" + tenant).contentType("application/json")
+                .content(("{'RequestInfo':{'authToken':'" + token + "'}" + rest + "}").replace('\'', '"')));
+    }
+
+    @Test
+    void theHcmStyleCallCountsTheSame() throws Exception {
+        for (int i = 1; i <= 5; i++) flag(RATE, DAY, "CLOSED", 10 * i, 60 * i);
+        flag(SKIP, DAY.plusDays(1), "NEW", null, null);
+        digit("aa", "").andExpect(status().isOk()).andExpect(jsonPath("$.ResponseInfo.status").value("successful"))
+                .andExpect(jsonPath("$.Metrics.asOf").isNumber()).andExpect(jsonPath("$.Metrics.current.flagsRaised").value(6))
+                .andExpect(jsonPath("$.Metrics.current.medianFlagToCloseMin").value(180.0)).andExpect(jsonPath("$.Metrics.current.dismissalRate").value(0.0))
+                .andExpect(jsonPath("$.Metrics.byRule[*].ruleId").value(contains(RATE, SKIP))).andExpect(jsonPath("$.Metrics.byRule[0].closed").value(5))
+                .andExpect(jsonPath("$.Metrics.byArea[0].coverageGaps").value(1));
+        digit("aa", ",'Metrics':{'fromDay':'2026-01-16'}").andExpect(jsonPath("$.Metrics.current.flagsRaised").value(1));
+        digit("aa", ",'Metrics':{'fromDay':'2026-01-16','toDay':'2026-01-15'}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.Errors[0].code").value("INVALID_ENTITY")).andExpect(jsonPath("$.Errors[0].params").value(contains("Metrics.fromDay", "Metrics.toDay")));
+    }
+
+    @Test
+    void flagsOfAnotherStateAreNotCounted() throws Exception {
+        flag(RATE, DAY, "NEW", null, null);
+        flag(HOURS, DAY, "NEW", null, null);
+        db.sql("UPDATE flag SET tenant = 'bb' WHERE rule_id = ?").param(HOURS).update();
+        metrics("").andExpect(jsonPath("$.current.flags_raised").value(1));
     }
 
     @Test

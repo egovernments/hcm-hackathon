@@ -58,6 +58,8 @@ and both use the same `FlagService`, so they can be mixed.
 | `/rule/v1/_search`, `/signal/v1/_search` | Rules with their status and history; what a rule can measure, with the allowed ranges |
 | `/rule/v1/_create`, `/rule/v1/_preview`, `/rule/v1/_update` | Save a draft, try it on the loaded day, approve or pause it. Campaign manager only |
 | `/flag/v1/_stream` | Live updates |
+| `/metrics/v1/_search` | The scoreboard in total, per rule and per area |
+| `/insight/v1/_search`, `/insight/v1/_update`, `/insight/v1/_create` | List AI insights, accept or reject one, start an analysis (district supervisor and up) |
 
 Four checks protect every call: a valid token, the user's own state, a role from
 [`role-actions.yaml`](src/main/resources/role-actions.yaml), and the flag's area and level. The first three are in

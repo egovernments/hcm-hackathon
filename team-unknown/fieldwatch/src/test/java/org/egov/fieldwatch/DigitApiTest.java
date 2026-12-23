@@ -117,7 +117,8 @@ class DigitApiTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/flag/v1/_search", "/flag/v1/_update", "/flag/v1/_stream", "/flag/summary/v1/_search", "/flag/activity/v1/_search",
-            "/supervisor/v1/_search", "/user/_logout"})
+            "/supervisor/v1/_search", "/user/_logout", "/metrics/v1/_search", "/insight/v1/_search", "/insight/v1/_create", "/insight/v1/_update", "/rule/v1/_search",
+            "/rule/v1/_create", "/rule/v1/_preview", "/rule/v1/_update", "/signal/v1/_search"})
     void everyCallChecksTokenStateAndRoleBeforeItsFields(String path) throws Exception {
         String good = token;
         token = "made-up";
