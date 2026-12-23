@@ -109,8 +109,8 @@ void main() {
     );
 
     expect(outcome, IntegratedRefreshOutcome.invalid);
-    expect(IntegratedConfigStore.cached('P1')!.config.interventions,
-        hasLength(3));
+    expect(
+        IntegratedConfigStore.cached('P1')!.config.interventions, hasLength(3));
   });
 
   test('a project whose list is empty removes the stored copy', () async {
@@ -135,8 +135,8 @@ void main() {
 
     expect(rampur!.config.interventions.map((e) => e.code),
         ['POLIO', 'SMC', 'BEDNET']);
-    expect(madhopur!.config.interventions.map((e) => e.code),
-        ['POLIO', 'VITA']);
+    expect(
+        madhopur!.config.interventions.map((e) => e.code), ['POLIO', 'VITA']);
   });
 
   test('each project has its own copy', () async {

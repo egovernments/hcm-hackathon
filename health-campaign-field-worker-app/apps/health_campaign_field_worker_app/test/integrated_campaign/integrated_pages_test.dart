@@ -56,9 +56,24 @@ void main() {
         village: 'RAMPUR',
         memberCount: 5,
         people: [
-          (id: 'IND-MOTHER', name: 'Sunita Devi', dob: '01/05/1996', gender: Gender.female),
-          (id: 'IND-BABY', name: 'Baby Devi', dob: '10/04/2026', gender: Gender.female),
-          (id: 'IND-CHILD', name: 'Ravi Devi', dob: '30/11/2022', gender: Gender.male),
+          (
+            id: 'IND-MOTHER',
+            name: 'Sunita Devi',
+            dob: '01/05/1996',
+            gender: Gender.female
+          ),
+          (
+            id: 'IND-BABY',
+            name: 'Baby Devi',
+            dob: '10/04/2026',
+            gender: Gender.female
+          ),
+          (
+            id: 'IND-CHILD',
+            name: 'Ravi Devi',
+            dob: '30/11/2022',
+            gender: Gender.male
+          ),
         ],
       )
       ..addHousehold(
@@ -80,15 +95,15 @@ void main() {
       expect(find.textContaining('Rampur'), findsOneWidget);
       expect(find.byKey(const Key('integrated-intervention-POLIO')),
           findsOneWidget);
-      expect(find.byKey(const Key('integrated-intervention-SMC')),
-          findsOneWidget);
+      expect(
+          find.byKey(const Key('integrated-intervention-SMC')), findsOneWidget);
       expect(find.byKey(const Key('integrated-intervention-BEDNET')),
           findsOneWidget);
       // Vitamin A is not in Rampur's list.
-      expect(find.byKey(const Key('integrated-intervention-VITA')),
-          findsNothing);
-      expect(find.text('Register now, delivery from 22 Jan 2027'),
-          findsOneWidget);
+      expect(
+          find.byKey(const Key('integrated-intervention-VITA')), findsNothing);
+      expect(
+          find.text('Register now, delivery from 22 Jan 2027'), findsOneWidget);
       expect(find.text('Delivery is live until 31 Mar 2027'), findsNWidgets(2));
       // Polio ×2 and nets ×2 are deliverable; SMC is not counted.
       expect(find.text("Delivered today's due: 0 of 4"), findsOneWidget);
@@ -132,8 +147,8 @@ void main() {
 
       expect(find.byKey(const Key('integrated-household-HH-DEVI')),
           findsOneWidget);
-      expect(find.byKey(const Key('integrated-household-HH-KHAN')),
-          findsNothing);
+      expect(
+          find.byKey(const Key('integrated-household-HH-KHAN')), findsNothing);
 
       await tester.enterText(
           find.byKey(const Key('integrated-search')), 'nobody');
@@ -155,8 +170,7 @@ void main() {
       expect(find.text('Not registered for this campaign'), findsNWidgets(2));
     });
 
-    testWidgets('register-new calls back and reloads the list',
-        (tester) async {
+    testWidgets('register-new calls back and reloads the list', (tester) async {
       await enrolEveryone();
       var calls = 0;
       await pump(
@@ -170,7 +184,12 @@ void main() {
               village: 'RAMPUR',
               memberCount: 1,
               people: [
-                (id: 'IND-NEW', name: 'New Family', dob: '01/01/1980', gender: null),
+                (
+                  id: 'IND-NEW',
+                  name: 'New Family',
+                  dob: '01/01/1980',
+                  gender: null
+                ),
               ],
             );
           },
@@ -181,8 +200,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(calls, 1);
-      expect(find.byKey(const Key('integrated-household-HH-NEW')),
-          findsOneWidget);
+      expect(
+          find.byKey(const Key('integrated-household-HH-NEW')), findsOneWidget);
     });
 
     testWidgets('localized text is used when a translation exists',
@@ -192,8 +211,8 @@ void main() {
         tester,
         IntegratedVillagePage(
           service: service(),
-          strings: IntegratedStrings((code) =>
-              code == 'INTEGRATED_SEARCH' ? 'नाम से खोजें' : code),
+          strings: IntegratedStrings(
+              (code) => code == 'INTEGRATED_SEARCH' ? 'नाम से खोजें' : code),
         ),
       );
 
@@ -240,8 +259,8 @@ void main() {
           findsOneWidget);
       expect(deliverButton('SMC', 'IND-BABY'), findsNothing);
       expect(deliverButton('SMC', 'IND-CHILD'), findsNothing);
-      expect(find.text('Registered. Delivery from 22 Jan 2027'),
-          findsNWidgets(2));
+      expect(
+          find.text('Registered. Delivery from 22 Jan 2027'), findsNWidgets(2));
       // The adult has nothing of her own.
       expect(find.byKey(const Key('integrated-line-POLIO-IND-MOTHER')),
           findsNothing);
@@ -364,8 +383,8 @@ void main() {
       final visit = (await s.loadHousehold('HH-DEVI'))!;
       await s.recordDelivery(
         visit,
-        visit.lines.firstWhere((l) =>
-            l.intervention.code == 'POLIO' && l.subjectId == 'IND-BABY'),
+        visit.lines.firstWhere(
+            (l) => l.intervention.code == 'POLIO' && l.subjectId == 'IND-BABY'),
         const DeliveryEntry(quantities: {'PVAR-OPV': 1}),
       );
 
@@ -385,8 +404,8 @@ void main() {
       final visit = (await s.loadHousehold('HH-DEVI'))!;
       await s.recordDelivery(
         visit,
-        visit.lines.firstWhere((l) =>
-            l.intervention.code == 'POLIO' && l.subjectId == 'IND-BABY'),
+        visit.lines.firstWhere(
+            (l) => l.intervention.code == 'POLIO' && l.subjectId == 'IND-BABY'),
         const DeliveryEntry(quantities: {'PVAR-OPV': 1}),
       );
 
@@ -407,8 +426,8 @@ void main() {
     testWidgets('a missing family shows a message', (tester) async {
       await open(tester, 'NOPE');
 
-      expect(find.text('This family is no longer on the device.'),
-          findsOneWidget);
+      expect(
+          find.text('This family is no longer on the device.'), findsOneWidget);
     });
   });
 }

@@ -63,7 +63,12 @@ void main() {
         village: 'RAMPUR',
         memberCount: 5,
         people: [
-          (id: 'R-MOTHER', name: 'Sunita Devi', dob: '01/05/1996', gender: null),
+          (
+            id: 'R-MOTHER',
+            name: 'Sunita Devi',
+            dob: '01/05/1996',
+            gender: null
+          ),
           (id: 'R-CHILD', name: 'Ravi Devi', dob: '30/11/2022', gender: null),
         ],
       )
@@ -72,7 +77,12 @@ void main() {
         village: 'MADHOPUR',
         memberCount: 5,
         people: [
-          (id: 'M-MOTHER', name: 'Anita Verma', dob: '11/11/1993', gender: null),
+          (
+            id: 'M-MOTHER',
+            name: 'Anita Verma',
+            dob: '11/11/1993',
+            gender: null
+          ),
           (id: 'M-CHILD', name: 'Kabir Verma', dob: '05/12/2024', gender: null),
           (id: 'M-BABY', name: 'Tara Verma', dob: '20/08/2026', gender: null),
         ],

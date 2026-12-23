@@ -400,9 +400,9 @@ class _DeliverySheetState extends State<_DeliverySheet> {
                   key: Key('integrated-minus-${product.productVariantId}'),
                   icon: const Icon(Icons.remove_circle_outline),
                   onPressed: _quantities[product.productVariantId]! > 1
-                      ? () => setState(() => _quantities[
-                              product.productVariantId] =
-                          _quantities[product.productVariantId]! - 1)
+                      ? () => setState(() =>
+                          _quantities[product.productVariantId] =
+                              _quantities[product.productVariantId]! - 1)
                       : null,
                 ),
                 Text(
@@ -413,12 +413,12 @@ class _DeliverySheetState extends State<_DeliverySheet> {
                 IconButton(
                   key: Key('integrated-plus-${product.productVariantId}'),
                   icon: const Icon(Icons.add_circle_outline),
-                  onPressed: _quantities[product.productVariantId]! <
-                          product.quantity
-                      ? () => setState(() => _quantities[
-                              product.productVariantId] =
-                          _quantities[product.productVariantId]! + 1)
-                      : null,
+                  onPressed:
+                      _quantities[product.productVariantId]! < product.quantity
+                          ? () => setState(() =>
+                              _quantities[product.productVariantId] =
+                                  _quantities[product.productVariantId]! + 1)
+                          : null,
                 ),
               ],
             ),

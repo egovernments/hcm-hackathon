@@ -213,10 +213,13 @@ class IntegratedVisitService {
       context.projectId,
       enrolments.map((e) => e.clientReferenceId).toList(),
     );
-    final deliveries = tasks.map(deliveryFromTask).whereType<RecordedDelivery>();
+    final deliveries =
+        tasks.map(deliveryFromTask).whereType<RecordedDelivery>();
     final deliveriesBySubject = <String, List<RecordedDelivery>>{};
     for (final delivery in deliveries) {
-      deliveriesBySubject.putIfAbsent(delivery.subjectId, () => []).add(delivery);
+      deliveriesBySubject
+          .putIfAbsent(delivery.subjectId, () => [])
+          .add(delivery);
     }
 
     final current = now;
@@ -224,8 +227,8 @@ class IntegratedVisitService {
     for (final household in households) {
       final householdId = household.clientReferenceId;
       final people = <VisitPerson>[];
-      for (final member
-          in membersByHousehold[householdId] ?? const <HouseholdMemberModel>[]) {
+      for (final member in membersByHousehold[householdId] ??
+          const <HouseholdMemberModel>[]) {
         final individual = individuals[member.individualClientReferenceId];
         if (individual == null || individual.isDeleted == true) continue;
         people.add(personFromIndividual(

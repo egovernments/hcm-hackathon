@@ -430,9 +430,8 @@ class VillageSummary {
       tallies.fold(0, (sum, tally) => sum + tally.delivered + tally.due);
 
   /// Null when nothing is deliverable yet.
-  double? get combinedCoverage => combinedDeliverable == 0
-      ? null
-      : combinedDelivered / combinedDeliverable;
+  double? get combinedCoverage =>
+      combinedDeliverable == 0 ? null : combinedDelivered / combinedDeliverable;
 }
 
 extension VillageSummaryBuilder on VisitPlanner {

@@ -16,8 +16,7 @@ class IntegratedStrings {
     'INTEGRATED_VISIT_TITLE': 'Integrated visit',
     'INTEGRATED_TODAY_IN_VILLAGE': 'In this village',
     'INTEGRATED_SETTINGS_FROM': 'Settings downloaded on {date}',
-    'INTEGRATED_NOTHING_ACTIVE':
-        'No intervention is set up for this project.',
+    'INTEGRATED_NOTHING_ACTIVE': 'No intervention is set up for this project.',
     'INTEGRATED_PHASE_LIVE': 'Delivery is live',
     'INTEGRATED_PHASE_LIVE_UNTIL': 'Delivery is live until {date}',
     'INTEGRATED_PHASE_UPCOMING': 'Register now, delivery from {date}',
@@ -28,7 +27,8 @@ class IntegratedStrings {
     'INTEGRATED_SEARCH': 'Search by name',
     'INTEGRATED_FILTER_ALL': 'All ({n})',
     'INTEGRATED_FILTER_DUE': 'Due now ({n})',
-    'INTEGRATED_NO_HOUSEHOLDS': 'No families are registered in this village yet.',
+    'INTEGRATED_NO_HOUSEHOLDS':
+        'No families are registered in this village yet.',
     'INTEGRATED_NO_MATCH': 'No family matches.',
     'INTEGRATED_REGISTER_NEW': 'Register a new family',
     'INTEGRATED_MEMBERS': '{n} members',

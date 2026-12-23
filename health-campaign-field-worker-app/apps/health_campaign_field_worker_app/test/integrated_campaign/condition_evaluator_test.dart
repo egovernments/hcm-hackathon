@@ -108,8 +108,7 @@ void main() {
       );
     });
 
-    test('a missing variable is ignored when it cannot change the answer',
-        () {
+    test('a missing variable is ignored when it cannot change the answer', () {
       expect(eval('age<60 or memberCount>2', {'memberCount': 5}), isTrue);
       expect(eval('age<60 and memberCount>2', {'memberCount': 1}), isFalse);
     });

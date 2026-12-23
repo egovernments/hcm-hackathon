@@ -193,8 +193,8 @@ void main() {
       );
 
       expect(lineOf(lines, 'POLIO', 'IND-BABY').status, VisitLineStatus.done);
-      expect(lineOf(lines, 'POLIO', 'IND-CHILD').status,
-          VisitLineStatus.closed);
+      expect(
+          lineOf(lines, 'POLIO', 'IND-CHILD').status, VisitLineStatus.closed);
     });
 
     test('someone not eligible stays not eligible, not closed', () {
@@ -355,8 +355,8 @@ void main() {
 
     IntegratedCampaignConfig withCondition(int index, String condition) {
       final json = sampleConfigJson();
-      final criteria =
-          (json[index] as Map<String, dynamic>)['doseCriteria'] as List<dynamic>;
+      final criteria = (json[index] as Map<String, dynamic>)['doseCriteria']
+          as List<dynamic>;
       (criteria.first as Map<String, dynamic>)['condition'] = condition;
 
       return IntegratedCampaignConfig.parse(json).config!;
@@ -409,8 +409,7 @@ void main() {
     });
 
     test('due, waiting and delivered are counted per delivery', () {
-      final summary =
-          summaryAt(dec22, [delivered('POLIO', 'IND-BABY', dec22)]);
+      final summary = summaryAt(dec22, [delivered('POLIO', 'IND-BABY', dec22)]);
 
       expect(tally(summary, 'POLIO').delivered, 1);
       expect(tally(summary, 'POLIO').due, 1);

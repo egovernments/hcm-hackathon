@@ -55,7 +55,8 @@ String describeLine(IntegratedStrings t, VisitLine line) {
           ? t('INTEGRATED_STATUS_DONE')
           : t('INTEGRATED_STATUS_DONE_ON', {'date': formatDay(on)});
     case VisitLineStatus.needsInfo:
-      return t('INTEGRATED_STATUS_NEEDS_INFO', {'what': line.missingInfo ?? ''});
+      return t(
+          'INTEGRATED_STATUS_NEEDS_INFO', {'what': line.missingInfo ?? ''});
     case VisitLineStatus.closed:
       final closed = line.closedOn;
 

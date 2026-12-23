@@ -174,7 +174,8 @@ class _DemoHomeState extends State<DemoHome> {
     final byVariable = <String, List<String>>{};
     for (final intervention in _config.interventions) {
       for (final criterion in intervention.criteria) {
-        for (final name in ConditionEvaluator.variablesIn(criterion.condition)) {
+        for (final name
+            in ConditionEvaluator.variablesIn(criterion.condition)) {
           final list = byVariable.putIfAbsent(name, () => []);
           if (!list.contains(intervention.name)) list.add(intervention.name);
         }
@@ -206,30 +207,33 @@ class _DemoHomeState extends State<DemoHome> {
       ),
       clock: () => _dates[_date]!,
     );
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => IntegratedVillagePage(
-          service: service,
-          settingsSavedAt: DateTime(2026, 12, 21).millisecondsSinceEpoch,
-          onRegisterNew: (pageContext) async {
-            // Stands in for the app's registration form.
-            final family = await Navigator.of(pageContext).push<DemoFamily>(
-              MaterialPageRoute(
-                builder: (_) => DemoRegisterPage(
-                  village: _villages[_village]!,
-                  use: _questionUse(),
-                ),
-              ),
-            );
-            if (family == null) return;
-            final id = 'NEW-${_data.households.length + 1}';
-            _data.addFamily(id, _village, family.memberCount, family.people);
-            final visit = await service.loadHousehold('HH-$id');
-            if (visit != null) await service.ensureEnrolled(visit);
-          },
-        ),
-      ),
-    ).then((_) => setState(() {}));
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => IntegratedVillagePage(
+              service: service,
+              settingsSavedAt: DateTime(2026, 12, 21).millisecondsSinceEpoch,
+              onRegisterNew: (pageContext) async {
+                // Stands in for the app's registration form.
+                final family = await Navigator.of(pageContext).push<DemoFamily>(
+                  MaterialPageRoute(
+                    builder: (_) => DemoRegisterPage(
+                      village: _villages[_village]!,
+                      use: _questionUse(),
+                    ),
+                  ),
+                );
+                if (family == null) return;
+                final id = 'NEW-${_data.households.length + 1}';
+                _data.addFamily(
+                    id, _village, family.memberCount, family.people);
+                final visit = await service.loadHousehold('HH-$id');
+                if (visit != null) await service.ensureEnrolled(visit);
+              },
+            ),
+          ),
+        )
+        .then((_) => setState(() {}));
   }
 
   @override
@@ -320,20 +324,39 @@ class _MemoryData implements IntegratedDataSource {
   final taskRecords = <TaskModel>[];
 
   void seed() {
-    addFamily('DEVI', 'RAMPUR', 5, const [
-      DemoPerson(name: 'Sunita Devi', dateOfBirth: '01/05/1996', female: true),
-      DemoPerson(name: 'Ravi Devi', dateOfBirth: '30/11/2022', female: false),
-    ], enrol: true);
-    addFamily('VERMA', 'MADHOPUR', 4, const [
-      DemoPerson(name: 'Anita Verma', dateOfBirth: '11/11/1993', female: true),
-      DemoPerson(name: 'Kabir Verma', dateOfBirth: '05/12/2024', female: false),
-    ], enrol: true);
-    addFamily('TIWARI', 'DEVGAON', 3, const [
-      DemoPerson(
-          name: 'Ramesh Tiwari', dateOfBirth: '09/09/1980', female: false),
-      DemoPerson(
-          name: 'Chhotu Tiwari', dateOfBirth: '18/07/2024', female: false),
-    ], enrol: true);
+    addFamily(
+        'DEVI',
+        'RAMPUR',
+        5,
+        const [
+          DemoPerson(
+              name: 'Sunita Devi', dateOfBirth: '01/05/1996', female: true),
+          DemoPerson(
+              name: 'Ravi Devi', dateOfBirth: '30/11/2022', female: false),
+        ],
+        enrol: true);
+    addFamily(
+        'VERMA',
+        'MADHOPUR',
+        4,
+        const [
+          DemoPerson(
+              name: 'Anita Verma', dateOfBirth: '11/11/1993', female: true),
+          DemoPerson(
+              name: 'Kabir Verma', dateOfBirth: '05/12/2024', female: false),
+        ],
+        enrol: true);
+    addFamily(
+        'TIWARI',
+        'DEVGAON',
+        3,
+        const [
+          DemoPerson(
+              name: 'Ramesh Tiwari', dateOfBirth: '09/09/1980', female: false),
+          DemoPerson(
+              name: 'Chhotu Tiwari', dateOfBirth: '18/07/2024', female: false),
+        ],
+        enrol: true);
   }
 
   String nameOf(String id) {
@@ -341,8 +364,7 @@ class _MemoryData implements IntegratedDataSource {
       if (person.clientReferenceId == id) return person.name?.givenName ?? id;
     }
     for (final member in members) {
-      if (member.householdClientReferenceId == id &&
-          member.isHeadOfHousehold) {
+      if (member.householdClientReferenceId == id && member.isHeadOfHousehold) {
         return '${nameOf(member.individualClientReferenceId ?? '')} family';
       }
     }
@@ -417,9 +439,7 @@ class _MemoryData implements IntegratedDataSource {
 
   @override
   Future<List<HouseholdMemberModel>> membersOf(List<String> ids) async =>
-      members
-          .where((m) => ids.contains(m.householdClientReferenceId))
-          .toList();
+      members.where((m) => ids.contains(m.householdClientReferenceId)).toList();
 
   @override
   Future<List<IndividualModel>> individuals(List<String> ids) async =>

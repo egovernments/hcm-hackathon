@@ -82,7 +82,12 @@ void main() {
         village: 'SITAPUR',
         memberCount: 3,
         people: [
-          (id: 'IND-ELSE', name: 'Other Village', dob: '01/06/2024', gender: null),
+          (
+            id: 'IND-ELSE',
+            name: 'Other Village',
+            dob: '01/06/2024',
+            gender: null
+          ),
         ],
       );
   });
@@ -104,8 +109,7 @@ void main() {
 
     test('dates of birth and gender reach the planner', () async {
       final visit = await serviceFor('RAMPUR').loadHousehold('HH-DEVI');
-      final baby =
-          visit!.planned.members.firstWhere((m) => m.id == 'IND-BABY');
+      final baby = visit!.planned.members.firstWhere((m) => m.id == 'IND-BABY');
 
       expect(baby.dateOfBirth, DateTime(2026, 4, 10));
       expect(baby.gender, 'FEMALE');
@@ -167,8 +171,8 @@ void main() {
       final service = serviceFor('RAMPUR');
       final visit = await service.loadHousehold('HH-DEVI');
 
-      expect(visit!.unenrolledSubjectIds,
-          ['IND-MOTHER', 'IND-BABY', 'IND-CHILD']);
+      expect(
+          visit!.unenrolledSubjectIds, ['IND-MOTHER', 'IND-BABY', 'IND-CHILD']);
       expect(await service.ensureEnrolled(visit), 3);
 
       final enrolment = data.enrolmentRecords.first;
@@ -187,14 +191,13 @@ void main() {
     });
 
     test('per-household project: one enrolment for the household', () async {
-      final service =
-          serviceFor('RAMPUR', type: BeneficiaryType.household);
+      final service = serviceFor('RAMPUR', type: BeneficiaryType.household);
       final visit = await service.loadHousehold('HH-DEVI');
 
       expect(visit!.unenrolledSubjectIds, ['HH-DEVI']);
       expect(await service.ensureEnrolled(visit), 1);
-      expect(data.enrolmentRecords.single.beneficiaryClientReferenceId,
-          'HH-DEVI');
+      expect(
+          data.enrolmentRecords.single.beneficiaryClientReferenceId, 'HH-DEVI');
 
       final again = await service.loadHousehold('HH-DEVI');
       expect(again!.unenrolledSubjectIds, isEmpty);
@@ -387,10 +390,8 @@ void main() {
   });
 
   group('per-household project', () {
-    test('each member\'s delivery is kept apart under one enrolment',
-        () async {
-      final service =
-          serviceFor('RAMPUR', type: BeneficiaryType.household);
+    test('each member\'s delivery is kept apart under one enrolment', () async {
+      final service = serviceFor('RAMPUR', type: BeneficiaryType.household);
       await service.ensureEnrolled((await service.loadHousehold('HH-DEVI'))!);
       final visit = (await service.loadHousehold('HH-DEVI'))!;
 
@@ -449,14 +450,17 @@ void main() {
       final smcLines =
           visit.lines.where((l) => l.intervention.code == 'SMC').toList();
       expect(
-        smcLines.where((l) => l.status == VisitLineStatus.due).map((l) => l.subjectId),
+        smcLines
+            .where((l) => l.status == VisitLineStatus.due)
+            .map((l) => l.subjectId),
         ['IND-BABY', 'IND-CHILD'],
       );
       // December's deliveries are still done.
       expect(lineOf(visit, 'POLIO', 'IND-BABY').status, VisitLineStatus.done);
       expect(lineOf(visit, 'BEDNET', 'HH-DEVI').status, VisitLineStatus.done);
 
-      for (final line in smcLines.where((l) => l.status == VisitLineStatus.due)) {
+      for (final line
+          in smcLines.where((l) => l.status == VisitLineStatus.due)) {
         await service.recordDelivery(
           visit,
           line,

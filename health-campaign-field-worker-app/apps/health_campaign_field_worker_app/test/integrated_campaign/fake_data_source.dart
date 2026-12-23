@@ -21,9 +21,7 @@ class FakeIntegratedDataSource implements IntegratedDataSource {
 
   @override
   Future<List<HouseholdMemberModel>> membersOf(List<String> ids) async =>
-      members
-          .where((m) => ids.contains(m.householdClientReferenceId))
-          .toList();
+      members.where((m) => ids.contains(m.householdClientReferenceId)).toList();
 
   @override
   Future<List<IndividualModel>> individuals(List<String> ids) async =>
@@ -85,15 +83,15 @@ class FakeIntegratedDataSource implements IntegratedDataSource {
     for (var i = 0; i < people.length; i++) {
       final person = people[i];
       this.people.add(IndividualModel(
-        clientReferenceId: person.id,
-        tenantId: 'mz',
-        dateOfBirth: person.dob,
-        gender: person.gender,
-        name: NameModel(
-          individualClientReferenceId: person.id,
-          givenName: person.name,
-        ),
-      ));
+            clientReferenceId: person.id,
+            tenantId: 'mz',
+            dateOfBirth: person.dob,
+            gender: person.gender,
+            name: NameModel(
+              individualClientReferenceId: person.id,
+              givenName: person.name,
+            ),
+          ));
       members.add(HouseholdMemberModel(
         clientReferenceId: 'MEM-${person.id}',
         householdClientReferenceId: id,

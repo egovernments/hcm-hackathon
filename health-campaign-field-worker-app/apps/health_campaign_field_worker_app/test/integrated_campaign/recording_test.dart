@@ -3,7 +3,6 @@
 // run. To record, from the app folder:
 //   test/integrated_campaign/record_videos.sh
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -13,10 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:health_campaign_field_worker_app/integrated_campaign/demo/demo_main.dart';
 
 const _frame = Duration(milliseconds: 40);
-const _dec = '22 Dec 2026';
 const _jan = '22 Jan 2027';
 const _feb = '5 Feb 2027';
-const _apr = '5 Apr 2027';
 
 Future<void> _loadFonts() async {
   final flutterRoot = Platform.environment['FLUTTER_ROOT'] ??

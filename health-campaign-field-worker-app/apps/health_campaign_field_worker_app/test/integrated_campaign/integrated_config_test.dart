@@ -21,10 +21,10 @@ void main() {
     test('beneficiaryType says who receives it', () {
       final config = sampleConfig();
 
-      expect(config.intervention('POLIO')!.target,
-          InterventionTarget.individual);
-      expect(config.intervention('BEDNET')!.target,
-          InterventionTarget.household);
+      expect(
+          config.intervention('POLIO')!.target, InterventionTarget.individual);
+      expect(
+          config.intervention('BEDNET')!.target, InterventionTarget.household);
     });
 
     test('rules, products and perMembers are read', () {
@@ -33,8 +33,8 @@ void main() {
       final nets = config.intervention('BEDNET')!;
 
       expect(smc.criteria.map((c) => c.condition), ['3<=age<12', '12<=age<60']);
-      expect(smc.criteria.last.products.single.productVariantId,
-          'PVAR-SPAQ-150');
+      expect(
+          smc.criteria.last.products.single.productVariantId, 'PVAR-SPAQ-150');
       expect(nets.criteria.single.perMembers, 2);
     });
 
@@ -66,7 +66,8 @@ void main() {
       final again =
           IntegratedCampaignConfig.parse(sampleConfig().toJson()).config!;
 
-      expect(again.interventions.map((e) => e.code), ['POLIO', 'SMC', 'BEDNET']);
+      expect(
+          again.interventions.map((e) => e.code), ['POLIO', 'SMC', 'BEDNET']);
       expect(again.intervention('SMC')!.startDate,
           sampleConfig().intervention('SMC')!.startDate);
       expect(again.intervention('BEDNET')!.criteria.single.perMembers, 2);
@@ -124,25 +125,26 @@ void main() {
         smc.phaseAt(DateTime(2027, 4, 1, 0, 0, 1).millisecondsSinceEpoch),
         InterventionPhase.closed,
       );
-      expect(smc.phaseAt(apr5.millisecondsSinceEpoch), InterventionPhase.closed);
+      expect(
+          smc.phaseAt(apr5.millisecondsSinceEpoch), InterventionPhase.closed);
     });
 
     test('without a start date it is live from the beginning', () {
       final json = sampleConfigJson();
       first(json).remove('startDate');
-      final polio = IntegratedCampaignConfig.parse(json).config!.interventions
-          .first;
+      final polio =
+          IntegratedCampaignConfig.parse(json).config!.interventions.first;
 
       expect(polio.phaseAt(0), InterventionPhase.live);
-      expect(polio.phaseAt(apr5.millisecondsSinceEpoch),
-          InterventionPhase.closed);
+      expect(
+          polio.phaseAt(apr5.millisecondsSinceEpoch), InterventionPhase.closed);
     });
 
     test('without an end date it never closes', () {
       final json = sampleConfigJson();
       first(json).remove('endDate');
-      final polio = IntegratedCampaignConfig.parse(json).config!.interventions
-          .first;
+      final polio =
+          IntegratedCampaignConfig.parse(json).config!.interventions.first;
 
       expect(
         polio.phaseAt(DateTime(2040).millisecondsSinceEpoch),
@@ -162,7 +164,8 @@ void main() {
     }
 
     void expectPolioSkipped(IntegratedConfigParseResult result, String hint) {
-      expect(result.config!.interventions.map((e) => e.code), ['SMC', 'BEDNET']);
+      expect(
+          result.config!.interventions.map((e) => e.code), ['SMC', 'BEDNET']);
       expect(result.problems.join('\n'), contains(hint));
     }
 
@@ -173,8 +176,8 @@ void main() {
     test('a missing or unknown beneficiaryType skips the entry', () {
       expectPolioSkipped(
           parseWith((p) => p.remove('beneficiaryType')), 'beneficiaryType');
-      expectPolioSkipped(
-          parseWith((p) => p['beneficiaryType'] = 'VILLAGE'), 'beneficiaryType');
+      expectPolioSkipped(parseWith((p) => p['beneficiaryType'] = 'VILLAGE'),
+          'beneficiaryType');
     });
 
     test('an unreadable date skips the entry instead of opening delivery', () {
@@ -229,7 +232,12 @@ void main() {
       });
 
       expect(
-        result.config!.intervention('POLIO')!.criteria.single.products.single
+        result.config!
+            .intervention('POLIO')!
+            .criteria
+            .single
+            .products
+            .single
             .quantity,
         1,
       );
