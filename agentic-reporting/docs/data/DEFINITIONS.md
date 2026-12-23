@@ -107,7 +107,8 @@ Check in this order; the first that fits wins.
 | **Synced by end of day** | phones with a sync by midnight that day ÷ phones expected | Sync rate with one campaign day chosen |
 | Sync delay | time arrived − time recorded | Use the median: one lost phone distorts an average |
 | Attendance | staff marked present ÷ staff enrolled, per day | DIGIT counts exit marks |
-| Duplicates | records after the first for the same person or household and cycle | Shown apart. Say whether coverage includes them |
+| Duplicates | records of a child or household already treated in that cycle, or the same result entered again on the same day | Shown apart. Say whether coverage includes them. A second visit after "absent" or "refused" isn't a duplicate. **Known limit:** if there are two real visits on one day with the same result, the second is marked as a duplicate |
+| Not treated | visits that ended without giving anything | Visits, not children: a child treated on a later visit still counts here for the earlier one |
 | Area needs a look | worse than its campaign by 3 standard errors **and** 10 points, with 30 or more records | **Ours** |
 
 ## Always

@@ -46,6 +46,7 @@ Pick a person at the top right. There is no password: this is a simulation of ro
 
 - It was not tested with field users. French needs a native speaker's check.
 - It has no https and no backups.
+- If the same child or household is really visited twice on one day with the same result, such as absent twice, the second visit is wrongly marked as a duplicate.
 - The open points of the access rules are in the [README](README.md#known-limits-of-the-access-rules).
 
 ## How it uses HCM and DIGIT

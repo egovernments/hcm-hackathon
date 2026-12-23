@@ -34,7 +34,7 @@ export default [
   ["outcome", "Visit result", "Treated, or why not: refused, absent, house closed, no stock and so on"],
   ["child_age", "Child's age at the visit", "Age group on the day of the visit. SMC only"],
   ["visit_gender", "Child's gender", "Gender of the child visited. SMC only"],
-  ["duplicate", "Duplicate record", "Whether the same child or household was already recorded in this cycle", I],
+  ["duplicate", "Duplicate record", "Whether the child or household was already treated in this cycle, or the same result was entered again on the same day", I],
   ["visit_id", "Visit record", "The code of one visit record", P],
   ["product", "Product", "The medicine pack or net"],
   ["non_delivery_reason", "Why not given", "The reason recorded when an item was not given"],

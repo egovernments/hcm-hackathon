@@ -239,7 +239,7 @@ dimensions:
   - { key: outcome, entity: tasks, field: outcome, label: "Visit result", type: enum, hint: "Treated, or why not: Refused, Absent, House closed, Ineligible, Referred, Migrated, Died, No stock, Vomited or failed.", synonyms: ["reason for non-administration", "reason not treated"] }
   - { key: child_age, entity: tasks, field: child_age, label: "Child's age at the visit", type: enum, hint: "SMC only." }
   - { key: visit_gender, entity: tasks, field: gender, label: "Child's gender (visits)", type: enum }
-  - { key: duplicate, entity: tasks, sql: "CASE WHEN duplicate THEN 'Yes' ELSE 'No' END", label: "Duplicate record", type: enum, hint: "A second record of the same child or household in the same cycle." }
+  - { key: duplicate, entity: tasks, sql: "CASE WHEN duplicate THEN 'Yes' ELSE 'No' END", label: "Duplicate record", type: enum, hint: "The child or household was already treated in this cycle, or the same result was entered again on the same day." }
   - { key: visit_id, entity: tasks, field: id, label: "Visit record" }
   - { key: product, entity: resources, field: product, label: "Product", synonyms: ["medicine", "item", "SPAQ", "net"], also: { stock_movements: { field: product }, stock_days: { field: product }, stock_balances: { field: product } } }
   - { key: non_delivery_reason, entity: resources, field: reasonifnotdelivered, label: "Reason not delivered" }
