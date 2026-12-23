@@ -193,7 +193,7 @@ class DigitApiTest {
     @Test
     void refusedChangesUseTheHcmCodes() throws Exception {
         fails(update(1, "},'workflow':{'action':'DISMISS'}"), 400, "MISSING_FIELD")
-                .andExpect(jsonPath("$.Errors[0].params").value(contains("workflow.reasonCode", "workflow.comments")));
+                .andExpect(jsonPath("$.Errors[0].params").value(contains("workflow.reasonCode")));
         fails(update(1, "},'workflow':{'action':'CLOSE'}"), 400, "MOVE_NOT_ALLOWED");
         fails(update(9, "},'workflow':{'action':'START_REVIEW'}"), 400, "MISMATCHED_ROW_VERSION");
         fails(update(1, "}"), 400, "MISSING_FIELD");
@@ -229,6 +229,20 @@ class DigitApiTest {
         long second = raise("R-HOURS-01", "W-1", "d1/b1/a1/");
         call("/flag/activity/v1/_search?tenantId=aa", "'Activity':{'flagId':" + id + "}").andExpect(jsonPath("$.Activity.workerRef").value("W-1"))
                 .andExpect(jsonPath("$.Activity.day").value("2026-01-15")).andExpect(jsonPath("$.Activity.otherFlagIds").value(contains((int) second)));
+    }
+
+    @Test
+    void aReasonIsEnoughToDismissAndTheWorkersOtherFlagsShowIt() throws Exception {
+        update(1, "},'workflow':{'action':'DISMISS','reasonCode':'BULK_ENTRY'}").andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.Flag.status").value("DISMISSED"));
+        long second = raise("R-HOURS-01", "W-1", "d1/b1/a1/");
+        raise("R-SYNC-01", "W-1", "d1/b1/a10/"); // outside this supervisor's area, so it stays hidden
+        call("/flag/activity/v1/_search?tenantId=aa", "'Activity':{'flagId':" + second + "}")
+                .andExpect(jsonPath("$.Activity.otherFlags[*].id").value(contains((int) id)))
+                .andExpect(jsonPath("$.Activity.otherFlags[0].status").value("DISMISSED"))
+                .andExpect(jsonPath("$.Activity.otherFlags[0].reasonCode").value("BULK_ENTRY"))
+                .andExpect(jsonPath("$.Activity.otherFlags[0].title").isNotEmpty())
+                .andExpect(jsonPath("$.Activity.otherFlags[0].eventAt").value(NOW.toEpochMilli()));
     }
 
     @Test

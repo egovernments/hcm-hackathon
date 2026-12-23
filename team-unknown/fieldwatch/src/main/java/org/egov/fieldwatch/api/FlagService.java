@@ -7,11 +7,14 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.checks.Delivery;
+import org.egov.fieldwatch.checks.Peers;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.springframework.stereotype.Service;
@@ -66,10 +69,7 @@ public class FlagService {
         if (move.requiredContext != null && context.path(move.requiredContext).asText().isBlank()) {
             missing.add("context." + move.requiredContext);
         }
-        if (move == Move.DISMISS) {
-            if (request.reasonCode() == null) missing.add("reason_code");
-            if (request.note() == null || request.note().isBlank()) missing.add("note");
-        }
+        if (move == Move.DISMISS && request.reasonCode() == null) missing.add("reason_code");
         if (!missing.isEmpty()) {
             throw new ApiException(422, "MISSING_FIELD", "Fill in the missing fields first.", missing.toArray(String[]::new));
         }
@@ -90,14 +90,31 @@ public class FlagService {
 
     public Dto.Activity activity(long id, Viewer viewer) {
         Dto.Flag flag = get(id, viewer);
-        List<Delivery> own = day.arrivedBy(day.now()).stream()
-                .filter(d -> flag.workerRef() != null ? d.workerRef().equals(flag.workerRef()) : d.areaPath().equals(flag.areaPath()))
+        List<Delivery> thatDay = day.arrivedBy(day.now()).stream()
                 .filter(d -> LocalDate.ofInstant(d.occurredAt(), zone).equals(flag.day())).toList();
+        List<Delivery> own = thatDay.stream()
+                .filter(d -> flag.workerRef() != null ? d.workerRef().equals(flag.workerRef()) : d.areaPath().equals(flag.areaPath())).toList();
         List<Dto.HourCount> hours = own.stream()
                 .collect(Collectors.groupingBy(d -> d.occurredAt().atZone(zone).getHour(), TreeMap::new, Collectors.counting()))
                 .entrySet().stream().map(e -> new Dto.HourCount(e.getKey(), e.getValue())).toList();
         Instant lastSync = own.stream().map(Delivery::arrivedAt).max(Instant::compareTo).orElse(null);
-        return new Dto.Activity(flag.workerRef(), flag.areaPath(), flag.day(), hours, lastSync, flags.othersOfWorker(flag, viewer));
+        List<Dto.WorkerFlag> others = flags.othersOfWorker(flag, viewer);
+        return new Dto.Activity(flag.workerRef(), flag.areaPath(), flag.day(), hours, usualHours(flag, thatDay), lastSync,
+                others.stream().map(Dto.WorkerFlag::id).toList(), others);
+    }
+
+    /** For each hour, the usual number of deliveries of the other workers nearby. Someone who recorded nothing in that hour counts as 0. */
+    private List<Dto.HourCount> usualHours(Dto.Flag flag, List<Delivery> thatDay) {
+        if (flag.workerRef() == null) return List.of();
+        record Worker(String ref, String areaPath, Map<Integer, Long> byHour) {}
+        List<Worker> workers = thatDay.stream().collect(Collectors.groupingBy(Delivery::workerRef)).entrySet().stream()
+                .map(e -> new Worker(e.getKey(), e.getValue().get(0).areaPath(), e.getValue().stream()
+                        .collect(Collectors.groupingBy(d -> d.occurredAt().atZone(zone).getHour(), Collectors.counting())))).toList();
+        List<Worker> others = new Peers<>(workers, Worker::areaPath).around(flag.areaPath(), w -> !w.ref().equals(flag.workerRef()));
+        if (others.isEmpty()) return List.of();
+        return IntStream.range(0, 24)
+                .mapToObj(hour -> new Dto.HourCount(hour, Peers.usual(others.stream().map(w -> w.byHour().getOrDefault(hour, 0L)).toList())))
+                .filter(h -> h.deliveries() > 0).toList();
     }
 
     private FlagRepository.Current editable(long id, int rowVersion, Viewer viewer) {

@@ -7,11 +7,15 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.egov.fieldwatch.checks.Condition.Op;
 import org.egov.fieldwatch.checks.Measure.Step;
+import org.egov.fieldwatch.checks.signals.WorkerDeliveries;
 import org.junit.jupiter.api.Test;
 
 /** The one class that runs every rule, with a made-up signal that returns the readings of the test. */
@@ -63,6 +67,23 @@ class RuleRunnerTest {
         assertThat(run(rule(condition("a", Op.LTE, 10)), ten)).hasSize(1);
         assertThat(run(rule(condition("a", Op.GT, 9), condition("b", Op.GT, 5)), ten)).isEmpty();
         assertThat(run(rule(condition("a", Op.GT, 9), condition("missing", Op.GT, 0)), ten)).isEmpty();
+    }
+
+    @Test
+    void aFlagTellsWhatIsUsualForTheOthersNearbyWhenEveryWorkerIsRead() {
+        Delivery one = new Delivery("W-1", "d1/b1/a1/", NOON, NOON);
+        List<Delivery> all = new ArrayList<>(Collections.nCopies(9, one));
+        for (int worker = 2; worker <= 6; worker++) all.addAll(Collections.nCopies(worker, new Delivery("W-" + worker, "d1/b1/a2/", NOON, NOON)));
+        all.addAll(Collections.nCopies(8, new Delivery("W-7", "d2/b2/a2/", NOON, NOON))); // another district
+        Rule rule = rule(condition("deliveries", Op.GT, 8)).toBuilder().signal("worker_deliveries").build();
+        RuleRunner runner = new RuleRunner(List.of(new WorkerDeliveries()));
+        assertThat(runner.run(rule, new RunContext(all, "c1", NOON, DAY, ZoneOffset.UTC)).get(0).evidence())
+                .containsEntry("others_usual", BigDecimal.valueOf(4)).containsEntry("others_compared", 5);
+        all.removeIf(d -> d.workerRef().equals("W-6"));
+        assertThat(runner.run(rule, new RunContext(all, "c1", NOON, DAY, ZoneOffset.UTC)).get(0).evidence()).doesNotContainKey("others_usual");
+        // This signal does not say that it reads everyone, so its readings are no fair comparison.
+        assertThat(run(rule(condition("a", Op.GT, 5)), Stream.of("W-1", "W-2", "W-3", "W-4", "W-5", "W-6", "W-7")
+                .map(w -> reading(w, Map.of("a", Measure.of(10)))).toArray(Reading[]::new)).get(0).evidence()).doesNotContainKey("others_usual");
     }
 
     @Test

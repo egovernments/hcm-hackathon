@@ -42,6 +42,7 @@ public class SummaryResponse {
     @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
     public static class Area {
         private String areaPath;
+        private String areaName;
         private long open;
         private long high;
     }

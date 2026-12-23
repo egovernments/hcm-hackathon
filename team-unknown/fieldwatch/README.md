@@ -117,6 +117,16 @@ and in a comment on the pull request.
 - The engine listens on every network of the machine. On a laptop, set `SERVER_ADDRESS=127.0.0.1`, or its private network
   address to share it with the team.
 
+## What a flag card can show
+
+- `areaName`, beside every `areaPath`: from HCM's translated texts (`message`, modules `hcm-boundary-...`), read once after the day is
+  loaded, in the language of `FIELDWATCH_AREA_NAMES_LOCALE` (`en_IN`). Null when that table is missing or may not be read; checks go on.
+- `evidence.others_usual` and `others_compared`: the usual value of the other workers nearby on that day, and how many they are. Nearby
+  is the smallest area around the worker with at least five others. Only for signals that read every worker (`Signal.readsEveryWorker`).
+- `Activity.usualHours`: the same comparison for each hour of the day.
+- `Activity.otherFlags`: the worker's newest 50 other flags inside the viewer's areas, with status and dismissal reason.
+- Dismissing needs a reason. The note is optional.
+
 ## Where things are
 
 | Package | Owner | Holds |

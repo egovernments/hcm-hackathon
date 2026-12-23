@@ -28,11 +28,13 @@ public final class Dto {
 
     static final String TENANT_HELP = "The state the flag comes from. Null for flags raised before 23 December 2026";
 
+    public static final String NAME_HELP = "The name of the area, as the HCM app shows it. Null when HCM has none";
+
     public static final String PRIORITY_HELP = "FIRST, NORMAL or LATER, suggested by the AI agent for a flag nobody has started on. Null without a suggestion";
 
     public record FlagItem(long id, String title, String severity, String status, int level,
                            @Schema(description = TENANT_HELP) String tenant, String campaign, String workerRef,
-                           String areaPath, Instant eventAt, Instant ackDueAt,
+                           String areaPath, @Schema(description = NAME_HELP) String areaName, Instant eventAt, Instant ackDueAt,
                            @JsonIgnore String ruleId, @JsonIgnore int rowVersion,
                            @Schema(description = PRIORITY_HELP) String priority, List<String> because) {}
 
@@ -46,24 +48,32 @@ public final class Dto {
 
     public record Flag(long id, String status, String severity, int level, int rowVersion, String title, String explanation,
                        String innocentReason, @Schema(description = TENANT_HELP) String tenant, String campaign,
-                       String workerRef, String areaPath, LocalDate day, RuleInfo rule,
+                       String workerRef, String areaPath, @Schema(description = NAME_HELP) String areaName, LocalDate day, RuleInfo rule,
                        BigDecimal measured, BigDecimal threshold, @Schema(type = "object") JsonNode evidence,
                        @Schema(type = "object") JsonNode context, Instant eventAt, Instant detectedAt, Instant ackDueAt,
                        Instant closeDueAt, List<Move> allowedActions, List<TrailItem> trail,
                        @JsonIgnore Instant createdAt, @JsonIgnore Instant changedAt) {
         Flag withTrail(List<TrailItem> items) {
             return new Flag(id, status, severity, level, rowVersion, title, explanation, innocentReason, tenant, campaign, workerRef,
-                    areaPath, day, rule, measured, threshold, evidence, context, eventAt, detectedAt, ackDueAt, closeDueAt, allowedActions, items,
+                    areaPath, areaName, day, rule, measured, threshold, evidence, context, eventAt, detectedAt, ackDueAt, closeDueAt, allowedActions, items,
                     createdAt, changedAt);
         }
     }
 
     public record HourCount(int hour, long deliveries) {}
 
-    public record Activity(String workerRef, String areaPath, LocalDate date, List<HourCount> hours,
-                           Instant lastSyncAt, List<Long> otherFlags) {}
+    public static final String USUAL_HELP = "What the other workers nearby usually had in each hour of that day. Hours with 0 are left out. "
+            + "Empty for a flag about an area, or when fewer than five others worked nearby";
 
-    public record AreaCount(String areaPath, long open, long high) {}
+    /** Another flag of the same worker. reasonCode tells why it was dismissed. */
+    public record WorkerFlag(long id, String title, String status, String reasonCode, Instant eventAt) {}
+
+    /** workerFlags has the newest 50, and otherFlags their ids. */
+    public record Activity(String workerRef, String areaPath, LocalDate date, List<HourCount> hours,
+                           @Schema(description = USUAL_HELP) List<HourCount> usualHours, Instant lastSyncAt,
+                           List<Long> otherFlags, List<WorkerFlag> workerFlags) {}
+
+    public record AreaCount(String areaPath, @Schema(description = NAME_HELP) String areaName, long open, long high) {}
 
     public record Summary(long open, long high, long escalated, List<AreaCount> areas) {}
 
