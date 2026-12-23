@@ -32,29 +32,30 @@
 --
 -- BUILD. The database is a static snapshot, so these tables are built once per
 -- campaign instead of refreshed. Each block first deletes that campaign's rows,
--- so a re-run replaces them. Needs a write account. Run in order:
---   clickhouse-client --database analytics --multiquery \
+-- so a re-run replaces them. Run in order, with the team write account. Every
+-- table is named with its database: these tables in unifyhack_workspace (the
+-- only database where the account can create tables), the sources in analytics.
+--   clickhouse-client --multiquery \
 --     --param_tenant=<tenant> --param_campaign=<campaign number> \
 --     < 17_reporting_stock_marts.sql
 --
--- NOT TESTED against the server: column names come from the data dictionary
--- (hackathon/catalog/data_dictionary.sql) and the backend's working queries.
--- Check with catalog_column_drift before the first build.
+-- CHECKED on the hackathon server (2026-12-23, dry run, nothing created): every
+-- column exists, and each build stays well inside the team account's limits.
 --
 -- NOT HERE (no confirmed source column yet): bales quantity and waybill
 -- quantity of the stock flow report. Find their stock_campaign_field keys with
---   SELECT key, count() FROM stock_campaign_field
+--   SELECT key, count() FROM analytics.stock_campaign_field
 --   WHERE tenant_id = {tenant:String} GROUP BY key
 -- and add them to rpt_stock_movements.
 -- ==========================================================================
 
 
 -- --------------------------------------------------------------------------
--- 1. rpt_stock_movements
+-- 1. unifyhack_workspace.rpt_stock_movements
 -- Grain: one stock record (latest version). All event types, products and
 -- statuses, including rejected and in-transit records.
 -- --------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS rpt_stock_movements
+CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_stock_movements
 (
     tenant_id                LowCardinality(String),
     campaign_number          LowCardinality(String)  COMMENT 'Campaign of the record''s project, not the record''s own campaign_number',
@@ -103,19 +104,19 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, record_date, level_two_code, level_three_code, level_four_code, record_id)
 COMMENT 'Reporting: one row per stock record, campaign taken from its project. See hackathon/ddl/17_reporting_stock_marts.sql';
 
-DELETE FROM rpt_stock_movements
+DELETE FROM unifyhack_workspace.rpt_stock_movements
 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
 
-INSERT INTO rpt_stock_movements
+INSERT INTO unifyhack_workspace.rpt_stock_movements
 WITH
 campaign_projects AS (
     SELECT project_id
-    FROM project_entity
+    FROM analytics.project_entity
     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String} AND project_id != ''
 ),
 campaign_records AS (
     SELECT id
-    FROM stock_entity
+    FROM analytics.stock_entity
     WHERE tenant_id = {tenant:String} AND project_id IN (SELECT project_id FROM campaign_projects)
 ),
 fields AS (
@@ -124,7 +125,7 @@ fields AS (
         anyIf(value_string, key = 'status')         AS status,
         anyIf(value_string, key = 'stockEntryType') AS entry_type,
         toUInt8(anyIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'cycleIndex')) AS cycle_index
-    FROM stock_campaign_field FINAL
+    FROM analytics.stock_campaign_field FINAL
     WHERE tenant_id = {tenant:String}
       AND key IN ('status', 'stockEntryType', 'cycleIndex')
       AND id IN (SELECT id FROM campaign_records)
@@ -164,16 +165,16 @@ SELECT
     s.user_name,
     s.name_of_user,
     s.role
-FROM stock_entity AS s FINAL
+FROM analytics.stock_entity AS s FINAL
 LEFT JOIN fields AS f ON f.id = s.id
 WHERE s.tenant_id = {tenant:String}
   AND s.project_id IN (SELECT project_id FROM campaign_projects);
 
 
 -- --------------------------------------------------------------------------
--- 2. rpt_stock_holder_totals
+-- 2. unifyhack_workspace.rpt_stock_holder_totals
 -- Grain: one holder (facility_id / user id) and product, whole campaign to date.
--- Built from rpt_stock_movements, so build that first.
+-- Built from unifyhack_workspace.rpt_stock_movements, so build that first.
 --
 -- Same counting as stock.py flow_sql():
 --   * Only DISPATCHED records are read: each one is seen from both ends, as
@@ -187,7 +188,7 @@ WHERE s.tenant_id = {tenant:String}
 --   * Area codes prefer the records the holder sent: their area is the
 --     holder's own.
 -- --------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS rpt_stock_holder_totals
+CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_stock_holder_totals
 (
     tenant_id          LowCardinality(String),
     campaign_number    LowCardinality(String),
@@ -220,10 +221,10 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, holder_type, product_name, holder_id)
 COMMENT 'Reporting: stock totals per holder and product, whole campaign. Stock in hand is worked out by the backend. See hackathon/ddl/17_reporting_stock_marts.sql';
 
-DELETE FROM rpt_stock_holder_totals
+DELETE FROM unifyhack_workspace.rpt_stock_holder_totals
 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
 
-INSERT INTO rpt_stock_holder_totals
+INSERT INTO unifyhack_workspace.rpt_stock_holder_totals
 SELECT
     tenant_id,
     campaign_number,
@@ -263,7 +264,7 @@ FROM
             (receiver_id, receiver_name, receiver_type, sender_type,   sender_name,   'in')
         ]) AS side,
         side.6 AS direction
-    FROM rpt_stock_movements
+    FROM unifyhack_workspace.rpt_stock_movements
     WHERE tenant_id = {tenant:String}
       AND campaign_number = {campaign:String}
       AND event_type = 'DISPATCHED'
@@ -273,15 +274,15 @@ GROUP BY tenant_id, campaign_number, holder_id, holder_type, product_name;
 
 
 -- --------------------------------------------------------------------------
--- 3. rpt_user_administered
+-- 3. unifyhack_workspace.rpt_user_administered
 -- Grain: one user (created_by) and product, whole campaign to date.
 -- Same as stock.py USED_SQL: successful administrations only. created_by is the
 -- id stock records use for a STAFF holder, so join on
---   rpt_stock_holder_totals.holder_id = rpt_user_administered.user_id
+--   unifyhack_workspace.rpt_stock_holder_totals.holder_id = unifyhack_workspace.rpt_user_administered.user_id
 --   AND holder_type = 'STAFF' AND product_name matches.
 -- Assumed, not confirmed: one unit of quantity is one unit of stock.
 -- --------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS rpt_user_administered
+CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_user_administered
 (
     tenant_id          LowCardinality(String),
     campaign_number    LowCardinality(String),
@@ -297,10 +298,10 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, product_name, user_id)
 COMMENT 'Reporting: quantity administered per user and product, whole campaign. See hackathon/ddl/17_reporting_stock_marts.sql';
 
-DELETE FROM rpt_user_administered
+DELETE FROM unifyhack_workspace.rpt_user_administered
 WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
 
-INSERT INTO rpt_user_administered
+INSERT INTO unifyhack_workspace.rpt_user_administered
 SELECT
     tenant_id,
     campaign_number,
@@ -310,7 +311,7 @@ SELECT
     any(name_of_user)       AS name_of_user,
     toInt64(sum(quantity))  AS administered,
     toUInt64(count())       AS task_rows
-FROM project_task_entity FINAL
+FROM analytics.project_task_entity FINAL
 WHERE tenant_id = {tenant:String}
   AND campaign_number = {campaign:String}
   AND administration_status = 'ADMINISTRATION_SUCCESS'
@@ -325,7 +326,7 @@ GROUP BY tenant_id, campaign_number, user_id, product_name;
 -- Stock flow: one row per record, newest first.
 -- SELECT record_date, created_at, event_type, entry_type, status, product_name, quantity,
 --        sender_type, sender_name, receiver_type, receiver_name, waybill_number, user_name
--- FROM rpt_stock_movements
+-- FROM unifyhack_workspace.rpt_stock_movements
 -- WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
 --   AND record_date BETWEEN {from:Date32} AND {to:Date32}
 -- ORDER BY created_at DESC;
@@ -334,8 +335,8 @@ GROUP BY tenant_id, campaign_number, user_id, product_name;
 -- SELECT t.holder_id, t.holder_name, t.supplier_name, t.level_three_code, t.level_four_code, t.product_name,
 --        t.received, t.issued, a.administered, t.returned_out - t.returned_in AS returned, t.lost, t.in_transit,
 --        t.received - (t.returned_out - t.returned_in) - t.issued - a.administered - t.lost AS in_hand
--- FROM rpt_stock_holder_totals AS t
--- LEFT JOIN rpt_user_administered AS a
+-- FROM unifyhack_workspace.rpt_stock_holder_totals AS t
+-- LEFT JOIN unifyhack_workspace.rpt_user_administered AS a
 --     ON a.tenant_id = t.tenant_id AND a.campaign_number = t.campaign_number
 --    AND a.user_id = t.holder_id AND a.product_name = t.product_name
 -- WHERE t.tenant_id = {tenant:String} AND t.campaign_number = {campaign:String}
