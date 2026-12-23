@@ -1,16 +1,19 @@
 import { planBasis } from "./store.js";
 
 /**
- * Where a partner's plan stands with the coordinators: "waiting", "accepted" or "change". Everyone sees that a plan
- * is accepted. The rest is for its owner and coordinators. HCM's campaigns and a coordinator's own need no answer.
+ * A coordinator's request to change a partner's campaign: "asked" (no reply yet), "kept" (the owner says why it stays)
+ * or "changed" (its dates, districts or category are different now). Only the owner and coordinators see it. A campaign
+ * never waits for a coordinator, and nobody but its owner can change it.
  */
 export const planState = (store, today) => {
-  const answers = store.planAnswers(), roles = new Map(store.all("SELECT id, role FROM orgs").map((o) => [o.id, o.role]));
-  const someone = [...roles.values()].includes("coordinator");
+  const requests = store.changeRequests(), roles = new Map(store.all("SELECT id, role FROM orgs").map((o) => [o.id, o.role]));
   return (c, org) => {
     if (c.source === "HCM" || roles.get(c.orgId) !== "partner" || !["planned", "confirmed"].includes(c.status) || c.end < today) return {};
-    const a = answers.get(c.id), inside = Boolean(org) && (org.role === "coordinator" || org.id === c.orgId);
-    if (a && a.basis === planBasis(c)) return inside ? { answer: { state: a.answer, by: a.by, at: a.at, reason: a.reason } } : a.answer === "accepted" ? { answer: { state: "accepted", by: a.by, at: a.at } } : {};
-    return inside && someone && c.start > today ? { answer: { state: "waiting", again: Boolean(a) } } : {};
+    if (!org || (org.role !== "coordinator" && org.id !== c.orgId)) return {};
+    const r = requests.get(c.id);
+    return {
+      ...(org.role === "coordinator" && c.start > today ? { canAsk: true } : {}),
+      ...(r ? { request: { state: r.basis !== planBasis(c) ? "changed" : r.reply ? "kept" : "asked", by: r.by, at: r.at, reason: r.reason, ...(r.reply ? { reply: r.reply, repliedAt: r.replied_at } : {}) } } : {}),
+    };
   };
 };
