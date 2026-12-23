@@ -13,6 +13,8 @@ info:
     - Times are ISO 8601. Times ending in `Z` are UTC. Dates are calendar dates in the run or schedule timezone.
     - Field names are neutral: `contextId` is the campaign number in HCM, `boundaryCode` is a boundary code.
     - Every `_create` accepts `idempotencyKey`. The same key with the same body returns the first result. The same key with a different body returns `IDEMPOTENCY_KEY_CONFLICT`. Keys are kept per user for a configured window.
+    - An object the caller may not see answers `NOT_FOUND`, the same as an object that does not exist. 403 is for a campaign or feature the caller may not use, and for a requested area outside the caller's scope.
+    - Every `text` field is plain text. The UI never renders one as HTML or Markdown, and emails escape them.
     - Every example is synthetic.
   license:
     name: MIT
@@ -38,7 +40,7 @@ tags:
   - name: Meta
     description: Dataset catalog, the caller's resolved scope and the audit trail.
   - name: Internal
-    description: Service-to-service calls from the workflow engine. Service credential only. Never routed through the gateway. Not for the UI.
+    description: Service-to-service calls from the workflow engine. Service credential only. Served under their own base path (`/report-service-internal/v1`), which the gateway has no route for. Not for the UI.
 
 paths:
   /reports/_preview:
@@ -562,8 +564,9 @@ paths:
       operationId: downloadReport
       summary: Get short-lived file links for a run
       description: |
-        Checks access again with the caller's current scope, then returns one short-lived reference per part. No file bytes in this response.
-        Small files are served by the DIGIT file store (`fileStoreId`). Files above the file-store limit are served from object storage by a relative signed path (`signedPath`).
+        Checks access again with the caller's current scope, then returns one short-lived link per part. No file bytes in this response.
+        A link works only for the user who asked for it, until `expiresAt`. Fetching it (`GET`, the one exception to `POST`) checks access once more, then the service streams the file or redirects to object storage.
+        The file store id and the object storage address are never returned, so a forwarded link is of no use to another user.
         Each download is audited.
       requestBody:
         required: true
@@ -600,7 +603,7 @@ paths:
                         fileName: COVERAGE_BY_BOUNDARY_CMP-DEMO-01_BND_PROVINCE_A_2026-12-01_2026-12-20.xlsx
                         contentType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
                         sizeMb: 0.1
-                        fileStoreId: fs-demo-coverage-a1
+                        downloadPath: /report-service/v1/files/dl-demo-coverage-a1
                         expiresAt: '2026-12-21T09:46:10Z'
                 zippedLargeRun:
                   summary: One zip from object storage
@@ -612,7 +615,7 @@ paths:
                         fileName: STOCK_MOVEMENTS_CMP-DEMO-01_BND_PROVINCE_A_2026-11-01_2026-12-20.zip
                         contentType: application/zip
                         sizeMb: 30
-                        signedPath: /report-files/demo/9e8d7c6b/part-1.zip?expires=demo&signature=demo
+                        downloadPath: /report-service/v1/files/dl-demo-stock-a1
                         expiresAt: '2026-12-21T10:05:00Z'
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -629,6 +632,7 @@ paths:
       summary: Share a completed run with other users
       description: |
         Notifies each recipient through the chosen channels. A recipient whose own scope does not cover the run receives nothing and is reported as `FAILED`, the same as a failed delivery, so the response never reveals another user's access.
+        `channels` is returned only for a recipient whose status is `SENT`.
         A failed delivery is `FAILED` with `NOTIFICATION_FAILED` and can be re-sent by calling this again. Recipients download with their own access check.
       requestBody:
         required: true
@@ -669,9 +673,6 @@ paths:
                         - userId: f1e2d3c4-b5a6-4978-8a9b-cadbecfd0e1f
                           status: FAILED
                           failureCode: NOTIFICATION_FAILED
-                          channels:
-                            - { channel: IN_APP, status: SENT }
-                            - { channel: EMAIL, status: FAILED }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1775,6 +1776,9 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
 
   /internal/runs/_execute:
+    servers:
+      - url: http://localhost:4010/report-service-internal/v1
+        description: Local Prism mock.
     post:
       tags: [Internal]
       operationId: executeRun
@@ -1832,6 +1836,9 @@ paths:
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /internal/schedules/_dispatch:
+    servers:
+      - url: http://localhost:4010/report-service-internal/v1
+        description: Local Prism mock.
     post:
       tags: [Internal]
       operationId: dispatchSchedules
@@ -1877,6 +1884,9 @@ paths:
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /internal/insights/_refresh:
+    servers:
+      - url: http://localhost:4010/report-service-internal/v1
+        description: Local Prism mock.
     post:
       tags: [Internal]
       operationId: refreshInsights
@@ -2242,6 +2252,7 @@ components:
     Offset:
       type: integer
       minimum: 0
+      maximum: 100000
       default: 0
     TotalCount:
       type: integer
@@ -2347,10 +2358,12 @@ components:
           type: array
           description: Ordered column codes. The user may choose and reorder columns; the order here is the order in the file. Omit to use the template's columns.
           minItems: 1
+          maxItems: 200
           uniqueItems: true
-          items: { type: string }
+          items: { type: string, maxLength: 64 }
         sort:
           type: array
+          maxItems: 10
           items: { $ref: '#/components/schemas/SortKey' }
         splitBy:
           type: string
@@ -2375,10 +2388,12 @@ components:
           items: { $ref: '#/components/schemas/BoundaryCode' }
         filters:
           type: object
-          description: Filter code to value.
+          description: Filter code to value. Sending `campaign` or `boundary` here returns `INVALID_SPEC`.
+          maxProperties: 30
           additionalProperties: { $ref: '#/components/schemas/FilterValue' }
         sheets:
           type: array
+          maxItems: 20
           items: { $ref: '#/components/schemas/SheetSpec' }
         format: { $ref: '#/components/schemas/ReportFormat' }
         locale: { $ref: '#/components/schemas/Locale' }
@@ -2617,15 +2632,14 @@ components:
         part: { type: integer, minimum: 1, description: "One part only. Omit for all parts." }
     FileLink:
       type: object
-      description: Short-lived reference to one part. Exactly one of `fileStoreId` or `signedPath` is set.
-      required: [part, fileName, contentType, expiresAt]
+      description: Short-lived link to one part, bound to the user who asked for it.
+      required: [part, fileName, contentType, downloadPath, expiresAt]
       properties:
         part: { type: integer, minimum: 1 }
         fileName: { type: string }
         contentType: { type: string }
         sizeMb: { type: number, minimum: 0 }
-        fileStoreId: { type: string, description: "DIGIT file store id. Fetch through the file store with the user's token." }
-        signedPath: { type: string, description: "Path relative to the gateway origin, signed, for object storage." }
+        downloadPath: { type: string, maxLength: 256, description: "Path relative to the gateway origin. Fetch it with `GET` and the user's token before `expiresAt`. Opaque: never build or change it." }
         expiresAt: { type: string, format: date-time }
     DownloadResponse:
       type: object
@@ -2662,7 +2676,7 @@ components:
           items: { $ref: '#/components/schemas/Channel' }
     ShareRecipient:
       type: object
-      required: [userId, status, channels]
+      required: [userId, status]
       properties:
         userId: { $ref: '#/components/schemas/Uuid' }
         status: { type: string, enum: [SENT, FAILED] }
@@ -2696,7 +2710,8 @@ components:
         layout: { type: string, enum: [list, aggregate, pivot] }
         columns:
           type: array
-          items: { type: string }
+          maxItems: 200
+          items: { type: string, maxLength: 128 }
     Template:
       type: object
       required: [code, version, tenantId, visibility, dataset, enabled]
@@ -2711,14 +2726,16 @@ components:
         name: { type: string, maxLength: 80, description: "Plain name given by the user. User and team templates only." }
         tagCodes:
           type: array
-          items: { type: string }
+          maxItems: 200
+          items: { type: string, maxLength: 128 }
         dataset: { type: string }
         owner: { $ref: '#/components/schemas/Uuid' }
         scopeKey: { type: string }
         enabled: { type: boolean, description: "False while the dataset has no source." }
         filters:
           type: array
-          items: { type: string }
+          maxItems: 200
+          items: { type: string, maxLength: 128 }
         sheets:
           type: array
           items: { $ref: '#/components/schemas/TemplateSheet' }
@@ -2774,14 +2791,16 @@ components:
             contextId: { $ref: '#/components/schemas/ContextId' }
             codes:
               type: array
-              items: { type: string }
+              maxItems: 200
+              items: { type: string, maxLength: 128 }
             visibility:
               type: array
               items: { type: string, enum: [SYSTEM, TEAM, USER] }
             dataset: { type: string }
             tagCodes:
               type: array
-              items: { type: string }
+              maxItems: 200
+              items: { type: string, maxLength: 128 }
         limit: { $ref: '#/components/schemas/Limit' }
         offset: { $ref: '#/components/schemas/Offset' }
     TemplateSearchResponse:
@@ -3064,13 +3083,15 @@ components:
           description: Answer to an earlier choice or form action.
           required: [actionId]
           properties:
-            actionId: { type: string }
+            actionId: { type: string, maxLength: 64 }
             optionCodes:
               type: array
-              items: { type: string }
+              maxItems: 50
+              items: { type: string, maxLength: 64 }
             values:
               type: object
-              description: Form field key to value. A date range is `{from, to}`; recipients is a list of uuids.
+              description: Form field key to value. A date range is `{from, to}`; recipients is a list of uuids. Keys the form did not ask for are rejected.
+              maxProperties: 20
               additionalProperties: true
     ChatMessageResponse:
       type: object
@@ -3114,7 +3135,8 @@ components:
             boundaryCode: { $ref: '#/components/schemas/BoundaryCode' }
             rules:
               type: array
-              items: { type: string }
+              maxItems: 200
+              items: { type: string, maxLength: 128 }
             includeAcknowledged: { type: boolean, default: false }
             includeStale: { type: boolean, default: false }
         limit: { $ref: '#/components/schemas/Limit' }
@@ -3266,7 +3288,8 @@ components:
             tenantId: { $ref: '#/components/schemas/TenantId' }
             codes:
               type: array
-              items: { type: string }
+              maxItems: 200
+              items: { type: string, maxLength: 128 }
         limit: { $ref: '#/components/schemas/Limit' }
         offset: { $ref: '#/components/schemas/Offset' }
     DatasetSearchResponse:
@@ -3309,7 +3332,8 @@ components:
           items: { $ref: '#/components/schemas/Feature' }
         templates:
           type: array
-          items: { type: string }
+          maxItems: 200
+          items: { type: string, maxLength: 128 }
         formats:
           type: array
           items: { $ref: '#/components/schemas/ReportFormat' }

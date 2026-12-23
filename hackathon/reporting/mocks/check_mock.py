@@ -41,7 +41,7 @@ def first_example(doc, media):
 def static(doc):
     paths = doc.get("paths", {})
     found = {p for p, item in paths.items() if "post" in item}
-    extra = {p for p, item in paths.items() if set(item) - {"post", "parameters", "summary", "description"}}
+    extra = {p for p, item in paths.items() if set(item) - {"post", "parameters", "summary", "description", "servers"}}
     report(found == set(OPS) and not extra, "operations", f"missing={sorted(set(OPS) - found)} extra={sorted(found - set(OPS) | extra)}")
     for p in OPS:
         op = paths.get(p, {}).get("post")
@@ -98,7 +98,7 @@ def live(doc, base, wait):
     op = doc["paths"][p]["post"]
     _, body = first_example(doc, json_media(doc, op["requestBody"]))
     status, got = post(base + p, body, "code=403")
-    ok = status == 403 and isinstance(got, dict) and "ResponseInfo" in got and bool(got.get("Errors", [{}])[0].get("code"))
+    ok = status == 403 and isinstance(got, dict) and "ResponseInfo" in got and bool((got.get("Errors") or [{}])[0].get("code"))
     report(ok, f"POST {p} Prefer code=403", f"status={status}")
 
 
