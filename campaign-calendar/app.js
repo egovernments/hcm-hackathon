@@ -4,6 +4,7 @@ import { MAX_ENTRIES, MAX_QUESTION, readForm, replyTo } from "./lib/ask.js";
 import { factsAbout, readAdvice } from "./lib/advice.js";
 import { isIn, openDraft, stepOf } from "./lib/ask-add.js";
 import { copyFor, runQuery, search } from "./lib/search.js";
+import { MIN_PASSWORD, passwordProblem } from "./lib/password.js";
 import { list as listOfValues, packed } from "./lib/plan.js";
 import { CATEGORIES } from "./lib/categories.js";
 import { PlanTooLong } from "./lib/claude.js";
@@ -16,6 +17,7 @@ import { matchRows } from "./lib/match.js";
 import { orgTopic } from "./lib/notify.js";
 import { REASONS } from "./lib/replies.js";
 import { tangledMonths, untangle } from "./lib/untangle.js";
+import { describeTables, readChosen, tableOf } from "./lib/columns.js";
 import { SheetProblem, fetchSheet as readLinkedSheet, sheetUrl } from "./lib/sheet.js";
 import { planState } from "./lib/plans.js";
 import { SHARED, activeRoundOf, actsFor, termsOf, withRounds } from "./lib/rounds.js";
@@ -24,7 +26,7 @@ import { KINDS, NEARBY, WITHIN, findWorkers, kindOf, typeKey } from "./lib/worke
 
 import { typeOf } from "./public/parts.js";
 
-const FILES = { "/": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/parts.js": ["parts.js", "text/javascript"], "/layout.js": ["layout.js", "text/javascript"], "/fit.js": ["fit.js", "text/javascript"], "/drag.js": ["drag.js", "text/javascript"], "/style.css": ["style.css", "text/css"], "/icon.svg": ["icon.svg", "image/svg+xml"] };
+const FILES = { "/": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/parts.js": ["parts.js", "text/javascript"], "/layout.js": ["layout.js", "text/javascript"], "/fit.js": ["fit.js", "text/javascript"], "/drag.js": ["drag.js", "text/javascript"], "/import.js": ["import.js", "text/javascript"], "/style.css": ["style.css", "text/css"], "/icon.svg": ["icon.svg", "image/svg+xml"], "/powered-by-digit.png": ["powered-by-digit.png", "image/png"] };
 const MAX_BODY = 1024 * 1024, MAX_FILE = 4 * 1024 * 1024;
 const MAX_ROWS = 200, MAX_PLAN = 60000; // characters
 const FRESH_DAYS = 14;
@@ -81,12 +83,33 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
   const openOverlap = (o) => ({ key: o.key, type: o.type, reason: o.reason, gap: o.gap, start: o.start, end: o.end, districts: o.districts, a: o.a.id, b: o.b.id, decision: o.decision, note: o.note, decidedBy: o.decidedBy, joint: o.joint, talking: o.talking, settled: o.settled, open: o.open, waiting: o.waiting });
   const orgName = (id) => store.one("SELECT name FROM orgs WHERE id = ?", id)?.name;
 
+  const readEmail = (address) => {
+    const email = String(address ?? "").trim().toLowerCase();
+    if (email.length > 254 || !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(email)) throw new HttpError(400, "Enter a valid email address");
+    return email;
+  };
+  const readPassword = (password, about) => {
+    const problem = passwordProblem(String(password ?? ""), about);
+    if (problem) throw new HttpError(400, problem);
+    return String(password);
+  };
+  /** Sends the link that confirms an organisation's own address. Joining does not wait for it, and it can be sent again. */
+  const askToConfirm = async (account, shared = false) => {
+    const topic = orgTopic(account.id);
+    if (!notifier.enabled || !account.email || account.confirmed) return;
+    const sending = notifier.subscribe(account.email, topic);
+    store.run("UPDATE subscribers SET shared = ? WHERE district = ? AND email = ?", Number(shared), topic, account.email);
+    await sending;
+  };
+  const laterMail = (work) => work.catch((e) => console.error("Email failed:", e.code || e.message));
+  const requireAccount = (org) => store.account(requireOrg(org).id);
+  const requireCoordinator = (org) => { if (requireOrg(org).role !== "coordinator") throw new HttpError(403, "Only a coordinator can do this"); return org; };
+
   /** Asks an address to confirm before it gets any alert. */
   const requestAlerts = async (address, topic, ip) => {
     if (!notifier.enabled) throw new HttpError(503, "Email is not set up on this server. Use the calendar feed instead.");
     limitMail(ip);
-    const email = String(address ?? "").trim().toLowerCase();
-    if (email.length > 254 || !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(email)) throw new HttpError(400, "Enter a valid email address");
+    const email = readEmail(address);
     limitMail(email);
     try { await notifier.subscribe(email, topic); } catch (e) { console.error("Confirmation email failed:", e.code || e.message); throw new HttpError(502, "The confirmation email could not be sent. Try again later."); }
     return email;
@@ -158,7 +181,8 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     const drafts = plan.map((r, i) => (r.value && !r.entry.skip ? { ...r.value, id: `row-${i}`, org: "in this plan" } : null));
     const others = [...store.campaigns().filter((c) => !replaced.has(c.id)), ...drafts.filter(Boolean)];
     const line = (v, max) => String(v ?? "").trim().slice(0, max);
-    return { ...summary(plan), rows: plan.map(({ line: number, errors = [], value, entry, match }, i) => {
+    // `suggestion`, for a clash: the nearest dates that are free
+    const report = { ...summary(plan), rows: plan.map(({ line: number, errors = [], value, entry, match }, i) => {
       const asked = (Array.isArray(entry.districts) ? entry.districts : []).map((d) => line(d, 120)).filter(Boolean), known = asked.map(find);
       const over = Boolean(value) && value.end < today();
       const action = actionOf({ value, match });
@@ -172,6 +196,8 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
         overlaps: drafts[i] && !over && value.status !== "cancelled" ? overlapsWith(drafts[i], others, config.windowDays).filter((o) => o.other.end >= today()).map(({ other, type, reason, districts }) => ({ type, reason, districts, other: { name: other.name, org: other.org, category: other.category, status: other.status, start: other.start, end: other.end } })) : [],
       };
     }) };
+    report.rows.forEach((r, i) => { if (r.overlaps.some((o) => o.type === "clash")) r.suggestion = suggestClearDates(drafts[i], others, config.windowDays, addDays(today(), 1)); });
+    return report;
   };
 
   /** Saves the good rows of a checked plan. Returns how many were added and changed, and which campaigns they are. */
@@ -249,19 +275,33 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     }
   };
 
-  /** A coordinator accepts a partner's plan, or says what should change. */
-  const answerPlan = (org, id, body) => {
-    if (org.role !== "coordinator") throw new HttpError(403, "Only a coordinator can answer a plan");
+  /** A coordinator may ask a partner to change a campaign. The owner changes it or says why it stays; nothing is forced. */
+  const onRequest = (org, id, act, body) => {
     const c = store.campaigns().find((x) => x.id === id);
     if (!c) throw new HttpError(404, "Campaign not found");
-    if (c.source === "HCM") throw new HttpError(409, "This campaign is in HCM, so it needs no answer here");
-    if (c.orgId === org.id) throw new HttpError(409, "This is your own campaign");
-    if (!canRun(c)) throw new HttpError(409, "This campaign is over or cancelled");
-    if (!["accepted", "change"].includes(body.answer)) throw new HttpError(400, "Unknown answer");
-    if (body.start !== undefined && (body.start !== c.start || body.end !== c.end)) throw new HttpError(409, "The dates changed a moment ago. Look at them again.");
-    if (body.answer === "change" && !text(body.reason)) throw new HttpError(400, "Say what should change, so the owner knows what to do next");
-    store.answerPlan(c, body.answer, text(body.reason), org.name);
-    store.log("plan_answered", org.id, { answer: body.answer });
+    const { request, canAsk } = planState(store, today())(c, org), isCoordinator = org.role === "coordinator";
+    if (act === "reply") {
+      if (c.orgId !== org.id) throw new HttpError(403, "Only the organisation that owns a campaign can reply");
+      if (request?.at !== body.at || request.state === "changed") throw new HttpError(409, "This request changed a moment ago. Look at it again.");
+      if (!text(body.reason)) throw new HttpError(400, "Say why the dates stay, so the coordinator knows");
+      store.keepPlan(id, text(body.reason));
+      store.log("change_declined", org.id);
+    } else {
+      if (!isCoordinator) throw new HttpError(403, "Only a coordinator can ask for a change");
+      if (act === "close") {
+        if (!request) throw new HttpError(409, "This request is already closed");
+        store.closeRequest(id);
+        store.log("change_closed", org.id, { state: request.state });
+        return { ok: true };
+      }
+      if (c.source === "HCM") throw new HttpError(409, "This campaign is in HCM. Change it there.");
+      if (c.orgId === org.id) throw new HttpError(409, "This is your own campaign");
+      if (!canAsk) throw new HttpError(409, "This campaign has started, is over or is cancelled");
+      if (body.start !== c.start || body.end !== c.end) throw new HttpError(409, "The dates changed a moment ago. Look at them again.");
+      if (!text(body.reason)) throw new HttpError(400, "Say what should change, so the owner knows what to do next");
+      store.askChange(c, text(body.reason), org.name);
+      store.log("change_asked", org.id);
+    }
     alertSoon();
     return { ok: true };
   };
@@ -544,16 +584,16 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
 
   const routes = {
     "GET /api/bootstrap": ({ org }) => ({
-      org: org && { ...org, sheet: sheetFor(org), contact: store.one("SELECT email, confirmed FROM subscribers WHERE district = ? ORDER BY confirmed DESC", orgTopic(org.id)) ?? null }, today: today(), windowDays: config.windowDays, reasons: REASONS, categories: CATEGORIES, statuses: STATUSES, districts: store.districts(),
+      org: org && { ...org, email: store.account(org.id).email, confirmed: Boolean(store.account(org.id).confirmed), sheet: sheetFor(org), contact: store.one("SELECT email, confirmed, shared FROM subscribers WHERE district = ? ORDER BY confirmed DESC", orgTopic(org.id)) ?? null }, today: today(), windowDays: config.windowDays, reasons: REASONS, categories: CATEGORIES, statuses: STATUSES, districts: store.districts(),
       emailEnabled: notifier.enabled, askEnabled: Boolean(readQuestion), adviceEnabled: Boolean(advise), planEnabled: Boolean(readPlan), publicUrl: config.publicUrl, hcm: { live: Boolean(sync), lastSync: syncState.at || null, error: syncState.error || null, hidden: syncState.hidden || 0 },
     }),
     /** The microplan link goes only to its owner, coordinators, and the sides of a joint round that accepted. */
     "GET /api/campaigns": ({ org }) => {
       const links = org ? store.microplans() : new Map();
       const partners = new Set(org ? store.rounds(today()).filter((r) => r.agreedAt && r.status !== "ended" && r.accepted.some((m) => m.campaign.orgId === org.id)).flatMap((r) => r.accepted.map((m) => m.campaignId)) : []);
-      const answers = planState(store, today()), hidden = (c) => (org && (org.role === "coordinator" || c.orgId === org.id) ? {} : { reference: undefined }); // an owner's own number is not public
+      const answers = planState(store, today()), unsure = new Set(org?.role === "coordinator" && notifier.enabled ? store.partners().filter((p) => p.email && !p.confirmed).map((p) => p.id) : []), hidden = (c) => (org && (org.role === "coordinator" || c.orgId === org.id) ? {} : { reference: undefined }); // an owner's own number is not public
       const messages = org && store.hasWorkers() ? store.messages() : null, all = store.campaigns(), facts = factsFor(org, org ? findOverlaps(all, config.windowDays) : []);
-      return { campaigns: all.map((c) => ({ ...c, ...hidden(c), ...answers(c, org), ...facts(c), ...toldState(org, c, messages), ...(links.has(c.id) && (org.role === "coordinator" || c.orgId === org.id || partners.has(c.id)) ? { microplan: links.get(c.id) } : {}) })) };
+      return { campaigns: all.map((c) => ({ ...c, ...hidden(c), ...(unsure.has(c.orgId) ? { unconfirmed: true } : {}), ...answers(c, org), ...facts(c), ...toldState(org, c, messages), ...(links.has(c.id) && (org.role === "coordinator" || c.orgId === org.id || partners.has(c.id)) ? { microplan: links.get(c.id) } : {}) })) };
     },
     "GET /api/rounds": () => ({ rounds: store.rounds(today()).filter((r) => r.members.length > 1).map(openRound) }),
     "POST /api/merge/advice": ({ org, body, ip }) => adviceOn(requireOrg(org), body, ip),
@@ -664,16 +704,71 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     "POST /api/join": ({ body, ip }) => {
       limitJoin(ip);
       const name = String(body.name ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
-      if (name.length < 2) throw new HttpError(400, "Enter your organisation's name");
-      if (store.one("SELECT 1 FROM orgs WHERE name = ?", name)) throw new HttpError(409, "This organisation has already joined. Sign in with its access code.");
-      const org = store.createOrg(name);
+      if (name.length < 2 || name.includes("@")) throw new HttpError(400, "Enter your organisation's name");
+      const email = readEmail(body.email), password = readPassword(body.password, { name, email });
+      if (store.one("SELECT 1 FROM orgs WHERE name = ?", name)) throw new HttpError(409, "This organisation has already joined. Sign in, or ask your colleagues for the password.");
+      if (store.accountByEmail(email)) throw new HttpError(409, "An organisation already uses this email. Sign in with it instead.");
+      const org = store.createOrg(name, "partner", { email, password });
       store.log("org_joined", org.id);
-      return { code: org.code, ...signIn(name, org.code) };
+      laterMail(askToConfirm(store.account(org.id)));
+      return signIn(email, password);
     },
     "POST /api/login": ({ body, ip }) => {
       // Only wrong codes count, so that an office behind one address is not locked out
       limitSignIn(ip, false);
-      try { return signIn(String(body.name ?? "").trim(), String(body.code ?? "").trim()); } catch (e) { limitSignIn(ip); throw e; }
+      const login = String(body.email ?? body.name ?? "").trim(), password = String(body.password ?? body.code ?? "");
+      try { return signIn(login, password); } catch (e) { limitSignIn(ip); throw e; }
+    },
+    /** Says the same whether or not the address is known. It need not be confirmed: using the link proves whose it is. */
+    "POST /api/forgot": ({ body, ip }) => {
+      if (!notifier.enabled) throw new HttpError(503, "Email is not set up on this server. Ask your state coordinator for a new password.");
+      const email = readEmail(body.email);
+      limitMail(ip); limitMail(email);
+      const account = store.accountByEmail(email);
+      if (account) laterMail(notifier.sendReset(account, store.createReset(account.id)));
+      return { ok: true };
+    },
+    "POST /api/account": async ({ org, body, ip, token }) => {
+      const account = requireAccount(org);
+      limitSignIn(ip, false);
+      if (!store.passwordFits(account.id, String(body.password ?? ""))) { limitSignIn(ip); throw new HttpError(403, "The current password is not right"); }
+      const email = body.email ? readEmail(body.email) : account.email, moved = email !== account.email;
+      const next = body.next ? readPassword(body.next, { name: account.name, email: email || "" }) : null;
+      if (moved && ![undefined, account.id].includes(store.accountByEmail(email)?.id)) throw new HttpError(409, "Another organisation already uses this email");
+      if (moved) {
+        // Alerts that went to the old address follow to the new one, once it is confirmed
+        const before = store.one("SELECT shared FROM subscribers WHERE district = ? AND email = ?", orgTopic(account.id), account.email ?? "");
+        store.setEmail(account.id, email);
+        if (before) store.run("DELETE FROM subscribers WHERE district = ? AND email = ?", orgTopic(account.id), account.email);
+        laterMail(askToConfirm(store.account(account.id), before?.shared));
+      }
+      if (next) store.setPassword(account.id, next, token);
+      return { ok: true };
+    },
+    "POST /api/account/confirm": async ({ org, ip }) => {
+      const account = requireAccount(org);
+      if (!notifier.enabled) throw new HttpError(503, "Email is not set up on this server");
+      limitMail(ip);
+      try { await askToConfirm(account); } catch (e) { console.error("Confirmation email failed:", e.code || e.message); throw new HttpError(502, "The email could not be sent. Try again later."); }
+      return { ok: true };
+    },
+    "GET /api/partners": ({ org }) => { requireCoordinator(org); return { partners: store.partners().map((p) => ({ ...p, confirmed: Boolean(p.confirmed) })) }; },
+    /** For whoever cannot get an email: a new password, shown once to the coordinator. `free` gives up an address that nobody confirmed. */
+    "POST /api/partners": ({ org, body }) => {
+      requireCoordinator(org);
+      const partner = store.partners().find((p) => p.id === body.id);
+      if (!partner) throw new HttpError(404, "Organisation not found");
+      if (body.action === "free") {
+        if (partner.confirmed || !partner.email) throw new HttpError(409, "Only an email that is not confirmed can be removed");
+        store.run("DELETE FROM subscribers WHERE district = ? AND email = ?", orgTopic(partner.id), partner.email);
+        store.setEmail(partner.id, null);
+        store.log("email_freed", org.id, { partner: partner.id });
+        return { ok: true };
+      }
+      if (body.action !== "reset") throw new HttpError(400, "Choose what to do");
+      const password = store.setPassword(partner.id);
+      store.log("password_reset", org.id, { partner: partner.id });
+      return { password };
     },
     "POST /api/logout": ({ token }) => { if (token) store.signOut(token); return { cookie: "" }; },
 
@@ -681,16 +776,25 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     /** Reads a pasted plan or a file, and saves nothing. Our own template needs no AI. */
     "POST /api/import/read": async ({ org, body, ip }) => {
       let plan;
-      try { plan = body.file ? readUpload(Buffer.from(String(body.file), "base64")) : { text: String(body.text ?? "") }; } catch (e) { if (e instanceof UnreadableFile) throw new HttpError(400, e.message); throw e; }
-      if (!plan.pdf && !plan.sheets && !plan.text.trim()) throw new HttpError(400, body.file ? "There is no text in this file. If it is a scan, save it as a PDF." : "Paste your plan, or choose a file");
-      const tables = plan.sheets?.map((s) => s.rows) ?? (plan.text ? [parseCsv(plan.text)] : []), table = tables.find(isTemplate);
+      try { plan = readUpload(Buffer.from(String(body.file ?? ""), "base64")); } catch (e) { if (e instanceof UnreadableFile) throw new HttpError(400, e.message); throw e; }
+      if (!plan.pdf && !plan.sheets && !plan.text.trim()) throw new HttpError(400, "There is no text in this file. If it is a scan, save it as a PDF.");
+      const sheets = plan.sheets ?? (plan.text && !plan.isWord ? [{ name: "", rows: tableOf(plan.text) }] : []), table = sheets.map((s) => s.rows).find(isTemplate);
       if (table) {
         const { fatal, entries } = readTable(table, districtFinder(store.districts()));
         if (fatal) throw new HttpError(400, fatal);
         return { by: "template", ...planReport(org, entries) };
       }
-      if (!readPlan) throw new HttpError(503, "This server reads only files made from our template. Download it, copy your campaigns into it, and try again.");
-      const text = plan.sheets ? plan.sheets.map((s) => `Sheet: ${s.name}\n${s.rows.map((r) => r.join(" | ")).join("\n")}`).join("\n\n") : plan.text;
+      // Another table: we guess what its columns are, and the person checks that. Only Word, PDF and plain text need the AI
+      if (body.columns && typeof body.columns === "object") {
+        const { fatal, entries } = readChosen(sheets, body.columns, districtFinder(store.districts()));
+        if (fatal) throw new HttpError(400, fatal);
+        return { by: "columns", ...planReport(org, entries) };
+      }
+      const described = describeTables(sheets);
+      if (described.length) return { by: "table", tables: described.slice(0, 20) };
+      if (plan.sheets) throw new HttpError(400, "We found no table in this file. Put one campaign on each row, with a heading above each column, or use our template.");
+      if (!readPlan) throw new HttpError(503, "This server reads Excel and CSV files. Copy your campaigns into our template, and try again.");
+      const { text } = plan;
       if (text?.length > MAX_PLAN) throw new HttpError(413, "This plan is too long. Send only the part that lists your campaigns.");
       limitPlan(ip); limitPlanAll("all");
       let raw;
@@ -747,6 +851,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       const topic = orgTopic(requireOrg(org).id);
       const email = body.email ? await requestAlerts(body.email, topic, ip) : "";
       store.run("DELETE FROM subscribers WHERE district = ? AND email <> ?", topic, email);
+      store.run("UPDATE subscribers SET shared = ? WHERE district = ?", Number(body.shared === true), topic);
       return { ok: true };
     },
     "POST /api/sync": async ({ org }) => {
@@ -760,7 +865,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
 
   const signIn = (name, code) => {
     const result = store.signIn(name, code);
-    if (!result) throw new HttpError(401, "The organisation name or access code is not right");
+    if (!result) throw new HttpError(401, "The email, organisation name or password is not right");
     return { org: result.org, cookie: result.token };
   };
 
@@ -785,7 +890,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     };
   };
 
-  const htmlPage = (title, inner, status = 200) => ({ raw: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${html(title)}</title><link rel="stylesheet" href="/style.css"><body class="mail"><header class="top"><div class="brand"><img src="/icon.svg" alt=""><strong>Shared campaign calendar</strong></div></header><main class="narrow"><h1>${html(title)}</h1>${inner}<p><a href="/">Open the campaign calendar</a></p></main></body></html>`, type: "text/html", status });
+  const htmlPage = (title, inner, status = 200) => ({ raw: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${html(title)}</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><body class="mail"><header class="top"><div class="brand"><img src="/icon.svg" alt=""><strong>Shared campaign calendar</strong></div></header><main class="narrow"><h1>${html(title)}</h1>${inner}<p><a href="/">Open the campaign calendar</a></p></main><footer class="powered"><img src="/powered-by-digit.png" alt="Powered by DIGIT" width="589" height="68"></footer></body></html>`, type: "text/html", status });
   const deadLink = () => htmlPage("Link not found", "<p>This link has expired or was already used.</p>", 404);
   const said = (message, kind = "clear") => (message ? `<p class="${kind}" role="status">${html(message)}</p>` : "");
   const answered = (work) => { try { return said(work()); } catch (e) { if (!(e instanceof HttpError)) throw e; return said(e.message, "error"); } };
@@ -828,19 +933,36 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       ${ahead.length ? `<form method="post" action="${action}"><label class="field"><span>Campaign</span><select name="campaign" required>${options(ahead.map((c) => [c.id, `${c.name} (${c.org}), ${readableRange(c.start, c.end)}`]), "Choose a campaign")}</select></label><label class="field"><span>Why will the dates not work?</span><select name="reason" required>${options(Object.entries(REASONS), "Choose a reason")}</select></label><label class="field"><span>Note (optional)</span><input name="note" maxlength="300" placeholder="For example: exams until 20 March"><small class="muted">Everyone can see the reason and the note, but not your email address. Leave out names and health details.</small></label><button class="primary">Tell the planners</button></form>` : `<p>No campaign is planned in ${html(place)} after today.</p>`}`);
   };
 
+  /** From "Forgot password?". The link works once, for an hour. */
+  const passwordPage = (method, token, input) => {
+    const org = store.orgForReset(token);
+    if (!org) return deadLink();
+    let problem = "";
+    if (method === "POST") {
+      const password = input.get("password") || "";
+      problem = passwordProblem(password, org);
+      if (!problem) { store.setPassword(org.id, password); store.confirmEmail(org.id, org.email); alertSoon(); return htmlPage("Password changed", `<p>Sign in to ${html(org.name)} with the new password.</p>`); }
+    }
+    return htmlPage("Choose a new password", `${said(problem, "error")}<p>For ${html(org.name)}.</p><form method="post" action="/password?token=${encodeURIComponent(token)}"><label class="field"><span>New password</span><small class="muted">At least ${MIN_PASSWORD} characters</small><input type="password" name="password" autocomplete="new-password" minlength="${MIN_PASSWORD}" required></label><button class="primary">Save password</button></form>`);
+  };
+
   /** Links in emails open a page with a button, because mail scanners follow links on their own. */
   const subscriptionPage = (method, token, action) => {
     const s = token && store.one("SELECT * FROM subscribers WHERE token = ?", token);
     const page = htmlPage;
     if (!s) return deadLink();
-    const place = html(notifier.topicName(s.district));
+    const place = html(notifier.topicName(s.district)), account = s.district.startsWith("org:") ? store.account(s.district.slice(4)) : null, own = account?.email === s.email && !s.confirmed;
+    if (method === "GET" && own) return page("Confirm your email", `<p>${html(s.email)} for ${place}.</p><form method="post" action="/subscription?token=${encodeURIComponent(token)}&amp;action=confirm"><button class="primary">Confirm</button></form>`);
     if (method === "GET") return page(s.confirmed ? "Stop alerts" : "Confirm alerts", `<p>Campaign alerts for ${place}.</p><form method="post" action="/subscription?token=${encodeURIComponent(token)}&amp;action=${s.confirmed ? "stop" : "confirm"}"><button class="primary">${s.confirmed ? "Stop these emails" : "Send me alerts"}</button></form>`);
     if (action === "stop") { store.run("DELETE FROM subscribers WHERE id = ?", s.id); return page("Alerts stopped", `<p>You will get no more emails about ${place}.</p>`); }
     if (!s.confirmed) { // repeating the request, for example by refreshing, changes nothing
       store.run("UPDATE subscribers SET confirmed = 1 WHERE id = ?", s.id);
+      if (own) store.confirmEmail(account.id, s.email);
       store.log("subscription_confirmed");
     }
+    const other = own && !store.one("SELECT 1 FROM subscribers WHERE id = ?", s.id);
     alertSoon();
+    if (own) return page("Email confirmed", `<p>You can now reset a forgotten password. ${other ? "Alerts still go to the other address you gave." : `We will tell you when a campaign overlaps one of ${place}.`}</p>`);
     return page("Alerts are on", `<p>You will hear about overlaps and upcoming campaigns in ${place}.</p>${districtExists(s.district) ? `<p><a href="/reply?token=${encodeURIComponent(token)}">Will some dates not work there? Tell the planners</a></p>` : ""}`);
   };
 
@@ -862,15 +984,15 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       let result;
       if (method === "GET" && url.pathname === "/calendar.ics") result = calendarFeed(url.searchParams);
       else if (url.pathname === "/subscription" && ["GET", "POST"].includes(method)) result = subscriptionPage(method, url.searchParams.get("token"), url.searchParams.get("action"));
-      else if (["/plans", "/reply"].includes(url.pathname) && ["GET", "POST"].includes(method)) {
+      else if (["/plans", "/reply", "/password"].includes(url.pathname) && ["GET", "POST"].includes(method)) {
         const input = method === "POST" ? new URLSearchParams(await readBody(req, MAX_BODY)) : null;
-        result = (url.pathname === "/plans" ? plansPage : replyPage)(method, url.searchParams.get("token"), input);
+        result = ({ "/plans": plansPage, "/reply": replyPage, "/password": passwordPage })[url.pathname](method, url.searchParams.get("token"), input);
       } else {
         const edit = method === "PUT" && /^\/api\/campaigns\/([\w-]+)$/.exec(url.pathname);
         const confirm = method === "POST" && /^\/api\/campaigns\/([\w-]+)\/confirm$/.exec(url.pathname);
-        const answer = method === "POST" && /^\/api\/campaigns\/([\w-]+)\/answer$/.exec(url.pathname);
+        const request = method === "POST" && /^\/api\/campaigns\/([\w-]+)\/request(?:\/(reply|close))?$/.exec(url.pathname);
         const onRound = method === "POST" && /^\/api\/rounds\/([\w-]+)\/(answer|invite)$/.exec(url.pathname);
-        const route = onRound ? ({ org, body }) => (onRound[2] === "answer" ? answerRound : inviteToRound)(requireOrg(org), onRound[1], body) : answer ? ({ org, body }) => answerPlan(requireOrg(org), answer[1], body) : confirm ? ({ org }) => confirmOne(requireOrg(org), confirm[1]) : edit ? ({ org, body }) => saveOne(requireOrg(org), body, edit[1]) : routes[`${method} ${url.pathname}`];
+        const route = onRound ? ({ org, body }) => (onRound[2] === "answer" ? answerRound : inviteToRound)(requireOrg(org), onRound[1], body) : request ? ({ org, body }) => onRequest(requireOrg(org), request[1], request[2] || "ask", body) : confirm ? ({ org }) => confirmOne(requireOrg(org), confirm[1]) : edit ? ({ org, body }) => saveOne(requireOrg(org), body, edit[1]) : routes[`${method} ${url.pathname}`];
         if (!route) throw new HttpError(404, "Not found");
         if (method !== "GET") {
           // A JSON content type cannot be sent by another site's form, and the cookie is SameSite=Strict
