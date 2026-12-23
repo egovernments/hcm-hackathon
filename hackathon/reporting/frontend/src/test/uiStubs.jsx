@@ -29,3 +29,26 @@ export const Accordion = ({ title, children }) => (
     {children}
   </details>
 );
+export const BreadCrumb = ({ crumbs }) => <nav>{crumbs.map((crumb) => crumb.content).join(" / ")}</nav>;
+export const HeaderComponent = ({ children }) => <h1>{children}</h1>;
+export const Header = ({ ulb, actionFields }) => (
+  <header>
+    {ulb}
+    {actionFields}
+  </header>
+);
+export const Tab = ({ configNavItems, configItemKey, activeLink, setActiveLink }) => (
+  <div role="tablist">
+    {configNavItems.map((item) => (
+      <button
+        key={item[configItemKey]}
+        type="button"
+        role="tab"
+        aria-selected={activeLink === item[configItemKey]}
+        onClick={() => setActiveLink(item[configItemKey])}
+      >
+        {item.name}
+      </button>
+    ))}
+  </div>
+);
