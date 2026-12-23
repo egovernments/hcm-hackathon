@@ -4,7 +4,48 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
-<<<<<<< Updated upstream
+### Report service on Java
+- `report-service/`: the new service, Java 25 and Spring Boot 4.2. Models and API interfaces are generated from the contract at build time; an operation that is not built yet answers 501. Public and internal operations have separate base paths, both from configuration.
+- One error handler: every failure answers in the contract's error shape, with the status read from the contract's error catalogue. An unexpected failure answers `INTERNAL_ERROR` with a correlation id and no detail.
+- CI: a `report-service` job builds and tests on Java 25 and scans the dependencies; the image job also builds the service container.
+- Report templates are loaded at start from a configured path: presets inherit from their base, defaults fill the rest, every reference is checked, and every table and column name must have a safe shape. A bad file stops the service.
+- `report-service/config/`: role mapping, limits and the boundary hierarchy as MDMS-shaped files, behind one `ConfigPort`. A role's templates are its mapping narrowed by each template's own roles; an unmapped role gets nothing.
+- Guarded analytics client: every query binds tenant, campaign and scope codes from the resolved scope and is refused without them; rows are streamed; a store failure answers `ANALYTICS_UNAVAILABLE`.
+- Identity comes only from `RequestInfo.userInfo`; a missing user or another tenant is denied.
+- Scope source: staff assignments and boundary paths from the analytics store, with an optional assignment fixture that fills a missing boundary and never creates access.
+- Scope resolver: a role on the token counts only when a staff row names it; a request can only narrow; anything else is denied. Scope matrix test for national and district users.
+- Scope cache with a configured lifetime; when the source is down and there is no entry, the caller is denied with `SCOPE_SOURCE_UNAVAILABLE`.
+- `meta/context/_search` answers with the caller's role, boundary roots, features, limits and allowed templates.
+- File store: one port (`put`, `open`, `delete`, each with a tenant id) and an S3-compatible adapter that works against any endpoint set in configuration; uploads retry with backoff and end in `FILESTORE_UNAVAILABLE`. Tests run against a MinIO container.
+- File store: the `egov-filestore` adapter (multipart upload, streamed download) behind the same port, chosen with `report.filestore.adapter=egov`; the standard service has no delete, so `delete` does nothing there. Tests run against WireMock.
+- `report-service/`: Postgres metadata store with Flyway and `JdbcClient`; the `report_run` table and repository with idempotent create, unique scheduled runs, guarded status changes and tenant-bound visibility.
+- `audit_event`: append-only audit store, enforced by a database trigger, with tenant-and-context-bound search.
+- `report_template`: store for user and team templates saved from a system template, idempotent on create and visible by owner or team scope key.
+- `report_schedule`: schedule store with idempotent create, tenant-bound visibility, `FOR UPDATE SKIP LOCKED` due selection, guarded advance, and guarded cancel, end and suspend.
+- Design and rulebook: the scope rule now says a role on the token counts only when a staff assignment names it; assumptions A-7 and A-8 added.
+- Contract: an internal call with a missing or wrong service credential answers `NOT_FOUND`; the two internal paths that did not list 404 now do.
+- A request for a boundary outside the caller's scope writes a `SCOPE_REFUSED` audit row with the same correlation id as the response.
+- `meta/audit/_search` answers for roles with the `AUDIT` feature, with events of the caller's own scope key only.
+- Internal endpoints require the service credential (`report.internal.credential`, no default); a missing or wrong one answers `NOT_FOUND`.
+- Workflow port: `trigger` (idempotent on the run key), `state` and `cancel`, with an Airflow 3 adapter; DAG ids, token lifetime, timeouts and retries come from configuration, the trigger carries ids only, and an unreachable engine answers `WORKFLOW_UNAVAILABLE`. Tests run against WireMock.
+- Schedule timing: one table of next-run functions for `NOW`, `ONCE`, `DAILY`, `WEEKLY` and `MONTHLY`, computed in the schedule's own timezone and returned in UTC, with the daylight-saving, month-end and end-date rules covered by tests.
+- Spec resolution: a template, an inline dataset or a template with overrides becomes one checked spec; columns, sort, split, filters, boundary level and timezone are validated against the catalog and the caller's scope.
+- Query builder for list sheets: SQL from catalog identifiers only, every value bound, tenant, campaign and scope on every table including joins, name lookups for rows in scope, a total order for stable parts, and a count for the estimate.
+- Aggregate sheets: grouping at the chosen boundary level, totals per column, and `ratio`, `sum` and `diff` measures with empty values on division by zero.
+- Pivot, split and repeated columns: one column per boundary level, cycle or campaign day, adjacent repeated columns expanded together, and one result per split value read under scope first.
+- Dataset builder registry and the coverage builder: targets per area and cycle against the unique children reached, scoped on every table it reads.
+- Household coverage builder: households, people and nets registered against those delivered, per area.
+- Registration anomalies builder: per-user bursts above a threshold and the busiest location square, scoped on both tables.
+- Test: every enabled template resolves, builds and runs on the synthetic schema for a national and a district role, split and pivot values included.
+- `meta/datasets/_search` lists the datasets, columns and filters the caller's roles may use, with personal-data and masking flags, codes only.
+- Export: a writer registry chosen by format, and a CSV writer with a UTF-8 mark and a formula guard on string values and header labels.
+- Export: a streaming XLSX writer with a frozen header, a filter, inline strings and safe sheet names.
+- Export: an output planner (parts, sheets, size estimate) and a writer that starts a new file or sheet at the row limit; the plan equals what is written.
+- Export: a zip packager with safe entry names, and a per-run temp directory that deletes only run folders directly under its root.
+- `docs/PLAN.md`: Phase 2 is split; the building blocks are done and the wiring of the report operations is next.
+- Query engine: a sheet may be split or pivoted into at most `report.query.max-slices` values, and a filter never binds to a personal-data column.
+- Tests: the scope resolver tests no longer close the analytics client that the cache tests share, so the suite passes in any class order.
+
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.
 - `mocks/`: a Prism mock of the contract, started with one command, and `check_mock.py`, which checks that every call returns each of its named examples.
@@ -21,7 +62,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `docs/RULEBOOK.md`: rules for security, data, API, configuration, LLM, mocks, tests, git and scoring, with the assumptions register.
 - `docs/SECURITY.md`: threat model and privacy note.
 - `CLAUDE.md` points to the rulebook; the older plan files say where the design replaces them.
-=======
+
 ### Airflow DAGs for report runs and schedules
 - `../airflow/dags/report_generate.py`: starts one report run in the report service and waits until it ends (PLAN.md step 2.8). Triggered with the run id; checks the request, starts the run, then reads its status without holding a worker slot. Completed ends it, cancelled skips, failed fails, and a retryable failure is started again while attempts remain.
 - `../airflow/dags/schedule_dispatcher.py`: every 5 minutes asks the service for due runs and triggers `report_generate` once per run. The DAG run id is the run's workflow run id, so a repeated dispatch never starts a run twice.
@@ -30,7 +71,6 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `../airflow/FLOW.md`: the flows (generate now, scheduled, cancel), what each run status and failure leads to, and what the service must provide.
 - Tests with a stand-in for the service: the client and rules, and both DAGs end to end in the Airflow image. Also run in `airflow standalone` with the REST calls the service will make.
 - Replaces an earlier, uncommitted Airflow draft that queried ClickHouse and wrote Excel itself, which did not follow the design.
->>>>>>> Stashed changes
 
 ### Generic report templates
 - `../hcm_report_templates.json` is now version 2.0: 10 generic base templates and the 19 known reports as presets that extend them, with shared libraries for columns, filters, value sets and datasets.

@@ -13,7 +13,7 @@ A rule here wins over older text in `../plan.md` and `../plan/`.
 | S-2 | Credentials and service addresses live in environment files outside the repository. |
 | S-3 | Identity comes only from `RequestInfo.userInfo` filled by the gateway. Never from a header or a body field the client controls. |
 | S-4 | Scope is resolved on the server. A value in a request can only narrow it. |
-| S-5 | No assignment, no mapped role or no boundary means deny. |
+| S-5 | No assignment, no mapped role or no boundary means deny. A role on the token that no staff assignment justifies is not a mapped role. |
 | S-6 | Every analytics query takes tenant, campaign and scope codes as bound parameters, from one place. |
 | S-7 | The query client refuses SQL without the scope parameter unless it is on the allow-list. |
 | S-8 | No string-built SQL from user or model text. Identifiers come from the dataset catalog only. |
@@ -123,5 +123,7 @@ Before a push, check the diff for addresses and build output.
 | A-4 | Reporting marts in the team workspace are not readable by the app account | Demo reads the standard marts and entity tables |
 | A-5 | Five synthetic sample rows are enough for the preview table; the count is configuration | Change the configured count |
 | A-6 | A user may end a repeating schedule earlier than the campaign end, never later | Remove `endDate` from the request; the campaign end stays the only stop |
+| A-7 | The role on a staff row is the role the user holds on that assignment | A row that only repeats the user's highest role would lift a deep assignment to that role's level; turn lifting off and use the row's own boundary |
+| A-8 | The demo tenant's staff rows carry no usable role, so the demo turns on the switch for role-less assignments | With usable roles the switch stays off |
 
 An assumption that turns out wrong is fixed here first, then in the design and the code.

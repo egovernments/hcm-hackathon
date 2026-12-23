@@ -1,0 +1,18 @@
+[
+  {
+    "role": "ROLE_A",
+    "scopeLevel": "COUNTRY",
+    "templates": ["*"],
+    "personalData": true,
+    "historyVisibility": "SCOPE",
+    "features": ["SCHEDULE", "CHAT"]
+  },
+  {
+    "role": "ROLE_B",
+    "scopeLevel": "DISTRICT",
+    "templates": ["VISITS_BASE", "VISITS_PEOPLE", "PENDING_BASE"],
+    "personalData": false,
+    "historyVisibility": "OWN",
+    "features": []
+  }
+]

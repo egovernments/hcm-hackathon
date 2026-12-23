@@ -1,0 +1,6 @@
+[
+  {
+    "hierarchyType": "ADMIN",
+    "boundaryTypes": ["COUNTRY", "PROVINCE", "DISTRICT", "ADMINISTRATIVE_POST", "LOCALITY", "VILLAGE"]
+  }
+]

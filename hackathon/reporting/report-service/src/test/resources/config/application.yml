@@ -1,0 +1,39 @@
+report:
+  internal:
+    credential: test-only-internal-credential-not-a-secret
+  config:
+    templates-file: ../../hcm_report_templates.json
+    role-mapping-file: config/role-mapping.json
+    limits-file: config/limits.json
+    boundary-hierarchy-file: config/boundary-hierarchy.json
+  analytics:
+    host: 127.0.0.1
+    port: 9
+    secure: false
+    database: default
+    username: reader
+    password: reader
+    connect-timeout: PT2S
+    query-timeout: PT10S
+  scope:
+    assignment-fixture-file: src/test/resources/fixtures/assignment-fixture.json
+  filestore:
+    adapter: s3
+    s3:
+      endpoint: http://unused.invalid
+      region: test-region
+      bucket: test-bucket
+      access-key: test-access
+      secret-key: test-secret
+  workflow:
+    base-url: http://unused.invalid
+    username: test-user
+    password: test-secret
+    dags:
+      report-generate: test-report-generate
+      schedule-dispatch: test-schedule-dispatch
+  query:
+    max-slices: 200
+    database-overrides:
+      unifyhack_workspace: default
+      analytics: default
