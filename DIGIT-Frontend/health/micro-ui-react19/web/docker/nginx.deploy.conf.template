@@ -1,0 +1,38 @@
+# Used by ../Dockerfile. ${PORT} and ${HCM_URL} are filled in when the container starts.
+server {
+    listen ${PORT};
+    underscores_in_headers on;
+    client_max_body_size 50m;
+    absolute_redirect off;
+
+    gzip on;
+    gzip_types text/css application/json application/javascript;
+
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    proxy_ssl_server_name on;
+    proxy_read_timeout 120s;
+
+    location = / {
+        return 302 /workbench-ui/employee;
+    }
+
+    location /workbench-ui/ {
+        root /var/web;
+        try_files $uri /workbench-ui/index.html;
+    }
+
+    # The server's own console config (tenant, service paths), with our path instead of /console.
+    location = /workbench-ui/globalConfigs.js {
+        proxy_pass ${HCM_URL}/hcm-assets/globalConfigsConsoleDemo.js;
+        proxy_set_header Accept-Encoding "";
+        sub_filter_types application/javascript;
+        sub_filter 'contextPath = "console"' 'contextPath = "workbench-ui"';
+    }
+
+    # Everything else is an HCM API or asset.
+    location / {
+        proxy_pass ${HCM_URL};
+    }
+}
