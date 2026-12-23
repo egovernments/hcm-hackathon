@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Focus } from "./Blocks";
-import { makeBlock, PALETTE, putBack, type Kind } from "./change";
+import { inside, makeBlock, PALETTE, putBack, type Kind } from "./change";
 import { ClaimGate, ClaimsCtx, useClaimCheck } from "./claims/ClaimsUi";
 import { Borrow, exportFile, SaveDialog, Versions } from "./Dialogs";
 import { SendDialog } from "./Send";
@@ -15,6 +15,10 @@ import * as g from "./guide/store.ts";
 import { saveMine, where } from "./mine.ts";
 import { openReport } from "./openReport";
 import { DraftLine, SuppliedCounted } from "./supersetParts";
+import { useDrag } from "./edit/drag";
+import { Picture } from "./edit/pictures";
+import { Starts } from "./edit/Starts";
+import { after, run } from "./ops";
 import { DatesBar } from "./Dates";
 import { forPartners as wholeFor, inDates, setDates } from "./dates";
 import { save, share, useApp, useHistory, useScoped, type Saved } from "./store";
@@ -47,10 +51,11 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
       if (mod && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); e.shiftKey ? h.redo() : h.undo(); }
       if (mod && e.key.toLowerCase() === "y" && !typing) { e.preventDefault(); h.redo(); }
       if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); setDlg("save"); }
+      if (e.key === "Delete" && !typing && cur && !document.querySelector(".pop")) { e.preventDefault(); remove(cur); }
       if (e.key === "Escape" && !document.querySelector(".pop")) { setSel(null); setOpen(""); }
     };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
-  }, [h]);
+  }, [h, cur]);
 
   // Tools show only for what was picked. The page makes room for them, and the picked part stays where the person clicked it.
   const anchor = useRef<{ id: string; top: number } | null>(null), hold = (id: string | null) => { const e = id && document.querySelector(`[data-sec="${id}"]`); anchor.current = e ? { id: id!, top: e.getBoundingClientRect().top } : null; setTimeout(() => { anchor.current = null; }, 600);
@@ -65,32 +70,12 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
   const [gate, setGate] = useState<{ what: string; go: () => void } | null>(null), fixWords = () => { setGate(null); setDlg(""); const id = [...claims.by].find(([, c]) => c.issues.length)?.[0]; if (id) { select(id); document.querySelector(`[data-sec="${id}"]`)?.scrollIntoView({ block: "center" }); } };
   const guard = async (what: string, go: () => void) => { setMenu(null); if (await claims.settled()) setGate({ what, go }); else go(); };
   const setSec = (s: Section, key?: string) => h.change((x) => inDates(pack, { ...x, sections: x.sections.map((o) => o.id === s.id ? s : o) }), key);
-  const insert = (s: Section, before?: string | null) => {
-    const id = s.id || uid(); h.change((x) => { const l = [...x.sections]; const at = before === undefined ? (sel ? l.findIndex((o) => o.id === sel) + 1 : l.length) : before === null ? l.length : l.findIndex((o) => o.id === before); l.splice(at < 0 ? l.length : at, 0, { ...s, id }); return inDates(pack, { ...x, sections: l }); });
-    setSel(id); setTab("change"); setFocus({}); setTimeout(() => document.querySelector(`[data-sec="${id}"]`)?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), 120);
-  };
-  const add = async (k: Kind, before?: string | null) => { insert({ ...(await makeBlock(pack, k)), id: uid() }, before); setOpen(""); };
-  const move = (id: string, d: -1 | 1) => { h.change((x) => { const l = [...x.sections], i = l.findIndex((s) => s.id === id), j = i + d; if (j < 0 || j >= l.length) return x; [l[i], l[j]] = [l[j], l[i]]; return { ...x, sections: l }; }); setTimeout(() => { const g = document.querySelector<HTMLElement>(`[data-sec="${id}"] .grip`); g?.focus(); g?.scrollIntoView({ block: "nearest" }); }, 60); };
-  const moveBefore = (id: string, before: string | null) => h.change((x) => { if (id === before) return x; const it = x.sections.find((s) => s.id === id)!, l = x.sections.filter((s) => s.id !== id); l.splice(before === null ? l.length : l.findIndex((s) => s.id === before), 0, it); return l.every((s, i) => s === x.sections[i]) ? x : { ...x, sections: l }; });
-
-  /* Drag, for parts on the page and blocks from the palette alike: a line shows where it will land. */
-  const line = useRef<HTMLDivElement>(null);
-  const drag = (e: React.PointerEvent, label: string, drop: (before: string | null) => void, self?: string) => {
-    if (e.button) return; const x0 = e.clientX, y0 = e.clientY; let on = false, before: string | null = null, valid = false, py = y0, px = x0, raf = 0;
-    const tag = document.createElement("div"); tag.className = "drag-tag"; tag.textContent = label;
-    const aim = () => {
-      const secs = [...desk.current!.querySelectorAll<HTMLElement>("[data-sec]")].filter((s) => s.dataset.sec !== self), box = desk.current!.querySelector(".paper")!.getBoundingClientRect(), L = line.current!;
-      valid = px > box.left - 60 && px < box.right + 60; L.hidden = !valid; if (!valid) return;
-      before = null; let hit: DOMRect | null = null, side = false;
-      for (const s of secs) { const r = s.getBoundingClientRect(), inline = s.parentElement!.querySelectorAll("[data-sec]").length > 1; if (py < r.top || (py <= r.bottom && (inline ? px < r.left + r.width / 2 : py < r.top + r.height / 2))) { before = s.dataset.sec!; hit = r; side = inline && py >= r.top; break; } }
-      if (!hit) { const last = secs.at(-1)?.getBoundingClientRect(); hit = last ? new DOMRect(last.left, last.bottom, last.width, 0) : new DOMRect(box.left + 40, box.top + 180, box.width - 80, 0); }
-      Object.assign(L.style, side ? { left: hit.left - 8 + "px", top: hit.top + "px", width: "4px", height: hit.height + "px" } : { left: hit.left + "px", top: hit.top - 6 + "px", width: hit.width + "px", height: "4px" });
-    };
-    const tick = () => { const b = desk.current!.getBoundingClientRect(); const v = py < b.top + 60 ? -12 : py > b.bottom - 60 ? 12 : 0; if (v) { desk.current!.scrollBy(0, v); aim(); } raf = requestAnimationFrame(tick); };
-    const mv = (m: PointerEvent) => { px = m.clientX; py = m.clientY; if (!on && Math.hypot(px - x0, py - y0) > 5) { on = true; document.body.append(tag); document.body.classList.add("dragging"); raf = requestAnimationFrame(tick); } if (on) { m.preventDefault(); tag.style.transform = `translate(${px + 14}px,${py + 10}px)`; aim(); } };
-    const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); cancelAnimationFrame(raf); tag.remove(); document.body.classList.remove("dragging"); if (line.current) line.current.hidden = true; if (on && valid) drop(before); if (on) { const eat = (c: Event) => { c.stopPropagation(); c.preventDefault(); }; addEventListener("click", eat, { capture: true, once: true }); setTimeout(() => removeEventListener("click", eat, true), 0); /* only the click of this drop, never the next one */ } };
-    addEventListener("pointermove", mv); addEventListener("pointerup", up); addEventListener("pointercancel", up);
-  };
+  const show = (id: string, block: ScrollLogicalPosition = "center") => setTimeout(() => { const e = document.querySelector<HTMLElement>(`[data-sec="${id}"]`); e?.scrollIntoView({ block, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); if (e) { e.dataset.landed = ""; setTimeout(() => { delete e.dataset.landed; }, 1200); } }, 120);
+  const insert = (s: Section, before: string | null = sel ? after(spec, sel) : null) => { const part = { ...s, id: s.id || uid() }; h.change((x) => inDates(pack, run(x, { op: "add", part, before }))); setSel(part.id); setTab("change"); setFocus({}); show(part.id); };
+  const add = async (k: Kind, before?: string | null) => { insert({ ...(await makeBlock(pack, k, inside(app.me?.area?.code, spec.filters))), id: uid() }, before); setOpen(""); };
+  const move = (id: string, by: -1 | 1) => { h.change((x) => run(x, { op: "step", id, by })); setTimeout(() => { const g = document.querySelector<HTMLElement>(`[data-sec="${id}"] .grip`); g?.focus(); g?.scrollIntoView({ block: "nearest" }); }, 60); };
+  const drag = useDrag(desk), grab = (id: string, e: React.PointerEvent, now?: boolean) => drag.start(e, { self: id, now, drop: (before) => { h.change((x) => run(x, { op: "move", id, before })); show(id, "nearest"); } });
+  const remove = (s: Section) => { h.change((x) => run(x, { op: "remove", id: s.id })); setSel(null); setOpen(""); say(`Removed "${s.title || "a part"}". Undo brings it back.`); };
 
   const cut = useMemo(() => forAudience({ ...spec, audience: "partner" }), [spec]);
   // The sharing service knows more limits for partners (small areas, refusals by place), so its list counts too.
@@ -157,8 +142,8 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
       {rail === "add" ? <div className="rail-in">
         <button className="borrow-btn" onClick={() => setDlg("borrow")}><Icon n="borrow" s={22} /><span><b>Borrow from another report</b><small>Take one part, already filled in</small></span></button>
         <h3>Or add a new part</h3>
-        <ul className="palette">{PALETTE.map((p) => <li key={p.kind}><button onPointerDown={(e) => { if (e.pointerType === "mouse") drag(e, p.label, (b) => add(p.kind, b)); }} onClick={() => add(p.kind)}><Icon n={p.icon} s={20} /><span><b>{p.label}</b><small>{p.plain}</small></span></button></li>)}</ul>
-        <p className="hint">{cur ? `Goes in after "${cur.title || "the selected part"}".` : "Goes in at the end."} You can also drag it to a place.</p>
+        <ul className="palette">{PALETTE.map((p) => <li key={p.kind}><button onPointerDown={(e) => drag.start(e, { drop: (b) => add(p.kind, b) })} onClick={() => add(p.kind)}><Picture kind={p.kind} /><span><b>{p.label}</b><small>{p.plain}</small></span></button></li>)}</ul>
+        <p className="hint">{cur ? `Goes in after "${cur.title || "the selected part"}".` : "Goes in at the end."} {phone ? "Or press it for a moment, then drag it to a place." : "You can also drag it to a place."}</p>
       </div> : <div className="rail-in ideas">
         <p className="hint">Suggestions from fixed rules, not AI. Nothing is added until you say so.</p>
         <ul>{ideas.map((i) => <li key={i.id}><p>{i.why}</p><button className="btn small quiet" onClick={() => { const n = spec.sections.findIndex((s) => s.id === i.after); insert({ ...clone(i.section), report: undefined, id: uid() }, i.after ? spec.sections[n + 1]?.id ?? null : null); setOpen(""); }}><Icon n="plus" s={15} />Add "{i.label}"</button></li>)}{!ideas.length && <li><p>{spec.sections.length ? "Nothing to suggest for this page." : "Add a part first. Ideas depend on what is on the page."}</p></li>}</ul>
@@ -174,7 +159,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
           : left.length ? <><p>{spec.sections.length && !cut.sections.length ? "Nothing in this report is open to partners, so there is nothing to send them." : "Partners get fewer parts than you see here. Download it to check before you send it."}</p><details><summary>See which {left.length === 1 ? "one is" : `${left.length} are`} left out</summary><ul>{left.map((x, i) => <li key={i}>{x}</li>)}</ul></details></>
           : <p>Partners get every part. Counts from 1 to 9 show as “under 10”.</p>}</div>}
         <Page spec={spec} covers={scoped?.covers} scoped={scoped?.spec} waiting={!!scoped?.pending} phone={phone} mode="edit" scale={scale} selected={sel} dropping={dropping} final={printing} sheetGap={printing ? 0 : 30} onSelect={select} onPages={setPages}
-          onQuery={(id, q) => { const s = spec.sections.find((x) => x.id === id); if (s) setSec({ ...s, query: q }); }} onGrab={(id, e) => drag(e, spec.sections.find((s) => s.id === id)?.title ?? "", (b) => moveBefore(id, b), id)} onKeyMove={move} onPutBack={(id) => { const s = spec.sections.find((x) => x.id === id); if (s) setSec(putBack(s)); }} />
+          onQuery={(id, q) => { const s = spec.sections.find((x) => x.id === id); if (s) setSec({ ...s, query: q }); }} onGrab={grab} blank={<Starts add={add} borrow={() => setDlg("borrow")} />} onKeyMove={move} onPutBack={(id) => { const s = spec.sections.find((x) => x.id === id); if (s) setSec(putBack(s)); }} />
         {scoped && scoped.notes.length > 0 && <p className="desk-note">{scoped.notes.slice(0, 2).join(" ")}</p>}
         {app.theme === "night" && <p className="desk-note">Shown dark on this screen. Files and paper come out black on white.</p>}
       </div>
@@ -184,11 +169,11 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
       {cur ? <>
         <div className="tabs" role="tablist"><button role="tab" aria-selected={tab === "change"} onClick={() => setTab("change")}>Change</button>{cur.show !== "text" && <button role="tab" aria-selected={tab === "counted"} onClick={() => setTab("counted")}>How is this counted?</button>}<button className="icon-btn drawer-x" aria-label="Close" onClick={closeTools}><Icon n="x" /></button></div>
         <div className="panel-in" key={cur.id + tab}>{tab === "change" || cur.show === "text" ? <ChangePanel section={cur} spec={spec} onChange={setSec} onSpec={onSpec} say={say} /> : cur.data ? <SuppliedCounted section={cur} focus={focus} /> : <CountedPanel section={shownSection!} spec={shownSpec} focus={focus} onFocus={setFocus} />}</div>
-        <div className="panel-foot"><button className="icon-btn" aria-label="Move up" title="Move up" disabled={spec.sections[0]?.id === cur.id} onClick={() => move(cur.id, -1)}><Icon n="up" /></button><button className="icon-btn" aria-label="Move down" title="Move down" disabled={spec.sections.at(-1)?.id === cur.id} onClick={() => move(cur.id, 1)}><Icon n="down" /></button><button className="icon-btn" aria-label="Duplicate" title="Duplicate" onClick={() => insert({ ...clone(cur), id: uid() })}><Icon n="copy" /></button><button className="btn small quiet danger" onClick={() => { h.change((x) => ({ ...x, sections: x.sections.filter((s) => s.id !== cur.id) })); setSel(null); setOpen(""); say(`Removed "${cur.title || "a part"}". Undo brings it back.`); }}><Icon n="trash" s={16} />Remove</button></div>
+        <div className="panel-foot"><button className="icon-btn" aria-label="Move up" title="Move up" disabled={spec.sections[0]?.id === cur.id} onClick={() => move(cur.id, -1)}><Icon n="up" /></button><button className="icon-btn" aria-label="Move down" title="Move down" disabled={spec.sections.at(-1)?.id === cur.id} onClick={() => move(cur.id, 1)}><Icon n="down" /></button><button className="icon-btn" aria-label="Duplicate" title="Duplicate" onClick={() => insert({ ...clone(cur), id: uid() })}><Icon n="copy" /></button><button className="btn small quiet danger" title="Remove (Delete)" onClick={() => remove(cur)}><Icon n="trash" s={16} />Remove</button></div>
       </> : <><div className="tabs"><h2>This report</h2><button className="icon-btn drawer-x" aria-label="Close" onClick={closeTools}><Icon n="x" /></button></div><div className="panel-in"><ReportPanel spec={spec} onSpec={onSpec} say={say} /><p className="hint">Records that came in later are included.</p></div></>}
     </aside>
     <div className="scrim" onClick={() => setOpen("")} />
-    <div className="drop-line" ref={line} hidden />
+    {drag.mark}
 
     {dlg === "borrow" && <Borrow spec={spec} onClose={() => setDlg("")} onTake={(s) => insert(s)} />}
     {(dlg === "save" || dlg === "template") && <SaveDialog spec={spec} saved={saved} template={dlg === "template"} onClose={() => setDlg("")} onSave={async (t, n, a) => { await doSave(t, n, a, dlg === "template"); }} />}

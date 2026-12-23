@@ -16,7 +16,7 @@ const EMPTY: Plan = { gap: {}, splits: {}, breaks: {}, pages: 1, map: {} };
 export type PageProps = {
   spec: Spec; scoped?: Spec | null; covers?: Covers | null; mode: "edit" | "view" | "thumb"; scale?: number; selected?: string | null; sheetGap?: number; dropping?: boolean; /** As it goes out: parts nobody has written yet are left out. */ final?: boolean; phone?: number; /** The role's limits for the newest change are still being worked in, so what shows is the last answer. */ waiting?: boolean;
   onSelect?: (id: string | null, f?: Focus) => void; onPatch?: (id: string, p: Partial<Section>) => void; onQuery?: (id: string, q: Query) => void; /** Puts back the limits a map took off. */ onPutBack?: (id: string) => void;
-  onGrab?: (id: string, e: React.PointerEvent) => void; onKeyMove?: (id: string, d: -1 | 1) => void; onPages?: (n: number) => void;
+  /** `now`: by its handle, so it moves at once. */ onGrab?: (id: string, e: React.PointerEvent, now?: boolean) => void; /** What an empty page offers. */ blank?: ReactNode; onKeyMove?: (id: string, d: -1 | 1) => void; onPages?: (n: number) => void;
 };
 
 /* The report exactly as A4 pages. Blocks are laid out in one column; this works out where each page ends,
@@ -131,7 +131,7 @@ export function Page({ spec, scoped, covers, mode, scale = 1, selected, sheetGap
                   waiting={!!waiting} selected={selected === s.id} going={going.has(s.id)} splits={plan.splits[r.id]} breaks={plan.breaks[r.id]} />)}</MapRoom.Provider>
               </div>
             </div>))}
-          {inView && !rows.length && <div className="blank">{mode === "edit" ? "This page is empty. Add a part, or borrow one from another report." : "This report has no sections yet."}</div>}
+          {inView && !rows.length && (on.blank ?? <div className="blank">This report has no sections yet.</div>)}
         </div>
       </div>
     </div></Paper.Provider>
@@ -152,10 +152,10 @@ function Sec({ waiting, section: s, shown, spec, mode, selected, going, splits, 
   const small = s.show === "kpi" && !(s.query.measures?.length);
   const T = small ? "h3" : "h2";
   return (
-    <section className={`sec ${s.show}${selected ? " on" : ""}${going ? " going" : ""}${old ? " stale" : ""}${unwritten(s) ? " unwritten" : ""}`} data-sec={s.id} aria-label={s.title || undefined}
+    <section onPointerDown={edit ? (e) => on.onGrab?.(s.id, e) : undefined} className={`sec ${s.show}${selected ? " on" : ""}${going ? " going" : ""}${old ? " stale" : ""}${unwritten(s) ? " unwritten" : ""}`} data-sec={s.id} aria-label={s.title || undefined}
       onClick={edit ? (e) => { e.stopPropagation(); on.onSelect?.(s.id); } : (e) => mode === "view" && e.stopPropagation()}>
       {edit && <button className="grip" aria-label={`Move ${s.title || "this part"}. Use the up and down arrow keys, or drag.`} title="Drag to move, or use the arrow keys"
-        onPointerDown={(e) => on.onGrab?.(s.id, e)} onClick={(e) => { e.stopPropagation(); on.onSelect?.(s.id); }}
+        onPointerDown={(e) => { e.stopPropagation(); on.onGrab?.(s.id, e, true); }} onClick={(e) => { e.stopPropagation(); on.onSelect?.(s.id); }}
         onKeyDown={(e) => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); on.onKeyMove?.(s.id, e.key === "ArrowUp" ? -1 : 1); } }}><Grip /></button>}
       <div className="sec-head">
         {s.title && (edit ? <T><button className="sec-title" aria-pressed={selected} onClick={(e) => { e.stopPropagation(); on.onSelect?.(s.id); }}>{named(s.title)}</button></T> : <T>{named(s.title)}</T>)}

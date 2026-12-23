@@ -102,16 +102,21 @@ export const PALETTE: { kind: Kind; icon: string; label: string; plain: string }
   { kind: "note", icon: "text", label: "Written note", plain: "Your own words" },
   { kind: "conclusion", icon: "conclusion", label: "Conclusion", plain: "What it all means" },
 ];
-export async function makeBlock(pack: Pack, kind: Kind): Promise<Section> {
+/** The next smaller kind of place in what this report is about: wards for a district, health facilities for a ward. One row for one's own district says nothing. */
+export function inside(area: string | undefined, filters: Filter[]): string {
+  const own = area && area !== "*" ? area.split("|").length : 0, one = Math.max(0, ...filters.map((f) => f.op === "eq" || (Array.isArray(f.value) && f.value.length === 1) ? AREA.indexOf(f.dimension) + 1 : 0));
+  return AREA[Math.min(Math.max(own, one), AREA.length - 1)];
+}
+export async function makeBlock(pack: Pack, kind: Kind, place?: string): Promise<Section> {
   const ms = [...pack.measures.values()], pct = ms.filter((m) => m.format === "percent" && !isQuality(m.key));
   const cov = pct.find((m) => m.key === "target_achievement") ?? pct.find((m) => /coverage|achievement/i.test(m.key)) ?? pct.find((m) => /success/.test(m.key)) ?? pct[0] ?? ms[0];
-  const count = ms.find((m) => m.key === "tasks") ?? ms.find((m) => m.nature === "adds") ?? ms[0];
+  const count = ms.find((m) => m.key === "treated") ?? ms.find((m) => m.key === "tasks") ?? ms.find((m) => m.nature === "adds") ?? ms[0];
   const base = (q: Query, show: Show, x: Partial<Section> = {}): Section => retitle(pack, { id: "", title: "", show, query: q }, { id: "", title: "", note: "", show, query: q, ...x });
   switch (kind) {
-    case "number": return base({ kind: "value", measure: count.key }, "kpi");
-    case "ranking": return base({ kind: "breakdown", dimension: (await bestDimension(pack, count.key)) ?? "", measure: count.key, limit: 10 }, "bar");
-    case "trend": { const t = pack.entities.get(count.entity)?.hasTime ? count : ms.find((m) => pack.entities.get(m.entity)?.hasTime)!; return base({ kind: "series", measure: t.key, grain: "day", time: { last: "30d" } }, "line"); }
-    case "bands": { const d = await bestDimension(pack, cov.key); return base({ kind: "breakdown", dimension: d ?? "", measure: cov.key, limit: 50 }, "table"); }
+    case "number": return base({ kind: "value", measure: cov.key }, "kpi");
+    case "ranking": return base({ kind: "breakdown", dimension: (await bestDimension(pack, cov.key, place)) ?? "", measure: cov.key, limit: 10 }, "bar");
+    case "trend": { const t = pack.entities.get(count.entity)?.hasTime ? count : ms.find((m) => pack.entities.get(m.entity)?.hasTime)!; return base({ kind: "series", measure: t.key, grain: "day" }, "line"); }
+    case "bands": { const d = await bestDimension(pack, cov.key, place); return base({ kind: "breakdown", dimension: d ?? "", measure: cov.key, limit: 50 }, "table"); }
     case "map": { const d = await mapDim(pack, cov.key); return base({ kind: "points", entity: d?.entity, color: d?.dim, limit: 5000 }, "map", { mapMeasure: d ? cov.key : undefined }); }
     case "issues": return { id: "", title: "Issues log", show: "text", block: "issues", query: {}, text: "" };
     case "conclusion": return { id: "", title: "Conclusion", show: "text", block: "conclusion", query: {}, text: "" };

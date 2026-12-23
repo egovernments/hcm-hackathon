@@ -8,6 +8,7 @@ import "./data.css";
 import "./shell.css";
 import "./digit.css";
 import "./reports.css";
+import "./edit/edit.css";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { getJson, loadPack, PackCtx, uid } from "./lib";
