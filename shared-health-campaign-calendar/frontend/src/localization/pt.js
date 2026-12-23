@@ -43,6 +43,8 @@ const pt = {
   // Header
   SHCC_SKIP_TO_CONTENT: "Saltar para o conteúdo",
   SHCC_ADD_CAMPAIGN: "Adicionar campanha ao calendário",
+  SHCC_ADD_CAMPAIGN_SHORT: "Adicionar campanha",
+  SHCC_ADD_CAMPAIGN_WORD: "Adicionar",
 
   // Home: the globe and the country search
   SHCC_HOME_TITLE: "Campanhas de saúde, num só calendário partilhado.",

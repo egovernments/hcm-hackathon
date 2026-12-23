@@ -111,6 +111,8 @@ const ConsoleHome = () => {
               placeholder={t("SHCC_CS_FIND_PLACEHOLDER")}
               select={(o) => navigate(countryPath(o.code))}
               isSearchable
+              // The prototype marks this field as a search; DIGIT's own search icon does that.
+              showSearchIcon
               ariaLabel={t("SHCC_CS_FIND_TITLE")}
               t={(x) => x}
             />

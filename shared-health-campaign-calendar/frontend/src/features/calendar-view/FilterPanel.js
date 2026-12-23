@@ -52,7 +52,7 @@ const MultiFilter = ({ id, label, allLabel, options: given, value, onChange }) =
   const selected = useMemo(() => options.filter((o) => value.includes(o.code)), [options, valueKey]);
   const nameOf = (code) => options.find((o) => o.code === code)?.name ?? words(code);
   return (
-    <section className="hcal-side-sec">
+    <section className={`hcal-side-sec${value.length ? " has-chips" : ""}`}>
       <h3 className="hcal-dd-label" id={`${id}-l`}>
         {label}
       </h3>

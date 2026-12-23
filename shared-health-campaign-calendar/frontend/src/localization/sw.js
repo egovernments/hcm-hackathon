@@ -44,6 +44,8 @@ const sw = {
   // Header
   SHCC_SKIP_TO_CONTENT: "Ruka hadi kwenye maudhui",
   SHCC_ADD_CAMPAIGN: "Ongeza kampeni kwenye kalenda",
+  SHCC_ADD_CAMPAIGN_SHORT: "Ongeza kampeni",
+  SHCC_ADD_CAMPAIGN_WORD: "Ongeza",
 
   // Home: the globe and the country search
   SHCC_HOME_TITLE: "Kampeni za afya, kwenye kalenda moja ya pamoja.",

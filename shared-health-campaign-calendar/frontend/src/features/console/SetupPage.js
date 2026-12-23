@@ -38,6 +38,18 @@ const BEFORE = 1;
 const LOGO_TYPES = /^image\/(png|svg\+xml|jpeg)$/;
 
 const LANGUAGES = siteLanguages();
+/** A language's own name, then its English name, as the prototype lists them: "Français (French)", "English". */
+const englishName = (code) => {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" }).of(code);
+  } catch {
+    return "";
+  }
+};
+const languageName = (l) => {
+  const english = englishName(l.code);
+  return english && english !== l.name ? `${l.name} (${english})` : l.name;
+};
 const ORG_TYPES = masterData.OrganisationTypes.filter((o) => o.active);
 /** Every country, by name (master-data Countries, ISO 3166 alpha-3 codes). */
 export const COUNTRIES = masterData.Countries.filter((c) => c.active)
@@ -221,7 +233,7 @@ const SetupSteps = ({ me }) => {
     logo: <LogoArt org={a.organisation} logo={a.logo} t={t} />,
   }[step.key];
 
-  const languageOptions = LANGUAGES.map((l) => ({ code: l.code, name: l.name }));
+  const languageOptions = LANGUAGES.map((l) => ({ code: l.code, name: languageName(l) }));
   const typeOptions = ORG_TYPES.map((o) => ({ code: o.code, name: t(o.labelKey) }));
   const last = at === STEPS.length - 1;
   const primary = last ? (state === "saving" ? "SHCC_SU_SAVING" : "SHCC_SU_FINISH") : "SHCC_SU_CONTINUE";

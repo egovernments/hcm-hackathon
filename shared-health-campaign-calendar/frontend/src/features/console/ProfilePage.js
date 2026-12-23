@@ -119,7 +119,7 @@ const ProfilePage = () => {
       </section>
 
       <div className="cs-profile-out">
-        <Button label={t("SHCC_CS_SIGN_OUT")} variation="secondary" icon="Logout" onClick={signOut} />
+        <Button label={t("SHCC_CS_SIGN_OUT")} variation="secondary" size="medium" icon="Logout" onClick={signOut} />
       </div>
       {toast && <Toast type={toast.type} label={toast.label} transitionTime={4000} onClose={hideToast} />}
     </div>

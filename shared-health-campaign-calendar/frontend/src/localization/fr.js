@@ -42,6 +42,8 @@ const fr = {
   // Header
   SHCC_SKIP_TO_CONTENT: "Aller au contenu",
   SHCC_ADD_CAMPAIGN: "Ajouter une campagne au calendrier",
+  SHCC_ADD_CAMPAIGN_SHORT: "Ajouter une campagne",
+  SHCC_ADD_CAMPAIGN_WORD: "Ajouter",
 
   // Home: the globe and the country search
   SHCC_HOME_TITLE: "Les campagnes de santé, sur un calendrier commun.",

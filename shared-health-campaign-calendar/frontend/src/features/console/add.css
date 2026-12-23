@@ -19,8 +19,9 @@
 .ac-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 
 /* The Stepper's box: stays at the top of the card while the page scrolls. The inner box is a little wider than
-   the card so the first and last circles sit at its edges (the Stepper centres each label under its circle). */
-.ac-stepper-wrap { position: sticky; top: 60px; z-index: 15; margin: -40px -44px 0; padding: 32px 44px 12px; border-radius: 20px 20px 0 0; background: #fff; }
+   the card so the first and last circles sit at its edges (the Stepper centres each label under its circle).
+   Clipped at its sides, so that wider inner box never makes the page scroll sideways. */
+.ac-stepper-wrap { position: sticky; top: 60px; z-index: 15; margin: -40px -44px 0; padding: 32px 44px 12px; border-radius: 20px 20px 0 0; background: #fff; overflow-x: clip; }
 .ac-stepper-in { width: calc((100% - 32px) * var(--n) / (var(--n) - 1)); margin-left: calc(((100% - 32px) / (var(--n) - 1) / -2) + 16px); }
 .ac-stepper-wrap + h1 { margin-top: 24px; }
 
@@ -40,7 +41,7 @@
 
 /* Grey boxes inside the card */
 .ac-box { padding: 20px 24px 24px; border: 1px solid #d6d5d4; border-radius: 8px; background: #fafafa; display: flex; flex-direction: column; gap: 16px; }
-.ac-box > h2, .ac-ev-top h2 { margin: 0; font: 700 18px/1.37 Roboto, sans-serif; color: #0b4b66; }
+.ac-box > h2, .ac-ev-top h2:not(.digit-button-label) { margin: 0; font: 700 18px/1.37 Roboto, sans-serif; color: #0b4b66; }
 .ac-box-lead { margin: -10px 0 0; font-size: 14px; line-height: 1.4; color: #505a5f; }
 
 /* Start: the three ways */
@@ -62,6 +63,9 @@
 .ac-way-text strong { font: 700 18px/1.3 Roboto, sans-serif; color: #0b4b66; }
 .ac-way-text span { font-size: 15px; line-height: 1.4; color: #505a5f; }
 .ac-mark { display: grid; place-items: center; border-radius: 6px; font-family: Roboto, sans-serif; font-weight: 700; letter-spacing: 0.02em; }
+/* A platform's logo: as tall as the mark's style says, as wide as the logo is. */
+.ac-mark.is-logo { display: inline-flex; width: auto; border-radius: 0; background: none; }
+.ac-mark.is-logo img { display: block; width: auto; height: 100%; }
 
 /* Connect: platform tiles, sign-in, campaigns found */
 .ac-plats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -113,7 +117,7 @@
 
 /* When: campaign events */
 .ac-ev-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: nowrap; }
-.ac-events .ac-ev-top h2 { font: 700 24px/1.14 Roboto, sans-serif; }
+.ac-events .ac-ev-top h2:not(.digit-button-label) { font: 700 24px/1.14 Roboto, sans-serif; }
 .ac-events .ac-ev-top .ac-opt { font-size: 16px; }
 .ac-ev-lead { margin: -8px 0 8px; font-size: 16px; line-height: 1.37; color: #505a5f; }
 .ac-ev-x { flex: 0 0 auto; }
@@ -154,7 +158,7 @@
 
 /* Your Campaign Summary */
 .ac-side { position: sticky; top: 76px; padding: 20px; border-radius: 8px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16); }
-.ac-side h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 700 18px/1.37 Roboto, sans-serif; color: #0b4b66; }
+.ac-side h2:not(.digit-button-label) { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 700 18px/1.37 Roboto, sans-serif; color: #0b4b66; }
 .ac-side h2 svg { color: #c84c0e; }
 .ac-side ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ac-side li { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-top: 1px solid #e5e5e5; animation: ac-side-in 0.3s ease both; }

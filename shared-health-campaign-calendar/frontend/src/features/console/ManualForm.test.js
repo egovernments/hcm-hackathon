@@ -289,6 +289,8 @@ describe("ManualForm", () => {
     open();
     await toStage();
     fireEvent.click(screen.getByLabelText(/SHCC_AC_STAGE_PLANNED/));
+    const publish = () => screen.getByRole("button", { name: "SHCC_AC_PUBLISH" });
+    publish().focus();
     click("SHCC_AC_PUBLISH");
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveAccessibleName("SHCC_AC_OV_TITLE_SINGLE");
@@ -297,6 +299,8 @@ describe("ManualForm", () => {
     click("SHCC_AC_OV_CLOSE");
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(heading()).toHaveTextContent("SHCC_AC_TITLE_STAGE");
+    // Keyboard focus is back on Publish, where it was before the popup.
+    await waitFor(() => expect(publish()).toHaveFocus());
 
     click("SHCC_AC_PUBLISH");
     await screen.findByRole("alertdialog");
