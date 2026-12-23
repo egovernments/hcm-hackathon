@@ -34,7 +34,8 @@ import org.springframework.kafka.KafkaException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-@SpringBootTest
+/** With the daily summary off, so medium and low flags get their own emails. */
+@SpringBootTest(properties = "fieldwatch.summary.enabled=false")
 class AlertTest {
     /** 11:40 in India, so the next full hour is 20 minutes away. */
     private static final Instant NOW = Instant.parse("2026-01-15T06:10:00Z");
@@ -98,7 +99,7 @@ class AlertTest {
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(email).send(any(), eq("51 medium flags to check"), body.capture());
         assertThat(body.getValue().split("Measured:")).hasSize(51); // the text before the first flag, then 50 flags
-        assertThat(body.getValue()).contains("And 1 more: http://localhost:5173/\n");
+        assertThat(body.getValue()).contains("And 1 more: http://localhost:5173/\n", "A flag is just a heads-up.");
         assertThat(db.sql("SELECT DISTINCT state FROM outbox").query(String.class).list()).containsExactly("SENT");
     }
 

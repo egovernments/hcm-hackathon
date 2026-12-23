@@ -275,7 +275,7 @@ data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
 |---|---|---|---|
 | High | At once | After 30 minutes, then 30 more | Level 3 |
 | Medium | Next full hour, grouped | After 4 hours | Level 2 |
-| Low | End of the day, grouped | Never | Level 1 |
+| Low | In the daily summary | Never | Level 1 |
 
 - A high or medium flag that is opened but not closed in time also goes to level 2.
 - People and their areas come from the `assignment` table.
@@ -286,6 +286,24 @@ data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
   What happens after that is in the log of `egov-notification-mail`.
 - Retries use real time, everything else campaign time.
 - To see escalation, set `FIELDWATCH_REPLAY_SPEED`, for example 600 for ten campaign minutes a second. At 0 the clock stands still.
+
+### Daily summary
+
+Each supervisor gets a short email at 07:00 and 19:00 in the campaign's time zone: new flags since the last summary by severity and kind, how many were handled, and how
+many are open. Flags waiting for the reader's own review are counted apart from those still with the supervisors below, and the ones that are late, due before the next
+summary or escalated are named first. It has counts, rule titles and the reader's own areas only, never a worker. It is sent as HTML through `egov-notification-mail`, in English only.
+
+- Low flags are only in the summary. High and medium flags keep an email of their own, because they move up when nobody opens them, and their supervisor must hear of them first.
+- It is laid out as HCM's campaign emails (`project-factory`), in the colours of HCM's screens. The banner, headings, colours, logos, help address, signature and footer are the settings `fieldwatch.mail.*` in
+  `application.properties`, or environment variables such as `FIELDWATCH_MAIL_BANNER_TITLE`. `EMAIL_NOTIFICATION_ID` and `EGOV_LOGO_LINK` are read as in `project-factory`.
+  An empty logo, note or help address is left out.
+- The layout is `templates/summary-mail.mustache`, which escapes every value. `SPRING_MUSTACHE_PREFIX=file:/some/folder/` takes it from another place.
+- Set the times with `FIELDWATCH_SUMMARY_TIMES=07:00,19:00`. `FIELDWATCH_SUMMARY_ENABLED=false`, or no time at all, switches it off. Low flags then go out grouped at the end of the day.
+- Someone with nothing new, open or handled gets no email.
+- An engine takes a summary in the table `summary_mail` before it sends it, so a restart or two engines at once do not send it twice. If an engine stops halfway, the
+  summary is tried again after a minute.
+- After its time it may go out up to 6 hours late. If that passes too, the next one covers its flags.
+- It follows the campaign clock, which stands still while `FIELDWATCH_REPLAY_SPEED=0`. Then only the last summary of the replay goes out, once.
 
 To try it on a laptop, start a Kafka, the released `egov-notification-mail` image and a test inbox such as Mailpit. Then start
 the engine with `SPRING_KAFKA_BOOTSTRAP_SERVERS` set to that Kafka.
