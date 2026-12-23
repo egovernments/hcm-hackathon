@@ -156,7 +156,7 @@ public final class CampaignFileReader {
                 .build();
         if (areas != null) {
             details.setAreas(split(areas, ";").stream()
-                    .map(a -> AreaPathInput.builder().path(split(a, "/")).build()).toList());
+                    .map(a -> AreaPathInput.builder().path(split(a, a.contains(" / ") ? " / " : "/")).build()).toList());
         } else {
             details.setBoundaries(split(codes, ";").stream()
                     .map(c -> BoundaryRef.builder().code(c).type(checkLevel).build()).toList());

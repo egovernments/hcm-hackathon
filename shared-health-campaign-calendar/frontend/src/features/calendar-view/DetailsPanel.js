@@ -188,6 +188,7 @@ const DetailsPanel = ({ c, today, countryName, closeRef, onClose, onToast, canOp
       <div className="hcal-details-body">
         <div className="hcal-dx-top">
           <h2 id="hcal-details-title">{title}</h2>
+          {c.name && c.name !== title && <p className="hcal-dx-name">{c.name}</p>}
           <div className="hcal-dt-tags">
             <StatusTag status={status} />
             {multi && <span className="hcal-dx-count">{n(c.rounds.length, "SHCC_N_ROUNDS")}</span>}

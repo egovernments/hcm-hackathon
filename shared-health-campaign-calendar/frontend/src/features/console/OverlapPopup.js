@@ -2,7 +2,8 @@
  * The overlap popup (design prototype MatchAlert): campaigns already on the calendar on the same days, from the
  * service's check (POST /v1/clash/_check, nothing saved). A side-by-side table with a Result per row, then what
  * the partner can do; "View Their Campaign" opens the other campaign's details in a popup of their own. The cross
- * closes either popup to go back and edit; "Skip and Add My Campaign" adds it.
+ * closes either popup to go back and edit; "Skip and Add My Campaign" adds it. "Find Free Dates" asks for the nearest
+ * days with no overlap and puts the ones picked in the form.
  * The prototype's "Send a Message" step is left out: the calendar service has no way to send one yet.
  */
 import { useEffect, useRef, useState } from "react";
@@ -14,6 +15,7 @@ import {
   Toggle,
 } from "@egovernments/digit-ui-components";
 import { fmtRange, toDay } from "../calendar-view/dates";
+import { placesOf } from "../calendar-view/places";
 import { diseaseGroupOf, typeOf } from "./addCampaign";
 import { useConsoleText } from "./useConsole";
 
@@ -22,6 +24,54 @@ const STAGE = {
   PLANNED: "SHCC_AC_STAGE_PLANNED",
   CONFIRMED: "SHCC_AC_STAGE_CONFIRMED",
   ONGOING: "SHCC_AC_STAGE_ONGOING",
+};
+
+/** The names of shared places ("Lucknow, Sitapur +3 more"); "" when the service has none. */
+const placeNames = (keys, most, t) => {
+  const { groups, more } = placesOf(keys || [], most);
+  const names = groups.flatMap((g) => g.names).join(", ");
+  return more ? `${names} ${t("SHCC_PLUS_MORE", { count: more })}` : names;
+};
+
+/** The nearest days with no overlap, looked for when asked. find() gives { before, after }; onDates takes one. */
+const FreeDates = ({ find, onDates }) => {
+  const { t } = useConsoleText();
+  const [state, setState] = useState("idle"); // idle | looking | failed | done
+  const [found, setFound] = useState([]);
+  const look = async () => {
+    setState("looking");
+    try {
+      const { before, after } = await find();
+      setFound([before, after].filter(Boolean));
+      setState("done");
+    } catch {
+      setState("failed");
+    }
+  };
+  return (
+    <div className="ma-free">
+      <h3>{t("SHCC_AC_OV_FREE_TITLE")}</h3>
+      <div aria-live="polite">
+        {state === "looking" && <p>{t("SHCC_AC_OV_FREE_LOOKING")}</p>}
+        {state === "failed" && <p>{t("SHCC_AC_OV_FREE_FAILED")}</p>}
+        {state === "done" && !found.length && <p>{t("SHCC_AC_OV_FREE_NONE")}</p>}
+        {state === "done" && found.length > 0 && <p>{t("SHCC_AC_OV_FREE_PICK")}</p>}
+      </div>
+      {(state === "idle" || state === "failed") && (
+        <Button variation="secondary" size="medium" label={t("SHCC_AC_OV_FREE_FIND")} onClick={look} />
+      )}
+      {state === "done" &&
+        found.map((x) => (
+          <Button
+            key={x.start}
+            variation="secondary"
+            size="medium"
+            label={range(toDay(x.start), toDay(x.end))}
+            onClick={() => onDates(x)}
+          />
+        ))}
+    </div>
+  );
 };
 
 /** From 95% the campaign may already be on the calendar; else how many run at the same time. */
@@ -35,7 +85,7 @@ export const headingOf = (results) => {
 /**
  * mine: { name, disease (group code), type (code), start, end (YYYY-MM-DD), boundaries (count), country (name) }.
  */
-const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
+const OverlapPopup = ({ results, mine, busy, onEdit, onPublish, findDates, onDates }) => {
   const { t, n } = useConsoleText();
   const [at, setAt] = useState(0);
   const [pane, setPane] = useState("compare"); // compare | view
@@ -48,7 +98,9 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
   const match = r.match || {};
   const shared = r.sharedBoundaryCount ?? match.sharedAreas ?? 0;
   const days = match.sharedDays ?? r.overlaps?.[0]?.days ?? 0;
-  const theirType = typeOf(o.projectType);
+  // The type as the calendar counts it: HCM sends its own project type ("MR-DN"), which the check has matched to one.
+  const theirCode = match.campaignTypes?.[o.id] || o.projectType;
+  const theirType = typeOf(theirCode);
   const theirName =
     theirType?.name ||
     o.campaignName ||
@@ -76,7 +128,7 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
       label: "SHCC_AC_OV_CAMPAIGN",
       mine: mine.name,
       theirs: theirName,
-      res: o.projectType && o.projectType === mine.type ? "same" : "diff",
+      res: theirCode && theirCode === mine.type ? "same" : "diff",
     },
     {
       label: "SHCC_AC_OV_DISEASE",
@@ -99,7 +151,7 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
       mine: n(mine.boundaries, "SHCC_AC_N_BOUNDARIES"),
       // The check says how many boundaries are shared, not how many the other campaign has.
       theirs: shared
-        ? n(shared, "SHCC_AC_OV_IN_COMMON")
+        ? placeNames(r.sharedBoundaries, 3, t) || n(shared, "SHCC_AC_OV_IN_COMMON")
         : t("SHCC_AC_OV_NONE_IN_COMMON"),
       res: shared ? "part" : "diff",
       part: shared ? n(shared, "SHCC_AC_OV_BOUNDARIES_SAME") : "",
@@ -164,7 +216,7 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
         >
           <div className="ma-them">
             <div className="ma-them-head">
-              <strong>{theirName}</strong>
+              <strong>{o.campaignName || theirName}</strong>
               <span>{theirOrg}</span>
             </div>
             <dl className="ma-dl">
@@ -183,11 +235,10 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
               <div>
                 <dt>{t("SHCC_AC_OV_SHARED_BOUNDARIES")}</dt>
                 <dd>
-                  {(r.sharedBoundaries || []).length
-                    ? r.sharedBoundaries.join(", ")
-                    : shared
+                  {placeNames(r.sharedBoundaries, 8, t) ||
+                    (shared
                       ? n(shared, "SHCC_AC_OV_IN_COMMON")
-                      : t("SHCC_AC_OV_NONE_IN_COMMON")}
+                      : t("SHCC_AC_OV_NONE_IN_COMMON"))}
                 </dd>
               </div>
               <div>
@@ -262,7 +313,10 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
                 code: String(k),
                 name: t("SHCC_AC_OV_PICK_ITEM", {
                   name:
-                    typeOf(x.otherCampaign?.projectType)?.name ||
+                    typeOf(
+                      x.match?.campaignTypes?.[x.otherCampaign?.id] ||
+                        x.otherCampaign?.projectType,
+                    )?.name ||
                     x.otherCampaign?.campaignName ||
                     t("SHCC_AC_OV_A_CAMPAIGN"),
                   org:
@@ -321,6 +375,7 @@ const OverlapPopup = ({ results, mine, busy, onEdit, onPublish }) => {
             />
           </div>
         )}
+        {findDates && <FreeDates find={findDates} onDates={onDates} />}
       </div>
     </PopUp>
   );

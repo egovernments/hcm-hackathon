@@ -21,6 +21,7 @@ District health officers are the second reader. They never log in: the calendar 
 - **A score anyone can check by hand:** place 40, dates 30, campaign type 30. Every flag shows its own sum. Fixed rules decide, not AI.
 - **Both teams have to agree** before two campaigns are marked as combined.
 - **Medicine rounds move together.** When new dates fall on a medicine round, the assistant shows every later round of that series that would start later if that team waits, and by how many days.
+- **It offers a way out.** When new dates overlap, one click gives the nearest dates, before and after, on which the calendar finds no overlap, and puts them in the form.
 - **It never blocks anyone.** If the calendar is down, the campaign is still created in HCM.
 
 ## run
@@ -101,17 +102,25 @@ curl -s -X POST http://localhost:8080/campaign-calendar/v1/subscriptions/_subscr
 | Chat assistant | the same | the "Ask Kalenda" button on the website |
 | Calendar service | `calendar-exceptionhandlers.hack.digit.org` | `/campaign-calendar` |
 
+Is it up? Each line prints `200`:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.digit.org/shared-calendar/
+curl -s -o /dev/null -w "%{http_code}\n" https://calendar-exceptionhandlers.hack.digit.org/campaign-calendar/actuator/health
+curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.digit.org/kalenda/campaign-assistant.js
+```
+
 ## The ten baseline items
 
-"Works" is used only for what was run on 22 or 23 December 2026. On 23 December the service's 354 unit tests and 128 Postman requests, the website's 600 tests and the assistant's 127 tests passed, and the steps above were run from a clean copy.
+"Works" is used only for what was run on 22 or 23 December 2026. On 23 December the service's 365 unit tests and 128 Postman requests, the website's 619 tests and the assistant's 127 tests passed, and the steps above were run from a clean copy.
 
 | # | Item | State | How to see it, or what is missing |
 |---|---|---|---|
 | 1 | HCM campaigns appear by themselves | **Partly** | HCM Console asks whether to share a new campaign and sends it in HCM's own shape. Tested on our sandbox on 22 December 2026: a campaign created in HCM Console showed up in the live calendar. Older HCM campaigns are not read in |
 | 2 | Partners add campaigns easily | **Partly** | The website has a form and a CSV or Excel upload, both after Google sign-in. The upload's check was run on the service: it says row by row what is wrong. On 23 December the form was opened on the sandbox after a real Google sign-in and filled to its last step. The file upload was run on the service, not yet through its screen with a partner's account |
 | 3 | Common record for every tool | **Works** | Campaigns from HCM, DHIS2, a file and the form are kept in one shape. Command B shows the ones from a file; the Postman collection adds the others |
-| 4 | One view, filters, district view | **Partly** | The website shows day, week, month and year, by country, disease, organisation and platform. By district: command B or the assistant; the website has no district filter yet |
-| 5 | Overlaps found and explained | **Works** | Commands C and D. On the website a mark shows them, and a campaign's details list the others with the days they share |
+| 4 | One view, filters, district view | **Works** | The website shows day, week, month and year, by country, state, district, disease, organisation and platform. A district shows its own campaigns and those that run in its whole state |
+| 5 | Overlaps found and explained | **Works** | Commands C and D. On the website a mark shows them, and a campaign's details list the others with the days they share. When a partner adds a campaign that overlaps, the website says so before it is saved and finds the nearest free dates |
 | 6 | Calendar file or feed | **Works** | Step 6 of the journey |
 | 7 | One notification | **Works** | With the test mailbox: when a flag starts, each owner gets one email about their campaign's best match. On the sandbox the service is set up with a real mail server |
 | 8 | Edit only your own campaigns | **Works** | The service refuses a change to another partner's campaign (`403 NOT_YOUR_CAMPAIGN`). On the website, My Campaigns lists only your own, each with Edit, Delete and a change log |
@@ -155,7 +164,7 @@ flowchart LR
 | Order | Step | Done when |
 |---|---|---|
 | 1 | This version on the sandbox | A campaign made in HCM Console reaches an officer's inbox |
-| 2 | Close the baseline: a district filter on the website, older HCM campaigns, a licence | Every row above says "Works" |
+| 2 | Close the baseline: older HCM campaigns, a licence | Every row above says "Works" |
 | 3 | Rounds as one series from HCM itself | A campaign with four cycles in HCM shows as four linked rounds without anyone typing a series id |
 
 ## Where to look
