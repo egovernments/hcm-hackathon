@@ -86,12 +86,15 @@ export function allGoodSummary(lines: SpokenLines, c: SummaryCounts): string {
   return `${s.allGood.spoken} ${capitalise(parts.join(', '))}. ${s.confirm.spoken}`;
 }
 
-/** Said after a batch of reminders when `count` more are still to be read. */
-export function moreRemindersLine(lines: SpokenLines, count: number): string {
+/**
+ * Said after a batch of reminders when `count` more are still to be read: with
+ * something to fix, that more follow; otherwise, in place of "All good", that
+ * "Dastak done" reads them and "Dastak confirm" saves.
+ */
+export function moreRemindersLine(lines: SpokenLines, count: number, confirmable: boolean): string {
   const s = lines.summary;
-  return count === 1
-    ? s.moreOne.spoken
-    : capitalise(fill(s.moreMany.spoken, { count: numberWord(count) }));
+  const [one, many] = confirmable ? [s.moreOrConfirmOne, s.moreOrConfirmMany] : [s.moreOne, s.moreMany];
+  return count === 1 ? one.spoken : capitalise(fill(many.spoken, { count: numberWord(count) }));
 }
 
 export function fixCountLine(lines: SpokenLines, count: number): string {

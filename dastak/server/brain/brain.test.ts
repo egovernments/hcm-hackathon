@@ -262,18 +262,19 @@ test('five reminders are heard 2, then 2, then 1, across three "Dastak done"', (
 
   const all = [...reminderLines(first), ...reminderLines(second), ...reminderLines(third)];
   assert.equal(new Set(all).size, 5, 'each reminder once');
-  assert.deepEqual(spokenOf(first), ['Reminders:', ...reminderLines(first), 'Three more reminders after this.']);
-  assert.deepEqual(spokenOf(second), ['Reminders:', ...reminderLines(second), 'One more reminder after this.']);
+  assert.deepEqual(spokenOf(first), ['Reminders:', ...reminderLines(first)]);
+  assert.deepEqual(spokenOf(second), ['Reminders:', ...reminderLines(second)]);
   assert.deepEqual(spokenOf(third), ['Reminders:', ...reminderLines(third)]);
   assert.deepEqual(spokenOf(fourth), [], 'nothing left: only the all good summary');
+  // While any are unheard, the summary says so in place of "All good".
+  assert.equal(first.summarySpoken, 'Three more reminders. Say Dastak done to hear them, or Dastak confirm to save.');
+  assert.equal(second.summarySpoken, 'One more reminder. Say Dastak done to hear it, or Dastak confirm to save.');
   assert.deepEqual([first, second, third, fourth].map((r) => reminderLines(r).length), [2, 2, 1, 0]);
   // The brain's own ranking, unchanged: SOP reminders in the order of the SOP file.
   const order = (line: string) => FIVE.findIndex((id) => line.includes(capitalised(id)));
   assert.deepEqual(all.map(order), [0, 1, 2, 3, 4]);
-  for (const result of [first, second, third, fourth]) {
-    assert.equal(result.allClear, true, 'reminders never block');
-    assert.match(result.summarySpoken, /^All good\./);
-  }
+  for (const result of [first, second, third, fourth]) assert.equal(result.allClear, true, 'reminders never block');
+  for (const result of [third, fourth]) assert.match(result.summarySpoken, /^All good\./);
 });
 
 test('a reminder fixed since drops out, and the next ones are read', () => {
@@ -287,13 +288,15 @@ test('a reminder fixed since drops out, and the next ones are read', () => {
   assert.equal(reminderLines(second).length, 2);
   assert.ok(reminderLines(second).every((line) => !reminderLines(first).includes(line)));
   assert.ok(reminderLines(second).every((line) => !line.includes(capitalised(third))));
-  assert.deepEqual(spokenOf(second).at(-1), reminderLines(second)[1], 'no "more" line: none left');
+  assert.deepEqual(spokenOf(second).at(-1), reminderLines(second)[1]);
+  assert.match(second.summarySpoken, /^All good\./, 'none left');
 });
 
 test('two reminders: no "more" line', () => {
   const result = run(makeRaw({ sop: missed('normal.health_talk', 'normal.msg_fever') }));
   assert.equal(reminderLines(result).length, 2);
-  assert.ok(spokenOf(result).every((line) => !/more reminders? after this/.test(line)));
+  assert.ok(spokenOf(result).every((line) => !/more reminder/.test(line)));
+  assert.match(result.summarySpoken, /^All good\./);
 });
 
 test('every must-fix line is still read each round, with the next two reminders', () => {

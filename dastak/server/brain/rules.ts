@@ -455,7 +455,8 @@ function readback(
     ...(reminders.length
       ? [heading(config.lines.summary.reminders.spoken), ...reminders]
       : []),
-    ...(later ? [heading(moreRemindersLine(config.lines, later))] : []),
+    // With nothing to fix, the summary says how many are left instead.
+    ...(later && blocking.length ? [heading(moreRemindersLine(config.lines, later, false))] : []),
   ];
 }
 
@@ -506,6 +507,7 @@ export function toVisitResult(
     ...unclear,
   ].filter((g) => !heard.has(g.spoken));
   const reminders = unheard.slice(0, MAX_REMINDERS);
+  const later = unheard.length - reminders.length;
 
   const individuals = raw.individuals.map((p) => ({
     name: p.name,
@@ -548,13 +550,15 @@ export function toVisitResult(
       fever: e.fever,
       spaqRecently: e.spaqRecently,
     })),
-    gaps: readback(blocking, reminders, unheard.length - reminders.length, config),
+    gaps: readback(blocking, reminders, later, config),
     remindersHeard: [...heard, ...reminders.map((g) => g.spoken)],
     hcmOutcome: raw.hcmOutcome,
     allClear: blocking.length === 0,
     summarySpoken: blocking.length
       ? fixCountLine(config.lines, blocking.length)
-      : allGoodSummary(config.lines, {
+      : later
+        ? moreRemindersLine(config.lines, later, true)
+        : allGoodSummary(config.lines, {
           members: raw.household.memberCount,
           dosed: count('delivered'),
           refused: count('refused') > 0,
