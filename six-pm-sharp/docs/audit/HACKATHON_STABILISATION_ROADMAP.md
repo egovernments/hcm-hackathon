@@ -109,7 +109,7 @@ after each. Order is by what a judge sees in the demo.
 
 ## State of each unit
 
-Updated 23 December, 21:00 IST, commit `a43c9b7`. This table is the one place where state is kept.
+Updated 23 December, 23:00 IST, commit `1889b89c`. This table is the one place where state is kept.
 
 | Unit | State | Commit |
 |---|---|---|
@@ -117,10 +117,16 @@ Updated 23 December, 21:00 IST, commit `a43c9b7`. This table is the one place wh
 | M-10, M-11 UI/UX audit | Done: `HACKATHON_UI_AUDIT.md`, 18 findings | `a63ecc6c` |
 | M-12 Design system | Done: approved by Hari on 23 December | `a63ecc6c` |
 | M-20 Shared stylesheet | Done: `mock/ui.css`, loaded by every page | `507c574f` |
-| M-21, M-22 Page frame, shared notice and empty state | Not started | |
-| M-30 Supervisor screen | Partly: the prototype around the screen is gone (U-01, U-02); the type scale is not moved yet | `35c9de90` |
+| M-21 Page frame | Partly: the breadcrumb is gone from Day 0 and Rules (U-08), Day 0 has one name everywhere (B-10). The notices list is still on the supervisor screen only (B-09) | `803399b1`, `8f4239b5` |
+| M-22 Shared notice and empty state | Not started: each page keeps its own form, now in the shared colours | |
+| M-30 Supervisor screen | Done: the prototype around the screen is gone (U-01, U-02), the type scale is the shared one (U-03) | `35c9de90`, `f16debe6` |
 | M-32 Team plans, Morning meeting | Done (U-05, U-13) | `a43c9b77` |
-| M-31, M-33 to M-36 | Not started | |
+| M-31 Day summary, Campaign summary | Done with the type scale; they name the moment End of day | `f16debe6`, `1889b89c` |
+| M-33 Day 0, Preparation | Done (U-08, U-09) | `803399b1` |
+| M-34 Rules | Done: actions as chips, the set named once per rule (U-10) | `8f4239b5` |
+| M-35 Rule sets, Campaigns | Done: both fit a 390 px screen (B-15, U-11), plain labels (U-15) | `8a459bbf`, `636ade16` |
+| M-36 Pages inside the console | Checked: frame, navigation and read-only checks pass inside the console | `7aa357a0` |
+| From the team's notes of 23 December | A suggestion of your own can be sent during the day; no Decide button for the read-only login | `7aa357a0` |
 | M-40, M-41 | Done | `a7f9392f` |
 | M-42 Arrears in tomorrow's target | Done; the plan table starts from target today less done today; day figures say "of today's plan" and a team's card shows what it owes | `4dd4f520`, `bae17728`, `b3ee6ce5` |
 | M-43 Sign-in required | Approved; to be done with the freeze | |
