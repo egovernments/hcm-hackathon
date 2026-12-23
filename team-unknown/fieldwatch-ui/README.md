@@ -65,8 +65,8 @@ While the engine has only sign-in and the flag calls:
   serves `GET /api/areas`.
 - **No replay bar or live stream:** screens refresh every 15 seconds, and
   timers show the deadline time ("Start review by 12 Jun, 11:12").
-- **Rules** lists the seven rules from the engine's `rules.yaml` (only
-  R-RATE-01 is switched on); changing them needs the rules API.
+- **Rules** lists the nine rules from the engine's `rules.yaml` (seven are
+  switched on); changing them needs the rules API.
 - **Scoreboard** and the day's brief say they are not built yet.
 
 The dashboard tells "not built yet" from a real answer by the status: a 404
@@ -102,7 +102,8 @@ The day is 12 June 2026 (synthetic, shown in IST). The full mock opens at 11:00
 with some flags already handled. Use **Play** in the replay bar to run the
 clock (up to 15 campaign minutes per second); escalations and new flags arrive
 as it runs. **Reset day** goes back to 05:00. The engine-today mock starts with
-the whole day processed and raises only R-RATE-01 flags, as the engine does.
+the whole day processed. Both mocks switch rules on and off as the engine's
+`rules.yaml` does, so the sample day has no flags from R-AREA-01 or R-DUP-01.
 
 Both mocks use the engine's rule ids, checks, explanations, error codes and
 their order, UTC times and worker pseudonyms (`W-` and 10 hex digits). All the

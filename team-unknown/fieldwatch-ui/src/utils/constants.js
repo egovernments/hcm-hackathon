@@ -77,6 +77,7 @@ export const CHECKS = {
   delivery_rate: "Too many, too fast",
   outside_area: "Outside assigned area",
   load_mismatch: "Stock mismatch",
+  unconfirmed_shipment: "Stock not confirmed",
   outside_hours: "Outside working hours",
   late_sync: "Late sync",
   coverage_gap: "Coverage gap",
@@ -84,18 +85,21 @@ export const CHECKS = {
 };
 
 /**
- * The seven rules as the engine's rules.yaml names them. Screens use this
- * while GET /api/rules is not built (filter options, a flag's check and
- * unit), and the mock builds its rules from it.
+ * The nine rules as the engine's rules.yaml names them (team branch `unknown`,
+ * 23 Dec 2026), with its `enabled`. Screens use this while GET /api/rules is
+ * not built (filter options, a flag's check and unit, the rules table), and
+ * the mock builds its rules from it.
  */
 export const RULE_INFO = {
-  "R-RATE-01": { check: "delivery_rate", title: "Unusually many deliveries in a short time", severity: "high", unit: "deliveries in 10 min" },
-  "R-AREA-01": { check: "outside_area", title: "Deliveries far from the assigned area", severity: "high", unit: "% of deliveries far from the area centre" },
-  "R-LOAD-01": { check: "load_mismatch", title: "Issued stock does not match deliveries", severity: "high", unit: "% of issued stock unaccounted for" },
-  "R-HOURS-01": { check: "outside_hours", title: "Deliveries at unusual hours", severity: "medium", unit: "deliveries outside 05:00 to 22:00" },
-  "R-SYNC-01": { check: "late_sync", title: "Records waited a long time to sync", severity: "medium", unit: "hours a record waited to sync" },
-  "R-SKIP-01": { check: "coverage_gap", title: "Part of the area may not have been reached", severity: "medium", unit: "% of the target with no recorded visit" },
-  "R-DUP-01": { check: "duplicate_beneficiary", title: "Same beneficiary recorded more than once", severity: "low", unit: "records for one beneficiary in a day" },
+  "R-RATE-01": { check: "delivery_rate", title: "Unusually many deliveries in a short time", severity: "high", unit: "deliveries in 10 min", enabled: true },
+  "R-AREA-01": { check: "outside_area", title: "Deliveries far from the assigned area", severity: "high", unit: "% of deliveries far from the area centre", enabled: false },
+  "R-LOAD-01": { check: "load_mismatch", title: "More stock given out than received", severity: "high", unit: "% more given out or returned than received", enabled: true },
+  "R-LOAD-02": { check: "load_mismatch", title: "Stock not given out or returned after the round", severity: "medium", unit: "% of received stock neither given out nor returned", enabled: true },
+  "R-LOAD-03": { check: "unconfirmed_shipment", title: "Medicine sent, but nobody confirmed it arrived", severity: "medium", unit: "days since the stock was sent", enabled: true },
+  "R-HOURS-01": { check: "outside_hours", title: "Deliveries at unusual hours", severity: "medium", unit: "deliveries outside 05:00 to 22:00", enabled: true },
+  "R-SYNC-01": { check: "late_sync", title: "Records reached the server late, or not at all", severity: "medium", unit: "hours the records were off the server", enabled: true },
+  "R-SKIP-01": { check: "coverage_gap", title: "Part of the area may not have been reached", severity: "medium", unit: "% of the expected visits with no record", enabled: true },
+  "R-DUP-01": { check: "duplicate_beneficiary", title: "Same beneficiary recorded more than once", severity: "low", unit: "repeats in one day", enabled: false },
 };
 /** Filter options when the rules list is not available. */
 export const RULE_OPTIONS = Object.entries(RULE_INFO).map(([rule_id, r]) => ({ rule_id, title: r.title }));
@@ -133,11 +137,32 @@ export const PARAM_LABELS = {
   max_share_pct: { label: "Share far away that raises a flag", unit: "%" },
   accuracy_multiplier: { label: "GPS accuracy multiplier", unit: "×" },
   max_unaccounted_pct: { label: "Largest share of stock unaccounted for", unit: "%" },
+  mode: { label: "Kind of stock check", unit: "" },
+  min_units: { label: "Smallest amount that raises a flag", unit: "units" },
+  close_after_days: { label: "Days without a delivery before a round counts as over", unit: "days" },
+  worker_days: { label: "Wait for a shipment to or from a worker", unit: "days" },
+  store_days: { label: "Wait for a store-to-store shipment", unit: "days" },
   start_hour: { label: "Working day starts", unit: "hour" },
   end_hour: { label: "Working day ends", unit: "hour" },
   max_wait_hours: { label: "Longest wait to sync", unit: "hours" },
+  flag_no_sync: { label: "Also flag a worker who synced nothing all day", unit: "" },
   max_uncovered_pct: { label: "Largest share with no recorded visit", unit: "%" },
-  max_records_per_day: { label: "Most records for one beneficiary a day", unit: "records" },
+  round_days: { label: "Days in a round", unit: "days" },
+  household_round_days: { label: "Days in a household round", unit: "days" },
+  max_repeats: { label: "Repeats allowed in a day", unit: "repeats" },
+};
+
+/** Words for rule settings that are codes, such as the stock rules' `mode`. */
+export const PARAM_VALUES = {
+  gave_out_more: "More given out than received",
+  not_returned: "Not given out or returned",
+};
+
+/** The engine's codes for why a stock round counts as over (R-LOAD-02 evidence). */
+export const ROUND_CLOSED_BY = {
+  next_round_started: "The next round started",
+  no_delivery_since: "No delivery for the days the rule allows",
+  nothing_given_since_issue: "Nothing given out since the stock was sent",
 };
 
 export const SPEEDS = [
@@ -157,11 +182,33 @@ export const EVIDENCE_LABELS = {
   share_far_pct: "Share far from the area",
   distance_limit_m: "Distance limit",
   median_distance_far_m: "Typical distance of the far ones",
-  stock_issued: "Stock issued",
-  stock_delivered: "Stock delivered",
-  stock_returned: "Stock returned",
-  stock_unaccounted: "Stock unaccounted for",
-  unaccounted_pct: "Share unaccounted for",
+  product: "Product id",
+  received_accepted: "Received and accepted",
+  in_transit: "Sent, not yet accepted",
+  rejected: "Refused by the worker",
+  given_out: "Given out",
+  returned: "Returned and confirmed by the store",
+  return_unconfirmed: "Returned, not yet confirmed",
+  gap_units: "Units unaccounted for",
+  products_over_limit: "Products over the limit",
+  never_issued: "Never issued this product",
+  in_transit_covers_gap: "Stock on its way covers the gap",
+  last_issue_at: "Last stock sent to the worker",
+  last_given_at: "Last given out",
+  round: "Round",
+  round_closed_at: "Round over",
+  round_closed_by: "Why the round counts as over",
+  block_flagged_median_pct: "Typical gap of flagged workers in the block",
+  open_to_worker: "Shipments to the worker not confirmed",
+  open_returns: "Returns to the store not confirmed",
+  open_between_stores: "Shipments between stores not confirmed",
+  open_units: "Units not confirmed",
+  products: "Products",
+  oldest_sent_at: "Oldest shipment sent",
+  days_open: "Days without confirmation",
+  later_accepted_same_product: "Later accepted the same product",
+  gave_out_same_product_after: "Gave out the same product since",
+  block_flagged_median_days: "Typical days open in the block",
   outside_hours: "Deliveries outside working hours",
   earliest: "Earliest",
   latest: "Latest",
@@ -169,11 +216,29 @@ export const EVIDENCE_LABELS = {
   record_saved_at: "Record saved on the phone",
   record_arrived_at: "Record reached the server",
   wait_hours: "Wait (hours)",
+  late_records: "Late records",
+  records_that_day: "Records that day",
+  area_p90_wait_hours: "Hours within which 90% of the area's records synced",
+  no_sync_on_day: "Synced nothing that day",
+  hours_without_sync: "Hours without a sync",
+  last_sync_before_day: "Last sync before the day",
+  came_back_at: "Next sync",
+  others_working_in_block: "Others working in the block",
+  children_target: "Target children",
+  children_expected: "Children expected by this day",
+  children_visited: "Children with a recorded visit",
   households_target: "Target households",
+  households_expected: "Households expected by this day",
   households_visited: "Households with a recorded visit",
-  households_not_visited: "Households with no recorded visit",
+  round_day: "Day of the round",
   uncovered_pct: "Share with no recorded visit",
-  records_for_beneficiary: "Records for the same beneficiary",
+  same_dose_again: "Same dose given again",
+  two_strengths_same_day: "Two strengths on the same day",
+  given_after_referral: "Given after a referral",
+  same_result_twice: "Same result recorded twice",
+  not_given_after_given: "Not given after being given",
+  repeats_of_own_record: "Repeats of the worker's own record",
+  repeats_of_another_worker: "Repeats of another worker's record",
+  possible_double_registrations: "Possible double registrations",
   beneficiaries_affected: "Beneficiaries affected",
-  same_product_each_time: "Same product each time",
 };

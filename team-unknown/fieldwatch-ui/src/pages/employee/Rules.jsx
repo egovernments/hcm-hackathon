@@ -305,7 +305,7 @@ function DraftRule({ rules = [], onUseDraft }) {
   const d = draft.data;
   return (
     <form onSubmit={submit} noValidate>
-      <Field label="Describe a rule in a sentence" hint="For example: Flag more than 25 deliveries in 10 minutes. AI turns it into one of the seven checks; nothing is saved until you approve it." error={draft.error?.status === 422 ? draft.error.message : undefined}>
+      <Field label="Describe a rule in a sentence" hint="For example: Flag more than 25 deliveries in 10 minutes. AI turns it into one of the nine checks; nothing is saved until you approve it." error={draft.error?.status === 422 ? draft.error.message : undefined}>
         {(p) => <textarea {...p} className="fw-textarea" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} />}
       </Field>
       {draft.error && draft.error.status !== 422 && <Notice tone={draft.error.status === 503 ? "warn" : "error"}>{draft.error.message}</Notice>}
@@ -329,10 +329,10 @@ function StarterRules() {
   return (
     <>
       <Notice tone="info" title="Rule changes are not built in the engine yet">
-        The engine reads its rules from rules.yaml, and only R-RATE-01 is switched on there; the other checks are still to be written. Changing a threshold, suggestions and drafts work here once the engine has GET /api/rules and rule versions.
+        The engine reads its rules from rules.yaml, where seven of its nine checks are switched on. Changing a threshold, suggestions and drafts work here once the engine has GET /api/rules and rule versions.
       </Notice>
       <Card aria-labelledby="starter-h">
-        <h2 id="starter-h" className="fw-section-title">The seven rules</h2>
+        <h2 id="starter-h" className="fw-section-title">The nine rules</h2>
         <div className="fw-table-wrap">
           <table className="fw-table">
             <caption className="fw-sr">Rules the engine knows</caption>
@@ -342,7 +342,7 @@ function StarterRules() {
             <tbody>
               {Object.entries(RULE_INFO).map(([id, r]) => (
                 <tr key={id}>
-                  <td><span className="fw-mono">{id}</span><br />{r.title}</td>
+                  <td><span className="fw-mono">{id}</span><br />{r.title}{!r.enabled && <> <span className="fw-tag readonly">Switched off</span></>}</td>
                   <td>{CHECKS[r.check]}</td>
                   <td><SeverityTag severity={r.severity} /></td>
                   <td>{r.unit}</td>

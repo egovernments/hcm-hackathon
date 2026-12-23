@@ -1,4 +1,4 @@
-import { EVIDENCE_LABELS, PARAM_LABELS } from "./constants.js";
+import { EVIDENCE_LABELS, PARAM_LABELS, PARAM_VALUES, ROUND_CLOSED_BY } from "./constants.js";
 
 const DEFAULT_TZ = "Asia/Kolkata";
 const formatters = new Map();
@@ -109,7 +109,8 @@ export function fillHours(hours = []) {
 export function formatEvidence(key, value, tz) {
   const label = EVIDENCE_LABELS[key] || key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
   let text;
-  if (typeof value === "boolean") text = value ? "Yes" : "No";
+  if (key === "round_closed_by") text = ROUND_CLOSED_BY[value] || value;
+  else if (typeof value === "boolean") text = value ? "Yes" : "No";
   else if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) text = formatDateTime(value, tz);
   else if (typeof value === "number" && key.endsWith("_pct")) text = `${formatNumber(value)}%`;
   else if (typeof value === "number" && key.endsWith("_m")) text = `${formatNumber(value)} m`;
@@ -137,10 +138,15 @@ export function paramList(params = {}, tunable = []) {
 
 /** "20 deliveries", "50%", "2×", "09:00" for one parameter value. */
 export function paramValue({ value, unit }) {
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "string" && PARAM_VALUES[value]) return PARAM_VALUES[value];
   if (unit === "%" || unit === "×") return `${value}${unit}`;
   if (unit === "hour") return `${String(value).padStart(2, "0")}:00`;
-  return unit ? `${value} ${unit}` : String(value);
+  return unit ? `${value} ${value === 1 ? singular(unit) : unit}` : String(value);
 }
+
+/** "deliveries" to "delivery", "days" to "day"; other units stay. */
+const singular = (unit) => (unit.endsWith("ies") ? `${unit.slice(0, -3)}y` : unit.endsWith("s") ? unit.slice(0, -1) : unit);
 
 /** "Window length 10 minutes, Most deliveries allowed 20 deliveries". */
 export const paramText = (params, tunable) =>
