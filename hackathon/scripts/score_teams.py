@@ -80,13 +80,24 @@ PII = [
     # repeated digit. Without those two rules the pattern read the padding id
     # in ("/api/runs/000000000000", None, "national", 404) as a citizen's
     # number and cost that team ten points.
+    # "+" is excluded as a neighbour too: "+91" followed by any ten-digit
+    # number is twelve digits beginning 9,1, which is exactly the shape this
+    # looks for. It read the all-zero placeholder in +910000000000 as a
+    # citizen's number, flagged two of Dastak's test files on the wall
+    # display and cost them ten points. A real mobile behind a country code
+    # is still caught -- by the mobile pattern below, which is what it is for.
     ("Aadhaar-like 12-digit id",
-     re.compile(r"(?<![\w.-])(?!(\d)\1{11})[2-9]\d{3}\s?\d{4}\s?\d{4}(?![\w.-])")),
+     re.compile(r"(?<![\w.+-])(?!(\d)\1{11})[2-9]\d{3}\s?\d{4}\s?\d{4}(?![\w.-])")),
     # The dot matters: the old boundary allowed a match to start straight
     # after a decimal point, so the OKLab coefficient 0.6806995451 in a colour
     # utility was reported as somebody's mobile number.
+    # Same repeated-digit rule the Aadhaar pattern already applies: no real
+    # mobile is one digit ten times. Without it, the placeholder in a test
+    # error message, "Asha Devi 9999999999", was reported as a beneficiary's
+    # number. A real mobile in a test file still flags, which is correct --
+    # this excludes values that cannot be real, not files that look like tests.
     ("Indian mobile number",
-     re.compile(r"(?<![\w.-])(\+91[ -]?)?[6-9]\d{9}(?![\w.-])")),
+     re.compile(r"(?<![\w.-])(\+91[ -]?)?(?!(\d)\2{9})[6-9]\d{9}(?![\w.-])")),
     # Needs a plausible local part and domain. The looser version flagged
     # placeholders like x@y.org sitting in test fixtures.
     ("real-looking email",       re.compile(r"[\w.+-]{3,}@(?!example|test|sample|dummy|"
