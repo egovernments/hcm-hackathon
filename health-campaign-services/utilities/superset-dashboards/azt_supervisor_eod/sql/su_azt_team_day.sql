@@ -58,7 +58,7 @@ WITH
         GROUP BY cycle_no, team, campaign_day
     ),
     stock AS (
-        SELECT d.cycle_no AS cycle_no, concat('TM-', substring(hex(cityHash64(s.user_name)), 1, 8)) AS team, d.campaign_day AS campaign_day,
+        SELECT d.cycle_no AS cycle_no, concat('Team ', left(s.created_by, 8)) AS team, d.campaign_day AS campaign_day,
                sumIf(s.physical_count, s.event_type = 'RECEIVED') AS stock_issued,
                sumIf(s.physical_count, s.event_type = 'DISPATCHED') AS stock_returned
         FROM analytics.stock_entity AS s FINAL

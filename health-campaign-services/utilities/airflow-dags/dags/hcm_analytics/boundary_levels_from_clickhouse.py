@@ -29,7 +29,7 @@ def resolve_boundary_levels(lookup_keys: dict) -> dict:
         if missing:
             client = client or get_clickhouse_client()
             rows = client.query(
-                f"SELECT boundary_code, {', '.join(LEVELS)} FROM analytics.lkp_boundary_levels "
+                f"SELECT boundary_code, {', '.join(LEVELS)} FROM lkp_boundary_levels "
                 "WHERE tenant_id = %(t)s AND upper(hierarchy_type) = upper(%(h)s) "
                 "AND boundary_code IN %(codes)s AND chain_complete",
                 parameters={"t": tenant_id, "h": hierarchy_type, "codes": missing},
