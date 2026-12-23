@@ -113,21 +113,16 @@ export function simulated() {
     if (!d.error) S = d.state;
   }
 
-  // Tasks: one planned, one reallocated with a replacement, both on C3 in Village B.
-  const t1 = R.createTask(S, { campaign: 'C3', date: '2027-01-12', village: 'B', team: ['W2'], actor: 'plan' });
-  if (!t1.error) {
-    S = t1.state;
-    const planned = S.tasks[S.tasks.length - 1];
-    const t2 = R.createTask(S, { campaign: 'C3', date: '2027-01-13', village: 'B', team: ['W2'], actor: 'plan' });
-    if (!t2.error) {
-      S = t2.state;
-      const toMove = S.tasks[S.tasks.length - 1];
-      const ro = R.reallocate(S, toMove.id, ['W4'], 'Joseph is on leave that day.', 'plan');
-      if (!ro.error) S = ro.state;
-    }
-    void planned;
-  }
+  // Tasks. On 10 Jan the CDU sets K1 for 12 Jan and K2 for 13 Jan, then reallocates K2 to W4 (K3, 13 Jan).
+  // On 12 Jan the field worker records both members of H3, so K1 is delivered.
+  // The simulation ends on 14 Jan with no visits for K3, so K3 is missed.
+  const task = (date, team) => must(R.createTask(S, { campaign: 'C3', date, village: 'B', team, actor: 'plan' }), `task ${date}`);
+  S = task('2027-01-12', ['W2']);
+  S = task('2027-01-13', ['W2']);
+  S = must(R.reallocate(S, 'K2', ['W4'], 'Joseph is on leave that day.', 'plan'), 'reallocate K2');
+  S.today = '2027-01-12';
+  S = must(R.recordVisit(S, { workerId: 'W2', hhId: 'H3', actor: 'field', selections: [{ m: 0, p: 'bednets', t: 'dose' }, { m: 1, p: 'bednets', t: 'dose' }] }), 'visit H3');
+  S.today = '2027-01-14';
 
-  S.today = '2027-01-10';
   return S;
 }

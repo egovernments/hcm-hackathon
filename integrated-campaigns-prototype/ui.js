@@ -1010,8 +1010,13 @@ function tasksHTML() {
   const rows = dayTasks(day).map(t => {
     const pr = R.taskProgress(S, t);
     const cc = S.campaigns.find(x => x.id === t.campaign) || {};
-    const status = t.status === 'planned' ? (pr.pct >= 100 ? 'Delivered' : 'Planned') : `Reallocated${t.reason ? ': ' + esc(t.reason) : ''}`;
-    const realloc = canDo && t.status === 'planned' ? `
+    const ts = R.taskState(S, t);
+    const status = ts === 'reallocated' ? `Reallocated${t.reason ? ': ' + esc(t.reason) : ''}`
+      : ts === 'delivered' ? `Delivered (${pr.done} of ${t.expected})`
+      : ts === 'missed' ? `Missed, ${pr.done} of ${t.expected} done`
+      : ts === 'due' ? `Due today, ${pr.done} of ${t.expected} done`
+      : 'Planned';
+    const realloc = canDo && ['planned', 'due', 'missed'].includes(ts) ? `
       <details><summary class="small">Reallocate</summary>
         <select multiple id="rl_${t.id}" size="3" style="width:100%">${trained.filter(w => w.id !== '' ).map(w => `<option value="${w.id}" ${t.team.includes(w.id) ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
         <input type="text" id="rr_${t.id}" placeholder="Reason, required" style="width:100%;margin-top:4px">

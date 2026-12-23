@@ -653,7 +653,8 @@ export function setRecruited(S, cid, n, actor) {
 // ---- Daily tasks: the CDU gives one team one village for one day of a campaign (doc T1 to T8, D2, D10) ----
 // Progress is counted per campaign, day and village from recorded visits, so a reallocated task keeps the work already done.
 
-const ageMatches = (ages, age) => (ages || []).some(a => a === 'Under 5' ? age < 5 : a === '5 to 14' ? age >= 5 && age <= 14 : age >= 15);
+// 'All ages' covers everyone. An unknown label matches nobody, so a typo cannot silently drop children or adults.
+const ageMatches = (ages, age) => (ages || []).some(a => a === 'All ages' || (a === 'Under 5' ? age < 5 : a === '5 to 14' ? age >= 5 && age <= 14 : a === '15 and over' && age >= 15));
 const villageOf = (S, hhId) => (S.households.find(h => h.id === hhId) || {}).village;
 
 export function eligibleIn(S, c, vil) {
@@ -668,6 +669,17 @@ export function taskProgress(S, t) {
   });
   const done = seen.size;
   return { done, expected: t.expected, pct: t.expected ? Math.min(100, Math.round(done / t.expected * 100)) : 0 };
+}
+
+// The state a task is in today. Reallocated is stored; the rest follow from visits and dates.
+// delivered: doses reached the expected count. missed: the day has passed without enough doses.
+export function taskState(S, t) {
+  if (t.status === 'reallocated') return 'reallocated';
+  const pr = taskProgress(S, t);
+  if (pr.pct >= 100) return 'delivered';
+  if (S.today > t.date) return 'missed';
+  if (S.today === t.date) return 'due';
+  return 'planned';
 }
 
 // Doses still to deliver under planned tasks for a commodity: these are not free for a new task.

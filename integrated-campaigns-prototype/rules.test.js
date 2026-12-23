@@ -578,8 +578,8 @@ test('simulated states cover every request stage, a seeded join, and task status
   assert.ok(S.requests.some(r => r.round >= 2), 'a request went through more than one round');
   assert.ok(S.participations.some(p => p.status === 'pending'), 'a pending join');
   assert.ok(S.participations.some(p => p.status === 'accepted'), 'an accepted join');
-  const statuses = new Set(S.tasks.map(t => t.status));
-  assert.ok(statuses.has('planned') && statuses.has('reallocated'), 'planned and reallocated tasks');
+  const states = new Set(S.tasks.map(t => R.taskState(S, t)));
+  for (const want of ['delivered', 'missed', 'reallocated']) assert.ok(states.has(want), `task state: ${want}`);
   assert.ok(S.participations.some(p => p.status === 'declined'), 'a declined join is kept as a record');
   const r10 = S.requests.find(r => r.id === 'R10');
   const im = R.joinImpactFor(S, { id: 'check', campaign: r10.terms.campaign, programme: r10.programme, villages: r10.terms.villages, ctype: r10.need.ctype, status: 'pending', tcov: r10.terms.tcov, dpp: r10.terms.dpp, addMin: r10.terms.addMin, trainDays: r10.terms.trainDays, commodity: r10.terms.commodity });
@@ -587,4 +587,35 @@ test('simulated states cover every request stage, a seeded join, and task status
   assert.equal(im.canAccept, false, 'R10 cannot be confirmed while stock is short');
   assert.ok(im.blocks.some(b => /Short by/.test(b)), 'the short-stock block is shown');
   assert.ok(S.workers.length >= 6 && S.stock.some(s => s.commodity === 'Vaccine'), 'workers and stock for every programme');
+});
+
+const must = r => { assert.ok(!r.error, r.error); return r.state; };
+
+test('task state follows visits and dates: planned, due, delivered, missed, reallocated', () => {
+  const S = seed();
+  S.today = '2027-01-10';
+  const t = (S2) => S2.tasks[S2.tasks.length - 1];
+  let st = must(createTask(S, { campaign: 'C3', date: '2027-01-12', village: 'B', team: ['W2'], actor: 'plan' }));
+  let task = t(st);
+  assert.equal(R.taskState(st, task), 'planned');
+  st.today = '2027-01-12';
+  assert.equal(R.taskState(st, task), 'due');
+  const v = R.recordVisit(st, { workerId: 'W2', hhId: 'H3', actor: 'field', selections: [{ m: 0, p: 'bednets', t: 'dose' }, { m: 1, p: 'bednets', t: 'dose' }] });
+  st = v.state;
+  assert.equal(R.taskState(st, st.tasks[0]), 'delivered', 'both members recorded');
+  st.today = '2027-01-13';
+  let m = must(createTask(st, { campaign: 'C3', date: '2027-01-13', village: 'B', team: ['W2'], actor: 'plan' }));
+  m.today = '2027-01-14';
+  assert.equal(R.taskState(m, m.tasks[m.tasks.length - 1]), 'missed', 'day passed without doses');
+  // A missed day cannot be reallocated (the replacement would be in the past); a later day can.
+  assert.match(R.reallocate(m, m.tasks[m.tasks.length - 1].id, ['W4'], 'Sick.', 'plan').error, /today or a later day/);
+  m.today = '2027-01-14';
+  const later = must(createTask(m, { campaign: 'C3', date: '2027-01-15', village: 'B', team: ['W2'], actor: 'plan' }));
+  const re = must(R.reallocate(later, later.tasks[later.tasks.length - 1].id, ['W2'], 'Sick.', 'plan'));
+  assert.equal(R.taskState(re, re.tasks.find(x => x.status === 'reallocated')), 'reallocated');
+});
+
+test('age rule: All ages covers everyone; an unknown label matches nobody', () => {
+  assert.equal(R.eligibleIn(seed(), { plan: { ages: ['All ages'] } }, 'B'), 2, 'Ruth and Ann');
+  assert.equal(R.eligibleIn(seed(), { plan: { ages: ['Typo'] } }, 'B'), 0);
 });
