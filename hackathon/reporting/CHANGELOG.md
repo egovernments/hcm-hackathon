@@ -5,6 +5,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ## Unreleased
 
 ### Checks
+- Test runner updated to clear two critical advisories.
 - The backend tests no longer need the screen to be built first.
 
 ### Added (frontend)
