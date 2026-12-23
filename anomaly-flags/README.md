@@ -1,200 +1,115 @@
 # Niramaya - field activity and anomaly flags (HCM hackathon, use case 05)
 
-An intelligence layer for HCM that watches frontline activity, raises **signals to check** (never findings
-against a worker), alerts the *responsible supervisor outside the dashboard*, and follows every flag to a
-recorded closure.
+Watches frontline activity, raises **signals to check** (never findings against a worker), alerts the *responsible supervisor*
+and follows every flag to a recorded closure.
 
-> **Data honesty.** This demo replays a **synthetic, HCM-shaped campaign day** (12 workers, 2 teams, ~2,700
-> events, 11 planted anomalies + 1 decoy). It is *not* live HCM data and uses no real records. The replay
-> clock is compressed (default 150x), so flag-to-closure is reported in simulated minutes *and* wall seconds.
-> Alert channels SMS/WhatsApp are **simulated** unless a gateway is configured (see Alerts).
+> **What this demo is.** It replays a **synthetic, HCM-shaped campaign day** (12 workers, 2 teams, 11 planted anomalies and
+> 1 decoy). It is *not* live HCM data and uses no real records. Detection is **fixed rules**, and investigations are
+> **templates**: there is no AI or machine learning. SMS and WhatsApp alerts are **simulated** unless a gateway is configured.
+> Superset is **not** integrated.
 
-## Architecture and integration status
+## Documentation
 
-```
- DIGIT HCM (Java services, Kafka, PostgreSQL)      <- existing platform, NOT modified by this project
-        |  read-only, allow-listed columns, scoped, pseudonymised   (data-platform/: dry-run query builder + loader; extractor pending)
-        v
- local PostgreSQL 15  [src = imported snapshot | app = engine data | meta = migration ledger]    (data-platform/, roles + backup/restore)
-        |  src -> engine events adapter                                                          (NOT implemented)
-        v
- Python anomaly engine (FastAPI, this folder)  --- signals, workflow, audit, deterministic investigations --->  supervisors
-        ^
- DIGIT React UI (health-dss module)  <- intended final UI                                                (NOT implemented; the static page here is a prototype)
-```
-The engine is deliberately a **separate Python service**, not merged into the Java backend. What is and is not done:
-
-| Piece | Status |
+| Document | Contents |
 |---|---|
-| Seven rules, workflow, audit, alerts, metrics, deterministic investigations (synthetic replay, SQLite) | implemented and tested |
-| Sign-in (demo PIN), sessions, rate limiting, team-scoped authorisation | implemented and tested; **demo authentication only** |
-| Data platform: roles/schemas, allow-listed loader with pseudonymisation, manifests, backup and restore | implemented; see `data-platform/README.md` for what ran against a real PostgreSQL |
-| Extraction from the HCM source database | **not implemented** (only a dry-run query printer exists); no real HCM data has been read or imported |
-| Source-to-engine adapter and PostgreSQL port of the engine | **not implemented** |
-| DIGIT token authentication, supervisor mapping from DIGIT | **not implemented** |
-| React integration in `health-dss` | **not implemented** |
-| Production deployment, real-data validation, performance at scale | **not done / not verified** |
+| [docs/architecture.md](docs/architecture.md) | components, data flow, rules, database, what is planned |
+| [docs/setup-and-operations.md](docs/setup-and-operations.md) | install, configure, run, Docker, data and reset, tests, troubleshooting |
+| [docs/api-reference.md](docs/api-reference.md) | every route, its access rule and its errors |
+| [docs/level-2-status.md](docs/level-2-status.md) | what is verified, partial, planned or blocked; known limitations |
+| [data-platform/README.md](data-platform/README.md) | PostgreSQL snapshot tooling (not used by the running app) |
 
-## Run it
+## Quick start
 
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --port 8080      # open http://localhost:8080
-python -m pytest -q                   # engine, API, security and hardening tests (+ browser tests if Playwright and Chrome exist)
 ```
-Demo PIN is `niramaya` (override with `DEMO_PIN`; the server logs a warning at start-up while the built-in PIN is in use). Users: `S-1`, `S-2` (supervisors, each sees only their team)
-and `M-1` (campaign manager: all teams, edits rules, controls the replay).
 
-Deploy on the HCM sandbox: `hack-deploy niramaya --port 8080` from this folder (Dockerfile included).
+Users: `S-1` and `S-2` (supervisors, one team each) and `M-1` (campaign manager). PIN: `DEMO_PIN`, or `niramaya` if unset.
+Before a demo set `NIRAMAYA_ALLOW_DEMO_RESET=1` to enable *Reset day*. Details, including Windows commands, are in
+[setup and operations](docs/setup-and-operations.md).
 
-### Data, restarts and the demo reset
-The application database (flags, audit, dismissals, investigations, rule history, alert outbox, access log) is **application
-history and is never rebuilt on start**. A restart keeps every record; an *empty* database is seeded with the synthetic day once.
-- **Local:** `DB_PATH` defaults to `data/niramaya.db` (git-ignored). To start from a fresh day, stop the server and delete that file,
-  or use the reset below.
-- **Docker:** the image keeps the database at `/data/niramaya.db` on a volume. Use the compose file, which mounts the named volume
-  `niramaya_engine_data`: `DEMO_PIN=... docker compose -f docker-compose.yml up -d --build`. Restarting or recreating the container
-  keeps the data. **Never run `docker compose down -v` or `docker volume rm` for it: that deletes the history.** Any other
-  deployment must mount a persistent directory at the folder of `DB_PATH` (on the organiser sandbox, confirm what `hack-deploy` persists).
-- **Demo reset (destructive, synthetic data only):** the manager's *Reset day* button / `POST /api/replay {"action":"reset"}` wipes
-  every record and reloads the synthetic day. It is **off by default** and works only when `NIRAMAYA_ALLOW_DEMO_RESET` is exactly
-  `1` (anything else, including `true` or a typo, means off) **and** the database carries the synthetic marker written by the seeder.
-  Otherwise the request answers 403 and nothing changes. It never runs at start-up, whatever the setting.
-- A database that already holds records but has no synthetic marker (for example one made by an earlier version) is kept as it is and
-  cannot be reset from the app.
-- **Fail closed on provenance:** a database whose `data_class` is anything other than exactly `synthetic` (for example `real`), or
-  that carries any unexpected metadata, is never seeded, never overwritten and never reset, even if it holds no records; the service
-  refuses to start on it (`ProvenanceError`) and changes nothing.
-- The reset is **all or nothing**: the wipe and the reload are one transaction, so if the reload fails the previous database is left
-  exactly as it was. The first seed of an empty database is all or nothing too.
+**A restart keeps all data.** The demo day is loaded only into an empty database. *Reset day* deletes all records and reloads it.
 
 ## Demo script (about 5 minutes)
 
-1. **Sign in as M-1**, set speed 150x. Activity streams onto the map and team table (deliveries, per hour,
-   route km, coverage of assigned households, last sync).
-2. **An anomaly fires.** Open a flag: rule + thresholds, the exact data behind it, the worker's recent
-   activity, route and assigned area on the map, other flags on the same worker.
-3. **Alert outside the dashboard.** *Alerts inbox* shows the WhatsApp/SMS/email message that went only to the
-   responsible supervisor, with a deep link back to the flag.
-4. **Sign in as S-1 / S-2** and move a flag Open -> Review -> Validated -> Action -> Closed. Every step needs
-   its note and is audited (who, when, from -> to).
-5. **False alarm.** The W-09 geofence flag is a legitimate border community. Dismiss it: a reason is
-   mandatory. *Feedback* now shows the rule's dismissal rate and a tuning suggestion.
-6. **Change config, no code.** As M-1 open *Rules*, set GEOFENCE `radius_factor` to `1.5`, Save. Flags that no
-   longer match are marked *superseded* (not counted as dismissals); real out-of-area flags remain.
-7. **Metrics** tab: median event->flag, median flag->closure, dismissal rate, planted anomalies caught
-   (computed by the system), coverage gaps flagged during vs after the shift.
+At 150x the simulated day (05:00 to 21:00) lasts a little over 6 minutes. Start from a fresh or reset day.
 
-Controls (manager): speed selector, *Reset day* (reseeds everything; shown only when `NIRAMAYA_ALLOW_DEMO_RESET=1`, see
-"Data, restarts and the demo reset"). Because a restart now keeps the data, the demo is reset with that button, not by restarting.
+1. **Sign in as `M-1`.** Activity appears on the map and team table: deliveries, per hour, route, household coverage, last sync.
+2. **Open a flag:** the rule and thresholds, the data behind it, the investigation, the worker's route and assigned area,
+   other flags on the worker.
+3. **Sign in as `S-1` or `S-2`.** *Alerts inbox* shows the messages routed only to that supervisor, with a link to the flag.
+   (The manager's inbox is empty.)
+4. **Work a flag to closure:** Review, Validated, Action, Closed. Validated, Action and Closed need a note; each step is audited.
+5. **False alarm:** as `S-2`, dismiss the `W-09` geofence flag (a legitimate border community). A reason is mandatory.
+   *Feedback* shows the dismissal rate and a tuning suggestion.
+6. **Change a rule without code:** as `M-1`, set `GEOFENCE` `radius_factor` to `1.5` in *Rules* and save. The change is
+   versioned and logged, and the real out-of-area flags remain. Because step 5 already dismissed the `W-09` flag, it reports
+   **0 superseded**. To show superseding, make this change while the `W-09` flag is still open.
+7. **Metrics:** event-to-flag, flag-to-closure, dismissal rate, planted anomalies caught, coverage gaps during and after shift.
 
-## What is implemented
+Step order and wording come from the code; rehearse it on the demo machine.
 
-| Baseline deliverable | Where |
+**Which dashboard.** The script uses the `static/` dashboard served by this app (its first tab is *Replay*: the data is a
+synthetic replay, not live). The DIGIT React work (branch `t13-dss-anomaly-dashboard`, not committed, not in this branch) has
+only the overview and the flag detail. Rules, dismissal feedback, metrics and the alerts inbox (steps 3, 6, 7 and
+the feedback part of step 5) still need the `static/` dashboard.
+
+## Status at a glance
+
+| Piece | Status |
 |---|---|
-| Ingestion of HCM-shaped data: delivery, GPS, sync, beneficiary, load issued (synthetic replay) | `app/seed.py`, `app/replay.py` - offline-first: events carry phone time and server arrival time |
-| Activity tracking per user and team | `/api/state`, *Live* tab |
-| Anomaly checks (all 6 in the brief + implausible rate) | `app/engine.py` |
-| Rule config without code (anomaly, severity, channels, who acts) | `rules` table, *Rules* tab, `PUT /api/rules/{id}` (validated, versioned, logged) |
-| Supervisor dashboard + map, context on every flag | *Live* tab and flag drawer |
-| Alerts beyond in-app, routed only to the responsible supervisor | `app/alerts.py` |
-| Workflow to closure, audit on every flag, dismissal needs a reason | `app/workflow.py`, `audit` table |
-| Feedback: dismissals stored per rule and visible | `dismissals` table, *Feedback* tab |
-| Metrics computed by the system + accuracy vs planted | `app/metrics.py`, *Metrics* tab |
-| Guardrails | see below |
+| Rules, workflow, audit, metrics, template investigations (synthetic data, SQLite) | implemented and tested: engine suite **525 passed, 0 skipped** on this branch ([evidence](docs/level-2-status.md#test-evidence)) |
+| Team isolation | **verified on synthetic SQLite** (the cross-team duplicate-flag leak is fixed and tested) |
+| Atomic writes (flag + audit + alerts, status + audit, rule edit + config log) | verified on synthetic SQLite, one process |
+| Restart safety and guarded demo reset | tested for one process; [known risks](docs/level-2-status.md#known-limitations) remain |
+| Date, time zone and data labels | `Asia/Kolkata`; `[start, end)` convention; bad timestamps quarantined per row; `data_class` and `timezone` in the API |
+| Sign-in | **demo only**: one shared PIN |
+| SMS / WhatsApp / e-mail | simulated by default; real delivery not verified |
+| PostgreSQL platform and extraction tooling | built; never run against HCM; engine does not use it |
+| DIGIT React screens (overview and flag detail) | branch `t13-dss-anomaly-dashboard`: uncommitted work in a local worktree, **not part of this branch**; checked against a local DIGIT stand-in only |
+| HCM data, real DIGIT sign-in, Claude API explanations | not implemented |
+| Superset | not integrated |
 
-### Checks
+The full list with evidence is in [docs/level-2-status.md](docs/level-2-status.md).
 
-| Rule | Data type | Fires when | Tunable (config) |
-|---|---|---|---|
-| ODD_HOURS | delivery | deliveries outside the working window | `day_start`, `day_end` |
-| RATE | delivery | too many deliveries in one minute | `max_per_minute` |
-| GEOFENCE | location | deliveries beyond the assigned area radius | `radius_factor`, `min_events` |
-| LOAD_MISMATCH | stock | issued != delivered + returned beyond tolerance | `tolerance_pct` |
-| DUPLICATE_BENEFICIARY | beneficiary | same beneficiary delivered twice in a cycle | `include_same_worker` |
-| DOWN_SYNC | sync | worker on shift without a sync for too long | `max_gap_minutes` |
-| COVERAGE_GAP | coverage | visited share of assigned households below checkpoint | `checkpoints`, `grace_minutes` |
+## Guardrails
 
-COVERAGE_GAP is suppressed for a worker whose device is offline at the checkpoint (data would be incomplete),
-so a sync problem is not reported as a coverage problem.
+- Flags are worded "signal to check". No endpoint changes a worker's status, pay or record.
+- Another team's flag answers 404, and only the responsible supervisor moves a flag. **Team isolation is verified on synthetic
+  SQLite:** a `DUPLICATE_BENEFICIARY` flag that matches another team's delivery tells its supervisor only that a match may exist,
+  not whose it is, which household, when or where (fixed in `3e9ace52`, with tests). Row-level security in a database is not
+  implemented.
+- The manager can view all teams, comment, edit rules and control the replay.
+- Workers are identified by code only. Opening a flag's detail is written to `access_log`.
+- Secrets come from environment variables only.
 
-### Guardrails
-- Flags are worded "signal to check"; the UI footer and every alert say so. No endpoint changes a worker's
-  status, pay or record - there is nothing to penalise automatically.
-- A supervisor sees only the teams they supervise; another team's flag answers 404. Only the responsible
-  supervisor can act; the manager can view and edit rules.
-- Workers are identified by code only (no names). Viewing a flag (which includes location) is written to
-  `access_log`.
-- Secrets (SMTP, webhook, PIN) come from environment variables only.
+## Not ready for real use
 
-### Security model (what is enforced, and what is not)
-Enforced in code and covered by tests (`tests/test_security.py`, `tests/test_auth.py`, `tests/test_hardening.py`):
-- **Authentication:** every `/api/*` endpoint except `login`, `login-options` and `health` needs a session token (`X-Token`); tokens
-  expire (default 8 h), are revoked on logout or when the same browser signs in as someone else, and are random 192-bit values.
-  Failed sign-ins are rate-limited per client address + user and per user; the limiter's memory is bounded **without ever forgetting
-  an active lockout**; unknown users get the same responses as wrong PINs.
-- **Authorisation:** a supervisor reaches only the teams they supervise (anything else answers 404, so ids cannot be probed); only
-  the responsible supervisor can act on or regenerate a flag's investigation; only the manager can edit rules or control the replay.
-  Flag transitions are compare-and-set, so two racing requests cannot both succeed.
-- **Input handling:** SQL is parameterised (the few dynamic fragments are lists of `?` placeholders or constant table names); notes
-  are length-limited; rule parameters are type-, range- and shape-checked; replay controls reject out-of-range numbers.
-- **Browser:** all server text is HTML-escaped; strict response headers (`nosniff`, frame denial, no referrer, a Content-Security-Policy
-  without inline script) and `Cache-Control: no-store` on API responses; the two Leaflet files are pinned with subresource integrity.
-- **Alerts:** e-mail uses STARTTLS with certificate verification; the webhook must be `http(s)`; failure details never echo server messages.
+Shared PIN, plain HTTP, in-memory sessions, single process, no database row security, publicly readable API schema, container
+runs as root, no security audit or load test. Two known data-safety gaps remain: the synthetic marker is database-wide, so the
+reset would delete real rows that someone added to a database marked synthetic, and starting several processes on one database
+is not guarded. See [known limitations](docs/level-2-status.md#known-limitations).
 
-**Not enforced / known limitations:** sign-in is one shared demo PIN for all accounts (a placeholder for DIGIT authentication);
-sessions and the login limiter live in one process's memory; there is **no database-level row security** (team scoping exists only in
-the Python layer); the app serves plain HTTP and needs TLS terminated in front of it; the engine's own database is still SQLite and
-synthetic (the PostgreSQL port is a later task), and after a restart the replay clock resumes at the last released event and the
-in-memory investigation queue is empty, so a flag that was still waiting for its investigation needs a manual regenerate; the Docker image runs as root; the CSP permits inline style attributes; the map
-loads tiles from OpenStreetMap, which sees the viewer's address and map area. A formal penetration test or dependency audit has **not**
-been performed.
+## Using real HCM data
 
-### Alerts
-`in_app` always. `email` is really sent if `SMTP_HOST` (+ `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`) is set. Any
-channel is also POSTed as JSON to `ALERT_WEBHOOK_URL` if set - point it at a Slack/Telegram/WhatsApp-gateway
-bridge. Otherwise sms/whatsapp are stored in the outbox with status `simulated`.
+Nothing here has run on real data. The project's recorded aggregate inspection found the rules are not equally feasible:
 
-An alert is queued as `pending` together with its flag. One left `pending` or `failed` is retried no sooner than
-`NOTIFY_RETRY_SECONDS` (default 60) while the flag is OPEN or IN_REVIEW and the replay is running. Delivery is at-least-once:
-a gateway that accepts a message and then times out can receive it again.
-
-## Measuring honestly
-- *Event -> flag* starts at the phone-clock time of the event (or, for absence rules like DOWN_SYNC, the moment
-  the threshold is crossed) and ends when the server first flags it. Offline-first sync delay is therefore
-  included.
-- *Flag -> closure* covers closed and dismissed flags; shown in simulated minutes and wall seconds.
-- *Accuracy* compares flags with the planted-anomaly table (`planted`): recall, precision, decoy firings.
-- Do not use the manager's "jump" API for measurement runs; run at a steady speed.
-
-## Taking it to real HCM data (design and current findings; nothing here has been run on real data)
-The checks are functions over an `events` table, so a source adapter has to fill `events`. The inspection of the hackathon database
-(aggregates only) found that, with the data available, the seven rules are **not** equally feasible, and no thresholds were changed to
-make them look so:
-
-| Rule | On the first real snapshot |
+| Rule | On a first real snapshot |
 |---|---|
-| RATE, ODD_HOURS | feasible from task device times; ODD_HOURS needs a campaign time-zone decision (the engine assumes IST) |
-| DUPLICATE_BENEFICIARY | feasible only after the status and dose semantics are confirmed (two success-like statuses exist; the engine counts one) |
-| LOAD_MISMATCH | needs a stock-unit mapping and per-day/product partitioning that the engine does not have yet |
-| GEOFENCE, DOWN_SYNC, COVERAGE_GAP | **unsupported**: no worker assigned areas, no sync or location heartbeat rows, coverage targets only per project |
-
-The engine also assumes one synthetic day (`SIM_DATE`, shift window) and a PostgreSQL port is still to be done. The hackathon's
-anonymised GPS may be shifted, so it can validate counts and rates but not true geofences.
-
-## Tests: what has actually been run
-- `python -m pytest -q` in this folder: engine, workflow, API, authentication, team-scoping, investigation, hardening and
-  real-browser tests (the browser tests need Playwright and Chrome and skip themselves otherwise). All run without Docker or a database.
-- `python -m pytest tests -q` in `data-platform/`: static and unit tests run anywhere; the tests that need a disposable PostgreSQL
-  (loader, privileges, backup/restore, role rehearsal) **skip unless a test instance is configured** and were last executed against one
-  on 2026-12-22, before the latest loader changes. Re-run them before the first real import.
+| `RATE`, `ODD_HOURS` | feasible from task device times; the campaign time zone is `Asia/Kolkata` by default, and which HCM field is the device time is still to be verified |
+| `DUPLICATE_BENEFICIARY` | only after status and dose meanings are confirmed |
+| `LOAD_MISMATCH` | needs stock-unit mapping and per-day, per-product balancing |
+| `GEOFENCE`, `DOWN_SYNC`, `COVERAGE_GAP` | **unsupported**: no assigned areas, sync records or per-worker targets |
 
 ## Layout
+
 ```
-app/            engine.py workflow.py auth.py alerts.py evidence.py investigator.py investigation_service.py
-                replay.py seed.py metrics.py config.py db.py main.py       (SQLite engine + API)
-static/         index.html app.js investigation.js style.css               (prototype UI; Leaflet map)
-tests/          engine, API, security, hardening, investigation and browser tests
-data-platform/  local PostgreSQL platform: roles/schemas, allow-list, loader, backup/restore (own README)
+app/             engine, API, workflow, alerts, investigations (SQLite)
+static/          dashboard (plain JavaScript, Leaflet)
+tests/           engine, API, security, start-up safety, investigation and browser tests
+data-platform/   PostgreSQL roles, loader, extraction, backup and restore
+docs/            documentation
 ```
-License: MIT.
+
+License: MIT ([LICENSE](LICENSE)).
