@@ -3,6 +3,7 @@
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { passOn } from "./access.mjs";
+import { ours } from "./ours.mjs";
 
 const ENGINE = process.env.CHAT ?? process.env.CHAT_URL ?? "http://127.0.0.1:8519";
 const ID = "[\\w.-]{1,80}";
@@ -19,7 +20,7 @@ export async function chat(req, res, rest) {
   try {
     const headers = passOn(req); for (const h of ["content-type", "accept"]) if (req.headers[h]) headers[h] = req.headers[h];
     let body; if (req.method === "POST") { const l = []; let n = 0; for await (const c of req) { n += c.length; if (n > MAX) return json(res, 413, { error: { code: "BAD_REQUEST", message: "That report is too large to send to the chat.", retry: false } }); l.push(c); } body = Buffer.concat(l); }
-    const up = await fetch(`${ENGINE}/assistant/${rest}`, { method: req.method, headers, body, signal });
+    const up = await ours(`${ENGINE}/assistant/${rest}`, { method: req.method, headers, body, signal });
     const h = { "cache-control": "no-store", "x-accel-buffering": "no" }; for (const k of KEEP) if (up.headers.get(k)) h[k] = up.headers.get(k);
     res.writeHead(up.status, h); res.flushHeaders();
     if (!up.body) return res.end();

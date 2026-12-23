@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { lines, pack as pack1, packBig, serve, warm } from "./files.mjs";
 import { lowActivityOf, lowNames, withRecords, withoutZeros } from "./missing.mjs";
 import { door, passOn } from "./access.mjs";
+import { onward, ours } from "./ours.mjs";
 import { dataLabel } from "./label.mjs";
 import { DATA, NoOne, asked, callData, describe, forPerson, outside, partOf, placeList, refused, whoAsks } from "./lens.mjs";
 import { WHERE_A_HOME_IS, currentModel, findings, ownPlaces, ownValues, query as ask1, serviceStatus, startModel, things } from "./guide-model.ts";
@@ -224,14 +225,16 @@ async function proxy(req, res, base, rest) {
     const body = ["GET", "HEAD"].includes(req.method) ? undefined : req;
     const headers = { ...passOn(req), "x-app": "v1" };
     for (const h of ["content-type", "accept"]) if (req.headers[h]) headers[h] = req.headers[h];
-    const to = base + rest, r = await fetch(to, { method: req.method, headers, body, duplex: body ? "half" : undefined, signal: AbortSignal.timeout(90000) });
+    const to = base + rest, r = await fetch(to, { method: req.method, headers, body, redirect: "manual", duplex: body ? "half" : undefined, signal: AbortSignal.timeout(90000) });
+    // Never followed here. Only an address on this same site goes back to the browser, which then asks for it as the person it is.
+    if (r.status >= 300 && r.status < 400) { await r.body?.cancel().catch(() => {}); const go = onward(r.headers.get("location"), process.env.PUBLIC ?? process.env.APP_URL ?? "http://127.0.0.1:8518"); if (!go) return send(res, 404, { error: "There is nothing at this address." }); res.writeHead(r.status, { location: go, "cache-control": "no-store" }); return res.end(); }
     const h = { "cache-control": "no-store" }, raw = noList(req, to, base, Buffer.from(await r.arrayBuffer())), z = /json|text/.test(r.headers.get("content-type") ?? "") ? pack1(req, raw) : { b: raw, h: {} };
     for (const k of ["content-type", "content-disposition"]) if (r.headers.get(k)) h[k] = r.headers.get(k);
     res.writeHead(r.status, { ...h, ...z.h });
     res.end(z.b);
   } catch { send(res, 503, { error: "That service is not running", down: true }); }
 }
-const alive = async (base, p) => { try { const r = await fetch(base + p, { signal: AbortSignal.timeout(2500) }); return r.ok ? await r.json().catch(() => true) : null; } catch { return null; } };
+const alive = async (base, p) => { try { const r = await ours(base + p, { signal: AbortSignal.timeout(2500) }); return r.ok ? await r.json().catch(() => true) : null; } catch { return null; } };
 
 async function file(req, res, base, rel, spa, cache) {
   if (await serve(req, res, base, rel, cache) || (spa && await serve(req, res, base, "index.html"))) return;

@@ -2,6 +2,7 @@
 // this checks the token and returns its claims, and nothing else has to change.
 import { load } from "../../../platform/identity/lib/node/index.mjs";
 import { createDoor } from "../../../platform/identity/lib/node/door.mjs";
+import { saysWho, withoutWho } from "./ours.mjs";
 import { opened } from "../../../platform/storage/lib/opened.mjs";
 // Who is signed in with Keycloak. SIGN_IN=both keeps the menu of demo people for whoever isn't; SIGN_IN=token ends it.
 const MODE = process.env.SIGN_IN ?? "both";
@@ -32,7 +33,7 @@ const signIn = createDoor({ client, baseUrl: process.env.PUBLIC ?? process.env.A
 export const door = (req, res) => {
   note(req, res); named(req);
   // No demo people: what a browser says about who it is goes no further than this line, for every path. Only a sign-in counts.
-  if (NO_DEMO) { for (const h of Object.keys(req.headers)) if (h.startsWith("x-demo-")) delete req.headers[h]; if (req.headers.cookie) req.headers.cookie = req.headers.cookie.split(/;\s*/).filter((c) => !c.startsWith("cr_as=")).join("; ") || undefined; if (req.headers.cookie === undefined) delete req.headers.cookie; }
+  if (NO_DEMO) { req.url = withoutWho(req.url); for (const h of Object.keys(req.headers)) if (saysWho(h)) delete req.headers[h]; if (req.headers.cookie) req.headers.cookie = req.headers.cookie.split(/;\s*/).filter((c) => !c.startsWith("cr_as=")).join("; ") || undefined; if (req.headers.cookie === undefined) delete req.headers.cookie; }
   if (req.url === "/auth/me" && process.env.WRITER) res.setHeader("x-writer", process.env.WRITER); // the address of the report writer, for the link on Reports
   if (req.url === "/auth/me" && process.env.DASHBOARDS === "1") res.setHeader("x-dashboards", "1"); // the Dashboards page shows only where it works for people
   if (process.env.SHARED_ORIGIN === "1" && req.url === "/auth/me") res.setHeader("x-superset", "/superset"); // one address: a sign-out here ends Superset's too

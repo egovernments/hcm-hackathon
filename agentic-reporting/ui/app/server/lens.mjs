@@ -4,12 +4,13 @@
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { NO_DEMO, passOn } from "./access.mjs";
+import { ours } from "./ours.mjs";
 
 const SHARE = process.env.SHARE ?? process.env.SHARE_URL ?? "http://127.0.0.1:8515";
 export const DATA = process.env.DATA_URL ?? "http://127.0.0.1:8535";
 /** How much this app has asked since it started: requests, and the questions inside them. */
 export const asked = { requests: 0, questions: 0 };
-const send = (path, init, headers) => (asked.requests++, asked.questions += init.body ? Object.keys(JSON.parse(init.body).queries ?? { one: 1 }).length : 1, fetch(DATA + path, { ...init, headers: { "x-app": "v1", ...(init.headers ?? {}), ...headers }, signal: init.signal ?? AbortSignal.timeout(45000) }));
+const send = (path, init, headers) => (asked.requests++, asked.questions += init.body ? Object.keys(JSON.parse(init.body).queries ?? { one: 1 }).length : 1, ours(DATA + path, { ...init, headers: { "x-app": "v1", ...(init.headers ?? {}), ...headers }, signal: init.signal ?? AbortSignal.timeout(45000) }));
 
 /** One call to the data service, for one person (from whoAsks). There is no other way to ask for figures. */
 export function callData(who, path, init = {}) {
@@ -89,7 +90,7 @@ export async function whoAsks(req) {
   if (!k || (Date.now() - k.at > 60_000 && !k.wait)) {
     const old = k; k = { at: old?.at ?? 0, who: old?.who };
     k.wait = (async () => {
-      let r, d; try { r = await fetch(SHARE + "/me", { headers: { ...headers, "x-app": "v1" }, signal: AbortSignal.timeout(8000) }); d = await r.json(); } catch { r = null; }
+      let r, d; try { r = await ours(SHARE + "/me", { headers: { ...headers, "x-app": "v1" }, signal: AbortSignal.timeout(8000) }); d = await r.json(); } catch { r = null; }
       if (r?.ok && d?.me) { const a = d.me.area?.code ?? null, area = a === "*" ? null : a?.split("|") ?? []; k.at = Date.now(); k.bad = undefined; const { signIn, ...rights } = d.me; k.who = { headers, role: d.me.role, id: d.me.id, area, sql: d.me.limits?.sql !== false && d.me.role !== "partner", key: createHash("sha256").update(JSON.stringify(rights)).digest("hex").slice(0, 24) }; }
       else if (r && r.status < 500) { k.who = undefined; k.bad = new NoOne(r.status === 200 ? 403 : r.status, "NOT_PERMITTED", d?.error?.message ?? "This person may not see the data."); }
       else if (!k.who || Date.now() - k.at > 600_000) { k.who = undefined; k.bad = new NoOne(503, "BUSY", "Your access could not be checked just now."); }

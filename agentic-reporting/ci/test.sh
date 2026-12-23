@@ -44,10 +44,13 @@ export)
     $T.SmallNumbers.test_every_answer_stays_possible $T.SmallNumbers.test_words_match_the_share_service $T.Supplied.test_random_lists_survive_a_known_total ;;
 app)
   npm ci --prefix ui/app
+  npm ci --prefix platform/identity/lib/node     # the app's server checks sign-ins with it
+  [ -e platform/identity/state/clients/app.json ] || python3.12 platform/identity/identity render      # the server doesn't start without its own key
   npm run build --prefix ui/app                 # checks the types first
   node ui/console/build.mjs
   node --test ui/app/test/*.test.mjs
   node ui/app/src/superset/test/logic.mjs
+  node ui/app/test/redirects.mjs
   node ui/shared/check-contrast.mjs
   git diff --exit-code -- ui/shared/tokens.json ;;        # the colours for files must match the ones for the screen
 *)

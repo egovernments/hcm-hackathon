@@ -17,7 +17,7 @@ You need Node 24 and Python 3.12. An exception stands in `ci/gitleaks.toml` or `
 | Left out | Why |
 |---|---|
 | `services/export/tests`, all but 15 tests | They ask the data service for figures |
-| `ui/app/test/*.mjs` without `.test` in the name, `ui/console/test`, `ui/app/src/read`, `ui/app/src/chat/test` | They walk through the running app in a browser |
+| `ui/app/test/*.mjs` without `.test` in the name (`redirects.mjs` does run), `ui/console/test`, `ui/app/src/read`, `ui/app/src/chat/test` | They walk through the running app in a browser |
 | `platform/access/matrix` | It asks every running service the same questions as each person |
 | `platform/identity/test`, `platform/identity/gateway`, `platform/door/test/door.test.mjs`, the sign-in through Keycloak in the two identity libraries | They need Keycloak |
 | `platform/storage/test`, all but `opened.test.mjs` | They need Keycloak and the file store |

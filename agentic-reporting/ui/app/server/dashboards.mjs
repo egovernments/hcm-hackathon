@@ -3,6 +3,7 @@
 //   GET /dashboards/list    { known, items: [{ id, title, make }] }   from the bridge, by Superset's own rules for this person.
 //                           known false: Superset has not met them yet. make: where "Make a report" goes, if they may
 // On an address shared with Superset the browser asks Superset itself which ones there are, and this only for `make`.
+import { ours } from "./ours.mjs";
 import { passOn } from "./access.mjs";
 import { SHARED } from "./mine.mjs";
 
@@ -19,7 +20,7 @@ export async function dashboards(req, res, what) {
   if (what === "setup") return send(res, 200, { shared: SHARED, frame: FRAME, superset: SUPERSET, me: req.person?.id ?? null });
   if (what !== "list") return send(res, 404, { error: "There is no such thing here." });
   if (!req.person) return send(res, 401, { code: "SIGN_IN", error: "Sign in to see your dashboards." });
-  let r, d; try { r = await fetch(BRIDGE + "/api/dashboards", { headers: passOn(req), redirect: "manual", signal: AbortSignal.timeout(20000) }); d = await r.json(); } catch { r = null; }
+  let r, d; try { r = await ours(BRIDGE + "/api/dashboards", { headers: passOn(req), redirect: "manual", signal: AbortSignal.timeout(20000) }); d = await r.json(); } catch { r = null; }
   if (r?.status === 403) return send(res, 403, { code: "NOT_ALLOWED", error: "Your role can't open dashboards." });
   // An answer that isn't a list is a fault, never "you have none".
   if (!r?.ok || !Array.isArray(d?.dashboards)) return send(res, 503, { code: "DOWN", error: "The list of dashboards isn't available just now." });

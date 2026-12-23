@@ -21,6 +21,7 @@ import { STATES, placeState } from "../../../app/catalogue/place-state.mjs";
 import { anomalySentence } from "../../../app/catalogue/anomalies.mjs";
 import { applyRange, isRange, rangeOf, withRange } from "../../../services/share/ranges.mjs"; // the same dates as the messages about a report
 import { mineOf } from "./mine.mjs";
+import { ours } from "./ours.mjs";
 import { fromModel, mayRead } from "../src/superset/draft.ts";
 import { canDraw } from "../src/read/map.mjs";
 import { KINDS, REASONS, STATUS, WORD, makeFacts, n, pct } from "../src/read/facts.mjs";
@@ -170,11 +171,11 @@ async function current(c, r, scope) {
 let folk = { at: 0, list: [] };
 async function people() {
   if (NO_DEMO) return [];
-  if (Date.now() - folk.at > EVERY || !folk.list.length) try { const r = await fetch(SHARE + "/roles", { headers: V1, signal: AbortSignal.timeout(4000) }), d = await r.json(); folk = { at: Date.now(), list: d.roles.flatMap((x) => x.people.map((p) => ({ id: p.id, label: p.label, role: x.key, code: p.area.code === "*" ? null : p.area.code }))) }; } catch { /* the last list will do */ }
+  if (Date.now() - folk.at > EVERY || !folk.list.length) try { const r = await ours(SHARE + "/roles", { headers: V1, signal: AbortSignal.timeout(4000) }), d = await r.json(); folk = { at: Date.now(), list: d.roles.flatMap((x) => x.people.map((p) => ({ id: p.id, label: p.label, role: x.key, code: p.area.code === "*" ? null : p.area.code }))) }; } catch { /* the last list will do */ }
   return folk.list;
 }
 async function ask(who, p, body) {
-  let r, d; try { r = await fetch(SHARE + p, { method: body ? "POST" : "GET", headers: { ...who, ...V1, ...(body ? { "content-type": "application/json" } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(15000) }); d = await r.json(); } catch { throw new Say(503, "We can't open reports right now", "The sharing service is not answering, so we can't tell which reports are yours. Try again in a minute."); }
+  let r, d; try { r = await ours(SHARE + p, { method: body ? "POST" : "GET", headers: { ...who, ...V1, ...(body ? { "content-type": "application/json" } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(15000) }); d = await r.json(); } catch { throw new Say(503, "We can't open reports right now", "The sharing service is not answering, so we can't tell which reports are yours. Try again in a minute."); }
   if (r.ok) return d;
   throw new Say(r.status, r.status === 404 ? "This report isn't open to you" : r.status === 401 ? "Sign in to read this" : "This report can't be opened", r.status === 404 ? "It was not shared with you, or it no longer exists. Ask the person who sent it." : d.error?.message ?? "Try again in a minute.");
 }
@@ -504,7 +505,7 @@ async function startFile(id, r, format) {
   const job = { id: randomBytes(12).toString("hex"), person: r.me.id, report: id, format, at: Date.now() }; jobs.set(job.id, job);
   job.done = (async () => {
     try {
-      const a = await fetch(SHARE + (spec ? "/export" : `/reports/${report.saved}/export`), { method: "POST", headers: { ...r.who, ...V1, "content-type": "application/json" }, body: JSON.stringify(spec ? { spec, format } : { format }), signal: AbortSignal.timeout(120e3) });
+      const a = await ours(SHARE + (spec ? "/export" : `/reports/${report.saved}/export`), { method: "POST", headers: { ...r.who, ...V1, "content-type": "application/json" }, body: JSON.stringify(spec ? { spec, format } : { format }), signal: AbortSignal.timeout(120e3) });
       if (!a.ok) { job.error = (await a.json().catch(() => ({}))).error?.message ?? "The file could not be made. Your report is safe; try again in a minute."; return; }
       job.type = a.headers.get("content-type") ?? "application/octet-stream"; job.left = Number(a.headers.get("x-left-out")) || 0; job.bytes = Buffer.from(await a.arrayBuffer());
       job.name = (/filename="([^"]+)"/.exec(a.headers.get("content-disposition") ?? "")?.[1] ?? "report." + format).replace(/[^\w. -]/g, "");
@@ -550,7 +551,7 @@ async function draft(req, res, u, r, id) {
   if (id) { // one that Superset's "Make a report" button made
     if (!/^[\w.-]{1,120}$/.test(id)) throw new Say(404, "There is no such draft", "Open the dashboard and press “Make a report” again.");
     const ticket = /(?:^|;\s*)(hack_bridge=[^;\s]+)/.exec(req.headers.cookie ?? "")?.[1]; let d;
-    try { const a = await fetch(`${BRIDGE}/api/drafts/${id}`, { headers: { ...r.who, ...(ticket ? { cookie: ticket } : {}) }, signal: AbortSignal.timeout(30000) }); d = a.ok ? await a.json() : null; } catch { throw new Say(503, "The link to Superset isn't running just now", "Nothing is lost: try again in a moment."); }
+    try { const a = await ours(`${BRIDGE}/api/drafts/${id}`, { headers: { ...r.who, ...(ticket ? { cookie: ticket } : {}) }, signal: AbortSignal.timeout(30000) }); d = a.ok ? await a.json() : null; } catch { throw new Say(503, "The link to Superset isn't running just now", "Nothing is lost: try again in a moment."); }
     const m = d?.model ?? d; if (!Array.isArray(m?.sections)) throw new Say(404, "This draft can't be opened", "It was made by someone else, or it has expired. Open the dashboard and press “Make a report” again.");
     return go(res, keep(r, fromModel(m, r.me.id), "/#/reports?draft=" + id));
   }

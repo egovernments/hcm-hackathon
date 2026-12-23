@@ -108,7 +108,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: agentic-reporting/ui/app/package-lock.json
+          cache-dependency-path: |
+            agentic-reporting/ui/app/package-lock.json
+            agentic-reporting/platform/identity/lib/node/package-lock.json
       - run: ci/test.sh app
 
   secrets:

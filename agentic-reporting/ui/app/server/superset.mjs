@@ -5,6 +5,7 @@
 //   POST /from-superset/again/<dashboard>  {state, for} the same dashboard read afresh. Only Superset knows the person's sign-in there, so the
 //                                                  answer is where to send the browser; it comes back with a new draft
 //   POST /from-superset/file/<draft>       {spec, format} the report as a file, with the figures the draft holds
+import { ours } from "./ours.mjs";
 import { maySeeSql, passOn } from "./access.mjs";
 import { inSuperset } from "./dashboards.mjs";
 
@@ -37,7 +38,7 @@ async function read(stream) { let n = 0; const parts = []; for await (const c of
 
 async function ask(req, path, kind, body) {
   let r, j;
-  try { r = await fetch(BRIDGE + path, { method: body ? "POST" : "GET", headers: { ...who(req), ...(body ? { "content-type": "application/json" } : {}) }, body: body && JSON.stringify(body), redirect: "manual", signal: AbortSignal.timeout(kind === "changed" ? 8000 : 110000) }); } catch { throw new Say(503, "down"); }
+  try { r = await ours(BRIDGE + path, { method: body ? "POST" : "GET", headers: { ...who(req), ...(body ? { "content-type": "application/json" } : {}) }, body: body && JSON.stringify(body), redirect: "manual", signal: AbortSignal.timeout(kind === "changed" ? 8000 : 110000) }); } catch { throw new Say(503, "down"); }
   if (kind === "file" && r.ok) return r;
   try { j = JSON.parse(await read(r.body)); } catch { throw r.status >= 500 ? new Say(503, "down") : new Say(502, "odd"); }
   if (r.ok) return j;

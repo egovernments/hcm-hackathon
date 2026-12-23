@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 // @ts-ignore plain JavaScript
 // @ts-ignore plain JavaScript
+import { ours } from "./ours.mjs";
 import { withRecords, withoutZeros } from "./missing.mjs";
 import { OWN_ACCOUNT, whatExists, callData, describe, placeList, placeNames, refused, partOf } from "./lens.mjs";
 import type { DimInfo, Flag, MeasureInfo, Model, PlaceInfo, Query } from "../src/types.ts";
@@ -311,7 +312,7 @@ export function startModel() {
 let svc = { at: 0, v: { export: null as string[] | null, share: false } };
 export async function serviceStatus() {
   if (Date.now() - svc.at < 8000) return svc.v;
-  const t = (u: string) => fetch(u, { signal: AbortSignal.timeout(2500) });
+  const t = (u: string) => ours(u, { signal: AbortSignal.timeout(2500) });
   const [e, s] = await Promise.allSettled([t(EXPORT + "/formats").then((r) => r.ok ? r.json() : null), t(SHARE + "/roles").then((r) => r.status < 500)]);
   const f: any = e.status === "fulfilled" ? e.value : null;
   const list = f ? (Array.isArray(f) ? f : f.formats ?? Object.entries(f).filter(([, v]) => v).map(([k]) => k)) : null;
