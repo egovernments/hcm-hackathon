@@ -13,12 +13,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param stock    stock movements and what workers gave out
  * @param sync     when workers' phones synced
  * @param spot     where workers recorded their visits
+ * @param ages     children whose age was changed before a dose
  * @param visit    visits of the campaign day and the days before
  * @param coverage children visited against the target
  * @param review   how long each severity may wait for a supervisor
  */
 @ConfigurationProperties("fieldwatch.tuning")
-public record TuningProperties(Hcm hcm, Engine engine, Stock stock, Sync sync, Spot spot, Visit visit, Coverage coverage, Review review) {
+public record TuningProperties(Hcm hcm, Engine engine, Stock stock, Sync sync, Spot spot, Ages ages, Visit visit, Coverage coverage,
+                               Review review) {
 
     /**
      * @param poolSize          connections to HCM's database. All teams share it, so keep it small.
@@ -49,6 +51,9 @@ public record TuningProperties(Hcm hcm, Engine engine, Stock stock, Sync sync, S
      * @param accountsPerQuery accounts read in one query
      */
     public record Sync(int daysBefore, int accountsPerQuery) {}
+
+    /** @param accountsPerQuery accounts read in one query */
+    public record Ages(int accountsPerQuery) {}
 
     /** @param accountsPerQuery accounts read in one query */
     public record Spot(int accountsPerQuery) {}

@@ -31,6 +31,18 @@
   explanation: "{measured} homes were recorded at one spot, more than {max_spot_share_pct}% of this worker's day. The limit is {threshold}."
   innocent_reason: The medicine may have been given at a fixed point such as a school, or families came together there.
   enabled: true
+# Children whose age this worker changed at most minutes_before the dose, so that the app offers the medicine for the new age.
+# HCM keeps no old birth date. The child's earlier dose shows the age before: the new age does not fit it, even with tolerance_months to spare.
+# The ages of each medicine come from the project type, so a campaign without ages, such as bednets, gets no flags.
+- id: R-AGE-01
+  version: 1
+  check: age_change
+  title: Ages changed just before the medicine was given
+  severity: high
+  params: {max_changes: 4, minutes_before: 10, tolerance_months: 1}
+  explanation: "This worker changed the age of {measured} children up to {minutes_before} minutes before giving them the medicine. The limit is {threshold}."
+  innocent_reason: The ages may have been wrong in an earlier round, and the worker corrected them.
+  enabled: true
 # Stock per worker and product, from the start of the campaign: received and accepted, against given out plus returned.
 # A gap counts only when it is over max_unaccounted_pct of what was received and at least min_units packs.
 # A product the worker never received at all is flagged from the first pack they give out.
