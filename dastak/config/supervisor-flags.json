@@ -1,0 +1,76 @@
+{
+  "//": "The supervisor page's rules, thresholds, daily targets and map area. Read by server/supervisor/config.ts. Each rule's code is fixed in the code; whether it runs, how serious it is, its threshold and its plain words are set here. {placeholders} in 'words' are filled from the visit.",
+  "timezone": "Asia/Kolkata",
+  "liveRefreshSeconds": 30,
+  "rules": {
+    "short_visit": {
+      "enabled": true,
+      "severity": "critical",
+      "minMinutes": 2,
+      "words": "Visit took {minutes} min, under the {minMinutes} min minimum"
+    },
+    "poor_gps": {
+      "enabled": true,
+      "severity": "warning",
+      "maxAccuracyM": 30,
+      "words": "GPS accuracy was {accuracyM} m, worse than {maxAccuracyM} m"
+    },
+    "no_caregiver_voice": {
+      "enabled": true,
+      "severity": "warning",
+      "words": "No caregiver's voice was heard"
+    },
+    "no_pack_seen": {
+      "enabled": true,
+      "severity": "warning",
+      "words": "Child {child} marked delivered, but no pack was seen"
+    },
+    "doorway_reused": {
+      "enabled": true,
+      "severity": "warning",
+      "maxHammingDistance": 6,
+      "lookbackDays": 7,
+      "words": "Doorway photo matches visit {otherVisit} at {otherTime}: same photo or same door"
+    },
+    "visits_too_close": {
+      "enabled": true,
+      "severity": "warning",
+      "minDistanceM": 10,
+      "words": "Within {distanceM} m of visit {otherVisit} at {otherTime}"
+    },
+    "sick_child_dosed": {
+      "enabled": true,
+      "severity": "critical",
+      "words": "Sick child {child} was dosed"
+    },
+    "refusal_no_reason": {
+      "enabled": true,
+      "severity": "warning",
+      "words": "Child {child} refused, with no reason recorded"
+    },
+    "skip_no_reason": {
+      "enabled": true,
+      "severity": "warning",
+      "words": "Door skipped with no reason given"
+    }
+  },
+  "dailyTargets": {
+    "visits": { "min": 25 },
+    "households": { "min": 25 },
+    "childrenDosed": { "min": 30 },
+    "referrals": { "max": 3 },
+    "skips": { "max": 5 },
+    "flaggedVisits": { "max": 3 }
+  },
+  "workers": {},
+  "map": {
+    "center": [12.9372, 77.622],
+    "zoom": 17,
+    "bbox": { "south": 12.9345, "west": 77.6185, "north": 12.94, "east": 77.6255 },
+    "overpassUrl": "https://overpass-api.de/api/interpreter",
+    "overpassTimeoutMs": 8000,
+    "cacheMinutes": 360,
+    "missedRadiusM": 30,
+    "fallbackGeoJson": "supervisor-buildings.geojson"
+  }
+}
