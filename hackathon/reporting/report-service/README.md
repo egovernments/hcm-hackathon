@@ -219,6 +219,23 @@ The service starts, reads and stops asynchronous runs through `WorkflowPort`. `A
 - The retry runner is shared with the file store (`adapter/Retries`); each adapter gives it its own error to end with.
 - The HTTP client is the JDK client, not the file store's `HttpURLConnection`, which cannot send `PATCH`. Its timeout bounds the wait for each response.
 
+## Schedule timing
+
+`core.run.ScheduleTiming` holds one entry per schedule type (`NOW`, `ONCE`, `DAILY`, `WEEKLY`, `MONTHLY`): a parameter check and a next-run function. It is pure (no storage, no controller, no dispatcher); a new type is one entry. Every refusal is `INVALID_REQUEST` (`INVALID_SPEC` is for the report spec) and names the field.
+
+- Needed parameters: `ONCE` `runAt`; `DAILY` `timeOfDay`; `WEEKLY` `timeOfDay` and `weekday`; `MONTHLY` `timeOfDay` and `dayOfMonth` (1 to 31); `NOW` nothing. The contract names no forbidden field, so a field a type does not use is ignored.
+- `timezone` must be an IANA region id (`UTC` included). An offset such as `+05:30` is refused.
+- `ONCE` with `runAt` not after the moment of creation is refused.
+- `first(type, parameters, zone, createdAt)` gives the first run, `next(type, parameters, zone, after)` the first run strictly after `after`. Both return UTC and are empty when no run is left.
+- `NOW`: `first` is `createdAt` (due at once); `next` is always empty. `ONCE`: `first` and `next` are `runAt` until it has passed, then empty.
+- `DAILY`, `WEEKLY`, `MONTHLY`: `timeOfDay` is the wall-clock time in the schedule's timezone, so the UTC time moves with daylight saving. The weekday and the day of the month are those of the same timezone.
+- Spring-forward: a local time that does not exist runs at the same instant shifted by the length of the gap (02:30 in a one-hour gap runs at 03:30 local). That day is neither skipped nor run twice.
+- Fall-back: a local time that occurs twice runs once, at the first occurrence.
+- `MONTHLY` with a day past the end of the month runs on the last day of that month (29 in a common February, 30 and 31 in 30-day months). Each month is computed from the configured day, so it returns to day 31 in the next long month.
+- `effectiveEnd(userEndDate, campaignEndDate)` is the earlier date with `USER` or `CAMPAIGN_END`; on a tie it is `USER`. It never refuses: a campaign shortened below a stored user date takes over.
+- `checkUserEndDate` refuses a user `endDate` after the campaign end (`INVALID_REQUEST`, `field` and `campaignEndDate` in `params`); it is for create time.
+- `pastEnd(run, end, zone)` is true when the run's date in the schedule's timezone is after the end date. The end date is inclusive: a run on the end date, in that timezone, is allowed. The end applies to repeating schedules only; the caller decides which.
+
 ## Metadata store
 
 Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migration` at start-up. Repositories live in `org.egov.hcm.report.store` and use `JdbcClient` with bound parameters only.
