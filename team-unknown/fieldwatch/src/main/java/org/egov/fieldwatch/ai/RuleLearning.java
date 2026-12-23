@@ -72,14 +72,14 @@ public class RuleLearning {
     private final CampaignHistory history;
     private final ObjectMapper mapper;
     private final UsualDays usualDays;
-    private final VisitCounts visits;
+    private final FigureReader figures;
     // Its own thread: the checks and alerts must never wait for an analysis.
     private final AtomicBoolean checkedAtStart = new AtomicBoolean();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(r, "rule-learning"));
 
     RuleLearning(LearningProperties settings, FieldWatchProperties properties, LearningModel model, RuleSuggestions store, RuleMemory memory,
                  RuleBook book, WorkerPatterns patterns, RuleService rules, RuleValidator validator, CampaignDay day, CampaignHistory history,
-                 UsualDays usualDays, VisitCounts visits, ObjectMapper mapper) {
+                 UsualDays usualDays, FigureReader figures, ObjectMapper mapper) {
         this.settings = settings;
         this.properties = properties;
         this.model = model;
@@ -93,7 +93,7 @@ public class RuleLearning {
         this.history = history;
         this.mapper = mapper;
         this.usualDays = usualDays;
-        this.visits = visits;
+        this.figures = figures;
     }
 
     @PostConstruct
@@ -182,6 +182,8 @@ public class RuleLearning {
     private void analyse(long run) {
         try {
             store.finish(run, learn(run), Instant.now());
+            // The analysis is done by now, so this keeps nobody waiting.
+            figures.earlier(history.before(settings.days() - 1));
         } catch (RuntimeException e) {
             // Only the kind of error: its text could hold data.
             log.error("The end-of-campaign analysis failed: {}", NestedExceptionUtils.getMostSpecificCause(e).getClass().getSimpleName());
@@ -238,7 +240,6 @@ public class RuleLearning {
             }
             if (deliveries.isEmpty()) continue; // a rest day
             counts.add(deliveries, properties.campaign(), date);
-            visits.save(date, deliveries);
             store.counted(run, ++days, counts.workerDays());
         }
         return counts;

@@ -165,13 +165,15 @@ paths:
               rules:
                 - {rule: R-HOURS-01, title: Home visits recorded at night}
                 - {rule: R-SYNC-01, title: Records synced long after they were made}
+              figures:
+                - {code: refused, title: Visits where the family refused}
       responses:
         "200":
           description: The lookup. ANY, 0 and an empty list mean that the question did not say
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Lookup"}
-              example: {about: FLAGS, show: FLAGS, rules: [R-HOURS-01], state: ANY, severity: HIGH, escalated: false, overdue: false, days: 7, days_ago: 0, limit: 0, sort: USUAL, same: true, count_only: false, last_campaign: false}
+              example: {figure: "", show: FLAGS, rules: [R-HOURS-01], state: ANY, severity: HIGH, escalated: false, overdue: false, days: 7, days_ago: 0, limit: 0, sort: USUAL, same: true, count_only: false, last_campaign: false}
         default: {$ref: "#/components/responses/Error"}
   /health:
     get:
@@ -418,11 +420,22 @@ components:
             properties:
               rule: {type: string, pattern: "^[A-Za-z0-9_.-]{1,40}$"}
               title: {type: string, maxLength: 200}
+        figures:
+          type: array
+          maxItems: 100
+          description: The numbers of the campaign that the engine can look up. Only their names, never a number
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, title]
+            properties:
+              code: {type: string, pattern: "^[a-z][a-z0-9_]{0,59}$"}
+              title: {type: string, maxLength: 200}
     Lookup:
       type: object
-      required: [about, show, rules, state, severity, escalated, overdue, days, days_ago, limit, sort, same, count_only, last_campaign]
+      required: [figure, show, rules, state, severity, escalated, overdue, days, days_ago, limit, sort, same, count_only, last_campaign]
       properties:
-        about: {type: string, enum: [FLAGS, VISITS], description: "What is counted. VISITS are the recorded visits, with or without a flag"}
+        figure: {type: string, pattern: "^(|[a-z][a-z0-9_]{0,59})$", description: "The code of one of the figures that were sent. Empty when the question is about flags. The engine leaves out unknown ones"}
         show:
           type: string
           enum: [FLAGS, WORKERS, AREAS, SUBAREAS, SUPERVISORS, PROBLEMS, DAYS, STATUSES, SEVERITIES, DISMISSAL_REASONS, TOTAL, OUTSIDE, NOTHING]
@@ -440,7 +453,7 @@ components:
         sort: {type: string, enum: [USUAL, NEWEST, OLDEST, LARGEST, FEWEST], description: LARGEST is farthest from the limit}
         same: {type: boolean, description: "Still about the same worker, area or flag as an earlier question, which only the engine knows"}
         count_only: {type: boolean, description: "Only the number is asked for, such as with how many. The engine then shows no rows"}
-        last_campaign: {type: boolean, description: "The campaign before this one, for visits only"}
+        last_campaign: {type: boolean, description: "The campaign before this one, for figures only"}
     Health:
       type: object
       required: [status, contract, provider]

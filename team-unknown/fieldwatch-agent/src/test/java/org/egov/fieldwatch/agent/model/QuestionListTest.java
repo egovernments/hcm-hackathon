@@ -31,6 +31,17 @@ class QuestionListTest {
     private static final List<Contract.RuleName> RULES = List.of(new Contract.RuleName("R-RATE-01", "Visits recorded faster than a person can make them"),
             new Contract.RuleName("R-SYNC-01", "Worker's records missing for a day or more"), new Contract.RuleName("R-HOURS-01", "Night visits"),
             new Contract.RuleName("R-STOCK-01", "More medicine given out than received"));
+    /** Codes and titles as in the engine's figures/*.yaml. */
+    private static final List<Contract.FigureName> FIGURES = List.of(
+            new Contract.FigureName("visits", "Home visits recorded, whatever the result. Also how much work was done and how the campaign is going overall"),
+            new Contract.FigureName("given", "Visits where medicine was given, so children reached or treated"),
+            new Contract.FigureName("not_given", "Visits without medicine, for any reason"),
+            new Contract.FigureName("refused", "Visits where the family refused"),
+            new Contract.FigureName("absent", "Visits where the child was absent or not at home"),
+            new Contract.FigureName("referred", "Visits where the child was referred to a health facility"),
+            new Contract.FigureName("not_eligible", "Visits where the child was not eligible for the medicine"),
+            new Contract.FigureName("stock_sent", "Units of stock sent from a store to field workers"),
+            new Contract.FigureName("stock_returned", "Units of stock that field workers returned to a store"));
     private static final Set<String> OUR_OWN = Set.of("question", "earlier", "held_back", "show");
     /** Right answers out of 100 that a model needs. Every question outside our context must be refused. */
     private static final int ENOUGH = 90;
@@ -48,7 +59,7 @@ class QuestionListTest {
 
     @Test
     void theListNamesOnlyWhatTheContractHas() throws IOException {
-        JsonNode lookup = json.valueToTree(new Contract.Lookup(Contract.About.FLAGS,
+        JsonNode lookup = json.valueToTree(new Contract.Lookup("",
                 Contract.Show.FLAGS, List.of(), Contract.State.ANY, Contract.HowSerious.ANY, false, false, 0, 0, 0,
                 Contract.Sort.USUAL, false, false, false));
         assertThat(questions()).hasSizeGreaterThanOrEqualTo(50).allSatisfy(q -> {
@@ -64,7 +75,7 @@ class QuestionListTest {
         List<String> wrong = new ArrayList<>(), answeredOutside = new ArrayList<>();
         int all = 0;
         for (JsonNode q : questions()) {
-            String data = json.writeValueAsString(new Contract.QuestionRequest(q.path("question").asText(), texts(q.path("earlier")), RULES));
+            String data = json.writeValueAsString(new Contract.QuestionRequest(q.path("question").asText(), texts(q.path("earlier")), RULES, FIGURES));
             JsonNode got = json.valueToTree(model.ask(Contract.Lookup.class, instructions, data).value());
             List<String> shows = texts(q.path("show"));
             List<String> misses = new ArrayList<>();

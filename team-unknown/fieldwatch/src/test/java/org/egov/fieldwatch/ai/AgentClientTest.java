@@ -103,11 +103,13 @@ class AgentClientTest {
         AgentClient client = client("http://localhost:" + server.getAddress().getPort());
         AgentQuestionModel model = new AgentQuestionModel(client, new AskProperties(true, Duration.ofSeconds(5), 9), new ObjectMapper());
         List<QuestionModel.RuleName> rules = List.of(new QuestionModel.RuleName("R-X-01", "A title"));
-        assertThat(model.choose("who?", List.of("before"), rules)).isEqualTo(new QuestionModel.Choice(QuestionModel.Show.WORKERS, List.of(), QuestionModel.State.OPEN,
+        List<QuestionModel.FigureName> figures = List.of(new QuestionModel.FigureName("refused", "Visits refused"));
+        assertThat(model.choose("who?", List.of("before"), rules, figures)).isEqualTo(new QuestionModel.Choice(QuestionModel.Show.WORKERS, List.of(), QuestionModel.State.OPEN,
                 QuestionModel.Severity.HIGH, true, false, 2, 0, 5, null, false, false)); // an agent from before, without the newer fields, still works
-        assertThat(bodies).containsExactly("{\"question\":\"who?\",\"earlier\":[\"before\"],\"rules\":[{\"rule\":\"R-X-01\",\"title\":\"A title\"}]}");
+        assertThat(bodies).containsExactly("{\"question\":\"who?\",\"earlier\":[\"before\"],\"rules\":[{\"rule\":\"R-X-01\",\"title\":\"A title\"}],"
+                + "\"figures\":[{\"code\":\"refused\",\"title\":\"Visits refused\"}]}");
         statuses.add(503);
-        assertThatThrownBy(() -> model.choose("who?", List.of(), rules)).isInstanceOf(InsightModel.Unavailable.class).hasMessageContaining("tried 1 time)");
+        assertThatThrownBy(() -> model.choose("who?", List.of(), rules, figures)).isInstanceOf(InsightModel.Unavailable.class).hasMessageContaining("tried 1 time)");
         assertThat(bodies).hasSize(2);
         assertThat(recorded).hasSize(2);
         assertThat(recorded.toString()).doesNotContain("who?");

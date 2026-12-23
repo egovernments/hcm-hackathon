@@ -25,6 +25,7 @@ public final class Contract {
     private static final String COUNT = "\\d{1,9}|under 5";
     private static final String CODE = "[A-Z_]{1,40}";
     private static final String RULE = "[A-Za-z0-9_.-]{1,40}";
+    private static final String FIGURE = "[a-z][a-z0-9_]{0,59}";
     /** At most 3 other rules on a worker's day are sent, as the engine counts them. */
     private static final int MOST_OTHER_RULES = 3;
     /** Areas with fewer workers are never sent, so nobody can be picked out. */
@@ -54,7 +55,6 @@ public final class Contract {
 
     public enum Show { FLAGS, WORKERS, AREAS, SUBAREAS, SUPERVISORS, PROBLEMS, DAYS, STATUSES, SEVERITIES, DISMISSAL_REASONS, TOTAL, OUTSIDE, NOTHING }
 
-    public enum About { FLAGS, VISITS }
 
     public enum Sort { USUAL, NEWEST, OLDEST, LARGEST, FEWEST }
 
@@ -185,12 +185,16 @@ public final class Contract {
 
     public record RuleName(@NotNull @Pattern(regexp = RULE) String rule, @NotNull @Size(max = 200) String title) {}
 
+    /** A number of the campaign that the engine can look up, such as refused visits. Only its name, never its value. */
+    public record FigureName(@NotNull @Pattern(regexp = FIGURE) String code, @NotNull @Size(max = 200) String title) {}
+
     public record QuestionRequest(@NotBlank @Size(max = 1000) String question, @NotNull @Size(max = 3) List<@NotNull @Size(max = 1000) String> earlier,
-                                  @NotNull @Size(max = 200) List<@Valid @NotNull RuleName> rules) {}
+                                  @NotNull @Size(max = 200) List<@Valid @NotNull RuleName> rules,
+                                  @Size(max = 100) List<@Valid @NotNull FigureName> figures) {}
 
     /** Every field is always there, because a fixed answer format has no optional ones: ANY, 0 and [] mean that the question did not say. */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Lookup(@JsonPropertyDescription("What is counted. VISITS for how much work was recorded, FLAGS for everything else") @NotNull About about,
+    public record Lookup(@JsonPropertyDescription("Code of the campaign number it asks for. Empty when it asks about flags") @NotNull @Pattern(regexp = "|" + FIGURE) String figure,
                          @JsonPropertyDescription("What to list. NOTHING when the lookups cannot answer the question") @NotNull Show show,
                          @JsonPropertyDescription("Codes of the rules it is about. Empty for all") @NotNull @Size(max = 200) List<@NotNull @Pattern(regexp = RULE) String> rules,
                          @NotNull State state, @NotNull HowSerious severity, @NotNull Boolean escalated,
@@ -201,7 +205,7 @@ public final class Contract {
                          @NotNull Sort sort,
                          @JsonPropertyDescription("Still about the same worker, area or flag as before, without naming it") @NotNull Boolean same,
                          @JsonPropertyDescription("Only the number is asked for, such as with how many. The engine then shows no rows") @NotNull Boolean countOnly,
-                         @JsonPropertyDescription("The campaign before this one. Only for VISITS") @NotNull Boolean lastCampaign) {}
+                         @JsonPropertyDescription("The campaign before this one. Only for a campaign number") @NotNull Boolean lastCampaign) {}
 
     // ---- Errors ----
 

@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.egov.fieldwatch.checks.RuleRunner;
 import org.egov.fieldwatch.checks.Signal;
@@ -34,15 +35,20 @@ public class SignalFiles {
     }
 
     public static SignalFile read(Resource resource) throws IOException {
-        SignalFile file;
+        return read(resource, "Signal file ", SignalFile.class, SignalFile::problems);
+    }
+
+    /** Reads a YAML file of ours, and refuses one that is empty, has an unknown field or cannot run. */
+    public static <T> T read(Resource resource, String kind, Class<T> type, Function<T, List<String>> check) throws IOException {
+        T file;
         try (InputStream in = resource.getInputStream()) {
-            file = MAPPER.convertValue(new Yaml().load(in), SignalFile.class);
+            file = MAPPER.convertValue(new Yaml().load(in), type);
         } catch (RuntimeException e) {
-            throw new IllegalStateException("Signal file " + resource.getFilename() + " cannot be read: " + e.getMessage(), e);
+            throw new IllegalStateException(kind + resource.getFilename() + " cannot be read: " + e.getMessage(), e);
         }
-        if (file == null) throw new IllegalStateException("Signal file " + resource.getFilename() + " is empty");
-        List<String> problems = file.problems();
-        if (!problems.isEmpty()) throw new IllegalStateException("Signal file " + resource.getFilename() + " cannot run: " + String.join(". ", problems));
+        if (file == null) throw new IllegalStateException(kind + resource.getFilename() + " is empty");
+        List<String> problems = check.apply(file);
+        if (!problems.isEmpty()) throw new IllegalStateException(kind + resource.getFilename() + " cannot run: " + String.join(". ", problems));
         return file;
     }
 }

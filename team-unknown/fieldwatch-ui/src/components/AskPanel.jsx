@@ -54,13 +54,13 @@ function Flags({ flags, one }) {
   );
 }
 
-function Groups({ show, about, groups }) {
+function Groups({ show, heading, groups }) {
   const nameOf = useAreaName();
   const late = show === "SUPERVISORS"; // that question is about who is falling behind
   return (
     <div className="fw-table-wrap" tabIndex={0} role="region" aria-label="Result">
       <table className="fw-table">
-        <thead><tr><th scope="col">{GROUP_HEAD[show]}</th><th scope="col" className="r">{about === "VISITS" ? "Visits" : "Flags"}</th>{late && <th scope="col" className="r">Overdue</th>}</tr></thead>
+        <thead><tr><th scope="col">{GROUP_HEAD[show]}</th><th scope="col" className="r">{heading || "Flags"}</th>{late && <th scope="col" className="r">Overdue</th>}</tr></thead>
         <tbody>
           {groups.map((g) => (
             <tr key={g.name}>
@@ -107,7 +107,7 @@ function Answer({ a, next }) {
       {first > 0 && (
         <div ref={body} className="rows" tabIndex={-1}>
           {a.flags.length > 0 && <Flags flags={a.flags.slice(0, first)} one={a.total === 1} />}
-          {a.groups.length > 0 && <Groups show={a.show} about={a.about} groups={a.groups.slice(0, first)} />}
+          {a.groups.length > 0 && <Groups show={a.show} heading={a.heading} groups={a.groups.slice(0, first)} />}
         </div>
       )}
       {rows > first && <div><Button size="small" label={first ? `Show ${rows - first} more` : "Show the list"} onClick={showAll} /></div>}
@@ -175,7 +175,7 @@ function AskPanel({ info, refresh, talk, setTalk, onClose }) {
         <span className="mark"><Icon name="ask" /></span>
         <div className="name">
           <h2 id="fw-ask-title" ref={title} tabIndex={-1}>Ask FieldWatch</h2>
-          {talk.length === 0 && <p>Answers from the flags and visits in your areas</p>}
+          {talk.length === 0 && <p>Answers from the flags and numbers in your areas</p>}
         </div>
         <div className="fw-btn-row">
           {talk.length > 0 && <Button size="small" variation="link" label="New topic" disabled={ask.isPending} onClick={() => { setTalk([]); input.current?.focus(); }} />}
@@ -211,7 +211,7 @@ function AskPanel({ info, refresh, talk, setTalk, onClose }) {
           <form onSubmit={submit}>
             <label htmlFor="fw-ask-q" className="fw-sr">Your question</label>
             <div className="row">
-              <input id="fw-ask-q" ref={input} placeholder="Ask about flags, visits, workers or areas" maxLength={300} autoComplete="off" value={question} aria-describedby="fw-ask-hint"
+              <input id="fw-ask-q" ref={input} placeholder="Ask about flags, visits, refusals or stock" maxLength={300} autoComplete="off" value={question} aria-describedby="fw-ask-hint"
                 onChange={(e) => setQuestion(e.target.value)} />
               <button type="submit" aria-label="Ask" title="Ask" disabled={!question.trim() || ask.isPending}><Icon name="send" /></button>
             </div>

@@ -8,7 +8,6 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 import org.egov.fieldwatch.ai.Asker.Found;
 import org.egov.fieldwatch.ai.Asker.Suggestion;
-import org.egov.fieldwatch.ai.QuestionModel.About;
 import org.egov.fieldwatch.ai.QuestionModel.Choice;
 import org.egov.fieldwatch.ai.QuestionModel.RuleName;
 import org.egov.fieldwatch.ai.QuestionModel.Severity;
@@ -44,7 +43,7 @@ enum ReadyMade {
     record Asked(ReadyMade question, String about) {
         Choice choice() {
             return new Choice(question.show, question == PROBLEM ? List.of(about) : List.of(), question.state, Severity.ANY, false, question == OVERDUE,
-                    0, 0, 0, Sort.USUAL, false, question == VISITS, question == VISITS ? About.VISITS : About.FLAGS, false);
+                    0, 0, 0, Sort.USUAL, false, question == VISITS, question == VISITS ? Figures.VISITS : "", false);
         }
 
         QuestionMask.Masked subject() {

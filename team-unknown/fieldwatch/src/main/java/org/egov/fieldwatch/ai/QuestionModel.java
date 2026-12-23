@@ -10,7 +10,7 @@ import java.util.Set;
 public interface QuestionModel {
     /**
      * What to list. noun is one row of it, and by says how the flags are put together. SUBAREAS are the user's own areas, or one level below
-     * the area that was asked about. TOTAL is one number for all of it, for visits. OUTSIDE is a question about
+     * the area that was asked about. TOTAL is one number for all of it, for figures. OUTSIDE is a question about
      * other supervisors at the same level or above, or about the flags of another campaign.
      */
     enum Show {
@@ -42,9 +42,6 @@ public interface QuestionModel {
         }
     }
 
-    /** What is counted. VISITS are the visits that were recorded, whether or not they have a flag. */
-    enum About { FLAGS, VISITS }
-
     enum Severity { ANY, HIGH, MEDIUM, LOW }
 
     /** LARGEST is farthest from the limit of the rule, for flags. FEWEST is for everything else. */
@@ -61,6 +58,9 @@ public interface QuestionModel {
     /** A rule by its code and title, so a rule that was added by configuration can be asked about too. */
     record RuleName(String rule, String title) {}
 
+    /** A number of the campaign by its code and title, so one that was added by configuration can be asked about too. */
+    record FigureName(String code, String title) {}
+
     /**
      * ANY, 0 and an empty list mean that the question did not say.
      *
@@ -68,27 +68,39 @@ public interface QuestionModel {
      * @param daysAgo the last of these days: 1 is yesterday
      * @param same    the question is still about the same worker, area or flag as an earlier one, without naming it
      * @param countOnly only the number is asked for, so no rows are shown
-     * @param about     flags when it is not said
-     * @param lastCampaign the campaign before this one, for visits only
+     * @param figure    the code of the number that is asked for, or empty for flags
+     * @param lastCampaign the campaign before this one, for figures only
      */
     record Choice(Show show, List<String> rules, State state, Severity severity, boolean escalated, boolean overdue, int days, int daysAgo, int limit,
-                  Sort sort, boolean same, boolean countOnly, About about, boolean lastCampaign) {
+                  Sort sort, boolean same, boolean countOnly, String figure, boolean lastCampaign) {
         public Choice {
-            about = about == null ? About.FLAGS : about; // an older agent does not say
+            figure = figure == null ? "" : figure; // an older agent does not say
         }
 
         /** About flags. */
         public Choice(Show show, List<String> rules, State state, Severity severity, boolean escalated, boolean overdue, int days, int daysAgo, int limit,
                       Sort sort, boolean same, boolean countOnly) {
-            this(show, rules, state, severity, escalated, overdue, days, daysAgo, limit, sort, same, countOnly, About.FLAGS, false);
+            this(show, rules, state, severity, escalated, overdue, days, daysAgo, limit, sort, same, countOnly, "", false);
+        }
+
+        boolean isAboutFlags() {
+            return figure.isBlank();
         }
 
         Choice withoutLimit() {
-            return new Choice(show, rules, state, severity, escalated, overdue, days, daysAgo, 0, sort, same, countOnly, about, lastCampaign);
+            return new Choice(show, rules, state, severity, escalated, overdue, days, daysAgo, 0, sort, same, countOnly, figure, lastCampaign);
+        }
+
+        Choice asCount() {
+            return new Choice(show, rules, state, severity, escalated, overdue, days, daysAgo, limit, sort, same, true, figure, lastCampaign);
+        }
+
+        Choice about(String code) {
+            return new Choice(show, rules, state, severity, escalated, overdue, days, daysAgo, limit, sort, same, countOnly, code, lastCampaign);
         }
 
         Choice during(AskedDays.Back back) {
-            return new Choice(show, rules, state, severity, escalated, overdue, back.days(), back.ago(), limit, sort, same, countOnly, about, lastCampaign);
+            return new Choice(show, rules, state, severity, escalated, overdue, back.days(), back.ago(), limit, sort, same, countOnly, figure, lastCampaign);
         }
     }
 
@@ -99,5 +111,5 @@ public interface QuestionModel {
      * @param earlier  the questions before it, oldest first, masked too
      * @throws InsightModel.Unavailable when there is no usable answer
      */
-    Choice choose(String question, List<String> earlier, List<RuleName> rules);
+    Choice choose(String question, List<String> earlier, List<RuleName> rules, List<FigureName> figures);
 }

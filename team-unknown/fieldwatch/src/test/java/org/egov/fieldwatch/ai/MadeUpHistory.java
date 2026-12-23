@@ -29,7 +29,7 @@ public final class MadeUpHistory {
 
     public static void load(JdbcClient db) {
         new MadeUpHistory(db).load();
-        visits(db);
+        figures(db);
     }
 
     /** Twelve workers on the newest day. d1/b2/a5/ has visits and no flag. */
@@ -42,17 +42,28 @@ public final class MadeUpHistory {
     }
 
     /** This campaign's five days, and three days of the one before it. */
-    private static void visits(JdbcClient db) {
+    private static void figures(JdbcClient db) {
         Map<String, Long> newest = newestDay().stream().collect(Collectors.groupingBy(Delivery::areaPath, Collectors.counting()));
         newest.forEach((area, visits) -> {
-            for (int ago = 0; ago < 5; ago++) visits(db, "made-up", DAY.plusDays(2).minusDays(ago), area, visits - ago);
-            for (int ago = 0; ago < 3; ago++) visits(db, "made-up-before", DAY.minusMonths(7).minusDays(ago), area, visits - 10);
+            for (int ago = 0; ago < 5; ago++) figures(db, "made-up", DAY.plusDays(2).minusDays(ago), area, visits - ago);
+            for (int ago = 0; ago < 3; ago++) figures(db, "made-up-before", DAY.minusMonths(7).minusDays(ago), area, visits - 10);
         });
-        visits(db, "made-up", DAY.plusDays(2), "d2/b9/a9/", 500);
+        figures(db, "made-up", DAY.plusDays(2), "d2/b9/a9/", 500);
     }
 
-    private static void visits(JdbcClient db, String campaign, LocalDate day, String area, long visits) {
-        db.sql("INSERT INTO visit_count VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING").params(TENANT, campaign, day, area, visits).update();
+    /** The other numbers follow from how many got medicine. Most refusals are in a4, and only a5 returned stock. */
+    private static void figures(JdbcClient db, String campaign, LocalDate day, String area, long given) {
+        long refused = area.endsWith("a4/") ? 6 : area.endsWith("a5/") ? 0 : 1, absent = given / 20, referred = given / 60, notEligible = given / 30;
+        long without = refused + absent + referred + notEligible;
+        Map.of("visits", given + without, "given", given, "not_given", without, "refused", refused, "absent", absent, "referred", referred,
+                "not_eligible", notEligible, "stock_sent", given + 20, "stock_returned", area.endsWith("a5/") ? 4L : 0L).forEach((figure, amount) -> {
+                    save(db, campaign, day, figure, "", 0); // this day was read
+                    if (amount > 0) save(db, campaign, day, figure, area, amount);
+                });
+    }
+
+    private static void save(JdbcClient db, String campaign, LocalDate day, String figure, String area, long amount) {
+        db.sql("INSERT INTO campaign_figure VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING").params(TENANT, campaign, day, figure, area, amount).update();
     }
 
     private void load() {
