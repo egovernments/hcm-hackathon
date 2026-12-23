@@ -134,8 +134,8 @@ function PasswordForm({ login, onSubmit }) {
           </span>
         )}
       </Field>
-      <Button variation="primary" type="submit" label={login.isPending ? "Signing in…" : "Sign in"} disabled={login.isPending} />
-      <p className="fw-small fw-muted">Reloading the page signs you out.</p>
+      <Button variation="primary" type="submit" label={login.isPending ? "Logging in…" : "Login"} disabled={login.isPending} />
+      <p className="fw-small fw-muted">Reloading the page logs you out.</p>
     </form>
   );
 }
@@ -161,7 +161,7 @@ export default function SignIn() {
             <small>Health Campaign Management</small>
           </span>
         </div>
-        <h1>{USE_MOCK ? "Choose who you are" : "Sign in"}</h1>
+        <h1>{USE_MOCK ? "Choose who you are" : "Login"}</h1>
         <p>
           {USE_MOCK
             ? "There is no password in the demo; in HCM this would be your HCM login and role."
@@ -171,7 +171,7 @@ export default function SignIn() {
         {users.isLoading && <Loader label="Loading demo users" />}
         {users.error && <ErrorState error={users.error} onRetry={users.refetch} />}
         {login.error && <Notice tone="error">{login.error.message}</Notice>}
-        {sessionEnded() && <Notice tone="warn" title="Your session ended">Sign in again to go back to the page you were on. Anything you had not saved is lost.</Notice>}
+        {sessionEnded() && <Notice tone="warn" title="Your session ended">Log in again to go back to the page you were on. Anything you had not saved is lost.</Notice>}
         {!USE_MOCK && <PasswordForm login={login} onSubmit={signIn} />}
         {USE_MOCK && (
           <div className="fw-users">
@@ -181,7 +181,7 @@ export default function SignIn() {
                 <b>{u.displayName}</b>
                 <span className="role">{ROLES[u.role]}</span>
                 {u.areasLabel && <span className="areas">{u.areasLabel}</span>}
-                <span className="can">{login.isPending && login.variables === u.userId ? "Signing in…" : ROLE_SUMMARY[u.role]}</span>
+                <span className="can">{login.isPending && login.variables === u.userId ? "Logging in…" : ROLE_SUMMARY[u.role]}</span>
               </button>
             ))}
           </div>

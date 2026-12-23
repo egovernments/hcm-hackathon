@@ -310,7 +310,7 @@ function currentUser() {
 }
 function requireUser() {
   const user = currentUser();
-  if (!user) fail(401, "InvalidAccessTokenException", "Sign in first.");
+  if (!user) fail(401, "InvalidAccessTokenException", "Log in first.");
   return user;
 }
 function requireManager(user) {

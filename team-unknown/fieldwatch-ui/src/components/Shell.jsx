@@ -144,7 +144,7 @@ function Header({ me, live, ask }) {
         <Button
           variation="link"
           size="small"
-          label={API_MODE === "engine" ? "Sign out" : "Switch user"}
+          label={API_MODE === "engine" ? "Logout" : "Switch user"}
           onClick={() => logout.mutate(undefined, { onSettled: () => navigate("/login") })}
         />
       </div>

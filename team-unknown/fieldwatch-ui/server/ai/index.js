@@ -112,11 +112,11 @@ export function sharedWithEngine(engine, { tenantId, maxUsd = 2, features = ["co
           signal: AbortSignal.timeout(10_000),
         });
       } catch {
-        throw new AiFail(503, "AI_UNAVAILABLE", "The engine did not confirm the sign-in. Try again shortly.");
+        throw new AiFail(503, "AI_UNAVAILABLE", "The engine did not confirm the login. Try again shortly.");
       }
       if (res.status === 401 || res.status === 403) return null;
       const user = res.ok ? (await res.json().catch(() => null))?.Supervisor?.userName : null;
-      if (!user) throw new AiFail(503, "AI_UNAVAILABLE", `The engine did not confirm the sign-in (${res.status}).`);
+      if (!user) throw new AiFail(503, "AI_UNAVAILABLE", `The engine did not confirm the login (${res.status}).`);
       return user;
     },
   };
@@ -218,7 +218,7 @@ export function fieldwatchAi(env, { client: testClient, shared = null } = {}) {
   /** The signed-in user of a shared call. The token is asked about, never kept or logged. */
   async function userOf(req) {
     const token = /^Bearer (\S{1,4096})$/.exec(String(req.headers.authorization || ""))?.[1];
-    const refused = new AiFail(401, "SIGN_IN", "Sign in first.");
+    const refused = new AiFail(401, "SIGN_IN", "Log in first.");
     if (!token) throw refused;
     const now = Date.now();
     for (const [k, v] of signedIn) if (now - v.at >= SIGNED_IN_MS) signedIn.delete(k);

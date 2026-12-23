@@ -123,7 +123,7 @@ test("a wrong password says so, without the engine's details", async () => {
 
 test("an engine without the new sign-in call says so, not that the password is wrong", async () => {
   answers["/fieldwatch/user/oauth/token"] = () => reply(404, { timestamp: "2026-12-23T10:00:00Z", status: 404, error: "Not Found", path: "/fieldwatch/user/oauth/token" });
-  await expect(signIn()).rejects.toMatchObject({ status: 404, code: null, message: expect.stringContaining("does not have the new sign-in call") });
+  await expect(signIn()).rejects.toMatchObject({ status: 404, code: null, message: expect.stringContaining("does not have the new login call") });
 });
 
 test("an expired session drops the token", async () => {

@@ -154,7 +154,7 @@ export const RULE_OPTIONS = Object.entries(RULE_INFO).map(([ruleId, r]) => ({ ru
 export const ACTORS = {
   engine: "FieldWatch engine",
   dispatcher: "Alert sender",
-  "demo-supervisor": "Demo supervisor (shared engine sign-in)",
+  "demo-supervisor": "Demo supervisor (shared engine login)",
 };
 
 export const ROLES = {
