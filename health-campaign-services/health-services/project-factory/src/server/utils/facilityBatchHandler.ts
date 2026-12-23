@@ -5,6 +5,7 @@ import { produceModifiedMessages } from '../kafka/Producer';
 import { dataRowStatuses, sheetDataRowStatuses, campaignStatuses } from '../config/constants';
 import { sendCampaignFailureMessage } from './campaignFailureHandler';
 import { searchProjectTypeCampaignService } from '../service/campaignManageService';
+import { getCampaignDataRowsWithUniqueIdentifiers } from './genericUtils';
 import { DataTransformer } from './transFormUtil';
 import { transformConfigs } from '../config/transformConfigs';
 import config from '../config';
@@ -25,6 +26,17 @@ interface FacilityBatchMessage {
 }
 
 /**
+ * Identifiers of the batch that still need a facility. A redelivered message carries the statuses of its first
+ * dispatch, and the facility service has no natural key, so only the stored status shows what already exists.
+ * The lookup covers all campaigns, so rows of other campaigns are left out.
+ */
+async function findIdentifiersToCreate(uniqueIdentifiers: string[], campaignNumber: string, tenantId: string): Promise<string[]> {
+    const completedRows = await getCampaignDataRowsWithUniqueIdentifiers('facility', uniqueIdentifiers, tenantId, dataRowStatuses.completed);
+    const completed = new Set(completedRows.filter(row => row.campaignNumber === campaignNumber).map(row => row.uniqueIdentifier));
+    return uniqueIdentifiers.filter(identifier => !completed.has(identifier));
+}
+
+/**
  * Handle facility batch creation from Kafka message
  */
 export async function handleFacilityBatch(messageObject: FacilityBatchMessage): Promise<void> {
@@ -40,10 +52,10 @@ export async function handleFacilityBatch(messageObject: FacilityBatchMessage): 
         } = messageObject;
         
         // Get unique identifiers from facility data keys
-        const uniqueIdentifiers = Object.keys(facilityData);
+        const batchIdentifiers = Object.keys(facilityData);
         
         logger.info(`=== FACILITY BATCH PROCESSING STARTED ===`);
-        logger.info(`Processing facility batch ${batchNumber}/${totalBatches}: ${uniqueIdentifiers.length} facilities`);
+        logger.info(`Processing facility batch ${batchNumber}/${totalBatches}: ${batchIdentifiers.length} facilities`);
         logger.info(`Campaign: ${campaignNumber}, Tenant: ${tenantId}`);
         
         // Get campaign details for transformation
@@ -59,6 +71,12 @@ export async function handleFacilityBatch(messageObject: FacilityBatchMessage): 
 
         if (campaignDetails.status === campaignStatuses.failed) {
             logger.warn(`Campaign ${campaignId} is already failed. Skipping facility batch ${batchNumber}/${totalBatches}`);
+            return;
+        }
+
+        const uniqueIdentifiers = await findIdentifiersToCreate(batchIdentifiers, campaignNumber, tenantId);
+        if (uniqueIdentifiers.length === 0) {
+            logger.info(`Facility batch ${batchNumber}/${totalBatches} was already processed. Nothing to create.`);
             return;
         }
 

@@ -48,6 +48,10 @@ function facilityRecord(id: string) {
     return { type: 'facility', status: 'pending', data: { HCM_ADMIN_CONSOLE_FACILITY_NAME: `Facility ${id}` }, uniqueIdAfterProcess: null };
 }
 
+function completedRow(uniqueIdentifier: string, campaignNumber = 'CMP-1') {
+    return { uniqueIdentifier, campaignNumber };
+}
+
 function buildMessage(ids: string[]) {
     const facilityData: Record<string, any> = {};
     ids.forEach(id => { facilityData[id] = facilityRecord(id); });
@@ -75,18 +79,24 @@ describe('handleFacilityBatch idempotency (at-least-once)', () => {
 
     it('redelivery: all rows already completed — creates nothing and returns', async () => {
         mockGetRows.mockResolvedValue([
-            { uniqueIdentifier: 'a' }, { uniqueIdentifier: 'b' }, { uniqueIdentifier: 'c' },
+            completedRow('a'), completedRow('b'), completedRow('c'),
         ]);
         await handleFacilityBatch(buildMessage(['a', 'b', 'c']));
         expect(mockHttpRequest).not.toHaveBeenCalled();
     });
 
     it('partial redelivery: only rows not already completed are created', async () => {
-        mockGetRows.mockResolvedValue([{ uniqueIdentifier: 'a' }]);
+        mockGetRows.mockResolvedValue([completedRow('a')]);
         await handleFacilityBatch(buildMessage(['a', 'b', 'c']));
         expect(mockHttpRequest).toHaveBeenCalledTimes(2);
         const createdNames = mockHttpRequest.mock.calls.map((c: any[]) => c[1]?.Facility?.name).sort();
         expect(createdNames).toEqual(['Facility b', 'Facility c']);
+    });
+
+    it('still creates a facility that only another campaign has completed', async () => {
+        mockGetRows.mockResolvedValue([completedRow('a', 'CMP-OTHER')]);
+        await handleFacilityBatch(buildMessage(['a']));
+        expect(mockHttpRequest).toHaveBeenCalledTimes(1);
     });
 
     it('re-reads live status by the row type and completed status', async () => {
