@@ -1,94 +1,186 @@
-# Stabilisation roadmap
+# Master roadmap: stabilisation and product-wide UI/UX improvement
 
-Audit of 23 December 2026, commit `1029978`. The countdown ends on 24 December at 18:00 IST. Nothing below has been
-started: it waits for approval.
+This is the one tracker for all remaining work on the Supervisor Next Best Action project. The UI/UX audit and
+improvement mission is part of it, not a second plan. The bug register feeds it; the team's progress page shows the
+same items and is updated from this file.
+
+State on 23 December 2026, 20:10 IST, commit `4dd4f52`. The countdown ends on 24 December at 18:00 IST.
+Phases 1 to 3 are done. **Phases 4 to 9 wait for approval: nothing in them has been started.**
 
 ## Where we stand
 
-- No P0. Every core journey passes: 193 unit tests, 16 browser checks on the deployed service, CI green.
-- 5 P1, 17 P2, 6 P3 in the bug register.
-- The work is integration and wording, not new features.
+- Every core journey passes: 197 unit tests, 17 browser checks in `tests/browser/`, CI green.
+- Bug register: 27 found; 10 fixed since the audit (B-03, B-04, B-06, B-07, B-08, B-14, B-18, B-19, B-26, B-27).
+- Open: 3 P1 (B-01, B-02, B-05), 11 P2, 6 P3.
+- The supervisor screen was redesigned from the agreed prototype. The other pages (summaries, Day 0, rules, rule
+  sets, campaigns, team plans) were not, and each carries its own styles. That is the main UI/UX gap.
 
-## Decisions needed first
+## The nine phases
 
-| ID | Decision | Options | Recommended |
+| Phase | What it covers | State |
+|---|---|---|
+| 1 | System and feature discovery | Done (`HACKATHON_SYSTEM_OVERVIEW.md`, `HACKATHON_FEATURE_INVENTORY.md`) |
+| 2 | Screen connectivity and user journey audit | Done (`HACKATHON_SCREEN_CONNECTIVITY.md`, `HACKATHON_USER_JOURNEYS.md`) |
+| 3 | Functional and integration bug audit | Done (`HACKATHON_BUG_REGISTER.md`, `HACKATHON_INTEGRATION_REVIEW.md`) |
+| 4 | UI/UX and design system audit | Waits for approval |
+| 5 | Shared component standardisation | Waits for approval |
+| 6 | Screen-by-screen redesign | Waits for approval |
+| 7 | Functional integration and remediation | Partly done; the rest waits for approval |
+| 8 | Visual regression and end-to-end testing | Partly done; the rest waits for approval |
+| 9 | Final release-readiness review | Waits for approval |
+
+## Master tracker
+
+One row per unit of work. "Was" gives the step number of the earlier roadmap, so nothing is counted twice.
+
+### Phases 1 to 3: discovery and audit (done)
+
+| ID | Unit | State | Commit |
 |---|---|---|---|
-| D-1 | What happens to arrears from earlier days in tomorrow's target | (a) show only, as now; (b) add all to tomorrow; (c) spread over the days left, capped at what a team can do, the rest raised as "needs more days" | (c): it is what the extension already does, and it never gives a team a target it cannot reach |
-| D-2 | Where the administrator lands | (a) supervisor screen, as now; (b) Rule sets first for accounts with the administrator role | (b), once a district-supervisor-only login exists; until then (a) |
-| D-3 | Practice campaign | (a) remove the page and its document; (b) switch it back on | (a): it was switched off on request and nothing links to it |
-| D-4 | Keep what people decided across redeploys | (a) server database; (b) leave as is and avoid redeploying before the demo | (a) if there is half a day; otherwise (b) with a freeze |
+| M-01 | System overview and feature inventory (57 features) | Done | `a33965e3` |
+| M-02 | Sitemap, connectivity matrix, nine user journeys | Done | `a33965e3` |
+| M-03 | Bug register (27), integration review | Done | `a33965e3` |
 
-## Order of work
+### Phase 4: UI/UX and design system audit
 
-Ordered by what depends on what, not by label alone. Each unit is one commit or a few, with its own check.
+| ID | Unit | Depends on | Size | Done when |
+|---|---|---|---|---|
+| M-10 | Inventory of what the pages use today: colours, type sizes, spacing, and every variant of button, pill, card, table, notice, form field and empty state, page by page | none | 1.5 hours | `HACKATHON_UI_AUDIT.md` lists each variant with the pages that use it and a screenshot per page at 1400 px and 390 px |
+| M-11 | Findings per page against a short list: hierarchy, wording, consistency, contrast, keyboard focus, phone width, empty and error states | M-10 | 1 hour | each finding has an ID (U-01…), a page, a severity and a proposed fix, in the same document |
+| M-12 | The design system on one page: tokens (eGov palette, DM Sans scale, spacing, radius, status colours) and the component list with one agreed form each | M-10, M-11 | 1 hour | `HACKATHON_DESIGN_SYSTEM.md` is approved by Hari before M-20 starts |
 
-| Step | Unit | Fixes | Depends on | Size | Done when |
+### Phase 5: shared component standardisation
+
+| ID | Unit | Fixes | Depends on | Size | Done when |
 |---|---|---|---|---|---|
-| 1 | Bring the browser checks into the repository (`tests/browser/`), logins from the environment | B-03 | none | half a day | the scripts run from the repository against a local service; the no-login ones run in CI |
-| 2 | Deployment settings for access; freeze rule for redeploys | B-01, part of B-02 | none | 1 hour | agreed with the team; the console checks still pass |
-| 3 | End of day reads as one page: no step numbers, "Next" follows the tabs, one name and one button for the late-data run, no table names | B-06, B-07, B-08 | step 1 | 2 to 3 hours | frame check and next-day check pass; a new check reads the headings and counts one late-data button |
-| 4 | Small joins: Team plans link opens End of day; own recommendation offers only the levels above; team card without the repeated line; way back keeps the campaign; way back outside the console | B-14, B-18, B-19, B-26, B-27 | step 1 | 2 hours | one check for each; console navigation check passes |
-| 5 | One navigation: left menu only, one name for Day 0; same top line (campaign, area, notices) on every page with the menu | B-09 (list on every page), B-10, B-11 | step 3 | 3 hours | the walk finds each destination once on a page |
-| 6 | Arrears as decided in D-1, in the service, with the plan check | B-04 | D-1, step 1 | 3 to 4 hours | unit tests for the rule; planned + arrears = target on the screen; confirming is never blocked by arrears alone |
-| 7 | Summaries in the same look | B-12 | step 3 | 2 to 3 hours | live flow and real-data flow pass; reviewed by eye |
-| 8 | Notices kept per person in the service; hourly alerts in the same list | B-09, B-16 | step 5 | 3 hours | closing a notice holds in a second browser; unit tests |
-| 9 | Remove what is left behind: practice page and document, empty folder, site icon | B-13, B-21 | D-3 | 1 hour | the walk finds no orphan page and no 404 |
-| 10 | Documents in line with the screens | B-17 | steps 3, 5, 9 | 2 hours | no document uses a label that is gone |
-| 11 | Store on the server database | B-02 | D-4 | half a day | a redeploy keeps decisions, versions and rule changes |
-| 12 | Phone-width pass on the administrator pages; future days refused; sign-in limit per login | B-15, B-23, B-24 | none | 2 hours | the walk at 390 px; unit tests |
+| M-20 | One shared stylesheet with the tokens and components; pages keep working with their own styles until they are moved | none | M-12 approved | 1.5 hours | the stylesheet is loaded by every page and no page looks different yet |
+| M-21 | One page frame for every page: left menu, top line with campaign, area and notices; one name for Day 0 (was step 5) | B-09 (list on every page), B-10, B-11 | M-20 | 2 hours | the walk finds each destination once on a page |
+| M-22 | Shared notice, empty state and error state | part of B-09 | M-20 | 1 hour | each of the three has one form on every page |
 
-Not scheduled before the deadline: B-05 (needs the organisers), B-20, B-22, B-25, and merging the three page layers.
+### Phase 6: screen-by-screen redesign
+
+The supervisor screen keeps its agreed design; it only moves onto the shared styles. One page per commit, checks
+after each. Order is by what a judge sees in the demo.
+
+| ID | Page | Fixes | Depends on | Size | Done when |
+|---|---|---|---|---|---|
+| M-30 | Supervisor screen onto the shared styles (no change in look) | none | M-21 | 1 hour | frame, rank, next and joins checks pass; screenshots match the baseline |
+| M-31 | Day summary and campaign summary (was step 7) | B-12 | M-20 | 2 hours | live flow and real-data flow pass; reviewed by eye |
+| M-32 | Team plans and Morning meeting | U findings | M-20 | 1 hour | frame check passes |
+| M-33 | Day 0, Preparation | U findings | M-20 | 1 hour | plan check passes on both campaigns |
+| M-34 | Rules for this campaign | U findings | M-20 | 1 hour | standard set check passes |
+| M-35 | Rule sets and Campaigns, including phone width | B-15, U findings | M-20 | 1.5 hours | types check passes; the walk at 390 px finds no overflow |
+| M-36 | Pages inside the console frame | U findings | M-30 to M-35 | 1 hour | the three console checks pass |
+
+### Phase 7: functional integration and remediation
+
+| ID | Unit | Fixes | Depends on | State or size | Done when |
+|---|---|---|---|---|---|
+| M-40 | End of day reads as one page (was step 3) | B-06, B-07, B-08 | none | Done, `a7f9392f` | joins check |
+| M-41 | Small joins between pages (was step 4) | B-14, B-18, B-19, B-26, B-27 | none | Done, `a7f9392f` | joins check |
+| M-42 | Arrears in tomorrow's target (was step 6, decision D-1) | B-04 | none | Done, `4dd4f520` | unit tests, next-day check |
+| M-43 | Sign-in required on the deployed demo (was step 2) | B-01 | Hari's yes | 1 hour | console checks pass; a visitor without a login gets the sign-in page |
+| M-44 | Remove the practice page and its document, the empty folder, the missing site icon (was step 9, decision D-3) | B-13, B-21 | none | 1 hour | the walk finds no orphan page and no 404 |
+| M-45 | Future days refused; sign-in limit per login (was part of step 12) | B-23, B-24 | none | 1 hour | unit tests |
+| M-46 | Notices kept per person in the service (was step 8) | B-16 | M-22 | 3 hours | closing a notice holds in a second browser |
+| M-47 | Store on the server database (was step 11, decision D-4) | B-02 | decision D-4 | half a day | a redeploy keeps decisions, versions and rule changes |
+| M-48 | Documents in line with the screens (was step 10) | B-17 | phase 6 | 2 hours | no document uses a label that is gone |
+| M-49 | A login that is only district supervisor; then the administrator lands on Rule sets (decision D-2) | B-05 | the organisers | not in our hands | the login exists |
+
+### Phase 8: visual regression and end-to-end testing
+
+| ID | Unit | Depends on | State or size | Done when |
+|---|---|---|---|---|
+| M-50 | Browser checks in the repository, two of them in CI (was step 1) | none | Done, `5466109e` | CI run "Six PM Sharp browser checks" |
+| M-51 | Screenshot baseline: every page at 1400 px and 390 px, framed and unframed, taken before M-20 | none | 1 hour | a script in `tests/browser/` takes them and compares two sets |
+| M-52 | Comparison after each page of phase 6: a change outside the page being worked on is a failure | M-51 | part of each M-3x | the comparison is clean for the pages not touched |
+| M-53 | The five checks that fail on sample data: find out whether the sample mode is wrong or only the checks | none | 1 hour | each is fixed or the reason is written down; more checks join the CI run |
+| M-54 | Full run of all 17 checks on the deployed service, including the ones that sign in | phases 6 and 7 | 1 hour | every check passes; results recorded here |
+
+### Phase 9: final release-readiness review
+
+| ID | Unit | Depends on | Size | Done when |
+|---|---|---|---|---|
+| M-60 | Walk of the nine journeys by a person, in the console, with the demo logins | M-54 | 1 hour | each journey is marked pass or has a bug ID |
+| M-61 | Accessibility pass: contrast, keyboard focus, labels | phase 6 | 1 hour | no failure on the supervisor screen and the plan page |
+| M-62 | Security and hygiene: no secret or deployment address in the repository, CI green, README and SUBMISSION.md current | M-48 | 1 hour | checklist in this file is ticked |
+| M-63 | Freeze: last deploy, both demo days reset, nothing deployed after | all | 15 minutes | recorded here with the commit |
+| M-64 | Hub submission | M-63 | Hari | done by Hari, not by Claude |
 
 ## What depends on what
 
 ```mermaid
 flowchart LR
-  S1[1 Checks in the repository] --> S3[3 End of day as one page]
-  S1 --> S4[4 Small joins]
-  S1 --> S6[6 Arrears rule]
-  D1[D-1] --> S6
-  S3 --> S5[5 One navigation]
-  S3 --> S7[7 Summaries]
-  S5 --> S8[8 Notices in the service]
-  D3[D-3] --> S9[9 Remove leftovers]
-  S3 --> S10[10 Documents]
-  S5 --> S10
-  S9 --> S10
-  D4[D-4] --> S11[11 Store on the database]
+  P4[4 UI/UX and design system audit] --> A{Design system approved}
+  A --> P5[5 Shared styles and page frame]
+  M51[M-51 Screenshot baseline] --> P5
+  P5 --> P6[6 Pages, one at a time]
+  P6 --> M48[M-48 Documents]
+  P5 --> M46[M-46 Notices in the service]
+  P7[7 Fixes that touch no styles: M-43, M-44, M-45] --> M54
+  P6 --> M54[M-54 Full run on the deployed service]
+  M48 --> P9[9 Release-readiness and freeze]
+  M54 --> P9
 ```
 
-## If only half a day is left
+The rule that keeps design and fixes from colliding: a fix that changes how a page looks waits for that page's turn
+in phase 6 and is done in the same commit. Fixes that touch only the service or remove files (M-43, M-44, M-45) can
+run at any time.
 
-Steps 1 to 4 and step 10 for the pages touched. They remove what a judge would notice in a walkthrough and carry the
-least risk: no change to how targets are worked out, no change to the data store.
+## Order of execution
+
+About 22 hours remain, of which perhaps 10 are working hours. The order below fits that; the sizes add up to about
+19 hours for everything, so not everything fits.
+
+| Slot | Work | Why here |
+|---|---|---|
+| Tonight | M-51 baseline, M-10 to M-12 audit and design system, then stop for approval of the design system | nothing on the live service changes before the 22:00 evaluation |
+| Tonight, no approval needed beyond this plan | M-44, M-45, M-53 | they touch no styles |
+| 24 Dec, morning | M-20, M-21, M-22, M-30, then M-31 to M-35 in order | the pages a judge sees first come first |
+| 24 Dec, by 13:00 | M-36, M-48, M-54 | whatever of phase 6 is not finished by 12:00 is left as it is |
+| 24 Dec, 13:00 to 14:00 | M-60 to M-63: review and freeze | four hours stay free for the video, the slides and the submission |
+
+Left out unless time is over: M-46 (notices in the service) and M-47 (database store). With a freeze after the last
+deploy, neither is needed for the demo.
+
+## Decisions needed
+
+| ID | Decision | Recommended |
+|---|---|---|
+| D-2 | Where the administrator lands | unchanged: the supervisor screen until a district-supervisor-only login exists |
+| D-4 | Store on the server database, or freeze deploys | freeze (M-63); the database store only if phase 6 finishes early |
+| D-5 | How far the redesign goes | the supervisor screen keeps its look; the other pages move to the same look; no new layouts |
+| D-6 | When the freeze is | 24 December, 14:00 IST |
+| D-7 | Sign-in required on the deployed demo (M-43) | yes, done together with the freeze so the demo is rehearsed in that form |
+
+Decided earlier: D-1 (arrears spread and capped, built) and D-3 (practice page removed, M-44).
 
 ## Rules for the work
 
 - One unit at a time; the browser checks run after each unit, against a local service first, then the deployed one.
+- The design system is approved before any page is moved to it.
+- Completed features stay: a unit that removes or changes one needs its own approval.
 - No new feature unless it completes a journey that is already there.
 - Only the team branch; nothing to `main` without a pull request and approval.
-- Pradeep and Nikhil push to the same branch: fetch and rebase before every push.
-- After the last deploy before the demo, both demo days are reset and nothing else is deployed.
+- Pradeep and Nikhil push to the same branch: fetch and rebase before every push. Their work on the demo script,
+  slides and video is not touched.
+- After the freeze, both demo days are reset and nothing else is deployed.
 
-## Test results this audit rests on
+## Test results
 
-On the deployed service, 23 December:
+On the deployed service, 23 December, commit `4dd4f52`:
 
 | Check | Result |
 |---|---|
+| Joins between pages | 10 pass |
 | Frame, team plans, versions | 28 pass |
 | Day 0 plan, two campaigns | 14 and 14 pass |
 | Ranking | 6 pass |
 | Next-day plan | 16 pass |
 | Campaign flow | 15 pass |
 | Standard rule set | 14 pass |
-| Extension | 35 pass |
-| Campaign types and roles | 31 pass |
 | Adding a recommendation | 9 pass |
-| Unsynced teams | 10 pass |
-| Console: deciding, navigation, viewer | 10, 15, 11 pass |
-| Live flow, real-data flow | 0 errors each |
-| Unit tests | 193 pass |
+| Unit tests | 197 pass |
 
-The last deploy (a wording fix on the Morning meeting page) came after the first twelve rows were run; the three
-console checks ran after it.
+Not rerun on this commit: extension, campaign types and roles, unsynced teams, and the three console checks. They
+passed on `c49b796` and `1029978`.
