@@ -12,12 +12,13 @@ const STATES = {
   done: RA.STATE_DONE,
   failed: RA.STATE_FAILED,
   paused: RA.STATE_PAUSED,
+  cancelled: RA.STATE_CANCELLED,
 };
 const FILTERS = [
   { id: "all", label: RA.FILTER_ALL, states: Object.keys(STATES) },
   { id: "scheduled", label: RA.STATE_SCHEDULED, states: ["scheduled", "paused"] },
   { id: "running", label: RA.STATE_RUNNING, states: ["running"] },
-  { id: "history", label: RA.FILTER_HISTORY, states: ["done", "failed"] },
+  { id: "history", label: RA.FILTER_HISTORY, states: ["done", "failed", "cancelled"] },
 ];
 const ACTION_LABELS = {
   pause: RA.ACTION_PAUSE,
@@ -32,6 +33,7 @@ const ACTIONS = {
   running: ["cancel"],
   done: ["download", "rerun"],
   failed: ["rerun"],
+  cancelled: ["rerun"],
 };
 
 /** The buttons of one row. Download first asks for the file type. */
@@ -58,12 +60,13 @@ const RowActions = ({ job, choosing, onChoosing, onAction }) => {
         </span>
       )}
       <span className="ra-actions">
-        {ACTIONS[job.state].map((action) => (
+        {(job.actions || ACTIONS[job.state]).map((action) => (
           <button
             key={action}
             type="button"
             aria-expanded={action === "download" ? choosing : undefined}
-            onClick={() => (action === "download" ? onChoosing(!choosing) : onAction(action, job))}
+            // A file the service built has one type; a sample one asks which to make.
+            onClick={() => (action === "download" && !job.format ? onChoosing(!choosing) : onAction(action, job))}
           >
             {t(ACTION_LABELS[action])}
           </button>

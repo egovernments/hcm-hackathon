@@ -1,0 +1,253 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import PropTypes from "prop-types";
+import { useLocation } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { HeaderComponent, Tab } from "@egovernments/digit-ui-components";
+import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
+import ErrorNote from "../../../components/ReportAssistant/live/ErrorNote";
+import LivePopup, { newKey } from "../../../components/ReportAssistant/live/LivePopup";
+import TemplateList from "../../../components/ReportAssistant/live/TemplateList";
+import NotificationBell from "../../../components/ReportAssistant/NotificationBell";
+import ReportsTable from "../../../components/ReportAssistant/ReportsTable";
+import Select from "../../../components/ReportAssistant/Select";
+import "../../../components/ReportAssistant/reportAssistant.css";
+import { RA } from "../../../configs/reportAssistant/keys";
+import useLoad from "../../../hooks/reportAssistant/useLoad";
+import usePolled from "../../../hooks/reportAssistant/usePolled";
+import { saveBlob } from "../../../services/reportAssistant/files";
+import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAssistant/liveData";
+import { createReportClient } from "../../../services/reportAssistant/reportService";
+import { ACTIVE_STATUSES, labelOf, templateName } from "../../../services/reportAssistant/reportSpec";
+
+const RUN_POLL_MS = 3000;
+const NOTIFY_POLL_MS = 60000;
+const runDelay = ({ runs }) => (runs.some((run) => ACTIVE_STATUSES.includes(run.status)) ? RUN_POLL_MS : 0);
+const notifyDelay = () => NOTIFY_POLL_MS;
+
+/** The signed-in user, read at the time of each call so that a new token is used. */
+const session = () => {
+  const user = Digit.UserService.getUser();
+  return { token: user?.access_token, user: user?.info };
+};
+
+/** One campaign: the user's reports, the templates, the chat button and the report window. */
+const Campaign = ({ client, context, contexts, onCampaign }) => {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language || "en_IN";
+  const [tab, setTab] = useState("reports");
+  const [choice, setChoice] = useState(null);
+  const [notice, setNotice] = useState("");
+  const [highlight, setHighlight] = useState("");
+  const [failure, setFailure] = useState(null);
+  // The report just asked for is saved to the computer as soon as it is ready.
+  const awaited = useRef("");
+  const { tenantId, contextId } = context;
+
+  const templates = useLoad(useCallback(() => client.templates(tenantId, contextId), [client, tenantId, contextId]));
+  const reports = usePolled(
+    useCallback(async () => {
+      const [runs, schedules] = await Promise.all([client.runs(tenantId, contextId), client.schedules(tenantId, contextId)]);
+      return { runs: runs.runs, schedules: schedules.schedules };
+    }, [client, tenantId, contextId]),
+    runDelay,
+  );
+  const inbox = usePolled(
+    useCallback(() => client.notifications(tenantId), [client, tenantId]),
+    notifyDelay,
+  );
+
+  const names = useMemo(
+    () => Object.fromEntries((templates.data?.templates || []).map((item) => [item.code, templateName(t, item)])),
+    [templates.data, t],
+  );
+  const jobs = [
+    ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale)),
+    ...(reports.data?.runs || []).map((item) => runToJob(item, names, locale)),
+  ];
+  const notifications = (inbox.data?.notifications || []).map((item) => ({
+    ...item,
+    titleCode: labelOf(t, item.titleCode),
+    createdAt: new Date(item.createdAt).toLocaleString(locale.replace("_", "-")),
+  }));
+
+  const attempt = async (action) => {
+    setFailure(null);
+    try {
+      await action();
+    } catch (error) {
+      setFailure(error);
+    }
+  };
+
+  const download = useCallback(
+    async (runId) => {
+      const { files } = await client.download(tenantId, runId);
+      for (const file of files) saveBlob(file.fileName, await client.file(file.downloadPath));
+    },
+    [client, tenantId],
+  );
+
+  const runs = reports.data?.runs;
+  const { reload: reloadInbox } = inbox;
+  useEffect(() => {
+    const run = runs?.find((item) => item.id === awaited.current);
+    if (!run || ACTIVE_STATUSES.includes(run.status)) return;
+    awaited.current = "";
+    reloadInbox();
+    if (run.status === "COMPLETED") download(run.id).catch(setFailure);
+  }, [runs, download, reloadInbox]);
+
+  const finish = (message, id) => {
+    setChoice(null);
+    setTab("reports");
+    setNotice(message);
+    setHighlight(id);
+    reports.reload();
+  };
+
+  const create = async (spec, acknowledgeLarge) => {
+    const { run } = await client.create(spec, newKey(), acknowledgeLarge);
+    awaited.current = run.id;
+    finish(t(RA.CREATED_NOTICE), run.id);
+  };
+
+  const schedule = async (spec, form) => {
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const answer = await client.schedule(toSchedule(form, spec, session().user.uuid, timezone, context.campaignEndDate), newKey());
+    finish(t(RA.SCHEDULED_NOTICE), answer.schedule.id);
+  };
+
+  const onAction = (action, job) =>
+    attempt(async () => {
+      if (action === "download") await download(job.id);
+      if (action === "cancel") await (job.schedule ? client.cancelSchedule(tenantId, job.id) : client.cancel(tenantId, job.id));
+      if (action === "rerun") await create(job.run.spec, true);
+      else reports.reload();
+    });
+
+  const read = (ids) =>
+    attempt(async () => {
+      if (ids.length) await client.acknowledge(tenantId, ids);
+      reloadInbox();
+    });
+
+  const choose = (code) => setChoice({ code, name: names[code] || code, answers: {} });
+  const chatChoices = (templates.data?.templates || []).map((item) => ({
+    code: item.code,
+    name: names[item.code],
+    answers: {},
+    report: { id: item.code, prompts: [], columns: [] },
+  }));
+
+  const open = (name) => {
+    setTab(name);
+    setNotice("");
+  };
+
+  return (
+    <>
+      <section className="ra-panel ra-scope" aria-label={t(RA.CAMPAIGN)}>
+        <Select
+          label={t(RA.CAMPAIGN)}
+          options={contexts.map((item) => ({ value: item.contextId, label: item.campaignName || item.contextId }))}
+          value={contextId}
+          onChange={onCampaign}
+        />
+        <p className="ra-note">
+          {context.campaignStartDate} → {context.campaignEndDate}
+        </p>
+        <NotificationBell
+          notifications={notifications}
+          subjectOf={(item) => jobs.find((job) => job.id === item.objectRef.id)?.name || item.text}
+          onOpen={(item) => {
+            read(item.readAt ? [] : [item.id]);
+            open("reports");
+            setHighlight(item.objectRef.id);
+          }}
+          onReadAll={() => read(notifications.filter((item) => !item.readAt).map((item) => item.id))}
+          canAsk={false}
+          onAskPermission={() => {}}
+        />
+      </section>
+      {notice && (
+        <p className="ra-notice" role="status">
+          {notice}
+        </p>
+      )}
+      <ErrorNote error={failure} />
+      <Tab
+        showNav
+        configNavItems={[
+          { code: "reports", name: t(RA.TAB_MY_REPORTS) },
+          { code: "create", name: t(RA.TAB_CREATE) },
+        ]}
+        configItemKey="code"
+        configDisplayKey="name"
+        activeLink={tab}
+        setActiveLink={open}
+      />
+      {tab === "reports" && (
+        <>
+          <ErrorNote error={reports.error} onRetry={reports.reload} />
+          <ReportsTable
+            // A new report remounts the table, which clears any filter that would hide it.
+            key={highlight}
+            highlight={highlight}
+            jobs={jobs}
+            onAction={onAction}
+            onCreate={() => open("create")}
+            suggestions={chatChoices.slice(0, 3)}
+            onPick={(item) => choose(item.code)}
+          />
+        </>
+      )}
+      {tab === "create" && <TemplateList client={client} context={context} onChoose={choose} />}
+      <ChatLauncher choices={chatChoices} ready={chatChoices.length > 0} hidden={Boolean(choice)} onPick={setChoice} />
+      {choice && (
+        <LivePopup
+          key={choice.code}
+          client={client}
+          context={context}
+          choice={choice}
+          locale={locale}
+          onClose={() => setChoice(null)}
+          onCreate={create}
+          onSchedule={schedule}
+        />
+      )}
+    </>
+  );
+};
+
+/** Report Assistant on the report service: the sample assistant's screen with real data. */
+const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
+  const { t } = useTranslation();
+  const { search } = useLocation();
+  const client = useMemo(() => createReportClient(serviceUrl, session), [serviceUrl]);
+  const [picked, setPicked] = useState(new URLSearchParams(search).get("campaignNumber") || "");
+  const { data, error, loading, reload } = useLoad(useCallback(() => client.contexts(tenantId), [client, tenantId]));
+  const contexts = data?.contexts || [];
+  const context = contexts.find((item) => item.contextId === picked) || contexts[0];
+
+  return (
+    <div className="ra">
+      <div className="ra-main">
+        <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>
+        {loading && <p role="status">{t(RA.CAMPAIGNS_LOADING)}</p>}
+        <ErrorNote error={error} onRetry={reload} />
+        {data && !context && <p className="ra-note">{t(RA.NO_CAMPAIGNS)}</p>}
+        {context && <Campaign key={context.contextId} client={client} context={context} contexts={contexts} onCampaign={setPicked} />}
+      </div>
+    </div>
+  );
+};
+
+Campaign.propTypes = {
+  client: PropTypes.object.isRequired,
+  context: PropTypes.object.isRequired,
+  contexts: PropTypes.array.isRequired,
+  onCampaign: PropTypes.func.isRequired,
+};
+LiveReportAssistant.propTypes = { serviceUrl: PropTypes.string.isRequired, tenantId: PropTypes.string.isRequired };
+
+export default LiveReportAssistant;
