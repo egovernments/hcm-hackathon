@@ -14,6 +14,7 @@ One git repo, a flat snapshot of six eGov repos: no submodules, no upstream link
 | [ui-libraries-and-core.md](ui-libraries-and-core.md) | Component libraries, core micro-ui | `DIGIT-UI-LIBRARIES/`, `DIGIT-Frontend-core/` |
 | [field-worker-app.md](field-worker-app.md) | Flutter mobile app | `health-campaign-field-worker-app/` |
 | [devops.md](devops.md) | Helm, env config, Terraform, CI | `health-campaign-devops/`, `.github/` |
+| [check_score.py](check_score.py) | **Before every push**: our leaderboard score for the local files | |
 
 Traps:
 - The health web app installs **published npm packages**, so edits in `DIGIT-UI-LIBRARIES` or `DIGIT-Frontend-core` do not affect it.
