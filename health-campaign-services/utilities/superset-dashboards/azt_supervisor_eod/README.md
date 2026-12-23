@@ -42,11 +42,17 @@ pipeline's ClickHouse database `dailydozen_workspace`; `build_dashboard.py` does
 
 | Dataset (`nba_sql/`) | Chart | Dashboards | What it shows |
 |---|---|---|---|
-| `nba_actions.sql` | Actions for tonight's review meeting (Teams today) | both | Current cards, one team per card (`team_names`). The query applies the Team filter itself, so its column is `teams`, not `team`. |
-| `nba_repeats.sql` | Repeated recommendations by team (Teams today) | both | Per team, health facility and rule: on how many campaign days the same recommendation was made, first and last day. |
-| `nba_rule_feedback.sql` | Rule feedback: approved and disapproved (own tab **Rule feedback**) | campaign manager only | Per rule: cards made, times approved (`ACCEPTED`) and disapproved (`REJECTED`) by supervisors, and the last time of each. |
+| `nba_actions.sql` | Actions for tonight's review meeting (Teams today) | both | Current cards with a team, one row per card. A card can name several teams (`team_names` = "TM-a, TM-b"); the query applies the Team filter itself and keeps a card when any of its teams is picked, so its column is `teams`, not `team`. Area codes in `detail` and `locality` are shown as names (`su_azt_names`). |
+| `nba_repeats.sql` | Repeated recommendations by team (Teams today) | both | Per team, health facility and rule (with its name and severity): on how many campaign days the same recommendation was made, counted up to the latest day picked in the Campaign day filter (no day: the round's last day). A card with several teams counts for each of them. |
+| `nba_rule_feedback.sql` | Rule feedback: approved and disapproved (own tab **Rule feedback**) | campaign manager only | Every rule of the campaign with its name and severity: recommendations made (column `cards`), times approved (`ACCEPTED`) and disapproved (`REJECTED`) by supervisors, and the last time of each. A rule that never fired shows 0. |
 
-`nba_actions` and `nba_repeats` are in the supervisors' RLS rule (own health facility, by `hf_code`).
+All three are limited to campaign `CMP-2026-02-12-999001`; `nba_actions` and `nba_repeats` also to round 3. Rule
+names and severities come from the latest successful run of the job (`nba.run.rules`, copied as `stg_nba_run`
+by `nba_to_bronze`), with thresholds filled into the titles, so a rule changed in MDMS shows after the next run.
+
+`nba_actions` and `nba_repeats` are in the supervisors' RLS rule (own health facility, by `hf_code`). Set by hand
+in Superset too: `cards` is labelled "Recommendations made", and the repeats chart is in the scope of the LGA,
+Ward, Health facility, Team and Campaign day filters.
 
 ## Prerequisites
 
