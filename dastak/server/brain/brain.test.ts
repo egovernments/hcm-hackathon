@@ -146,9 +146,8 @@ test('lines and summary are built from the SOP file; text from the model is igno
   assert.deepEqual(spokenOf(result), [
     'One thing to fix.',
     'Must fix: ask if Aarav is well or has any fever.',
-    'Reminders:',
-    'Give the health talk.',
   ]);
+  assert.deepEqual((result as { remindersOpen?: string[] }).remindersOpen, ['Give the health talk.']);
   assert.equal(result.summarySpoken, 'One thing to fix.');
 });
 
@@ -229,18 +228,17 @@ test('advisory steps never block', () => {
   assert.ok(result.gaps.every((g) => !g.blocking));
 });
 
-test('2 reminders are spoken at a time, after every must-fix line', () => {
+test('reminders wait while anything must be fixed (#314)', () => {
   const result = run(makeRaw({ ...UNASKED, sop: missed(...allSteps.map((s) => s.id)) }));
   const lines = spokenOf(result);
   assert.equal(lines[0], 'One thing to fix.');
   assert.match(lines[1]!, /^Must fix: /);
-  assert.equal(lines[2], 'Reminders:');
-  assert.equal(lines.length, 6);
-  assert.match(lines[5]!, /^\w+ more reminders? after this\.$/);
+  assert.equal(lines.length, 2, 'no reminders, no "more" line');
+  assert.ok((result as { remindersOpen?: string[] }).remindersOpen!.length > 2, 'held back, not lost');
 });
 
 // ---------------------------------------------------------------------------
-// Reminders in batches of two, one batch per "Dastak done"
+// One thing at a time (#314): two must-fixes, then two reminders, per "Dastak done"
 // ---------------------------------------------------------------------------
 
 /** Five advisory steps missed at a healthy, dosed door: five reminders, nothing blocks. */
@@ -252,70 +250,120 @@ const capitalised = (id: string) => {
 };
 const reminderLines = (result: VisitResult) =>
   result.gaps.filter((g) => !g.blocking && g.priority > 1).map((g) => g.spoken);
+const heardOf = (result: VisitResult) => (result as { remindersHeard?: string[] }).remindersHeard ?? [];
+/** The SOP list with these steps covered and the rest of FIVE missed. */
+const actedOn = (...done: string[]) => [
+  ...missed(...FIVE.filter((id) => !done.includes(id))),
+  ...done.map((id) => ({ id, status: 'covered' as const, quote: '' })),
+];
 
-test('five reminders are heard 2, then 2, then 1, across three "Dastak done"', () => {
-  const raw = makeRaw({ sop: missed(...FIVE) });
-  const first = run(raw);
-  const second = run(raw, first);
-  const third = run(raw, second);
-  const fourth = run(raw, third);
-
-  const all = [...reminderLines(first), ...reminderLines(second), ...reminderLines(third)];
-  assert.equal(new Set(all).size, 5, 'each reminder once');
-  assert.deepEqual(spokenOf(first), ['Reminders:', ...reminderLines(first)]);
-  assert.deepEqual(spokenOf(second), ['Reminders:', ...reminderLines(second)]);
-  assert.deepEqual(spokenOf(third), ['Reminders:', ...reminderLines(third)]);
-  assert.deepEqual(spokenOf(fourth), [], 'nothing left: only the all good summary');
-  // While any are unheard, the summary says so in place of "All good".
-  assert.equal(first.summarySpoken, 'Three more reminders. Say Dastak done to hear them, or Dastak confirm to save.');
-  assert.equal(second.summarySpoken, 'One more reminder. Say Dastak done to hear it, or Dastak confirm to save.');
-  assert.deepEqual([first, second, third, fourth].map((r) => reminderLines(r).length), [2, 2, 1, 0]);
-  // The brain's own ranking, unchanged: SOP reminders in the order of the SOP file.
-  const order = (line: string) => FIVE.findIndex((id) => line.includes(capitalised(id)));
-  assert.deepEqual(all.map(order), [0, 1, 2, 3, 4]);
-  for (const result of [first, second, third, fourth]) assert.equal(result.allClear, true, 'reminders never block');
-  for (const result of [third, fourth]) assert.match(result.summarySpoken, /^All good\./);
-});
-
-test('a reminder fixed since drops out, and the next ones are read', () => {
-  const first = run(makeRaw({ sop: missed(...FIVE) }));
-  // The worker gave the advice the third line asks for; two remain unheard.
-  const third = FIVE[2]!;
-  const fixed = makeRaw({
-    sop: [...missed(...FIVE.filter((id) => id !== third)), { id: third, status: 'covered', quote: '' }],
+test('three must-fixes are heard two, then one', () => {
+  const people = (age: number | null) => [
+    { name: 'Sunita Devi', isHead: true, ageYears: 32, gender: null, relationship: null },
+    { name: 'Arjun', isHead: false, ageYears: age, gender: null, relationship: null },
+  ];
+  const said = 'Sunita Devi and Arjun.';
+  const three = makeRaw({
+    household: { headName: 'Sunita Devi', memberCount: 3, landmark: '', memberCountCorrection: null },
+    individuals: people(null),
+    ...UNASKED,
+    sop: missed('normal.eligibility'),
   });
-  const second = run(fixed, first);
-  assert.equal(reminderLines(second).length, 2);
-  assert.ok(reminderLines(second).every((line) => !reminderLines(first).includes(line)));
-  assert.ok(reminderLines(second).every((line) => !line.includes(capitalised(third))));
-  assert.deepEqual(spokenOf(second).at(-1), reminderLines(second)[1]);
-  assert.match(second.summarySpoken, /^All good\./, 'none left');
+  const first = run(three, undefined, said);
+  assert.deepEqual(spokenOf(first), [
+    'Three things to fix.',
+    'Must fix: ask if Arjun is well or has any fever.',
+    "Must fix: say the third person's name.",
+  ]);
+  assert.equal(first.allClear, false);
+  // Both fixed; the third is read next.
+  const second = run(
+    makeRaw({
+      household: { headName: 'Sunita Devi', memberCount: 3, landmark: '', memberCountCorrection: null },
+      individuals: [...people(null), { name: 'Kavita', isHead: false, ageYears: 30, gender: null, relationship: null }],
+      sop: [{ id: 'normal.eligibility', status: 'covered', quote: 'he is well, no fever' }],
+    }),
+    first,
+    `${said} He is well, no fever. And Kavita.`,
+  );
+  assert.deepEqual(spokenOf(second), ['One thing to fix.', "Must fix: say Arjun's age in months."]);
 });
 
-test('two reminders: no "more" line', () => {
-  const result = run(makeRaw({ sop: missed('normal.health_talk', 'normal.msg_fever') }));
-  assert.equal(reminderLines(result).length, 2);
-  assert.ok(spokenOf(result).every((line) => !/more reminder/.test(line)));
-  assert.match(result.summarySpoken, /^All good\./);
+test('a must-fix not read yet still stops the visit being filed', () => {
+  const result = run(
+    makeRaw({
+      household: { headName: 'Sunita Devi', memberCount: 3, landmark: '', memberCountCorrection: null },
+      individuals: [
+        { name: 'Sunita Devi', isHead: true, ageYears: 32, gender: null, relationship: null },
+        { name: 'Arjun', isHead: false, ageYears: null, gender: null, relationship: null },
+      ],
+      ...UNASKED,
+      sop: missed('normal.eligibility'),
+    }),
+    undefined,
+    'Sunita Devi and Arjun.',
+  );
+  assert.ok(filingBlockers(result, config).includes("Must fix: say Arjun's age in months."));
 });
 
-test('reminders read in a round that named nobody are not read again', async () => {
-  // Nobody named yet, so the phone has no `previous` to send: only the lines read so far.
-  const THREE = ['normal.ask_household', 'normal.health_talk', 'normal.msg_fever'];
-  const nameless = makeRaw({ sop: missed(...THREE), individuals: [], delivery: [], eligibility: [] });
-  const first = run(nameless);
-  assert.equal(first.individuals.length, 0);
-  const heard = (first as { remindersHeard?: string[] }).remindersHeard!;
+test('two reminders at a time; one acted on, the other is read again with the next', () => {
+  const first = run(makeRaw({ sop: missed(...FIVE) }));
+  assert.deepEqual(spokenOf(first), ['Reminders:', ...reminderLines(first)]);
+  assert.deepEqual(reminderLines(first).map((l) => FIVE.findIndex((id) => l.includes(capitalised(id)))), [0, 1]);
+  assert.equal(first.summarySpoken, '', 'no "more" line, no "Say Dastak confirm"');
+
+  // The worker gave the health talk, but not the fever advice.
+  const second = run(makeRaw({ sop: actedOn(FIVE[0]!) }), first);
+  assert.deepEqual(reminderLines(second).map((l) => FIVE.findIndex((id) => l.includes(capitalised(id)))), [1, 2]);
+  assert.equal(second.summarySpoken, '');
+
+  // Nothing acted on: the same two again.
+  const third = run(makeRaw({ sop: actedOn(FIVE[0]!) }), second);
+  assert.deepEqual(reminderLines(third), reminderLines(second));
+  for (const result of [first, second, third]) assert.equal(result.allClear, true, 'reminders never block');
+  // Every reminder read so far, for "Dastak confirm".
+  assert.deepEqual(heardOf(third).length, 3);
+});
+
+test('"All good" only when no must-fix and no reminder is left', () => {
+  const some = run(makeRaw({ sop: missed('normal.health_talk') }));
+  assert.ok(spokenOf(some).every((line) => !/All good/.test(line)));
+  assert.doesNotMatch(some.summarySpoken, /All good/);
+  const blocked = run(makeRaw({ ...UNASKED, sop: missed('normal.eligibility') }));
+  assert.doesNotMatch(blocked.summarySpoken, /All good/);
+  const none = run(makeRaw({ sop: actedOn(...FIVE) }), some);
+  assert.deepEqual(spokenOf(none), []);
+  assert.equal(none.summarySpoken, 'All good. Two members, one child dosed. Say Dastak confirm.');
+});
+
+test('no line says how many reminders are left', () => {
+  const lines = [
+    ...spokenOf(run(makeRaw({ sop: missed(...FIVE) }))),
+    ...spokenOf(run(makeRaw({ ...UNASKED, sop: missed('normal.eligibility', ...FIVE) }))),
+  ];
+  assert.ok(lines.every((line) => !/more reminder/i.test(line) && !/Dastak confirm/.test(line)));
+});
+
+test('every reminder still open goes with the result, in reading order', () => {
+  const result = run(makeRaw({ ...UNASKED, sop: missed('normal.eligibility', ...FIVE) }));
+  const open = (result as { remindersOpen?: string[] }).remindersOpen!;
+  assert.equal(open.length, 5);
+  assert.deepEqual(open.map((l) => FIVE.findIndex((id) => l.includes(capitalised(id)))), [0, 1, 2, 3, 4]);
+  assert.deepEqual(heardOf(result), [], 'none read while something must be fixed');
+});
+
+test('reminders already heard are kept through a round that named nobody', async () => {
+  const heard = heardOf(run(makeRaw({ sop: missed(...FIVE) })));
   assert.equal(heard.length, 2);
+  // Nobody named yet, so the phone has no `previous` to send: only the lines heard so far.
+  const nameless = makeRaw({ sop: missed(...FIVE), individuals: [], delivery: [], eligibility: [] });
   const second = toVisitResult(nameless, makeCapture(), config, undefined, heard);
-  assert.equal(reminderLines(second).length, 1);
-  assert.ok(reminderLines(second).every((line) => !heard.includes(line)), 'none read twice');
+  assert.equal(second.allClear, false);
+  assert.deepEqual(heardOf(second), heard);
 
-  // A "could not process" round hands the list back, so the round after it skips them too.
+  // A "could not process" round hands the list back.
   const failed = await analyseVisitWithModel(makeCapture(), undefined, async () => 'not json', heard);
-  assert.deepEqual((failed as { remindersHeard?: string[] }).remindersHeard, heard);
-  const after = await analyseVisitWithModel(makeCapture(), undefined, async () => JSON.stringify(toCompact(nameless)), heard);
-  assert.deepEqual(reminderLines(after), reminderLines(second));
+  assert.deepEqual(heardOf(failed), heard);
 });
 
 test('analyse refuses a remindersHeard that is not a list of lines, before any model call', async () => {
@@ -331,19 +379,6 @@ test('analyse refuses a remindersHeard that is not a list of lines, before any m
   } finally {
     server.close();
   }
-});
-
-test('every must-fix line is still read each round, with the next two reminders', () => {
-  const raw = makeRaw({ ...UNASKED, sop: missed('normal.eligibility', ...FIVE) });
-  const first = run(raw);
-  const second = run(raw, first);
-  for (const result of [first, second]) {
-    const lines = spokenOf(result);
-    assert.deepEqual(lines.slice(0, 2), ['One thing to fix.', 'Must fix: ask if Aarav is well or has any fever.']);
-    assert.equal(result.allClear, false);
-  }
-  assert.equal(spokenOf(first).at(-1), 'Three more reminders after this.');
-  assert.equal(spokenOf(second).at(-1), 'One more reminder after this.');
 });
 
 test('confirm after the first two reminders files the visit with all five recorded', async () => {
@@ -404,14 +439,18 @@ test('two blocking gaps, round 2 fixes one: still blocked, only the other is rea
   ]);
 });
 
-test('reminders are spoken once per visit, even by round 3', () => {
+test('once the must-fixes are done, the reminders held back are read', () => {
   const raw = makeRaw({ ...UNASKED, sop: missed('normal.eligibility', 'normal.health_talk') });
   const first = run(raw);
-  const third = run(raw, run(raw, first));
-  assert.deepEqual(spokenOf(third), [
-    'One thing to fix.',
-    'Must fix: ask if Aarav is well or has any fever.',
-  ]);
+  assert.deepEqual(spokenOf(first), ['One thing to fix.', 'Must fix: ask if Aarav is well or has any fever.']);
+  const fixed = run(
+    makeRaw({
+      sop: [...missed('normal.health_talk'), { id: 'normal.eligibility', status: 'covered', quote: 'he is well, no fever' }],
+    }),
+    first,
+    'Is Aarav well? Any fever? He is well, no fever.',
+  );
+  assert.deepEqual(spokenOf(fixed), ['Reminders:', 'Give the health talk.']);
 });
 
 // ---------------------------------------------------------------------------

@@ -268,7 +268,7 @@ function analyseFailedLine(): string {
  * `previous` carries the result of an earlier round at the same door, so a
  * second "dastak done" after the worker filled a gap merges rather than
  * starts over. `remindersHeard` lists the reminder lines already read there,
- * from every round, so none is read twice.
+ * from every round, so "Dastak confirm" knows which were never heard.
  */
 export async function analyseVisitHandler(req: Request, res: Response): Promise<void> {
   const parsed = parseCapture(req.body);

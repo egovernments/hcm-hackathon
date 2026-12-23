@@ -26,6 +26,7 @@ capture.transcript = voice.transcript;       // at "dastak done"
 await voice.speak(result.summarySpoken);
 voice.playTone('start');                     // 'start' | 'briefing_done' | 'saved'
 voice.on('said', ({ text, heard }) => {});   // after each speak(); heard false = the tone played
+voice.hush();                                // cut off the line being said, drop the queue
 voice.stop();                                // end of shift
 ```
 

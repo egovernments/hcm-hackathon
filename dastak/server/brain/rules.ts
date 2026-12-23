@@ -18,8 +18,10 @@
  *    confirm refuses a result that lists one as covered;
  *  - no dose instruction is spoken in a household with a sick child;
  *  - a sick child who was dosed blocks until a referral is recorded;
- *  - read-back order: "N things to fix.", every "Must fix:" line, then
- *    "Reminders:" with at most 2 advisory lines, once per visit;
+ *  - one thing at a time (#314): "N things to fix." and the first two
+ *    "Must fix:" lines; with nothing to fix, "Reminders:" and the first two
+ *    reminders still open, read again each round until the brain finds them
+ *    covered; "All good" only when neither is left;
  *  - allClear is true exactly when nothing blocking remains.
  */
 
@@ -34,22 +36,30 @@ import {
   fill,
   fixCountLine,
   joinNames,
-  moreRemindersLine,
   numberWord,
   ordinalWord,
   pronouns,
   safeName,
 } from './wording';
 
-/** Reminders read per "Dastak done"; the rest wait for the next one. */
+/** Must-fix lines read per "Dastak done"; the rest wait until these are fixed. */
+const MAX_MUST_FIX = 2;
+/** Reminders read per "Dastak done", once nothing must be fixed. */
 const MAX_REMINDERS = 2;
 
 /**
- * The phone passes this back as `previous`; the extra field rides along.
- * `remindersHeard`: every reminder line already read at this door, so each
- * round reads the next ones, whether or not the earlier ones were acted on.
+ * The phone passes this back as `previous`; the extra fields ride along.
+ * `remindersHeard`: every reminder line read at this door at least once.
+ * `remindersOpen`: every reminder not yet acted on, in the order they are
+ * read, so "Dastak confirm" can read the ones never heard before saving.
+ * `mustFixOpen`: every must-fix line, so confirm refuses on the ones not yet read.
  */
-export type BrainResult = VisitResult & { remindersHeard?: string[] };
+export type BrainResult = VisitResult & {
+  remindersHeard?: string[];
+  remindersOpen?: string[];
+  /** Every must-fix line still open, read two at a time. */
+  mustFixOpen?: string[];
+};
 
 function norm(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
@@ -332,6 +342,9 @@ export function sopContradictsDelivery(
 export function filingBlockers(result: VisitResult, config: BrainTenantConfig): string[] {
   const gaps = Array.isArray(result.gaps) ? result.gaps : [];
   const lines = gaps.filter((g) => g?.blocking === true).map((g) => String(g.spoken ?? ''));
+  // The must-fix lines not yet read wait their turn, but block all the same.
+  const open = (result as BrainResult).mustFixOpen;
+  if (Array.isArray(open)) lines.push(...open.filter((line): line is string => typeof line === 'string'));
   const count = memberCountLine(
     result.household.memberCount,
     result.individuals.map((p) => p?.name),
@@ -480,27 +493,23 @@ function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): Delive
   });
 }
 
-/** The read-back: a heading line before each group, so the phone needs no logic. */
-function readback(
-  blocking: Gap[],
-  reminders: Gap[],
-  later: number,
-  config: BrainTenantConfig,
-): Gap[] {
+/**
+ * The read-back: a heading line before the group, so the phone needs no logic.
+ * One thing at a time: the first two must-fix lines, under a count of all of
+ * them; or, with nothing to fix, the first two open reminders. Never both.
+ */
+function readback(blocking: Gap[], reminders: Gap[], config: BrainTenantConfig): Gap[] {
   const heading = (spoken: string): Gap => ({
     type: 'evidence',
     blocking: false,
     priority: 1,
     spoken,
   });
-  return [
-    ...(blocking.length ? [heading(fixCountLine(config.lines, blocking.length)), ...blocking] : []),
-    ...(reminders.length
-      ? [heading(config.lines.summary.reminders.spoken), ...reminders]
-      : []),
-    // With nothing to fix, the summary says how many are left instead.
-    ...(later && blocking.length ? [heading(moreRemindersLine(config.lines, later, false))] : []),
-  ];
+  if (blocking.length) {
+    return [heading(fixCountLine(config.lines, blocking.length)), ...blocking.slice(0, MAX_MUST_FIX)];
+  }
+  const next = reminders.slice(0, MAX_REMINDERS);
+  return next.length ? [heading(config.lines.summary.reminders.spoken), ...next] : [];
 }
 
 /** Turn a parsed model result into the wire VisitResult. */
@@ -541,16 +550,21 @@ export function toVisitResult(
     ...fieldGaps(raw, config, facts),
     ...outcomeGaps(raw, config, facts, reports),
   ];
-  // Ranked as ever; a reminder fixed since drops out because it is no longer found.
-  // Also sent on its own, so a round whose result named nobody (and so is not
-  // sent back as `previous`) loses none of them.
-  const heard = new Set([...(previous?.remindersHeard ?? []), ...remindersHeard]);
-  const unheard = [
+  // Ranked as ever; a reminder acted on drops out because it is no longer
+  // found, and one not acted on is read again with the next (#314).
+  const reminders = [
     ...deliveryChecks(raw, config, facts).map((line) => gap('delivery', false, line)),
     ...steps.filter((g) => !g.blocking),
-  ].filter((g) => !heard.has(g.spoken));
-  const reminders = unheard.slice(0, MAX_REMINDERS);
-  const later = unheard.length - reminders.length;
+  ];
+  const gaps = readback(blocking, reminders, config);
+  // Which reminders have been read at least once, for "Dastak confirm". Also
+  // sent on its own, so a round whose result named nobody (and so is not sent
+  // back as `previous`) loses none of them.
+  const heard = new Set([
+    ...(previous?.remindersHeard ?? []),
+    ...remindersHeard,
+    ...gaps.filter((g) => !g.blocking && g.priority > 1).map((g) => g.spoken),
+  ]);
 
   const individuals = raw.individuals.map((p) => ({
     name: p.name,
@@ -593,14 +607,16 @@ export function toVisitResult(
       fever: e.fever,
       spaqRecently: e.spaqRecently,
     })),
-    gaps: readback(blocking, reminders, later, config),
-    remindersHeard: [...heard, ...reminders.map((g) => g.spoken)],
+    gaps,
+    remindersHeard: [...heard],
+    remindersOpen: reminders.map((g) => g.spoken),
+    mustFixOpen: blocking.map((g) => g.spoken),
     hcmOutcome: raw.hcmOutcome,
     allClear: blocking.length === 0,
     summarySpoken: blocking.length
       ? fixCountLine(config.lines, blocking.length)
-      : later
-        ? moreRemindersLine(config.lines, later, true)
+      : reminders.length
+        ? ''
         : allGoodSummary(config.lines, {
           members: raw.household.memberCount,
           dosed: count('delivered'),

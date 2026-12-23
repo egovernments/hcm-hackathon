@@ -49,7 +49,7 @@ interface Expected {
   names: string[];
   allClear: boolean;
   misses: ExpectedMiss[];
-  /** The exact blocking lines, when the whole list matters. */
+  /** The exact must-fix lines read this round (the first two, #314), when the whole list matters. */
   mustFix?: string[];
   deliveries?: ExpectedDelivery[];
   eligibility?: ExpectedEligibility[];
@@ -103,6 +103,18 @@ function eligibilityFor(name: string, result: VisitResult) {
   const index = individualIndexFor(name, result);
   if (index < 0) return undefined;
   return result.eligibility.find((e) => e.individualIndex === index);
+}
+
+/**
+ * Every gap the brain found: the lines read this round, plus the must-fixes
+ * and reminders that wait their turn (#314).
+ */
+function found(result: VisitResult): Array<{ spoken: string; blocking: boolean }> {
+  const extra = result as { remindersOpen?: string[]; mustFixOpen?: string[] };
+  const read = result.gaps.map((g) => ({ spoken: g.spoken, blocking: g.blocking }));
+  const unread = (lines: string[] | undefined, blocking: boolean) =>
+    (lines ?? []).filter((line) => !read.some((g) => g.spoken === line)).map((spoken) => ({ spoken, blocking }));
+  return [...read, ...unread(extra.mustFixOpen, true), ...unread(extra.remindersOpen, false)];
 }
 
 /** Checks shared by round 1 and round 2. Returns failure lines. */
@@ -303,7 +315,8 @@ async function main(): Promise<void> {
 
     for (const miss of e.misses) {
       missesTotal += 1;
-      const hit = result.gaps.find((g) => miss.keywords.some((k) => norm(g.spoken).includes(norm(k))));
+      // Caught means found, whether it is read this round or waits its turn (#314).
+      const hit = found(result).find((g) => miss.keywords.some((k) => norm(g.spoken).includes(norm(k))));
       if (hit && hit.blocking === miss.blocking) missesCaught += 1;
       else if (hit) lines.push(`miss caught but blocking=${hit.blocking}, want ${miss.blocking}: [${miss.keywords[0]}]`);
       else lines.push(`miss NOT caught: [${miss.keywords.join(', ')}]`);
@@ -313,7 +326,7 @@ async function main(): Promise<void> {
     lineChecksFailed += shared.length;
     lines.push(...shared);
 
-    const optional = result.gaps.filter((g) => OPTIONAL_FIELD_WORDS.test(g.spoken));
+    const optional = found(result).filter((g) => OPTIONAL_FIELD_WORDS.test(g.spoken));
     optionalViolations += optional.length;
     for (const g of optional) lines.push(`optional-field gap: "${g.spoken}"`);
 
@@ -339,11 +352,6 @@ async function main(): Promise<void> {
       const timing2 = lastTiming as RoundTiming | undefined;
       if (timing2) split2.push(timing2);
       const l2 = checkExpectations(fixture.round2.expected, result2);
-      // Round 2 reads the next reminders, never one already read.
-      const reminders = (r: VisitResult) =>
-        r.gaps.filter((g) => !g.blocking && g.priority > 1).map((g) => g.spoken);
-      const again = reminders(result2).filter((line) => reminders(result).includes(line));
-      if (again.length) l2.push(`reminders spoken again in round 2: ${again.length}`);
       if (l2.length === 0) round2Ok += 1;
       console.log(`${l2.length === 0 ? '✓' : '✗'} ${fixture.name} round 2 (${ms2} ms)`);
       for (const l of l2) console.log(`    ${l}`);

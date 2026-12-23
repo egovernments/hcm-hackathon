@@ -109,5 +109,10 @@ export abstract class VoiceEngine {
   abstract stop(): void;
   /** Queued behind anything already being said. Never rejects. */
   abstract speak(text: string): Promise<void>;
+  /**
+   * Stop talking now and drop every line queued. Their promises still resolve,
+   * and no `said` is sent for them. Lines passed to speak() afterwards are said.
+   */
+  abstract hush(): void;
   abstract playTone(kind: ToneKind): void;
 }

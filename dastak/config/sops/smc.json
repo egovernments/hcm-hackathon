@@ -66,23 +66,6 @@
         "spoken": "Reminders:",
         "draft": true
       },
-      "moreOne": {
-        "spoken": "One more reminder after this.",
-        "draft": true
-      },
-      "moreMany": {
-        "spoken": "{count} more reminders after this.",
-        "draft": true
-      },
-      "moreOrConfirmOne": {
-        "spoken": "One more reminder. Say Dastak done to hear it, or Dastak confirm to save.",
-        "draft": true,
-        "_note": "In place of the all good summary while a reminder is still unheard and nothing must be fixed. moreOne/moreMany are for when something must be fixed, as confirm is refused then."
-      },
-      "moreOrConfirmMany": {
-        "spoken": "{count} more reminders. Say Dastak done to hear them, or Dastak confirm to save.",
-        "draft": true
-      },
       "allGood": {
         "spoken": "All good.",
         "draft": true
@@ -184,6 +167,16 @@
       "cancelledAfterFailedSave": {
         "spoken": "Visit cancelled. Part of it may already be saved. Say Dastak at the next door.",
         "draft": true
+      },
+      "confirmToSave": {
+        "spoken": "Say Dastak confirm to save.",
+        "draft": true,
+        "_note": "Said by the phone at Dastak confirm, after reading up to two reminders never heard at this door. The visit is not saved until the next Dastak confirm."
+      },
+      "answerDuplicateFirst": {
+        "spoken": "Say Dastak revisit or Dastak new house first.",
+        "draft": true,
+        "_note": "Said by the phone on Dastak done or Dastak confirm while the revisit-or-new-house question waits for an answer. The question itself is never asked twice."
       }
     },
     "couldNotProcess": {

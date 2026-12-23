@@ -94,15 +94,21 @@ export interface SpokenLines {
   summary: Record<
     | 'allGood' | 'memberOne' | 'membersMany' | 'dosedNone' | 'dosedOne' | 'dosedMany'
     | 'refused' | 'referredOne' | 'referredMany' | 'absentOne' | 'absentMany'
-    | 'confirm' | 'fixOne' | 'fixMany' | 'reminders' | 'moreOne' | 'moreMany'
-    | 'moreOrConfirmOne' | 'moreOrConfirmMany' | 'mustFix',
+    | 'confirm' | 'fixOne' | 'fixMany' | 'reminders' | 'mustFix',
     SpokenLine
   >;
   couldNotProcess: SpokenLine;
   /** The visit route's own answers, before filing. */
   visit: Record<'askAge' | 'notClear' | 'analyseFailed', SpokenLine>;
-  /** Said by the phone when a visit closes (web/visit `SAY`, kept equal by its test). */
-  close: Record<'saved' | 'cancelled' | 'cancelledAfterFailedSave', SpokenLine>;
+  /**
+   * Said by the phone itself (web/visit `SAY`, kept equal by its test): the
+   * closing lines, the prompt after unheard reminders at "Dastak confirm", and
+   * the reply to done or confirm while "revisit or new house" is unanswered.
+   */
+  close: Record<
+    'saved' | 'cancelled' | 'cancelledAfterFailedSave' | 'confirmToSave' | 'answerDuplicateFirst',
+    SpokenLine
+  >;
   /** The duplicate check's answers at the door. */
   duplicate: Record<'match' | 'clear' | 'couldNotCheck' | 'noLocation', SpokenLine>;
   /** A sick child who was dosed, until the referral is recorded. */
@@ -205,7 +211,7 @@ function assertSopFileUsable(sop: SopFile, file: string): void {
     ...Object.values(sop.lines?.breach ?? {}),
     ...Object.values(sop.lines?.checks ?? {}),
   ];
-  if (lines.length < 37 || lines.some((l) => !l?.spoken)) {
+  if (lines.length < 33 || lines.some((l) => !l?.spoken)) {
     throw new Error(`SOP file ${file} is missing spoken lines`);
   }
   const ids = new Set<string>();

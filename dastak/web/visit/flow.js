@@ -7,8 +7,9 @@
 import { headNameFromReply, headNameIn, reasonIn } from './heard.js';
 /**
  * Every line the visit speaks. The closing lines (`saved`, `cancelled`,
- * `cancelledAfterFailedSave`) are `lines.close` in config/sops/smc.json; a test
- * keeps them equal, as this page has no build step to read the file.
+ * `cancelledAfterFailedSave`), `confirmToSave` and `answerDuplicateFirst` are `lines.close` in
+ * config/sops/smc.json; a test keeps them equal, as this page has no build
+ * step to read the file.
  */
 export const SAY = {
     ready: 'Dastak ready. Say Dastak at each door.',
@@ -29,6 +30,8 @@ export const SAY = {
     saved: 'Saved. Say Dastak at the next door.',
     cancelled: 'Visit cancelled. Nothing recorded. Say Dastak at the next door.',
     cancelledAfterFailedSave: 'Visit cancelled. Part of it may already be saved. Say Dastak at the next door.',
+    confirmToSave: 'Say Dastak confirm to save.',
+    answerDuplicateFirst: 'Say Dastak revisit or Dastak new house first.',
     noGpsDone: 'No GPS fix. Step into the open, then say Dastak done again.',
     noGpsSkip: 'No GPS fix. Step into the open, then say Dastak skip again.',
 };
@@ -56,11 +59,13 @@ function isResult(body) {
         Array.isArray(result.individuals) &&
         typeof result.summarySpoken === 'string');
 }
-/** The server's `remindersHeard`, which rides along on a result outside the contract. */
-function remindersIn(result) {
-    const lines = result.remindersHeard;
+/** A list of lines that rides along on a result outside the contract. */
+function linesIn(result, key) {
+    const lines = result[key];
     return Array.isArray(lines) ? lines.filter((line) => typeof line === 'string') : [];
 }
+/** Reminders read per "Dastak confirm" that were never heard at this door. */
+const CONFIRM_REMINDERS = 2;
 function evenly(items, max) {
     if (items.length <= max)
         return items;
@@ -158,9 +163,18 @@ export class VisitFlow {
                 this.deps.voice.idle();
             return;
         }
-        // A bare "Dastak" here is a half-heard answer, so ask the question again.
-        if (command === 'dastak' && state === 'duplicate')
-            return void this.say(visit.duplicatePrompt);
+        // "Revisit or new house" is asked once (#314). A bare "Dastak" while it
+        // waits for an answer is often the earphone's own words heard back, so
+        // nothing is said over it; done or confirm get one short line, not the question.
+        if (state === 'duplicate' && command !== 'dastak_revisit' && command !== 'dastak_new_house') {
+            if (command === 'dastak_cancel')
+                return this.cancel(visit);
+            if (command === 'dastak_skip')
+                return this.skip(visit);
+            if (command === 'dastak_done' || command === 'dastak_confirm')
+                void this.say(SAY.answerDuplicateFirst);
+            return;
+        }
         if (command === 'dastak')
             return void this.say(SAY.stillOpen);
         if (state === 'saving')
@@ -174,20 +188,13 @@ export class VisitFlow {
                     return void this.say(SAY.skipOnRevisit);
                 return this.skip(visit);
             case 'dastak_revisit':
-                if (state === 'duplicate') {
-                    visit.householdId = visit.matchedId;
-                    void this.begin(visit, ++this.turn);
-                }
-                return;
             case 'dastak_new_house':
                 if (state === 'duplicate')
-                    void this.begin(visit, ++this.turn);
+                    void this.answered(visit, command === 'dastak_revisit');
                 return;
             case 'dastak_done':
             case 'dastak_confirm':
-                if (state === 'duplicate')
-                    void this.say(visit.duplicatePrompt);
-                else if (state === 'checking' || state === 'analysing')
+                if (state === 'checking' || state === 'analysing')
                     void this.say(SAY.stillChecking);
                 else if (state === 'ask_reason')
                     void this.ask(visit, 'ask_reason', SAY.askReason);
@@ -250,7 +257,9 @@ export class VisitFlow {
             round: 0,
             saveFailed: false,
             doneFailed: false,
-            duplicatePrompt: '',
+            duplicateAsked: false,
+            duplicateAnswered: false,
+            analyseOnAnswer: false,
             duplicateCheck: 'not run',
             warnings: [],
             warned: new Set(),
@@ -291,8 +300,10 @@ export class VisitFlow {
      * Ask the server whether this door was already visited. On a possible match
      * the worker is asked "revisit or new house" and this returns true.
      *
-     * A late check only asks while the visit is still in its first listening
-     * turn: once "Dastak done" has been said, the answer is dropped.
+     * Asked at most once a visit, and never once answered (#314). A late check
+     * only asks while the visit is still in its first listening turn: once
+     * "Dastak done" has been said, the answer is dropped. If the worker has
+     * started talking, it does not cut in: the next "Dastak done" asks it.
      */
     async checkDuplicate(visit, turn, late) {
         const answer = await this.post('/api/duplicate/check', { ...visit.gps, ...(visit.doorwayFrame ? { doorwayFrame: visit.doorwayFrame } : {}) }, this.timings.duplicateMs);
@@ -303,13 +314,42 @@ export class VisitFlow {
         visit.duplicateCheck = late ? `late ${status}` : status;
         if (check?.status !== 'possible_match')
             return false;
+        if (visit.duplicateAsked || visit.duplicateAnswered)
+            return false;
         if (late && this.state !== 'visit')
             return false;
-        visit.duplicatePrompt = check.spoken;
+        if (late && this.deps.voice.transcript.trim()) {
+            visit.duplicateLater = check;
+            return false;
+        }
+        this.askDuplicate(visit, check, false);
+        return true;
+    }
+    askDuplicate(visit, check, atDone) {
+        visit.duplicateAsked = true;
+        visit.duplicateLater = undefined;
         visit.matchedId = check.match?.householdId;
+        visit.analyseOnAnswer = atDone;
         this.to('duplicate');
         void this.say(check.spoken);
-        return true;
+    }
+    /** "Dastak revisit" or "Dastak new house": the visit starts, or its check goes ahead. */
+    async answered(visit, revisit) {
+        visit.duplicateAnswered = true;
+        if (revisit)
+            visit.householdId = visit.matchedId;
+        const turn = ++this.turn;
+        if (!visit.analyseOnAnswer)
+            return this.begin(visit, turn);
+        visit.analyseOnAnswer = false;
+        this.to('checking');
+        if (revisit) {
+            await this.say(SAY.checkDosed);
+            if (turn !== this.turn)
+                return;
+        }
+        this.to('visit');
+        await this.analyse(visit);
     }
     async checkWhenFixed(visit, turn, fix) {
         await fix;
@@ -338,6 +378,8 @@ export class VisitFlow {
     }
     cancel(visit) {
         this.turn++;
+        // Whatever was queued for this visit stops now: only the cancel line is said.
+        this.deps.voice.hush();
         this.deps.log?.dropped();
         this.end(visit.saveFailed ? SAY.cancelledAfterFailedSave : SAY.cancelled);
     }
@@ -361,6 +403,11 @@ export class VisitFlow {
         const { voice, camera } = this.deps;
         if (!voice.transcript.trim())
             return void this.say(SAY.nothingHeard);
+        // A late match held back while she talked: asked now, before any must-fix.
+        if (visit.duplicateLater && !visit.duplicateAnswered && !visit.duplicateAsked) {
+            this.turn++;
+            return this.askDuplicate(visit, visit.duplicateLater, true);
+        }
         const turn = ++this.turn;
         visit.unsavedSkip = undefined;
         // An earlier all clear does not cover what has been said since.
@@ -408,7 +455,7 @@ export class VisitFlow {
             return this.resume(visit, turn);
         }
         visit.answered++;
-        for (const line of remindersIn(result)) {
+        for (const line of linesIn(result, 'remindersHeard')) {
             if (!visit.remindersHeard.includes(line))
                 visit.remindersHeard.push(line);
         }
@@ -420,7 +467,8 @@ export class VisitFlow {
         visit.doneFailed = result.gaps.some((gap) => gap.type === 'evidence' && gap.blocking);
         this.to('reading');
         const lines = result.gaps.map((gap) => gap.spoken);
-        if (result.allClear || !lines.length)
+        // Empty while reminders are left: nothing is said after them.
+        if ((result.allClear || !lines.length) && result.summarySpoken)
             lines.push(result.summarySpoken);
         for (const line of lines) {
             await this.say(line);
@@ -449,6 +497,19 @@ export class VisitFlow {
             return void this.say(visit.doneFailed ? SAY.doneAgain : SAY.notReady);
         const turn = ++this.turn;
         const { capture, result } = visit.confirmable;
+        // Every reminder is heard at least once before a save, acted on or not (#314).
+        const unheard = linesIn(result, 'remindersOpen')
+            .filter((line) => !visit.remindersHeard.includes(line))
+            .slice(0, CONFIRM_REMINDERS);
+        if (unheard.length) {
+            visit.remindersHeard.push(...unheard);
+            for (const line of [...unheard, SAY.confirmToSave]) {
+                await this.say(line);
+                if (turn !== this.turn)
+                    return;
+            }
+            return;
+        }
         this.to('saving');
         // Confirm needs neither picture, so they are not sent again. The visit ends
         // here, at "Dastak confirm", not at the last "Dastak done": the readback and

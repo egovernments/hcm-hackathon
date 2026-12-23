@@ -18,6 +18,8 @@ export interface StubOptions {
   everyMs?: number;
   script?: readonly StubStep[];
   loop?: boolean;
+  /** How long each line takes to say. Default 0. */
+  speakMs?: number;
 }
 
 /** No microphone, no network, no permissions: for building the visit flow on a desk. */
@@ -29,6 +31,10 @@ export class StubVoiceEngine extends VoiceEngine {
   private next = 0;
   private speaking = Promise.resolve();
   private busy = 0;
+  /** Bumped by hush(), so the lines queued before it are dropped. */
+  private generation = 0;
+  /** How many times hush() was called, for assertions. */
+  hushes = 0;
 
   constructor(private readonly options: StubOptions = {}) {
     super();
@@ -51,13 +57,23 @@ export class StubVoiceEngine extends VoiceEngine {
   }
 
   speak(text: string): Promise<void> {
+    const generation = this.generation;
+    const ms = this.options.speakMs ?? 0;
     this.busy++;
-    this.speaking = this.speaking.then(() => {
-      this.spoken.push(text);
+    this.speaking = this.speaking.then(async () => {
+      if (ms && generation === this.generation) await new Promise((resolve) => setTimeout(resolve, ms));
       this.busy--;
+      // Cut off or dropped by hush(): never said.
+      if (generation !== this.generation) return;
+      this.spoken.push(text);
       this.emit('said', { text, heard: true });
     });
     return this.speaking;
+  }
+
+  hush(): void {
+    this.generation++;
+    this.hushes++;
   }
 
   playTone(kind: ToneKind): void {
