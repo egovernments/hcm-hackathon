@@ -203,7 +203,7 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 | `report.tree.project`, `report.tree.address` | `REPORT_TREE_PROJECT_TABLE`, `REPORT_TREE_ADDRESS_TABLE` | `rpt_project`, `rpt_project_address`: the campaigns a user sees and their areas. Load a campaign with `ddl/20` |
 | `report.localization.table` | `REPORT_LOCALIZATION_TABLE` | `rpt_boundary_label` |
 | `report.localization.default-locale` | `REPORT_LOCALIZATION_DEFAULT_LOCALE` | `en_IN`, used when a request names none |
-| `report.localization.batch-size` | `REPORT_LOCALIZATION_BATCH_SIZE` | `1000` codes per query |
+| `report.localization.batch-size` | `REPORT_LOCALIZATION_BATCH_SIZE` | `200` codes per query; the codes travel in the request address, which the store limits |
 
 ### Area picker
 
@@ -314,6 +314,10 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 - `notification`: one row per recipient and event, unique on (`tenant_id`, `recipient_uuid`, `event_type`, `object_type`, `object_id`), so a repeated event inserts nothing new. The row is the in-app entry; `channels` holds each channel's send status. Every read and acknowledgement is bound to the tenant and the recipient; acknowledging keeps the first `read_at`. Codes, ids and a short text only, never figures or personal data.
 - File store references live only in the run's `files` column and are never part of a response.
 - Tests start one PostgreSQL container per test JVM (`TestContainersConfig`), so they need Docker.
+
+## Headings
+
+- A file heading or sheet name uses the message for its code. A `HCM_REPORT_` code with no message reads as words (`HCM_REPORT_COLUMN_COVERAGE_PCT` as "Coverage pct"), in every locale.
 
 ## Notifications
 

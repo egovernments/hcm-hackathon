@@ -33,8 +33,12 @@
 -- named with its database: these tables in unifyhack_workspace (the only
 -- database where the account can create tables), the sources in analytics.
 --   clickhouse-client --multiquery \
---     --param_tenant=<tenant> --param_campaign=<campaign number> \
+--     --param_tenant=<tenant> --param_root=<root project id> --param_campaign='' \
 --     < 18_reporting_household_marts.sql
+-- FIRST run 15a_reporting_project_roots.sql for the tenant. --param_root builds
+-- one campaign tree (root project and everything under it, as the report service
+-- sees it); --param_campaign='<number>' with --param_root='' builds one campaign
+-- number. All three parameters must be passed.
 --
 -- CHECKED on the hackathon server (2026-12-23, dry run, nothing created): every
 -- column exists, and each build stays well inside the team account's limits.
@@ -50,11 +54,11 @@
 --   bednet campaign checked had no net-scan keys at all.
 --   Find the keys:
 --   SELECT key, count() FROM analytics.household_campaign_field
---   WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String} GROUP BY key;
+--   WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String}) GROUP BY key;
 --   -- for tasks, sample: a short id list is cheap, a tenant or key filter is not
 --   SELECT key, count() FROM analytics.project_task_campaign_field
 --   WHERE id IN (SELECT id FROM analytics.project_task_entity
---                WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String} LIMIT 1000)
+--                WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String}) LIMIT 1000)
 --   GROUP BY key;
 -- ==========================================================================
 
@@ -67,6 +71,7 @@ CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_household_registration
 (
     tenant_id              LowCardinality(String),
     campaign_number        LowCardinality(String),
+    root_project_id        LowCardinality(String) COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart',
     hierarchy_type         LowCardinality(String),
     level_one_code         LowCardinality(String),
     level_two_code         LowCardinality(String),
@@ -107,15 +112,41 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, level_two_code, level_three_code, level_four_code, level_five_code, registration_date, household_ref)
 COMMENT 'Reporting: one row per registered household. See hackathon/ddl/18_reporting_household_marts.sql';
 
+-- Tables made before root_project_id existed get it here; their old rows are
+-- blank until rebuilt.
+ALTER TABLE unifyhack_workspace.rpt_household_registration
+    ADD COLUMN IF NOT EXISTS root_project_id LowCardinality(String)
+    COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart' AFTER campaign_number;
+
 DELETE FROM unifyhack_workspace.rpt_household_registration
-WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
+WHERE tenant_id = {tenant:String}
+  AND ({campaign:String} = '' OR campaign_number = {campaign:String})
+  AND ({root:String} = '' OR root_project_id = {root:String});
 
 INSERT INTO unifyhack_workspace.rpt_household_registration
 WITH
+build_projects AS (
+    -- Projects of the build with their root project (the campaign the report service
+    -- filters on), from unifyhack_workspace.rpt_project_roots (15a_reporting_project_roots.sql).
+    SELECT project_id, campaign_number AS project_campaign, root_project_id AS project_root
+    FROM unifyhack_workspace.rpt_project_roots
+    WHERE tenant_id = {tenant:String}
+      AND ({root:String} = '' OR root_project_id = {root:String})
+),
+build_campaigns AS (
+    -- Campaign number -> root project, for rows found by campaign number
+    -- (households). A number found under two roots is left out.
+    SELECT project_campaign AS campaign_number, any(project_root) AS campaign_root
+    FROM build_projects
+    WHERE project_campaign != ''
+    GROUP BY project_campaign
+    HAVING uniqExact(project_root) = 1
+),
 households AS (
     SELECT *
-    FROM analytics.household_entity FINAL
-    WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String} AND NOT is_deleted
+    FROM unifyhack_workspace.rpt_src_household
+    WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String}) AND NOT is_deleted
+      AND ({root:String} = '' OR campaign_number IN (SELECT campaign_number FROM build_campaigns))
 ),
 household_fields AS (
     SELECT
@@ -126,28 +157,32 @@ household_fields AS (
         toInt32(anyIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'childrenCount'))      AS children_count,
         toInt32(anyIf(if(value_type = 'number', value_number, toFloat64OrZero(value_string)), key = 'pregnantWomenCount')) AS pregnant_women_count
     FROM analytics.household_campaign_field FINAL
-    WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+    WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String})
       AND key IN ('cycleIndex', 'requiredBednets', 'childrenCount', 'pregnantWomenCount')
+      AND ({root:String} = '' OR campaign_number IN (SELECT campaign_number FROM build_campaigns))
     GROUP BY id, last_modified_time
 ),
 project_cycles AS (
     SELECT project_id,
            toUInt8OrZero(arrayElement(any(JSONExtract(additional_details, 'cycleIndex', 'Array(String)')), 1)) AS cycle_index
     FROM analytics.project_entity FINAL
-    WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String} AND project_id != ''
+    WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String}) AND project_id != ''
+      AND ({root:String} = '' OR project_id IN (SELECT project_id FROM build_projects))
     GROUP BY project_id
 ),
 heads AS (
     SELECT household_client_reference_id AS household_ref,
            any(individual_client_reference_id) AS head_individual_ref
     FROM analytics.household_member_entity FINAL
-    WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+    WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String})
       AND is_head_of_household AND NOT is_deleted AND household_client_reference_id != ''
+      AND ({root:String} = '' OR campaign_number IN (SELECT campaign_number FROM build_campaigns))
     GROUP BY household_client_reference_id
 )
 SELECT
     h.tenant_id,
     h.campaign_number,
+    bc.campaign_root AS root_project_id,
     h.hierarchy_type,
     h.level_one_code, h.level_two_code, h.level_three_code,
     h.level_four_code, h.level_five_code, h.level_six_code,
@@ -182,7 +217,9 @@ LEFT JOIN household_fields AS f
 LEFT JOIN project_cycles AS p
     ON p.project_id = h.project_id
 LEFT JOIN heads AS hd
-    ON hd.household_ref = h.client_reference_id;
+    ON hd.household_ref = h.client_reference_id
+LEFT JOIN build_campaigns AS bc
+    ON bc.campaign_number = h.campaign_number;
 
 
 -- --------------------------------------------------------------------------
@@ -196,6 +233,7 @@ CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_household_distribution
 (
     tenant_id               LowCardinality(String),
     campaign_number         LowCardinality(String),
+    root_project_id         LowCardinality(String) COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart',
     hierarchy_type          LowCardinality(String),
     level_one_code          LowCardinality(String),
     level_two_code          LowCardinality(String),
@@ -237,33 +275,53 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, level_two_code, level_three_code, level_four_code, level_five_code, distribution_date, household_ref)
 COMMENT 'Reporting: one row per household delivery row (bednets). See hackathon/ddl/18_reporting_household_marts.sql';
 
+-- Tables made before root_project_id existed get it here; their old rows are
+-- blank until rebuilt.
+ALTER TABLE unifyhack_workspace.rpt_household_distribution
+    ADD COLUMN IF NOT EXISTS root_project_id LowCardinality(String)
+    COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart' AFTER campaign_number;
+
 DELETE FROM unifyhack_workspace.rpt_household_distribution
-WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String};
+WHERE tenant_id = {tenant:String}
+  AND ({campaign:String} = '' OR campaign_number = {campaign:String})
+  AND ({root:String} = '' OR root_project_id = {root:String});
 
 INSERT INTO unifyhack_workspace.rpt_household_distribution
 WITH
+build_projects AS (
+    -- Projects of the build with their root project (the campaign the report service
+    -- filters on), from unifyhack_workspace.rpt_project_roots (15a_reporting_project_roots.sql).
+    SELECT project_id, campaign_number AS project_campaign, root_project_id AS project_root
+    FROM unifyhack_workspace.rpt_project_roots
+    WHERE tenant_id = {tenant:String}
+      AND ({root:String} = '' OR root_project_id = {root:String})
+),
 tasks AS (
     SELECT *
-    FROM analytics.project_task_entity FINAL
-    WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+    FROM unifyhack_workspace.rpt_src_task
+    WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String})
       AND delivered_to = 'HOUSEHOLD'
+      AND ({root:String} = '' OR project_id IN (SELECT project_id FROM build_projects))
 ),
 project_cycles AS (
     SELECT project_id,
            toUInt8OrZero(arrayElement(any(JSONExtract(additional_details, 'cycleIndex', 'Array(String)')), 1)) AS cycle_index
     FROM analytics.project_entity FINAL
-    WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String} AND project_id != ''
+    WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String}) AND project_id != ''
+      AND ({root:String} = '' OR project_id IN (SELECT project_id FROM build_projects))
     GROUP BY project_id
 ),
 beneficiaries AS (
     SELECT client_reference_id, any(beneficiary_client_reference_id) AS household_ref
     FROM analytics.project_beneficiary_entity FINAL
-    WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String} AND NOT is_deleted
+    WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String}) AND NOT is_deleted
+      AND ({root:String} = '' OR project_id IN (SELECT project_id FROM build_projects))
     GROUP BY client_reference_id
 )
 SELECT
     t.tenant_id,
     t.campaign_number,
+    bp.project_root AS root_project_id,
     t.hierarchy_type,
     t.level_one_code, t.level_two_code, t.level_three_code,
     t.level_four_code, t.level_five_code, t.level_six_code,
@@ -297,7 +355,9 @@ FROM tasks AS t
 LEFT JOIN project_cycles AS p
     ON p.project_id = t.project_id
 LEFT JOIN beneficiaries AS b
-    ON b.client_reference_id = t.project_beneficiary_client_reference_id;
+    ON b.client_reference_id = t.project_beneficiary_client_reference_id
+LEFT JOIN (SELECT project_id AS bp_project, project_root FROM build_projects) AS bp
+    ON bp.bp_project = t.project_id;
 
 
 -- --------------------------------------------------------------------------
@@ -314,7 +374,7 @@ LEFT JOIN beneficiaries AS b
 --            uniqExact(household_ref) AS households_registered, sum(member_count) AS people_registered,
 --            sum(required_bednets) AS nets_assigned
 --     FROM unifyhack_workspace.rpt_household_registration
---     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+--     WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String})
 --     GROUP BY ALL
 -- ) AS r
 -- LEFT JOIN (
@@ -323,7 +383,7 @@ LEFT JOIN beneficiaries AS b
 --            sum(member_count) AS people_distributed,  -- to confirm: one value per household, not per product row
 --            sum(quantity) AS nets_distributed
 --     FROM unifyhack_workspace.rpt_household_distribution
---     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+--     WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String})
 --       AND administration_status = 'ADMINISTRATION_SUCCESS'
 --     GROUP BY ALL
 -- ) AS d USING (level_two_code, level_three_code, level_four_code, level_five_code, level_six_code);
@@ -336,8 +396,8 @@ LEFT JOIN beneficiaries AS b
 --     SELECT household_ref, max(distribution_date) AS distribution_date, sum(quantity) AS quantity,
 --            any(administration_status) AS administration_status
 --     FROM unifyhack_workspace.rpt_household_distribution
---     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+--     WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String})
 --       AND administration_status = 'ADMINISTRATION_SUCCESS'
 --     GROUP BY household_ref
 -- ) AS d ON d.household_ref = r.household_ref
--- WHERE r.tenant_id = {tenant:String} AND r.campaign_number = {campaign:String};
+-- WHERE r.tenant_id = {tenant:String} AND ({campaign:String} = '' OR r.campaign_number = {campaign:String});

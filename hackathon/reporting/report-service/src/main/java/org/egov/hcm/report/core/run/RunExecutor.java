@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -370,8 +371,9 @@ public class RunExecutor {
 
     private static ReportWriter.Sheet header(ResolvedSpec spec, Unit unit, List<OutputColumn> shown, Map<String, String> labels) {
         List<ReportWriter.Column> columns = shown.stream().map(c -> {
-            String label = label(labels, c.labelCode());
-            boolean numbered = c.repeatValue() != null && !SpecResolver.BOUNDARY.equals(c.code());
+            boolean area = SpecResolver.BOUNDARY.equals(c.code());
+            String label = area ? areaHeading(labels, c.labelCode()) : label(labels, c.labelCode());
+            boolean numbered = c.repeatValue() != null && !area;
             return new ReportWriter.Column(c.code(), numbered ? label + " " + c.repeatValue() : label,
                     PreviewService.type(c.type()), c.format());
         }).toList();
@@ -386,9 +388,25 @@ public class RunExecutor {
         return new ReportWriter.Sheet(sheet.key() + "_" + name, name, columns);
     }
 
-    private static String label(Map<String, String> labels, String code) {
+    /** A report's own message code with no wording reads as words; any other code, such as an area's, stays as it is. */
+    static String label(Map<String, String> labels, String code) {
         String label = code == null ? null : labels.get(code);
-        return label == null || label.isBlank() ? code : label;
+        if (label != null && !label.isBlank() && !label.equals(code)) {
+            return label;
+        }
+        return code == null || !code.startsWith("HCM_REPORT_") ? code : words(code);
+    }
+
+    /** An area column is headed by its area type, which reads as words when there is no wording for it. */
+    static String areaHeading(Map<String, String> labels, String type) {
+        String label = label(labels, type);
+        return label.equals(type) ? words(type) : label;
+    }
+
+    private static String words(String code) {
+        String words = code.replaceFirst("^HCM_REPORT_(COLUMN_|SHEET_|TAG_)?", "").replaceFirst("_(TITLE|DESCRIPTION)$", "")
+                .replace('_', ' ').toLowerCase(Locale.ROOT);
+        return words.isEmpty() ? code : Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
     private Map<String, String> labels(ResolvedSpec spec) {

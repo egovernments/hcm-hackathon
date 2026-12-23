@@ -365,6 +365,9 @@ public class ChatService {
         int parts = preview.getFilePlan().getParts();
         String text = "This report has " + rows + (rows == 1 ? " row" : " rows") + " in " + parts + " " + preview.getFilePlan().getFormat().getValue()
                 + (parts == 1 ? " file." : " files.");
+        if (preview.getAdvisory() != null) {
+            text = narrowDown(rows, Boolean.TRUE.equals(preview.getAdvisory().getContinueAllowed()));
+        }
         String ref = "chat-" + UUID.randomUUID();
         List<Action> actions = new ArrayList<>(List.of(button(ButtonActionCode.GENERATE_REPORT, ref, "GENERATE"),
                 button(ButtonActionCode.SAVE_TEMPLATE, ref, "SAVE_TEMPLATE")));
@@ -372,6 +375,11 @@ public class ChatService {
             actions.add(button(ButtonActionCode.SCHEDULE, ref, "SCHEDULE"));
         }
         return new Outcome(message(session, TypeEnum.PREVIEW, text, actions).preview(preview), preview.getSpec(), ref);
+    }
+
+    static String narrowDown(int rows, boolean continueAllowed) {
+        return String.format(Locale.ENGLISH, "That is about %,d rows, which is too big to work with comfortably. Shall we narrow it down? "
+                + "Tell me a district or a date range", rows) + (continueAllowed ? ", or create the full file anyway." : ".");
     }
 
     private Outcome answer(Identity identity, ResolvedScope scope, Session session, JsonNode input) {

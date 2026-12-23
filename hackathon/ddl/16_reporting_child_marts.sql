@@ -31,10 +31,17 @@
 -- is named with its database: the mart in unifyhack_workspace (the only
 -- database where the account can create tables), the sources in analytics.
 --   clickhouse-client --multiquery \
---     --param_tenant=<tenant> --param_campaign=<campaign number> \
+--     --param_tenant=<tenant> --param_root=<root project id> --param_campaign='' \
 --     < 16_reporting_child_marts.sql
--- An empty campaign (--param_campaign='') builds every campaign of the tenant
--- in one pass: the cheapest way to load a whole tenant. One campaign still
+-- FIRST run 15a_reporting_project_roots.sql for the tenant: the root of each
+-- project comes from the table it fills.
+-- A campaign is a root project and its tree,
+-- the way the report service sees it. Its sub-projects carry their own
+-- campaign numbers, and two root projects can share a reference_id, so the
+-- report service filters on root_project_id. --param_root builds one tree;
+-- --param_campaign='<number>' with --param_root='' builds one campaign number,
+-- as before. Both empty build every campaign of the tenant in one pass: the
+-- cheapest way to load a whole tenant. One campaign still
 -- reads the whole tenant's beneficiaries and households. A large tenant can
 -- pass the 300 s query limit: clickHouse/src/load_combined_child_report.py
 -- runs this file's statements in parts (--parts N) and skips what is loaded.
@@ -67,6 +74,7 @@ CREATE TABLE IF NOT EXISTS unifyhack_workspace.rpt_combined_child_report
 (
     tenant_id                                LowCardinality(String),
     campaign_number                          LowCardinality(String),
+    root_project_id                          LowCardinality(String) COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart',
     project_id                               LowCardinality(String),
     project_name                             LowCardinality(String),
     hierarchy_type                           LowCardinality(String),
@@ -112,15 +120,32 @@ PARTITION BY tenant_id
 ORDER BY (tenant_id, campaign_number, cycle_index, event_date, project_beneficiary_client_reference_id)
 COMMENT 'Reporting: one row per child per campaign cycle. See hackathon/ddl/16_reporting_child_marts.sql';
 
+-- Tables made before root_project_id existed get it here; their old rows are
+-- blank until rebuilt.
+ALTER TABLE unifyhack_workspace.rpt_combined_child_report
+    ADD COLUMN IF NOT EXISTS root_project_id LowCardinality(String)
+    COMMENT 'Root project of the campaign tree: the campaign the report service filters on (its context_id). Campaign numbers alone cannot tell two campaigns apart' AFTER campaign_number;
+
 DELETE FROM unifyhack_workspace.rpt_combined_child_report
-WHERE tenant_id = {tenant:String} AND ({campaign:String} = '' OR campaign_number = {campaign:String});
+WHERE tenant_id = {tenant:String}
+  AND ({campaign:String} = '' OR campaign_number = {campaign:String})
+  AND ({root:String} = '' OR root_project_id = {root:String});
 
 INSERT INTO unifyhack_workspace.rpt_combined_child_report
 WITH
+build_projects AS (
+    -- Projects of the build with their root project (the campaign the report service
+    -- filters on), from unifyhack_workspace.rpt_project_roots (15a_reporting_project_roots.sql).
+    SELECT project_id, campaign_number AS project_campaign, root_project_id AS project_root
+    FROM unifyhack_workspace.rpt_project_roots
+    WHERE tenant_id = {tenant:String}
+      AND ({root:String} = '' OR root_project_id = {root:String})
+),
 tasks AS (
     SELECT
         tenant_id,
         campaign_number,
+        ifNull(bp.project_root, '')                                AS root_project_id,
         project_id,
         project_name,
         project_beneficiary_client_reference_id                    AS pb_ref,
@@ -142,9 +167,11 @@ tasks AS (
         fields['individualClientReferenceId']                      AS task_individual_ref,
         fields['uniqueBeneficiaryId']                              AS unique_beneficiary_id,
         lower(fields['reAdministered']) = 'true'                   AS re_administered
-    FROM analytics.project_task_entity FINAL
+    FROM unifyhack_workspace.rpt_src_task
+    LEFT JOIN (SELECT project_id AS bp_project, project_root FROM build_projects) AS bp ON bp.bp_project = project_id
     WHERE tenant_id = {tenant:String}
       AND ({campaign:String} = '' OR campaign_number = {campaign:String})
+      AND ({root:String} = '' OR project_id IN (SELECT project_id FROM build_projects))
       AND project_beneficiary_client_reference_id != ''
 ),
 -- One row per child per cycle.
@@ -152,6 +179,7 @@ per_child AS (
     SELECT
         tenant_id,
         campaign_number,
+        root_project_id,
         cycle_index,
         pb_ref,
         argMax(project_id, last_modified_time)                                           AS project_id,
@@ -175,7 +203,7 @@ per_child AS (
         arraySort(groupUniqArray(administration_status))                                 AS statuses,  -- sorted: same order on every load
         toUInt32(count())                                                                AS task_rows
     FROM tasks
-    GROUP BY tenant_id, campaign_number, cycle_index, pb_ref
+    GROUP BY tenant_id, campaign_number, root_project_id, cycle_index, pb_ref
 ),
 beneficiaries AS (
     SELECT client_reference_id,
@@ -224,13 +252,14 @@ households AS (
         argMax(task_dates, last_modified_time)   AS task_dates,
         argMax(user_name, last_modified_time)    AS user_name,
         argMax(name_of_user, last_modified_time) AS name_of_user
-    FROM analytics.household_entity FINAL
+    FROM unifyhack_workspace.rpt_src_household
     WHERE tenant_id = {tenant:String} AND NOT is_deleted AND client_reference_id != ''
     GROUP BY client_reference_id
 )
 SELECT
     c.tenant_id                                 AS tenant_id,
     c.campaign_number                           AS campaign_number,
+    c.root_project_id                           AS root_project_id,
     c.project_id                                AS project_id,
     c.project_name                              AS project_name,
     c.path.1                                    AS hierarchy_type,
@@ -285,7 +314,7 @@ SETTINGS join_algorithm = 'grace_hash', grace_hash_join_initial_buckets = 16,
 -- Combined child report: the 24 columns of COMBINED_REPORT.xlsx for one
 -- campaign, cycle and date range. Read-only. Child, household head and area
 -- names are looked up from analytics here.
---   {tenant:String}, {campaign:String}  whose report
+--   {tenant:String}, {root:String}      whose report (root project id)
 --   {cycle:UInt8}                       cycle, e.g. 1 (shown as '01')
 --   {d_from:Date}, {d_to:Date}          range of the child's first task date in the cycle
 --   {locale:String}                     language of the area names, e.g. en_IN
@@ -296,7 +325,7 @@ SETTINGS join_algorithm = 'grace_hash', grace_hash_join_initial_buckets = 16,
 -- The team account returns at most 5M rows per query.
 -- WITH r AS (
 --     SELECT * FROM unifyhack_workspace.rpt_combined_child_report
---     WHERE tenant_id = {tenant:String} AND campaign_number = {campaign:String}
+--     WHERE tenant_id = {tenant:String} AND root_project_id = {root:String}
 --       AND cycle_index = {cycle:UInt8}
 --       AND event_date BETWEEN {d_from:Date} AND {d_to:Date}
 -- ),

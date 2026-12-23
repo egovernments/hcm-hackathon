@@ -7,6 +7,21 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### Demo plan
 - `docs/DEMO.md`: self-score against the judging criteria, demo script and what not to claim.
 
+### Chat: narrowing large reports, one sheet per area
+- The chat now asks the user to narrow a large report down, with the row count.
+- The chat can put each area on its own sheet (`split_by` on a sheet of a proposal).
+- Fixed: area names and headings fell back to codes when a report had many areas, because one label query was too long for the store. The default `REPORT_LOCALIZATION_BATCH_SIZE` is now 200.
+- Fixed: an area type with no wording headed its column with the code; it now reads as words.
+
+### Readable report headings
+- Files no longer show message codes as column headings or sheet names when a message is missing.
+
+### Reporting marts by root project
+- Marts fill empty level codes from the project tree (views `rpt_src_*` in 15a).
+- New `ddl/19a_reporting_campaign_label.sql`: writes a root's `reference_id` as `campaign_number` on its rows. Only for a service without the `rootColumn` filter.
+- New `ddl/15a_reporting_project_roots.sql`: `rpt_project_roots`, the root project of every project. It is the one mart file that reads `stg_project`.
+- Marts 16-19 carry `root_project_id`, can build one campaign tree (`--param_root`) and take the tree from `rpt_project_roots`, no staging table.
+
 ### Report Assistant in the HCM dashboard
 - A report asked for in the chat opens in the same window as one picked from the templates: the conversation on the left, and the same preview, columns, file type, scheduling and alert on the right.
 - On screen: the query behind a preview, sharing by employee code, a threshold alert, and a demo start time.
@@ -183,6 +198,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `docs/DESIGN.md` section 8 and `docs/PLAN.md` step 2.2 describe the template file.
 
 ### Report service design and build plan
+- `docs/PLAN.md`: Phase 3 (integration with live DIGIT services) is out of scope. Open items no longer list the sandbox address, workspace mart access or the recipient scope check for schedules and alerts, which are settled.
 - `docs/DESIGN.md`: high-level design of the new report service: components, ports and adapters, API resources, flows, access control, data model, configuration, LLM task profiles, insights, large reports, export and scale, failure handling. Nothing is built yet.
 - `docs/PLAN.md`: build plan in three phases (contracts for the UI, working demo on Java, integration) with the demo cut line and verification checks. It replaces `plan.md` and `plan/` where they differ.
 - `docs/DESIGN.md`, `docs/PLAN.md`: added in-app and desktop notifications: a notification feed the UI turns into browser notifications, with web push when the page is closed as design only.

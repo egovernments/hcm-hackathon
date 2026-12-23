@@ -7,7 +7,7 @@ This plan replaces the staged plan in `../plan.md` and `../plan/` where they dif
 
 1. Contracts first, so the UI developer can start.
 2. A working demo on the new Java service, with DIGIT services mocked or replaced by configuration.
-3. Integration with live DIGIT services afterwards.
+3. Integration with live DIGIT services is out of scope (decided 24 Dec).
 
 ## Scope
 
@@ -17,6 +17,7 @@ This plan replaces the staged plan in `../plan.md` and `../plan/` where they dif
 | Java service: scope, reports, templates, schedules, chat, insights | Gateway, authentication, rate limits |
 | Airflow DAGs for runs, schedules and insights | Changes to the analytics data or marts |
 | Mocks for every DIGIT service | Parquet, the 5-billion-row path, server-sent events, WhatsApp |
+| | Phase 3: integration with live DIGIT services |
 
 ## Facts checked before planning
 
@@ -33,16 +34,14 @@ This plan replaces the staged plan in `../plan.md` and `../plan/` where they dif
 
 | Item | Needed for |
 |---|---|
-| Address of the DIGIT sandbox | Phase 3 only |
 | A gateway login whose user id is also in the platform database | UI against the real service |
-| Read access to the team workspace marts | Live data for every report except coverage |
 | A lookup of the users a caller may pick as recipients (share, schedule); the contract takes user ids but has no call that lists them | Share and schedule screens |
 | Comparison on a measure in a report ("only below 80%"): the spec has value and date filters only | Chat refinement in the demo |
 | Dropping or reordering one level of the repeated `boundary` column | Column picker |
 | Relative date window for a repeating schedule ("last 3 days") | Daily and weekly schedules |
 | Pause and resume of a schedule; delivery status of a scheduled run | My reports screen |
 | A name for a run; paging of a long chat; the underlying query shown to the user | UI polish |
-| Per-user send quota; recipient scope check for schedules and alerts | Step 2.12 |
+| Per-user send quota | Step 2.12 |
 
 ## Phase 0: shared documents
 
@@ -111,11 +110,12 @@ Demo cut line:
 - Retries, backoff and timeouts are configuration values.
 - No stack traces, SQL or internal addresses in responses; logs carry ids and codes only.
 
-## Phase 3: integration
+## Phase 3: integration (out of scope)
+
+Decided on 24 Dec: this phase is not part of the work. The list is kept for a later team.
 
 - Live adapters where a deployment needs them: MDMS, `egov-filestore`, notification topics. People, areas, campaigns and labels already come from the databases.
 - Gateway route and role-action entries for the new endpoints.
-- Reporting marts once the app account can read the team workspace.
 
 ## Rules for the work
 
