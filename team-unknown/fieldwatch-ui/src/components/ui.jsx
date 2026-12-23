@@ -65,8 +65,11 @@ export function ErrorState({ error, onRetry }) {
   );
 }
 
-/** Label, hint and error around one control. `children` gets the control's id. */
-export function Field({ label, hint, error, required, children }) {
+/**
+ * Label, hint and error around one control. `children` gets the control's id.
+ * `warning` ({ title, text }) is advice that does not block saving.
+ */
+export function Field({ label, hint, error, warning, required, children }) {
   const id = useId();
   return (
     <div className={`fw-field ${error ? "invalid" : ""}`}>
@@ -76,7 +79,16 @@ export function Field({ label, hint, error, required, children }) {
       </label>
       {hint && <span className="hint" id={`${id}-hint`}>{hint}</span>}
       {error && <span className="error-text" id={`${id}-err`}>{error}</span>}
-      {children({ id, "aria-describedby": [hint && `${id}-hint`, error && `${id}-err`].filter(Boolean).join(" ") || undefined, "aria-invalid": !!error })}
+      {warning && !error && (
+        <span className="warn-text" id={`${id}-warn`}>
+          <b>{warning.title}.</b> {warning.text}
+        </span>
+      )}
+      {children({
+        id,
+        "aria-describedby": [hint && `${id}-hint`, error && `${id}-err`, warning && !error && `${id}-warn`].filter(Boolean).join(" ") || undefined,
+        "aria-invalid": !!error,
+      })}
     </div>
   );
 }

@@ -6,11 +6,11 @@
 // Two profiles (VITE_MOCK_PROFILE):
 //   full   every call the dashboard uses, with access by area and level, a
 //          replay clock, escalation, emails, rules, suggestions and metrics.
-//   engine only what the engine on the engine-starter branch answers today:
-//          the flag calls, its exact fields, no sign-in (every step is
-//          demo-supervisor, every area is visible), only R-RATE-01 switched
-//          on, the whole day already processed. Anything else is Spring's
-//          404 without a code, which the dashboard reads as "not built yet".
+//   engine only the flag calls, with the engine's exact fields, no sign-in
+//          (every step is demo-supervisor, every area is visible), the
+//          whole day already processed. Anything else is Spring's 404
+//          without a code, which the dashboard reads as "not built yet".
+// Both profiles switch rules on and off as the engine's rules.yaml does.
 
 import { ApiError } from "../services/errors.js";
 import {
@@ -32,6 +32,7 @@ const WAIT = { high: 30 * MIN, medium: 4 * HOUR, low: null };
 const MAX_LEVEL = { high: 3, medium: 2, low: 1 };
 const SEVERITY_RANK = { high: 0, medium: 1, low: 2 };
 const FINAL = new Set(["CLOSED", "DISMISSED"]);
+const CONFIRMED = new Set(["VALIDATED", "ACTION", "CLOSED"]);
 const STATUSES = ["NEW", "IN_REVIEW", "VALIDATED", "ACTION", "CLOSED", "DISMISSED"];
 const REASONS = ["BULK_ENTRY", "GPS_ERROR", "APPROVED_HOURS", "SHARED_DEVICE", "AREA_CHANGED", "THRESHOLD_TOO_STRICT", "OTHER"];
 const THRESHOLD_REASONS = new Set(["THRESHOLD_TOO_STRICT", "BULK_ENTRY", "GPS_ERROR"]);
@@ -80,6 +81,14 @@ const median = (values) => {
   return +(s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2).toFixed(1);
 };
 const ratio = (a, b) => (b ? +(a / b).toFixed(3) : null);
+// As in the engine: dismissal_rate is dismissed / (confirmed + dismissed).
+// Flags not yet confirmed or dismissed are left out, so the rate is null
+// until one is decided. A confirmed flag that is not closed is also open.
+function decided(flags) {
+  const confirmed = flags.filter((f) => CONFIRMED.has(f.status)).length;
+  const dismissed = flags.filter((f) => f.status === "DISMISSED").length;
+  return { confirmed, dismissed, dismissal_rate: ratio(dismissed, confirmed + dismissed) };
+}
 const blank = (v) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
 
 // ------------------------------------------------------------------ state
@@ -91,7 +100,7 @@ function buildRules() {
   return new Map(
     RULES.map((r) => {
       const versions = r.history.map((h) => ({
-        version: h.version, params: clone(h.params), severity: r.severity, enabled: ENGINE ? r.starter_enabled : true, active: false,
+        version: h.version, params: clone(h.params), severity: r.severity, enabled: r.enabled, active: false,
         approved_by: h.approved_by, approved_at: h.approved_at, note: h.note, suggestion_id: null,
       }));
       const latest = versions[versions.length - 1];
@@ -171,15 +180,18 @@ function processMinute(m) {
         // A real user moved the flag first; the simulated step no longer applies.
       }
     });
-    // Escalation by criticality (not built in the engine yet).
+    // Escalation as the engine's FindingStore.escalate does it. The engine-today profile is an older engine without it.
     if (ENGINE || FINAL.has(f.status)) continue;
     const max = MAX_LEVEL[f.severity];
     if (f.status === "NEW" && f.esc_next && m >= f.esc_next && f.level < max) {
       const due = f.esc_next;
       escalate(f, due, `Nobody started review within ${f.severity === "high" ? "30 minutes" : "4 hours"}`);
-      f.esc_next = f.level < max ? due + WAIT[f.severity] : null;
+      // The engine restarts the review timer at each level, also at the last one.
+      f.ack_due = due + WAIT[f.severity];
+      f.esc_next = f.level < max ? f.ack_due : null;
     }
-    if (!f.close_escalated && f.close_due && m >= f.close_due && f.level < max) {
+    // A missed close deadline raises a flag under review only to the district supervisor, never higher.
+    if (!f.close_escalated && f.status !== "NEW" && f.close_due && m >= f.close_due && f.level < 2) {
       f.close_escalated = true;
       escalate(f, f.close_due, "Not closed by its deadline");
     }
@@ -381,18 +393,22 @@ const ruleOf = (f) => db.rules.get(f.rule_id);
 function explanation(f) {
   const rule = ruleOf(f);
   if (f.explanation_source === "ai") {
-    return `Most of today's deliveries by ${f.worker_ref} (${f.measured}%) were logged more than ${f.rule_params.max_distance_m / 1000} km from the ward centre, against a limit of ${f.threshold}%. It may be GPS drift or cover for a neighbouring ward.`;
+    // Sample of an AI-written explanation, for flag 1004 (R-LOAD-01).
+    return `${f.worker_ref} has given out or returned ${f.measured}% more of one product than they received, against a limit of ${f.threshold}%. Before calling, check whether a shipment to them is still waiting to be accepted in the app.`;
   }
   const values = { ...f.rule_params, measured: f.measured, threshold: f.threshold };
   return rule.explanation.replace(/\{(\w+)\}/g, (all, key) => (key in values ? String(values[key]) : all));
 }
 
-// Evidence keys. The engine has built delivery_rate only; the others are
-// what the dashboard proposes (EVIDENCE_LABELS in utils/constants.js labels them).
+// Evidence keys, as the engine's checks send them (team branch `unknown`,
+// 23 Dec 2026). outside_area is not built in the engine; its keys are what the
+// dashboard proposes. EVIDENCE_LABELS in utils/constants.js labels them all.
+const DAYS = 24 * HOUR;
 function evidence(f) {
   const m = f.measured;
   const p = f.rule_params;
   const h = hashOf(f.worker_ref || f.area_path);
+  const product = `PVAR-SEED-00${1 + (h % 3)}`; // made up, shaped like an HCM product variant id
   switch (ruleOf(f).check) {
     case "delivery_rate":
       return { deliveries: m, window_start: iso(f.event_at - p.window_minutes * MIN), window_end: iso(f.event_at) };
@@ -401,22 +417,49 @@ function evidence(f) {
       return { deliveries_today: total, deliveries_far: Math.round((total * m) / 100), share_far_pct: m, distance_limit_m: p.max_distance_m, median_distance_far_m: 1200 + (h % 900) };
     }
     case "load_mismatch": {
-      const issued = 200 + (h % 5) * 10;
-      const unaccounted = Math.round((issued * m) / 100);
-      const returned = 4 + (h % 6);
-      return { stock_issued: issued, stock_delivered: issued - unaccounted - returned, stock_returned: returned, stock_unaccounted: unaccounted, unaccounted_pct: m };
+      const stock = { product, received_accepted: 0, in_transit: 0, rejected: 0, given_out: 0, returned: 0, return_unconfirmed: 0, gap_units: 0, products_over_limit: 1 };
+      if (p.mode === "not_returned") {
+        stock.received_accepted = 300 + (h % 5) * 20;
+        stock.gap_units = Math.round((stock.received_accepted * m) / 100);
+        stock.returned = 10 + (h % 10);
+        stock.given_out = stock.received_accepted - stock.gap_units - stock.returned;
+        return { ...stock, round: 1, round_closed_at: iso(f.event_at), round_closed_by: "next_round_started", last_given_at: iso(f.event_at - 2 * DAYS), block_flagged_median_pct: m };
+      }
+      if (f.def.never_issued) {
+        stock.given_out = 12 + (h % 8);
+        stock.gap_units = stock.given_out;
+      } else {
+        stock.received_accepted = 200 + (h % 5) * 10;
+        stock.gap_units = Math.round((stock.received_accepted * m) / 100);
+        stock.returned = 4 + (h % 6);
+        stock.given_out = stock.received_accepted + stock.gap_units - stock.returned;
+      }
+      return {
+        ...stock, never_issued: Boolean(f.def.never_issued), in_transit_covers_gap: false,
+        last_issue_at: f.def.never_issued ? null : iso(f.event_at - (2 + (h % 3)) * DAYS), last_given_at: iso(f.event_at), block_flagged_median_pct: m,
+      };
     }
+    case "unconfirmed_shipment":
+      return {
+        open_to_worker: 1, open_returns: 0, open_between_stores: 0, open_units: 40 + (h % 20), products: 1,
+        oldest_sent_at: iso(f.event_at - m * DAYS), days_open: m, later_accepted_same_product: false, gave_out_same_product_after: false, block_flagged_median_days: m,
+      };
     case "outside_hours":
       return { outside_hours: m, earliest: iso(f.event_at - (m - 1) * 7 * MIN), latest: iso(f.event_at), working_hours: `${String(p.start_hour).padStart(2, "0")}:00 to ${p.end_hour}:00` };
     case "late_sync":
-      return { record_saved_at: iso(f.event_at - m * HOUR), record_arrived_at: iso(f.event_at), wait_hours: m };
+      return {
+        record_saved_at: iso(f.event_at - m * HOUR), record_arrived_at: iso(f.event_at), wait_hours: m,
+        late_records: 3 + (h % 5), records_that_day: 30 + (h % 20), area_p90_wait_hours: 6 + (h % 6),
+      };
     case "coverage_gap": {
       const target = 90 + (h % 40);
-      const visited = Math.round(target * (1 - m / 100));
-      return { households_target: target, households_visited: visited, households_not_visited: target - visited, uncovered_pct: m };
+      const roundDay = 3;
+      const expected = Math.floor((target * Math.min(roundDay, p.round_days)) / p.round_days);
+      const visited = Math.round(expected * (1 - m / 100));
+      return { children_target: target, children_expected: expected, children_visited: visited, round_day: roundDay, uncovered_pct: m };
     }
     case "duplicate_beneficiary":
-      return { records_for_beneficiary: m, beneficiaries_affected: 1, same_product_each_time: true };
+      return { same_dose_again: m, repeats_of_own_record: m, repeats_of_another_worker: 0, possible_double_registrations: 0, beneficiaries_affected: m };
     default:
       return {};
   }
@@ -612,8 +655,7 @@ function ruleStats(user, rule) {
     flags: flags.length,
     open: flags.filter((f) => !FINAL.has(f.status)).length,
     closed: flags.filter((f) => f.status === "CLOSED").length,
-    dismissed: dismissed.length,
-    dismissal_rate: ratio(dismissed.length, flags.length),
+    ...decided(flags),
     dismiss_reasons: reasons,
   };
 }
@@ -734,6 +776,12 @@ function draftRule(user, text) {
   } else if ((m = s.match(/(\d+)\s*hours?/)) && /sync/.test(s)) {
     ruleId = "R-SYNC-01";
     params = { max_wait_hours: Number(m[1]) };
+  } else if ((m = s.match(/(\d+)\s*days?/)) && /(confirm|arriv|shipment|sent)/.test(s)) {
+    ruleId = "R-LOAD-03";
+    params = { worker_days: Number(m[1]) };
+  } else if ((m = s.match(/(\d+(?:\.\d+)?)\s*(?:%|per ?cent)/)) && /(return|left ?over|kept)/.test(s)) {
+    ruleId = "R-LOAD-02";
+    params = { max_unaccounted_pct: Number(m[1]) };
   } else if ((m = s.match(/(\d+(?:\.\d+)?)\s*(?:%|per ?cent)/)) && /(pack|load|stock|issued)/.test(s)) {
     ruleId = "R-LOAD-01";
     params = { max_unaccounted_pct: Number(m[1]) };
@@ -741,7 +789,7 @@ function draftRule(user, text) {
     ruleId = "R-SKIP-01";
     params = { max_uncovered_pct: Number(m[1]) };
   } else {
-    fail(422, "INVALID", "Could not turn that into one of the seven checks. Try: \"Flag more than 25 deliveries in 10 minutes\".", { fields: ["text"] });
+    fail(422, "INVALID", "Could not turn that into one of the nine checks. Try: \"Flag more than 25 deliveries in 10 minutes\".", { fields: ["text"] });
   }
   const rule = db.rules.get(ruleId);
   return {
@@ -758,18 +806,16 @@ function draftRule(user, text) {
 // no recall or precision; SMEs review a sample of flags instead.
 function metricsBlock(flags) {
   const closed = flags.filter((f) => f.status === "CLOSED");
-  const dismissed = flags.filter((f) => f.status === "DISMISSED");
   const reviewed = flags.filter((f) => f.reviewed_at);
   return {
     flags_raised: flags.length,
     open: flags.filter((f) => !FINAL.has(f.status)).length,
     closed: closed.length,
-    dismissed: dismissed.length,
+    ...decided(flags),
     escalated: flags.filter((f) => f.level > 1).length,
     median_event_to_flag_min: median(flags.map((f) => (f.detected_at - f.event_at) / MIN)),
     median_flag_to_review_min: median(reviewed.map((f) => (f.reviewed_at - f.detected_at) / MIN)),
     median_flag_to_close_min: median(closed.map((f) => (f.closed_at - f.detected_at) / MIN)),
-    dismissal_rate: ratio(dismissed.length, flags.length),
   };
 }
 
@@ -778,10 +824,8 @@ function metrics(user) {
   const byRule = [...db.rules.values()].map((rule) => {
     const mine = flags.filter((f) => f.rule_id === rule.rule_id);
     const closed = mine.filter((f) => f.status === "CLOSED");
-    const dismissed = mine.filter((f) => f.status === "DISMISSED");
     return {
-      rule_id: rule.rule_id, title: rule.title, flags: mine.length, closed: closed.length, dismissed: dismissed.length,
-      dismissal_rate: ratio(dismissed.length, mine.length),
+      rule_id: rule.rule_id, title: rule.title, flags: mine.length, closed: closed.length, ...decided(mine),
       median_flag_to_close_min: median(closed.map((f) => (f.closed_at - f.detected_at) / MIN)),
     };
   });
@@ -789,11 +833,9 @@ function metrics(user) {
     const here = flags.filter((f) => f.area_path === a.area_path);
     const open = here.filter((f) => !FINAL.has(f.status));
     const closed = here.filter((f) => f.status === "CLOSED");
-    const dismissed = here.filter((f) => f.status === "DISMISSED");
     return {
       area_path: a.area_path, name: a.name, supervisor_label: supervisorOf(a.area_path)?.display_name || "Unassigned",
-      open: open.length, closed: closed.length, dismissed: dismissed.length, escalated: open.filter((f) => f.level > 1).length,
-      dismissal_rate: ratio(dismissed.length, here.length),
+      open: open.length, closed: closed.length, ...decided(here), escalated: open.filter((f) => f.level > 1).length,
       coverage_gaps: open.filter((f) => ruleOf(f).check === "coverage_gap").length,
       median_flag_to_close_min: median(closed.map((f) => (f.closed_at - f.detected_at) / MIN)),
     };
@@ -939,6 +981,7 @@ route("POST", /^\/api\/suggestions\/(\d+)\/decision$/, ([id], _, body) => {
   if (!user.permissions.edit_rules) fail(403, "READ_ONLY", "Only a rules owner can decide on a suggestion.");
   if (s.decision) fail(409, "CHANGED", "This suggestion has already been decided.");
   if (!["APPROVE", "REJECT"].includes(body?.decision)) fail(422, "INVALID", "Choose approve or reject.", { fields: ["decision"] });
+  if (body.decision === "REJECT" && blank(body.note)) fail(422, "MISSING_FIELD", "Say why you reject this suggestion.", { fields: ["note"] });
   let rule = null;
   if (body.decision === "APPROVE") {
     if (s.proposed_value == null) fail(422, "MOVE_NOT_ALLOWED", "There is no safe value to approve.");
@@ -946,7 +989,7 @@ route("POST", /^\/api\/suggestions\/(\d+)\/decision$/, ([id], _, body) => {
     createVersion(user, target, { base_version: target.version, params: { [s.param]: s.proposed_value }, note: body.note || `Approved suggestion ${s.id}.` }, { suggestion_id: s.id });
     rule = ruleOut(user, target);
   }
-  Object.assign(s, { decision: body.decision, decided_by: user.user_id, decided_at: iso(db.now) });
+  Object.assign(s, { decision: body.decision, decided_by: user.user_id, decided_at: iso(db.now), decision_note: blank(body.note) ? null : body.note.trim() });
   return { suggestion: clone(s), rule };
 });
 route("GET", /^\/api\/metrics$/, () => metrics(requireUser()));

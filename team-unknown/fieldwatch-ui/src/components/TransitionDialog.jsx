@@ -1,12 +1,20 @@
 // One dialog for the five moves. Required fields mirror the engine design
 // (section 2); the API stays the judge, and its 422 `fields` are marked here.
 // On 409 the flag reloads and the typed text is kept.
+//
+// Before saving, each typed comment is checked (services/commentCheck): used
+// before on another flag, and, where the dev server has the AI helper,
+// whether it fits this flag or is too vague. A comment that looks wrong gets
+// a warning and the button becomes "… anyway"; the person decides.
 
 import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Choices, Field, Modal, Notice, useToast } from "./ui.jsx";
 import { ACTIONS, ACTION_TYPES, CONTACT, REASONS, THRESHOLD_REASONS } from "../utils/constants.js";
-import { useTransition } from "../hooks/fieldwatch/index.js";
+import { useMe, useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError } from "../services/errors.js";
+import { aiStatusQuery } from "../services/ai.js";
+import { VERDICT_LABELS, checkComments, remember } from "../services/commentCheck.js";
 
 const FORMS = {
   START_REVIEW: [{ name: "note", kind: "textarea", label: "Note", hint: "Optional. What you are going to check first." }],
@@ -37,11 +45,18 @@ export function TransitionDialog({ flag, action, onClose }) {
   const meta = ACTIONS[action];
   const toast = useToast();
   const mutation = useTransition(flag.id);
+  const qc = useQueryClient();
+  const user = useMe().data?.user_id ?? null;
+  const ai = useQuery(aiStatusQuery).data?.enabled === true;
   const [values, setValues] = useState(() =>
     Object.fromEntries(form.map((f) => [f.name, (f.ctx ? flag.context?.[f.name] : "") ?? ""])),
   );
   const [errors, setErrors] = useState({});
   const [general, setGeneral] = useState(null);
+  const [checking, setChecking] = useState(false);
+  const [warnings, setWarnings] = useState({}); // field -> { verdict, reason }
+  const [warnedFor, setWarnedFor] = useState(null); // the form values the warnings are about
+  const [aiChecked, setAiChecked] = useState(false);
   const stillAllowed = flag.allowed_actions.includes(action);
 
   useEffect(() => {
@@ -51,7 +66,11 @@ export function TransitionDialog({ flag, action, onClose }) {
   const set = (name, value) => {
     setValues((v) => ({ ...v, [name]: value }));
     setErrors((e) => ({ ...e, [name]: undefined }));
+    setWarnings((w) => ({ ...w, [name]: undefined }));
   };
+
+  const warned = Object.values(warnings).some(Boolean);
+  const anyway = warned && warnedFor === JSON.stringify(values);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -62,6 +81,25 @@ export function TransitionDialog({ flag, action, onClose }) {
     if (Object.keys(missing).length) {
       setErrors(missing);
       return;
+    }
+    const typed = form
+      .filter((f) => f.kind === "textarea")
+      .map((f) => ({ field: f.name, text: String(values[f.name] ?? "").trim() }))
+      .filter((c) => c.text);
+    let notChecked = null;
+    if (typed.length && !anyway) {
+      setChecking(true);
+      setGeneral(null);
+      const useAi = (await qc.ensureQueryData(aiStatusQuery).catch(() => null))?.enabled === true;
+      const result = await checkComments({ user, flag, action, comments: typed, values, ai: useAi });
+      setChecking(false);
+      if (Object.keys(result.warnings).length) {
+        setWarnings(result.warnings);
+        setWarnedFor(JSON.stringify(values));
+        setAiChecked(result.aiChecked);
+        return;
+      }
+      notChecked = result.aiError;
     }
     const context = {};
     for (const f of form.filter((x) => x.ctx)) {
@@ -74,7 +112,12 @@ export function TransitionDialog({ flag, action, onClose }) {
     if (Object.keys(context).length) body.context = context;
     try {
       await mutation.mutateAsync(body);
-      toast(`${meta.label}: done. Flag #${flag.id} is updated and the step is in the audit trail.`, "success");
+      remember(user, flag.id, typed.map((c) => c.text));
+      toast(
+        `${meta.label}: done. Flag #${flag.id} is updated and the step is in the audit trail.` +
+          (notChecked ? ` Your comments were not checked: ${notChecked}` : ""),
+        "success",
+      );
       onClose();
     } catch (err) {
       if (!(err instanceof ApiError)) {
@@ -106,14 +149,23 @@ export function TransitionDialog({ flag, action, onClose }) {
             variation="primary"
             type="submit"
             form="fw-transition"
-            label={mutation.isPending ? "Saving…" : meta.label}
-            disabled={mutation.isPending || !stillAllowed}
+            label={checking ? "Checking comments…" : mutation.isPending ? "Saving…" : anyway ? `${meta.label} anyway` : meta.label}
+            disabled={checking || mutation.isPending || !stillAllowed}
           />
         </>
       }
     >
       <form id="fw-transition" onSubmit={submit} noValidate>
         {general && <Notice tone={general.tone}>{general.text}</Notice>}
+        <div role="status">
+          {anyway && (
+            <Notice tone="warn" title="Check your comment before saving">
+              Change it, or choose “{meta.label} anyway” to save it as written.
+              {aiChecked && " Claude checked it and can be wrong."}
+            </Notice>
+          )}
+        </div>
+        {ai && !anyway && <p className="fw-small fw-muted">Before saving, Claude checks that each comment fits this flag. You can still save if you disagree.</p>}
         {action === "DISMISS" && THRESHOLD_REASONS.includes(values.reason_code) && (
           <Notice tone="info">This reason feeds threshold suggestions for rule {flag.rule.id}.</Notice>
         )}
@@ -124,7 +176,14 @@ export function TransitionDialog({ flag, action, onClose }) {
             );
           }
           return (
-            <Field key={f.name} label={f.label} hint={f.hint} error={errors[f.name]} required={f.required}>
+            <Field
+              key={f.name}
+              label={f.label}
+              hint={f.hint}
+              error={errors[f.name]}
+              warning={warnings[f.name] && { title: VERDICT_LABELS[warnings[f.name].verdict], text: warnings[f.name].reason }}
+              required={f.required}
+            >
               {(props) =>
                 f.kind === "textarea" ? (
                   <textarea {...props} className="fw-textarea" maxLength={500} value={values[f.name]} onChange={(e) => set(f.name, e.target.value)} />

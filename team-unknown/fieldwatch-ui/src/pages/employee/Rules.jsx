@@ -199,13 +199,15 @@ function RuleItem({ rule, canEdit, editing, onEdit, onCloseEdit, draft, tz }) {
   );
 }
 
-function Suggestions({ canEdit, rules = [], tz }) {
+/** Threshold suggestions with approve and reject. Exported for its tests. */
+export function Suggestions({ canEdit, rules = [], tz }) {
   const ruleOf = (id) => rules.find((r) => r.rule_id === id);
   const { data, isLoading, error, refetch } = useSuggestions();
   const decide = useDecideSuggestion();
   const toast = useToast();
   const [asking, setAsking] = useState(null); // { s, decision }
   const [note, setNote] = useState("");
+  const [noteError, setNoteError] = useState();
   if (isLoading) return <Loader label="Loading suggestions" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
   if (!data) return <p className="fw-muted fw-small">The engine does not make threshold suggestions yet.</p>;
@@ -213,10 +215,16 @@ function Suggestions({ canEdit, rules = [], tz }) {
   const decided = data.filter((s) => s.decision);
   const ask = (s, decision) => {
     setNote("");
+    setNoteError(undefined);
     setAsking({ s, decision });
   };
   const confirm = () => {
     const { s, decision } = asking;
+    // A rejection must say why: it is what the team reads when the suggestion comes back.
+    if (decision === "REJECT" && !note.trim()) {
+      setNoteError("Say why you reject this suggestion.");
+      return;
+    }
     decide.mutate(
       { id: s.id, decision, note: note.trim() || undefined },
       {
@@ -224,7 +232,7 @@ function Suggestions({ canEdit, rules = [], tz }) {
           setAsking(null);
           toast(decision === "APPROVE" ? `Approved: ${s.rule_id} is now version ${res.rule?.version}.` : "Suggestion rejected; the rule is unchanged.", "success");
         },
-        onError: (e) => toast(e.message, "error"),
+        onError: (e) => (e.status === 422 && e.fields?.includes("note") ? setNoteError(e.message) : toast(e.message, "error")),
       },
     );
   };
@@ -260,6 +268,7 @@ function Suggestions({ canEdit, rules = [], tz }) {
             {decided.map((s) => (
               <li key={s.id}>
                 {s.rule_id} {paramName(ruleOf(s.rule_id), s.param).toLowerCase()} {s.current_value} → {s.proposed_value ?? "none"}: {s.decision === "APPROVE" ? "approved" : "rejected"} by {s.decided_by_label || s.decided_by} at {formatDateTime(s.decided_at, tz)}
+                {s.decision_note && <>: “{s.decision_note}”</>}
               </li>
             ))}
           </ul>
@@ -286,8 +295,24 @@ function Suggestions({ canEdit, rules = [], tz }) {
             </>
           }
         >
-          <Field label="Why (optional)" hint="Kept in the version history.">
-            {(p) => <textarea {...p} className="fw-textarea" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
+          <Field
+            label={approving ? "Why (optional)" : "Why"}
+            required={!approving}
+            error={approving ? undefined : noteError}
+            hint={approving ? "Kept in the version history." : "Kept with the decision, so the team knows why the rule stays as it is."}
+          >
+            {(p) => (
+              <textarea
+                {...p}
+                className="fw-textarea"
+                maxLength={500}
+                value={note}
+                onChange={(e) => {
+                  setNote(e.target.value);
+                  setNoteError(undefined);
+                }}
+              />
+            )}
           </Field>
         </Modal>
       )}
@@ -305,7 +330,7 @@ function DraftRule({ rules = [], onUseDraft }) {
   const d = draft.data;
   return (
     <form onSubmit={submit} noValidate>
-      <Field label="Describe a rule in a sentence" hint="For example: Flag more than 25 deliveries in 10 minutes. AI turns it into one of the seven checks; nothing is saved until you approve it." error={draft.error?.status === 422 ? draft.error.message : undefined}>
+      <Field label="Describe a rule in a sentence" hint="For example: Flag more than 25 deliveries in 10 minutes. AI turns it into one of the nine checks; nothing is saved until you approve it." error={draft.error?.status === 422 ? draft.error.message : undefined}>
         {(p) => <textarea {...p} className="fw-textarea" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} />}
       </Field>
       {draft.error && draft.error.status !== 422 && <Notice tone={draft.error.status === 503 ? "warn" : "error"}>{draft.error.message}</Notice>}
@@ -329,10 +354,10 @@ function StarterRules() {
   return (
     <>
       <Notice tone="info" title="Rule changes are not built in the engine yet">
-        The engine reads its rules from rules.yaml, and only R-RATE-01 is switched on there; the other checks are still to be written. Changing a threshold, suggestions and drafts work here once the engine has GET /api/rules and rule versions.
+        The engine reads its rules from rules.yaml, where seven of its nine checks are switched on. Changing a threshold, suggestions and drafts work here once the engine has GET /api/rules and rule versions.
       </Notice>
       <Card aria-labelledby="starter-h">
-        <h2 id="starter-h" className="fw-section-title">The seven rules</h2>
+        <h2 id="starter-h" className="fw-section-title">The nine rules</h2>
         <div className="fw-table-wrap">
           <table className="fw-table">
             <caption className="fw-sr">Rules the engine knows</caption>
@@ -342,7 +367,7 @@ function StarterRules() {
             <tbody>
               {Object.entries(RULE_INFO).map(([id, r]) => (
                 <tr key={id}>
-                  <td><span className="fw-mono">{id}</span><br />{r.title}</td>
+                  <td><span className="fw-mono">{id}</span><br />{r.title}{!r.enabled && <> <span className="fw-tag readonly">Switched off</span></>}</td>
                   <td>{CHECKS[r.check]}</td>
                   <td><SeverityTag severity={r.severity} /></td>
                   <td>{r.unit}</td>

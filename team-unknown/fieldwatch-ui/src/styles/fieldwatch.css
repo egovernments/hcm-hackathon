@@ -213,6 +213,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .fw-field > label, .fw-field > legend { font-weight: 500; font-size: 15px; }
 .fw-field .hint { font-size: 13px; color: var(--fw-ink-2); }
 .fw-field .error-text { font-size: 14px; color: var(--fw-error); font-weight: 500; }
+.fw-field .warn-text { font-size: 14px; color: var(--fw-warn-ink); background: var(--fw-warn-bg); border-left: 4px solid var(--fw-warn-line); border-radius: 4px; padding: 6px 10px; }
+.fw-field .warn-text b { font-weight: 600; }
 .fw-input, .fw-select, .fw-textarea {
   width: 100%; border: 1px solid var(--fw-ink-2); border-radius: var(--fw-radius);
   padding: 8px 10px; background: #fff; min-height: 40px; min-width: 0;

@@ -20,7 +20,7 @@ export const DEMO_START = at("11:00");
 
 export const CAMPAIGN = {
   id: "CMP-SEED-7",
-  name: "Seed campaign, day 1 (synthetic)",
+  name: "Seed campaign, round 2 (synthetic)",
   day: DAY,
   tz: TZ,
   synthetic: true,
@@ -118,19 +118,20 @@ export function wref(n) {
   return `W-${out.toUpperCase()}`;
 }
 
-// Rules, with the ids, params, explanations and innocent reasons of the
-// engine's rules.yaml (titles and units come from RULE_INFO). `key` is the
-// param that holds the threshold; a flag is raised when measured > threshold.
-// Near misses are values that did not fire, so a preview with a lower
-// threshold has something to show. `starter_enabled` is the engine's
-// `enabled`: only R-RATE-01 is built there, so the engine profile raises
-// only those flags.
+// Rules, with the ids, versions, params, explanations, innocent reasons and
+// `enabled` of the engine's rules.yaml on the team branch `unknown` (23 Dec
+// 2026; titles, severities and units come from RULE_INFO). `key` is the param
+// that holds the threshold; a flag is raised when measured > threshold. Near
+// misses are values that did not fire, so a preview with a lower threshold has
+// something to show. R-AREA-01 and R-DUP-01 are switched off there, so the
+// sample day has no flags from them.
 const SME_NOTE = "Starting value from the engine's rules.yaml, still to be agreed with the programme SMEs.";
-const v1 = (params) => [{ version: 1, params, approved_by: null, approved_at: "2026-06-11T12:00:00Z", note: SME_NOTE }];
-const rule = (id, fields) => ({ rule_id: id, ...RULE_INFO[id], op: ">", ...fields, history: v1(fields.params) });
+const current = (version, params) => [{ version, params, approved_by: null, approved_at: "2026-06-11T12:00:00Z", note: SME_NOTE }];
+const rule = (id, { version, ...fields }) => ({ rule_id: id, ...RULE_INFO[id], op: ">", ...fields, history: current(version, fields.params) });
 
 export const RULES = [
   rule("R-RATE-01", {
+    version: 1,
     key: "max_events",
     params: { window_minutes: 10, max_events: 20 },
     explanation: "{measured} deliveries were recorded in {window_minutes} minutes. The limit is {threshold}.",
@@ -140,9 +141,9 @@ export const RULES = [
       { param: "window_minutes", label: "Window length", unit: "minutes", min: 1, max: 60, step: 1 },
     ],
     near_misses: [19, 18, 18, 17, 16, 15, 15, 14],
-    starter_enabled: true,
   }),
   rule("R-AREA-01", {
+    version: 1,
     key: "max_share_pct",
     params: { max_distance_m: 1000, max_share_pct: 50, accuracy_multiplier: 2 },
     explanation: "{measured}% of deliveries were far from the area centre. The limit is {threshold}%.",
@@ -152,18 +153,46 @@ export const RULES = [
       { param: "max_distance_m", label: "Distance from the area centre", unit: "m", min: 100, max: 5000, step: 100 },
     ],
     near_misses: [45, 40, 35, 30],
-    starter_enabled: false,
   }),
   rule("R-LOAD-01", {
+    version: 3,
     key: "max_unaccounted_pct",
-    params: { max_unaccounted_pct: 5 },
-    explanation: "{measured}% of issued stock is unaccounted for. The limit is {threshold}%.",
-    innocent_reason: "A return may not have been recorded yet.",
-    tunable: [{ param: "max_unaccounted_pct", label: "Largest share of stock that may be unaccounted for", unit: "%", min: 1, max: 50, step: 0.5 }],
-    near_misses: [4.2, 3.1, 2.5],
-    starter_enabled: false,
+    params: { mode: "gave_out_more", max_unaccounted_pct: 5, min_units: 10 },
+    explanation: "This worker gave out or returned {measured}% more of a product than they received. The limit is {threshold}%.",
+    innocent_reason: "The worker may not have accepted an issue in the app yet, or it was recorded on another phone.",
+    tunable: [
+      { param: "max_unaccounted_pct", label: "Largest share more than received", unit: "%", min: 1, max: 50, step: 1 },
+      { param: "min_units", label: "Smallest gap that counts", unit: "units", min: 1, max: 100, step: 1 },
+    ],
+    near_misses: [4.5, 3.8, 2.5],
+  }),
+  rule("R-LOAD-02", {
+    version: 2,
+    key: "max_unaccounted_pct",
+    params: { mode: "not_returned", max_unaccounted_pct: 20, min_units: 30, close_after_days: 7 },
+    explanation: "After the round closed, {measured}% of the stock this worker received was neither given out nor returned. The limit is {threshold}%.",
+    innocent_reason: "The return may not be recorded yet, or the worker kept the stock for the next round as agreed.",
+    tunable: [
+      { param: "max_unaccounted_pct", label: "Largest share neither given out nor returned", unit: "%", min: 5, max: 80, step: 1 },
+      { param: "min_units", label: "Smallest gap that counts", unit: "units", min: 1, max: 200, step: 1 },
+      { param: "close_after_days", label: "Days without a delivery before a round counts as over", unit: "days", min: 1, max: 30, step: 1 },
+    ],
+    near_misses: [18, 15, 12],
+  }),
+  rule("R-LOAD-03", {
+    version: 1,
+    key: "worker_days",
+    params: { worker_days: 3, store_days: 7, min_units: 1 },
+    explanation: "Stock was sent {measured} days ago and nobody confirmed that it arrived. The limit is {threshold} days.",
+    innocent_reason: "It arrived, but nobody confirmed it in the app.",
+    tunable: [
+      { param: "worker_days", label: "Wait for a shipment to or from a worker", unit: "days", min: 1, max: 14, step: 1 },
+      { param: "store_days", label: "Wait for a store-to-store shipment", unit: "days", min: 1, max: 30, step: 1 },
+    ],
+    near_misses: [3, 2.5, 2],
   }),
   rule("R-HOURS-01", {
+    version: 1,
     key: "max_events",
     params: { start_hour: 5, end_hour: 22, max_events: 4 },
     explanation: "{measured} deliveries were recorded before {start_hour}:00 or after {end_hour}:00. The limit is {threshold}.",
@@ -174,34 +203,36 @@ export const RULES = [
       { param: "end_hour", label: "Working day ends", unit: "hour", min: 12, max: 24, step: 1 },
     ],
     near_misses: [4, 3, 3, 2],
-    starter_enabled: false,
   }),
   rule("R-SYNC-01", {
+    version: 2,
     key: "max_wait_hours",
-    params: { max_wait_hours: 24 },
-    explanation: "A record waited {measured} hours to sync. The limit is {threshold}.",
-    innocent_reason: "The area may have had no network.",
+    params: { max_wait_hours: 24, flag_no_sync: true },
+    explanation: "This worker's records were off the server for {measured} hours. The limit is {threshold}.",
+    innocent_reason: "The area may have had no network, or the worker may have had a day off.",
     tunable: [{ param: "max_wait_hours", label: "Longest a record may wait to reach the server", unit: "hours", min: 1, max: 72, step: 1 }],
     near_misses: [20, 18, 12],
-    starter_enabled: false,
   }),
   rule("R-SKIP-01", {
+    version: 3,
     key: "max_uncovered_pct",
-    params: { max_uncovered_pct: 20 },
-    explanation: "{measured}% of the target has no recorded visit. The limit is {threshold}%.",
-    innocent_reason: "Another team may be covering the area.",
-    tunable: [{ param: "max_uncovered_pct", label: "Largest share of the target that may have no recorded visit", unit: "%", min: 5, max: 80, step: 1 }],
+    params: { max_uncovered_pct: 20, round_days: 5, household_round_days: 10 },
+    explanation: "{measured}% of the children or households expected by this day of the round have no recorded visit. The limit is {threshold}%.",
+    innocent_reason: "The target may be out of date, or another team may be covering the area.",
+    tunable: [
+      { param: "max_uncovered_pct", label: "Largest share of the expected visits with no record", unit: "%", min: 5, max: 80, step: 1 },
+      { param: "round_days", label: "Days in a round", unit: "days", min: 1, max: 15, step: 1 },
+    ],
     near_misses: [18, 15, 12],
-    starter_enabled: false,
   }),
   rule("R-DUP-01", {
-    key: "max_records_per_day",
-    params: { max_records_per_day: 1 },
-    explanation: "The same beneficiary was recorded {measured} times in one day.",
-    innocent_reason: "The campaign may give more than one product.",
-    tunable: [],
+    version: 2,
+    key: "max_repeats",
+    params: { max_repeats: 0 },
+    explanation: "{measured} repeat(s) in one day: records for children who already had one. No repeat is allowed.",
+    innocent_reason: "The phone may have saved a record twice, or the family may have moved between two workers.",
+    tunable: [{ param: "max_repeats", label: "Repeats allowed in a day", unit: "repeats", min: 0, max: 10, step: 1 }],
     near_misses: [],
-    starter_enabled: false,
   }),
 ];
 
@@ -226,7 +257,7 @@ export const FLAG_SCRIPT = [
     actions: [{ at: "09:05", by: "sup-aisha", action: "START_REVIEW", note: "Asking the team lead whether an early round was approved." }],
   },
   { id: 1003, rule: "R-RATE-01", worker: wref(142), area: "d1/b1/a1/", measured: 28, event: "10:38", detected: "10:42", actions: [] },
-  { id: 1004, rule: "R-AREA-01", worker: wref(77), area: "d1/b1/a3/", measured: 64, event: "09:58", detected: "10:05", actions: [] },
+  { id: 1004, rule: "R-LOAD-01", worker: wref(77), area: "d1/b1/a3/", measured: 18.5, event: "09:58", detected: "10:05", actions: [] },
   {
     id: 1005, rule: "R-RATE-01", worker: wref(150), area: "d1/b1/a2/", measured: 22, event: "09:10", detected: "09:15",
     actions: [{ at: "09:40", by: "sup-aisha", action: "DISMISS", reason_code: "BULK_ENTRY", note: "Entered at the health post after the round." }],
@@ -236,17 +267,17 @@ export const FLAG_SCRIPT = [
     actions: [{ at: "08:50", by: "sup-aisha", action: "DISMISS", reason_code: "THRESHOLD_TOO_STRICT", note: "Dense market street; 21 in 10 minutes is normal here." }],
   },
   {
-    id: 1007, rule: "R-AREA-01", worker: wref(90), area: "d1/b1/a2/", measured: 55, event: "07:45", detected: "07:50",
+    id: 1007, rule: "R-HOURS-01", worker: wref(90), area: "d1/b1/a2/", measured: 5, event: "04:55", detected: "05:20",
     actions: [
       { at: "08:05", by: "sup-aisha", action: "START_REVIEW" },
-      { at: "08:30", by: "sup-aisha", action: "DISMISS", reason_code: "GPS_ERROR", note: "GPS drifts near the river bank; the homes are inside the ward." },
+      { at: "08:30", by: "sup-aisha", action: "DISMISS", reason_code: "APPROVED_HOURS", note: "The team lead approved an early start for the market day." },
     ],
   },
   {
-    id: 1008, rule: "R-DUP-01", worker: wref(142), area: "d1/b1/a1/", measured: 2, event: "10:02", detected: "10:10",
+    id: 1008, rule: "R-LOAD-01", worker: wref(64), area: "d1/b1/a1/", measured: 12, event: "10:02", detected: "10:10",
     actions: [
       { at: "10:20", by: "sup-aisha", action: "START_REVIEW" },
-      { at: "10:35", by: "sup-aisha", action: "CONFIRM", context: { contact_made: "CALL", finding: "Same beneficiary entered twice by mistake; one product given." } },
+      { at: "10:35", by: "sup-aisha", action: "CONFIRM", context: { contact_made: "CALL", finding: "Borrowed packs from the next team; the transfer was never recorded." } },
     ],
   },
   {
@@ -264,14 +295,14 @@ export const FLAG_SCRIPT = [
   { id: 1011, rule: "R-SYNC-01", worker: wref(230), area: "d1/b2/a4/", measured: 30, event: "07:10", detected: "07:12", actions: [] },
   { id: 1012, rule: "R-RATE-01", worker: wref(101), area: "d1/b1/a2/", measured: 23, event: "10:51", detected: "10:55", actions: [] },
   // Released while the replay runs.
-  { id: 1013, rule: "R-AREA-01", worker: wref(55), area: "d1/b1/a1/", measured: 71, event: "11:32", detected: "11:40", actions: [] },
+  { id: 1013, rule: "R-LOAD-01", worker: wref(55), area: "d1/b1/a1/", measured: 100, event: "11:32", detected: "11:40", never_issued: true, actions: [] },
   { id: 1014, rule: "R-RATE-01", worker: wref(199), area: "d1/b2/a5/", measured: 27, event: "12:16", detected: "12:20", actions: [] },
-  { id: 1015, rule: "R-DUP-01", worker: wref(203), area: "d1/b1/a2/", measured: 3, event: "12:58", detected: "13:05", actions: [] },
+  { id: 1015, rule: "R-LOAD-03", worker: wref(203), area: "d1/b1/a2/", measured: 4.5, event: "12:58", detected: "13:05", actions: [] },
   { id: 1016, rule: "R-SYNC-01", worker: wref(120), area: "d1/b1/a3/", measured: 25, event: "14:08", detected: "14:10", actions: [] },
   { id: 1022, rule: "R-RATE-01", worker: wref(177), area: "d1/b1/a3/", measured: 22, event: "15:26", detected: "15:30", actions: [] },
   { id: 1017, rule: "R-LOAD-01", worker: wref(142), area: "d1/b1/a1/", measured: 9.4, event: "19:00", detected: "19:45", actions: [] },
   { id: 1018, rule: "R-SKIP-01", worker: null, area: "d1/b1/a3/", measured: 34, event: "19:00", detected: "19:45", actions: [] },
-  { id: 1019, rule: "R-LOAD-01", worker: wref(221), area: "d1/b2/a5/", measured: 6.2, event: "19:00", detected: "19:45", actions: [] },
+  { id: 1019, rule: "R-LOAD-02", worker: wref(221), area: "d1/b2/a5/", measured: 26, event: "19:00", detected: "19:45", actions: [] },
   { id: 1020, rule: "R-SKIP-01", worker: null, area: "d1/b1/a2/", measured: 22, event: "19:00", detected: "19:45", actions: [] },
   { id: 1021, rule: "R-HOURS-01", worker: wref(188), area: "d1/b2/a4/", measured: 5, event: "22:20", detected: "22:30", actions: [] },
 ];
