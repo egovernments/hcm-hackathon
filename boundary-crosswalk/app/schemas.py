@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
 
 Name = Field(min_length=1, max_length=128)
 
@@ -16,18 +16,63 @@ class BoundarySubject(BaseModel):
     label: str | None = Field(default=None, min_length=1, max_length=128)
 
 
+class ProjectSubject(BaseModel):
+    kind: Literal["project"]
+    projectId: str = Name
+    hierarchyType: str | None = Field(default=None, min_length=1, max_length=128)
+    label: str | None = Field(default=None, min_length=1, max_length=128)
+
+
+class CampaignSubject(BaseModel):
+    """Either a root project, taken with its descendants, or a set of project ids."""
+
+    kind: Literal["campaign"]
+    rootProjectId: str | None = Field(default=None, min_length=1, max_length=128)
+    projectIds: list[str] | None = Field(default=None, min_length=1)
+    hierarchyType: str | None = Field(default=None, min_length=1, max_length=128)
+    label: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @model_validator(mode="after")
+    def one_form(self) -> CampaignSubject:
+        if (self.rootProjectId is None) == (self.projectIds is None):
+            raise ValueError("give either rootProjectId or projectIds")
+        return self
+
+
+def _kind(value: Any) -> str:
+    kind = value.get("kind") if isinstance(value, dict) else getattr(value, "kind", None)
+    return kind or "boundary"
+
+
+Subject = Annotated[
+    Annotated[BoundarySubject, Tag("boundary")]
+    | Annotated[ProjectSubject, Tag("project")]
+    | Annotated[CampaignSubject, Tag("campaign")],
+    Discriminator(_kind),
+]
+
+
+class Window(BaseModel):
+    """Dates like 2026-03-01, both counted. Either may be left out."""
+
+    model_config = ConfigDict(populate_by_name=True)
+    start: str | None = Field(default=None, alias="from")
+    end: str | None = Field(default=None, alias="to")
+
+
 class Signed(BaseModel):
     RequestInfo: dict[str, Any] = Field(default_factory=dict)
     tenantId: str = Name
 
 
 class FootprintRequest(Signed):
-    subject: BoundarySubject
+    subject: Subject
     includeAtoms: bool = False
 
 
 class CompareRequest(Signed):
-    subjects: list[BoundarySubject] = Field(min_length=2)
+    subjects: list[Subject] = Field(min_length=2)
+    window: Window | None = None
     includeAtoms: bool = False
 
 
@@ -42,5 +87,5 @@ class Target(BaseModel):
 
 
 class TranslateRequest(Signed):
-    subject: BoundarySubject
+    subject: Subject
     target: Target

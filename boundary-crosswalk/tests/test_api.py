@@ -105,3 +105,26 @@ def test_live_mode_asks_for_a_token_before_calling_hcm():
     response = post(client, "/locate", code="V01", hierarchyTypes=["HEALTH"])
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "NOT_SIGNED_IN"
+
+
+def test_campaign_and_project_subjects_over_http(client):
+    subjects = [
+        {
+            "kind": "campaign",
+            "rootProjectId": "bn-root",
+            "hierarchyType": "HEALTH",
+            "label": "nets",
+        },
+        {"kind": "project", "projectId": "smc-hub2", "label": "hub project"},
+        {"hierarchyType": "SCHOOLS", "code": "C_RIVER", "label": "school"},
+    ]
+    window = {"from": "2026-03-01", "to": "2026-03-31"}
+    response = post(client, "/compare", subjects=subjects, window=window)
+    assert response.status_code == 200
+    body = response.json()
+    assert [s["kind"] for s in body["subjects"]] == ["campaign", "project", "boundary"]
+    everyone = next(z for z in body["zones"] if len(z["subjects"]) == 3)
+    assert (everyone["units"], everyone["overlapDays"]) == (2, 12)
+    assert body["outsideWindow"] == []
+    assert post(client, "/footprint", subject={"kind": "household"}).status_code == 422
+    assert post(client, "/footprint", subject={"kind": "campaign"}).status_code == 422

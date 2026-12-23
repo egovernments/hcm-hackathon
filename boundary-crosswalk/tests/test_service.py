@@ -85,7 +85,7 @@ def test_a_caller_allowed_relationships_only_is_served_without_definitions(cache
     assert result["subjects"][0]["boundaryType"] == "HEALTH_FACILITY"
     assert source.definition_calls == 0
     assert locate(service, "distributor", ["HEALTH"])["trees"][0]["found"] is True
-    with pytest.raises(CrosswalkError, match="name them in hierarchyTypes") as error:
+    with pytest.raises(CrosswalkError, match="name the hierarchy type") as error:
         locate(service, "distributor", "all")
     assert error.value.status == 401
 
