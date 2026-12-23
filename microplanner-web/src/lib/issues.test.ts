@@ -147,3 +147,95 @@ describe("readEvidence", () => {
     expect(readEvidence(makeIssue({ evidence: { current: { vehicle: 3 }, baseline: "x" } }))).toEqual({});
   });
 });
+
+// Added with the "decide a whole kind" feature: a second import keeps the lines above untouched.
+import { canAcceptAll, canRejectAll, changesTotals, groupByRule, whatToDo } from "./issues";
+
+describe("one answer for a whole kind", () => {
+  const fix = { command: "set_override", location_id: "loc_site_a1", field: "transport_mode", value: "tricycle" };
+
+  it("groups by rule: blocking kinds first, then the larger, then by rule name", () => {
+    const groups = groupByRule([
+      makeIssue({ id: "a1", rule: "transport_suggestion" }),
+      makeIssue({ id: "b1", rule: "closer_site" }),
+      makeIssue({ id: "a2", rule: "transport_suggestion" }),
+      makeIssue({ id: "c1", rule: "missing_from_file", severity: "blocking" }),
+      makeIssue({ id: "d1", rule: "add_booth" }),
+    ]);
+    expect(groups.map((g) => g.rule)).toEqual([
+      "missing_from_file",
+      "transport_suggestion",
+      "add_booth",
+      "closer_site",
+    ]);
+    expect(groups[1]?.issues.map((i) => i.id)).toEqual(["a1", "a2"]);
+    expect(groupByRule([])).toEqual([]);
+  });
+
+  it("accepts all only when each issue has a fix that needs nothing more", () => {
+    const withFix = (id: string) => makeIssue({ id, suggested_fix: fix });
+    expect(canAcceptAll({ rule: "transport_suggestion", issues: [withFix("1"), withFix("2")] })).toBe(true);
+    expect(canAcceptAll({ rule: "boundary_unmatched", issues: [withFix("1")] })).toBe(false);
+    expect(canAcceptAll({ rule: "missed_settlement", issues: [withFix("1")] })).toBe(false);
+    expect(canAcceptAll({ rule: "transport_suggestion", issues: [withFix("1"), makeIssue({ id: "2" })] })).toBe(false);
+    const noPeople = makeIssue({ id: "3", suggested_fix: { command: "add_settlement", population: null } });
+    expect(canAcceptAll({ rule: "village_not_in_plan", issues: [withFix("1"), noPeople] })).toBe(false);
+  });
+
+  it("rejects all for any kind a user may decide", () => {
+    expect(canRejectAll({ rule: "transport_suggestion", issues: [makeIssue()] })).toBe(true);
+    expect(canRejectAll({ rule: "missed_settlement", issues: [makeIssue()] })).toBe(true);
+    expect(canRejectAll({ rule: "boundary_unmatched", issues: [makeIssue()] })).toBe(false);
+    expect(canRejectAll({ rule: "calculation_failed", issues: [makeIssue()] })).toBe(false);
+  });
+
+  it("knows the kinds that change the totals", () => {
+    expect(changesTotals("missing_from_file")).toBe(true);
+    expect(changesTotals("source_gap_golden")).toBe(true);
+    expect(changesTotals("add_booth")).toBe(true);
+    expect(changesTotals("transport_suggestion")).toBe(false);
+  });
+
+  it("says what to do for issues without a fix", () => {
+    expect(whatToDo("coordinates_far_away")).toMatch(/put the village on the map/);
+    expect(whatToDo("default_value_used")).toMatch(/set it/);
+    expect(whatToDo("village_without_population")).toMatch(/Replace this file/);
+    expect(whatToDo("transport_suggestion")).toBeNull();
+  });
+});
+
+describe("new rules, fixes and evidence", () => {
+  it("counts the places of a fix of many positions", () => {
+    const fix = readFix(
+      makeIssue({
+        suggested_fix: {
+          command: "set_positions",
+          positions: [
+            { location_id: "loc_1", latitude: 1, longitude: 2 },
+            { location_id: "loc_2", latitude: 3, longitude: 4 },
+            { location_id: "loc_3", latitude: 5, longitude: 6 },
+          ],
+        },
+      }),
+    );
+    expect(fix?.command).toBe("set_positions");
+    expect(fix?.places).toBe(3);
+    expect(readFix(makeIssue({ suggested_fix: { command: "set_override" } }))?.places).toBeUndefined();
+  });
+
+  it("reads an approximate place and the row of the file", () => {
+    expect(readEvidence(makeIssue({ evidence: { approximate: true, row_in_file: 14 } }))).toEqual({
+      approximate: true,
+      rowInFile: 14,
+    });
+    expect(readEvidence(makeIssue({ evidence: { approximate: "yes", row_in_file: "14" } }))).toEqual({});
+  });
+
+  it("names the new rules", () => {
+    expect(ruleLabel("last_site_place")).toBe("Same place as last time");
+    expect(ruleLabel("coordinates_swapped")).toBe("Latitude and longitude swapped");
+    expect(ruleLabel("coordinates_far_away")).toBe("Coordinates far away");
+    expect(ruleLabel("default_value_used")).toBe("Value assumed");
+    expect(ruleLabel("village_without_population")).toBe("No population in the file");
+  });
+});
