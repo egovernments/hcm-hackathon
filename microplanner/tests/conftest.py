@@ -16,6 +16,7 @@ from app.adapters.db.migrate import recreate_database, upgrade
 from app.adapters.db.models import CampaignTemplate
 from app.adapters.hcm.boundary import StaticBoundarySource
 from app.adapters.llm.fake import FakeLLM
+from app.adapters.storage import LocalFileStore
 from app.api.main import create_app
 from app.core.config import ConfigurationError, get_settings
 from app.pipeline.builder import build_graph
@@ -121,6 +122,11 @@ def llin_template(db: Session) -> CampaignTemplate:
     """Templates loaded from app/profiles/, returns the active LLIN one."""
     sync_templates(db, get_settings().profiles_dir)
     return next(t for t in active_templates(db) if t.code == "llin_mass_campaign")
+
+
+@pytest.fixture
+def file_store(tmp_path: Path) -> LocalFileStore:
+    return LocalFileStore(tmp_path)
 
 
 @pytest.fixture

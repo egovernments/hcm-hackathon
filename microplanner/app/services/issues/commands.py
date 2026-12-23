@@ -75,8 +75,15 @@ def raise_issue(session: Session, microplan_id: str, new: NewIssue) -> Issue:
         where=Issue.status == IssueStatus.OPEN.value,  # decided issues are left alone
     )
     session.execute(stmt)
-    found = select(Issue).where(Issue.microplan_id == microplan_id, Issue.dedupe_key == new.dedupe_key)
-    return session.scalars(found, execution_options={"populate_existing": True}).one()
+    issue = find_issue(session, microplan_id, new.dedupe_key)
+    assert issue is not None
+    return issue
+
+
+def find_issue(session: Session, microplan_id: str, dedupe_key: str) -> Issue | None:
+    """The issue for one finding, as it is in the database now."""
+    stmt = select(Issue).where(Issue.microplan_id == microplan_id, Issue.dedupe_key == dedupe_key)
+    return session.scalar(stmt, execution_options={"populate_existing": True})
 
 
 def list_issues(session: Session, microplan_id: str) -> list[Issue]:

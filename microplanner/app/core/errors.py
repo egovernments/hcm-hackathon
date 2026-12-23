@@ -1,4 +1,4 @@
-"""Errors a command can raise. The API turns them into HTTP codes (404 / 409 / 422) in one place."""
+"""Errors a command can raise. The API turns them into HTTP codes (404 / 409 / 413 / 422) in one place."""
 
 from __future__ import annotations
 
@@ -13,6 +13,10 @@ class NotFoundError(DomainError):
 
 class ConflictError(DomainError):
     """The request clashes with the current state, e.g. deciding an issue twice (HTTP 409)."""
+
+
+class TooLargeError(DomainError):
+    """The uploaded file is over the size limit (HTTP 413)."""
 
 
 class InvalidInputError(DomainError):

@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     hcm_auth_token: str | None = None
 
     # --- Storage ---
-    upload_dir: Path = Path("var/uploads")
+    storage_dir: Path = PROJECT_DIR / "var"  # uploaded files go to <storage_dir>/uploads/<plan>/
     checkpointer: Literal["memory", "postgres"] = "memory"
     # Our own Postgres + PostGIS (D18). No default on purpose: it is environment-specific and holds a
     # password. Local value: see .env.example. Read it through require_database_url().

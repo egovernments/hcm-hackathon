@@ -78,7 +78,7 @@ def create_plan(body: CreatePlan) -> dict[str, Any]:
 async def upload_files(plan_id: str, files: list[UploadFile]) -> dict[str, Any]:
     if plan_id not in _plans:
         raise HTTPException(404, "unknown plan")
-    folder = _settings.upload_dir / plan_id
+    folder = _settings.storage_dir / "uploads" / plan_id
     folder.mkdir(parents=True, exist_ok=True)
     stored = []
     for f in files:
