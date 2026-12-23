@@ -5,7 +5,7 @@ import http from "node:http";
 import { deflateRawSync } from "node:zlib";
 import { createApp } from "../app.js";
 import { readForm, replyTo } from "../lib/ask.js";
-import { createPlanReader, createReader } from "../lib/claude.js";
+import { createKindReader, createPlanReader, createReader } from "../lib/claude.js";
 import { momentInZone } from "../lib/dates.js";
 import { districtFinder, parseCsv, readCampaignCsv, readDate } from "../lib/csv.js";
 import { readUpload } from "../lib/files.js";
@@ -87,14 +87,14 @@ test("ICS uses exclusive end dates, escapes text and folds long lines", () => {
   assert.equal(fold("x".repeat(200)).replaceAll("\r\n ", ""), "x".repeat(200));
 });
 
-const start = async (t, { readQuestion = null, readPlan = null, createDraft = null, mail = true } = {}) => {
+const start = async (t, { readQuestion = null, readPlan = null, readKind = null, createDraft = null, mail = true } = {}) => {
   const store = openStore(":memory:");
   const orgs = await seed(store, { today: TODAY });
   const inbox = [];
   const config = { timeZone: "Asia/Kolkata", windowDays: 7, publicUrl: "http://localhost" };
   const mailer = mail ? { sendMail: async (m) => { inbox.push(m); } } : null;
   const notifier = createNotifier({ store, mailer, from: "calendar@example.org", publicUrl: config.publicUrl, windowDays: 7, today: () => TODAY });
-  const server = createApp({ store, notifier, config, readQuestion, readPlan, createDraft, now: () => NOW });
+  const server = createApp({ store, notifier, config, readQuestion, readPlan, readKind, createDraft, now: () => NOW });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => { server.close(); server.closeAllConnections(); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -416,7 +416,7 @@ test("hiding an HCM campaign removes its overlaps, so they do not count as acted
 });
 
 test("an AI assistant can ask what is coming and check dates, and gets clear errors", async (t) => {
-  const { base } = await start(t);
+  const { base, store, signedIn } = await start(t);
   const child = spawn(process.execPath, [new URL("../mcp.js", import.meta.url).pathname], { env: { ...process.env, CALENDAR_URL: base } });
   t.after(() => child.kill());
   let id = 0, buffer = "";
@@ -425,12 +425,26 @@ test("an AI assistant can ask what is coming and check dates, and gets clear err
   const ask = (method, params) => new Promise((resolve) => { waiting.set(++id, resolve); child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`); });
   const use = async (name, args) => (await ask("tools/call", { name, arguments: args })).result;
   assert.equal((await ask("initialize", {})).result.serverInfo.name, "campaign-calendar");
-  assert.equal((await ask("tools/list")).result.tools.length, 2);
+  assert.equal((await ask("tools/list")).result.tools.length, 4);
   const coming = JSON.parse((await use("whats_coming", { district: "ashwati" })).content[0].text);
   assert.ok(coming.campaigns.some((x) => x.source === "HCM") && coming.overlaps.length);
   const checked = JSON.parse((await use("check_dates", { district: "Ashwati", category: "Polio", start: "2027-01-22", end: "2027-01-24" })).content[0].text);
   assert.ok(checked.overlaps.length && checked.suggestion.start);
   assert.match((await use("whats_coming", { district: "Atlantis" })).content[0].text, /Known districts: Ashwati/);
+  const tool = async (name, args) => JSON.parse((await use(name, args)).content[0].text);
+  const { free } = await tool("find_free_dates", { district: "Ashwati", days: 3, from: "2027-01-20" });
+  assert.ok(free.start >= "2027-01-20" && new Date(free.end) - new Date(free.start) === 2 * 86400000);
+  assert.deepEqual((await tool("check_dates", { district: "Ashwati", category: "Polio", ...free })).overlaps, []); // both tools agree
+  for (const wrong of [{ days: 0 }, { days: 2.5 }, { from: "2027-02-30" }, { from: "soon" }]) assert.ok((await use("find_free_dates", { district: "Ashwati", ...wrong })).isError);
+  assert.ok((await use("list_open_clashes", { district: "Atlantis" })).isError);
+  const before = await tool("list_open_clashes", {}), here = await tool("list_open_clashes", { district: "Ashwati" });
+  assert.ok(before.count > 0 && here.count <= before.count && here.clashes.every((x) => x.districts.includes("Ashwati") && x.campaigns.length === 2));
+  const cell = await signedIn("State Coordination Cell"), clash = store.overlaps(7).find((o) => o.type === "clash" && o.end >= TODAY);
+  const decide = async (decision) => { assert.equal((await cell("POST", "/api/overlaps/decision", { key: clash.key, decision })).status, 200); return tool("list_open_clashes", {}); };
+  const moving = await decide("clash");
+  assert.deepEqual([moving.count, moving.clashes.filter((x) => /date change was agreed/.test(x.state)).length], [before.count, 1]); // open until the dates move
+  assert.equal((await decide("dismissed")).count, before.count - 1);
+  assert.ok(!JSON.stringify(await tool("list_open_clashes", {})).includes(store.workers()[0].name));
   assert.equal((await ask("nope")).error.code, -32601);
 });
 
@@ -1294,7 +1308,7 @@ test("the same campaign type comes first, then similar work, and everyone else i
   assert.deepEqual([smc.because.category, smc.past, "work" in smc], ["Seasonal malaria chemoprevention", 2, false]); // the reason is the work that fits, not the latest
 });
 
-test("a new campaign type needs its kind of work once, and Other is never the same type", () => {
+test("a new campaign type matches once its kind of work is known, and Other is never the same type", () => {
   const paracetamol = { ...DEWORMING, category: "Paracetamol" }, all = [worker("smc", "home", did("Seasonal malaria chemoprevention")), worker("other", "home", did("Other"))];
   assert.equal(findWorkers(all, { campaign: paracetamol }).match.length, 0);
   const chosen = new Map([["paracetamol", "oral"]]);
@@ -1316,14 +1330,14 @@ test("only coordinators see workers, only for HCM campaigns, and a message is ke
   const trust = await signedIn("Child Health Trust"), cell = await signedIn("State Coordination Cell");
   const tell = async (call, x = id) => (await call("GET", "/api/campaigns")).json.campaigns.find((c) => c.id === x).tell;
   const own = (await trust("POST", "/api/campaigns", { ...CAMPAIGN, category: "Deworming" })).json.id;
-  for (const path of ["find", "tell", "kind"]) {
+  for (const path of ["find", "tell", "suggest"]) {
     assert.equal((await client()("POST", `/api/workers/${path}`, { campaign: id })).status, 401);
     for (const campaign of [id, own]) assert.equal((await trust("POST", `/api/workers/${path}`, { campaign })).status, 403);
     assert.equal((await cell("POST", `/api/workers/${path}`, { campaign: own })).status, 409);
   }
   assert.deepEqual([await tell(client()), await tell(trust), await tell(trust, own), await tell(cell, own), (await tell(cell)).count], [undefined, undefined, undefined, undefined, 0]);
   const found = (await cell("POST", "/api/workers/find", { campaign: id })).json;
-  assert.deepEqual([found.kind, found.known], ["oral", true]);
+  assert.equal(found.kind, "oral");
   assert.ok(found.match.length && found.match.every((w) => w.district === "DEMO_SAGARA" && ["same", "similar"].includes(w.fit)));
   assert.ok(found.further.length && [...found.nearby, ...found.further].every((w) => w.district !== "DEMO_SAGARA"));
   const workers = found.match.slice(0, 2).map((w) => w.id);
@@ -1338,6 +1352,44 @@ test("only coordinators see workers, only for HCM campaigns, and a message is ke
   const before = store.workers();
   seedWorkers(store, TODAY);
   assert.deepEqual(store.workers(), before);
+});
+
+test("the AI works out the kind of work once, from the type alone, and our own list wins", async (t) => {
+  const asked = [];
+  let answer = null;
+  const { store, signedIn } = await start(t, { readKind: async (...sent) => { asked.push(sent); if (!answer) throw new Error("down"); return answer; } });
+  const id = hcmRound(store, { category: "Albendazole round" }), cell = await signedIn("State Coordination Cell"), trust = await signedIn("Child Health Trust");
+  const post = (path) => cell("POST", `/api/workers/${path}`, { campaign: id }), find = async () => (await post("find")).json;
+  assert.equal((await trust("POST", "/api/workers/suggest", { campaign: id })).status, 403);
+  assert.deepEqual([(await find()).kind, (await find()).canSuggest, asked.length], [null, true, 0]);
+  assert.equal((await post("suggest")).status, 502);
+  const without = await find();
+  assert.ok(without.canSuggest && !without.match.length && without.others.length); // a failure is not kept, and everyone in the area is still listed
+  answer = { kind: "oral" };
+  await post("suggest"); await post("suggest");
+  assert.deepEqual(asked, [["Albendazole round"], ["Albendazole round"]]); // the failure and one answer
+  const found = await find();
+  assert.deepEqual([found.kind, found.canSuggest], ["oral", false]);
+  assert.ok(found.match.length && found.match.every((w) => w.fit === "similar"));
+  for (const [category, reply] of [["Td booster", { kind: "juggling" }], ["House spraying", { kind: null }]]) {
+    hcmRound(store, { category }); answer = reply;
+    await post("suggest");
+    assert.deepEqual([(await find()).kind, (await find()).canSuggest], [null, false]);
+  }
+  store.saveWorkKind("polio", "items");
+  for (const [category, kind] of [["Other", null], ["Polio", "oral"]]) {
+    hcmRound(store, { category });
+    const n = asked.length, before = await find();
+    await post("suggest");
+    assert.deepEqual([before.kind, before.canSuggest, asked.length], [kind, false, n]);
+  }
+
+  let sent, reply = { stop_reason: "end_turn", content: [{ type: "text", text: '{"kind":"oral"}' }] };
+  const reader = createKindReader({ client: { beta: { messages: { create: async (r) => { sent = r; return reply; } } } }, key: "sk-ant-x" });
+  assert.equal((await reader("Paracetamol")).kind, "oral");
+  assert.equal(sent.messages[0].content, '{"campaign_type":"Paracetamol"}');
+  reply = { stop_reason: "refusal", content: [] };
+  await assert.rejects(reader("Paracetamol"));
 });
 
 test("workers with an email address get the message, and nobody sees the address", async (t) => {
@@ -1358,17 +1410,6 @@ test("workers with an email address get the message, and nobody sees the address
   const quiet = await start(t, { mail: false }), other = hcmRound(quiet.store), call = await quiet.signedIn("State Coordination Cell");
   quiet.store.run("UPDATE workers SET email = 'worker@example.org'");
   assert.deepEqual((await call("POST", "/api/workers/tell", { campaign: other, workers: [first.id], message: "Hi" })).json, { count: 1, emailed: 0, failed: 0 });
-});
-
-test("a coordinator chooses the kind of work for a new campaign type, and it is remembered", async (t) => {
-  const { store, signedIn } = await start(t), id = hcmRound(store, { category: "Paracetamol" }), cell = await signedIn("State Coordination Cell");
-  const find = async () => (await cell("POST", "/api/workers/find", { campaign: id })).json, choose = async (kind) => (await cell("POST", "/api/workers/kind", { campaign: id, kind })).status;
-  assert.deepEqual([(await find()).kind, (await find()).match.length], [null, 0]);
-  assert.deepEqual([await choose("juggling"), await choose("constructor"), await choose(["oral"]), await choose("oral")], [400, 400, 400, 200]);
-  const found = await find();
-  assert.ok(found.kind === "oral" && !found.known && found.match.length && found.match.every((w) => w.fit === "similar"));
-  hcmRound(store, { category: "Polio" });
-  assert.equal(await choose("items"), 400);
 });
 
 test("workers from other districts are listed nearest first, within a limit the person can change", async (t) => {
