@@ -48,7 +48,7 @@ export function dateLine(rows, today, foot) {
   const area = (s, e) => `left:${at(s)}%;width:${Math.max(0, at(e) - at(s))}%`;
   const lane = (c) => el('div', { class: 'lane' },
     el('div', { class: 'lane-name' }, badge(c, 16), el('span', {}, el('b', { text: c.name }), el('span', { class: 'sub', text: `${spanShort(c.start, c.end)}, ${who(c.organisation)}` }))),
-    el('div', { class: 'track' }, tip(el('i', { class: 'bar', style: `${area(day(c.start), day(c.end) + 1)};background:${GROUPS[diseaseOf(c)].colour}` }), c.name, span(c.start, c.end), who(c.organisation))));
+    el('div', { class: 'track' }, tip(el('i', { class: 'bar', style: `${area(day(c.start), day(c.end) + 1)};--c:${GROUPS[diseaseOf(c)].colour};--t:${GROUPS[diseaseOf(c)].tint}` }), c.name, span(c.start, c.end), who(c.organisation))));
   // The days both share, or the few days that lie between them.
   const joined = (r) => {
     if (r.start && r.end) return el('i', { class: 'shared', style: area(day(r.start), day(r.end) + 1) });
@@ -56,20 +56,22 @@ export function dateLine(rows, today, foot) {
     return r.gapDays > 0 ? el('i', { class: 'shared apart', style: area(day(x.end) + 1, day(y.start)) }) : null;
   };
   return el('div', { class: 'dateline' },
-    el('div', { class: 'axis', 'aria-hidden': 'true' }, el('div', { class: 'track' }, ticks(from, to - 1).map((n) => el('span', { style: `left:${at(n)}%`, text: n === from ? 'Today' : date(iso(n), false) })))),
-    el('ol', {}, rows.map((r) => el('li', {}, el('div', { class: 'over' }, urgency(r.when), el('b', { text: `Begins ${inDays(r.beginsInDays).replace('begins ', '').replace('has begun', 'before today')}` }), el('span', { class: 'sub', text: known(r.waitingDays) ? `waiting ${count(r.waitingDays, 'day')}` : 'waiting time not known' })),
+    el('div', { class: 'axis', 'aria-hidden': 'true' }, el('div', { class: 'track' }, ticks(from, to - 1).filter((n) => at(n) < 93).map((n) => el('span', { style: `left:${at(n)}%`, text: n === from ? 'Today' : date(iso(n), false) })))),
+    el('ol', {}, rows.map((r) => el('li', {}, el('div', { class: 'over' }, urgency(r.when), el('b', { text: `Begins ${inDays(r.beginsInDays).replace('begins ', '').replace('has begun', 'before today')}` }), el('span', { class: 'sub', text: waited(r, 'waiting ') })),
       el('div', { class: 'lanes' }, lane(r.a), lane(r.b), el('div', { class: 'both', 'aria-hidden': 'true' }, joined(r))), foot(r)))));
 }
+
+const waited = (r, before = '') => (!known(r.waitingDays) ? 'waiting time not known' : r.waitingDays === 0 ? 'found today' : `${before}${count(r.waitingDays, 'day')}`);
 
 // ---- How long each open overlap has waited, the longest first
 export function waits(rows, open) {
   if (!rows.length) return el('p', { class: 'none', text: 'No open overlap to show.' });
   const sorted = [...rows].sort((p, q) => (q.waitingDays ?? -1) - (p.waitingDays ?? -1));
-  const most = Math.max(1, sorted[0].waitingDays ?? 0);
-  return el('ol', { class: 'waits' }, sorted.slice(0, 6).map((r) => el('li', {},
+  const most = sorted[0].waitingDays ?? 0;
+  return el('ol', { class: most ? 'waits' : 'waits fresh' }, sorted.slice(0, 6).map((r) => el('li', {},
     el('button', { type: 'button', class: 'name', text: `${r.a.name} and ${r.b.name}`, onclick: () => open(r) }),
-    el('span', { class: 'track', 'aria-hidden': 'true' }, known(r.waitingDays) && el('i', { class: r.when, style: `width:${(r.waitingDays / most) * 100}%` })),
-    el('b', { class: known(r.waitingDays) ? null : 'dim', text: known(r.waitingDays) ? count(r.waitingDays, 'day') : UNKNOWN }),
+    el('span', { class: 'track', 'aria-hidden': 'true' }, r.waitingDays > 0 && el('i', { class: r.when, style: `width:${(r.waitingDays / most) * 100}%` })),
+    el('b', { class: known(r.waitingDays) ? null : 'dim', text: known(r.waitingDays) ? waited(r) : UNKNOWN }),
     el('span', { class: 'when' }, urgency(r.when), el('span', { class: 'sub', text: `Begins ${inDays(r.beginsInDays).replace('begins ', '').replace('has begun', 'before today')}` })))));
 }
 
@@ -100,7 +102,7 @@ export function grid({ load, byMonth }, open) {
 export function bars(title, items, { name = (x) => first(x.name), colour = () => null, most = 5, of = null, open = null } = {}) {
   const top = of ?? Math.max(1, ...items.map((x) => x.count));
   const line = (x) => el('li', {}, open ? el('button', { type: 'button', class: 'name', text: name(x), onclick: () => open(x) }) : el('span', { text: name(x) }),
-    el('span', { class: 'track', 'aria-hidden': 'true' }, el('i', { style: `width:${(x.count / top) * 100}%${colour(x) ? `;background:${colour(x)}` : ''}` })), el('b', { text: of ? `${num(x.count)} of ${num(of)}` : num(x.count) }));
+    el('span', { class: 'track', 'aria-hidden': 'true' }, x.count > 0 && el('i', { style: `width:${(x.count / top) * 100}%${colour(x) ? `;background:${colour(x)}` : ''}` })), el('b', { text: of ? `${num(x.count)} of ${num(of)}` : num(x.count) }));
   return el('div', { class: 'bars' }, title && el('h3', { text: title }), items.length ? el('ul', {}, items.slice(0, most).map(line)) : el('p', { class: 'none', text: 'Nothing yet.' }));
 }
 // One bar in parts, for things that add up to a whole. The words and numbers stand under it.

@@ -13,7 +13,7 @@ npm run demo
 ```
 Open http://localhost:8090. All campaigns there are made up. It works without a Claude key: short English questions, answered without AI. With `ANTHROPIC_API_KEY` set, Claude answers, in the language of the question. The words on the screen come in English, Hindi, French, Portuguese, Swahili, Arabic and Spanish.
 
-**How it works**, at the top of the page, shows what happened with the last question (`public/how.js`).
+The chat has no page of its own: it lives on the calendar's page. `/assistant/` leads there (`CALENDAR_URL`); only the demo has a bare page to try it.
 
 ## What people can ask
 | Question | Answer |
@@ -54,11 +54,11 @@ If the place is missing, it asks for it first. If it does not know, it says so.
 <script type="module" src="https://YOUR-HOST/assistant/campaign-assistant.js"></script>
 <campaign-assistant></campaign-assistant>
 ```
-This gives a button at the bottom right. `<campaign-assistant mode="panel">` fills the box it is placed in. `name="..."` gives the helper a name; without one it says "Ask the calendar". With `shows="campaigns"`, a click on a campaign's name fires `campaign-assistant:open` with its id, so the page can open its details. Set `context = { place: 'Nigeria' }` on the element and "here" means that place. Add the page's address to `ASSISTANT_ALLOWED_ORIGINS`. The page's `lang` (en, fr, pt) sets the screen language.
+This gives a button at the bottom right. `<campaign-assistant mode="panel">` fills the box it is placed in. `name="..."` gives the helper a name; without one it says "Ask the calendar". With `shows="campaigns"`, a click on a campaign's name fires `campaign-assistant:open` with its id, so the page can open its details. Set `context = { place: 'Nigeria' }` on the element and "here" means that place; the greeting, the question box and the suggested questions follow it. Add the page's address to `ASSISTANT_ALLOWED_ORIGINS`. The page's `lang` (en, hi, fr, pt, sw, ar, es) sets the screen language; when it changes, the chat changes with it. A language picked in the chat holds until then.
 
 The chat changes nothing itself. For an action it gives a link: set `CALENDAR_URL`, `CALENDAR_ADD_URL` and `HCM_CONSOLE_URL`. A link without an address is not shown. Tried inside a React page on another address: on, off, and with this service down.
 
-After an answer the chat fires `campaign-assistant:answer` with the campaign ids, so the calendar can highlight the same campaigns. It also fires `campaign-assistant:ask` when a question goes out and `campaign-assistant:look` for each look-up. `public/board.js` is a working example. If this part is down, the calendar page keeps working.
+After an answer the chat fires `campaign-assistant:answer` with the campaign ids, so the calendar can highlight the same campaigns. It also fires `campaign-assistant:ask` when a question goes out and `campaign-assistant:look` for each look-up. If this part is down, the calendar page keeps working.
 
 **Reach out to us.** When the chat cannot help, the person writes a message and their email in the chat and presses Send. It arrives by email at `REACH_OUT_EMAIL`, and a reply goes straight to that person. Set also `MAIL_HOST`, `MAIL_USERNAME` and `MAIL_PASSWORD` (`.env.example` has all of them). Without them the link is not shown. The message is not kept here and never goes to Claude. At most 10 an hour from one address and `REACH_OUT_PER_DAY` (100) in all. Behind a proxy or an ingress, set `ASSISTANT_PROXIES` (usually 1), or everyone counts as one address. The code is `src/mail.js`; `npm run demo` sends nothing.
 
@@ -131,7 +131,7 @@ A question that passed is not asked again until the rules, look-ups or model cha
 - Rounds inside an HCM campaign are not shown: the calendar service does not give them out.
 - Tried with the real Claude (Haiku) on made-up campaigns and, with a few dozen questions, on the team's calendar service.
 - The number check catches a figure that was never looked up. It cannot catch a real date used in the wrong place, so read the picture, which is drawn from the data.
-- Listening and reading aloud were tried by one person in Chrome. The voices differ by browser: the most natural one it has is picked, in the language of the answer. Online voices (Google in Chrome, Microsoft in Edge) receive the text that is read.
+- Listening and reading aloud were tried by one person in Chrome. The voices differ by browser: the most natural one it has is picked, in the language of the answer. The line being read is marked, and the word too where the voice reports it (Google's voices do not). Online voices (Google in Chrome, Microsoft in Edge) receive the text that is read.
 - The Docker image was built and run on one laptop, with the calendar service read live and messages sent to a test mail server. It has not run on the shared server, and no message has gone through a real mail provider yet.
 - Without AI it understands only short English questions.
 - French and Portuguese screen words need a check by a speaker.

@@ -5,7 +5,9 @@ import { ar, es, hi, sw } from './words-more.js';
 const n = (one, many) => (x) => `${x} ${x === 1 ? one : many}`;
 
 const en = {
-  title: 'Ask the calendar', hello: 'Which campaigns are where, and when?', hint: 'Type or speak, in your own language.', hintQuiet: 'Ask about places, dates and overlaps, in your own language.',
+  title: 'Ask the calendar', greet: ['Good morning', 'Good afternoon', 'Good evening'],
+  hello: (g, p) => `${g}! Ask me which campaigns are on the calendar${p ? ` in ${p}` : ''}, when, who runs them, and whether your dates overlap.`,
+  askPlace: (p) => `Ask about ${p}`, nowAt: (p) => (p ? `You are now looking at ${p}. I will answer about its campaigns.` : 'You are now looking at all countries.'),
   fine: 'Answers come from this calendar and are written by AI. Check before you act on one.', noAi: 'Answers come from this calendar. Simple answers only for now: keep questions short, in English.',
   place: 'Ask about campaigns', question: 'Your question', language: 'Language', again: 'New chat', close: 'Close', send: 'Send', stop: 'Stop', talk: 'Conversation',
   thinking: 'Thinking', looking: 'Looking', inPlace: (p) => ` in ${p}`, stopped: 'Stopped.', askAgain: 'Ask again', tryAgain: 'Try again', offline: 'The assistant cannot be reached. The calendar still works.',
@@ -13,7 +15,7 @@ const en = {
   lookedFor: 'Looked for', placeIs: 'Place', kindIs: 'Type', allKinds: 'All types', datesAre: 'Dates', allDates: 'All dates', runBy: 'Run by or from', found: 'Found', calendarRead: 'Calendar read', answeredBy: 'Answered', noClaude: 'Without AI', noSpeaker: 'This browser has no voice for that language.',
   rule: { campaigns: 'Campaigns', clashes: 'Campaigns that overlap', plan: 'Overlaps with your dates', free: 'Days with no campaign', changes: 'What changed in the calendar' },
   copy: 'Copy', copied: 'Copied', select: 'Select the text to copy it', whatsapp: 'Open in WhatsApp', email: 'Open in email', subject: 'Our campaigns on the same days',
-  calendarAt: (d) => `From the calendar, read ${d}`, fromHelp: 'From the calendar’s guide', readAloud: 'Read aloud', stopReading: 'Stop reading',
+  calendarAt: (d) => `From the calendar, read ${d}`, fromHelp: 'From the calendar’s guide', readAloud: 'Listen', stopReading: 'Stop reading',
   reach: 'Reach out to us', needHelp: 'What do you need help with?', yourEmail: 'Your email', reachHint: 'The team replies to this address. Leave out details of patients.', reachSend: 'Send', sending: 'Sending', reachSent: 'Sent. The team will reply by email.', reachDemo: 'This is a demo, so nothing was sent.', notSent: 'Not sent. Check the connection and try again.', badEmail: 'Write your full email address, so that the team can reply.', tooMany: 'Too many messages were sent. Try again later.',
   useful: 'Useful', notUseful: 'Not useful', why: 'What was wrong?', thanks: 'Thank you. The team will see this.', reasons: { wrong: 'It is wrong', old: 'Out of date', not_my_question: 'Not what I asked', too_long: 'Too long', language: 'Wrong language' },
   speak: 'Speak your question', stopListening: 'Stop listening', onDevice: 'Listening. The sound stays on this device.', online: 'Listening. Your browser may use its maker’s service.', noVoice: 'Voice could not start. Try again.',
@@ -38,7 +40,9 @@ const en = {
   yourDays: 'Your dates', role: 'Your campaign calendar helper', askName: (name) => `Ask ${name}`,
 };
 const fr = {
-  title: 'Interroger le calendrier', hello: 'Quelles campagnes, où et quand ?', hint: 'Écrivez ou parlez, dans votre langue.', hintQuiet: 'Posez vos questions sur les lieux, les dates et les chevauchements, dans votre langue.',
+  title: 'Interroger le calendrier', greet: ['Bonjour', 'Bon après-midi', 'Bonsoir'],
+  hello: (g, p) => `${g} ! Demandez-moi quelles campagnes sont au calendrier${p ? ` (${p})` : ''}, quand, qui les mène, et si vos dates en chevauchent d’autres.`,
+  askPlace: (p) => `Question sur ${p}`, nowAt: (p) => (p ? `Vous regardez maintenant : ${p}. Je répondrai sur ses campagnes.` : 'Vous regardez maintenant tous les pays.'),
   fine: 'Les réponses viennent de ce calendrier et sont rédigées par une IA. Vérifiez avant d’agir.', noAi: 'Les réponses viennent de ce calendrier. Réponses simples pour le moment : posez des questions courtes, en anglais.',
   place: 'Posez votre question', question: 'Votre question', language: 'Langue', again: 'Nouvelle conversation', close: 'Fermer', send: 'Envoyer', stop: 'Arrêter', talk: 'Conversation',
   thinking: 'Réflexion', looking: 'Recherche', inPlace: (p) => `, ${p}`, stopped: 'Arrêté.', askAgain: 'Reposer la question', tryAgain: 'Réessayer', offline: 'L’assistant est injoignable. Le calendrier fonctionne toujours.',
@@ -46,7 +50,7 @@ const fr = {
   lookedFor: 'Recherche', placeIs: 'Lieu', kindIs: 'Type', allKinds: 'Tous les types', datesAre: 'Dates', allDates: 'Toutes les dates', runBy: 'Organisation ou source', found: 'Trouvé', calendarRead: 'Calendrier lu', answeredBy: 'Réponse', noClaude: 'Sans IA', noSpeaker: 'Ce navigateur n’a pas de voix pour cette langue.',
   rule: { campaigns: 'Campagnes', clashes: 'Campagnes qui se chevauchent', plan: 'Chevauchements avec vos dates', free: 'Jours sans campagne', changes: 'Ce qui a changé dans le calendrier' },
   copy: 'Copier', copied: 'Copié', select: 'Sélectionnez le texte pour le copier', whatsapp: 'Ouvrir dans WhatsApp', email: 'Ouvrir dans la messagerie', subject: 'Nos campagnes aux mêmes dates',
-  calendarAt: (d) => `Tiré du calendrier, lu le ${d}`, fromHelp: 'Tiré du guide du calendrier', readAloud: 'Lire à voix haute', stopReading: 'Arrêter la lecture',
+  calendarAt: (d) => `Tiré du calendrier, lu le ${d}`, fromHelp: 'Tiré du guide du calendrier', readAloud: 'Écouter', stopReading: 'Arrêter la lecture',
   reach: 'Nous écrire', needHelp: 'De quelle aide avez-vous besoin ?', yourEmail: 'Votre adresse e-mail', reachHint: 'L’équipe répond à cette adresse. N’indiquez aucune donnée de patient.', reachSend: 'Envoyer', sending: 'Envoi', reachSent: 'Envoyé. L’équipe répondra par e-mail.', reachDemo: 'Ceci est une démonstration : rien n’a été envoyé.', notSent: 'Non envoyé. Vérifiez la connexion et réessayez.', badEmail: 'Indiquez votre adresse e-mail complète, pour que l’équipe puisse répondre.', tooMany: 'Trop de messages envoyés. Réessayez plus tard.',
   useful: 'Utile', notUseful: 'Pas utile', why: 'Qu’est-ce qui ne va pas ?', thanks: 'Merci. L’équipe le verra.', reasons: { wrong: 'C’est faux', old: 'Plus à jour', not_my_question: 'Pas ma question', too_long: 'Trop long', language: 'Mauvaise langue' },
   speak: 'Dicter la question', stopListening: 'Arrêter l’écoute', onDevice: 'J’écoute. Le son reste sur cet appareil.', online: 'J’écoute. Le navigateur peut utiliser un service en ligne.', noVoice: 'L’écoute n’a pas démarré. Réessayez.',
@@ -71,7 +75,9 @@ const fr = {
   yourDays: 'Vos dates', role: 'Votre aide pour le calendrier', askName: (name) => `Demander à ${name}`,
 };
 const pt = {
-  title: 'Perguntar ao calendário', hello: 'Que campanhas, onde e quando?', hint: 'Escreva ou fale, na sua língua.', hintQuiet: 'Pergunte sobre lugares, datas e sobreposições, na sua língua.',
+  title: 'Perguntar ao calendário', greet: ['Bom dia', 'Boa tarde', 'Boa noite'],
+  hello: (g, p) => `${g}! Pergunte-me que campanhas estão no calendário${p ? ` (${p})` : ''}, quando, quem as realiza e se as suas datas se sobrepõem a outras.`,
+  askPlace: (p) => `Pergunte sobre ${p}`, nowAt: (p) => (p ? `Está agora a ver: ${p}. Vou responder sobre as suas campanhas.` : 'Está agora a ver todos os países.'),
   fine: 'As respostas vêm deste calendário e são escritas por IA. Confirme antes de agir.', noAi: 'As respostas vêm deste calendário. Só respostas simples por agora: faça perguntas curtas, em inglês.',
   place: 'Faça a sua pergunta', question: 'A sua pergunta', language: 'Língua', again: 'Nova conversa', close: 'Fechar', send: 'Enviar', stop: 'Parar', talk: 'Conversa',
   thinking: 'A pensar', looking: 'A procurar', inPlace: (p) => `, ${p}`, stopped: 'Parado.', askAgain: 'Perguntar de novo', tryAgain: 'Tentar de novo', offline: 'Não é possível chegar ao assistente. O calendário continua a funcionar.',
@@ -79,7 +85,7 @@ const pt = {
   lookedFor: 'Procurei', placeIs: 'Lugar', kindIs: 'Tipo', allKinds: 'Todos os tipos', datesAre: 'Datas', allDates: 'Todas as datas', runBy: 'Organização ou fonte', found: 'Encontrado', calendarRead: 'Calendário lido', answeredBy: 'Resposta', noClaude: 'Sem IA', noSpeaker: 'Este navegador não tem voz para essa língua.',
   rule: { campaigns: 'Campanhas', clashes: 'Campanhas que se sobrepõem', plan: 'Sobreposições com as suas datas', free: 'Dias sem campanha', changes: 'O que mudou no calendário' },
   copy: 'Copiar', copied: 'Copiado', select: 'Selecione o texto para o copiar', whatsapp: 'Abrir no WhatsApp', email: 'Abrir no email', subject: 'As nossas campanhas nos mesmos dias',
-  calendarAt: (d) => `Do calendário, lido em ${d}`, fromHelp: 'Do guia do calendário', readAloud: 'Ler em voz alta', stopReading: 'Parar de ler',
+  calendarAt: (d) => `Do calendário, lido em ${d}`, fromHelp: 'Do guia do calendário', readAloud: 'Ouvir', stopReading: 'Parar de ler',
   reach: 'Fale connosco', needHelp: 'De que ajuda precisa?', yourEmail: 'O seu email', reachHint: 'A equipa responde para este endereço. Não inclua dados de doentes.', reachSend: 'Enviar', sending: 'A enviar', reachSent: 'Enviado. A equipa responderá por email.', reachDemo: 'Isto é uma demonstração: nada foi enviado.', notSent: 'Não enviado. Verifique a ligação e tente de novo.', badEmail: 'Escreva o seu endereço de email completo, para a equipa poder responder.', tooMany: 'Foram enviadas demasiadas mensagens. Tente mais tarde.',
   useful: 'Útil', notUseful: 'Não foi útil', why: 'O que está mal?', thanks: 'Obrigado. A equipa vai ver isto.', reasons: { wrong: 'Está errado', old: 'Desatualizado', not_my_question: 'Não foi o que perguntei', too_long: 'Demasiado longo', language: 'Língua errada' },
   speak: 'Falar a pergunta', stopListening: 'Parar de ouvir', onDevice: 'A ouvir. O som fica neste aparelho.', online: 'A ouvir. O navegador pode usar um serviço em linha.', noVoice: 'A voz não arrancou. Tente de novo.',

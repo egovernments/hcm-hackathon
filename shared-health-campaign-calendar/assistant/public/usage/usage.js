@@ -80,7 +80,7 @@ function heading() {
   const bare = d.content?.campaigns === 0 && !Object.keys(chosen()).length;
   const today = at.view === 'today';
   return el('div', { class: 'head' }, el('div', {}, el('h1', { tabindex: '-1', text: today ? headline(d) : VIEWS[at.view][0] }),
-    el('p', { class: 'sub', text: `${d.sample ? 'Sample data. ' : ''}${span(d.period.from, d.period.to)}. ${c.lastRead ? `Calendar read ${time(c.lastRead)}.` : 'The calendar has not been read yet.'}` }),
+    el('p', { class: 'sub', text: `${d.sample ? 'Sample data. ' : ''}Last ${d.period.days} days: ${span(d.period.from, d.period.to)}. ${c.lastRead ? `Calendar read ${time(c.lastRead)}.` : 'The calendar has not been read yet.'}` }),
     bare && el('p', { text: 'The figures start when the first campaign is added.' }),
     c.url && today && el('a', { href: c.url, target: '_blank', rel: 'noopener', text: 'Open the calendar' })),
   today && !bare && el('dl', { class: 'glance' }, glance(d)));
@@ -105,7 +105,7 @@ function draw() {
   main.replaceChildren(...[heading(), pills(), c.problem && el('p', { class: 'warn', role: 'status', text: c.lastRead ? `The calendar could not be read just now. These figures are from ${time(c.lastRead)}.` : 'The calendar could not be read. Figures appear once it can.' }), ...blocks].filter(Boolean));
   for (const id of folds) { const n = $(id); if (n) n.open = true; }
   for (const a of nav.children) if (a.dataset.view === at.view) { a.setAttribute('aria-current', 'page'); nav.scrollLeft = a.offsetLeft - nav.offsetLeft - 24; } else a.removeAttribute('aria-current');
-  document.title = `${VIEWS[at.view][0]}. Calendar usage`;
+  document.title = `${VIEWS[at.view][0]}. Health Campaign Calendar: usage`;
   drawFilters();
 }
 

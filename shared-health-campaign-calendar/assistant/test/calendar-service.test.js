@@ -1,5 +1,6 @@
 // The team's calendar service: its real answer shapes, read into the shared list.
 import test from 'node:test';
+import { up } from './helpers.js';
 import assert from 'node:assert/strict';
 import { createCalendarSync } from '../src/calendar-source.js';
 import { createTools } from '../src/assistant/tools.js';
@@ -37,6 +38,13 @@ test('areas by name: people see the real names, a state counts as its districts,
   const at = Object.fromEntries(s.list().map((c) => [c.externalId, c.areas.map((a) => `${a.district}, ${a.region}, ${a.country}`)]));
   assert.deepEqual(at, { 'x-a': ['D1, North, Testland', 'D2, North, Testland'], 'x-b': ['D1, North, Testland'], 'x-c': ['D2, North, Testland'] });
   assert.deepEqual([s.list()[0].start, s.list()[0].end], ['2027-04-02', '2027-04-06']);
+});
+test('a country left out of the list of countries keeps its name and its places', async () => {
+  AREAS['far land'] = [['far land/west', 'West', 'Province']];
+  AREAS['far land/west'] = [['far land/west/w1', 'W1', 'District']];
+  const s = service({ campaigns: [camp('a')], details: { a: { areas: ['far land', 'far land/west', 'far land/west/w1'] } } });
+  await s.sync.now();
+  assert.deepEqual(s.list()[0].areas.map((a) => [a.district, a.region, a.country]), [['W1', 'West', 'Far Land']]);
 });
 test('a district listed with its state and country, as HCM sends it, is that district only', async () => {
   const s = service({ campaigns: [camp('a')], details: { a: { areas: ['testland', 'testland/north', 'testland/north/d1'] } } });
@@ -103,4 +111,16 @@ test('one number everywhere: the chat and the usage page count the pairs the cal
   const { createOverview } = await import('../src/usage/overview.js');
   const page = await createOverview({ config: { timeZone: 'UTC', sample: false, links: {} }, today: () => '2026-12-22', campaigns: s.list, flags: () => listFlags(s.store), reading: () => null, website: { ever: () => false }, questions: () => [], log: { list: () => [] }, service: { summary: async () => ({}), countries: async () => [], settings: async () => null, audit: async () => ({ entries: [], total: 0 }), about: () => new Map() } }).read(30);
   assert.equal(page.decide.open, tell.totalClashes);
+});
+
+test('the chat has no page of its own: its address leads to the calendar', async () => {
+  for (const [env, status, to] of [[{ CALENDAR_URL: 'https://calendar.example/shared-calendar/' }, 302, 'https://calendar.example/shared-calendar/'], [{}, 404, null], [{ SAMPLE_DATA: 'true' }, 200, null]]) {
+    const app = await up(null, env);
+    try {
+      const page = await fetch(app.base.replace('v1', ''), { redirect: 'manual' });
+      assert.deepEqual([page.status, page.headers.get('location')], [status, to]);
+      assert.equal((await fetch(app.base.replace('v1', 'campaign-assistant.js'))).status, 200);
+      assert.equal((await fetch(`${app.base}/board`)).status, 404);
+    } finally { await app.stop(); }
+  }
 });

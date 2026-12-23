@@ -26,6 +26,13 @@ export function kindIn(lang, code) {
   return /^\p{Lu}\p{Ll}/u.test(name) ? name[0].toLowerCase() + name.slice(1) : name;
 }
 
+// The types in this calendar with their names in the language of an answer, so that none is translated by guess.
+const LANGUAGES = { French: 'fr', Portuguese: 'pt', Hindi: 'hi', Swahili: 'sw', Arabic: 'ar', Spanish: 'es' };
+export function namesIn(language, codes) {
+  const lang = LANGUAGES[language];
+  return lang ? [...new Set(codes.map(typeEntry).filter((t) => t?.[lang]))].map((t) => `${t.name} = ${t[lang]}`).join('; ') : '';
+}
+
 const SOURCES = { hcm: 'HCM', dhis2: 'DHIS2', commcare: 'CommCare', reveal: 'Reveal', afro: 'AFRO calendar', manual: 'Added by hand', csv: 'Spreadsheet', paper: 'Paper plan' };
 export const sourceName = (source) => SOURCES[source.toLowerCase()] ?? source;
 const tally = (items) => Object.fromEntries([...Map.groupBy(items, (x) => x)].map(([k, v]) => [k, v.length]).sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))));

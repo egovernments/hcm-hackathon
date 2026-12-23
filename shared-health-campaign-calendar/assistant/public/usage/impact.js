@@ -25,9 +25,10 @@ export function createImpact({ go }) {
   const word = el('p', { class: 'say', 'aria-live': 'polite' });
   const side = (text, value) => el('button', { type: 'button', text, onclick: () => { if (off !== value) { off = value; show(true); } } });
   const choice = [side('With the calendar', false), side('Without it', true)];
+  const compare = el('div', { class: 'seg', role: 'group', 'aria-label': 'Compare' }, choice);
   const groups = GROUP.map(([state, on, without]) => { const g = { state, on, without, n: el('b'), name: el('span'), list: el('ul') }; g.node = el('div', { class: `group ${state}` }, el('h3', {}, g.n, g.name), g.list); return g; });
   const foot = el('ul', { class: 'effects' });
-  const node = el('section', { id: 'impact', 'aria-labelledby': 'impact-title' }, el('div', { class: 'title-line' }, title, el('div', { class: 'seg', role: 'group', 'aria-label': 'Compare' }, choice)), word, el('div', { class: 'groups' }, groups.map((g) => g.node)), foot);
+  const node = el('section', { id: 'impact', 'aria-labelledby': 'impact-title' }, el('div', { class: 'title-line' }, title, compare), word, el('div', { class: 'groups' }, groups.map((g) => g.node)), foot);
 
   const tile = (o) => {
     if (!tiles.has(o.id)) {
@@ -50,7 +51,7 @@ export function createImpact({ go }) {
     foot.hidden = off;
     const { settled } = data.withCalendar;
     const more = (data.withoutCalendar.wentAhead ?? 0) - (data.withCalendar.wentAhead ?? 0);
-    word.textContent = !settled ? 'No overlap has been settled before its start yet, so both sides are the same.'
+    word.textContent = !settled ? 'No overlap has been settled yet. Once teams agree on one, this shows what the calendar changed.'
       : off ? `An estimate: if nobody had been told, ${more > 0 ? `${count(more, 'more overlap')} would have gone ahead by now.` : 'none would have gone ahead yet, but nobody would know.'} The outlined ones were settled with the calendar.`
         : `${count(settled, 'overlap')} ${settled === 1 ? 'was' : 'were'} settled before the campaigns began.`;
     if (!move || calm.matches) return;
@@ -66,6 +67,8 @@ export function createImpact({ go }) {
       data = impact; records = overlaps; day = impact.days.at(-1).day; tiles.clear();
       const effects = [[impact.datesMoved, 'moved their dates'], [impact.runTogether, 'run together'], [impact.placesChanged, 'changed places']];
       foot.replaceChildren(...effects.filter(([n]) => n).map(([n, text]) => el('li', {}, el('b', { text: num(n) }), ` ${text}`)));
+      // With nothing settled both sides are the same, so there is nothing to compare.
+      compare.hidden = !impact.withCalendar.settled; if (compare.hidden) off = false;
       show(); return node;
     },
   };
