@@ -208,8 +208,9 @@ Records are read with the service's own read-only database connection, so they h
 own check. Before any records query, on every request, the service makes one household
 search (limit 1) with the caller's own sign-in. If HCM refuses it, the answer is 403. Roles
 named in `RequestInfo` are not looked at, because they come from the caller. Verified on the
-sandbox: administrator and distributor pass, health facility supervisor and a made-up token
-are refused. The same caller is still served everything that needs no records.
+sandbox, with the exact call the service makes (an empty `Household` search body, limit 1):
+administrator and distributor pass, health facility supervisor and a made-up token are
+refused. The same caller is still served everything that needs no records.
 
 ### Settings
 
@@ -232,8 +233,9 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `BOUNDARY_SCHEMA`, `BOUNDARY_TABLE`, `RECORDS_TABLE`, `HOUSEHOLD_TABLE` | The tables read. |
 | `RECORDS_CELL_RESOLUTION`, `RECORDS_BIN_DECIMALS` | H3 resolution of the working cell, and the decimals coordinates are rounded to in SQL. The rounding step must be at least three times smaller than a cell edge, or the service does not start. |
 | `RECORDS_MIN_COUNT` | A code's count in a cell is dropped below this. |
-| `RECORDS_QUERY_TIMEOUT_SECONDS`, `RECORDS_BATCH_CODES`, `RECORDS_MAX_CODES` | Time limit of one summary query, codes per query, and most codes one request may need. |
-| `RECORDS_MAX_SCAN_CODES`, `RECORDS_SCAN_BATCH_CODES`, `RECORDS_SCAN_TIMEOUT_SECONDS` | For translating by records: most target codes looked through, codes per query, and time for the whole look-through. |
+| `RECORDS_QUERY_TIMEOUT_SECONDS`, `RECORDS_TOTAL_TIMEOUT_SECONDS` | Time limit of one query, and of all the queries of one read or one look-through together. The second is the real guard on the size of a request. |
+| `RECORDS_BATCH_CODES`, `RECORDS_MAX_CODES` | Codes per summary query, and a loose cap on the codes one request may need. |
+| `RECORDS_MAX_SCAN_CODES`, `RECORDS_SCAN_BATCH_CODES` | For translating by records: most target codes looked through, and codes per query. |
 | `RECORDS_CACHE_SECONDS`, `RECORDS_CACHE_MAX_CODES` | How long a code's summary is kept, and for how many codes. |
 | `MAX_ATOMS_RETURNED` | Most atoms listed in one response when `includeAtoms` is set. |
 | `PORT` | Port the container listens on. |
@@ -438,10 +440,43 @@ three different hubs. Units that could not be placed are counted, not dropped:
 When the two trees share no code, `/translate` works by records (`mode` and `recordsKind` as
 for `/compare`). It first looks through the target tree's leaf codes for those with records
 inside the box around the subject's cells, without reading counts, then reads the whole of
-each target unit those codes belong to. Each unit then carries the share of the subject's
-records that are in cells it shares, the share of its own records in those cells, and the
-two record counts. In the seed data, `HF_ALDER` restated in `WATER` schemes gives `SCHEME_A`
-with two shared cells, 0.6667 of the facility's records and 0.7619 of the scheme's.
+each target unit those codes belong to.
+
+The shares are a **split** (`sharesAre` says so). Each cell of the subject is divided among
+the target units that have records in it, in proportion to their own counts there:
+
+    share of subject in unit u = sum over cells c of subject_c * u_c / (all target units in c)
+                                 divided by the subject's records in all its cells
+
+So the shares over the target units add up to at most 1. The rest is `unplaced`: the
+subject's cells where no target unit has records at or above the minimum. The plain overlap
+reading is returned beside it under its own names (`cellsInCommon`, `overlapShareOfSubject`,
+`overlapShareOfUnit`, `recordsInCommonCells`); those count a cell in full for every unit in
+it and can add up to far more than 1.
+
+In the seed data, `HF_ALDER` has 20 records in each of three cells. One cell holds only
+`SCHEME_A`; one holds `SCHEME_A` (7 records) and `SCHEME_B` (14) and is split 1 to 2; one
+holds no scheme:
+
+```json
+{
+  "sharesAre": "split: each cell of the subject is divided among the target units in it",
+  "units": [
+    {"code": "SCHEME_A", "shareOfSubjectInUnit": 0.4444, "subjectRecordsSplitToUnit": 26.7,
+     "cellsInCommon": 2, "unitCells": 3, "overlapShareOfSubject": 0.6667,
+     "overlapShareOfUnit": 0.7619, "recordsInCommonCells": {"subject": 40, "unit": 16}},
+    {"code": "SCHEME_B", "shareOfSubjectInUnit": 0.2222, "subjectRecordsSplitToUnit": 13.3,
+     "cellsInCommon": 1, "unitCells": 3, "overlapShareOfSubject": 0.3333,
+     "overlapShareOfUnit": 0.4667, "recordsInCommonCells": {"subject": 20, "unit": 14}}
+  ],
+  "placedShare": 0.6667,
+  "unplaced": {"share": 0.3333, "cells": 1, "records": 20}
+}
+```
+
+`/compare` by records does not split. Its subjects are whatever the caller chose, not the
+units of one level of a tree, so there is no complete set to divide a cell among. Its
+pairwise shares are overlap figures, and the response says so in `sharesAre`.
 
 ### `GET /health`
 
@@ -468,24 +503,23 @@ HCM's and the database's own error text is never passed on or logged.
   year together, and mostly delivery task addresses. They are not filtered by project or by
   date. Household counts are a small part of them and are dropped more often by the minimum.
 - In records mode nearly everything near a place overlaps it: units from two trees share
-  cells of about a square kilometre even when they serve different streets. Read a high
-  share as "these two work in the same cells", not as "these are the same area".
+  cells of about a square kilometre even when they serve different streets. `/translate`
+  answers this by splitting each cell; the split assumes a unit's part of a cell is in
+  proportion to its records there, which is an estimate. In `/compare` read a high share as
+  "these two work in the same cells", not as "these are the same area".
 - A coordinate is rounded before it is mapped to a cell, so a record near a cell edge can be
   counted in the neighbouring cell. The rounding step is kept at least three times smaller
   than a cell edge.
-- Records mode reads at most `RECORDS_MAX_CODES` boundary codes in one request, whatever
-  their size. The limit counts codes, not records, and codes differ a great deal: on the
-  sandbox one tree's leaf codes held about a hundred times more records each than the
-  other's. Restating one health facility of 22 communities in the other tree's hubs took
-  about 25 seconds, most of it reading the facility's own records, and needed about 500
-  target codes, so the default limit of 100 had to be raised for it.
+- Boundary codes differ greatly in size: on the sandbox one tree's leaf codes held about a
+  hundred times more records each than the other's. So the number of codes says little about
+  the cost of a request. `RECORDS_MAX_CODES` is a loose cap, and the time limit
+  (`RECORDS_TOTAL_TIMEOUT_SECONDS`) is what stops a request that is too large, with a 504.
+  What was read before the limit stays in memory, so asking again gets further.
 - Translating by records looks through every leaf code of the target tree, one box query
   per `RECORDS_SCAN_BATCH_CODES` codes. Nothing is kept from that look-through between
   requests.
 - For a copied tenant the caller is checked against the home tenant, not the copy (see
   above), and one request makes that check several times: once per tree and once for records.
-- The household search used as the records check is sent with an empty search body. It was
-  verified on the sandbox by hand; the service's own call has only been run against a stand-in.
 - The live project search lists every descendant flat under the root (verified on the
   sandbox); nested answers are read too. At most `MAX_CAMPAIGN_PROJECTS` are accepted.
 - A campaign's dates are the earliest start and latest end of its childless projects. When
