@@ -159,6 +159,23 @@ class MapSheet(BaseModel):
     header_row_number: int | None = Field(default=None, ge=1, le=2**31 - 1)
 
 
+class SetColumn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # A template field, "not_needed", "unmapped" or "personal_data". The current one again = tick it.
+    field: str = Field(max_length=CODE_MAX, pattern=CODE_PATTERN, examples=["population"])
+
+
+class SetValue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # Required, so that null ("no allowed code fits") is always said on purpose.
+    code: str | None = Field(max_length=CODE_MAX, pattern=CODE_PATTERN, examples=["motorbike"])
+
+
+class IgnoreSheet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str | None = Field(default=None, max_length=NAME_MAX, examples=["Only totals"])
+
+
 class ColumnMappingOut(_FromRow):
     column_letter: str
     header_text: str | None
