@@ -85,6 +85,7 @@ export interface MapAnswer {
     missedBuildings: number;
     radiusM: number;
     routeWithinM: number;
+    tiles: { url: string; subdomains: string; maxZoom: number; attribution: string; referrerPolicy: string };
     missedWording: MissedWording;
   };
 }

@@ -329,10 +329,10 @@ function renderMap(answer: MapAnswer): void {
   }
   if (!map) {
     map = L.map($('map')).setView(data.center, data.zoom);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
+    // Tiles from config (CARTO light): OpenStreetMap's own servers refuse this
+    // app. referrerPolicy needs Leaflet 1.9+; the page must not be no-referrer.
+    const { url, subdomains, maxZoom, attribution, referrerPolicy } = data.tiles;
+    L.tileLayer(url, { subdomains, maxZoom, attribution, referrerPolicy }).addTo(map);
   }
   if (overlay) map.removeLayer(overlay);
   overlay = L.layerGroup();

@@ -141,6 +141,14 @@
       "north": 12.94,
       "east": 77.6255
     },
+    "tiles": {
+      "//": "Background map tiles. OpenStreetMap's own tile servers refuse this app (403, tile usage policy), so CARTO's light basemap is used. Sent with referrerPolicy below; the page itself must not use no-referrer.",
+      "url": "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+      "subdomains": "abcd",
+      "maxZoom": 20,
+      "attribution": "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors &copy; <a href=\"https://carto.com/attributions\">CARTO</a>",
+      "referrerPolicy": "strict-origin-when-cross-origin"
+    },
     "overpassUrl": "https://overpass-api.de/api/interpreter",
     "overpassTimeoutMs": 20000,
     "cacheMinutes": 360,
