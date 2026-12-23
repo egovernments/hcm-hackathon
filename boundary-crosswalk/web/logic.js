@@ -483,3 +483,108 @@ export function problem(status, code) {
 export function compareBody(tenantId, subjects) {
   return { tenantId, subjects, includeAtoms: true, includeOutlines: true };
 }
+
+// ---------- restating an area in another map ----------
+
+export function levelAbove(levels, level) {
+  const position = levels.indexOf(level);
+  return position > 0 ? levels[position - 1] : null;
+}
+
+// An area restated in another map's units: bars of the split, what is unplaced, and whether
+// the result is flat (no unit holds much of it, so the level is too fine to tell apart).
+export function translateView(result, names, levelNoun) {
+  const label = result.subject.label;
+  const noun = (levelNoun || "unit").toLowerCase();
+  if (result.comparable === false) {
+    return { sentence: `${label} cannot be restated in that map: the two maps share no names, and nothing else places it.`, rows: [], unplaced: null, flat: false };
+  }
+  const units = [...(result.units || [])].sort((first, second) => second.shareOfSubjectInUnit - first.shareOfSubjectInUnit);
+  const largest = units.length ? Math.max(units[0].shareOfSubjectInUnit, 1e-9) : 1;
+  const rows = units.map((unit) => ({
+    code: unit.code,
+    name: areaName(names, unit.code),
+    share: unit.shareOfSubjectInUnit,
+    width: unit.shareOfSubjectInUnit / largest,
+  }));
+  const whole = result.subject.intendedUnits || result.subject.units || 0;
+  const missing = (result.notInTargetTree || 0) + (result.aboveTargetLevel || 0);
+  const unplaced = result.unplaced ? result.unplaced.share : whole ? missing / whole : 0;
+  let sentence;
+  if (!rows.length) {
+    sentence = `${label} does not fall in any ${noun} of that map.`;
+  } else if (rows.length === 1 && rows[0].share > 0.995) {
+    sentence = `All of ${label} is in ${rows[0].name}.`;
+  } else {
+    const top = rows.slice(0, 3).map((row) => `${percent(row.share)} in ${row.name}`);
+    const more = rows.length > 3 ? `, and ${rows.length - 3} more` : "";
+    sentence = `${label} lies in ${plural(rows.length, noun)}: ${listOf(top)}${more}.`;
+  }
+  const flat = rows.length > 0 && rows[0].share < 0.15;
+  return { sentence, rows, unplaced, flat };
+}
+
+export const FLAT_NOTE =
+  "No single unit holds much of this area. Units this small cannot be told apart by position, so this level is too fine.";
+
+// ---------- where a campaign planned to work and where work was recorded ----------
+
+export function footprintView(result, names, words = UNITS) {
+  const label = result.subject.label;
+  const named = (part) => listOf(((part && part.atoms) || []).map((code) => areaName(names, code)));
+  if (!result.intended) {
+    return { sentence: `${label} covers ${plural(result.units, words.one, words.many)}.`, lines: [] };
+  }
+  const planned = result.intended.units;
+  const silent = result.intendedNotObserved.units;
+  const lines = [];
+  if (silent) {
+    const which = named(result.intendedNotObserved);
+    lines.push(`${plural(silent, `planned ${words.one} has`, `planned ${words.many} have`)} nothing recorded${which ? `: ${which}` : ""}.`);
+  }
+  const outside = result.observedNotIntended;
+  if (outside && outside.units) {
+    const which = named(outside);
+    lines.push(`Work was also recorded in ${plural(outside.units, words.one, words.many)} outside its own project's area${which ? `: ${which}` : ""}.`);
+  } else if (outside) {
+    lines.push("No work was recorded outside the plan.");
+  }
+  const beyond = result.observedNotIntendedByCell;
+  if (beyond && beyond.units) {
+    lines.push(`${plural(beyond.units, "cell")} of recorded work ${beyond.units === 1 ? "lies" : "lie"} outside the planned shape.`);
+  }
+  return {
+    sentence: `${label} planned ${plural(planned, words.one, words.many)}. Work was recorded in ${planned - silent} of them.`,
+    lines,
+  };
+}
+
+// ---------- looking up a place ----------
+
+// Its path in each map, as breadcrumbs to read side by side.
+export function locateRows(result, names) {
+  return result.trees.map((tree) => ({
+    tree: treeName(names, tree.hierarchyType),
+    found: tree.found,
+    crumbs: (tree.path || []).map((node) => ({ name: areaName(names, node.code), level: levelName(names, node.boundaryType) })),
+  }));
+}
+
+// ---------- the tour, and reusing a call ----------
+
+export function toolOf(path) {
+  return { "/compare": "compare", "/translate": "translate", "/footprint": "footprint", "/locate": "locate" }[path] || null;
+}
+
+export function stepLabel(index, count) {
+  return `Step ${index + 1} of ${count}`;
+}
+
+// The call behind a result, for someone who will make it from their own service.
+// The sign-in is never shown: a placeholder stands where it goes.
+export function requestShown(path, body, signedIn) {
+  const shown = { ...body };
+  delete shown.RequestInfo;
+  const withSignIn = signedIn ? { RequestInfo: { authToken: "<your HCM sign-in token>" }, ...shown } : shown;
+  return { method: "POST", path, body: JSON.stringify(withSignIn, null, 2) };
+}

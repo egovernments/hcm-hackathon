@@ -441,3 +441,118 @@ test("a comparison asks for everything the page draws", () => {
     includeOutlines: true,
   });
 });
+
+const HUBS = { areas: { HUB_1: "Hub 1", HUB_2: "Hub 2", HUB_3: "Hub 3" } };
+
+function restated(units, extra = {}) {
+  return { subject: { label: "Birch health facility", units: 3 }, units, placedUnits: 3, notInTargetTree: 0, aboveTargetLevel: 0, ...extra };
+}
+
+test("an area restated in another map reads as where it lies, largest first", () => {
+  const view = logic.translateView(
+    restated([
+      { code: "HUB_2", shareOfSubjectInUnit: 0.25 },
+      { code: "HUB_1", shareOfSubjectInUnit: 0.5 },
+      { code: "HUB_3", shareOfSubjectInUnit: 0.25 },
+    ]),
+    HUBS,
+    "Distribution hub",
+  );
+  assert.equal(view.sentence, "Birch health facility lies in 3 distribution hubs: 50% in Hub 1, 25% in Hub 2 and 25% in Hub 3.");
+  assert.deepEqual(view.rows.map((row) => [row.name, row.width]), [["Hub 1", 1], ["Hub 2", 0.5], ["Hub 3", 0.5]]);
+  assert.equal(view.flat, false);
+  assert.equal(view.unplaced, 0);
+});
+
+test("restating: all in one unit, in none, and not possible", () => {
+  const whole = logic.translateView(restated([{ code: "HUB_1", shareOfSubjectInUnit: 1 }]), HUBS, "Distribution hub");
+  assert.equal(whole.sentence, "All of Birch health facility is in Hub 1.");
+  const none = logic.translateView(restated([], { notInTargetTree: 3 }), HUBS, "Catchment");
+  assert.equal(none.sentence, "Birch health facility does not fall in any catchment of that map.");
+  assert.equal(none.unplaced, 1);
+  const refused = logic.translateView({ subject: { label: "A" }, comparable: false, units: [] }, HUBS);
+  assert.match(refused.sentence, /cannot be restated/);
+});
+
+test("a flat result is called flat, and many units are summarised", () => {
+  const units = Array.from({ length: 12 }, (_, index) => ({ code: `H${index}`, shareOfSubjectInUnit: index === 0 ? 0.1 : 0.08 }));
+  const view = logic.translateView(restated(units, { unplaced: { share: 0.02, cells: 3 } }), {}, "Distribution hub");
+  assert.equal(view.flat, true);
+  assert.equal(view.unplaced, 0.02);
+  assert.match(view.sentence, /lies in 12 distribution hubs: 10% in H0, 8% in H1 and 8% in H2, and 9 more\.$/);
+  assert.match(logic.FLAT_NOTE, /too fine/);
+  const clear = logic.translateView(restated([{ code: "HUB_1", shareOfSubjectInUnit: 0.6 }, { code: "HUB_2", shareOfSubjectInUnit: 0.1 }]), HUBS, "Ward");
+  assert.equal(clear.flat, false);
+});
+
+test("the level above is the one before it in the map's levels", () => {
+  const levels = ["Country", "Ward", "Distribution Hub", "Community"];
+  assert.equal(logic.levelAbove(levels, "Distribution Hub"), "Ward");
+  assert.equal(logic.levelAbove(levels, "Country"), null);
+  assert.equal(logic.levelAbove(levels, "Nope"), null);
+});
+
+const AREAS = { areas: { V03: "Corran", V06: "Farrow", V07: "Glen" } };
+
+test("planned against recorded reads as what was reached, what was not and what was outside", () => {
+  const result = {
+    subject: { label: "Bed nets" },
+    intended: { units: 9 },
+    intendedNotObserved: { units: 2, atoms: ["V03", "V06"] },
+    observedNotIntended: { units: 1, records: 5, atoms: ["V07"] },
+    observedNotIntendedByCell: { units: 1 },
+  };
+  const view = logic.footprintView(result, AREAS, VILLAGES);
+  assert.equal(view.sentence, "Bed nets planned 9 villages. Work was recorded in 7 of them.");
+  assert.deepEqual(view.lines, [
+    "2 planned villages have nothing recorded: Corran and Farrow.",
+    "Work was also recorded in 1 village outside its own project's area: Glen.",
+    "1 cell of recorded work lies outside the planned shape.",
+  ]);
+});
+
+test("planned against recorded when everything was reached, and a plain footprint", () => {
+  const clean = { subject: { label: "Bed nets" }, intended: { units: 4 }, intendedNotObserved: { units: 0 }, observedNotIntended: { units: 0, records: 0 } };
+  const view = logic.footprintView(clean, AREAS, VILLAGES);
+  assert.equal(view.sentence, "Bed nets planned 4 villages. Work was recorded in 4 of them.");
+  assert.deepEqual(view.lines, ["No work was recorded outside the plan."]);
+  const unknown = { ...clean, observedNotIntended: null, intendedNotObserved: { units: 1 } };
+  assert.deepEqual(logic.footprintView(unknown, AREAS, VILLAGES).lines, ["1 planned village has nothing recorded."]);
+  const plain = logic.footprintView({ subject: { label: "East district" }, units: 6 }, AREAS, VILLAGES);
+  assert.equal(plain.sentence, "East district covers 6 villages.");
+});
+
+test("a place is given as its path in each map, or as not found there", () => {
+  const rows = logic.locateRows(
+    {
+      trees: [
+        { hierarchyType: "HEALTH", found: true, path: [{ code: "NOR", boundaryType: "COUNTRY" }, { code: "V04", boundaryType: "VILLAGE" }] },
+        { hierarchyType: "WATER", found: false },
+      ],
+    },
+    NAMES,
+  );
+  assert.deepEqual(rows, [
+    { tree: "Health map", found: true, crumbs: [{ name: "NOR", level: "COUNTRY" }, { name: "Dell", level: "Village" }] },
+    { tree: "WATER", found: false, crumbs: [] },
+  ]);
+});
+
+test("each call belongs to one tool, and tour steps are numbered from one", () => {
+  assert.deepEqual(["/compare", "/translate", "/footprint", "/locate", "/x"].map(logic.toolOf), ["compare", "translate", "footprint", "locate", null]);
+  assert.equal(logic.stepLabel(0, 4), "Step 1 of 4");
+  assert.equal(logic.stepLabel(3, 4), "Step 4 of 4");
+});
+
+test("the call shown for reuse never holds the sign-in", () => {
+  const body = { RequestInfo: { authToken: "real-token-123" }, tenantId: "demo", subjects: [{ code: "A" }] };
+  const anonymous = logic.requestShown("/compare", body, false);
+  assert.equal(anonymous.method, "POST");
+  assert.equal(anonymous.path, "/compare");
+  assert.doesNotMatch(anonymous.body, /RequestInfo|real-token/);
+  const signed = logic.requestShown("/compare", body, true);
+  assert.doesNotMatch(signed.body, /real-token/);
+  assert.match(signed.body, /"authToken": "<your HCM sign-in token>"/);
+  assert.equal(JSON.parse(signed.body).tenantId, "demo");
+  assert.equal(body.RequestInfo.authToken, "real-token-123"); // the original is not changed
+});
