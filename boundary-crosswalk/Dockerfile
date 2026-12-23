@@ -1,0 +1,16 @@
+FROM python:3.12-slim
+
+WORKDIR /srv
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY defaults.env ./
+COPY app ./app
+COPY seed ./seed
+
+RUN useradd --system --no-create-home crosswalk
+USER crosswalk
+
+ENV PORT=8080
+EXPOSE 8080
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port \"$PORT\""]
