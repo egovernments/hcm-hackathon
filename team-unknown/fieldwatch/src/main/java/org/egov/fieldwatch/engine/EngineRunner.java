@@ -15,6 +15,7 @@ import org.egov.fieldwatch.checks.RuleBook;
 import org.egov.fieldwatch.checks.RunContext;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.config.TuningProperties;
+import org.egov.fieldwatch.store.CaseStore;
 import org.egov.fieldwatch.store.FindingStore;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -30,6 +31,7 @@ public class EngineRunner {
     private final CampaignDay day;
     private final RuleBook rules;
     private final FindingStore store;
+    private final CaseStore cases;
     private final DemoSupervisors demo;
     /** Rest after a failed read, because all teams share that database. */
     Duration pause;
@@ -41,7 +43,7 @@ public class EngineRunner {
     private volatile String state = "not_configured";
 
     EngineRunner(FieldWatchProperties properties, DeliverySource source, HcmDatabase hcm, CampaignDay day, RuleBook rules,
-                 FindingStore store, DemoSupervisors demo, TuningProperties tuning) {
+                 FindingStore store, CaseStore cases, DemoSupervisors demo, TuningProperties tuning) {
         this.properties = properties;
         this.pause = tuning.engine().retryAfterFailure();
         this.source = source;
@@ -49,6 +51,7 @@ public class EngineRunner {
         this.day = day;
         this.rules = rules;
         this.store = store;
+        this.cases = cases;
         this.demo = demo;
     }
 
@@ -104,6 +107,9 @@ public class EngineRunner {
                 failure = e;
             }
         }
+        // Also after a failed check, because the other checks may have found flags that belong together.
+        int grouped = cases.group(now);
+        if (grouped > 0) log.info("Put {} flags into cases", grouped);
         if (failure != null) throw failure;
     }
 

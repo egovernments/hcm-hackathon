@@ -6,7 +6,6 @@ import jakarta.validation.Valid;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -50,7 +49,6 @@ public class AgentController {
     private final String rules = instructions("rules");
     private final String insights = instructions("insights");
     private final String question = instructions("question");
-    private final String cases = instructions("cases");
 
     public AgentController(ChatModel model, DataGuard guard, ObjectMapper json, AgentProperties properties) throws IOException {
         this.model = model;
@@ -65,7 +63,7 @@ public class AgentController {
         Map<String, Object> state = new LinkedHashMap<>();
         boolean ready = model.ready();
         state.put("status", ready ? "ready" : "not_ready");
-        state.put("contract", "1.3");
+        state.put("contract", "1.2");
         state.put("provider", properties.model().provider().name());
         return ResponseEntity.status(ready ? 200 : 503).body(state);
     }
@@ -75,23 +73,10 @@ public class AgentController {
         ResponseEntity<Contract.Assessments> answer = ask(tenant, Contract.Assessments.class, flags, request, Contract.Assessments::assessments);
         Set<String> answered = Objects.requireNonNull(answer.getBody()).assessments().stream().filter(Objects::nonNull).map(Contract.Assessment::ref)
                 .collect(Collectors.toSet());
-        mostAnswered(request.flags().stream().map(Contract.MaskedFlag::ref).toList(), answered);
+        long missing = request.flags().stream().filter(f -> !answered.contains(f.ref())).count();
+        // One forgotten flag keeps its usual place. An answer that leaves out most of them is no answer, and the engine asks again.
+        if (missing * 2 > request.flags().size()) throw AgentException.badAnswer("The model left out " + missing + " of " + request.flags().size() + " flags", null);
         return answer;
-    }
-
-    /** What may be behind each case, and what to ask first. The engine made the cases, and only a supervisor decides about them. */
-    @PostMapping("/fieldwatch-agent/case/v1/_explain")
-    ResponseEntity<Contract.CaseHints> explain(@RequestAttribute(TokenFilter.TENANT) String tenant, @Valid @RequestBody Contract.CaseRequest request) {
-        ResponseEntity<Contract.CaseHints> answer = ask(tenant, Contract.CaseHints.class, cases, request, Contract.CaseHints::cases);
-        mostAnswered(request.cases().stream().map(Contract.MaskedCase::ref).toList(),
-                Objects.requireNonNull(answer.getBody()).cases().stream().map(Contract.CaseHint::ref).collect(Collectors.toSet()));
-        return answer;
-    }
-
-    /** The engine has its own words for one that was forgotten. An answer that leaves out most of them is no answer, and the engine asks again. */
-    private static void mostAnswered(List<String> asked, Set<String> answered) {
-        long missing = asked.stream().filter(ref -> !answered.contains(ref)).count();
-        if (missing * 2 > asked.size()) throw AgentException.badAnswer("The model left out " + missing + " of " + asked.size(), null);
     }
 
     @PostMapping("/fieldwatch-agent/advice/v1/_create")

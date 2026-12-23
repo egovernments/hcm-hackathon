@@ -7,6 +7,9 @@
 /flag/v1/_stream: *everyone
 /flag/summary/v1/_search: *everyone
 /flag/activity/v1/_search: *everyone
+# Flags that belong together. Each flag is still checked on its own.
+/case/v1/_search: *everyone
+/case/v1/_update: *everyone
 /metrics/v1/_search: *everyone
 /insight/v1/_search: *everyone
 /insight/v1/_update: *everyone
