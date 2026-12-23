@@ -1,0 +1,51 @@
+#!/bin/bash
+# The tests that need no running service, one part at a time: ci/test.sh data|access|share|writer|export|app
+# What it leaves out, and why: ci/README.md.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+python_in() {            # a folder's own Python with exactly its requirements
+  [ -x "$1/.venv/bin/python" ] || python3.12 -m venv "$1/.venv"
+  "$1/.venv/bin/python" -m pip install --quiet --disable-pip-version-check -r "$1/requirements.txt"
+}
+
+case "${1:-}" in
+data)
+  node --test app/catalogue/anomalies.test.mjs app/catalogue/place-state.test.mjs app/catalogue/compare-years.test.mjs ;;
+access)
+  npm ci --prefix platform/access
+  npm ci --prefix platform/identity/lib/node
+  node --test platform/access/test/*.test.mjs platform/door/test/tools.test.mjs platform/storage/test/opened.test.mjs platform/identity/lib/node/test/verify.test.mjs
+  python_in platform/identity/lib/python
+  (cd platform/identity/lib/python/test && ../.venv/bin/python -m unittest test_identity.Tokens) ;;
+share)
+  npm ci --prefix platform/access                # the share service reads the access policy with it
+  npm ci --prefix platform/identity/lib/node
+  npm ci --prefix services/share
+  npm test --prefix services/share ;;
+writer)
+  node --test platform/writer/claims/test/claims.test.mjs platform/writer/claims/test/swaps.test.mjs
+  python_in platform/writer
+  (cd platform/writer && .venv/bin/python -m unittest tests.test_writer) ;;
+export)
+  python_in services/export
+  cd services/export
+  # Nothing answers on this address, on purpose: a test that needs the data service must not pass by accident.
+  export EXPORT_LENS=http://127.0.0.1:9 EXPORT_URL=http://127.0.0.1:9
+  T=tests.test_export
+  .venv/bin/python -m unittest $T.Answer.test_colours_are_the_apps $T.Answer.test_places_with_no_records_come_first \
+    $T.BuiltAndEmpty.test_catalogue_report_keeps_its_summary_on_top $T.DateRanges.test_the_rules_are_the_shared_ones $T.PartnerSource \
+    $T.PartnerWords.test_titles $T.PartnersOwnShare.test_the_rule $T.Safety.test_limits_come_from_the_data \
+    $T.SignIn.test_who_opened_what_is_noted_as_a_claim_until_accepted $T.SignIn.test_without_the_made_up_headers \
+    $T.SmallNumbers.test_every_answer_stays_possible $T.SmallNumbers.test_words_match_the_share_service $T.Supplied.test_random_lists_survive_a_known_total ;;
+app)
+  npm ci --prefix ui/app
+  npm run build --prefix ui/app                 # checks the types first
+  node ui/console/build.mjs
+  node --test ui/app/test/*.test.mjs
+  node ui/app/src/superset/test/logic.mjs
+  node ui/shared/check-contrast.mjs
+  git diff --exit-code -- ui/shared/tokens.json ;;        # the colours for files must match the ones for the screen
+*)
+  sed -n 2,3p "$0"; exit 2 ;;
+esac

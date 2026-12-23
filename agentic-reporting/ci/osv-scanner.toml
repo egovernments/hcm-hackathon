@@ -1,0 +1,5 @@
+# An exception needs a reason and an end date. After that date the check fails again.
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-01-31
+reason = "Pillow's ImageMath can crash on a crafted image. No fixed version exists yet (13.0.0 is the newest), and nothing here uses ImageMath."

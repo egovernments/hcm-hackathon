@@ -1,0 +1,7 @@
+{
+  "name": "agentic-reporting-checks",
+  "private": true,
+  "devDependencies": {
+    "oxlint": "1.99.0"
+  }
+}
