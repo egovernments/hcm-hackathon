@@ -1653,6 +1653,7 @@ const PHASE_C_FIXTURES = [
   'h01_normal_delivery_sop_followed',
   'h03_refusal_sop_followed',
   'h07_health_case_sop_followed',
+  'h10_child_absent',
   'h11_mixed_ages',
 ] as const;
 
