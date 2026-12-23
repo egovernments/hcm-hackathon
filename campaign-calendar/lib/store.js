@@ -63,6 +63,7 @@ export const openStore = (path) => {
   if (!all("PRAGMA table_info(orgs)").some((c) => c.name === "email")) db.exec("ALTER TABLE orgs ADD COLUMN email TEXT; ALTER TABLE orgs ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS orgs_email ON orgs(email) WHERE email IS NOT NULL");
   // Whoever set an alert address before this column was told that organisations with overlaps see it
+  if (!all("PRAGMA table_info(sheets)").some((c) => c.name === "kind")) db.exec("ALTER TABLE sheets ADD COLUMN kind TEXT NOT NULL DEFAULT 'sheet'; ALTER TABLE sheets ADD COLUMN skipped TEXT NOT NULL DEFAULT '[]'; ALTER TABLE sheets ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0");
   if (!all("PRAGMA table_info(plan_answers)").some((c) => c.name === "reply")) db.exec("ALTER TABLE plan_answers ADD COLUMN reply TEXT; ALTER TABLE plan_answers ADD COLUMN replied_at INTEGER");
   if (!all("PRAGMA table_info(subscribers)").some((c) => c.name === "shared")) db.exec("ALTER TABLE subscribers ADD COLUMN shared INTEGER NOT NULL DEFAULT 1");
   const transaction = (fn) => {
@@ -149,12 +150,17 @@ export const openStore = (path) => {
     keepPlan: (id, reply) => run("UPDATE plan_answers SET reply = ?, replied_at = ? WHERE campaign_id = ?", reply, Date.now(), id),
     closeRequest: (id) => run("DELETE FROM plan_answers WHERE campaign_id = ?", id),
 
-    /** An organisation's own sheet, read once a day. The link opens the sheet, so only its owner sees it. */
-    sheet: (orgId) => { const r = one("SELECT * FROM sheets WHERE org_id = ?", orgId); return r ? { ...r, known: JSON.parse(r.known) } : null; },
+    /** An organisation's own sheet or online calendar, read once a day. The link opens it, so only its owner sees it. `skipped` holds events that are not campaigns, `waiting` counts new ones without an answer. */
+    sheet: (orgId) => { const r = one("SELECT * FROM sheets WHERE org_id = ?", orgId); return r ? { ...r, known: JSON.parse(r.known), skipped: JSON.parse(r.skipped) } : null; },
     sheets: () => all("SELECT org_id FROM sheets").map((r) => store.sheet(r.org_id)),
     /** `news` is true when the owner should hear about it. */
-    saveSheet: (orgId, { url, known, note, state, news }) => run(`INSERT INTO sheets VALUES (?,?,?,?,?,?,?) ON CONFLICT(org_id) DO UPDATE SET
-      url = excluded.url, known = excluded.known, checked = excluded.checked, note = excluded.note, state = excluded.state, news_at = coalesce(excluded.news_at, news_at)`, orgId, url, JSON.stringify(known), Date.now(), note, state, news ? Date.now() : null),
+    saveSheet: (orgId, { url, known, note, state, news, kind = "sheet", skipped = [], waiting = 0 }) => run(`INSERT INTO sheets (org_id, url, known, checked, note, state, news_at, kind, skipped, waiting) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(org_id) DO UPDATE SET
+      url = excluded.url, known = excluded.known, checked = excluded.checked, note = excluded.note, state = excluded.state, news_at = coalesce(excluded.news_at, news_at), kind = excluded.kind, skipped = excluded.skipped, waiting = excluded.waiting`, orgId, url, JSON.stringify(known), Date.now(), note, state, news ? Date.now() : null, kind, JSON.stringify(skipped), waiting),
+    /** Where an organisation's alerts go once it has confirmed an address, or null. With one, following a district needs no email to confirm. */
+    alertEmail: (orgId) => one("SELECT email FROM subscribers WHERE district = ? AND confirmed = 1", `org:${orgId}`)?.email ?? one("SELECT email FROM orgs WHERE id = ? AND confirmed = 1", orgId)?.email ?? null,
+    follows: (email) => (email ? all("SELECT district FROM subscribers WHERE email = ? AND confirmed = 1 AND district NOT LIKE 'org:%'", email).map((r) => r.district) : []),
+    follow: (email, district) => run("INSERT INTO subscribers (id, email, district, token, confirmed) VALUES (?,?,?,?,1) ON CONFLICT (email, district) DO UPDATE SET confirmed = 1", randomUUID(), email, district, randomUUID()),
+    unfollow: (email, district) => run("DELETE FROM subscribers WHERE email = ? AND district = ?", email, district),
     dropSheet: (orgId) => run("DELETE FROM sheets WHERE org_id = ?", orgId),
 
     /** Joint rounds as they stand today, given what each campaign says now. */
