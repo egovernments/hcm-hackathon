@@ -224,12 +224,20 @@ def validate_rule(rec: dict):
         raise ConfigError(f"MDMS rule {rid}: evidenceTemplate uses unknown fields {sorted(unknown)}")
 
 
+def platform_url(name: str) -> str:
+    """HCM address from the settings, never from the code. BOUNDARY_URL is only needed when it differs from HCM_URL."""
+    url = os.environ.get(name) or os.environ.get("HCM_URL")
+    if not url:
+        raise ConfigError("HCM_URL is not set: the address of HCM")
+    return url.rstrip("/")
+
+
 def load_rules(campaign_number: str) -> list[dict]:
     """Active rules from MDMS v2; a record for this campaign overrides the '*' record
     of the same ruleId. No rules in the code: none in MDMS -> ConfigError."""
     import requests
 
-    base = os.environ.get("HCM_URL", "https://hcm.egov-hack.fw-labs.in").rstrip("/")
+    base = platform_url("HCM_URL")
     tenant = os.environ.get("MDMS_TENANT", "kb")
     schema = os.environ.get("MDMS_RULES_SCHEMA", "HCM-SUPERVISOR-NBA.rules")
     body = {"RequestInfo": {"apiId": "supervisor-nba"},
@@ -284,7 +292,7 @@ def load_boundary_types(hierarchy_type: str) -> dict[int, str]:
     token = os.environ.get("HCM_AUTH_TOKEN")
     if not token:
         raise ConfigError("HCM_AUTH_TOKEN is not set: boundary-service needs a token to read the hierarchy")
-    base = os.environ.get("BOUNDARY_URL", "https://hcm.egov-hack.fw-labs.in").rstrip("/")
+    base = platform_url("BOUNDARY_URL")
     tenant, htype = os.environ.get("MDMS_TENANT", "kb"), hierarchy_type
     body = {"RequestInfo": {"apiId": "supervisor-nba", "authToken": token},
             "BoundaryTypeHierarchySearchCriteria": {"tenantId": tenant, "hierarchyType": htype,

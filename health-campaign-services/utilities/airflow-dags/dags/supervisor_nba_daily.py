@@ -9,6 +9,12 @@ Schedule: 17:00 India time (11:30 UTC), one hour before the 18:00 meeting.
 Manual run: trigger with conf {"campaign_day": "2026-04-23"} to replay a day.
 With no campaign_day, the run uses campaign.yaml's replay_day (snapshot data),
 else today in the campaign's local time.
+
+NBA_ENGINE=recommendation-engine runs recommendation-engine/ (repository root) as one step
+instead of the steps above, for the campaign in its rules. Settings: NBA_ENGINE_DIR (that
+folder), NBA_ENGINE_PYTHON (a Python with its requirements.txt), NBA_ENGINE_ARGS (more
+arguments for engine.run, e.g. "--rules file.json"), NBA_REPLAY_DAY, and its own CH_*
+and NBA_PG.
 """
 from __future__ import annotations
 
@@ -41,6 +47,9 @@ if SINK not in ("postgres", "kafka"):
     raise ValueError(f"NBA_SINK must be 'postgres' or 'kafka', got '{SINK}'")
 # Optional Claude wording step after the rules (nba/advisor.py); off unless NBA_CLAUDE=on.
 CLAUDE = os.environ.get("NBA_CLAUDE", "off").lower() == "on"
+ENGINE = os.environ.get("NBA_ENGINE", "supervisor_nba")
+if ENGINE not in ("supervisor_nba", "recommendation-engine"):
+    raise ValueError(f"NBA_ENGINE must be 'supervisor_nba' or 'recommendation-engine', got '{ENGINE}'")
 
 DEFAULT_ARGS = {
     "retries": 2,
@@ -64,6 +73,23 @@ DEFAULT_ARGS = {
     },
 )
 def supervisor_nba_daily():
+    @task
+    def run_recommendation_engine():
+        """Runs in its own Python, because its packages can clash with Airflow's."""
+        import shlex
+        import subprocess
+
+        ctx = get_current_context()
+        day = (ctx["params"]["campaign_day"] or os.environ.get("NBA_REPLAY_DAY")
+               or ctx["dag_run"].run_after.astimezone(pendulum.timezone("Asia/Kolkata")).date().isoformat())
+        subprocess.run([os.environ["NBA_ENGINE_PYTHON"], "-m", "engine.run", "--from", day, "--to", day,
+                        *shlex.split(os.environ.get("NBA_ENGINE_ARGS", ""))],
+                       cwd=os.environ["NBA_ENGINE_DIR"], check=True)
+
+    if ENGINE == "recommendation-engine":
+        run_recommendation_engine()
+        return
+
     @task
     def resolve_run() -> dict:
         from supervisor_nba.engine import ConfigError, NoCycleError, resolve_run as _resolve

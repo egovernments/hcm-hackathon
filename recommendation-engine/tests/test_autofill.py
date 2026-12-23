@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from engine import autofill, ruleset
 from engine.mdms import Mdms
 

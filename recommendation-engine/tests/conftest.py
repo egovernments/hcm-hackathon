@@ -9,7 +9,7 @@ import psycopg
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from engine import app_api, ruleset, store  # noqa: E402
+from engine import ruleset, store  # noqa: E402
 
 RULES = {**ruleset.from_file("mdms/rules/azt-default.json"), "code": "AZT.camp-1", "campaignNumber": "camp-1", "startDate": "2026-02-12", "plannedDays": 4,
          "previousRounds": [["2025-09-05", "2025-09-20"], ["2025-02-15", "2025-02-22"]]}
@@ -54,20 +54,17 @@ def server():
 
 
 @pytest.fixture
-def ch(server):
-    r = store.Results(server, "t_" + uuid.uuid4().hex[:8])
-    r.setup(); r.setup()
-    yield r
-    server.command(f"DROP DATABASE {r.db}")
-
-
-@pytest.fixture
 def pg(monkeypatch):
     base, name = os.environ["NBA_PG"], "t_" + uuid.uuid4().hex[:8]
     with psycopg.connect(base, autocommit=True) as a:
         a.execute(f"CREATE DATABASE {name}")
         monkeypatch.setenv("NBA_PG", psycopg.conninfo.make_conninfo(base, dbname=name))
-        with app_api.connect() as c:
-            app_api.setup(c); app_api.setup(c)
+        with store.connect() as c:
+            store.setup(c); store.setup(c)
             yield c
         a.execute(f"DROP DATABASE {name} WITH (FORCE)")
+
+
+@pytest.fixture
+def results(pg):
+    return store.Results(pg)

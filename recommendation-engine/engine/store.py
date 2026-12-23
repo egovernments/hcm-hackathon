@@ -1,19 +1,26 @@
-"""Where results go: our ClickHouse. Superset and the Kafka step both read them from there."""
+"""Our Postgres: the only place where our results are kept. The job writes here; Superset, the app service and the next day's penalty read here."""
 import json
+import os
 import uuid
-from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import psycopg
+from psycopg.rows import dict_row
+
 from .evaluate import named
-from .facts import lit
-from .ruleset import PARAMS, SEVERITIES
 
-HERE = Path(__file__).parent
 NS = uuid.UUID("6f1d3c52-6f0e-4b57-9a53-2d2f3c0f7a10")
+LEVELS = ("level_two_code", "level_three_code", "level_four_code", "level_five_code")      # state, LGA, ward, health facility: same names as in the campaign data
 
 
-def now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+def connect():
+    return psycopg.connect(os.environ["NBA_PG"], autocommit=True, row_factory=dict_row, connect_timeout=10)
+
+
+def setup(pg):
+    with pg.transaction():
+        pg.execute("SELECT pg_advisory_xact_lock(727001)")     # two starts together must not both create the tables
+        pg.execute((Path(__file__).parent / "postgres_tables.sql").read_text())
 
 
 def rec_id(campaign, day, rules_hash, r) -> str:
@@ -22,77 +29,77 @@ def rec_id(campaign, day, rules_hash, r) -> str:
     return str(uuid.uuid5(NS, json.dumps([campaign, day, rules_hash, r["facility"], r["rule"], r["areas"], r["workers"], extra])))
 
 
-LEVELS = ("level_two_code", "level_three_code", "level_four_code", "level_five_code")      # state, LGA, ward, health facility: same names as in the campaign data
-
-
 def levels(facility: str) -> dict:
     """The areas above a facility, taken from its code: in most project rows the level columns are empty. The country is left out, its code is not part of the facility code."""
     parts = facility.split("_")
     return {name: "_".join(parts[:n]) if len(parts) >= n else None for n, name in enumerate(LEVELS, 2)}
 
 
-class Results:
-    def __init__(self, ch, db="nba"):
-        self.ch, self.db = ch, db
+def insert(cur, table, rows, conflict=""):
+    if rows:
+        cols = list(rows[0])
+        cur.executemany(f"INSERT INTO nba.{table} ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) {conflict}", [list(r.values()) for r in rows])
 
-    def setup(self):
-        text = "\n".join(x.split("--", 1)[0] for x in (HERE / "clickhouse_tables.sql").read_text().replace("{db}", self.db).splitlines())
-        for stmt in filter(None, (s.strip() for s in text.split(";"))):
-            self.ch.command(stmt)
+
+class Results:
+    def __init__(self, pg):
+        self.pg = pg
 
     def previous(self, rules, day) -> dict:
         """Days in a row up to yesterday, from yesterday's newest list. Only a rule whose limits were changed since then starts a new count."""
-        run = self.ch.query(f"SELECT run_id, rules FROM {self.db}.run WHERE status = 'success' AND campaign_number = {lit(rules['campaignNumber'])} "
-                            f"AND day = {lit(str(date.fromisoformat(day) - timedelta(days=1)))} ORDER BY finished_at DESC LIMIT 1")
+        run = self.pg.execute("SELECT run_id, rules FROM nba.run WHERE status = 'success' AND campaign_number = %s AND day = %s::date - 1 ORDER BY finished_at DESC LIMIT 1", (rules["campaignNumber"], day)).fetchone()
         if not run:
             return {}
         limits = lambda d: {r["ruleId"]: r["params"] for r in d["rules"]}
-        old, new = limits(json.loads(run[0]["rules"])), limits(rules)
-        rows = self.ch.query(f"SELECT facility, rule_id, area, worker_id, max(days_in_a_row) AS n FROM {self.db}.signal WHERE run_id = {lit(run[0]['run_id'])} GROUP BY facility, rule_id, area, worker_id")
-        return {(r["facility"], r["rule_id"], r["area"], r["worker_id"]): int(r["n"]) for r in rows if old.get(r["rule_id"]) == new.get(r["rule_id"])}
+        old, new = limits(run["rules"]), limits(rules)
+        rows = self.pg.execute("SELECT facility, rule_id, area, worker_id, max(days_in_a_row) AS n FROM nba.signal WHERE run_id = %s GROUP BY facility, rule_id, area, worker_id", (run["run_id"],)).fetchall()
+        return {(r["facility"], r["rule_id"], r["area"], r["worker_id"]): r["n"] for r in rows if old.get(r["rule_id"]) == new.get(r["rule_id"])}
 
     def shown(self, campaign, day) -> dict:
         """(facility, rule, plan) -> on how many of the last two days it was proposed."""
-        d = date.fromisoformat(day)
-        rows = self.ch.query(f"SELECT facility, rule_id, plan_id, uniqExact(day) AS n FROM {self.db}.recommendation WHERE run_id IN (SELECT run_id FROM {self.db}.latest_run WHERE campaign_number = {lit(campaign)} "
-                             f"AND day >= {lit(str(d - timedelta(days=2)))} AND day < {lit(day)}) GROUP BY facility, rule_id, plan_id")
-        return {(r["facility"], r["rule_id"], r["plan_id"]): int(r["n"]) for r in rows}
+        rows = self.pg.execute("SELECT facility, rule_id, plan_id, count(DISTINCT day) AS n FROM nba.recommendation WHERE campaign_number = %s AND is_current AND day >= %s::date - 2 AND day < %s "
+                               "GROUP BY facility, rule_id, plan_id", (campaign, day, day)).fetchall()
+        return {(r["facility"], r["rule_id"], r["plan_id"]): r["n"] for r in rows}
 
     def saved_answer(self, sheet_hash, model, version):
-        rows = self.ch.query(f"SELECT result FROM {self.db}.ai_answer WHERE sheet_hash = {lit(sheet_hash)} AND model = {lit(model)} "
-                             f"AND prompt_version = {lit(version)} ORDER BY created_at DESC LIMIT 1")
-        return json.loads(rows[0]["result"]) if rows else None
+        row = self.pg.execute("SELECT result FROM nba.ai_answer WHERE sheet_hash = %s AND model = %s AND prompt_version = %s", (sheet_hash, model, version)).fetchone()
+        return row and row["result"]
 
     def save_answer(self, sheet_hash, model, version, result):
-        self.ch.insert(f"{self.db}.ai_answer", [{"sheet_hash": sheet_hash, "model": model, "prompt_version": version, "result": json.dumps(result, ensure_ascii=False)}])
+        self.pg.execute("INSERT INTO nba.ai_answer (sheet_hash, model, prompt_version, result) VALUES (%s, %s, %s, %s) ON CONFLICT (sheet_hash, model, prompt_version) DO UPDATE SET result = excluded.result, created_at = now()",
+                        (sheet_hash, model, version, json.dumps(result, ensure_ascii=False)))
 
-    def save(self, run, rules, sig, rows, sheets, names):
-        base = {"run_id": run["run_id"], "campaign_number": run["campaign_number"], "day": run["day"]}
-        ins = lambda t, data: data and self.ch.insert(f"{self.db}.{t}", data)
-        on = {r["ruleId"] for r in rules["rules"] if r.get("enabled", True)}
-        found = {}
-        for s in sig:
-            found[(s["facility"], s["rule"])] = found.get((s["facility"], s["rule"]), 0) + 1
-        ins("signal", [{**base, "facility": s["facility"], "rule_id": s["rule"], "area": s["area"], "worker_id": s["worker"],
-                        "days_in_a_row": s["days_in_a_row"], "evidence": json.dumps(s["evidence"])} for s in sig])
-        ins("rule_check", [{**base, "facility": f, "rule_id": rid, "places": found.get((f, rid), 0),
-                            "status": "switched_off" if rid not in on else "found" if (f, rid) in found else "clear"} for f in sheets for rid in PARAMS])
-        ins("facility_day", [{**base, "tenant_id": rules["tenantId"], **levels(f), "facility": f, "facility_name": names.get(f, f), "summary": named(s["summary"], names), "summary_by": s["summary_by"], "target": s["sheet"]["target"],
-                              "given": s["sheet"]["given_total"], "coverage": s["sheet"]["coverage_percent"], "forecast": s["sheet"]["forecast_percent_at_this_pace"],
-                              "plan": s["sheet"]["plan_percent"], "sheet": json.dumps(s["sheet"], ensure_ascii=False), "sheet_hash": s["hash"]} for f, s in sheets.items()])
-        ins("recommendation", rows)
-        self.log(run, "success", len(sheets), len(rows), sum(r["action_by"] == "ai" for r in rows))
+    def save(self, run, sig, rows, facilities):
+        """The whole day in one step, so nobody reads a half-saved list. A recommendation that already has a decision keeps its old text."""
+        day = (run["campaign_number"], run["day"])
+        with self.pg.transaction(), self.pg.cursor() as c:
+            for table in ("signal", "facility_day"):
+                c.execute(f"DELETE FROM nba.{table} WHERE campaign_number = %s AND day = %s", day)
+            insert(c, "signal", [{"run_id": run["run_id"], "campaign_number": day[0], "day": day[1], "facility": s["facility"], "rule_id": s["rule"], "area": s["area"], "worker_id": s["worker"],
+                                  "days_in_a_row": s["days_in_a_row"], "evidence": json.dumps(s["evidence"])} for s in sig])
+            insert(c, "facility_day", facilities)
+            c.execute("UPDATE nba.recommendation SET is_current = recommendation_id = ANY(%s::uuid[]) WHERE campaign_number = %s AND day = %s", ([r["recommendation_id"] for r in rows], *day))
+            insert(c, "recommendation", rows, "ON CONFLICT (recommendation_id) DO UPDATE SET " + ", ".join(f"{k} = excluded.{k}" for k in (rows or [{}])[0] if k != "recommendation_id")
+                   + ", saved_at = now() WHERE NOT EXISTS (SELECT 1 FROM nba.decision d WHERE d.recommendation_id = nba.recommendation.recommendation_id)")
+            self.log(run, "success", len(facilities), len(rows), sum(r["action_by"] == "ai" for r in rows))
 
     def log(self, run, status, facilities=0, actions=0, ai_actions=0, error=""):
-        self.ch.insert(f"{self.db}.run", [{**run, "status": status, "finished_at": now(), "facilities": facilities, "actions": actions,
-                                           "ai_actions": ai_actions, "error": error[:2000]}])
+        with self.pg.cursor() as c:
+            insert(c, "run", [{**run, "status": status, "facilities": facilities, "actions": actions, "ai_actions": ai_actions, "error": error[:2000]}])
 
 
-def output_rows(run, day_no, rows, names) -> list[dict]:
-    keep = ("facility", "rank", "severity", "areas", "workers", "days_in_a_row", "source", "ai_model", "prompt_version", "plan_id", "penalty", "priority", "score")
+def facility_rows(run, rules, sheets, names) -> list[dict]:
+    numbers = {"target": "target", "given": "given_total", "coverage": "coverage_percent", "forecast": "forecast_percent_at_this_pace", "plan": "plan_percent"}
+    return [{"run_id": run["run_id"], "campaign_number": run["campaign_number"], "day": run["day"], "tenant_id": rules["tenantId"], **levels(f), "facility": f, "facility_name": names.get(f, f),
+             "summary": named(s["summary"], names), "summary_by": s["summary_by"], "facts": json.dumps({k: s["sheet"][v] for k, v in numbers.items()}), "checked": json.dumps(s["checked"]),
+             "sheet": json.dumps(s["sheet"], ensure_ascii=False), "sheet_hash": s["hash"]} for f, s in sorted(sheets.items())]
+
+
+def output_rows(run, rules, day_no, rows, names) -> list[dict]:
+    keep = ("facility", "rank", "severity", "areas", "workers", "children", "days_in_a_row", "source", "ai_model", "prompt_version", "plan_id", "priority", "score")
     say = lambda text: named(text, names)
-    return [{**{k: r[k] for k in keep}, "recommendation_id": rec_id(run["campaign_number"], run["day"], run["rules_hash"], r), "run_id": run["run_id"],
+    return [{**{k: r[k] for k in keep}, "recommendation_id": rec_id(run["campaign_number"], run["day"], run["rules_hash"], r), "run_id": run["run_id"], "tenant_id": rules["tenantId"], **levels(r["facility"]),
              "campaign_number": run["campaign_number"], "campaign_type": run["campaign_type"], "day": run["day"], "campaign_day": day_no, "rule_id": r["rule"], "rule_version": run["rule_version"],
-             "severity_rank": SEVERITIES.index(r["severity"]) + 1, "children": r["children"], "area_names": [names.get(a, a) for a in r["areas"]],
-             "issue": say(r["issue"]), "detail": say(r["detail"]), "evidence": json.dumps(r["evidence"]), "score_parts": json.dumps({"size": r["size"], "group_priority": r["group_priority"], "plans": [{k: v for k, v in p.items() if k != "action"} for p in r["plans"]]} if r["plans"] else {}), "standard_action": say(r["action"]),
-             "action": say(r["ai_action"] or r["action"]), "action_by": "ai" if r["ai_action"] else "rule", "ai_reason": say(r["ai_reason"]), "created_at": now()} for r in rows]
+             "area_names": [names.get(a, a) for a in r["areas"]], "issue": say(r["issue"]), "detail": say(r["detail"]), "evidence": json.dumps(r["evidence"]), "penalty": round(r["penalty"], 2),
+             "score_parts": json.dumps({"size": r["size"], "group_priority": r["group_priority"], "plans": [{k: v for k, v in p.items() if k != "action"} for p in r["plans"]]} if r["plans"] else {}),
+             "standard_action": say(r["action"]), "action": say(r["ai_action"] or r["action"]), "action_by": "ai" if r["ai_action"] else "rule", "ai_reason": say(r["ai_reason"])} for r in rows]
