@@ -22,6 +22,7 @@ from app.core.config import ConfigurationError, get_settings
 from app.pipeline.builder import build_graph
 from app.pipeline.deps import Deps
 from app.services.templates.sync import active_templates, sync_templates
+from tests.api import create_plan
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -131,7 +132,17 @@ def file_store(tmp_path: Path) -> LocalFileStore:
 
 @pytest.fixture
 def client(
-    session_factory: sessionmaker[Session], boundaries: StaticBoundarySource, file_store: LocalFileStore
+    session_factory: sessionmaker[Session],
+    boundaries: StaticBoundarySource,
+    file_store: LocalFileStore,
 ) -> Iterator[TestClient]:
     with TestClient(create_app(session_factory, boundaries, file_store)) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def plan_id(
+    client: TestClient, session_factory: sessionmaker[Session], boundaries: StaticBoundarySource
+) -> str:
+    with session_factory() as db:
+        return create_plan(db, boundaries, get_settings().hcm_tenant_id)
