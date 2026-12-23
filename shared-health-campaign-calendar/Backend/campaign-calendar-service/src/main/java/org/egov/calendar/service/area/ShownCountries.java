@@ -36,7 +36,7 @@ public class ShownCountries {
     }
 
     /** "IN" or "india" (any case) as India's key and code. */
-    static Country resolve(String given) {
+    public static Country resolve(String given) {
         String g = given.trim();
         if (g.matches("[A-Za-z]{2}")) {
             String code = g.toUpperCase(Locale.ROOT);

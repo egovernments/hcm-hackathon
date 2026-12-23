@@ -374,12 +374,20 @@ public class CampaignService {
                                          org.egov.calendar.repository.UserRepository.User user) {
         validator.validateSearch(criteria);
         criteria.setAddedBy(null);
+        criteria.setShownCountries(null);
         if (Boolean.TRUE.equals(criteria.getMine())) {
             if (user == null) {
                 throw new CustomException(ErrorCodes.SIGN_IN_REQUIRED, "Sign in with Google to see your campaigns (mine: true)",
                         HttpStatus.UNAUTHORIZED);
             }
             criteria.setAddedBy(user.id());
+        } else if (properties.getCountries() != null) {
+            // the calendar shows only the countries in calendar.countries (empty: all); a partner's own list shows all
+            List<String> shown = properties.getCountries().stream().filter(org.springframework.util.StringUtils::hasText)
+                    .map(c -> org.egov.calendar.service.area.ShownCountries.resolve(c).key()).distinct().toList();
+            if (!shown.isEmpty()) {
+                criteria.setShownCountries(shown);
+            }
         }
         int limit = criteria.getLimit() != null ? criteria.getLimit() : DEFAULT_SEARCH_LIMIT;
         int offset = criteria.getOffset() != null ? criteria.getOffset() : 0;

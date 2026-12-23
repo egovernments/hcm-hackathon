@@ -36,6 +36,10 @@ public class CampaignSearchCriteria {
     /** Set by the service from the sign-in, never from the request. */
     @com.fasterxml.jackson.annotation.JsonIgnore
     private java.util.UUID addedBy;
+
+    /** Set by the service from calendar.countries, never from the request: only campaigns in these countries. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private List<String> shownCountries;
     private List<String> ids;
     private List<String> externalIds;
     private List<String> boundaryCodes;

@@ -21,7 +21,7 @@ docker compose up --build
 Change ports with `APP_HOST_PORT` / `DB_HOST_PORT` / `MAIL_UI_HOST_PORT` (default 8080 / 5433 / 8025). Stop with
 `docker compose down` (add `-v` to delete the data too). On start the service loads Nigeria's places (37 states, 773
 LGAs, from OpenStreetMap) and, with the `demo` profile that compose uses, the sample campaigns under Demo data.
-Check it works: run the Postman collection below against it (all 106 requests pass).
+Check it works: run the Postman collection below against it (all 128 requests pass).
 
 **Local JDK 17 against your own PostgreSQL:**
 
@@ -38,15 +38,15 @@ Leave out `SPRING_PROFILES_ACTIVE=demo` to get the schema and default rules with
 
 Import `postman/campaign-calendar.postman_collection.json` and set the collection variable `baseUrl`
 (default `http://localhost:8080/campaign-calendar`). It needs the demo data and `CALENDAR_ADMIN_KEY=demo-admin-key`.
-There are 106 requests in 13 folders, each with tests: the area list (it uploads `postman/demo-area-list.csv`:
-pick that file if Postman asks), the check with scores, add and sync, partner campaigns by name, the flag
-journey (found, suggest, accept, closed), calendar files, settings per country, the re-check, usage numbers,
-email (sign up, confirm, flag emails to both owners, reminders, unsubscribe), partner sign-in (refusals, and HCM's
-DIGIT token passing through), campaign types with their disease groups, the reason for an edit (kept in the
-history), connectors, and Nigeria's places from OpenStreetMap with HCM codes and partners' names matched to them
-(Jamaare read as Jama'Are, an unknown name picked by the administrator). It passes with email on or off and needs
-no internet: the OpenStreetMap and DHIS2 calls it makes are refused before they go out. Calls that need a partner's
-Google sign-in (delete, profile, DHIS2 programs) are tested for their `401` only.
+There are 128 requests in 14 folders, each with tests. **They need no demo data**: folder 3 starts by adding its own
+test campaigns in Nigeria (Kaduna, Kano, Lagos), and folder 14 cancels them at the end. The folders cover the area
+list (it uploads `postman/demo-area-list.csv`: pick that file if Postman asks), the check with scores, add and sync,
+partner campaigns by name, the flag journey (found, suggest, accept, closed), calendar files, settings per country,
+the re-check, usage numbers, email (sign up, confirm, flag emails to both owners, reminders, unsubscribe), partner
+sign-in (refusals, and HCM's DIGIT token passing through), campaign types with their disease groups, the reason for
+an edit, connectors, and Nigeria's places from OpenStreetMap with HCM codes and partners' names matched to them. It
+passes with email on or off and needs no internet. Calls that need a partner's Google sign-in (delete, profile,
+DHIS2 programs) are tested for their `401` only.
 It can be run again and again: it cleans up its own campaigns at the end.
 
 From the command line: `npx newman run postman/campaign-calendar.postman_collection.json --working-dir postman`.
@@ -519,8 +519,10 @@ codes are then looked up, and partners pick names. Without an area list, campaig
 ### Which countries the calendar shows
 
 `calendar.countries` (env `CALENDAR_COUNTRIES`, default `india,nigeria`; names or ISO codes, comma separated) is the
-list of countries the calendar shows: `GET /v1/areas` with no `parent` returns only these. Empty shows every country
-in the area list. Nothing else changes: campaigns in other countries are still matched, saved and searchable.
+list of countries the calendar shows: `GET /v1/areas` with no `parent` returns only these, and `POST /v1/campaign/_search`
+returns only campaigns in these countries (a partner's own list, `mine: true`, still shows all of theirs, and
+`GET /v1/campaign/{id}` still opens any campaign). Empty shows every country and every campaign. Campaigns in other
+countries are still matched, saved and checked for overlaps.
 
 At start, each listed country that has no places yet is loaded from OpenStreetMap in the background, with the levels
 in `calendar.osm.levels.<ISO code>` (`IN=4:State,5:LGA`, `NG=4:Province,6:District`; others `4:Province,6:District`).
@@ -709,31 +711,13 @@ GET /v1/campaign/audit-hcm-1/history
 
 ## Demo data (profile `demo`)
 
-Dates in 2027 (UTC), places by made-up HCM codes (no area list, so compared by code). See
-`src/main/resources/db/migration/seed/`. Flags are worked out by the rules at startup.
+The calendar supports India and Nigeria for now, so it ships with no demo campaigns: the old Mozambique demo campaigns
+are removed at start (`V20261223210000__campaign_calendar_remove_mozambique.sql`, which also removes any campaign with
+country `mozambique` or tenant `mz`). The `demo` profile still turns on the re-check at start.
 
-| Campaign (type) | District(s) | Dates | Shows |
-|---|---|---|---|
-| SMC Round 1 (HCM, SMC) | Moma, Angoche | 1 Feb - 5 Mar | different types from its neighbours and not close enough: **no flag** |
-| Polio NID (HCM, POLIO, confirmed, series `polio-nid-2027`) | Moma, Mogovolas | 3-8 Feb | **79 Good** with the partner polio campaign (same type); **61 Good** with Vitamin A Moma & Mogovolas (different types, 5 of 7 days) |
-| Vitamin A (DHIS2, VITAMIN_A) | Angoche | 4-10 Feb | with SMC: 1 of 2 districts, 7 of 33 days, different types = 26%: shown, **not flagged** |
-| Vitamin A Moma & Mogovolas (DHIS2, VITAMIN_A) | Moma, Mogovolas | 4-9 Feb | |
-| Polio vaccination, partner (MANUAL, POLIO, self-reported) | Moma, Mogovolas | 6-12 Feb | **77 Good** with Polio NID round 2 (8 days apart) |
-| Polio NID round 2 (HCM, POLIO, same series) | Moma, Mogovolas | 20-25 Feb | never compared with round 1 (same owner, same series) |
-| Measles-Rubella catch-up (CSV, MEASLES_RUBELLA) | Quelimane | 1-10 Mar | **88 Strong** with the follow-up (same type, 7 of 12 days) |
-| Measles-Rubella follow-up (DHIS2, `measles-rubella`, confirmed) | Quelimane | 4-12 Mar | |
-| School Deworming (MANUAL, DEWORMING) | Quelimane | 18-22 Mar | with Measles-Rubella: different types, 8 days apart = 47%: not flagged |
-| Bednet distribution (HCM, `LLIN` = BEDNET) | Pemba | 5-20 Apr | nothing nearby |
-| Polio mop-up (HCM, DRAFT) | Moma | 1-4 Feb | ignored |
-| IRS (HCM, CANCELLED) | Nicoadala | 1-20 Feb | ignored |
-
-Moma has 5 campaigns in February 2027, so a check there shows a busy-area notice.
-
-The story the brief's seed asks for: **overlaps flagged**, which the owners mark as a clash or a chance to combine
-(Polio NID with the partner's polio campaign in Moma, 79; the two Measles-Rubella campaigns in Quelimane, 88), campaigns in **different provinces that correctly do not
-clash** (Pemba, Quelimane and Moma), and an **HCM and an external campaign in the same district** (SMC from HCM and
-Vitamin A from DHIS2 in Angoche). These are Mozambique campaigns by HCM code. For Nigeria by place name (HCM codes and
-a partner's names landing on the same LGA), run Postman folder 13: it adds the campaigns and cancels them at the end.
+To see the story (an overlap flagged and decided, a chance to combine, campaigns in other states that correctly do not
+meet, an HCM and a partner campaign in the same district), run the Postman collection: folder 3 adds Nigerian test
+campaigns with these cases, and folder 14 cancels them. To keep them for a demo, stop before folder 14.
 
 ## Deploy on the HCM sandbox
 
