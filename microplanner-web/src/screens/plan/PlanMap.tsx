@@ -97,20 +97,35 @@ function siteIcon(camp: boolean): L.DivIcon {
   });
 }
 
+export interface PlanMapProps {
+  places: Location[];
+  outlines: Outline[];
+  points: MapPoints | null;
+  /** Credit for the buildings, shown on the map while they are ("Google Open Buildings, CC BY 4.0"). */
+  buildingsCredit?: string | null;
+  /** The buildings are of one place: zoom to them whenever this key changes. Null: fit the whole plan once. */
+  focus?: string | null;
+  /** Clicking a village chooses it. */
+  onPickVillage?: (locationId: string) => void;
+}
+
 export function PlanMap({
   places,
   outlines,
   points,
-}: {
-  places: Location[];
-  outlines: Outline[];
-  points: MapPoints | null;
-}) {
+  buildingsCredit = null,
+  focus = null,
+  onPickVillage,
+}: PlanMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
   const dots = useRef<L.Canvas | null>(null); // one canvas for all buildings, made with the map
-  const fitted = useRef(false);
+  const fitted = useRef<string | null>(null); // what the view was last fitted to
+  const pick = useRef(onPickVillage);
+  useEffect(() => {
+    pick.current = onPickVillage;
+  }, [onPickVillage]);
   const drawn = useMemo(() => drawnPlaces(places, outlines), [places, outlines]);
 
   // The map itself: once.
@@ -129,7 +144,12 @@ export function PlanMap({
     m.on("blur", () => m.scrollWheelZoom.disable());
     m.setView([0, 0], 2);
     layer.current = L.layerGroup().addTo(m);
-    dots.current = L.canvas({ padding: 0.3 });
+    // Buildings get their own pane under the places (overlayPane is 400) that lets clicks through: otherwise their
+    // canvas lies on top of the villages' canvas and swallows every click on a village.
+    const buildingsPane = m.createPane("buildings");
+    buildingsPane.style.zIndex = "350";
+    buildingsPane.style.pointerEvents = "none";
+    dots.current = L.canvas({ padding: 0.3, pane: "buildings" });
     map.current = m;
     return () => {
       m.stop();
@@ -137,7 +157,7 @@ export function PlanMap({
       map.current = null;
       layer.current = null;
       dots.current = null;
-      fitted.current = false;
+      fitted.current = null;
     };
   }, []);
 
@@ -211,6 +231,7 @@ export function PlanMap({
           fillColor: "#2350B5",
           fillOpacity: 1,
         })
+          .on("click", () => pick.current?.(p.id))
           .bindTooltip(esc(p.name), { permanent: true, direction: "right", offset: [8, 0], className: "map-label" })
           .bindPopup(
             `<strong>Village: ${esc(p.name)}</strong>${peopleText}${p.site_name ? `<br>Served by ${esc(p.site_name)}` : ""}`,
@@ -219,13 +240,28 @@ export function PlanMap({
       }
       bounds.extend([p.latitude, p.longitude]);
     }
-    if (!bounds.isValid() && points?.points.length) for (const [lat, lon] of points.points) bounds.extend([lat, lon]);
+    const pointBounds = L.latLngBounds((points?.points ?? []).map(([lat, lon]) => [lat, lon] as [number, number]));
+    if (!bounds.isValid() && pointBounds.isValid()) bounds.extend(pointBounds);
 
-    if (bounds.isValid() && !fitted.current) {
-      m.fitBounds(bounds, { padding: [30, 30], animate: false });
-      fitted.current = true;
+    // Fit once for the whole plan; again each time the buildings are of another place.
+    const target = focus && pointBounds.isValid() ? pointBounds : bounds;
+    const key = focus ?? "plan";
+    if (target.isValid() && fitted.current !== key) {
+      m.fitBounds(target, { padding: [30, 30], animate: false });
+      fitted.current = key;
     }
-  }, [outlines, points, drawn]);
+  }, [outlines, points, drawn, focus]);
+
+  // The licence of the buildings asks for credit wherever they are shown.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !buildingsCredit || !points) return;
+    const credit = `Buildings: ${esc(buildingsCredit)}`;
+    m.attributionControl.addAttribution(credit);
+    return () => {
+      m.attributionControl.removeAttribution(credit);
+    };
+  }, [buildingsCredit, points]);
 
   const empty = !outlines.length && !drawn.length && !points?.points.length;
   const shown = points ? points.statuses.filter((_, i) => points.points.some((x) => x[2] === i)) : [];

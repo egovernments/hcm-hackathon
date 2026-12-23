@@ -3,12 +3,17 @@
 
 import { useState } from "react";
 import { api } from "../../api/client";
-import type { Buildings as BuildingsData, Camps, Location, MapPoints, Outline } from "../../api/types";
+import type { Buildings as BuildingsData, Camps, Dataset, Location, MapPoints, Outline } from "../../api/types";
 import { Chip, ErrorNote, useAction, useLoad } from "../../components/ui";
 import { formatNumber, plural } from "../../labels";
 import { PlanMap, STATUS_COLOUR, STATUS_WORDS, Swatch } from "./PlanMap";
 
-const ORDER = ["covered", "too_far", "site_unknown", "not_in_plan", "gap", "outside_plan"];
+const ORDER = ["covered", "too_far", "site_unknown", "not_in_plan", "gap", "outside_plan", "owner_unknown"];
+
+/** "Google Open Buildings, CC BY 4.0": the credit the licence asks for wherever the data is shown. */
+export function datasetCredit(dataset: Pick<Dataset, "label" | "licence">): string {
+  return dataset.licence ? `${dataset.label}, ${dataset.licence}` : dataset.label;
+}
 
 /** The switch, the colours, and what each extra camp would bring. In the side column. */
 export function BuildingsPanel({
@@ -48,7 +53,10 @@ export function BuildingsPanel({
       <ErrorNote error={data.error ?? action.error} />
       {b?.is_on && b.dataset && (
         <p className="small" style={{ margin: "0 0 8px" }}>
-          {b.dataset.label} ({b.dataset.data_year}): {plural(total, "building")} in the area.
+          {plural(total, "building")} in the area.
+          <span className="muted block">
+            Source: {datasetCredit(b.dataset)} ({b.dataset.data_year})
+          </span>
         </p>
       )}
       {b?.is_on && total > 0 && (
@@ -126,22 +134,35 @@ function CampSteps({ planId, version }: { planId: string; version: number }) {
   );
 }
 
-/** The map card in the main column. Reloads when `version` changes. */
+const REACH_KM = [1, 3, 5, 10];
+
+/**
+ * The map card in the main column. Reloads when `version` changes.
+ * Buildings: the whole area (as many as the API sends at once), or all of them around one village.
+ */
 export function MapCard({ planId, places, version }: { planId: string; places: Location[]; version: number }) {
   const [open, setOpen] = useState(true);
-  const data = useLoad<[Outline[], MapPoints | null]>(
+  const [village, setVillage] = useState("");
+  const [km, setKm] = useState(3);
+  const data = useLoad<{ outlines: Outline[]; points: MapPoints | null; credit: string | null; focus: string | null }>(
     async () => {
       const [outlines, b] = await Promise.all([api.outlines(planId), api.buildings(planId)]);
-      const points = b.is_on ? await api.buildingPoints(planId) : null;
-      return [outlines, points];
+      const points = b.is_on ? await api.buildingPoints(planId, village ? { locationId: village, km } : null) : null;
+      const credit = b.is_on && b.dataset ? datasetCredit(b.dataset) : null;
+      // The key of what was loaded, not of what is chosen: the map zooms once these buildings are here.
+      return { outlines, points, credit, focus: village ? `${village}:${km}` : null };
     },
-    [planId],
+    [planId, village, km],
     version,
   );
+  const villages = places.filter((p) => p.level === "settlement").sort((a, b) => a.name.localeCompare(b.name));
+  const areas = Array.from(new Set(villages.map((v) => v.parent_name ?? "")));
+  const shown = data.data;
   const anything =
-    (data.data?.[0].length ?? 0) > 0 ||
-    (data.data?.[1]?.points.length ?? 0) > 0 ||
+    (shown?.outlines.length ?? 0) > 0 ||
+    (shown?.points?.points.length ?? 0) > 0 ||
     places.some((p) => p.latitude !== null);
+
   return (
     <div className="c pad">
       <div className="row">
@@ -153,9 +174,51 @@ export function MapCard({ planId, places, version }: { planId: string; places: L
         )}
       </div>
       <ErrorNote error={data.error} />
-      {open && data.data && (
+      {open && shown?.points && (
+        <div className="row tight small gap-above">
+          <label className="row tight">
+            Buildings shown
+            <select className="i auto" value={village} onChange={(e) => setVillage(e.target.value)}>
+              <option value="">The whole area</option>
+              {areas.map((area) => (
+                <optgroup key={area} label={area || "No health area"}>
+                  {villages
+                    .filter((v) => (v.parent_name ?? "") === area)
+                    .map((v) => (
+                      <option key={v.id} value={v.id}>
+                        Around {v.name}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          {village && (
+            <label className="row tight">
+              within
+              <select className="i auto" value={km} onChange={(e) => setKm(Number(e.target.value))}>
+                {REACH_KM.map((k) => (
+                  <option key={k} value={k}>
+                    {k} km
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {data.loading && <span className="muted">Loading the buildings…</span>}
+          {!village && <span className="muted">Or click a village on the map.</span>}
+        </div>
+      )}
+      {open && shown && (
         <div className="gap-above">
-          <PlanMap places={places} outlines={data.data[0]} points={data.data[1]} />
+          <PlanMap
+            places={places}
+            outlines={shown.outlines}
+            points={shown.points}
+            buildingsCredit={shown.credit}
+            focus={shown.focus}
+            onPickVillage={shown.points ? setVillage : undefined}
+          />
         </div>
       )}
     </div>
