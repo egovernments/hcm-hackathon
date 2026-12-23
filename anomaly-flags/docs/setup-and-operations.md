@@ -11,7 +11,7 @@ the Docker and sandbox steps have no recorded run at all.
 |---|---|
 | Python 3.12 (the version in the Docker image) | the engine |
 | Internet access from the browser | Leaflet and map tiles; without it the map cannot load |
-| `pytest`, `httpx` | tests; neither is in `requirements.txt` |
+| `pytest`, `httpx` | tests; both are in `requirements-dev.txt` |
 | Node.js (optional) | dashboard renderer tests |
 | Playwright and Chrome or Chromium (optional) | browser tests |
 | Docker (optional) | container run |
@@ -171,8 +171,7 @@ terminated in front of the service?
 These lines work in PowerShell and bash, run one at a time:
 
 ```
-pip install pytest httpx
-pip install -r requirements-data.txt
+pip install -r requirements-dev.txt
 python -m pytest tests -q          # engine tests
 python -m pytest -q                # engine and data-platform tests together
 cd data-platform
@@ -180,7 +179,7 @@ python -m pytest tests -q          # data-platform tests only
 cd ..
 ```
 
-- Running `python -m pytest -q` from `anomaly-flags` collects **both** suites, so it needs `requirements-data.txt` too.
+- Running `python -m pytest -q` from `anomaly-flags` collects **both** suites, so it needs `requirements-dev.txt`.
 - Engine tests use in-memory SQLite and replay the synthetic day there.
 - Browser tests start a local server and load Leaflet and map tiles from the internet. They skip without Playwright and a browser.
 - Data-platform database tests skip unless their disposable-instance variables are set. See
