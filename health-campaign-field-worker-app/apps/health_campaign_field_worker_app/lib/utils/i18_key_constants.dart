@@ -1786,13 +1786,11 @@ class Insights {
 
   String get day => 'INSIGHTS_BRIEF_DAY';
 
-  String get meetingAt => 'INSIGHTS_BRIEF_MEETING_AT';
-
   String get sampleData => 'INSIGHTS_SAMPLE_DATA_TAG';
 
-  String get tabToReview => 'INSIGHTS_TAB_TO_REVIEW';
+  String get toAnswer => 'INSIGHTS_TO_ANSWER';
 
-  String get tabDone => 'INSIGHTS_TAB_DONE';
+  String get allAnswered => 'INSIGHTS_ALL_ANSWERED';
 
   String get severityCritical => 'INSIGHTS_SEVERITY_CRITICAL';
 
@@ -1804,8 +1802,6 @@ class Insights {
 
   String get recurring => 'INSIGHTS_RECURRING';
 
-  String get whyLabel => 'INSIGHTS_WHY_LABEL';
-
   String get ruleLabel => 'INSIGHTS_RULE_LABEL';
 
   String get generatedAt => 'INSIGHTS_GENERATED_AT';
@@ -1814,21 +1810,23 @@ class Insights {
 
   String get reject => 'INSIGHTS_REJECT';
 
-  String get undo => 'INSIGHTS_UNDO';
+  String get suggest => 'INSIGHTS_SUGGEST';
 
-  String get acceptedAt => 'INSIGHTS_ACCEPTED_AT';
+  String get accepted => 'INSIGHTS_ACCEPTED';
 
-  String get rejectedAt => 'INSIGHTS_REJECTED_AT';
-
-  String get yourPlan => 'INSIGHTS_YOUR_PLAN';
-
-  String get reason => 'INSIGHTS_REASON';
+  String get rejected => 'INSIGHTS_REJECTED';
 
   String get rejectTitle => 'INSIGHTS_REJECT_TITLE';
 
-  String get rejectAlternativeLabel => 'INSIGHTS_REJECT_ALTERNATIVE_LABEL';
-
   String get rejectReasonLabel => 'INSIGHTS_REJECT_REASON_LABEL';
+
+  String get rejectWordsOptional => 'INSIGHTS_REJECT_WORDS_OPTIONAL';
+
+  String get rejectWordsNeeded => 'INSIGHTS_REJECT_WORDS_NEEDED';
+
+  String get suggestTitle => 'INSIGHTS_SUGGEST_TITLE';
+
+  String get suggestLabel => 'INSIGHTS_SUGGEST_LABEL';
 
   String get submit => 'INSIGHTS_SUBMIT';
 
@@ -1838,15 +1836,30 @@ class Insights {
 
   String get rejectedToast => 'INSIGHTS_REJECTED_TOAST';
 
-  String get allReviewedTitle => 'INSIGHTS_ALL_REVIEWED_TITLE';
+  String get suggestedToast => 'INSIGHTS_SUGGESTED_TOAST';
 
-  String get allReviewedDescription => 'INSIGHTS_ALL_REVIEWED_DESCRIPTION';
+  String get alreadyDecided => 'INSIGHTS_ALREADY_DECIDED';
 
-  String get noneDone => 'INSIGHTS_NONE_DONE';
+  String get saveFailed => 'INSIGHTS_SAVE_FAILED';
+
+  String get notReadyTitle => 'INSIGHTS_NOT_READY_TITLE';
+
+  String get notReadyDescription => 'INSIGHTS_NOT_READY_DESCRIPTION';
 
   String get emptyTitle => 'INSIGHTS_EMPTY_TITLE';
 
   String get emptyDescription => 'INSIGHTS_EMPTY_DESCRIPTION';
 
   String get loadFailed => 'INSIGHTS_LOAD_FAILED';
+
+  String get loginNeeded => 'INSIGHTS_LOGIN_NEEDED';
+
+  String get noAccess => 'INSIGHTS_NO_ACCESS';
+
+  String get boundaryNotFound => 'INSIGHTS_BOUNDARY_NOT_FOUND';
+
+  String get noBoundary => 'INSIGHTS_NO_BOUNDARY';
+
+  /// One label per reason code of the API.
+  String rejectReason(String code) => 'INSIGHTS_REASON_$code';
 }
