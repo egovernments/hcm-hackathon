@@ -386,6 +386,14 @@ Package `org.egov.hcm.report.core.run` connects the query engine, the writers, t
 | `report.run.retry-multiplier` | `REPORT_RUN_RETRY_MULTIPLIER` | Growth of the wait between tries (2.0) |
 | `report.run.queued-check-after` | `REPORT_RUN_QUEUED_CHECK_AFTER` | Age at which a queued run is checked against the workflow, and the time between checks (PT1M) |
 
+`reports/_search`, `_get`, `_cancel`:
+
+- With `contextId`, `_search` returns the caller's runs, plus the runs of the same scope key that are not private when the role's history visibility is `SCOPE`. Without `contextId` it returns the caller's own runs of every campaign.
+- `_get` and `_cancel` find the run's campaign, resolve the caller's scope there and apply the same visibility. A run that is not visible, or whose campaign the caller has no access to, answers `NOT_FOUND`.
+- `_get` checks a stuck run against the workflow. A run `QUEUED` longer than `queued-check-after` is triggered again when the workflow does not know it, and fails with `WORKFLOW_UNAVAILABLE` (retryable) when its workflow ended. A `RUNNING` run whose lease ran out and whose workflow ended fails with `EXPORT_FAILED` (retryable). With the workflow engine down the run is returned unchanged.
+- Only the owner may cancel; another user who sees the run gets `FEATURE_NOT_ALLOWED`. A queued run is `CANCELLED` at once, a running one at the next heartbeat. A first accepted cancel is audited as `REPORT_CANCELLED`. A cancelled run is returned unchanged, a finished one answers `RUN_NOT_CANCELLABLE`.
+- `RunMapper` is the only place that turns a stored run into the contract's `Run`; it never copies the file store reference.
+
 ## Generator notes
 
 | Contract shape | Generated as | Fix in `pom.xml` |

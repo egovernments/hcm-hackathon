@@ -62,6 +62,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `reports/_create` stores a queued run once per idempotency key, asks for an acknowledgement above `warnRows`, audits both, and starts the `report-generate` workflow; with the workflow engine down the run stays queued.
 - `internal/runs/_execute` runs a report in the background: the owner's scope is resolved again, personal data is masked before the writer, files are zipped and stored, and a run survives a lost instance through a lease; failures end with a catalogue code.
 - `templates/_search` and `templates/_get` answer with the system templates the caller's role may run; any other code answers `NOT_FOUND`.
+- `reports/_search`, `_get` and `_cancel` answer for the runs a caller may see; a stuck run is checked against the workflow and started again or failed; only the owner cancels.
 
 ### Contract and mock for the UI developer
 - `openapi/report-service.yaml`: the API contract, DIGIT style, with a named example on every request and response and a fixed error-code catalogue. `openapi/redocly.yaml` makes a wrong example a lint error.

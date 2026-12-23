@@ -22,6 +22,7 @@ public class RunRepository {
     private static final int REASON_MAX = 500;
     private static final String VISIBLE = "tenant_id = :tenant AND context_id = :context"
             + " AND (owner_uuid = :caller OR (:shared AND scope_key = :scopeKey AND NOT private))";
+    private static final String OWN = "tenant_id = :tenant AND owner_uuid = :caller";
     private static final String BUMP = "version = version + 1, updated_at = now()";
 
     public record StoredFile(int part, String fileName, String contentType, Long rows, Integer sheets, Double sizeMb, String storeRef) {
@@ -130,7 +131,7 @@ public class RunRepository {
     }
 
     public Page<Run> search(Query q) {
-        StringBuilder where = new StringBuilder(VISIBLE);
+        StringBuilder where = new StringBuilder(q.contextId() == null ? OWN : VISIBLE);
         Map<String, Object> params = new HashMap<>();
         params.put("tenant", q.tenantId());
         params.put("context", q.contextId());
@@ -175,6 +176,12 @@ public class RunRepository {
                         + "(status = 'RUNNING' AND updated_at < now() - make_interval(secs => CAST(:lease AS double precision))))")
                 .param("id", id).param("tenant", tenant).param("wf", workflowRunId).param("at", Db.ts(at))
                 .param("lease", leaseSeconds).update());
+    }
+
+    public boolean takeQueuedCheck(UUID id, String tenant, long afterSeconds) {
+        return applied(jdbc.sql("UPDATE report_run SET " + BUMP + " WHERE id = :id AND tenant_id = :tenant AND status = 'QUEUED' "
+                        + "AND updated_at < now() - make_interval(secs => CAST(:after AS double precision))")
+                .param("id", id).param("tenant", tenant).param("after", afterSeconds).update());
     }
 
     public boolean heartbeat(UUID id, String tenant) {

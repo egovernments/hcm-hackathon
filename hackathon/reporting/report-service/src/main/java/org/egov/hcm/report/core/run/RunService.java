@@ -10,10 +10,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.egov.hcm.report.core.audit.Audit;
+import org.egov.hcm.report.core.config.RoleAccess.HistoryVisibility;
 import org.egov.hcm.report.core.export.ReportWriters;
 import org.egov.hcm.report.core.run.ReportPlanner.Plan;
 import org.egov.hcm.report.core.scope.Identity;
 import org.egov.hcm.report.core.scope.ResolvedScope;
+import org.egov.hcm.report.core.scope.ScopeResolver;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.AuditAction;
 import org.egov.hcm.report.model.AuditEvent.ObjectTypeEnum;
@@ -21,10 +23,15 @@ import org.egov.hcm.report.model.AuditEvent.OutcomeEnum;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.model.Run.TriggerEnum;
 import org.egov.hcm.report.model.RunCreateRequest;
+import org.egov.hcm.report.model.RunSearchRequestCriteria;
+import org.egov.hcm.report.model.RunStatus;
 import org.egov.hcm.report.port.WorkflowPort;
+import org.egov.hcm.report.port.WorkflowPort.State;
+import org.egov.hcm.report.store.Page;
 import org.egov.hcm.report.store.RunRepository;
 import org.egov.hcm.report.store.RunRepository.Inserted;
 import org.egov.hcm.report.store.RunRepository.NewRun;
+import org.egov.hcm.report.store.RunRepository.Query;
 import org.egov.hcm.report.store.RunRepository.Run;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,7 +47,12 @@ public class RunService {
     private static final Logger log = LoggerFactory.getLogger(RunService.class);
     static final String WORKFLOW = "report-generate";
 
+    public record Visible(Run run, ResolvedScope scope) {
+    }
+
     private final ReportPlanner planner;
+    private final ScopeResolver scopes;
+    private final RunSettings settings;
     private final ReportWriters writers;
     private final RunRepository runs;
     private final WorkflowPort workflow;
@@ -49,7 +61,9 @@ public class RunService {
     private final JsonMapper canonical;
 
     public RunService(ReportPlanner planner, ReportWriters writers, RunRepository runs, WorkflowPort workflow, Audit audit,
-            JsonMapper json) {
+            JsonMapper json, ScopeResolver scopes, RunSettings settings) {
+        this.scopes = scopes;
+        this.settings = settings;
         this.planner = planner;
         this.writers = writers;
         this.runs = runs;
@@ -103,6 +117,96 @@ public class RunService {
                     "Use a new idempotencyKey for a new request.", Map.of("idempotencyKey", run.idempotencyKey()));
         }
         return run;
+    }
+
+    public Page<Run> search(Identity identity, RunSearchRequestCriteria criteria, int limit, int offset) {
+        ResolvedScope scope = criteria.getContextId() == null ? null : scopes.resolve(identity, criteria.getContextId());
+        return runs.search(new Query(identity.tenantId(), criteria.getContextId(), UUID.fromString(identity.uuid()),
+                scope == null ? null : scope.scopeKey(),
+                scope == null ? HistoryVisibility.OWN : scope.role().historyVisibility(), criteria.getIds(),
+                criteria.getStatus() == null ? null : criteria.getStatus().stream().map(RunStatus::getValue).toList(),
+                criteria.getTemplateCode(), criteria.getScheduleId(), Boolean.TRUE.equals(criteria.getMine()),
+                criteria.getCreatedFrom() == null ? null : criteria.getCreatedFrom().toInstant(),
+                criteria.getCreatedTo() == null ? null : criteria.getCreatedTo().toInstant(), limit, offset));
+    }
+
+    public Run get(Identity identity, UUID id) {
+        return refreshed(visible(identity, id).run());
+    }
+
+    public Run cancel(Identity identity, UUID id) {
+        Visible found = visible(identity, id);
+        Run run = found.run();
+        if (!run.owner().toString().equals(identity.uuid())) {
+            throw new ReportException(ErrorCode.FEATURE_NOT_ALLOWED, "You cannot cancel this report.",
+                    "Only the owner can cancel a report run.", Map.of());
+        }
+        if (RunStatus.CANCELLED.getValue().equals(run.status())) {
+            return run;
+        }
+        boolean applied = runs.requestCancel(id, run.tenantId(), Instant.now());
+        Run now = runs.findForExecution(id, run.tenantId()).orElseThrow();
+        if (applied && !run.cancelRequested()) {
+            record(found.scope(), AuditAction.REPORT_CANCELLED, run, Map.of("status", run.status()));
+        }
+        if (!applied && !RunStatus.CANCELLED.getValue().equals(now.status())) {
+            throw new ReportException(ErrorCode.RUN_NOT_CANCELLABLE, "The run has already finished.",
+                    "Only QUEUED or RUNNING runs can be cancelled.", Map.of("status", now.status()));
+        }
+        return now;
+    }
+
+    public Visible visible(Identity identity, UUID id) {
+        return runs.findForExecution(id, identity.tenantId()).flatMap(run -> {
+            ResolvedScope scope;
+            try {
+                scope = scopes.resolve(identity, run.contextId());
+            } catch (ReportException e) {
+                if (e.code() == ErrorCode.SCOPE_DENIED) {
+                    return Optional.empty();
+                }
+                throw e;
+            }
+            return runs.findVisible(id, identity.tenantId(), run.contextId(), UUID.fromString(identity.uuid()), scope.scopeKey(),
+                    scope.role().historyVisibility()).map(seen -> new Visible(seen, scope));
+        }).orElseThrow(() -> new ReportException(ErrorCode.NOT_FOUND, "Not found.",
+                "No report run with this id is visible to you.", Map.of("id", id.toString())));
+    }
+
+    private Run refreshed(Run run) {
+        boolean queued = RunStatus.QUEUED.getValue().equals(run.status());
+        boolean stuck = queued ? runs.takeQueuedCheck(run.id(), run.tenantId(), settings.queuedCheckAfter().toSeconds())
+                : RunStatus.RUNNING.getValue().equals(run.status())
+                        && run.updatedAt().isBefore(Instant.now().minus(settings.lease()));
+        if (!stuck) {
+            return run;
+        }
+        if (run.cancelRequested()) {
+            runs.markCancelled(run.id(), run.tenantId(), Instant.now());
+        } else {
+            readBack(run, queued);
+        }
+        return runs.findForExecution(run.id(), run.tenantId()).orElseThrow();
+    }
+
+    private void readBack(Run run, boolean queued) {
+        State state;
+        try {
+            state = workflow.state(WORKFLOW, workflowKey(run));
+        } catch (ReportException e) {
+            log.warn("run={} workflow state unknown code={}", run.id(), e.code());
+            return;
+        }
+        if (state == State.QUEUED || state == State.RUNNING) {
+            return;
+        }
+        if (queued && state == State.UNKNOWN) {
+            trigger(run);
+            return;
+        }
+        ErrorCode code = queued ? ErrorCode.WORKFLOW_UNAVAILABLE : ErrorCode.EXPORT_FAILED;
+        runs.fail(run.id(), run.tenantId(), code.getValue(), "The report stopped before it was finished.", true, Instant.now());
+        log.warn("run={} failed after its workflow ended state={}", run.id(), state);
     }
 
     private void record(ResolvedScope scope, AuditAction action, Run run, Map<String, ?> detail) {
