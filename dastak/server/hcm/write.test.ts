@@ -1,0 +1,245 @@
+/** Resends: `writeVisit` and `writeSkip` continue from the first record not yet saved. */
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type { SkipRecord, VisitCapture, VisitResult } from '../../contracts';
+import { HcmError, type VisitLookup } from './client';
+import { clientRef, REF_SUFFIX } from './refs';
+import { writeSkip, writeVisit, type HcmWriter, type WriteContext } from './write';
+
+const context: WriteContext = {
+  projectId: 'test-project',
+  boundaryCode: 'TEST_BOUNDARY',
+  productVariantId: (name) => `variant-${name}`,
+};
+
+const capture: VisitCapture = {
+  visitId: 'resend-1',
+  workerId: '',
+  startedAt: '',
+  endedAt: '',
+  gps: { lat: 1, lng: 2, accuracyM: 5 },
+  doorwayFrame: '',
+  frames: [],
+  transcript: 'x',
+  round: 1,
+};
+
+/** A made-up household: one adult, one child dosed. */
+const result: VisitResult = {
+  household: { headName: 'Test Head', memberCount: 2, landmark: '', boundaryCode: '', lat: 1, lng: 2 },
+  individuals: [
+    { name: 'Test Head', isHead: true, age: 34 },
+    { name: 'Test Child', isHead: false, age: 2 },
+  ],
+  scenario: { id: 'normal_delivery', confidence: 1 },
+  sop: [],
+  delivery: [{ individualIndex: 1, product: 'SPAQ 2', status: 'delivered' }],
+  eligibility: [],
+  gaps: [],
+  hcmOutcome: 'delivered',
+  allClear: true,
+  summarySpoken: '',
+};
+
+const ref = (suffix: string, visitId = capture.visitId) => clientRef(visitId, suffix);
+
+const empty = (): VisitLookup => ({
+  household: null,
+  individuals: [],
+  members: [],
+  beneficiaries: [],
+  tasks: [],
+  referrals: [],
+});
+
+/** What the household service answers to a second create of a household it has. */
+const unhandled = () =>
+  new HcmError(
+    'create household: HTTP 400 An unhandled exception occurred on the server',
+    'create household',
+    400,
+  );
+
+/** A writer that records every create and answers `findVisit` from `lookups`, in turn. */
+function fakeWriter(lookups: Array<VisitLookup | Error>) {
+  const calls: string[] = [];
+  let id = 0;
+  const next = (prefix: string) => `${prefix}-${(id += 1)}`;
+  let lookupIndex = 0;
+  const writer: HcmWriter = {
+    readHousehold: async () => null,
+    findVisit: async () => {
+      const answer = lookups[Math.min(lookupIndex, lookups.length - 1)] ?? empty();
+      lookupIndex += 1;
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+    createIndividual: async (input) => {
+      calls.push(`individual ${input.clientReferenceId}`);
+      return { id: next('ind'), clientReferenceId: input.clientReferenceId, name: input.name };
+    },
+    createHousehold: async (input) => {
+      calls.push(`household ${input.clientReferenceId}`);
+      return {
+        id: next('hh'),
+        clientReferenceId: input.clientReferenceId,
+        memberCount: input.memberCount,
+        lat: input.lat,
+        lng: input.lng,
+      };
+    },
+    addMember: async (input) => {
+      calls.push(`member ${input.clientReferenceId} of ${input.householdId ?? 'no id'}`);
+      return {
+        id: next('mem'),
+        clientReferenceId: input.clientReferenceId,
+        isHeadOfHousehold: input.isHeadOfHousehold,
+      };
+    },
+    createBeneficiary: async (input) => {
+      calls.push(`beneficiary ${input.clientReferenceId}`);
+      return { id: next('pb'), clientReferenceId: input.clientReferenceId, projectId: input.projectId };
+    },
+    createTask: async (input) => {
+      calls.push(`task ${input.clientReferenceId}`);
+      return { id: next('pt'), clientReferenceId: input.clientReferenceId, status: input.status };
+    },
+    createReferral: async (input) => {
+      calls.push(`referral ${input.clientReferenceId}`);
+      return { id: next('r'), clientReferenceId: input.clientReferenceId, symptom: input.symptom };
+    },
+  };
+  return { writer, calls };
+}
+
+test('a first send creates every record', async () => {
+  const { writer, calls } = fakeWriter([empty()]);
+  const receipt = await writeVisit(writer, context, capture, result);
+  assert.deepEqual(calls, [
+    `individual ${ref('i0')}`,
+    `individual ${ref('i1')}`,
+    `household ${ref('hh')}`,
+    `member ${ref('m0')} of hh-3`,
+    `member ${ref('m1')} of hh-3`,
+    `beneficiary ${ref('pb1')}`,
+    `task ${ref('pt1')}`,
+  ]);
+  assert.equal(receipt.children[0]?.alreadyPresent, false);
+});
+
+test('a resend after a stuck member write skips the household and continues', async () => {
+  // The first attempt saved both individuals, the household and the head's
+  // member before the second member write hung.
+  const saved: VisitLookup = {
+    ...empty(),
+    household: { id: 'hh-saved', clientReferenceId: ref('hh'), memberCount: 2 },
+    individuals: [
+      { id: 'ind-a', clientReferenceId: ref('i0'), name: 'Test Head' },
+      { id: 'ind-b', clientReferenceId: ref('i1'), name: 'Test Child' },
+    ],
+    members: [{ id: 'mem-a', clientReferenceId: ref('m0'), isHeadOfHousehold: true }],
+  };
+  const { writer, calls } = fakeWriter([saved]);
+  writer.createHousehold = async () => {
+    throw unhandled();
+  };
+
+  const receipt = await writeVisit(writer, context, capture, result);
+
+  assert.deepEqual(calls, [
+    // The household's real id, not the empty one a duplicate used to give.
+    `member ${ref('m1')} of hh-saved`,
+    `beneficiary ${ref('pb1')}`,
+    `task ${ref('pt1')}`,
+  ]);
+  assert.equal(receipt.household?.id, 'hh-saved');
+  assert.deepEqual(
+    receipt.members.map((m) => m.id),
+    ['mem-a', 'mem-1'],
+  );
+});
+
+test('a resend of a visit fully saved creates nothing', async () => {
+  const saved: VisitLookup = {
+    household: { id: 'hh-saved', clientReferenceId: ref('hh'), memberCount: 2 },
+    individuals: [
+      { id: 'ind-a', clientReferenceId: ref('i0'), name: 'Test Head' },
+      { id: 'ind-b', clientReferenceId: ref('i1'), name: 'Test Child' },
+    ],
+    members: [
+      { id: 'mem-a', clientReferenceId: ref('m0'), isHeadOfHousehold: true },
+      { id: 'mem-b', clientReferenceId: ref('m1'), isHeadOfHousehold: false },
+    ],
+    beneficiaries: [{ id: 'pb-b', clientReferenceId: ref('pb1'), projectId: 'test-project' }],
+    tasks: [{ id: 'pt-b', clientReferenceId: ref('pt1'), status: 'ADMINISTRATION_SUCCESS' }],
+    referrals: [],
+  };
+  const { writer, calls } = fakeWriter([saved]);
+  const receipt = await writeVisit(writer, context, capture, result);
+  assert.deepEqual(calls, []);
+  assert.equal(receipt.children[0]?.alreadyPresent, true);
+  assert.equal(receipt.children[0]?.task?.id, 'pt-b');
+});
+
+test('a create that fails but landed anyway is found on a second look', async () => {
+  // Not there when first looked for; there once the create has failed.
+  const landed: VisitLookup = {
+    ...empty(),
+    household: { id: 'hh-late', clientReferenceId: ref('hh'), memberCount: 2 },
+  };
+  const { writer, calls } = fakeWriter([empty(), landed]);
+  writer.createHousehold = async () => {
+    throw unhandled();
+  };
+
+  const receipt = await writeVisit(writer, context, capture, result);
+  assert.equal(receipt.household?.id, 'hh-late');
+  assert.ok(calls.includes(`member ${ref('m0')} of hh-late`));
+});
+
+test('a create that fails and is not there still fails the visit', async () => {
+  const { writer } = fakeWriter([empty()]);
+  writer.createHousehold = async () => {
+    throw unhandled();
+  };
+  await assert.rejects(writeVisit(writer, context, capture, result), /unhandled exception/);
+});
+
+test('a lookup that fails falls back to sending every step', async () => {
+  const { writer, calls } = fakeWriter([new HcmError('find visit: timed out', 'find visit')]);
+  const receipt = await writeVisit(writer, context, capture, result);
+  assert.equal(calls.length, 7);
+  assert.ok(receipt.notes.some((note) => note.includes('could not check what HCM already holds')));
+});
+
+test('a skip resend continues from the first record not yet saved', async () => {
+  const skip: SkipRecord = {
+    visitId: 'skip-1',
+    lat: 1,
+    lng: 2,
+    doorwayFrame: '',
+    reason: 'closed',
+    spokenReason: '',
+    headName: 'Test Head',
+    hcmOutcome: 'closed',
+  };
+  const saved: VisitLookup = {
+    ...empty(),
+    household: { id: 'hh-saved', clientReferenceId: ref(REF_SUFFIX.household, 'skip-1'), memberCount: 2 },
+    individuals: [{ id: 'ind-a', clientReferenceId: ref('i0', 'skip-1'), name: 'Test Head' }],
+  };
+  const { writer, calls } = fakeWriter([saved]);
+  writer.createHousehold = async () => {
+    throw unhandled();
+  };
+
+  const receipt = await writeSkip(writer, context, skip, { at: 0 });
+  assert.deepEqual(calls, [
+    `member ${ref('m0', 'skip-1')} of hh-saved`,
+    `beneficiary ${ref('pb0', 'skip-1')}`,
+    `task ${ref('pt0', 'skip-1')}`,
+  ]);
+  assert.equal(receipt.alreadyPresent, false);
+});

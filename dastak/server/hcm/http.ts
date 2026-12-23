@@ -11,17 +11,57 @@
  * and HCM's own message.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { HcmError } from './client';
 
 /**
- * Long enough for a cold Kafka-backed create.
+ * How long one HCM call may take, by kind.
  *
- * The sandbox's household and project services routinely take 20–30 s on a
- * first write, and a write that we abandoned still lands — the smoke test
- * confirmed a household member that "timed out" at 20 s was in the database.
- * Giving up early therefore does not prevent the write, it only loses the id.
+ * A create gets long enough for a cold Kafka-backed write: the sandbox's
+ * household and project services routinely take 20–30 s on a first write.
+ * A write we abandoned still lands — the smoke test confirmed a household
+ * member that "timed out" at 20 s was in the database — so giving up does not
+ * lose the record, only its id, and the resend finds it by `clientReferenceId`
+ * (`write.ts`). A search by id answers in under half a second, so ten
+ * seconds is already generous.
+ *
+ * These used to be one 60 s value for everything. With a retry on top, a
+ * single stuck member write held a confirm for over two minutes, long after
+ * the phone (60 s per attempt) had given up and resent.
  */
-const DEFAULT_TIMEOUT_MS = 60000;
+export const WRITE_TIMEOUT_MS = 25_000;
+export const SEARCH_TIMEOUT_MS = 10_000;
+/** Login and anything that is neither a create nor a search. */
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+/** The time a whole operation (one confirm, one skip) has left, in ms since the epoch. */
+const deadline = new AsyncLocalStorage<number>();
+
+/**
+ * Run `fn` with every HCM call inside it bounded by one shared deadline.
+ *
+ * Each call still has its own per-kind timeout; the deadline only shortens
+ * it, so the last step of a slow visit gets what is left rather than its
+ * full allowance. Once the budget is spent, a call fails at once as
+ * "timed out", which the write plan treats like any other timeout.
+ */
+export function withDeadline<T>(budgetMs: number, fn: () => Promise<T>): Promise<T> {
+  return deadline.run(Date.now() + budgetMs, fn);
+}
+
+/** The timeout one call gets: its own allowance, cut to what the deadline leaves. */
+export function callTimeoutMs(path: string, requested?: number): number {
+  const own =
+    requested ??
+    (path.endsWith('_create')
+      ? WRITE_TIMEOUT_MS
+      : path.endsWith('_search')
+        ? SEARCH_TIMEOUT_MS
+        : DEFAULT_TIMEOUT_MS);
+  const until = deadline.getStore();
+  return until === undefined ? own : Math.min(own, until - Date.now());
+}
 
 /** `HCM_URL` with any trailing slash removed. Throws if it is not configured. */
 export function hcmBaseUrl(): string {
@@ -134,13 +174,16 @@ export async function hcmPost<T>(
     url.searchParams.set(key, String(value));
   }
 
+  const timeoutMs = callTimeoutMs(path, options.timeoutMs);
+  if (timeoutMs <= 0) throw new HcmError(`${step}: ${hcmHost()} timed out (no time left)`, step);
+
   let res: Response;
   try {
     res = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
     const why = err instanceof Error && err.name === 'TimeoutError' ? 'timed out' : describe(err);
@@ -196,7 +239,7 @@ export async function hcmFormPost<T>(
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
       body: body.toString(),
-      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+      signal: AbortSignal.timeout(Math.max(callTimeoutMs(path), 1)),
     });
   } catch (err) {
     const why = err instanceof Error && err.name === 'TimeoutError' ? 'timed out' : describe(err);
