@@ -757,6 +757,56 @@ test('a child under five with no delivery line at all blocks, in the brain and a
 });
 
 // ---------------------------------------------------------------------------
+// A sick child with no outcome: the referral must-fix, never a dose line
+// ---------------------------------------------------------------------------
+
+const REFER_LINE = 'Must fix: record the referral for Aarav, with the reason.';
+const DOSE_WORDS = /swallow|dose|take it|\bgive\b|medicine/i;
+const feverish = { individualIndex: 1, sick: null, fever: true, spaqRecently: null };
+
+test('a feverish child with nothing said gets the referral must-fix, not the dose line', () => {
+  for (const scenario of ['normal_delivery', 'health_referral']) {
+    const raw = withLine({ status: 'pending' });
+    raw.scenario = { id: scenario, confidence: 0.8 };
+    raw.eligibility = [feverish];
+    raw.sop = [];
+    const result = run(raw);
+    assert.equal(result.allClear, false, scenario);
+    assert.deepEqual(spokenOf(result), ['One thing to fix.', REFER_LINE], scenario);
+    for (const line of [...spokenOf(result), result.summarySpoken]) assert.doesNotMatch(line, DOSE_WORDS);
+  }
+});
+
+test('the referral line is said once when the SOP list already holds it open', () => {
+  const raw = withLine({ status: 'pending' });
+  raw.scenario = { id: 'health_referral', confidence: 0.9 };
+  raw.eligibility = [{ ...feverish, sick: true }];
+  raw.sop = missed('referral.record');
+  const result = run(raw);
+  assert.deepEqual(spokenOf(result).filter((l) => l.startsWith('Must fix')), [REFER_LINE]);
+  assert.ok(!spokenOf(result).includes(OUTCOME_LINE));
+});
+
+test('a well child with nothing said still gets the dose line beside a sick sibling', () => {
+  const raw = withLine({ status: 'pending' });
+  raw.individuals.push({ name: 'Riya', isHead: false, ageYears: 2, gender: 'FEMALE', relationship: 'daughter' });
+  raw.household.memberCount = 3;
+  raw.delivery.push({ ...raw.delivery[0]!, individualIndex: 2 });
+  raw.eligibility = [feverish, { individualIndex: 2, sick: false, fever: false, spaqRecently: null }];
+  raw.sop = [];
+  const lines = spokenOf(run(raw, undefined, 'Sunita Devi and our son Aarav and Riya'));
+  assert.ok(lines.includes(REFER_LINE));
+  assert.ok(lines.includes("Must fix: say when Riya has swallowed today's dose, or why Riya can't take it."));
+  assert.ok(!lines.includes(OUTCOME_LINE));
+});
+
+test('confirm asks a sick child with no delivery line for the referral, not the dose', () => {
+  const raw = makeRaw({ delivery: [], hcmOutcome: 'closed', eligibility: [feverish] });
+  const forged = { ...run(raw), gaps: [], allClear: true };
+  assert.deepEqual(filingBlockers(forged, config), [REFER_LINE]);
+});
+
+// ---------------------------------------------------------------------------
 // Fever unknown blocks, and the line asks only for what is missing
 // ---------------------------------------------------------------------------
 

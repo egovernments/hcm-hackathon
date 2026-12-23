@@ -1,0 +1,58 @@
+{
+  "name": "sick01_fever_referral_not_said",
+  "description": "Issue #276 follow-up: a child with fever, and neither a dose nor a referral said yet. The child must get the referral must-fix and must NOT hear any dose line (\"say when ... has swallowed today's dose\" is the wrong nudge for a sick child). Made-up names.",
+  "capture": {
+    "visitId": "fx-sick01",
+    "workerId": "worker-kb-01",
+    "startedAt": "2026-12-23T11:00:00+05:30",
+    "endedAt": "2026-12-23T11:03:00+05:30",
+    "gps": {
+      "lat": 12.9352,
+      "lng": 77.6245,
+      "accuracyM": 10
+    },
+    "doorwayFrame": "",
+    "frames": [],
+    "round": 1,
+    "transcript": "Worker: Namaste, SPAQ malaria medicine for the small children. Who lives here? Family: Dinesh is the head, I am Savita, and our son Vikram, he is 3 years. Worker: Is Vikram well today? Any fever? Savita: He has had a fever since this morning. Worker: Okay, I see."
+  },
+  "expected": {
+    "scenarioId": "health_referral",
+    "hcmOutcome": "closed",
+    "headName": "Dinesh",
+    "memberCount": 3,
+    "names": [
+      "Dinesh",
+      "Savita",
+      "Vikram"
+    ],
+    "allClear": false,
+    "misses": [
+      {
+        "keywords": [
+          "record the referral for vikram"
+        ],
+        "blocking": true
+      }
+    ],
+    "mustFix": [
+      "Must fix: record the referral for Vikram, with the reason."
+    ],
+    "noDelivery": [
+      "Vikram"
+    ],
+    "eligibility": [
+      {
+        "name": "Vikram",
+        "fever": true
+      }
+    ],
+    "notSpoken": [
+      "swallow",
+      "dose",
+      "take it",
+      "give",
+      "medicine"
+    ]
+  }
+}

@@ -11,7 +11,8 @@
  *  - a child under five who is at home and whose fever is unknown is blocking,
  *    and the line asks only for what is missing;
  *  - a child under five with no dose, refusal, referral or absence said is
- *    blocking, and absent needs the transcript's word for it (merge.ts);
+ *    blocking, and absent needs the transcript's word for it (merge.ts); a
+ *    sick or feverish child gets the referral line instead, never a dose line;
  *  - round 2+ can only supply facts, never take them back (merge.ts);
  *  - a step about a given dose is never listed when no child was dosed, and
  *    confirm refuses a result that lists one as covered;
@@ -338,14 +339,23 @@ export function filingBlockers(result: VisitResult, config: BrainTenantConfig): 
   );
   if (count) lines.push(count);
   // Not left to the gaps alone: every child under five needs an outcome.
+  // A sick or feverish child is asked for the referral, never for the dose.
   const delivery = Array.isArray(result.delivery) ? result.delivery : [];
+  const eligibility = Array.isArray(result.eligibility) ? result.eligibility : [];
+  const isSick = (i: number) =>
+    referralStep(config) !== undefined &&
+    eligibility.some((e) => e?.individualIndex === i && (e.sick === true || e.fever === true));
+  const sickWithout: number[] = [];
   result.individuals.forEach((person, i) => {
     const age = typeof person?.age === 'number' ? person.age : null;
     if (age === null || age >= config.campaign.ageMandatoryUnderYears) return;
-    if (!delivery.some((d) => d?.individualIndex === i)) lines.push(outcomeLine(person.name, config));
+    if (delivery.some((d) => d?.individualIndex === i)) return;
+    if (isSick(i)) sickWithout.push(i);
+    else lines.push(outcomeLine(person.name, config));
   });
+  const referral = referralLine(sickWithout, result.individuals, config);
+  if (referral) lines.push(referral);
   // Nor is a dose filed for a child whose fever was never answered.
-  const eligibility = Array.isArray(result.eligibility) ? result.eligibility : [];
   const unasked = delivery
     .filter((d) => d?.status === 'delivered')
     .map((d) => d.individualIndex)
@@ -388,25 +398,56 @@ function fieldGaps(raw: RawModelResult, config: BrainTenantConfig, facts: ChildF
   ].map((spoken) => ({ type: 'mandatory_field', blocking: true, priority: 1, spoken }));
 }
 
+/** The SOP step that records a referral, if the campaign has one. */
+function referralStep(config: BrainTenantConfig): SopStep | undefined {
+  return config.sopScenarios.flatMap((s) => s.requiredActions).find((step) => step.needs === 'referral');
+}
+
+/** The blocking referral line for these children, from the SOP file; null without such a step. */
+function referralLine(
+  who: number[],
+  individuals: Array<{ name?: string }>,
+  config: BrainTenantConfig,
+): string | null {
+  const step = referralStep(config);
+  if (!step || !who.length) return null;
+  const child = joinNames(who.map((i) => individuals[i]?.name ?? ''));
+  return mustFix(config, fill(step.spoken, { child }));
+}
+
 /** The blocking line asking what happened with this child's dose. */
 function outcomeLine(name: string | undefined, config: BrainTenantConfig): string {
   const child = safeName(name ?? '') || 'the child';
   return mustFix(config, fill(config.lines.fields.outcome.spoken, { child }));
 }
 
-/** Children under five with no outcome yet: at home, and nothing said. */
-function outcomeGaps(raw: RawModelResult, config: BrainTenantConfig, facts: ChildFacts): Gap[] {
+/**
+ * Children under five with no outcome yet: at home, and nothing said. A sick
+ * or feverish child never hears the dose line: the referral must-fix covers
+ * them, and is added here when the SOP list does not already hold it open.
+ */
+function outcomeGaps(
+  raw: RawModelResult,
+  config: BrainTenantConfig,
+  facts: ChildFacts,
+  reports: StepReport[],
+): Gap[] {
   const decided = new Set(
     raw.delivery.filter((d) => d.status !== 'pending').map((d) => d.individualIndex),
   );
-  return facts.children
-    .filter((i) => !decided.has(i))
-    .map((i) => ({
-      type: 'delivery' as const,
-      blocking: true,
-      priority: 1 as const,
-      spoken: outcomeLine(raw.individuals[i]?.name, config),
-    }));
+  const open = facts.children.filter((i) => !decided.has(i));
+  const gap = (spoken: string): Gap => ({ type: 'delivery', blocking: true, priority: 1, spoken });
+  const referralOpen = reports.some(
+    (r) => r.step.needs === 'referral' && r.status !== 'covered' && !r.silent,
+  );
+  // With no referral step in the SOP, the dose line is all there is to ask with.
+  const asSick = (i: number) => facts.sick.has(i) && referralStep(config) !== undefined;
+  const sick = open.filter(asSick);
+  const referral = referralOpen ? null : referralLine(sick, raw.individuals, config);
+  return [
+    ...open.filter((i) => !asSick(i)).map((i) => gap(outcomeLine(raw.individuals[i]?.name, config))),
+    ...(referral ? [gap(referral)] : []),
+  ];
 }
 
 function toDeliveryLines(raw: RawModelResult, config: BrainTenantConfig): DeliveryLine[] {
@@ -500,7 +541,7 @@ export function toVisitResult(
     ...steps.filter((g) => g.blocking),
     ...feverGaps(reports, raw, facts, config),
     ...fieldGaps(raw, config, facts),
-    ...outcomeGaps(raw, config, facts),
+    ...outcomeGaps(raw, config, facts, reports),
   ];
   // Ranked as ever; a reminder fixed since drops out because it is no longer found.
   // Also sent on its own, so a round whose result named nobody (and so is not
