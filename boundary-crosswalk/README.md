@@ -409,6 +409,47 @@ Limits of geometry mode:
   the same household check as their tree. On the sandbox that column is empty too.
 - Polygons that cross the 180th meridian or a pole have not been tested.
 
+## The page
+
+The service serves one page at `/`, for a campaign planner or a supervisor rather than a
+developer. Open `http://localhost:8080/` after starting the service. It is plain HTML, CSS and
+JavaScript in `web/`, with no build step and nothing loaded from another host.
+
+The journey it is built for:
+
+1. **See the problem.** The page opens on two maps drawn over the same row of villages.
+   Pointing at a unit of either map lights up its villages and the units of the other map
+   that share them.
+2. **Take the tour.** "Show me" runs four worked examples on the made-up tenant, one step at
+   a time: two areas that share villages, three campaigns with dates, two maps with no names
+   in common compared by shape, and a campaign's plan against where its work was recorded.
+   Each step shows the question, the answer and what it means for a planner. The steps come
+   from `seed/<tenant>/examples.json`; none is written into the page.
+3. **Ask your own question.** Choose areas by drilling down a map or from the list of
+   campaigns, then ask one of four questions: do these overlap, what is this called in
+   another map, where did this campaign really work, where is this place in each map.
+
+Every answer reads as one sentence first, then as evidence: zones with a bar each, shares in
+both directions as sentences, a timeline and a delivery reading for campaigns, a diagram of
+cells when the answer is in cells, and notes with why they matter. Beside it, "How was this
+answered?" shows which of the three sources was used and why, what was counted, and how many
+cells were hidden for being below the minimum. "Use this in your own service" shows the call
+behind the answer.
+
+Things the page holds to:
+
+- Each chosen area has one colour and one pattern wherever it appears, so colour is never
+  the only signal. Everything works from the keyboard and without the diagrams.
+- Made-up data is labelled as made up on every screen.
+- The page may run only its own scripts and styles and cannot be framed (a content security
+  policy sent with it). It puts text on screen as text, never as markup.
+- The wording of every sentence lives in `web/logic.js`, which has no access to the page and
+  is tested with `npm test` (node's built-in test runner; there are no dependencies).
+
+Its limits: real tenants and sign-in are not on the page yet, display names exist only for
+the made-up tenant (real tenants would show codes), and Roboto is used only where the
+visitor's machine already has it.
+
 ## Calls
 
 Every `POST` body takes `tenantId` and, against a live environment, `RequestInfo`.
