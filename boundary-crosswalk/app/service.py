@@ -271,7 +271,45 @@ class Crosswalk:
             if request.includeAtoms:
                 listed = self._atoms(frozenset(seen.outside), budget)
                 body["observedNotIntended"]["atoms"] = listed
-        return body
+        return {**body, **self._against_geometry(request, intended, observed, budget)}
+
+    def _against_geometry(
+        self, request: FootprintRequest, intended: Footprint, observed: Footprint, budget: list
+    ) -> dict:
+        """Where the subject's boundaries also carry geometry: what was observed against what
+        was intended, cell for cell. The observed counts are the ones already released, so
+        the minimum and the rounding of task counts apply here as everywhere."""
+        settings = self.settings
+        if not self._some_geometry(request, intended.atoms):
+            return {}
+        if settings.geometry_cell_resolution != settings.records_cell_resolution:
+            return {
+                "observedNotIntendedByCellNote": (
+                    "geometry and records are set to different cell sizes, so they cannot be "
+                    "compared cell for cell"
+                )
+            }
+        (placed,) = self._by_geometry(request, [intended])
+        if not placed.details["placedByGeometry"]:
+            return {}
+        outside, unseen = observed.atoms - placed.atoms, placed.atoms - observed.atoms
+        beyond = {
+            "atomKind": ATOM_CELL,
+            "units": len(outside),
+            "records": observed.weight(outside),
+        }
+        if request.includeAtoms:
+            beyond["atoms"] = self._atoms(outside, budget)
+        return {
+            "intendedByGeometry": {
+                "source": SOURCE_GEOMETRY,
+                "atomKind": ATOM_CELL,
+                "units": len(placed.atoms),
+                "geometryCoverage": placed.details["geometryCoverage"],
+            },
+            "observedNotIntendedByCell": beyond,
+            "intendedNotObservedByCell": {"atomKind": ATOM_CELL, "units": len(unseen)},
+        }
 
     def compare(self, request: CompareRequest) -> dict:
         if len(request.subjects) > self.settings.max_subjects:
