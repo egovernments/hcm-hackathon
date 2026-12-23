@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Integrated campaigns prototype</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#363636;--muted:#787878;--line:#E6E4E2;--bg:#F7F7F7;--card:#FFFFFF;--pri:#C84C0E;--dark:#0B4B66;--ok:#00703C;--warn:#EA8D00;--err:#B91900;--soft:#EFEEED}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);font-size:15px;line-height:1.45}
+button{font:inherit;cursor:pointer;color:var(--ink)}
+input,select,textarea{font:inherit;padding:10px 12px;border:1px solid #B9B6B3;border-radius:10px;background:#fff;color:var(--ink);max-width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--dark);outline-offset:1px}
+.btn{border:none;border-radius:999px;padding:11px 20px;background:var(--pri);color:#fff;font-weight:600}
+.btn:hover{filter:brightness(.95)}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid #B9B6B3}
+.btn:disabled{background:#C5C5C5;cursor:not-allowed}
+.btn.full{width:100%}
+.btn.sm{padding:7px 14px;font-size:13px}
+.seg{display:inline-flex;border:1px solid #B9B6B3;border-radius:999px;padding:3px;background:#fff}
+.seg button{border:none;background:none;padding:7px 14px;border-radius:999px;color:var(--ink)}
+.seg button.on{background:var(--ink);color:#fff}
+.muted{color:var(--muted)}.small{font-size:13px}
+.ok{color:var(--ok)}.err{color:var(--err)}.warn{color:var(--warn)}
+header.top{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line)}
+.top-row{display:flex;align-items:center;gap:16px;padding:14px 32px;flex-wrap:wrap;justify-content:space-between}
+.logo{font-weight:800;color:var(--pri);font-size:18px}
+.testdate{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.testdate input,.testdate select{padding:6px 10px;font-size:13px}
+.who-wrap{padding:0 32px 14px}
+.band{display:flex;gap:10px;flex-wrap:wrap;padding-bottom:4px}
+.who{border:1px solid var(--line);background:#fff;border-radius:14px;padding:8px 12px;min-width:190px;text-align:left;display:flex;gap:10px;align-items:center;flex:0 0 auto}
+.who.on{border:2px solid var(--pri);padding:7px 11px}
+.who .nm{font-weight:600;font-size:13px}
+.who .last{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+nav.tabs{display:flex;gap:6px;padding:0 32px 12px;flex-wrap:wrap}
+nav.tabs button{border:none;background:none;padding:8px 14px;border-radius:999px;color:var(--muted);font-weight:600}
+nav.tabs button.on{background:var(--ink);color:#fff}
+.scope{padding:0 32px 12px;font-size:13px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dchip{display:inline-block;color:#fff;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;white-space:nowrap}
+main{padding:28px 32px 60px;max-width:1200px;margin:0 auto}
+section{display:none}section.on{display:block}
+h1{font-size:26px;margin:0 0 4px;letter-spacing:-.3px}
+h2{font-size:20px;margin:0 0 6px}
+h3{font-size:16px;margin:22px 0 10px}
+.lead{color:var(--muted);margin:0 0 20px}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:22px;margin-bottom:28px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
+.todo{background:#fff;border-radius:18px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.08);display:flex;flex-direction:column;gap:8px}
+.todo p{margin:0}
+.todo .btn{align-self:flex-start;margin-top:auto}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:860px){.steps{grid-template-columns:1fr 1fr}}
+.step{background:#fff;border-radius:14px;padding:16px;border-top:4px solid var(--pri);box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.step b{display:block;margin-bottom:4px}
+.explain{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 22px}
+.explain div{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+@media(max-width:860px){.explain{grid-template-columns:1fr}}
+.card{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08);cursor:pointer;transition:transform .15s,box-shadow .15s}
+.card:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.12)}
+.hero{height:120px;padding:14px;display:flex;justify-content:space-between;align-items:flex-start;color:#fff;font-weight:700}
+.hero .chip{background:#fff;color:var(--dark);border-radius:999px;padding:3px 10px;font-size:12px}
+.body{padding:14px 16px 16px}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.status{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--soft);white-space:nowrap}
+.status.ok{background:#E3F2EA;color:var(--ok)}
+.status.open{background:#FCEFE6;color:var(--pri)}
+.tl{position:relative;height:10px;background:var(--soft);border-radius:6px;margin:12px 0 6px}
+.tl i{position:absolute;top:0;bottom:0;border-radius:6px;opacity:.9}
+.tl .cut{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--warn)}
+.tl .now{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--ink)}
+.tl-big{height:16px}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;z-index:20;padding:40px 16px;overflow:auto}
+.sheet{background:#fff;border-radius:22px;max-width:1040px;width:100%;padding:28px}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.sheet-grid{display:grid;grid-template-columns:1fr 360px;gap:32px;align-items:start}
+@media(max-width:860px){.sheet-grid{grid-template-columns:1fr}}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+.fact{border-bottom:1px solid var(--line);padding-bottom:10px}
+.fact small{display:block;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+.booking{position:sticky;top:20px;border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 6px 18px rgba(0,0,0,.08);background:#fff}
+.booking label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+.panel{background:var(--bg);border-radius:14px;padding:14px;margin:14px 0}
+.panel ul{margin:8px 0 0;padding-left:18px}
+.panel li{margin:6px 0}
+.panel .errs{color:var(--err);margin:0 0 8px;padding-left:18px}
+.vils{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.vils label{border:1px solid #B9B6B3;border-radius:999px;padding:6px 12px;font-size:14px;color:var(--ink);cursor:pointer}
+.vils input{padding:0;margin-right:6px;width:auto}
+.vrow{display:flex;gap:12px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.vrow label{min-width:140px;font-size:14px;color:var(--ink)}
+.vrow input[type=number]{width:180px}
+.field{margin:12px 0}
+.field>label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.field input,.field select{width:100%}
+.agrow{display:flex;gap:8px;flex-wrap:wrap}
+.agrow label{border:1px solid #B9B6B3;border-radius:999px;padding:6px 12px;font-size:14px;cursor:pointer}
+.agrow input{width:auto;margin-right:6px}
+.tag{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--soft);font-size:12px;margin:2px 4px 2px 0}
+.tag.dark{background:var(--dark);color:#fff}
+table{border-collapse:collapse;width:100%;margin-bottom:24px}
+td,th{border-bottom:1px solid var(--line);padding:10px 8px;text-align:left;vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+@media(max-width:860px){.two{grid-template-columns:1fr}}
+.panelcard{background:#fff;border-radius:18px;padding:22px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.tile{background:#fff;border-radius:16px;padding:16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+.flag{margin-top:8px;color:var(--warn);font-size:14px}
+.form-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.form-row>label{font-size:13px;color:var(--muted)}
+.notice{background:var(--soft);border-radius:14px;padding:12px 14px;color:var(--ink);margin:12px 0}
+.empty{color:var(--muted);padding:30px 0}
+h2.sub{font-size:18px;margin:26px 0 10px}
+h3.step-h{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:24px 0 8px}
+.maplegend{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 18px}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.mapbox{height:460px;border-radius:18px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08);background:#EEF3F5}
+.cal-split{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:start}
+.cal-right{position:sticky;top:calc(var(--hdr,240px) + 16px);height:calc(100vh - var(--hdr,240px) - 36px);min-height:360px}
+#calMap{width:100%;height:100%;border-radius:18px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08);background:#EEF3F5}
+.cal-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 12px}
+.cal-head h2{margin:0;min-width:180px;font-size:20px}
+.cal-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px}
+.cal-legend{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 12px;font-size:13px;color:var(--muted)}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.cal-dow{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;padding:4px 6px}
+.cal-day{background:#fff;border-radius:12px;min-height:110px;padding:8px;box-shadow:0 1px 3px rgba(0,0,0,.06);display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.cal-day.out{background:transparent;box-shadow:none}
+.cal-day.today{outline:2px solid var(--pri)}
+.cal-num{font-size:13px;font-weight:700}
+.cal-ev{font-size:11px;border:none;border-radius:6px;padding:3px 6px;text-align:left;color:#fff;line-height:1.25;width:100%;cursor:pointer}
+.cal-ev.cut{background:#fff;color:var(--ink);border:1.5px solid var(--warn)}
+.cal-ev.train{background:#fff;color:var(--ink);border:1.5px dashed var(--dark)}
+.cal-bars{margin-top:auto;display:flex;flex-direction:column;gap:2px}
+.cal-bar{height:4px;border-radius:2px}
+.lrow{display:flex;gap:12px;width:100%;text-align:left;background:#fff;border:none;border-radius:14px;padding:12px 14px;margin-bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,.06);cursor:pointer}
+.lrow .bar{width:6px;border-radius:3px;flex:0 0 6px}
+.vpin{background:#363636;color:#fff;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3);transform:translate(-50%,-50%)}
+.role-row{background:var(--soft);border-left:8px solid var(--line);border-radius:18px;padding:16px 20px 20px;margin:0 0 24px}
+.role-row h2.sub{margin:4px 0 12px;font-size:17px}
+.roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.role{background:#fff;border-radius:18px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.06);display:flex;flex-direction:column;gap:10px}
+.role h3{margin:0;font-size:17px}
+.role ul{margin:4px 0 0;padding-left:18px;color:var(--ink)}
+.role .btn{margin-top:auto;align-self:flex-start}
+.tl-wrap{overflow-x:auto;background:#fff;border-radius:18px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.tl-min{min-width:980px}
+.tl-r{display:grid;grid-template-columns:280px 1fr;border-bottom:1px solid var(--line)}
+.tl-r.head{position:sticky;top:0;z-index:2;background:#fff;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+.tl-r.head .tl-trk{display:grid;grid-template-columns:repeat(12,1fr);background:none;min-height:0}
+.tl-r.head .tl-trk span{padding:10px 6px;border-left:1px solid var(--line)}
+.tl-lab{padding:10px 12px;font-size:13px;border-right:1px solid var(--line)}
+.tl-r.li .tl-lab{cursor:pointer}
+.tl-r.grp .tl-lab{background:var(--soft);font-size:14px;font-weight:700;padding:8px 12px}
+.tl-r.grp .tl-trk{min-height:0;height:28px}
+.tl-r.pi .tl-lab{padding-left:30px;font-size:12.5px;background:#FBFAF9;cursor:pointer}
+.tl-trk{position:relative;min-height:48px;background-image:repeating-linear-gradient(to right,var(--line) 0 1px,transparent 1px calc(100%/12))}
+.tl-r.pi .tl-trk{min-height:40px}
+.tl-bar{position:absolute;top:12px;height:22px;border:none;border-radius:999px;color:#fff;font-size:12px;font-weight:600;padding:0 10px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;min-width:6px}
+.tl-r.pi .tl-bar{top:9px;height:20px;font-size:11px}
+.tl-cut{position:absolute;top:6px;bottom:6px;width:2px;background:var(--warn)}
+.tl-today{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);z-index:1}
+@media(max-width:860px){.cal-split{grid-template-columns:1fr}.cal-right{position:static;height:380px}.cal-day{min-height:90px}.cal-ev{font-size:10px}}
+#tip{position:fixed;display:none;max-width:300px;background:var(--ink);color:#fff;padding:9px 12px;border-radius:10px;font-size:13px;line-height:1.4;pointer-events:none;z-index:100;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-row">
+    <div class="logo">Campaigns</div>
+    <a class="btn ghost sm" href="play.html" style="text-decoration:none" data-tip="Watch the campaigns play out over one year.">Play view</a>
+    <button class="btn ghost sm" id="switchBtn" data-do="entry" style="display:none" data-tip="Go back to the role page to choose another role.">Switch role</button>
+    <label class="testdate" data-tip="Test only. Changes the date used for cut-offs and live campaigns, for everyone using this page.">Test date <input type="date" id="today"></label>
+    <button class="btn" id="pubBtn" style="display:none" data-tip="Lead a new campaign for your programme. You set the plan; other programmes can ask to add their services until the cut-off.">Publish a campaign</button>
+    <button class="btn ghost sm" id="resetBtn" data-tip="Erase all test data and restore the starting data. This cannot be undone.">Reset test data</button>
+  </div>
+  <nav class="tabs" id="nav"></nav>
+  <div class="scope" id="scope"></div>
+</header>
+
+<main id="main">
+<section id="entry"><div id="entryBody"></div></section>
+<section id="home"><div id="homeBody"></div></section>
+
+<section id="cal">
+  <h1>Calendar</h1>
+  <p class="lead">Every campaign across all diseases. Move the map to focus on an area: the calendar and list show only the campaigns there.</p>
+  <div class="cal-split">
+    <div class="cal-left">
+      <div class="cal-head">
+        <button class="btn ghost sm" id="calPrev" data-tip="Show the previous month.">‹ Previous</button>
+        <h2 id="calTitle"></h2>
+        <button class="btn ghost sm" id="calNext" data-tip="Show the next month.">Next ›</button>
+        <button class="btn ghost sm" id="calToday" data-tip="Jump to the month of the test date.">Test date month</button>
+        <select id="calF" data-tip="Show one disease, or all diseases."></select>
+      </div>
+      <div class="cal-toolbar">
+        <div class="seg" id="calViewSeg"><button data-v="cal" data-tip="Show the campaigns on a month calendar.">Calendar view</button><button data-v="list" data-tip="Show the year by month. Each campaign is a bar across the months it runs, grouped by disease. Services other programmes add are nested under it.">By month</button></div>
+        <div class="seg" id="calAreaSeg"><button data-a="1" data-tip="Show only campaigns in the area the map is showing.">Map area</button><button data-a="0" data-tip="Show every campaign in the district, whatever the map shows.">Whole district</button></div>
+        <span class="muted small" id="calCount"></span>
+      </div>
+      <div id="calBody"></div>
+    </div>
+    <div class="cal-right">
+      <div id="calMap" data-tip="OpenStreetMap. Drag to move, scroll to zoom. Click a village pin to see its campaigns."></div>
+    </div>
+  </div>
+</section>
+
+<section id="central">
+  <h1>Central view</h1>
+  <p class="lead">Every campaign, programme and disease in the district, and the delivery queue.</p>
+  <div id="cduJoins"></div>
+  <div id="tasks"></div>
+  <div class="explain">
+    <div data-tip="Your programme publishes a campaign. Other programmes can then ask to add their services to it until the cut-off."><b>Lead</b><br><span class="muted small">Publish a campaign. Its programme sets the villages, dates, delivery plan and opt-in cut-off.</span></div>
+    <div data-tip="Another programme adds its service to a campaign you lead. No new campaign is created. You accept or decline."><b>Add services</b><br><span class="muted small">Another programme adds its service to the shared campaign, on the shared dates. The lead accepts or declines.</span></div>
+    <div data-tip="One visit can record doses and registrations for several diseases at once, under live campaigns."><b>Visit across diseases</b><br><span class="muted small">A single household visit records every disease the worker is trained for.</span></div>
+  </div>
+  <div class="filters">
+    <select id="fGeo" data-tip="Show campaigns in one geography and everything beneath it."></select>
+    <select id="fType" data-tip="Show campaigns of one type only."></select>
+  </div>
+  <p class="lead" id="countAll"></p>
+  <div class="grid" id="centralGrid"></div>
+  <div id="attn"></div>
+  <div id="trainStock"></div>
+  <h2 class="sub" id="recruitTitle">Worker recruitment and delivery planning</h2>
+  <p class="muted small">Each campaign with a delivery plan shows how many workers it needs. The CDU records how many are recruited here.</p>
+  <table>
+    <thead><tr><th>Campaign</th><th>Lead</th><th>Campaign dates</th><th>Training</th><th>Target people</th><th>Workers needed</th><th>Workers recruited</th><th>Supervisors</th><th>Doses to plan</th></tr></thead>
+    <tbody id="planRows"></tbody>
+  </table>
+  <h2 class="sub">Delivery queue</h2>
+  <p class="muted small">Services that programmes have added to shared campaigns, across all diseases.</p>
+  <table>
+    <thead><tr><th>Adding programme</th><th>Campaign (lead)</th><th>Dates</th><th>Villages and service</th></tr></thead>
+    <tbody id="cduRows"></tbody>
+  </table>
+</section>
+
+<section id="cov">
+  <h1>Coverage</h1>
+  <p class="lead" id="covLead"></p>
+  <div class="form-row">
+    <label class="small muted" data-tip="Choose one programme, or any programme to count a member as covered when any programme has given them a dose.">Programme <select id="covSel"></select></label>
+    <div class="seg covSeg">
+      <button data-v="ind" data-tip="Coverage for each member, one row per person.">Individual</button>
+      <button data-v="hh" data-tip="Coverage for each household, one row per household.">Household</button>
+      <button data-v="vil" data-tip="Share of households covered, one row per village.">Village</button>
+      <button data-v="x" data-tip="Household reach across every disease in view: how many diseases reached each household.">Across diseases</button>
+    </div>
+  </div>
+  <div id="covTarget"></div>
+  <div class="maplegend small" id="covLegend"></div>
+  <div id="covMap" class="mapbox" data-tip="OpenStreetMap. Hover a dot for its coverage."></div>
+  <h2 class="sub">Table</h2>
+  <div id="covTable"></div>
+</section>
+
+<section id="pay">
+  <h1>Payments</h1>
+  <p class="lead">What each worker is owed for doses and registrations, by programme. Rates are placeholders.</p>
+  <div class="form-row">
+    <label class="small muted" data-tip="Show payments for one programme, or for all programmes in view.">Programme <select id="paySel"></select></label>
+  </div>
+  <div id="payBody"></div>
+</section>
+
+<section id="enum">
+  <h1>Enumerate households</h1>
+  <p class="lead">Record a household in your village. Possible duplicates are flagged for a Data Quality Supervisor.</p>
+  <div class="two">
+    <div class="panelcard" id="enumForm">
+      <label class="small muted">Village</label><br><select id="enV" style="width:100%" data-tip="The village where the household lives."></select>
+      <div class="form-row" style="display:block"><label class="small muted">Head of household</label><br><input id="enHead" style="width:100%" data-tip="Full name of the head. Used to check for duplicates in the same village."></div>
+      <div class="form-row" style="display:block"><label class="small muted">Members (Name:age; Name:age)</label><br><input id="enMem" style="width:100%" data-tip="List every member with an age, separated by semicolons."></div>
+      <div class="form-row"><input id="enLat" placeholder="Latitude" size="12" data-tip="Latitude of the house."><input id="enLng" placeholder="Longitude" size="12" data-tip="Longitude of the house."></div>
+      <label class="small" data-tip="Tick only after you have checked a flagged possible duplicate. The household is then saved and marked for review."><input type="checkbox" id="enOverride"> Reviewed, save anyway (for flagged possible duplicates)</label>
+      <div style="margin-top:14px"><button class="btn" id="enSave" data-tip="Save this household. If it looks like a duplicate, it is saved only when the box above is ticked.">Save household</button></div>
+      <div id="enMsg" style="margin-top:10px"></div>
+    </div>
+    <div>
+      <div class="notice" id="enumNote" style="display:none">Enumeration is recorded by field enumerators. You can review the list here.</div>
+      <div id="hhList"></div>
+    </div>
+  </div>
+</section>
+
+<section id="review">
+  <h1>Review queue</h1>
+  <p class="lead">Households flagged as possible duplicates. Approve each one to release it, or reject it with a reason.</p>
+  <div id="revList"></div>
+</section>
+
+<section id="req">
+  <h1>Requests</h1>
+  <div id="reqBody"></div>
+</section>
+<section id="del">
+  <h1>Record a visit</h1>
+  <p class="lead">One visit records registrations and doses for every disease the worker is trained for, in one go, under live campaigns.</p>
+  <div id="myTasks"></div>
+  <div class="panelcard" id="delForm" style="max-width:860px">
+    <div class="form-row"><label>Health worker</label><select id="delW" data-tip="The worker making the visit. Their trained diseases decide which services appear."></select></div>
+    <div class="form-row"><label>Household</label><select id="delHH" data-tip="The household visited."></select></div>
+    <div id="delServices" style="margin-top:12px"></div>
+    <div style="margin-top:14px"><button class="btn" id="delGo" data-tip="Save every ticked service from this visit. Each is credited to the live campaign that covers the village.">Record visit</button></div>
+    <div id="delMsg" style="margin-top:10px"></div>
+  </div>
+  <h3>Recent visits</h3>
+  <table>
+    <thead><tr><th>Visit</th><th>Date</th><th>Worker</th><th>Household</th><th>Services</th><th>Diseases in this visit</th></tr></thead>
+    <tbody id="delRows"></tbody>
+  </table>
+</section>
+</main>
+
+<div class="sheet-bg" id="modal">
+  <div class="sheet"><div class="sheet-head"><span></span><button class="btn ghost sm" id="modalClose" data-tip="Close without changing anything.">Close</button></div><div id="modalBody"></div></div>
+</div>
+<div id="tip"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script type="module" src="ui.js"></script>
+</body>
+</html>
