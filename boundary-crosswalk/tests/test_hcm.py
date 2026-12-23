@@ -90,7 +90,9 @@ def test_access_to_a_tree_is_confirmed_with_a_small_call_that_can_be_refused():
 
     def handler(request):
         seen.update(dict(request.url.params))
-        return httpx.Response(403 if seen.get("refuse") else 200, json={"TenantBoundary": []})
+        roots = [] if seen.get("empty") else [{"code": "R", "boundaryType": "TOP"}]
+        body = {"TenantBoundary": [{"boundary": roots}]}
+        return httpx.Response(403 if seen.get("refuse") else 200, json=body)
 
     hcm, _ = source(handler)
     hcm.confirm_access("demo", "T", "TOP", SIGN_IN)
@@ -100,6 +102,10 @@ def test_access_to_a_tree_is_confirmed_with_a_small_call_that_can_be_refused():
         "includeChildren": "false",
         "boundaryType": "TOP",
     }
+    seen["empty"] = True
+    with pytest.raises(CrosswalkError, match="no tree") as error:
+        hcm.confirm_access("demo", "T", "TOP", SIGN_IN)
+    assert error.value.status == 403
     seen["refuse"] = True
     with pytest.raises(CrosswalkError) as error:
         hcm.confirm_access("demo", "T", None, SIGN_IN)

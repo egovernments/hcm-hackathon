@@ -60,10 +60,7 @@ class HcmSource:
 
     def relationships(self, tenant: str, hierarchy_type: str, request_info: RequestInfo) -> list:
         params = {"tenantId": tenant, "hierarchyType": hierarchy_type, "includeChildren": "true"}
-        body = self._post(self._settings.relationships_path, params, {}, request_info)
-        roots = [
-            n for entry in body.get("TenantBoundary") or [] for n in entry.get("boundary") or []
-        ]
+        roots = _roots(self._post(self._settings.relationships_path, params, {}, request_info))
         if not roots:
             raise not_found(f"no tree for hierarchy type {hierarchy_type} in tenant {tenant}")
         return roots
@@ -76,4 +73,10 @@ class HcmSource:
         params = {"tenantId": tenant, "hierarchyType": hierarchy_type, "includeChildren": "false"}
         if top_level:
             params["boundaryType"] = top_level
-        self._post(self._settings.relationships_path, params, {}, request_info)
+        if not _roots(self._post(self._settings.relationships_path, params, {}, request_info)):
+            # An empty answer is not a yes: a caller HCM shows nothing gets nothing here.
+            raise CrosswalkError(403, "NOT_AUTHORISED", "HCM returned no tree for this sign-in")
+
+
+def _roots(body: dict) -> list:
+    return [n for entry in body.get("TenantBoundary") or [] for n in entry.get("boundary") or []]
