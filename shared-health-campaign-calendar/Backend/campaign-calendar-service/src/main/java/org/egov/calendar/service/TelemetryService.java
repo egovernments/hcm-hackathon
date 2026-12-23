@@ -30,6 +30,7 @@ public class TelemetryService {
 
     public static final String CAMPAIGN_ADDED = "CAMPAIGN_ADDED";
     public static final String CAMPAIGN_UPDATED = "CAMPAIGN_UPDATED";
+    public static final String CAMPAIGN_DELETED = "CAMPAIGN_DELETED";
     public static final String CLASH_FLAGGED = "CLASH_FLAGGED";
     public static final String CLASH_CLOSED = "CLASH_CLOSED";
     public static final String CLASH_ACTED_ON = "CLASH_ACTED_ON";

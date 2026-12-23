@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -86,10 +87,70 @@ public class AuthService {
 
     @Transactional
     public User setOrganisation(User user, String organisation) {
-        if (!StringUtils.hasText(organisation) || organisation.trim().length() > 256) {
-            throw new CustomException(ErrorCodes.INVALID_FIELD_LENGTH, "organisation is required (at most 256 characters)");
+        return updateProfile(user, organisation, null);
+    }
+
+    /**
+     * Sets the partner's organisation, its type, or both (a field left out is kept). The type is a code of
+     * {@link org.egov.calendar.domain.OrganisationType}; the screens show it in the reader's language. Every problem is
+     * reported at once. The change goes into the audit log (never the email).
+     */
+    @Transactional
+    public User updateProfile(User user, String organisation, String organisationType) {
+        return updateProfile(user, organisation, organisationType, null);
+    }
+
+    /**
+     * The same, with what the partner wants to use the calendar for: codes of
+     * {@link org.egov.calendar.domain.PartnerUse}, at least one when given; the list replaces the saved one.
+     */
+    @Transactional
+    public User updateProfile(User user, String organisation, String organisationType, List<String> uses) {
+        Map<String, String> errors = new java.util.LinkedHashMap<>();
+        if (organisation == null && organisationType == null && uses == null) {
+            errors.put(ErrorCodes.INVALID_FIELD_LENGTH, "Give organisation, organisationType, uses or several of them");
         }
-        users.setOrganisation(user.id(), organisation.trim());
+        List<String> useCodes = null;
+        if (uses != null) {
+            List<java.util.Optional<org.egov.calendar.domain.PartnerUse>> found = uses.stream()
+                    .map(org.egov.calendar.domain.PartnerUse::of).toList();
+            if (uses.isEmpty() || uses.size() > 10 || found.stream().anyMatch(java.util.Optional::isEmpty)) {
+                errors.put(ErrorCodes.INVALID_USES, "uses must list at least one of "
+                        + org.egov.calendar.domain.PartnerUse.codes());
+            } else {
+                // each once, in a fixed order, so the same answers always read the same
+                useCodes = found.stream().map(java.util.Optional::get).distinct().sorted().map(Enum::name).toList();
+            }
+        }
+        if (organisation != null && (!StringUtils.hasText(organisation) || organisation.trim().length() > 256)) {
+            errors.put(ErrorCodes.INVALID_FIELD_LENGTH, "organisation is required (at most 256 characters)");
+        }
+        Optional<org.egov.calendar.domain.OrganisationType> type = org.egov.calendar.domain.OrganisationType.of(organisationType);
+        if (organisationType != null && type.isEmpty()) {
+            errors.put(ErrorCodes.INVALID_ORGANISATION_TYPE, "organisationType must be one of "
+                    + org.egov.calendar.domain.OrganisationType.codes());
+        }
+        if (!errors.isEmpty()) {
+            throw new CustomException(errors);
+        }
+        Map<String, Object> changes = new java.util.LinkedHashMap<>();
+        if (organisation != null && !organisation.trim().equals(user.organisation())) {
+            users.setOrganisation(user.id(), organisation.trim());
+            changes.put("organisation", org.egov.calendar.service.audit.CampaignDiff.fromTo(user.organisation(), organisation.trim()));
+        }
+        if (type.isPresent() && !type.get().name().equals(user.organisationType())) {
+            users.setOrganisationType(user.id(), type.get().name());
+            changes.put("organisationType", org.egov.calendar.service.audit.CampaignDiff.fromTo(user.organisationType(), type.get().name()));
+        }
+        if (useCodes != null && !useCodes.equals(user.uses())) {
+            users.setUses(user.id(), useCodes);
+            changes.put("uses", org.egov.calendar.service.audit.CampaignDiff.fromTo(user.uses(), useCodes));
+        }
+        if (!changes.isEmpty()) {
+            auditLog.record(org.egov.calendar.service.audit.AuditLog.PARTNER_USER, user.id().toString(),
+                    org.egov.calendar.service.audit.AuditLog.UPDATED, changes,
+                    org.egov.calendar.service.audit.Actor.partner(user.id(), null), null, null);
+        }
         return users.findById(user.id()).orElseThrow();
     }
 

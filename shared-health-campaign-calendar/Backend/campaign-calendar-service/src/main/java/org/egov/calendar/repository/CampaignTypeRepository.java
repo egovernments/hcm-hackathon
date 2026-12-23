@@ -17,36 +17,54 @@ public class CampaignTypeRepository {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public record CampaignTypeRow(String code, String name, List<String> aliases) {
+    /** @param disease the code of {@link org.egov.calendar.domain.DiseaseGroup} */
+    public record CampaignTypeRow(String code, String name, List<String> aliases, String disease) {
+
+        /** A type in the OTHER disease group. */
+        public CampaignTypeRow(String code, String name, List<String> aliases) {
+            this(code, name, aliases, "OTHER");
+        }
     }
 
     private static final RowMapper<CampaignTypeRow> ROW = (rs, i) -> {
         Array a = rs.getArray("aliases");
         return new CampaignTypeRow(rs.getString("code"), rs.getString("name"),
-                a == null ? List.of() : Arrays.stream((Object[]) a.getArray()).map(String::valueOf).toList());
+                a == null ? List.of() : Arrays.stream((Object[]) a.getArray()).map(String::valueOf).toList(),
+                rs.getString("disease"));
     };
 
     public List<CampaignTypeRow> all() {
-        return jdbcTemplate.query("SELECT code, name, aliases FROM calendar_campaign_type ORDER BY name", ROW);
+        return jdbcTemplate.query("SELECT code, name, aliases, disease FROM calendar_campaign_type ORDER BY name", ROW);
     }
 
     /** The type whose code or one of whose aliases is this matching key. */
     public Optional<CampaignTypeRow> findByKey(String key) {
-        return jdbcTemplate.query("SELECT code, name, aliases FROM calendar_campaign_type WHERE code = ? OR ? = ANY(aliases) "
+        return jdbcTemplate.query("SELECT code, name, aliases, disease FROM calendar_campaign_type WHERE code = ? OR ? = ANY(aliases) "
                 + "ORDER BY (code = ?) DESC LIMIT 1", ROW, key, key, key).stream().findFirst();
     }
 
-    /** Adds a type or replaces its name and aliases. */
+    /** Adds a type or replaces its name and aliases; keeps its disease group. */
     public void upsert(String code, String name, List<String> aliases, long now) {
-        jdbcTemplate.update("INSERT INTO calendar_campaign_type (code, name, aliases, created_time, last_modified_time) "
-                        + "VALUES (?, ?, ?, ?, ?) ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, "
-                        + "aliases = EXCLUDED.aliases, last_modified_time = EXCLUDED.last_modified_time",
+        upsert(code, name, aliases, null, now);
+    }
+
+    /**
+     * Adds a type or replaces its name and aliases, and its disease group when one is given (a new type without one is
+     * in OTHER).
+     */
+    public void upsert(String code, String name, List<String> aliases, String disease, long now) {
+        jdbcTemplate.update("INSERT INTO calendar_campaign_type (code, name, aliases, disease, created_time, last_modified_time) "
+                        + "VALUES (?, ?, ?, COALESCE(?, 'OTHER'), ?, ?) ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, "
+                        + "aliases = EXCLUDED.aliases, disease = COALESCE(?, calendar_campaign_type.disease), "
+                        + "last_modified_time = EXCLUDED.last_modified_time",
                 ps -> {
                     ps.setString(1, code);
                     ps.setString(2, name);
                     ps.setArray(3, ps.getConnection().createArrayOf("text", aliases.toArray()));
-                    ps.setLong(4, now);
+                    ps.setString(4, disease);
                     ps.setLong(5, now);
+                    ps.setLong(6, now);
+                    ps.setString(7, disease);
                 });
     }
 

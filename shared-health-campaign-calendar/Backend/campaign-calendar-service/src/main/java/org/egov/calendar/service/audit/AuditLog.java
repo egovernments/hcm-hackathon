@@ -68,6 +68,7 @@ public class AuditLog {
     public static final String CONFIRMED = "CONFIRMED";
     public static final String UNSUBSCRIBED = "UNSUBSCRIBED";
     public static final String SIGNED_UP = "SIGNED_UP";
+    public static final String DELETED = "DELETED";
 
     static final int DEFAULT_LIMIT = 50;
     static final int MAX_LIMIT = 200;
@@ -118,9 +119,21 @@ public class AuditLog {
      */
     public void campaignSaved(UUID campaignId, CampaignDiff.Snapshot before, CampaignDiff.Snapshot after, Actor actor,
                               String sourceSystem, String scope) {
+        campaignSaved(campaignId, before, after, actor, sourceSystem, scope, null);
+    }
+
+    /**
+     * The same, with the reason the person gave for the change (from the edit screen); kept with the changes. A save
+     * that changes nothing still writes nothing, whatever the reason.
+     */
+    public void campaignSaved(UUID campaignId, CampaignDiff.Snapshot before, CampaignDiff.Snapshot after, Actor actor,
+                              String sourceSystem, String scope, String reason) {
         Map<String, Object> changes = CampaignDiff.changes(before, after);
         if (changes.isEmpty()) {
             return;
+        }
+        if (reason != null && !reason.isBlank()) {
+            changes.put("reason", reason.trim());
         }
         record(CAMPAIGN, campaignId.toString(), CampaignDiff.action(before == null, changes), changes, actor,
                 sourceSystem, scope);

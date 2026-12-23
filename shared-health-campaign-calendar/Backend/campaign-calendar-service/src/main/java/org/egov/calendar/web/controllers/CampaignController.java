@@ -35,13 +35,29 @@ public class CampaignController {
         return ResponseEntity.ok(campaignService.addToCalendar(request.getRequestInfo(), request.getCampaignDetails(), user));
     }
 
+    /**
+     * Delete a campaign from the calendar. Only the signed-in partner who added it can: send
+     * "Authorization: Bearer &lt;calendar token&gt;". Its flags with other campaigns go with it.
+     */
+    @PostMapping(value = "/_delete", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<org.egov.calendar.web.models.CampaignDeleteResponse> delete(
+            @RequestBody(required = false) org.egov.calendar.web.models.CampaignDeleteRequest request,
+            @org.springframework.web.bind.annotation.RequestHeader(name = AUTH, required = false) String authorization) {
+        var user = authService.userFrom(authorization).orElse(null);
+        var target = request == null ? null : request.getCampaign();
+        return ResponseEntity.ok(campaignService.delete(request == null ? null : request.getRequestInfo(),
+                target == null ? null : target.getId(), target == null ? null : target.getSourceSystem(), user,
+                request == null ? null : request.getReason()));
+    }
+
     /** Call after HCM has updated the campaign (dates, areas, cycles, status). Adds it when it is missing. */
     @PostMapping(value = "/syncToCalendar", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<CampaignCalendarResponse> syncToCalendar(@RequestBody(required = false) CampaignCalendarRequest request,
             @org.springframework.web.bind.annotation.RequestHeader(name = AUTH, required = false) String authorization) {
         var user = authService.userFrom(authorization).orElse(null);
         requireBody(request);
-        return ResponseEntity.ok(campaignService.syncToCalendar(request.getRequestInfo(), request.getCampaignDetails(), user));
+        return ResponseEntity.ok(campaignService.syncToCalendar(request.getRequestInfo(), request.getCampaignDetails(), user,
+                request.getReason()));
     }
 
     /**

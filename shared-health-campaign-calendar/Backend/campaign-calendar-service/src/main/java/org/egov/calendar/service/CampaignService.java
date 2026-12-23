@@ -60,7 +60,7 @@ public class CampaignService {
     @Transactional
     public CampaignCalendarResponse addToCalendar(RequestInfo requestInfo, CampaignDetails details,
                                                   org.egov.calendar.repository.UserRepository.User user) {
-        return save(requestInfo, details, true, user);
+        return save(requestInfo, details, true, user, null);
     }
 
     /**
@@ -76,7 +76,24 @@ public class CampaignService {
     @Transactional
     public CampaignCalendarResponse syncToCalendar(RequestInfo requestInfo, CampaignDetails details,
                                                    org.egov.calendar.repository.UserRepository.User user) {
-        return save(requestInfo, details, false, user);
+        return syncToCalendar(requestInfo, details, user, null);
+    }
+
+    /** @param reason why the campaign is being changed, as the person chose it on the edit screen; kept in its history */
+    @Transactional
+    public CampaignCalendarResponse syncToCalendar(RequestInfo requestInfo, CampaignDetails details,
+                                                   org.egov.calendar.repository.UserRepository.User user, String reason) {
+        checkReason(reason);
+        return save(requestInfo, details, false, user, reason);
+    }
+
+    /** Most characters of a reason for a change or a delete. */
+    public static final int MAX_REASON = 200;
+
+    private static void checkReason(String reason) {
+        if (reason != null && reason.trim().length() > MAX_REASON) {
+            throw new CustomException(ErrorCodes.INVALID_FIELD_LENGTH, "reason must be at most " + MAX_REASON + " characters");
+        }
     }
 
     /**
@@ -89,7 +106,7 @@ public class CampaignService {
      * </ul>
      */
     private CampaignCalendarResponse save(RequestInfo requestInfo, CampaignDetails details, boolean addOnly,
-                                          org.egov.calendar.repository.UserRepository.User user) {
+                                          org.egov.calendar.repository.UserRepository.User user, String reason) {
         fillFromPartner(details, addOnly, user);
         String source = details == null ? null : CampaignMapper.sourceSystem(details);
         // a partner adding a campaign by hand may have no id of their own: one is made for them
@@ -134,7 +151,7 @@ public class CampaignService {
                 resolved.places().indexKeys());
         // what changed goes into the audit log in this transaction; a save that changes nothing writes nothing
         auditLog.campaignSaved(id, beforeSnapshot, auditLog.snapshot(repository.findById(id)),
-                actor(requestInfo, user, source), toSave.getSourceSystem(), countryKey);
+                actor(requestInfo, user, source), toSave.getSourceSystem(), countryKey, reason);
         CampaignStatus status = CampaignStatus.valueOf(toSave.getStatus());
         String scope = TelemetryService.scope(countryKey);
 
@@ -258,6 +275,63 @@ public class CampaignService {
         var keys = repository.findIndexKeys(ids);
         return close.stream().filter(o -> SameCampaign.sameAreas(places,
                 ClashService.storedPlaces(o, listed.get(o.getId()), keys.get(o.getId())))).findFirst();
+    }
+
+    /**
+     * Deletes a campaign from the calendar. Only the signed-in partner who added it may: without a sign-in 401,
+     * anyone else 403. HCM campaigns and campaigns added without a sign-in have no such partner, so they are
+     * not deleted here (HCM cancels its campaigns with a sync). Its flags with other campaigns go with it.
+     *
+     * @param user   the signed-in partner, or null
+     * @param reason why it is being deleted, as the person chose it; kept in its history
+     */
+    @Transactional
+    public org.egov.calendar.web.models.CampaignDeleteResponse delete(RequestInfo requestInfo, String id, String sourceSystem,
+                                                                     org.egov.calendar.repository.UserRepository.User user,
+                                                                     String reason) {
+        if (user == null) {
+            throw new CustomException(ErrorCodes.SIGN_IN_REQUIRED, "Sign in with Google to delete a campaign you added",
+                    HttpStatus.UNAUTHORIZED);
+        }
+        if (!org.springframework.util.StringUtils.hasText(id) || id.trim().length() > 128) {
+            throw new CustomException(ErrorCodes.INVALID_CAMPAIGN_ID,
+                    "Campaign.id is required: this service's campaign id, or its id in the system it came from");
+        }
+        checkReason(reason);
+        // one change at a time, as for saves, so a campaign being saved never compares with a half-deleted one
+        repository.lockForSave();
+        StoredCampaign campaign = campaignLookup.find(id.trim(), sourceSystem);
+        if (campaign == null) {
+            throw new CustomException(ErrorCodes.CAMPAIGN_NOT_FOUND, "No campaign with id " + id.trim(), HttpStatus.NOT_FOUND);
+        }
+        if (!user.id().equals(campaign.getCreatedBy())) {
+            throw new CustomException(ErrorCodes.NOT_YOUR_CAMPAIGN, "Only the partner who added this campaign can delete it",
+                    HttpStatus.FORBIDDEN);
+        }
+        int flags = repository.countFlags(campaign.getId());
+        repository.delete(campaign.getId());
+        // what was deleted, for the history: never the owner's email
+        java.util.Map<String, Object> changes = new java.util.LinkedHashMap<>();
+        changes.put("name", org.egov.calendar.service.audit.CampaignDiff.fromTo(campaign.getName(), null));
+        changes.put("status", org.egov.calendar.service.audit.CampaignDiff.fromTo(campaign.getStatus(), null));
+        changes.put("removedFlags", flags);
+        if (reason != null && !reason.isBlank()) {
+            changes.put("reason", reason.trim());
+        }
+        auditLog.record(org.egov.calendar.service.audit.AuditLog.CAMPAIGN, campaign.getId().toString(),
+                org.egov.calendar.service.audit.AuditLog.DELETED, changes,
+                org.egov.calendar.service.audit.Actor.partner(user.id(), requestInfo), campaign.getSourceSystem(),
+                campaign.getCountryKey());
+        telemetry.record(TelemetryService.scope(campaign.getCountryKey()), TelemetryService.CAMPAIGN_DELETED, campaign.getId(), null,
+                campaign.getSourceSystem(), java.util.Map.of("removedFlags", flags));
+        return org.egov.calendar.web.models.CampaignDeleteResponse.builder()
+                .responseInfo(ResponseInfoFactory.create(requestInfo, true))
+                .campaignId(campaign.getId().toString())
+                .externalId(campaign.getExternalId())
+                .sourceSystem(campaign.getSourceSystem())
+                .campaignName(campaign.getName())
+                .removedFlags(flags)
+                .build();
     }
 
     /**

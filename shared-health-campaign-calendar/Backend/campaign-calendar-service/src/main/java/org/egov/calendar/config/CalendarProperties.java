@@ -30,11 +30,37 @@ public class CalendarProperties {
 
     private Auth auth = new Auth();
 
+    private Connectors connectors = new Connectors();
+
     /**
      * Shared key that settings changes must send in the X-Admin-Key header, until login exists.
      * Empty means settings cannot be changed through the API at all.
      */
     private String adminKey;
+
+    /**
+     * Reading campaigns from a partner's own platform (DHIS2). The partner's sign-in to that platform is used for
+     * one request and never stored.
+     */
+    @Data
+    public static class Connectors {
+        /** Off: the connector endpoints answer 404 CONNECTOR_DISABLED. */
+        private boolean enabled = true;
+        /** Allow http:// addresses (only for a DHIS2 on the same network in testing). Default: https only. */
+        private boolean allowHttp = false;
+        /** Allow addresses on a private network or this machine (only for testing). */
+        private boolean allowPrivateAddresses = false;
+        /** When not empty, only these host names may be connected to. */
+        private List<String> allowedHosts = new ArrayList<>();
+        /** Seconds to wait for the platform, for each call. */
+        private int timeoutSeconds = 30;
+        /** The largest answer read from the platform, in megabytes. */
+        private int maxResponseMb = 20;
+        /** The most programs looked at or published in one request. */
+        private int maxPrograms = 100;
+        /** The DHIS2 organisation unit level a program's places are rolled up to (2 = district in most countries). */
+        private int dhis2AreaLevel = 2;
+    }
 
     /** Google sign-in for external partners. HCM / DIGIT calls need no sign-in. */
     @Data

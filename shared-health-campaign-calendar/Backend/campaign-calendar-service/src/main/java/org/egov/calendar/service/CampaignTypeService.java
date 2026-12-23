@@ -69,31 +69,59 @@ public class CampaignTypeService {
         return repository.all();
     }
 
-    private volatile Map<String, String> names = Map.of();
+    private volatile Map<String, CampaignTypeRow> types = Map.of();
     private volatile long namesAt;
+
+    /** The listed types by code, cached a minute. */
+    private Map<String, CampaignTypeRow> types() {
+        if (System.currentTimeMillis() - namesAt > 60_000) {
+            Map<String, CampaignTypeRow> m = new java.util.HashMap<>();
+            repository.all().forEach(t -> m.put(t.code(), t));
+            types = m;
+            namesAt = System.currentTimeMillis();
+        }
+        return types;
+    }
 
     /** How a type code is shown (the list's name), or the code itself when it is not on the list. Cached a minute. */
     public String nameOf(String code) {
         if (code == null) {
             return null;
         }
-        if (System.currentTimeMillis() - namesAt > 60_000) {
-            Map<String, String> m = new java.util.HashMap<>();
-            repository.all().forEach(t -> m.put(t.code(), t.name()));
-            names = m;
-            namesAt = System.currentTimeMillis();
+        CampaignTypeRow t = types().get(code);
+        return t == null ? code : t.name();
+    }
+
+    /** The disease group of a type code; null when the type is not on the list (an HCM type nobody added yet). */
+    public String diseaseOf(String code) {
+        if (code == null) {
+            return null;
         }
-        return names.getOrDefault(code, code);
+        CampaignTypeRow t = types().get(code);
+        return t == null ? null : t.disease();
     }
 
     private List<String> codes() {
         return repository.all().stream().map(CampaignTypeRow::code).toList();
     }
 
-    /** Adds a type or changes its name and aliases (administrator). */
+    /** Adds a type or changes its name and aliases (administrator); keeps its disease group. */
     @Transactional
     public CampaignTypeRow upsert(String code, String name, List<String> aliases) {
+        return upsert(code, name, aliases, null);
+    }
+
+    /**
+     * Adds a type or changes its name, aliases and, when given, its disease group (a code of
+     * {@link org.egov.calendar.domain.DiseaseGroup}; a new type without one is in OTHER). Administrator only.
+     */
+    @Transactional
+    public CampaignTypeRow upsert(String code, String name, List<String> aliases, String disease) {
         Map<String, String> errors = new LinkedHashMap<>();
+        java.util.Optional<org.egov.calendar.domain.DiseaseGroup> group = org.egov.calendar.domain.DiseaseGroup.of(disease);
+        if (disease != null && group.isEmpty()) {
+            errors.put(ErrorCodes.INVALID_DISEASE, "disease must be one of " + org.egov.calendar.domain.DiseaseGroup.codes());
+        }
         String k = key(code);
         if (k.isEmpty() || k.length() > 64) {
             errors.put(ErrorCodes.INVALID_CAMPAIGN_TYPE, "code is required (letters and digits, at most 64)");
@@ -118,7 +146,7 @@ public class CampaignTypeService {
                     + String.join(", ", taken));
         }
         CampaignTypeRow before = repository.all().stream().filter(t -> t.code().equals(k)).findFirst().orElse(null);
-        repository.upsert(k, name.trim(), List.copyOf(keys), System.currentTimeMillis());
+        repository.upsert(k, name.trim(), List.copyOf(keys), group.map(Enum::name).orElse(null), System.currentTimeMillis());
         namesAt = 0;
         CampaignTypeRow after = repository.findByKey(k).orElseThrow();
         Map<String, Object> changes = new LinkedHashMap<>();
@@ -128,6 +156,10 @@ public class CampaignTypeService {
         if (before == null || !new java.util.HashSet<>(before.aliases()).equals(new java.util.HashSet<>(after.aliases()))) {
             changes.put("aliases", org.egov.calendar.service.audit.CampaignDiff.fromTo(
                     before == null ? null : before.aliases(), after.aliases()));
+        }
+        if (before == null || !java.util.Objects.equals(before.disease(), after.disease())) {
+            changes.put("disease", org.egov.calendar.service.audit.CampaignDiff.fromTo(before == null ? null : before.disease(),
+                    after.disease()));
         }
         if (!changes.isEmpty()) {
             auditLog.record(org.egov.calendar.service.audit.AuditLog.CAMPAIGN_TYPE, k,

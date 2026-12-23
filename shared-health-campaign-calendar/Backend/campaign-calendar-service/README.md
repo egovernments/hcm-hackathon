@@ -65,8 +65,8 @@ From the command line: `npx newman run postman/campaign-calendar.postman_collect
 | API | What it does |
 |---|---|
 | `POST /v1/auth/google` | Sign in with the Google ID token. `401 GOOGLE_TOKEN_INVALID` if Google's checks fail; `503 GOOGLE_SIGN_IN_OFF` when `GOOGLE_CLIENT_IDS` is not set. |
-| `GET /v1/auth/me` | The signed-in partner (`401 SIGN_IN_REQUIRED` otherwise). |
-| `POST /v1/auth/me` `{"organisation": "..."}` | Sets the partner's organisation. |
+| `GET /v1/auth/me` | The signed-in partner: `id`, `email`, `name`, `organisation`, `organisationType`, `uses` (`401 SIGN_IN_REQUIRED` otherwise). |
+| `POST /v1/auth/me` `{"organisation": "...", "organisationType": "NGO", "uses": ["ADD", "SEE"]}` | Updates the profile; give any of the fields (a field left out is kept). `uses` is what the partner wants to use the calendar for (sign-up question, "choose all that apply"): `ADD` (add campaigns), `FOLLOW` (updates on upcoming campaigns), `SEE` (campaigns in my countries), `PLAN` (plan my campaign dates); at least one, the list replaces the saved one, anything else is `400 INVALID_USES`. `organisationType` is one of `NGO`, `GOVERNMENT` (ministry of health or government), `UN_AGENCY`, `DONOR` (donor or foundation), `RESEARCH` (research or academic), `OTHER`; case, spaces and hyphens do not matter, anything else is `400 INVALID_ORGANISATION_TYPE`. The screens show the label in the reader's language. Changes go into the audit log (`PARTNER_USER`, never the email). |
 
 To turn it on: create an OAuth client id (type "Web application") in Google Cloud Console, add the partner app's
 address to its authorised JavaScript origins, and set `GOOGLE_CLIENT_IDS` (no client secret is needed).
@@ -194,6 +194,27 @@ apart, or the score fell below the cut-off) are closed, and new ones are saved. 
 calendar yet (for example, it was created in HCM before the calendar existed), it is added, so an edit is
 never lost.
 
+**Reason for a change** (optional): send `"reason"` beside `CampaignDetails`, for example
+`{"RequestInfo": {...}, "CampaignDetails": {...}, "reason": "Our plans changed"}`. The reason comes from the edit
+screen (at most 200 characters, else `400 INVALID_FIELD_LENGTH`) and is kept with that change in the campaign's
+history (`GET /v1/campaign/{id}/history`, `changes.reason`). A sync that changes nothing records nothing.
+
+### `POST /v1/campaign/_delete` (a partner deletes a campaign they added)
+
+```json
+{"RequestInfo": {}, "Campaign": {"id": "CAL-…", "sourceSystem": "MANUAL"}, "reason": "Our plans changed"}
+```
+
+- Needs the partner's sign-in (`Authorization: Bearer …`), else `401 SIGN_IN_REQUIRED`. Only the partner who added
+  the campaign may delete it; anyone else gets `403 NOT_YOUR_CAMPAIGN`. HCM campaigns and campaigns added without a
+  sign-in have no such partner, so they are not deleted here (HCM cancels its campaigns with a sync).
+- `id` is this service's id, or the id in the source system with `sourceSystem`. Unknown: `404 CAMPAIGN_NOT_FOUND`.
+- The campaign is removed with its areas, HCM codes and its flags with other campaigns (and their history); it
+  leaves search, calendar files and feeds. The answer gives `campaignId`, `externalId`, `campaignName` and
+  `removedFlags`.
+- The audit log keeps a `DELETED` entry with the name, status, number of removed flags and the optional `reason`
+  (at most 200 characters), found with `POST /v1/audit/_search` by the campaign id. No email address is kept.
+
 Both return:
 - `action`: `CREATED` or `UPDATED`.
 - `Campaign`: the stored copy.
@@ -238,6 +259,59 @@ curl -F file=@campaigns.csv "http://localhost:8080/campaign-calendar/v1/campaign
 
 It returns `rows`, `added`, `alreadyInCalendar`, `failed`, and `results[]` with the row, the name, what happened, the
 number of overlaps (`flags`) and any errors. A file that can't be read gives `400 INVALID_CAMPAIGN_FILE`.
+
+### Connect a platform: `/v1/connectors` (DHIS2)
+
+A signed-in partner reads their programs from their own DHIS2, checks them against the calendar and adds the ones
+they pick. It is the "Connect a platform" choice on the Add campaign screen. CommCare and Reveal answer
+`400 PLATFORM_NOT_SUPPORTED` ("not supported yet"); add their campaigns with a file or by hand.
+
+| API | What it does |
+|---|---|
+| `GET /v1/connectors` | The platforms and whether each is supported: `{"Platforms": [{"platform": "DHIS2", "supported": true}, ...]}` |
+| `POST /v1/connectors/dhis2/_find` | Signs in to DHIS2, reads its programs and checks each against the calendar. Saves nothing. |
+| `POST /v1/connectors/dhis2/_publish` | Adds the programs picked, with the partner's choices, to the calendar. |
+
+Both need the calendar sign-in (`Authorization: Bearer ...`, else `401 SIGN_IN_REQUIRED`) and take the same body:
+
+```json
+{"Connection": {"url": "https://play.im.dhis2.org/dev", "username": "admin", "password": "district"},
+ "fromDate": 1798156800000, "toDate": 1799107199999,
+ "programs": [{"id": "bMcwwoVnbSR", "campaignType": "SMC", "campaignName": "SMC cycle 4"}]}
+```
+
+- **Sign-in to DHIS2**: `username` and `password`, or a DHIS2 personal access token as `token`. It is used for this
+  request only. It is never stored, logged, put in the audit log or sent anywhere but that DHIS2. A wrong one gives
+  `400 CONNECTOR_SIGN_IN_FAILED`.
+- **Address**: `https://` only, the server's address without a user name, `?` or `#`. Addresses on a private network
+  or this machine (for example `localhost`, `10.x`, `192.168.x`, `169.254.169.254`) are refused with
+  `400 INVALID_CONNECTION`, so the calendar can't be used to reach places only it can reach. Redirects are not
+  followed. Each call waits at most `CONNECTORS_TIMEOUT_SECONDS` and reads at most 20 MB. A server that is down, or
+  is not DHIS2, gives `502 CONNECTOR_UNREACHABLE`.
+- **`programs`**: left out in `_find`, every program the DHIS2 user can see is checked (at most 100). `_publish` needs
+  them. Each takes the partner's choices from the review screen: `campaignType`, `campaignName`, `startDate` and
+  `endDate` (both or neither).
+
+How a program becomes a campaign:
+
+| Campaign | From DHIS2 |
+|---|---|
+| Name | the program's name, or `campaignName` |
+| Places | the program's organisation units, rolled up to districts (`CONNECTORS_DHIS2_AREA_LEVEL`, default level 2), as names from the country down: `["Sierra Leone", "Bo"]`. When the calendar has no area list for that country, the district ids are used as codes instead, so they are compared only with other DHIS2 campaigns (the result's `notes` say so). |
+| Dates | the first and last event of the program between `fromDate` and `toDate` (DHIS2 2.36 and later use the tracker API, older ones the events API), or the partner's `startDate` and `endDate`. A program that runs all year needs the window. |
+| Type | `campaignType`, else the type the name says (a type's name or other name in it: "SMC round 2" is SMC), else the partner picks: from the disease group when the name names a disease ("Malaria testing" offers SMC, BEDNET and IRS), or from every type. |
+| Source | `sourceSystem: "DHIS2"`, a campaign from another platform. The partner who published it owns it and can delete it. |
+| Id | `DHIS2-` and a number made from the server, program, date window and partner. Publishing the same again gives `ALREADY_IN_CALENDAR`; another partner's copy is their own campaign. |
+
+Each result gives the program, its places, dates, `campaignType` or `typeChoices`, `disease`, `notes` and what happened:
+`WOULD_ADD` (with `flags`, the number of overlaps), `ADDED`, `ALREADY_IN_CALENDAR`, `NEEDS_TYPE` (pick from
+`typeChoices`), `NEEDS_DATES` (`NO_EVENTS`: give the dates) or `FAILED` (with `errors`). Publishing goes through
+the same checks and the same save as `addToCalendar`, so overlaps are flagged and emailed the same way. Totals:
+`programs`, `added`, `alreadyInCalendar`, `needsChoice`, `failed`.
+
+Try it on the public DHIS2 demo (`https://play.im.dhis2.org/dev`, user `admin`, password `district`; it is reset
+from time to time). Its programs are health programs, not campaigns, so most need a type. Its upcoming events are in
+December 2026.
 
 ### `POST /v1/campaign/_search`
 
@@ -447,15 +521,33 @@ shared environment.
 ### Campaign types
 
 Each campaign has one campaign type from a fixed list (sheet rule 4). The list starts with SMC, BEDNET, IRS, POLIO,
-MEASLES_RUBELLA, VITAMIN_A, DEWORMING, NTD_ONCHO, NTD_LF, NTD_SCHISTO, YELLOW_FEVER, MENINGITIS and CHOLERA. Each
+MEASLES_RUBELLA, VITAMIN_A, DEWORMING, NTD_ONCHO, NTD_LF, NTD_SCHISTO, NTD_TRACHOMA, YELLOW_FEVER, MENINGITIS and
+CHOLERA (14 types). Each
 type has other names (aliases), so HCM project types and the ways people write a type land on one type: for example
 `LLIN` and `LLIN-mz` are BEDNET, and `MR-DN` is SMC (HCM's sample codes; confirm each country's HCM project types and
 add them). There is no list of types that go together.
 
+**Disease group.** Each type belongs to one disease group, so the calendar screens can group and colour campaigns by disease.
+A campaign returns its type's group as `Campaign.disease` (in search, `GET /v1/campaign/{id}` and the add/sync answer).
+Groups follow WHO's programme areas and HCM's own templates (HCM's "Malaria 2024" template has project type Bednets with
+disease MALARIA):
+
+| `disease` | Types |
+|---|---|
+| `MALARIA` | SMC, BEDNET (ITN/LLIN), IRS |
+| `NTD` | NTD_LF, NTD_ONCHO, NTD_SCHISTO, NTD_TRACHOMA, DEWORMING |
+| `POLIO` | POLIO |
+| `MEASLES_RUBELLA` | MEASLES_RUBELLA |
+| `VITAMIN_A` | VITAMIN_A |
+| `OTHER` | YELLOW_FEVER, MENINGITIS, CHOLERA, and any new type given no group |
+
+An HCM project type that is not on the list has no group (`disease` is `null`) until an administrator adds it. The group
+is only for display: clash scoring still compares the exact type, and search has no disease filter yet.
+
 | API | What it does |
 |---|---|
-| `GET /v1/campaign-types` | The list, with each type's `code`, `name` and `aliases`, for the partner form's dropdown. |
-| `POST /v1/campaign-types/_upsert` `{"CampaignType": {"code", "name", "aliases"}}` (header `X-Admin-Key`) | Adds a type or replaces its name and aliases. A name another type already uses is refused. Campaigns already saved pick up a new alias at the nightly re-check. |
+| `GET /v1/campaign-types` | The list, with each type's `code`, `name`, `aliases` and `disease`, for the partner form's dropdown. |
+| `POST /v1/campaign-types/_upsert` `{"CampaignType": {"code", "name", "aliases", "disease"?}}` (header `X-Admin-Key`) | Adds a type or replaces its name and aliases, and its disease group when `disease` is given (one of the codes above, else `400 INVALID_DISEASE`). Left out, a type keeps its group and a new type is `OTHER`. A name another type already uses is refused. Campaigns already saved pick up a new alias at the nightly re-check. Each change is kept in the audit log. |
 
 ## Telemetry
 
@@ -612,6 +704,10 @@ hack-logs calendar   # startup log: Flyway migrations, then "Started"
 | `CALENDAR_RECHECK_ENABLED` | true | nightly re-check of every saved flag |
 | `CALENDAR_RECHECK_CRON` | `0 30 1 * * *` | when it runs (in `CALENDAR_TIMEZONE`) |
 | `CALENDAR_RECHECK_ON_STARTUP` | false (true in `demo`) | re-check once when the service starts |
+| `CONNECTORS_ENABLED` | true | "Connect a platform" (DHIS2); false answers `404 CONNECTOR_DISABLED` |
+| `CONNECTORS_ALLOWED_HOSTS` | empty (any public address) | only these DHIS2 server names, comma separated |
+| `CONNECTORS_ALLOW_HTTP`, `CONNECTORS_ALLOW_PRIVATE_ADDRESSES` | false, false | only for testing with a DHIS2 on your own network |
+| `CONNECTORS_TIMEOUT_SECONDS`, `CONNECTORS_DHIS2_AREA_LEVEL` | 30, 2 | wait per DHIS2 call; the level places are rolled up to |
 | `CALENDAR_TIMEZONE` | UTC | zone HCM Console users work in (for example `Africa/Maputo`); campaign dates are stored and compared as whole days in this zone; also used in calendar files and AI prompts |
 
 When AI is on, the call opts into Anthropic's server-side refusal fallback (`fallbacks: default`).
@@ -626,3 +722,5 @@ When AI is on, the call opts into Anthropic's server-side refusal fallback (`fal
 - Busy-area notices as their own API for the calendar screen (today they come with `_check`).
 - Expanding `includeAllChildren` through HCM's boundary service: send the child boundaries explicitly.
 - A contact for the other owner on a flag (needs login).
+- Connectors: CommCare and Reveal. DHIS2 campaigns are not updated from DHIS2 after publishing, and the server name is
+  checked once before the calls, not pinned for them. A DHIS2 with many programs takes a while: two calls per program.

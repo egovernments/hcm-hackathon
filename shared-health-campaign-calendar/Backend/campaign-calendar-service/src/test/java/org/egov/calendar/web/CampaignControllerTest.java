@@ -54,7 +54,7 @@ class CampaignControllerTest {
 
     @Test
     void syncToCalendarCallsSyncOnly() throws Exception {
-        when(campaignService.syncToCalendar(any(), any(), any())).thenReturn(CampaignCalendarResponse.builder()
+        when(campaignService.syncToCalendar(any(), any(), any(), any())).thenReturn(CampaignCalendarResponse.builder()
                 .action("UPDATED").previousStartDate(1L).previousEndDate(2L).build());
         mvc.perform(post("/v1/campaign/syncToCalendar").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isOk())

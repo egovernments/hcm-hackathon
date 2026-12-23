@@ -23,4 +23,10 @@ public class CampaignCalendarRequest {
 
     @JsonProperty("CampaignDetails")
     private CampaignDetails campaignDetails;
+
+    /**
+     * On syncToCalendar: why the campaign is being changed, as the person chose it on the edit screen (for example
+     * "Our plans changed"). Optional, at most 200 characters; kept with the change in the campaign's history.
+     */
+    private String reason;
 }

@@ -213,6 +213,7 @@ public class CampaignMapper {
         ZoneId zone = ZoneId.of(properties.getTimezone());
         CalendarCampaign api = toApi(c, zone, LocalDate.now(zone));
         api.setCampaignTypeName(campaignTypes.nameOf(c.getCampaignType()));
+        api.setDisease(campaignTypes.diseaseOf(c.getCampaignType()));
         return api;
     }
 
