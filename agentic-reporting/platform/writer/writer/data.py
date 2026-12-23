@@ -101,7 +101,7 @@ class LensSource:
         self.limits = self.person.limits
         rehearsal = os.environ.get("WRITER_REHEARSAL_LENS") if not os.environ.get("WRITER_MODEL") else None       # another copy of the made-up data; never believed where a model could be sent its figures
         made_up = {"8510", "8535", os.environ.get("WRITER_MADE_UP_PORT", "8535")}
-        if not (at := re.fullmatch(r"http://127\.0\.0\.1:(\d+)/?", self.base)) or at[1] not in made_up:
+        if self.base != rehearsal and (not (at := re.fullmatch(r"http://127\.0\.0\.1:(\d+)/?", self.base)) or at[1] not in made_up):
             raise Unavailable("this writer works with the made-up campaign data only")
 
     def headers(self):
