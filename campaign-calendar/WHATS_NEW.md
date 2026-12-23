@@ -1,6 +1,6 @@
 # What is new: before and after
 
-Eleven additions to the calendar, each with an example. Names and numbers in the examples are made up.
+Thirteen additions to the calendar, each with an example. Names and numbers in the examples are made up.
 
 ## From HCM's own data
 
@@ -66,3 +66,16 @@ These work without HCM.
 - **Similar work counts:** someone from a malaria medicine (SMC) round is also suggested for deworming, because both give medicine by mouth. *Before: only an exact match would find them. After: "Similar work: assigned to SMC round 2, Jul 2026."* For a new type, such as paracetamol, AI works out the kind of work, so there is nothing to fill in. *Before: an empty list to choose from. After: "5 workers in Bellary were assigned to give medicine by mouth before".*
 - **Help from nearby:** workers from other districts are listed with their distance. *Before: every other district in one list, whatever the distance. After: "Siddappa K. · Bellary North · about 20 km away", and the rest under **further away**. A bar shows how many workers are within 50, 100 and 200 km; click one to change the distance.*
 - **Where:** **Who to tell** in the details of an HCM campaign, for coordinators only. It uses sample workers and past campaigns, and it saves the message. A worker with an email address is also sent it.
+
+### 12. Ask AI counts, filters and says what it left out
+- **Before:** a question had to fit one of a few checks, and the rest was dropped quietly. *"Which are the busiest districts?" gave a list of 14 campaigns. "Which confirmed campaigns run in Bellary?" also listed the ones not confirmed.*
+- **After:** it counts for each district, state, organisation, type, month or status. *"Bellary has the most: 5 campaigns", with a bar for each district.* Lists can be narrowed to one organisation, a status, a state, HCM or partners, or "my campaigns".
+- **Nothing dropped quietly:** *"Is Bellary free 10 to 14 March for polio, avoiding school exams?" is answered, and starts with: I could not take this into account: "avoiding school exams".*
+- **Where:** **Ask AI**. Our own rules still do the counting; AI only reads the question.
+
+### 13. Add a campaign by chatting
+- **Before:** the chat opened the form with a few fields filled in, and the rest was up to you. *"Add a polio campaign in Bellary" → "I can open the form for you."*
+- **After:** it asks for what is missing, one thing at a time, and warns before the campaign exists. *"Which dates?" → "10 to 14 March" → "1 clash on or near these dates. Nearest clear dates: 26 Feb to 2 Mar." → a summary → **Create campaign**.*
+- **Corrections:** type them. *"Make it 3 days", "also Gadag", "a week later".*
+- **Safe:** only the button saves. A typed "yes" shows the summary again.
+- **Where:** **Ask AI**. **Import** still shows a table, because a plan can hold many campaigns.

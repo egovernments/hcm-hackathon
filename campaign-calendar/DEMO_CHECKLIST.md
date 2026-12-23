@@ -71,8 +71,10 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 
 - [ ] **Meeting:** the agenda writes itself: what to decide now and next, who decides, by when, and dates still to change. **Print or save as PDF**.
 - [ ] **Draft in HCM:** a partner chooses **Ask to run this in HCM**, and the coordinator chooses **Create draft in HCM**. Nobody types it twice, and it stays one campaign. This writes a real draft in HCM, so use one that already exists on stage.
-- [ ] **Ask AI fills the form:** type "Add a polio campaign in Bellary 5 to 9 April 2027". It opens the form filled in; a person saves it.
+- [ ] **Ask AI adds a campaign:** type "Add a polio campaign in Bellary", then "10 to 14 March 2027". It warns about a clash and offers clear dates; choose them, choose the name, check the summary, then **Create campaign**. This adds a real entry to the calendar. **Say:** "It asks only for what is missing, and warns about the clash before the campaign exists. A person presses Create."
 - [ ] **Ask AI compares:** type "Which campaigns could be combined in January?"
+- [ ] **Ask AI counts:** choose "Which districts are busiest?", then "Show the campaigns in …".
+- [ ] **Ask AI is honest:** type "Is Bellary free 10 to 14 March 2027 for polio, avoiding school exams?". It answers and says that it could not take the exams into account. **Say:** "When it cannot use part of a question, it says so."
 - [ ] **Who to tell:** sign in as a coordinator, open an HCM campaign and choose **Who to tell**. Workers in the area who were assigned to the same type of campaign come first, then similar work, each with a reason; open the lists below to see the others. **Say:** "We don't ask for skills. Past campaigns show who has done this work. Someone from a malaria medicine round is also suggested for deworming, because both give medicine by mouth. Our rules pick, and a person decides. These are sample workers. The message is saved, and emailed to a worker who has an address."
 - [ ] **Who to tell, a new campaign type:** needs an HCM campaign of a type the calendar does not know, such as paracetamol. Nothing has to be filled in: AI works out that it means giving medicine by mouth, and the matching workers appear. **Say:** "AI understands the new medicine, our rules pick the people, and the coordinator decides who is told."
 - [ ] **Who to tell, partners:** open the same campaign as a partner. The campaign is there; the button and the names are not. **Say:** "Health workers' names stay with the HCM team."
@@ -95,7 +97,7 @@ Tick a point when it is in the demo, on a slide, or ready as an answer.
 - [ ] **AI switched off:** the calendar, overlaps, alerts and the import template still work.
 - [ ] **HCM changes later:** the next read updates our copy, and a joint round that no longer fits asks for another look.
 - [ ] **Privacy:** a microplan link is seen only by its owner, coordinators and the sides that accepted a joint round.
-- [ ] **Quality:** 76 automated tests, run on every push. Two packages to install, one file of data.
+- [ ] **Quality:** 79 automated tests, run on every push. Two packages to install, one file of data.
 - [ ] **Any deployment:** districts come from HCM's own boundary tree, not from our code.
 
 ## What comes next (say it as a plan, it is not built)

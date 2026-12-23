@@ -128,11 +128,19 @@ The **Meeting** tab is an agenda: what to decide now, what to decide next, what 
 
 With Claude set up, the **Ask AI** button answers questions such as "Is 1 to 3 February free in Bellary for Polio?", then "and in Chitradurga?" or "tell me about the second one". It needs no login.
 
-1. Claude turns the question into a small form: which check, district, dates and type. It is sent the question, up to five earlier questions with their forms, today's date, the district on screen, and the names of districts and campaign types. It is never sent campaigns, organisations, emails or links.
+1. Claude turns the question into a small form: which check, district or state, dates, type, organisation and status. It is sent the question, up to five earlier questions with their forms, today's date, the district on screen, and the names of districts, states and campaign types. While you add a campaign it is also sent that draft. It is never sent the campaigns in the calendar, emails, links or the list of organisations. An organisation's name reaches it only when the conversation already names one, and "my campaigns" is sent as "me".
 2. The server checks the form. Our own rules, the same as on the other pages, produce the answer. Claude's words are never shown.
 3. Suggested next questions are chosen by rule and already carry a form, so choosing one does not use Claude.
 
-It can list campaigns, check dates, find clear dates, find overlaps, and open a campaign from the last list. It compares up to three at a time. Asked to add a campaign, it opens the form with the district, dates and type you gave; you check it and save it yourself. It cannot change anything. For other subjects it suggests questions about the district you were on, or the busiest ones.
+It can list campaigns, check dates, find clear dates, find overlaps, and open a campaign from the last list. It compares up to three at a time. Lists and overlaps can be narrowed by district, state, dates, type, organisation, status, and HCM or partner. "My campaigns" needs a login.
+
+It can also **count** campaigns, overlaps, clashes or chances to combine for each district, state, organisation, type, month, status or source, with the most or the fewest first: "Which districts are busiest?", "Which districts have no polio campaign?", "Which month is the quietest?". Districts and months with none are counted too. This is one check with choices, not one for each question.
+
+When part of a question fits no field, the answer says so: *I could not take this into account: "avoiding school exams".* Claude points out the words, and the server shows them only if they are in the question. Claude can miss one, so the title of each answer also repeats what was understood.
+
+**Adding a campaign** is a conversation. "Add a polio campaign in Bellary" is answered with the next thing that is missing: type, districts, dates, last day, or name. If other campaigns are on or near the dates, it shows them and offers clear dates, the dates of a campaign to combine with, or keeping yours. Then it shows a summary. You can correct it by typing, for example "make it 3 days" or "also Gadag". Claude only reads each message; `lib/ask-add.js` keeps the draft and decides what to ask. Only the **Create campaign** button saves: a typed "yes" shows the summary again. Whoever is not signed in does that first, and the conversation is kept. Before saving, the server checks the dates again and refuses an exact copy. **Open the form instead** is there for the other fields.
+
+It cannot change or cancel a campaign. For other subjects it suggests questions about the district you were on, or the busiest ones.
 
 The conversation stays in the browser tab: the last 20 questions survive a refresh, and are cleared by signing in or out, **Start again**, or closing the tab. The server counts questions but does not keep their text. Anthropic's own data retention applies to what is sent to Claude.
 
