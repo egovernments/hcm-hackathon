@@ -98,6 +98,26 @@ void main() {
       expect(after.toJson()['doseCriteria'], before.toJson()['doseCriteria']);
     });
 
+    test('three campaigns of one locality give one list', () {
+      const third = MergeSource(
+        projectId: 'P-THIRD',
+        name: 'Vitamin Drive',
+        boundaryCode: 'RAMPUR',
+      );
+      final all = lists()
+        ..['P-THIRD'] =
+            IntegratedCampaignConfig.parse(madhopurConfigJson()).config!;
+
+      final result = IntegratedMerge.merge([malaria, nutrition, third], all);
+
+      expect(IntegratedMerge.refusal([malaria, nutrition, third]), isNull);
+      expect(result.config.interventions.map((e) => e.code),
+          ['POLIO', 'SMC', 'BEDNET', 'VITA']);
+      // Polio is in all three and Vitamin A in two: each is kept once.
+      expect(result.keptOnce, ['Polio', 'Polio', 'Vitamin A']);
+      expect(result.config.intervention('VITA')!.projectId, 'P-NUTRITION');
+    });
+
     test('has the same key whatever the order', () {
       expect(
         IntegratedMerge.mergedId(['P-B', 'P-A']),
