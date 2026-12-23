@@ -86,7 +86,9 @@ class ReportCreateTests extends ReportFixture {
 
     @Test
     void aFormatWithoutAWriterIsRefused() throws Exception {
-        create(DISTRICT, key(), spec("format", "PDF")).andExpect(status().isBadRequest())
+        Map<String, Object> pdf = spec("templateCode", "STOCK_RECONCILIATION", "format", "PDF");
+        pdf.remove("sheets");
+        create(DISTRICT, key(), pdf).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.Errors[0].code").value("INVALID_REQUEST"));
     }
 }
