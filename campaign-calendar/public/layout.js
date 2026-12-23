@@ -15,16 +15,20 @@ export const monthWeeks = (month) => {
   return weeks;
 };
 export const inRange = (campaigns, start, end) => campaigns.filter((c) => c.start <= end && c.end >= start);
-/** Cancelled campaigns are placed last, so they never push a live one into "+n more". */
-export const layoutWeek = (campaigns, week, maxLanes) => {
-  const laneEnds = [], bars = [], hidden = week.map(() => 0);
-  inRange(campaigns, week[0], week[6]).sort((a, b) => (a.status === "cancelled") - (b.status === "cancelled") || a.start.localeCompare(b.start) || b.end.localeCompare(a.end) || a.id.localeCompare(b.id)).forEach((campaign) => {
+/**
+ * Places a week's campaigns in rows. Those that need attention (`first`) come before the others and cancelled
+ * ones last, so "+n more" hides what matters least.
+ */
+export const layoutWeek = (campaigns, week, maxLanes, first = () => false) => {
+  const taken = [], bars = [], hidden = week.map(() => 0);
+  inRange(campaigns, week[0], week[6]).sort((a, b) => (a.status === "cancelled") - (b.status === "cancelled") || first(b) - first(a) || a.start.localeCompare(b.start) || b.end.localeCompare(a.end) || a.id.localeCompare(b.id)).forEach((campaign) => {
     const from = campaign.start < week[0] ? 0 : week.indexOf(campaign.start);
     const to = campaign.end > week[6] ? 6 : week.indexOf(campaign.end);
-    let lane = laneEnds.findIndex((end) => end < from);
-    if (lane === -1) lane = laneEnds.length;
-    laneEnds[lane] = to;
-    if (lane >= maxLanes) for (let i = from; i <= to; i++) hidden[i]++;
+    const days = week.map((_, i) => i).slice(from, to + 1);
+    let lane = taken.findIndex((row) => days.every((i) => !row.has(i)));
+    if (lane === -1) lane = taken.push(new Set()) - 1;
+    days.forEach((i) => taken[lane].add(i));
+    if (lane >= maxLanes) days.forEach((i) => hidden[i]++);
     else bars.push({ campaign, lane, from, span: to - from + 1 });
   });
   return { bars, hidden };
