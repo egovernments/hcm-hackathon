@@ -97,9 +97,9 @@ Config YAMLs are **not in this repo**. A git-sync init container clones them int
 
 ## 6. Team DAG: `health-campaign-services/utilities/airflow-dags/` (repo root)
 - `dags/supervisor_next_best_action_daily.py` (`dag_id=supervisor_next_best_action_daily`, hourly, each campaign before its own meetingTime) + package
-  `dags/supervisor_next_best_action/` (`kafka_store.py`, `campaigns.py`, `clickhouse_retry.py`). The engine it runs is `health-campaign-services/insights-engine/`.
-- `persister/supervisor-nba-insights-persister.yml`: topics `insights-rule` and `insights-run-finish` -> Postgres `insights_run`,
-  `insights_run_rule`, `insights`, `insights_run_finish` (insert-only). Tables and views: `insights-engine/schema.sql`.
+  `dags/supervisor_next_best_action/` (`kafka_store.py`, `nba_reads.py`, `campaigns.py`, `clickhouse_retry.py`). The engine it runs is `health-campaign-services/insights-engine/`.
+- `persister/supervisor-nba-recommendation-persister.yml`: topic `nba-recommendation` -> Postgres `recommendation`, `insights_run`,
+  `insights_run_rule`, `insights_run_finish` (insert-only). Tables and views: `insights-engine/schema.sql`.
 - Rules come from MDMS schema `HCM-INSIGHTS.Ruleset`; queries read ClickHouse; one campaign JSON file per campaign in `NBA_CAMPAIGNS_DIR`.
   The DAG uses an Airflow pool `ch_analytics`, created once.
 - **Deploy gap:** it imports `airflow.sdk` (Airflow 3 task SDK); the fallback covers only the exception classes, so it
