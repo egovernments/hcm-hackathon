@@ -541,7 +541,9 @@ export function translateView(result, names, levelNoun) {
     const more = rows.length > 3 ? `, and ${rows.length - 3} more` : "";
     sentence = `${label} lies in ${plural(rows.length, noun)}: ${listOf(top)}${more}.`;
   }
-  const flat = rows.length > 0 && rows[0].share < 0.15;
+  // Flat: no unit holds much of the area. Either none reaches about 15%, or there are many
+  // units and none reaches a quarter.
+  const flat = rows.length > 0 && (rows[0].share < 0.15 || (rows.length >= 10 && rows[0].share < 0.25));
   return { sentence, rows, unplaced, flat };
 }
 
@@ -609,3 +611,26 @@ export function requestShown(path, body, signedIn) {
   const withSignIn = signedIn ? { RequestInfo: { authToken: "<your HCM sign-in token>" }, ...shown } : shown;
   return { method: "POST", path, body: JSON.stringify(withSignIn, null, 2) };
 }
+
+// ---------- signing in, and waiting ----------
+
+// What to tell someone whose sign-in did not work. Never HCM's own words.
+export function signInProblem(status, code) {
+  if (status === 429) return "Too many attempts. Wait a few minutes, then try again.";
+  if (status === 401 || code === "SIGN_IN_REFUSED") return "That username, password or tenant was not accepted. Check them and try again.";
+  if (status === 404) return "Sign-in is not available on this service.";
+  if (status === 0) return "The service could not be reached. Check your connection and try again.";
+  // HCM answers a tenant it does not know with an error of its own, not a refusal.
+  return "Sign-in did not go through. Check the tenant name. If it is right, try again in a moment.";
+}
+
+// What to show while an answer is on its way, by how long it has taken.
+export function waitingNote(seconds, byRecords) {
+  if (seconds < 3) return "Working it out…";
+  const why = byRecords ? "Reading where records were filed can take up to a minute." : "Larger areas can take up to a minute.";
+  return `Still working: ${plural(seconds, "second")}. ${why}`;
+}
+
+// What a page says before the first request to a tenant that is an imported copy.
+export const COPIED_NOTE =
+  "This tenant's two maps share no names and have no shapes, so answers here come from where records were filed. That can take up to a minute. Counts only are read.";

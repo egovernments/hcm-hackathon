@@ -18,6 +18,7 @@
           <select id="tenant"></select>
         </label>
         <p class="signin-state" id="signin-state">Made-up data needs no sign-in</p>
+        <button type="button" class="small on-dark" id="signin-open" hidden>Sign in to real data</button>
       </div>
     </div>
   </header>
@@ -65,6 +66,12 @@
           <label class="field" for="tree">Map
             <select id="tree"></select>
           </label>
+          <div id="typed" hidden>
+            <label class="field" for="tree-typed">Your sign-in cannot list this tenant's maps. Type the name of one
+              <input id="tree-typed" type="text" autocomplete="off" spellcheck="false">
+            </label>
+            <button type="button" class="small" id="tree-open">Open this map</button>
+          </div>
           <nav class="crumbs" id="crumbs" aria-label="Where you are in this map"></nav>
           <label class="field" for="search">Search this level
             <input id="search" type="search" autocomplete="off" spellcheck="false">
@@ -78,6 +85,14 @@
         <div class="recent" id="recent" hidden>
           <h4>Recently chosen</h4>
           <ul class="rows" id="recent-rows"></ul>
+        </div>
+        <div class="copied" id="copied" hidden>
+          <p id="copied-note"></p>
+          <fieldset class="ask">
+            <legend>Which records?</legend>
+            <label><input type="radio" name="records" value="all" checked> All records filed there</label>
+            <label><input type="radio" name="records" value="households"> Households only</label>
+          </fieldset>
         </div>
         <div class="target" id="target" hidden>
           <label class="field" for="target-tree">Restate it in this map
@@ -126,6 +141,28 @@
     </details>
     <p id="foot-note">Counts only. No names, households or exact positions are read.</p>
   </footer>
+
+  <dialog class="card" id="signin" aria-labelledby="signin-title">
+    <form id="signin-form">
+      <h2 id="signin-title">Sign in to real data</h2>
+      <p class="muted">Use your HCM sign-in. It is sent to HCM through this service and kept nowhere.
+        Reloading the page signs you out.</p>
+      <label class="field" for="signin-user">Username
+        <input id="signin-user" type="text" autocomplete="username" required>
+      </label>
+      <label class="field" for="signin-password">Password
+        <input id="signin-password" type="password" autocomplete="current-password" required>
+      </label>
+      <label class="field" for="signin-tenant">Tenant
+        <input id="signin-tenant" type="text" autocomplete="off" spellcheck="false" required>
+      </label>
+      <p class="signin-problem" id="signin-problem" role="alert"></p>
+      <div class="row-actions">
+        <button type="submit" class="primary narrow" id="signin-submit">Sign in</button>
+        <button type="button" class="small quiet" id="signin-cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
 
   <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs id="patterns"></defs></svg>
   <script type="module" src="/web/app.js"></script>

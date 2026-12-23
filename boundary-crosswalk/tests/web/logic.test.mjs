@@ -587,3 +587,34 @@ test("dates are written the way a planner would write them", () => {
   assert.equal(logic.dateRange("2026-03-20", "2026-03-20"), "20 March 2026");
   assert.equal(logic.dateRange("2026-03-25", null), "from 25 March 2026, no end date");
 });
+
+test("a failed sign-in is explained in our own words", () => {
+  assert.match(logic.signInProblem(401, "SIGN_IN_REFUSED"), /was not accepted/);
+  assert.match(logic.signInProblem(429, "TOO_MANY_ATTEMPTS"), /Too many attempts/);
+  assert.match(logic.signInProblem(404, "SIGN_IN_OFF"), /not available/);
+  assert.match(logic.signInProblem(0, null), /could not be reached/);
+  assert.match(logic.signInProblem(502, "HCM_ERROR"), /Check the tenant name/);
+  for (const [status, code] of [[401, "SIGN_IN_REFUSED"], [429, "TOO_MANY_ATTEMPTS"], [502, "HCM_ERROR"]]) {
+    assert.doesNotMatch(logic.signInProblem(status, code), /SIGN_IN|HCM|\b\d{3}\b/);
+  }
+});
+
+test("the waiting note counts the seconds after three and says why records take longer", () => {
+  assert.equal(logic.waitingNote(0, false), "Working it out…");
+  assert.equal(logic.waitingNote(2, true), "Working it out…");
+  assert.equal(logic.waitingNote(12, false), "Still working: 12 seconds. Larger areas can take up to a minute.");
+  assert.equal(logic.waitingNote(3, true), "Still working: 3 seconds. Reading where records were filed can take up to a minute.");
+  assert.match(logic.COPIED_NOTE, /share no names and have no shapes/);
+  assert.match(logic.COPIED_NOTE, /up to a minute/);
+});
+
+test("a split over many units with no clear leader is flat even when one passes 15%", () => {
+  const many = (top, count) => Array.from({ length: count }, (_, index) => ({ code: `H${index}`, shareOfSubjectInUnit: index === 0 ? top : (1 - top) / (count - 1) }));
+  const flat = (top, count) => logic.translateView(restated(many(top, count)), {}, "Distribution hub").flat;
+  assert.equal(flat(0.16, 51), true); // fifty-one units, the largest holds a sixth
+  assert.equal(flat(0.24, 10), true);
+  assert.equal(flat(0.25, 10), false);
+  assert.equal(flat(0.54, 10), false); // one unit holds more than half: a clear answer
+  assert.equal(flat(0.16, 9), false); // few units: 16% each is simply an even split
+  assert.equal(flat(0.14, 9), true);
+});

@@ -119,6 +119,7 @@ function drawChips() {
   byId("compare").textContent = ask.button;
   byId("compare").disabled = count < ask.needs;
   byId("target").hidden = state.tool !== "translate";
+  byId("copied").hidden = !state.tenant || state.tenant.kind !== "copied";
   const recent = state.recent.filter((item) => !state.chosen.some((chosen) => chosen.key === item.key));
   byId("recent").hidden = recent.length === 0;
   const list = clear(byId("recent-rows"));
@@ -187,26 +188,33 @@ export function selectTool(tool) {
   setTool(tool);
 }
 
-export async function startChooser(trees) {
-  state.trees = trees;
-  const select = clear(byId("tree"));
-  const target = clear(byId("target-tree"));
-  trees.forEach((name) => {
-    select.append(el("option", { text: treeName(state.names, name), attributes: { value: name } }));
-    target.append(el("option", { text: treeName(state.names, name), attributes: { value: name } }));
-  });
-  if (trees[1]) target.value = trees[1];
-  select.addEventListener("change", () => {
-    tree = select.value;
+let wired = false;
+let selectTab = () => {};
+
+function wire() {
+  byId("tree").addEventListener("change", () => {
+    tree = byId("tree").value;
     show(null);
   });
-  target.addEventListener("change", () => fillTargetLevels());
-  byId("search").addEventListener("input", drawRows);
-  const selectTab = tabs();
+  byId("target-tree").addEventListener("change", () => fillTargetLevels());
+  byId("search").addEventListener("input", () => page && drawRows());
+  byId("tree-open").addEventListener("click", () => {
+    const typed = byId("tree-typed").value.trim();
+    if (!typed) return;
+    tree = typed;
+    if (!state.trees.includes(typed)) state.trees.push(typed);
+    show(null);
+  });
+  selectTab = tabs();
   document.querySelectorAll('#ask input[name="ask"]').forEach((radio) => {
     radio.addEventListener("change", () => {
       setTool(radio.value);
       if (radio.value === "footprint" && !byId("tab-campaigns").hidden) selectTab(1, false);
+    });
+  });
+  document.querySelectorAll('#copied input[name="records"]').forEach((radio) => {
+    radio.addEventListener("change", () => {
+      state.recordsKind = radio.value;
     });
   });
   onChange(() => {
@@ -214,8 +222,31 @@ export async function startChooser(trees) {
     if (page) drawRows();
     drawCampaigns();
   });
+}
+
+// Set the chooser up for a tenant. It can be called again when the tenant changes.
+export async function startChooser(trees) {
+  if (!wired) wire();
+  wired = true;
+  state.trees = trees;
+  page = null;
+  parent = null;
+  clear(byId("rows"));
+  clear(byId("crumbs"));
+  byId("rows-note").textContent = "";
+  const select = clear(byId("tree"));
+  const target = clear(byId("target-tree"));
+  trees.forEach((name) => {
+    select.append(el("option", { text: treeName(state.names, name), attributes: { value: name } }));
+    target.append(el("option", { text: treeName(state.names, name), attributes: { value: name } }));
+  });
+  if (trees[1]) target.value = trees[1];
+  byId("typed").hidden = trees.length > 0;
+  selectTool("compare");
+  selectTab(0, false);
   drawChips();
   drawCampaigns();
+  if (!trees.length) return;
   tree = trees[0];
   await Promise.all([show(null), fillTargetLevels()]);
 }

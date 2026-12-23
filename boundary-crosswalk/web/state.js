@@ -7,6 +7,8 @@ export const state = {
   trees: [], // the tenant's hierarchy types
   campaignTrees: {}, // campaign id -> the map it was planned in
   tool: "compare", // which question is being asked
+  recordsKind: "all", // for a copied tenant: all records, or households only
+  user: null, // { name, tenantId, roles } once signed in
   maxSubjects: 12,
   chosen: [], // { key, subject, name, meta }
   recent: [],
@@ -64,5 +66,18 @@ export function leafLevel(hierarchyType) {
 
 export function setTool(tool) {
   state.tool = tool;
+  changed();
+}
+
+// Start afresh for another tenant: nothing chosen or remembered carries over.
+export function resetFor(tenant) {
+  state.tenant = tenant;
+  state.names = null;
+  state.levels = {};
+  state.trees = [];
+  state.campaignTrees = {};
+  state.chosen = [];
+  state.recent = [];
+  state.tool = "compare";
   changed();
 }

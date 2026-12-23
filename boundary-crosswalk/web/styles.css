@@ -63,6 +63,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .field-inline { display: flex; gap: var(--s2); align-items: center; font-size: 0.875rem; }
 .signin-state { margin: 0; font-size: 0.875rem; }
 .banner { margin: 0; padding: var(--s2) var(--s4); background: var(--warning-bg); color: var(--warning); border-bottom: 1px solid var(--warning); font-weight: 500; text-align: center; }
+.banner.real { background: var(--info-bg); color: var(--info); border-bottom-color: var(--info); }
 
 main { max-width: 76rem; margin: 0 auto; padding: var(--s6) var(--s4) var(--s8); display: grid; gap: var(--s8); }
 .lead { font-size: 1.125rem; max-width: 46rem; }
@@ -177,6 +178,13 @@ summary { cursor: pointer; font-weight: 700; color: var(--secondary); }
 .ask label { display: flex; gap: var(--s2); align-items: start; font-size: 0.9375rem; }
 .ask input { margin-top: 0.25rem; accent-color: var(--primary); }
 .target { margin-top: var(--s4); }
+.small.on-dark { border-color: #fff; background: transparent; color: #fff; }
+input[type="text"], input[type="password"] { font: inherit; color: var(--text-strong); background: var(--paper); border: 1px solid #505a5f; min-height: 2.5rem; padding: 0 var(--s3); width: 100%; }
+dialog { width: min(26rem, calc(100vw - 2rem)); border: 0; }
+dialog::backdrop { background: #0b0c0c99; }
+.signin-problem { color: var(--error); font-weight: 500; min-height: 1.5rem; }
+.copied { margin-top: var(--s4); padding: var(--s3); border-left: 0.25rem solid var(--info); background: var(--info-bg); }
+.copied .ask { background: var(--paper); margin-top: var(--s2); }
 .about { margin-bottom: var(--s3); color: var(--text); }
 .about h2 { font-size: 1rem; margin-top: var(--s3); }
 .plain { display: grid; gap: var(--s1); list-style: disc; padding-left: var(--s6); }

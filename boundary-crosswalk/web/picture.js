@@ -200,6 +200,9 @@ export async function showPicture(config) {
 
   // Mark every chosen area and its villages with the colour and pattern of its chip.
   async function mark() {
+    // The picture belongs to the tenant it was drawn for; on another tenant it is hidden
+    // and must not ask the service anything.
+    if (state.tenant.id !== tenantId) return;
     const chosen = await Promise.all(
       state.chosen.map(async (item) => ({ code: item.subject.code, hierarchyType: item.subject.hierarchyType, villages: await villagesOf(item) })),
     );

@@ -21,12 +21,16 @@ export function showEmpty() {
   );
 }
 
-function showWorking() {
-  const note = el("p", { className: "muted", text: "Working it out…" });
+function showWorking(byRecords) {
+  const note = el("p", { className: "muted", text: logic.waitingNote(0, byRecords) });
   clear(body()).append(el("div", { className: "card working", attributes: { role: "status" } }, [el("div", { className: "spinner", attributes: { "aria-hidden": "true" } }), note]));
-  waiting = setTimeout(() => {
-    note.textContent = "Still working. Larger areas can take up to a minute.";
-  }, 3000);
+  const began = Date.now();
+  // The count is for the eye; a screen reader is told once, not every second.
+  waiting = setInterval(() => {
+    const seconds = Math.round((Date.now() - began) / 1000);
+    note.textContent = logic.waitingNote(seconds, byRecords);
+    if (seconds === 3) note.setAttribute("aria-live", "off");
+  }, 1000);
 }
 
 export function showMessage(title, next) {
@@ -133,16 +137,16 @@ function reuse(path, sent, answer) {
 
 // Ask the service and show the answer with the view for that call.
 export async function run(path, sent) {
-  showWorking();
+  showWorking(sent.mode === "records");
   let answer;
   try {
     answer = await call(path, sent);
   } catch (error) {
-    clearTimeout(waiting);
     showProblem(error);
+    byId("result").scrollIntoView({ behavior: "smooth", block: "nearest" });
     return null;
   } finally {
-    clearTimeout(waiting);
+    clearInterval(waiting);
   }
   const view = VIEWS[logic.toolOf(path)];
   const parts = view(answer, { run, sent });
