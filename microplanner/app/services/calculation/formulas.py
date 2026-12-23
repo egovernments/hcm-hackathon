@@ -81,6 +81,19 @@ def variables(expression: str) -> set[str]:
     return {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id not in called}
 
 
+def lookups_used(expression: str) -> set[tuple[str, str]]:
+    """(table, column) of every ``lookup('table', key, 'column')``. Both must be written as text."""
+    found = set()
+    for node in ast.walk(parse(expression)):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "lookup":
+            match node.args:
+                case [ast.Constant(value=str(table)), _, ast.Constant(value=str(column))]:
+                    found.add((table, column))
+                case _:
+                    raise FormulaError(f"lookup needs 'table', key, 'column' in {expression!r}")
+    return found
+
+
 def evaluate(
     expression: str, env: Mapping[str, Any], functions: Mapping[str, Callable[..., Any]] | None = None
 ) -> Number:
@@ -118,13 +131,15 @@ def evaluate(
                 raise FormulaError(f"only {sorted(funcs)} may be called, not {node.func.id!r}")
             try:
                 return fn(*[ev(a) for a in node.args])
-            except (TypeError, ValueError) as exc:
+            except (TypeError, ValueError, OverflowError) as exc:
                 raise FormulaError(f"{node.func.id}() failed: {exc}") from exc
         raise FormulaError(f"unsupported node {type(node).__name__}")
 
     result = ev(parse(expression))
     if isinstance(result, bool) or not isinstance(result, int | float):
         raise FormulaError(f"{expression!r} did not produce a number: {result!r}")
+    if isinstance(result, float) and not math.isfinite(result):
+        raise FormulaError(f"{expression!r} is too large")
     if isinstance(result, float) and result.is_integer():
         return int(result)
     return result

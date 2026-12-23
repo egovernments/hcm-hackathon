@@ -1,6 +1,6 @@
 {
   "profile_id": "llin_mass_campaign",
-  "version": 3,
+  "version": 4,
   "label": "LLIN (bed net) mass distribution",
   "_note": "Assumption values are EXAMPLES. Real values are confirmed by the user at campaign setup (LAYER_DESIGN 2.10a).",
 
@@ -10,34 +10,34 @@
     "health_area":         {"description": "Health area or health-facility catchment the village belongs to", "level": "health_area", "hints": ["health area", "health area name", "ha", "health facility", "health facility name", "health centre", "health center", "health centre (cs)", "phc", "phc name", "catchment"]},
     "site":                {"description": "Distribution site or fixed post that serves the village", "level": "delivery_point", "hints": ["site", "sites", "site name", "distribution site", "distribution point", "fixed post"]},
     "settlement":          {"description": "Village, neighbourhood or locality name", "level": "settlement", "hints": ["village", "villages", "village name", "settlement", "settlement name", "locality", "community", "neighbourhood", "village / neighbourhood", "villages / neighbourhoods"]},
-    "population":          {"description": "Number of people living there (a count of people, not households)", "type": "number", "hints": ["population", "pop", "total population", "estimated population"]},
+    "population":          {"description": "Number of people living there (a count of people, not households)", "type": "number", "unit": "people", "hints": ["population", "pop", "total population", "estimated population"]},
     "residence_type":      {"description": "Urban / rural / camp classification of the settlement", "type": "enum", "values": ["urban", "rural", "rural_dense", "rural_sparse", "refugee_camp", "nomadic_camp"], "hints": ["residence type", "area type", "setting"]},
-    "distance_to_site_km": {"description": "Distance from the village to its site, in km", "type": "number", "hints": ["distance", "distance (km)", "distance to site", "distance from site to village", "distance site to village", "distance site -> village (km)"]},
+    "distance_to_site_km": {"description": "Distance from the village to its site, in km", "type": "number", "unit": "km", "hints": ["distance", "distance (km)", "distance to site", "distance from site to village", "distance site to village", "distance site -> village (km)"]},
     "transport_mode":      {"description": "Vehicle used to bring stock to the site", "type": "enum", "level": "delivery_point", "values": ["motorbike", "tricycle", "pickup", "truck_6t", "cart", "canoe"], "default": "motorbike", "hints": ["transport", "means of transport", "mode of transport", "vehicle"]},
     "lat":                 {"description": "Latitude in decimal degrees", "type": "number", "hints": ["lat", "latitude"]},
     "lon":                 {"description": "Longitude in decimal degrees", "type": "number", "hints": ["lon", "long", "longitude"]},
     "terrain":             {"description": "Terrain around the settlement", "type": "enum", "values": ["plain", "hilly", "mountainous", "forest", "riverine_swamp", "desert"], "hints": ["terrain", "terrain type", "village terrain"]},
     "road_condition":      {"description": "Condition of the road to the settlement", "type": "enum", "values": ["paved", "dirt_road", "seasonal_only", "no_road_footpath"], "hints": ["road condition", "road type", "road", "village road condition"]},
-    "facility_type":       {"description": "Kind of facility that stores or hands out the goods", "type": "enum", "values": ["central_warehouse", "district_warehouse", "satellite_warehouse", "health_facility", "health_post", "distribution_point"], "hints": ["facility type", "type of facility"]},
-    "households":          {"description": "Number of households, as written in the file (we also calculate our own)", "type": "number", "hints": ["households", "number of households", "hh", "total households"]},
-    "nets":                {"description": "Number of bed nets needed, as written in the file (we also calculate our own)", "type": "number", "hints": ["nets", "nets (llin)", "number of nets", "number of nets (llin)", "nets needed", "llins"]},
-    "bales":               {"description": "Number of bales of nets, as written in the file (we also calculate our own)", "type": "number", "hints": ["bales", "number of bales", "bales of 50", "number of bales of 50"]},
+    "facility_type":       {"description": "Kind of facility that stores or hands out the goods", "type": "enum", "level": "delivery_point", "values": ["central_warehouse", "district_warehouse", "satellite_warehouse", "health_facility", "health_post", "distribution_point"], "hints": ["facility type", "type of facility"]},
+    "households":          {"description": "Number of households, as written in the file (we also calculate our own)", "type": "number", "unit": "households", "hints": ["households", "number of households", "hh", "total households"]},
+    "nets":                {"description": "Number of bed nets needed, as written in the file (we also calculate our own)", "type": "number", "unit": "nets", "hints": ["nets", "nets (llin)", "number of nets", "number of nets (llin)", "nets needed", "llins"]},
+    "bales":               {"description": "Number of bales of nets, as written in the file (we also calculate our own)", "type": "number", "unit": "bales", "hints": ["bales", "number of bales", "bales of 50", "number of bales of 50"]},
     "personal_data":       {"description": "Names, phone numbers or other personal details of people (removed, never used)", "type": "drop", "hints": ["contact person", "contact", "phone", "phone number", "telephone", "focal person", "responsible person", "village head", "village chief", "supervisor name"]}
   },
 
   "required_columns": ["health_area", "settlement", "population"],
 
   "assumptions": [
-    {"key": "people_per_household", "value": 5,  "unit": "people",     "source": "profile", "note": "example; confirm at setup"},
-    {"key": "people_per_net",       "value": 2,  "unit": "people",     "source": "profile", "note": "LLIN universal coverage: 1 net per 2 people"},
-    {"key": "nets_per_bale",        "value": 50, "unit": "nets",       "source": "profile", "note": "supplier-specific; confirm"},
-    {"key": "hh_per_team_day",      "value": 70, "unit": "households", "source": "profile", "note": "example (door-to-door)"},
-    {"key": "distribution_days",    "value": 8,  "unit": "days",       "source": "profile"},
-    {"key": "agents_per_team",      "value": 2,  "unit": "agents",     "source": "profile"}
+    {"key": "people_per_household", "value": 5,  "unit": "people", "category": "targets",     "source": "profile", "note": "example; confirm at setup"},
+    {"key": "people_per_net",       "value": 2,  "unit": "people", "category": "commodities", "source": "profile", "note": "LLIN universal coverage: 1 net per 2 people"},
+    {"key": "nets_per_bale",        "value": 50, "unit": "nets",   "category": "commodities", "source": "profile", "note": "supplier-specific; confirm"},
+    {"key": "hh_per_team_day",      "value": 70, "unit": "households", "category": "workforce", "source": "profile", "note": "example (door-to-door)"},
+    {"key": "distribution_days",    "value": 8,  "unit": "days",   "category": "workforce",   "source": "profile"},
+    {"key": "agents_per_team",      "value": 2,  "unit": "agents", "category": "workforce",   "source": "profile"}
   ],
 
   "lookups": {
-    "vehicle": {"key": "vehicle", "columns": ["bales_per_trip", "fuel_l_per_km"],
+    "vehicle": {"key": "vehicle", "category": "logistics", "units": {"bales_per_trip": "bales"}, "columns": ["bales_per_trip", "fuel_l_per_km"],
                 "rows": {"motorbike": [2, 0.05], "tricycle": [22, 0.05], "pickup": [22, 0.15], "truck_6t": [110, 0.18], "cart": [8, 0], "canoe": [15, 0.10]}}
   },
 
@@ -54,6 +54,11 @@
     {"output": "trips",      "level": "delivery_point", "expression": "ceil(bales / lookup('vehicle', transport_mode, 'bales_per_trip'))"}
   ],
 
+  "rate_checks": [
+    {"rate": "people_per_household", "of": "population", "field": "households"},
+    {"rate": "people_per_net",       "of": "population", "field": "nets"}
+  ],
+
   "measures": [
     {"field": "population", "level": "settlement",     "code": "target.population",          "section": "targets",     "unit": "people",     "label": "Population"},
     {"field": "households", "level": "settlement",     "code": "target.households",          "section": "targets",     "unit": "households", "label": "Households"},
@@ -61,7 +66,7 @@
     {"field": "bales",      "level": "delivery_point", "code": "commodity.llin.bales",       "section": "commodities", "unit": "bales",      "label": "Bales"},
     {"field": "teams",      "level": "delivery_point", "code": "workforce.distribution_team","section": "workforce",   "unit": "teams",      "label": "Distribution teams"},
     {"field": "agents",     "level": "delivery_point", "code": "workforce.distributor",      "section": "workforce",   "unit": "people",     "label": "Distributors"},
-    {"field": "days",       "level": "delivery_point", "code": "logistics.distribution_days","section": "logistics",   "unit": "days",       "label": "Distribution days"},
+    {"field": "days",       "level": "delivery_point", "code": "logistics.distribution_days","section": "logistics",   "unit": "days",       "label": "Distribution days", "total": false},
     {"field": "trips",      "level": "delivery_point", "code": "logistics.trips",            "section": "logistics",   "unit": "trips",      "label": "Transport trips"}
   ],
   "totals_headline": ["target.population", "commodity.llin.nets", "workforce.distributor", "logistics.trips"],

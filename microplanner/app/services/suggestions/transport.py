@@ -7,11 +7,11 @@ TODO(suggestions owner): terrain/density rules (Layer 4 inputs), cost & time tra
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 from app.domain.models import EntityKind, FieldValue, Issue, Severity
 from app.domain.profile import Profile
+from app.services.suggestions.vehicles import better_vehicle
 from app.utils.ids import new_id
 
 
@@ -31,14 +31,8 @@ def transport_suggestions(
         bales, mode, trips = fv.get("bales"), fv.get("transport_mode"), fv.get("trips")
         if not isinstance(bales, int | float) or not isinstance(trips, int | float) or not mode:
             continue
-        best = None
-        for vehicle in cfg["candidates"]:
-            cap = profile.lookup("vehicle", vehicle, "bales_per_trip")
-            if vehicle == mode or not cap:
-                continue
-            new_trips = math.ceil(bales / cap)
-            if trips - new_trips >= cfg["min_trips_saved"] and (best is None or new_trips < best[1]):
-                best = (vehicle, new_trips)
+        capacities = {v: profile.lookup("vehicle", v, "bales_per_trip") for v in cfg["candidates"]}
+        best = better_vehicle(bales, mode, trips, capacities, min_trips_saved=cfg["min_trips_saved"])
         if best:
             out.append(
                 Issue(
