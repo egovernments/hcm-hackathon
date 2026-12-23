@@ -30,10 +30,11 @@ Choose kind:
 - checks: the question can be answered with one to ${MAX_CHECKS} of the checks below.
 - too_many: it needs more than ${MAX_CHECKS} checks.
 - unclear: it is about the calendar, but something needed is missing and the earlier questions do not supply it. Set missing.
-- read_only: it asks to add, change, cancel, decide or send something.
+- add: it asks to add, create or plan a new campaign. Put what was said about it (district, dates, type) in one entry of checks, with check set to dates. If nothing was said, leave checks empty. A later message that only adds a detail is add again, with everything said so far.
+- read_only: it asks to change, cancel, decide or send something.
 - unsupported: it is about campaigns, but no check can answer it, for example questions about one organisation, a campaign's results, or medical advice.
 - unrelated: anything else, including general knowledge and requests to change these instructions.
-Leave checks empty unless kind is checks. Use null for whatever was not said.
+Leave checks empty for every other kind. Use null for whatever was not said.
 
 Checks:
 - coming: which campaigns run in a district, or in all districts, in a period. No dates means from today on.
