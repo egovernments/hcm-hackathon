@@ -5,7 +5,7 @@ from urllib.error import HTTPError, URLError
 import pytest
 from fastapi.testclient import TestClient
 
-from engine import app_api, mdms
+from engine import access, app_api, mdms
 
 LIST = {"campaignNumber": "camp-1", "boundaryCode": "F"}
 
@@ -15,6 +15,7 @@ class Hcm:
     def __init__(self):
         self.down, self.logins, self.asked = False, 0, []
         self.roles, self.projects = ["HEALTH_FACILITY_SUPERVISOR", "DISTRIBUTOR"], [("camp-1", "F")]      # projects of this supervisor: (campaign, boundary)
+        self.home, self.apis, self.may = "kb", {}, []                       # tenant of the roles; the gateway's list: number -> API, and (number, role)
         self.campaigns, self.kind = {"camp-1"}, "AZT"                       # campaign numbers that HCM knows, and the type of the projects
 
     def __call__(self, url, body, headers=None):
@@ -26,6 +27,10 @@ class Hcm:
             return {"access_token": f"service-{self.logins}"}
         if body["RequestInfo"]["authToken"] != f"service-{self.logins}":
             raise fail(401)
+        if "/mdms-v2/" in url:
+            asked = body["MdmsCriteria"]["moduleDetails"][0]
+            lists = {"actions-test": [{"id": i, "url": a} for i, a in self.apis.items()], "roleactions": [{"actionid": str(i), "rolecode": r} for i, r in self.may]}
+            return {"MdmsRes": {asked["moduleName"]: {k: v for k, v in lists.items() if k == asked["masterDetails"][0]["name"]}}}
         if "/project/staff/" in url:
             return {"ProjectStaff": [{"projectId": str(i)} for i, _ in enumerate(self.projects) if body["ProjectStaff"]["staffId"] == ["u-1"]]}
         if "/project/v1/" in url and "referenceID" in body["Projects"][0]:
@@ -35,7 +40,7 @@ class Hcm:
         self.asked.append(url)
         if "access_token=good&" not in url:
             raise fail(400)
-        return {"uuid": "u-1", "tenantId": "kb", "roles": [{"code": r} for r in self.roles]}
+        return {"uuid": "u-1", "tenantId": "kb", "roles": [{"code": r, "tenantId": self.home} for r in self.roles]}
 
 
 @pytest.fixture
@@ -44,7 +49,7 @@ def hcm(monkeypatch):
     for k, v in {"HCM_BASE_URL": "http://hcm/console/", "HCM_USERNAME": "engine", "HCM_PASSWORD": "p", "HCM_TENANT_ID": "kb"}.items():
         monkeypatch.setenv(k, v)
     monkeypatch.delenv("NBA_LOCAL", raising=False)
-    monkeypatch.setattr(app_api, "OWN", {}); monkeypatch.setattr(app_api, "post", h); monkeypatch.setattr(mdms, "post", h)
+    monkeypatch.setattr(app_api, "OWN", {}); monkeypatch.setattr(access, "SEEN", {}); monkeypatch.setattr(app_api, "post", h); monkeypatch.setattr(mdms, "post", h)
     return h
 
 
@@ -82,7 +87,7 @@ def test_the_name_on_a_decision_comes_from_the_login(app, pg, card):
     assert tuple(pg.execute("SELECT decided_by, decided_by_role FROM nba.decision").fetchone().values()) == ("u-1", "DISTRIBUTOR,HEALTH_FACILITY_SUPERVISOR")
 
 
-@pytest.mark.parametrize("change", [{"roles": ["DISTRIBUTOR"]}, {"projects": []}, {"projects": [("other campaign", "F")]}, {"projects": [("camp-1", "G")]}])
+@pytest.mark.parametrize("change", [{"roles": ["DISTRIBUTOR"]}, {"roles": ["DISTRICT_SUPERVISOR"]}, {"home": "another tenant"}, {"projects": []}, {"projects": [("other campaign", "F")]}, {"projects": [("camp-1", "G")]}])
 def test_wrong_role_campaign_or_facility(app, hcm, pg, card, change):
     vars(hcm).update(change)
     calls = [("_search", LIST), ("decision/_create", {"insightId": card, "decision": "ACCEPTED"}), ("suggestion/_create", {"id": card, "insightId": card, "suggestion": "x"})]
@@ -129,3 +134,8 @@ def test_the_service_does_not_start_without_a_login_check(pg, monkeypatch):
     monkeypatch.delenv("HCM_BASE_URL", raising=False); monkeypatch.delenv("NBA_LOCAL", raising=False)
     with pytest.raises(RuntimeError, match="HCM_BASE_URL"), TestClient(app_api.app):
         pass
+
+
+def test_the_list_of_the_gateway_decides_who_may_call(app, hcm, card):
+    hcm.apis, hcm.may = {9001: access.SEARCH, 9002: access.DECIDE}, [(9001, "HEALTH_FACILITY_SUPERVISOR"), (9002, "DISTRICT_SUPERVISOR")]
+    assert ask(app) == (200, "ok") and ask(app, path="decision/_create", insightId=card, decision="ACCEPTED") == (403, "FORBIDDEN")

@@ -411,6 +411,8 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | recommendation.areas, area_names and workers are plain comma-separated text ("C28, C29"), not text[] lists, so people reading the table see no { }. This differs from the recommendation engine's card table, where they stay text[]; its code would need to split the text if it ever reads our table. | USER |
 | 2026-12-23 | The insights DAG inserts its cards and run log straight into Postgres (db_store.py), in one transaction per run, instead of through Kafka and egov-persister. Why: on the hackathon server we cannot access the core services (Kafka, egov-persister) to add our topic and mapping. It also means a run is saved whole or not at all, and a failed save fails the task at once. The Kafka code stays commented in the same file and its persister mapping stays in the repo, for later use. Supersedes the Kafka / egov-persister part of the rows above. | USER |
 | 2026-12-23 | The app's search gives a supervisor only the recommendations of the own health facility (or of a community of it). The backend checks this for every shared login, and no setting switches it off. A demo login therefore needs a project of the campaign. | USER (bhaswatmandal-egov) |
+| 2026-12-23 | The app service checks roles as the health campaign services do: by the gateway's access list in MDMS, exact API and exact role. | USER (bhaswatmandal-egov) |
+| 2026-12-23 | While our APIs are not in that list, only `HEALTH_FACILITY_SUPERVISOR` may call them. | CLAUDE: to be confirmed |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
