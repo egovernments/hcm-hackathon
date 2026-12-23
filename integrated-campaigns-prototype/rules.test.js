@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  seed, liveServices, statusOf, unitUnder, requestJoin, decideJoin, joinImpact, committedTo, withdraw,
+  seed, liveServices, statusOf, unitUnder, requestJoin, decideJoin, joinImpact, committedTo, createTask, reallocate, taskProgress, mopUp, withdraw,
+  requestService, suggestPairings, proposePairing, respondToPairing, confirmRequest, withdrawRequest,
   validatePlan, planFormulas, checkHousehold, saveHousehold, recordVisit,
   householdReach, coverageTarget, paymentRows, attentionItems, publishCampaign,
   recordTraining, isTrained, trainedFor, receiveStock, reconcile, closeCampaign, registerPop, stockWarning,
@@ -93,15 +94,17 @@ test('requestJoin: warns when the joiner already runs a campaign in those villag
   assert.equal(r.state.participations.find(p => p.id === r.id).status, 'pending');
 });
 
-test('decideJoin: accept keeps the join, decline removes it', () => {
+test('decideJoin: accept keeps the join, decline keeps it as a declined record', () => {
   const S = seed();
   S.today = '2027-01-06'; // C1 cut-off is 8 Jan
   assert.match(decideJoin(S, 'P1', true, 'cdu').error, /tick that you accept/, 'accept needs acknowledgement');
   const acc = decideJoin(S, 'P1', true, 'cdu', { acknowledged: true }).state;
   assert.equal(acc.participations.find(p => p.id === 'P1').status, 'accepted');
   const dec = decideJoin(S, 'P1', false, 'cdu').state;
-  assert.equal(dec.participations.length, 0);
+  assert.equal(dec.participations.length, 1);
+  assert.equal(dec.participations.find(p => p.id === 'P1').status, 'declined');
   assert.equal(S.participations.length, 1, 'original state is not changed');
+  assert.equal(S.participations[0].status, 'pending', 'original join still pending');
 });
 
 test('decideJoin: only the CDU decides, and it cannot accept after the cut-off', () => {
@@ -417,4 +420,171 @@ test('decideJoin: an accepted join keeps its workers and doses committed to over
   assert.deepEqual(acc.participations.find(p => p.id === 'P1').committed, { workers: 1, doses: 2 });
   const c3 = acc.campaigns.find(c => c.id === 'C3');
   assert.deepEqual(committedTo(acc, c3, 'bednets', 'Bednet'), { workers: 1, doses: 2 }, 'C3 now sees the accepted join');
+});
+
+// ---- Daily tasks (doc T1 to T8, D2, D10) ----
+const trainedW1 = S => { S.training.push({ worker: 'W1', programme: 'smc', start: '2026-12-01', end: '2027-01-09' }); return S; };
+
+test('createTask: refuses an untrained worker, a village outside the campaign, and a day outside it', () => {
+  const S = seed();
+  S.workers.push({ id: 'W3', name: 'Untrained worker' });
+  assert.match(createTask(S, { campaign: 'C1', date: '2027-01-12', village: 'B', team: ['W3'] }, 'cdu').error, /not trained/);
+  const T = trainedW1(seed());
+  assert.match(createTask(T, { campaign: 'C1', date: '2027-01-12', village: 'K', team: ['W1'] }, 'cdu').error, /does not cover/);
+  assert.match(createTask(T, { campaign: 'C1', date: '2027-02-12', village: 'B', team: ['W1'] }, 'cdu').error, /runs/);
+});
+
+test('createTask: a worker cannot hold two tasks on one day, and one village has one active task per day', () => {
+  const T = seed();
+  const a = createTask(T, { campaign: 'C1', date: '2027-01-12', village: 'B', team: ['W2'], actor: 'cdu' });
+  assert.equal(a.error, undefined, a.error);
+  // Same worker, same day, another campaign in the same village.
+  assert.match(createTask(a.state, { campaign: 'C3', date: '2027-01-12', village: 'B', team: ['W2'] }, 'cdu').error, /already has a task/);
+  // Same village, same campaign, same day, another team.
+  assert.match(createTask(a.state, { campaign: 'C1', date: '2027-01-12', village: 'B', team: ['W1'] }, 'cdu').error, /already has a task/);
+});
+
+test('createTask: stock free after other planned tasks must cover the task', () => {
+  const T = trainedW1(seed());
+  T.stock.find(x => x.commodity === 'Drug').qty = 1;
+  // One person under 5 in Village B needs 1 dose at 100% coverage: enough.
+  assert.equal(createTask(T, { campaign: 'C1', date: '2027-01-12', village: 'B', team: ['W1'] }, 'cdu').error, undefined);
+  T.stock.find(x => x.commodity === 'Drug').qty = 0;
+  assert.match(createTask(T, { campaign: 'C1', date: '2027-01-12', village: 'B', team: ['W1'] }, 'cdu').error, /free in stock/);
+});
+
+test('taskProgress: visits recorded in the village on that day count, whichever worker records them', () => {
+  const T = trainedW1(seed());
+  const a = createTask(T, { campaign: 'C1', date: '2027-01-10', village: 'B', team: ['W1'], actor: 'cdu' }).state;
+  const v = recordVisit(a, { workerId: 'W1', hhId: 'H3', selections: [{ m: 1, p: 'smc', t: 'dose' }], actor: 'field' });
+  assert.equal(v.error, undefined, v.error);
+  assert.deepEqual(taskProgress(v.state, v.state.tasks[0]), { done: 1, expected: 1, pct: 100 });
+});
+
+test('reallocate: needs a reason, marks the old task, and gives the new team the same village and day', () => {
+  const T = trainedW1(seed());
+  T.training.push({ worker: 'W2', programme: 'smc', start: '2026-12-01', end: '2027-01-09' });
+  const a = createTask(T, { campaign: 'C1', date: '2027-01-12', village: 'B', team: ['W1'], actor: 'cdu' }).state;
+  assert.match(reallocate(a, 'K1', ['W2'], '', 'cdu').error, /reason/);
+  const r = reallocate(a, 'K1', ['W2'], 'Team sick', 'cdu');
+  assert.equal(r.error, undefined, r.error);
+  assert.equal(r.state.tasks.find(t => t.id === 'K1').status, 'reallocated');
+  const nt = r.state.tasks.find(t => t.id !== 'K1' && t.status === 'planned');
+  assert.deepEqual([nt.village, nt.date, nt.team], ['B', '2027-01-12', ['W2']]);
+});
+
+test('mopUp: lists households with eligible people not yet covered, and clears when they are covered', () => {
+  const T = trainedW1(seed());
+  const before = mopUp(T, 'C1').find(r => r.village === 'B');
+  assert.equal(before.people, 1, 'Ann, aged 3, is not yet covered');
+  const v = recordVisit(T, { workerId: 'W1', hhId: 'H3', selections: [{ m: 1, p: 'smc', t: 'dose' }], actor: 'field' });
+  assert.equal(mopUp(v.state, 'C1').find(r => r.village === 'B').people, 0);
+});
+
+// ---- Requests: a programme states what it needs; the CDU pairs it with a campaign; both negotiate until agreed ----
+const need0 = { ctype: 'Vector control', villages: ['B'], ages: ['Under 5'], start: '2027-01-12', end: '2027-01-20', tcov: 90, dpp: 1, commodity: 'Bednet', addMin: 0.5, trainDays: 5 };
+const openReq = (S, need = need0) => { const r = requestService(S, { programme: 'bednets', need }, 'programme'); assert.equal(r.error, undefined, r.error); return r.state; };
+
+test('requestService: needs villages, a valid window and sensible coverage; no campaign is picked', () => {
+  const S = seed();
+  assert.match(requestService(S, { programme: 'bednets', need: { ...need0, villages: [] } }, 'x').error, /village/);
+  assert.match(requestService(S, { programme: 'bednets', need: { ...need0, start: '2027-01-20', end: '2027-01-12' } }, 'x').error, /end/);
+  assert.match(requestService(S, { programme: 'bednets', need: { ...need0, tcov: 150 } }, 'x').error, /coverage/);
+  const s2 = openReq(S);
+  assert.equal(s2.requests[0].status, 'open');
+  assert.equal(s2.requests[0].turn, 'cdu');
+  assert.equal(s2.requests[0].terms, null);
+});
+
+test('suggestPairings: ranks campaigns that fit and excludes others with a reason', () => {
+  const S0 = openReq(seed()); S0.today = '2027-01-06';
+  // A planned campaign in Village B, but on dates after the requested window.
+  const late = structuredClone(S0.campaigns.find(c => c.id === 'C1'));
+  Object.assign(late, { id: 'CQ', programme: 'smc', start: '2027-02-01', end: '2027-02-10', cutoff: '2027-01-25' });
+  const S = { ...S0, campaigns: [...S0.campaigns, late] };
+  const { ranked, excluded } = suggestPairings(S, 'R1');
+  assert.equal(ranked[0].campaign, 'C1', 'C1 covers Village B and the dates');
+  assert.equal(ranked.length, 1, 'only C1 has a plan, covers Village B and overlaps the window');
+  assert.match(excluded.find(x => x.campaign === 'C3').why, /same programme/);
+  assert.match(excluded.find(x => x.campaign === 'C2').why, /no delivery plan/);
+  assert.match(excluded.find(x => x.campaign === 'CQ').why, /dates do not overlap/);
+});
+
+test('proposePairing: only the CDU proposes, and only on its turn', () => {
+  const S = openReq(seed()); S.today = '2027-01-06';
+  const terms = { campaign: 'C1', villages: ['B'], tcov: 90, dpp: 1, addMin: 0.5, trainDays: 5, commodity: 'Bednet' };
+  assert.match(proposePairing(S, 'R1', terms, 'programme').error, /Only the CDU/);
+  const p = proposePairing(S, 'R1', terms, 'cdu');
+  assert.equal(p.error, undefined, p.error);
+  assert.equal(p.state.requests[0].turn, 'programme');
+  assert.equal(p.state.requests[0].round, 1);
+  assert.match(proposePairing(p.state, 'R1', terms, 'cdu').error, /not the CDU's turn/);
+});
+
+test('respond: the programme can counter, agree or decline; the CDU then confirms into the campaign', () => {
+  let S = openReq(seed()); S.today = '2027-01-06';
+  const terms = { campaign: 'C1', villages: ['B'], tcov: 90, dpp: 1, addMin: 0.5, trainDays: 5, commodity: 'Bednet' };
+  S = proposePairing(S, 'R1', terms, 'cdu').state;
+  const cnt = respondToPairing(S, 'R1', { action: 'counter', changes: { tcov: 80 }, note: 'Fewer doses this round' }, 'programme');
+  assert.equal(cnt.error, undefined, cnt.error);
+  assert.equal(cnt.state.requests[0].turn, 'cdu');
+  assert.equal(cnt.state.requests[0].terms.tcov, 80);
+  S = proposePairing(cnt.state, 'R1', cnt.state.requests[0].terms, 'cdu').state;
+  S = respondToPairing(S, 'R1', { action: 'agree', note: 'Agreed' }, 'programme').state;
+  assert.equal(S.requests[0].status, 'agreed');
+  const c = confirmRequest(S, 'R1', { acknowledged: true }, 'cdu');
+  assert.equal(c.error, undefined, c.error);
+  assert.equal(c.state.requests[0].status, 'confirmed');
+  const j = c.state.participations.find(p => p.id === c.joinId);
+  assert.equal(j.status, 'accepted');
+  assert.equal(j.requestId, 'R1');
+});
+
+test('confirmRequest: stock short after agreement blocks confirmation and the request stays agreed', () => {
+  let S = openReq(seed()); S.today = '2027-01-06';
+  const terms = { campaign: 'C1', villages: ['B'], tcov: 90, dpp: 1, addMin: 0.5, trainDays: 5, commodity: 'Bednet' };
+  S = proposePairing(S, 'R1', terms, 'cdu').state;
+  S = respondToPairing(S, 'R1', { action: 'agree' }, 'programme').state;
+  S.stock.find(x => x.commodity === 'Bednet').qty = 1;
+  const c = confirmRequest(S, 'R1', { acknowledged: true }, 'cdu');
+  assert.match(c.error, /Short by/);
+  assert.equal(S.requests[0].status, 'agreed');
+});
+
+test('timeline: every step is recorded in order, and a programme can withdraw while it is open', () => {
+  let S = openReq(seed()); S.today = '2027-01-06';
+  const terms = { campaign: 'C1', villages: ['B'], tcov: 90, dpp: 1, addMin: 0.5, trainDays: 5, commodity: 'Bednet' };
+  S = proposePairing(S, 'R1', terms, 'cdu').state;
+  S = respondToPairing(S, 'R1', { action: 'counter', changes: { tcov: 80 } }, 'programme').state;
+  S = proposePairing(S, 'R1', S.requests[0].terms, 'cdu').state;
+  S = respondToPairing(S, 'R1', { action: 'agree' }, 'programme').state;
+  S = confirmRequest(S, 'R1', { acknowledged: true }, 'cdu').state;
+  assert.deepEqual(S.requests[0].events.map(e => e.kind), ['requested', 'proposed', 'countered', 'proposed', 'agreed', 'confirmed']);
+  const w = openReq(seed());
+  const ww = withdrawRequest(w, 'R1', 'programme');
+  assert.equal(ww.error, undefined, ww.error);
+  assert.equal(ww.state.requests[0].status, 'withdrawn');
+});
+
+// Simulated states: every request stage and task status is present, and the data is internally valid.
+import * as R from './rules.js';
+import { simulated } from './sim.js';
+test('simulated states cover every request stage, a seeded join, and task statuses', () => {
+  const S = simulated();
+  const labels = new Set(S.requests.map(r => R.requestStage(r).label));
+  for (const want of ['Waiting for the CDU to pair this request', 'With the programme for review', 'With the CDU to answer', 'Agreed; the CDU confirms', 'In campaign', 'Declined', 'Withdrawn']) {
+    assert.ok(labels.has(want), `missing request state: ${want}`);
+  }
+  assert.ok(S.requests.some(r => r.round >= 2), 'a request went through more than one round');
+  assert.ok(S.participations.some(p => p.status === 'pending'), 'a pending join');
+  assert.ok(S.participations.some(p => p.status === 'accepted'), 'an accepted join');
+  const statuses = new Set(S.tasks.map(t => t.status));
+  assert.ok(statuses.has('planned') && statuses.has('reallocated'), 'planned and reallocated tasks');
+  assert.ok(S.participations.some(p => p.status === 'declined'), 'a declined join is kept as a record');
+  const r10 = S.requests.find(r => r.id === 'R10');
+  const im = R.joinImpactFor(S, { id: 'check', campaign: r10.terms.campaign, programme: r10.programme, villages: r10.terms.villages, ctype: r10.need.ctype, status: 'pending', tcov: r10.terms.tcov, dpp: r10.terms.dpp, addMin: r10.terms.addMin, trainDays: r10.terms.trainDays, commodity: r10.terms.commodity });
+  assert.equal(r10.status, 'agreed', 'R10 is agreed');
+  assert.equal(im.canAccept, false, 'R10 cannot be confirmed while stock is short');
+  assert.ok(im.blocks.some(b => /Short by/.test(b)), 'the short-stock block is shown');
+  assert.ok(S.workers.length >= 6 && S.stock.some(s => s.commodity === 'Vaccine'), 'workers and stock for every programme');
 });

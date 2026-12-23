@@ -13,6 +13,8 @@ export const RATES = { smc: { dose: 2, info: 0.5 }, polio: { dose: 1.5, info: 0.
 export function seed() {
   return {
     today: '2027-01-10',
+    tasks: [],
+    requests: [],
     programmes: { smc: 'Malaria SMC', polio: 'Polio', bednets: 'Bednets' },
     villages: { A: 'Village A', B: 'Village B', K: 'Kasama', M: 'Mansa', Sa: 'Samfya', Ch: 'Chinsali' },
     units: [
@@ -246,7 +248,7 @@ export function joinPlan(S, c, mp, { vils = [], ctype = '', attrs = [], newAttrs
   if (dupes.length) errs.push(`${dupes.join(', ')} already in the registry. Tick it in the list instead.`);
   if (new Set(fresh.map(n => n.toLowerCase())).size !== fresh.length) errs.push('Each new attribute is listed once.');
   const clash = S.campaigns.filter(x => x.programme === mp && x.id !== c.id && x.villages.some(v => vils.includes(v)) && x.start <= c.end && x.end >= c.start);
-  const clashP = S.participations.filter(p => p.programme === mp && p.campaign !== c.id && (p.villages || []).some(v => vils.includes(v)) && (() => {
+  const clashP = S.participations.filter(p => p.programme === mp && p.status !== 'declined' && p.campaign !== c.id && (p.villages || []).some(v => vils.includes(v)) && (() => {
     const k = S.campaigns.find(y => y.id === p.campaign);
     return !!k && k.start <= c.end && k.end >= c.start;
   })());
@@ -282,7 +284,7 @@ const overlaps = (a, b) => a.start <= b.end && a.end >= b.start;
 const deliveredDoses = (S, cid) => S.doses.filter(d => d.campaign === cid && d.type === 'dose').length;
 
 // Workers and doses already promised to other campaigns on overlapping dates: lead plans and accepted joins.
-export function committedTo(S, c, prog, commodity) {
+export function committedTo(S, c, prog, commodity, exceptJoin) {
   let workers = 0, doses = 0;
   for (const x of S.campaigns) {
     if (x.id === c.id || !x.plan || !overlaps(x, c)) continue;
@@ -290,7 +292,7 @@ export function committedTo(S, c, prog, commodity) {
     if (x.plan.commodity === commodity) doses += Math.max(0, x.plan.doses - deliveredDoses(S, x.id));
   }
   for (const p of S.participations) {
-    if (p.status !== 'accepted' || p.campaign === c.id) continue;
+    if (p.status !== 'accepted' || p.campaign === c.id || p.id === exceptJoin) continue;
     const x = S.campaigns.find(y => y.id === p.campaign);
     if (!x || !overlaps(x, c)) continue;
     if (p.programme === prog) workers += (p.committed || {}).workers || 0;
@@ -304,10 +306,16 @@ export function committedTo(S, c, prog, commodity) {
 export function joinImpact(S, pid) {
   const p = S.participations.find(x => x.id === pid);
   if (!p) return { error: 'No such join.' };
+  return joinImpactFor(S, p);
+}
+
+// The same impact for any join, including one that is only proposed.
+export function joinImpactFor(S, p) {
   const c = S.campaigns.find(x => x.id === p.campaign);
   if (!c) return { error: 'No such campaign.' };
   const joiner = S.programmes[p.programme], lead = S.programmes[c.programme];
   const blocks = [], warns = [];
+  const pid = p.id;
   const base = { pid, campaign: c.id, ctype: p.ctype || '', joiner, lead, villages: (p.villages || c.villages).map(v => S.villages[v]), start: c.start, end: c.end, cutoff: c.cutoff, blocks, warns };
   if (!c.plan) { blocks.push(`${c.id} has no delivery plan, so the join cannot be measured against it.`); return { ...base, canAccept: false }; }
   const plan = c.plan;
@@ -328,7 +336,7 @@ export function joinImpact(S, pid) {
   const dayAfter = recruited ? Math.ceil((leadMin + extraMin) / (WORK_MINUTES * recruited)) : null;
   // Training: workers who will deliver the joined service need training for that programme ending before the campaign starts.
   const trained = S.workers.filter(w => S.training.some(t => t.worker === w.id && t.programme === p.programme && t.end <= c.start)).length;
-  const cm = committedTo(S, c, p.programme, commodity);
+  const cm = committedTo(S, c, p.programme, commodity, p.id);
   const available = Math.max(0, trained - cm.workers);
   const trainingGap = Math.max(0, needAfter - available);
   const daysToStart = dn(c.start) - dn(S.today);
@@ -349,7 +357,7 @@ export function joinImpact(S, pid) {
   if (daysToStart >= 0 && trainDays > daysToStart) warns.push(`New training takes ${trainDays} days; only ${daysToStart} days remain before ${c.start}.`);
   if (dayAfter !== null && dayAfter > days) warns.push(`With ${recruited} recruited, the work takes ${dayAfter} days; the campaign has ${days}.`);
   if (supAfter > plan.supervisors) warns.push(`${supAfter - plan.supervisors} more supervisor${supAfter - plan.supervisors === 1 ? '' : 's'} needed.`);
-  const clashP = S.participations.some(x => x.id !== pid && x.programme === p.programme && x.campaign !== c.id && (x.villages || []).some(v => pv.includes(v)));
+  const clashP = S.participations.some(x => x.id !== pid && x.status !== 'declined' && x.programme === p.programme && x.campaign !== c.id && (x.villages || []).some(v => pv.includes(v)));
   if (clashP) warns.push(`${joiner} already has a request in these villages on another campaign.`);
   return {
     ...base, people, tcov, dpp, addMin, trainDays, commodity,
@@ -380,7 +388,9 @@ export function decideJoin(S, pid, ok, actor, { acknowledged = false } = {}) {
     acc.committed = { workers: im.needAfter, doses: im.doses };
     addLog(next, actor, `accepted ${S.programmes[p.programme]} into ${c.id}`);
   } else {
-    next.participations = next.participations.filter(x => x.id !== pid);
+    const dec = next.participations.find(x => x.id === pid);
+    dec.status = 'declined';
+    dec.declinedOn = S.today;
     addLog(next, actor, `declined ${S.programmes[p.programme]} for ${c.id}`);
   }
   return { state: next };
@@ -639,3 +649,267 @@ export function setRecruited(S, cid, n, actor) {
   addLog(next, actor, `set ${cid} recruited to ${Math.max(0, Number(n) || 0)}`);
   return { state: next };
 }
+
+// ---- Daily tasks: the CDU gives one team one village for one day of a campaign (doc T1 to T8, D2, D10) ----
+// Progress is counted per campaign, day and village from recorded visits, so a reallocated task keeps the work already done.
+
+const ageMatches = (ages, age) => (ages || []).some(a => a === 'Under 5' ? age < 5 : a === '5 to 14' ? age >= 5 && age <= 14 : age >= 15);
+const villageOf = (S, hhId) => (S.households.find(h => h.id === hhId) || {}).village;
+
+export function eligibleIn(S, c, vil) {
+  return S.households.filter(h => h.village === vil).reduce((a, h) => a + h.members.filter(m => ageMatches(c.plan.ages, m.age)).length, 0);
+}
+
+// Visits recorded for this campaign, on this day, in this village, counting each person once.
+export function taskProgress(S, t) {
+  const seen = new Set();
+  S.doses.forEach(d => {
+    if (d.campaign === t.campaign && d.date === t.date && d.type === 'dose' && villageOf(S, d.hh) === t.village) seen.add(d.hh + '|' + d.member);
+  });
+  const done = seen.size;
+  return { done, expected: t.expected, pct: t.expected ? Math.min(100, Math.round(done / t.expected * 100)) : 0 };
+}
+
+// Doses still to deliver under planned tasks for a commodity: these are not free for a new task.
+export function reservedDoses(S, commodity) {
+  return (S.tasks || []).filter(t => t.status === 'planned').reduce((a, t) => {
+    const c = S.campaigns.find(x => x.id === t.campaign);
+    if (!c || !c.plan || c.plan.commodity !== commodity) return a;
+    return a + Math.max(0, t.expected - taskProgress(S, t).done);
+  }, 0);
+}
+
+export function createTask(S, { campaign, date, village, team = [], actor }) {
+  const c = S.campaigns.find(x => x.id === campaign);
+  if (!c || !c.plan) return { error: 'Choose a campaign that has a delivery plan.' };
+  if (!date || date < c.start || date > c.end) return { error: `${campaign} runs ${c.start} to ${c.end}. Choose a day inside it.` };
+  if (date < S.today) return { error: 'A task can only be set for today or a later day.' };
+  if (!c.villages.includes(village)) return { error: `${campaign} does not cover ${S.villages[village] || 'that village'}.` };
+  if ((S.tasks || []).some(t => t.status === 'planned' && t.campaign === campaign && t.date === date && t.village === village)) return { error: `${S.villages[village]} already has a task for ${campaign} on ${date}.` };
+  if (!team.length) return { error: 'Choose at least one worker for the team.' };
+  const expected = Math.ceil(eligibleIn(S, c, village) * (c.plan.tcov || 0) / 100 * (c.plan.dpp || 0));
+  if (!expected) return { error: `No one in ${S.villages[village]} is in the ${(c.plan.ages || []).join(' or ')} group. There is nothing to deliver.` };
+  for (const wid of team) {
+    const w = S.workers.find(x => x.id === wid);
+    if (!w) return { error: 'Choose workers from the worker list.' };
+    if (!S.training.some(t => t.worker === wid && t.programme === c.programme && t.end <= date)) return { error: `${w.name} is not trained for ${S.programmes[c.programme]} by ${date}.` };
+    if ((S.tasks || []).some(t => t.status === 'planned' && t.date === date && t.team.includes(wid))) return { error: `${w.name} already has a task on ${date}.` };
+  }
+  const com = c.plan.commodity;
+  const st = S.stock.find(x => x.commodity === com);
+  const free = (st ? st.qty : 0) - reservedDoses(S, com);
+  if (expected > free) return { error: `${com}: ${Math.max(0, free)} free in stock for this task's ${expected} doses. Receive stock before setting the task.` };
+  const next = structuredClone(S);
+  next.tasks = next.tasks || [];
+  const id = 'K' + (next.tasks.length + 1);
+  next.tasks.push({ id, campaign, date, village, team: [...team], expected, status: 'planned' });
+  addLog(next, actor, `set task ${id}: ${village} on ${date} for ${campaign}`);
+  return { state: next, id };
+}
+
+// Moves a planned task to another team. The old task is kept as reallocated; the work already recorded stays counted.
+export function reallocate(S, taskId, team, reason, actor) {
+  const t = (S.tasks || []).find(x => x.id === taskId);
+  if (!t) return { error: 'No such task.' };
+  if (t.status !== 'planned') return { error: 'Only a planned task can be reallocated.' };
+  if (!(reason || '').trim()) return { error: 'Give a reason for reallocating.' };
+  const marked = structuredClone(S);
+  const old = marked.tasks.find(x => x.id === taskId);
+  old.status = 'reallocated'; old.reason = reason.trim();
+  const made = createTask(marked, { campaign: t.campaign, date: t.date, village: t.village, team, actor });
+  if (made.error) return made;
+  made.state.tasks.find(x => x.id === taskId).replacedBy = made.id;
+  addLog(made.state, actor, `reallocated ${taskId} to ${made.id}: ${reason.trim()}`);
+  return { state: made.state, id: made.id };
+}
+
+// Households with people in the campaign's age group not yet reached by its programme, per village. Drives next-day mop-up.
+export function mopUp(S, campaignId) {
+  const c = S.campaigns.find(x => x.id === campaignId);
+  if (!c || !c.plan) return null;
+  return c.villages.map(v => {
+    let households = 0, people = 0;
+    S.households.filter(h => h.village === v).forEach(h => {
+      const left = h.members.filter(m => ageMatches(c.plan.ages, m.age) && !covOK(S, h, m, [c.programme])).length;
+      if (left) { households++; people += left; }
+    });
+    return { village: v, households, people };
+  });
+}
+
+// ---- Requests: a programme states what it needs. The CDU pairs it with a campaign. The two negotiate until agreed. ----
+// Stages: open with the CDU (to pair) -> open with the programme (review) -> open with the CDU (answer) ... -> agreed -> confirmed.
+
+const logReq = (r, S, by, kind, text) => r.events.push({ seq: r.events.length + 1, at: S.today, by, kind, text });
+const TERM_KEYS = ['villages', 'tcov', 'dpp', 'addMin', 'trainDays', 'commodity'];
+
+export function requestService(S, { programme, need }, actor) {
+  if (!S.programmes[programme] || !RATES[programme]) return { error: 'Choose a programme that has payment rates.' };
+  const n = need || {};
+  const errs = [];
+  if (!n.ctype) errs.push('Choose the service you provide.');
+  if (!(n.villages || []).length) errs.push('Choose at least one village.');
+  if ((n.villages || []).some(v => !S.villages[v])) errs.push('Choose villages from the list.');
+  if (!(n.ages || []).length) errs.push('Choose at least one age group.');
+  if (!n.start || !n.end) errs.push('Give the window you need: a start and an end.');
+  else if (n.start > n.end) errs.push('The window end must be on or after its start.');
+  if (!(Number(n.tcov) > 0 && Number(n.tcov) <= 100)) errs.push('Target coverage must be between 1 and 100.');
+  if (!(Number(n.dpp) > 0)) errs.push('Enter how many doses each person needs.');
+  if (!((n.commodity || '').trim())) errs.push('Enter the commodity.');
+  if (!(Number(n.addMin) >= 0)) errs.push('Extra minutes per person cannot be negative.');
+  if (!(Number.isInteger(Number(n.trainDays)) && Number(n.trainDays) >= 0)) errs.push('Training days must be a whole number, zero or more.');
+  if (errs.length) return { error: errs[0], errs };
+  const next = structuredClone(S);
+  const id = 'R' + ((next.requests || []).length + 1);
+  const r = { id, programme, actor, need: { ...n, commodity: n.commodity.trim(), tcov: Number(n.tcov), dpp: Number(n.dpp), addMin: Number(n.addMin), trainDays: Number(n.trainDays) }, status: 'open', turn: 'cdu', terms: null, round: 0, events: [], joinId: null };
+  next.requests = [...(next.requests || []), r];
+  logReq(next.requests.at(-1), S, 'programme', 'requested', `${S.programmes[programme]} asks for ${n.ctype} in ${n.villages.map(v => S.villages[v]).join(', ')}, ${n.start} to ${n.end}.`);
+  return { state: next, id };
+}
+
+const findReq = (S, id) => (S.requests || []).find(x => x.id === id);
+
+// Terms for one campaign. Hard rules return an error; the impact is computed on the proposed join.
+function checkTerms(S, r, t) {
+  const c = S.campaigns.find(x => x.id === t.campaign);
+  if (!c || !c.plan) return { error: 'Choose a campaign that has a delivery plan.' };
+  if (c.programme === r.programme) return { error: 'A programme cannot join its own campaign.' };
+  if (S.today > c.cutoff) return { error: `${c.id} opt-in closed on ${c.cutoff}.` };
+  const vils = t.villages || [];
+  if (!vils.length || vils.some(v => !c.villages.includes(v))) return { error: `Choose villages that ${c.id} covers.` };
+  const terms = { campaign: c.id, villages: [...vils], tcov: Number(t.tcov), dpp: Number(t.dpp), addMin: Number(t.addMin), trainDays: Number(t.trainDays), commodity: String(t.commodity || '').trim() };
+  if (!(terms.tcov > 0 && terms.tcov <= 100) || !(terms.dpp > 0) || !(terms.addMin >= 0) || !Number.isInteger(terms.trainDays) || terms.trainDays < 0 || !terms.commodity) return { error: 'The terms are incomplete or out of range.' };
+  const im = joinImpactFor(S, { id: 'proposed', campaign: c.id, programme: r.programme, villages: vils, ctype: r.need.ctype, status: 'pending', ...terms });
+  if (im.error) return { error: im.error };
+  if (im.blocks.length) return { error: im.blocks[0] };
+  return { terms, impact: im };
+}
+
+// Candidate campaigns for a request, ranked by fit. Excluded campaigns carry the reason.
+export function suggestPairings(S, reqId) {
+  const r = findReq(S, reqId);
+  if (!r) return { error: 'No such request.' };
+  const need = r.need, reqDays = dn(need.end) - dn(need.start) + 1;
+  const ranked = [], excluded = [];
+  for (const c of S.campaigns) {
+    const oStart = need.start > c.start ? need.start : c.start, oEnd = need.end < c.end ? need.end : c.end;
+    const vils = c.villages.filter(v => need.villages.includes(v));
+    const why = !c.plan ? 'no delivery plan'
+      : c.programme === r.programme ? 'led by the same programme'
+      : S.today > c.cutoff ? `opt-in closed on ${c.cutoff}`
+      : (S.requests || []).some(x => x.id !== r.id && x.programme === r.programme && x.status === 'open' && x.terms && x.terms.campaign === c.id) ? 'already in review with this programme'
+      : !vils.length ? 'covers none of the requested villages'
+      : oStart > oEnd ? 'dates do not overlap the requested window'
+      : null;
+    if (why) { excluded.push({ campaign: c.id, why }); continue; }
+    const hyp = { id: 'hyp', campaign: c.id, programme: r.programme, villages: vils, ctype: need.ctype, status: 'pending', tcov: need.tcov, dpp: need.dpp, addMin: need.addMin, trainDays: need.trainDays, commodity: need.commodity };
+    const im = joinImpactFor(S, hyp);
+    if (im.error || im.blocks.length) { excluded.push({ campaign: c.id, why: im.error || im.blocks[0] }); continue; }
+    const days = dn(oEnd) - dn(oStart) + 1;
+    const coverage = vils.length / need.villages.length, timeFit = days / reqDays;
+    const score = Math.round(60 * coverage + 30 * timeFit - 2 * im.extraWorkers - im.toRecruit - 2 * im.trainingGap);
+    const reasons = [
+      `covers ${vils.length} of ${need.villages.length} villages`,
+      `${days} of ${reqDays} requested days overlap`,
+      im.extraWorkers ? `+${im.extraWorkers} worker${im.extraWorkers === 1 ? '' : 's'} on the team` : 'no extra workers',
+      im.trainingGap ? `${im.trainingGap} need ${r.programme} training` : null
+    ].filter(Boolean);
+    ranked.push({ campaign: c.id, score, villages: vils, start: oStart, end: oEnd, reasons, warns: im.warns, impact: { workers: im.needAfter, extra: im.extraWorkers, stockLeft: im.stockLeft, pay: im.pay } });
+  }
+  ranked.sort((a, b) => b.score - a.score || (a.campaign < b.campaign ? -1 : 1));
+  return { ranked, excluded };
+}
+
+// The CDU proposes a campaign and terms. It is then the programme's turn.
+export function proposePairing(S, reqId, terms, actor) {
+  if (actor !== 'cdu') return { error: 'Only the CDU proposes a pairing.' };
+  const r0 = findReq(S, reqId);
+  if (!r0) return { error: 'No such request.' };
+  if (r0.status !== 'open' || r0.turn !== 'cdu') return { error: "It is not the CDU's turn on this request." };
+  const chk = checkTerms(S, r0, terms);
+  if (chk.error) return { error: chk.error };
+  const next = structuredClone(S);
+  const r = findReq(next, reqId);
+  r.terms = chk.terms; r.round += 1; r.turn = 'programme';
+  logReq(r, S, 'cdu', 'proposed', terms.note ? `Round ${r.round}: ${terms.note}` : `Round ${r.round}: paired with ${chk.terms.campaign}.`);
+  return { state: next };
+}
+
+// The programme agrees, counters with changes to the terms, or declines.
+export function respondToPairing(S, reqId, { action, changes = {}, note = '' }, actor) {
+  if (actor !== 'programme') return { error: 'Only the programme answers a proposal.' };
+  const r0 = findReq(S, reqId);
+  if (!r0) return { error: 'No such request.' };
+  if (r0.status !== 'open' || r0.turn !== 'programme') return { error: "It is not the programme's turn on this request." };
+  const next = structuredClone(S);
+  const r = findReq(next, reqId);
+  if (action === 'decline') { r.status = 'declined'; r.turn = null; logReq(r, S, 'programme', 'declined', note || 'Declined.'); return { state: next }; }
+  if (action === 'agree') { r.status = 'agreed'; r.turn = 'cdu'; logReq(r, S, 'programme', 'agreed', note || 'Agreed to these terms.'); return { state: next }; }
+  if (action === 'counter') {
+    const merged = { ...r0.terms, ...Object.fromEntries(Object.entries(changes).filter(([k]) => TERM_KEYS.includes(k))) };
+    const chk = checkTerms(S, r0, merged);
+    if (chk.error) return { error: chk.error };
+    r.terms = chk.terms; r.turn = 'cdu';
+    const what = Object.keys(changes).filter(k => TERM_KEYS.includes(k)).map(k => `${k} ${JSON.stringify(changes[k])}`).join(', ');
+    logReq(r, S, 'programme', 'countered', `${what || 'No term change'}${note ? '. ' + note : ''}`);
+    return { state: next };
+  }
+  return { error: 'Choose agree, counter or decline.' };
+}
+
+// The CDU asks the programme to adjust without changing the terms itself.
+export function askAdjustment(S, reqId, note, actor) {
+  if (actor !== 'cdu') return { error: 'Only the CDU asks for an adjustment.' };
+  const r0 = findReq(S, reqId);
+  if (!r0) return { error: 'No such request.' };
+  if (r0.status !== 'open' || r0.turn !== 'cdu') return { error: "It is not the CDU's turn on this request." };
+  if (!(note || '').trim()) return { error: 'Say what needs adjusting.' };
+  const next = structuredClone(S);
+  const r = findReq(next, reqId);
+  r.turn = 'programme';
+  logReq(r, S, 'cdu', 'asked', note.trim());
+  return { state: next };
+}
+
+// The CDU confirms an agreed request. It becomes a join, and the same cut-off, stock and acknowledgement checks apply.
+export function confirmRequest(S, reqId, { acknowledged = false } = {}, actor) {
+  if (actor !== 'cdu') return { error: 'Only the CDU confirms an agreement.' };
+  const r0 = findReq(S, reqId);
+  if (!r0) return { error: 'No such request.' };
+  if (r0.status !== 'agreed') return { error: 'Only an agreed request can be confirmed.' };
+  const next = structuredClone(S);
+  const pid = 'P' + (next.participations.length + 1);
+  const t = r0.terms;
+  next.participations.push({ id: pid, campaign: t.campaign, programme: r0.programme, status: 'pending', to: 'cdu', villages: t.villages, ctype: r0.need.ctype, attrs: [], summary: `From request ${reqId}`, dpp: t.dpp, commodity: t.commodity, addMin: t.addMin, trainDays: t.trainDays, tcov: t.tcov, requestId: reqId });
+  const dec = decideJoin(next, pid, true, 'cdu', { acknowledged });
+  if (dec.error) return { error: dec.error, impact: dec.impact };
+  const done = dec.state;
+  const r = findReq(done, reqId);
+  r.status = 'confirmed'; r.turn = null; r.joinId = pid;
+  logReq(r, S, 'cdu', 'confirmed', `Added to ${t.campaign} in ${t.villages.map(v => S.villages[v]).join(', ')}.`);
+  return { state: done, joinId: pid };
+}
+
+export function withdrawRequest(S, reqId, actor) {
+  const r0 = findReq(S, reqId);
+  if (!r0) return { error: 'No such request.' };
+  if (actor !== 'programme') return { error: 'Only the requesting programme withdraws.' };
+  if (r0.status !== 'open' && r0.status !== 'agreed') return { error: 'This request is already closed.' };
+  const next = structuredClone(S);
+  const r = findReq(next, reqId);
+  r.status = 'withdrawn'; r.turn = null;
+  logReq(r, S, 'programme', 'withdrawn', 'Withdrawn by the programme.');
+  return { state: next };
+}
+
+// Where a request stands, for the stage bar and the "your move" line.
+export const REQ_STAGES = ['Requested', 'Paired', 'Review', 'Agreed', 'In campaign'];
+export function requestStage(r) {
+  if (r.status === 'declined') return { idx: -1, label: 'Declined', turn: null };
+  if (r.status === 'withdrawn') return { idx: -1, label: 'Withdrawn', turn: null };
+  if (r.status === 'confirmed') return { idx: 4, label: 'In campaign', turn: null };
+  if (r.status === 'agreed') return { idx: 3, label: 'Agreed; the CDU confirms', turn: 'cdu' };
+  if (!r.terms) return { idx: 0, label: 'Waiting for the CDU to pair this request', turn: 'cdu' };
+  return { idx: r.turn === 'programme' ? 2 : 1, label: r.turn === 'programme' ? 'With the programme for review' : 'With the CDU to answer', turn: r.turn, round: r.round };
+}
+

@@ -213,6 +213,7 @@ h3.step-h{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(
   <h1>Central view</h1>
   <p class="lead">Every campaign, programme and disease in the district, and the delivery queue.</p>
   <div id="cduJoins"></div>
+  <div id="tasks"></div>
   <div class="explain">
     <div data-tip="Your programme publishes a campaign. Other programmes can then ask to add their services to it until the cut-off."><b>Lead</b><br><span class="muted small">Publish a campaign. Its programme sets the villages, dates, delivery plan and opt-in cut-off.</span></div>
     <div data-tip="Another programme adds its service to a campaign you lead. No new campaign is created. You accept or decline."><b>Add services</b><br><span class="muted small">Another programme adds its service to the shared campaign, on the shared dates. The lead accepts or declines.</span></div>
@@ -294,9 +295,14 @@ h3.step-h{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(
   <div id="revList"></div>
 </section>
 
+<section id="req">
+  <h1>Requests</h1>
+  <div id="reqBody"></div>
+</section>
 <section id="del">
   <h1>Record a visit</h1>
   <p class="lead">One visit records registrations and doses for every disease the worker is trained for, in one go, under live campaigns.</p>
+  <div id="myTasks"></div>
   <div class="panelcard" id="delForm" style="max-width:860px">
     <div class="form-row"><label>Health worker</label><select id="delW" data-tip="The worker making the visit. Their trained diseases decide which services appear."></select></div>
     <div class="form-row"><label>Household</label><select id="delHH" data-tip="The household visited."></select></div>

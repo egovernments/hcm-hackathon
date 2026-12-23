@@ -1,5 +1,6 @@
 // ui.js: screens for the integrated campaigns prototype. All rules live in rules.js.
 import * as R from './rules.js';
+import { simulated } from './sim.js';
 
 const { COL, STRATEGY, DAY, dn, isoOf, isLive, liveServices, statusOf, pathOf, unitUnder } = R;
 
@@ -24,7 +25,9 @@ const ACTORS = {
   bnprog: { name: 'Programme manager (Bednets)', programme: 'bednets', intro: 'You publish campaigns for Bednets, see which services join them, and track bednet coverage.', desc: 'Programme manager for Bednets. Publishes Bednets campaigns, asks to add Bednets to others, and sees coverage.', can: { cal: 'full', join: 'full', enum: 'none', review: 'none', del: 'none', cov: 'full', pay: 'none' } }
 };
 const ORDER = Object.keys(ACTORS);
+ACTORS.cdu.can.tasks = 'full'; ACTORS.sup.can.tasks = 'view'; ACTORS.stock.can.tasks = 'view';
 const TIP = {
+  req: 'Programmes state what they need. The CDU pairs each request with a campaign, and the two negotiate the terms until they agree.',
   cal: 'Calendar: every campaign across all diseases, by day, with a map of where they run.',
   home: 'Your starting point: what your role does next.',
   central: 'Every campaign, programme and disease across the district, plus the delivery queue.',
@@ -66,6 +69,11 @@ const inMyVils = v => !myVils() || myVils().includes(v);
 const scopeVils = () => Object.fromEntries(Object.entries(S.villages).filter(([k]) => inMyVils(k)));
 // The field worker picks their worker record at entry. Other roles have a fixed record or none.
 let FIELD_WORKER = 'W2';
+// Daily task state; declared before the first render, which runs at load.
+let TASK_DATE = null, TASK_C = '';
+const taskDay = () => TASK_DATE || S.today;
+const dayTasks = day => (S.tasks || []).filter(t => t.date === day).sort((a, b) => (a.village < b.village ? -1 : 1));
+const workerName = id => (S.workers.find(w => w.id === id) || { name: id }).name;
 const myWorker = () => ACTORS[ACT].pickWorker ? FIELD_WORKER : (ACTORS[ACT].worker || null);
 const workerOf = () => myWorker() ? S.workers.find(w => w.id === myWorker()) : null;
 const covScope = () => myProg() ? [myProg()] : Object.keys(S.programmes);
@@ -88,7 +96,7 @@ function cardHTML(c) {
 const CAN_LABEL = {
   cal: 'Calendar and publishing campaigns', join: 'Ask to join campaigns, or decide on joins', enum: 'Record households',
   review: 'Review flagged households', del: 'Record visits', cov: 'Coverage', pay: 'Payments',
-  cdu: 'Central view, recruitment, the delivery queue, joins and geography splits', train: 'Training records', stock: 'Stock at the focal store'
+  cdu: 'Central view, recruitment, the delivery queue, joins and geography splits', train: 'Training records', stock: 'Stock at the focal store', tasks: 'Daily tasks for teams'
 };
 // Role cards, grouped into rows by the programme or unit they work for.
 const ROLE_ROWS = [
@@ -104,13 +112,14 @@ function roleCard(k) {
 }
 function renderEntry() {
   const rows = ROLE_ROWS.map(r => `<div class="role-row" style="border-left-color:${r.accent}"><h2 class="sub">${esc(r.title)}</h2><div class="roles">${r.keys.map(roleCard).join('')}</div></div>`).join('');
-  $('entryBody').innerHTML = `<h1>Choose a role</h1><p class="lead">Each role sees different screens and can do different things. Pick one to enter the prototype. Switch role at any time from the header.</p>${rows}`;
+  $('entryBody').innerHTML = `<h1>Choose a role</h1><p class="lead">Each role sees different screens and can do different things. Pick one to enter the prototype. Switch role at any time from the header.</p><div class="notice"><b>Simulated states.</b> Load data that covers every request stage (requested, paired, countered, adjustment asked, agreed, confirmed, declined, withdrawn), participation, task and training state, for every role. This replaces the current data.<br><button class="btn sm" data-do="simulate" style="margin-top:6px">Load simulated states</button></div>${rows}`;
 }
 function tabsFor() {
   const a = ACTORS[ACT], t = [['home', 'Home', TIP.home], ['cal', 'Calendar', TIP.cal]];
   if (can('cov') !== 'none') t.push(['cov', 'Coverage', TIP.cov]);
   if (can('pay') !== 'none') t.push(['pay', 'Payments', TIP.pay]);
   if (a.central) t.push(['central', 'Central', TIP.central]);
+  if (can('join') === 'full' || can('cdu') === 'full') t.push(['req', 'Requests', TIP.req]);
   if (can('enum') !== 'none') t.push(['enum', 'Enumerate', TIP.enum]);
   if (can('review') !== 'none') t.push(['review', 'Review', TIP.review]);
   if (can('del') !== 'none') t.push(['del', 'Visit', TIP.del]);
@@ -152,7 +161,7 @@ function todos() {
     bnprog: [['Publish a Bednets campaign', 'Set the villages, dates, delivery plan and opt-in cut-off for a Bednets campaign.', 'Publish', 'publish', '', plural(mine.length, 'campaign') + ' you lead']]
   };
   // Lead and adding roles also see what is waiting for them, and what is open to add.
-  const adding = (mp && can('join') === 'full') ? [['Find campaigns to add services to', 'Open a campaign to see its details, then ask to add your service on its shared dates.', 'Open calendar', 'tab', 'cal', openFromOthers.length + ' open to add to']] : [];
+  const adding = (mp && can('join') === 'full') ? [['Request a service', 'Say what you need: the service, villages, dates and terms. The CDU pairs it with a campaign.', 'Open Requests', 'tab', 'req', plural((S.requests || []).filter(r => r.programme === mp && ['open', 'agreed'].includes(r.status)).length, 'open request')]] : [];
   const decide = (can('cdu') === 'full' && S.participations.some(p => p.status === 'pending')) ? [['Decide joins', 'Accept or decline services that programmes ask to add to campaigns, and record geography splits.', 'Open central view', 'tab', 'central', S.participations.filter(p => p.status === 'pending').length + ' waiting for the CDU']] : [];
   return [...decide, ...adding, ...(T[ACT] || [])];
 }
@@ -401,6 +410,7 @@ function renderCentral() {
   $('attn').innerHTML = attnHTML();
   $('trainStock').innerHTML = trainStockHTML();
   $('cduJoins').innerHTML = cduJoinsHTML();
+  $('tasks').innerHTML = tasksHTML();
   const recruitCell = c => can('cdu') === 'full'
     ? `<input type="number" min="0" value="${c.recruited || 0}" style="width:90px" data-ch="recruit" data-a1="${c.id}" data-tip="Workers recruited for this campaign so far.">`
     : fmt(c.recruited || 0);
@@ -413,7 +423,7 @@ function renderCentral() {
 }
 
 // Messages from the training and stock forms, kept across re-renders until the next success.
-let MSG = { train: '', stock: '', join: '' };
+let MSG = { train: '', stock: '', join: '', task: '', req: '' };
 function trainStockHTML() {
   const canT = can('train') === 'full', canS = can('stock') === 'full', canSee = can('stock') !== 'none';
   if (!canT && !canSee) return '';
@@ -567,6 +577,7 @@ function renderReview() {
 
 // ---- Visits ----
 function renderDel() {
+  $('myTasks').innerHTML = myTasksHTML();
   const d = can('del');
   $('delForm').style.display = (d === 'full' || d === 'own') ? 'block' : 'none';
   const prevW = $('delW').value, prevHH = $('delHH').value;
@@ -630,34 +641,15 @@ function bookingHTML(c, accepted) {
       : (c.plan && S.today > c.end) ? `<button class="btn full" data-do="close" data-a1="${c.id}" data-tip="Close the campaign and reconcile planned against delivered doses. No doses can be recorded after this.">Close and reconcile</button>${closeErr ? `<p class="err small">${esc(closeErr)}</p>` : ''}`
       : `<p class="muted small">Closing opens after ${c.end}${c.plan ? '' : ', and needs a delivery plan'}.</p>`;
     const reqs = S.participations.filter(p => p.campaign === c.id);
-    return `<div class="booking"><h2>Your campaign</h2>${closeBtn}<h3>Services requested</h3><p class="muted small">Requests to add services go to the Campaign Delivery Unit, which accepts or declines them.</p>${reqs.length ? reqs.map(p => `<div class="tile" style="margin:10px 0"><b>${esc(S.programmes[p.programme])}</b> adds ${esc(p.ctype || 'a service')}<div class="muted small">${esc(p.summary || '')}</div><span class="status ${p.status === 'accepted' ? 'ok' : 'open'}" style="margin-top:6px;display:inline-block">${p.status === 'accepted' ? 'Accepted by the CDU' : 'Waiting for the CDU'}</span></div>`).join('') : '<p class="muted small">No services requested yet.</p>'}</div>`;
+    return `<div class="booking"><h2>Your campaign</h2>${closeBtn}<h3>Services requested</h3><p class="muted small">Requests to add services go to the Campaign Delivery Unit, which accepts or declines them.</p>${reqs.length ? reqs.map(p => `<div class="tile" style="margin:10px 0"><b>${esc(S.programmes[p.programme])}</b> adds ${esc(p.ctype || 'a service')}<div class="muted small">${esc(p.summary || '')}</div><span class="status ${p.status === 'accepted' ? 'ok' : p.status === 'declined' ? '' : 'open'}" style="margin-top:6px;display:inline-block">${p.status === 'accepted' ? 'Accepted by the CDU' : p.status === 'declined' ? `Declined by the CDU${p.declinedOn ? ' on ' + p.declinedOn : ''}` : 'Waiting for the CDU'}</span></div>`).join('') : '<p class="muted small">No services requested yet.</p>'}</div>`;
   }
   if (!mp || can('join') === 'none') return '<div class="booking"><h2>View only</h2><p class="muted">Your role can view this campaign but not add services to it.</p></div>';
   const myPart = S.participations.find(p => p.campaign === c.id && p.programme === mp);
+  if (myPart && myPart.status === 'declined') return `<div class="booking"><h2>Declined</h2><p class="muted">The Campaign Delivery Unit declined your service for this campaign${myPart.declinedOn ? ' on ' + myPart.declinedOn : ''}.</p></div>`;
   if (myPart && myPart.status === 'pending') return `<div class="booking"><h2>Waiting for the CDU</h2><p class="muted">Your request is pending. The Campaign Delivery Unit decides whether to accept it.</p><button class="btn ghost full" data-do="withdraw" data-a1="${c.id}" data-tip="Cancel your request.">Cancel request</button></div>`;
   if (accepted.some(p => p.programme === mp)) return `<div class="booking"><h2>You're adding services here</h2><p class="muted">Accepted by the Campaign Delivery Unit.</p><button class="btn ghost full" data-do="withdraw" data-a1="${c.id}" data-tip="Remove your service from this campaign.">Withdraw</button></div>`;
   if (S.today > c.cutoff) return `<div class="booking"><h2>Closed to adding services</h2><p class="muted">The opt-in cut-off was ${c.cutoff}.</p></div>`;
-  const vilChecks = c.villages.map(v => `<label data-tip="Serve ${esc(S.villages[v])} under this campaign."><input type="checkbox" class="jV" value="${v}" checked>${esc(S.villages[v])}</label>`).join('');
-  return `<div class="booking" id="jForm">
-    <h2>Add ${esc(S.programmes[mp])} to this campaign</h2>
-    <p class="muted small">Your services join the campaign the lead set up. No new campaign is created.</p>
-    <div class="field"><label>Shared dates</label><div>${c.start} to ${c.end}</div></div>
-    <div class="field"><label>Your service</label><select id="jType" data-tip="The activity your programme adds to this campaign.">${S.ctypes.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
-    <div class="field"><label>Villages you will serve</label><div class="vils">${vilChecks}</div></div>
-    <div class="field"><label>Attributes you will collect</label><div class="vils">${S.attributes.map(a => `<label data-tip="In the registry, added by ${esc(S.programmes[a.addedBy] || a.addedBy)}."><input type="checkbox" class="jA" value="${esc(a.name)}">${esc(a.name)}</label>`).join('')}</div>
-      <input type="text" id="jNew" placeholder="New attributes, comma-separated" data-tip="Attributes not yet in the registry. They are added under your programme, for other programmes to see."></div>
-    <div class="two">
-      <div class="field"><label>Doses per person</label><input type="number" id="jDpp" min="0" step="1" value="1" data-tip="Doses each target person needs from your service."></div>
-      <div class="field"><label>Commodity</label><input type="text" id="jCom" value="${esc(R.DEFAULT_COMMODITY[mp] || '')}" data-tip="The stock item your doses come from."></div>
-    </div>
-    <div class="two">
-      <div class="field"><label>Extra minutes per person</label><input type="number" id="jAdd" min="0" step="0.5" value="0.5" data-tip="Minutes your service adds to each person's visit, on top of the lead's pace."></div>
-      <div class="field"><label>Training days for new workers</label><input type="number" id="jTrain" min="0" step="1" value="5" data-tip="Days of training a new worker needs for your programme."></div>
-    </div>
-    <div class="field"><label>Target coverage (%)</label><input type="number" id="jTcov" min="1" max="100" value="${c.plan ? c.plan.tcov : 90}" data-tip="Share of target people you aim to reach."></div>
-    <div class="panel" id="joinPanel" data-tip="Shows what happens if you ask to join. Updates as you change the form."></div>
-    <button class="btn full" id="jBtn" data-do="join" data-a1="${c.id}" data-tip="Ask the CDU to add your service. The CDU accepts or declines.">Ask to join</button>
-  </div>`;
+  return `<div class="booking"><h2>Add a service</h2><p class="muted small">Programmes do not pick a campaign. Make a request in Requests: the CDU pairs it with a campaign, and both sides agree the terms.</p><button class="btn full" data-do="tab" data-a1="req">Open Requests</button></div>`;
 }
 function openCamp(id) {
   const c = S.campaigns.find(x => x.id === id); if (!c) return;
@@ -688,31 +680,9 @@ function openCamp(id) {
     </div>`;
   $('modal').style.display = 'flex';
   closeErr = '';
-  if ($('jForm')) updJoin(c.id);
   applyTips();
 }
 const closeModal = () => { $('modal').style.display = 'none'; };
-function joinInput() {
-  const fresh = $('jNew') ? $('jNew').value.split(',').map(s => s.trim()).filter(Boolean) : [];
-  return {
-    vils: [...document.querySelectorAll('.jV:checked')].map(x => x.value),
-    ctype: $('jType') ? $('jType').value : '',
-    attrs: [...document.querySelectorAll('.jA:checked')].map(x => x.value),
-    newAttrs: fresh,
-    dpp: $('jDpp') ? $('jDpp').value : undefined,
-    commodity: $('jCom') ? $('jCom').value : undefined,
-    addMin: $('jAdd') ? $('jAdd').value : undefined,
-    trainDays: $('jTrain') ? $('jTrain').value : undefined,
-    tcov: $('jTcov') ? $('jTcov').value : undefined
-  };
-}
-function updJoin(cid) {
-  const c = S.campaigns.find(x => x.id === cid); if (!c || !$('jForm')) return;
-  const p = R.joinPlan(S, c, myProg(), joinInput());
-  $('joinPanel').innerHTML = (p.errs.length ? `<ul class="errs">${p.errs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '') + `<strong>If you ask to join</strong><ul>${p.lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-  $('jBtn').disabled = p.errs.length > 0;
-}
-
 // ---- Publish ----
 const AGES = ['Under 5', '5 to 14', '15 and over'];
 function openPublish() {
@@ -819,7 +789,7 @@ function recordVisit() {
 function render() {
   renderEntry(); renderNav(); renderScope();
   renderCal(); renderHome(); renderCentral();
-  renderEnum(); renderReview(); renderDel(); renderCoverage(); renderPayments();
+  renderEnum(); renderReview(); renderDel(); renderCoverage(); renderPayments(); renderReq();
   $('today').value = S.today;
   $('pubBtn').style.display = (TAB !== 'entry' && can('cal') === 'full') ? 'inline-block' : 'none';
   $('switchBtn').style.display = TAB === 'entry' ? 'none' : 'inline-block';
@@ -854,6 +824,7 @@ document.addEventListener('scroll', hideTip, true);
 
 // ---- Actions: one table of named actions, used by every button and card ----
 const DO = {
+  simulate: () => { S = simulated(); save(); render(); },
   act: k => {
     if (k === 'field' && $('fieldWorker')) FIELD_WORKER = $('fieldWorker').value;
     ACT = k; TAB = tabsFor()[0][0]; render();
@@ -880,6 +851,68 @@ const DO = {
     if (res.error) { MSG.join = res.error; return render(); }
     S = res.state; MSG.join = ''; save(); render();
   },
+  task: () => {
+    const team = [...document.querySelectorAll('.tkW:checked')].map(x => x.value);
+    const res = R.createTask(S, { campaign: $('tkC').value, date: $('tkDate').value, village: $('tkV').value, team, actor: ACT });
+    if (res.error) { MSG.task = res.error; return render(); }
+    S = res.state; MSG.task = ''; save(); render();
+  },
+  realloc: tid => {
+    const sel = document.getElementById('rl_' + tid), rs = document.getElementById('rr_' + tid);
+    const team = sel ? [...sel.selectedOptions].map(o => o.value) : [];
+    const res = R.reallocate(S, tid, team, rs ? rs.value : '', ACT);
+    if (res.error) { MSG.task = res.error; return render(); }
+    S = res.state; MSG.task = ''; save(); render();
+  },
+  request: () => {
+    const need = {
+      ctype: $('rqType').value, villages: [...document.querySelectorAll('.rqV:checked')].map(x => x.value),
+      ages: [...document.querySelectorAll('.rqA:checked')].map(x => x.value), start: $('rqStart').value, end: $('rqEnd').value,
+      tcov: $('rqTcov').value, dpp: $('rqDpp').value, commodity: $('rqCom').value, addMin: $('rqAdd').value, trainDays: $('rqTrain').value
+    };
+    const res = R.requestService(S, { programme: myProg(), need }, 'programme');
+    if (res.error) { MSG.req = res.error; return render(); }
+    S = res.state; MSG.req = ''; save(); render();
+  },
+  propose: (rid, cid) => {
+    const r = S.requests.find(x => x.id === rid);
+    const note = (document.getElementById('pn_' + rid) || {}).value || '';
+    const terms = cid === 'same' ? { ...r.terms, note } : (() => {
+      const c = S.campaigns.find(x => x.id === cid) || {};
+      return { campaign: cid, villages: r.need.villages.filter(v => (c.villages || []).includes(v)), tcov: r.need.tcov, dpp: r.need.dpp, addMin: r.need.addMin, trainDays: r.need.trainDays, commodity: r.need.commodity, note };
+    })();
+    const res = R.proposePairing(S, rid, terms, 'cdu');
+    if (res.error) { MSG.req = res.error; return render(); }
+    S = res.state; MSG.req = ''; save(); render();
+  },
+  ask: rid => {
+    const res = R.askAdjustment(S, rid, (document.getElementById('an_' + rid) || {}).value || '', 'cdu');
+    if (res.error) { MSG.req = res.error; return render(); }
+    S = res.state; MSG.req = ''; save(); render();
+  },
+  respond: (rid, action) => {
+    const r = S.requests.find(x => x.id === rid);
+    const changes = {};
+    if (action === 'counter') {
+      const pick = (key, id, conv) => { const el = document.getElementById(id + rid); if (el && String(r.terms[key]) !== el.value) changes[key] = conv(el.value); };
+      pick('tcov', 'cT_', Number); pick('dpp', 'cD_', Number); pick('addMin', 'cA_', Number); pick('trainDays', 'cG_', Number);
+    }
+    const note = (document.getElementById('rn_' + rid) || {}).value || '';
+    const res = R.respondToPairing(S, rid, { action, changes, note }, 'programme');
+    if (res.error) { MSG.req = res.error; return render(); }
+    S = res.state; MSG.req = ''; save(); render();
+  },
+  confirm: rid => {
+    const ack = document.getElementById('rak_' + rid);
+    const res = R.confirmRequest(S, rid, { acknowledged: !!(ack && ack.checked) }, 'cdu');
+    if (res.error) { MSG.req = res.error; return render(); }
+    S = res.state; MSG.req = ''; save(); render();
+  },
+  withdrawReq: rid => {
+    const res = R.withdrawRequest(S, rid, 'programme');
+    if (res.error) { MSG.req = res.error; return render(); }
+    S = res.state; MSG.req = ''; save(); render();
+  },
   withdraw: cid => { if (act(R.withdraw(S, cid, myProg(), ACT)) === null) openCamp(cid); },
   close: cid => {
     const res = R.closeCampaign(S, cid, ACT);
@@ -896,11 +929,7 @@ const DO = {
     if (res.error) { MSG.stock = res.error; return render(); }
     S = res.state; MSG.stock = ''; save(); render();
   },
-  join: cid => {
-    const res = R.requestJoin(S, cid, myProg(), joinInput(), ACT);
-    if (res.error) { $('joinPanel').innerHTML = `<ul class="errs"><li>${esc(res.error)}</li></ul>`; return; }
-    S = res.state; save(); render(); openCamp(cid);
-  }
+
 };
 
 document.addEventListener('click', e => {
@@ -925,6 +954,8 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'today') { S.today = t.value; save(); render(); return; }
+  if (t.id === 'tkDate') { TASK_DATE = t.value; return render(); }
+  if (t.id === 'tkC') { TASK_C = t.value; return render(); }
   if (t.id === 'calF') { calF = t.value; return renderCal(); }
   if (t.id === 'fGeo') { fGeo = t.value; return renderCentral(); }
   if (t.id === 'fType') { fType = t.value; return renderCentral(); }
@@ -935,11 +966,9 @@ document.addEventListener('change', e => {
     const r = R.setRecruited(S, t.dataset.a1, t.value, ACT);
     return act(r);
   }
-  if (t.closest && t.closest('#jForm')) { const c = S.campaigns.find(x => x.id === (document.getElementById('jBtn') || {}).dataset?.a1); if (c) updJoin(c.id); }
   if (t.closest && t.closest('#planForm')) updPlan();
 });
 document.addEventListener('input', e => {
-  if (e.target.closest && e.target.closest('#jForm')) { const b = $('jBtn'); if (b) updJoin(b.dataset.a1); }
   if (e.target.closest && e.target.closest('#planForm')) updPlan();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
@@ -947,3 +976,195 @@ window.addEventListener('resize', () => { setHdr(); if (calLeaf) calLeaf.invalid
 
 $('today').value = S.today;
 render();
+
+// ---- Daily tasks: the CDU gives a team one village for one day (doc T1 to T8, D2, D10) ----
+function tasksHTML() {
+  if (can('tasks') === 'none') return '';
+  const canDo = can('tasks') === 'full';
+  const day = taskDay();
+  const camps = S.campaigns.filter(c => c.plan);
+  const c = S.campaigns.find(x => x.id === TASK_C) || camps.find(x => day >= x.start && day <= x.end) || camps[0];
+  if (!c) return '<h2 class="sub">Daily tasks</h2><p class="muted">No campaign has a delivery plan yet.</p>';
+  const st = S.stock.find(x => x.commodity === c.plan.commodity);
+  const have = st ? st.qty : 0;
+  const reserved = R.reservedDoses(S, c.plan.commodity);
+  const free = have - reserved;
+  const trained = S.workers.filter(w => S.training.some(t => t.worker === w.id && t.programme === c.programme && t.end <= day));
+  const busy = new Set((S.tasks || []).filter(t => t.status === 'planned' && t.date === day).flatMap(t => t.team));
+  const campOpts = camps.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${x.id} · ${esc(S.programmes[x.programme])} · ${x.start} to ${x.end}</option>`).join('');
+  const vilOpts = c.villages.map(v => `<option value="${v}">${esc(S.villages[v])}</option>`).join('');
+  const workerBoxes = trained.map(w => `<label style="display:block"><input type="checkbox" class="tkW" value="${w.id}" ${busy.has(w.id) ? 'disabled' : ''}> ${esc(w.name)}${busy.has(w.id) ? ' <span class="muted small">(already has a task on this day)</span>' : ''}</label>`).join('') || `<span class="muted small">No worker is trained for ${esc(S.programmes[c.programme])} by ${day}.</span>`;
+  const stockLine = `<p class="small" style="margin:6px 0"><b>${esc(c.plan.commodity)}</b>: ${fmt(have)} on hand, ${fmt(reserved)} still needed by planned tasks, <b>${fmt(Math.max(0, free))} free</b>. A task is blocked when its doses exceed the free stock.</p>`;
+  const create = canDo ? `
+    <div class="two">
+      <div class="field"><label>Day</label><input type="date" id="tkDate" value="${day}" data-tip="The day the task is set for."></div>
+      <div class="field"><label>Campaign</label><select id="tkC" data-tip="The campaign this task delivers.">${campOpts}</select></div>
+    </div>
+    <div class="two">
+      <div class="field"><label>Village</label><select id="tkV" data-tip="One village per task. Each village has one active task per campaign per day.">${vilOpts}</select></div>
+      <div class="field"><label>Team</label><div class="vils" style="flex-direction:column">${workerBoxes}</div></div>
+    </div>
+    ${stockLine}
+    <button class="btn sm" data-do="task" data-tip="Set the task. It is refused if a worker is not trained, is double-booked, or the stock is short.">Set task</button>
+    <div style="margin-top:8px">${MSG.task ? `<span class="err">${esc(MSG.task)}</span>` : ''}</div>` : stockLine;
+  const rows = dayTasks(day).map(t => {
+    const pr = R.taskProgress(S, t);
+    const cc = S.campaigns.find(x => x.id === t.campaign) || {};
+    const status = t.status === 'planned' ? (pr.pct >= 100 ? 'Delivered' : 'Planned') : `Reallocated${t.reason ? ': ' + esc(t.reason) : ''}`;
+    const realloc = canDo && t.status === 'planned' ? `
+      <details><summary class="small">Reallocate</summary>
+        <select multiple id="rl_${t.id}" size="3" style="width:100%">${trained.filter(w => w.id !== '' ).map(w => `<option value="${w.id}" ${t.team.includes(w.id) ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
+        <input type="text" id="rr_${t.id}" placeholder="Reason, required" style="width:100%;margin-top:4px">
+        <button class="btn ghost sm" data-do="realloc" data-a1="${t.id}" style="margin-top:4px">Reallocate task</button>
+      </details>` : '';
+    return `<tr><td>${t.id}</td><td>${esc(cc.id || t.campaign)} · ${esc(S.programmes[cc.programme] || '')}</td><td>${esc(S.villages[t.village])}</td><td>${t.team.map(workerName).map(esc).join(', ')}</td><td>${fmt(pr.done)} of ${fmt(t.expected)} (${pr.pct}%)</td><td>${status}${realloc}</td></tr>`;
+  }).join('') || `<tr><td colspan="6" class="muted">No tasks for ${day}.</td></tr>`;
+  const mopRows = camps.filter(x => day >= x.start && day <= x.end).map(x => {
+    const rs = R.mopUp(S, x.id) || [];
+    return rs.map(r => `<tr><td>${x.id} · ${esc(S.programmes[x.programme])}</td><td>${esc(S.villages[r.village])}</td><td>${fmt(r.households)}</td><td>${fmt(r.people)}</td></tr>`).join('');
+  }).join('') || '<tr><td colspan="4" class="muted">No campaign is running on this day.</td></tr>';
+  return `<h2 class="sub">Daily tasks</h2>
+  <p class="muted small">${canDo ? 'The CDU gives each team one village for one day. Field workers see their own task on the Visit tab. Progress counts the visits recorded in that village on that day.' : 'Read-only. The CDU sets the day\'s tasks; field workers see their own on the Visit tab.'}</p>
+  ${create}
+  <h3>Tasks for ${day}</h3>
+  <table><thead><tr><th>Task</th><th>Campaign</th><th>Village</th><th>Team</th><th>Progress</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
+  <h3>Mop-up: households still to reach</h3>
+  <p class="muted small">Households with people in the campaign's age group that the programme has not reached yet. Next-day tasks should cover these.</p>
+  <table><thead><tr><th>Campaign</th><th>Village</th><th>Households</th><th>People</th></tr></thead><tbody>${mopRows}</tbody></table>`;
+}
+function myTasksHTML() {
+  if (ACT !== 'field') return '';
+  const w = workerOf();
+  if (!w) return '';
+  const mine = (S.tasks || []).filter(t => t.status === 'planned' && t.team.includes(w.id) && t.date >= S.today).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  if (!mine.length) return `<div class="notice"><b>Your tasks</b><p class="muted small" style="margin:6px 0 0">No task is set for ${esc(w.name)} from today. The CDU sets the day's tasks.</p></div>`;
+  const rows = mine.map(t => {
+    const pr = R.taskProgress(S, t);
+    const cc = S.campaigns.find(x => x.id === t.campaign) || {};
+    return `<tr><td>${t.date}</td><td>${esc(cc.id || t.campaign)} · ${esc(S.programmes[cc.programme] || '')}</td><td>${esc(S.villages[t.village])}</td><td>${fmt(pr.done)} of ${fmt(t.expected)} (${pr.pct}%)</td></tr>`;
+  }).join('');
+  return `<div class="notice"><b>Your tasks, ${esc(w.name)}</b><table style="margin-top:8px"><thead><tr><th>Day</th><th>Campaign</th><th>Village</th><th>Progress</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+// ---- Requests: the programme states its need; the CDU pairs it; the two negotiate until agreed ----
+const stageBar = r => {
+  const st = R.requestStage(r);
+  if (st.idx < 0) return `<span class="status open">${esc(st.label)}</span>`;
+  return `<ol style="display:flex;gap:4px;list-style:none;padding:0;margin:8px 0">${R.REQ_STAGES.map((n, i) => `<li style="flex:1;padding:6px;border-radius:6px;font-size:12px;text-align:center;background:${i < st.idx ? '#d9ead9' : i === st.idx ? '#363636' : '#eee'};color:${i === st.idx ? '#fff' : '#333'}">${esc(n)}</li>`).join('')}</ol>`;
+};
+const reqTimelineHTML = r => `<details style="margin-top:6px"><summary class="small">Timeline (${r.events.length} steps)</summary><ol class="small" style="padding-left:18px">${r.events.map(e => `<li>${e.at} · ${e.by === 'cdu' ? 'CDU' : esc(S.programmes[r.programme] || 'Programme')} · <b>${esc(e.kind)}</b>${e.text ? ': ' + esc(e.text) : ''}</li>`).join('')}</ol></details>`;
+function termsImpact(r) {
+  const t = r.terms; if (!t) return null;
+  return R.joinImpactFor(S, { id: r.id, campaign: t.campaign, programme: r.programme, villages: t.villages, ctype: r.need.ctype, status: 'pending', tcov: t.tcov, dpp: t.dpp, addMin: t.addMin, trainDays: t.trainDays, commodity: t.commodity });
+}
+function impactBox(im) {
+  if (!im || im.error) return '';
+  const items = [...im.blocks.map(b => `<li class="err">Blocks agreement: ${esc(b)}</li>`), ...im.warns.map(w => `<li class="warn">${esc(w)}</li>`)].join('');
+  return `<table class="small" style="margin:6px 0"><tbody>
+    <tr><td>Workers needed on ${esc(im.campaign)}</td><td><b>${fmt(im.needAfter)}</b> (${im.extraWorkers ? '+' + fmt(im.extraWorkers) : 'no change'})</td></tr>
+    <tr><td>Still to recruit</td><td>${fmt(im.toRecruit)}</td></tr>
+    <tr><td>${esc(im.commodity)} left after both services</td><td>${fmt(im.stockLeft)}</td></tr>
+    <tr><td>Payments for this service (placeholder rates)</td><td>${im.pay.toFixed(2)}</td></tr>
+    <tr><td>People reached</td><td>${fmt(Math.round(im.people * im.tcov / 100))} of ${fmt(im.people)}</td></tr></tbody></table>
+    ${items ? `<ul class="small" style="margin:0 0 6px;padding-left:18px">${items}</ul>` : ''}`;
+}
+
+function programmeRequestsHTML(mp) {
+  const mine = (S.requests || []).filter(r => r.programme === mp).reverse();
+  const cur = S.campaigns.filter(c => c.plan && c.programme !== mp);
+  const vilChecks = Object.entries(S.villages).map(([k, v]) => `<label><input type="checkbox" class="rqV" value="${k}"> ${esc(v)}</label>`).join('');
+  const ageChecks = ['Under 5', '5 to 14', '15 and over'].map(a => `<label><input type="checkbox" class="rqA" value="${a}" ${a === 'Under 5' ? 'checked' : ''}> ${a}</label>`).join(' ');
+  const form = `<h2 class="sub">Request a service</h2>
+    <p class="muted small">Say what you need. Do not pick a campaign: the CDU suggests and pairs one, then you review the terms.</p>
+    <div class="two">
+      <div class="field"><label>Service</label><select id="rqType">${S.ctypes.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
+      <div class="field"><label>Commodity</label><input type="text" id="rqCom" value="${esc(R.DEFAULT_COMMODITY[mp] || '')}"></div>
+    </div>
+    <div class="field"><label>Villages you need</label><div class="vils">${vilChecks}</div></div>
+    <div class="field"><label>Age groups</label><div>${ageChecks}</div></div>
+    <div class="two">
+      <div class="field"><label>Window starts</label><input type="date" id="rqStart"></div>
+      <div class="field"><label>Window ends</label><input type="date" id="rqEnd"></div>
+    </div>
+    <div class="two">
+      <div class="field"><label>Target coverage (%)</label><input type="number" id="rqTcov" min="1" max="100" value="90"></div>
+      <div class="field"><label>Doses per person</label><input type="number" id="rqDpp" min="0" step="1" value="1"></div>
+    </div>
+    <div class="two">
+      <div class="field"><label>Extra minutes per person</label><input type="number" id="rqAdd" min="0" step="0.5" value="0.5"></div>
+      <div class="field"><label>Training days for new workers</label><input type="number" id="rqTrain" min="0" step="1" value="5"></div>
+    </div>
+    <button class="btn sm" data-do="request">Send request to the CDU</button>
+    <div style="margin-top:8px">${MSG.req ? `<span class="err">${esc(MSG.req)}</span>` : ''}</div>`;
+  const cards = mine.map(r => {
+    const st = R.requestStage(r);
+    const im = termsImpact(r);
+    const head = `<b>${esc(r.need.ctype)}</b> · ${esc(r.need.villages.map(v => S.villages[v]).join(', '))} · ${r.need.start} to ${r.need.end}`;
+    let move = '';
+    if (st.turn === 'programme') {
+      const t = r.terms;
+      move = `<div class="notice"><b>Your move.</b> The CDU paired this with ${esc(t.campaign)} (round ${r.round}). Review the terms and impact, then agree, counter or decline.
+        ${impactBox(im)}
+        <div class="small">Villages: ${esc(t.villages.map(v => S.villages[v]).join(', '))} · coverage ${t.tcov}% · doses ${t.dpp} · extra minutes ${t.addMin} · training ${t.trainDays} days</div>
+        <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-do="respond" data-a1="${r.id}" data-a2="agree">Agree to these terms</button><button class="btn ghost sm" data-do="respond" data-a1="${r.id}" data-a2="decline">Decline</button></div>
+        <details style="margin-top:8px"><summary class="small">Counter with changes</summary>
+          <div class="two"><div class="field"><label>Coverage (%)</label><input type="number" id="cT_${r.id}" value="${t.tcov}"></div><div class="field"><label>Doses per person</label><input type="number" id="cD_${r.id}" value="${t.dpp}"></div></div>
+          <div class="two"><div class="field"><label>Extra minutes per person</label><input type="number" id="cA_${r.id}" value="${t.addMin}"></div><div class="field"><label>Training days</label><input type="number" id="cG_${r.id}" value="${t.trainDays}"></div></div>
+          <input type="text" id="rn_${r.id}" placeholder="Note for the CDU" style="width:100%">
+          <button class="btn ghost sm" data-do="respond" data-a1="${r.id}" data-a2="counter" style="margin-top:6px">Send counter</button>
+        </details></div>`;
+    } else if (st.turn === 'cdu' && r.status === 'open') {
+      move = `<p class="small"><b>Waiting for the CDU.</b> ${r.terms ? 'The CDU is answering your counter.' : 'The CDU is pairing this request with a campaign.'}</p>`;
+    } else if (r.status === 'agreed') {
+      move = `<p class="small"><b>Agreed.</b> The CDU confirms and adds the service to ${esc(r.terms.campaign)}.</p>`;
+    } else if (r.status === 'confirmed') {
+      move = `<p class="small ok"><b>In campaign.</b> Your service is part of ${esc(r.terms.campaign)}.</p>`;
+    }
+    const withdraw = (r.status === 'open' || r.status === 'agreed') ? `<button class="btn ghost sm" data-do="withdrawReq" data-a1="${r.id}" style="margin-top:6px">Withdraw request</button>` : '';
+    return `<div class="decision" style="border:1px solid #bbb;border-radius:8px;padding:12px;margin:10px 0">${head}${stageBar(r)}${move}${withdraw}${reqTimelineHTML(r)}</div>`;
+  }).join('') || '<p class="muted">You have no requests yet.</p>';
+  return `${form}<h2 class="sub">Your requests</h2>${cards}`;
+}
+
+function cduRequestsHTML() {
+  const reqs = (S.requests || []).slice().reverse();
+  const open = reqs.filter(r => r.status === 'open' || r.status === 'agreed');
+  const cards = open.map(r => {
+    const st = R.requestStage(r);
+    let body = '';
+    if (!r.terms && r.status === 'open') {
+      const sg = R.suggestPairings(S, r.id);
+      const rows = sg.ranked.slice(0, 5).map((x, i) => `<tr><td>${i === 0 ? '<b>Suggested</b> · ' : ''}${esc(x.campaign)} · ${esc(S.programmes[S.campaigns.find(c => c.id === x.campaign).programme])}</td><td>${x.score}</td><td>${esc(x.villages.map(v => S.villages[v]).join(', '))}</td><td>${esc(x.reasons.join('; '))}</td><td>${x.impact.extra ? '+' + x.impact.extra : '0'}</td><td><button class="btn sm" data-do="propose" data-a1="${r.id}" data-a2="${x.campaign}">Propose</button></td></tr>`).join('');
+      const ex = sg.excluded.map(x => `<li>${esc(x.campaign)}: ${esc(x.why)}</li>`).join('');
+      body = `<p class="small">Suggested pairings, ranked by village coverage, date fit, extra workers and training gaps. You can propose any suggestion, or leave them all.</p>
+        ${rows ? `<table class="small"><thead><tr><th>Campaign</th><th>Score</th><th>Villages</th><th>Why</th><th>Extra workers</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="muted small">No campaign fits this request yet.</p>'}
+        <details style="margin-top:6px"><summary class="small">Not suitable (${sg.excluded.length})</summary><ul class="small">${ex}</ul></details>
+        <input type="text" id="pn_${r.id}" placeholder="Note for the programme" style="width:100%;margin-top:6px">`;
+    } else if (r.status === 'open' && st.turn === 'cdu') {
+      const im = termsImpact(r);
+      body = `<p class="small">The programme countered with changes (round ${r.round}). Accept the counter as your next proposal, or ask for an adjustment.</p>
+        ${impactBox(im)}
+        <button class="btn sm" data-do="propose" data-a1="${r.id}" data-a2="same">Accept counter as next proposal</button>
+        <div style="margin-top:6px"><input type="text" id="an_${r.id}" placeholder="What needs adjusting" style="width:70%"> <button class="btn ghost sm" data-do="ask" data-a1="${r.id}">Ask for adjustment</button></div>`;
+    } else if (r.status === 'open') {
+      body = `<p class="small">Proposed to the programme (round ${r.round}). Waiting for its answer.</p>${impactBox(termsImpact(r))}`;
+    } else if (r.status === 'agreed') {
+      const im = termsImpact(r);
+      body = `<p class="small"><b>Agreed by the programme.</b> Confirming adds the service to ${esc(r.terms.campaign)}. The same cut-off, stock and acknowledgement checks apply.</p>
+        ${impactBox(im)}
+        <label class="small" style="display:block"><input type="checkbox" id="rak_${r.id}"> I have read these consequences and confirm</label>
+        <button class="btn sm" data-do="confirm" data-a1="${r.id}" ${im && im.canAccept ? '' : 'disabled'} style="margin-top:6px">Confirm and add to ${esc(r.terms.campaign)}</button>`;
+    }
+    return `<div class="decision" style="border:1px solid #bbb;border-radius:8px;padding:12px;margin:10px 0"><div><b>${esc(S.programmes[r.programme])}</b> needs <b>${esc(r.need.ctype)}</b> in ${esc(r.need.villages.map(v => S.villages[v]).join(', '))}, ${r.need.start} to ${r.need.end}</div>${stageBar(r)}${body}${reqTimelineHTML(r)}</div>`;
+  }).join('') || '<p class="muted">No open requests.</p>';
+  const closed = reqs.filter(r => !(r.status === 'open' || r.status === 'agreed')).map(r => `<li>${esc(S.programmes[r.programme])}: ${esc(r.need.ctype)} · ${esc(R.requestStage(r).label)}${r.joinId ? ' · ' + r.joinId : ''}</li>`).join('');
+  return `<h2 class="sub">Requests to pair and agree</h2><p class="muted small">Each request is paired by the CDU and then agreed with the programme. Turns alternate; the stage bar shows where it is.</p>${MSG.req ? `<p class="err">${esc(MSG.req)}</p>` : ''}${cards}${closed ? `<h3>Closed</h3><ul class="small">${closed}</ul>` : ''}`;
+}
+
+function renderReq() {
+  const b = $('reqBody'); if (!b) return;
+  if (can('cdu') === 'full') { b.innerHTML = cduRequestsHTML(); return; }
+  const mp = myProg();
+  b.innerHTML = mp ? programmeRequestsHTML(mp) : '<p class="muted">Your role cannot make requests.</p>';
+}
+
