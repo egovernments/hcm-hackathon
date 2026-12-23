@@ -1,0 +1,26 @@
+{
+  "note": "Approximate map points, as latitude and longitude, by district name. Those for a part of a district, such as Koppal East, are estimates.",
+  "Karnataka": {
+    "Bangalore": [12.97, 77.59],
+    "Bellary": [15.14, 76.92],
+    "Bellary North": [15.35, 76.92],
+    "Chikmagalur": [13.32, 75.77],
+    "Chitradurga": [14.23, 76.40],
+    "Chitradurga East": [14.23, 76.65],
+    "Chitradurga North": [14.45, 76.40],
+    "Chitradurga South": [14.00, 76.40],
+    "Davanagere": [14.47, 75.92],
+    "Davanagere North": [14.65, 75.92],
+    "Davanagere South": [14.28, 75.92],
+    "Gadag": [15.43, 75.63],
+    "Gadag North": [15.62, 75.63],
+    "Haveri": [14.79, 75.40],
+    "Koppal": [15.35, 76.15],
+    "Koppal East": [15.35, 76.35],
+    "Koppal North": [15.55, 76.15],
+    "Koppal South": [15.17, 76.15],
+    "Koppal West": [15.35, 75.98],
+    "Tumkur II": [13.34, 77.10],
+    "Tumkur North": [13.60, 77.10]
+  }
+}

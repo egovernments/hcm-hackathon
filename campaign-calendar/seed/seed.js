@@ -6,6 +6,19 @@ import { openStore } from "../lib/store.js";
 
 const read = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8"));
 
+/** Made-up workers with past campaigns, and approximate map points, for "Who to tell". Adding them twice changes nothing. */
+export const seedWorkers = (store, today) => {
+  const districts = store.districts();
+  if (!districts.length) return 0;
+  const places = read("./places.json");
+  districts.forEach((d) => { const point = places[d.state]?.[d.name]; if (point && d.lat === null) store.placeDistrict(d.code, ...point); });
+  const { campaigns, workers } = read("./workers.json");
+  const past = new Map(campaigns.map(({ id, startInDays, days, ...c }) => [id, { ...c, start: addDays(today, startInDays), end: addDays(today, startInDays + days - 1) }]));
+  const list = workers.map(({ slot, work, ...w }, i) => ({ ...w, id: `sample-${i + 1}`, district: districts[(slot - 1) % districts.length].code, work: work.map((x) => ({ ...past.get(x.campaign), role: x.role })) }));
+  store.addWorkers(list);
+  return list.length;
+};
+
 /** Fills an empty calendar. Districts and HCM campaigns come from live HCM when it is configured. */
 export const seed = async (store, { live = false, today }) => {
   const options = { timeZone: config.timeZone, districtLevel: config.hcm.districtLevel, exclude: config.hcm.exclude };
@@ -19,6 +32,7 @@ export const seed = async (store, { live = false, today }) => {
     applyHcm(store, { districts: sample.districts.map((d) => ({ ...d, within: ["DEMO"] })), campaigns }, options);
   }
   const districts = store.districts();
+  seedWorkers(store, today);
   return read("./partners.json").organisations.map(({ name, role = "partner", campaigns }) => {
     const existing = store.one("SELECT id FROM orgs WHERE name = ?", name);
     const org = existing || store.createOrg(name, role);
@@ -32,6 +46,11 @@ export const seed = async (store, { live = false, today }) => {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const store = openStore(config.databasePath);
+  if (process.argv.includes("--workers")) {
+    console.log(`Sample workers: ${seedWorkers(store, dayInZone(Date.now(), config.timeZone))}`);
+    store.close();
+    process.exit();
+  }
   const orgs = await seed(store, { live: hcmConfigured(), today: dayInZone(Date.now(), config.timeZone) });
   console.log("Demo organisations. Access codes are shown only once:");
   orgs.forEach((o) => console.log(`  ${o.name} (${o.role}): ${o.code || "already exists"}`));
