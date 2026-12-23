@@ -4,10 +4,11 @@
 
 import { useState } from "react";
 import { api } from "../../api/client";
-import type { Location } from "../../api/types";
+import type { EarlierPlace, Location } from "../../api/types";
 import { PositionFields, type PositionText } from "../../components/PositionFields";
 import { ReasonForm } from "../../components/ReasonForm";
-import { useAction } from "../../components/ui";
+import { ErrorNote, Spinner, useAction, useLoad } from "../../components/ui";
+import { earlierPlaceTarget, sortForSite } from "../../lib/earlier";
 import { parseCount, parsePosition } from "../../lib/parse";
 
 type Changed = (what: string) => Promise<void>;
@@ -354,14 +355,19 @@ export function SitePlace({
   planId,
   site,
   villages,
+  areaCode = null,
   onChanged,
 }: {
   planId: string;
   site: Location;
   villages: Location[];
+  /** The HCM code of the site's health area: its earlier places come first. */
+  areaCode?: string | null;
   onChanged: Changed;
 }) {
   const [open, setOpen] = useState(false);
+  const [earlier, setEarlier] = useState(false);
+  const [picked, setPicked] = useState<EarlierPlace | null>(null);
   const [standsIn, setStandsIn] = useState(site.located_in_id ?? "");
   const [position, setPosition] = useState(() => (site.located_in_id ? NO_POSITION : positionText(site)));
   const [camp, setCamp] = useState(site.is_temporary);
@@ -400,14 +406,50 @@ export function SitePlace({
   return (
     <div className="site-place">
       <ReasonForm
+        key={picked?.code ?? "own"} // a fresh reason when an earlier place is chosen
         submitLabel="Save"
         placeholder="Why? e.g. the health centre stands in Kalgoa 1"
+        defaultReason={picked ? "Same place as in an earlier campaign" : ""}
         disabled={!ready}
         busy={action.busy}
         error={action.error}
         onSubmit={save}
         onCancel={() => setOpen(false)}
       >
+        {!earlier && (
+          <button type="button" className="q small" onClick={() => setEarlier(true)}>
+            Choose from earlier campaigns
+          </button>
+        )}
+        {earlier && (
+          <EarlierPlaces
+            planId={planId}
+            site={site}
+            villages={villages}
+            areaCode={areaCode}
+            onPick={(place) => {
+              const target = earlierPlaceTarget(place, villages);
+              if (!target) return;
+              setPicked(place);
+              setCamp(!place.is_permanent);
+              if ("located_in_id" in target) {
+                setStandsIn(target.located_in_id);
+                setPosition(NO_POSITION);
+              } else {
+                setStandsIn("");
+                setPosition({ lat: String(target.latitude), lon: String(target.longitude) });
+              }
+              setEarlier(false);
+            }}
+            onClose={() => setEarlier(false)}
+          />
+        )}
+        {picked && (
+          <p className="small flush">
+            Chosen: <strong>{picked.name}</strong>
+            {picked.type && <span className="muted"> · {picked.type}</span>}
+          </p>
+        )}
         <StandsIn
           villages={areaVillages}
           value={standsIn}
@@ -417,6 +459,70 @@ export function SitePlace({
         {!standsIn && <PositionFields value={position} onChange={setPosition} />}
         <CampBox checked={camp} onChange={setCamp} />
       </ReasonForm>
+    </div>
+  );
+}
+
+/** HCM's facilities of the area, where sites stood in earlier campaigns. */
+function EarlierPlaces({
+  planId,
+  site,
+  villages,
+  areaCode,
+  onPick,
+  onClose,
+}: {
+  planId: string;
+  site: Location;
+  villages: Location[];
+  areaCode: string | null;
+  onPick: (place: EarlierPlace) => void;
+  onClose: () => void;
+}) {
+  const places = useLoad(() => api.earlierPlaces(planId), [planId]);
+  if (places.error) return <ErrorNote error={places.error} />;
+  if (!places.data) return <Spinner label="Loading the earlier places…" />;
+  const list = sortForSite(places.data, site, areaCode);
+  return (
+    <div className="stack tight">
+      {list.length === 0 && <p className="muted small flush">HCM has no earlier places for this area.</p>}
+      {list.length > 0 && (
+        <ul className="area-results" aria-label="Earlier places">
+          {list.map((place) => {
+            const usable = earlierPlaceTarget(place, villages) !== null;
+            return (
+              <li key={place.code}>
+                <button
+                  type="button"
+                  className="area-result"
+                  disabled={!usable}
+                  title={usable ? undefined : "Neither its position nor its village is known"}
+                  onClick={() => onPick(place)}
+                >
+                  <strong>{place.name}</strong>
+                  {place.type && <> · {place.type}</>}
+                  <span className="muted">
+                    {" "}
+                    · {place.health_area ?? place.boundary_code}
+                    {place.village && <> · {place.village}</>}
+                  </span>
+                  <span className="muted small block">
+                    {place.latitude !== null
+                      ? "Exact position"
+                      : usable
+                        ? "Only its village is known"
+                        : "Place unknown"}
+                    {place.is_permanent ? "" : " · a camp"}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <button type="button" className="q small" onClick={onClose}>
+        Close the list
+      </button>
     </div>
   );
 }

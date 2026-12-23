@@ -41,6 +41,8 @@ export interface SiteCardProps {
   villages: Location[];
   /** A search found the site by one of its villages: show them. */
   expand?: boolean;
+  /** The HCM code of the site's health area. */
+  areaCode?: string | null;
   editable: boolean;
   onNumber: OnNumber;
   onChanged: Changed;
@@ -53,6 +55,7 @@ export function SiteCard({
   allVillages,
   villages,
   expand = false,
+  areaCode = null,
   editable,
   onNumber,
   onChanged,
@@ -105,7 +108,7 @@ export function SiteCard({
       </div>
       {editable && (
         <div className="site-section">
-          <SitePlace planId={planId} site={site} villages={allVillages} onChanged={onChanged} />
+          <SitePlace planId={planId} site={site} villages={allVillages} areaCode={areaCode} onChanged={onChanged} />
         </div>
       )}
       {open && (

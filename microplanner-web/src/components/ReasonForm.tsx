@@ -13,6 +13,8 @@ export interface ReasonFormProps {
   /** The reason may stay empty (it is still sent, as empty). */
   optional?: boolean;
   multiline?: boolean;
+  /** A reason to start with; the user can change it. */
+  defaultReason?: string;
   /** The fields above are not complete yet. */
   disabled?: boolean;
   busy?: boolean;
@@ -32,8 +34,9 @@ export function ReasonForm({
   disabled = false,
   busy = false,
   error,
+  defaultReason = "",
 }: ReasonFormProps) {
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(defaultReason);
   const ready = !disabled && !busy && (optional || reason.trim() !== "");
   const field = {
     className: "i",
