@@ -37,17 +37,18 @@ error message, not in a request dump.
   facts only: people, per-child lines, step ids with status and a transcript
   quote. No field of it is read to the worker except names. Note: nullable
   enums must be `anyOf: [{enum}, {type: null}]`.
-- `rules.ts` — decides every gap and builds every spoken line. Read-back order:
-  "N things to fix.", each "Must fix:" line, "Reminders:" with the next 2
-  advisory lines not yet read, and "Two more reminders after this." (or "One
-  more…") if any are left while something must be fixed. With nothing to fix,
-  the summary is "Two more reminders. Say Dastak done to hear them, or Dastak
-  confirm to save." while any are unheard, and "All good… Say Dastak confirm."
-  only once all are read. Each "Dastak done" reads the next two in the same
-  ranking: `remindersHeard` (lines already read) rides along on the result,
-  and the phone also sends its own list from every round as `remindersHeard`
-  beside `previous`, so a round that named nobody loses none. A fixed reminder
-  drops out because it is no longer found; an unfixed one is not read again. Reminders never block;
+- `rules.ts` — decides every gap and builds every spoken line. One thing at a
+  time (#314): while anything must be fixed, the read-back is "N things to
+  fix." (N counts all of them) and the first two "Must fix:" lines, and no
+  reminder. With nothing to fix, it is "Reminders:" and the first two
+  reminders still open; one not acted on is read again with the next, and
+  drops out only when the brain finds it covered. No line says how many are
+  left, and nothing follows the reminders (the summary is empty then). "All
+  good… Say Dastak confirm." only when nothing is left. The result also
+  carries `mustFixOpen` (every must-fix, so confirm refuses on one not yet
+  read), `remindersOpen` (every open reminder, in reading order) and
+  `remindersHeard` (every reminder read at this door at least once; the phone
+  sends its own list too, so a round that named nobody loses none). Reminders never block;
   `sop` still records every missed step for the supervisor. No dose instruction is spoken in a household
   with a sick child.
 - `merge.ts` — what may change between rounds: nothing is taken back. The

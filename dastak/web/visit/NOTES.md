@@ -32,8 +32,14 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
   one closing line (`lines.close` in `config/sops/smc.json`). Words said after
   "Dastak" in the same breath belong to the new visit; words before it do not.
 - While a visit is open, "Dastak" starts nothing. A visit closes only on
-  confirm, skip or cancel. A bare "Dastak" at the duplicate prompt repeats the
-  question.
+  confirm, skip or cancel. "Revisit or new house" is asked at most once a visit
+  and never after an answer (#314): a bare "Dastak", done or confirm while it
+  waits says nothing, as that is often the earphone's own words heard back.
+- "Cancel" hushes the voice engine first: the line being said is cut off and
+  nothing queued is said; only the cancel line is.
+- "Dastak confirm" with an open reminder never heard at this door reads up to
+  two of them, then "Say Dastak confirm to save.", and does not save. Once all
+  were heard at least once, confirm saves, acted on or not.
 - A revisit sends `householdId` with `analyse` and `confirm`; the server adds to
   that household. "Skip" is refused on a revisit, as it would file a new one.
   Before listening it says to check who already had a dose.
@@ -43,12 +49,14 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
   the test log (see `web/evidence/NOTES.md`).
 - The duplicate check never stalls a door: no answer within 3 s counts as
   clear. With no GPS fix within 5 s the visit starts anyway, and the check runs
-  when the fix comes (#300); a match then asks "revisit or new house" if the
-  worker has not yet said "Dastak done", and is dropped if they have. The test
-  log records what the check answered (`duplicateCheck`).
+  when the fix comes (#300). A late match asks "revisit or new house" at once
+  only if nothing has been said yet; once the worker is talking it is held and
+  asked at the next "Dastak done", before any must-fix, and the answer goes
+  straight on to that check (#314). A fix that comes after "Dastak done" is
+  dropped. The test log records what the check answered (`duplicateCheck`).
 - `analyse` gets the whole transcript, up to 15 frames from all rounds, the
   latest result that named anyone as `previous`, and `remindersHeard`: every
-  reminder line any result of this visit said was read, so none is read twice.
+  reminder line heard at this visit, from any result or at confirm.
 - The visit's `startedAt` is the "Dastak" that opened it; a revisit or new-house
   answer, the idle state between doors and later rounds never move it. Each
   `analyse` sends the time of its "Dastak done" as `endedAt`; `confirm` sends the
