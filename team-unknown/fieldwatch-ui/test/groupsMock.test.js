@@ -57,11 +57,10 @@ test("starting the review moves each flag, with its own history", async () => {
   expect((await flag(g.flags[0].id)).trail.at(-1)).toMatchObject({ action: "START_REVIEW", actor: "sup-aisha" });
 });
 
-test("dismissing needs a note, and many flags need a look at the sample; a refused step changes nothing", async () => {
+test("dismissing many flags needs a look at the sample; a refused step changes nothing", async () => {
   const g = await find(sync);
-  const step = { action: "DISMISS", reasonCode: "OTHER", comments: "No network in the ward last night." };
+  const step = { action: "DISMISS", reasonCode: "OTHER", comments: undefined }; // the note is optional, as in the engine
   await expect(decide(g, step)).rejects.toMatchObject({ code: "MISSING_FIELD", fields: ["Case.sampleChecked"] });
-  await expect(decide(g, { ...step, comments: " " }, { sampleChecked: true })).rejects.toMatchObject({ fields: ["workflow.comments"] });
   await expect(decide(g, { ...step, reasonCode: undefined }, { sampleChecked: true })).rejects.toMatchObject({ fields: ["workflow.reasonCode"] });
   expect((await group(g.id)).openFlags).toBe(24);
   expect((await decide(g, step, { sampleChecked: true })).Case).toMatchObject({ status: "FINISHED", openFlags: 0 });

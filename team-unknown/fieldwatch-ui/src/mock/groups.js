@@ -201,11 +201,9 @@ export function decideGroup(ctx, body) {
     else decided.push(f);
   }
   if (step?.action === "DISMISS") {
-    // One reason stands for many flags here, so it needs a note, which a single flag does not.
     if (decided.length >= SAMPLE_FROM && key.sampleChecked !== true) {
       fail(400, "MISSING_FIELD", "Look at the sample before you dismiss this many flags.", { fields: ["Case.sampleChecked"] });
     }
-    if (!step.comments?.trim()) fail(400, "MISSING_FIELD", "Say why you dismiss these flags.", { fields: ["workflow.comments"] });
   }
   // All or nothing: a step that one flag refuses changes none of them.
   const before = decided.map((f) => ({ ...f, context: { ...f.context }, trail: [...f.trail] }));

@@ -12,8 +12,14 @@ import { FieldWatchService as S } from "../src/services/fieldwatch/FieldWatchSer
 import { ApiError } from "../src/services/errors.js";
 
 vi.mock("../src/components/Shell.jsx", () => ({ useSession: () => ({ me: { userId: "sup" }, tz: "Asia/Kolkata" }) }));
-vi.mock("../src/services/fieldwatch/FieldWatchService.js", () => ({ FieldWatchService: { groups: vi.fn(), group: vi.fn(), decideGroup: vi.fn() } }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+vi.mock("../src/services/fieldwatch/FieldWatchService.js", () => ({ FieldWatchService: { me: vi.fn(async () => ({ userId: "sup" })), groups: vi.fn(), group: vi.fn(), decideGroup: vi.fn() } }));
+let aiOn = false;
+const askAi = vi.fn();
+vi.mock("../src/services/ai.js", () => ({
+  aiStatusQuery: { queryKey: ["ai-status"], queryFn: async () => ({ enabled: aiOn }), staleTime: Infinity, retry: false },
+  askAi: (...args) => askAi(...args),
+}));
+afterEach(() => { cleanup(); vi.clearAllMocks(); aiOn = false; });
 
 const flags = Array.from({ length: 21 }, (_, i) => ({
   id: i + 1, rowVersion: 3, ruleId: "R-T", title: "Made-up rule", workerRef: `W-${i + 1}`, measured: 50 - i, threshold: 24, status: "NEW", canAct: true,
@@ -72,7 +78,7 @@ test("a group's line opens its page, with the sample first, and a lone flag link
   expect(screen.getByText("All 2 flags")).toBeTruthy();
 });
 
-test("a large dismissal needs a reason, a note and the sample; an unticked flag is taken out; then the page says the group is finished", async () => {
+test("a large dismissal needs a reason and the sample, not a note; an unticked flag is taken out; then the page says the group is finished", async () => {
   S.decideGroup.mockImplementation(async () => {
     S.group.mockResolvedValue({ ...BIG, status: "FINISHED", openFlags: 0, canAct: false, allowedActions: [], sample: [], flags: flags.slice(1).map((f) => ({ ...f, status: "DISMISSED", canAct: false })) });
     return { Decided: flags.slice(1).map((f) => f.id), Skipped: [], TakenOut: [1], Case: null };
@@ -84,7 +90,7 @@ test("a large dismissal needs a reason, a note and the sample; an unticked flag 
   const save = dialog.getByRole("button", { name: "Dismiss 20 flags" });
   fireEvent.click(save);
   expect(dialog.getByText("Reason is required.")).toBeTruthy();
-  expect(dialog.getByText("Note is required.")).toBeTruthy();
+  expect(dialog.queryByText("Note is required.")).toBeNull();
   expect(dialog.getByText(/Look at the sample flags first/)).toBeTruthy();
   expect(S.decideGroup).not.toHaveBeenCalled();
 
@@ -135,6 +141,43 @@ test("a group of several workers names the worker of each flag; a group of one w
   show("/groups/8");
   await screen.findByText("All 2 flags");
   expect(screen.queryByText("Worker tester_one")).toBeNull();
+});
+
+test("the note of a group is optional, and Claude's warning about it can be overruled", async () => {
+  aiOn = true;
+  askAi.mockResolvedValue({ comments: [{ field: "note", verdict: "too_vague", reason: "Say what showed these were GPS errors." }] });
+  S.group.mockImplementation(async () => ({ ...detail(8), flags: detail(8).flags.map((f) => ({ ...f, workerRef: "W-SECRET", workerName: "secret_name" })), workerRef: "W-SECRET", workerName: "secret_name", areaPath: "secret/area/" }));
+  S.decideGroup.mockResolvedValue({ Decided: [1, 2], Skipped: [], TakenOut: [], Case: null });
+  show("/groups/8");
+  fireEvent.click(await screen.findByRole("button", { name: "Dismiss (2)" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(await dialog.findByText(/Claude checks that each comment fits these flags/)).toBeTruthy();
+  fireEvent.click(dialog.getByLabelText("GPS error"));
+  fireEvent.change(dialog.getByRole("textbox"), { target: { value: "ok" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Dismiss 2 flags" }));
+  expect(await dialog.findByText("Too vague.")).toBeTruthy();
+  expect(S.decideGroup).not.toHaveBeenCalled();
+  const [feature, body] = askAi.mock.calls[0];
+  expect([feature, body.action, body.comments]).toEqual(["comment", "DISMISS", [{ field: "note", text: "ok" }]]);
+  expect(body.flag.explanation).toContain("saved on 2 flags of one worker");
+  expect(JSON.stringify(body)).not.toMatch(/secret/i); // no worker, no area
+
+  fireEvent.click(dialog.getByRole("button", { name: "Dismiss 2 flags anyway" }));
+  await waitFor(() => expect(S.decideGroup.mock.calls[0]?.[0].workflow).toEqual({ action: "DISMISS", reasonCode: "GPS_ERROR", comments: "ok" }));
+  expect(askAi).toHaveBeenCalledTimes(1);
+});
+
+test("a group dismissed without a note is saved at once, with nothing sent to Claude", async () => {
+  aiOn = true;
+  S.decideGroup.mockResolvedValue({ Decided: [1, 2], Skipped: [], TakenOut: [], Case: null });
+  show("/groups/8");
+  fireEvent.click(await screen.findByRole("button", { name: "Dismiss (2)" }));
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.click(dialog.getByLabelText("GPS error"));
+  fireEvent.click(dialog.getByRole("button", { name: "Dismiss 2 flags" }));
+  await waitFor(() => expect(S.decideGroup.mock.calls[0]?.[0].workflow).toMatchObject({ action: "DISMISS", reasonCode: "GPS_ERROR" }));
+  expect(S.decideGroup.mock.calls[0][0].workflow.comments).toBeUndefined();
+  expect(askAi).not.toHaveBeenCalled();
 });
 
 test("a failed save keeps what was typed", async () => {

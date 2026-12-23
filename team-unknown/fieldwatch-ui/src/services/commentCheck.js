@@ -77,7 +77,7 @@ export function remember(user, flagId, texts) {
   }
 }
 
-/** What Claude is told about the flag: the rule and the numbers, not the worker or the place. */
+/** What Claude is told about the flag, or about a group (groupFacts in GroupDialog): the rule and the numbers, not the worker or the place. */
 function flagFacts(flag) {
   const info = RULE_INFO[flag.ruleId] || {};
   return {
@@ -104,7 +104,7 @@ export async function checkComments({ user, flag, action, comments, values, ai }
   for (const c of comments) {
     const other = usedOn(user, flag.id, c.text);
     if (other != null) {
-      warnings[c.field] = { verdict: "reused", reason: `You wrote the same text on flag #${other}. Write what you found on this flag.` };
+      warnings[c.field] = { verdict: "reused", reason: `You wrote the same text on ${typeof other === "number" ? `flag #${other}` : other}. Write what you found this time.` };
     }
   }
   const ask = comments.filter((c) => !warnings[c.field]);

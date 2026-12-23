@@ -107,6 +107,8 @@ are skipped, because the engine allows other origins on its API calls only.
 
 Before a flag step is saved, each comment the supervisor typed is checked,
 one by one; nothing is scored and **"… anyway"** always saves it as written.
+A group's dialog has the same check: Claude is then told the rules, how many flags
+the comment is for and their range of values, not which flags or workers.
 
 - **Used before**: the same text this user wrote on another flag (case,
   spacing and punctuation ignored). Runs in every mode. Only a hash of each
@@ -123,8 +125,8 @@ one by one; nothing is scored and **"… anyway"** always saves it as written.
 
 ### Dismiss suggestions
 
-A dismissal needs a reason; the note is always optional, in the engine
-(`FlagService`) too.
+A dismissal needs a reason; the note is always optional, for one flag and for
+a group, in the engine (`FlagService`, `CaseService`) too.
 When the dialog opens, Claude writes a line about each reason except *Other* for
 this flag: how it could explain it, or why that is unlikely. Only the chosen reason's line shows,
 below the list, with an *AI Generated* tag beside "Reason"; without AI, a fixed description shows instead.

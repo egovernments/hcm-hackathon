@@ -5,7 +5,7 @@
 // marked here. On MISMATCHED_ROW_VERSION the flag reloads and the typed
 // text is kept.
 //
-// Before saving, each typed comment is checked (services/commentCheck): used
+// Before saving, each typed comment is checked (CommentCheck.jsx): used
 // before on another flag, and, where the dev server has the AI helper,
 // whether it fits this flag or is too vague. A comment that looks wrong gets
 // a warning and the button becomes "… anyway"; the person decides. A
@@ -19,15 +19,15 @@
 // can explain in the note.
 
 import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Button, Choices, Field, Modal, Notice, useToast } from "./ui.jsx";
 import { ACTIONS, ACTION_TYPES, CONTACT, NO_PERSONAL_DETAILS, REASONS, REASON_DETAILS, THRESHOLD_REASONS } from "../utils/constants.js";
-import { useCampaignToday, useMe, useTransition } from "../hooks/fieldwatch/index.js";
+import { useCampaignToday, useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError, FIELD_CODES, fieldName, isCode } from "../services/errors.js";
 import { aiStatusQuery, askAi } from "../services/ai.js";
 import { RECORDS_COMMENT_CHECK } from "../services/http.js";
 import { dismissFacts } from "../services/dismissFacts.js";
-import { VERDICT_LABELS, checkComments, remember } from "../services/commentCheck.js";
+import { CommentCheckNotice, useCommentCheck } from "./CommentCheck.jsx";
 
 // `ctx` fields go in Flag.context (their keys stay snake_case); the others
 // in workflow: reasonCode and comments. Only a dismissal has a note: the other
@@ -71,8 +71,6 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
   const meta = ACTIONS[action];
   const toast = useToast();
   const mutation = useTransition(flag.id);
-  const qc = useQueryClient();
-  const user = useMe().data?.userId ?? null;
   const ai = useQuery(aiStatusQuery).data?.enabled === true;
   const aiReasons = useAiReasons(flag, ai && action === "DISMISS");
   const today = useCampaignToday(tz, form.some((f) => f.kind === "date"));
@@ -83,11 +81,8 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
   const values = withToday(form, typedIn, today);
   const [errors, setErrors] = useState({});
   const [general, setGeneral] = useState(null);
-  const [checking, setChecking] = useState(false);
-  const [warnings, setWarnings] = useState({}); // field -> { verdict, reason }
-  const [warnedFor, setWarnedFor] = useState(null); // the form values the warnings are about
-  const [aiChecked, setAiChecked] = useState(false);
-  const [shown, setShown] = useState([]); // every verdict warned about in this dialog
+  const comments = useCommentCheck({ about: flag, action, form, values });
+  const { checking, anyway, shown } = comments;
   const stillAllowed = (flag.allowedActions || []).includes(action);
 
   useEffect(() => {
@@ -97,7 +92,7 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
   const set = (name, value) => {
     setValues((v) => ({ ...v, [name]: value }));
     setErrors((e) => ({ ...e, [name]: undefined }));
-    setWarnings((w) => ({ ...w, [name]: undefined }));
+    comments.changed(name);
   };
 
   const written = aiReasons[values.reasonCode];
@@ -107,9 +102,6 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
     tag: Object.keys(aiReasons).length > 0, // beside "Reason", whichever one is chosen
     foot: THRESHOLD_REASONS.includes(values.reasonCode) && `This reason feeds threshold suggestions for rule ${flag.ruleId}.`,
   };
-
-  const warned = Object.values(warnings).some(Boolean);
-  const anyway = warned && warnedFor === JSON.stringify(values);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -121,26 +113,9 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
       setErrors(missing);
       return;
     }
-    const typed = form
-      .filter((f) => f.kind === "textarea")
-      .map((f) => ({ field: f.name, text: String(values[f.name] ?? "").trim() }))
-      .filter((c) => c.text);
-    let notChecked = null;
-    if (typed.length && !anyway) {
-      setChecking(true);
-      setGeneral(null);
-      const useAi = (await qc.ensureQueryData(aiStatusQuery).catch(() => null))?.enabled === true;
-      const result = await checkComments({ user, flag, action, comments: typed, values, ai: useAi });
-      setChecking(false);
-      if (Object.keys(result.warnings).length) {
-        setWarnings(result.warnings);
-        setShown((v) => [...new Set([...v, ...Object.values(result.warnings).map((w) => w.verdict)])]);
-        setWarnedFor(JSON.stringify(values));
-        setAiChecked(result.aiChecked);
-        return;
-      }
-      notChecked = result.aiError;
-    }
+    setGeneral(null);
+    const { hold, notChecked } = await comments.check();
+    if (hold) return;
     const context = {};
     for (const f of form.filter((x) => x.ctx)) {
       const value = typeof values[f.name] === "string" ? values[f.name].trim() : values[f.name];
@@ -152,7 +127,7 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
     if (action === "DISMISS" && RECORDS_COMMENT_CHECK && shown.length) workflow.commentCheck = { warned: true, overridden: anyway, verdicts: shown };
     try {
       await mutation.mutateAsync({ flag, workflow, context: Object.keys(context).length ? context : undefined });
-      remember(user, flag.id, typed.map((c) => c.text));
+      comments.saved();
       toast(
         `${meta.label}: done. Flag #${flag.id} is updated and the step is in the audit trail.` +
           (notChecked ? ` Your comments were not checked: ${notChecked}` : ""),
@@ -197,15 +172,7 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
     >
       <form id="fw-transition" onSubmit={submit} noValidate>
         {general && <Notice tone={general.tone}>{general.text}</Notice>}
-        <div role="status">
-          {anyway && (
-            <Notice tone="warn" title="Check your comment before saving">
-              Change it, or choose “{meta.label} anyway” to save it as written.
-              {aiChecked && " Claude checked it and can be wrong."}
-            </Notice>
-          )}
-        </div>
-        {ai && !anyway && form.some((f) => f.kind === "textarea") && <p className="fw-small fw-muted">Before saving, Claude checks that each comment fits this flag. You can still save if you disagree.</p>}
+        <CommentCheckNotice comments={comments} label={meta.label} form={form} />
         {form.map((f) => {
           if (f.kind === "choices") {
             return (
@@ -220,7 +187,7 @@ export function TransitionDialog({ flag, action, tz, onClose }) {
               label={f.label}
               hint={f.kind === "textarea" ? [f.hint, NO_PERSONAL_DETAILS].filter(Boolean).join(" ") : f.hint}
               error={errors[f.name]}
-              warning={warnings[f.name] && { title: VERDICT_LABELS[warnings[f.name].verdict], text: warnings[f.name].reason, ai: warnings[f.name].verdict !== "reused" }}
+              warning={comments.warningOf(f.name)}
               required={f.required}
             >
               {(props) =>

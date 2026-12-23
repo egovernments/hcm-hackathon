@@ -111,10 +111,11 @@ function Group({ group, tz, now }) {
     setOut(next);
   };
 
-  const decide = async (step) => {
+  const decide = async (step, notChecked) => {
     const result = await decision.mutateAsync({ group, flags: ready(step.workflow.action), takeOut, ...step });
     const parts = [`${DONE[step.workflow.action]} ${plural(result.Decided.length, "flag")}.`];
     if (result.TakenOut.length) parts.push(`${plural(result.TakenOut.length, "flag")} taken out and still open.`);
+    if (notChecked) parts.push(`Your comments were not checked: ${notChecked}`);
     toast(parts.join(" "), "success");
     setSkipped(result.Skipped);
     setOut(new Set());
@@ -193,7 +194,7 @@ function Group({ group, tz, now }) {
         </div>
       </div>
       {action && createPortal(
-        <GroupDialog tz={tz} action={action} count={ready(action).length} sampleSize={sample.length} needsSample={action === "DISMISS" && ready(action).length >= group.sampleFrom}
+        <GroupDialog group={group} tz={tz} action={action} count={ready(action).length} sampleSize={sample.length} needsSample={action === "DISMISS" && ready(action).length >= group.sampleFrom}
           onSave={decide} onClose={() => setAction(null)} />, document.body)}
     </>
   );
