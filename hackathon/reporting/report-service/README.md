@@ -49,6 +49,7 @@ All settings live in `src/main/resources/application.yml` and can be overridden 
 | Service credential for internal operations (`report.internal.credential`) | `REPORT_INTERNAL_CREDENTIAL` | none; leading and trailing whitespace is removed, then the service does not start when it is shorter than 32 characters |
 | Secret that signs download links (`report.download.link-secret`) | `REPORT_DOWNLOAD_LINK_SECRET` | none; same length rule as the service credential, and the same value on every instance. Changing it ends all open links |
 | Notification poll interval sent to the UI, seconds | `REPORT_NOTIFICATIONS_POLL_SECONDS` | `60` |
+| How long an `idempotencyKey` is kept per user (`report.idempotency.window`) | `REPORT_IDEMPOTENCY_WINDOW` | `PT24H`; an older key is released and starts a new schedule |
 | Notification channels that may be used; must include `IN_APP`, and each needs a registered channel, else the service does not start | `REPORT_NOTIFICATIONS_CHANNELS` | `IN_APP,EMAIL` |
 | Most recipients of one notification send | `REPORT_NOTIFICATIONS_MAX_RECIPIENTS` | `500` |
 | Attempts per notification channel | `REPORT_NOTIFICATIONS_RETRY_ATTEMPTS` | `2` |
@@ -284,6 +285,20 @@ The service starts, reads and stops asynchronous runs through `WorkflowPort`. `A
 - `checkUserEndDate` refuses a user `endDate` after the campaign end (`INVALID_REQUEST`, `field` and `campaignEndDate` in `params`); it is for create time.
 - `pastEnd(run, end, zone)` is true when the run's date in the schedule's timezone is after the end date. The end date is inclusive: a run on the end date, in that timezone, is allowed. The end applies to repeating schedules only; the caller decides which.
 
+## Schedules
+
+`core.run`: `ScheduleCreation`, `ScheduleSearch`, `ScheduleCancellation` (behind `schedules/_create`, `_search`, `_cancel`) and `ScheduleDispatcher` (behind `internal/schedules/_dispatch`).
+
+- Create resolves the caller's scope and spec, needs the `SCHEDULE` feature, checks the template's schedule types and channels, validates the timing and stores the first run time. Same key and body returns the first schedule; same key and another body is `IDEMPOTENCY_KEY_CONFLICT`. Audited as `SCHEDULE_CREATED`.
+- Search returns the caller's schedules, and those with the same scope key when the role's `historyVisibility` is `SCOPE`. Without `contextId` it covers every campaign the caller can resolve.
+- Cancel is for the owner only. A schedule the caller cannot see is `NOT_FOUND`; one they can see but do not own is `FEATURE_NOT_ALLOWED`. Audited as `SCHEDULE_CANCELLED`.
+- Dispatch takes due schedules with `FOR UPDATE SKIP LOCKED` and handles each in its own savepoint, so one failure leaves the others alone. For each it resolves the owner's scope again (S-9) and re-reads the campaign end:
+  - no scope, or the role lost the feature or the report: `SUSPENDED`, audited as `SCOPE_REFUSED` with the owner as actor;
+  - scope source down: left as it is for the next call;
+  - past the effective end: `ENDED`, logged only;
+  - otherwise one `QUEUED` run, unique per schedule and due time. Missed due times give one run for the latest, then the schedule moves to its first due time after `dueBefore`. `NOW` and `ONCE` become `ENDED` with their run.
+- The owner's roles come from the user directory (`UserDirectoryPort.roles`) at each due time, as for run execution; an owner with no roles is `SUSPENDED` with `SCOPE_DENIED`.
+
 ## Metadata store
 
 Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migration` at start-up. Repositories live in `org.egov.hcm.report.store` and use `JdbcClient` with bound parameters only.
@@ -294,7 +309,7 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 - Every read takes tenant, context id and the caller's visibility. A run is visible to its owner, or to the same scope key when the role's history visibility is `SCOPE` and the run is not private.
 - `audit_event`: append-only. A database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`; a deploy should also give the app role no such grant. `detail` holds codes, ids and counts only, never labels or row values. Search is always bound to tenant, context id and the caller's scope key.
 - `report_template`: templates users save (`USER` or `TEAM`); system templates stay in the templates file. Code is unique per tenant, and a template is looked up by tenant and code; the row carries its context id so the service can resolve the caller's scope for that context. Also unique on (`tenant_id`, `owner_uuid`, `idempotency_key`). Version starts at 1. Visible to the owner, or for `TEAM` to the same scope key. The user's `name` is free text; everything else is codes.
-- `report_schedule`: unique on (`tenant_id`, `owner_uuid`, `idempotency_key`). `next_run_at` is UTC. `findDue` must run inside a transaction (it is `MANDATORY`) and uses `FOR UPDATE SKIP LOCKED`, so two dispatchers never take the same schedule; `advance` applies only while `next_run_at` still holds the expected value. `cancel`, `end` and `suspend` apply only from the states that allow them.
+- `report_schedule`: unique on (`tenant_id`, `owner_uuid`, `idempotency_key`); a key older than the idempotency window is released (set to null, V8) before a create with the same key. `next_run_at` is UTC. `findDue` must run inside a transaction (it is `MANDATORY`) and uses `FOR UPDATE SKIP LOCKED`, so two dispatchers never take the same schedule; `advance` applies only while `next_run_at` still holds the expected value. `cancel`, `end` and `suspend` apply only from the states that allow them.
 - `notification`: one row per recipient and event, unique on (`tenant_id`, `recipient_uuid`, `event_type`, `object_type`, `object_id`), so a repeated event inserts nothing new. The row is the in-app entry; `channels` holds each channel's send status. Every read and acknowledgement is bound to the tenant and the recipient; acknowledging keeps the first `read_at`. Codes, ids and a short text only, never figures or personal data.
 - File store references live only in the run's `files` column and are never part of a response.
 - Tests start one PostgreSQL container per test JVM (`TestContainersConfig`), so they need Docker.

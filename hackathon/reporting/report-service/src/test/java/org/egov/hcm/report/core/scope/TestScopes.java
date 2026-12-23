@@ -1,5 +1,6 @@
 package org.egov.hcm.report.core.scope;
 
+import java.time.LocalDate;
 import java.util.List;
 import org.egov.hcm.report.core.config.RoleAccess;
 import org.egov.hcm.report.port.ScopePort.Campaign;
@@ -23,5 +24,12 @@ public final class TestScopes {
 
     private static Campaign campaign(String contextId, String type) {
         return new Campaign(contextId, "REF-" + contextId, null, type, null, null);
+    }
+
+    public static ResolvedScope of(String tenantId, String contextId, String userUuid, RoleAccess role, int level,
+            LocalDate campaignEnd, String... codes) {
+        return new ResolvedScope(tenantId, contextId, userUuid, role, level, role.scopeLevel(), List.of(codes),
+                String.join("|", tenantId, contextId, role.role(), String.join(",", codes)),
+                new Campaign(contextId, "REF-" + contextId, null, null, null, campaignEnd));
     }
 }

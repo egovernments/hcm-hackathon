@@ -157,35 +157,53 @@ def test_refused_start_fails_at_once(dagbag, stub):
 
 # ---------------------------------------------------------------- schedule_dispatcher
 
+def new_uuid():
+    return str(uuid.uuid4())
+
+
+def dispatched(run_id, created=True):
+    return {"scheduleId": new_uuid(), "dueAt": "2026-12-23T04:30:00Z", "runId": run_id,
+            "created": created, "tenantId": "tenant-a"}
+
+
 def test_dispatcher_triggers_each_due_run_once(dagbag, stub):
     from airflow.models.dagrun import DagRun
 
     register_dags(dagbag)
-    a, b = new_run_id(), new_run_id()
-    stub.script(DISPATCH, (200, {"runs": [
-        {"runId": a, "tenantId": "xx", "workflowRunId": f"report__{a}__1", "triggeredAtMs": 5},
-        {"runId": a, "tenantId": "xx", "workflowRunId": f"report__{a}__1"},
-        {"runId": b},
-    ]}))
+    a, b = new_uuid(), new_uuid()
+    stub.script(DISPATCH, (200, {
+        "dispatched": [dispatched(a), dispatched(a), dispatched(b, created=False)],
+        "ended": [new_uuid()], "suspended": [new_uuid()],
+    }))
     dr, _ = run_dag(dagbag, "schedule_dispatcher")
     assert dr.state == "success"
     mapped = [ti for ti in dr.get_task_instances() if ti.task_id == "trigger_report_generate"]
     assert sorted(ti.state for ti in mapped) == ["success", "success"]
     created = {r.run_id: r.conf for r in DagRun.find(dag_id="report_generate")}
-    assert created[f"report__{a}__1"] == {"runId": a, "tenantId": "xx", "triggeredAtMs": 5}
+    assert {k: created[f"report__{a}"][k] for k in ("runId", "tenantId")} == {"runId": a, "tenantId": "tenant-a"}
+    assert isinstance(created[f"report__{a}"]["triggeredAtMs"], int)
     assert created[f"report__{b}"]["runId"] == b
 
     # The same answer again: both runs exist already, so both triggers are skipped.
     dr2, _ = run_dag(dagbag, "schedule_dispatcher")
     mapped = [ti for ti in dr2.get_task_instances() if ti.task_id == "trigger_report_generate"]
     assert dr2.state == "success" and sorted(ti.state for ti in mapped) == ["skipped", "skipped"]
-    assert all(body["asOf"].endswith("+00:00") for body in stub.calls(DISPATCH))
+    bodies = stub.calls(DISPATCH)
+    assert all(body["dueBefore"].endswith("Z") and body["limit"] == S.dispatch_limit for body in bodies)
 
 
 def test_dispatcher_with_nothing_due(dagbag, stub):
-    stub.script(DISPATCH, (200, {"runs": []}))
+    stub.script(DISPATCH, (200, {"dispatched": [], "ended": [], "suspended": []}))
     dr, states = run_dag(dagbag, "schedule_dispatcher")
     assert dr.state == "success" and states["fetch_due_runs"] == "success"
+    assert [ti for ti in dr.get_task_instances()
+            if ti.task_id == "trigger_report_generate" and ti.state == "success"] == []
+
+
+def test_dispatcher_fails_on_old_answer_shape(dagbag, stub):
+    stub.script(DISPATCH, (200, {"runs": [{"runId": new_uuid()}]}))
+    dr, states = run_dag(dagbag, "schedule_dispatcher")
+    assert states["fetch_due_runs"] == "failed" and dr.state == "failed"
 
 
 def test_dispatcher_skips_without_connection(dagbag, stub, monkeypatch):

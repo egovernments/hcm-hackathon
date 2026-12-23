@@ -20,6 +20,8 @@ report:
     internal-base-path: ${REPORT_API_INTERNAL_BASE_PATH:/report-service-internal/v1}
   internal:
     credential: ${REPORT_INTERNAL_CREDENTIAL}
+  idempotency:
+    window: ${REPORT_IDEMPOTENCY_WINDOW:PT24H}
   download:
     link-secret: ${REPORT_DOWNLOAD_LINK_SECRET}
   config:

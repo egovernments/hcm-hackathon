@@ -41,6 +41,8 @@ def test_settings_defaults_and_overrides():
     ({"REPORT_RUN_POLL_SECONDS": "0"}, "REPORT_RUN_POLL_SECONDS must be at least 1"),
     ({"REPORT_SERVICE_EXECUTE_PATH": "https://elsewhere/x"}, "REPORT_SERVICE_EXECUTE_PATH must be a path"),
     ({"REPORT_DISPATCH_CRON": "every five minutes"}, "REPORT_DISPATCH_CRON must be a cron expression"),
+    ({"REPORT_DISPATCH_LIMIT": "1001"}, "REPORT_DISPATCH_LIMIT must be at most 1000"),
+    ({"REPORT_DISPATCH_LIMIT": "0"}, "REPORT_DISPATCH_LIMIT must be at least 1"),
 ])
 def test_settings_refuse_bad_values(env, message):
     with pytest.raises(ValueError, match=message):
@@ -173,20 +175,55 @@ def test_status_drops_unknown_stage_and_bad_fields():
     assert (state.stage, state.attempt, state.failure_code, state.retryable) == (None, None, None, False)
 
 
-def test_dispatch_sends_as_of_in_utc(stub):
+RUN_A = "0b6f1e2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+RUN_B = "1c7a2f3b-4d5e-4f6a-9b0c-1d2e3f4a5b6c"
+SCHEDULE_A = "2d8b3a4c-5e6f-4a7b-8c1d-2e3f4a5b6c7d"
+SCHEDULE_B = "3e9c4b5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e"
+
+
+def dispatched(run_id, tenant="tenant-a", created=True, schedule_id=SCHEDULE_A):
+    return {"scheduleId": schedule_id, "dueAt": "2026-12-23T04:30:00Z", "runId": run_id,
+            "created": created, "tenantId": tenant}
+
+
+def test_dispatch_sends_due_before_in_utc_and_limit(stub):
     from datetime import datetime, timedelta, timezone
-    stub.script(DISPATCH, (200, {"runs": [{"runId": "RUN-1"}]}))
+    item = dispatched(RUN_A)
+    stub.script(DISPATCH, (200, {"dispatched": [item], "ended": [SCHEDULE_B], "suspended": []}))
     ist = timezone(timedelta(hours=5, minutes=30))
-    runs = client(stub).dispatch(datetime(2026, 12, 23, 10, 0, tzinfo=ist), 50, "dispatch-1")
-    assert runs == [{"runId": "RUN-1"}]
+    assert client(stub).dispatch(datetime(2026, 12, 23, 10, 0, tzinfo=ist), 100, "dispatch-1") == [item]
     body = stub.calls(DISPATCH)[0]
-    assert body["asOf"] == "2026-12-23T04:30:00+00:00" and body["limit"] == 50
+    assert body["dueBefore"] == "2026-12-23T04:30:00Z" and body["limit"] == 100
+    assert "asOf" not in body and body["RequestInfo"]["msgId"] == "dispatch-1"
 
 
-def test_dispatch_needs_a_list(stub):
-    stub.script(DISPATCH, (200, {"runs": "RUN-1"}))
-    with pytest.raises(ServiceError, match="no list of runs"):
-        client(stub).dispatch(__import__("datetime").datetime.now(), 10, "d")
+def test_dispatch_accepts_ended_and_suspended_only(stub):
+    from datetime import datetime, timezone
+    stub.script(DISPATCH, (200, {"dispatched": [], "ended": [SCHEDULE_A], "suspended": [SCHEDULE_B]}))
+    assert client(stub).dispatch(datetime.now(timezone.utc), 1, "d") == []
+
+
+@pytest.mark.parametrize("answer, missing", [
+    ({"dispatched": "RUN", "ended": [], "suspended": []}, "dispatched"),
+    ({"runs": [{"runId": RUN_A}]}, "dispatched"),
+    ({"dispatched": [], "ended": None, "suspended": []}, "ended"),
+    ({"dispatched": [], "ended": []}, "suspended"),
+    ([], "dispatched"),
+])
+def test_dispatch_needs_three_lists(stub, answer, missing):
+    from datetime import datetime, timezone
+    stub.script(DISPATCH, (200, answer))
+    with pytest.raises(ServiceError, match=f"no {missing} list") as err:
+        client(stub).dispatch(datetime.now(timezone.utc), 10, "d")
+    assert RUN_A not in str(err.value)
+
+
+@pytest.mark.parametrize("limit", [0, 1001, True, "100"])
+def test_dispatch_refuses_limit_outside_contract(stub, limit):
+    from datetime import datetime, timezone
+    with pytest.raises(ValueError, match="between 1 and 1000"):
+        client(stub).dispatch(datetime.now(timezone.utc), limit, "d")
+    assert stub.calls(DISPATCH) == []
 
 
 # ---------------------------------------------------------------- rules
@@ -225,19 +262,33 @@ def test_parse_request_refuses(conf, message):
 
 
 def test_trigger_plan():
-    runs = [
-        {"runId": "RUN-1", "tenantId": "xx", "workflowRunId": "report__RUN-1__2", "triggeredAtMs": 10},
-        {"runId": "RUN-1", "workflowRunId": "report__RUN-1__2"},   # repeated: once only
-        {"runId": "RUN-2"},                                         # no workflow id: derived
-        {"runId": "bad id"}, "RUN-3", {"runId": "RUN-4", "workflowRunId": "has space"},
-        {"runId": "RUN-5", "tenantId": "../x", "triggeredAtMs": -1},
+    items = [
+        dispatched(RUN_A),
+        dispatched(RUN_A, schedule_id=SCHEDULE_B),            # same run again: once only
+        dispatched(RUN_B, tenant="tenant-b", created=False),  # existed already: still triggered
+        dispatched("bad id"), "not an object",
+        dispatched("4fad5c6e-7a8b-4c9d-8e3f-4a5b6c7d8e9f", tenant="../x"),
+        {"runId": "5abe6d7f-8b9c-4dae-9f4a-5b6c7d8e9fa0"},   # no tenantId
+        {**dispatched("6bcf7e8a-9cad-4ebf-8a5b-6c7d8e9fa0b1"), "workflowRunId": "x"},
     ]
-    assert trigger_plan(runs, at_ms=99) == [
-        {"trigger_run_id": "report__RUN-1__2", "conf": {"runId": "RUN-1", "tenantId": "xx", "triggeredAtMs": 10}},
-        {"trigger_run_id": "report__RUN-2", "conf": {"runId": "RUN-2", "triggeredAtMs": 99}},
-        {"trigger_run_id": "report__RUN-5", "conf": {"runId": "RUN-5", "triggeredAtMs": 99}},
+    assert trigger_plan(items, at_ms=99) == [
+        {"trigger_run_id": f"report__{RUN_A}", "conf": {"runId": RUN_A, "tenantId": "tenant-a", "triggeredAtMs": 99}},
+        {"trigger_run_id": f"report__{RUN_B}", "conf": {"runId": RUN_B, "tenantId": "tenant-b", "triggeredAtMs": 99}},
+        {"trigger_run_id": "report__6bcf7e8a-9cad-4ebf-8a5b-6c7d8e9fa0b1",
+         "conf": {"runId": "6bcf7e8a-9cad-4ebf-8a5b-6c7d8e9fa0b1", "tenantId": "tenant-a", "triggeredAtMs": 99}},
     ]
     assert trigger_plan([]) == []
+
+
+def test_trigger_plan_needs_a_list():
+    with pytest.raises(ServiceError, match="no dispatched list"):
+        trigger_plan({"runId": RUN_A})
+
+
+def test_trigger_plan_logs_positions_only(caplog):
+    trigger_plan([dispatched("bad id; drop", tenant="tenant-secret")], at_ms=1)
+    assert "dispatched item 0" in caplog.text
+    assert "bad id" not in caplog.text and "tenant-secret" not in caplog.text
 
 
 def test_seconds_since():

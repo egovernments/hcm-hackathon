@@ -42,6 +42,8 @@ CONF_KEYS = ("runId", "tenantId", "triggeredAtMs", "expectedRows", "expectedSeco
 
 RETRY_STATUSES = frozenset({408, 425, 429})
 
+DISPATCH_LIMIT_MAX = 1000
+
 
 # ---------------------------------------------------------------- settings
 
@@ -78,7 +80,7 @@ class Settings:
     max_run_attempts: int = 3
     max_active_runs: int = 2
     dispatch_cron: str = "*/5 * * * *"
-    dispatch_limit: int = 50
+    dispatch_limit: int = 100
     execute_path: str = "/internal/reports/_execute"
     status_path: str = "/internal/reports/_status"
     dispatch_path: str = "/internal/schedules/_dispatch"
@@ -90,6 +92,9 @@ class Settings:
         cron = env.get("REPORT_DISPATCH_CRON", "").strip() or d.dispatch_cron
         if len(cron.split()) != 5 and not cron.startswith("@"):
             raise ValueError("REPORT_DISPATCH_CRON must be a cron expression with five fields")
+        dispatch_limit = _env_int(env, "REPORT_DISPATCH_LIMIT", d.dispatch_limit)
+        if dispatch_limit > DISPATCH_LIMIT_MAX:
+            raise ValueError(f"REPORT_DISPATCH_LIMIT must be at most {DISPATCH_LIMIT_MAX}")
         return cls(
             timeout_seconds=_env_int(env, "REPORT_SERVICE_TIMEOUT_SECONDS", d.timeout_seconds),
             http_attempts=_env_int(env, "REPORT_SERVICE_HTTP_ATTEMPTS", d.http_attempts),
@@ -100,7 +105,7 @@ class Settings:
             max_run_attempts=_env_int(env, "REPORT_RUN_MAX_ATTEMPTS", d.max_run_attempts),
             max_active_runs=_env_int(env, "REPORT_GENERATE_MAX_ACTIVE_RUNS", d.max_active_runs),
             dispatch_cron=cron,
-            dispatch_limit=_env_int(env, "REPORT_DISPATCH_LIMIT", d.dispatch_limit),
+            dispatch_limit=dispatch_limit,
             execute_path=_env_path(env, "REPORT_SERVICE_EXECUTE_PATH", d.execute_path),
             status_path=_env_path(env, "REPORT_SERVICE_STATUS_PATH", d.status_path),
             dispatch_path=_env_path(env, "REPORT_SERVICE_DISPATCH_PATH", d.dispatch_path),
@@ -264,40 +269,35 @@ def seconds_since(triggered_at_ms: int | None, at_ms: int | None = None) -> floa
     return round(((now_ms() if at_ms is None else at_ms) - triggered_at_ms) / 1000, 1)
 
 
-def trigger_plan(runs: Any, at_ms: int | None = None) -> list[dict[str, Any]]:
-    """One report_generate trigger per due run, for TriggerDagRunOperator.expand_kwargs.
+def trigger_plan(dispatched: Any, at_ms: int | None = None) -> list[dict[str, Any]]:
+    """One report_generate trigger per dispatched run, for TriggerDagRunOperator.expand_kwargs.
 
-    The DAG run id is the run's workflowRunId from the service, else report__<runId>,
-    so a run that was triggered already is skipped. Malformed entries are skipped and
-    logged by position only.
+    The DAG run id is report__<runId>, so a run that was triggered already is skipped; that
+    is why runs the service reports with created false are triggered too. Malformed entries
+    are skipped and logged by position only.
     """
-    if not isinstance(runs, list):
-        raise ServiceError("dispatch: response has no list of runs")
+    if not isinstance(dispatched, list):
+        raise ServiceError("dispatch: response has no dispatched list")
     at_ms = now_ms() if at_ms is None else at_ms
     plan: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for i, run in enumerate(runs):
-        if not isinstance(run, Mapping):
-            log.warning("due run %d is not an object; skipped", i)
+    for i, item in enumerate(dispatched):
+        if not isinstance(item, Mapping):
+            log.warning("dispatched item %d is not an object; skipped", i)
             continue
-        run_id = run.get("runId")
+        run_id = item.get("runId")
         if not isinstance(run_id, str) or not RUN_ID_RE.match(run_id):
-            log.warning("due run %d has no usable runId; skipped", i)
+            log.warning("dispatched item %d has no usable runId; skipped", i)
             continue
-        workflow_run_id = run.get("workflowRunId") or f"report__{run_id}"
-        if not isinstance(workflow_run_id, str) or not WORKFLOW_RUN_ID_RE.match(workflow_run_id):
-            log.warning("due run %d has an unusable workflowRunId; skipped", i)
+        tenant = item.get("tenantId")
+        if not isinstance(tenant, str) or not TENANT_ID_RE.match(tenant):
+            log.warning("dispatched item %d has no usable tenantId; skipped", i)
             continue
+        workflow_run_id = f"report__{run_id}"
         if workflow_run_id in seen:
             continue
         seen.add(workflow_run_id)
-        conf: dict[str, Any] = {"runId": run_id}
-        tenant = run.get("tenantId")
-        if isinstance(tenant, str) and TENANT_ID_RE.match(tenant):
-            conf["tenantId"] = tenant
-        triggered = run.get("triggeredAtMs")
-        ok = isinstance(triggered, int) and not isinstance(triggered, bool) and triggered >= 0
-        conf["triggeredAtMs"] = triggered if ok else at_ms
+        conf = {"runId": run_id, "tenantId": tenant, "triggeredAtMs": at_ms}
         plan.append({"trigger_run_id": workflow_run_id, "conf": conf})
     return plan
 
@@ -407,15 +407,22 @@ class ReportServiceClient:
         data = self._post("run status", self._settings.status_path, _ids(run_id, tenant_id), correlation_id)
         return RunState.from_response(data, run_id)
 
-    def dispatch(self, as_of: datetime, limit: int, correlation_id: str) -> list[Any]:
-        """Due schedules become runs in the service (one per schedule and due time); the
-        answer lists the runs to trigger, with QUEUED runs whose trigger never reached
-        Airflow."""
-        as_of_utc = datetime.fromtimestamp(as_of.timestamp(), tz=timezone.utc)
+    def dispatch(self, due_before: datetime, limit: int, correlation_id: str) -> list[Any]:
+        """Due schedules become runs in the service, one per schedule and due time, so
+        repeating the call creates nothing new. Returns the dispatched items; schedules
+        the service ended or suspended are only counted in the log."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= DISPATCH_LIMIT_MAX:
+            raise ValueError(f"dispatch limit must be between 1 and {DISPATCH_LIMIT_MAX}")
+        due_before_utc = datetime.fromtimestamp(due_before.timestamp(), tz=timezone.utc)
         data = self._post("dispatch", self._settings.dispatch_path,
-                          {"asOf": as_of_utc.isoformat(timespec="seconds"), "limit": limit},
+                          {"dueBefore": due_before_utc.isoformat(timespec="seconds").replace("+00:00", "Z"),
+                           "limit": limit},
                           correlation_id)
-        runs = data.get("runs") if isinstance(data, Mapping) else None
-        if not isinstance(runs, list):
-            raise ServiceError("dispatch: response has no list of runs")
-        return runs
+        lists = {key: data.get(key) if isinstance(data, Mapping) else None
+                 for key in ("dispatched", "ended", "suspended")}
+        for key, value in lists.items():
+            if not isinstance(value, list):
+                raise ServiceError(f"dispatch: response has no {key} list")
+        log.info("dispatch: %d dispatched, %d ended, %d suspended",
+                 len(lists["dispatched"]), len(lists["ended"]), len(lists["suspended"]))
+        return lists["dispatched"]
