@@ -5,7 +5,7 @@ Phone tests (Moto, Chrome, ElevenLabs `scribe_v3_live`) found three faults:
 phantom words, late beeps and repeated "Signal lost, reconnecting".
 All three are fixed in `web/voice` and `config/speech-glossary.json`.
 Before every commit, `npm run lint`, `npm run typecheck` and `npm test` passed.
-After merging the latest `dastak`, `npm test` runs 205 tests: 203 pass and
+After merging the latest `dastak` (up to ea387d8), `npm test` runs 221 tests: 219 pass and
 2 live tests skip.
 
 **Not yet checked on the phone.** Everything below was measured on a laptop
