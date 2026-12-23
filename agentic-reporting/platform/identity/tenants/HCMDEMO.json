@@ -4,7 +4,7 @@
   "label": "Demo country health campaigns",
   "dataTenant": "ng.state",
   "madeUpPeople": true,
-  "$people": "Made up. Usernames are the ids services/share already uses; roles and areas follow docs/ux/ROLES.md and platform/access/people.demo.yaml. broken: true marks sign-ins that must get no data.",
+  "$people": "Made up. Usernames are the ids services/share already uses; roles and areas follow platform/access/README.md and platform/access/people.demo.yaml. broken: true marks sign-ins that must get no data.",
   "people": [
     { "username": "national",     "name": "Ngozi",   "roles": ["national"],   "areas": ["*"], "campaigns": ["*"] },
     { "username": "state",        "name": "Aminata", "roles": ["state"],      "areas": ["Zemebodor"], "campaigns": ["*"] },

@@ -36,7 +36,7 @@ tenants:
     differences: {}
 
 # ------------------------------------------------------------------------------------------------------------------
-# Open questions (docs/ux/ROLES.md). `now` is what applies today, and it is the stricter answer unless it says otherwise.
+# Open questions (platform/access/README.md). `now` is what applies today, and it is the stricter answer unless it says otherwise.
 # ------------------------------------------------------------------------------------------------------------------
 open_questions:
   district_may_send_to_partners:

@@ -117,7 +117,7 @@ Every person, place and figure here is made up, so today these limits expose not
 - **Hours of one worker:** staff roles can still see times of day that belong to a single field worker, such as working hours and phone syncs. This must be closed before real data comes in.
 - **Preview of a partner version:** when a national officer previews one in the editor, the preview uses their own figures. The downloaded file uses partner figures.
 - **Partner versions:** some held-back figures can still be worked out from the ones shown, so no real partner should get an account yet.
-- **Temporary files:** the export service draws files in the system's shared temporary folder. Run it on a machine or in a container of its own. A private folder follows in a later push.
+- **Temporary files:** while the export service draws a file, its content lies in a folder that only the service's own account can open. After a crash it stays there until the next start.
 - **Several tools on one web address** can reach each other's pages in the browser. Give Superset an address of its own.
 
 ## Licences

@@ -1,5 +1,5 @@
 // All six roles, against the running app: what each one is offered, what each one may do, and that the server refuses the rest
-// even when a page would ask for it. What is expected comes from docs/ux/ROLES.md and the policy, written here by hand on purpose.
+// even when a page would ask for it. What is expected comes from platform/access/README.md and the policy, written here by hand on purpose.
 // Everyone sends one test to themselves (test inbox) and starts one schedule. It removes what it made.
 import assert from "node:assert/strict";
 import { NAME, tidied } from "./tidy.mjs";

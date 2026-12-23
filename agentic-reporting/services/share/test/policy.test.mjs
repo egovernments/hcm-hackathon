@@ -5,7 +5,7 @@ import { setting } from "../rules.mjs";
 import { setup } from "./helpers.mjs";
 
 const roles = ["national", "state", "district", "supervisor", "partner", "analyst"];
-const table = { // docs/ux/ROLES.md
+const table = { // platform/access/README.md
   "report.create": "yyyyyy", "template.create": "yyyyyy", schedule: "yyyyyy", export: "yyyyyy", "share.app": "yyyy-y", "share.email": "yyy--y", "share.everyone": "yyy--y",
   "share.partner": "yy----", "schedule.others": "yyy--y", "template.submit": "yyy--y", "template.approve": "yy----", "metric.propose": "yyyy-y", "metric.approve": "yy----", "audit.all": "y----y",
 };

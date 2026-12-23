@@ -1,4 +1,4 @@
-// Short signed tickets, so a scheduled run can ask for each absent person's own numbers. The format is the data service's (platform/access/data-service/README.md).
+// Short signed tickets, so a scheduled run can ask for each absent person's own numbers. The format is the data service's (platform/access/README.md).
 // Made only by the scheduler, for schedules of signed-in people, one per reader. Never made while answering a request, never returned, stored or logged.
 import { createPrivateKey, randomUUID, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
