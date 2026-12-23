@@ -32,8 +32,8 @@ set of boundary codes. It reads no rows, names, ids or exact coordinates, and it
 below a minimum, 5 by default (`RECORDS_MIN_COUNT`), so one household or person is never shown alone. The minimum is applied
 before any sum, so every figure returned is a sum of counts that were each at or above it. Counts of a campaign's
 own delivery tasks, where the caller chooses the projects and the dates, are also rounded down to a multiple of
-the minimum, so two answers cannot be subtracted to show a few tasks. Before any records query the service makes
-one household search with the caller's own sign-in; if HCM refuses it, no counts are returned.
+the minimum, so subtracting two answers cannot give a count below the minimum. Before any records query the
+service makes one household search with the caller's own sign-in; if HCM refuses it, no counts are returned.
 
 **Nothing stored.** No database and no files of its own. Trees and record counts are held in memory for a limited
 time (15 minutes by default) and are gone when the service stops. Projects are not kept at all. The service has no
@@ -47,4 +47,6 @@ and coordinates (which are in the sea). Nothing from a real environment is commi
 database and the caller is checked against one home tenant named in settings, not against the copied tenant.
 Counts of address records cover everything filed under a boundary code, not one campaign or date; only task counts
 are tied to a campaign and its dates. An exact count of address records and a rounded count of tasks for the same
-place can be put side by side, which shows a range for the other records there, not a count.
+place can be put side by side, which shows a range for the other records there, not a count. A change between
+two answers about tasks can still show that something was filed in a cell in that period, though not how much;
+the fix is to count tasks in fixed periods and accept only date windows aligned to them, which is not built.

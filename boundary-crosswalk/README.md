@@ -451,8 +451,10 @@ curl -s localhost:8080/footprint -H 'content-type: application/json' -d '{
 - **Task counts are rounded down** to a multiple of the minimum, after the minimum is
   applied, and the response says so in `countsAre`. A caller chooses the projects and the
   dates, so without this two answers a day apart, or for two overlapping sets of projects,
-  could be subtracted to show a few tasks. With it the difference of any two answers is
-  zero or at least the minimum. Shares computed from task counts are slightly coarser for it.
+  could be subtracted to give a count of a few tasks. With it, subtracting two answers
+  cannot give a count below the minimum. A change between two answers can still show that
+  something was filed in a cell in that period (see "Limits and gaps"). Shares computed
+  from task counts are slightly coarser for it.
 - **Observed, not intended** is answered by code: tasks whose boundary code is outside the
   boundary of the project they belong to, counted per code, with the minimum applied.
 - The same kind works in `/compare` (each project or campaign by its own tasks) and in
@@ -552,11 +554,16 @@ HCM's and the database's own error text is never passed on or logged.
   where the tenant has them, and get `comparable: false` otherwise.
 - "Observed, not intended" is answered only for `recordsKind` `tasks`. For the other kinds it
   is `null`: they are read only for the subject's own boundary codes.
-- Subtraction across requests is closed in two places and open in one. Household and
-  all-record counts are released together, and task counts are rounded, so neither can be
-  subtracted from an answer of its own kind to show a few records. An exact count of all
-  address records and a rounded task count for the same place can still be put side by
-  side; that shows a range of the other records there, not a count.
+- Subtraction across requests is limited, not closed. Household and all-record counts are
+  released together, and task counts are rounded, so subtracting two answers of the same
+  kind cannot give a count below the minimum. Two things remain:
+  - A change between two task answers can still show that something was filed in a cell
+    in that period. A cell with nine tasks through one day and ten through the next is
+    shown as 5 and then 10, which tells that at least one task was filed there that day,
+    though not how many. The fix is to count tasks in fixed periods and accept only windows
+    aligned to them; that is not built.
+  - An exact count of all address records and a rounded task count for the same place can
+    be put side by side; that shows a range of the other records there, not a count.
 - The task summary is not kept between requests, because it depends on the projects and
   the dates asked for.
 - An observed footprint shows where records were filed, not where the boundary is. An area

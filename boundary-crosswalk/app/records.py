@@ -297,10 +297,11 @@ def observed_from_tasks(
     per boundary code that were filed outside the boundary of the project they belong to
     ("observed, not intended").
 
-    A caller chooses the projects and the dates, so two answers could be subtracted to show
-    a few tasks. Every count is therefore rounded down to a multiple of the minimum after
-    the minimum is applied: the difference of two answers is then zero or at least the
-    minimum, whatever was asked."""
+    A caller chooses the projects and the dates, so two answers could be subtracted to give
+    a count of a few tasks. Every count is therefore rounded down to a multiple of the
+    minimum after the minimum is applied: subtracting two answers then cannot give a count
+    below the minimum. A change between two answers can still show that something was filed
+    in a cell in that period; only fixed periods with aligned windows would prevent that."""
 
     def rounded(count: int) -> int:
         return count - count % minimum
