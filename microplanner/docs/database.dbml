@@ -167,6 +167,8 @@ Table location {
   sheet_row_id text [ref: > sheet_row.id]
   point geometry(Point,4326)
   point_source text [note: 'file | hcm | golden_set | village | facility | user']
+  added_by text [note: 'the user who added it; empty: from a file']
+  moved_by text [note: 'settlements: the user who chose the site; empty: the file says so']
   created_at timestamptz [not null, default: `now()`]
 }
 
@@ -307,7 +309,7 @@ Table integrity_check {
   passed bool [not null]
   expected jsonb
   actual jsonb
-  failures jsonb
+  failures jsonb [not null]
   change_log_seq int [not null]
   ran_at timestamptz [not null, default: `now()`]
   indexes { (microplan_id, run, check_name) [unique] }
@@ -320,10 +322,9 @@ Table microplan_output {
   format text [not null, note: 'package_json | xlsx | hcm_export']
   integrity_run int [not null]
   change_log_seq int [not null]
-  quality_score numeric
-  file_path text
-  sha256 text
-  status text [not null, note: 'building | ready | failed']
+  quality_score numeric [not null]
+  file_path text [not null]
+  sha256 text [not null, note: 'compared on every download']
   created_by text [not null]
   created_at timestamptz [not null, default: `now()`]
   indexes { (microplan_id, version, format) [unique] }

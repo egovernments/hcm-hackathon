@@ -13,7 +13,7 @@
 > | L2 Mapping | Ch 3 `sheet_row` (clean) · Ch 4 `column_mapping` · Ch 5 `value_mapping` | built |
 > | L3 Boundaries | Ch 6 `boundary_match` (and `microplan.level_map`) | built |
 > | L4 Plan | Ch 7 `location` · Ch 8 `location_value` · Ch 9 `plan_assumption` | built |
-> | L5 Review + output | Ch 13 `integrity_check`, `microplan_output` (and editing an issue's fix) | |
+> | L5 Review + output | Ch 13 `integrity_check`, `microplan_output` (and editing an issue's fix, adding and moving places) | built |
 > | L6 Outside data | Ch 10 `reference_dataset`, `reference_point`, `reference_value` | |
 >
 > The same example runs through every chapter: the village **Kalgoa 1** in **HA Alpha**.
@@ -229,7 +229,7 @@ draft ──► mapping_review ──► engine_running ──► issue_review �
             columns, Ch 4–5)    no user action)    user decides)    package ready)
 ```
 
-The status can go backwards: a new upload during `issue_review` sends the plan back to `mapping_review`.
+The status can go backwards: a new upload during `issue_review` sends the plan back to `mapping_review`, and a final plan can be opened again for review, with a reason (Ch 13.3).
 
 #### Sample rows
 
@@ -1182,6 +1182,8 @@ The old `site_catchment` table is now this one column.
 | `sheet_row_id` | → `sheet_row.id` | S1:4 | The file row this place came from. Empty if it wasn't in a file |
 | `point` | geometry (PostGIS) | *(empty)* | Latitude/longitude, if known |
 | `point_source` | enum | | `file` / `hcm` / `golden_set` / `village` (a site using its village's point) / `facility` (HCM facility registry) / `user` (pinned on the map) |
+| `added_by` | text | *(empty)* | The user who added the place (HCM id). Empty: it comes from a file |
+| `moved_by` | text | *(empty)* | Settlements only: the user who chose `served_by_id`. Empty: the file says who serves it |
 | `created_at` | timestamp | | |
 
 ### 7.5 Sample rows: all 11 locations of `mp_7f3a`
@@ -1222,6 +1224,17 @@ Points worth noticing:
 | Built again when the mapping, the files or the matches changed | Same as `clean_values` (Ch 3): the file is the source; the tree follows it |
 
 **Building again.** The user presses *Reopen* (or uploads a corrected file), changes the mapping, and builds again. A place is recognised by its health area and name, so it keeps its `id`, and with it the user's own numbers (Ch 8), rates (Ch 9) and decided issues (Ch 11). A health area is also recognised by its HCM code. Places that are no longer in the files are removed. If the user had set a number or a rate there, one warning (`user_numbers_lost`) lists each of them: nothing the user typed disappears silently.
+
+**What a user added or moved stays.** A rebuild follows the files, except for places with `added_by` and villages with `moved_by`:
+
+| After the rebuild | What happens |
+|---|---|
+| The files still don't have the added village | It stays, with its numbers |
+| The corrected file has it now (same HCM code, or same health area and name) | It becomes a village of the file, with the same `id`. The user's population still counts |
+| The file now names the site the user had chosen | `moved_by` is emptied: nothing to keep |
+| Its health area or site is gone | It can't be kept. One warning (`user_changes_lost`) lists each of them |
+
+**Rules for adding.** A village needs a name, a health area, a site and a population. A name that the health area already has is refused, because a rebuild couldn't tell the two apart. An HCM code is optional; it must lie in that health area and not be used yet. A site gets its numbers with its first village. Only added places can be removed: the files decide about the others.
 
 ### 7.7 What you can now answer
 
@@ -1900,6 +1913,10 @@ Every check in every chapter writes into this **one table**, so the user has one
 | Ch 7 tree | `site_values_differ` | The rows of one site name two vehicles; the first one is used | problem |
 | Ch 7 tree | `point_unusable` | Coordinates that can't be right; the village is planned without a position | problem |
 | Ch 7 tree | `user_numbers_lost` | After building again: numbers the user set for places that are gone | problem |
+| Ch 7 tree | `user_changes_lost` | After building again: added or moved places that could not be kept | problem |
+| Ch 7 tree | `site_without_villages` | A site serves no village (any more), so it has no numbers | problem |
+| Ch 7 tree | `distance_to_old_site` | A village was moved; its distance in the file is the one to its old site | problem |
+| Ch 7 build | `subtotal_differs` | A total in the file doesn't fit its villages. One issue per sheet | problem |
 | Ch 8 numbers | `population_not_positive` | Villages with 0 people. One issue lists all of them | problem |
 | Ch 8 numbers | `calculation_failed` | A formula lacks a value or a rate (blocking) | problem |
 | Ch 9 rates | `file_rate_differs` | The households in the file fit 5.3 people per household, the plan uses 5. One question per rate, not one per village; asked when the totals differ by more than 2% | problem |
@@ -1908,7 +1925,7 @@ Every check in every chapter writes into this **one table**, so the user has one
 | Ch 10 WorldPop | `area_gap_worldpop` | HA Beta +22.1% | source_gap |
 | Ch 10 buildings | `missed_settlement` / `low_site_coverage` / `add_booth` | 42 roofs, 3.2 km away | suggestion |
 | Template suggestion rules | `transport_suggestion` | motorbike → tricycle | suggestion |
-| Ch 13 final check | `totals_mismatch` | totals don't add up | problem |
+| Ch 13 final check | `totals_mismatch` | A final check failed: the numbers don't add up (blocking). Closes with the next run that passes | problem |
 
 ### 11.3 Why we need this table
 
@@ -1955,7 +1972,7 @@ Every check in every chapter writes into this **one table**, so the user has one
 | Button | What happens | `status` |
 |---|---|---|
 | **Accept** | `suggested_fix` is run as-is | `accepted` |
-| **Edit** | The fix is run with the user's own value (e.g. 1 000 instead of 1 040) | `edited` |
+| **Edit** | The fix is run with the user's own values (e.g. 1 000 instead of 1 040). What it is about can't be changed, only: `value`; for a village its name, site, population and point; for a site its name and point | `edited` |
 | **Reject** | Nothing changes. The reason is kept | `rejected` |
 
 A fix is always one of a few **commands**, the same ones the screen uses:
@@ -1964,17 +1981,26 @@ A fix is always one of a few **commands**, the same ones the screen uses:
 |---|---|---|
 | `set_override` | Set a user value | `location_value.user_value` (Ch 8) |
 | `set_assumption` | Change a rate | `plan_assumption.value` (Ch 9) |
-| `add_settlement` | Add a village: name, point, site, population | A new `location` + its `location_value` rows (Ch 7–8) *(a new command)* |
-| `move_settlement` | Serve a village from another site | `location.served_by_id` (Ch 7) *(a new command)* |
-| `add_site` | Add a booth at a point | A new `site` location *(a new command)* |
+| `add_settlement` | Add a village: name, point, site, population | A new `location` + its `location_value` rows (Ch 7–8) |
+| `move_settlement` | Serve a village from another site | `location.served_by_id` (Ch 7) |
+| `add_site` | Add a booth at a point | A new `site` location |
 
-The first two run since L4; the other three, and **Edit**, come with L5. Accepting and running the fix is one transaction: if the fix can't run, the issue stays open.
+Accepting and running the fix is one transaction: if the fix can't run, the issue stays open. On a final plan nothing can be decided; open the review again first (Ch 13.3).
+
+What a `suggested_fix` holds:
+
+```json
+{"command": "add_settlement", "name": "Tikem Sud", "health_area_id": "loc_ha_b", "served_by_id": "loc_site_b1",
+ "population": 470, "boundary_code": "TST_B_V3", "latitude": null, "longitude": null}
+{"command": "move_settlement", "location_id": "loc_dembe", "served_by_id": "loc_site_b1"}
+{"command": "add_site", "name": "Dembe booth", "health_area_id": "loc_ha_a", "latitude": 10.1, "longitude": 15.2}
+```
 
 After any command: recalculate (Ch 8), log it (Ch 12), and run the checks again. Because of `dedupe_key`, a decided issue isn't raised again. A **new** finding with a new key still appears.
 
 When a problem is gone (the user picks another code, or ignores the sheet), the engine closes the open issue itself, with `decided_by = engine`. If the problem comes back, the engine opens that same issue again. It never reopens what a **user** decided.
 
-`boundary_unmatched` has no buttons: it stands for many places, so it closes when each of them is decided in Ch 6. Accepting it by hand would also hide the places that come later.
+`boundary_unmatched`, `calculation_failed` and `totals_mismatch` have no buttons: a click would hide the problem, not solve it. They close when the places are decided (Ch 6), the missing value is set, or the final check passes.
 
 ### 11.6 Sample rows: our plan `mp_7f3a`
 
@@ -2055,7 +2081,7 @@ WHERE microplan_id = 'mp_7f3a' AND status = 'rejected';
 
 Every time **anything** changes the plan, one row is **added** to `change_log`. That includes the user clicking Accept, the AI mapping a column, and the engine recalculating. Rows are **never edited or deleted**: the log only grows.
 
-The code already does this. Every command returns an *event* (`app/domain/models.py → Event`) with who, what, before and after. This table is where those events are kept.
+Every command writes its row in the same transaction as its change (`app/services/history/change_log.py`), so neither can exist without the other.
 
 ### 12.2 Why we need this table
 
@@ -2104,10 +2130,11 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | `set_assumption` | user | `plan_assumption` (Ch 9) |
 | `compare_sources` | system | `reference_value`, `issue` (Ch 10) |
 | `set_override` / `choose_value` | user | `location_value` (Ch 8) |
-| `add_settlement` / `move_settlement` / `add_site` | user | `location` (Ch 7) *(new)* |
+| `add_settlement` / `move_settlement` / `add_site` / `remove_place` | user | `location` (Ch 7) |
 | `decide_issue` | user | `issue` (Ch 11) |
 | `recalculate` | system | `location_value.computed_value` (Ch 8) |
-| `finalise` / `export` | user | `microplan.status`, `microplan_output` (Ch 13) |
+| `finalise` | user | `integrity_check` (Ch 13), also when the run is blocked |
+| `export` | user | `microplan_output` (Ch 13) |
 
 ### 12.5 Sample rows: the story of `mp_7f3a`
 
@@ -2131,8 +2158,6 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 
 Every status move is logged too, as its own `change_status` row (e.g. `draft → mapping_review` right after
 seq 2). Those rows are left out of the table above to keep the story short.
-
-This matches what the code's pipeline records today: `receive_files → resolve_boundary → create_plan_from_ingest → recalculate → decide_issue → set_override → … → recalculate`.
 
 A proposal is one `map_column` row per sheet and one `map_value` row, with the details in `payload`. (They are two rows in the real table; the story counts them as one.) What a user changes is one row per column or value, with before and after. Without the AI, the actor is `engine`.
 
@@ -2203,7 +2228,7 @@ The user clicks **Finalise**. Before anything leaves the system:
 
 1. **The integrity checks run.** Pure code, no AI: they prove nothing was invented, lost or miscounted (D2).
 2. **If a hard check fails, or a blocking issue is open,** the plan stays in `issue_review` and the user sees why.
-3. **If everything passes,** the status becomes `final` and the **output package** is built: one versioned file with the whole plan, its numbers, its proof and its quality. An HCM-shaped export can be made from it (secondary, D12/D13).
+3. **If everything passes,** the status becomes `final` and the **output package** is built: one versioned file with the whole plan, its numbers, its proof and its quality, and the same as an Excel file. An HCM-shaped export can be made from it (secondary, D12/D13).
 
 ---
 
@@ -2221,11 +2246,11 @@ The user clicks **Finalise**. Before anything leaves the system:
 
 | # | Check | Hard? | What it proves |
 |---|---|---|---|
-| 1 | `cell_round_trip` | ✅ | Every file number in the plan equals its raw cell after its logged cleaning: `"900"` in D4 → 900. **No number was invented** |
-| 2 | `row_accounting` | ✅ | For each sheet: kept + skipped = total rows. **No row was lost** |
+| 1 | `cell_round_trip` | ✅ | Every file number in the plan equals its raw cell, read and cleaned again: `"900"` in D4 → 900. **No number was invented** |
+| 2 | `row_accounting` | ✅ | For each sheet: kept + skipped = total rows, and every kept row is a village of the plan. **No row was lost** |
 | 3 | `population_total` | ✅ | The sum of the kept rows' population = the sum of the plan's `file_value`s |
-| 4 | `difference_explained` | ✅ | Final total − file total = the sum of changes in `change_log`. **Every change has an owner** |
-| 5 | `subtotal_match` | ⚠ | Subtotal rows the file had (row 7 "Total Site Alpha 1") equal the sum of their villages |
+| 4 | `difference_explained` | ✅ | Every village whose population isn't the file's has a logged change by a user, and its number is the one of the last change. Village by village, not as one sum: after a corrected file, old changes don't add up to the difference any more. **Every change has an owner** |
+| 5 | `subtotal_match` | ⚠ | Subtotal rows the file had (row 7 "Total Site Alpha 1") equal the sum of their villages: the rows above, the site or health area they name, or the whole sheet. Already reported after the build (`subtotal_differs`), when the file can still be corrected |
 | 6 | `rollup_match` | ✅ | Each site's totals = the sum of its villages |
 | 7 | `ai_wrote_no_numbers` | ✅ | No `change_log` row by `agent` touches a number. The AI only mapped labels |
 | 8 | `no_blocking_issues` | ✅ | No open issue has `severity = blocking` (Ch 11) |
@@ -2245,9 +2270,9 @@ A **hard** (✅) check that fails blocks `final` and raises a blocking issue `to
 | `check_name` | text | population_total | 13.2 list |
 | `is_hard` | bool | true | Does a failure block `final`? |
 | `passed` | bool | true | |
-| `expected` | jsonb | `4281` | |
-| `actual` | jsonb | `4281` | |
-| `failures` | jsonb | `[]` | What exactly failed, e.g. `[{"location": "loc_x", "cell": "D9"}]` |
+| `expected` | jsonb | `4281` | What it should be: a number, or empty for `coverage` |
+| `actual` | jsonb | `4281` | What was found: a number, or `{"kept": 6, "skipped": 5}` |
+| `failures` | jsonb | `[]` | What exactly failed, e.g. `[{"location_id": "loc_x", "place": "Dembe", "cell": "D9", "in_plan": 600, "in_cell": 60}]`. 100 at most |
 | `change_log_seq` | int | 19 | The last change included, so we know which state was checked |
 | `ran_at` | timestamp | | |
 
@@ -2257,12 +2282,12 @@ The user clicks Finalise while iss_03 (Tikem Sud missing) is still open:
 
 | check_name | passed | expected | actual |
 |---|---|---|---|
-| cell_round_trip | ✅ | 0 differences | 0 |
-| row_accounting | ✅ | 11 rows | 6 kept + 5 skipped |
+| cell_round_trip | ✅ | 20 cells | 20 |
+| row_accounting | ✅ | 11 rows | 6 kept, 5 skipped |
 | population_total | ✅ | 4 281 | 4 281 |
 | difference_explained | ✅ | +140 | +140 (seq 10: Kalgoa 1 900 → 1 040) |
-| subtotal_match | ✅ | 2 331 (row 7) | 900 + 831 + 600 = 2 331 |
-| rollup_match | ✅ | | |
+| subtotal_match | ✅ | 1 total | 1 (row 7: 900 + 831 + 600 = 2 331) |
+| rollup_match | ✅ | 6 sums | 6 (people, households and nets of 2 sites) |
 | ai_wrote_no_numbers | ✅ | 0 | 0 |
 | **no_blocking_issues** | ❌ | 0 | **1 (iss_03)** |
 | coverage | ℹ | | 5 of 6 villages matched (83%) |
@@ -2296,17 +2321,23 @@ Result: **passed** → `microplan.status = final`.
 
 #### What's inside the package (`format = package_json`)
 
-These are the sections the code already builds (`app/services/export/package_builder.py`):
+The structure is the same for every campaign (`app/domain/package.py`, version 2.0). Campaign words appear only as codes, which `dictionary` explains.
 
 | Section | Holds | From |
 |---|---|---|
-| `header` | Plan id, name, tenant, template + version, area, generated at | Ch 1 |
-| `dictionary` | Every field, unit and code used | template |
-| `geography` | Areas, sites (with the villages each serves), settlements with HCM codes | Ch 7 |
-| `strategy` | Rates, formulas, lookups | Ch 9 + template |
-| `results` | Every number per place, with `origin` (file / computed / user) | Ch 8 |
+| `header` | Plan id and name, version, tenant, template + version, area, who made it final, the last change in it, the headline totals | Ch 1, 13 |
+| `dictionary` | Every measure, field, unit and code used | template |
+| `geography` | Areas, sites (with the villages each serves), settlements with HCM codes, points, who added or moved them, and what isn't a measure (terrain, vehicle) | Ch 7, 8 |
+| `strategy` | Rates and formulas | Ch 9 + template |
+| `results` | Every number per place by section (targets, commodities, workforce, logistics), with `origin` (file / computed / user), the reason, and the file's own value if another one won | Ch 8 |
 | `quality` | Score, coverage, the integrity run, all issues and their decisions | Ch 11, 13 |
-| `lineage` | For every file number: file, sheet, cell, raw text | Ch 3, 8 |
+| `lineage` | For every file number: file (with its SHA-256), sheet, cell, text as written | Ch 3, 8 |
+
+- **`rollup: true`** marks a number that is a sum already: a site's population, and the totals of the health areas and the plan. Whoever adds numbers up takes only the others.
+- **`score`** is the share of villages and sites that no open warning names. A warning about the whole plan (e.g. `file_rate_differs`) doesn't lower it; the Excel summary also shows the number of open warnings.
+- **No data about people:** only cells of columns that feed the plan are copied, and users are ids (D8).
+
+The **Excel file** is made from the package, so the two can't differ. Tabs: Summary, Sites, Villages (with a note where a user changed something), Rates, Issues, Checks.
 
 #### Columns
 
@@ -2314,24 +2345,28 @@ These are the sections the code already builds (`app/services/export/package_bui
 |---|---|---|---|
 | `id` | text | `out_01` | |
 | `microplan_id` | → `microplan.id` | mp_7f3a | |
-| `version` | int | 1 | Goes up with each export of this plan |
-| `format` | enum | `package_json` | `package_json` / `xlsx` / `hcm_export` |
+| `version` | int | 1 | One higher each time the plan is made final |
+| `format` | enum | `package_json` | `package_json` / `xlsx` / `hcm_export` (later) |
 | `integrity_run` | int | 2 | The passing run (13.2) |
-| `change_log_seq` | int | 19 | The plan's state at export |
+| `change_log_seq` | int | 19 | The last change that is in the file |
 | `quality_score` | numeric | 0.94 | From the package's `quality` section |
-| `file_path` | text | outputs/mp_7f3a/v1/package.json | |
-| `sha256` | text | `5d2a…f0` | |
-| `status` | enum | `ready` | `building` / `ready` / `failed` |
+| `file_path` | text | outputs/mp_7f3a/v1/out_01.json | A key of the file storage. Never returned by the API |
+| `sha256` | text | `5d2a…f0` | Compared on every download: a file that was changed is not handed out |
 | `created_by` | text | u_91c2 | |
 | `created_at` | timestamp | | |
 
+There is no status: the files are written in the same transaction as `final`. A final plan always has its files, and if one can't be stored, the plan isn't final.
+
 #### Sample rows
 
-| id | version | format | integrity_run | change_log_seq | status |
-|---|---|---|---|---|---|
-| out_01 | 1 | package_json | 2 | 19 | ready |
-| out_02 | 1 | xlsx | 2 | 19 | ready |
-| out_03 | 1 | hcm_export | 2 | 19 | *later* |
+| id | version | format | integrity_run | change_log_seq |
+|---|---|---|---|---|
+| out_01 | 1 | package_json | 2 | 19 |
+| out_02 | 1 | xlsx | 2 | 19 |
+
+#### Changing a final plan
+
+A final plan can't be changed. If the district counts again, the user opens the review once more and says why: `final` → `issue_review`. The next Finalise runs all checks again and makes **version 2**. Version 1 stays as it was and can still be downloaded, so it is always clear what the district received.
 
 #### The final numbers in `out_01` (results, short)
 

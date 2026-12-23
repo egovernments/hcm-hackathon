@@ -21,7 +21,7 @@ docker compose up -d db          # Postgres + PostGIS on localhost:5433
 uv run alembic upgrade head      # create the tables
 
 uv run pytest                    # uses its own database, microplanner_test
-uv run python scripts/demo_L4.py # the current layer's demo (its own database, microplanner_demo)
+uv run python scripts/demo_L5.py # the current layer's demo (its own database, microplanner_demo)
 
 uv run uvicorn app.api.main:app --reload   # http://localhost:8000/docs
 ```
@@ -66,6 +66,25 @@ curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
 curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
     -d '{"value": 40}' $API/rates/nets_per_bale
 curl -X POST -H "X-User-Id: u_91c2" $API/plan/reopen            # back to the mapping; build again after it
+```
+
+Add a village the file missed, or let another site serve one. A rebuild keeps these changes.
+
+```bash
+curl -X POST -H "X-User-Id: u_91c2" -H "Content-Type: application/json" $API/plan/settlements \
+    -d '{"name": "Tikem Sud", "health_area_id": "<id>", "served_by_id": "<site id>", "population": 470,
+         "reason": "Missing in the file"}'                       # /plan/sites adds a site
+curl -X PATCH -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
+    -d '{"served_by_id": "<site id>", "reason": "Closer"}' $API/plan/locations/<village id>
+```
+
+Finalise when nothing blocking is open. The answer says which of the nine checks failed, or lists the files.
+
+```bash
+curl -X POST -H "X-User-Id: u_91c2" $API/finalise
+curl -OJ $API/outputs/<output id>/file                          # the package (JSON) or the Excel file
+curl -X POST -H "X-User-Id: u_91c2" -H "Content-Type: application/json" \
+    -d '{"reason": "Two villages were counted again"}' $API/reopen-review   # change it; makes version 2
 ```
 
 HCM is reached at `MP_HCM_BASE_URL` (see `.env.example`). Without a running HCM, use the demo or the tests: they
