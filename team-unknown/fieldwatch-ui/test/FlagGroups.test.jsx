@@ -1,0 +1,116 @@
+// Open flags in groups on the Home page. All data is made up.
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ToastProvider } from "../src/components/ui.jsx";
+import { FlagGroups } from "../src/components/FlagGroups.jsx";
+import { useGroups } from "../src/hooks/fieldwatch/index.js";
+import { FieldWatchService as S } from "../src/services/fieldwatch/FieldWatchService.js";
+import { ApiError } from "../src/services/errors.js";
+
+vi.mock("../src/services/fieldwatch/FieldWatchService.js", () => ({ FieldWatchService: { groups: vi.fn(), group: vi.fn(), decideGroup: vi.fn() } }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const flags = Array.from({ length: 21 }, (_, i) => ({
+  id: i + 1, rowVersion: 3, ruleId: "R-T", title: "Made-up rule", workerRef: `W-${i + 1}`, measured: 50 - i, threshold: 24, status: "NEW", canAct: true,
+}));
+const BIG = {
+  id: 7, tenantId: "aa", kind: "AREA", lane: "QUICK_CHECK", ruleIds: ["R-T"], title: "Made-up rule", severity: "medium", status: "NEW", areaPath: "d/a1/",
+  day: "2026-01-15", openFlags: 21, workers: 21, measuredMin: 30, measuredMax: 50, threshold: 24, canAct: true, allowedActions: ["START_REVIEW", "DISMISS"],
+  sampleFrom: 20, innocentReason: "Made-up innocent reason.",
+};
+const OTHER = { ...BIG, id: 8, kind: "WORKER", workerRef: "W-90", title: "Second made-up rule", openFlags: 2, workers: 1 };
+const SINGLE = { ...BIG, id: undefined, flagId: 99, kind: "SINGLE", lane: "DO_NOW", workerRef: "W-99", openFlags: 1, workers: 1, title: "Lone flag" };
+const LIST = {
+  TotalCount: 3, Cases: [SINGLE, BIG, OTHER],
+  Lanes: [{ lane: "DO_NOW", cases: 1, flags: 1 }, { lane: "QUICK_CHECK", cases: 2, flags: 23 }, { lane: "CAN_WAIT", cases: 0, flags: 0 }],
+};
+const detail = (id) => (id === 7 ? { ...BIG, flags, sample: [1, 6, 11, 16, 21] } : { ...OTHER, flags: flags.slice(0, 2), sample: [1, 2] });
+
+function List() {
+  return <FlagGroups query={useGroups("", true)} now={null} tz="Asia/Kolkata" empty="open" />;
+}
+const show = (at = "/") => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter initialEntries={[at]}><ToastProvider><List /></ToastProvider></MemoryRouter>
+  </QueryClientProvider>,
+);
+const line = (name) => screen.findByRole("button", { name });
+
+beforeEach(() => {
+  S.groups.mockResolvedValue(LIST);
+  S.group.mockImplementation(async (id) => detail(id));
+});
+
+test("groups open in place, one at a time, and a lone flag links to its page", async () => {
+  show();
+  fireEvent.click(await line(/^Made-up rule/));
+  expect(await screen.findByText("Look at these 5 of 21 first")).toBeTruthy();
+  expect(screen.getAllByRole("checkbox").length).toBe(5);
+  fireEvent.click(screen.getByRole("button", { name: "Show all 21 flags" }));
+  expect(screen.getAllByRole("checkbox").length).toBe(21);
+  fireEvent.click(await line(/^Second made-up rule/));
+  await screen.findByText("All 2 flags");
+  expect((await line(/^Made-up rule/)).getAttribute("aria-expanded")).toBe("false");
+  expect(screen.getByRole("link", { name: /Lone flag/ }).getAttribute("href")).toBe("/flags/99");
+  expect(screen.queryByText("Can wait")).toBeNull();
+});
+
+test("a large dismissal needs a reason, a note and the sample; an unticked flag is taken out; then the next group opens", async () => {
+  S.decideGroup.mockResolvedValue({ Decided: flags.slice(1).map((f) => f.id), Skipped: [], TakenOut: [1], Case: null });
+  show("/?group=7"); // as when coming back from a flag's page
+  fireEvent.click((await screen.findAllByRole("checkbox"))[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss (20)" }));
+  const dialog = within(screen.getByRole("dialog"));
+  const save = dialog.getByRole("button", { name: "Dismiss 20 flags" });
+  fireEvent.click(save);
+  expect(dialog.getByText("Reason is required.")).toBeTruthy();
+  expect(dialog.getByText("Note is required.")).toBeTruthy();
+  expect(dialog.getByText(/Look at the sample flags first/)).toBeTruthy();
+  expect(S.decideGroup).not.toHaveBeenCalled();
+
+  fireEvent.click(dialog.getByLabelText("Recorded later in bulk"));
+  fireEvent.change(dialog.getByRole("textbox"), { target: { value: " Typed in later " } });
+  fireEvent.click(dialog.getByLabelText(/I looked at the 5 sample flags/));
+  fireEvent.click(save);
+  await waitFor(() => expect(S.decideGroup).toHaveBeenCalled());
+  const sent = S.decideGroup.mock.calls[0][0];
+  expect(sent.flags.map((f) => f.id)).toEqual(flags.slice(1).map((f) => f.id));
+  expect(sent).toMatchObject({ takeOut: [1], sampleChecked: true, workflow: { action: "DISMISS", reasonCode: "BULK_ENTRY", comments: "Typed in later" } });
+  expect(await screen.findByText("Dismissed 20 flags. 1 flag taken out and still open.")).toBeTruthy();
+  await waitFor(() => expect(document.activeElement.textContent).toContain("Second made-up rule"));
+});
+
+test("flags that were left as before are named, with the reason", async () => {
+  S.decideGroup.mockResolvedValue({ Decided: [2], Skipped: [{ id: 1, reason: "CHANGED" }], TakenOut: [], Case: { ...OTHER, openFlags: 2 } });
+  show("/?group=8");
+  fireEvent.click(await screen.findByRole("button", { name: "Start review (2)" }));
+  expect(await screen.findByText(/#1: changed while you were looking/)).toBeTruthy();
+});
+
+test("a failed save keeps what was typed", async () => {
+  S.decideGroup.mockRejectedValue(new ApiError(0, { code: "NETWORK", message: "Cannot reach the engine." }));
+  show("/?group=8");
+  fireEvent.click(await screen.findByRole("button", { name: "Dismiss (2)" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.queryByRole("checkbox")).toBeNull(); // a small group needs no sample
+  fireEvent.click(dialog.getByLabelText("GPS error"));
+  fireEvent.change(dialog.getByRole("textbox"), { target: { value: "Poor signal" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Dismiss 2 flags" }));
+  expect(await dialog.findByText("Cannot reach the engine.")).toBeTruthy();
+  expect(dialog.getByRole("textbox").value).toBe("Poor signal");
+});
+
+test("20 lines a page, and the page follows the group that opens", async () => {
+  const many = Array.from({ length: 25 }, (_, i) => ({ ...OTHER, id: i + 1, title: `Group ${i + 1}.` }));
+  S.groups.mockResolvedValue({ TotalCount: 25, Cases: many, Lanes: [{ lane: "QUICK_CHECK", cases: 25, flags: 50 }] });
+  S.group.mockImplementation(async (id) => ({ ...detail(8), id }));
+  show("/?group=20");
+  fireEvent.click(await screen.findByRole("button", { name: "Next group" }));
+  expect(await screen.findByText("21–25 of 25")).toBeTruthy();
+  await waitFor(() => expect(document.activeElement.textContent).toContain("Group 21."));
+  fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+  expect(screen.getByText("1–20 of 25")).toBeTruthy();
+  expect(screen.queryByText("Group 21.")).toBeNull();
+});

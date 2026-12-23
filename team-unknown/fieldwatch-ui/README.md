@@ -249,3 +249,8 @@ hooks move as they are (React Query is already used there), pages become the
 module's routes, `ui.jsx` components are replaced by
 `@egovernments/digit-ui-components`, and sign-in moves to the console's
 employee login with roles mapped to the three levels.
+
+## Grouped flags
+
+The Home page shows open flags in groups when the engine has `/case/v1/_search`; the switch above the list goes back to single flags. The
+in-browser mock has no groups, so there the list looks as before.
