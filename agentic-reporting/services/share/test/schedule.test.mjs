@@ -90,6 +90,9 @@ test("after an outage only the latest run counts, and an old one is marked misse
   assert.deepEqual((await s.call("district", "GET", `/schedules/${id}/runs`)).body.runs.map((x) => x.status).sort(), ["missed", "sent"]);
   await s.goto("2026-12-26T20:00:00Z"); assert.equal(s.sent.length, 1, "14 hours late is too late");
 });
+test("a limit is written as it was typed; the share beside it has its decimal", () => {
+  assert.deepEqual([0.7, 0.725, 0.07, 1, 0.29].map((v) => M.formatLimit(v, "percent")), ["70%", "72.5%", "7%", "100%", "29%"]); assert.equal(M.formatValue(0.7, "percent"), "70.0%"); assert.equal(M.formatLimit(12, "number"), "12");
+});
 test("a condition sends when an area newly meets it, only to people who cover it, never on tiny numbers", async (t) => {
   const s = await setup(); t.after(s.stop);
   const r = await s.make("state");
@@ -99,7 +102,7 @@ test("a condition sends when an area newly meets it, only to people who cover it
   s.data.wards.Tiny[1] = 0.1; // 12 records: too few to judge
   await s.goto("2026-12-22T06:00:00Z"); assert.equal(s.sent.length, 0); assert.equal((await last()).status, "not_met");
   s.data.wards.Pluarambo[1] = 0.6;
-  await s.goto("2026-12-23T06:00:00Z"); assert.deepEqual(s.sent.map((m) => m.to), ["state@example.org", "district-2@example.org"]); assert.match(s.sent[0].subject, /1 ward went below 70%.*Pluarambo ward \(60%\)/);
+  await s.goto("2026-12-23T06:00:00Z"); assert.deepEqual(s.sent.map((m) => m.to), ["state@example.org", "district-2@example.org"]); assert.match(s.sent[0].subject, /1 ward went below 70% .*Pluarambo ward \(60\.0%\)/);
   await s.goto("2026-12-24T06:00:00Z"); assert.equal(s.sent.length, 2, "still low is not news");
   s.data.wards.Pluarambo[1] = 0.8; await s.goto("2026-12-25T06:00:00Z"); s.data.wards.Pluarambo[1] = 0.5; await s.goto("2026-12-26T06:00:00Z"); assert.equal(s.sent.length, 4, "low again is");
   s.data.wards.Triavizu[1] = 0.5; s.mailer.fail = 99;
@@ -209,15 +212,15 @@ test("a message leads with the page's own answer, then where to look, then one l
   const s = await setup(); t.after(s.stop); Object.assign(s.data, { sites: SITES, issues: [LOW] });
   const r = await s.make("state"), send = async (to, channel = "email") => (await s.call("state", "POST", "/shares", { reportId: r.id, channel, to: [to], format: "pdf" })).body.share;
   await send("state"); await send("district");
-  assert.equal(s.sent[1].subject, "Daily: Belepim reached 75% of its target, whole campaign"); const [st, di] = s.sent.map((m) => m.text.split("\n").filter(Boolean).slice(1)); // after the report's own title
-  assert.equal(st[0], "Zemebodor reached 83% of its target. It stayed about the same in all three cycles."); assert.match(st[1], /^Look first at Belepim: 75% of its target\. F1: refusals\.$/); assert.match(st[2], new RegExp(`^Read the report \\(2 minutes\\): http://127\\.0\\.0\\.1:8518/r/${r.id}\\?v=1&as=state$`));
-  assert.match(di[0], /^Belepim reached 75%/); assert.match(di[1], /^Look first at Triavizu: 60%/); assert.ok(di[2].endsWith("?v=1&as=district"));
+  assert.equal(s.sent[1].subject, "Daily: Belepim reached 75.0% of its target, whole campaign"); const [st, di] = s.sent.map((m) => m.text.split("\n").filter(Boolean).slice(1)); // after the report's own title
+  assert.equal(st[0], "Zemebodor reached 82.7% of its target. It stayed about the same in all three cycles."); assert.match(st[1], /^Look first at Belepim: 75.0% of its target\. F1: refusals\.$/); assert.match(st[2], new RegExp(`^Read the report \\(2 minutes\\): http://127\\.0\\.0\\.1:8518/r/${r.id}\\?v=1&as=state$`));
+  assert.match(di[0], /^Belepim reached 75\.0%/); assert.match(di[1], /^Look first at Triavizu: 60\.0%/); assert.ok(di[2].endsWith("?v=1&as=district"));
   for (const m of s.sent) { assert.equal((m.text.match(/http/g) ?? []).length, 1); assert.equal((m.html.match(/<a /g) ?? []).length, 1); }
   const inbox = (await s.call("district", "GET", "/inbox")).body.messages.find((m) => m.channel === "email");
   const { readAt, ...figures } = inbox.figures; assert.ok(readAt);
   assert.deepEqual(figures, { campaign: "SMC 2026", area: "Zemebodor/Belepim", asOf: "2026-08-31", share: 0.75, done: 450, target: 600, first: { area: "Zemebodor/Belepim/Triavizu", share: 0.6 }, version: 1 }); assert.ok(inbox.link.endsWith("?v=1&as=district"));
   const sms = (await send("supervisor", "sms")).deliveries[0]; assert.equal(sms.simulated, true);
-  const text = (await s.call("supervisor", "GET", "/inbox")).body.messages.find((m) => m.channel === "sms"); assert.equal(text.size.parts, 1); assert.match(text.text, /^Triavizu reached 60% of its target\./);
+  const text = (await s.call("supervisor", "GET", "/inbox")).body.messages.find((m) => m.channel === "sms"); assert.equal(text.size.parts, 1); assert.match(text.text, /^Triavizu reached 60\.0% of its target\./);
   assert.equal((await s.call("state", "GET", `/shares?reportId=${r.id}`)).body.shares[0].figures.area, "Zemebodor", "a sending keeps the sender's own figures");
 });
 test("figures: kept for app shares, partners' small counts left out, and the owner of a report never reads a wider area's", async (t) => {
@@ -308,8 +311,8 @@ const JULY = { "2026-07-03": 6, "2026-07-04": 6, "2026-07-05": 6 };
 test("a report about certain dates says so: title, finding and dates in the subject, never the whole campaign's answer", async (t) => {
   const s = await setup(); t.after(s.stop); Object.assign(s.data, { sites: SITES, issues: [LOW] }); s.data.arrived = JULY; const r = await s.make("state", DATED);
   await s.call("state", "POST", "/shares", { reportId: r.id, channel: "email", to: ["district"], format: "pdf", note: "Please look at  this today." });
-  const m = s.sent[0]; assert.equal(m.subject, "Coverage by ward: Belepim reached 75% of its target from 3 to 5 July 2026");
-  const lines = m.text.split("\n").filter(Boolean); assert.deepEqual(lines.slice(0, 4), ["Coverage by ward, Belepim, 3 to 5 July 2026", "Belepim reached 75% of its target from 3 to 5 July 2026: 150 of 200.", "Look first at Triavizu: 60% of its target in these dates, 40 still to reach.", "State programme manager, Zemebodor says: Please look at this today."]);
+  const m = s.sent[0]; assert.equal(m.subject, "Coverage by ward: Belepim reached 75.0% of its target from 3 to 5 July 2026");
+  const lines = m.text.split("\n").filter(Boolean); assert.deepEqual(lines.slice(0, 4), ["Coverage by ward, Belepim, 3 to 5 July 2026", "Belepim reached 75.0% of its target from 3 to 5 July 2026: 150 of 200.", "Look first at Triavizu: 60.0% of its target in these dates, 40 still to reach.", "State programme manager, Zemebodor says: Please look at this today."]);
   assert.doesNotMatch(m.text, /cycle|27%/); const f = (await s.call("district", "GET", "/inbox")).body.messages.find((x) => x.channel === "email"); assert.deepEqual([f.figures.from, f.figures.to, f.figures.share, f.dates], ["2026-07-03", "2026-07-05", 0.75, "3 to 5 July 2026"]);
 });
 test("a link keeps showing the version that was sent, and the present one is there to ask for", async (t) => {
@@ -364,7 +367,7 @@ test("no records for the chosen dates: a scheduled report waits, the owner is to
   await s.goto("2026-12-22T06:30:00Z"); assert.equal((await run()).attempts, 1, "not before the hour"); for (const h of ["07", "08", "09", "10", "11"]) await s.goto(`2026-12-22T${h}:00:06Z`); // more waits than there are tries for a failure
   assert.equal(s.sent.length, 1); assert.equal((await told()).length, 1, "told once"); assert.equal((await run()).status, "running");
   s.data.arrived = JULY; s.time.at = new Date("2026-12-22T12:00:07Z"); await s.fresh(); await s.app.engine.tick();
-  assert.deepEqual(s.sent.map((m) => m.to), ["state@example.org", "district@example.org"]); assert.match(s.sent[1].subject, /Belepim reached 75%/); assert.ok(s.sent[1].attachment); assert.deepEqual([(await run()).status, (await run()).summary], ["sent", "Sent."]);
+  assert.deepEqual(s.sent.map((m) => m.to), ["state@example.org", "district@example.org"]); assert.match(s.sent[1].subject, /Belepim reached 75\.0%/); assert.ok(s.sent[1].attachment); assert.deepEqual([(await run()).status, (await run()).summary], ["sent", "Sent."]);
 });
 test("still nothing at the end of the day: only a short note, never to partners, and never a report about a gap", async (t) => {
   const s = await setup(); t.after(s.stop); s.data.sites = SITES; s.data.arrived = { "2026-07-02": 6 }; s.data.planned = {};
@@ -415,7 +418,7 @@ test("a report about two districts is about those two, for everyone; someone fro
   const s = await setup(); t.after(s.stop); s.data.sites = { ...SITES, F4: { at: ["Zemebodor", "Other", "Far"], treated: 10 } }; const lga = [{ dimension: "lga", op: "in", value: ["Belepim", "Kelodor"] }];
   const r = await s.make("state", { title: "Two districts", sections: [{ title: "By district", show: "table", query: { kind: "breakdown", dimension: "ward", measure: "success_rate", filters: lga } }] });
   await s.call("state", "POST", "/shares", { reportId: r.id, channel: "email", to: ["me", "district"], format: "pdf" });
-  assert.equal(s.sent[0].subject, "Two districts: Belepim and Kelodor reached 83% of their target, whole campaign"); assert.match(s.sent[0].text, /^Two districts, Belepim and Kelodor, whole campaign/); assert.match(s.sent[1].subject, /Belepim reached 75%/);
+  assert.equal(s.sent[0].subject, "Two districts: Belepim and Kelodor reached 82.7% of their target, whole campaign"); assert.match(s.sent[0].text, /^Two districts, Belepim and Kelodor, whole campaign/); assert.match(s.sent[1].subject, /Belepim reached 75\.0%/);
   assert.match(s.calls[0].spec.subtitle, /Only Belepim and Kelodor/); assert.ok(s.calls[0].spec.filters.some((f) => f.dimension === "lga" && f.op === "in"));
   const k = await s.make("state", { title: "Kelodor", sections: [{ title: "By ward", show: "table", query: { kind: "breakdown", dimension: "ward", measure: "success_rate", filters: [{ dimension: "lga", op: "eq", value: "Kelodor" }] } }] });
   const no = await s.call("state", "POST", "/preview", { reportId: k.id, channel: "email", to: ["district"] }); assert.deepEqual([no.status, no.body.error.code], [422, "NOT_IN_REPORT"]);
@@ -434,7 +437,7 @@ test("every month, on a day or the last one, until the end date", async (t) => {
 test("an email with only the link: no file is made, the message is whole, and an outside address is refused", async (t) => {
   const s = await setup(); t.after(s.stop); s.data.sites = SITES; const r = await s.make("state"), p = await s.make("state", { audience: "partner" });
   const x = (await s.call("state", "POST", "/shares", { reportId: r.id, channel: "email", to: ["district"], format: "link" })).body.share; assert.deepEqual([x.summary, x.canTryAgain, x.deliveries[0].attachment.linkOnly, s.calls.length, s.sent[0].attachment], ["Sent.", false, true, 0, null]);
-  assert.match(s.sent[0].text, /Belepim reached 75%[\s\S]*Read the report[^\n]*\/r\/[\s\S]*No file is attached\. The link opens the report with what you may see\.[\s\S]*Data up to 31 August 2026, 7 to 8 pm/);
+  assert.match(s.sent[0].text, /Belepim reached 75\.0%[\s\S]*Read the report[^\n]*\/r\/[\s\S]*No file is attached\. The link opens the report with what you may see\.[\s\S]*Data up to 31 August 2026, 7 to 8 pm/);
   assert.match((await s.call("state", "POST", "/preview", { reportId: r.id, channel: "email", to: ["me"], format: "link" })).body.preview.text, /No file is attached/);
   assert.equal((await s.call("state", "POST", "/shares", { reportId: p.id, channel: "email", to: ["someone@example.com"], format: "link" })).body.error.code, "LINK_NEEDS_SIGN_IN");
   await plan(s, "state", r.id, { to: ["me"], format: "link" }); await s.goto("2026-12-22T06:00:05Z"); assert.equal(s.sent.length, 2); assert.equal(s.calls.length, 0);

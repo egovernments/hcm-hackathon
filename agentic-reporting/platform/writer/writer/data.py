@@ -10,21 +10,30 @@ PROJECT = Path(__file__).resolve().parents[3]
 CATALOGUE = Path(os.environ.get("WRITER_CATALOGUE", PROJECT / "app/catalogue/catalogue.json"))
 LENS = os.environ.get("WRITER_LENS", os.environ.get("DATA_URL", "http://127.0.0.1:8535"))
 
-# How a percentage is made. The checker divides again and compares. The top counts only facilities that have a target
-# (the pack's rule since 22 Dec 2026); what was done elsewhere is said beside it.
-RATIOS = {
-    "target_achievement": ("treated_in_coverage", "target"), "population_coverage": ("records_in_coverage", "target"), "treatment_coverage": ("treated", "records"),
-    "net_coverage": ("nets_in_coverage", "target_nets"), "household_coverage": ("households_in_coverage", "target_households"),
-    "people_coverage": ("people_in_coverage", "target_people"), "missed_rate": ("households_missed", "households_enrolled"),
-    "sync_rate": ("days_synced", "sync_days_due"), "record_issue_rate": ("records_with_issue", "records"), "duplicate_rate": ("duplicates", "records"),
-    "full_course_rate": ("children_all_cycles", "children_enrolled"), "dropoff_1_to_3": ("children_lost_1_to_3", "children_cycle_1"),
-}
+# What the reporting pack says about each measure, made by app/catalogue/definitions.mjs. No formula and no rounding is written down here.
+DEFINITIONS = json.loads(Path(os.environ.get("WRITER_DEFINITIONS", PROJECT / "app/catalogue/definitions.json")).read_text())
+# Shares the checker divides again and compares. That is a check: every figure shown is the data service's own.
+DIVIDED_AGAIN = ("target_achievement", "population_coverage", "treatment_coverage", "net_coverage", "household_coverage", "people_coverage",
+                 "sync_rate", "record_issue_rate", "duplicate_rate", "full_course_rate")
+
+
+def halves(formula):
+    """The top and the bottom of a share. Factors such as "* (records / records)" only leave it empty where nobody has reported."""
+    m = re.fullmatch(r"\(?(\w+) / (\w+)\)?", re.sub(r" \* \((\w+) / \1\)", "", formula))
+    if not m:
+        raise ValueError(f"not one number divided by another: {formula}")
+    return m[1], m[2]
+
+
+RATIOS = {k: halves(DEFINITIONS["measures"][k]["formula"]) for k in DIVIDED_AGAIN}
+RATIOS |= {"missed_rate": ("households_missed", "households_enrolled"),            # in the pack an average over households: the same number
+           "dropoff_1_to_3": ("children_lost_1_to_3", "children_cycle_1")}           # the pack divides children_not_again_1_3, which has no name in the catalogue
 PARTNER = {"treated_in_coverage": "cov_treated", "nets_in_coverage": "cov_nets"}      # the partner rules call the top of a coverage something else
 WAS = {v: k for k, v in PARTNER.items()}
 NOT_FOR_PARTNERS = {"households_in_coverage", "people_in_coverage", "records_in_coverage"}
 SAME = {"itn_households_visited": "households_visited", **WAS}   # two names for one number
 WHOLE = {"treated_in_coverage": "treated", "nets_in_coverage": "nets_distributed", "households_in_coverage": "itn_households_visited", "people_in_coverage": "people_covered", "records_in_coverage": "records"}
-GOAL = {"treated_in_coverage": "target", "nets_in_coverage": "target_nets", "households_in_coverage": "target_households", "people_in_coverage": "target_people", "records_in_coverage": "target"}
+GOAL = {top: goal for top, goal in RATIOS.values() if top.endswith("_in_coverage")}
 
 
 class Unavailable(Exception):

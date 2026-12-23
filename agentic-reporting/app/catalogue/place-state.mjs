@@ -2,6 +2,7 @@
 // The rule is our campaign expert's: "If a user has logged in from a boundary, we can safely assume that the campaign has started."
 // The sentence gives only the evidence. A sign-in proves a sign-in, and a phone working offline may show none for days.
 // Never say how many people signed in where fewer than 5 are assigned: this file gives no number at all.
+import { percent } from "./figures.mjs";
 export const STATES = {
   data: "Started, with data",
   silent: "Started, no data synced yet",
@@ -42,10 +43,10 @@ export function together(places) {
  * left: how many places are left out, by state label (measure "places" split by place_state), or by state key. Show both only if `both` is true.
  */
 export function coverageWhereStarted({ overall, started, left = {}, unit = ["community", "communities"] }) {
-  const get = (k) => left[STATES[k]] ?? left[k] ?? 0, bits = [["postponed", "postponed"], ["waiting", "not started"], ["later", "starting later"]].map(([k, w]) => [get(k), w]).filter(([n]) => n > 0), pc = (x) => `${Math.round(x * 100)}%`;
+  const get = (k) => left[STATES[k]] ?? left[k] ?? 0, bits = [["postponed", "postponed"], ["waiting", "not started"], ["later", "starting later"]].map(([k, w]) => [get(k), w]).filter(([n]) => n > 0);
   if (!bits.length || typeof overall !== "number") return { both: false, sentence: "" };
   const said = bits.map(([n, w], i) => (i ? `${n} ${w}` : `${n} ${n === 1 ? unit[0] : unit[1]} ${w}`)).join(", ");
   if (typeof started !== "number") return { both: false, sentence: `Left out: ${said}. The campaign has not started anywhere here.`, left: said };
-  const both = pc(overall) !== pc(started);
-  return { both, sentence: both ? `${pc(overall)} of the whole target; ${pc(started)} where the campaign has started. Left out of the second: ${said}.` : "", left: said };
+  const both = Math.round(overall * 100) !== Math.round(started * 100); // a second figure is worth a line from about a point on; how it is written is percent()'s business
+  return { both, sentence: both ? `${percent(overall)} of the whole target; ${percent(started)} where the campaign has started. Left out of the second: ${said}.` : "", left: said };
 }

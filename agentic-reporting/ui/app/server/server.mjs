@@ -46,7 +46,8 @@ async function getMeta(who) {
     try {
       const r = await lens(who, "");
       if (!r.ok) throw new NoOne(r.status === 503 ? 503 : 403, r.status === 503 ? "BUSY" : "NOT_PERMITTED", refused(r.status, await r.json().catch(() => ({}))).error);
-      const m = await r.json(), print = JSON.stringify([m.catalogue.measures, m.catalogue.dimensions, m.catalogue.entities]);
+      const m = await r.json(); if (!m?.catalogue) throw new NoOne(503, "BUSY", refused(503, {}).error); // it is still reading its data
+      const print = JSON.stringify([m.catalogue.measures, m.catalogue.dimensions, m.catalogue.entities]);
       if (e.meta && e.meta.print !== print) { cache.clear(); explains.clear(); finds.clear(); asOf = null; }
       for (const x of m.catalogue.measures) x.label = named(x.label);
       for (const x of m.catalogue.reports ?? []) for (const s of x.sections ?? []) if (s.title) s.title = named(s.title);
@@ -329,5 +330,5 @@ http.createServer(async (req, res) => {
     if (p === "/healthz") return send(res, 200, { ok: true, model: !!currentModel(), asked });
     if (p.startsWith("/shared/")) return file(req, res, path.join(root, "ui/shared"), p.slice(8), false, /\.woff2$/.test(p) ? "public, max-age=2592000" : undefined);
     return file(req, res, dist, p === "/" ? "index.html" : p.slice(1), !path.extname(p));
-  } catch (e) { if (res.headersSent) return res.end(); if (e instanceof NoOne) return send(res, e.status, { ok: false, code: e.code, error: e.message }); send(res, 200, { ok: false, code: "DOWN", error: `The data service could not be reached (${e.message}).` }); }
+  } catch (e) { if (res.headersSent) return res.end(); if (e instanceof NoOne) return send(res, e.status, { ok: false, code: e.code, error: e.message }); console.error("app:", req.url.split("?")[0], e.message); send(res, 200, { ok: false, code: "DOWN", error: "The data service could not be reached." }); }
 }).listen(PORT, HOST, () => console.log(`Campaign reports on http://${HOST}:${PORT}`));

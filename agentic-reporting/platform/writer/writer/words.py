@@ -2,6 +2,7 @@
 import re, unicodedata
 from decimal import ROUND_HALF_UP, Decimal
 
+from .data import DEFINITIONS
 from .types import Fact, FactBook
 
 NNBSP = "\u202f"
@@ -34,21 +35,21 @@ def rounded(v, places):
     return Decimal(repr(float(v))).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP)
 
 
-def places_for(v, decimals):
-    """Whole percentages hide a line being crossed (94.6% is not 95%), so those keep one decimal."""
-    if decimals:
-        return decimals
-    near = rounded(v * 100, 0)
-    for line in (70, 95, 100):
-        if (v * 100 < line) != (near < line):
-            return 1
-    return 0
+def percent(share, form=DEFINITIONS["formats"]["percent"]):
+    """0.8519 as 85.2, as everywhere: the pack's number of decimals, halves up, and a share under a limit never rounds up to it (69.96% is 69.9)."""
+    v, step = Decimal(f"{share:.12f}") * 100, Decimal(1).scaleb(-form["decimals"])
+    r = v.quantize(step, ROUND_HALF_UP)
+    for limit in form["limits"]:
+        line = Decimal(str(limit)) * 100
+        if v < line <= r:
+            r = (line - step).quantize(step)
+    return r
 
 
 def shown_number(f: Fact, book: FactBook):
     """The rounded number exactly as printed, so differences agree with what a reader can work out."""
     if f.unit == "percent":
-        return rounded(f.value * 100, 0) if f.source.get("op") == "const" else rounded(f.value * 100, places_for(f.value, book.decimals))
+        return rounded(f.value * 100, 0) if f.source.get("op") == "const" else percent(f.value)
     if f.unit == "points":
         if len(f.source["args"]) == 1:
             return abs(100 - shown_number(book.facts[f.source["args"][0]], book))

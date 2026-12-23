@@ -266,7 +266,7 @@ function compare(sent, c, F, p, sections) {
   const said = +(/^Target achievement: (\d+(?:\.\d+)?)%$/m.exec(sent.text)?.[1] ?? NaN);
   // And it must have been about this whole area and the whole campaign, as the report still is.
   const whole = sections.some((s) => s.query?.kind === "value" && s.query.measure === "target_achievement" && !s.query.time && (s.query.filters ?? []).every((f) => ["campaign", "state", "lga", "ward", "facility"].includes(f.dimension)));
-  if (said && whole && !F.data.scoped && now !== null && !F.noTarget(p).length) { const one = (x) => (+x).toFixed(1).replace(/\.0$/, "") + "%", x = one(now * 100), y = one(said); return { sent: x === y ? { ...base, kind: "same" } : { ...base, kind: "changed", now: pct(now) === pct(said / 100) ? x : pct(now), then: pct(now) === pct(said / 100) ? y : pct(said / 100) } }; }
+  if (said && whole && !F.data.scoped && now !== null && !F.noTarget(p).length) { const x = pct(now), y = pct(said / 100); return { sent: x === y ? { ...base, kind: "same" } : { ...base, kind: "changed", now: x, then: y } }; }
   return { sent: { ...base, kind: "unknown" } };
 }
 
@@ -478,8 +478,8 @@ function asSpec(report, F, p, partner, odd) {
   return { title: `End-of-campaign report, ${report.campaign.name}`, subtitle: [F.answer(p), F.trend(p)].filter(Boolean).join(" "), campaign: report.campaign.name, audience: partner ? "partner" : "internal", theme: "", filled: null,
     // Older data counts people reached where no target was set in its share. The page doesn't, so those places are left out here.
     filters: (p.outside === undefined ? none : []).map((f) => ({ dimension: "facility", op: "neq", value: f.name })),
-    sections: [one("Share of target", share), one(smc ? "Treated" : "Nets given out", K.done), ...(words.length ? [{ title: "Look here first", show: "text", text: [...words, look.rule].join("\n\n"), query: {} }] : []),
-      ...K.cycles.map((c) => F.missing(p).includes(c) ? { title: "Share of target, cycle " + c, show: "text", text: F.noneIn(p, [c]).replace(/^n/, "N") + ". This is not 0%.", query: {} } : one("Share of target, cycle " + c, "achievement_cycle_" + c)), ...(w ? [{ title: `Results by ${w[1]}`, show: "bar", query: { kind: "breakdown", dimension: w[0], measure: share, measures: [K.target, K.done], limit: 100, sort: "asc" } }] : []),
+    sections: [one(K.name, share), one(smc ? "Treated" : "Nets given out", K.done), ...(words.length ? [{ title: "Look here first", show: "text", text: [...words, look.rule].join("\n\n"), query: {} }] : []),
+      ...K.cycles.map((c) => F.missing(p).includes(c) ? { title: K.name + ", cycle " + c, show: "text", text: F.noneIn(p, [c]).replace(/^n/, "N") + ". This is not 0%.", query: {} } : one(K.name + ", cycle " + c, "achievement_cycle_" + c)), ...(w ? [{ title: `Results by ${w[1]}`, show: "bar", query: { kind: "breakdown", dimension: w[0], measure: share, measures: [K.target, K.done], limit: 100, sort: "asc" } }] : []),
       ...(partner ? [] : anomalyParts(report.campaign.type)).flatMap((s) => !s.sentence ? [{ ...s, title: "Anomalies: where to look first" }] : odd?.said ? [{ title: "Anomalies", show: "text", text: [odd.said, s.note].join("\n\n"), query: {} }] : []), ...(smc ? [{ title: "Why people were not treated", show: "table", query: { kind: "value", measure: "not_treated", measures: Object.keys(REASONS) } }] : [])].map((s, i) => ({ note: "", text: "", ...s, id: "s" + (i + 1) })) };
 }
 async function startFile(id, r, format) {

@@ -15,7 +15,7 @@ export function whereStarted({ whole = null, last, left, cycle }) {
   const line = w?.both ? [soft(w.sentence), nowhere ? `${cycle} has not started here.` : l.both ? `${cycle}: ${l.sentence.replace(LEFT, "")}` : ""].filter(Boolean).join(" ") : l.sentence && (l.both || nowhere) ? `${cycle}: ${soft(l.sentence)}` : nowhere && l.left ? `${cycle} has not started here. Left out: ${l.left}.` : ""; if (!line) return null;
   // Beside the status, and in a message, only where it explains the figure.
   const much = Boolean(w?.both) && (w.started - w.overall >= .05 || band(w.overall) !== band(w.started)), word = much && band(w.overall) !== "HIGH" ? `partly because ${cycle.toLowerCase()} hasn't started ${nowhere ? "here" : "everywhere here"}` : "";
-  const sms = much ? `${Math.round(w.started * 100)}% where the campaign has started.` : "";
+  const sms = much ? `${pct(w.started)} where the campaign has started.` : "";
   /** For the top of the page: one figure, one sentence. `line` has the rest. */
   const short = nowhere ? `${cycle} has not started here.` : w?.both ? `Where the campaign has started, it reached ${pct(w.started)}.` : `Where ${cycle.toLowerCase()} has started, it reached ${pct(l.started)}.`;
   return { line, short, word, sms, email: sms && `${sms} ${small ? "That leaves out places that have not started." : `Left out: ${w.left}.`}` };

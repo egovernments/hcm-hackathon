@@ -1,10 +1,10 @@
 // One person from Home to a saved, downloaded and emailed report that its reader opens: node test/role.mjs district Excel state
-import { api, AREA, get, lens, save, settled, start, TITLE, whole, wipe, words, APP } from "./kit.mjs";
+import { pct } from "../src/read/facts.mjs"; import { api, AREA, get, lens, save, settled, start, TITLE, whole, wipe, words, APP } from "./kit.mjs";
 const [, , who = "district", file = "Excel", reader = "state"] = process.argv, { page, step, end } = await start(who), T = TITLE(who), p = await page(who);
 let id = "", figure = "";
 try {
-  await step("Home says the result in one sentence", async () => { await p.goto(APP); const f = p.locator(".g-sentence", { hasText: "%" }).first(); await f.waitFor(); figure = (await f.innerText()).match(/\d+%/)[0]; return /of its target/.test(await f.innerText()); }, p);
-  await step(`its figure is the one the data service gives`, async () => { const v = await lens("target_achievement", who); console.log(`       ${figure} shown, ${(v * 100).toFixed(2)}% counted`); return figure === Math.round(v * 100) + "%"; });
+  await step("Home says the result in one sentence", async () => { await p.goto(APP); const f = p.locator(".g-sentence", { hasText: "%" }).first(); await f.waitFor(); figure = (await f.innerText()).match(/[\d.]+%/)[0]; return /of its target/.test(await f.innerText()); }, p);
+  await step(`its figure is the one the data service gives`, async () => { const v = await lens("target_achievement", who); console.log(`       ${figure} shown, ${(v * 100).toFixed(2)}% counted`); return /^\d+\.\d%$/.test(figure) && figure === pct(v) && Math.abs(parseFloat(figure) - v * 100) < .1; });
   await step("made-up data is marked in the bar", () => p.locator(".demo-mark").isVisible());
   await step("Ask answers with the same figure", async () => { await p.goto(APP + "#/ask"); await p.locator(".turn .g-lead").waitFor(); return p.url().endsWith("#/ask") && (await p.locator(".turn .g-lead").innerText()).includes(figure); }, p);
   await step("How is this counted? opens", async () => { await p.getByRole("button", { name: "How is this counted?" }).click(); await p.locator("dialog .how-list").waitFor(); const sql = await p.locator("dialog .g-sql, dialog .sql").count(), t = await p.locator("dialog").innerText(); if (who === "partner" && (sql || /select /i.test(t))) return false; await p.keyboard.press("Escape"); }, p);

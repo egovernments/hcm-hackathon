@@ -1,3 +1,5 @@
+// @ts-ignore plain JavaScript, shared with the catalogue
+import { percent } from "../../../app/catalogue/figures.mjs";
 import { ask as net } from "./net";
 import { reasonName } from "./frame/words.mjs";
 import { createContext, useContext, useEffect, useState } from "react";
@@ -182,14 +184,13 @@ export function useOptions(field: string | undefined) {
 }
 
 /* ---------- words and numbers ---------- */
-const pf = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const nf = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 }), nf1 = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
 export function fmt(v: unknown, m?: Measure, role?: string): string {
   if (v === null || v === undefined || v === "") return "–";
   if (typeof v !== "number") return human(String(v));
   if (role === "share" || role === "change") return `${role === "change" && v > 0 ? "+" : ""}${nf1.format(v * 100)}%`;
   if (role === "count") return nf.format(v);
-  if (m?.format === "percent") return `${v === 0 || v === 1 ? v * 100 : pf.format(v * 100)}%`;
+  if (m?.format === "percent") return percent(v);
   if (m?.format === "duration") return `${nf1.format(v)} min`;
   return Number.isInteger(v) ? nf.format(v) : nf1.format(v);
 }

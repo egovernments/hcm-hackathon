@@ -17,7 +17,7 @@ it("places together", () => {
 import { coverageWhereStarted as cws } from "./place-state.mjs";
 it("coverage where started", () => {
   const left = { Postponed: 2, "Not started yet, as far as we can tell": 6, "Started, with data": 900 };
-  assert.deepEqual(cws({ overall: 0.8073, started: 0.8163, left }), { both: true, sentence: "81% of the whole target; 82% where the campaign has started. Left out of the second: 2 communities postponed, 6 not started.", left: "2 communities postponed, 6 not started" });
+  assert.deepEqual(cws({ overall: 0.8073, started: 0.8163, left }), { both: true, sentence: "80.7% of the whole target; 81.6% where the campaign has started. Left out of the second: 2 communities postponed, 6 not started.", left: "2 communities postponed, 6 not started" });
   assert.equal(cws({ overall: 0.901, started: 0.902, left }).both, false); assert.equal(cws({ overall: 0.5, started: 0.5, left: { "Started, with data": 3 } }).sentence, "");
   assert.match(cws({ overall: 0, started: null, left: { postponed: 1 } }).sentence, /1 community postponed\. The campaign has not started/);
 });

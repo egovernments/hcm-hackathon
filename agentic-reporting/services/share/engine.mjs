@@ -543,7 +543,7 @@ export function makeEngine({ db, store, lens, mailer, render, signIn, clock = ()
     if (rule.type === "campaign_days") return `Every campaign day at ${t}${about}`;
     if (rule.type === "end_of_cycle") return `On the last day of each cycle at ${t}${about}`;
     const c = rule.condition, per = { state: "a state", lga: "a district", ward: "a ward", facility: "a facility", community: "a community", all: "the whole area" }[c.per];
-    return `When ${per} goes ${c.op} ${M.formatValue(c.value, measure?.format)} for ${(measure?.label ?? c.measure).toLowerCase()}, checked every day at ${t}${about}`;
+    return `When ${per} goes ${c.op} ${M.formatLimit(c.value, measure?.format)} for ${(measure?.label ?? c.measure).toLowerCase()}, checked every day at ${t}${about}`;
   }
   /** Dates that move with the data: { last: 3 } is the last 3 days with data. Nothing means the report's own dates. */
   const realDay = (d) => DAY.test(d ?? "") && new Date(`${d}T00:00:00Z`).getTime() > 0 && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;

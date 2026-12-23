@@ -1,0 +1,1246 @@
+{
+ "note": "Made by definitions.mjs: formulas from ../packs/campaign/pack.yaml, writing from formats.json beside it, names from catalogue.json. Don't edit: change those and run it again.",
+ "formats": {
+  "percent": {
+   "decimals": 1,
+   "limits": [
+    0.7,
+    0.95,
+    1
+   ],
+   "rule": "One decimal, always. Halves round up. A share under a limit never rounds up to it: 69.96% is 69.9%, not 70.0%."
+  },
+  "number": {
+   "decimals": 0,
+   "rule": "Whole numbers with a comma between thousands."
+  }
+ },
+ "empty": {
+  "records": "No records",
+  "target": "No target",
+  "rule": "A share with no records or no target has no figure. It is never 0%."
+ },
+ "examples": [
+  {
+   "share": 0.8519994632313473,
+   "written": "85.2%"
+  },
+  {
+   "share": 0.5085,
+   "written": "50.9%"
+  },
+  {
+   "share": 0.8505,
+   "written": "85.1%"
+  },
+  {
+   "share": 0.6996,
+   "written": "69.9%"
+  },
+  {
+   "share": 0.69949,
+   "written": "69.9%"
+  },
+  {
+   "share": 0.7,
+   "written": "70.0%"
+  },
+  {
+   "share": 0.9496,
+   "written": "94.9%"
+  },
+  {
+   "share": 0.95,
+   "written": "95.0%"
+  },
+  {
+   "share": 0.9997,
+   "written": "99.9%"
+  },
+  {
+   "share": 1,
+   "written": "100.0%"
+  },
+  {
+   "share": 1.0004,
+   "written": "100.0%"
+  },
+  {
+   "share": 1.0312,
+   "written": "103.1%"
+  },
+  {
+   "share": 0.0004,
+   "written": "0.0%"
+  },
+  {
+   "share": 0.0005,
+   "written": "0.1%"
+  },
+  {
+   "share": 0,
+   "written": "0.0%"
+  },
+  {
+   "share": -0.0568,
+   "written": "-5.7%"
+  },
+  {
+   "share": 0.9,
+   "written": "90.0%"
+  },
+  {
+   "share": null,
+   "written": "No records"
+  }
+ ],
+ "measures": {
+  "target": {
+   "name": "Target",
+   "format": "number"
+  },
+  "records": {
+   "name": "Visit records",
+   "format": "number"
+  },
+  "treated": {
+   "name": "Treated",
+   "format": "number"
+  },
+  "not_treated": {
+   "name": "Not treated",
+   "format": "number"
+  },
+  "records_in_coverage": {
+   "name": "Visit records, facilities with a target",
+   "format": "number"
+  },
+  "treated_in_coverage": {
+   "name": "Treated, facilities with a target",
+   "format": "number"
+  },
+  "treated_once_in_coverage": {
+   "name": "Treated once, facilities with a target",
+   "format": "number"
+  },
+  "nets_in_coverage": {
+   "name": "Nets given, facilities with a target",
+   "format": "number"
+  },
+  "households_in_coverage": {
+   "name": "Households visited, facilities with a target",
+   "format": "number"
+  },
+  "people_in_coverage": {
+   "name": "People covered, facilities with a target",
+   "format": "number"
+  },
+  "treated_without_target": {
+   "name": "Treated where there is no target",
+   "format": "number"
+  },
+  "records_without_target": {
+   "name": "Visit records where there is no target",
+   "format": "number"
+  },
+  "nets_without_target": {
+   "name": "Nets given where there is no target",
+   "format": "number"
+  },
+  "target_without_records": {
+   "name": "Target in places with no records",
+   "format": "number"
+  },
+  "target_nets_without_records": {
+   "name": "Target nets in places with no records",
+   "format": "number"
+  },
+  "target_achievement": {
+   "name": "Target achievement",
+   "format": "percent",
+   "formula": "(treated_in_coverage / target) * (records / records)",
+   "parts": [
+    "treated_in_coverage",
+    "target",
+    "records"
+   ]
+  },
+  "population_coverage": {
+   "name": "Population coverage",
+   "format": "percent",
+   "formula": "(records_in_coverage / target) * (records / records)",
+   "parts": [
+    "records_in_coverage",
+    "target",
+    "records"
+   ]
+  },
+  "treatment_coverage": {
+   "name": "Treatment coverage",
+   "format": "percent",
+   "formula": "treated / records",
+   "parts": [
+    "treated",
+    "records"
+   ]
+  },
+  "treated_once": {
+   "name": "Treated, without duplicates",
+   "format": "number"
+  },
+  "target_where_started": {
+   "name": "Target where started",
+   "format": "number"
+  },
+  "treated_where_started": {
+   "name": "Treated where started",
+   "format": "number"
+  },
+  "coverage_where_started": {
+   "name": "Coverage where started",
+   "format": "percent",
+   "formula": "(treated_where_started / target_where_started) * (records / records)",
+   "parts": [
+    "treated_where_started",
+    "target_where_started",
+    "records"
+   ]
+  },
+  "target_achievement_once": {
+   "name": "Target achievement, without duplicates",
+   "format": "percent",
+   "formula": "(treated_once_in_coverage / target) * (records / records)",
+   "parts": [
+    "treated_once_in_coverage",
+    "target",
+    "records"
+   ]
+  },
+  "coverage_of_day_target": {
+   "name": "Coverage of the target for these dates",
+   "format": "percent",
+   "formula": "(treated_in_coverage / target) * (records / records)",
+   "parts": [
+    "treated_in_coverage",
+    "target",
+    "records"
+   ]
+  },
+  "target_whole": {
+   "name": "Whole campaign's target",
+   "format": "number"
+  },
+  "treated_so_far": {
+   "name": "Treated so far",
+   "format": "number"
+  },
+  "coverage_of_whole_target_so_far": {
+   "name": "Coverage of the whole campaign's target so far",
+   "format": "percent",
+   "formula": "(treated_so_far_in_coverage / target_whole) * (treated_so_far_in_coverage / treated_so_far_in_coverage)",
+   "parts": [
+    "treated_so_far_in_coverage",
+    "target_whole"
+   ]
+  },
+  "treated_so_far_in_coverage": {
+   "name": "Treated so far, facilities with a target",
+   "format": "number"
+  },
+  "nets_so_far_in_coverage": {
+   "name": "Nets given so far, facilities with a target",
+   "format": "number"
+  },
+  "target_nets_whole": {
+   "name": "Whole campaign's target nets",
+   "format": "number"
+  },
+  "nets_so_far": {
+   "name": "Nets given out so far",
+   "format": "number"
+  },
+  "net_coverage_of_whole_target_so_far": {
+   "name": "Net coverage of the whole campaign's target so far",
+   "format": "percent",
+   "formula": "(nets_so_far_in_coverage / target_nets_whole) * (nets_so_far_in_coverage / nets_so_far_in_coverage)",
+   "parts": [
+    "nets_so_far_in_coverage",
+    "target_nets_whole"
+   ]
+  },
+  "target_gap": {
+   "name": "Still to reach",
+   "format": "number",
+   "formula": "target - treated_in_coverage",
+   "parts": [
+    "target",
+    "treated_in_coverage"
+   ]
+  },
+  "target_cycle_1": {
+   "name": "Target, cycle 1",
+   "format": "number"
+  },
+  "treated_cycle_1": {
+   "name": "Treated, cycle 1",
+   "format": "number"
+  },
+  "treated_in_coverage_cycle_1": {
+   "name": "Treated in cycle 1, facilities with a target",
+   "format": "number"
+  },
+  "records_cycle_1": {
+   "name": "Visit records, cycle 1",
+   "format": "number"
+  },
+  "achievement_cycle_1": {
+   "name": "Target achievement, cycle 1",
+   "format": "percent",
+   "formula": "(treated_in_coverage_cycle_1 / target_cycle_1) * (records_cycle_1 / records_cycle_1)",
+   "parts": [
+    "treated_in_coverage_cycle_1",
+    "target_cycle_1",
+    "records_cycle_1"
+   ]
+  },
+  "target_cycle_2": {
+   "name": "Target, cycle 2",
+   "format": "number"
+  },
+  "treated_cycle_2": {
+   "name": "Treated, cycle 2",
+   "format": "number"
+  },
+  "treated_in_coverage_cycle_2": {
+   "name": "Treated in cycle 2, facilities with a target",
+   "format": "number"
+  },
+  "records_cycle_2": {
+   "name": "Visit records, cycle 2",
+   "format": "number"
+  },
+  "achievement_cycle_2": {
+   "name": "Target achievement, cycle 2",
+   "format": "percent",
+   "formula": "(treated_in_coverage_cycle_2 / target_cycle_2) * (records_cycle_2 / records_cycle_2)",
+   "parts": [
+    "treated_in_coverage_cycle_2",
+    "target_cycle_2",
+    "records_cycle_2"
+   ]
+  },
+  "target_cycle_3": {
+   "name": "Target, cycle 3",
+   "format": "number"
+  },
+  "treated_cycle_3": {
+   "name": "Treated, cycle 3",
+   "format": "number"
+  },
+  "treated_in_coverage_cycle_3": {
+   "name": "Treated in cycle 3, facilities with a target",
+   "format": "number"
+  },
+  "records_cycle_3": {
+   "name": "Visit records, cycle 3",
+   "format": "number"
+  },
+  "achievement_cycle_3": {
+   "name": "Target achievement, cycle 3",
+   "format": "percent",
+   "formula": "(treated_in_coverage_cycle_3 / target_cycle_3) * (records_cycle_3 / records_cycle_3)",
+   "parts": [
+    "treated_in_coverage_cycle_3",
+    "target_cycle_3",
+    "records_cycle_3"
+   ]
+  },
+  "achievement_change": {
+   "name": "Change from cycle 1 to cycle 3",
+   "format": "percent",
+   "formula": "achievement_cycle_3 - achievement_cycle_1",
+   "parts": [
+    "achievement_cycle_3",
+    "achievement_cycle_1"
+   ]
+  },
+  "target_nets": {
+   "name": "Target nets",
+   "format": "number"
+  },
+  "target_people": {
+   "name": "Target people",
+   "format": "number"
+  },
+  "target_households": {
+   "name": "Target households",
+   "format": "number"
+  },
+  "nets_distributed": {
+   "name": "Nets given out",
+   "format": "number"
+  },
+  "net_coverage": {
+   "name": "Net coverage",
+   "format": "percent",
+   "formula": "(nets_in_coverage / target_nets) * (records / records)",
+   "parts": [
+    "nets_in_coverage",
+    "target_nets",
+    "records"
+   ]
+  },
+  "households_visited": {
+   "name": "Households visited",
+   "format": "number"
+  },
+  "itn_households_visited": {
+   "name": "Households visited (bed nets)",
+   "format": "number"
+  },
+  "household_coverage": {
+   "name": "Households visited, of target",
+   "format": "percent",
+   "formula": "(households_in_coverage / target_households) * (records / records)",
+   "parts": [
+    "households_in_coverage",
+    "target_households",
+    "records"
+   ]
+  },
+  "people_covered": {
+   "name": "People covered by nets",
+   "format": "number"
+  },
+  "people_coverage": {
+   "name": "People covered, share of target",
+   "format": "percent",
+   "formula": "(people_in_coverage / target_people) * (records / records)",
+   "parts": [
+    "people_in_coverage",
+    "target_people",
+    "records"
+   ]
+  },
+  "nets_scanned": {
+   "name": "Net codes scanned",
+   "format": "number"
+  },
+  "nets_manual": {
+   "name": "Net codes typed by hand",
+   "format": "number"
+  },
+  "nets_no_code": {
+   "name": "Nets with no code",
+   "format": "number"
+  },
+  "net_scan_rate": {
+   "name": "Nets scanned",
+   "format": "percent",
+   "formula": "nets_scanned / nets_distributed",
+   "parts": [
+    "nets_scanned",
+    "nets_distributed"
+   ]
+  },
+  "spaq1": {
+   "name": "SPAQ 1 treatments",
+   "format": "number"
+  },
+  "spaq2": {
+   "name": "SPAQ 2 treatments",
+   "format": "number"
+  },
+  "redose": {
+   "name": "Given a second dose",
+   "format": "number"
+  },
+  "absent": {
+   "name": "Absent",
+   "format": "number"
+  },
+  "refused": {
+   "name": "Refused",
+   "format": "number"
+  },
+  "ineligible": {
+   "name": "Ineligible",
+   "format": "number"
+  },
+  "referred": {
+   "name": "Referred",
+   "format": "number"
+  },
+  "died": {
+   "name": "Died",
+   "format": "number"
+  },
+  "migrated": {
+   "name": "Migrated",
+   "format": "number"
+  },
+  "house_closed": {
+   "name": "House closed",
+   "format": "number"
+  },
+  "no_stock": {
+   "name": "No stock",
+   "format": "number"
+  },
+  "failed": {
+   "name": "Vomited or failed",
+   "format": "number"
+  },
+  "duplicates": {
+   "name": "Duplicate records",
+   "format": "number"
+  },
+  "missing_gps": {
+   "name": "Missing location",
+   "format": "number"
+  },
+  "missing_head": {
+   "name": "Missing household head",
+   "format": "number"
+  },
+  "missing_household": {
+   "name": "Missing household",
+   "format": "number"
+  },
+  "missing_child": {
+   "name": "Missing child",
+   "format": "number"
+  },
+  "missing_gender": {
+   "name": "Missing gender",
+   "format": "number"
+  },
+  "age_zero": {
+   "name": "Age zero",
+   "format": "number"
+  },
+  "age_over_59": {
+   "name": "Age over 59 months",
+   "format": "number"
+  },
+  "records_with_issue": {
+   "name": "Records with a problem",
+   "format": "number"
+  },
+  "record_issue_rate": {
+   "name": "Records with a problem, share",
+   "format": "percent",
+   "formula": "records_with_issue / records",
+   "parts": [
+    "records_with_issue",
+    "records"
+   ]
+  },
+  "duplicate_rate": {
+   "name": "Duplicate rate",
+   "format": "percent",
+   "formula": "duplicates / records",
+   "parts": [
+    "duplicates",
+    "records"
+   ]
+  },
+  "quality_problems": {
+   "name": "Data problems found",
+   "format": "number"
+  },
+  "facilities": {
+   "name": "Health facilities",
+   "format": "number"
+  },
+  "facility_records": {
+   "name": "Visit records (facility)",
+   "format": "number"
+  },
+  "facility_treated": {
+   "name": "Treated (facility)",
+   "format": "number"
+  },
+  "facilities_low": {
+   "name": "Low results",
+   "format": "number"
+  },
+  "facility_coverage_median": {
+   "name": "Middle facility's coverage",
+   "format": "percent"
+  },
+  "children_enrolled": {
+   "name": "Children enrolled",
+   "format": "number"
+  },
+  "children_cycle_1": {
+   "name": "Children treated in cycle 1",
+   "format": "number"
+  },
+  "children_cycle_2": {
+   "name": "Children treated in cycle 2",
+   "format": "number"
+  },
+  "children_cycle_3": {
+   "name": "Children treated in cycle 3",
+   "format": "number"
+  },
+  "children_all_cycles": {
+   "name": "Children treated in every cycle",
+   "format": "number"
+  },
+  "children_never": {
+   "name": "Children never treated",
+   "format": "number"
+  },
+  "children_seen_cycle_1": {
+   "name": "Children in communities with visit records in cycle 1",
+   "format": "number"
+  },
+  "children_seen_cycle_2": {
+   "name": "Children in communities with visit records in cycle 2",
+   "format": "number"
+  },
+  "children_seen_cycle_3": {
+   "name": "Children in communities with visit records in cycle 3",
+   "format": "number"
+  },
+  "children_not_again_1_2": {
+   "name": "Treated in cycle 1, not in cycle 2, as recorded",
+   "format": "number"
+  },
+  "children_lost_after_1": {
+   "name": "Lost after cycle 1",
+   "format": "number",
+   "formula": "children_not_again_1_2 * (children_seen_cycle_1 / children_seen_cycle_1) * (children_seen_cycle_2 / children_seen_cycle_2)",
+   "parts": [
+    "children_not_again_1_2",
+    "children_seen_cycle_1",
+    "children_seen_cycle_2"
+   ]
+  },
+  "children_not_again_2_3": {
+   "name": "Treated in cycle 2, not in cycle 3, as recorded",
+   "format": "number"
+  },
+  "children_lost_after_2": {
+   "name": "Lost after cycle 2",
+   "format": "number",
+   "formula": "children_not_again_2_3 * (children_seen_cycle_2 / children_seen_cycle_2) * (children_seen_cycle_3 / children_seen_cycle_3)",
+   "parts": [
+    "children_not_again_2_3",
+    "children_seen_cycle_2",
+    "children_seen_cycle_3"
+   ]
+  },
+  "children_not_again_1_3": {
+   "name": "Treated in cycle 1, not in cycle 3, as recorded",
+   "format": "number"
+  },
+  "children_lost_1_to_3": {
+   "name": "Lost by cycle 3",
+   "format": "number",
+   "formula": "children_not_again_1_3 * (children_seen_cycle_1 / children_seen_cycle_1) * (children_seen_cycle_3 / children_seen_cycle_3)",
+   "parts": [
+    "children_not_again_1_3",
+    "children_seen_cycle_1",
+    "children_seen_cycle_3"
+   ]
+  },
+  "dropoff_1_to_2": {
+   "name": "Drop-off, cycle 1 to 2",
+   "format": "percent",
+   "formula": "(children_not_again_1_2 / children_cycle_1) * (children_seen_cycle_1 / children_seen_cycle_1) * (children_seen_cycle_2 / children_seen_cycle_2)",
+   "parts": [
+    "children_not_again_1_2",
+    "children_cycle_1",
+    "children_seen_cycle_1",
+    "children_seen_cycle_2"
+   ]
+  },
+  "dropoff_2_to_3": {
+   "name": "Drop-off, cycle 2 to 3",
+   "format": "percent",
+   "formula": "(children_not_again_2_3 / children_cycle_2) * (children_seen_cycle_2 / children_seen_cycle_2) * (children_seen_cycle_3 / children_seen_cycle_3)",
+   "parts": [
+    "children_not_again_2_3",
+    "children_cycle_2",
+    "children_seen_cycle_2",
+    "children_seen_cycle_3"
+   ]
+  },
+  "dropoff_1_to_3": {
+   "name": "Drop-off, cycle 1 to 3",
+   "format": "percent",
+   "formula": "(children_not_again_1_3 / children_cycle_1) * (children_seen_cycle_1 / children_seen_cycle_1) * (children_seen_cycle_3 / children_seen_cycle_3)",
+   "parts": [
+    "children_not_again_1_3",
+    "children_cycle_1",
+    "children_seen_cycle_1",
+    "children_seen_cycle_3"
+   ]
+  },
+  "full_course_rate": {
+   "name": "Treated in every cycle",
+   "format": "percent",
+   "formula": "(children_all_cycles / children_enrolled) * (children_seen_cycle_1 / children_seen_cycle_1) * (children_seen_cycle_2 / children_seen_cycle_2) * (children_seen_cycle_3 / children_seen_cycle_3)",
+   "parts": [
+    "children_all_cycles",
+    "children_enrolled",
+    "children_seen_cycle_1",
+    "children_seen_cycle_2",
+    "children_seen_cycle_3"
+   ]
+  },
+  "issues_found": {
+   "name": "Problems found",
+   "format": "number"
+  },
+  "issues_high": {
+   "name": "Serious problems",
+   "format": "number"
+  },
+  "areas_flagged": {
+   "name": "Areas that need a look",
+   "format": "number"
+  },
+  "checks_flagged": {
+   "name": "Checks flagged",
+   "format": "number"
+  },
+  "households_missed": {
+   "name": "Households never visited",
+   "format": "number"
+  },
+  "missed_rate": {
+   "name": "Never visited, share",
+   "format": "percent"
+  },
+  "households_enrolled": {
+   "name": "Enrolled households",
+   "format": "number"
+  },
+  "distributors": {
+   "name": "Distributors",
+   "format": "number"
+  },
+  "past_target_nets": {
+   "name": "Target nets, 2025",
+   "format": "number"
+  },
+  "past_nets": {
+   "name": "Nets given out, 2025",
+   "format": "number"
+  },
+  "past_coverage": {
+   "name": "Net coverage, 2025",
+   "format": "percent",
+   "formula": "past_nets / past_target_nets",
+   "parts": [
+    "past_nets",
+    "past_target_nets"
+   ]
+  },
+  "past_target_nets_whole": {
+   "name": "Whole campaign's target nets, 2025",
+   "format": "number"
+  },
+  "past_nets_so_far": {
+   "name": "Nets given out so far, 2025",
+   "format": "number"
+  },
+  "past_coverage_so_far": {
+   "name": "Net coverage so far, 2025",
+   "format": "percent",
+   "formula": "past_nets_so_far / past_target_nets_whole",
+   "parts": [
+    "past_nets_so_far",
+    "past_target_nets_whole"
+   ]
+  },
+  "past_planned_days": {
+   "name": "Planned campaign days, 2025",
+   "format": "number"
+  },
+  "past_field_users_planned": {
+   "name": "Field users assigned, 2025",
+   "format": "number"
+  },
+  "planned_days": {
+   "name": "Planned campaign days",
+   "format": "number"
+  },
+  "field_users_planned": {
+   "name": "Field users assigned",
+   "format": "number"
+  },
+  "field_users_active": {
+   "name": "Field users who sent records",
+   "format": "number"
+  },
+  "places": {
+   "name": "Communities",
+   "format": "number"
+  },
+  "distributors_latest": {
+   "name": "Distributors, by their latest cycle",
+   "format": "number"
+  },
+  "distributors_never_synced": {
+   "name": "Never synced",
+   "format": "number"
+  },
+  "distributors_low_sync": {
+   "name": "Low sync",
+   "format": "number"
+  },
+  "distributors_stopped": {
+   "name": "Stopped syncing",
+   "format": "number"
+  },
+  "days_silent": {
+   "name": "Days since last sync",
+   "format": "number"
+  },
+  "sync_days_due": {
+   "name": "Distributor days",
+   "format": "number"
+  },
+  "days_synced": {
+   "name": "Days synced",
+   "format": "number"
+  },
+  "sync_rate": {
+   "name": "Sync rate",
+   "format": "percent",
+   "formula": "days_synced / sync_days_due",
+   "parts": [
+    "days_synced",
+    "sync_days_due"
+   ]
+  },
+  "synced_by_end_of_day": {
+   "name": "Synced by end of day",
+   "format": "percent",
+   "formula": "days_synced / sync_days_due",
+   "parts": [
+    "days_synced",
+    "sync_days_due"
+   ]
+  },
+  "days_synced_by_17": {
+   "name": "Phones synced by 17:00",
+   "format": "number"
+  },
+  "synced_by_17": {
+   "name": "Synced by 17:00",
+   "format": "percent",
+   "formula": "days_synced_by_17 / sync_days_due",
+   "parts": [
+    "days_synced_by_17",
+    "sync_days_due"
+   ]
+  },
+  "late_records": {
+   "name": "Records that arrived late",
+   "format": "number"
+  },
+  "records_checked": {
+   "name": "Records checked",
+   "format": "number"
+  },
+  "records_followed": {
+   "name": "Recorded as planned",
+   "format": "number"
+  },
+  "followed_share": {
+   "name": "Share recorded live, with location, in working hours",
+   "format": "percent",
+   "formula": "records_followed / records_checked",
+   "parts": [
+    "records_followed",
+    "records_checked"
+   ]
+  },
+  "records_too_fast": {
+   "name": "Records entered 3 or more in a minute",
+   "format": "number"
+  },
+  "too_fast_share": {
+   "name": "Share entered 3 or more in a minute",
+   "format": "percent",
+   "formula": "records_too_fast / records_checked",
+   "parts": [
+    "records_too_fast",
+    "records_checked"
+   ]
+  },
+  "records_not_live": {
+   "name": "Records not possible live",
+   "format": "number"
+  },
+  "records_no_location": {
+   "name": "Records without a location",
+   "format": "number"
+  },
+  "no_location_share": {
+   "name": "Share without a location",
+   "format": "percent",
+   "formula": "records_no_location / records_checked",
+   "parts": [
+    "records_no_location",
+    "records_checked"
+   ]
+  },
+  "records_outside_hours": {
+   "name": "Records outside working hours",
+   "format": "number"
+  },
+  "outside_hours_share": {
+   "name": "Share outside working hours",
+   "format": "percent",
+   "formula": "records_outside_hours / records_checked",
+   "parts": [
+    "records_outside_hours",
+    "records_checked"
+   ]
+  },
+  "records_near_5": {
+   "name": "Records within 5 m of another",
+   "format": "number"
+  },
+  "near_5_share": {
+   "name": "Share within 5 m of another",
+   "format": "percent",
+   "formula": "records_near_5 / records_checked",
+   "parts": [
+    "records_near_5",
+    "records_checked"
+   ]
+  },
+  "largest_cluster_5": {
+   "name": "Most records within 5 m",
+   "format": "number"
+  },
+  "records_near_5_day": {
+   "name": "Records within 5 m, same day",
+   "format": "number"
+  },
+  "records_near_5_anyone": {
+   "name": "Records within 5 m, any distributor",
+   "format": "number"
+  },
+  "records_near_10": {
+   "name": "Records within 10 m of another",
+   "format": "number"
+  },
+  "near_10_share": {
+   "name": "Share within 10 m of another",
+   "format": "percent",
+   "formula": "records_near_10 / records_checked",
+   "parts": [
+    "records_near_10",
+    "records_checked"
+   ]
+  },
+  "largest_cluster_10": {
+   "name": "Most records within 10 m",
+   "format": "number"
+  },
+  "records_near_10_day": {
+   "name": "Records within 10 m, same day",
+   "format": "number"
+  },
+  "records_near_10_anyone": {
+   "name": "Records within 10 m, any distributor",
+   "format": "number"
+  },
+  "typical_accuracy": {
+   "name": "Typical GPS accuracy",
+   "format": "number"
+  },
+  "distributor_rounds": {
+   "name": "Rounds checked",
+   "format": "number"
+  },
+  "distributors_to_check": {
+   "name": "Rounds worth checking",
+   "format": "number"
+  },
+  "distributors_not_live": {
+   "name": "Rounds with records not possible live",
+   "format": "number"
+  },
+  "distributor_days_checked": {
+   "name": "Distributor days checked",
+   "format": "number"
+  },
+  "days_too_fast": {
+   "name": "Days worth checking: too fast",
+   "format": "number"
+  },
+  "days_one_spot": {
+   "name": "Days worth checking: too many at one spot",
+   "format": "number"
+  },
+  "days_no_location": {
+   "name": "Days worth checking: no location",
+   "format": "number"
+  },
+  "days_outside_hours": {
+   "name": "Days worth checking: outside 07:00 to 17:00",
+   "format": "number"
+  },
+  "days_to_check_share": {
+   "name": "Share of distributor days worth checking",
+   "format": "percent",
+   "formula": "distributor_days_to_check / distributor_days_checked",
+   "parts": [
+    "distributor_days_to_check",
+    "distributor_days_checked"
+   ]
+  },
+  "rounds_too_fast": {
+   "name": "Rounds worth checking: too fast",
+   "format": "number"
+  },
+  "rounds_one_spot": {
+   "name": "Rounds worth checking: too many at one spot",
+   "format": "number"
+  },
+  "rounds_no_location": {
+   "name": "Rounds worth checking: no location",
+   "format": "number"
+  },
+  "rounds_outside_hours": {
+   "name": "Rounds worth checking: outside 07:00 to 17:00",
+   "format": "number"
+  },
+  "rounds_to_check_share": {
+   "name": "Share of rounds worth checking",
+   "format": "percent",
+   "formula": "distributors_to_check / distributor_rounds",
+   "parts": [
+    "distributors_to_check",
+    "distributor_rounds"
+   ]
+  },
+  "distributor_days_to_check": {
+   "name": "Distributor days worth checking",
+   "format": "number"
+  },
+  "procedure_results": {
+   "name": "Procedure check results",
+   "format": "number"
+  },
+  "stock_sent": {
+   "name": "Stock sent",
+   "format": "number"
+  },
+  "stock_received": {
+   "name": "Stock received",
+   "format": "number"
+  },
+  "stock_in_transit": {
+   "name": "On the way",
+   "format": "number"
+  },
+  "stock_lost_in_transit": {
+   "name": "Lost on the way",
+   "format": "number"
+  },
+  "movements": {
+   "name": "Stock movements",
+   "format": "number"
+  },
+  "day_received": {
+   "name": "Received in a day",
+   "format": "number"
+  },
+  "day_issued": {
+   "name": "Sent on in a day",
+   "format": "number"
+  },
+  "day_used": {
+   "name": "Given to households in a day",
+   "format": "number"
+  },
+  "day_returned": {
+   "name": "Returned in a day",
+   "format": "number"
+  },
+  "closing_stock": {
+   "name": "Stock at the end of the day",
+   "format": "number"
+  },
+  "stock_out_days": {
+   "name": "Days out of stock",
+   "format": "number"
+  },
+  "facilities_out_of_stock": {
+   "name": "Facilities that ran out",
+   "format": "number"
+  },
+  "balance_opening": {
+   "name": "Left from the cycle before",
+   "format": "number"
+  },
+  "balance_received": {
+   "name": "Received in the cycle",
+   "format": "number"
+  },
+  "balance_returned_in": {
+   "name": "Returned to the store",
+   "format": "number"
+  },
+  "balance_issued": {
+   "name": "Sent on in the cycle",
+   "format": "number"
+  },
+  "balance_used": {
+   "name": "Given to households in the cycle",
+   "format": "number"
+  },
+  "balance_returned": {
+   "name": "Returned by distributors",
+   "format": "number"
+  },
+  "balance_lost": {
+   "name": "Lost or damaged",
+   "format": "number"
+  },
+  "balance_expected": {
+   "name": "Should be left",
+   "format": "number"
+  },
+  "balance_counted": {
+   "name": "Counted",
+   "format": "number"
+  },
+  "balance_difference": {
+   "name": "Counted less expected",
+   "format": "number"
+  },
+  "stock_not_adding_up": {
+   "name": "Places where stock does not add up",
+   "format": "number"
+  },
+  "distributor_received": {
+   "name": "Received by distributors",
+   "format": "number"
+  },
+  "distributor_accounted": {
+   "name": "Accounted for by distributors",
+   "format": "number"
+  },
+  "accountability_rate": {
+   "name": "Stock accounted for",
+   "format": "percent",
+   "formula": "distributor_accounted / distributor_received",
+   "parts": [
+    "distributor_accounted",
+    "distributor_received"
+   ]
+  },
+  "households": {
+   "name": "Households registered",
+   "format": "number"
+  },
+  "household_size": {
+   "name": "People per household",
+   "format": "number"
+  },
+  "large_household_rate": {
+   "name": "Large households",
+   "format": "percent"
+  },
+  "addresses": {
+   "name": "Addresses",
+   "format": "number"
+  },
+  "members": {
+   "name": "Household members",
+   "format": "number"
+  },
+  "heads": {
+   "name": "Heads of household",
+   "format": "number"
+  },
+  "individuals": {
+   "name": "People registered",
+   "format": "number"
+  },
+  "mobile_on_file_rate": {
+   "name": "Phone number on file",
+   "format": "percent"
+  },
+  "projects": {
+   "name": "Campaign areas",
+   "format": "number"
+  },
+  "beneficiaries": {
+   "name": "Enrolled",
+   "format": "number"
+  },
+  "tasks": {
+   "name": "Visits",
+   "format": "number"
+  },
+  "success_rate": {
+   "name": "Successful visits",
+   "format": "percent"
+  },
+  "refusal_rate": {
+   "name": "Refused visits",
+   "format": "percent"
+  },
+  "closed_household_rate": {
+   "name": "Nobody home",
+   "format": "percent"
+  },
+  "median_visit_minutes": {
+   "name": "Usual visit length",
+   "format": "duration"
+  },
+  "p90_visit_minutes": {
+   "name": "Longest visits",
+   "format": "duration"
+  },
+  "late_start_rate": {
+   "name": "Late starts",
+   "format": "percent"
+  },
+  "median_sync_hours": {
+   "name": "Hours until a visit reaches us",
+   "format": "number"
+  },
+  "side_effect_rate": {
+   "name": "Visits with a side effect",
+   "format": "percent"
+  },
+  "resources": {
+   "name": "Items recorded",
+   "format": "number"
+  },
+  "delivered_rate": {
+   "name": "Items given, share",
+   "format": "percent"
+  },
+  "undelivered": {
+   "name": "Items not given",
+   "format": "number"
+  },
+  "quantity": {
+   "name": "Quantity given",
+   "format": "number"
+  },
+  "side_effects": {
+   "name": "Side effects reported",
+   "format": "number"
+  },
+  "referrals": {
+   "name": "Referrals",
+   "format": "number"
+  }
+ }
+}

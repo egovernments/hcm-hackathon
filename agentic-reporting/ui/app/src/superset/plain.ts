@@ -23,12 +23,18 @@ const line = (t: string) => t
   .replace(/^(• .+ (?:rose|fell) from \S+ on )(\d{4}-\d\d-\d\d)( to \S+ on )(\d{4}-\d\d-\d\d)\.$/, (_m, a, x, b, y) => `${a}${day(x)}${b}${day(y)}.`)
   .replace(/^(• .+ by cycle): from (\S+) in (Cycle \d+) to (\S+) in (Cycle \d+)\.$/, (_m, a, lo, l, hi, h) => `${a}: highest ${hi} in ${low(h)}, lowest ${lo} in ${low(l)}.`);
 
+/** The dashboard's short word for a measure that has a name of its own. One figure, one name: the pack's (app/catalogue/definitions.json). Other kinds of coverage keep their word before it. */
+const SHORT = /(?<!\b(?:net|population|visit|household|people|treatment|cumulative) )\bcoverage\b/gi;
+const named = (t: string, measure?: string) => { const name = measure === "net_coverage" ? "net coverage" : "target achievement"; return t.replace(SHORT, (w) => w[0] === "C" ? name.replace(/^./, (x) => x.toUpperCase()) : name); };
+
 export function plain<T extends P>(s: T): T {
   if (!s.origin) return s; const out = { ...s };
   if (out.title) out.title = out.title.replace(/\bLGAs\b/g, "districts").replace(/\bLGA\b/g, "district").replace(/^districts?\b/, (w) => "D" + w.slice(1));
+  if (out.title) out.title = named(out.title, out.query?.measure); if (out.note && !isDrafted(out)) out.note = named(out.note, out.query?.measure);
   if (out.show === "text" && out.text) {
     // The report has its own colours for these.
     out.text = out.text.replace(/\b(Low|Moderate|High) \((?:red|orange|amber|brown|yellow|green|blue)\)/g, "$1");
+    if (!isDrafted(out)) out.text = named(out.text);
     if (isDrafted(out)) out.text = out.text.split("\n").map(line).join("\n");
   }
   if (isDrafted(out) && out.note === DRAFTED) out.note = "";

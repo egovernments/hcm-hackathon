@@ -19,7 +19,7 @@ function label(shape, pin, value, name) {
   return null;
 }
 /** The one place that is clearly the lowest: every place has its share, and this one is at least a whole point under all others. A place without a figure (no records, held back) could be lower still, so then there is none. */
-export const lowestOf = (l) => { if (l.length < 2 || l.some((p) => typeof p.share !== "number")) return null; const [a, b] = [...l].sort((x, y) => x.share - y.share); return b.share - a.share >= .01 && Math.round(a.share * 100) < Math.round(b.share * 100) ? a : null; };
+export const lowestOf = (l) => { if (l.length < 2 || l.some((p) => typeof p.share !== "number")) return null; const [a, b] = [...l].sort((x, y) => x.share - y.share); return b.share - a.share >= .01 && Math.round(a.share * 1000) < Math.round(b.share * 1000) ? a : null; };
 const groupsOf = (l) => [...new Set(l.map((p) => p.group ?? ""))];
 
 function draw(l, W, title, named, low) {

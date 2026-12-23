@@ -17,6 +17,7 @@ export default [
   ["performance_status", "Facility status", "Low is under 70%, Moderate 70 to 89%, High 90% or more. Also: no target, low activity, not reported"],
   ["day_status", "Facility status that day", "The same status, for one day alone"],
   ["doses", "Cycles treated in", "In how many of the three cycles the child was treated"],
+  ["cycles_compared", "Can its cycles be compared?", "By facility: no records in a cycle, under 10 records in a cycle, or enough in every cycle"], ["children_cycles_compared", "Can its cycles be compared? (children)", "By facility: no records in a cycle, under 10 records in a cycle, or enough in every cycle"],
   ["treated_in_cycle_1", "Treated in cycle 1", "Yes or no"],
   ["treated_in_cycle_2", "Treated in cycle 2", "Yes or no"],
   ["treated_in_cycle_3", "Treated in cycle 3", "Yes or no"],

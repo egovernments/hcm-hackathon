@@ -1,4 +1,5 @@
 // What a message says: the finding first, two or three numbers, one link. Rule-based; no AI.
+import { percent } from "../../app/catalogue/figures.mjs"; // how a share is written, the same everywhere
 import { niceTime } from "./reading.mjs";
 import { smallestCount, placeLabel, unsafeForPartners } from "./policy.mjs";
 
@@ -8,9 +9,11 @@ const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 
 const PLACES = { state: ["state", "states"], lga: ["district", "districts"], ward: ["ward", "wards"], facility: ["facility", "facilities"], community: ["community", "communities"] };
 export const niceDate = (d) => d ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${d.slice(0, 10)}T00:00:00Z`)) : "unknown";
 
+/** A limit as the person typed it: 70% or 72.5%. Only measured shares always have a decimal. */
+export const formatLimit = (v, format) => format === "percent" ? `${Number((v * 100).toFixed(8))}%` : formatValue(v, format);
 export function formatValue(v, format) {
   if (v === null || v === undefined || Number.isNaN(v)) return "No records";
-  if (format === "percent") return `${(v * 100).toFixed(1).replace(/\.0$/, "")}%`;
+  if (format === "percent") return percent(v);
   if (format === "duration") return `${v.toFixed(1).replace(/\.0$/, "")} min`;
   return v.toLocaleString("en", { maximumFractionDigits: 1 });
 }
@@ -30,14 +33,14 @@ export async function readFacts(lens, scoped, { partner = false, tenant } = {}) 
     if (partner && unsafeForPartners({ query: { kind: "value", measure: q.measure } }, [], tenant)) continue;
     seen.add(key).add(q.measure);
     const m = measures.get(q.measure), { value, records, keptBack } = await lens.value(q);
-    const percent = m.format === "percent";
+    const isShare = m.format === "percent";
     let shown = formatValue(value, m.format), caution = "";
     // Without a target there is no share and no gap, only what was done.
     const aim = AIM.exec(q.measure) && (/^(net|target_nets)/.test(q.measure) ? "target_nets" : "target"), aimed = aim && (records || records === null) && measures.has(aim) ? q.measure === aim ? { value, keptBack } : await lens.value({ ...q, measure: aim }) : null;
     if (aimed && !aimed.keptBack && !(aimed.value > 0)) { facts.push({ measure: q.measure, label: s.title || m.label, plain: m.plain, value: null, records, shown: noTarget, caution: "", hidden: false, noTarget: true }); continue; }
     if (keptBack) { facts.push({ measure: q.measure, label: s.query.kind === "value" && s.title ? s.title : m.label, plain: m.plain, value: null, records: null, shown: "Not shown to partners", caution: "", hidden: true, keptBack: true }); continue; }
-    if (partner && ((!percent && value > 0 && value < limit) || (records > 0 && records < limit))) { shown = percent ? "Too few to show" : `Under ${limit}`; }
-    else if (percent && records > 0 && records < 10) caution = `Only ${plural(records, "record")}, so a percentage could mislead.`;
+    if (partner && ((!isShare && value > 0 && value < limit) || (records > 0 && records < limit))) { shown = isShare ? "Too few to show" : `Under ${limit}`; }
+    else if (isShare && records > 0 && records < 10) caution = `Only ${plural(records, "record")}, so a percentage could mislead.`;
     facts.push({ measure: q.measure, label: s.query.kind === "value" && s.title ? s.title : m.label, plain: m.plain, value, records, shown, caution, hidden: shown.startsWith("Under") || shown.startsWith("Too few") });
   }
   return facts;
@@ -51,7 +54,7 @@ export function finding({ facts, area, campaign, hits, none, condition, measure 
   if (none?.length) return `${finding({ facts, area, campaign, hits, condition, measure })} ${silentLine(none, condition.per)}`;
   if (hits?.length) {
     const value = (h) => formatValue(h.value, measure.format);
-    const word = condition.op === "below" ? "below" : "above", limit = formatValue(condition.value, measure.format);
+    const word = condition.op === "below" ? "below" : "above", limit = formatLimit(condition.value, measure.format);
     if (hits[0].key === "all") return `${measure.label} is ${value(hits[0])}${where}, ${word} ${limit}.`;
     const [one, many] = PLACES[condition.per];
     const worst = [...hits].sort((a, b) => condition.op === "below" ? a.value - b.value : b.value - a.value);

@@ -1,6 +1,7 @@
 // Turns the campaign's counts and issue log into plain sentences. Fixed rules only: no AI, no network, no HTML, so tests run it as it is.
 // One place in the code decides what a share of the target is, which status it gets, and which place to look at first.
 
+import { percent } from "../../../../app/catalogue/figures.mjs";
 import { placeState, together } from "../../../../app/catalogue/place-state.mjs";
 
 import { REASONS } from "../frame/words.mjs"; // one set of names for the pages and the app
@@ -13,10 +14,10 @@ const SMALLEST = 10; // a partner never sees a count of people from 1 to 9
 
 /** What each type of campaign counts. */
 export const KINDS = {
-  SMC: { type: "Malaria medicine", target: "target", done: "treated", share: "target_achievement", outside: "treated_without_target", unseen: "target_without_records", cycles: [1, 2, 3], unit: "treatments", still: "still to treat", none: "no treatment",
-    how: "Share of target = visits marked treated ÷ target, for all three cycles added together. A place with no visit records in our data shows “No records”. A child treated in every cycle counts three times, in both numbers." },
-  ITN: { type: "Bed nets", target: "target_nets", done: "nets_distributed", share: "net_coverage", outside: "nets_without_target", unseen: "target_nets_without_records", cycles: [], unit: "nets", still: "still to give out", none: "no nets",
-    how: "Share of target = nets given out ÷ nets planned. A place with no visit records in our data shows “No records”." },
+  SMC: { type: "Malaria medicine", name: "Target achievement", target: "target", done: "treated", share: "target_achievement", outside: "treated_without_target", unseen: "target_without_records", cycles: [1, 2, 3], unit: "treatments", still: "still to treat", none: "no treatment",
+    how: "Target achievement = visits marked treated ÷ target, for all three cycles added together. A place with no visit records in our data shows “No records”. A child treated in every cycle counts three times, in both numbers." },
+  ITN: { type: "Bed nets", name: "Net coverage", target: "target_nets", done: "nets_distributed", share: "net_coverage", outside: "nets_without_target", unseen: "target_nets_without_records", cycles: [], unit: "nets", still: "still to give out", none: "no nets",
+    how: "Net coverage = nets given out ÷ nets planned. A place with no visit records in our data shows “No records”." },
 };
 
 // What to consider next, and which role usually can. A theme that is not here still shows, in the issue log's own words.
@@ -45,15 +46,16 @@ const ORDER = ["Out of stock", "Not reported", "Not syncing", "Stock does not ad
 
 export const n = (x) => Math.round(x).toLocaleString("en-GB");
 export const band = (share) => share === null ? "NO TARGET" : share < .7 ? "LOW" : share < .95 ? "MODERATE" : "HIGH";
-/** Whole percentages, unless rounding would put the number on the wrong side of a line. */
-export const pct = (x) => { if (x === null || x === undefined) return "no target"; for (const d of [0, 1, 2, 3]) { const r = +(x * 100).toFixed(d); if (band(r / 100) === band(x) && !(r === 100 && x < 1)) return r + "%"; } return (x * 100).toFixed(4) + "%"; };
+/** A share of the target, written the one way the pack says: one decimal, never on the other side of a limit. */
+export const pct = (x) => percent(x, "no target");
 const lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 
 /** `data` is what server/read.mjs keeps: { campaign, type, from, upTo, places, issues }, and for part of a campaign `scoped`, with `unchecked` when the issue log can't be cut to it. `whole`: this person sees the whole campaign, so notes may compare with it.
     Newer data says for each place how many were reached where there is no target (`outside`) and how much target has no records (`unseen`). Older copies don't, and still read. */
 export function makeFacts(data, { partner = false, whole: everything = false } = {}) {
   // Figures for some dates only, or with a filter, are never set side by side by cycle.
-  const kind = KINDS[data.type] ?? KINDS.SMC, K = data.scoped ? { ...kind, cycles: [], how: kind.how.replace(/, for all three cycles.*$/s, ', both only for the dates and filters of this report. A place with no visit records in our data shows “No records”.').replace(/planned\./, 'planned, both only for the dates and filters of this report.') } : kind, COUNTS = Object.keys(data.places[0] ?? {}).filter((k) => !["name", "level", "path", "parent"].includes(k));
+  const kind = KINDS[data.type]; if (!kind) throw new Error("This type of campaign is not known here."); // never read as another type's figures
+  const K = data.scoped ? { ...kind, cycles: [], how: kind.how.replace(/, for all three cycles.*$/s, ', both only for the dates and filters of this report. A place with no visit records in our data shows “No records”.').replace(/planned\./, 'planned, both only for the dates and filters of this report.') } : kind, COUNTS = Object.keys(data.places[0] ?? {}).filter((k) => !["name", "level", "path", "parent"].includes(k));
   const root = { name: "All areas", level: "all", path: "", parent: null };
   for (const c of COUNTS) root[c] = data.places.filter((p) => p.level === "state").reduce((a, p) => a === null || p[c] === null ? null : a + p[c], 0);
   // `about`: the report picked several places by name. The place that holds them has only their counts here, so it goes by their names.
@@ -107,6 +109,8 @@ export function makeFacts(data, { partner = false, whole: everything = false } =
     return { total: hide ? null : total, list: l.map((r) => ({ ...r, small: partner && (r.held || r.count < SMALLEST), share: hide ? null : r.count / total })).sort((a, b) => a.small - b.small || (a.small ? ORDERED.indexOf(a.key) - ORDERED.indexOf(b.key) : 0)) }; }; // held back: last, in the catalogue's order, so the place says nothing about the size
 
   const pathOf = (i) => [i.state, i.lga, i.ward, i.facility].filter(Boolean).join("/");
+  /** The log stores a share of the target as whole percent. Here it is written as everywhere else, from the figures of this page, but only where they are plainly the same share. */
+  const exact = (i, said, cycle) => { const p = get(pathOf(i)), k = +(/\d/.exec(cycle ?? "")?.[0] ?? 0), x = p && (k ? shares(p)[k - 1] : counted(p).share); return typeof x === "number" && Math.abs(x * 100 - said) <= .51 ? pct(x) : `${said}%`; };
   function say(i) {
     const f = String((everything ? i.issue_finding : i.issue_finding_own) || (i.issue_finding ?? "").replace(/; campaign: \d+%/, "")), c = /^Cycle/.test(i.cycle) ? " in " + i.cycle.toLowerCase() : "", s = f.match(/^(\d+)% \((\d+) of (\d+)\)(?:; campaign: (\d+)%)?/), num = +(f.match(/\d+/)?.[0] ?? NaN), cover = f.match(/(\d+)% of target/)?.[1];
     if (!f && BARE[i.issue_theme]) return BARE[i.issue_theme] + c + ".";
@@ -114,9 +118,9 @@ export function makeFacts(data, { partner = false, whole: everything = false } =
     const own = () => `${i.issue_theme}: ${lower(f)}${/[.!?]$/.test(f) ? "" : "."}`;
     switch (i.issue_theme) {
       case "Out of stock": { const age = f.match(/\((\d+)-(\d+) months/), d = f.match(/of (\d+)/)?.[1]; return age && d ? `Medicine for ages ${age[1]} to ${age[2]} months ran out: none left at the end of ${d} days${c}.` : own(); }
-      case "Low coverage": return cover ? `Reached ${cover}% of its target${c}.` : own();
-      case "Over 100% of target": return cover ? `Reached ${cover}% of its target${c}.` : own();
-      case "Falling coverage": return /^From/.test(f) ? `Fell ${f.replace(/^From/, "from").replace("of target", "of its target")}.` : own();
+      case "Low coverage": return cover ? `Reached ${exact(i, cover, i.cycle)} of its target${c}.` : own();
+      case "Over 100% of target": return cover ? `Reached ${exact(i, cover, i.cycle)} of its target${c}.` : own();
+      case "Falling coverage": return /^From/.test(f) ? `Fell ${f.replace(/^From/, "from").replace("of target", "of its target").replace(/(\d+)%((?: of its target)? in (cycle \d))/g, (_, x, rest, k) => exact(i, x, k) + rest)}.` : own();
       case "Households missed": return base ? `Households never visited: ${base}.` : own();
       case "Refusals": return base ? `Visits refused: ${base}.` : own();
       case "Visits without success": return base ? `Visits that ended without treatment: ${base}.` : own();

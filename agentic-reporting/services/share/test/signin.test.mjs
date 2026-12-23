@@ -232,7 +232,7 @@ test("links of signed-in people never say who is reading, and the log's wider av
   s.data.sites = { F1: { at: ["Zemebodor", "Belepim", "Triavizu"], treated: 60 }, F2: { at: ["Zemebodor", "Belepim", "Belozu"], treated: 90 } };
   s.data.issues = [{ state: "Zemebodor", lga: "Belepim", ward: "Triavizu", facility: "F1", cycle: "Cycle 1", issue_theme: "Refusals", issue_place: "F1", issue_finding: "27% (81 of 300); campaign: 2%", issue_next_step: "" }];
   await s.call(d, "POST", "/shares", { reportId: r.id, channel: "email", to: ["me"], format: "pdf" });
-  assert.match(s.sent[0].text, /Look first at Triavizu: 60% of its target\. F1: refusals\.\n/); assert.doesNotMatch(s.sent[0].text, /[?&]as=|campaign: 2%|against 2%/);
+  assert.match(s.sent[0].text, /Look first at Triavizu: 60\.0% of its target\. F1: refusals\.\n/); assert.doesNotMatch(s.sent[0].text, /[?&]as=|campaign: 2%|against 2%/);
   assert.doesNotMatch((await s.call(d, "GET", "/inbox")).body.messages[0].link, /as=/);
   const only = await start(t, { signIn: "token" }), e = await only.w.token("state"), q = await only.s.make(e); await only.s.call(e, "POST", "/shares", { reportId: q.id, channel: "email", to: ["me"], format: "pdf" }); assert.doesNotMatch(only.s.sent[0].text + only.s.sent[0].html, /[?&;]as=/);
 });

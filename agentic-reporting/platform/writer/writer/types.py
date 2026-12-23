@@ -120,7 +120,7 @@ class FactBook(Strict):
     campaign_type: Literal["SMC", "ITN"] = "SMC"
     period: list[str] = Field(default_factory=list)
     chosen: Literal["cycle", "days", None] = None        # the report is about one cycle, or about some days, not the whole campaign
-    decimals: int = 1
+    decimals: int = 1               # not used any more: the pack says how a share is written. Saved reports still carry it
     data_up_to: str = ""
     over: bool = False               # the range ends on the campaign's last day: nobody can be sent out tomorrow
     asked_for: str = ""              # the calendar date of the chosen day, when there is nothing for it

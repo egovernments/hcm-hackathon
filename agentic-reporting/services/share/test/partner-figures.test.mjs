@@ -36,8 +36,8 @@ test("a partner version asks at the partners' address for national and state onl
 test("kept back is neither 0 nor 'no records', and a missing target is still said", async () => {
   const read = async (v) => { const d = data(v), lens = makeLens({ fetch: d.fetch, cataloguePath }); return facts(lens.as(P.person("national"), { partner: true }), ["target_achievement", "treated", "records"]); };
   const kept = await read({ target: 1000, treated: null, records: null, target_achievement: .8 });
-  assert.deepEqual(kept.map((f) => f.shown), ["80%", "Not shown to partners", "Not shown to partners"]);
-  assert.equal(M.finding({ facts: kept, area: "Tovunambo", campaign: "SMC 2026" }), "80% of the target reached in Tovunambo.");
+  assert.deepEqual(kept.map((f) => f.shown), ["80.0%", "Not shown to partners", "Not shown to partners"]);
+  assert.equal(M.finding({ facts: kept, area: "Tovunambo", campaign: "SMC 2026" }), "80.0% of the target reached in Tovunambo.");
   const all = await read({ target: null, treated: null, records: null, target_achievement: null }), line = M.finding({ facts: all, area: "Tovunambo", campaign: "SMC 2026" });
   assert.match(line, /Not shown to partners/); assert.doesNotMatch(line, /Nothing recorded|No target|No records|\b0\b/);
   const one = M.finding({ facts: all.filter((f) => f.measure === "treated"), area: "Tovunambo", campaign: "SMC 2026" });

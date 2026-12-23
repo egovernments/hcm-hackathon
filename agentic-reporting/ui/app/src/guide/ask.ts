@@ -1,5 +1,7 @@
 // The thinking part: which choices are valid, how a sentence becomes queries, and how an answer becomes words.
 // @ts-ignore plain JavaScript, shared with the catalogue
+import { percentValue } from "../../../../app/catalogue/figures.mjs";
+// @ts-ignore plain JavaScript, shared with the catalogue
 import { applyRange, periodOf } from "../../../../app/catalogue/ranges.mjs";
 import type { Ask, CatSection, DimInfo, Filter, MeasureInfo, Model, Place, Query, TimeRange } from "./types.ts";
 import { fill, type Strings } from "./strings.ts";
@@ -40,9 +42,11 @@ export function parents(m: Model, p: Place): Place[] {
 
 // ---- numbers and dates ----------------------------------------------------------------------------------------
 export const num = (lang: string, n: number, d = 0) => n.toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: d });
+/** A share, written the pack's one way in every place: one decimal, never on the other side of a limit. */
+export const share = (s: Ctx["s"], lang: string, v: number) => fill(s.answer.pct, { n: (percentValue(v) ?? 0).toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
 export function show(c: Ctx, x: MeasureInfo | undefined, v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return "–";
-  if (x?.format === "percent") return fill(c.s.answer.pct, { n: num(c.lang, v * 100, Math.abs(v) < 0.1 && v !== 0 ? 1 : 0) });
+  if (x?.format === "percent") return share(c.s, c.lang, v);
   if (x?.format === "duration") return fill(c.s.units.minutes, { n: num(c.lang, v, 0) });
   if (c.small && x?.nature === "adds" && v > 0 && v < 10) return c.s.under10;
   return num(c.lang, v, Math.abs(v) < 100 && !Number.isInteger(v) ? 1 : 0);

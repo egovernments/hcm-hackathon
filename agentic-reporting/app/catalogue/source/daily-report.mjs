@@ -60,7 +60,7 @@ export default {
   }],
   // Two coverages and two syncs, each with its own name. All four are in the pack under their own key.
   measures: [
-    ["coverage_of_day_target", DAY, "Of those we aimed to treat that day, how many were treated that day. Empty where there are no visit records", "treated that day ÷ that day's target", "performance", ["SMC", "ITN"],
+    ["coverage_of_day_target", DAY, "Of those we aimed to treat that day, how many were treated that day. A place with no visit records in our data shows “No records”", "treated that day ÷ that day's target", "performance", ["SMC", "ITN"],
       "targets", `Not the same as "${WHOLE}".`],
     ["coverage_of_whole_target_so_far", WHOLE, "Of everyone we aim to treat by the end, how many are treated so far", "treated from Day 01 to this day ÷ target for all days", "performance", ["SMC", "ITN"],
       "targets", `Not the same as "${DAY}". For SMC, the whole campaign means one cycle.`],

@@ -4,7 +4,7 @@ const m = (key, label, plain, formula, entity, goodDirection, campaignTypes, not
 export default {
   entities: [{ key: "past_days", label: "Earlier campaign, by day (made up)", plain: "What a made-up Bed nets 2025 reached each day, to compare with 2026", grain: "one row per community and campaign day", group: "Results", icon: "calendar", fields: [], source: { postgres: "none: made up for the demo", clickhouse: null, elasticsearch: null } }],
   measures: [
-    m("coverage_where_started", "Coverage where started", "How much of the target was reached, leaving out communities that are postponed or not started. Empty where there are no visit records", "treated \u00f7 target, where the campaign has started or we don't know", "performance", "up", S, `Show it beside Target achievement, never alone. ${WHY}`),
+    m("coverage_where_started", "Coverage where started", "How much of the target was reached, leaving out communities that are postponed or not started. A place with no visit records in our data shows “No records”", "treated \u00f7 target, where the campaign has started or we don't know", "performance", "up", S, `Show it beside Target achievement, never alone. ${WHY}`),
     m("target_where_started", "Target where started", "The target of communities where the campaign has started, or where we don't know", "sum of those targets", "performance", "none", S, WHY),
     m("treated_where_started", "Treated where started", "Treatments given in those communities", "treated there, facilities with a target only", "performance", "up", S, WHY),
     m("places", "Communities", "How many communities, once per cycle", "count of communities", "sync_cycles", "none", B, "Split it by whether the campaign has started."),

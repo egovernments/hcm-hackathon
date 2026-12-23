@@ -40,7 +40,7 @@ test("an unknown type of campaign isn't counted as malaria medicine: no main fig
     await s.goto("2026-12-22T06:00:05Z"); return { text: s.sent[0].text, alerts: s.sent.length - 1, reason: (await s.call("state", "GET", `/schedules/${id}/runs`)).body.runs[0].reason ?? "", body: s.data.asked.map((a) => a.body ?? "").join() };
   };
   const smc = await said("SMC"), other = await said("VACCINATION");
-  assert.match(smc.text, /80% of its target/); assert.equal(smc.alerts, 1);
+  assert.match(smc.text, /80\.0% of its target/); assert.equal(smc.alerts, 1);
   assert.doesNotMatch(other.text, /of its target|treatments/); assert.equal(other.alerts, 0); assert.match(other.reason, /sent no records at all couldn't be checked/);
   assert.doesNotMatch(other.body, /"target"|"treated"/, "malaria medicine's measures aren't even asked for");
   const asked = []; await assert.rejects(reading.readCampaign(async (q) => { asked.push(q); return {}; }, { id: "Measles 2026", type: "VACCINATION" }), /don't know how to count a campaign of type VACCINATION/); assert.equal(asked.length, 0);

@@ -18,8 +18,7 @@ const frm = () => lang.value === "fr", num = (x: string) => frm() ? x.replace(/,
 const FR: Record<string, string> = { not_treated: "Personnes non traitées", facilities_out_of_stock: "Centres en rupture de stock", dropoff_1_to_2: "Perte entre les cycles 1 et 2", dropoff_1_to_3: "Perte entre les cycles 1 et 3" };
 const nameOf = (pack: any, k: string) => { const c = g.ctx.value; return frm() && FR[k] ? FR[k] : frm() && c ? gMeas(c, { key: k, label: mLabel(pack, k) }) : mLabel(pack, k); }, placeOf = (pack: any, k: string) => { const c = g.ctx.value; return frm() && c ? gDim(c, { key: k, label: dLabel(pack, k) }).replace(/ \(.*/, "") : low(dLabel(pack, k)); };
 type Found = { said: string[]; rows: { name: string; v: number; shown: string }[]; caption: string; target: boolean; max: number };
-/** Whole percentages, as on Home; the report itself has the decimals. Under 1% the decimal stays, or it would read as nothing. */
-const brief = (v: unknown, m?: Measure) => num(m?.format === "percent" && typeof v === "number" && (v === 0 || Math.abs(v) >= .01) ? `${Math.round(v * 100)}%` : fmt(v, m));
+const brief = (v: unknown, m?: Measure) => num(fmt(v, m));
 /** The stock levels are numbered to keep their order; on a card the name is enough. */
 const nameIn = (dim: string, x: string) => reasonName(x, lang.value) ?? human(dim === "stock_level" ? x.replace(/^\d+\s+/, "") : x);
 function useFound(spec: Spec, on: boolean, large = false): { found: Found | null; busy: boolean } {

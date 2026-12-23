@@ -40,7 +40,9 @@ function Root() {
   // One person, campaign and theme for the whole app, kept in one place.
   const person = g.person.value, theme = g.theme.value, me = g.me.value;
   const toast = useCallback((t: string) => g.toast(t), []);
-  const load = () => { const who = g.person.value.id, same = () => who === g.person.value.id; setErr(""); loadPack().then((x) => same() && setPack(x)).catch((e) => same() && setErr(e.message)); };
+  const [tries, setTries] = useState(0); // while the data can't be reached: asked again by itself, a little later each time
+  const load = (quiet = false) => { const who = g.person.value.id, same = () => who === g.person.value.id; if (!quiet) setErr(""); loadPack().then((x) => { if (same()) { setPack(x); setErr(""); setTries(0); } }).catch((e) => { if (same()) { setErr(e.message); setTries((n) => n + 1); } }); };
+  useEffect(() => { if (!err) return; const t = setTimeout(() => load(true), Math.min(3000 + 1000 * tries, 15000)); return () => clearTimeout(t); }, [err, tries]);
   const recheck = useCallback(() => { getJson("/studio/services").then((s) => setSvc({ formats: s.formats ? readFormats(s.formats) : null, share: !!s.roles, roles: s.roles?.roles?.length ? s.roles.roles : FALLBACK_ROLES, checked: true })).catch(() => setSvc((o) => ({ ...o, checked: true }))); g.loadServices(); }, []);
   // The editor's description of the data waits until Home or Ask has what it needs: on a slow phone the first figure comes first.
   const asked = useRef(false), need = at !== "home" && at !== "ask" && at !== "dashboards" || !!g.model.value && !g.model.value.home || /[?&](report|template)=/.test(location.search);
@@ -111,7 +113,7 @@ function Root() {
     addEventListener("hashchange", on); addEventListener("popstate", on); return () => { removeEventListener("hashchange", on); removeEventListener("popstate", on); };
   }, []);
 
-  if (err) return <div className="boot"><h1>We cannot reach the data right now.</h1><p>Your reports are safe. {err}</p><button className="btn primary" onClick={load}>Try again</button></div>;
+  if (err) return <div className="boot"><h1>We cannot reach the data right now.</h1><p role="status">Your reports are safe. {err} This page tries again by itself.</p><button className="btn primary" onClick={() => load()}>Try again</button></div>;
   const opening = <div className="boot"><p>Laying out the reports…</p></div>;
   return <AppCtx.Provider value={app}>
     <Shell at={at}>

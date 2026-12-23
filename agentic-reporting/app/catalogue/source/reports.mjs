@@ -12,7 +12,7 @@ const low = { sort: "asc" };
 const x = (title, show, query, campaigns) => ({ title, show, query, ...(campaigns ? { campaignTypes: campaigns } : {}) });
 // Averages over calendar days are left out on purpose: SMC has idle weeks between cycles, which would drag them down.
 const ONCE = "Sync problems count a distributor once per cycle, so over several cycles the same person can count more than once.";
-const SYNC_FIRST = "Check phone syncs first. A facility whose phones never synced looks as if it lost every child.";
+const COMPARED = "Only facilities with 10 or more records in every cycle are ranked. A few records in one cycle would look like a big fall.";
 const withNote = (section, note) => ({ ...section, note });
 const n = (title, show, needs) => ({ title, show, needs });
 const B = ["SMC", "ITN"], S = ["SMC"], T = ["ITN"];
@@ -58,11 +58,11 @@ export default [
       x("Facilities on the map, last cycle", "map", map({ filters: [is("cycle", "Cycle 3")] }), S), x("Facilities on the map", "map", map(), T) ]),
   r("cycle-comparison", "Cycle by cycle", "new", S, ["national", "state", "district"], "after", "Did each cycle do better or worse than the one before, and where?", "What to keep and what to change in the next cycle", ["targets", "visits with cycle number"], [
       x("Change from cycle 1 to cycle 3", "kpi", v("achievement_change")), x("Coverage in each cycle", "bar", b("cycle", "target_achievement", ["target", "treated", "records"], { sortBy: "group", ...low })),
-      x("Each district in each cycle", "table", b("lga", "achievement_change", ["achievement_cycle_1", "achievement_cycle_2", "achievement_cycle_3"], low)), withNote(x("Facilities that fell the most", "table", b("facility", "achievement_change", ["achievement_cycle_1", "achievement_cycle_2", "achievement_cycle_3"], { ...low, limit: 25 })), SYNC_FIRST.replace("lost every child", "fell to nothing")),
+      x("Each district in each cycle", "table", b("lga", "achievement_change", ["achievement_cycle_1", "achievement_cycle_2", "achievement_cycle_3"], low)), withNote(x("Facilities that fell the most", "table", b("facility", "achievement_change", ["achievement_cycle_1", "achievement_cycle_2", "achievement_cycle_3"], { ...low, limit: 25, filters: [not("cycles_compared", "Low activity in a cycle")] })), COMPARED),
       x("Why children were not treated, by cycle", "table", b("cycle", "not_treated", REASONS, { sortBy: "group", ...low })), x("Facilities by status in each cycle", "bar", b("performance_status", "facilities", [], { by: "cycle" })), x("Data problems in each cycle", "table", b("cycle", "record_issue_rate", ["duplicates", "records"], { sortBy: "group", ...low })) ]),
   r("cycle-drop-off", "Drop-off between cycles", "new", S, ["national", "state", "district"], "after", "How many children treated in one cycle did we lose in the next, and where?", "Which areas need tracing before the next cycle", ["visits with child and cycle"], [
       x("Lost from cycle 1 to 2", "kpi", v("dropoff_1_to_2")), x("Lost from cycle 2 to 3", "kpi", v("dropoff_2_to_3")), x("Treated in every cycle", "kpi", v("full_course_rate")), x("How many cycles children were treated in", "bar", b("doses", "children_enrolled")),
-      x("Drop-off by district", "table", b("lga", "dropoff_1_to_3", ["dropoff_1_to_2", "dropoff_2_to_3", "children_cycle_1", "children_lost_1_to_3"])), withNote(x("Facilities that lost the most", "table", b("facility", "dropoff_1_to_3", ["children_cycle_1", "children_lost_1_to_3"], { limit: 25 })), SYNC_FIRST) ]),
+      x("Drop-off by district", "table", b("lga", "dropoff_1_to_3", ["dropoff_1_to_2", "dropoff_2_to_3", "children_cycle_1", "children_lost_1_to_3"])), withNote(x("Facilities that lost the most", "table", b("facility", "dropoff_1_to_3", ["children_cycle_1", "children_lost_1_to_3"], { limit: 25, filters: [not("children_cycles_compared", "Low activity in a cycle")] })), COMPARED) ]),
   r("lessons-by-area", "Lessons by area", "new", B, ["state", "district"], "after", "What went well or badly in each place, and what should we do differently there?", "What to change in each area's next plan", ["targets", "visits", "stock", "phone syncs"], [
       x("Kinds of problem", "bar", b("issue_theme", "issues_found")), x("Problems in each place", "table", problems()),
       x("Each ward on one row", "table", b("ward", "target_achievement", ["treatment_coverage", "refused", "absent", "house_closed", "no_stock", "record_issue_rate"], { ...low, limit: 200 })),

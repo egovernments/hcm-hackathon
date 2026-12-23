@@ -27,7 +27,7 @@ class Gather:
         self.limits = getattr(source, "limits", {})
         keys, self.splits = self.keys, _ = source.may_ask()
         self.cut = set(self.ok) - keys if keys is not None else set()        # approved, but not for this reader
-        self.book = FactBook(campaign=clean(brief.campaign), decimals=0 if brief.design == "minister-brief" else 1)
+        self.book = FactBook(campaign=clean(brief.campaign))
         self.book.chosen = "days" if brief.part else "cycle" if brief.cycle else None
         self.q = {}
         self.cycles = sorted(getattr(source, "cycles", None) or periods(brief.campaign), key=lambda p: p["from"])

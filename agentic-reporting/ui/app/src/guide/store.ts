@@ -85,15 +85,16 @@ export function getAnswer(c: Ctx, a: Ask): Promise<Answer> {
 }
 /** Home needs only a short description of the data; the full one comes when another place opens. */
 const atHome = () => /^#?\/?(home)?$/.test(location.hash) && !/[?&](report|template)=/.test(location.search);
+let next: ReturnType<typeof setTimeout> | undefined; const later = (ms: number) => { clearTimeout(next); next = setTimeout(loadModel, ms); };
 export async function loadModel() {
   const asked = person.value.id, short = atHome() && (!model.value || !!model.value.home);
   try {
     const r = await again("/guide/model" + (short ? "?home=1" : ""));
-    if (r.status === 503 && (await r.clone().json().catch(() => ({}))).error === "starting") { starting.value = true; setTimeout(loadModel, 2500); return; }
+    if (r.status === 503 && (await r.clone().json().catch(() => ({}))).error === "starting") { starting.value = true; later(2500); return; }
     if (!r.ok) throw new Error(String(r.status));
     const raw = await r.json(); if (asked !== person.value.id) return; const m: Model = { ...raw, measures: raw.measures.map((x: any) => ({ dims: [], no: {}, ...(x.availability === "now" ? raw.fits[x.entity] : {}), ...x })) }; if (m.limits) Object.assign(limits, m.limits); starting.value = false; down.value = false;
     if (!model.value || model.value.version === m.version || (model.value.home && !m.home)) { if (!model.value || (model.value.home && !m.home)) model.value = m; } else pending.value = m;
-  } catch { down.value = true; }
+  } catch { down.value = true; if (!model.value) later(5000); } // nothing on the screen yet: don't wait for the next minute
 }
 export async function loadServices() {
   try { services.value = await (await again("/guide/services")).json(); } catch { return; }

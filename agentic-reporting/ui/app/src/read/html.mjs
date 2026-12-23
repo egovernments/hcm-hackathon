@@ -54,9 +54,8 @@ const words = (p) => { const l = p.split("\n"), dot = /^\s*[-*•]\s+/; return l
 const about = (q) => LEVELS.indexOf(q.by) > LEVELS.indexOf(q.dimension) && LEVELS.includes(q.dimension) ? q.by : q.dimension ?? "time";
 export function part(s, res, { labels, formats, partner, open, change }) {
   const to = (r) => s.opens && open && s.query.dimension === s.opens.filter && r.group ? open(s.opens, r.group) : undefined;
-  const share = (v) => { const x = v * 100, r = Math.round(x); return x > 0 && x < 10 && r !== x ? x.toFixed(1).replace(/\.0$/, "") + "%" : (r === 100 && x < 100 ? x.toFixed(1) : r) + "%"; };
   const label = (k) => toLook(s.columnLabels?.[k] ?? PLACE[k] ?? REASONS[k] ?? labels.get(k) ?? k);
-  const show = (v, f, own) => v === null || v === undefined || v === "" ? partner && !own ? HELD : "no records" : typeof v !== "number" ? esc(SAME[v] ?? big(String(v))) : f === "percent" ? (own === "target" ? pct(v) : share(v)) : f === "duration" ? v.toFixed(1).replace(/\.0$/, "") + " min" : partner && !own && v > 0 && v < 10 ? HELD : Number.isInteger(v) ? n(v) : v.toLocaleString("en-GB", { maximumFractionDigits: 1 });
+  const show = (v, f, own) => v === null || v === undefined || v === "" ? partner && !own ? HELD : "no records" : typeof v !== "number" ? esc(SAME[v] ?? big(String(v))) : f === "percent" ? pct(v) : f === "duration" ? v.toFixed(1).replace(/\.0$/, "") + " min" : partner && !own && v > 0 && v < 10 ? HELD : Number.isInteger(v) ? n(v) : v.toLocaleString("en-GB", { maximumFractionDigits: 1 });
   const body = () => {
     if (s.show === "text") return s.text?.trim() && !/^\s*Written by the team(\.| from the tables above)/.test(s.text) ? s.text.trim().split(/\n{2,}/).map(words).join("") : "";
     if (s.data) return supplied(s.data);
