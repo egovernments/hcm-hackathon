@@ -45,7 +45,7 @@ Every body also carries `RequestInfo` with the login token (`authToken`); the ap
 - `team`: the team's login name, not its id. Only a label; empty when the problem is about a place.
 - `daysFlagged`: days in a row, including today. 1 = new today.
 - `rules`: a card can hold more than one rule, and each is answered separately. So each needs its own `evidence` and `action`.
-- `decision`: this supervisor's own answer: `null`, `ACCEPTED` or `REJECTED`. It applies to every card with that rule version. A new rule version starts at `null` again.
+- `decision`: this supervisor's own answer: `null`, `ACCEPTED` or `REJECTED`. Show Accept and Reject whenever it is `null`. For the rule's own action, the answer applies to every card with that rule version, and a new version starts at `null` again. An action that the AI wrote is answered on its own card, so the next day's card starts at `null`.
 - `campaignDay` is `null`: the list is not ready yet. `campaignDay` is set and `insights` is empty: no issues today.
 
 ## 2. Accept or reject
@@ -59,7 +59,7 @@ Every body also carries `RequestInfo` with the login token (`authToken`); the ap
 ```
 
 - `insightId`: the one inside `rules`, not the card's `id`.
-- `decision`: `ACCEPTED` or `REJECTED`. Final: once per supervisor, rule and rule version in a campaign.
+- `decision`: `ACCEPTED` or `REJECTED`. Final: once per supervisor, rule and rule version in a campaign, or once per card when the AI wrote its action.
 - `reasonCode` and `reason` (words) are only for a reject, which needs a reason. The app sends a code every time, and words for `OTHER`.
 - Codes: `UNSUITABLE_ACTION`, `NO_RESOURCES`, `WRONG_TIME`, `INACCURATE_EVIDENCE`, `ALREADY_DONE`, `DUPLICATE`, `OUTSIDE_RESPONSIBILITY`, `OTHER_PRIORITY`, `OTHER`.
 
@@ -91,7 +91,7 @@ Every body also carries `RequestInfo` with the login token (`authToken`); the ap
 ## When a call fails
 
 ```json
-{ "Errors": [{ "code": "ALREADY_DECIDED", "message": "you already answered this version of the rule" }] }
+{ "Errors": [{ "code": "ALREADY_DECIDED", "message": "you already answered this" }] }
 ```
 
 | Status | `code` |

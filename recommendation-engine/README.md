@@ -40,7 +40,7 @@ penalty of a plan     = 10 x (1 - suitability) + shown again (0, 2 or 5) + wrong
 ```
 
 - The plan with the best score is used. Problems of one severity are sorted by score. Without feedback every plan has the same suitability (0.8), so the rules decide.
-- Each supervisor answers a version of a rule once, so one supervisor counts once per version.
+- Each supervisor answers a version of a rule once, so one supervisor counts once per version. An action that the AI wrote is answered on its own card. Those answers go to the AI only: they do not count in the penalty or for a rule change.
 - Only the reason `UNSUITABLE_ACTION` counts against a plan. `NO_RESOURCES` leaves the plan out for one day, `WRONG_TIME` costs points for one day. The points for "shown again" and "wrong time" are not used for critical problems. The AI sees all reasons.
 - A plan is left out when its own facility just rejected it as unsuitable, or when suitability falls below 0.5. If no other plan fits, it stays with a warning for the AI, so a problem is never hidden.
 - Feedback never changes that day's list, and a supervisor cannot change a rule. A plan with a new text in MDMS starts without a penalty.
@@ -122,7 +122,7 @@ Three calls, as written in the team's contract (`health-campaign-services/insigh
 | Call | Body | What it does |
 |---|---|---|
 | `POST /insights/v1/_search` | `campaignNumber`, `boundaryCode` | The newest list of a health facility, or only the cards of one community |
-| `POST /insights/v1/decision/_create` | `insightId`, `decision` (`ACCEPTED`, `REJECTED`), `reason`, `reasonCode` | Saves the answer, once per supervisor, rule and version of the rule. It is final |
+| `POST /insights/v1/decision/_create` | `insightId`, `decision` (`ACCEPTED`, `REJECTED`), `reason`, `reasonCode` | Saves the answer, once per supervisor, rule and version of the rule, or once per card when the AI wrote its action. It is final |
 | `POST /insights/v1/suggestion/_create` | `insightId`, `suggestion`, `id` | Saves the supervisor's own idea, as often as wanted after the answer |
 
 - The service has no home page: `/` answers 404. `/health` tells if it and its database work, `/docs` lists the calls.
