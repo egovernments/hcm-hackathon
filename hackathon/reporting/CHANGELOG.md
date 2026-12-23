@@ -30,6 +30,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Design and rulebook: a caller's area comes from their HRMS jurisdiction and the campaign they select; project staff rows no longer give or limit access. Rule S-13 added; assumptions A-2, A-3, A-7 and A-8 replaced.
 - Contract: `campaignName` on a resolved context and `meta/boundaries/_search` for the area picker; `contextId` is documented as opaque.
 - User directory: active HRMS jurisdictions and roles of a login, read from the platform database (`report.platform-db.*`) with a small read-only pool; the schema is the tenant of the verified user and an unknown or unsafe one finds nothing.
+- Project tree: one query gives the boundary path of every project below a campaign's root project, for one tenant (`report.tree.*`).
 - Workflow port: `trigger` (idempotent on the run key), `state` and `cancel`, with an Airflow 3 adapter; DAG ids, token lifetime, timeouts and retries come from configuration, the trigger carries ids only, and an unreachable engine answers `WORKFLOW_UNAVAILABLE`. Tests run against WireMock.
 - Schedule timing: one table of next-run functions for `NOW`, `ONCE`, `DAILY`, `WEEKLY` and `MONTHLY`, computed in the schedule's own timezone and returned in UTC, with the daylight-saving, month-end and end-date rules covered by tests.
 - Spec resolution: a template, an inline dataset or a template with overrides becomes one checked spec; columns, sort, split, filters, boundary level and timezone are validated against the catalog and the caller's scope.

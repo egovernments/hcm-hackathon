@@ -48,6 +48,10 @@ report:
     jurisdiction-table: ${REPORT_PLATFORM_DB_JURISDICTION_TABLE:eg_hrms_jurisdiction}
     user-table: ${REPORT_PLATFORM_DB_USER_TABLE:eg_user}
     user-role-table: ${REPORT_PLATFORM_DB_USER_ROLE_TABLE:eg_userrole_v1}
+  tree:
+    project: ${REPORT_TREE_PROJECT_TABLE:stg_project}
+    address: ${REPORT_TREE_ADDRESS_TABLE:stg_project_address}
+    task: ${REPORT_TREE_TASK_TABLE:stg_project_task}
   scope:
     staff-table: ${REPORT_SCOPE_STAFF_TABLE:project_staff_entity}
     staff-user-column: ${REPORT_SCOPE_STAFF_USER_COLUMN:user_id}
