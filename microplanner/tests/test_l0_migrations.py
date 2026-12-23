@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import Engine, create_engine, inspect
+from sqlalchemy.exc import OperationalError
 
 from app.adapters.db import migrate
 from app.adapters.db.base import Base
@@ -32,6 +35,34 @@ def test_migrations_upgrade_downgrade_upgrade(db_url: str) -> None:
 def test_missing_database_url_fails_with_the_fix() -> None:
     with pytest.raises(ConfigurationError, match=r"MP_DATABASE_URL is not set.*\.env\.example"):
         Settings(_env_file=None, database_url=None).require_database_url()
+
+
+class _StartingDatabase:
+    """Refuses the first connections, as Postgres does while its container starts."""
+
+    def __init__(self, refusals: int) -> None:
+        self.refusals = refusals
+
+    def connect(self) -> nullcontext[None]:
+        if self.refusals:
+            self.refusals -= 1
+            raise OperationalError("connect", None, Exception("Connection refused"))
+        return nullcontext()
+
+    def dispose(self) -> None: ...
+
+
+def test_a_server_waits_for_its_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    database = _StartingDatabase(refusals=3)
+    monkeypatch.setattr(migrate, "create_engine", lambda url: database)
+    migrate.wait_until_ready("postgresql+psycopg://", seconds=30, pause=0)
+    assert database.refusals == 0
+
+
+def test_a_server_gives_up_on_a_missing_database() -> None:
+    with pytest.raises(ConfigurationError, match=r"No database after 0 seconds: .*127\.0\.0\.1") as error:
+        migrate.wait_until_ready("postgresql+psycopg://u:s3cret@127.0.0.1:1/x", seconds=0)
+    assert "s3cret" not in str(error.value)
 
 
 def test_database_url_is_never_printed() -> None:

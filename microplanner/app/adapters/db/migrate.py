@@ -1,11 +1,14 @@
 """Run and check Alembic migrations from code (startup, tests, demo scripts).
 
-From a shell, use ``uv run alembic ...`` instead.
+From a shell, use ``uv run alembic ...`` instead. A server runs ``python -m app.adapters.db.migrate`` before
+the API (Dockerfile): it waits for the database, then migrates.
 """
 
 from __future__ import annotations
 
 import re
+import sys
+import time
 
 from alembic import command
 from alembic.config import Config
@@ -13,8 +16,11 @@ from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, create_engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
 
-from app.core.config import PROJECT_DIR, ConfigurationError
+from app.core.config import PROJECT_DIR, ConfigurationError, get_settings
+
+START_WAIT_SECONDS = 60  # a new Postgres container needs about 10
 
 
 def _config(url: str) -> Config:
@@ -73,3 +79,34 @@ def recreate_database(url: str) -> None:
             conn.execute(text(f'CREATE DATABASE "{name}"'))
     finally:
         admin.dispose()
+
+
+def wait_until_ready(url: str, *, seconds: float = START_WAIT_SECONDS, pause: float = 1) -> None:
+    """On a server the database and the API start together, and the database takes longer."""
+    engine = create_engine(url)
+    give_up_at = time.monotonic() + seconds
+    try:
+        while True:
+            try:
+                with engine.connect():
+                    return
+            except OperationalError as exc:
+                if time.monotonic() >= give_up_at:
+                    reason = str(exc.orig).splitlines()[0]  # host and port, never the password
+                    raise ConfigurationError(f"No database after {seconds:g} seconds: {reason}") from exc
+            time.sleep(pause)
+    finally:
+        engine.dispose()
+
+
+def main() -> None:
+    try:
+        url = get_settings().require_database_url()
+        wait_until_ready(url)
+    except ConfigurationError as exc:
+        sys.exit(str(exc))
+    upgrade(url)
+
+
+if __name__ == "__main__":
+    main()

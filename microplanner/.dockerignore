@@ -1,0 +1,12 @@
+# Only what the Dockerfile copies: no secrets, caches or test data reach the image or its build.
+*
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!migrations
+!app
+!tests/fixtures/boundaries.json
+!tests/fixtures/worldpop.*
+!tests/fixtures/buildings.csv
+**/__pycache__
+**/*.env

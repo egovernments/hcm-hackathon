@@ -4,7 +4,7 @@
 
 | Rule | How it is enforced |
 |---|---|
-| No secrets in the repo | `.env` is gitignored; `.env.example` holds placeholders and the local Docker database only. CI runs a gitleaks secret scan. |
+| No secrets in the repo | Every `*.env` is gitignored and kept out of the Docker image; the `*.env.example` files hold placeholders and the local Docker database only. CI runs a gitleaks secret scan. |
 | Secrets never printed | `ANTHROPIC_API_KEY`, `MP_ACCESS_PASSWORD`, `MP_HCM_AUTH_TOKEN`, `MP_DATABASE_URL` and `MP_TEST_DATABASE_URL` are `SecretStr`: they show as `**********` in logs and reprs (tested). Startup errors name the host and port, never the password. |
 | No data about people (D8) | A column with names or phone numbers is recognised by Claude or by code, also with the AI off. Its cells are removed from `sheet_row` and never returned again; the header stays (tested). |
 | Nothing personal before the mapping either | Until a sheet is mapped, its rows are shown without the cells below a header that reads like a personal column, and without phone numbers and e-mail addresses in any column (tested). |
