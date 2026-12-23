@@ -11,6 +11,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Reports table, report tiles, accessible drop-down and styles in HCM colours.
 - Chat button, assistant window with live preview, column editing, download and scheduling.
 - New page at dss/report-assistant with its breadcrumb.
+- A Report Assistant button on the campaign reports page, carrying the campaign over.
 
 ### Report Assistant prototype (for UI and UX review)
 - The assistant now shows chat and preview side by side, takes a whole request in one sentence, shows what it understood as tags, changes the preview by chatting, shows progress steps and "How this was calculated", and fills the screen on a phone.

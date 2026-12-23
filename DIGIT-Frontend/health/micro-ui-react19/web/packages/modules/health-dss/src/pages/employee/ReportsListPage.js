@@ -4,6 +4,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { Card, HeaderComponent, SVG, Loader, Button } from "@egovernments/digit-ui-components";
 import { I18N_KEYS } from "../../utils/i18nKeyConstants";
 import NoSearchResultsFound from "../../components/icons/NoSearchResultsFound";
+import { RA } from "../../configs/reportAssistant/keys";
 
 const ReportsListPage = () => {
   const { t } = useTranslation();
@@ -101,6 +102,11 @@ const ReportsListPage = () => {
     navigate(`/${window?.contextPath}/employee/dss/report-detail?${params.toString()}`);
   };
 
+  const openAssistant = () => {
+    const params = new URLSearchParams({ campaignNumber: campaignNumber || "", campaignName: campaignName || "" });
+    navigate(`/${window?.contextPath}/employee/dss/report-assistant?${params.toString()}`);
+  };
+
   if (isCampaignLoading || isMdmsLoading || isConfiguredReportsLoading)
     return (
       <div style={{ width: "100%", height: "100%" }}>
@@ -112,6 +118,7 @@ const ReportsListPage = () => {
     <Card className="digit-reports-list__cards_main">
       <HeaderComponent className="digit-reports-list__heading">{t(I18N_KEYS.PAGES.HCM_REPORTS)}</HeaderComponent>
       <p className="digit-reports-list__description">{t(I18N_KEYS.PAGES.HCM_REPORTS_SELECT_TYPE_DESC)}</p>
+      <Button label={t(RA.TITLE)} variation="primary" size="medium" onClick={openAssistant} />
 
       {reportTypes.length === 0 ? (
         <div
