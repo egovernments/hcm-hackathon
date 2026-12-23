@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Takes our data out of a question before a model reads it. Worker codes, flag numbers, areas and days become {WORKER}, {FLAG}, {AREA}
@@ -51,23 +52,32 @@ final class QuestionMask {
 
     private final Set<String> harmless;
     private final boolean hasPlaces;
+    private final boolean hasNames;
     private final Pattern parts;
 
     /**
      * One for all questions of a talk, because a whole state has thousands of area names.
      *
      * @param places area codes in the user's own areas, so they are recognised however they are typed
+     * @param workers names of the workers in those areas, so that one is recognised too
      * @param titles titles of our rules. Their words are sent anyway, so "Night visits" may start with a capital letter.
      */
-    QuestionMask(Collection<String> places, Collection<String> titles) {
+    QuestionMask(Collection<String> places, Collection<String> workers, Collection<String> titles) {
         this.harmless = titles.stream().flatMap(t -> Arrays.stream(t.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{M}]+"))).collect(Collectors.toSet());
         harmless.addAll(COMMON);
-        String known = places.stream().filter(p -> !p.isBlank() && !p.chars().allMatch(Character::isDigit))
-                .sorted(Comparator.comparingInt(String::length).reversed()).map(Pattern::quote).collect(Collectors.joining("|"));
+        String known = anyOf(places.stream().filter(p -> !p.isBlank() && !p.chars().allMatch(Character::isDigit)));
+        String names = anyOf(workers.stream());
         this.hasPlaces = !known.isEmpty();
+        this.hasNames = !names.isEmpty();
         // "d1/xx" is not d1: half a path would give too wide an answer.
         String place = known.isEmpty() ? "" : "(?<!" + LETTER + ")(?<place>(?:" + known + ")(?:/(?:" + known + "))*)/?(?!/?" + LETTER + ")|";
-        this.parts = Pattern.compile(place + REST, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        String name = names.isEmpty() ? "" : "(?<!" + LETTER + ")(?<name>" + names + ")(?!" + LETTER + ")|";
+        this.parts = Pattern.compile(place + name + REST, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    }
+
+    /** The longest first, so that a value which starts with another one is found whole. */
+    private static String anyOf(Stream<String> values) {
+        return values.sorted(Comparator.comparingInt(String::length).reversed()).map(Pattern::quote).collect(Collectors.joining("|"));
     }
 
     Masked mask(String question) {
@@ -83,6 +93,10 @@ final class QuestionMask {
         if (hasPlaces && m.group("place") != null) {
             found.areas().add(m.group("place"));
             return "{AREA}";
+        }
+        if (hasNames && m.group("name") != null) {
+            found.workers().add(m.group("name"));
+            return "{WORKER}";
         }
         if (m.group("worker") != null) {
             found.workers().add(m.group("worker"));

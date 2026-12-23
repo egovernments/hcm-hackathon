@@ -99,7 +99,7 @@ class AlertTest {
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(email).send(any(), eq("51 medium flags to check"), body.capture());
         assertThat(body.getValue().split("Measured:")).hasSize(51); // the text before the first flag, then 50 flags
-        assertThat(body.getValue()).contains("And 1 more: http://localhost:5173/\n");
+        assertThat(body.getValue()).contains("And 1 more: http://localhost:5173/\n", "A flag is just a heads-up.");
         assertThat(db.sql("SELECT DISTINCT state FROM outbox").query(String.class).list()).containsExactly("SENT");
     }
 

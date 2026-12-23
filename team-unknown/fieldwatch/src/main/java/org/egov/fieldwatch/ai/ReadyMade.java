@@ -86,7 +86,7 @@ enum ReadyMade {
         Function<Stream<String>, Stream<Suggestion>> workers = w -> w.map(name -> WORKER.about(name, name));
         Stream<String> names = found.groups().stream().map(Asker.GroupRow::name);
         return (switch (show) {
-            case FLAGS -> aboutWorker ? Stream.<Suggestion>empty() : workers.apply(found.flags().stream().map(Asker.FlagRow::workerRef).filter(w -> w != null).distinct());
+            case FLAGS -> aboutWorker ? Stream.<Suggestion>empty() : workers.apply(found.flags().stream().map(Asker.FlagRow::worker).filter(w -> w != null).distinct());
             case WORKERS -> workers.apply(names);
             case SUBAREAS -> names.map(name -> (deeper ? INSIDE : AREA).about(name, name));
             case AREAS -> names.map(name -> AREA.about(name, name));

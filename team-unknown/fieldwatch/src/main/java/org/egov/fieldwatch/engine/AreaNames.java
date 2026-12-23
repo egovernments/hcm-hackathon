@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class AreaNames {
     // The user may not have the right to read that table, and asking first costs no failed read, which would make every check rest.
-    static final String READABLE =
+    private static final String READABLE =
             "SELECT coalesce(has_table_privilege(to_regclass('%s')::oid, 'SELECT'), false) AS readable";
     private static final String NAMES = """
             SELECT DISTINCT ON (code) code, message FROM %s
@@ -35,7 +35,7 @@ public class AreaNames {
     private final String locale;
     private final Duration retry;
     private volatile Map<String, String> names;
-    private Instant next = Instant.MIN;
+    private volatile Instant next = Instant.MIN;
 
     AreaNames(FieldWatchProperties properties, HcmDatabase hcm, CampaignDay day, @Value("${fieldwatch.area-names.locale}") String locale,
               @Value("${fieldwatch.area-names.retry-after-failure}") Duration retry) {
@@ -71,6 +71,11 @@ public class AreaNames {
         hcm.query(NAMES.formatted(table), Map.of("codes", codes, "locale", locale),
                 (rs, n) -> found.put(rs.getString("code").replace('/', '-'), rs.getString("message").trim()));
         return found;
+    }
+
+    /** False until the first read has worked or failed. An email cannot be corrected later, so it waits for this. */
+    public boolean isSettled() {
+        return names != null || !next.equals(Instant.MIN) || !properties.hasSource();
     }
 
     /** The name of the smallest area in a path, or null when HCM has none. */

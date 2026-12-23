@@ -106,9 +106,12 @@ the distributors, and keeps only the flags about that team. The engine then rais
 | `district_1`, `district_2` | 2, district supervisor | One LGA each | 3 health facility supervisors each |
 | `facility_1` ... `facility_6` | 1, field supervisor | One health facility each | 4 distributors each |
 | `tester` | 1 | The same health facility as `facility_1` | |
-| `distributor_01` ... `distributor_24` | No sign-in | Table `team_worker`, by pseudonym | |
+| `distributor_01` ... `distributor_24` | No sign-in | The first four belong to `facility_1`, the next four to `facility_2`, and so on | |
 
 A flag is escalated up to level 3. `national_1` sees every flag of the team but never has to act on one.
+
+HCM's records come to us with a pseudonym for each worker (`workerRef`), which stays the key. The API adds `workerName` when it knows a name, here
+from `team_worker`, and Ask FieldWatch understands that name. The AI gets neither. In production the name would come from HCM's project staff.
 
 - Optional: `FIELDWATCH_DEMO_LEVELS=four,three` names the boundary levels of field and district supervisors (from
   `FIELDWATCH_AREA_LEVELS`), for a state whose hierarchy differs. Unset, the rules in the table above apply.
@@ -271,7 +274,7 @@ data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
 | Severity | Email | Moves up when not opened | Stops at |
 |---|---|---|---|
 | High | At once | After 30 minutes, then 30 more | Level 3 |
-| Medium | In the daily summary | After 4 hours | Level 2 |
+| Medium | Next full hour, grouped | After 4 hours | Level 2 |
 | Low | In the daily summary | Never | Level 1 |
 
 - A high or medium flag that is opened but not closed in time also goes to level 2.
@@ -286,17 +289,21 @@ data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
 
 ### Daily summary
 
-Each supervisor gets a short email at 07:00 and 19:00 in the campaign's time zone, in place of single emails for medium and low flags: new flags since the last summary by
-severity and kind, how many were handled, and how many are open, past their deadline, due before the next summary or escalated. It has counts, rule titles and area codes only.
-It is as short and plain as the emails of HCM payments, sent as HTML through `egov-notification-mail`. The texts are English only.
+Each supervisor gets a short email at 07:00 and 19:00 in the campaign's time zone: new flags since the last summary by severity and kind, how many were handled, and how
+many are open. Flags waiting for the reader's own review are counted apart from those still with the supervisors below, and the ones that are late, due before the next
+summary or escalated are named first. It has counts, rule titles and the reader's own areas only, never a worker. It is sent as HTML through `egov-notification-mail`, in English only.
 
-- The email is signed with the name HCM's own screens show for the tenant (`TENANT_TENANTS_...` in its translated texts). `FIELDWATCH_ENVIRONMENT` replaces it.
-- Set the times with `FIELDWATCH_SUMMARY_TIMES=07:00,19:00`. `FIELDWATCH_SUMMARY_ENABLED=false` switches it off. Medium flags then go out at the next full hour and
-  low ones at the end of the day, grouped.
-- A medium flag may be escalated after 4 hours, so before its supervisor hears of it at 19:00 or 07:00.
-- Someone with nothing new, open or handled gets no email. `summary_mail` keeps what was sent, so a restart sends nothing twice.
+- Low flags are only in the summary. High and medium flags keep an email of their own, because they move up when nobody opens them, and their supervisor must hear of them first.
+- It is laid out as HCM's campaign emails (`project-factory`), in the colours of HCM's screens. The banner, headings, colours, logos, help address, signature and footer are the settings `fieldwatch.mail.*` in
+  `application.properties`, or environment variables such as `FIELDWATCH_MAIL_BANNER_TITLE`. `EMAIL_NOTIFICATION_ID` and `EGOV_LOGO_LINK` are read as in `project-factory`.
+  An empty logo, note or help address is left out.
+- The layout is `templates/summary-mail.mustache`, which escapes every value. `SPRING_MUSTACHE_PREFIX=file:/some/folder/` takes it from another place.
+- Set the times with `FIELDWATCH_SUMMARY_TIMES=07:00,19:00`. `FIELDWATCH_SUMMARY_ENABLED=false`, or no time at all, switches it off. Low flags then go out grouped at the end of the day.
+- Someone with nothing new, open or handled gets no email.
+- An engine takes a summary in the table `summary_mail` before it sends it, so a restart or two engines at once do not send it twice. If an engine stops halfway, the
+  summary is tried again after a minute.
 - After its time it may go out up to 6 hours late. If that passes too, the next one covers its flags.
-- It follows the campaign clock. While a replayed day stands still (`FIELDWATCH_REPLAY_SPEED=0`), only the last summary of the replay goes out.
+- It follows the campaign clock, which stands still while `FIELDWATCH_REPLAY_SPEED=0`. Then only the last summary of the replay goes out, once.
 
 To try it on a laptop, start a Kafka, the released `egov-notification-mail` image and a test inbox such as Mailpit. Then start
 the engine with `SPRING_KAFKA_BOOTSTRAP_SERVERS` set to that Kafka.

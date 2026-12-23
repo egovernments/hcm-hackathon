@@ -3,15 +3,20 @@ package org.egov.fieldwatch.alerts;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
+import org.egov.fieldwatch.auth.Assignments;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.config.FieldWatchProperties;
-import org.egov.fieldwatch.engine.EnvironmentName;
+import org.egov.fieldwatch.config.SummaryProperties;
+import org.egov.fieldwatch.engine.AreaNames;
 import org.egov.fieldwatch.store.FlagScope;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.KafkaException;
@@ -26,40 +31,52 @@ public class SummarySender {
     private static final String COUNTS = """
             SELECT count(*) FILTER (WHERE new) AS raised, count(*) FILTER (WHERE new AND severity = 'high') AS high,
                    count(*) FILTER (WHERE new AND severity = 'medium') AS medium, count(*) FILTER (WHERE new AND severity = 'low') AS low,
-                   count(*) FILTER (WHERE open) AS open, count(*) FILTER (WHERE open AND due <= :now) AS late,
-                   count(*) FILTER (WHERE open AND due > :now AND due <= :next) AS soon, count(*) FILTER (WHERE open AND level > 1) AS escalated,
+                   count(*) FILTER (WHERE open) AS open, count(*) FILTER (WHERE mine) AS mine, count(*) FILTER (WHERE mine AND due <= :now) AS late,
+                   count(*) FILTER (WHERE mine AND due > :now AND due <= :next) AS soon, count(*) FILTER (WHERE mine AND level > 1) AS escalated,
                    count(*) FILTER (WHERE handled AND status = 'CLOSED') AS closed, count(*) FILTER (WHERE handled AND status = 'DISMISSED') AS dismissed
             FROM (SELECT f.severity, f.level, f.status, EXISTS (SELECT 1 FROM flag_event e WHERE e.flag_id = f.id
                          AND e.to_status IN ('CLOSED', 'DISMISSED') AND e.at > :since AND e.at <= :now) AS handled,
-                          f.detected_at > :since AND f.detected_at <= :now AS new,\s"""
-            + FlagScope.OPEN + " AS open, " + DUE + " AS due FROM flag f WHERE " + FlagScope.VISIBLE + ") flags";
+                         f.detected_at > :since AND f.detected_at <= :now AS new,\s"""
+            + FlagScope.OPEN + " AS open, " + FlagScope.OPEN + " AND " + FlagScope.MINE + " AS mine, " + DUE + " AS due FROM flag f WHERE "
+            + FlagScope.VISIBLE + ") flags";
     private static final String KINDS = "SELECT r.body->>'title' AS title, count(*) AS flags FROM flag f" + FlagScope.WITH_RULE
             + " WHERE f.detected_at > :since AND f.detected_at <= :now AND " + FlagScope.VISIBLE + " GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT :most";
 
+    /** attempts: how often it was tried before. since: up to where their last summary counted. */
     private record Person(String userId, String email, int attempts, Instant since) {}
 
     private final JdbcClient db;
     private final FlagScope scope;
+    private final Assignments assignments;
+    private final AreaNames names;
+    private final SummaryTemplate template;
     private final EmailChannel email;
-    private final AlertProperties alerts;
     private final SummaryProperties settings;
-    private final EnvironmentName environment;
+    private final List<Duration> retry;
+    private final int emailsPerRun;
     private final ZoneId zone;
+    private final String tenant;
+    private final String campaign;
 
-    SummarySender(JdbcClient db, FlagScope scope, EmailChannel email, AlertProperties alerts, SummaryProperties settings,
-                  EnvironmentName environment, FieldWatchProperties properties) {
+    SummarySender(JdbcClient db, FlagScope scope, Assignments assignments, AreaNames names, SummaryTemplate template, EmailChannel email,
+                  SummaryProperties settings, AlertProperties alerts, FieldWatchProperties properties) {
         this.db = db;
         this.scope = scope;
+        this.assignments = assignments;
+        this.names = names;
+        this.template = template;
         this.email = email;
-        this.alerts = alerts;
         this.settings = settings;
-        this.environment = environment;
+        this.retry = List.copyOf(alerts.retry());
+        this.emailsPerRun = alerts.emailsPerRun();
         this.zone = properties.timezone();
+        this.tenant = properties.tenant();
+        this.campaign = Objects.toString(properties.campaign(), "");
     }
 
     /** campaignNow decides what is due. realNow is used only for retries. Returns how many emails were handed over. */
     public int send(Instant campaignNow, Instant realNow) {
-        if (!settings.enabled() || settings.times().isEmpty() || !email.isReady()) return 0;
+        if (!settings.isOn() || !email.isReady()) return 0;
         List<Instant> slots = slotsAround(campaignNow);
         Instant slot = slots.stream().filter(s -> !s.isAfter(campaignNow)).max(Comparator.naturalOrder()).orElseThrow();
         if (Duration.between(slot, campaignNow).compareTo(settings.lateness()) > 0) return 0;
@@ -67,20 +84,20 @@ public class SummarySender {
         Instant next = slots.stream().filter(s -> s.isAfter(campaignNow)).min(Comparator.naturalOrder()).orElseThrow();
         int sent = 0;
         for (Person person : waiting(slot, before, realNow)) {
+            if (!take(person, slot, realNow)) continue;
             SummaryMail mail = write(person, slot, campaignNow, next);
             if (mail.isEmpty()) {
-                save(person, slot, "SKIPPED", campaignNow, null);
+                finish(person, slot, "SKIPPED", campaignNow);
                 continue;
             }
             try {
-                email.sendHtml(person.email(), mail.subject(zone), mail.body(zone, alerts.dashboardUrl().replaceAll("/+$", ""), environment.get()));
+                email.sendHtml(person.email(), template.subject(mail), template.html(mail));
             } catch (KafkaException e) {
-                boolean giveUp = person.attempts() >= alerts.retry().size();
-                save(person, slot, giveUp ? "FAILED" : "PENDING", null, giveUp ? null : realNow.plus(alerts.retry().get(person.attempts())));
+                if (person.attempts() >= retry.size()) finish(person, slot, "FAILED", null);
                 log.warn("Summary email was not handed over: {}", e.getClass().getSimpleName());
                 break;
             }
-            save(person, slot, "SENT", campaignNow, null);
+            finish(person, slot, "SENT", campaignNow);
             sent++;
         }
         if (sent > 0) log.info("Handed {} summary emails to the mail service", sent);
@@ -98,37 +115,52 @@ public class SummarySender {
     private List<Person> waiting(Instant slot, Instant before, Instant realNow) {
         return db.sql("""
                 SELECT a.user_id, min(a.email) AS email, coalesce(max(m.attempts), 0) AS attempts,
-                       coalesce((SELECT max(p.until) FROM summary_mail p WHERE p.user_id = a.user_id), :before::timestamptz) AS since
-                FROM assignment a LEFT JOIN summary_mail m ON m.user_id = a.user_id AND m.slot = :slot
+                       coalesce((SELECT max(p.until) FROM summary_mail p WHERE p.tenant = :tenant AND p.campaign = :campaign
+                                 AND p.user_id = a.user_id AND p.slot < :slot), :before) AS since
+                FROM assignment a LEFT JOIN summary_mail m ON m.tenant = :tenant AND m.campaign = :campaign AND m.user_id = a.user_id AND m.slot = :slot
                 WHERE a.email <> '' AND (m.state IS NULL OR m.state = 'PENDING' AND m.retry_at <= :real)
                 GROUP BY a.user_id ORDER BY a.user_id LIMIT :most""")
-                .param("slot", slot.atOffset(ZoneOffset.UTC)).param("before", before.atOffset(ZoneOffset.UTC))
-                .param("real", realNow.atOffset(ZoneOffset.UTC)).param("most", alerts.emailsPerRun())
+                .param("tenant", tenant).param("campaign", campaign).param("slot", utc(slot)).param("before", utc(before)).param("real", utc(realNow))
+                .param("most", emailsPerRun)
                 .query((rs, n) -> new Person(rs.getString("user_id"), rs.getString("email"), rs.getInt("attempts"), rs.getTimestamp("since").toInstant())).list();
     }
 
-    private SummaryMail write(Person person, Instant slot, Instant now, Instant next) {
-        Viewer viewer = new Viewer(person.userId(), db.sql("SELECT area_path, level FROM assignment WHERE user_id = ? ORDER BY area_path")
-                .param(person.userId()).query((rs, n) -> new Viewer.Area(rs.getString(1), rs.getInt(2))).list());
-        SummaryMail.Counts counts = scope.query(COUNTS, viewer).param("since", person.since().atOffset(ZoneOffset.UTC))
-                .param("now", now.atOffset(ZoneOffset.UTC)).param("next", next.atOffset(ZoneOffset.UTC))
-                .query((rs, n) -> new SummaryMail.Counts(rs.getLong("raised"), rs.getLong("high"), rs.getLong("medium"), rs.getLong("low"),
-                        rs.getLong("open"), rs.getLong("late"), rs.getLong("soon"), rs.getLong("escalated"),
-                        rs.getLong("closed"), rs.getLong("dismissed"))).single();
-        List<SummaryMail.Kind> kinds = scope.query(KINDS, viewer).param("since", person.since().atOffset(ZoneOffset.UTC))
-                .param("now", now.atOffset(ZoneOffset.UTC)).param("most", settings.rules())
-                .query((rs, n) -> new SummaryMail.Kind(rs.getString("title"), rs.getLong("flags"))).list();
-        return new SummaryMail(slot, person.since(), viewer.areas(), counts, kinds);
+    /** False when another engine is at it. If this one stops halfway, or the mail service does not answer, it is tried again after the next wait. */
+    private boolean take(Person person, Instant slot, Instant realNow) {
+        Duration wait = retry.get(Math.min(person.attempts(), retry.size() - 1));
+        return db.sql("""
+                INSERT INTO summary_mail AS m (tenant, campaign, user_id, slot, state, attempts, retry_at)
+                VALUES (:tenant, :campaign, :user, :slot, 'PENDING', 1, :retry)
+                ON CONFLICT (tenant, campaign, user_id, slot) DO UPDATE SET attempts = m.attempts + 1, retry_at = excluded.retry_at
+                WHERE m.state = 'PENDING' AND m.retry_at <= :real""")
+                .params(key(person, slot)).param("retry", utc(realNow.plus(wait))).param("real", utc(realNow)).update() == 1;
     }
 
-    private void save(Person person, Instant slot, String state, Instant until, Instant retryAt) {
+    private void finish(Person person, Instant slot, String state, Instant until) {
         db.sql("""
-                INSERT INTO summary_mail (user_id, slot, state, until, attempts, retry_at)
-                VALUES (:user, :slot, :state, :until::timestamptz, :attempts, :retry::timestamptz)
-                ON CONFLICT (user_id, slot) DO UPDATE SET state = excluded.state, until = excluded.until, attempts = excluded.attempts,
-                                                          retry_at = excluded.retry_at""")
-                .param("user", person.userId()).param("slot", slot.atOffset(ZoneOffset.UTC)).param("state", state)
-                .param("until", until == null ? null : until.atOffset(ZoneOffset.UTC)).param("attempts", person.attempts() + 1)
-                .param("retry", retryAt == null ? null : retryAt.atOffset(ZoneOffset.UTC)).update();
+                UPDATE summary_mail SET state = :state, until = CAST(:until AS timestamptz)
+                WHERE tenant = :tenant AND campaign = :campaign AND user_id = :user AND slot = :slot""")
+                .params(key(person, slot)).param("state", state).param("until", until == null ? null : utc(until)).update();
+    }
+
+    private Map<String, Object> key(Person person, Instant slot) {
+        return Map.of("tenant", tenant, "campaign", campaign, "user", person.userId(), "slot", utc(slot));
+    }
+
+    private SummaryMail write(Person person, Instant slot, Instant now, Instant next) {
+        Viewer viewer = new Viewer(person.userId(), assignments.of(person.userId()));
+        Map<String, Object> period = Map.of("since", utc(person.since()), "now", utc(now));
+        SummaryMail.Counts counts = scope.query(COUNTS, viewer).params(period).param("next", utc(next))
+                .query((rs, n) -> new SummaryMail.Counts(rs.getLong("raised"), rs.getLong("high"), rs.getLong("medium"), rs.getLong("low"),
+                        rs.getLong("open"), rs.getLong("mine"), rs.getLong("late"), rs.getLong("soon"), rs.getLong("escalated"),
+                        rs.getLong("closed"), rs.getLong("dismissed"))).single();
+        List<SummaryMail.Kind> kinds = scope.query(KINDS, viewer).params(period).param("most", settings.rules())
+                .query((rs, n) -> new SummaryMail.Kind(rs.getString("title"), rs.getLong("flags"))).list();
+        List<String> areas = viewer.areas().stream().map(path -> Objects.requireNonNullElse(names.of(path), path)).toList();
+        return new SummaryMail(slot, person.since(), areas, viewer.hasSupervisorsBelow(), counts, kinds);
+    }
+
+    private static OffsetDateTime utc(Instant time) {
+        return time.atOffset(ZoneOffset.UTC);
     }
 }

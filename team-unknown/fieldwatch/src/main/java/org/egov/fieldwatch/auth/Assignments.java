@@ -6,14 +6,14 @@ import org.springframework.stereotype.Repository;
 
 /** Reads which areas a user supervises, from the assignment table. */
 @Repository
-class Assignments {
+public class Assignments {
     private final JdbcClient db;
 
     Assignments(JdbcClient db) {
         this.db = db;
     }
 
-    List<Viewer.Area> of(String userId) {
+    public List<Viewer.Area> of(String userId) {
         return db.sql("SELECT area_path, level FROM assignment WHERE user_id = ? ORDER BY area_path, level")
                 .param(userId).query((rs, n) -> new Viewer.Area(rs.getString(1), rs.getInt(2))).list();
     }

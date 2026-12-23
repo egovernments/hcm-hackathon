@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{subject}}</title>
+</head>
+<body style="margin:0;padding:0;background:#eeeeee">
+<div style="display:none;max-height:0;overflow:hidden">{{lead}}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eeeeee"><tr><td align="center">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;font-family:Roboto,Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#505a5f">
+<tr><td align="center" style="padding:15px 20px;background:{{mail.banner.color}};color:#ffffff;font-size:24px;font-weight:300;line-height:1.2">
+{{#mail.banner.logo}}<img src="{{mail.banner.logo}}" alt="{{mail.banner.alt}}" height="26" style="height:26px;border:0;vertical-align:middle"><span style="margin:0 8px;color:#d6d5d4;vertical-align:middle">|</span>{{/mail.banner.logo}}<span style="vertical-align:middle">{{mail.banner.title}}</span>
+</td></tr>
+<tr><td align="center" style="padding:40px 30px 0">
+<h1 style="margin:0;font-size:32px;line-height:1.2;color:{{mail.headingColor}}">{{title}}</h1>
+<p style="margin:12px 0 0;font-size:18px;color:{{mail.headingColor}}">{{date}}</p>
+<hr style="width:75%;margin:25px auto 0;border:0;border-top:1px solid #d6d5d4">
+</td></tr>
+<tr><td style="padding:25px 30px 0">
+<p style="margin:0 0 12px">{{mail.text.greeting}}</p>
+<p style="margin:0;font-size:16px;color:#0b0c0c"><b>{{lead}}</b></p>
+</td></tr>
+<tr><td style="padding:30px 30px 0">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #d6d5d4;border-radius:4px;background:#fafafa;border-collapse:separate"><tr><td style="padding:30px">
+<h2 style="margin:0 0 20px;font-size:20px;line-height:1.2;text-align:center;color:{{mail.headingColor}}">{{mail.text.summary}}</h2>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px">
+{{#rows}}
+<tr><td valign="top" style="padding:10px 12px 10px 0;border-top:1px solid #d6d5d4;color:{{mail.headingColor}}"><b>{{label}}</b></td><td align="right" valign="top" style="padding:10px 0;border-top:1px solid #d6d5d4;color:#0b0c0c"><b>{{value}}</b>{{#detail}}<br><span style="font-size:13px;color:#505a5f">{{detail}}</span>{{/detail}}</td></tr>
+{{/rows}}
+</table>
+{{#hasKinds}}
+<h3 style="margin:20px 0 4px;font-size:15px;color:{{mail.headingColor}}">{{mail.text.kinds}}</h3>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">
+{{#kinds}}
+<tr><td style="padding:4px 12px 4px 0">{{title}}</td><td align="right" valign="top" style="padding:4px 0;color:#0b0c0c"><b>{{flags}}</b></td></tr>
+{{/kinds}}
+</table>
+{{/hasKinds}}
+<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:26px auto 0;border-collapse:separate"><tr><td style="border-radius:4px;background:{{mail.buttonColor}}">
+<a href="{{link}}" style="display:inline-block;padding:12px 30px;font-weight:bold;color:#ffffff;text-decoration:none">{{mail.text.button}}</a>
+</td></tr></table>
+</td></tr></table>
+</td></tr>
+{{#hasFirst}}
+<tr><td style="padding:30px 30px 0">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #c84c0e;border-radius:4px;background:#feefe7;border-collapse:separate"><tr><td style="padding:20px 25px">
+<h2 style="margin:0 0 8px;font-size:16px;color:#a33d0a">&#9888;&#65038; {{mail.text.first}}</h2>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">
+{{#first}}
+<tr><td style="padding:4px 12px 4px 0">{{label}}</td><td align="right" valign="top" style="padding:4px 0;color:#0b0c0c"><b>{{value}}</b></td></tr>
+{{/first}}
+</table>
+</td></tr></table>
+</td></tr>
+{{/hasFirst}}
+<tr><td style="padding:30px 30px 40px;font-size:14px">
+{{#mail.text.note}}<p style="margin:0 0 15px">{{mail.text.note}}</p>{{/mail.text.note}}
+{{#mail.support}}<p style="margin:0 0 15px">For any help, write to <a href="mailto:{{mail.support}}" style="color:{{mail.headingColor}};text-decoration:none">{{mail.support}}</a></p>{{/mail.support}}
+<p style="margin:0">Regards,<br>{{mail.signature}}</p>
+</td></tr>
+<tr><td align="center" style="padding:20px;background:{{mail.banner.color}};color:#ffffff;font-size:12px">
+{{#mail.footer.logo}}<img src="{{mail.footer.logo}}" alt="" width="80" style="display:block;width:80px;margin:0 auto 12px;border:0">{{/mail.footer.logo}}
+<p style="margin:0 0 12px">{{mail.footer.title}}</p>
+<p style="margin:0">{{mail.footer.note}}</p>
+</td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>

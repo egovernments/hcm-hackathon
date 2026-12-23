@@ -5,6 +5,7 @@ import static org.egov.fieldwatch.store.FlagScope.MOST_URGENT;
 import static org.egov.fieldwatch.store.FlagScope.OPEN;
 import static org.egov.fieldwatch.store.FlagScope.VISIBLE;
 import static org.egov.fieldwatch.store.FlagScope.WITH_RULE;
+import static org.egov.fieldwatch.store.FlagScope.WORKER_NAME;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -35,6 +36,8 @@ class FlagLookup {
     /** Flags named with each group. In SQL the colon of the slice needs spaces, or it is read as a parameter. */
     private static final int SAMPLE = 12;
 
+    /** What the user sees for a worker, and may ask about. */
+    private static final String WORKER = "coalesce(" + WORKER_NAME + ", f.worker_ref)";
     /** Past the time to start or to finish. */
     private static final String OVERDUE = "LEAST(f.ack_due_at, f.close_due_at) <= :now";
     /** The areas that the question names, as p. */
@@ -68,6 +71,12 @@ class FlagLookup {
                 + VISIBLE, viewer).query(String.class).list();
     }
 
+    /** The names of the workers in the user's areas, as far as we have them. */
+    List<String> workerNames(Viewer viewer) {
+        return scope.query("SELECT DISTINCT worker FROM flag f CROSS JOIN LATERAL " + WORKER_NAME + " AS named(worker) WHERE worker IS NOT NULL AND "
+                + VISIBLE, viewer).query(String.class).list();
+    }
+
     /** The newest day with flags. In a replay the clock can stand later than the last record. */
     Optional<LocalDate> newestDay(Viewer viewer) {
         return scope.query("SELECT max(f.day) FROM flag f WHERE " + VISIBLE, viewer).query(LocalDate.class).optional();
@@ -77,9 +86,9 @@ class FlagLookup {
     ReadyMade.Now now(Viewer viewer) {
         return scope.query("SELECT count(*) FILTER (WHERE m.open AND m.late) AS overdue, count(*) FILTER (WHERE m.status = 'DISMISSED') AS dismissed,"
                 + " count(DISTINCT m.area) FILTER (WHERE m.open) AS areas, count(DISTINCT m.day) AS days,"
-                + " mode() WITHIN GROUP (ORDER BY m.worker_ref) FILTER (WHERE m.open) AS worker, mode() WITHIN GROUP (ORDER BY m.rule_id) FILTER (WHERE m.open) AS rule,"
+                + " mode() WITHIN GROUP (ORDER BY m.worker) FILTER (WHERE m.open) AS worker, mode() WITHIN GROUP (ORDER BY m.rule_id) FILTER (WHERE m.open) AS rule,"
                 + " mode() WITHIN GROUP (ORDER BY m.area) FILTER (WHERE m.open) AS area"
-                + " FROM (SELECT f.worker_ref, f.rule_id, f.day, f.status, " + OPEN + " AS open, " + OVERDUE + " AS late, (" + ONE_DOWN + ") AS area FROM flag f WHERE "
+                + " FROM (SELECT " + WORKER + " AS worker, f.rule_id, f.day, f.status, " + OPEN + " AS open, " + OVERDUE + " AS late, (" + ONE_DOWN + ") AS area FROM flag f WHERE "
                 + VISIBLE + ") m", viewer).param("places", new String[0]).param("now", day.now().atOffset(ZoneOffset.UTC))
                 .query((rs, n) -> new ReadyMade.Now(rs.getLong("overdue"), rs.getLong("dismissed"), rs.getLong("areas"), rs.getLong("days"),
                         rs.getString("worker"), rs.getString("rule"), rs.getString("area"))).single();
@@ -88,12 +97,14 @@ class FlagLookup {
     Found flags(Search search, Viewer viewer) {
         long[] total = {0}; // every row brings the count of all rows, so one query is enough
         List<FlagRow> rows = select("""
-                SELECT f.id, f.severity, f.status, f.level, f.worker_ref, f.area_path, f.day, f.measured, f.threshold, r.body->>'title' AS title,
+                SELECT f.id, f.severity, f.status, f.level, f.worker_ref, """ + WORKER_NAME + """
+                 AS worker_name, f.area_path, f.day, f.measured, f.threshold, r.body->>'title' AS title,
                        r.body->>'innocent_reason' AS innocent_reason, count(*) OVER () AS total FROM flag f""" + WITH_RULE,
                 " ORDER BY " + order(search), search, viewer).query((rs, n) -> {
                     total[0] = rs.getLong("total");
                     return new FlagRow(rs.getLong("id"), rs.getString("title"), rs.getString("severity"), rs.getString("status"), rs.getInt("level"),
-                            rs.getString("worker_ref"), rs.getString("area_path"), rs.getObject("day", LocalDate.class), rs.getBigDecimal("measured"),
+                            rs.getString("worker_ref"), rs.getString("worker_name"), rs.getString("area_path"), rs.getObject("day", LocalDate.class),
+                            rs.getBigDecimal("measured"),
                             rs.getBigDecimal("threshold"), rs.getString("innocent_reason"));
                 }).list();
         return new Found(total[0], total[0], rows, List.of());
@@ -101,7 +112,7 @@ class FlagLookup {
 
     Found groups(Search search, Viewer viewer) {
         String name = switch (search.show()) {
-            case WORKERS -> "SELECT f.worker_ref AS name";
+            case WORKERS -> "SELECT " + WORKER + " AS name";
             case AREAS -> "SELECT f.area_path AS name";
             case SUBAREAS -> ONE_DOWN;
             case SUPERVISORS -> BELOW;
@@ -154,11 +165,10 @@ class FlagLookup {
     /** What only a question filters by. Everything else is the flag list's own filter. */
     private JdbcClient.StatementSpec select(String columns, String order, Search search, Viewer viewer) {
         Map<String, Object> params = new HashMap<>(Map.of("limit", search.limit(), "now", day.now().atOffset(ZoneOffset.UTC), "user", viewer.userId(),
-                "places", lower(search.areas()).toArray(String[]::new), "ownPaths", viewer.assignments().stream().map(Viewer.Area::path).toArray(String[]::new),
-                "ownLevels", viewer.assignments().stream().map(Viewer.Area::level).toArray(Integer[]::new)));
+                "places", lower(search.areas()).toArray(String[]::new)));
         String where = " WHERE " + VISIBLE + search.filter().conditions(params);
         if (!search.workers().isEmpty()) {
-            where += " AND lower(f.worker_ref) IN (:workers)";
+            where += " AND (lower(f.worker_ref) IN (:workers) OR lower(" + WORKER_NAME + ") IN (:workers))";
             params.put("workers", lower(search.workers()));
         }
         if (!search.areas().isEmpty()) where += " AND EXISTS (SELECT 1 " + ASKED + ")";
