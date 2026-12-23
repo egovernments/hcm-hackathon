@@ -25,7 +25,7 @@
 - **Is it AI?** The overlap rules are fixed and explained, on purpose. In **Ask AI**, Claude only turns a question into a form; our rules write the answer, so it cannot invent a campaign. An AI assistant can query the calendar through `mcp.js`.
 - **Who acts on a clash?** The two organisations. The coordinator gets a weekly list of what is still undecided.
 - **What happens after a joint round is agreed?** The overlap is settled in the chosen districts and followers are told. Dates change only when an owner changes them.
-- **What if HCM changes afterwards?** The next read updates our copy. The round then asks the partner to look again. We never write to HCM.
+- **What if HCM changes afterwards?** The next read updates our copy. The round then asks the partner to look again. We never change a campaign in HCM; a coordinator can only create a new draft there.
 - **Why not merge the campaigns?** Merging is hard to undo and each campaign would lose its own results. Use case 07 in the brief says the same.
 - **Is this the first campaign calendar?** No. The Health Campaign Effectiveness Coalition lists one: <https://campaigneffectiveness.org/campaign-calendar/>. Ours adds overlaps by district, recorded decisions, and alerts for people who never log in. We compared it only with that page, not with the tool itself.
 - **Can anyone join as any organisation?** Today, yes, if the name is free. A rollout needs someone to approve them.
