@@ -23,5 +23,5 @@ if not old:
     print("schema", CODE, "created" if mdms.schema() else "NOT visible after 20 seconds")
 elif old["definition"] != schema["definition"]:
     sys.exit("The schema in MDMS is different from the file, and MDMS has no call to change a schema. Agree on it first.")
-for f, r in zip(files, records):
+for f, r in zip(files, records, strict=True):
     print(f.name, "version", r["version"], "-", mdms.save(r))
