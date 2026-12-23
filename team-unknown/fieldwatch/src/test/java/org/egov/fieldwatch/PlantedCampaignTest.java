@@ -122,10 +122,7 @@ class PlantedCampaignTest {
             }
         }
 
-        // Given twice in the round: more than 10 children who had their first dose from anyone
-        String first = worker("came first");
-        givenAgain(worker("gave 11 children a second first dose", "R-DUP-01"), 11, first);
-        givenAgain(worker("gave 10 children a second first dose"), 10, first);
+        plantGivenTwice();
 
         // Late or missing sync: over 24 hours, or nothing sent all day while others in the block worked
         task(worker("a record took over 24 hours", "R-SYNC-01"), "f1", "slow", GIVEN, START + 12 * HOUR + 1, START + 36 * HOUR + 2, "1", 1);
@@ -211,6 +208,13 @@ class PlantedCampaignTest {
         long at = START - daysAgo * DAY + 9 * HOUR;
         task(named(name, rules), "f1", name, GIVEN, at, at + HOUR, "1", packs);
         return name;
+    }
+
+    /** Given twice in the round: more than 10 children who had their first dose from anyone. */
+    private static void plantGivenTwice() {
+        String first = worker("came first");
+        givenAgain(worker("gave 11 children a second first dose", "R-DUP-01"), 11, first);
+        givenAgain(worker("gave 10 children a second first dose"), 10, first);
     }
 
     /** Children who had their first dose from someone else six hours before this worker gave them another one. */
