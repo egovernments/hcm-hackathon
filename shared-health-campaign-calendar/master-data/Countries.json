@@ -1,0 +1,1108 @@
+{
+  "moduleName": "campaign-calendar",
+  "Countries": [
+    {
+      "code": "AFG",
+      "name": "Afghanistan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "AGO",
+      "name": "Angola",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ALB",
+      "name": "Albania",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ARE",
+      "name": "United Arab Emirates",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ARG",
+      "name": "Argentina",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ARM",
+      "name": "Armenia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ATA",
+      "name": "Antarctica",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ATF",
+      "name": "Fr. S. Antarctic Lands",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "AUS",
+      "name": "Australia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "AUT",
+      "name": "Austria",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "AZE",
+      "name": "Azerbaijan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BDI",
+      "name": "Burundi",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BEL",
+      "name": "Belgium",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BEN",
+      "name": "Benin",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BFA",
+      "name": "Burkina Faso",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BGD",
+      "name": "Bangladesh",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BGR",
+      "name": "Bulgaria",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BHS",
+      "name": "Bahamas",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BIH",
+      "name": "Bosnia and Herz.",
+      "aliases": [
+        "Bosnia and Herzegovina"
+      ],
+      "active": true
+    },
+    {
+      "code": "BLR",
+      "name": "Belarus",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BLZ",
+      "name": "Belize",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BOL",
+      "name": "Bolivia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BRA",
+      "name": "Brazil",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BRN",
+      "name": "Brunei",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BTN",
+      "name": "Bhutan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "BWA",
+      "name": "Botswana",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "CAF",
+      "name": "Central African Rep.",
+      "aliases": [
+        "Central African Republic"
+      ],
+      "active": true
+    },
+    {
+      "code": "CAN",
+      "name": "Canada",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "CHE",
+      "name": "Switzerland",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "CHL",
+      "name": "Chile",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "CHN",
+      "name": "China",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "CIV",
+      "name": "Côte d'Ivoire",
+      "aliases": [
+        "Cote d'Ivoire",
+        "Ivory Coast"
+      ],
+      "active": true
+    },
+    {
+      "code": "CMR",
+      "name": "Cameroon",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "COD",
+      "name": "Dem. Rep. Congo",
+      "aliases": [
+        "Democratic Republic of the Congo",
+        "DR Congo",
+        "DRC"
+      ],
+      "active": true
+    },
+    {
+      "code": "COG",
+      "name": "Congo",
+      "aliases": [
+        "Republic of the Congo",
+        "Congo Brazzaville"
+      ],
+      "active": true
+    },
+    {
+      "code": "COL",
+      "name": "Colombia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "CRI",
+      "name": "Costa Rica",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "CUB",
+      "name": "Cuba",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "CYN",
+      "name": "N. Cyprus",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "CYP",
+      "name": "Cyprus",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "CZE",
+      "name": "Czechia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "DEU",
+      "name": "Germany",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "DJI",
+      "name": "Djibouti",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "DNK",
+      "name": "Denmark",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "DOM",
+      "name": "Dominican Rep.",
+      "aliases": [
+        "Dominican Republic"
+      ],
+      "active": true
+    },
+    {
+      "code": "DZA",
+      "name": "Algeria",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ECU",
+      "name": "Ecuador",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "EGY",
+      "name": "Egypt",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ERI",
+      "name": "Eritrea",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ESP",
+      "name": "Spain",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "EST",
+      "name": "Estonia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ETH",
+      "name": "Ethiopia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "FIN",
+      "name": "Finland",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "FJI",
+      "name": "Fiji",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "FLK",
+      "name": "Falkland Is.",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "FRA",
+      "name": "France",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "GAB",
+      "name": "Gabon",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "GBR",
+      "name": "United Kingdom",
+      "aliases": [
+        "United Kingdom"
+      ],
+      "active": true
+    },
+    {
+      "code": "GEO",
+      "name": "Georgia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "GHA",
+      "name": "Ghana",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "GIN",
+      "name": "Guinea",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "GMB",
+      "name": "Gambia",
+      "aliases": [
+        "The Gambia",
+        "Gambia"
+      ],
+      "active": true
+    },
+    {
+      "code": "GNB",
+      "name": "Guinea-Bissau",
+      "aliases": [
+        "Guinea-Bissau"
+      ],
+      "active": true
+    },
+    {
+      "code": "GNQ",
+      "name": "Eq. Guinea",
+      "aliases": [
+        "Equatorial Guinea"
+      ],
+      "active": true
+    },
+    {
+      "code": "GRC",
+      "name": "Greece",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "GRL",
+      "name": "Greenland",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "GTM",
+      "name": "Guatemala",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "GUY",
+      "name": "Guyana",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "HND",
+      "name": "Honduras",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "HRV",
+      "name": "Croatia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "HTI",
+      "name": "Haiti",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "HUN",
+      "name": "Hungary",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "IDN",
+      "name": "Indonesia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "IND",
+      "name": "India",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "IRL",
+      "name": "Ireland",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "IRN",
+      "name": "Iran",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "IRQ",
+      "name": "Iraq",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ISL",
+      "name": "Iceland",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ISR",
+      "name": "Israel",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ITA",
+      "name": "Italy",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "JAM",
+      "name": "Jamaica",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "JOR",
+      "name": "Jordan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "JPN",
+      "name": "Japan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "KAZ",
+      "name": "Kazakhstan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "KEN",
+      "name": "Kenya",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "KGZ",
+      "name": "Kyrgyzstan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "KHM",
+      "name": "Cambodia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "KOR",
+      "name": "South Korea",
+      "aliases": [
+        "South Korea"
+      ],
+      "active": true
+    },
+    {
+      "code": "KOS",
+      "name": "Kosovo",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "KWT",
+      "name": "Kuwait",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "LAO",
+      "name": "Laos",
+      "aliases": [
+        "Lao PDR",
+        "Laos"
+      ],
+      "active": true
+    },
+    {
+      "code": "LBN",
+      "name": "Lebanon",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "LBR",
+      "name": "Liberia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "LBY",
+      "name": "Libya",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "LKA",
+      "name": "Sri Lanka",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "LSO",
+      "name": "Lesotho",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "LTU",
+      "name": "Lithuania",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "LUX",
+      "name": "Luxembourg",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "LVA",
+      "name": "Latvia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "MAR",
+      "name": "Morocco",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "MDA",
+      "name": "Moldova",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "MDG",
+      "name": "Madagascar",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "MEX",
+      "name": "Mexico",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "MKD",
+      "name": "North Macedonia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "MLI",
+      "name": "Mali",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "MMR",
+      "name": "Myanmar",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "MNE",
+      "name": "Montenegro",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "MNG",
+      "name": "Mongolia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "MOZ",
+      "name": "Mozambique",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "MRT",
+      "name": "Mauritania",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "MWI",
+      "name": "Malawi",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "MYS",
+      "name": "Malaysia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "NAM",
+      "name": "Namibia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "NCL",
+      "name": "New Caledonia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "NER",
+      "name": "Niger",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "NGA",
+      "name": "Nigeria",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "NIC",
+      "name": "Nicaragua",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "NLD",
+      "name": "Netherlands",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "NOR",
+      "name": "Norway",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "NPL",
+      "name": "Nepal",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "NZL",
+      "name": "New Zealand",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "OMN",
+      "name": "Oman",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "PAK",
+      "name": "Pakistan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "PAN",
+      "name": "Panama",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "PER",
+      "name": "Peru",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "PHL",
+      "name": "Philippines",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "PNG",
+      "name": "Papua New Guinea",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "POL",
+      "name": "Poland",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "PRI",
+      "name": "Puerto Rico",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "PRK",
+      "name": "North Korea",
+      "aliases": [
+        "North Korea"
+      ],
+      "active": true
+    },
+    {
+      "code": "PRT",
+      "name": "Portugal",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "PRY",
+      "name": "Paraguay",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "PSX",
+      "name": "Palestine",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "QAT",
+      "name": "Qatar",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ROU",
+      "name": "Romania",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "RUS",
+      "name": "Russia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "RWA",
+      "name": "Rwanda",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SAH",
+      "name": "W. Sahara",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SAU",
+      "name": "Saudi Arabia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SDN",
+      "name": "Sudan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SDS",
+      "name": "S. Sudan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SEN",
+      "name": "Senegal",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SLB",
+      "name": "Solomon Is.",
+      "aliases": [
+        "Solomon Islands"
+      ],
+      "active": true
+    },
+    {
+      "code": "SLE",
+      "name": "Sierra Leone",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SLV",
+      "name": "El Salvador",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SOL",
+      "name": "Somaliland",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SOM",
+      "name": "Somalia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SRB",
+      "name": "Serbia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SUR",
+      "name": "Suriname",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SVK",
+      "name": "Slovakia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SVN",
+      "name": "Slovenia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SWE",
+      "name": "Sweden",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "SWZ",
+      "name": "eSwatini",
+      "aliases": [
+        "Eswatini",
+        "Swaziland"
+      ],
+      "active": true
+    },
+    {
+      "code": "SYR",
+      "name": "Syria",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "TCD",
+      "name": "Chad",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "TGO",
+      "name": "Togo",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "THA",
+      "name": "Thailand",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "TJK",
+      "name": "Tajikistan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "TKM",
+      "name": "Turkmenistan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "TLS",
+      "name": "Timor-Leste",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "TTO",
+      "name": "Trinidad and Tobago",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "TUN",
+      "name": "Tunisia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "TUR",
+      "name": "Turkey",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "TWN",
+      "name": "Taiwan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "TZA",
+      "name": "Tanzania",
+      "aliases": [
+        "United Republic of Tanzania"
+      ],
+      "active": true
+    },
+    {
+      "code": "UGA",
+      "name": "Uganda",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "UKR",
+      "name": "Ukraine",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "URY",
+      "name": "Uruguay",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "USA",
+      "name": "United States of America",
+      "aliases": [
+        "United States"
+      ],
+      "active": true
+    },
+    {
+      "code": "UZB",
+      "name": "Uzbekistan",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "VEN",
+      "name": "Venezuela",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "VNM",
+      "name": "Vietnam",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "VUT",
+      "name": "Vanuatu",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "YEM",
+      "name": "Yemen",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ZAF",
+      "name": "South Africa",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ZMB",
+      "name": "Zambia",
+      "aliases": [],
+      "active": true
+    },
+    {
+      "code": "ZWE",
+      "name": "Zimbabwe",
+      "aliases": [],
+      "active": true
+    }
+  ]
+}

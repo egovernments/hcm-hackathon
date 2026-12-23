@@ -138,7 +138,7 @@ public class PlaceResolver {
             }
         }
         List<String> codes = boundaries.stream().map(b -> b[0]).toList();
-        Map<String, AreaRow> found = areas.findByCodes(AreaService.normaliseHierarchy(hierarchyType), codes);
+        Map<String, AreaRow> found = areas.findByCodes(hierarchyOf(hierarchyType, codes), codes);
         if (!found.isEmpty()) {
             return fromAreas(new ArrayList<>(found.values()), checkLevelName, new ArrayList<>());
         }

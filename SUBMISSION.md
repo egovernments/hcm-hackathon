@@ -4,7 +4,7 @@ Team Exception Handlers. Use case 1. Branch: `exception-handlers`.
 
 One calendar for the health campaigns of every organisation, whichever tool they plan in. When two campaigns land in the same districts at nearly the same time, it says so, shows why, and lets the two teams agree what to do.
 
-_Last updated: 22 December 2026. What works and what is planned are kept apart._
+_Last updated: 23 December 2026. What works and what is planned are kept apart._
 
 ## The problem
 
@@ -35,7 +35,7 @@ cd hcm-hackathon
 cd shared-health-campaign-calendar/Backend/campaign-calendar-service && docker compose up --build
 ```
 
-It starts the service with made-up campaigns, its database, and a test mailbox at `http://localhost:8025` that catches every email. To stop it and clear its data: `docker compose down -v` in the same folder.
+It starts the calendar service with made-up campaigns, its database, and a test mailbox at `http://localhost:8025` that catches every email. To stop it and clear its data: `docker compose down -v` in the same folder.
 
 ## journey
 
@@ -79,23 +79,30 @@ curl -s -X POST http://localhost:8080/campaign-calendar/v1/subscriptions/_subscr
 
 **The 96% from step 3, worked out:** same two districts, 40 × 2/2 = 40. Six shared days out of seven, 30 × 6/7 = 25.71. Both polio, 30. Total 95.71, shown as 96%. From 60% it is flagged, from 80% it is a strong match.
 
-Live service: host `calendar-exceptionhandlers.hack.digit.org`, path `/campaign-calendar` (open it over HTTPS). No login. It may run an older version than this branch, so some numbers can differ.
+**The website** is in `shared-health-campaign-calendar/frontend` and **the chat assistant** in `shared-health-campaign-calendar/assistant`. Each has its own README with the start commands.
+
+**On the sandbox** (open over HTTPS, no login to look around; it may run an older version than this branch, so some numbers can differ):
+
+| Part | Host | Path |
+|---|---|---|
+| Website | `console-exceptionhandlers.hack.digit.org` | `/shared-calendar/` |
+| Calendar service | `calendar-exceptionhandlers.hack.digit.org` | `/campaign-calendar` |
 
 ## The ten baseline items
 
-"Works" is used only for what was run on 22 December 2026. The service's 122 unit tests also passed that day.
+"Works" is used only for what was run on 22 or 23 December 2026. On 23 December the service's 327 unit tests, its 106 Postman requests and the website's 431 tests passed.
 
 | # | Item | State | How to see it, or what is missing |
 |---|---|---|---|
 | 1 | HCM campaigns appear by themselves | **Partly** | HCM Console asks whether to share a new campaign and sends it in HCM's own shape. Tested on our sandbox on 22 December 2026: a campaign created in HCM Console showed up in the live calendar. Older HCM campaigns are not read in |
-| 2 | Partners add campaigns easily | **Partly** | The service takes a campaign by area name. The form is being built. CSV or Excel import is missing |
+| 2 | Partners add campaigns easily | **Partly** | The website has a form and a CSV or Excel upload, both after Google sign-in. The upload's check was run on the service: it says row by row what is wrong. The two screens are covered by tests, not yet by a full run with a partner's Google account |
 | 3 | Common record for every tool | **Works** | Command A: HCM, DHIS2 and hand-added campaigns in one shape |
-| 4 | One view, filters, district view | **Partly** | Command A filters by district. It also takes dates and campaign type. The screens are being built |
-| 5 | Overlaps found and explained | **Works** | Commands B and C. See the first known gap |
+| 4 | One view, filters, district view | **Partly** | The website shows day, week, month and year, by country, disease, organisation and platform. By district: command A or the assistant; the website has no district filter yet |
+| 5 | Overlaps found and explained | **Works** | Commands B and C. On the website a mark shows them, and a campaign's details list the others with the days they share |
 | 6 | Calendar file or feed | **Works** | Step 5 of the journey |
 | 7 | One notification | **Works** | With the test mailbox: both owners get an email when a flag starts. Not yet tried with a real mail provider |
-| 8 | Edit only your own campaigns | **Partly** | Google sign-in is built. The rule itself is missing |
-| 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"default"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM |
+| 8 | Edit only your own campaigns | **Partly** | The service refuses a change to another partner's campaign (`403 NOT_YOUR_CAMPAIGN`). The website has no edit or delete button yet |
+| 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"default"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM. A usage page shows the same for the team |
 | 10 | Runnable and reusable | **Partly** | README, demo data and one start command. An open licence is missing |
 
 ## How it fits HCM
@@ -121,26 +128,27 @@ flowchart LR
 
 ## Known gaps
 
-- One district inside a state-wide campaign is not flagged, because the score divides by all the areas of both. Dividing by the smaller campaign fixes it.
+- One district inside a state-wide campaign scores low and may not be flagged, because the score divides by all the areas of both. Dividing by the smaller campaign fixes it.
 - The whole period between first and last day counts as busy, even when teams work only some of those days.
-- A draft campaign can still be found by search. It is never compared with others and raises no flag, but it should be hidden.
-- Days are cut in one time zone for the whole service (UTC unless set), so a campaign entered at midnight in India can start a day early.
+- A draft campaign can still be found by the service's search. It is never compared with others and raises no flag, and the website hides it.
+- Days are cut in one time zone for the whole service (`CALENDAR_TIMEZONE`, UTC unless set).
+- Calls from HCM Console are not checked for a sign-in, so anyone who can reach the service could change an HCM campaign.
 
 ## What comes next
 
 | Order | Step | Done when |
 |---|---|---|
-| 1 | Screens for the calendar, adding a campaign and overlaps | The journey above works by clicking, on a phone too |
-| 2 | Close the baseline: CSV or Excel import, older HCM campaigns, edit only your own, licence, the small-campaign fix | Every row above says "Works" |
-| 3 | This version on the sandbox | A campaign made in HCM Console reaches an officer's inbox |
-| 4 | A chat assistant for plain questions such as "any clashes in Moma?" | It answers only from the calendar, never from guesses |
-| 5 | A usage dashboard | It shows whether partners come back and act on flags |
+| 1 | This version on the sandbox, with the chat assistant | A campaign made in HCM Console reaches an officer's inbox, and the assistant answers on the live page |
+| 2 | Close the baseline: a district filter, edit and delete on the website, older HCM campaigns, a licence, the small-campaign fix | Every row above says "Works" |
+| 3 | Medicine rounds as separate dates | A planner sees which later rounds move when one date moves |
 
 ## Where to look
 
 | For | Open |
 |---|---|
 | Every call, setting and error | `shared-health-campaign-calendar/Backend/campaign-calendar-service/README.md` |
+| The website, its screens and start commands | `shared-health-campaign-calendar/frontend/README.md` |
+| The chat assistant and the usage page | `shared-health-campaign-calendar/assistant/README.md` |
 | All calls ready to run | `postman/campaign-calendar.postman_collection.json` in that folder |
 | Scope, user journeys and research | `shared-health-campaign-calendar/design-docs` |
 | How HCM Console shares a campaign | `DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager/src/utils/campaignCalendar.js` |

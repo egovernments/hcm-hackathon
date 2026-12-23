@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "campaign-calendar.Stages",
+  "title": "Stages",
+  "description": "Backend Stage.",
+  "x-unique": [
+    "code"
+  ],
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "moduleName",
+    "Stages"
+  ],
+  "properties": {
+    "moduleName": {
+      "const": "campaign-calendar"
+    },
+    "Stages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "name",
+          "datesFixed"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "Unique code: what the backend stores and sends."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "English name, for people (the UI shows labelKey's translation when it has one)."
+          },
+          "datesFixed": {
+            "type": "boolean",
+            "description": "false: the dates may still change."
+          }
+        }
+      }
+    }
+  }
+}

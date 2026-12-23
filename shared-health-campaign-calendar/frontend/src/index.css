@@ -1,0 +1,46 @@
+/* Shared page styles. The calendar has its own (features/calendar-view/calendarView.css). */
+body {
+  margin: 0;
+  font-family: "Roboto", sans-serif;
+  background: #f5f5f5;
+  color: #0b0c0c;
+}
+
+/* Simple pages (privacy, not found). */
+.shcc-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem;
+}
+.shcc-page a:focus-visible {
+  outline: 3px solid #f47738;
+  outline-offset: 2px;
+}
+
+.shcc-consent {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  background: #fff;
+  border-top: 1px solid #d6d5d4;
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.08);
+  z-index: 900;
+}
+.shcc-consent__text {
+  margin: 0;
+  flex: 1 1 320px;
+}
+.shcc-consent__actions {
+  display: flex;
+  gap: 0.75rem;
+}

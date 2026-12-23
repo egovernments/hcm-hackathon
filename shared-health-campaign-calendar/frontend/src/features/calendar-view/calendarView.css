@@ -1,0 +1,318 @@
+/* Health Campaign Calendar: public, view-only. DIGIT colours, Roboto. Ported from the design prototype. */
+
+.hcal{
+  --orange: #c84c0e;
+  --orange-dk: #a33e0b;
+  --teal: #0b4b66;
+  --tint: #fbeee8;
+  --text: #363636;
+  --muted: #5e6466;
+  --line: #e6e8ea;
+  --line-2: #d6d5d4;
+  --soft: #f6f7f8;
+  --green: #00703c;
+  min-height: 100vh;
+  background: #fff;
+  color: var(--text);
+  font-family: 'Roboto', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.37;
+}
+.hcal h1, .hcal h2, .hcal h3, .hcal h4, .hcal input, .hcal select, .hcal button{ font-family: 'Roboto', sans-serif; }
+.hcal *, .hcal *::before, .hcal *::after{ box-sizing: border-box; }
+/* DIGIT Button draws its label as h2.digit-button-label and colours it itself (white on primary): leave it alone. */
+.hcal h1, :where(.hcal) h2:not(.digit-button-label), .hcal h3{ margin: 0; color: var(--text); }
+.hcal button{ font: inherit; color: inherit; cursor: pointer; }
+.hcal ul, .hcal ol{ margin: 0; padding: 0; list-style: none; }
+.hcal :focus-visible{ outline: 3px solid var(--teal); outline-offset: 2px; border-radius: 6px; }
+.hcal kbd{ padding: 1px 6px; border: 1px solid var(--line-2); border-radius: 4px; background: #fff; font: 500 11px 'Roboto', sans-serif; color: var(--muted); }
+.hcal-muted{ color: var(--muted); font-size: 13px; }
+
+/* ---------------- header ---------------- */
+
+.hcal-brand{ display: flex; align-items: center; gap: 14px; min-width: 248px; flex-shrink: 0; text-decoration: none; white-space: nowrap; }
+.hcal-digit{ height: 26px; display: block; }
+.hcal-brand-rule{ width: 1px; height: 28px; background: var(--line-2); }
+.hcal-brand-name{ font: 700 16px/1.14 'Roboto', sans-serif; color: #0b3d5e; }
+
+.hcal-icon{ display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; }
+.hcal-icon:hover{ background: var(--soft); }
+
+.hcal-link{ border: 0; background: none; padding: 0; color: var(--orange-dk) !important; font-weight: 500; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------------- shell ---------------- */
+.hcal-shell{ display: grid; grid-template-columns: 272px minmax(0, 1fr); }
+.hcal-side{
+  position: sticky; top: 64px; align-self: start; height: calc(100vh - 64px); overflow: auto;
+  padding: 16px 16px 24px 20px; border-right: 1px solid var(--line);
+}
+.hcal-main{ min-width: 0; padding: 14px 24px 32px; }
+
+/* mini month */
+
+/* filter sections */
+.hcal-side-sec{ padding: 14px 0 6px; border-bottom: 1px solid var(--line); }
+/* checkboxes in the filter lists */
+
+.hcal-note{ margin: 16px 4px 0; font-size: 12px; color: var(--muted); }
+
+/* logos */
+/* organisation badges: initials on the organisation's own colour */
+.hcal-logo{
+  display: inline-grid; place-items: center; flex-shrink: 0; overflow: hidden;
+  background: color-mix(in srgb, var(--org, #0b4b66) 12%, #fff); border: 1px solid color-mix(in srgb, var(--org, #0b4b66) 30%, #fff);
+  color: var(--org, #0b4b66); font: 700 11px/1 'Roboto', sans-serif; letter-spacing: .04em;
+}
+.hcal-logo--sm{ width: 30px; height: 20px; padding: 2px 3px; border-radius: 4px; }
+.hcal-logo--md{ width: 60px; height: 38px; padding: 5px 6px; border-radius: 8px; font-size: 14px; }
+.hcal-logo--lg{ width: 120px; height: 64px; padding: 8px 12px; border-radius: 12px; }
+
+/* source tags */
+.hcal-src{ display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.hcal-src--hcm{ background: var(--tint); color: var(--orange-dk); }
+.hcal-src--dhis2{ background: #e6eef5; color: #234f72; }
+.hcal-src--commcare{ background: #e4f2ea; color: #175c39; }
+.hcal-src--reveal{ background: #efe9f7; color: #563889; }
+.hcal-src--paper{ background: #eef0f1; color: #4b5154; }
+.hcal-src--other{ background: #eef0f1; color: #363636; }
+
+.hcal-status{ display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; }
+.hcal-status--ongoing{ background: #e4f2ea; color: var(--green); }
+.hcal-status--confirmed{ background: #e6eef5; color: #234f72; }
+.hcal-status--planned{ background: #fdf3e3; color: #8a4f00; }
+.hcal-status--completed{ background: #eef0f1; color: #4b5154; }
+
+/* ---------------- toolbar ---------------- */
+.hcal-bar{ display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+.hcal-view{ border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
+.hcal-notice{ display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-left: 4px solid var(--teal); border-radius: 8px; background: #fff; }
+.hcal-notice p{ margin: 0; color: var(--muted); }
+.hcal-notice strong{ color: var(--text); margin-right: 4px; }
+
+
+/* ---------------- month ---------------- */
+
+/* ---------------- year ---------------- */
+.hcal-year{ padding: 16px; }
+.hcal-year-grid{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.hcal-ym{ padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.hcal-ym.is-off{ opacity: .55; }
+.hcal-ym-head{ display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.hcal-ym-head h2{ font: 700 15px 'Roboto', sans-serif; }
+.hcal-ym-head span{ font-size: 12px; color: var(--muted); }
+.hcal-ym-grid{ display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.hcal-ym-wd{ font-size: 10px; color: var(--muted); text-align: center; }
+.hcal-ym-day{ height: 28px; border: 0; border-radius: 6px; background: none; font-size: 12px; }
+.hcal-ym-day:hover{ outline: 2px solid var(--teal); }
+.hcal-ym-day.l1{ background: #e1edf2; }
+.hcal-ym-day.l2{ background: #b8d3df; }
+.hcal-ym-day.l3{ background: #84b2c6; color: #0b2f40; font-weight: 700; }
+.hcal-ym-day.l4{ background: var(--teal); color: #fff; font-weight: 700; }
+.hcal-ym-day.is-today{ box-shadow: inset 0 0 0 2px var(--orange); font-weight: 700; }
+.hcal-heat-key{ display: flex; align-items: center; gap: 4px; justify-content: flex-end; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.hcal-heat-key i{ width: 16px; height: 16px; border-radius: 4px; }
+.hcal-heat-key .l1{ background: #e1edf2; } .hcal-heat-key .l2{ background: #b8d3df; } .hcal-heat-key .l3{ background: #84b2c6; } .hcal-heat-key .l4{ background: var(--teal); }
+
+/* ---------------- day ---------------- */
+.hcal-day{ display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; padding: 20px; }
+.hcal-day-h{ display: flex; align-items: center; gap: 8px; margin-bottom: 12px !important; font: 700 18px 'Roboto', sans-serif; }
+.hcal-day-h span{ min-width: 24px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--soft); font: 700 13px/22px 'Roboto', sans-serif; text-align: center; }
+
+.hcal-day ul{ display: grid; gap: 8px; }
+
+.hcal-day-empty{ padding: 28px; border: 1px dashed var(--line-2); border-radius: 12px; text-align: center; color: var(--muted); }
+.hcal-day-empty p{ margin: 0 0 12px; }
+
+/* ---------------- timeline ---------------- */
+
+/* ---------------- hover card ---------------- */
+.hcal-hover{
+  position: fixed; z-index: 90; pointer-events: none; display: flex; flex-direction: column; gap: 3px;
+  padding: 12px 14px; background: #fff; border-radius: 12px; border-top: 4px solid var(--c);
+  box-shadow: 0 16px 40px rgba(11, 75, 102, .22), 0 2px 6px rgba(0, 0, 0, .08);
+}
+.hcal-hover-top{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.hcal-hover-when{ font-size: 12px; font-weight: 700; color: var(--c); }
+.hcal-hover strong{ font: 700 16px/1.2 'Roboto', sans-serif; }
+.hcal-hover .hcal-src{ align-self: flex-start; margin-top: 6px; }
+
+/* ---------------- details ---------------- */
+.hcal-scrim{ position: fixed; inset: 0; z-index: 69; background: rgba(11, 25, 33, .28); animation: hcal-fade .18s; }
+@keyframes hcal-fade { from{ opacity: 0; } }
+.hcal-details{
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 70; display: flex; flex-direction: column;
+  width: min(540px, 100vw); background: #fff; box-shadow: -16px 0 40px rgba(11, 75, 102, .18);
+  border-top: 6px solid var(--c); animation: hcal-slide .22s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes hcal-slide { from{ transform: translateX(32px); opacity: 0; } }
+.hcal-details-head{ display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 0 24px; }
+.hcal-details-body{ flex: 1; overflow: auto; overscroll-behavior: contain; padding: 12px 24px 28px; }
+.hcal-details-kicker{ display: flex; align-items: center; gap: 6px; font-weight: 500; color: var(--c); }
+.hcal-details-body h3{ margin: 24px 0 8px !important; font: 700 16px 'Roboto', sans-serif; }
+
+.hcal-toast{
+  position: fixed; left: 50%; bottom: 24px; z-index: 95; transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px));
+  padding: 12px 18px; border-radius: 10px; background: var(--teal); color: #fff; box-shadow: 0 12px 30px rgba(0, 0, 0, .2);
+}
+
+/* ---------------- responsive ---------------- */
+@media (max-width: 1280px) { .hcal-year-grid{ grid-template-columns: repeat(3, minmax(0, 1fr)); } .hcal-day{ grid-template-columns: 1fr; }  }
+@media (max-width: 1000px) {
+  .hcal-shell{ grid-template-columns: 1fr; }
+  .hcal-side{ position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .hcal-brand{ width: auto; }
+}
+@media (max-width: 720px) {
+  
+  
+  .hcal-year-grid{ grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .hcal *, .hcal *::before, .hcal *::after{ animation: none !important; transition: none !important; } }
+@media print {
+  .hcal-side, .hcal-details, .hcal-scrim, .hcal-hover, .hcal-toast{ display: none !important; }
+  .hcal-shell{ grid-template-columns: 1fr; }
+  
+}
+
+/* campaign card in the details panel */
+
+.hcal-dt-tags{ display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex-shrink: 0; max-width: 50%; }
+.hcal-dt-tags > span{ padding: 3px 10px; border-radius: 6px; }
+.hcal-dt-actions{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+
+.hcal-menu-note{ margin: 4px 10px 6px; font-size: 12px; color: var(--muted); }
+
+.hcal-follow{ margin-top: 14px; padding: 14px; border-radius: 10px; background: var(--soft); }
+.hcal-follow label{ display: block; font-weight: 500; color: var(--text); }
+.hcal-follow-help{ margin: 2px 0 8px; font-size: 13px; color: var(--muted); }
+.hcal-follow-row{ display: flex; gap: 8px; }
+.hcal-follow-row input{
+  flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; background: #fff;
+  font: 14px 'Roboto', sans-serif; color: var(--text);
+}
+.hcal-follow-row input:focus-visible{ outline: 2px solid var(--teal); outline-offset: 1px; }
+.hcal-follow-row input[aria-invalid="true"]{ border-color: #b91900; }
+
+.hcal-follow-err{ margin: 6px 0 0; font-size: 13px; color: #b91900; }
+
+/* what happens during the campaign */
+.hcal-inside{ margin-top: 24px; }
+.hcal-inside-head{ display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.hcal-inside-head h3{ margin: 0 !important; }
+.hcal-inside-from{ font-size: 13px; color: var(--muted); }
+.hcal-reported{ list-style: none; margin: 0; padding: 0; }
+
+.hcal-reported > li:not(:last-child)::after{ content: ''; position: absolute; left: 6px; top: 22px; bottom: 0; width: 2px; background: var(--line); }
+
+.hcal-reported > li{ position: relative; display: grid; grid-template-columns: 16px 1fr; gap: 8px; padding-bottom: 14px; }
+
+.hcal-reported strong{ display: block; font-weight: 500; }
+
+/* ---------------- month: weeks of campaign cards ---------------- */
+
+@keyframes hcal-pulse { 50%{ opacity: .35; } }
+
+/* week: all campaigns of one week as cards */
+
+/* month: calendar grid with campaign bars */
+.hcal-mg{ border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; }
+.hcal-mg-head{ display: grid; grid-template-columns: 76px repeat(7, 1fr); background: #f6f7f8; border-bottom: 1px solid var(--line); }
+.hcal-mg-head span{ padding: 10px 12px; font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.hcal-mg-week{ display: grid; grid-template-columns: 76px 1fr; }
+.hcal-mg-days{ display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 6px; min-height: 120px; }
+.hcal-mg-wkcell{ border-right: 1px solid var(--line); background: #f6f7f8; }
+.hcal-mg-wk{ display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 10px 10px; border: 0; background: none; text-align: left; border-radius: 0; }
+.hcal-mg-wk strong{ font-size: 14px; font-weight: 700; color: var(--text); }
+.hcal-mg-wk span{ font-size: 12px; color: var(--muted); }
+.hcal-mg-wk:hover{ background: #e6eef5; }
+.hcal-mg-wk:hover strong{ color: var(--teal); }
+.hcal-mg-wk:focus-visible{ outline: 2px solid var(--teal); outline-offset: -2px; }
+.hcal-mg-week + .hcal-mg-week{ border-top: 1px solid var(--line); }
+.hcal-mg-cell{ grid-row: 1 / -1; display: flex; flex-direction: column; min-width: 0; padding: 6px 6px 8px; border-right: 1px solid var(--line); }
+.hcal-mg-cell:nth-child(7){ border-right: 0; }
+.hcal-mg-cell.is-wkend{ background: #fafbfc; }
+.hcal-mg-cell.is-out{ background: #f3f5f7; }
+.hcal-mg-cell.is-today{ background: #fdf0e9; }
+.hcal-mg-num{ align-self: flex-start; margin: 2px 0 0 2px; min-width: 28px; height: 28px; padding: 0 7px; border: 0; border-radius: 14px; background: none; font-size: 13px; font-weight: 500; color: var(--text); }
+.hcal-mg-num:hover{ background: #e6eaee; }
+.hcal-mg-num:focus-visible{ outline: 2px solid var(--teal); outline-offset: 1px; }
+.hcal-mg-cell.is-out .hcal-mg-num{ color: #6b7175; }
+.hcal-mg-cell.is-today .hcal-mg-num{ background: var(--orange); color: #fff; }
+.hcal-mg-more{ position: relative; z-index: 1; justify-self: start; align-self: start; margin-left: 6px; min-height: 24px; padding: 0 8px; border: 0; border-radius: 12px; background: none; font-size: 12px; font-weight: 700; color: var(--teal); }
+.hcal-mg-more:hover{ background: #e6eef5; }
+
+/* week: one row per day */
+.hcal-wd{ border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; }
+.hcal-wd-row{ display: grid; grid-template-columns: 96px 1fr; align-items: start; }
+.hcal-wd-row + .hcal-wd-row{ border-top: 1px solid var(--line); }
+.hcal-wd-row.is-wkend{ background: #fafbfc; }
+.hcal-wd-row.is-today{ background: #fdf0e9; box-shadow: inset 4px 0 0 var(--orange); }
+.hcal .hcal-wd-date{ display: flex; flex-direction: column; align-items: center; gap: 0; margin: 0; padding: 14px 8px; }
+.hcal-wd-wd{ font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.hcal-wd-num{ display: grid; place-items: center; min-width: 40px; height: 40px; font: 700 24px/1 'Roboto', sans-serif; color: var(--text); border-radius: 20px; }
+.hcal-wd-row.is-today .hcal-wd-num{ background: var(--orange); color: #fff; }
+.hcal-wd-mon{ font-size: 12px; color: var(--muted); }
+.hcal-wd-empty{ margin: 0; padding: 30px 16px; color: var(--muted); }
+.hcal .hcal-wd-list{ display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; padding: 12px 16px 12px 0; }
+
+/* ---------------- hero with the campaign map (light) ---------------- */
+
+@keyframes hcal-ring { from{ opacity: .9; transform: scale(1); } to{ opacity: 0; transform: scale(3.4); } }
+.hcal-map-tip{
+  position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 16px)); transition: opacity .15s; display: flex; flex-direction: column; gap: 3px;
+  min-width: 200px; max-width: 250px; padding: 10px 12px; border: 1px solid #d5e5ee; border-radius: 12px; background: #fff;
+  box-shadow: 0 14px 32px rgba(11, 61, 94, .18); pointer-events: none; animation: hcal-fade .15s;
+}
+.hcal-map-tip strong{ font-size: 14px; color: #0b3d5e; }
+.hcal-map-tip > span{ margin-bottom: 2px; font-size: 12px; color: var(--muted); }
+
+.hcal-sr{ position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* find a country, under the globe */
+
+@media (prefers-reduced-motion: reduce) {  .hcal-globe-live i{ animation: none; } }
+
+/* softer, bluer card edges like the HCM website */
+.hcal-mg, .hcal-wd{ border-color: #d5e5ee; border-radius: 16px; }
+.hcal-mg-head{ background: #f4f8fb; }
+.hcal-mg-wkcell{ background: #f4f8fb; }
+
+/* month: a small card on the day each campaign starts */
+
+/* the turning globe */
+.hcal-globe{ position: relative; width: 100%; max-width: 420px; aspect-ratio: 1; }
+.hcal-globe::before{ content: ''; position: absolute; inset: 6%; border-radius: 50%; box-shadow: 0 30px 60px rgba(11, 61, 94, .16), 0 0 0 10px rgba(11, 107, 143, .04), 0 0 0 22px rgba(11, 107, 143, .03); pointer-events: none; }
+.hcal-globe-cv{ position: relative; display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; } /* up/down swipes scroll the page; sideways swipes turn the globe */
+.hcal-globe-cv:active{ cursor: grabbing; }
+.hcal-globe-load{ position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); }
+.hcal-globe-play{
+  position: absolute; right: 4%; bottom: 6%; display: grid; place-items: center; width: 36px; height: 36px;
+  border: 1px solid #d5e5ee; border-radius: 50%; background: #fff; color: #0b3d5e; box-shadow: 0 4px 12px rgba(11, 61, 94, .12);
+}
+.hcal-globe-play:hover{ background: #0b3d5e; color: #fff; }
+.hcal-globe-live{ position: absolute; left: 4%; top: 6%; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid #cfe7da; border-radius: 12px; background: #fff; color: var(--green); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.hcal-globe-live i{ width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: hcal-pulse 1.6s infinite; }
+
+/* partner logo on week and month cards */
+
+ /* the box around it shows the focus ring */
+
+/* month: one card per campaign, stretched across the days it runs */
+.hcal-sp{
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 46px; margin: 0 4px; padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--c) 30%, #fff); border-left: 4px solid var(--c); border-radius: 10px;
+  background: linear-gradient(90deg, var(--t), #fff 70%); text-align: left; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(11, 61, 94, .06); transition: box-shadow .15s, transform .15s;
+}
+.hcal-sp:hover{ box-shadow: 0 8px 18px rgba(11, 61, 94, .14); transform: translateY(-1px); }
+.hcal-sp:focus-visible{ outline: 3px solid var(--teal); outline-offset: 2px; }
+
+.hcal-sp-text{ flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.hcal-sp-text strong{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; color: #0b3d5e; }
+.hcal-sp-text span{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #44515a; }
+.hcal-sp .hcal-logo--sm{ width: 48px; height: 28px; padding: 3px 4px; }
+.hcal-sp.is-short{ gap: 6px; padding: 5px 6px; }
+.hcal-sp.is-done{ border-color: #d3d8db; border-left-color: #9da3a6; background: #f6f7f8; }
+
+.hcal-sp.is-done .hcal-sp-text strong{ color: #4b5154; }
