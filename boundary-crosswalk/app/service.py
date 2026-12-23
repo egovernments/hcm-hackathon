@@ -197,7 +197,7 @@ class Crosswalk:
         """Whether a few of these boundaries have any geometry at all. Asked in auto mode
         before the geometry of all of them is fetched: where no boundary has geometry, that
         would be many calls for nothing."""
-        sample = sorted(codes)[: self.settings.geometry_sample_codes]
+        sample = spread(sorted(codes), self.settings.geometry_sample_codes)
         raws = self.geometry.get(request.tenantId, sample, request.RequestInfo)
         return any(raw is not None for raw in raws.values())
 
@@ -549,6 +549,18 @@ class Crosswalk:
             ),
             **restate(subject, {u: c for u, c in units.items() if c}, level),
         }
+
+
+def spread(codes: list[str], count: int) -> list[str]:
+    """Up to `count` of the codes: the first, the last and the rest evenly between. Codes
+    that sort together are often loaded together, so the first few alone would miss
+    geometry that only a later part of a tree has."""
+    if len(codes) <= count:
+        return codes
+    if count == 1:
+        return codes[:1]
+    step = (len(codes) - 1) / (count - 1)
+    return [codes[round(position * step)] for position in range(count)]
 
 
 def _outside(footprint: Footprint, window: Period | None) -> bool:

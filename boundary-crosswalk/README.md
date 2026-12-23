@@ -369,8 +369,8 @@ more than `GEOMETRY_MAX_LEAVES` leaves gets 422 unless `target.within` names a n
 look within.
 
 In `auto`, geometry is tried before records, but cheaply: `GEOMETRY_SAMPLE_CODES` leaves of
-each subject are looked at first, and the geometry of the rest is fetched only if at least
-one of them has any. Where no boundary has geometry this costs one small call per subject.
+each subject (20 by default) are looked at first, spread evenly over its codes in sorted
+order, and the geometry of the rest is fetched only if at least one of them has any. Where no boundary has geometry this costs one small call per subject.
 The sample can miss geometry that only a few leaves have; ask for `"mode": "geometry"` to
 skip it.
 

@@ -3,6 +3,7 @@ import pytest
 from app.errors import CrosswalkError
 from app.geometry_footprint import place
 from app.schemas import CompareRequest, FootprintRequest, TranslateRequest
+from app.service import spread
 from app.settings import load_settings
 from tests.conftest import TENANT
 from tests.test_service import CheckedSource, make
@@ -196,7 +197,8 @@ def test_auto_looks_at_a_few_leaves_before_fetching_the_geometry_of_all():
     assert asked == [["V90"]]  # nothing there, so the water tree's geometry was not fetched
     asked.clear()
     assert compare(service, [country, FACILITY])["source"] == "geometry"
-    assert asked[:2] == [["W01", "W02"], ["V01", "V02"]] and len(asked) == 3
+    # two of each subject's leaves are looked at: the first and the last
+    assert asked[:2] == [["W01", "W03"], ["V01", "V03"]] and len(asked) == 3
 
 
 def test_asking_for_geometry_where_a_subject_has_none_is_not_comparable():
@@ -278,3 +280,36 @@ def test_translating_by_geometry_passes_the_same_gate_and_refuses_what_it_cannot
     assert (refused["comparable"], refused["units"]) == (False, [])
     with pytest.raises(CrosswalkError, match="no boundaries of type VILLAGE"):
         translate(service, FACILITY, "WATER", "VILLAGE", mode="geometry")
+
+
+def test_the_sample_is_spread_over_the_codes_first_last_and_evenly_between():
+    codes = [f"C{number:03d}" for number in range(100)]
+    picked = spread(codes, 20)
+    assert len(picked) == len(set(picked)) == 20
+    assert (picked[0], picked[-1]) == ("C000", "C099")
+    gaps = {int(b[1:]) - int(a[1:]) for a, b in zip(picked, picked[1:], strict=False)}
+    assert gaps <= {5, 6}  # evenly between
+    assert spread(codes[:7], 20) == codes[:7] and spread(codes, 1) == ["C000"]
+    assert spread(codes, 2) == ["C000", "C099"]
+
+
+def test_geometry_that_only_the_later_codes_of_a_tree_have_is_still_found():
+    """Only the last fifth of the codes carry geometry. Taking the first twenty in sorted
+    order would look at none of them."""
+    service, _ = make()
+    assert service.settings.geometry_sample_codes == 20
+    codes = [f"C{number:03d}" for number in range(100)]
+    polygon = {"type": "Point", "coordinates": [2.0, 2.0]}
+    asked = []
+
+    class LaterCodesOnly:
+        def boundaries(self, tenant, wanted, request_info):
+            asked.extend(wanted)
+            return [{"code": c, "geometry": polygon if c >= "C080" else None} for c in wanted]
+
+    service.geometry._source = LaterCodesOnly()
+    request = FootprintRequest(tenantId=TENANT, subject=ALDER)
+    assert service._some_geometry(request, frozenset(codes)) is True
+    assert sorted(asked) == spread(codes, 20)
+    assert not any(code >= "C080" for code in sorted(codes)[:20])  # what the old sample saw
+    assert service._some_geometry(request, frozenset(codes[:80])) is False
