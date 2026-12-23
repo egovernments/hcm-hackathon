@@ -25,6 +25,8 @@ export const createImport = (app) => {
   };
   const wayHead = (name, text) => el("h3", {}, el("span", { class: "stat-icon" }, icon(name)), text);
 
+  const smallWay = (name, title, text, ...buttons) => el("section", { class: "way" }, wayHead(name, title), el("p", { class: "muted" }, text), el("div", { class: "row" }, buttons));
+
   /* ---------- 1: a file or a sheet ---------- */
   const found = (r) => {
     if (!r.rows.length) throw new Error("No campaigns were found. Check that the plan names places and dates.");
@@ -86,9 +88,10 @@ export const createImport = (app) => {
           linkForm("calendar", "Link to your calendar", "https://….ics", "The address that ends in .ics"),
           more("Where do I find the link?", "Google Calendar: open the settings of that calendar and copy its address in iCal format.", "Outlook: Settings, Shared calendars, Publish a calendar, then copy the ICS link.", "Another calendar: look for “subscribe”, “iCal” or “ICS”."),
           el("p", { class: "muted" }, "You choose which events are campaigns. Your other events stay private."))),
-      el("div", { class: "template" }, el("p", {}, el("strong", {}, "No plan yet? "), "Fill in our template in Excel and upload it here."), el("a", { class: "button", href: "/api/template.csv" }, icon("download"), "Download template")),
-      el("p", { class: "muted" }, "Only one campaign? ", el("button", { type: "button", class: "link", onclick: app.addOne }, "Add campaign"), " is quicker", app.boot().askEnabled && [", or tell ", el("button", { type: "button", class: "link", onclick: app.askAI }, "Ask AI"), " about it"], "."),
-      el("p", { class: "muted" }, "Have your own planning system? ", el("a", { href: "/connect" }, "Connect it to the calendar"), ". This needs a developer."),
+      el("div", { class: "ways small" },
+        smallWay("file", "No plan yet?", "Fill in our template in Excel, then upload it here.", el("a", { class: "button", href: "/api/template.csv" }, icon("download"), "Download template")),
+        smallWay("calendar", "Only one campaign?", app.boot().askEnabled ? "Add it yourself, or tell Ask AI about it." : "Add it yourself. It takes a minute.", el("button", { type: "button", onclick: app.addOne }, icon("plus"), "Add campaign"), app.boot().askEnabled && el("button", { type: "button", onclick: app.askAI }, "Ask AI")),
+        smallWay("link", "Your own planning system?", "Connect it, and your campaigns arrive by themselves. This needs a developer.", el("a", { class: "button", href: "/connect" }, "See how to connect"))),
     ];
   };
 
