@@ -23,6 +23,7 @@ cd lenspack && pnpm install --frozen-lockfile && pnpm build
 | `0004-locations-in-rules` | An access rule can allow or refuse locations. Our policy relies on it |
 | `0005-acronyms-in-notes` | Notes keep an acronym as it is written |
 | `0006-mark-changed-files` | One line at the top of every file we changed or added. No code |
+| `0007-clickhouse-empty-last` | On ClickHouse, empty values sort last, and a question is asked once more after a dropped connection |
 
 Each patch has its own tests and documentation. In lenspack's folder, `pnpm test` runs them with all of lenspack's own.
 
@@ -32,4 +33,4 @@ The assistant behind "Ask AI" is a further change to lenspack. It isn't here.
 
 ## Licence of lenspack
 
-Lenspack is under the Apache License 2.0; `LICENSE-lenspack` is its licence text. The patches contain parts of its files. As the licence asks, `0006` marks each file that we changed.
+Lenspack is under the Apache License 2.0; `LICENSE-lenspack` is its licence text. The patches contain parts of its files. As the licence asks, `0006` and `0007` mark each file that we changed.
