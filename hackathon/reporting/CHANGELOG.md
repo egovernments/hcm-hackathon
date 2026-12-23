@@ -98,6 +98,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `../airflow/FLOW.md`: the flows (generate now, scheduled, cancel), what each run status and failure leads to, and what the service must provide.
 - Tests with a stand-in for the service: the client and rules, and both DAGs end to end in the Airflow image. Also run in `airflow standalone` with the REST calls the service will make.
 - Replaces an earlier, uncommitted Airflow draft that queried ClickHouse and wrote Excel itself, which did not follow the design.
+- `../airflow/dags/report_service.py`, `schedule_dispatcher.py`: dispatch sends `dueBefore` (the current time) and reads the contract's `dispatched`, `ended` and `suspended` lists; each dispatched run is triggered with its `runId` and `tenantId`. The docs no longer promise that dispatch lists stranded `QUEUED` runs again.
 
 ### Generic report templates
 - `../hcm_report_templates.json` is now version 2.0: 10 generic base templates and the 19 known reports as presets that extend them, with shared libraries for columns, filters, value sets and datasets.

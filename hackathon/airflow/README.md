@@ -49,7 +49,7 @@ schedule_dispatcher (every 5 min) ─ schedules/_dispatch ─▶ due runs ─▶
 | DAG | Runs | Tasks | Outcome |
 |---|---|---|---|
 | `report_generate` | When triggered, with conf `{"runId", "tenantId"?, "triggeredAtMs"?, "expectedRows"?, "expectedSeconds"?}`; any other key is refused | `check_request`: a bad conf fails at once, never retried. `start_run`: asks the service to start the run; an unreachable service is retried with backoff. `wait_for_run`: reads the run's status every `REPORT_RUN_POLL_SECONDS`, giving back its worker slot between checks (reschedule mode) | `COMPLETED`: success. `CANCELLED`: skipped. `FAILED`: failed, unless the service marks it retryable and attempts remain, then it starts the run again. No end within `REPORT_RUN_TIMEOUT_MINUTES`: failed |
-| `schedule_dispatcher` | `REPORT_DISPATCH_CRON`, one at a time | `fetch_due_runs`: asks the service for due runs. `trigger_report_generate`: triggers `report_generate` once per run | A run already triggered is skipped, so repeating a dispatch is safe. Without the Connection `report_service` it skips instead of failing |
+| `schedule_dispatcher` | `REPORT_DISPATCH_CRON`, one at a time | `fetch_due_runs`: sends `dueBefore` (the end of the DAG run's interval, UTC) and gets the dispatched runs. `trigger_report_generate`: triggers `report_generate` once per dispatched run, as `report__<runId>` with conf `{"runId", "tenantId", "triggeredAtMs"}`, including runs the service reports with `created: false` | A run already triggered is skipped, so repeating a dispatch is safe. Without the Connection `report_service` it skips instead of failing |
 
 - **Run ids:** the `report_generate` DAG run id is the run's workflow run id: the service's `workflowRunId`, or `report__<runId>` when it sends none. Airflow refuses a second DAG run with the same id (HTTP 409), so a run is never started twice by mistake. To start a run again, the service gives it a new workflow run id.
 - **Both DAGs start unpaused.** The sandbox forgets paused flags on every restart, and `report_generate` only runs when triggered.
@@ -63,9 +63,9 @@ All through the Airflow 3 REST API, with Airflow's address and password in the s
 |---|---|
 | Sign in | `POST /auth/token` `{"username", "password"}` → `access_token`, then `Authorization: Bearer <token>` |
 | Start a run | `POST /api/v2/dags/report_generate/dagRuns` `{"dag_run_id": "<workflowRunId>", "logical_date": null, "conf": {"runId": "...", "tenantId": "...", "triggeredAtMs": ...}}`. HTTP 409 means it was started already |
-| Read its state | `GET /api/v2/dags/report_generate/dagRuns/<workflowRunId>` → `queued`, `running`, `success`, `failed`. After a restart Airflow has forgotten every run (404): the run stays with the service, which lists it in the next dispatch with a new workflow run id |
+| Read its state | `GET /api/v2/dags/report_generate/dagRuns/<workflowRunId>` → `queued`, `running`, `success`, `failed`. After a restart Airflow has forgotten every run (404): the run stays with the service. The contract does not say how the service starts it again; dispatch does not list it |
 
-If Airflow cannot be reached, the run stays `QUEUED` and the next `schedules/_dispatch` lists it again (DESIGN.md section 13).
+If Airflow cannot be reached, the run stays `QUEUED`. `schedules/_dispatch` lists only runs for due schedules, not stranded `QUEUED` runs, so how such a run is started again is still open (DESIGN.md section 13).
 
 ### Internal endpoints (proposed)
 
@@ -75,7 +75,7 @@ The OpenAPI contract (`../reporting/openapi/report-service.yaml`) does not defin
 |---|---|---|---|
 | Start a run | `/internal/reports/_execute` | `{"runId", "workflowRunId"}` | 202. Safe to repeat: no effect on a run that is already running. Starts a retryable `FAILED` run again. 409 when the run cannot start any more (cancelled or finished) |
 | Run status | `/internal/reports/_status` | `{"runId"}` | `{"run": {"runId", "status", "stage", "attempt", "failureCode", "retryable"}}`. Status: `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`. Stage: `QUERYING`, `WRITING`, `PACKAGING`, `UPLOADING`, `SUMMARISING` |
-| Dispatch | `/internal/schedules/_dispatch` | `{"asOf": "<UTC time>", "limit"}` | `{"runs": [{"runId", "tenantId", "workflowRunId", "triggeredAtMs"}]}`: one run per due schedule and due time, plus `QUEUED` runs whose trigger never reached Airflow. Safe to repeat |
+| Dispatch | `/internal/schedules/_dispatch` | `{"dueBefore": "<UTC time>", "limit"}`, limit 1 to 1000 (`REPORT_DISPATCH_LIMIT`, default 100) | As in the contract: `{"dispatched": [{"scheduleId", "dueAt", "runId", "created", "tenantId"}], "ended": [<scheduleId>], "suspended": [<scheduleId>]}`. One run per due schedule and due time; `created` is false when it existed already. Ended and suspended schedules are only counted in the log. Safe to repeat |
 
 Retries: the client retries timeouts, lost connections, 5xx, 408, 425 and 429 (`REPORT_SERVICE_HTTP_ATTEMPTS`, backoff doubling from `REPORT_SERVICE_BACKOFF_SECONDS`); any other 4xx fails at once. `start_run` is also retried by Airflow (`REPORT_START_RETRIES`, from 1 minute, doubling up to 10). Only calls that are safe to repeat are retried.
 

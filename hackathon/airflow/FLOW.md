@@ -70,7 +70,7 @@ sequenceDiagram
     participant D as Airflow: schedule_dispatcher
     participant S as Report service
     participant A as Airflow: report_generate
-    D->>S: internal schedules/_dispatch {asOf, limit}
+    D->>S: internal schedules/_dispatch {dueBefore, limit}
     S->>S: one run per due schedule and due time (QUEUED)
     S-->>D: runs [{runId, tenantId, workflowRunId, triggeredAtMs}]
     D->>A: trigger once per run (dag_run_id = workflowRunId)
@@ -79,7 +79,7 @@ sequenceDiagram
 ```
 
 1. Every 5 minutes `fetch_due_runs` sends the service the dispatch's scheduled time, in UTC.
-2. The service turns each due schedule into one run, unique per schedule and due time, so asking twice makes no duplicates. The answer also lists runs still `QUEUED` because their trigger never reached Airflow.
+2. The service turns each due schedule into one run, unique per schedule and due time, so asking twice makes no duplicates. The answer lists the runs it dispatched (`dispatched`, each with `runId` and `tenantId`) and the schedules it ended or suspended (`ended`, `suspended`).
 3. `trigger_report_generate` starts one `report_generate` per run. A run whose `workflowRunId` already exists in Airflow is skipped.
 4. Each run then follows flow 1.
 
@@ -111,8 +111,8 @@ Until the Airflow Connection `report_service` is set, the dispatcher skips inste
 | Bad run request | `check_request` fails at once; the service is not called |
 | Service unreachable or busy (timeout, lost connection, 5xx, 408, 425, 429) | Each call is tried 3 times, waiting 2 s then 4 s. `start_run` is then retried by Airflow from 1 minute, doubling up to 10. `wait_for_run` just asks again at its next check |
 | Service refuses the call (other 4xx) | That task fails at once, logging only the error code |
-| Airflow unreachable when the service triggers | The run stays `QUEUED`; the next dispatch lists it again |
-| Airflow restarts | Airflow forgets every run. The service still has them and lists unfinished ones in the next dispatch, each with a new `workflowRunId` |
+| Airflow unreachable when the service triggers | The run stays `QUEUED`. Dispatch does not list it again; how such a run is restarted is still open |
+| Airflow restarts | Airflow forgets every run. The service still has them; dispatch does not list unfinished runs, so how they are restarted is still open |
 | Retryable failure in the service (for example an upload) | Started again while attempts remain, as in the table above |
 
 Only calls that are safe to repeat are retried. Logs never contain report rows, names, the service address or response text.
@@ -125,7 +125,7 @@ The internal calls below are a proposal until the OpenAPI contract (`../reportin
 |---|---|---|
 | Start a run | `/internal/reports/_execute` | Be safe to repeat; start a retryable `FAILED` run again; answer 409 when the run can't start any more |
 | Run status | `/internal/reports/_status` | Return status, stage, attempt, failure code and whether it can be retried |
-| Due runs | `/internal/schedules/_dispatch` | Create at most one run per schedule and due time; also list `QUEUED` runs that never reached Airflow |
+| Due runs | `/internal/schedules/_dispatch` | Create at most one run per schedule and due time; list the dispatched runs and the ended and suspended schedules |
 
 The service also:
 - signs in to Airflow (`POST /auth/token`) and triggers with its own `workflowRunId`, treating HTTP 409 as "already started";
