@@ -138,7 +138,17 @@ Resolution (`ScopeResolver`, DESIGN section 6):
 - An allowed template whose dataset has no source is returned with `enabled` false.
 - `_search` returns the short form; `_get` adds filters, sheets, formats, schedule types and channels. A system template has version `1` only.
 - A template the caller may not run answers `NOT_FOUND`, the same as an unknown code.
-- Saved templates are not listed yet: `templates/_create` answers `501`, so none can exist.
+- Saved templates follow the system templates, newest first; paging and `totalCount` run across both. The caller sees their own and the `TEAM` templates of the same scope key, only in a campaign they still have access to and only while they may still run the base template there. Anything else is left out of `_search` and answers `NOT_FOUND` in `_get`.
+- A saved template has no tags of its own: `tagCodes` matches and returns those of its base. `enabled` is that of the base.
+- `_get` of a saved template adds `scopeKey`, `createdAt`, the stored `spec` and the sheets with the chosen columns. To run it, send that `spec` to `reports/_create`, with a `format` when it has none.
+
+`templates/_create`:
+
+- Saves a spec that names an enabled system template the caller may run. The spec passes the same checks as a report; `format` may be left out, and one the base does not offer answers `INVALID_SPEC`. `specRef` is refused.
+- `TEAM` needs the role feature `SHARE`, else `FEATURE_NOT_ALLOWED` with `params.feature`. `USER` needs none.
+- A boundary outside the caller's scope answers `OUT_OF_SCOPE`, audited as `SCOPE_REFUSED` with object type `TEMPLATE`.
+- The server makes the code (`UT-` and a random uuid) and takes tenant, campaign, owner, scope key, base and dataset from the resolved values. The name must hold a visible character and no control characters.
+- Idempotent per user by `idempotencyKey` over name, visibility and spec. Access and the spec are checked before the key, so a replay by a user who lost access is refused. A new template writes one `TEMPLATE_CREATED` audit row with its code; the name is not in it.
 
 `reports/_download` and `GET <public base path>/files/<link>`:
 
