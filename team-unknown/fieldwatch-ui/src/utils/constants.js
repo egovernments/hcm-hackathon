@@ -5,7 +5,7 @@ export const STATUS = {
   NEW: { label: "Raised" },
   IN_REVIEW: { label: "In review" },
   VALIDATED: { label: "Validated" },
-  ACTION: { label: "Action" },
+  ACTION: { label: "Action Done" },
   CLOSED: { label: "Closed" },
   DISMISSED: { label: "Dismissed" },
 };
