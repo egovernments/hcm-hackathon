@@ -36,6 +36,8 @@ report:
     query-timeout: ${REPORT_ANALYTICS_QUERY_TIMEOUT:PT60S}
     max-result-rows: ${REPORT_ANALYTICS_MAX_RESULT_ROWS:10000}
     retries: ${REPORT_ANALYTICS_RETRIES:2}
+    max-concurrent: ${REPORT_ANALYTICS_MAX_CONCURRENT:3}
+    max-queue-wait: ${REPORT_ANALYTICS_MAX_QUEUE_WAIT:PT30S}
   platform-db:
     url: ${REPORT_PLATFORM_DB_URL}
     user: ${REPORT_PLATFORM_DB_USER}

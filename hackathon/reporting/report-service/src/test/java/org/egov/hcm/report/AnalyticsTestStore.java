@@ -49,7 +49,12 @@ public class AnalyticsTestStore implements ApplicationContextInitializer<Configu
 
     public static ClickHouseAnalyticsStore store(String host, int port, Duration queryTimeout, int maxResultRows) {
         return new ClickHouseAnalyticsStore(host, port, false, "default", USER, PASSWORD, Duration.ofSeconds(2),
-                queryTimeout, maxResultRows, 0);
+                queryTimeout, maxResultRows, 0, 3, Duration.ofSeconds(10));
+    }
+
+    public static ClickHouseAnalyticsStore oneAtATime(Duration maxQueueWait) {
+        return new ClickHouseAnalyticsStore(host(), port(), false, "default", USER, PASSWORD, Duration.ofSeconds(2),
+                Duration.ofSeconds(10), 5, 0, 1, maxQueueWait);
     }
 
     @Override

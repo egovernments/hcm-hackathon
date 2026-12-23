@@ -128,6 +128,22 @@ class ClickHouseAnalyticsStoreTests {
     }
 
     @Test
+    void aQueryAboveTheCapWaitsThenAnswersUnavailableAndEverySlotIsGivenBack() {
+        try (ClickHouseAnalyticsStore store = AnalyticsTestStore.oneAtATime(Duration.ofMillis(200))) {
+            assertThatThrownBy(() -> store.stream(A1, LEAVES, Map.of(), row -> !store.list(A1, LEAVES, Map.of()).isEmpty()))
+                    .isInstanceOfSatisfying(ReportException.class,
+                            e -> assertThat(e.code()).isEqualTo(ErrorCode.ANALYTICS_UNAVAILABLE));
+            assertThatThrownBy(() -> store.list(A1, "SELECT missing_column AS code" + SCOPED, Map.of()))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> store.stream(A1, LEAVES, Map.of(), row -> {
+                throw new IllegalArgumentException("caller");
+            })).isInstanceOf(IllegalArgumentException.class);
+            assertThat(store.stream(A1, LEAVES, Map.of(), row -> false)).isEqualTo(1);
+            assertThat(store.list(A1, LEAVES, Map.of())).hasSize(2);
+        }
+    }
+
+    @Test
     void serverErrorOtherThanAvailabilityIsAnInternalError() {
         assertThatThrownBy(() -> STORE.list(A1, "SELECT missing_column AS code FROM dm_campaign_hierarchy" + SCOPED, Map.of()))
                 .isInstanceOf(IllegalStateException.class).hasMessageNotContaining("missing_column");

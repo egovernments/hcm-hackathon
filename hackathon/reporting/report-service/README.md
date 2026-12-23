@@ -145,6 +145,8 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 | `report.analytics.query-timeout` | `REPORT_ANALYTICS_QUERY_TIMEOUT` | `PT60S`, sent as `max_execution_time` |
 | `report.analytics.max-result-rows` | `REPORT_ANALYTICS_MAX_RESULT_ROWS` | `10000`, ceiling for small results held in memory |
 | `report.analytics.retries` | `REPORT_ANALYTICS_RETRIES` | `2`, on connection failures only |
+| `report.analytics.max-concurrent` | `REPORT_ANALYTICS_MAX_CONCURRENT` | `3`, queries at once per service instance; keep it below the account's own limit |
+| `report.analytics.max-queue-wait` | `REPORT_ANALYTICS_MAX_QUEUE_WAIT` | `PT30S`, longest wait for a free slot, then `ANALYTICS_UNAVAILABLE` |
 
 - Use a read-only account. The client sends one setting, `max_execution_time`, so the account needs `readonly = 2` or a profile that allows it. The tests run as such an account.
 - Every query is SQL text with named server-side parameters (`{name:Type}`). There is no way to pass a pre-formatted value.
@@ -152,7 +154,8 @@ The service reads the analytics store (ClickHouse) through `AnalyticsStorePort`.
 - An allow-listed lookup is named in `AnalyticsStorePort.Lookup` and bound to exactly one SQL text. The adapter that owns it registers the SQL once at start-up (`register`); registering other SQL under the same name is refused, and `lookup` takes only the name, so no other SQL can run as a lookup. A lookup runs before a scope exists, so the client binds `{tenant_id:String}` and, when used, `{user_id:String}` and `{context_id:String}` from the caller. SQL that does not use the tenant cannot be registered.
 - Callers cannot pass a value under these reserved names, cannot pass a parameter the SQL does not use, and cannot send SQL that holds a comment.
 - `stream` hands rows to a callback one at a time; the callback returns `false` to stop. `list` holds at most `max-result-rows` rows and fails above it.
-- Store unreachable, timeout, quota and memory limits answer `ANALYTICS_UNAVAILABLE` (503). Any other store error is an internal error. Logs hold the query id and the ClickHouse error code, never the server message, which can quote SQL or data.
+- A query holds its slot until its last row is read, so a row callback must not start another query.
+- Store unreachable, timeout, quota, memory and concurrency limits (the service's own and the server's) answer `ANALYTICS_UNAVAILABLE` (503). Any other store error is an internal error. Logs hold the query id and the ClickHouse error code, never the server message, which can quote SQL or data.
 
 ### File store
 
