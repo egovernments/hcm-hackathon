@@ -161,6 +161,11 @@ interface Visit {
   round: number;
   /** The latest result that named anyone, sent with the next round. */
   previous?: VisitResult;
+  /**
+   * Every reminder line the server says it has read at this door, from every
+   * result, including one that named nobody: sent each round so none is read twice.
+   */
+  remindersHeard: string[];
   /** Set only while the latest result is all clear. */
   confirmable?: { capture: VisitCapture; result: VisitResult };
   /** The latest "Dastak done" has not produced a result. */
@@ -199,6 +204,12 @@ function isResult(body: unknown): body is VisitResult {
     Array.isArray(result.individuals) &&
     typeof result.summarySpoken === 'string'
   );
+}
+
+/** The server's `remindersHeard`, which rides along on a result outside the contract. */
+function remindersIn(result: VisitResult): string[] {
+  const lines = (result as { remindersHeard?: unknown }).remindersHeard;
+  return Array.isArray(lines) ? lines.filter((line): line is string => typeof line === 'string') : [];
 }
 
 function evenly<T>(items: T[], max: number): T[] {
@@ -377,6 +388,7 @@ export class VisitFlow {
       warned: new Set(),
       said: [],
       unheard: [],
+      remindersHeard: [],
     };
     this.visit = visit;
     voice.clearTranscript();
@@ -488,7 +500,11 @@ export class VisitFlow {
     };
     const answer = await this.post(
       '/api/visit/analyse',
-      visit.previous ? { ...capture, previous: visit.previous } : capture,
+      {
+        ...capture,
+        ...(visit.previous ? { previous: visit.previous } : {}),
+        ...(visit.remindersHeard.length ? { remindersHeard: visit.remindersHeard } : {}),
+      },
       this.timings.analyseMs,
     );
     if (turn !== this.turn) return;
@@ -499,6 +515,9 @@ export class VisitFlow {
       return this.resume(visit, turn);
     }
     visit.answered++;
+    for (const line of remindersIn(result)) {
+      if (!visit.remindersHeard.includes(line)) visit.remindersHeard.push(line);
+    }
     // The server's "could not process" result names nobody; keep the earlier one.
     if (result.individuals.length) visit.previous = result;
     visit.confirmable = result.allClear ? { capture, result } : undefined;

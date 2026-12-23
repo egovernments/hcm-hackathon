@@ -56,6 +56,11 @@ function isResult(body) {
         Array.isArray(result.individuals) &&
         typeof result.summarySpoken === 'string');
 }
+/** The server's `remindersHeard`, which rides along on a result outside the contract. */
+function remindersIn(result) {
+    const lines = result.remindersHeard;
+    return Array.isArray(lines) ? lines.filter((line) => typeof line === 'string') : [];
+}
 function evenly(items, max) {
     if (items.length <= max)
         return items;
@@ -250,6 +255,7 @@ export class VisitFlow {
             warned: new Set(),
             said: [],
             unheard: [],
+            remindersHeard: [],
         };
         this.visit = visit;
         voice.clearTranscript();
@@ -354,7 +360,11 @@ export class VisitFlow {
             round: visit.round,
             ...(visit.householdId ? { householdId: visit.householdId } : {}),
         };
-        const answer = await this.post('/api/visit/analyse', visit.previous ? { ...capture, previous: visit.previous } : capture, this.timings.analyseMs);
+        const answer = await this.post('/api/visit/analyse', {
+            ...capture,
+            ...(visit.previous ? { previous: visit.previous } : {}),
+            ...(visit.remindersHeard.length ? { remindersHeard: visit.remindersHeard } : {}),
+        }, this.timings.analyseMs);
         if (turn !== this.turn)
             return;
         const result = answer?.status === 200 && isResult(answer.body) ? answer.body : null;
@@ -363,6 +373,10 @@ export class VisitFlow {
             return this.resume(visit, turn);
         }
         visit.answered++;
+        for (const line of remindersIn(result)) {
+            if (!visit.remindersHeard.includes(line))
+                visit.remindersHeard.push(line);
+        }
         // The server's "could not process" result names nobody; keep the earlier one.
         if (result.individuals.length)
             visit.previous = result;

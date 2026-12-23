@@ -770,3 +770,29 @@ test('the closing lines are the ones in config/sops/smc.json', async () => {
     assert.equal(SAY[key], smc.lines.close[key].spoken, key);
   }
 });
+
+// --- Reminders already read go back every round. ---
+
+test('the reminders already read are sent every round, even after a result that named nobody', async (t) => {
+  const [a, b, c, d] = ['Give the health talk.', 'Tell the family about fever.', 'Ask who lives here.', 'Tell the next visit date.'];
+  const named = { ...result(), remindersHeard: [a, b] };
+  const nameless = { ...result({ people: 0 }), remindersHeard: [a, b, c, d] };
+  const failed = {
+    ...result({ people: 0 }),
+    allClear: false,
+    gaps: [{ type: 'evidence', blocking: true, priority: 1, spoken: 'I could not process this visit.' }],
+    remindersHeard: [],
+  };
+  const s = await shift(t, { '/api/visit/analyse': [[200, named], [200, nameless], [200, failed], [200, result()]] });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_done', 'dastak_done', 'dastak_done');
+
+  const bodies = s.calls.filter(([url]) => url === '/api/visit/analyse').map(([, body]) => body);
+  assert.equal(bodies.length, 4);
+  assert.equal(bodies[0].remindersHeard, undefined, 'nothing read yet');
+  assert.deepEqual(bodies[1].remindersHeard, [a, b]);
+  // The nameless result is not kept as `previous`, but its list is.
+  assert.deepEqual(bodies[2].previous, named);
+  assert.deepEqual(bodies[2].remindersHeard, [a, b, c, d]);
+  // A "could not process" answer loses none of them.
+  assert.deepEqual(bodies[3].remindersHeard, [a, b, c, d]);
+});

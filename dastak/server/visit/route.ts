@@ -267,7 +267,8 @@ function analyseFailedLine(): string {
  *
  * `previous` carries the result of an earlier round at the same door, so a
  * second "dastak done" after the worker filled a gap merges rather than
- * starts over.
+ * starts over. `remindersHeard` lists the reminder lines already read there,
+ * from every round, so none is read twice.
  */
 export async function analyseVisitHandler(req: Request, res: Response): Promise<void> {
   const parsed = parseCapture(req.body);
@@ -283,10 +284,17 @@ export async function analyseVisitHandler(req: Request, res: Response): Promise<
     return;
   }
 
+  const heardRaw = asRecord(req.body)?.['remindersHeard'];
+  if (heardRaw !== undefined && !(Array.isArray(heardRaw) && heardRaw.every((line) => typeof line === 'string'))) {
+    res.status(400).json({ error: 'remindersHeard must be a list of lines' });
+    return;
+  }
+
   try {
     const result = await analyseVisit(
       parsed.capture,
       previous && 'result' in previous ? previous.result : undefined,
+      heardRaw ?? [],
     );
     res.status(200).json(result);
     // After the answer, so hashing the photos adds nothing to the door's wait.

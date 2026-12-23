@@ -466,6 +466,7 @@ export function toVisitResult(
   capture: VisitCapture,
   config: BrainTenantConfig,
   previous?: BrainResult,
+  remindersHeard: readonly string[] = [],
 ): BrainResult {
   const raw = mergeWithPrevious(reading, previous, capture.transcript, config);
   const scenario = config.sopScenarios.find((s) => s.id === raw.scenario.id);
@@ -500,7 +501,9 @@ export function toVisitResult(
     ...outcomeGaps(raw, config, facts),
   ];
   // Ranked as ever; a reminder fixed since drops out because it is no longer found.
-  const heard = new Set(previous?.remindersHeard ?? []);
+  // Also sent on its own, so a round whose result named nobody (and so is not
+  // sent back as `previous`) loses none of them.
+  const heard = new Set([...(previous?.remindersHeard ?? []), ...remindersHeard]);
   const unheard = [
     ...deliveryChecks(raw, config, facts).map((line) => gap('delivery', false, line)),
     ...steps.filter((g) => !g.blocking),
@@ -569,9 +572,15 @@ export function toVisitResult(
 }
 
 /** The response when Claude's output could not be used even after a retry. */
-export function safeFallbackResult(capture: VisitCapture, config: BrainTenantConfig): VisitResult {
+export function safeFallbackResult(
+  capture: VisitCapture,
+  config: BrainTenantConfig,
+  remindersHeard: readonly string[] = [],
+): BrainResult {
   const line = config.lines.couldNotProcess.spoken;
   return {
+    // Handed back unchanged, so the next round still skips them.
+    remindersHeard: [...remindersHeard],
     household: {
       headName: '',
       memberCount: 0,

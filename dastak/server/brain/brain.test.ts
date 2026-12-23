@@ -299,6 +299,40 @@ test('two reminders: no "more" line', () => {
   assert.match(result.summarySpoken, /^All good\./);
 });
 
+test('reminders read in a round that named nobody are not read again', async () => {
+  // Nobody named yet, so the phone has no `previous` to send: only the lines read so far.
+  const FOUR = ['normal.ask_household', 'normal.health_talk', 'normal.msg_fever', 'normal.msg_next_visit'];
+  const nameless = makeRaw({ sop: missed(...FOUR), individuals: [], delivery: [], eligibility: [] });
+  const first = run(nameless);
+  assert.equal(first.individuals.length, 0);
+  const heard = (first as { remindersHeard?: string[] }).remindersHeard!;
+  assert.equal(heard.length, 2);
+  const second = toVisitResult(nameless, makeCapture(), config, undefined, heard);
+  assert.equal(reminderLines(second).length, 2);
+  assert.ok(reminderLines(second).every((line) => !heard.includes(line)), 'none read twice');
+
+  // A "could not process" round hands the list back, so the round after it skips them too.
+  const failed = await analyseVisitWithModel(makeCapture(), undefined, async () => 'not json', heard);
+  assert.deepEqual((failed as { remindersHeard?: string[] }).remindersHeard, heard);
+  const after = await analyseVisitWithModel(makeCapture(), undefined, async () => JSON.stringify(toCompact(nameless)), heard);
+  assert.deepEqual(reminderLines(after), reminderLines(second));
+});
+
+test('analyse refuses a remindersHeard that is not a list of lines, before any model call', async () => {
+  const server = createApp().listen(0);
+  try {
+    const { port } = server.address() as AddressInfo;
+    const res = await fetch(`http://127.0.0.1:${port}/api/visit/analyse`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...makeCapture(), remindersHeard: 'Give the health talk.' }),
+    });
+    assert.equal(res.status, 400);
+  } finally {
+    server.close();
+  }
+});
+
 test('every must-fix line is still read each round, with the next two reminders', () => {
   const raw = makeRaw({ ...UNASKED, sop: missed('normal.eligibility', ...FIVE) });
   const first = run(raw);

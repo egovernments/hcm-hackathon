@@ -14,7 +14,7 @@ import { loadBrainConfig, type BrainTenantConfig } from './config';
 import { buildSystemPrompt, buildUserContent, cachedSystem } from './prompt';
 import { buildCompactSchema, parseCompactOutput } from './compact';
 import { ParseError, type RawModelResult } from './schema';
-import { safeFallbackResult, toVisitResult } from './rules';
+import { safeFallbackResult, toVisitResult, type BrainResult } from './rules';
 import { devanagariToLatin, latinName } from './latin';
 import { analyseLogDetail } from './log';
 import { reportTiming, type CallMeter } from './timing';
@@ -139,6 +139,8 @@ export async function analyseVisitWithModel(
   capture: VisitCapture,
   previous: VisitResult | undefined,
   call: ModelCall = callClaude,
+  /** Reminder lines already read at this door, from every round. */
+  remindersHeard: readonly string[] = [],
 ): Promise<VisitResult> {
   const started = Date.now();
   const config = loadBrainConfig();
@@ -191,7 +193,7 @@ export async function analyseVisitWithModel(
     const rulesStarted = Date.now();
     try {
       const raw = validateRaw(text, config);
-      const result = toVisitResult(raw, capture, config, previous);
+      const result = toVisitResult(raw, capture, config, previous, remindersHeard);
       rulesMs += Date.now() - rulesStarted;
       report();
       return result;
@@ -206,5 +208,6 @@ export async function analyseVisitWithModel(
   }
 
   report();
-  return safeFallbackResult(capture, config);
+  const heard = [...((previous as BrainResult | undefined)?.remindersHeard ?? []), ...remindersHeard];
+  return safeFallbackResult(capture, config, [...new Set(heard)]);
 }
