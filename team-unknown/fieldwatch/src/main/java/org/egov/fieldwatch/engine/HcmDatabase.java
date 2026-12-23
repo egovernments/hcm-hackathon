@@ -157,7 +157,8 @@ public class HcmDatabase {
                 "replay_end", start.plus(Duration.between(day.start(), day.end())).toEpochMilli());
     }
 
-    private <T> List<T> query(String sql, Map<String, Object> more, RowMapper<T> row) {
+    /** The same, with values of the caller's own. */
+    <T> List<T> query(String sql, Map<String, Object> more, RowMapper<T> row) {
         if (!properties.hasSource()) throw new IllegalStateException("Set DATABASE_URL, FIELDWATCH_TENANT, FIELDWATCH_CAMPAIGN and FIELDWATCH_DAY");
         if (properties.salt().length() < 16) throw new IllegalStateException("Set FIELDWATCH_SALT to 16 characters or more");
         Map<String, Object> values = new HashMap<>(timesOf(properties.day()));

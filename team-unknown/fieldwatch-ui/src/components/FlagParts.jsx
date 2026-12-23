@@ -1,28 +1,32 @@
 import { useState } from "react";
 import { ACTORS, CONTEXT_FIELDS, REASONS, STATUS, TRAIL_ACTION, CONTACT, ACTION_TYPES } from "../utils/constants.js";
-import { fillHours, formatDateTime, formatEvidence, formatDate, plural, safeEvidence } from "../utils/format.js";
+import { fillHours, formatDateTime, formatEvidence, formatDate, formatNumber, plural, safeEvidence } from "../utils/format.js";
 import { Button } from "./ui.jsx";
 
-/** Measured value against the rule's limit, as a bar with a limit marker. */
-export function MeasureBar({ measured, threshold, unit }) {
-  const max = Math.max(measured, threshold) * 1.25 || 1;
+/**
+ * Measured value and the rule's limit as bars on one scale, each with its number beside it.
+ * Between them the usual value of the workers nearby, when the engine compared enough of them.
+ */
+export function MeasureBar({ measured, threshold, unit, who = "Measured", usual, compared }) {
+  const hasUsual = typeof usual === "number";
+  const max = Math.max(measured, threshold, hasUsual ? usual : 0) || 1;
   const pctUnit = (unit || "").startsWith("%");
-  const show = (v) => (pctUnit ? `${v}%` : v);
+  const show = (v) => (pctUnit ? `${formatNumber(v)}%` : formatNumber(v));
   return (
     <div className="fw-measure">
-      <div className="bar" role="img" aria-label={`Measured ${show(measured)}, limit ${show(threshold)}`}>
-        <div className="fill" style={{ width: `${(measured / max) * 100}%` }} />
-        <div className="limit" style={{ left: `calc(${(threshold / max) * 100}% - 1px)` }} />
-      </div>
-      <div className="legend">
-        <span>
-          Measured <b className="fw-num">{show(measured)}</b>
-        </span>
-        <span>
-          Limit <b className="fw-num">{show(threshold)}</b>
-        </span>
-      </div>
-      <div className="fw-tiny fw-muted">{pctUnit ? unit.slice(1).trim() : unit}</div>
+      <dl>
+        {[[who, measured, "fill"], hasUsual && ["Usual nearby", usual, "usual"], ["Limit of the rule", threshold, "limit"]].filter(Boolean).map(([label, value, cls]) => (
+          <div key={cls}>
+            <dt>{label}</dt>
+            <dd>
+              <span className="track" aria-hidden="true"><span className={cls} style={{ width: `${Math.max(0, (value / max) * 100)}%` }} /></span>
+              <b className="fw-num">{show(value)}</b>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="fw-small fw-muted">{pctUnit ? unit.slice(1).trim() : unit}</p>
+      {hasUsual && compared > 0 && <p className="fw-small fw-muted">Usual nearby is the middle value of {plural(compared, "other worker")} around this area that day.</p>}
     </div>
   );
 }
@@ -54,26 +58,32 @@ export function EvidenceTable({ evidence, tz }) {
 
 const MOVES = new Set(["START_REVIEW", "CONFIRM", "RECORD_ACTION", "CLOSE", "DISMISS"]);
 
-function describeValue(key, value) {
-  if (value == null || value === "") return "cleared";
+/** A note kept on the flag, in words. */
+export function noteText(key, value) {
   if (key === "contact_made") return CONTACT[value] || value;
   if (key === "action_type") return ACTION_TYPES[value] || value;
   if (key === "action_due") return formatDate(value);
   if (key === "linked_flag_ids") return value.map((id) => `#${id}`).join(", ") || "none";
-  return `“${value}”`;
+  return value;
 }
 
-/** The audit trail, oldest first. `changes` holds the context fields a step set, with their new values. */
-export function Trail({ trail = [], tz, limit }) {
-  const items = limit ? trail.slice(-limit) : trail;
+/**
+ * The audit trail, newest first; the older part waits behind a button.
+ * `changes` holds the context fields a step set, with their new values.
+ */
+export function Trail({ trail = [], tz, limit = 6 }) {
+  const [all, setAll] = useState(false);
+  const newest = [...trail].reverse();
+  const items = all ? newest : newest.slice(0, limit);
   return (
+    <>
     <ol className="fw-trail">
       {items.map((e, i) => {
         const cls = MOVES.has(e.action) ? "move" : e.action === "EMAIL_FAILED" ? "failed" : ["EMAIL_SENT", "ESCALATED"].includes(e.action) ? "alert" : "";
-        const step = e.fromStatus && e.toStatus ? ` · ${STATUS[e.fromStatus]?.label} → ${STATUS[e.toStatus]?.label}` : "";
+        const step = e.fromStatus && e.toStatus && e.fromStatus !== e.toStatus ? ` · ${STATUS[e.fromStatus]?.label} → ${STATUS[e.toStatus]?.label}` : "";
         const changes = e.changes ? Object.keys(e.changes) : [];
         return (
-          <li key={`${e.at}-${i}`} className={cls}>
+          <li key={`${e.at}-${newest.length - i}`} className={cls}>
             <div className="what">
               {TRAIL_ACTION[e.action] || e.action}
               <span className="step">{step}</span>
@@ -87,7 +97,7 @@ export function Trail({ trail = [], tz, limit }) {
               <div className="changes">
                 {changes.map((k) => (
                   <div key={k}>
-                    {CONTEXT_FIELDS[k] || k}: {describeValue(k, e.changes[k])}
+                    {CONTEXT_FIELDS[k] || k}: {e.changes[k] == null || e.changes[k] === "" ? "cleared" : noteText(k, e.changes[k])}
                   </div>
                 ))}
               </div>
@@ -96,24 +106,32 @@ export function Trail({ trail = [], tz, limit }) {
         );
       })}
     </ol>
+    {newest.length > limit && (
+      <Button variation="link" size="small" className="fw-mt" label={all ? "Show the latest only" : `Show all ${newest.length} entries`} aria-expanded={all} onClick={() => setAll((v) => !v)} />
+    )}
+    </>
   );
 }
 
 /**
- * The worker's day in hourly deliveries (one series, so no legend). The hour
- * of the flagged event is drawn darker and labelled. Hover shows the value;
- * the table view lists every hour.
+ * The worker's day in hourly deliveries. The hour of the flagged event is
+ * drawn darker and labelled. A line across each bar marks what is usual for
+ * other workers nearby, when the engine sends it; only then is there a legend.
+ * Hover shows the values; the table view lists every hour.
  */
 export function ActivityChart({ activity, focusHour, tz }) {
   const [hover, setHover] = useState(null);
   const [asTable, setAsTable] = useState(false);
   const hours = fillHours(activity?.hours);
+  const usualAt = new Map((activity?.usualHours || []).map((h) => [h.hour, h.deliveries]));
+  const hasUsual = usualAt.size > 0;
+  const usual = (hour) => usualAt.get(hour) ?? 0;
   if (!hours.length) return <p className="fw-muted fw-small">No deliveries recorded yet today.</p>;
 
   const W = 520;
   const H = 170;
   const pad = { l: 28, r: 6, t: 18, b: 22 };
-  const max = Math.max(5, ...hours.map((h) => h.deliveries));
+  const max = Math.max(5, ...hours.map((h) => Math.max(h.deliveries, usual(h.hour))));
   const step = Math.ceil(max / 3 / 5) * 5 || 5;
   const top = step * 3;
   const slot = (W - pad.l - pad.r) / hours.length;
@@ -132,6 +150,7 @@ export function ActivityChart({ activity, focusHour, tz }) {
             <tr>
               <th>Hour</th>
               <th className="r">Deliveries</th>
+              {hasUsual && <th className="r">Usual nearby</th>}
             </tr>
           </thead>
           <tbody>
@@ -139,6 +158,7 @@ export function ActivityChart({ activity, focusHour, tz }) {
               <tr key={h.hour} className={h.hour === focusHour ? "live" : ""}>
                 <td>{String(h.hour).padStart(2, "0")}:00{h.hour === focusHour ? " (flagged hour)" : ""}</td>
                 <td className="r">{h.deliveries}</td>
+                {hasUsual && <td className="r">{usual(h.hour)}</td>}
               </tr>
             ))}
           </tbody>
@@ -170,8 +190,11 @@ export function ActivityChart({ activity, focusHour, tz }) {
             return (
               <g key={h.hour}>
                 {path && <path d={path} className={`bar ${focus ? "focus" : ""} ${hover?.hour === h.hour ? "hover" : ""}`} />}
+                {hasUsual && ["halo", "usual"].map((cls) => (
+                  <line key={cls} className={cls} x1={pad.l + i * slot} x2={pad.l + (i + 1) * slot} y1={y(usual(h.hour))} y2={y(usual(h.hour))} />
+                ))}
                 {focus && (
-                  <text className="annot" x={x + bw / 2} y={yy - 5} textAnchor="middle">flag</text>
+                  <text className="annot" x={x + bw / 2} y={Math.min(yy, hasUsual ? y(usual(h.hour)) : yy) - 5} textAnchor="middle">flag</text>
                 )}
                 <rect
                   className="hit"
@@ -187,9 +210,15 @@ export function ActivityChart({ activity, focusHour, tz }) {
           })}
         </svg>
       )}
+      {hasUsual && !asTable && (
+        <ul className="fw-chart-key">
+          <li><span className="key bar" aria-hidden="true" />{activity.workerRef ? "This worker" : "This area"}</li>
+          <li><span className="key usual" aria-hidden="true" />Usual for other workers nearby</li>
+        </ul>
+      )}
       {hover && !asTable && (
         <div className="fw-tooltip" style={{ left: `${hover.x}%`, top: `${hover.y}%` }}>
-          {String(hover.hour).padStart(2, "0")}:00 · {hover.n} deliveries
+          {String(hover.hour).padStart(2, "0")}:00 · {hover.n} deliveries{hasUsual && `, usual nearby ${usual(hover.hour)}`}
         </div>
       )}
       {activity.lastSyncAt && <p className="fw-small fw-muted fw-mt">Last sync {formatDateTime(activity.lastSyncAt, tz)}</p>}

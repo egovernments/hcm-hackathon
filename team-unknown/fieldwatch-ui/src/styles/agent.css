@@ -1,4 +1,4 @@
-.fw-advice { margin-bottom: 16px; border-left: 4px solid var(--fw-header); }
+.fw-advice { border-left: 4px solid var(--fw-header); }
 .fw-advice h2 { margin: 0; }
 .fw-advice > p { margin: 4px 0 0; }
 .fw-advice-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }

@@ -31,8 +31,25 @@ public class RuleRunner {
 
     public List<Finding> run(Rule rule, RunContext context) {
         Signal signal = signals.get(rule.signal());
-        List<Hit> hits = worst(rule, signal.read(new SignalInput(context, rule, signal.info())));
-        return hits.stream().map(hit -> finding(rule, context.campaign(), hit, signal.compare(hit, hits))).toList();
+        List<Reading> readings = signal.read(new SignalInput(context, rule, signal.info()));
+        List<Hit> hits = worst(rule, readings);
+        Peers<Reading> peers = new Peers<>(signal.readsEveryWorker() && !hits.isEmpty() ? readings : List.of(), Reading::areaPath);
+        return hits.stream().map(hit -> {
+            Map<String, Object> compared = new LinkedHashMap<>(signal.compare(hit, hits));
+            compared.putAll(usual(hit, peers));
+            return finding(rule, context.campaign(), hit, compared);
+        }).toList();
+    }
+
+    /** What the other workers nearby had on the same day, so a supervisor sees whether this is unusual here. Empty when they are too few. */
+    private static Map<String, Object> usual(Hit hit, Peers<Reading> peers) {
+        Reading own = hit.reading();
+        String metric = hit.first().metric();
+        if (own.workerRef() == null) return Map.of();
+        List<Reading> others = peers.around(own.areaPath(), r -> r.workerRef() != null && !r.workerRef().equals(own.workerRef())
+                && r.day().equals(own.day()) && r.metrics().containsKey(metric));
+        if (others.isEmpty()) return Map.of();
+        return Map.of("others_usual", Peers.usual(others.stream().map(r -> r.metrics().get(metric).shown()).toList()), "others_compared", others.size());
     }
 
     /** One hit per worker or area and day: the reading with the worst value. Of equal ones, the first. */

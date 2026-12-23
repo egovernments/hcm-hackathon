@@ -123,9 +123,8 @@ one by one; nothing is scored and **"… anyway"** always saves it as written.
 
 ### Dismiss suggestions
 
-A dismissal needs a reason; the note is required for *Other* and optional for
-the rest. The engine (`FlagService`) asks for a note on every dismissal, and
-the dialog then marks the field.
+A dismissal needs a reason; the note is always optional, in the engine
+(`FlagService`) too.
 When the dialog opens, Claude writes a line about each reason except *Other* for
 this flag: how it could explain it, or why that is unlikely. Only the chosen reason's line shows,
 below the list, with an *AI Generated* tag beside "Reason"; without AI, a fixed description shows instead.
@@ -200,7 +199,7 @@ src/
     SignIn.jsx                demo user picker
     Home.jsx                  counters, area map or table, filters, flag table
     FlagDetails.jsx           full flag card: evidence, the day's activity, notes, trail
-    Rules.jsx                 rules, editor + preview, drafts waiting, pause and switch on, version history
+    Rules.jsx                 one line per rule with an on/off switch; dialogs to change one; waiting changes on top
     CampaignReview.jsx        campaign manager's look back: outcome, rule review, areas for next round, CSV
     Scoreboard.jsx            response numbers, by rule, by area, brief
   components/                 DIGIT-styled UI pieces (ui.jsx) and flag parts

@@ -70,7 +70,7 @@ test("a dismissal rewritten after a warning says it was warned, not saved anyway
   fireEvent.click(screen.getByLabelText("GPS error"));
   type(/Note/, "ok");
   submit();
-  await screen.findByText("Too vague.");
+  expect((await screen.findByText("Too vague.")).parentElement.textContent).toContain("AI Generated");
   type(/Note/, "The phone showed the same point for all 21 deliveries; the worker was at the school.");
   submit();
   await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -105,7 +105,7 @@ test("the same text as on another flag is caught without AI", async () => {
   type(/Note/, "gps jumped to the next ward.");
   submit();
   await screen.findByText("Used before.");
-  expect(screen.getByText(/same text on flag #4/)).toBeTruthy();
+  expect(screen.getByText(/same text on flag #4/).textContent).not.toContain("AI Generated"); // found without Claude
   expect(askAi).not.toHaveBeenCalled();
   expect(send).not.toHaveBeenCalled();
 });
@@ -155,9 +155,8 @@ test("only the chosen reason's detail shows, and choosing it leaves the note alo
   expect(note()).toBe("Team lead agreed a 04:30 start.");
 });
 
-test("Other needs a note and shows nothing written by Claude", async () => {
+test("Other needs no note either, and shows nothing written by Claude", async () => {
   aiOn = true;
-  askAi.mockResolvedValue({ comments: [{ field: "note", verdict: "fits", reason: "" }] });
   suggest.mockResolvedValue({ reasons: { GPS_ERROR: "Unlikely." } });
   const send = vi.spyOn(S, "transition").mockResolvedValue(FLAG);
   const onClose = open("DISMISS");
@@ -167,16 +166,8 @@ test("Other needs a note and shows nothing written by Claude", async () => {
   expect(screen.getByText(/A harmless cause that no other reason covers/)).toBeTruthy();
   expect(screen.getByRole("textbox").value).toBe("");
   submit();
-  await screen.findByText("Note is required.");
-  expect(send).not.toHaveBeenCalled();
-  // Another reason does not need it.
-  fireEvent.click(screen.getByRole("radio", { name: "GPS error" }));
-  expect(screen.queryByText("Note is required.")).toBeNull();
-  fireEvent.click(screen.getByRole("radio", { name: "Other" }));
-  type(/^Note/, "The phone clock was a day behind.");
-  submit();
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(send).toHaveBeenCalledWith(FLAG, { action: "DISMISS", reasonCode: "OTHER", comments: "The phone clock was a day behind." }, undefined);
+  expect(send).toHaveBeenCalledWith(FLAG, { action: "DISMISS", reasonCode: "OTHER" }, undefined);
 });
 
 test("if Claude fails, a reason alone still dismisses the flag", async () => {

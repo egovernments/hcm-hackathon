@@ -38,8 +38,8 @@ const dialogButton = (name) => screen.getAllByRole("button", { name }).at(-1);
 test("a draft says what it changes against the version that runs", async () => {
   await open();
   expect(screen.getByText("Deliveries in the window over 20 deliveries → over 24 deliveries")).toBeTruthy();
-  expect(screen.getByText(/draft v4/)).toBeTruthy();
-  expect(screen.getByText("AI suggestion")).toBeTruthy();
+  expect(screen.getByText("Unusually many deliveries in a short time")).toBeTruthy();
+  expect(screen.getByText("AI Generated")).toBeTruthy();
 });
 
 test("reject asks why and sends nothing until it is given", async () => {
@@ -47,7 +47,7 @@ test("reject asks why and sends nothing until it is given", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Reject" }));
   expect(screen.getByText("(required)")).toBeTruthy();
   fireEvent.click(dialogButton("Reject"));
-  expect(screen.getByText("Say why you reject this draft.")).toBeTruthy();
+  expect(screen.getByText("Say why you reject this change.")).toBeTruthy();
   expect(decide).not.toHaveBeenCalled();
 
   fireEvent.change(screen.getByLabelText(/^Why/), { target: { value: "  Market days are busy; 20 is right.  " } });
@@ -58,9 +58,9 @@ test("reject asks why and sends nothing until it is given", async () => {
 test("switching a draft on also needs a reason", async () => {
   const decide = await open();
   fireEvent.click(screen.getByRole("button", { name: "Switch on" }));
-  expect(screen.getByText("Switch on version 4 of R-RATE-01?")).toBeTruthy();
+  expect(screen.getByText("Switch this change on?")).toBeTruthy();
   fireEvent.click(dialogButton("Switch on"));
-  expect(screen.getByText("Say why you switch this draft on.")).toBeTruthy();
+  expect(screen.getByText("Say why you switch this change on.")).toBeTruthy();
   expect(decide).not.toHaveBeenCalled();
 
   fireEvent.change(screen.getByLabelText(/^Why/), { target: { value: "Agreed with the programme team." } });
@@ -70,13 +70,12 @@ test("switching a draft on also needs a reason", async () => {
 
 test("a draft based on an older version can only be rejected", async () => {
   await open({ draft: { ...DRAFT, basedOnVersion: 2 } });
-  expect(screen.getByText(/Based on version 2, but version 3 runs now/)).toBeTruthy();
+  expect(screen.getByText(/The rule has changed since this was suggested/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Switch on" })).toBeNull();
   expect(screen.getByRole("button", { name: "Reject" })).toBeTruthy();
 });
 
 test("someone who is not a campaign manager sees the draft but no buttons", async () => {
   await open({ canEdit: false });
-  expect(screen.getByText("Only a campaign manager switches a draft on or rejects it.")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+  expect(screen.queryAllByRole("button")).toEqual([]);
 });

@@ -39,6 +39,11 @@ public class WorkerDeliveries implements Signal {
     }
 
     @Override
+    public boolean readsEveryWorker() {
+        return true;
+    }
+
+    @Override
     public List<Reading> read(SignalInput in) {
         List<Reading> readings = new ArrayList<>();
         in.arrived().stream().collect(Collectors.groupingBy(d -> new WorkerDay(d.workerRef(), LocalDate.ofInstant(d.occurredAt(), in.zone()))))

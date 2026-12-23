@@ -36,6 +36,11 @@ public class WorkerDays implements Signal {
     }
 
     @Override
+    public boolean readsEveryWorker() {
+        return true;
+    }
+
+    @Override
     public List<Reading> read(SignalInput in) {
         Duration window = Duration.ofMinutes(in.number("window_minutes"));
         List<Reading> readings = new ArrayList<>();
