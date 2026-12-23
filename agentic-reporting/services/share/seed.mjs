@@ -8,7 +8,7 @@ const CAMPAIGNS = [
 ];
 export const BLANKS = [{ key: "campaign", label: "Which campaign?", required: true }, { key: "area", label: "Which area?" }, { key: "period", label: "Which days?" }];
 
-export function seedCampaigns(db) { for (const c of CAMPAIGNS) if (!db.get("SELECT 1 FROM campaigns WHERE id = ?", c.id)) db.insert("campaigns", { ...c, cycles: JSON.stringify(c.cycles) }); }
+export function seedCampaigns(db, list = CAMPAIGNS) { for (const c of list) if (!db.get("SELECT 1 FROM campaigns WHERE id = ?", c.id)) db.insert("campaigns", { ...c, cycles: JSON.stringify(c.cycles) }); }
 
 // The catalogue's own bookkeeping. Everything else on a section goes with it into the template, so a new field isn't lost on the way.
 const BOOKS = new Set(["availability", "availabilityNote", "needs", "partnerSafe", "campaignFilter", "replay", "over"]);

@@ -1,6 +1,7 @@
 // What a message says: the finding first, two or three numbers, one link. Rule-based; no AI.
 import { percent } from "../../app/catalogue/figures.mjs"; // how a share is written, the same everywhere
 import { niceTime } from "./reading.mjs";
+import { SETTINGS } from "./config.mjs";
 import { smallestCount, placeLabel, unsafeForPartners } from "./policy.mjs";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -74,13 +75,16 @@ export function finding({ facts, area, campaign, hits, none, condition, measure 
   return `${cap(a.label)}${where}: ${a.shown}${b ? `. ${cap(b.label)}: ${b.shown}` : ""}.`;
 }
 
+/** Where messages must not quote figures: they say that the report is there, and the figures stay behind the link and its sign-in. */
+export const mayQuote = (m, on = SETTINGS.mailFigures) => on ? m : { ...m, finding: "The report is ready. Open it to see the figures for your area.", look: null, started: null, early: null };
+
 /** The finding, where to look first, one link. Everything else is small and below. */
 export function email(m) {
   const { finding: line, look, report, reader, sender, campaign, dataUpTo, dates, covers, attachment, notes, link, note, test, early } = m;
   const partner = reader.role === "partner" || report.audience === "partner", read = `Read the report (${partner ? "1 minute" : "2 minutes"})`;
   const file = attachment.ok ? `Attached: ${attachment.name}${attachment.but ? `. ${attachment.but}` : ""}` : attachment.why;
   const about = `${report.title}. ${campaign ?? "All campaigns"}, ${m.area}${dates ? `, ${dates}` : covers ? `, ${covers.text}` : ""}${partner ? ". Partner version" : ""}.${dataUpTo ? ` Data up to ${niceTime(dataUpTo)}.` : ""}`;
-  const demo = "Demo with made-up data and made-up people. This email stays in a test inbox.";
+  const demo = `${SETTINGS.label ?? "Demo with made-up data and made-up people"}. This email stays in a test inbox.`;
   // Most people read only this line: which report, then what it says, with its dates. The first sentence of the finding names the place.
   const bare = m.started ? line.replace(` ${m.started.email}`, "") : line, said = (bare.match(/.+?[.!?](?= [A-Z]|$)/)?.[0] ?? bare).replace(/[.:]$/, "").replace(/: [\d,]+ of [\d,]+$/, ""), title = report.title.replace(/\s+/g, " ").trim();
   // The subject and the first line both say which area and which dates, once.
@@ -138,7 +142,7 @@ export function whatsapp({ document, finding: line, look, report, area, campaign
   const L = WHATSAPP_LIMITS, plain = (s) => String(s).replace(/[*_~`]/g, " ").replace(/\s+/g, " ").trim();
   const tail = `${note ? `\n\n${plain(sender.label)} says: ${shorten(plain(note), 200)}` : ""}\n\n${plain(area)}, ${plain(campaign ?? "all campaigns")}${dates ? `, ${dates}` : covers ? `, ${covers.text}` : ""}.${dataUpTo ? ` Data up to ${niceTime(dataUpTo)}.` : ""} Sent by ${plain(sender.label)}.`, first = look ? `\n\n${shorten(plain(look), 400)}` : "";
   const start = early ? `${plain(early)}\n\n` : "", body = `${start}*${shorten(plain(line), L.body - start.length - tail.length - first.length - 2)}*${first}${tail}`;
-  const parts = { ...(document && { document }), header: shorten(plain(report.title), L.header), body, footer: "Demo with made-up data", button: link ? { text: "Read the report", url: link } : null };
+  const parts = { ...(document && { document }), header: shorten(plain(report.title), L.header), body, footer: shorten(SETTINGS.label ?? "Demo with made-up data", L.footer), button: link ? { text: "Read the report", url: link } : null };
   return { parts, text: `${document ? `[PDF] ${document}\n\n` : ""}${body}${link ? `\n\n[${parts.button.text}] ${link}` : ""}\n\n${parts.footer}`, size: { header: parts.header.length, body: body.length, footer: parts.footer.length, limits: L } };
 }
 export const SIMULATED = "Simulated, not sent";

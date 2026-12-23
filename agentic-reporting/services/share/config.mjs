@@ -10,6 +10,9 @@ export const SETTINGS = {
   bridgeKey: new URL("./state/keys/bridge.key", import.meta.url), // what the bridge to Superset shows when it writes in the activity list
   engineKey: new URL("./state/keys/engine.key", import.meta.url), // the event engine's own key, for emails to our people (fromengine.mjs). Without the file nobody gets in
   liveTexts: process.env.SHARE_LIVE_TEXTS === "on", // sentences with live figures that somebody rewrote. Off until the report page and the files can show them too
+  askTyped: process.env.SHARE_ASK_TYPED !== "off", // before a typed number goes to somebody who sees less than its writer, ask the writer (wording.mjs, mustHaveAsked)
+  // What this copy says about its data in every message, and whether its messages quote figures. Without a label: the made-up campaign.
+  label: process.env.SHARE_LABEL || null, mailFigures: process.env.SHARE_MAIL_FIGURES !== "off",
   connected: ["email"], // email goes to our test inbox. WhatsApp and SMS have no service behind them: they can be previewed, not sent or scheduled
   // Copies to real addresses. Off; the file, mode 600, holds the provider's key and the whole list of who may get one (outgoing.mjs).
   outgoing: { on: process.env.SHARE_OUTGOING === "on", file: new URL("./state/keys/outgoing.json", import.meta.url) },

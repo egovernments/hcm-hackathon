@@ -3,7 +3,7 @@
 // change the report only. Reports without any of this come back as the very same object, so nothing about them changes.
 import { SETTINGS } from "./config.mjs";
 import * as P from "./policy.mjs";
-import { holdsFigure, onDates, refsIn, textsOf, tidy, wrong } from "./said.mjs";
+import { holdsFigure, line, onDates, refsIn, seesLess, textsOf, tidy, typedNumbers, wrong } from "./said.mjs";
 
 const { Refusal } = P;
 const refuse = (message, at) => { throw new Refusal(422, "TEXT", message, { at }); };
@@ -43,6 +43,13 @@ export function checkWording(spec, live = SETTINGS.liveTexts) {
     if (refs.some((r) => r.part !== "*" && !ids.has(r.part))) refuse(`${called(spec, at)}: a text uses a figure from a part that is no longer in the report. Change that text, or bring the part back.`, at);
   }
   return spec;
+}
+
+/** Before typed numbers reach somebody who sees less than their writer: did the writer say yes to these very words (`ok`)? Partners have a stricter rule of their own. */
+export function mustHaveAsked(me, readers, spec, { ok, ...what } = {}, on = SETTINGS.askTyped) {
+  if (!on || !readers.some((r) => r && r.id !== me.id && r.role !== "partner" && !r.outside && seesLess(me.area, r.area))) return;
+  const yes = new Set((Array.isArray(ok) ? ok : []).filter((t) => typeof t === "string").map(line)), texts = typedNumbers(spec, { ours: P.isOurs, ...what }).filter((x) => !yes.has(line(x.text)));
+  if (texts.length) throw new Refusal(422, "TYPED_NUMBERS", "Somebody who gets this may see only part of your area, and your words hold a number you typed. Figures are cut to each reader's area; your words are not. Say yes to these words, or take the number out.", { texts, confirm: "typedOk" });
 }
 
 /** Notes who changed which text. `before` is the version this one replaces; without one, only rewritten sentences count as changed. */

@@ -11,7 +11,7 @@ import * as M from "./message.mjs";
 import { mustKnowCampaign } from "./lens.mjs";
 import { mustAllow } from "./mail.mjs";
 import { sheetRows } from "./sheets.mjs";
-import { forFiles } from "./wording.mjs";
+import { forFiles, mustHaveAsked } from "./wording.mjs";
 
 const { Refusal } = P;
 const MIN = 60000;
@@ -251,7 +251,7 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
     return { ok: good.length > 0, name: and(good.map((f) => f.name)), size, files: good, but, why: good.length ? but : `Nothing is attached. ${but} Open the report to see it.`, error, list: files.map((f) => ({ format: f.format, name: f.name, bytes: f.bytes?.length, attached: f.ok, why: f.ok ? undefined : f.why, error: f.error })) };
   }
   const compose = (channel, given) => {
-    const m = { ...given, dataUpTo: onTheClock(given.dataUpTo, given.zone) }; // what is stored stays as the data has it
+    const m = M.mayQuote({ ...given, dataUpTo: onTheClock(given.dataUpTo, given.zone) }); // what is stored stays as the data has it
     if (channel === "email") return M.email(m);
     const r = channel === "sms" ? M.sms(m) : M.whatsapp(m);
     return { subject: null, text: r.text, html: null, detail: { size: r.size, parts: r.parts, notice: M.SIMULATED } };
@@ -261,6 +261,7 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
   const noteTo = (reader, note, marked) => reader.role === "partner" && (!marked || P.holdsFigure(note)) ? "" : note; // a plan from before may still hold a number
   const cleanNote = (n) => n ? String(n).replace(/\s+/g, " ").trim().slice(0, 500) : "";
   /** A message to a partner is sent only if its writer has said yes or no to that; nothing is dropped behind their back. */
+  const specOf = (me, item) => store.view(me, item, { full: true }).spec;
   function mustConfirmNote(note, readers, marked) {
     if (note && marked === undefined && readers.some((r) => r.role === "partner")) throw new Refusal(422, "NOTE_FOR_PARTNERS", "Your message would also go to a partner. Confirm that it holds nothing internal, or send it without your message to them.", { confirm: "noteForPartners" });
     P.mustBeClearNote(note, marked === true && readers.some((r) => r.role === "partner"));
@@ -698,6 +699,7 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
     if (ways.length > 1 || ways[0].formats) rule.channels = ways;
     if (draft) rule.draft = true; else if (forOthers(me, to)) notBefore(rule, nextDay(tz, camp)); // nobody gets anything from a draft, access included
     if (note) { mustConfirmNote(note, readers, b.noteForPartners); Object.assign(rule, { note, noteForPartners: b.noteForPartners === true }); }
+    if (!draft) mustHaveAsked(me, readers, specOf(me, item), { message: note, ok: b.typedOk });
     const s = { id: newId("c"), item_id: item.id, owner: me.id, name: String(b.name || item.title).slice(0, 120), rule: JSON.stringify(rule), timezone: tz, campaign: camp?.id ?? null, channel, recipients: JSON.stringify(to), format, active: draft ? 0 : 1,
       next_run_at: draft ? null : firstRun(rule, { timezone: tz, cycles: camp?.cycles, endsOn: rule.endsOn }), created_at: now() };
     const accessGiven = db.tx(() => { db.insert("schedules", s); store.audit(me, "schedule.create", { item, schedule: s.id, to, channel: s.channel, ...(draft && { draft }) }); return draft ? [] : store.giveAccess(me, item, readers, "schedule"); });
@@ -715,6 +717,9 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
     const w = b.when || b.timezone ? await cleanWhen(b.when ?? whenOf(rule0), item, me, b.timezone ?? s.timezone, { draft: !(b.active ?? s.active) }) : null;
     const rule = { ...(w?.rule ?? rule0) }, note = b.note === undefined ? rule0.note : cleanNote(b.note), marked = b.noteForPartners ?? (b.note === undefined ? rule0.noteForPartners : undefined);
     delete rule.channels; if (ways.length > 1 || ways[0].formats) rule.channels = ways;
+    // Asked again only for what is new: a changed message, people just added, or a draft or pause that ends.
+    const fresh = to.filter((k) => !JSON.parse(s.recipients).includes(k)), wakes = b.active === true && !s.active;
+    if (b.active ?? s.active) { if (wakes || fresh.length) mustHaveAsked(me, readersFor(me, wakes ? to : fresh, item.audience, { scheduled: true }).readers, specOf(me, item), { ok: b.typedOk }); if (wakes || fresh.length || note !== rule0.note) mustHaveAsked(me, readers, { sections: [] }, { message: note, ok: b.typedOk }); }
     mustConfirmNote(note, readers, marked); delete rule.note; delete rule.noteForPartners; if (note) Object.assign(rule, { note, noteForPartners: marked === true });
     const tz = w?.tz ?? s.timezone, active = b.active === undefined ? s.active : Number(Boolean(b.active));
     delete rule.draft; if (rule0.draft && !active) rule.draft = true; const opening = rule0.draft && active;
@@ -763,7 +768,7 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
     if (b.channels !== undefined) throw new Refusal(422, "CHANNEL", "Send now takes one channel at a time.");
     const ways = cleanWays(b, me), [{ format, formats }] = ways, to = cleanTo(me, b.to, b.channel), { readers, skipped } = readersFor(me, to, item.audience); mustReach(ways, readers);
     const note = cleanNote(b.note), version = store.view(me, item).version, dates = cleanRange(b.range, true), last = dates?.from ? dates : dates?.last;
-    mustConfirmNote(note, readers, b.noteForPartners);
+    mustConfirmNote(note, readers, b.noteForPartners); mustHaveAsked(me, readers, specOf(me, item), { message: note, ok: b.typedOk });
     const key = createHash("sha256").update(JSON.stringify([me.id, item.id, version, b.channel, [...to].sort(), format, note, b.noteForPartners === true, ...(formats || last ? [formats ?? null, last ?? null] : [])])).digest("hex");
     const { runId, shareId, duplicate, access } = db.tx(() => {
       const old = db.get("SELECT id, run_id FROM shares WHERE dedupe = ? AND at > ?", key, new Date(+clock() - MIN).toISOString());

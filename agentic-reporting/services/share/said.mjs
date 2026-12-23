@@ -50,6 +50,16 @@ export function newAddress(spec, before) {
 }
 /** Every text of a report that a person can change: [[its place, the object it is in, its field]]. */
 export const textsOf = (spec) => [["title", spec, "title"], ["subtitle", spec, "subtitle"], ["said", spec, "said"], ...(spec.sections ?? []).flatMap((s) => ["title", "said", "note", "text"].map((f) => [`${s.id}.${f}`, s, f]))];
+/**
+ * Typed numbers a writer should be asked about before they go to somebody who sees less: [{ at, text }]. Every interface asks with this same rule.
+ * ours: tells whether a text came with the ready-made report. before: the saved version, then only new or changed texts count. message: the sender's own.
+ * Headings of figures count only when somebody typed them (`auto: false`).
+ */
+export function typedNumbers(spec, { before = null, message = "", ours = () => false } = {}) {
+  const old = new Map(before ? textsOf(before).map(([at, o, f]) => [at, line(o[f])]) : []);
+  const texts = textsOf(spec).filter(([at, o, f]) => f !== "said" && !(f === "title" && o !== spec && o.auto !== false) && typeof o[f] === "string" && holdsFigure(o[f]) && !ours(o[f]) && old.get(at) !== line(o[f])).map(([at, o, f]) => ({ at, text: o[f] }));
+  return message && holdsFigure(message) ? [...texts, { at: "message", text: message }] : texts;
+}
 /** "How was it going on this day?" is wrong for a report over several days. */
 export const onDates = (t) => (t ?? "").replace(/\bon this day\b/, "on these dates");
 

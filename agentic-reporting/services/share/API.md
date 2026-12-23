@@ -163,6 +163,10 @@ A report about a campaign that isn't in the data is refused everywhere: `422 CAM
 
 **Typed numbers in texts for partners** (subtitle, note, paragraph, heading of a text part, "nothing here" text, column names) are refused on saving: `422 TEXT`, with `at` naming the place. Dates and cycle numbers are fine. It counts for parts marked for partners. In older reports such a text is left out when a partner reads, and the report says so. The sender's own message follows the same rule when partners would read it (`at: "note"`). **Web and mail addresses** are refused in every text of a report or template and in the message, for every reader: also `422 TEXT`.
 
+**Typed numbers for people who see less.** Figures are cut to each reader's area; typed words are not. So saving a report others can open, `POST /shares`, `PUT /reports/:id/access`, `POST /schedules` and `PATCH /schedules/:id` answer `422 TYPED_NUMBERS` when a text or the message holds a number the writer typed and a reader sees less than the writer: `texts: [{ at, text }]`, `confirm: "typedOk"`. Ask the writer, then send the same again with `typedOk: ["the exact words", ...]`. Saving asks only about new or changed texts. Partners have the stricter rule above. `typedNumbers` in `said.mjs` is the same rule for a page. `SHARE_ASK_TYPED=off` turns the question off.
+
+**A copy with other data.** `SHARE_LABEL` replaces "Demo with made-up data" in every message, `SHARE_MAIL_FIGURES=off` keeps figures out of messages, and `makeApp({ campaigns })` takes the copy's own campaigns.
+
 - `source` is `share` or `bridge`. `app` is the program that asked, from `X-App`; it is never used for rights. Opening a report is noted once an hour, being refused always. Nothing can change or delete an entry.
 - **`POST /audit/entries`** is for the bridge and the AI chat on this machine, with `Authorization: Service <key>`. Unknown fields are refused (`422 ENTRY`); only a refusal may leave out tenant, person or role; never a question or a figure.
 

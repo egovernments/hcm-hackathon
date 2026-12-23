@@ -260,6 +260,11 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
     });
   }
 
+  const inGrant = (g, tenant) => (g.who_kind === "person" ? [P.person(g.who)] : g.who_kind === "role" ? P.peopleInRole(g.who, tenant) : P.everyone(tenant));
+  /** Everybody who can open this report, or gets it by a plan that is switched on. */
+  const readersOf = (r) => [...grants(r.id), ...db.all("SELECT recipients FROM schedules WHERE item_id = ? AND active = 1 AND deleted = 0", r.id).flatMap((s) => JSON.parse(s.recipients)).filter((k) => !k.startsWith("mail:")).map((k) => (k.startsWith("role:") ? { who_kind: "role", who: k.slice(5) } : { who_kind: "person", who: k }))].flatMap((g) => inGrant(g, r.tenant));
+  const specOf = (r) => JSON.parse(versionRow(r.id, r.version).spec);
+
   function save(p, kind, id, body, action = `${kind}.save`, before = null) {
     const spec = cleanSpec(body.spec, { tenant: p.tenant });
     return db.tx(() => {
@@ -273,7 +278,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
       // Turning a report everyone can open into a partner version would hand it to partners.
       if (spec.audience === "partner" && r.audience !== "partner" && grants(id).some((g) => g.who_kind === "everyone")) P.must(p, "share.partner");
       const saved = before ?? JSON.parse(versionRow(id, r.version).spec);
-      stampFixed(p, spec, saved); markTitle(spec, body, saved); noAddress(P.mustBeClear(spec, saved), saved); W.stamp(p, spec, saved, now(), { template: kind === "template" });
+      stampFixed(p, spec, saved); markTitle(spec, body, saved); noAddress(P.mustBeClear(spec, saved), saved); if (kind === "report") W.mustHaveAsked(p, readersOf(r), spec, { before: saved, ok: body.typedOk }); W.stamp(p, spec, saved, now(), { template: kind === "template" });
       const n = r.version + 1;
       const blanks = kind === "template" ? cleanBlanks(body.blanks ?? JSON.parse(versionRow(id, r.version).blanks ?? "[]")) : null;
       addVersion(r, n, spec, blanks, p.id, body.note);
@@ -388,17 +393,18 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
     notify(p, r, g, note, toPartners);
     return { id, isNew: true };
   }
-  function share(p, r, withList, right, note, toPartners = false) {
+  function share(p, r, withList, right, note, toPartners = false, typedOk) {
     if (!Array.isArray(withList) || !withList.length || withList.length > 50) throw new Refusal(422, "WHO", "Say who to share with.");
     note = P.mustBeClearNote(text(note, 500, "The note"), toPartners);
     return db.tx(() => {
       P.mustOwn(p, r, grants(r.id));
+      if (r.kind === "report") W.mustHaveAsked(p, withList.map((w) => parseGrant(p, w, w.right ?? right)).flatMap((g) => inGrant(g, r.tenant)), specOf(r), { message: note, ok: typedOk });
       const made = withList.map((w) => { const g = parseGrant(p, w, w.right ?? right), x = putGrant(p, r, g, note, { keepHigher: true, toPartners }); if (!x.isNew) notify(p, r, g, note, toPartners); return x; }); // shared again: they get the present version
       audit(p, `${r.kind}.share`, { item: r, with: withList, channel: "app" });
       return made;
     });
   }
-  function setAccess(p, kind, id, { level, with: list = [], right }) {
+  function setAccess(p, kind, id, { level, with: list = [], right, typedOk }) {
     if (!["private", "shared", "everyone"].includes(level)) throw new Refusal(422, "LEVEL", "Access is private, shared or everyone.");
     if (!Array.isArray(list) || list.length > 50) throw new Refusal(422, "WHO", "Say who to share with, as a list of at most 50.");
     if (level === "shared" && !list.length) throw new Refusal(422, "WHO", "Say who to share with.");
@@ -406,6 +412,7 @@ export function makeStore(db, { clock = () => new Date(), link = (id) => id, not
       const r = open(p, id, kind); P.mustOwn(p, r, grants(id));
       const want = level === "private" ? [] : list.filter((w) => !w.everyone).map((w) => parseGrant(p, w, w.right ?? right));
       if (level === "everyone") want.push(parseGrant(p, { everyone: true }, "view"));
+      if (kind === "report") W.mustHaveAsked(p, want.filter((w) => !grants(id).some((g) => g.who_kind === w.who_kind && g.who === w.who)).flatMap((g) => inGrant(g, r.tenant)), specOf(r), { ok: typedOk });
       for (const g of grants(id)) if (!want.some((w) => w.who_kind === g.who_kind && w.who === g.who)) revoke(g);
       for (const g of want) putGrant(p, r, g);
       audit(p, `${kind}.access`, { item: r, level, with: list });

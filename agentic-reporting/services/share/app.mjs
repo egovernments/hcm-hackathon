@@ -222,7 +222,7 @@ export async function makeApp(cfg = {}) {
   });
   on("POST", "/shares", async (me, _, b) => {
     const r = store.open(me, b.reportId);
-    if (b.channel === "app") { const at = since(), shares = store.share(me, r, b.with, b.right, b.note, b.noteForPartners === true); await engine.keepFigures(me, r, at); return { status: 201, shares, link: link(r.id, me), access: store.accessOf(r.id, undefined, me) }; }
+    if (b.channel === "app") { const at = since(), shares = store.share(me, r, b.with, b.right, b.note, b.noteForPartners === true, b.typedOk); await engine.keepFigures(me, r, at); return { status: 201, shares, link: link(r.id, me), access: store.accessOf(r.id, undefined, me) }; }
     if (r.kind !== "report") throw new Refusal(422, "REPORT_ONLY", "Use the template first, then send the report it makes.");
     return { status: 201, share: await engine.sendNow(me, r, b) };
   });
@@ -330,7 +330,7 @@ export async function makeApp(cfg = {}) {
     return syncTemplates(store, catalogue);
   }
   async function start({ port = Number(process.env.PORT ?? 8515), host = process.env.HOST ?? "127.0.0.1", every = 15000, seed = true } = {}) {
-    seedCampaigns(db);
+    seedCampaigns(db, cfg.campaigns); // without a list of its own: the made-up ones
     await new Promise((ok, no) => server.once("error", no).listen(port, host, ok));
     const prepareContent = async () => { const r = await refresh(); if (seed && signIn.demo) await seedContent({ db, lens, store, engine, useTemplate, log }); return r; };
     let ready = false;
