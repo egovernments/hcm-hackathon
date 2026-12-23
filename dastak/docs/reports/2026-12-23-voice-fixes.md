@@ -1,11 +1,11 @@
 # Voice fixes from phone testing: 23 Dec 2026
 
-Branch `dastak-voice-fix`, issue #ISSUE, PR into `dastak` (not merged).
+Branch `dastak-voice-fix`, issue #187, PR into `dastak` (not merged).
 Phone tests (Moto, Chrome, ElevenLabs `scribe_v3_live`) found three faults:
 phantom words, late beeps and repeated "Signal lost, reconnecting".
 All three are fixed in `web/voice` and `config/speech-glossary.json`.
 Before every commit, `npm run lint`, `npm run typecheck` and `npm test` passed.
-After merging the latest `dastak`, `npm test` runs 201 tests: 199 pass and
+After merging the latest `dastak`, `npm test` runs 205 tests: 203 pass and
 2 live tests skip.
 
 **Not yet checked on the phone.** Everything below was measured on a laptop
@@ -34,25 +34,44 @@ and fever.
 - Without the bias, synthetic speech still came out as "SPAQ", "dose" and
   "fever" correctly.
 
-**Fix.** Four guards, so a false "fever" has to pass all of them to reach the
-brain:
-1. `config/speech-glossary.json`: key terms are the 7 command phrases only.
-2. A **voice gate** (`gate.ts`) sends room noise as true silence. A block must
-   be 3 times louder than the quietest block of the last 3 s. It is sent 100 ms
-   late so word starts are kept, and the gate holds open 600 ms after speech.
-   Live, digital silence produced no phantoms in 16 minutes. `?gate=0` on the
-   test page turns the gate off.
-3. **Scored commits** (`include_timestamps`, `trust.ts`). Text of one or two
-   words, once commands are removed, is kept only if every word scores at
-   least -1 (log probability). Clear synthetic speech scored -0.3 to -0.75.
-   Longer text is always kept. Commands in the segment still count.
-4. **Left-overs on a drop.** Uncommitted words are kept only if there are three
-   or more.
+**Fix.** Four guards. Three are on by default; the confidence check is off.
 
-Tests: the gate on silence, hiss at three levels, speech over hiss, and a
-room that gets louder. The engine on a hissing room, a repeated "Fever." partial
-then a drop, low-confidence "Fever.", "SPAQ" and "Dose." commits, and a command
-inside a weak segment.
+| # | Guard | Default | Test page |
+| --- | --- | --- | --- |
+| 1 | Key terms are the 7 command phrases only (`config/speech-glossary.json`) | on | (config) |
+| 2 | Voice gate (`gate.ts`) | on | `?gate=0` turns it off |
+| 3 | Confidence check on one- and two-word commits (`trust.ts`) | **off** | `?conf=1` turns it on |
+| 4 | Drop short left-over text on a disconnect | on | `?drop=0` turns it off |
+
+1. Removes the bias that produced "Fever." in the probe.
+2. Sends room noise as true silence. A block must be 3 times louder than the
+   quietest block of the last 3 s. It is sent 100 ms late so word starts are
+   kept, and the gate holds open 600 ms after speech. Live, digital silence
+   produced no phantoms in 16 minutes.
+3. Asks for word scores (`include_timestamps`). Text of one or two words, once
+   commands are removed, is kept only if every word scores at least -1 (log
+   probability). Clear synthetic speech scored -0.3 to -0.75. Longer text is
+   always kept, and commands in the segment still count. **Off by default:**
+   it can drop a quietly said "Yes" or "Fever", which the brain needs. With it
+   off, no scores are asked for and commits are used at once. The code and its
+   tests stay in; the phone test decides whether it comes back.
+4. On a drop, uncommitted words are kept only if there are three or more.
+
+The engine logs `voice guards: gate on, confidence off, dropShort on` (or
+whatever is set) when it starts. The test page puts the same line at the top
+of its "heard" list, at the start of the run's summary and in its details, so
+every logged test run says which guards were on.
+
+Tests:
+- The gate: silence, hiss at three levels, speech over hiss, and a room that
+  gets louder.
+- The engine: a hissing room; a repeated "Fever." partial, then a drop; the
+  defaults; the start-up log line.
+- Guard 3 off: a quiet "Yes" and a weak "Fever" are kept, and no scores are
+  asked for.
+- Guard 3 on: low-confidence "Fever.", "SPAQ" and "Dose." are dropped, and a
+  command inside a weak segment still counts.
+- Guard 4 off: a short left-over is kept.
 
 ## 2. Command latency
 
@@ -116,9 +135,15 @@ certain one.
   said once, and a line that keeps dropping is still said.
 
 **Measured live.** The real engine (compiled `web/voice`, run in Node with a
-clock-paced fake microphone) ran 11 minutes on hiss, babble and quiet with 38
-utterances. Result: one token, no reconnect, no error, no close. 177
-transcript words, none of them unspoken.
+fake microphone) ran 11 minutes on hiss, babble and quiet with 38 utterances.
+This was before guard 3 was turned off, so all four guards were on. Result:
+one token, no reconnect, no error, no close. 177 transcript words, none of
+them unspoken. Guard 3 does not touch the connection.
+
+With the final defaults (guard 3 off), the first 4 minutes of the same track
+were run again. Result: one token, no reconnect, no error. All 7 commands
+fired, none false, 0.38 to 1.32 s after the end of speech (median 0.76 s).
+69 transcript words, none of them unspoken.
 
 ## Outside the stated scope
 
@@ -132,9 +157,12 @@ change, in the glossary commit.
 - **Try it on the phone**: indoors, quiet room, 10 minutes, saying commands
   often. Watch for `speech service closed:` in the console: any code there is a
   drop that is still happening.
-- The confidence floor (-1) and the gate ratio (3) come from synthetic audio.
-  Tune them from phone recordings. A short answer ("No.") heard weakly is now
-  dropped, and a very soft voice in a loud street may be gated.
+- **Guard 3 on or off.** Compare phone runs with and without `?conf=1`: count
+  phantom one-word segments in a quiet room, and short answers ("Yes",
+  "Fever") lost while talking quietly.
+- The gate ratio (3) and the confidence floor (-1) come from synthetic audio.
+  Tune them from phone recordings. A very soft voice in a loud street may be
+  gated (`?gate=0` to compare).
 - A bare "Dastak" is the slowest command (about 1.4 s). Lowering `SETTLE_MS`
   speeds it up but splits "Dastak … done" more easily.
 - Speech during an outage is still lost; the mic is not buffered.
