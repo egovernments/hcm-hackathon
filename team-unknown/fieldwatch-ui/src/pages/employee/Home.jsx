@@ -1,58 +1,56 @@
 // Home: the flag queue. The day's numbers, the user's areas (folded), the
-// filters and one row per flag; "Review" opens the flag's own page.
+// filters and one row per flag; the button opens the flag's own page.
 
 import { useId, useMemo, useState } from "react";
 import { AiTag, Card } from "../../components/ui.jsx";
 import { FlagFilters, FlagList, toQuery } from "../../components/FlagList.jsx";
+import { FlagGroups } from "../../components/FlagGroups.jsx";
 import { DayAdvice } from "../../components/DayAdvice.jsx";
 import { AreaMap, AreaTable } from "../../components/AreaMap.jsx";
 import { useSession } from "../../components/Shell.jsx";
-import { isMissing, useAreas, useBrief, useCampaignNow, useFlagList, useRules, useSummary } from "../../hooks/fieldwatch/index.js";
+import { isMissing, useAreas, useBrief, useCampaignNow, useFlagCount, useFlagList, useGroups, useRules, useSummary } from "../../hooks/fieldwatch/index.js";
 import { RULE_OPTIONS } from "../../utils/constants.js";
 import { areaShort } from "../../utils/format.js";
 
 const DEFAULT_FILTERS = { view: "open", severity: "", ruleId: "", area: "", escalated: false, order: "suggested" };
-const EMPTY_BY_VIEW = { open: "No open flags in your areas.", closed: "No closed flags yet.", dismissed: "No dismissed flags.", all: "No flags in your areas yet." };
-const emptyText = (f) =>
-  f.severity || f.ruleId || f.area || f.escalated ? "No flags match these filters." : EMPTY_BY_VIEW[f.view] || EMPTY_BY_VIEW.all;
+/** The one card that is on. Open is split further: high severity and escalated flags have their own. */
+const activeCard = (f) => (f.view !== "open" ? f.view : f.escalated ? "escalated" : f.severity === "high" ? "high" : "open");
 
-/**
- * The day's numbers. Open, high and escalated are also shortcuts: a click
- * filters the list to them, a second click clears that filter.
- */
+/** Why the list may be empty: the card has no flags, or the filter bar narrows it further. */
+const emptyKind = (f) => (f.ruleId || f.area || (f.severity && activeCard(f) !== "high") ? "filtered" : activeCard(f));
+
+/** Every status with its count, in one place. A click shows those flags in the list. */
 function Overview({ summary, brief, filters, onFilter }) {
   const s = summary || {};
+  const closed = useFlagCount("CLOSED").data;
+  const dismissed = useFlagCount("DISMISSED").data;
+  const all = [s.open, closed, dismissed].includes(undefined) ? undefined : s.open + closed + dismissed;
   const items = [
-    { key: "open", label: "Open", value: s.open, patch: { view: "open", severity: "", escalated: false } },
-    { key: "high", label: "High, open", value: s.high, patch: { view: "open", severity: "high", escalated: false } },
-    { key: "escalated", label: "Escalated", value: s.escalated, patch: { view: "open", severity: "", escalated: true } },
+    { key: "all", label: "All flags", hint: "Any status", value: all },
+    // Only the full mock counts overdue flags; the engine's summary does not yet.
+    { key: "open", label: "Open", hint: s.overdue > 0 ? `${s.overdue} past a deadline` : "To decide", late: s.overdue > 0, value: s.open },
+    { key: "high", label: "High severity", hint: "Open, check first", value: s.high, patch: { view: "open", severity: "high" } },
+    { key: "escalated", label: "Escalated", hint: "Open, sent higher", value: s.escalated, patch: { view: "open", escalated: true } },
+    { key: "closed", label: "Closed", hint: "Dealt with", value: closed },
+    { key: "dismissed", label: "Dismissed", hint: "No action needed", value: dismissed },
   ];
-  const isOn = (patch) => Object.entries(patch).every(([k, v]) => filters[k] === v);
+  const active = activeCard(filters);
   return (
     <div className="fw-overview">
-      <div className="fw-counters" role="group" aria-label="Today in your areas">
-        {items.map((i) => {
-          const on = isOn(i.patch);
-          return (
-            <button
-              key={i.key}
-              type="button"
-              className={`fw-counter ${i.key}`}
-              aria-pressed={on}
-              onClick={() => onFilter(on && i.key !== "open" ? { severity: "", escalated: false } : i.patch)}
-            >
-              <b className="fw-num">{i.value ?? "–"}</b>
-              <span>{i.label}</span>
-            </button>
-          );
-        })}
-        {/* Proposed by the dashboard; the engine's summary does not have it yet. */}
-        {s.overdue !== undefined && (
-          <div className={`fw-counter overdue ${s.overdue > 0 ? "alert" : ""}`}>
-            <b className="fw-num">{s.overdue}</b>
-            <span>Past a deadline</span>
-          </div>
-        )}
+      <div className="fw-counters" role="group" aria-label="Show flags by status">
+        {items.map((i) => (
+          <button
+            key={i.key}
+            type="button"
+            className={`fw-counter ${i.key} ${i.value ? "" : "none"}`}
+            aria-pressed={i.key === active}
+            onClick={() => onFilter({ view: i.key, severity: "", escalated: false, ...i.patch })}
+          >
+            <span className="label">{i.label}</span>
+            <b className="fw-num">{i.value ?? "–"}</b>
+            <small className={i.late ? "late" : undefined}>{i.hint}</small>
+          </button>
+        ))}
       </div>
       {brief !== null && (
         <section className="fw-brief" aria-live="polite" aria-label="Day so far">
@@ -151,9 +149,19 @@ export default function Home() {
   const rules = useRules();
   const brief = useBrief();
   const now = useCampaignNow();
+  const [wantsGroups, setWantsGroups] = useState(true);
+  // Groups hold open flags of any severity and rule, so another card or filter shows single flags.
+  const canGroup = activeCard(filters) === "open" && !filters.severity && !filters.ruleId;
+  const groups = useGroups(filters.area, canGroup);
+  const grouped = wantsGroups && canGroup && !isMissing(groups);
 
   const areaOptions = useMemo(() => summary.data?.areas || [], [summary.data]);
   const setArea = (area) => setFilters((f) => ({ ...f, area }));
+  // From the report under the list: back up to the flags it asks for.
+  const showArea = (area) => {
+    setFilters({ ...DEFAULT_FILTERS, order: filters.order, area });
+    window.scrollTo({ top: 0 });
+  };
   const ruleOptions = rules.data?.map((r) => ({ ruleId: r.id, title: r.title })) || RULE_OPTIONS;
 
   return (
@@ -164,7 +172,6 @@ export default function Home() {
           <p>Signals to check, most urgent first. Nothing here changes anything about a worker; every step is yours, and recorded.</p>
         </div>
       </div>
-      <DayAdvice areas={summary.data?.areas} onSelectArea={(area) => setFilters({ ...DEFAULT_FILTERS, order: filters.order, area })} />
       <Overview
         summary={summary.data}
         brief={isMissing(brief) || brief.error ? null : brief.data}
@@ -173,11 +180,23 @@ export default function Home() {
       />
       <div className="fw-home-stack">
         <AreasStrip me={me} areas={areas} counts={summary.data?.areas} selectedArea={filters.area} onSelectArea={setArea} />
-        <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters((f) => ({ ...DEFAULT_FILTERS, order: f.order }))} rules={ruleOptions} areas={areaOptions} />
+        <FlagFilters filters={filters} onChange={setFilters} onReset={() => setFilters((f) => ({ ...f, severity: "", ruleId: "", area: "" }))} rules={ruleOptions} areas={areaOptions} />
         <Card className="fw-flush" aria-label="Flag queue">
-          <FlagList query={query} now={now} tz={tz} emptyText={emptyText(filters)}
-            order={filters.order} onOrder={(order) => setFilters((f) => ({ ...f, order }))} />
+          {canGroup && groups.data && (
+            <div className="fw-group-switch">
+              <div className="fw-segment" role="group" aria-label="Show flags as">
+                <button type="button" aria-pressed={grouped} onClick={() => setWantsGroups(true)}>Grouped</button>
+                <button type="button" aria-pressed={!grouped} onClick={() => setWantsGroups(false)}>All flags</button>
+              </div>
+            </div>
+          )}
+          {grouped ? <FlagGroups query={groups} now={now} tz={tz} empty={emptyKind(filters)} /> : (
+            <FlagList query={query} now={now} tz={tz} empty={emptyKind(filters)}
+              order={filters.order} onOrder={(order) => setFilters((f) => ({ ...f, order }))} />
+          )}
         </Card>
+        {/* A report on the last campaign day, so it comes after today's flags. */}
+        <DayAdvice areas={summary.data?.areas} onSelectArea={showArea} />
       </div>
     </>
   );

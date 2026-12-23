@@ -46,6 +46,8 @@ public class Flag {
     @JsonInclude
     private String workerRef;
     private String areaPath;
+    @Schema(description = Dto.NAME_HELP)
+    private String areaName;
     private Long eventAt;
     @JsonInclude
     private Long ackDueAt;

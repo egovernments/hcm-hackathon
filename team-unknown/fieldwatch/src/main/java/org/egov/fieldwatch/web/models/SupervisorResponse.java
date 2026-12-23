@@ -44,6 +44,7 @@ public class SupervisorResponse {
     @Schema(name = "DigitAssignment")
     public static class Assignment {
         private String areaPath;
+        private String areaName;
         private int level;
         private String role;
     }

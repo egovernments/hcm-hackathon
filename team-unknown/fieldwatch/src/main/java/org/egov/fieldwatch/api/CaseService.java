@@ -106,9 +106,7 @@ public class CaseService {
                 if (problem == null) decided.add(seen.id());
                 else skipped.add(new CaseDto.Skipped(seen.id(), problem));
             }
-            if (step.action() == Move.DISMISS && decided.size() >= settings.sampleFrom() && !Boolean.TRUE.equals(decision.sampleChecked())) {
-                throw new ApiException(422, "MISSING_FIELD", "Look at the sample before you dismiss this many flags.", "Case.sampleChecked");
-            }
+            if (step.action() == Move.DISMISS) checkDismissal(decided.size(), step.note(), decision.sampleChecked());
             for (long id : decided) {
                 flags.transition(id, new Dto.TransitionRequest(step.action(), inCase.get(id).rowVersion(), step.note(), step.reasonCode(), decision.context()),
                         viewer, decision.id());
@@ -117,6 +115,14 @@ public class CaseService {
         }
         CaseDto.Case after = lines(cases.ofCases(List.of(decision.id()), viewer), true, viewer).stream().map(Line::shown).findFirst().orElse(null);
         return new CaseDto.Result(decided, skipped, takenOut, after);
+    }
+
+    /** One reason stands for many flags here, so it needs a note, which a single flag does not. */
+    private void checkDismissal(int flags, String note, Boolean sampleChecked) {
+        if (flags >= settings.sampleFrom() && !Boolean.TRUE.equals(sampleChecked)) {
+            throw new ApiException(422, "MISSING_FIELD", "Look at the sample before you dismiss this many flags.", "Case.sampleChecked");
+        }
+        if (note == null || note.isBlank()) throw new ApiException(422, "MISSING_FIELD", "Say why you dismiss these flags.", "note");
     }
 
     private static Skip problem(Row row, int seenVersion, Move move, Viewer viewer) {

@@ -1,10 +1,16 @@
-import { afterEach, expect, test } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { FlagDecision, FlagSummary } from "../src/components/FlagCard.jsx";
+import { FlagSummary, NextStep } from "../src/components/FlagCard.jsx";
+import { Trail } from "../src/components/FlagParts.jsx";
+import { FieldWatchService as S } from "../src/services/fieldwatch/FieldWatchService.js";
+import { ApiError } from "../src/services/errors.js";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const FLAG = {
   id: 7, tenantId: "st", rowVersion: 1, status: "NEW", severity: "high", level: 1, title: "t", explanation: "e", innocentReason: "r", measured: 21, threshold: 20,
@@ -12,7 +18,7 @@ const FLAG = {
   allowedActions: [], trail: [],
 };
 const show = (flag) =>
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FlagSummary flag={{ ...FLAG, ...flag }} /><FlagDecision flag={{ ...FLAG, ...flag }} /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FlagSummary flag={{ ...FLAG, ...flag }} /><NextStep flag={{ ...FLAG, ...flag }} /></MemoryRouter></QueryClientProvider>);
 
 test("an open flag with no allowed actions says why, and has no buttons", () => {
   show({});
@@ -28,20 +34,91 @@ test("buttons come from allowedActions only", () => {
 
 test("a finished flag is finished, not read only", () => {
   show({ status: "CLOSED" });
-  expect(screen.getByText("Closed. No further steps.")).toBeTruthy();
+  expect(screen.getByText("No further steps.")).toBeTruthy();
   expect(screen.queryByText("Read only")).toBeNull();
 });
 
-test("AI text is labelled AI suggestion and comes beside the rule's own sentence", () => {
+test("AI text is labelled AI Generated and comes beside the rule's own sentence", () => {
   show({ explanation: "The rule's sentence.", aiExplanation: { text: "Likely a late shipment.", nextStep: "Check the shipment." } });
   expect(screen.getByText("The rule's sentence.")).toBeTruthy();
-  const note = screen.getByRole("note", { name: "AI suggestion" });
-  expect(note.textContent).toContain("AI suggestion");
+  const note = screen.getByRole("note", { name: "AI Generated" });
+  expect(note.textContent).toContain("AI Generated");
   expect(note.textContent).toContain("Likely a late shipment.");
   expect(note.textContent).toContain("Next step: Check the shipment.");
 });
 
 test("without AI text there is no AI box", () => {
   show({});
-  expect(screen.queryByRole("note", { name: "AI suggestion" })).toBeNull();
+  expect(screen.queryByRole("note", { name: "AI Generated" })).toBeNull();
+});
+
+const qc = new QueryClient();
+const page = (flag) => <QueryClientProvider client={qc}><MemoryRouter><NextStep flag={{ ...FLAG, ...flag }} /></MemoryRouter></QueryClientProvider>;
+
+test("the card names the step and shows what earlier steps recorded, without a form", () => {
+  render(page({ status: "VALIDATED", allowedActions: ["RECORD_ACTION", "DISMISS"], context: { finding: "Entered together" } }));
+  expect(screen.getByRole("heading", { name: "What will you do about it?" })).toBeTruthy();
+  expect(screen.getByText("Recorded so far").parentElement.textContent).toContain("Entered together");
+  expect(document.querySelector("form")).toBeNull();
+});
+
+test("Start review saves on the first click, once, without a dialog", async () => {
+  let saved;
+  const send = vi.spyOn(S, "transition").mockReturnValue(new Promise((resolve) => { saved = resolve; }));
+  render(page({ allowedActions: ["START_REVIEW", "DISMISS"] }));
+  const button = screen.getByRole("button", { name: "Start review" });
+  fireEvent.click(button);
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(button.disabled).toBe(true)); // while it saves, a second click does nothing
+  expect(send.mock.calls[0][0]).toMatchObject({ id: 7, rowVersion: 1 });
+  expect(send.mock.calls[0][1]).toEqual({ action: "START_REVIEW" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  saved({ ...FLAG, status: "IN_REVIEW", rowVersion: 2 });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading")));
+});
+
+test("a review that could not start says why, and can be tried again", async () => {
+  vi.spyOn(S, "transition").mockRejectedValue(new ApiError(403, { code: "NOT_ESCALATED", message: "Not your level." }));
+  render(page({ allowedActions: ["START_REVIEW", "DISMISS"] }));
+  fireEvent.click(screen.getByRole("button", { name: "Start review" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Not your level.");
+  expect(screen.getByRole("button", { name: "Start review" }).disabled).toBe(false);
+});
+
+test("Dismiss opens a dialog, and Cancel leaves the flag as it is", () => {
+  const send = vi.spyOn(S, "transition");
+  render(page({ allowedActions: ["START_REVIEW", "DISMISS"] }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(within(screen.getByRole("dialog")).getAllByRole("textbox")).toHaveLength(1); // the note
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});
+
+test("a live change under an open dialog keeps the typed text and stops the step", () => {
+  const { rerender } = render(page({ status: "IN_REVIEW", allowedActions: ["CONFIRM", "DISMISS"] }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+  fireEvent.change(screen.getByLabelText(/What you found/), { target: { value: "My text" } });
+  rerender(page({ status: "VALIDATED", rowVersion: 2, allowedActions: ["RECORD_ACTION", "DISMISS"] }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByLabelText(/What you found/).value).toBe("My text");
+  expect(dialog.getByText(/no longer possible/)).toBeTruthy();
+  expect(dialog.getByRole("button", { name: "Confirm" }).disabled).toBe(true);
+});
+
+test("history is newest first, hides a step that goes nowhere, and folds the older part", () => {
+  const trail = [
+    { at: 1, action: "RAISED", actor: "engine", toStatus: "NEW" },
+    { at: 2, action: "ESCALATED", actor: "engine", fromStatus: "NEW", toStatus: "NEW" },
+    { at: 3, action: "START_REVIEW", actor: "u", fromStatus: "NEW", toStatus: "IN_REVIEW" },
+  ];
+  render(<Trail trail={trail} limit={2} />);
+  const items = () => screen.getAllByRole("listitem").map((li) => li.textContent);
+  expect(items()).toHaveLength(2);
+  expect(items()[0]).toContain("New → In review");
+  expect(items()[1]).toContain("Escalated");
+  expect(items()[1]).not.toContain("New → New");
+  fireEvent.click(screen.getByRole("button", { name: "Show all 3 entries" }));
+  expect(items()[2]).toContain("Raised");
 });

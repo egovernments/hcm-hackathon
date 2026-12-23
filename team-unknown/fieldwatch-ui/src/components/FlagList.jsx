@@ -1,15 +1,12 @@
-import { Link } from "react-router-dom";
-import { AiTag, SeverityTag, StatusTag, Loader, ErrorState, Button } from "./ui.jsx";
+import { Link, useHref, useNavigate } from "react-router-dom";
+import { SeverityTag, StatusTag, Loader, ErrorState, Button } from "./ui.jsx";
+import { EmptyFlags } from "./EmptyFlags.jsx";
 import { areaShort, formatDateTime, plural, timerFor } from "../utils/format.js";
 import { BECAUSE, LEVELS, OPEN_STATUSES, RULE_INFO } from "../utils/constants.js";
 import "../styles/agent.css";
 
-export const VIEWS = {
-  open: { label: "Open", status: OPEN_STATUSES },
-  closed: { label: "Closed", status: ["CLOSED"] },
-  dismissed: { label: "Dismissed", status: ["DISMISSED"] },
-  all: { label: "All", status: [] },
-};
+/** The statuses behind each card above the list. */
+const VIEWS = { open: OPEN_STATUSES, closed: ["CLOSED"], dismissed: ["DISMISSED"], all: [] };
 
 /**
  * "28 deliveries in 10 min" / "64% of deliveries far from …", and the limit in
@@ -26,7 +23,7 @@ export function measureText(item) {
 /** Turn the screen's filter state into Flag search criteria (/flag/v1/_search). Empty ones are left out. */
 export function toQuery(filters) {
   const criteria = {
-    status: VIEWS[filters.view]?.status,
+    status: VIEWS[filters.view],
     severity: filters.severity ? [filters.severity] : undefined,
     ruleId: filters.ruleId ? [filters.ruleId] : undefined,
     areaPath: filters.area || undefined,
@@ -36,22 +33,12 @@ export function toQuery(filters) {
   return Object.fromEntries(Object.entries(criteria).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length)));
 }
 
-const isFiltered = (f) => f.view !== "open" || f.severity || f.ruleId || f.area || f.escalated;
+const isFiltered = (f) => f.severity || f.ruleId || f.area;
 
 export function FlagFilters({ filters, onChange, onReset, rules = [], areas = [] }) {
   const set = (patch) => onChange({ ...filters, ...patch });
   return (
     <div className="fw-card fw-filters" role="group" aria-label="Filter flags">
-      <div className="fw-filter fit">
-        <span className="label" id="f-status">Status</span>
-        <div className="fw-segment" role="group" aria-labelledby="f-status">
-          {Object.entries(VIEWS).map(([key, v]) => (
-            <button key={key} type="button" aria-pressed={filters.view === key} onClick={() => set({ view: key })}>
-              {v.label}
-            </button>
-          ))}
-        </div>
-      </div>
       <div className="fw-filter">
         <label htmlFor="f-rule">Rule</label>
         <select id="f-rule" className="fw-select" value={filters.ruleId} onChange={(e) => set({ ruleId: e.target.value })}>
@@ -74,6 +61,8 @@ export function FlagFilters({ filters, onChange, onReset, rules = [], areas = []
         <label htmlFor="f-area">Area</label>
         <select id="f-area" className="fw-select" value={filters.area} onChange={(e) => set({ area: e.target.value })}>
           <option value="">All my areas</option>
+          {/* The report can ask for a wider area than the ones with open flags. */}
+          {filters.area && !areas.some((a) => a.areaPath === filters.area) && <option value={filters.area}>{areaShort(filters.area)}</option>}
           {areas.map((a) => (
             <option key={a.areaPath} value={a.areaPath}>{a.name || areaShort(a.areaPath)}</option>
           ))}
@@ -85,11 +74,21 @@ export function FlagFilters({ filters, onChange, onReset, rules = [], areas = []
 }
 
 function FlagRow({ item, now, tz }) {
+  const navigate = useNavigate();
+  const href = useHref(`/flags/${item.id}`);
+  // The whole row opens the flag, for the mouse. The button stays the way in for keyboards and screen readers.
+  const openFlag = (e) => {
+    if (e.target.closest("a, button") || window.getSelection()?.toString()) return; // the button itself, or text being copied
+    if (e.ctrlKey || e.metaKey) window.open(href, "_blank", "noopener");
+    else navigate(`/flags/${item.id}`);
+  };
   const timer = timerFor(item, now, tz);
   const m = measureText(item);
-  const open = OPEN_STATUSES.includes(item.status) && item.canAct !== false;
+  // "Review" starts the work on a new flag; after that you open it to go on.
+  const canAct = OPEN_STATUSES.includes(item.status) && item.canAct !== false;
+  const label = !canAct ? "View" : item.status === "NEW" ? "Review" : "Open";
   return (
-    <tr className={item.severity === "high" ? "alert" : undefined}>
+    <tr className={item.severity === "high" ? "alert" : undefined} onClick={openFlag}>
       <td data-label="Flag">
         <b className="fw-num">#{item.id}</b>
         <span className="sub">{formatDateTime(item.eventAt, tz)}</span>
@@ -116,8 +115,8 @@ function FlagRow({ item, now, tz }) {
       <td data-label="Worker">{item.workerRef || "Whole area"}</td>
       <td data-label="Due">{timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : "–"}</td>
       <td className="act">
-        <Link className="fw-btn small" to={`/flags/${item.id}`} aria-label={`${open ? "Review" : "View"} flag #${item.id}`}>
-          {open ? "Review" : "View"}
+        <Link className="fw-btn small" to={`/flags/${item.id}`} aria-label={`${label} flag #${item.id}`}>
+          {label}
         </Link>
       </td>
     </tr>
@@ -125,9 +124,10 @@ function FlagRow({ item, now, tz }) {
 }
 
 /** The flag queue: one row per flag, most urgent first or in the engine's suggested order. */
-export function FlagList({ query, now, tz, emptyText = "No flags match these filters.", order, onOrder }) {
-  const { data, error, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = query;
-  if (isLoading) return <Loader label="Loading flags" />;
+export function FlagList({ query, now, tz, empty, order, onOrder }) {
+  const { data, error, isLoading, refetch, isPlaceholderData, fetchNextPage, hasNextPage, isFetchingNextPage } = query;
+  // While another filter loads, the old rows would pass for its answer.
+  if (isLoading || isPlaceholderData) return <Loader label="Loading flags" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
   const items = data.pages.flatMap((p) => p.Flags || []);
   const total = data.pages[0]?.TotalCount ?? 0;
@@ -143,7 +143,6 @@ export function FlagList({ query, now, tz, emptyText = "No flags match these fil
             <button type="button" aria-pressed={suggested} onClick={() => onOrder("suggested")}>Suggested</button>
             <button type="button" aria-pressed={!suggested} onClick={() => onOrder("urgent")}>By severity</button>
           </div>
-          {suggested && <AiTag title="AI suggests this order from masked facts. It decides nothing: a person does." />}
           <span className="fw-tiny fw-muted">Overdue flags are always on top. No flag is hidden.</span>
         </div>
       )}
@@ -168,10 +167,7 @@ export function FlagList({ query, now, tz, emptyText = "No flags match these fil
           </table>
         </div>
       ) : (
-        <div className="fw-empty">
-          <span className="fw-empty-icon" aria-hidden="true">✓</span>
-          {emptyText}
-        </div>
+        <EmptyFlags kind={empty} />
       )}
       {items.length > 0 && (
         <div className="fw-queue-foot">

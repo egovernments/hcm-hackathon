@@ -1,0 +1,37 @@
+// The cards above the flag list are the only place to choose a status.
+import { afterEach, expect, test } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ToastProvider } from "../src/components/ui.jsx";
+import App from "../src/App.jsx";
+
+afterEach(cleanup);
+// jsdom has neither.
+globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+window.scrollTo = () => {};
+
+test("each card's count is the list it opens, and one card is always on", async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}><MemoryRouter><ToastProvider><App /></ToastProvider></MemoryRouter></QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /Aisha Bello/ }));
+  const cards = within(await screen.findByRole("group", { name: "Show flags by status" }));
+  await waitFor(() => expect(cards.queryAllByText("–")).toEqual([]));
+  const buttons = cards.getAllByRole("button");
+  expect(buttons.map((b) => b.querySelector(".label").textContent)).toEqual(["All flags", "Open", "High severity", "Escalated", "Closed", "Dismissed"]);
+  expect(buttons[1].getAttribute("aria-pressed")).toBe("true"); // the page opens on Open
+  for (const button of buttons) {
+    fireEvent.click(button);
+    expect(buttons.filter((b) => b.getAttribute("aria-pressed") === "true")).toEqual([button]);
+    const count = Number(button.querySelector("b").textContent);
+    await waitFor(() => expect(document.querySelector(".fw-queue-bar").textContent).toMatch(new RegExp(`^${count} flag`)));
+  }
+  expect(within(screen.getByRole("group", { name: "Filter flags" })).queryByText("Status")).toBeNull();
+
+  // Clear empties the filter bar and leaves the chosen status alone.
+  fireEvent.change(screen.getByLabelText("Severity"), { target: { value: "low" } });
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  expect(buttons[5].getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByLabelText("Severity").value).toBe("");
+});
