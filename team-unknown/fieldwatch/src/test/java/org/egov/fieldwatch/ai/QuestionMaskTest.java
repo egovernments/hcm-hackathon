@@ -2,6 +2,7 @@ package org.egov.fieldwatch.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,10 +29,31 @@ class QuestionMaskTest {
         "Close Asha's flags | Close {HIDDEN} flags",
         "Call 9876543210 or a.b@example.org | {HIDDEN} {HIDDEN} or {HIDDEN}",
         "worker HH-2026-001 and/or SPAQ1 | worker {HIDDEN} and/or {HIDDEN}",
+        "flags on 12 June | flags on {DATE}",
+        "Flags since June 3rd in d1 | Flags {DATE} in {AREA}",
+        "from 12 to 14 Jan. please | {DATE}. please",
+        "Has April got flags? Or May? | Has {HIDDEN} got flags? Or {HIDDEN}?",
+        "flags on 31 June | flags on {HIDDEN}",
         "आज कितने फ्लैग खुले हैं? | आज कितने फ्लैग खुले हैं?",
     })
     void ourDataIsTakenOut(String question, String read) {
         assertThat(new QuestionMask(PLACES, TITLES).mask(question).text()).isEqualTo(read);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "flags on 12 June, 2026-06-12, 2026-06-12", "since 12 June, 2026-06-12, 2026-06-17", "until June 14, 1970-01-01, 2026-06-14",
+        "12 to 14 June, 2026-06-12, 2026-06-14", "from 12 June to 14th of june, 2026-06-12, 2026-06-14", "on 30 Dec, 2025-12-30, 2025-12-30",
+    })
+    void daysAreReadByTheEngine(String question, LocalDate from, LocalDate to) {
+        AskedDays.Period period = AskedDays.period(new QuestionMask(PLACES, TITLES).mask(question).days(), LocalDate.parse("2026-06-17"));
+        assertThat(period).isEqualTo(new AskedDays.Period(from, to));
+    }
+
+    @Test
+    void aCodeThatIsNotTheirsIsRecognised() {
+        String question = "flags in d1/b9/ and x7 of Asha, on 31 June, call 9876543210 or a1@example.org";
+        assertThat(new QuestionMask(PLACES, TITLES).mask(question).unknownCodes()).containsExactly("d1/b9/", "x7");
     }
 
     @Test

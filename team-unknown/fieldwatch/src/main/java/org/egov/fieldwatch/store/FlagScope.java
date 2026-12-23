@@ -6,13 +6,17 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * The flags that one user may read: those of this state, inside one of their areas. Every query about a user's flags starts here, so this
- * check is written once. The parts of SQL below call the flag table f.
+ * The flags that one user may read: those of this state and campaign, inside one of their areas. So a user looks down from their own
+ * level, never sideways or up. Every query about a user's flags starts here, so this check is written once. The parts of SQL below call
+ * the flag table f.
  */
 @Component
 public class FlagScope {
-    /** An area path ends with a slash, so "a1/" never matches "a10/". Flags raised before the tenant column existed have none. */
-    public static final String VISIBLE = "(f.tenant IS NULL OR f.tenant = :tenant)"
+    /**
+     * An area path ends with a slash, so "a1/" never matches "a10/". Flags raised before the tenant column existed have none. An engine
+     * without a campaign, as in the tests, raises no flags of its own and shows those that are there.
+     */
+    public static final String VISIBLE = "(f.tenant IS NULL OR f.tenant = :tenant) AND (:campaign = '' OR f.campaign = :campaign)"
             + " AND EXISTS (SELECT 1 FROM unnest(CAST(:areas AS text[])) AS mine(path) WHERE starts_with(f.area_path, mine.path))";
     public static final String OPEN = "f.status NOT IN ('CLOSED', 'DISMISSED')";
     /** The order of the flag list, so "check first" means the same everywhere. */
@@ -25,15 +29,17 @@ public class FlagScope {
 
     private final JdbcClient db;
     private final String tenant;
+    private final String campaign;
 
     FlagScope(JdbcClient db, FieldWatchProperties properties) {
         this.db = db;
         this.tenant = properties.tenant();
+        this.campaign = properties.campaign() == null ? "" : properties.campaign();
     }
 
     /** @param sql with {@link #VISIBLE} in it, whose values are filled in here. Without it the query is refused, so the check cannot be forgotten. */
     public JdbcClient.StatementSpec query(String sql, Viewer viewer) {
         if (!sql.contains(VISIBLE)) throw new IllegalArgumentException("A query about a user's flags must check their areas");
-        return db.sql(sql).param("tenant", tenant).param("areas", viewer.areaArray());
+        return db.sql(sql).param("tenant", tenant).param("campaign", campaign).param("areas", viewer.areaArray());
     }
 }

@@ -6,34 +6,40 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Takes our data out of a question before a model reads it. Worker codes, flag numbers and areas become {WORKER}, {FLAG} and
- * {AREA}, and stay here, where the engine uses them itself. Other codes, long numbers, addresses and capitalised words that may be
+ * Takes our data out of a question before a model reads it. Worker codes, flag numbers, areas and days become {WORKER}, {FLAG}, {AREA}
+ * and {DATE}, and stay here, where the engine uses them itself. Other codes, long numbers, addresses and capitalised words that may be
  * names become {HIDDEN}. A name typed in small letters cannot be recognised, so the page asks people not to type names.
  */
 final class QuestionMask {
     /** What was taken out. areas are area paths or parts of one, without the slashes at the ends. */
-    record Masked(String text, List<String> workers, List<Long> flags, List<String> areas, List<String> hidden) {
-        /** For a ready-made question: nothing was typed. */
-        static final Masked NOTHING = new Masked(null, List.of(), List.of(), List.of(), List.of());
-
+    record Masked(String text, List<String> workers, List<Long> flags, List<String> areas, List<String> hidden, List<AskedDays> days) {
         /** Whether it names a worker, an area or a flag. */
         boolean hasSubject() {
             return !workers.isEmpty() || !areas.isEmpty() || !flags.isEmpty();
         }
+
+        /** Codes that are no worker, flag or area of this user, such as an area of somebody else. */
+        List<String> unknownCodes() {
+            return hidden.stream().filter(w -> CODE.matcher(w).matches()).toList();
+        }
     }
 
     private static final String LETTER = "[\\p{L}\\p{M}\\p{Nd}_]";
-    private static final String REST = "(?<email>\\S+@\\S+)|(?<worker>(?<!" + LETTER + ")W-[\\p{L}\\p{Nd}-]*[\\p{L}\\p{Nd}])"
+    private static final String REST = "(?<email>\\S+@\\S+)"
+            + "|(?<days>(?<!" + LETTER + ")" + AskedDays.PATTERN + "(?!" + LETTER + "))"
+            + "|(?<worker>(?<!" + LETTER + ")W-[\\p{L}\\p{Nd}-]*[\\p{L}\\p{Nd}])"
             + "|(?<flag>#\\s?\\p{Nd}{1,18}|(?<!" + LETTER + ")flag\\s+(?:no\\.?\\s*|number\\s*)?\\p{Nd}{1,18})"
             + "|(?<word>" + LETTER + "(?:[\\p{L}\\p{M}\\p{Nd}_/'’-]*" + LETTER + ")?/?)";
     private static final Pattern SHORT_NUMBER = Pattern.compile("\\p{Nd}{1,2}(st|nd|rd|th|h)?");
     private static final Pattern HAS_DIGIT = Pattern.compile(".*\\p{Nd}.*");
+    private static final Pattern CODE = Pattern.compile("(?=.*\\p{L})(?=.*[\\p{Nd}/])[^@\\s]+");
     /** Words that people often write with a capital letter and that are not names. */
     private static final Set<String> COMMON = Set.of(("a all an and any are area areas block by can children close closed compare could count "
             + "deliveries delivery did dismissed district do does escalated fieldwatch find flag flags for from get give had has have help high how i "
@@ -66,11 +72,11 @@ final class QuestionMask {
 
     Masked mask(String question) {
         Matcher m = parts.matcher(question.strip());
-        Masked found = new Masked("", new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        Masked found = new Masked("", new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
         StringBuilder text = new StringBuilder();
         while (m.find()) m.appendReplacement(text, Matcher.quoteReplacement(replace(m, found)));
         m.appendTail(text);
-        return new Masked(text.toString(), found.workers(), found.flags(), found.areas(), found.hidden());
+        return new Masked(text.toString(), found.workers(), found.flags(), found.areas(), found.hidden(), found.days());
     }
 
     private String replace(Matcher m, Masked found) {
@@ -85,6 +91,11 @@ final class QuestionMask {
         if (m.group("flag") != null) {
             found.flags().add(Long.parseLong(m.group("flag").replaceAll("\\P{Nd}", "")));
             return "{FLAG}";
+        }
+        if (m.group("days") != null) {
+            Optional<AskedDays> days = AskedDays.read(m);
+            days.ifPresent(found.days()::add);
+            if (days.isPresent()) return "{DATE}";
         }
         String word = m.group();
         if (m.group("email") == null && isHarmless(word)) return word;

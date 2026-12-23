@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import org.egov.fieldwatch.ai.Asker;
 import org.egov.fieldwatch.ai.InsightModel;
 import org.egov.fieldwatch.ai.MadeUpHistory;
 import org.egov.fieldwatch.ai.QuestionModel;
@@ -28,7 +29,9 @@ import org.egov.fieldwatch.ai.QuestionModel.Choice;
 import org.egov.fieldwatch.ai.QuestionModel.RuleName;
 import org.egov.fieldwatch.ai.QuestionModel.Severity;
 import org.egov.fieldwatch.ai.QuestionModel.Show;
+import org.egov.fieldwatch.ai.QuestionModel.Sort;
 import org.egov.fieldwatch.ai.QuestionModel.State;
+import org.egov.fieldwatch.auth.Viewer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -43,7 +46,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** Ask FieldWatch with a made-up AI and made-up flags. */
-@SpringBootTest(properties = {"fieldwatch.ask.per-minute=30", "fieldwatch.day=2026-01-15", "fieldwatch.tenant=aa"})
+@SpringBootTest(properties = {"fieldwatch.ask.per-minute=60", "fieldwatch.day=2026-01-15", "fieldwatch.tenant=aa"})
 @AutoConfigureMockMvc
 class QuestionApiTest {
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -52,18 +55,19 @@ class QuestionApiTest {
     static void database(DynamicPropertyRegistry registry) throws IOException {
         EmbeddedPostgres postgres = EmbeddedPostgres.start();
         registry.add("spring.datasource.url", () -> postgres.getJdbcUrl("postgres", "postgres"));
-        registry.add("fieldwatch.auth.users", () -> String.join(",", List.of("d", "s1", "other", "busy").stream().map(u -> u + ":" + TestUsers.hash()).toList()));
+        registry.add("fieldwatch.auth.users", () -> String.join(",", List.of("d", "s1", "s2", "other", "busy", "boss").stream().map(u -> u + ":" + TestUsers.hash()).toList()));
     }
 
     @Autowired MockMvc mvc;
     @Autowired JdbcClient db;
+    @Autowired Asker asker;
     @MockBean QuestionModel model;
 
     @BeforeEach
     void load() {
         db.sql("TRUNCATE outbox, flag_event, flag, assignment, ai_insight, ai_run").update();
         MadeUpHistory.load(db);
-        db.sql("INSERT INTO assignment VALUES ('busy','d1/',2,'busy@example.org')").update();
+        db.sql("INSERT INTO assignment VALUES ('busy','d1/',2,'busy@example.org'), ('boss','d1/',3,'boss@example.org')").update();
         reset(model);
         when(model.isOn()).thenReturn(true);
     }
@@ -81,7 +85,7 @@ class QuestionApiTest {
     }
 
     void aiChooses(Show show, State state, int days, String... rules) {
-        when(model.choose(any(), any(), any())).thenReturn(new Choice(show, List.of(rules), state, Severity.ANY, false, days, 0, false));
+        when(model.choose(any(), any(), any())).thenReturn(new Choice(show, List.of(rules), state, Severity.ANY, false, false, days, 0, 0, Sort.USUAL, false));
     }
 
     int count(String where) {
@@ -126,14 +130,14 @@ class QuestionApiTest {
     void anImpossibleChoiceIsNeverRunAsSomethingElse() throws Exception {
         aiChooses(Show.FLAGS, State.ANY, 0, "R-MADE-UP");
         ask("d", "made-up problem").andExpect(jsonPath("$.Answer.show").value("NOTHING")).andExpect(jsonPath("$.Answer.total").value(0));
-        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, null, null, null, false, 999_999, 999_999, true));
+        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, null, null, null, false, false, 999_999, 0, 999_999, null, true));
         assertThat(answer("d", "everything").path("total").asInt()).isEqualTo(count("true"));
     }
 
     @Test
     void aFollowUpKeepsTheSubjectButSendsOnlyMaskedQuestions() throws Exception {
         for (boolean same : new boolean[] {true, false}) {
-            when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.ANY, Severity.ANY, false, 0, 0, same));
+            when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.FLAGS, List.of(), State.ANY, Severity.ANY, false, false, 0, 0, 0, Sort.USUAL, same));
             send("d", Map.of("text", "and the open ones?", "earlier", List.of("flags of W-made-up-3", "only the high ones, Asha")))
                     .andExpect(jsonPath("$.Answer.total").value(same ? 5 : count("true")))
                     .andExpect(jsonPath("$.Answer.sentToAi").value("Earlier questions:\n- flags of {WORKER}\n- only the high ones, {HIDDEN}\nQuestion now: and the open ones?"));
@@ -172,21 +176,103 @@ class QuestionApiTest {
     @Test
     void readyMadeQuestionsNeedNoAi() throws Exception {
         when(model.isOn()).thenReturn(false);
-        JsonNode info = DigitCalls.body(DigitCalls.call(mvc, "d", "aa", "/question/v1/_search", "").andExpect(status().isOk()));
-        assertThat(info.path("typed").asBoolean(true)).isFalse();
-        List<String> ids = new ArrayList<>();
-        info.path("Questions").forEach(q -> ids.add(q.path("id").asText()));
-        assertThat(ids).hasSize(5);
-        for (String id : ids) {
+        db.sql("UPDATE flag SET ack_due_at = timestamptz '2020-01-01 10:00Z' WHERE id % 2 = 0").update();
+        assertThat(DigitCalls.body(DigitCalls.call(mvc, "d", "aa", "/question/v1/_search", "")).path("typed").asBoolean(true)).isFalse();
+        List<String> ids = new ArrayList<>(offered("d"));
+        ids.addAll(List.of("WORKERS", "AREAS", "PROBLEMS"));
+        for (int i = 0; i < ids.size(); i++) {
+            String id = ids.get(i);
             JsonNode answer = DigitCalls.body(send("d", Map.of("readyMade", id)).andExpect(status().isOk())).path("Answer");
             assertThat(answer.path("total").asInt()).as(id).isPositive();
             assertThat(answer.path("sentToAi").asText(null)).isNull();
+            answer.path("next").findValuesAsText("id").stream().filter(next -> !ids.contains(next)).forEach(ids::add);
             answer.path("groups").forEach(g -> assertThat(g.path("flagIds")).hasSize(Math.min(g.path("flags").asInt(), 12)));
         }
+        assertThat(ids).hasSizeGreaterThan(15);
+        for (String wrong : List.of("nope", "WORKER", "FIRST:x")) send("d", Map.of("readyMade", wrong)).andExpect(status().isBadRequest());
         send("d", Map.of("readyMade", "REASONS")).andExpect(jsonPath("$.Answer.groups[0].name").value("BULK_ENTRY")).andExpect(jsonPath("$.Answer.groups[0].flags").value(5));
         send("d", Map.of("readyMade", "nope")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.Errors[0].params[0]").value("Question.readyMade"));
         ask("d", "flags").andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.Errors[0].code").value("AI_OFF"));
         verify(model, never()).choose(any(), any(), any());
+    }
+
+    private List<String> offered(String user) throws Exception {
+        return DigitCalls.body(DigitCalls.call(mvc, user, "aa", "/question/v1/_search", "").andExpect(status().isOk())).path("Questions").findValuesAsText("id");
+    }
+
+    private List<String> names(String user, Map<String, Object> question) throws Exception {
+        return DigitCalls.body(send(user, question).andExpect(status().isOk())).path("Answer").path("groups").findValuesAsText("name");
+    }
+
+    @Test
+    void theOfferedQuestionsFollowTheUsersOwnFlags() throws Exception {
+        assertThat(offered("d")).contains("SUPERVISORS", "WORKER:W-made-up-2", "AREA:d1/b2/", "SUBAREAS", "DAYS", "REASONS").doesNotContain("OVERDUE");
+        assertThat(offered("s2")).contains("WORKER:W-made-up-4").doesNotContain("SUPERVISORS", "REASONS").noneMatch(id -> id.contains("b1"));
+        assertThat(offered("other")).containsExactly("FIRST", "SUPERVISORS");
+        db.sql("UPDATE flag SET status = 'CLOSED' WHERE worker_ref = 'W-made-up-2'").update();
+        db.sql("UPDATE flag SET ack_due_at = timestamptz '2020-01-01 10:00Z' WHERE status = 'NEW'").update();
+        assertThat(offered("d")).contains("OVERDUE").doesNotContain("WORKER:W-made-up-2");
+    }
+
+    @Test
+    void aSupervisorLooksDownOnly() throws Exception {
+        Map<String, Object> below = Map.of("readyMade", "SUPERVISORS");
+        assertThat(names("d", below)).containsExactlyInAnyOrder("s1", "s2");
+        assertThat(names("boss", below)).containsExactlyInAnyOrder("d", "busy");
+        aiChooses(Show.SUPERVISORS, State.ANY, 0);
+        assertThat(names("boss", Map.of("text", "supervisors in b1"))).containsExactlyInAnyOrder("d", "busy", "s1");
+        for (Show show : List.of(Show.SUPERVISORS, Show.OUTSIDE)) {
+            aiChooses(show, State.ANY, 0);
+            ask("s1", "how are the other supervisors doing?").andExpect(jsonPath("$.Answer.show").value("OUTSIDE")).andExpect(jsonPath("$.Answer.total").value(0))
+                    .andExpect(jsonPath("$.Answer.text").value(containsString("in your own areas")));
+        }
+        send("s1", Map.of("readyMade", "AREA:d1/b2/")).andExpect(jsonPath("$.Answer.total").value(0));
+        send("s1", Map.of("readyMade", "WORKER:W-made-up-3")).andExpect(jsonPath("$.Answer.total").value(0));
+        reset(model);
+        when(model.isOn()).thenReturn(true);
+        ask("s1", "What is going on in b2?").andExpect(jsonPath("$.Answer.show").value("OUTSIDE"))
+                .andExpect(jsonPath("$.Answer.text").value(startsWith("b2 is not in your areas")));
+        verify(model, never()).choose(any(), any(), any());
+    }
+
+    @Test
+    void areasAreComparedOneLevelDown() throws Exception {
+        aiChooses(Show.SUBAREAS, State.ANY, 0);
+        assertThat(names("d", Map.of("text", "compare my areas"))).containsExactlyInAnyOrder("d1/b1/", "d1/b2/");
+        assertThat(names("d", Map.of("text", "compare the areas in b1"))).containsExactlyInAnyOrder("d1/b1/a1/", "d1/b1/a2/");
+        assertThat(names("s2", Map.of("text", "compare my areas"))).containsExactlyInAnyOrder("d1/b2/a3/", "d1/b2/a4/");
+        send("d", Map.of("readyMade", "SUBAREAS")).andExpect(jsonPath("$.Answer.next[0].id").value(startsWith("INSIDE:d1/b")));
+        send("s2", Map.of("readyMade", "SUBAREAS")).andExpect(jsonPath("$.Answer.next[0].id").value(startsWith("AREA:d1/b2/a")));
+        assertThat(names("d", Map.of("readyMade", "INSIDE:d1/b1/"))).containsExactly("d1/b1/a2/", "d1/b1/a1/");
+        db.sql("INSERT INTO assignment VALUES ('s1','d1/b2/a3/',1,'s1@example.org')").update();
+        assertThat(names("s1", Map.of("text", "compare my areas"))).containsExactlyInAnyOrder("d1/b1/", "d1/b2/a3/");
+    }
+
+    @Test
+    void daysCanBeNamedOrCountedBack() throws Exception {
+        aiChooses(Show.DAYS, State.ANY, 0);
+        assertThat(names("d", Map.of("text", "flags since 15 January"))).containsExactly("2026-01-17", "2026-01-16", "2026-01-15");
+        assertThat(names("d", Map.of("text", "flags of 13 to 14 January"))).containsExactly("2026-01-14", "2026-01-13");
+        when(model.choose(any(), any(), any())).thenReturn(new Choice(Show.DAYS, List.of(), State.ANY, Severity.ANY, false, false, 0, 1, 0, Sort.USUAL, false));
+        assertThat(names("d", Map.of("text", "and yesterday?"))).containsExactly("2026-01-16");
+    }
+
+    /** Whatever the AI combines runs, and shows a field supervisor nothing from another block. */
+    @Test
+    void everyCombinationStaysInTheUsersAreas() throws Exception {
+        db.sql("UPDATE flag SET ack_due_at = timestamptz '2020-01-01 10:00Z' WHERE id % 2 = 0").update();
+        Viewer s1 = new Viewer("s1", List.of(new Viewer.Area("d1/b1/", 1)));
+        for (Show show : Show.values()) {
+            for (Sort sort : Sort.values()) {
+                for (State state : State.values()) {
+                    boolean odd = state.ordinal() % 2 == 1;
+                    when(model.choose(any(), any(), any())).thenReturn(
+                            new Choice(show, odd ? List.of() : List.of("R-RATE-01"), state, Severity.ANY, false, odd, 0, 0, 0, sort, false));
+                    String text = asker.ask("anything", List.of(), s1).toString();
+                    assertThat(text).as("%s %s %s", show, sort, state).doesNotContain("b2", "W-made-up-3", "s2");
+                }
+            }
+        }
     }
 
     @Test
@@ -211,7 +297,7 @@ class QuestionApiTest {
     @Test
     void oneUserCannotAskWithoutEnd() throws Exception {
         aiChooses(Show.FLAGS, State.ANY, 0);
-        for (int i = 0; i < 30; i++) ask("busy", "flags").andExpect(status().isOk());
+        for (int i = 0; i < 60; i++) ask("busy", "flags").andExpect(status().isOk());
         ask("busy", "flags").andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.Errors[0].code").value("TOO_MANY"));
         send("busy", Map.of("readyMade", "FIRST")).andExpect(status().isOk());
         ask("d", "flags").andExpect(status().isOk());

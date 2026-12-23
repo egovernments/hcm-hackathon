@@ -52,7 +52,9 @@ public final class Contract {
 
     public enum Confidence { LOW, MEDIUM, HIGH }
 
-    public enum Show { FLAGS, WORKERS, AREAS, PROBLEMS, DISMISSAL_REASONS, NOTHING }
+    public enum Show { FLAGS, WORKERS, AREAS, SUBAREAS, SUPERVISORS, PROBLEMS, DAYS, STATUSES, SEVERITIES, DISMISSAL_REASONS, OUTSIDE, NOTHING }
+
+    public enum Sort { USUAL, NEWEST, OLDEST, LARGEST, FEWEST }
 
     public enum State { ANY, OPEN, NOT_STARTED, IN_REVIEW, CONFIRMED, CLOSED, DISMISSED }
 
@@ -194,8 +196,11 @@ public final class Contract {
     public record Lookup(@JsonPropertyDescription("What to list. NOTHING when the lookups cannot answer the question") @NotNull Show show,
                          @JsonPropertyDescription("Codes of the rules it is about. Empty for all") @NotNull @Size(max = 200) List<@NotNull @Pattern(regexp = RULE) String> rules,
                          @NotNull State state, @NotNull HowSerious severity, @NotNull Boolean escalated,
-                         @JsonPropertyDescription("Only the newest days: 1 is today. 0 when no time is named") @NotNull @PositiveOrZero Integer days,
+                         @JsonPropertyDescription("Only flags past their deadline") @NotNull Boolean overdue,
+                         @JsonPropertyDescription("How many days, counted back from daysAgo: 1 is one day. 0 when no time is named") @NotNull @PositiveOrZero Integer days,
+                         @JsonPropertyDescription("The last of these days: 0 is today, 1 is yesterday") @NotNull @PositiveOrZero Integer daysAgo,
                          @JsonPropertyDescription("How many rows. 0 when the question does not say") @NotNull @PositiveOrZero Integer limit,
+                         @NotNull Sort sort,
                          @JsonPropertyDescription("Still about the same worker, area or flag as before, without naming it") @NotNull Boolean same) {}
 
     // ---- Cases: flags that belong together ----

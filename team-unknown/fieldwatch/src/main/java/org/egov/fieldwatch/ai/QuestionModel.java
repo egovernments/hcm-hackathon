@@ -8,10 +8,14 @@ import java.util.Set;
  * call the engine, and the result of the lookup is never sent to it.
  */
 public interface QuestionModel {
-    /** What to list. noun is one row of it, and by says how the flags are put together. */
+    /**
+     * What to list. noun is one row of it, and by says how the flags are put together. SUBAREAS are the user's own areas, or one level below
+     * the area that was asked about. OUTSIDE is a question about other supervisors at the same level or above, or about another campaign.
+     */
     enum Show {
-        FLAGS("flag", null), WORKERS("worker", "By worker"), AREAS("area", "By area"), PROBLEMS("problem", "By problem"),
-        DISMISSAL_REASONS("reason", "By reason for dismissing"), NOTHING(null, null);
+        FLAGS("flag", null), WORKERS("worker", "By worker"), AREAS("area", "By smallest area"), SUBAREAS("area", "By larger area"),
+        SUPERVISORS("supervisor", "By supervisor below you"), PROBLEMS("problem", "By problem"), DAYS("day", "By day"), STATUSES("status", "By status"),
+        SEVERITIES("severity", "By severity"), DISMISSAL_REASONS("reason", "By reason for dismissing"), OUTSIDE(null, null), NOTHING(null, null);
 
         final String noun;
         final String by;
@@ -39,16 +43,29 @@ public interface QuestionModel {
 
     enum Severity { ANY, HIGH, MEDIUM, LOW }
 
+    /** LARGEST is farthest from the limit of the rule, for flags. FEWEST is for everything else. */
+    enum Sort {
+        USUAL(null), NEWEST("Newest first"), OLDEST("Oldest first"), LARGEST("Farthest from the limit first"), FEWEST("Fewest flags first");
+
+        final String label;
+
+        Sort(String label) {
+            this.label = label;
+        }
+    }
+
     /** A rule by its code and title, so a rule that was added by configuration can be asked about too. */
     record RuleName(String rule, String title) {}
 
     /**
      * ANY, 0 and an empty list mean that the question did not say.
      *
-     * @param days only the newest days: 1 is today
-     * @param same the question is still about the same worker, area or flag as an earlier one, without naming it
+     * @param days    how many days, counted back from today or from daysAgo: 1 is one day
+     * @param daysAgo the last of these days: 1 is yesterday
+     * @param same    the question is still about the same worker, area or flag as an earlier one, without naming it
      */
-    record Choice(Show show, List<String> rules, State state, Severity severity, boolean escalated, int days, int limit, boolean same) {}
+    record Choice(Show show, List<String> rules, State state, Severity severity, boolean escalated, boolean overdue, int days, int daysAgo, int limit,
+                  Sort sort, boolean same) {}
 
     boolean isOn();
 
