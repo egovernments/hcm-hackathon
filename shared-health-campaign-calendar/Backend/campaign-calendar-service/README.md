@@ -36,7 +36,7 @@ DB_URL=jdbc:postgresql://localhost:5432/campaign_calendar DB_USER=postgres DB_PA
 java -jar target/campaign-calendar-service-0.1.0-SNAPSHOT.jar
 ```
 
-Leave out `SPRING_PROFILES_ACTIVE=demo` to skip the re-check of all overlaps at start.
+Nothing is re-checked at start or on a timer: run `POST /v1/clash/_recheck` (header `X-Admin-Key`) when needed.
 
 ## Postman
 
@@ -89,7 +89,7 @@ address to its authorised JavaScript origins, and set `GOOGLE_CLIENT_IDS` (no cl
 All are `POST`, JSON, under `/campaign-calendar`. Errors use DIGIT's shape:
 `{"ResponseInfo": {...,"status":"failed"}, "Errors": [{"code","message"}]}`, with every validation problem listed at once.
 
-### `POST /v1/clash/_check[?explain=true]` (for workbench-ui)
+### `POST /v1/clash/_check` (for workbench-ui)
 
 Checks a campaign against every campaign in the calendar, **from any tenant, cluster or partner**. **Saves
 nothing and never blocks the save.** The body is `{"RequestInfo"?, "CampaignDetails"}`. `CampaignDetails`
@@ -122,7 +122,8 @@ already has. Unknown fields are ignored.
 5. Two settled campaigns (both confirmed, or both ongoing) with no shared day: nothing.
 6. **Score** = place `40 x shared areas / areas of the smaller campaign` (a district campaign inside a region-wide
    one gets all 40) + dates `30 x shared days / days together` (no shared
-   day: `windowDays + 1 - gap`, at least 1) + campaign type `30` when the types are the same, else `0`. There is no
+   day: `15 - gap`, at least 1, for the 14-day window; another window is scaled to the same 14 points at most, so
+   the score never passes 100) + campaign type `30` when the types are the same, else `0`. There is no
    list of types that go together. The weights are country settings (40/30/30 by default). Areas are compared at
    the finer level, using the area list; when it has nothing finer, at the level both have (`roughAreaMatch: true`).
 7. A flag from `flagFromPct` (60), **Strong match** from `strongFromPct` (80), otherwise **Good match**. The cut-offs
@@ -135,7 +136,7 @@ There is one kind of flag, `OVERLAP`. `match.sameType` says whether the campaign
 `OVERLAP_SHARED_DAYS` or `OVERLAP_DAYS_APART`; `match.datesMeet` is `PARTLY_OVERLAP`, `ONE_INSIDE_OTHER`,
 `EXACT_SAME` or `NO_SHARED_DAY`.
 
-**Dates are whole days** in `CALENDAR_TIMEZONE` (first day 00:00 to last day 23:59:59.999). HCM Console sends the
+Dates must be before the year 2101 (`INVALID_DATES`). **Dates are whole days** in `CALENDAR_TIMEZONE` (first day 00:00 to last day 23:59:59.999). HCM Console sends the
 start as UTC midnight on create and as the end of the local day on edit; both give the same day.
 
 The response has `checkBoundaryType`, `windowDays`, `flagFromPct`, `strongFromPct`, `summary` (`total`, `strong`,
@@ -161,8 +162,8 @@ listed only for the whole country count in every area of it.
 `TOO_MANY_CAMPAIGNS_COMPARED`, `DRAFT_PREVIEW_ONLY`, `CAMPAIGN_NOT_CHECKED`, `CAMPAIGN_COMPLETED`, `AREA_NOTE`
 (codes not in the area list, compared by code, or only the country known), `TYPE_NOT_IN_LIST`, `POSSIBLE_DUPLICATE`.
 
-`explain=true` adds `aiSuggestion` and `aiStatus` (`OK`, `DISABLED`, `SKIPPED` or `UNAVAILABLE`) from
-Claude (`claude-sonnet-5-5`), for at most 5 results. The AI only explains; the rules decide.
+`explain=true` is still accepted so older callers keep working, but it adds nothing: the service writes no AI text for
+people to read. AI is used only inside the service, to match place names written differently (see the area list).
 
 ### `POST /v1/campaign/addToCalendar` (after HCM creates a campaign)
 
@@ -408,9 +409,10 @@ If two owners decide on the same clash at the same moment, the first one wins an
 error (409) saying what has changed. Saves also wait for each other, so two campaigns saved together still
 find each other (tested: 15 saved at once in one area give all 105 pairs).
 
-**8. Every night, flags are worked out again** (`calendar.recheck-cron`, default 01:30 in `CALENDAR_TIMEZONE`):
-stages follow the dates and flags of finished campaigns close. `POST /v1/clash/_recheck` (header `X-Admin-Key`)
-does it now, for example after a settings change or an area list upload. The demo profile does it at startup.
+**8. No timed job.** A flag whose campaign is over (its last day is before today in `CALENDAR_TIMEZONE`, or it is
+marked completed) reads as `ENDED` straight away, and open-flag searches leave it out. Every save checks the campaign
+again. `POST /v1/clash/_recheck` (header `X-Admin-Key`) works every saved flag out again, on demand only: for example
+after a settings change or an area list upload.
 
 `actingCampaignId` is the campaign the person speaks for: a signed-in partner can speak only for one they added.
 `actedBy` (a name or email) is taken as sent. It is stored but **never returned** (history shows it only as `system`
@@ -602,7 +604,7 @@ What the campaign's owner and the administrator see:
 
 The rules a country administrator controls, per country (`country`: `Nigeria`, or `default` for every country
 without its own values; `tenantId` is still accepted as its older name). A change applies to every check from
-now on; saved flags follow at the nightly re-check or with `POST /v1/clash/_recheck`. Reading is open. **Until
+now on; saved flags follow when their campaign is next saved, or with `POST /v1/clash/_recheck`. Reading is open. **Until
 login exists, changes need the shared admin key** in the `X-Admin-Key` header (set it with `CALENDAR_ADMIN_KEY`):
 a missing or wrong key gives `401 ADMIN_KEY_REQUIRED`. With no key configured on the server, changes are
 switched off (`403 SETTINGS_CHANGES_OFF`). The local `docker compose` takes it from `.env` (copy `.env.example`;
@@ -642,7 +644,7 @@ is only for display: clash scoring still compares the exact type, and search has
 | API | What it does |
 |---|---|
 | `GET /v1/campaign-types` | The list, with each type's `code`, `name`, `aliases` and `disease`, for the partner form's dropdown. |
-| `POST /v1/campaign-types/_upsert` `{"CampaignType": {"code", "name", "aliases", "disease"?}}` (header `X-Admin-Key`) | Adds a type or replaces its name and aliases, and its disease group when `disease` is given (one of the codes above, else `400 INVALID_DISEASE`). Left out, a type keeps its group and a new type is `OTHER`. A name another type already uses is refused. Campaigns already saved pick up a new alias at the nightly re-check. Each change is kept in the audit log. |
+| `POST /v1/campaign-types/_upsert` `{"CampaignType": {"code", "name", "aliases", "disease"?}}` (header `X-Admin-Key`) | Adds a type or replaces its name and aliases, and its disease group when `disease` is given (one of the codes above, else `400 INVALID_DISEASE`). Left out, a type keeps its group and a new type is `OTHER`. A name another type already uses is refused. Campaigns already saved pick up a new alias when next saved, or with `POST /v1/clash/_recheck`. Each change is kept in the audit log. |
 
 ## Telemetry
 
@@ -671,7 +673,7 @@ each, with `addedCount` / `removedCount` when there were more). **A save that ch
 
 | Record (`entityType`) | `entityId` | Actions | What is kept |
 |---|---|---|---|
-| `CAMPAIGN` | this service's campaign id | `CREATED`, `UPDATED`, `STATUS_CHANGED` (any change that includes the status), `OWNER_EMAILS_STOPPED` | name, projectType, campaignType, startDate, endDate, status, ownerStage, seriesId, organisationName, tags, planUrl, hierarchyType, countryKey, boundary codes, areas, and whether the owner email was `set`, `changed` or `removed`. Lists are compared as sets. The nightly re-check notes a campaign whose country or areas changed (after an area list upload). |
+| `CAMPAIGN` | this service's campaign id | `CREATED`, `UPDATED`, `STATUS_CHANGED` (any change that includes the status), `OWNER_EMAILS_STOPPED` | name, projectType, campaignType, startDate, endDate, status, ownerStage, seriesId, organisationName, tags, planUrl, hierarchyType, countryKey, boundary codes, areas, and whether the owner email was `set`, `changed` or `removed`. Lists are compared as sets. A re-check (`POST /v1/clash/_recheck`) notes a campaign whose country or areas changed (after an area list upload); a saved place that moved in a new list is found again by its names, and one that cannot be found is kept as it was. |
 | `SETTING` | country key (`nigeria`, `default`) | `UPDATED` | each value that changed, from what applied before |
 | `CAMPAIGN_TYPE` | the type code (`SMC`) | `ADDED`, `UPDATED` | name and aliases |
 | `AREA_LIST` | hierarchy type | `UPLOADED` | counts only: rows, areas, codes, skippedRows |
@@ -722,7 +724,7 @@ GET /v1/campaign/audit-hcm-1/history
 
 The calendar supports India and Nigeria for now, so it starts with no campaigns: the old Mozambique demo campaigns
 are removed at start (`V20261223210000__campaign_calendar_remove_mozambique.sql`, which also removes any campaign with
-country `mozambique` or tenant `mz`). The `demo` profile still turns on the re-check at start.
+country `mozambique` or tenant `mz`).
 
 The quickest way to fill it is `demo/sample-campaigns.csv`: 16 made-up campaigns, each marked "(sample)" in its
 organisation's name, with four overlaps and one series of four medicine rounds. Add them with the `curl` under Run it.
@@ -774,7 +776,7 @@ hack-logs calendar   # startup log: Flyway migrations, then "Started"
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | `jdbc:postgresql://localhost:5432/campaign_calendar`, postgres, postgres | |
 | `SERVER_PORT`, `PORT` | 8080 | `SERVER_PORT` wins; `PORT` is what the HCM sandbox sets |
 | `JAVA_TOOL_OPTIONS` | `-XX:MaxRAMPercentage=70` (in the image) | JVM memory share of the container |
-| `CALENDAR_AI_ENABLED` | false | turn on `explain=true` |
+| `CALENDAR_AI_ENABLED` | false | AI matching of place names written differently (needs `ANTHROPIC_API_KEY`) |
 | `ANTHROPIC_API_KEY` | | needed when AI is on |
 | `CALENDAR_CORS_ORIGINS` | `*` | workbench-ui origin(s), comma separated |
 | `CALENDAR_ADMIN_KEY` | empty (changes off) | key settings changes must send in `X-Admin-Key` |
@@ -787,9 +789,6 @@ hack-logs calendar   # startup log: Flyway migrations, then "Started"
 | `GOOGLE_CLIENT_IDS` | empty (sign-in off) | Google OAuth client id(s) of the partner app, comma separated |
 | `CALENDAR_AUTH_TOKEN_SECRET` | random per start | signs the calendar's sign-in token; **set it**, or partners must sign in again after a restart |
 | `CALENDAR_AUTH_TOKEN_HOURS` | 12 | how long a sign-in lasts |
-| `CALENDAR_RECHECK_ENABLED` | true | nightly re-check of every saved flag |
-| `CALENDAR_RECHECK_CRON` | `0 30 1 * * *` | when it runs (in `CALENDAR_TIMEZONE`) |
-| `CALENDAR_RECHECK_ON_STARTUP` | false (true in `demo`) | re-check once when the service starts |
 | `CONNECTORS_ENABLED` | true | "Connect a platform" (DHIS2); false answers `404 CONNECTOR_DISABLED` |
 | `CONNECTORS_ALLOWED_HOSTS` | empty (any public address) | only these DHIS2 server names, comma separated |
 | `CONNECTORS_ALLOW_HTTP`, `CONNECTORS_ALLOW_PRIVATE_ADDRESSES` | false, false | only for testing with a DHIS2 on your own network |

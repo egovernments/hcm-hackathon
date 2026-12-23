@@ -129,6 +129,37 @@ public class PlaceResolver {
                 org.egov.calendar.service.area.HcmBoundaryCode.parse(codes.get(0)).firstWord());
     }
 
+    /**
+     * A saved campaign's listed areas, with any key that is no longer in the area list found again by its names (a
+     * new list can move a place: "sierra leone/bo" is now "sierra leone/southern province/bo"). Levels may be skipped
+     * when the name is unique, as for any name path. Null when one cannot be found again, so the caller keeps what is
+     * saved instead of losing that place.
+     */
+    public List<Listed> withMissingFoundAgain(List<Listed> listed) {
+        List<String> keys = listed.stream().filter(l -> l.level() > 0).map(Listed::key).distinct().toList();
+        if (keys.isEmpty()) {
+            return listed;
+        }
+        Set<String> present = new java.util.HashSet<>(areas.findByKeys(keys).stream().map(AreaRow::key).toList());
+        if (present.size() == keys.size()) {
+            return listed;
+        }
+        Map<String, Listed> out = new LinkedHashMap<>();
+        for (Listed l : listed) {
+            if (l.level() <= 0 || present.contains(l.key())) {
+                out.putIfAbsent(l.key(), l);
+                continue;
+            }
+            try {
+                AreaRow found = areaService.resolvePath(List.of(l.key().split("/")));
+                out.putIfAbsent(found.key(), new Listed(found.key(), found.level()));
+            } catch (CustomException e) {
+                return null;
+            }
+        }
+        return new ArrayList<>(out.values());
+    }
+
     /** The places of a saved campaign: its listed area keys, or its codes in code mode. */
     public Places fromStored(List<Listed> listedAreas, List<String[]> boundaries, String hierarchyType, String checkLevelName) {
         if (!listedAreas.isEmpty()) {

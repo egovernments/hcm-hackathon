@@ -20,6 +20,12 @@ import static org.egov.calendar.exception.ErrorCodes.*;
 @RequiredArgsConstructor
 public class CampaignValidator {
 
+    /**
+     * Campaign dates must be before 1 January 2101 (UTC): later ones are typing mistakes, and calendar files cannot
+     * show a year after 9999.
+     */
+    static final long LATEST_DATE = 4133980800000L;
+
     public static final int MAX_SEARCH_LIMIT = 200;
     public static final int MAX_SEARCH_TEXT = 200;
     /** Most values one multi-value search filter (countries, sourceSystems, organisations) takes. */
@@ -117,6 +123,8 @@ public class CampaignValidator {
             errors.put(INVALID_DATES, "CampaignDetails.startDate and endDate (epoch milliseconds) are required");
         } else if (d.getStartDate() <= 0 || d.getEndDate() <= 0) {
             errors.put(INVALID_DATES, "CampaignDetails.startDate and endDate must be positive epoch milliseconds");
+        } else if (d.getStartDate() >= LATEST_DATE || d.getEndDate() >= LATEST_DATE) {
+            errors.put(INVALID_DATES, "CampaignDetails.startDate and endDate must be before the year 2101");
         } else if (d.getEndDate() < d.getStartDate()) {
             errors.put(INVALID_DATES, "CampaignDetails.endDate must not be before startDate");
         }
@@ -181,7 +189,7 @@ public class CampaignValidator {
         }
         java.time.ZoneId zone = java.time.ZoneId.of(properties.getTimezone());
         boolean campaignDatesOk = d.getStartDate() != null && d.getEndDate() != null && d.getStartDate() > 0
-                && d.getEndDate() >= d.getStartDate();
+                && d.getEndDate() >= d.getStartDate() && d.getEndDate() < LATEST_DATE;
         for (int i = 0; i < activities.size(); i++) {
             org.egov.calendar.web.models.CampaignActivity a = activities.get(i);
             String at = "CampaignDetails.activities[" + i + "]";

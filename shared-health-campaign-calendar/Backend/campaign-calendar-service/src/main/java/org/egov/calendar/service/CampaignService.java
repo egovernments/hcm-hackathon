@@ -163,11 +163,11 @@ public class CampaignService {
         List<UUID> closed;
         if (status == CampaignStatus.PLANNED || status == CampaignStatus.ACTIVE) {
             // full list of shared areas is saved; the response is trimmed below
-            ClashService.CheckRun run = clashService.run(requestInfo, details, resolved, id, false, Integer.MAX_VALUE);
+            ClashService.CheckRun run = clashService.run(requestInfo, details, resolved, id, Integer.MAX_VALUE);
             check = run.response();
             closed = savedClashService.recordForCampaign(id, scope, status, check.getResults(), run.complete());
         } else if (status == CampaignStatus.DRAFT) {
-            check = clashService.run(requestInfo, details, resolved, id, false, Integer.MAX_VALUE).response();
+            check = clashService.run(requestInfo, details, resolved, id, Integer.MAX_VALUE).response();
             closed = savedClashService.recordForCampaign(id, scope, status, List.of(), true);
             ClashService.addWarning(check, ClashService.warning(ClashService.WARN_DRAFT_PREVIEW_ONLY, java.util.Map.of(),
                     "This is a draft: the flags above are a preview and are not saved until it is published."));

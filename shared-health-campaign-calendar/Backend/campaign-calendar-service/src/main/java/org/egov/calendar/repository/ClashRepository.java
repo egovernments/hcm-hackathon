@@ -1,6 +1,6 @@
 package org.egov.calendar.repository;
 
-import lombok.RequiredArgsConstructor;
+import org.egov.calendar.config.CalendarProperties;
 import org.egov.calendar.domain.ClashStatus;
 import org.egov.calendar.web.models.ClashHistoryEntry;
 import org.egov.calendar.web.models.ClashSearchCriteria;
@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -24,10 +25,48 @@ import java.util.UUID;
 
 /** Saved clashes and their history. */
 @Repository
-@RequiredArgsConstructor
 public class ClashRepository {
 
     private final JdbcTemplate jdbcTemplate;
+    private final ZoneId zone;
+
+    public ClashRepository(JdbcTemplate jdbcTemplate, CalendarProperties properties) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.zone = zoneOf(properties.getTimezone());
+    }
+
+    static ZoneId zoneOf(String timezone) {
+        try {
+            return ZoneId.of(timezone == null || timezone.isBlank() ? "UTC" : timezone.trim());
+        } catch (java.time.DateTimeException e) {
+            return ZoneId.of("UTC");
+        }
+    }
+
+    /** The first moment of today in the calendar's time zone, in epoch milliseconds. */
+    private long todayStart() {
+        return java.time.LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli();
+    }
+
+    /**
+     * A flag's status as read: an open one whose campaign is over (its last day before today in the calendar's time
+     * zone, or marked completed) reads as ENDED, so no timed job has to close it. The same test closes it for good
+     * at the campaign's next save ({@link #resolveOthers}). Today is worked out here and written as a number, so the
+     * database never has to know the time zone.
+     */
+    static String effectiveStatus(long todayStart) {
+        return "(CASE WHEN c.status NOT IN ('RESOLVED', 'ENDED') AND (a.end_date < " + todayStart + " OR b.end_date < "
+                + todayStart + " OR a.status = 'COMPLETED' OR b.status = 'COMPLETED') THEN 'ENDED' ELSE c.status END)";
+    }
+
+    /** The flag's status as read now. */
+    private String status() {
+        return effectiveStatus(todayStart());
+    }
+
+    private static String select(String status) {
+        return "SELECT c.*, " + status + " effective_status, " + SELECT_REST;
+    }
 
     /** A saved clash row. */
     public record ClashRecord(
@@ -57,8 +96,7 @@ public class ClashRepository {
                              ClashStatus fromStatus, ClashStatus toStatus, long time) {
     }
 
-    private static final String SELECT = "SELECT c.*, "
-            + "a.external_id a_external_id, a.campaign_number a_campaign_number, a.source_system a_source_system, "
+    private static final String SELECT_REST = "a.external_id a_external_id, a.campaign_number a_campaign_number, a.source_system a_source_system, "
             + "a.name a_name, a.project_type a_project_type, a.organisation_name a_organisation_name, "
             + "a.status a_status, a.start_date a_start_date, a.end_date a_end_date, "
             + "b.external_id b_external_id, b.campaign_number b_campaign_number, b.source_system b_source_system, "
@@ -70,13 +108,13 @@ public class ClashRepository {
 
     /** All saved clashes of one campaign, locked until the end of the transaction. */
     public List<ClashRecord> lockForCampaign(UUID campaignId) {
-        return jdbcTemplate.query(SELECT + "WHERE c.campaign_low_id = ? OR c.campaign_high_id = ? FOR UPDATE OF c",
+        return jdbcTemplate.query(select(status()) + "WHERE c.campaign_low_id = ? OR c.campaign_high_id = ? FOR UPDATE OF c",
                 CLASH, campaignId, campaignId);
     }
 
     /** All saved clashes of one campaign, without locking. */
     public List<ClashRecord> findForCampaign(UUID campaignId) {
-        return jdbcTemplate.query(SELECT + "WHERE c.campaign_low_id = ? OR c.campaign_high_id = ?",
+        return jdbcTemplate.query(select(status()) + "WHERE c.campaign_low_id = ? OR c.campaign_high_id = ?",
                 CLASH, campaignId, campaignId);
     }
 
@@ -86,8 +124,9 @@ public class ClashRepository {
             return List.of();
         }
         SqlArray ids = new SqlArray("uuid", campaignIds.toArray());
-        return jdbcTemplate.query(SELECT + "WHERE (c.campaign_low_id = ANY(?) OR c.campaign_high_id = ANY(?)) "
-                        + "AND c.status NOT IN ('RESOLVED', 'ENDED') ORDER BY c.id",
+        String status = status();
+        return jdbcTemplate.query(select(status) + "WHERE (c.campaign_low_id = ANY(?) OR c.campaign_high_id = ANY(?)) "
+                        + "AND " + status + " NOT IN ('RESOLVED', 'ENDED') ORDER BY c.id",
                 SqlArray.binder(List.of(ids, ids)), CLASH);
     }
 
@@ -95,24 +134,25 @@ public class ClashRepository {
         if (ids.isEmpty()) {
             return List.of();
         }
-        return jdbcTemplate.query(SELECT + "WHERE c.id = ANY(?) ORDER BY c.match_score DESC NULLS LAST, c.id",
+        return jdbcTemplate.query(select(status()) + "WHERE c.id = ANY(?) ORDER BY c.match_score DESC NULLS LAST, c.id",
                 SqlArray.binder(List.of(new SqlArray("uuid", ids.toArray()))), CLASH);
     }
 
     /** Flags that are not closed and whose earlier campaign starts between two times (for reminders). */
     public List<ClashRecord> findOpenStartingBetween(long from, long to) {
-        return jdbcTemplate.query(SELECT + "WHERE c.status NOT IN ('RESOLVED', 'ENDED') AND LEAST(a.start_date, b.start_date) BETWEEN ? AND ? "
+        String status = status();
+        return jdbcTemplate.query(select(status) + "WHERE " + status + " NOT IN ('RESOLVED', 'ENDED') AND LEAST(a.start_date, b.start_date) BETWEEN ? AND ? "
                 + "AND a.status IN ('PLANNED', 'ACTIVE') AND b.status IN ('PLANNED', 'ACTIVE') "
                 + "ORDER BY c.match_score DESC NULLS LAST, c.id", CLASH, from, to);
     }
 
     public ClashRecord lockById(UUID id) {
-        List<ClashRecord> rows = jdbcTemplate.query(SELECT + "WHERE c.id = ? FOR UPDATE OF c", CLASH, id);
+        List<ClashRecord> rows = jdbcTemplate.query(select(status()) + "WHERE c.id = ? FOR UPDATE OF c", CLASH, id);
         return rows.isEmpty() ? null : rows.get(0);
     }
 
     public ClashRecord findById(UUID id) {
-        List<ClashRecord> rows = jdbcTemplate.query(SELECT + "WHERE c.id = ?", CLASH, id);
+        List<ClashRecord> rows = jdbcTemplate.query(select(status()) + "WHERE c.id = ?", CLASH, id);
         return rows.isEmpty() ? null : rows.get(0);
     }
 
@@ -242,11 +282,12 @@ public class ClashRepository {
 
     public List<ClashRecord> search(ClashSearchCriteria criteria, int limit, int offset) {
         List<Object> args = new ArrayList<>();
-        String where = buildWhere(criteria, args);
+        String status = status();
+        String where = buildWhere(criteria, args, status);
         args.add(limit);
         args.add(offset);
-        return jdbcTemplate.query(SELECT + where
-                        + " ORDER BY CASE c.status WHEN 'COMBINE_PROPOSED' THEN 0 WHEN 'OPEN' THEN 1 "
+        return jdbcTemplate.query(select(status) + where
+                        + " ORDER BY CASE " + status + " WHEN 'COMBINE_PROPOSED' THEN 0 WHEN 'OPEN' THEN 1 "
                         + "WHEN 'CONFIRMED_CLASH' THEN 2 WHEN 'COMBINED' THEN 3 ELSE 4 END, "
                         + "c.match_score DESC NULLS LAST, "
                         + "COALESCE(c.overlap_start, LEAST(a.start_date, b.start_date)), c.id "
@@ -258,12 +299,12 @@ public class ClashRepository {
         List<Object> args = new ArrayList<>();
         String sql = "SELECT count(*) FROM calendar_clash c "
                 + "JOIN calendar_campaign a ON a.id = c.campaign_low_id "
-                + "JOIN calendar_campaign b ON b.id = c.campaign_high_id " + buildWhere(criteria, args);
+                + "JOIN calendar_campaign b ON b.id = c.campaign_high_id " + buildWhere(criteria, args, status());
         List<Long> rows = jdbcTemplate.query(sql, SqlArray.binder(args), (rs, i) -> rs.getLong(1));
         return rows.isEmpty() ? 0 : rows.get(0);
     }
 
-    private static String buildWhere(ClashSearchCriteria s, List<Object> args) {
+    private static String buildWhere(ClashSearchCriteria s, List<Object> args, String status) {
         StringBuilder where = new StringBuilder("WHERE TRUE");
         if (s.getCountry() != null && !s.getCountry().isBlank()) {
             // a flag belongs to the country of its campaigns ("default" when only HCM codes are known)
@@ -285,7 +326,7 @@ public class ClashRepository {
             args.addAll(List.of(ids, ids, ids, ids));
         }
         if (notEmpty(s.getStatuses())) {
-            where.append(" AND c.status = ANY(?)");
+            where.append(" AND ").append(status).append(" = ANY(?)");
             args.add(SqlArray.ofText(s.getStatuses().stream().map(Enum::name).toList()));
         }
         if (notEmpty(s.getTypes())) {
@@ -309,7 +350,7 @@ public class ClashRepository {
             rs.getObject("campaign_low_id", UUID.class),
             rs.getObject("campaign_high_id", UUID.class),
             ClashType.valueOf(rs.getString("type")),
-            ClashStatus.valueOf(rs.getString("status")),
+            ClashStatus.valueOf(rs.getString("effective_status")),
             textArray(rs.getArray("shared_boundaries")),
             rs.getInt("shared_boundary_count"),
             nullableLong(rs, "overlap_start"),

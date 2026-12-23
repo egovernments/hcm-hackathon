@@ -102,9 +102,17 @@ public class RecheckService {
         } else if (!type.code().equals(c.getCampaignType())) {
             campaignRepository.setCampaignType(id, type.code());
         }
-        List<PlaceResolver.Listed> listed = campaignRepository.findListedAreas(List.of(id)).getOrDefault(id, List.of());
-        List<String[]> boundaries = campaignRepository.findBoundaries(id);
+        List<PlaceResolver.Listed> saved = campaignRepository.findListedAreas(List.of(id)).getOrDefault(id, List.of());
+        List<PlaceResolver.Listed> listed = placeResolver.withMissingFoundAgain(saved);
         ClashSetting setting = ruleRepository.findSetting(null);
+        if (listed == null) {
+            // a place it listed is no longer in the area list and cannot be found again by its names: keep everything
+            // as saved, so a re-check never drops a place or a flag
+            log.warn("A place of campaign {} is no longer in the area list; its saved places are kept", id);
+            return new ClashService.Resolved(setting, new PlaceResolver.Places(false, null, List.of(), List.of(),
+                    new java.util.ArrayList<>()), type);
+        }
+        List<String[]> boundaries = campaignRepository.findBoundaries(id);
         PlaceResolver.Places places = placeResolver.fromStored(listed, boundaries, c.getHierarchyType(),
                 setting.checkBoundaryType());
         if (places.countryKey() != null) {
@@ -114,6 +122,12 @@ public class RecheckService {
             }
             setting = own;
         }
+        if (places.listed().isEmpty() && places.indexKeys().isEmpty()) {
+            // nothing could be worked out (for example its areas were taken out of the area list): keep what is
+            // saved, so a re-check never empties a campaign's places or country and it does not vanish from search
+            log.warn("Places of campaign {} not found again; its saved places are kept", id);
+            return new ClashService.Resolved(setting, places, type);
+        }
         campaignRepository.savePlaces(id, places.countryKey(), places.areaMode() ? places.listed() : List.of(),
                 places.indexKeys());
         // a new area list can change a campaign's country and places: the audit log notes it (nothing when unchanged)
@@ -122,7 +136,7 @@ public class RecheckService {
                 ? places.listed().stream().filter(l -> l.level() > 0).map(PlaceResolver.Listed::key).toList() : List.of();
         auditLog.campaignSaved(id,
                 org.egov.calendar.service.audit.CampaignDiff.Snapshot.of(c, codes,
-                        listed.stream().map(PlaceResolver.Listed::key).toList()),
+                        saved.stream().map(PlaceResolver.Listed::key).toList()),
                 org.egov.calendar.service.audit.CampaignDiff.Snapshot.of(
                         c.toBuilder().countryKey(places.countryKey()).build(), codes, areasAfter),
                 org.egov.calendar.service.audit.Actor.system(), c.getSourceSystem(), places.countryKey());
@@ -142,7 +156,11 @@ public class RecheckService {
         }
         ClashService.Resolved resolved = refreshPlaces(id);
         PlaceResolver.Places places = resolved.places();
-        ClashService.CheckRun run = clashService.run(requestInfo, details(c), resolved, id, false, Integer.MAX_VALUE);
+        if (places.listed().isEmpty() && places.indexKeys().isEmpty()) {
+            // its places could not be worked out again: its saved places and flags stay as they are
+            return new int[]{0, 0};
+        }
+        ClashService.CheckRun run = clashService.run(requestInfo, details(c), resolved, id, Integer.MAX_VALUE);
         List<UUID> closedIds = savedClashService.recordForCampaign(id, TelemetryService.scope(places.countryKey()),
                 status, run.response().getResults(), run.complete());
         return new int[]{run.response().getResults().size(), closedIds.size()};

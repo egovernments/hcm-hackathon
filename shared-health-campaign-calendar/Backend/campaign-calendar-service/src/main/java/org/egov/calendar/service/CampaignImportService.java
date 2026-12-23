@@ -80,7 +80,7 @@ public class CampaignImportService {
                     return row(e, Action.ALREADY_IN_CALENDAR).build();
                 }
                 earlier.add(c);
-                return row(e, Action.WOULD_ADD).flags(clashService.check(null, details, false).getResults().size()).build();
+                return row(e, Action.WOULD_ADD).flags(clashService.check(null, details).getResults().size()).build();
             }
             CampaignCalendarResponse saved = campaignService.addToCalendar(null, details, user);
             return row(e, Action.ADDED).campaignId(saved.getCampaign().getId())
