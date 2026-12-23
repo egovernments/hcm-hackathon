@@ -1,9 +1,10 @@
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { MAX_ENTRIES, MAX_QUESTION, readForm, replyTo } from "./lib/ask.js";
-import { CATEGORIES } from "./lib/categories.js";
-import { COLUMNS, STATUSES, districtFinder, readCampaignCsv, validateCampaign } from "./lib/csv.js";
+import { CATEGORIES, hcmTypeOf } from "./lib/categories.js";
+import { COLUMNS, STATUSES, districtFinder, readCampaignCsv, readLink, validateCampaign } from "./lib/csv.js";
 import { addDays, dayInZone, daysBetween, isDay } from "./lib/dates.js";
+import { HcmRefused } from "./lib/hcm.js";
 import { buildIcs } from "./lib/ics.js";
 import { orgTopic } from "./lib/notify.js";
 import { SHARED, activeRoundOf, actsFor, termsOf, withRounds } from "./lib/rounds.js";
@@ -47,7 +48,7 @@ const createLimiter = (limit, windowMs, message = "Too many attempts. Try again 
   };
 };
 
-export const createApp = ({ store, notifier, config, sync = null, syncState = {}, readQuestion = null, now = () => Date.now() }) => {
+export const createApp = ({ store, notifier, config, sync = null, syncState = {}, readQuestion = null, createDraft = null, now = () => Date.now() }) => {
   const today = () => dayInZone(now(), config.timeZone);
   const limitSignIn = createLimiter(10, 600000), limitMail = createLimiter(5, 600000), limitJoin = createLimiter(5, 600000);
   // Each question costs money: a limit for one person, and one for everybody together
@@ -85,7 +86,7 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     return {
       partnersActive: new Set(partner.map((c) => c.orgId)).size, campaigns: campaigns.length,
       outsideHcmPercent: share(partner.length, campaigns.length),
-      freshPercent: share(partner.filter((c) => now() - c.updated < FRESH_DAYS * 86400000).length, partner.length), freshDays: FRESH_DAYS,
+      freshPercent: share(partner.filter((c) => c.inHcm || now() - c.updated < FRESH_DAYS * 86400000).length, partner.length), freshDays: FRESH_DAYS,
       overlapsFlagged: flagged.length, overlapsActedBeforeStart: acted.length, jointRounds: rounds.filter((r) => ["agreed", "done"].includes(r.status)).length,
       emailSubscribers: store.one("SELECT count(*) n FROM subscribers WHERE confirmed = 1").n, alertsSent: count("alert_sent"), icsDownloads: count("ics_fetched"), imports: count("import_saved"), questions: count("question_asked"),
     };
@@ -100,6 +101,15 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       const existing = store.one("SELECT org_id FROM campaigns WHERE id = ?", id);
       if (!existing) throw new HttpError(404, "Campaign not found");
       if (existing.org_id !== org.id) throw new HttpError(403, "Only the organisation that owns a campaign can change it");
+      if (sending.has(id)) throw new HttpError(409, "This campaign is being sent to HCM. Try again in a minute.");
+      if (store.hcmRequests().get(id)?.reference) {
+        // HCM does not hold the microplan link, so the owner can still change that and nothing else
+        if (Object.keys(input).join() !== "microplan") throw new HttpError(409, "This campaign is now in HCM. Change it there.");
+        const typed = String(input.microplan ?? "").trim(), link = typed && readLink(typed);
+        if (link === null) throw new HttpError(400, "Microplan link must be a full address that starts with https://");
+        store.run("UPDATE campaigns SET microplan = ? WHERE id = ?", link, id);
+        return { id, result: "updated" };
+      }
     }
     const { errors, value } = validateCampaign(input, districtFinder(store.districts()), today());
     if (errors) throw new HttpError(400, errors.join(". "), { errors });
@@ -117,6 +127,59 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     if (!store.confirmCampaign(org.id, id)) throw new HttpError(403, "Only the organisation that owns a campaign can confirm it");
     store.log("campaign_confirmed", org.id);
     return { ok: true };
+  };
+
+  /* A draft in HCM: the owner asks, a coordinator creates it. */
+  const sending = new Set(); // so that pressing twice makes one draft
+  const hcmProblem = (c) => (!hcmTypeOf(c.category) ? `HCM has no campaign type for ${c.category}.` : c.name.length < 2 ? "HCM needs a longer name." : c.start <= today() ? "HCM needs a start date after today." : c.end <= c.start ? "HCM needs an end date after the start date." : null);
+  const canRun = (c) => ["planned", "confirmed"].includes(c.status) && c.end >= today();
+  /** What the owner and coordinators see about it. Everyone else sees only the number of a finished one. */
+  const hcmState = (org, c, request) => {
+    if (!createDraft || !org || c.source === "HCM" || c.inHcm || !canRun(c) || (org.id !== c.orgId && org.role !== "coordinator") || (!request && !hcmTypeOf(c.category))) return {};
+    return { hcm: { status: request?.status ?? null, by: request?.by, reason: request?.reason, at: request?.at, problem: hcmProblem(c) } };
+  };
+  const onHcm = async (org, id, body) => {
+    if (!createDraft) throw new HttpError(503, "This server is not connected to HCM");
+    const campaign = store.campaigns().find((c) => c.id === id);
+    if (!campaign) throw new HttpError(404, "Campaign not found");
+    const asked = store.hcmRequests().get(id)?.status === "asked";
+    if (campaign.inHcm) throw new HttpError(409, `This campaign is already in HCM: ${campaign.inHcm}`);
+    if (sending.has(id)) throw new HttpError(409, "The draft is already being created");
+    if (["ask", "withdraw"].includes(body.action)) {
+      if (campaign.orgId !== org.id || campaign.source === "HCM") throw new HttpError(403, "Only the organisation that owns a campaign can ask for this");
+      if (body.action === "withdraw") { if (asked) store.dropHcmRequest(id); return { ok: true }; }
+      if (asked) return { ok: true };
+    } else if (["create", "decline"].includes(body.action)) {
+      if (org.role !== "coordinator") throw new HttpError(403, "Only a coordinator can answer this");
+      if (!asked) throw new HttpError(409, "No one is asking for this any more");
+    } else throw new HttpError(400, "Unknown action");
+    if (body.action === "decline") {
+      if (!text(body.reason)) throw new HttpError(400, "Say why, so the owner knows what to do next");
+      store.setHcmRequest(id, "declined", org.name, text(body.reason));
+      store.log("hcm_draft_declined", org.id);
+      alertSoon();
+      return { ok: true };
+    }
+    const problem = canRun(campaign) ? hcmProblem(campaign) : "This campaign is over or cancelled.";
+    if (problem) throw new HttpError(400, problem);
+    if (body.action === "ask") {
+      store.setHcmRequest(id, "asked", org.name);
+      store.log("hcm_draft_asked", org.id);
+      alertSoon();
+      return { ok: true };
+    }
+    sending.add(id);
+    try {
+      const reference = await createDraft(campaign);
+      store.joinHcm(id, reference, org.name);
+      store.log("hcm_draft_created", org.id);
+      changed();
+      return { reference };
+    } catch (e) {
+      if (e instanceof HcmRefused) throw new HttpError(409, e.message);
+      console.error("HCM draft failed:", e.message, (e.codes || []).join());
+      throw new HttpError(502, "HCM did not answer as expected, so nothing has changed here. Try again in a few minutes. It will not be created twice.");
+    } finally { sending.delete(id); }
   };
 
   const text = (v) => String(v ?? "").trim().slice(0, 300);
@@ -224,7 +287,8 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
     "GET /api/campaigns": ({ org }) => {
       const links = org ? store.microplans() : new Map();
       const partners = new Set(org ? store.rounds(today()).filter((r) => r.agreedAt && r.status !== "ended" && r.accepted.some((m) => m.campaign.orgId === org.id)).flatMap((r) => r.accepted.map((m) => m.campaignId)) : []);
-      return { campaigns: store.campaigns().map((c) => (links.has(c.id) && (org.role === "coordinator" || c.orgId === org.id || partners.has(c.id)) ? { ...c, microplan: links.get(c.id) } : c)) };
+      const requests = store.hcmRequests();
+      return { campaigns: store.campaigns().map((c) => ({ ...c, ...hcmState(org, c, requests.get(c.id)), ...(links.has(c.id) && (org.role === "coordinator" || c.orgId === org.id || partners.has(c.id)) ? { microplan: links.get(c.id) } : {}) })) };
     },
     "GET /api/rounds": () => ({ rounds: store.rounds(today()).filter((r) => r.members.length > 1).map(openRound) }),
     "POST /api/rounds": ({ org, body }) => proposeRound(requireOrg(org), body),
@@ -397,8 +461,9 @@ export const createApp = ({ store, notifier, config, sync = null, syncState = {}
       else {
         const edit = method === "PUT" && /^\/api\/campaigns\/([\w-]+)$/.exec(url.pathname);
         const confirm = method === "POST" && /^\/api\/campaigns\/([\w-]+)\/confirm$/.exec(url.pathname);
+        const hcm = method === "POST" && /^\/api\/campaigns\/([\w-]+)\/hcm$/.exec(url.pathname);
         const onRound = method === "POST" && /^\/api\/rounds\/([\w-]+)\/(answer|invite)$/.exec(url.pathname);
-        const route = onRound ? ({ org, body }) => (onRound[2] === "answer" ? answerRound : inviteToRound)(requireOrg(org), onRound[1], body) : confirm ? ({ org }) => confirmOne(requireOrg(org), confirm[1]) : edit ? ({ org, body }) => saveOne(requireOrg(org), body, edit[1]) : routes[`${method} ${url.pathname}`];
+        const route = onRound ? ({ org, body }) => (onRound[2] === "answer" ? answerRound : inviteToRound)(requireOrg(org), onRound[1], body) : hcm ? ({ org, body }) => onHcm(requireOrg(org), hcm[1], body) : confirm ? ({ org }) => confirmOne(requireOrg(org), confirm[1]) : edit ? ({ org, body }) => saveOne(requireOrg(org), body, edit[1]) : routes[`${method} ${url.pathname}`];
         if (!route) throw new HttpError(404, "Not found");
         if (method !== "GET") {
           // A JSON content type cannot be sent by another site's form, and the cookie is SameSite=Strict
