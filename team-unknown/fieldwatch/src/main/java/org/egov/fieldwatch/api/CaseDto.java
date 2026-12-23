@@ -35,8 +35,8 @@ public final class CaseDto {
     public record LaneCount(Lane lane, long cases, long flags) {}
 
     @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
-    public record Item(long id, int rowVersion, String ruleId, String title, String workerRef, BigDecimal measured, BigDecimal threshold, String status,
-                       boolean canAct) {}
+    public record Item(long id, int rowVersion, String ruleId, String title, String workerRef, @Schema(description = Dto.WORKER_NAME_HELP) String workerName,
+                       BigDecimal measured, BigDecimal threshold, String status, boolean canAct) {}
 
     /**
      * One line of the list. status is the earliest among the open flags, or FINISHED. innocentReason is the text of the rule with the
@@ -46,8 +46,8 @@ public final class CaseDto {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(name = "FlagCase")
     public record Case(Long id, Long flagId, String tenantId, Kind kind, Lane lane, List<String> ruleIds, String title, String severity, String status,
-                       String areaPath, LocalDate day, String workerRef, long openFlags, long workers, boolean escalated,
-                       BigDecimal measuredMin, BigDecimal measuredMax, BigDecimal threshold, Long ackDueAt, Long closeDueAt,
+                       String areaPath, LocalDate day, String workerRef, @Schema(description = Dto.WORKER_NAME_HELP) String workerName,
+                       long openFlags, long workers, boolean escalated, BigDecimal measuredMin, BigDecimal measuredMax, BigDecimal threshold, Long ackDueAt, Long closeDueAt,
                        boolean canAct, List<Move> allowedActions, Integer sampleFrom, String innocentReason, List<Long> sample, List<Item> flags) {}
 
     public record Page(List<Case> items, long total, List<LaneCount> lanes) {}

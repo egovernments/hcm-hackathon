@@ -106,9 +106,12 @@ the distributors, and keeps only the flags about that team. The engine then rais
 | `district_1`, `district_2` | 2, district supervisor | One LGA each | 3 health facility supervisors each |
 | `facility_1` ... `facility_6` | 1, field supervisor | One health facility each | 4 distributors each |
 | `tester` | 1 | The same health facility as `facility_1` | |
-| `distributor_01` ... `distributor_24` | No sign-in | Table `team_worker`, by pseudonym | |
+| `distributor_01` ... `distributor_24` | No sign-in | The first four belong to `facility_1`, the next four to `facility_2`, and so on | |
 
 A flag is escalated up to level 3. `national_1` sees every flag of the team but never has to act on one.
+
+HCM's records come to us with a pseudonym for each worker (`workerRef`), which stays the key. The API adds `workerName` when it knows a name, here
+from `team_worker`, and Ask FieldWatch understands that name. The AI gets neither. In production the name would come from HCM's project staff.
 
 - Optional: `FIELDWATCH_DEMO_LEVELS=four,three` names the boundary levels of field and district supervisors (from
   `FIELDWATCH_AREA_LEVELS`), for a state whose hierarchy differs. Unset, the rules in the table above apply.

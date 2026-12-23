@@ -30,8 +30,13 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class Asker {
     @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
-    public record FlagRow(long id, String title, String severity, String status, int level, String workerRef, String areaPath,
-                          LocalDate day, BigDecimal measured, BigDecimal threshold, String innocentReason) {}
+    public record FlagRow(long id, String title, String severity, String status, int level, String workerRef, String workerName, String areaPath,
+                          LocalDate day, BigDecimal measured, BigDecimal threshold, String innocentReason) {
+        /** What to call the worker, or null for a flag about an area. */
+        String worker() {
+            return workerName != null ? workerName : workerRef;
+        }
+    }
 
     /** name is a worker, an area, a supervisor, a problem, a day, a status, a severity or a dismissal reason. flagIds holds the newest ones. */
     @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
@@ -91,7 +96,7 @@ public class Asker {
      */
     public Answer ask(String question, List<String> earlier, Viewer viewer) {
         List<RuleName> rules = lookup.rules();
-        QuestionMask mask = new QuestionMask(lookup.places(viewer), rules.stream().map(RuleName::title).toList());
+        QuestionMask mask = new QuestionMask(lookup.places(viewer), lookup.workerNames(viewer), rules.stream().map(RuleName::title).toList());
         QuestionMask.Masked now = mask.mask(question);
         if (!now.hasSubject() && !now.unknownCodes().isEmpty()) {
             return said(new QuestionMask.Masked(null, List.of(), List.of(), List.of(), List.of(), List.of()), Show.OUTSIDE,

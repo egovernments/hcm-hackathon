@@ -28,7 +28,7 @@ function Flags({ flags }) {
           <Link to={`/flags/${f.id}`}>#{f.id} {f.title}</Link>
           <div className="tags"><SeverityTag severity={f.severity} /> <StatusTag status={f.status} /></div>
           <div className="fw-small">
-            {f.workerRef || "Whole area"} · {f.areaPath} · {formatDate(f.day)} · measured <b>{f.measured}</b>, limit {f.threshold}
+            {f.workerName || f.workerRef || "Whole area"} · {f.areaPath} · {formatDate(f.day)} · measured <b>{f.measured}</b>, limit {f.threshold}
           </div>
           <div className="fw-small fw-muted">Possible innocent reason: {f.innocentReason}</div>
         </li>

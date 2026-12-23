@@ -31,11 +31,14 @@ public final class Dto {
 
     public static final String NAME_HELP = "The name of the area, as the HCM app shows it. Null when HCM has none";
 
+    public static final String WORKER_NAME_HELP = "The name to show for the worker. Null when we have none: show workerRef then";
+
     public static final String PRIORITY_HELP = "FIRST, NORMAL or LATER, suggested by the AI agent for a flag nobody has started on. Null without a suggestion";
 
     public record FlagItem(long id, String title, String severity, String status, int level,
                            @Schema(description = TENANT_HELP) String tenant, String campaign, String workerRef,
-                           String areaPath, @Schema(description = NAME_HELP) String areaName, Instant eventAt, Instant ackDueAt,
+                           @Schema(description = WORKER_NAME_HELP) String workerName, String areaPath,
+                           @Schema(description = NAME_HELP) String areaName, Instant eventAt, Instant ackDueAt,
                            @JsonIgnore String ruleId, @JsonIgnore int rowVersion,
                            @Schema(description = PRIORITY_HELP) String priority, List<String> because) {}
 
@@ -49,13 +52,14 @@ public final class Dto {
 
     public record Flag(long id, String status, String severity, int level, int rowVersion, String title, String explanation,
                        String innocentReason, @Schema(description = TENANT_HELP) String tenant, String campaign,
-                       String workerRef, String areaPath, @Schema(description = NAME_HELP) String areaName, LocalDate day, RuleInfo rule,
+                       String workerRef, @Schema(description = WORKER_NAME_HELP) String workerName, String areaPath,
+                       @Schema(description = NAME_HELP) String areaName, LocalDate day, RuleInfo rule,
                        BigDecimal measured, BigDecimal threshold, @Schema(type = "object") JsonNode evidence,
                        @Schema(type = "object") JsonNode context, Instant eventAt, Instant detectedAt, Instant ackDueAt,
                        Instant closeDueAt, List<Move> allowedActions, List<TrailItem> trail,
                        @JsonIgnore Instant createdAt, @JsonIgnore Instant changedAt) {
         Flag withTrail(List<TrailItem> items) {
-            return new Flag(id, status, severity, level, rowVersion, title, explanation, innocentReason, tenant, campaign, workerRef,
+            return new Flag(id, status, severity, level, rowVersion, title, explanation, innocentReason, tenant, campaign, workerRef, workerName,
                     areaPath, areaName, day, rule, measured, threshold, evidence, context, eventAt, detectedAt, ackDueAt, closeDueAt, allowedActions, items,
                     createdAt, changedAt);
         }

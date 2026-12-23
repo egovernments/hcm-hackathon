@@ -45,6 +45,8 @@ public class Flag {
     /** Null when the flag is about an area. */
     @JsonInclude
     private String workerRef;
+    @Schema(description = Dto.WORKER_NAME_HELP)
+    private String workerName;
     private String areaPath;
     @Schema(description = Dto.NAME_HELP)
     private String areaName;
