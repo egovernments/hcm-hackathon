@@ -15,6 +15,7 @@ import org.egov.fieldwatch.checks.Rule;
 import org.egov.fieldwatch.checks.RuleVersion;
 import org.egov.fieldwatch.checks.RuleVersion.ProposedBy;
 import org.egov.fieldwatch.checks.RuleVersion.Status;
+import org.egov.fieldwatch.config.JsonText;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -103,16 +104,12 @@ public class RuleStore {
     }
 
     private void insert(RuleVersion v) {
-        try {
-            db.sql("""
-                    INSERT INTO rule_version (rule_id, version, body, status, proposed_by, based_on, reason, created_by)
-                    VALUES (:id, :version, :body::jsonb, :status, :by, :basedOn, :reason, :user)""")
-                    .param("id", v.rule().id()).param("version", v.rule().version()).param("body", mapper.writeValueAsString(v.rule()))
-                    .param("status", v.status().name()).param("by", v.proposedBy().name()).param("basedOn", v.basedOn())
-                    .param("reason", v.reason()).param("user", v.createdBy()).update();
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        db.sql("""
+                INSERT INTO rule_version (rule_id, version, body, status, proposed_by, based_on, reason, created_by)
+                VALUES (:id, :version, :body::jsonb, :status, :by, :basedOn, :reason, :user)""")
+                .param("id", v.rule().id()).param("version", v.rule().version()).param("body", JsonText.of(mapper, v.rule()))
+                .param("status", v.status().name()).param("by", v.proposedBy().name()).param("basedOn", v.basedOn())
+                .param("reason", v.reason()).param("user", v.createdBy()).update();
     }
 
     private RuleVersion version(ResultSet rs, int row) throws SQLException {

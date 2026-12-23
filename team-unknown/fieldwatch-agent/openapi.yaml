@@ -150,7 +150,7 @@ paths:
     post:
       summary: Choose the lookup for a supervisor's question
       description: |
-        The engine takes worker codes, flag numbers, areas and possible names out of the question first. The agent only chooses a lookup from a
+        The engine takes worker codes, flag numbers, areas, dates and possible names out of the question first. The agent only chooses a lookup from a
         fixed list. The engine runs it in the supervisor's own areas and writes the answer, which is never sent to the agent.
         Somebody is waiting for this one, so the engine asks once and does not try again.
       operationId: interpretQuestion
@@ -171,7 +171,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Lookup"}
-              example: {show: FLAGS, rules: [R-HOURS-01], state: ANY, severity: HIGH, escalated: false, days: 7, limit: 0, same: true}
+              example: {show: FLAGS, rules: [R-HOURS-01], state: ANY, severity: HIGH, escalated: false, overdue: false, days: 7, days_ago: 0, limit: 0, sort: USUAL, same: true}
         default: {$ref: "#/components/responses/Error"}
   /health:
     get:
@@ -420,15 +420,23 @@ components:
               title: {type: string, maxLength: 200}
     Lookup:
       type: object
-      required: [show, rules, state, severity, escalated, days, limit, same]
+      required: [show, rules, state, severity, escalated, overdue, days, days_ago, limit, sort, same]
       properties:
-        show: {type: string, enum: [FLAGS, WORKERS, AREAS, PROBLEMS, DISMISSAL_REASONS, NOTHING]}
+        show:
+          type: string
+          enum: [FLAGS, WORKERS, AREAS, SUBAREAS, SUPERVISORS, PROBLEMS, DAYS, STATUSES, SEVERITIES, DISMISSAL_REASONS, OUTSIDE, NOTHING]
+          description: |
+            What to list. SUBAREAS are the user's own areas, or those inside the area asked about, SUPERVISORS those who report to the user. OUTSIDE is about supervisors at
+            the same level or above, or another campaign: the engine shows nothing of them, whatever the agent chooses.
         rules: {type: array, maxItems: 200, items: {type: string}, description: Some of the rules that were sent. Empty for all. The engine leaves out unknown ones}
         state: {type: string, enum: [ANY, OPEN, NOT_STARTED, IN_REVIEW, CONFIRMED, CLOSED, DISMISSED]}
         severity: {type: string, enum: [ANY, HIGH, MEDIUM, LOW]}
         escalated: {type: boolean}
-        days: {type: integer, minimum: 0, description: "Only the newest days: 1 is today. 0 when no time is named"}
+        overdue: {type: boolean, description: Only flags past their deadline}
+        days: {type: integer, minimum: 0, description: "How many days, counted back from days_ago: 1 is one day. 0 when no time is named"}
+        days_ago: {type: integer, minimum: 0, description: "The last of these days: 0 is today, 1 is yesterday"}
         limit: {type: integer, minimum: 0, description: How many rows. 0 when the question does not say}
+        sort: {type: string, enum: [USUAL, NEWEST, OLDEST, LARGEST, FEWEST], description: LARGEST is farthest from the limit}
         same: {type: boolean, description: "Still about the same worker, area or flag as an earlier question, which only the engine knows"}
     Health:
       type: object

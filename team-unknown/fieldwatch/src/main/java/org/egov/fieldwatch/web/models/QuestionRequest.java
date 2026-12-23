@@ -39,7 +39,8 @@ public class QuestionRequest implements RequestInfoHolder {
         @Size(max = 3)
         private List<@NotNull @Size(max = 300) String> earlier;
 
-        @Size(max = 20)
+        /** An area can be part of the id, so it may be long. */
+        @Size(max = 500)
         private String readyMade;
     }
 }

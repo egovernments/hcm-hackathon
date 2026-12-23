@@ -11,7 +11,14 @@ import { formatDate } from "../utils/format.js";
 import { Button, Notice, SeverityTag, StatusTag } from "./ui.jsx";
 import "../styles/ask.css";
 
-const GROUP_HEAD = { WORKERS: "Worker", AREAS: "Area", PROBLEMS: "Problem", DISMISSAL_REASONS: "Reason" };
+const GROUP_HEAD = {
+  WORKERS: "Worker", AREAS: "Area", SUBAREAS: "Area", SUPERVISORS: "Supervisor", PROBLEMS: "Problem", DAYS: "Day", STATUSES: "Status", SEVERITIES: "Severity",
+  DISMISSAL_REASONS: "Reason",
+};
+const groupName = {
+  DISMISSAL_REASONS: (name) => REASONS[name] || name, DAYS: (name) => formatDate(name),
+  STATUSES: (name) => <StatusTag status={name} />, SEVERITIES: (name) => <SeverityTag severity={name} />,
+};
 
 function Flags({ flags }) {
   return (
@@ -31,20 +38,21 @@ function Flags({ flags }) {
 }
 
 function Groups({ show, groups }) {
-  const kinds = show === "WORKERS" || show === "AREAS";
+  const kinds = ["WORKERS", "AREAS", "SUBAREAS"].includes(show);
   return (
     <div className="fw-table-wrap" tabIndex={0} role="region" aria-label="Result">
       <table className="fw-table">
-        <thead><tr><th scope="col">{GROUP_HEAD[show]}</th><th scope="col" className="r">Flags</th><th scope="col" className="r">High</th><th scope="col">Open one</th></tr></thead>
+        <thead><tr><th scope="col">{GROUP_HEAD[show]}</th><th scope="col" className="r">Flags</th><th scope="col" className="r">High</th><th scope="col" className="r">Overdue</th><th scope="col">Open one</th></tr></thead>
         <tbody>
           {groups.map((g) => (
             <tr key={g.name}>
               <th scope="row">
-                {(show === "DISMISSAL_REASONS" && REASONS[g.name]) || g.name}
+                {groupName[show]?.(g.name) ?? g.name}
                 {kinds && <div className="fw-small fw-muted">{g.problems.join("; ")}</div>}
               </th>
               <td className="r">{g.flags}</td>
               <td className="r">{g.high}</td>
+              <td className="r">{g.overdue ?? 0}</td>
               <td>{g.flagIds.slice(0, 3).map((id) => <Link key={id} to={`/flags/${id}`} aria-label={`Flag ${id}`}>#{id} </Link>)}</td>
             </tr>
           ))}
@@ -54,7 +62,15 @@ function Groups({ show, groups }) {
   );
 }
 
-function Answer({ a }) {
+function Buttons({ questions, disabled, pick }) {
+  return (
+    <div className="fw-ask-ready">
+      {questions.map((s) => <button key={s.id} type="button" className="fw-btn small" disabled={disabled} onClick={() => pick(s)}>{s.text}</button>)}
+    </div>
+  );
+}
+
+function Answer({ a, next }) {
   const rows = a.flags.length + a.groups.length;
   return (
     <>
@@ -68,6 +84,7 @@ function Answer({ a }) {
       {a.flags.length > 0 && <Flags flags={a.flags} />}
       {a.groups.length > 0 && <Groups show={a.show} groups={a.groups} />}
       {a.total > rows && rows > 0 && <p className="fw-small fw-muted">Showing {rows} of {a.total}.</p>}
+      {next}
       <p className="fw-ask-sent fw-small">
         {a.sentToAi == null ? "No AI was used for this answer." : <>The AI read only this, and the names of our rules: <q>{a.sentToAi}</q></>}
       </p>
@@ -75,7 +92,7 @@ function Answer({ a }) {
   );
 }
 
-function AskPanel({ info, talk, setTalk, onClose }) {
+function AskPanel({ info, refresh, talk, setTalk, onClose }) {
   const [question, setQuestion] = useState("");
   const input = useRef(null);
   const last = useRef(null);
@@ -83,7 +100,7 @@ function AskPanel({ info, talk, setTalk, onClose }) {
   const ask = useAnswer();
   const { typed } = info;
 
-  useEffect(() => { input.current?.focus(); }, []);
+  useEffect(() => { input.current?.focus(); refresh(); }, []); // the ready-made questions follow the flags, so they are read again each time
   useEffect(() => { last.current?.scrollIntoView?.({ block: "start" }); }, [talk]);
 
   const send = async (text, body) => {
@@ -97,7 +114,7 @@ function AskPanel({ info, talk, setTalk, onClose }) {
     }
   };
   const pick = (s) => {
-    if (typed) {
+    if (typed && ready.current.open) {
       ready.current.open = false;
       ready.current.querySelector("summary").focus();
     }
@@ -130,7 +147,8 @@ function AskPanel({ info, talk, setTalk, onClose }) {
         {talk.map((t, i) => (
           <article key={t.key} ref={i === talk.length - 1 ? last : null} aria-label={t.text}>
             <p className="you"><span className="fw-sr">You asked: </span>{t.text}</p>
-            {t.answer ? <Answer a={t.answer} /> : t.error ? <Notice tone="error">{t.error}</Notice> : <p className="fw-muted">Looking it up…</p>}
+            {t.answer ? <Answer a={t.answer} next={i === talk.length - 1 && t.answer.next?.length > 0 && <Buttons questions={t.answer.next} disabled={ask.isPending} pick={pick} />} />
+              : t.error ? <Notice tone="error">{t.error}</Notice> : <p className="fw-muted">Looking it up…</p>}
           </article>
         ))}
       </div>
@@ -138,11 +156,7 @@ function AskPanel({ info, talk, setTalk, onClose }) {
         {/* Folded once a talk has started, so a small screen has room for the answer. */}
         <details ref={ready} open={!typed || talk.length === 0}>
           <summary>Ready-made questions</summary>
-          <div className="fw-ask-ready">
-            {info.Questions.map((s) => (
-              <button key={s.id} type="button" className="fw-btn small" disabled={ask.isPending} onClick={() => pick(s)}>{s.text}</button>
-            ))}
-          </div>
+          <Buttons questions={info.Questions} disabled={ask.isPending} pick={pick} />
         </details>
         {typed && (
           <form onSubmit={submit}>
@@ -152,7 +166,7 @@ function AskPanel({ info, talk, setTalk, onClose }) {
                 onChange={(e) => setQuestion(e.target.value)} />
               <Button variation="primary" type="submit" label="Ask" disabled={!question.trim() || ask.isPending} />
             </div>
-            <p id="fw-ask-hint" className="fw-small fw-muted">Please leave out people&apos;s names. A flag is a reason to look, not proof.</p>
+            <p id="fw-ask-hint" className="fw-small fw-muted">Ask anything about this campaign in your areas and below. Please leave out people&apos;s names. A flag is a reason to look, not proof.</p>
           </form>
         )}
       </footer>
@@ -162,7 +176,7 @@ function AskPanel({ info, talk, setTalk, onClose }) {
 
 /** The header button and its panel, for the page shell to place. */
 export function useAsk(signedIn = true) {
-  const { data: info } = useQuestions(signedIn); // null when the engine does not have the call yet; the button is then hidden
+  const { data: info, refetch } = useQuestions(signedIn); // null when the engine does not have the call yet; the button is then hidden
   const [open, setOpen] = useState(false);
   const [talk, setTalk] = useState([]); // { key, text, answer, error }, kept while the panel is closed
   const button = useRef(null);
@@ -176,6 +190,6 @@ export function useAsk(signedIn = true) {
         <span aria-hidden="true">Ask</span>
       </button>
     ),
-    panel: open ? <AskPanel info={info} talk={talk} setTalk={setTalk} onClose={close} /> : null,
+    panel: open ? <AskPanel info={info} refresh={refetch} talk={talk} setTalk={setTalk} onClose={close} /> : null,
   };
 }
