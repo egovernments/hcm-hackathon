@@ -12,7 +12,7 @@ from app.cache import TreeCache
 from app.db import ReadOnlyDatabase
 from app.errors import CrosswalkError
 from app.hcm import HcmSource
-from app.records import Observer, SeedRecords
+from app.records import Observer, RoutedRecords, SeedRecords
 from app.records_db import PostgresRecords
 from app.schemas import (
     CompareRequest,
@@ -23,23 +23,31 @@ from app.schemas import (
 )
 from app.service import Crosswalk
 from app.settings import DEPLOY_FILE, Settings, load_settings
-from app.sources import BoundarySource, SeedSource
-from app.tree_db import DatabaseTrees, RoutedSource
+from app.sources import BoundarySource, RoutedSource, SeedSource, seed_tenants
+from app.tree_db import DatabaseTrees
 
 
 def create_app(settings: Settings | None = None, source: BoundarySource | None = None) -> FastAPI:
     settings = settings or load_settings(deploy_file=DEPLOY_FILE)
     logging.basicConfig(level=settings.log_level)
     database = ReadOnlyDatabase(settings)
+    seed, seed_records = SeedSource(settings.seed_dir), SeedRecords(settings.seed_dir)
+    # Tenants answered from the seed files: all there are when there is no HCM, and with HCM
+    # only when the setting keeps them available.
+    served = not settings.live or settings.seed_with_hcm
+    made_up = seed_tenants(settings.seed_dir) if served else frozenset()
+    records = seed_records
     if source is None and settings.live:
-        source = HcmSource(settings)
-        if settings.database_tenants:
-            source = RoutedSource(settings, source, DatabaseTrees(settings, database, source))
-    source = source or SeedSource(settings.seed_dir)
+        hcm = HcmSource(settings)
+        copies = DatabaseTrees(settings, database, hcm)
+        routes = dict.fromkeys(settings.database_tenants, copies)
+        routes.update(dict.fromkeys(made_up, seed))  # a seed tenant is never real
+        source = RoutedSource(hcm, routes) if routes else hcm
+        records = RoutedRecords(
+            PostgresRecords(settings, database), dict.fromkeys(made_up, seed_records)
+        )
+    source = source or seed
     cache = TreeCache(settings.tree_cache_max_trees, settings.tree_cache_seconds)
-    records = (
-        PostgresRecords(settings, database) if settings.live else SeedRecords(settings.seed_dir)
-    )
     service = Crosswalk(settings, source, cache, Observer(settings, records))
     app = FastAPI(title="Boundary crosswalk", version="0.1.0")
 
@@ -69,6 +77,8 @@ def create_app(settings: Settings | None = None, source: BoundarySource | None =
         return {
             "status": "ok",
             "dataFrom": source.name,
+            # Made-up tenants answered from the seed files, with no sign-in asked.
+            "seedTenants": sorted(made_up),
             "cachedTrees": len(cache.keys()),
             "cacheHits": cache.hits,
             "treeLoads": cache.loads,

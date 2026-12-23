@@ -148,6 +148,30 @@ class SeedRecords:
         ]
 
 
+class RoutedRecords:
+    """One records source per tenant: the default for most, another for the tenants named."""
+
+    def __init__(self, default: RecordsSource, routes: dict[str, RecordsSource]) -> None:
+        self._default = default
+        self._routes = routes
+        self.name = default.name
+
+    def _for(self, tenant: str) -> RecordsSource:
+        return self._routes.get(tenant, self._default)
+
+    def has(self, tenant: str) -> bool:
+        return self._for(tenant).has(tenant)
+
+    def bins(self, tenant: str, codes: list[str]) -> Iterable[Bin]:
+        return self._for(tenant).bins(tenant, codes)
+
+    def near(self, tenant: str, codes: list[str], box: Box) -> Iterable[tuple[str, float, float]]:
+        return self._for(tenant).near(tenant, codes, box)
+
+    def task_bins(self, tenant: str, project_ids: list[str], span: Span) -> Iterable[TaskRow]:
+        return self._for(tenant).task_bins(tenant, project_ids, span)
+
+
 class Observer:
     """Summaries per (tenant, code), read in batches and kept for a limited time."""
 

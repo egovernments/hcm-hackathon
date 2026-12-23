@@ -21,6 +21,7 @@ def test_health_says_where_the_data_comes_from(client):
     assert client.get("/health").json() == {
         "status": "ok",
         "dataFrom": "seed",
+        "seedTenants": ["demo"],
         "cachedTrees": 0,
         "cacheHits": 0,
         "treeLoads": 0,

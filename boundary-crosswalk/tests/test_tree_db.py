@@ -4,8 +4,9 @@ from app.cache import TreeCache
 from app.errors import CrosswalkError
 from app.schemas import CompareRequest, FootprintRequest
 from app.service import Crosswalk
+from app.sources import RoutedSource
 from app.tree import build_tree
-from app.tree_db import DatabaseTrees, RoutedSource, nest
+from app.tree_db import DatabaseTrees, nest
 from tests.test_records_db import database
 from tests.test_service import CheckedSource
 
@@ -86,7 +87,8 @@ def test_an_unknown_hierarchy_type_is_not_found():
 
 def test_the_service_serves_copied_and_hcm_tenants_side_by_side():
     source, hcm, settings, seen = copied()
-    service = Crosswalk(settings, RoutedSource(settings, hcm, source), TreeCache(4, 60))
+    routed = RoutedSource(hcm, dict.fromkeys(settings.database_tenants, source))
+    service = Crosswalk(settings, routed, TreeCache(4, 60))
     sign_in = {"authToken": "administrator"}
     subject = {"hierarchyType": "AREAS", "code": "REGION"}
     for _ in range(2):  # the second time the tree is cached and the caller is checked again

@@ -38,6 +38,7 @@ class Settings:
     hcm_url: str
     hcm_timeout_seconds: float
     seed_dir: Path
+    seed_with_hcm: bool
     definitions_path: str
     relationships_path: str
     definitions_limit: int
@@ -196,6 +197,7 @@ def load_settings(
         hcm_url=values["HCM_URL"].rstrip("/"),
         hcm_timeout_seconds=_positive(values, "HCM_TIMEOUT_SECONDS", float),
         seed_dir=seed_dir if seed_dir.is_absolute() else ROOT / seed_dir,
+        seed_with_hcm=_switch(values, "SEED_WITH_HCM"),
         definitions_path=values["BOUNDARY_DEFINITIONS_PATH"],
         relationships_path=values["BOUNDARY_RELATIONSHIPS_PATH"],
         definitions_limit=_positive(values, "BOUNDARY_DEFINITIONS_LIMIT"),

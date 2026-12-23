@@ -84,39 +84,3 @@ class DatabaseTrees:
     ) -> list[dict]:
         self._gate(request_info)
         return self._projects.projects(tenant, ids, with_descendants)
-
-
-class RoutedSource:
-    """HCM for the tenants it serves, the database copy for the tenants named in settings."""
-
-    name = "hcm and database"
-
-    def __init__(self, settings: Settings, hcm: BoundarySource, copy: BoundarySource) -> None:
-        self._copied = settings.database_tenants
-        self._hcm = hcm
-        self._copy = copy
-
-    def _for(self, tenant: str) -> BoundarySource:
-        return self._copy if tenant in self._copied else self._hcm
-
-    def hierarchy_definitions(self, tenant: str, request_info: RequestInfo) -> list[dict]:
-        return self._for(tenant).hierarchy_definitions(tenant, request_info)
-
-    def relationships(self, tenant: str, hierarchy_type: str, request_info: RequestInfo) -> list:
-        return self._for(tenant).relationships(tenant, hierarchy_type, request_info)
-
-    def confirm_access(
-        self, tenant: str, hierarchy_type: str, top_level: str | None, request_info: RequestInfo
-    ) -> None:
-        self._for(tenant).confirm_access(tenant, hierarchy_type, top_level, request_info)
-
-    def confirm_records_access(self, tenant: str, request_info: RequestInfo) -> None:
-        self._for(tenant).confirm_records_access(tenant, request_info)
-
-    def boundaries(self, tenant: str, codes: list[str], request_info: RequestInfo) -> list[dict]:
-        return self._for(tenant).boundaries(tenant, codes, request_info)
-
-    def projects(
-        self, tenant: str, ids: list[str], with_descendants: bool, request_info: RequestInfo
-    ) -> list[dict]:
-        return self._for(tenant).projects(tenant, ids, with_descendants, request_info)

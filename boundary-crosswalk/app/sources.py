@@ -58,6 +58,50 @@ def safe_name(value: str, what: str) -> str:
     return value
 
 
+def seed_tenants(seed_dir: Path) -> frozenset[str]:
+    """The tenants the seed folder holds: one folder each."""
+    if not seed_dir.is_dir():
+        return frozenset()
+    return frozenset(
+        folder.name for folder in seed_dir.iterdir() if (folder / "definitions.json").is_file()
+    )
+
+
+class RoutedSource:
+    """One source per tenant: the default for most, another for the tenants named."""
+
+    def __init__(self, default: BoundarySource, routes: dict[str, BoundarySource]) -> None:
+        self._default = default
+        self._routes = routes
+        names = [default.name, *(source.name for source in routes.values())]
+        self.name = " and ".join(dict.fromkeys(names))
+
+    def _for(self, tenant: str) -> BoundarySource:
+        return self._routes.get(tenant, self._default)
+
+    def hierarchy_definitions(self, tenant: str, request_info: RequestInfo) -> list[dict]:
+        return self._for(tenant).hierarchy_definitions(tenant, request_info)
+
+    def relationships(self, tenant: str, hierarchy_type: str, request_info: RequestInfo) -> list:
+        return self._for(tenant).relationships(tenant, hierarchy_type, request_info)
+
+    def confirm_access(
+        self, tenant: str, hierarchy_type: str, top_level: str | None, request_info: RequestInfo
+    ) -> None:
+        self._for(tenant).confirm_access(tenant, hierarchy_type, top_level, request_info)
+
+    def confirm_records_access(self, tenant: str, request_info: RequestInfo) -> None:
+        self._for(tenant).confirm_records_access(tenant, request_info)
+
+    def boundaries(self, tenant: str, codes: list[str], request_info: RequestInfo) -> list[dict]:
+        return self._for(tenant).boundaries(tenant, codes, request_info)
+
+    def projects(
+        self, tenant: str, ids: list[str], with_descendants: bool, request_info: RequestInfo
+    ) -> list[dict]:
+        return self._for(tenant).projects(tenant, ids, with_descendants, request_info)
+
+
 class SeedSource:
     """Reads the made-up dataset from files. Needs no server and checks no sign-in."""
 
