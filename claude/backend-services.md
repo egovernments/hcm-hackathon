@@ -155,7 +155,7 @@ Daily job that checks every campaign's rules per boundary (or per team) and save
 
 | File | Role |
 |---|---|
-| `insights-engine/engine/ruleset.py` | Loads a ruleset from a file or MDMS v2 (schema `HCM-INSIGHTS.Ruleset`, one record per campaign, else the `DEFAULT` record) and validates each rule |
+| `insights-engine/engine/ruleset.py` | Loads a ruleset from a file or MDMS v2 (schema in `MDMS_SCHEMA_CODE`, one record per campaign, else the `DEFAULT` record; in the shared `HCM.NBA_RULES` these are `INSIGHTS.<campaign number>` and `INSIGHTS.DEFAULT`) and validates each rule |
 | `insights-engine/engine/sqlgen.py` | Turns a rule into a ClickHouse query from `metrics/<subject>/<METRIC>.sql`; values are bound parameters; some metrics are blocked |
 | `insights-engine/engine/clickhouse.py` | Runs a query over the ClickHouse HTTP interface |
 | `insights-engine/engine/evaluate.py` | Turns query rows into insights: evidence, action, days flagged, cleared |

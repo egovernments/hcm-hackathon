@@ -4,6 +4,7 @@
 
 - Engine: health-campaign-services/insights-engine, used as it is (python package `engine`).
   Rules: MDMS schema MDMS_SCHEMA_CODE (default HCM-INSIGHTS.Ruleset), one record per campaign, else the DEFAULT record.
+  In HCM.NBA_RULES, shared with recommendation-engine, only the records INSIGHTS.<campaign number> and INSIGHTS.DEFAULT.
   sqlgen.py turns each rule into a ClickHouse query.
 - Results: the nba tables of recommendation-engine (recommendation, facility_day, signal, run), which the app service and
   Superset read. run_engine inserts them straight into Postgres in one transaction (supervisor_next_best_action/db_store.py),

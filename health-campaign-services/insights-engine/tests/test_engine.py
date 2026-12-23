@@ -160,6 +160,27 @@ class Mdms(unittest.TestCase):
             self.assertEqual(ruleset.from_mdms("t", "CMP-A")["campaignNumber"], "CMP-A")
             self.assertEqual(ruleset.from_mdms("t", "CMP-B")["campaignNumber"], "DEFAULT")
 
+    def test_shared_schema_reads_only_the_insights_records(self):
+        import json
+        from io import BytesIO
+        # MDMS that ignores the filter: the DEFAULT records of the other engine must still be left out
+        stored = [{"code": "AZT.DEFAULT", "campaignNumber": "DEFAULT", "rules": ["other"]},
+                  {"code": "POLIO.DEFAULT", "campaignNumber": "DEFAULT", "rules": ["other"]},
+                  {"code": "INSIGHTS.CMP-A", "rules": ["own"]}, {"code": "INSIGHTS.DEFAULT", "rules": ["default"]}]
+        active = {"INSIGHTS.DEFAULT": True}
+
+        def reply(request, timeout):
+            return BytesIO(json.dumps({"mdms": [
+                {"isActive": active.get(d["code"], True), "data": d} for d in stored]}).encode())
+
+        env = {"MDMS_SEARCH_URL": "http://mdms/v2/_search", "MDMS_SCHEMA_CODE": "HCM.NBA_RULES"}
+        with patch("urllib.request.urlopen", reply), patch.dict(os.environ, env):
+            self.assertEqual(ruleset.from_mdms("t", "CMP-A")["rules"], ["own"])
+            self.assertEqual(ruleset.from_mdms("t", "CMP-B")["rules"], ["default"])
+            active["INSIGHTS.DEFAULT"] = False
+            with self.assertRaises(ruleset.RuleError):
+                ruleset.from_mdms("t", "CMP-B")
+
 
 class Databases(unittest.TestCase):
     @classmethod

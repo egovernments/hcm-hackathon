@@ -430,6 +430,7 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | Days in a row survive one missed run, and each stock product has its own count and its own row. | CLAUDE, to be confirmed |
 | 2026-12-23 | The DAG can be configured with one JSON Airflow Variable, `supervisor_nba_config`. It wins over the environment. `MDMS_SCHEMA_CODE` can be set in either (default `HCM-INSIGHTS.Ruleset`). | USER |
 | 2026-12-23 | Passwords are refused in that variable and stay in the environment, because everyone who can open the Variables page can read it. | CLAUDE |
+| 2026-12-23 | In `HCM.NBA_RULES` the insights-engine reads only the records with the code `INSIGHTS.<campaign number>` or `INSIGHTS.DEFAULT`, so the rules of `recommendation-engine` stay apart. | CLAUDE |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
