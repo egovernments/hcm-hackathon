@@ -18,11 +18,11 @@ Each corrected fault gets a test that would have caught it, in the same commit. 
 
 A file of code has at most 400 lines. Files that were longer when this rule began stand in `longer-files.json`, with their length. They can only get shorter.
 
-We finished some work before this rule began, and it isn't public yet. When it is, on or soon after 23 December 2026, we set the list once more to the lengths of that day. After that no number goes up.
+We finished some work before this rule began, and it isn't public yet. When a piece of it comes, on or soon after 23 December 2026, its files get the length they have then, once. After that no number goes up.
 
 - **What counts:** lines that aren't empty, comments too. A long line counts once for every 120 characters it begins. Many of our lines are very long, and joining lines shouldn't make a file look shorter.
 - **What doesn't:** data, texts, lock files, and what our tools write.
-- **When a listed file gets shorter,** `node ci/length.mjs --write` lowers its number. The command never raises one and never adds a file. That one update is made by hand, and its commit says why.
+- **When a listed file gets shorter,** `node ci/length.mjs --write` lowers its number. The command never raises one and never adds a file. That update is made by hand, and its commit says why.
 - **Not a reason to split:** we don't cut a file in two just for the number. We take out a part when it has a job of its own.
 
 Why 400: most of our files are far below it. In a longer one it is hard to see what a change touches.

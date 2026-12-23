@@ -105,6 +105,8 @@ What partner files can't promise yet: [PRIVACY.md](../../PRIVACY.md). Demo heade
     EXPORT_URL=http://... .venv/bin/python -m unittest ...    # test a copy on another port before replacing the live one
     .venv/bin/python render_local.py OUTDIR pdf,xlsx samples/daily-smc.json
 
+Two more test files, for figures held back from partners, exist but aren't published.
+
 ## The Superset on 8517
 
 Superset runs in its own container.
