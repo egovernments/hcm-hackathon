@@ -3,9 +3,10 @@
 Branch `dastak-dose-wording`, issue #276, PR into `dastak` (not merged).
 Three fixes from Sanjana's D1 runs. Before every commit, `npm run lint`,
 `npm run typecheck` and `npm test` passed (434 tests pass, 2 live tests
-skip). The live brain eval passes: 18/18 scenarios and HCM outcomes (the 15
-existing plus 3 new), fields and names 100%, SOP misses 10/10, round 2 7/7,
-avg 6.0 s, max 8.7 s.
+skip after the follow-up; 434 before it). The live brain eval passes: 19/19
+scenarios and HCM outcomes (the 15 existing plus 4 new), fields and names
+100%, SOP misses 11/11, round 2 7/7, avg 6.1 s, max 8.1 s (H11, against the
+8 s target; a known latency issue).
 
 **Not yet checked on the phone.**
 
@@ -30,6 +31,16 @@ avg 6.0 s, max 8.7 s.
    as before. With no clear photo and no words, the blocking line from point
    1 stays.
 
+4. **No dose line for a sick child** (follow-up). A child who is sick or
+   has fever and has no outcome yet no longer gets the blocking dose line.
+   The referral must-fix covers them. If the AI picked another scenario,
+   so the referral step is not open, the SOP's referral line ("record the
+   referral for {child}, with the reason.") is added in its place, so the
+   visit still blocks. "Dastak confirm" applies the same rule. A well
+   sibling still gets the dose line.
+5. **Spec.** `specs/smc-scenarios.md` no longer lists "Next visit date"
+   among the normal delivery messages.
+
 ## Eval cases added
 
 - `dose01_spoken_confirmation`: "she has swallowed it". Delivered, all
@@ -41,6 +52,15 @@ avg 6.0 s, max 8.7 s.
   delivery line; must fix "say when Nisha has swallowed today's dose, or why
   Nisha can't take it."
 
+- `sick01_fever_referral_not_said`: fever said, nothing about the dose or a
+  referral. Must fix "record the referral for Vikram, with the reason." and
+  no line mentioning the dose, swallowing or medicine.
+
+H8 sampled 30 times (round 1, with its photos): no dose line in any run, the
+referral must-fix in all 30, never all clear. In all 30 the AI marked Meera
+referred, so the dose line could not have appeared there before this fix
+either; `sick01` and the unit tests cover the case where it did.
+
 Control run, not in the eval: `dose02` without its photo still gets the
 blocking line, so the words alone are not enough.
 
@@ -50,6 +70,3 @@ blocking line, so the words alone are not enough.
   "dose watched" is one step per household.
 - The photo rule was tested with a drawing, not a real phone photo of a
   handover.
-- `specs/smc-scenarios.md` still lists "Next visit date" among the normal
-  delivery messages. Left unchanged, as this task was limited to the SOP
-  file, the prompt and the tests.

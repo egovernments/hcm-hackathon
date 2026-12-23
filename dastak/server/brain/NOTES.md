@@ -109,13 +109,14 @@ Nothing runs standalone; S1's server imports `analyseVisit`. Needs
 - `npm run eval:brain` — H1–H11, `breach01` and `live01` to `live03` against
   the real API, with the frames in `fixtures/frames/` (git-ignored; copy them
   in first). It prints where each round's wait goes. Last run 23 Dec 2026
-  (#276), `claude-sonnet-5-6`, 8 photos: 18/18 scenarios and outcomes, fields
-  and names 100%, SOP misses 10/10, round 2 7/7, avg 6.0 s, max 8.7 s.
+  (#276), `claude-sonnet-5-6`, 8 photos: 19/19 scenarios and outcomes, fields
+  and names 100%, SOP misses 11/11, round 2 7/7, avg 6.1 s, max 8.1 s.
 - `fixtures/` — H1–H11 from `specs/smc-scenarios.md`; `live01` to `live03`
   from phone test visits (`live02`: fever unanswered and no dose; `live03`:
   names in Hindi script); `dose01` to `dose03`, the three dose cases (said
   swallowed; handover photo plus "please give him the dose"; nothing said and
-  no clear photo). `dose02` and `dose03` carry a synthetic drawing (no
+  no clear photo); `sick01`, fever said with no dose or referral (referral
+  must-fix, no dose line). `dose02` and `dose03` carry a synthetic drawing (no
   people) in `capture.frames`, so they need no copied photos. Round 2 is sent as the whole transcript so far, as
   the phone does.
 
@@ -125,6 +126,9 @@ Nothing runs standalone; S1's server imports `analyseVisit`. Needs
   not at home, and the words are really there (`merge.ts`). Otherwise the
   child is at home with nothing said (`pending`, compact code `no`): no
   delivery line in the result, and a blocking gap (`lines.fields.outcome`).
+  A sick or feverish child never gets that dose line: the referral must-fix
+  covers them, and the SOP's referral line is added when the step is not
+  already open (the model picked another scenario). Confirm does the same.
 - **Fever unknown** (not asked, or asked and not answered) blocks for every
   child under five who is at home and not refused or referred. The line asks
   only for what is missing: the eligibility step's line when neither "well"
