@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime
 from typing import Any
 
@@ -15,7 +16,7 @@ from app.services.calculation.formulas import FormulaError, evaluate, lookups_us
 from app.services.calculation.numbers import PlanValue, calculate, sums_for
 from app.services.planning.fields import LARGEST, PlanFields
 from app.services.planning.rates import RateBook, missing_figures, template_rates
-from app.services.suggestions.vehicles import better_vehicle
+from app.services.suggestions.vehicles import VehicleOption, better_vehicle
 
 FIELDS = PlanFields(load_profile("llin_mass_campaign"))
 FIGURES = load_master_data("example_standard_figures")
@@ -266,5 +267,11 @@ def test_a_health_area_can_have_its_own_rate() -> None:
     ],
 )
 def test_better_vehicle(bales: float, mode: str, trips: float, expected: tuple[str, int] | None) -> None:
+    """Without costs (a template before L9): the fewest trips, as before."""
     capacities = {"tricycle": 22.0, "pickup": 22.0, "cart": None}
-    assert better_vehicle(bales, mode, trips, capacities, min_trips_saved=5) == expected
+    options = [
+        VehicleOption(v, math.ceil(bales / c) if c else None, None, True, None, v == mode)
+        for v, c in capacities.items()
+    ]
+    best = better_vehicle(options, trips, None, min_trips_saved=5, min_cost_saved=10_000)
+    assert (best and (best.vehicle, best.trips)) == expected

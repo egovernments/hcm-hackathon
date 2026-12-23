@@ -202,7 +202,11 @@ def test_rates_can_be_set_before_the_plan_is_built(client: TestClient, plan_id: 
 # ---------------------------------------------------------------- Accept
 def test_accept_runs_the_suggested_fix(plan: Plan) -> None:
     alpha, beta = plan.issues("transport_suggestion")
-    assert alpha["message"] == "Site Alpha 1: 24 bales by motorbike = 12 trips; tricycle needs 2."
+    # 2 trips x 2 x 10 km x 300 x 1.3 = 15,600; 12 x 2 x 10 x 150 x 1.3 = 46,800
+    assert alpha["message"] == (
+        "Site Alpha 1: 24 bales by motorbike = 12 trips; tricycle needs 2, "
+        "transport cost 15,600 instead of 46,800."
+    )
     assert (alpha["severity"], alpha["location_id"]) == ("info", plan.place("Site Alpha 1")["id"])
     decided = plan.decide(alpha, "accepted")
     assert decided.status_code == 200 and decided.json()["status"] == "accepted"
