@@ -80,6 +80,8 @@ module.exports = {
       "@egovernments/digit-ui-react-components": nm("@egovernments/digit-ui-react-components"),
       "@egovernments/digit-ui-svg-components": nm("@egovernments/digit-ui-svg-components"),
       "@src": path.resolve(__dirname, "src"),
+      // Shared reference data (codes, names, colours): ../master-data, read by the website and the services.
+      "@master-data": path.resolve(__dirname, "../master-data"),
     },
     fallback: {
       fs: false,

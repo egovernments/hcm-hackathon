@@ -4,15 +4,14 @@
  */
 const enConsole = {
   // Sign in
-  SHCC_CS_SIGN_IN_TITLE: "Sign in to add your campaigns",
-  SHCC_CS_SIGN_IN_LEAD:
-    "Anyone can see the calendar without signing in. Sign in to add your organisation's campaigns, so other organisations can plan around them.",
+  SHCC_CS_SIGN_IN_TITLE: "Sign in with Google",
+  SHCC_CS_SIGN_IN_LEAD: "Choose an account to continue to DIGIT Campaign Calendar.",
+  SHCC_CS_SIGN_IN_OFF_TITLE: "Not available yet",
+  SHCC_CS_CONTINUE_WITH_GOOGLE: "Continue with Google",
   SHCC_CS_SIGN_IN_OFF: "Partner sign-in is not set up on this calendar yet. You can still see every campaign on the public calendar.",
   SHCC_CS_SIGNING_IN: "Signing you in…",
   SHCC_CS_SIGN_IN_FAILED: "We could not sign you in. Try again.",
   SHCC_CS_SIGN_IN_NO_GOOGLE: "Google sign-in did not load. Check your connection and reload the page.",
-  SHCC_CS_SIGN_IN_PRIVACY: "We keep your name and email only to show which campaigns you added. We never see your Google password.",
-  SHCC_CS_BACK_TO_CALENDAR: "Back to the calendar",
 
   // Shell
   SHCC_CS_SKIP: "Skip to main content",

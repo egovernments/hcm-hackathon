@@ -1,0 +1,79 @@
+{
+  "moduleName": "campaign-calendar",
+  "Platforms": [
+    {
+      "code": "HCM",
+      "name": "Health Campaign Management (HCM)",
+      "labelKey": "SHCC_SOURCE_NAME_HCM",
+      "shortLabelKey": "SHCC_SOURCE_SHORT_HCM",
+      "sourceKind": "HCM",
+      "sourceSystems": [
+        "HCM"
+      ],
+      "order": 1,
+      "active": true
+    },
+    {
+      "code": "DHIS2",
+      "name": "DHIS2",
+      "labelKey": "SHCC_SOURCE_NAME_DHIS2",
+      "shortLabelKey": "SHCC_SOURCE_NAME_DHIS2",
+      "sourceKind": "OTHER_PLATFORM",
+      "sourceSystems": [
+        "DHIS2"
+      ],
+      "order": 2,
+      "active": true
+    },
+    {
+      "code": "COMMCARE",
+      "name": "CommCare",
+      "labelKey": "SHCC_SOURCE_NAME_COMMCARE",
+      "shortLabelKey": "SHCC_SOURCE_NAME_COMMCARE",
+      "sourceKind": "OTHER_PLATFORM",
+      "sourceSystems": [
+        "COMMCARE"
+      ],
+      "order": 3,
+      "active": true
+    },
+    {
+      "code": "REVEAL",
+      "name": "Reveal",
+      "labelKey": "SHCC_SOURCE_NAME_REVEAL",
+      "shortLabelKey": "SHCC_SOURCE_NAME_REVEAL",
+      "sourceKind": "OTHER_PLATFORM",
+      "sourceSystems": [
+        "REVEAL"
+      ],
+      "order": 4,
+      "active": true
+    },
+    {
+      "code": "OTHER",
+      "name": "Another platform",
+      "labelKey": "SHCC_SOURCE_NAME_OTHER",
+      "shortLabelKey": "SHCC_SOURCE_NAME_OTHER",
+      "sourceKind": "OTHER_PLATFORM",
+      "sourceSystems": [],
+      "order": 5,
+      "active": true
+    },
+    {
+      "code": "PAPER",
+      "name": "Paper or entered by hand",
+      "labelKey": "SHCC_SOURCE_NAME_PAPER",
+      "shortLabelKey": "SHCC_SOURCE_SHORT_PAPER",
+      "sourceKind": "PAPER",
+      "sourceSystems": [
+        "MANUAL",
+        "PAPER",
+        "FORM",
+        "SELF_REPORTED",
+        "CALENDAR"
+      ],
+      "order": 6,
+      "active": true
+    }
+  ]
+}

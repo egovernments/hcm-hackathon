@@ -5,6 +5,9 @@ const enDigitLibrary = require("./enDigitLibrary").default;
 const { registerBundledMessages } = require("./i18n");
 
 const srcDir = path.resolve(__dirname, "..");
+// master-data names the labels of disease groups and platforms (labelKey), so its lists count as using keys.
+const masterDataDir = path.resolve(__dirname, "../../../master-data");
+const masterDataFiles = fs.readdirSync(masterDataDir).filter((f) => f.endsWith(".json")).map((f) => path.join(masterDataDir, f));
 const sourceFiles = (dir) =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
@@ -14,7 +17,7 @@ const sourceFiles = (dir) =>
   });
 
 describe("bundled English messages", () => {
-  const usedKeys = new Set(sourceFiles(srcDir).flatMap((file) => fs.readFileSync(file, "utf8").match(/SHCC_[A-Z0-9_]+/g) || []));
+  const usedKeys = new Set([...sourceFiles(srcDir), ...masterDataFiles].flatMap((file) => fs.readFileSync(file, "utf8").match(/SHCC_[A-Z0-9_]+/g) || []));
 
   // Counted messages are KEY_ONE and KEY_MANY; the code names KEY.
   const has = (key) => key in en || (`${key}_ONE` in en && `${key}_MANY` in en);

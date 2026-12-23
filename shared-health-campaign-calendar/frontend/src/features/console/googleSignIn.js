@@ -28,7 +28,8 @@ export const loadGoogleScript = () => {
 export const renderGoogleButton = async (element, clientId, onIdToken) => {
   const google = await loadGoogleScript();
   google.accounts.id.initialize({ client_id: clientId, callback: (res) => res?.credential && onIdToken(res.credential) });
-  google.accounts.id.renderButton(element, { theme: "outline", size: "large", text: "signin_with", shape: "rectangular", width: 320 });
+  // "Continue with Google", the card's full width; Google shows "Continue as <name>" once it knows the account.
+  google.accounts.id.renderButton(element, { theme: "outline", size: "large", text: "continue_with", shape: "rectangular", width: element.clientWidth || 382 });
 };
 
 /** For tests: forget the loaded script. */

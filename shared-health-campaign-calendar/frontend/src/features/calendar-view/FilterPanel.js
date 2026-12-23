@@ -2,6 +2,7 @@ import { CheckBox, Dropdown, FilterCard, MultiSelectDropdown } from "@egovernmen
 import { Ico } from "./icons";
 import { DISEASES, SOURCES } from "./model";
 import { useCalendarText } from "./text";
+import { namesOnly } from "../../localization/enDigitLibrary";
 
 /**
  * One disease filter: DIGIT's CheckBox with its own label hidden, and the label drawn here.
@@ -76,7 +77,7 @@ const FilterPanel = ({ campaigns, base, filters, setFilter, filtersOn, onClearAl
               selected={countryOptions[0]}
               isSearchable
               ariaLabel={t("SHCC_FILTER_COUNTRY")}
-              t={(x) => x}
+              t={namesOnly(t)}
               select={(o) => o.key && onCountry(o.key)}
             />
           </section>

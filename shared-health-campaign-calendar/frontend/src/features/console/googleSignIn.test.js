@@ -47,7 +47,7 @@ describe("Google sign-in script", () => {
     const element = document.createElement("div");
     await renderGoogleButton(element, "client-1", onIdToken);
     const { initialize, renderButton } = window.google.accounts.id;
-    expect(renderButton).toHaveBeenCalledWith(element, expect.objectContaining({ text: "signin_with" }));
+    expect(renderButton).toHaveBeenCalledWith(element, expect.objectContaining({ text: "continue_with", width: 382 }));
     const { client_id: clientId, callback } = initialize.mock.calls[0][0];
     expect(clientId).toBe("client-1");
     callback({});

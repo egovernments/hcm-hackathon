@@ -162,6 +162,21 @@ describe("Globe", () => {
     expect(onPick).toHaveBeenCalledWith("AAA");
   });
 
+  it("waits, without throwing, while the canvas has no width (as while a page lays out or leaves)", () => {
+    Object.defineProperty(HTMLCanvasElement.prototype, "clientWidth", { configurable: true, get: () => 0 });
+    const ctx = fakeContext();
+    // Like a real canvas: a negative radius throws.
+    ctx.createRadialGradient = jest.fn((x0, y0, r0) => {
+      if (r0 < 0) throw new Error("IndexSizeError: The r0 provided is less than 0.");
+      return { addColorStop: () => {} };
+    });
+    HTMLCanvasElement.prototype.getContext = jest.fn(() => ctx);
+    renderGlobe();
+    expect(() => act(() => runFrames(3))).not.toThrow();
+    expect(ctx.createRadialGradient).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(1);
+  });
+
   it("stops drawing when it is removed", () => {
     const { unmount } = renderGlobe();
     unmount();

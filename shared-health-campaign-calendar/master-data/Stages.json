@@ -1,0 +1,25 @@
+{
+  "moduleName": "campaign-calendar",
+  "Stages": [
+    {
+      "code": "PLANNED",
+      "name": "Planned",
+      "datesFixed": false
+    },
+    {
+      "code": "CONFIRMED",
+      "name": "Confirmed",
+      "datesFixed": true
+    },
+    {
+      "code": "ONGOING",
+      "name": "Ongoing",
+      "datesFixed": true
+    },
+    {
+      "code": "COMPLETED",
+      "name": "Completed",
+      "datesFixed": true
+    }
+  ]
+}

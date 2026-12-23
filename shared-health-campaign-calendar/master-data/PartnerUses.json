@@ -1,0 +1,25 @@
+{
+  "moduleName": "campaign-calendar",
+  "PartnerUses": [
+    {
+      "code": "ADD",
+      "name": "Add campaign to DIGIT Campaign Calendar",
+      "active": true
+    },
+    {
+      "code": "FOLLOW",
+      "name": "Get updates on upcoming campaigns",
+      "active": true
+    },
+    {
+      "code": "SEE",
+      "name": "See campaigns in my countries",
+      "active": true
+    },
+    {
+      "code": "PLAN",
+      "name": "Plan my campaign dates",
+      "active": true
+    }
+  ]
+}
