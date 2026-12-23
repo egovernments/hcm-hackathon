@@ -55,6 +55,8 @@ export interface PhoneOptions {
 export class Phone {
   readonly exchanges: Exchange[] = [];
   readonly problems: string[] = [];
+  /** The voice line: each socket's open and close, and any message type that is not a transcript. Never text. */
+  readonly sockets: { at: number; event: string }[] = [];
   /** Test-log uploads (opened with ?log): when, and the JSON sent. */
   readonly uploads: { at: number; body: string }[] = [];
   private readonly browser: Browser;
@@ -125,6 +127,21 @@ export class Phone {
       if (response.url().endsWith('/api/voice/token') && response.status() !== 200) {
         this.problems.push(`voice token ${response.status()}`);
       }
+    });
+    this.page.on('websocket', (socket) => {
+      if (!/elevenlabs/.test(socket.url())) return;
+      const note = (event: string) => this.sockets.push({ at: Date.now(), event });
+      note('open');
+      const seen = new Set<string>();
+      socket.on('framereceived', ({ payload }) => {
+        if (typeof payload !== 'string') return;
+        const type = /"message_type"\s*:\s*"([a-z_]+)"/.exec(payload)?.[1] ?? 'unknown';
+        if (/transcript/.test(type) || seen.has(type)) return;
+        seen.add(type);
+        note(`message ${type}`);
+      });
+      socket.on('socketerror', () => note('socket error'));
+      socket.on('close', () => note('close'));
     });
     const site = new URL(this.options.baseUrl).origin;
     this.page.on('request', (request) => {

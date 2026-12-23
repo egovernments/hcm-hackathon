@@ -107,6 +107,8 @@ export interface VisitRecord {
   logUploads: string[];
   notes: string[];
   problems: string[];
+  /** The voice line during the visit: seconds since it opened, and the event. */
+  sockets?: { at: number; event: string }[];
 }
 
 export interface Check {

@@ -204,6 +204,9 @@ async function runVisit(
     logUploads: [],
     notes,
     problems: phone.problems.slice(firstProblem),
+    sockets: phone.sockets
+      .filter((e) => e.at >= openedAt)
+      .map((e) => ({ at: Math.round((e.at - openedAt) / 100) / 10, event: e.event })),
   };
 
   if (saved && visitId) {
