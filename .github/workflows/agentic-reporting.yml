@@ -66,6 +66,7 @@ jobs:
       fail-fast: false
       matrix:
         include:            # what each part installs, so that each keeps its own cache
+          - part: ci
           - part: data
           - part: field
           - part: access
@@ -129,6 +130,25 @@ jobs:
         run: '"$RUNNER_TEMP/gitleaks" dir . --config ci/gitleaks.toml --redact=100 --no-banner --verbose'
       - name: Every commit that main doesn't have, also what was removed again
         run: '"$RUNNER_TEMP/gitleaks" git .. --config ci/gitleaks.toml --redact=100 --no-banner --verbose --log-opts="origin/main..HEAD -- agentic-reporting"'
+
+  commits:
+    name: commit messages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1          # v7.0.1
+        with:
+          sparse-checkout: agentic-reporting
+          fetch-depth: 0             # the messages of the new commits, without the contents of the files
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce        # v7.2.0
+        with:
+          node-version: 24
+      - name: The new commits of this push
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: node ci/commits.mjs "$BEFORE"
 
   dependencies:
     runs-on: ubuntu-24.04

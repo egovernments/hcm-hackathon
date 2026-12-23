@@ -1,5 +1,5 @@
 #!/bin/bash
-# The tests that need no running service, one part at a time: ci/test.sh data|field|access|share|writer|export|app
+# The tests that need no running service, one part at a time: ci/test.sh ci|data|field|access|share|writer|export|app
 # Used by the workflow and by people. What it leaves out, and why: ci/README.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,6 +10,8 @@ python_in() {            # a folder's own Python with exactly its requirements
 }
 
 case "${1:-}" in
+ci)
+  node --test ci/test/*.test.mjs ;;
 data)
   node --test app/catalogue/anomalies.test.mjs app/catalogue/place-state.test.mjs app/catalogue/compare-years.test.mjs ;;
 field)
