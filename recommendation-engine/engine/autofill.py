@@ -26,6 +26,19 @@ def rounds_before(records: list[dict], number: str, start: date) -> list[list[st
     return sorted(old, reverse=True)[:2]
 
 
+def dates_of(rules: dict, campaign: dict, every: list[dict]) -> dict:
+    """What a rule record takes from its campaign: the dates, and the earlier rounds of the type."""
+    start, end = (datetime.fromtimestamp(campaign[k] / 1000, ZoneInfo(rules["timezone"])).date() for k in ("startDate", "endDate"))
+    dates = {"startDate": str(start), "plannedDays": (end - start).days + 1}
+    return {**dates, "campaignDates": {**dates, "live": campaign.get("status") == "created"}, "previousRounds": rounds_before(every, campaign["campaignNumber"], start)}
+
+
+def copy_of(base: dict, campaign: dict, every: list[dict]) -> dict:
+    """The default rules of a type as the rules of one campaign."""
+    number = campaign["campaignNumber"]
+    return ruleset.check({**base, "code": f"{base['campaignType']}.{number}", "campaignNumber": number, **dates_of(base, campaign, every), "version": 1, "copiedFromVersion": base["version"]})
+
+
 def fill(mdms, campaign: dict) -> str:
     kind, number = campaign.get("projectType"), campaign.get("campaignNumber")
     if campaign.get("isActive") is False:         # sent again with its old dates when an edit replaces it
@@ -39,17 +52,12 @@ def fill(mdms, campaign: dict) -> str:
     own = next((r["data"] for r in every if r["data"]["campaignNumber"] == number), None)
     if not (own or base):
         return f"no default rules for campaign type {kind}"
-    zone = ZoneInfo((own or base)["timezone"])
-    start, end = (datetime.fromtimestamp(campaign[k] / 1000, zone).date() for k in ("startDate", "endDate"))
-    dates = {"startDate": str(start), "plannedDays": (end - start).days + 1}
-    seen = {**dates, "live": campaign.get("status") == "created"}
-    auto = {**dates, "campaignDates": seen, "previousRounds": rounds_before(every, number, start)}
     if own:                                       # the manager's edits stay; only the dates and earlier rounds are filled again
-        if own.get("campaignDates") in (None, seen):
+        auto = dates_of(own, campaign, every)
+        if own.get("campaignDates") in (None, auto["campaignDates"]):
             return "own rules are there already"
         return "new dates or status: " + mdms.save(ruleset.check({**own, **auto, "version": own["version"] + 1}))
-    new = {**base, "code": f"{kind}.{number}", "campaignNumber": number, **auto, "version": 1, "copiedFromVersion": base["version"]}
-    return "copied from the default rules: " + mdms.save(ruleset.check(new))
+    return "copied from the default rules: " + mdms.save(copy_of(base, campaign, every))
 
 
 def main():

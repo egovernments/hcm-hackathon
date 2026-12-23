@@ -4,7 +4,7 @@ import json
 import string
 from pathlib import Path
 
-from .mdms import DEFAULT, Mdms
+from .mdms import DEFAULT
 from .score import SEVERITIES
 
 # rule -> (limits it must have, facts its texts and conditions may use)
@@ -115,10 +115,3 @@ def fingerprint(data: dict) -> str:
 
 def from_file(path) -> dict:
     return check(json.loads(Path(path).read_text()))
-
-
-def from_mdms(campaign_number: str, env=None) -> dict:
-    rows = (Mdms(env) if env else Mdms()).records(campaignNumber=campaign_number)
-    if len(rows) != 1:
-        raise RuleError(f"MDMS has {len(rows)} active rule records for campaign {campaign_number}, expected 1")
-    return check(rows[0]["data"])
