@@ -1,4 +1,4 @@
-# The dashboard: a static build served by nginx, which passes /api and /health to the engine, so the browser
+# The dashboard: a static build served by nginx, which passes /fieldwatch, /api and /health to the engine, so the browser
 # sees one address. On the sandbox: hack-deploy fieldwatch-ui --mem 256Mi
 #
 # Settings, like the HCM services: defaults here, overridden by the deployment.

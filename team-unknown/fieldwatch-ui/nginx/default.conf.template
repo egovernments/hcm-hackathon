@@ -16,6 +16,14 @@ server {
     proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 
+    # The engine's v1 calls, all POST.
+    location /fieldwatch/ {
+        proxy_pass ${FIELDWATCH_ENGINE_URL};
+        # Live updates (POST /fieldwatch/flag/v1/_stream) stay open, so do not buffer them or cut them short.
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+
     location /api/ {
         proxy_pass ${FIELDWATCH_ENGINE_URL};
         # Live updates (GET /api/stream) stay open, so do not buffer them or cut them short.
