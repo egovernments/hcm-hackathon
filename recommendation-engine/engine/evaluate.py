@@ -10,7 +10,7 @@ from . import score
 from .feedback import Feedback
 from .score import SEVERITIES
 
-AREA = re.compile(r"\b[A-Z]{2}(?:_[A-Z0-9]+)+\b")
+AREA = re.compile(r"\b(?:[A-Z]{2}(?:_[A-Z0-9]+)+|[0-9A-Za-z]{22})\b")      # some campaigns have place codes of 22 random letters and digits
 TEAM = re.compile(r"\bTeam [0-9a-f]{8}\b")
 STAKE = {   # how many children (or records) one finding is about: decides the order inside a severity
     "COVERAGE_BELOW_PLAN": "end_short", "NO_DELIVERIES": "missing", "MISSED_CHILDREN": "missed", "REFUSALS_TODAY": "refused", "REFUSALS_TO_DATE": "refused",

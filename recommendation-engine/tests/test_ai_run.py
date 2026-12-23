@@ -7,7 +7,7 @@ from conftest import DAY, FAC, RULES
 from test_ai import ANSWER, BURST, Client
 from test_flow import app, decision, send  # noqa: F401
 
-from engine import facts, run
+from engine import ai, facts, run
 
 
 @pytest.fixture
@@ -72,6 +72,12 @@ def test_an_answer_that_was_cut_off_is_asked_again_and_a_refusal_is_not(night):
         c = Client({**ANSWER, "summary": stop}, stop=stop)
         night(c); night(c)
         assert len(c.sent) == calls
+
+
+def test_a_saved_answer_is_checked_again(night, results, monkeypatch):
+    night(Client(ANSWER))
+    monkeypatch.setattr(ai, "problems", lambda *a: ["a new check"])
+    assert night(Client(ANSWER))["ai_missing"] == {"a new check": 1} and last_run(results)[2] == 0
 
 
 def test_the_card_names_the_model_that_really_wrote_it(night, results):

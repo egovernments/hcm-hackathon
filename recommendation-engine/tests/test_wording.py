@@ -4,7 +4,7 @@ import pytest
 from engine import ai, wording
 
 A, B = "IN_X_1_1_1_1", "IN_X_1_1_1_2"
-SHEET = {"facility": "IN_X_1_1_1", "days_left": 3, "teams_today": [{"team": "Team B", "children": 110, "community": A}, {"team": "Team C", "children": 17, "community": B}, {"team": "Team D", "children": 60, "community": B}],
+SHEET = {"facility": "IN_X_1_1_1", "days_left": 3, "coverage_percent": 61.4, "teams_today": [{"team": "Team B", "children": 110, "community": A}, {"team": "Team C", "children": 17, "community": B}, {"team": "Team D", "children": 60, "community": B}],
          "teams_with_no_record_today": ["Team A"], "communities_not_reached": [{"area": A, "expected": 170}, {"area": B, "expected": 40}], "issues": [
              {"rank": 1, "severity": "high", "issue": "44 children left", "detail": "44 of 209 registered children have no dose yet.", "areas": [A], "teams": [], "standard_action": f"Visit the children in {A} again. Check if any child got two doses."},
              {"rank": 2, "severity": "medium", "issue": "4 children recorded twice by Team B", "detail": "Team B has 4 of its 152 records twice.", "areas": [], "teams": ["Team B"], "standard_action": "Check the records with Team B."}]}
@@ -27,10 +27,22 @@ def test_a_text_that_must_not_be_shown(text, why):
 
 @pytest.mark.parametrize("text", [
     "Team B reached 110 children and Team C reached 17.", "Team B had 152 records today, 4 of them twice.", "4 children were recorded twice by Team B.", "The 44 children can be reached by Team C.",
-    "Teams B and C can go tomorrow.", "Two communities are not reached yet.", "3 teams worked today and Team A has no record.", "Ask the 4 teams to sync now.", "Follow the campaign guidance on giving a new dose.",
+    "Teams B and C can go tomorrow.", "Two communities are not reached yet.", "Coverage is 61.4 percent, about 61 percent.", "3 teams worked today and Team A has no record.", "Ask the 4 teams to sync now.", "Follow the campaign guidance on giving a new dose.",
     "Check whether any child got two doses.", "Team C may have started late: ask what happened."])
 def test_a_good_text_passes(text):
     assert found(summary=text) == []
+
+
+def test_the_number_of_the_teams_named_on_the_card_is_fine():
+    text = "Ask Team B and Team C to go first. These two teams are near."
+    assert found(first=text) == [] and found(first=text.replace("two", "six")) and found(summary="Send 62.5 percent.")
+
+
+def test_place_codes_without_a_pattern_are_checked_too():
+    code, other = "yjg6AVOZhx7tseCwtI7Nbf", "hqDFi6X01vISWGjJwXRriZ"
+    sheet = {**SHEET, "communities_not_reached": [{"area": code, "expected": 170}, {"area": B, "expected": 40}]}
+    assert found(first=f"Team C goes to {code}.", sheet=sheet) == [] and "areas" in found(first=f"Team C goes to {other}.", sheet=sheet)[0]
+    assert "2 places" in found(first=f"Team C goes to {code}.", second=f"Team C goes to {B}.", sheet=sheet)[0]
 
 
 def test_words_of_the_rule_itself_may_be_used():

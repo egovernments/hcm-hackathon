@@ -70,7 +70,7 @@ def _texts(x) -> list[str]:
 
 def _is_count(sheet, n, unit):
     """Numbers whose unit is only in the field name, and the length of a list."""
-    size = {"team-days": [sheet.get("extra_team_days_needed")], "percent": [round(v) for k, v in sheet.items() if "percent" in k and v is not None],
+    size = {"team-days": [sheet.get("extra_team_days_needed")], "percent": [x for k, v in sheet.items() if "percent" in k and v is not None for x in (v, round(v))],
             "teams": [*map(len, teams := [sheet.get(k, []) for k in ("teams_today", "teams_with_no_record_today", "teams_not_synced_today")]), sum(map(len, teams)), *(len(i.get("teams", [])) for i in sheet["issues"])],
             "communities": [len(sheet.get("communities_not_reached", [])), *(len(i.get("areas", [])) for i in sheet["issues"])]}
     return any(str(v) == n for v in size.get(unit, []) if v is not None)
@@ -88,11 +88,11 @@ def problems(ans: dict, sheet: dict, max_suggestions: int) -> list[str]:
         bad.append("too many suggestions")
     parts = [("summary", ans["summary"])] + [(k, x[k]) for x in ans["actions"] + ans["suggestions"] for k in ("issue", "action", "reason") if k in x]
     bad += [f"{k} is longer than {LONGEST[k]} characters" for k, t in parts if len(t) > LONGEST[k]]
-    said = [wording.plain(t) for _, t in parts]
-    text = "\n".join(said + [a for s in ans["suggestions"] for a in s["areas"]])
+    cards = [ans["summary"]] + ["\n".join(x[k] for k in ("issue", "action", "reason") if k in x) for x in ans["actions"] + ans["suggestions"]]
+    text = "\n".join([wording.these_teams(wording.plain(c)) for c in cards] + [a for s in ans["suggestions"] for a in s["areas"]])
     bad += wording.unsafe(text, "\n".join(_texts(sheet))) + wording.wrong_team(text, sheet) + wording.two_places([wording.plain(a["action"]) for a in ans["actions"] + ans["suggestions"]])
     known = _numbers(facts)
-    known |= {a.rsplit("_", 1)[1] for a in AREA.findall(facts)}     # "community 0006" is a fair short name
+    known |= {a.rsplit("_", 1)[-1] for a in AREA.findall(facts)}     # "community 0006" is a fair short name
     known |= {str(round(float(n))) for n in known if re.fullmatch(r"\d+\.\d+", n)}     # 61.4 may be written as 61
     uncounted = re.sub(r"(\d+) (teams|communities)\b", lambda m: " " if _is_count(sheet, m[1], m[2]) else m[0], text)
     for name, extra in (("numbers", _numbers(uncounted) - known), ("areas", set(AREA.findall(text)) - set(AREA.findall(facts))),
@@ -100,7 +100,7 @@ def problems(ans: dict, sheet: dict, max_suggestions: int) -> list[str]:
         if extra:
             bad.append(f"{name} not in the fact sheet: {sorted(extra)}")
     fact_text = re.sub(r"(?<=\d),(?=\d)", "", facts.lower().replace("_", " "))
-    for m in re.finditer(r"(\d[\d,]*)\s*([A-Za-z-]+)", AREA.sub(" ", text)):
+    for m in re.finditer(r"(?<![\w.,])(\d[\d,]*(?:\.\d+)?)\s*([A-Za-z-]+)", AREA.sub(" ", text)):
         n, unit = m[1].replace(",", ""), m[2].lower()
         if _UNIT.fullmatch(unit) and not re.search(rf"\b{n}\s+(?:\w+\s+)?{unit[:5]}", fact_text) and not _is_count(sheet, n, unit):
             bad.append(f"'{m[0]}' is not in the fact sheet")
@@ -153,6 +153,8 @@ def answer(results, client, model, sheet, sheet_hash, max_suggestions, budget: l
     if not any(i["severity"] in AI_SEVERITIES for i in sheet["issues"]):
         return None
     res = results.saved_answer(sheet_hash, model, PROMPT_VERSION)
+    if res and res["answer"]:                              # checked again: the checks may be better now than when it was saved
+        res = {**res, "problems": problems(res["answer"], sheet, max_suggestions)}
     while budget[0] > 0 and (res is None or (res["answer"] and res["problems"] and res.get("tries", 1) < 2)):     # one more try when the check found a wrong fact
         budget[0] -= 1
         res = {**ask(client(), model, sheet, max_suggestions, start, res and res["problems"]), "tries": 1 if res is None else 2}

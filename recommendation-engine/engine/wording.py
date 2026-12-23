@@ -33,6 +33,11 @@ def plain(text: str) -> str:
     return _WORD_COUNT.sub(lambda m: _COUNT[m[1].lower()], text)
 
 
+def these_teams(card: str) -> str:
+    """"Team B, Team C and Team D ... these 3 teams": the number is only the count of the names on the same card."""
+    return re.sub(rf"\b{len(set(TEAM.findall(card)))} (?=teams\b)", "the ", card)
+
+
 def unsafe(text: str, facts: str) -> list[str]:
     """What the text says that it may not say. `facts` = what people wrote or the engine counted: the same words are fine when they stand there."""
     return [f"{why}: '{m[0][:60]}'" for why, p in UNSAFE.items() if (m := p.search(text)) and not p.search(facts)]
