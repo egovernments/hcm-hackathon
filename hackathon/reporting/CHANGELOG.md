@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Sandbox deploy guide
+- `DEPLOY.md`: how to deploy this service on the hackathon sandbox by hand: SSH access, getting the code, the `.env` settings, the `hack-deploy` commands and common faults. Nothing is deployed yet.
+
 ### Report Assistant prototype (for UI and UX review)
 - The assistant now shows chat and preview side by side, takes a whole request in one sentence, shows what it understood as tags, changes the preview by chatting, shows progress steps and "How this was calculated", and fills the screen on a phone.
 - A stand-in for the conversation API (`frontend/src/assistant/mockConversation.js`) with simple phrase matching and tests; no AI is called.
