@@ -47,6 +47,7 @@ test("the page says whether a model or prepared answers read the messages, and o
 test("at every field for a person's words stands whether a model reads them, and nothing is promised about numbers", async () => {
   assert.equal(typedWords(true, false), "An AI model reads this text. Please don't write names or phone numbers."); assert.equal(typedWords(true, true), typedWords(true, false));
   assert.equal(typedWords(false, true), "Please don't write names or phone numbers."); assert.equal(typedWords(false, false), "");
+  assert.equal(typedWords(true, true, true), "No AI model reads this text. Please don't write names or phone numbers."); assert.equal(typedWords(false, true, true), typedWords(false, true));
   const { readdir, readFile } = await import("node:fs/promises"), dir = new URL("../public/js/", import.meta.url); let fields = 0;
   for (const f of await readdir(dir)) { const js = await readFile(new URL(f, dir), "utf8"), here = (js.match(/h\("textarea"|h\("input", \{ class: "dg-input", name: "reply"/g) ?? []).length; fields += here; assert.equal((js.match(/typedHint\((?!id)/g) ?? []).length, here, f); }
   assert.equal(fields, 3);

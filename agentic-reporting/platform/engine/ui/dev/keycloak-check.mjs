@@ -38,7 +38,7 @@ const out = async () => { await p.locator(".who").click(); await link("Sign out"
 let failed = 1;
 try {
   await p.goto(DOOR + "/#/send"); await title("Sign in"); await link("Sign in").click(); await p.locator("#text").waitFor(); assert.match(await p.locator(".who").innerText(), /district \(demo\)\s+District/); assert.equal(await p.evaluate(() => location.hash), "#/send"); ok("signed in, and back on the wanted page");
-  await p.locator("#text").fill("The boxes are empty here since the morning."); await p.locator("form button[type=submit]").click(); await p.getByText("The engine received it").or(p.getByText("nobody acts on it")).waitFor(); ok("a message sent from the pages is taken");
+  await p.locator("input[name=type][value='report.received']").check(); await p.locator("#text").fill("The boxes are empty here since the morning."); await p.locator("form button[type=submit]").click(); await p.getByText("The engine received it").or(p.getByText("nobody acts on it")).waitFor(); ok("a message sent from the pages is taken");
   if (process.env.PICTURES) await p.screenshot({ path: `${process.env.PICTURES}/keycloak-send.png` });
   await p.waitForTimeout(3000); const door = (hash) => p.goto(`${DOOR}/auth/login?tenant=HCMDEMO&next=${encodeURIComponent("/" + hash)}`), sent = p.getByText("The boxes are empty here since the morning."), town = (await p.locator("select[name=place] option:checked").innerText()).split(",")[0];
   await door(`#/story/latest?place=${town}`); await sent.first().waitFor(); assert.match(await p.evaluate(() => location.hash), /^#\/story\/ev_/); ok("the link to the newest shortage survives the sign-in");
