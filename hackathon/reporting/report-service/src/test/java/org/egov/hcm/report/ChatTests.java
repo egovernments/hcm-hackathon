@@ -397,6 +397,11 @@ class ChatTests {
         assertThat(sent.getLast().at("/areasFound/0/matches").findValuesAsString("code")).containsExactly("N_D1");
         assertThat(sent.getLast().at("/areasFound/1/matches").findValuesAsString("code")).containsExactly("N_A11", "N_A12");
         assertThat(sent.toString()).doesNotContain("N_D2").doesNotContain("N_A21");
+        assertThat(jdbc.sql("""
+                SELECT round || ':' || status || ':' || task || ':' || input_tokens || ':' || output_tokens || ':' || (user_chars > 0)
+                    || ':' || (system_chars > 0) || ':' || (tools_chars > 0) || ':' || (scope_key LIKE 'north|n0|%')
+                FROM llm_call WHERE session_id = CAST(:id AS uuid) ORDER BY round""").param("id", session).query(String.class).list())
+                .containsExactly("0:OK:CHAT:10:5:true:true:true:true", "1:OK:CHAT:10:5:true:true:true:true", "2:OK:CHAT:10:5:true:true:true:true");
     }
 
     @Test
@@ -602,6 +607,8 @@ class ChatTests {
                 .at("/Errors/0/code").asString()).isEqualTo("ASSISTANT_UNAVAILABLE");
         assertThat(jdbc.sql("SELECT outcome FROM audit_event WHERE object_id = :id AND action = 'CHAT_TURN'").param("id", session)
                 .query(String.class).single()).isEqualTo("FAILED");
+        assertThat(jdbc.sql("SELECT status || ':' || error_code FROM llm_call WHERE session_id = CAST(:id AS uuid)").param("id", session)
+                .query(String.class).single()).isEqualTo("FAILED:HTTP_529");
     }
 
     @Test

@@ -1,0 +1,71 @@
+package org.egov.hcm.report.core.usage;
+
+import java.time.Clock;
+import java.util.List;
+import java.util.UUID;
+import org.egov.hcm.report.port.LlmPort;
+import org.egov.hcm.report.port.LlmPort.LlmException;
+import org.egov.hcm.report.port.LlmPort.Reply;
+import org.egov.hcm.report.port.LlmPort.Task;
+import org.egov.hcm.report.port.LlmPort.Tool;
+import org.egov.hcm.report.port.LlmPort.Usage;
+import org.egov.hcm.report.store.LlmCallRepository;
+import org.egov.hcm.report.store.LlmCallRepository.Call;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
+
+@Component
+public class MeteredLlm {
+
+    public record Caller(String tenantId, String contextId, UUID userUuid, String roleCode, String scopeKey, UUID sessionId,
+            String turnKey, int round, UUID runId) {
+
+        public Caller atRound(int next) {
+            return new Caller(tenantId, contextId, userUuid, roleCode, scopeKey, sessionId, turnKey, next, runId);
+        }
+    }
+
+    private final LlmPort llm;
+    private final LlmCallRepository calls;
+    private final Pricing pricing;
+    private final Clock clock;
+    private final JsonMapper json;
+
+    public MeteredLlm(LlmPort llm, LlmCallRepository calls, Pricing pricing, Clock clock, JsonMapper json) {
+        this.llm = llm;
+        this.calls = calls;
+        this.pricing = pricing;
+        this.clock = clock;
+        this.json = json;
+    }
+
+    public boolean available() {
+        return llm.available();
+    }
+
+    public Reply ask(Caller caller, Task task, String system, String user, List<Tool> tools) {
+        long started = System.nanoTime();
+        Usage usage = Usage.NONE;
+        String status = "FAILED";
+        String error = null;
+        try {
+            Reply reply = llm.ask(task, system, user, tools);
+            usage = reply.usage();
+            status = "OK";
+            return reply;
+        } catch (LlmException e) {
+            usage = e.usage();
+            error = e.getMessage();
+            throw e;
+        } catch (RuntimeException e) {
+            error = e.getClass().getSimpleName();
+            throw e;
+        } finally {
+            calls.append(new Call(clock.instant(), caller.tenantId(), caller.contextId(), caller.userUuid(), caller.scopeKey(),
+                    task.name(), caller.sessionId(), caller.turnKey(), caller.round(), caller.runId(), llm.model(task), usage.model(),
+                    usage.fallback(), usage.inputTokens(), usage.outputTokens(), usage.cacheReadTokens(), usage.cacheWriteTokens(),
+                    pricing.microUsd(usage), pricing.version(), (System.nanoTime() - started) / 1_000_000, status, error,
+                    system.length(), tools.isEmpty() ? 0 : json.writeValueAsString(tools).length(), user.length()));
+        }
+    }
+}

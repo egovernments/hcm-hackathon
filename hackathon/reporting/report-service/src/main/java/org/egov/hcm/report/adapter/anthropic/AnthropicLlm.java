@@ -69,21 +69,29 @@ public class AnthropicLlm implements LlmPort {
     }
 
     @Override
+    public String model(Task task) {
+        return profiles.get(task).model();
+    }
+
+    @Override
     public Reply ask(Task task, String system, String user, List<Tool> tools) {
         if (!available()) {
             throw new LlmException("NOT_CONFIGURED");
         }
         Profile profile = profiles.get(task);
         LlmException failed = null;
+        Usage spent = Usage.NONE;
         for (String model : Stream.of(profile.model(), profile.fallback()).filter(m -> m != null && !m.isBlank()).toList()) {
             try {
-                return once(clients.get(task), profile, model, system, user, tools);
+                Reply reply = once(clients.get(task), profile, model, system, user, tools);
+                return new Reply(reply.tool(), reply.input(), reply.text(), spent.plus(reply.usage()));
             } catch (LlmException e) {
                 log.warn("llm task={} model={} failed cause={}", task, model, e.getMessage());
+                spent = spent.plus(e.usage());
                 failed = e;
             }
         }
-        throw failed;
+        throw new LlmException(failed.getMessage(), spent);
     }
 
     private Reply once(AnthropicClient client, Profile profile, String model, String system, String user, List<Tool> tools) {
@@ -108,15 +116,18 @@ public class AnthropicLlm implements LlmPort {
         } catch (AnthropicException e) {
             throw new LlmException(e.getClass().getSimpleName());
         }
+        com.anthropic.models.messages.Usage used = message.usage();
+        Usage usage = new Usage(model, used.inputTokens(), used.outputTokens(), used.cacheReadInputTokens().orElse(0L),
+                used.cacheCreationInputTokens().orElse(0L), !model.equals(profile.model()));
         StopReason stop = message.stopReason().orElse(StopReason.END_TURN);
         boolean called = stop.equals(StopReason.TOOL_USE);
         if (!called && !stop.equals(StopReason.END_TURN)) {
-            throw new LlmException("STOPPED_" + stop.asString());
+            throw new LlmException("STOPPED_" + stop.asString(), usage);
         }
         ToolUseBlock call = !called ? null : message.content().stream().flatMap(block -> block.toolUse().stream()).findFirst()
-                .orElseThrow(() -> new LlmException("NO_TOOL_CALL"));
+                .orElseThrow(() -> new LlmException("NO_TOOL_CALL", usage));
         String text = message.content().stream().flatMap(block -> block.text().stream()).map(t -> t.text()).collect(Collectors.joining(" "));
         return new Reply(call == null ? null : call.name(), call == null ? null : json.valueToTree(call._input().convert(Map.class)),
-                text.strip(), model, message.usage().inputTokens(), message.usage().outputTokens());
+                text.strip(), usage);
     }
 }

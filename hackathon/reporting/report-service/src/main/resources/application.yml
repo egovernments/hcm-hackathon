@@ -90,6 +90,23 @@ report:
   llm:
     api-key: ${ANTHROPIC_API_KEY:}
     base-url: ${REPORT_LLM_BASE_URL:}
+    price-version: ${REPORT_LLM_PRICE_VERSION:demo-2026-12}
+    prices:
+      "[claude-opus-5-6]":
+        input: ${REPORT_LLM_PRICE_OPUS_5_6_INPUT:5}
+        output: ${REPORT_LLM_PRICE_OPUS_5_6_OUTPUT:25}
+        cache-read: ${REPORT_LLM_PRICE_OPUS_5_6_CACHE_READ:0.5}
+        cache-write: ${REPORT_LLM_PRICE_OPUS_5_6_CACHE_WRITE:6.25}
+      "[claude-opus-5-5]":
+        input: ${REPORT_LLM_PRICE_OPUS_5_5_INPUT:5}
+        output: ${REPORT_LLM_PRICE_OPUS_5_5_OUTPUT:25}
+        cache-read: ${REPORT_LLM_PRICE_OPUS_5_5_CACHE_READ:0.5}
+        cache-write: ${REPORT_LLM_PRICE_OPUS_5_5_CACHE_WRITE:6.25}
+      "[claude-haiku-5-5]":
+        input: ${REPORT_LLM_PRICE_HAIKU_5_5_INPUT:1}
+        output: ${REPORT_LLM_PRICE_HAIKU_5_5_OUTPUT:5}
+        cache-read: ${REPORT_LLM_PRICE_HAIKU_5_5_CACHE_READ:0.1}
+        cache-write: ${REPORT_LLM_PRICE_HAIKU_5_5_CACHE_WRITE:1.25}
     tasks:
       chat:
         model: ${REPORT_LLM_CHAT_MODEL:claude-opus-5-6}

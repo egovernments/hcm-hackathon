@@ -40,6 +40,8 @@ import org.egov.hcm.report.core.scope.ScopeResolver;
 import org.egov.hcm.report.core.scope.ScopeService;
 import org.egov.hcm.report.core.spec.ResolvedSpec;
 import org.egov.hcm.report.core.spec.SpecResolver;
+import org.egov.hcm.report.core.usage.MeteredLlm;
+import org.egov.hcm.report.core.usage.MeteredLlm.Caller;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.Action;
 import org.egov.hcm.report.model.AuditAction;
@@ -70,7 +72,6 @@ import org.egov.hcm.report.model.RunStatus;
 import org.egov.hcm.report.model.RunnableSpec;
 import org.egov.hcm.report.model.SuggestedQuestion;
 import org.egov.hcm.report.port.ConfigPort;
-import org.egov.hcm.report.port.LlmPort;
 import org.egov.hcm.report.port.LlmPort.Tool;
 import org.egov.hcm.report.port.LlmPort.LlmException;
 import org.egov.hcm.report.port.LlmPort.Reply;
@@ -149,7 +150,7 @@ public class ChatService {
     private final BoundaryChildren areas;
     private final LocalizationPort labels;
     private final ConfigPort config;
-    private final LlmPort llm;
+    private final MeteredLlm llm;
     private final ChatRepository chats;
     private final SpecStore stored;
     private final Idempotency idempotency;
@@ -162,7 +163,7 @@ public class ChatService {
     private final RunService runs;
 
     public ChatService(ScopeService scopes, ScopeResolver resolver, SpecResolver specs, PreviewService previews, ChatTools tools,
-            ChatAnswers answers, InsightService insights, BoundaryChildren areas, LocalizationPort labels, ConfigPort config, LlmPort llm,
+            ChatAnswers answers, InsightService insights, BoundaryChildren areas, LocalizationPort labels, ConfigPort config, MeteredLlm llm,
             ChatRepository chats, SpecStore stored, Idempotency idempotency, Audit audit, TransactionTemplate transaction,
             ChatSettings settings, Clock clock, JsonMapper json, TemplateService saved, RunService runs) {
         this.runs = runs;
@@ -322,7 +323,7 @@ public class ChatService {
             Optional<Step> step = typed ? Optional.empty() : step(request.getReply(), history);
             outcome = step.map(s -> follow(identity, scope, session, history, s)).orElse(null);
             if (outcome == null) {
-                outcome = converse(identity, scope, session, history, onScreen, said, replies);
+                outcome = converse(identity, scope, session, history, onScreen, said, replies, request.getIdempotencyKey());
             }
         } catch (LlmException e) {
             audit.record(scope, AuditAction.CHAT_TURN, ObjectTypeEnum.CHAT_SESSION, session.id().toString(), OutcomeEnum.FAILED,
@@ -374,7 +375,7 @@ public class ChatService {
     }
 
     private Outcome converse(Identity identity, ResolvedScope scope, Session session, List<Turn> history, ReportSpec onScreen, String said,
-            List<Reply> replies) {
+            List<Reply> replies, String turnKey) {
         List<Template> templates = tools.templates(scope);
         if (templates.isEmpty()) {
             throw new ReportException(ErrorCode.FEATURE_NOT_ALLOWED, "Your role may not run any report.",
@@ -391,11 +392,13 @@ public class ChatService {
         facts.put("pastReports", described(scope, session, past));
         List<Map<String, Object>> found = new ArrayList<>();
         List<String> problems = new ArrayList<>();
+        Caller caller = new Caller(scope.tenantId(), scope.contextId(), UUID.fromString(scope.userUuid()), scope.role().role(), scope.scopeKey(), session.id(),
+                turnKey, 0, null);
         for (int round = 0; round < settings.rounds(); round++) {
             facts.put("areasFound", found);
             facts.put("problems", problems);
             String sent = json.writeValueAsString(facts);
-            Reply reply = llm.ask(Task.CHAT, system, sent, offered);
+            Reply reply = llm.ask(caller.atRound(round), Task.CHAT, system, sent, offered);
             replies.add(reply);
             try {
                 switch (reply.tool()) {

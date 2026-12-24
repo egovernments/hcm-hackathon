@@ -19,6 +19,7 @@ import org.egov.hcm.report.port.LlmPort.LlmException;
 import org.egov.hcm.report.port.LlmPort.Reply;
 import org.egov.hcm.report.port.LlmPort.Task;
 import org.egov.hcm.report.port.LlmPort.Tool;
+import org.egov.hcm.report.port.LlmPort.Usage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,7 +58,7 @@ class AnthropicLlmTests {
                         ? "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"busy\"}}"
                         : """
                         {"id":"msg_1","type":"message","role":"assistant","model":"%s","content":[%s],"stop_reason":"%s","stop_sequence":null,
-                         "usage":{"input_tokens":12,"output_tokens":3}}""".formatted(model, content, stop))));
+                         "usage":{"input_tokens":12,"output_tokens":3,"cache_read_input_tokens":40,"cache_creation_input_tokens":7}}""".formatted(model, content, stop))));
     }
 
     static final String CALL = "{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"pick\",\"input\":{\"name\":\"x\"}}";
@@ -68,7 +69,7 @@ class AnthropicLlmTests {
         Reply reply = llm("test-key", null).ask(Task.CHAT, "system text", "user text", TOOLS);
         assertThat(reply.tool()).isEqualTo("pick");
         assertThat(reply.input().get("name").asString()).isEqualTo("x");
-        assertThat(reply.inputTokens()).isEqualTo(12);
+        assertThat(reply.usage()).isEqualTo(new Usage("model-a", 12, 3, 40, 7, false));
         server.verify(postRequestedFor(urlPathEqualTo("/v1/messages")).withHeader("Authorization", equalTo("Bearer test-key"))
                 .withRequestBody(matchingJsonPath("$.tools[0].strict", equalTo("true")))
                 .withRequestBody(matchingJsonPath("$.tools[0].input_schema.additionalProperties", equalTo("false")))
@@ -107,5 +108,15 @@ class AnthropicLlmTests {
         Reply reply = llm("test-key", null).ask(Task.WORDING, "s", "u", List.of());
         assertThat(reply.tool()).isNull();
         assertThat(reply.text()).isEqualTo("A sentence.");
+    }
+
+    @Test
+    void aRejectedAnswerIsChargedToTheFallbackReplyAndToTheFinalFailure() {
+        answers("model-a", 200, "refusal", CALL);
+        answers("model-b", 200, "tool_use", CALL);
+        assertThat(llm("test-key", "model-b").ask(Task.CHAT, "s", "u", TOOLS).usage()).isEqualTo(new Usage("model-b", 24, 6, 80, 14, true));
+        answers("model-b", 529, null, null);
+        assertThatThrownBy(() -> llm("test-key", "model-b").ask(Task.CHAT, "s", "u", TOOLS)).isInstanceOfSatisfying(LlmException.class,
+                e -> assertThat(e.usage()).isEqualTo(new Usage("model-a", 12, 3, 40, 7, false)));
     }
 }
