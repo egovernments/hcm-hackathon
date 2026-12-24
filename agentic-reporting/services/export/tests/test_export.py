@@ -120,6 +120,15 @@ def shown(spec, api_):
     return {fmt.number(v, kinds(LENS).get(m, "number")) for a in api_.values() for m, vs in a["m"].items() for v in vs if v is not None}
 
 
+def beside_a_target(spec):
+    """The same report as the files ask it: beside a target, or a share of it, stands the count with a target (test_onevalue.py)."""
+    def one(q):
+        ms = [q.get("measure"), *(q.get("measures") or [])] if q else []
+        if "treated" not in ms or q.get("compute") or not (q["kind"] == "value" or {"target", "target_achievement"} & set(ms)): return q
+        return {**q, "measure": "treated_in_coverage" if ms[0] == "treated" else ms[0], **({"measures": ["treated_in_coverage" if m == "treated" else m for m in ms[1:]]} if ms[1:] else {})}
+    return {**spec, "sections": [{**s, "query": one(s["query"])} for s in spec["sections"]]}
+
+
 class Formats(unittest.TestCase):
     """The internal samples: every number in every format is the API's."""
     names = [n for n, s in SAMPLES.items() if s.get("audience") != "partner"]
@@ -260,7 +269,7 @@ class Catalogue(unittest.TestCase):
     def test_reports(self):
         for key, spec in self.specs():
             with self.subTest(report=key, campaign=spec["campaign"]):
-                a = api(spec)
+                a = api(beside_a_target(spec))
                 want = [s for s in spec["sections"] if s["query"]]
                 self.assertEqual(len(a), len([s for s in want if s["query"]["kind"] != "points"]) + sum(s["query"]["kind"] == "points" for s in want if s["id"] in a))
                 self.assertEqual(shown(spec, a) - set(pdf_text(render(spec, "pdf")).split()), set())
@@ -1503,7 +1512,7 @@ class DateRanges(unittest.TestCase):
         s = {"title": "Daily report", "campaign": "SMC 2026", "sections": [part("Coverage", "target_achievement", [{"dimension": "campaign_day", "op": "eq", "value": "Day 03"}], "day"),
              part("Treated so far", "treated", [{"dimension": "campaign_day", "op": "in", "value": days(3)}], "to date"), part("Target", "target", [], "cycle")]}
         d = self.build(s, "national")
-        self.assertEqual([x["title"] for x in d["sections"]], ["Coverage, 4 July 2026", "Treated so far, up to 4 July 2026", "Target, Cycle 1, 2 to 6 July 2026"])
+        self.assertEqual([x["title"] for x in d["sections"]], ["Coverage, 4 July 2026", "Treated, facilities with a target, up to 4 July 2026", "Treated where there is no target, up to 4 July 2026", "Target, Cycle 1, 2 to 6 July 2026"])
         self.assertTrue(d["answer"]["line"].startswith("SMC 2026, 4 July 2026: ")); self.assertEqual(d["upto"], "Data for 4 July 2026 (Cycle 1, day 3)")
 
 
@@ -1920,7 +1929,7 @@ class PartnerAddress(unittest.TestCase):
 
     def test_the_known_gap_is_closed(self):
         got, inside = self.rows(self.made("national")[0]), self.rows(self.made("national", "internal")[0])
-        self.assertIsInstance(inside["Kraitte"]["treated"], int); self.assertNotIsInstance(got["Kraitte"]["treated"], (int, float)); self.assertNotIsInstance(got["Kraitte"]["records"], (int, float))
+        self.assertIsInstance(inside["Kraitte"]["treated_in_coverage"], int); self.assertNotIsInstance(got["Kraitte"]["treated"], (int, float)); self.assertNotIsInstance(got["Kraitte"]["records"], (int, float))
         self.assertGreater(sum(isinstance(r["treated"], int) for r in got.values()), 2)
 
     def test_same_as_the_partners_own(self):

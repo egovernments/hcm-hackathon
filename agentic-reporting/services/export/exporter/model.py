@@ -2,7 +2,7 @@
 import json, re
 from datetime import datetime, timedelta, timezone
 
-from . import answer, dashboard, fmt as words_, maps, nothing, places, policy, ranges, small, supplied
+from . import answer, dashboard, fmt as words_, maps, nothing, onevalue, places, policy, ranges, small, supplied
 from .fmt import at, cell, clean, day, held, label_value, number, one_line, parse_time, printed, status_word, time_words, upto, when
 from .silent import CHANGE, COMPARED, COUNTS as RECORDS, CYCLE, FEW, LOST, NONE_SENT, SILENT, few_out
 from .lastdata import last_data, of_places
@@ -811,7 +811,7 @@ def write_out(spec, role, lens, fmt, now=None):
     dates = ranges.Dates({**spec, "campaign": one_line(spec.get("campaign"), 160)}, policy.catalogue(), w, data_time)
     known, shadows, todo, pins, own, brought, alone, placed = None, [], [], [], [], [], [], []
     dropped, used, hidden, blurred = 0, {}, set(), False
-    for i, s in enumerate(spec["sections"]):
+    for i, s in enumerate(shown := onevalue.sections(spec["sections"], defs, w, cfg, partner or fmt == "superset", lambda m: lens.ask({"kind": "value", "measure": m, "filters": filters}, now_s)["data"]["rows"][0]["value"])):
         show = s.get("show", "table")
         sec = {"id": one_line(s.get("id") or f"s{i+1}", 60), "title": one_line(s.get("title"), 160) or f"Section {i+1}", "note": clean(s.get("note"), 2000).replace("**", "").strip(), "show": show,
                "text": clean(s.get("text")).strip(), "status": "ok", "message": "", "columns": [], "rows": [], "query": {}, "total": 0}
@@ -885,7 +885,7 @@ def write_out(spec, role, lens, fmt, now=None):
         if not q["filters"]:
             q.pop("filters")
         try:
-            others = [x["query"] for j, x in enumerate(spec["sections"]) if j != i and isinstance(x.get("query"), dict)]
+            others = [x["query"] for j, x in enumerate(shown) if j != i and isinstance(x.get("query"), dict)]
             q, sec["title"], out = places.deepen(q, sec["title"], lambda x: lens.ask(asking(x, cfg), now_s)["data"], w, cfg, partner, others)
             if out and others:
                 alone.append(sec["title"])
