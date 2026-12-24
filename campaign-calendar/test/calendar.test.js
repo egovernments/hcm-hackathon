@@ -1115,7 +1115,7 @@ test("Claude's reply is used only when it is complete", async () => {
   for (const stop_reason of ["max_tokens", "schema_enforcement_failed"]) { reply = { stop_reason, content: [{ type: "text", text: '{"kind":' }] }; await assert.rejects(read(question)); }
 });
 
-test("a partner campaign that once followed HCM is its owner's again after an upgrade", (t) => {
+test("a partner campaign that once followed HCM is its owner's again after an upgrade", () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "calendar-")), "old.db");
   const before = openStore(file), org = before.createOrg("Partner"), entry = { name: "P", category: "Polio", start: "2027-03-01", end: "2027-03-04", status: "confirmed", source: "DHIS2", districts: ["D1"] };
   const { id } = before.addCampaign(org.id, { ...entry, start: "2027-06-01", end: "2027-06-04", microplan: "https://files.example.org/p" });
@@ -1438,7 +1438,7 @@ test("a partner confirms or moves its plans from the reminder email, and only it
 });
 
 test("a district says that dates will not work; the planner answers or moves, and the district hears", async (t) => {
-  const { store, signedIn, client, inbox, notifier, base } = await start(t);
+  const { signedIn, client, inbox, notifier, base } = await start(t);
   const trust = await signedIn("Child Health Trust"), network = await signedIn("Malaria Relief Network");
   await trust("POST", "/api/contact", { email: "trust@example.org" });
   await trust("POST", `${linkIn(inbox.at(-1), "subscription")}&action=confirm`);
