@@ -103,7 +103,9 @@ class ReportShareTests extends ReportFixture {
         JsonNode sent = share(OWNER, DISTRICT, id, List.of(national), 200).at("/share/recipients/0");
         assertThat(sent.get("status").asString()).isEqualTo("SENT");
         assertThat(sent.at("/channels/0/status").asString()).isEqualTo("SENT");
+        assertThat(sent.at("/channels/0").has("failureCode")).isFalse();
         assertThat(sent.at("/channels/1/status").asString()).isEqualTo("FAILED");
+        assertThat(sent.at("/channels/1/failureCode").asString()).isEqualTo("NOTIFICATION_FAILED");
         assertThat(events(national, id)).containsExactly("REPORT_SHARED");
 
         call("_get", national, NATIONAL, open).andExpect(status().isOk());
