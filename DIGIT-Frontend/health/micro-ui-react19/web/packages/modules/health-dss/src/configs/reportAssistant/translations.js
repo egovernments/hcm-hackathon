@@ -1,11 +1,16 @@
 import en from "./en.json";
 import fr from "./fr.json";
 import pt from "./pt.json";
+import reportsEn from "./reports.en.json";
+import reportsFr from "./reports.fr.json";
+import reportsPt from "./reports.pt.json";
 
 /** The i18next namespace DIGIT keeps its localisation messages in. */
 const NAMESPACE = "translations";
 
-const BUNDLES = { fr, pt };
+/** The reports.*.json files are copies of the report service's own wording; translations.test.js keeps them equal. */
+const ENGLISH = { ...reportsEn, ...en };
+const BUNDLES = { fr: { ...reportsFr, ...fr }, pt: { ...reportsPt, ...pt } };
 
 /**
  * Adds the bundled wording for the current language. Messages already loaded from HCM's
@@ -14,5 +19,5 @@ const BUNDLES = { fr, pt };
  */
 export const registerTranslations = (i18n) => {
   const language = i18n.language || "en_IN";
-  i18n.addResourceBundle(language, NAMESPACE, { ...en, ...BUNDLES[language.slice(0, 2)] }, true, false);
+  i18n.addResourceBundle(language, NAMESPACE, { ...ENGLISH, ...BUNDLES[language.slice(0, 2)] }, true, false);
 };
