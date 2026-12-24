@@ -97,7 +97,7 @@ def test_the_summary_of_three_maps():
         "Of 6 places on ADMIN, 3 have a partner on CENSUS at 0.8 or above. "
         "1 place has only a partner below 0.5. "
         "Partners at 0.5 or above are 0 m apart on the median. "
-        "1 place has no partner on any other side. "
+        "1 place has no partner on any other map. "
         "4 places are on all 3 sides; together they overlap at 0.82 on the median."
     )
 

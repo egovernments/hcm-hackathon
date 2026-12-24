@@ -205,8 +205,13 @@ def summary(sides: list[Side], pairs: list[dict], figures: dict, settings: Setti
             near = _far(found["medianDistanceMetres"])
             said.append(f"Partners at {review} or above are {near} apart on the median.")
     alone = figures["withoutPartner"][0]
-    where = "" if len(sides) == 2 else " on any other side"
-    said.append(f"{_count(alone)} no partner{where}." if alone else "Every place has a partner.")
+    # With several maps a place can lack a partner on one and have one on another, so the
+    # last line says on how many it was looked for.
+    many = len(sides) > 2
+    if alone:
+        said.append(f"{_count(alone)} no partner{' on any other map' if many else ''}.")
+    else:
+        said.append(f"Every place has a partner{' on at least one other map' if many else ''}.")
     if len(sides) > 2:
         whole = figures["groups"]
         text = f"{_count(whole['onAllSides'], 'place is', 'places are')} on all {len(sides)} sides"
