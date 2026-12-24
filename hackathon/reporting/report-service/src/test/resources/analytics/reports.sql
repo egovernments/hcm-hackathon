@@ -82,33 +82,6 @@ CREATE TABLE rpt_stock_movements (
     role LowCardinality(String)
 ) ENGINE = MergeTree ORDER BY (tenant_id, campaign_number);
 
-CREATE TABLE rpt_stock_holder_totals (
-    root_project_id LowCardinality(String),
-    tenant_id LowCardinality(String),
-    campaign_number LowCardinality(String),
-    holder_id LowCardinality(String),
-    holder_type LowCardinality(String),
-    holder_name LowCardinality(String),
-    supplier_name LowCardinality(String),
-    product_name LowCardinality(String),
-    level_one_code LowCardinality(String),
-    level_two_code LowCardinality(String),
-    level_three_code LowCardinality(String),
-    level_four_code LowCardinality(String),
-    level_five_code LowCardinality(String),
-    level_six_code LowCardinality(String),
-    level_seven_code LowCardinality(String),
-    level_eight_code LowCardinality(String),
-    level_nine_code LowCardinality(String),
-    received Int64,
-    issued Int64,
-    returned_in Int64,
-    returned_out Int64,
-    lost Int64,
-    in_transit Int64,
-    records UInt64
-) ENGINE = MergeTree ORDER BY (tenant_id, campaign_number);
-
 CREATE TABLE rpt_household_registration (
     root_project_id LowCardinality(String),
     tenant_id LowCardinality(String),
@@ -327,14 +300,28 @@ INSERT INTO rpt_user_sync_status (tenant_id, campaign_number, user_id, user_name
     ('tenant.a', 'REF-CTX-A', 'U-1', 'user-a1', 'Synthetic User A1', 'DISTRIBUTOR', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', '2026-03-02 10:00:00', '2026-03-02', 12, 1.5, 2.5, 'ANDROID'),
     ('tenant.a', 'REF-CTX-A', 'U-2', 'user-a2', 'Synthetic User A2', 'DISTRIBUTOR', 'ADMIN', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', NULL, NULL, 0, NULL, NULL, 'ANDROID');
 
-INSERT INTO rpt_stock_holder_totals (tenant_id, campaign_number, holder_id, holder_type, holder_name, supplier_name,
-    product_name, level_one_code, level_two_code, level_three_code, level_four_code, received, issued, returned_in,
-    returned_out, lost, in_transit, records) VALUES
-    ('tenant.a', 'REF-CTX-A', 'H-1', 'Health Facility', 'Synthetic Facility One', '', 'PRODUCT_X', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 100, 60, 5, 10, 2, 3, 1),
-    ('tenant.a', 'REF-CTX-A', 'H-2', 'STAFF', 'Synthetic Staff Two', 'Synthetic Facility One', 'PRODUCT_X', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_2', 50, 0, 0, 0, 1, 0, 1),
-    ('tenant.a', 'REF-CTX-A', 'H-3', 'WAREHOUSE', 'Synthetic Depot', '', 'PRODUCT_X', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', 10, 20, 0, 0, 0, 0, 1),
-    ('tenant.a', 'REF-CTX-B', 'H-4', 'WAREHOUSE', 'Synthetic Depot', '', 'PRODUCT_X', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 999, 0, 0, 0, 0, 0, 1),
-    ('tenant.b', 'REF-CTX-A', 'H-5', 'WAREHOUSE', 'Synthetic Depot', '', 'PRODUCT_X', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 777, 0, 0, 0, 0, 0, 1);
+INSERT INTO rpt_stock_movements (tenant_id, campaign_number, level_one_code, level_two_code, level_three_code,
+    level_four_code, record_id, record_date, created_at, event_type, entry_type, status, reason, product_name, quantity,
+    sender_id, sender_type, sender_name, receiver_id, receiver_type, receiver_name) VALUES
+    ('tenant.a', 'REF-CTX-A', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'M-1', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', 'ISSUED', 'ACCEPTED', '', 'PRODUCT_X', 100, '', '', '', 'H-1', 'Health Facility', 'Synthetic Facility One'),
+    ('tenant.a', 'REF-CTX-A', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'M-2', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', 'ISSUED', 'ACCEPTED', '', 'PRODUCT_X', 50, 'H-1', 'Health Facility', 'Synthetic Facility One', 'H-2', 'STAFF', 'Synthetic Staff Two'),
+    ('tenant.a', 'REF-CTX-A', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'M-3', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', 'ISSUED', 'ACCEPTED', '', 'PRODUCT_X', 10, 'H-1', 'Health Facility', 'Synthetic Facility One', '', '', ''),
+    ('tenant.a', 'REF-CTX-A', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'M-4', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', 'ISSUED', 'REJECTED', '', 'PRODUCT_X', 500, 'H-1', 'Health Facility', 'Synthetic Facility One', '', '', ''),
+    ('tenant.a', 'REF-CTX-A', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'M-5', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', 'RETURNED', 'ACCEPTED', 'RETURNED', 'PRODUCT_X', 5, '', '', '', 'H-1', 'Health Facility', 'Synthetic Facility One'),
+    ('tenant.a', 'REF-CTX-A', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'M-6', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', 'RETURNED', 'ACCEPTED', 'RETURNED', 'PRODUCT_X', 10, 'H-1', 'Health Facility', 'Synthetic Facility One', '', '', ''),
+    ('tenant.a', 'REF-CTX-A', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'M-7', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', 'ISSUED', 'ACCEPTED', 'LOST_IN_STORAGE', 'PRODUCT_X', 2, 'H-1', 'Health Facility', 'Synthetic Facility One', '', '', ''),
+    ('tenant.a', 'REF-CTX-A', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'M-8', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', 'ISSUED', 'IN_TRANSIT', '', 'PRODUCT_X', 3, '', '', '', 'H-1', 'Health Facility', 'Synthetic Facility One'),
+    ('tenant.a', 'REF-CTX-A', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_2', 'M-9', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', 'ISSUED', 'ACCEPTED', 'LOST_IN_STORAGE', 'PRODUCT_X', 1, 'H-2', 'STAFF', 'Synthetic Staff Two', '', '', ''),
+    ('tenant.a', 'REF-CTX-A', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', 'M-10', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', 'ISSUED', 'ACCEPTED', '', 'PRODUCT_X', 10, '', '', '', 'H-3', 'WAREHOUSE', 'Synthetic Depot'),
+    ('tenant.a', 'REF-CTX-A', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', 'M-11', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', 'ISSUED', 'ACCEPTED', '', 'PRODUCT_X', 20, 'H-3', 'WAREHOUSE', 'Synthetic Depot', '', '', ''),
+    ('tenant.a', 'REF-CTX-B', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'M-12', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', 'ISSUED', 'ACCEPTED', '', 'PRODUCT_X', 999, '', '', '', 'H-4', 'WAREHOUSE', 'Synthetic Depot'),
+    ('tenant.b', 'REF-CTX-A', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'M-13', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', 'ISSUED', 'ACCEPTED', '', 'PRODUCT_X', 777, '', '', '', 'H-5', 'WAREHOUSE', 'Synthetic Depot'),
+    ('tenant.a', 'REF-CTX-OLD', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', '', 'M-14', '2026-03-12', '2026-03-12 08:00:00', 'RECEIVED', '', '', 'RECEIVED', 'PRODUCT_X', 100, 'H-O9', 'WAREHOUSE', 'Older Supplier', 'H-O1', 'WAREHOUSE', 'Older Depot'),
+    ('tenant.a', 'REF-CTX-OLD', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', '', 'M-15', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', '', '', '', 'PRODUCT_X', 40, 'H-O1', 'WAREHOUSE', 'Older Depot', 'H-O2', 'Health Facility', 'Older Facility'),
+    ('tenant.a', 'REF-CTX-OLD', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 'M-16', '2026-03-12', '2026-03-12 08:00:00', 'RECEIVED', '', '', 'RECEIVED', 'PRODUCT_X', 35, 'H-O1', 'WAREHOUSE', 'Older Depot', 'H-O2', 'Health Facility', 'Older Facility'),
+    ('tenant.a', 'REF-CTX-OLD', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', '', 'M-17', '2026-03-12', '2026-03-12 08:00:00', 'RECEIVED', '', '', 'RETURNED', 'PRODUCT_X', 5, 'H-O2', 'Health Facility', 'Older Facility', 'H-O1', 'WAREHOUSE', 'Older Depot'),
+    ('tenant.a', 'REF-CTX-OLD', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', '', 'M-18', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', '', '', 'LOST_IN_STORAGE', 'PRODUCT_X', 3, 'H-O1', 'WAREHOUSE', 'Older Depot', 'H-O2', 'Health Facility', 'Older Facility'),
+    ('tenant.a', 'REF-CTX-OLD', 'BND_COUNTRY_A', 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', '', 'M-19', '2026-03-12', '2026-03-12 08:00:00', 'DISPATCHED', '', '', 'DAMAGED_IN_TRANSIT', 'PRODUCT_X', 2, 'H-O1', 'WAREHOUSE', 'Older Depot', '', '', '');
 
 INSERT INTO rpt_household_distribution (tenant_id, campaign_number, hierarchy_type, level_one_code, level_two_code,
     level_three_code, level_four_code, task_row_id, household_ref, cycle_index, administration_status, is_delivered,
@@ -380,6 +367,6 @@ INSERT INTO rpt_registration_location_cells (tenant_id, campaign_number, user_id
     ('tenant.a', 'REF-CTX-A', 'U-2', 'user-a2', 5, 5, 3.25, 4.25, 'BND_PROVINCE_A1', 'BND_DISTRICT_A2', 'BND_POST_A2_1', 2),
     ('tenant.b', 'REF-CTX-A', 'U-1', 'user-x1', 1, 1, 1.25, 2.5, 'BND_PROVINCE_A1', 'BND_DISTRICT_A1', 'BND_POST_A1_1', 50);
 
-INSERT INTO rpt_stock_holder_totals (root_project_id, tenant_id, campaign_number, holder_id, holder_type, holder_name, product_name, received, issued, records) VALUES
-    ('s0', 'south', 'OTHER-NUMBER', 'H-S', 'FACILITY', 'Store S', 'Product S', 10, 4, 2),
-    ('s9', 'south', 'REF-s0', 'H-X', 'FACILITY', 'Store X', 'Product S', 99, 1, 1);
+INSERT INTO rpt_user_sync_status (root_project_id, tenant_id, campaign_number, user_id, user_name) VALUES
+    ('s0', 'south', 'OTHER-NUMBER', 'U-S', 'user-s'),
+    ('s9', 'south', 'REF-s0', 'U-X', 'user-x');

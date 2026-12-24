@@ -67,7 +67,7 @@ const RowActions = ({ job, choosing, onChoosing, onAction }) => {
             type="button"
             aria-expanded={action === "download" ? choosing : undefined}
             // A file the service built has one type; a sample one asks which to make.
-            onClick={() => (action === "download" && !job.format ? onChoosing(!choosing) : onAction(action, job))}
+            onClick={() => (action === "download" && !job.format ? onChoosing(!choosing) : onAction(action, job, job.format))}
           >
             {t(ACTION_LABELS[action])}
           </button>
@@ -116,7 +116,7 @@ const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick, highlight
         <table className="ra-jobs">
           <thead>
             <tr>
-              {[RA.COL_REPORT, RA.COL_STATUS, RA.COL_WHEN, RA.COL_ACTIONS].map((key) => (
+              {[RA.COL_REPORT, RA.COL_FORMAT, RA.COL_STATUS, RA.COL_WHEN, RA.COL_ACTIONS].map((key) => (
                 <th key={key} scope="col">
                   {t(key)}
                 </th>
@@ -129,6 +129,7 @@ const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick, highlight
                 <td>
                   <strong>{nameOf(job, t)}</strong>
                 </td>
+                <td>{FORMATS[job.format?.toLowerCase()] || "–"}</td>
                 <td>
                   <span className={`ra-status ra-status-${job.state}`}>{t(STATES[job.state])}</span>
                   {job.state === "running" && <span className="ra-progress" aria-hidden="true" />}
@@ -164,6 +165,7 @@ const jobShape = PropTypes.shape({
   name: PropTypes.string,
   nameKey: PropTypes.string,
   state: PropTypes.string,
+  format: PropTypes.string,
   rows: PropTypes.number,
   when: PropTypes.string,
   whenKey: PropTypes.string,

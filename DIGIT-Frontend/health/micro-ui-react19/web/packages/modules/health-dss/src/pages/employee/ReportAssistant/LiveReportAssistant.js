@@ -11,31 +11,26 @@ import LivePopup from "../../../components/ReportAssistant/live/LivePopup";
 import { newKey } from "../../../components/ReportAssistant/live/ReportPane";
 import ShareForm from "../../../components/ReportAssistant/live/ShareForm";
 import TemplateList from "../../../components/ReportAssistant/live/TemplateList";
+import DesktopAsk from "../../../components/ReportAssistant/DesktopAsk";
 import NotificationBell from "../../../components/ReportAssistant/NotificationBell";
 import ReportsTable from "../../../components/ReportAssistant/ReportsTable";
 import Select from "../../../components/ReportAssistant/Select";
 import "../../../components/ReportAssistant/reportAssistant.css";
 import { RA } from "../../../configs/reportAssistant/keys";
 import useChat from "../../../hooks/reportAssistant/useChat";
+import useDesktopPermission from "../../../hooks/reportAssistant/useDesktopPermission";
+import useInbox, { useContexts } from "../../../hooks/reportAssistant/useInbox";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import usePolled from "../../../hooks/reportAssistant/usePolled";
 import { saveBlob } from "../../../services/reportAssistant/files";
 import { findUsers } from "../../../services/reportAssistant/people";
 import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAssistant/liveData";
-import { createReportClient } from "../../../services/reportAssistant/reportService";
+import { createReportClient, session } from "../../../services/reportAssistant/reportService";
 import { ACTIVE_STATUSES, labelOf, templateName } from "../../../services/reportAssistant/reportSpec";
 
 const RUN_POLL_MS = 3000;
-const NOTIFY_POLL_MS = 60000;
 const COVERAGE = "COVERAGE_BY_BOUNDARY";
 const runDelay = ({ runs }) => (runs.some((run) => ACTIVE_STATUSES.includes(run.status)) ? RUN_POLL_MS : 0);
-const notifyDelay = () => NOTIFY_POLL_MS;
-
-/** The signed-in user, read at the time of each call so that a new token is used. */
-const session = () => {
-  const user = Digit.UserService.getUser();
-  return { token: user?.access_token, user: user?.info };
-};
 
 /** One campaign: the user's reports, the templates, the chat button and the report window. */
 const Campaign = ({ client, context, contexts, onCampaign }) => {
@@ -47,6 +42,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   const [notice, setNotice] = useState("");
   const [highlight, setHighlight] = useState("");
   const [failure, setFailure] = useState(null);
+  const { state: link } = useLocation();
   // The report just asked for is saved to the computer as soon as it is ready.
   const awaited = useRef("");
   const { tenantId, contextId } = context;
@@ -59,10 +55,8 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
     }, [client, tenantId, contextId]),
     runDelay,
   );
-  const inbox = usePolled(
-    useCallback(() => client.notifications(tenantId), [client, tenantId]),
-    notifyDelay,
-  );
+  const inbox = useInbox(client, tenantId);
+  const desktop = useDesktopPermission();
 
   const chat = useChat(client, context, locale);
 
@@ -107,6 +101,13 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
     if (run.status === "COMPLETED") download(run.id).catch(setFailure);
   }, [runs, download, reloadInbox]);
 
+  // A notification opened from anywhere in the dashboard leads to its report.
+  useEffect(() => {
+    if (!link?.reportId) return;
+    setTab("reports");
+    setHighlight(link.reportId);
+  }, [link]);
+
   const finish = (message, id) => {
     setChoice(null);
     setTab("reports");
@@ -128,6 +129,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   const create = async (spec, acknowledgeLarge) => {
     const { run } = await client.create(spec, newKey(), acknowledgeLarge);
     awaited.current = run.id;
+    inbox.expect(run.id);
     finish(t(RA.CREATED_NOTICE), run.id);
   };
 
@@ -186,14 +188,15 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
             setHighlight(item.objectRef.id);
           }}
           onReadAll={() => read(notifications.filter((item) => !item.readAt).map((item) => item.id))}
-          canAsk={false}
-          onAskPermission={() => {}}
+          canAsk={desktop.permission === "default"}
+          onAskPermission={desktop.ask}
         />
       </section>
       {notice && (
-        <p className="ra-notice" role="status">
-          {notice}
-        </p>
+        <div className="ra-notice">
+          <p role="status">{notice}</p>
+          {[t(RA.CREATED_NOTICE), t(RA.SCHEDULED_NOTICE)].includes(notice) && <DesktopAsk permission={desktop.permission} onAsk={desktop.ask} />}
+        </div>
       )}
       <ErrorNote error={failure} />
       <InsightsPanel
@@ -280,7 +283,7 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
   const { search } = useLocation();
   const client = useMemo(() => createReportClient(serviceUrl, session), [serviceUrl]);
   const [picked, setPicked] = useState(new URLSearchParams(search).get("campaignNumber") || "");
-  const { data, error, loading, reload } = useLoad(useCallback(() => client.contexts(tenantId), [client, tenantId]));
+  const { data, error, loading, reload } = useContexts(client, tenantId);
   const contexts = data?.contexts || [];
   const context = contexts.find((item) => item.contextId === picked) || contexts[0];
 

@@ -27,6 +27,8 @@ jobs:
         run: ruff check app tests && ruff format --check app tests
       - name: Test
         run: python -m pytest -q tests
+      - name: Test the scoring of the chat questions
+        run: python -m unittest discover -s ../evaluation
       # B608 and B311 are skipped: SQL is assembled from a fixed catalogue with values passed as
       # parameters, and random numbers only make the preview's sample rows.
       - name: Scan the code (bandit)

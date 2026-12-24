@@ -10,17 +10,21 @@ import { now } from "../../services/reportAssistant/clock";
 const REPEATS = { once: RA.ONCE, day: RA.DAILY, week: RA.WEEKLY, month: RA.MONTHLY };
 const DAY_MS = 86400000;
 
-/** When the report should run: once, or repeatedly until a date. */
-const ScheduleForm = ({ onSchedule }) => {
+/**
+ * When the report should run: once, or repeatedly until a date. When the campaign has ended the user
+ * chooses that date; `latestEnd` is the last one the service allows, once it has said so.
+ */
+const ScheduleForm = ({ ended, latestEnd, disabled, onSchedule }) => {
   const { t } = useTranslation();
   const tomorrow = isoDay(new Date(now().getTime() + DAY_MS));
-  const [form, setForm] = useState({ repeat: "once", date: tomorrow, time: "08:00", until: tomorrow });
+  const [form, setForm] = useState({ repeat: "once", date: tomorrow, time: "08:00", until: ended ? "" : tomorrow });
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
   const repeating = form.repeat !== "once";
 
   const problem = () => {
     if (!form.date || !form.time) return RA.NEED_DATE_TIME;
     if (new Date(`${form.date}T${form.time}`) <= now()) return RA.NEED_FUTURE;
+    if (repeating && !form.until) return RA.NEED_END_DATE;
     if (repeating && form.until < form.date) return RA.BAD_END;
     return null;
   };
@@ -52,15 +56,21 @@ const ScheduleForm = ({ onSchedule }) => {
       {repeating && (
         <label className="ra-field">
           {t(RA.UNTIL)}
-          <input type="date" min={form.date} value={form.until} onChange={set("until")} />
+          <input type="date" min={form.date} max={latestEnd} value={form.until} onChange={set("until")} />
         </label>
       )}
+      {ended && <p className="ra-note">{t(RA.SCHEDULE_ENDED_NOTE)}</p>}
       {error && <p role="alert">{t(error)}</p>}
-      <Button variation="primary" label={t(RA.CONFIRM_SCHEDULE)} type="submit" isDisabled={Boolean(error)} />
+      <Button variation="primary" label={t(RA.CONFIRM_SCHEDULE)} type="submit" isDisabled={disabled || Boolean(error)} />
     </form>
   );
 };
 
-ScheduleForm.propTypes = { onSchedule: PropTypes.func.isRequired };
+ScheduleForm.propTypes = {
+  ended: PropTypes.bool,
+  latestEnd: PropTypes.string,
+  disabled: PropTypes.bool,
+  onSchedule: PropTypes.func.isRequired,
+};
 
 export default ScheduleForm;
