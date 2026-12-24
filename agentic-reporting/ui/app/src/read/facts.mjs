@@ -55,9 +55,10 @@ const lower = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s
 export function makeFacts(data, { partner = false, whole: everything = false } = {}) {
   // Figures for some dates only, or with a filter, are never set side by side by cycle.
   const kind = KINDS[data.type]; if (!kind) throw new Error("This type of campaign is not known here."); // never read as another type's figures
-  const K = data.scoped ? { ...kind, cycles: [], how: kind.how.replace(/, for all three cycles.*$/s, ', both only for the dates and filters of this report. A place with no visit records in our data shows “No records”.').replace(/planned\./, 'planned, both only for the dates and filters of this report.') } : kind, COUNTS = Object.keys(data.places[0] ?? {}).filter((k) => !["name", "level", "path", "parent"].includes(k));
+  const K = data.scoped ? { ...kind, cycles: [], how: kind.how.replace(/, for all three cycles.*$/s, ', both only for the dates and filters of this report. A place with no visit records in our data shows “No records”.').replace(/planned\./, 'planned, both only for the dates and filters of this report.') } : kind, COUNTS = Object.keys(data.places[0] ?? {}).filter((k) => !["name", "level", "path", "parent"].includes(k) && !/^share(_cycle_\d+)?$/.test(k));
   const root = { name: "All areas", level: "all", path: "", parent: null };
   for (const c of COUNTS) root[c] = data.places.filter((p) => p.level === "state").reduce((a, p) => a === null || p[c] === null ? null : a + p[c], 0);
+  Object.assign(root, data.total); // the shares of everything together, as the data service gives them
   // `about`: the report picked several places by name. The place that holds them has only their counts here, so it goes by their names.
   if (data.about) data = { ...data, places: data.places.map((p) => p.path === data.about.path ? { ...p, name: data.about.name, many: data.about.many } : p) };
   if (data.about?.path === "") Object.assign(root, { name: data.about.name, many: data.about.many, picked: true });
@@ -73,10 +74,12 @@ export function makeFacts(data, { partner = false, whole: everything = false } =
   /** Reached there, in one cycle or in all. A place can lack a target in one cycle only, so it goes cycle by cycle where the data allows. */
   const outside = (p, cycle) => cycle ? p["inside_cycle_" + cycle] !== undefined ? p["treated_cycle_" + cycle] - p["inside_cycle_" + cycle] : noTarget(p).reduce((a, f) => a + f["treated_cycle_" + cycle], 0) : p.outside ?? noTarget(p).reduce((a, f) => a + f.treated, 0);
   const unseen = (p) => ({ target: p.unseen ?? 0, places: !p.unseen ? [] : data.places.filter((f) => f.level === "facility" && inside(f.path, p.path) && f.unseen > 0) });
+  /** The share is the data service's own figure for this place. `divide` is only for a place it has none for: see SHARES in server/read.mjs. Empty stays empty, except where a target is known and nothing arrived, in all or in this cycle. */
+  const shareOf = (p, cycle, divide) => { const s = p[cycle ? "share_cycle_" + cycle : "share"]; return s === undefined ? divide() : s ?? (p[cycle ? "target_cycle_" + cycle : "target"] && (cycle ? p["treated_cycle_" + cycle] : p.records) === 0 ? 0 : null); };
   const counted = (p, cycle) => {
     const t = cycle ? "target_cycle_" + cycle : "target", d = cycle ? "treated_cycle_" + cycle : "treated";
     const done = p[d] - outside(p, cycle);
-    return { done, target: p[t], share: p[t] ? done / p[t] : null, short: p[t] ? p[t] - done : 0 };
+    return { done, target: p[t], share: shareOf(p, cycle, () => (p[t] ? done / p[t] : null)), short: p[t] ? p[t] - done : 0 };
   };
   const status = (p) => !p.records ? "NOT REPORTED" : p.records < SMALLEST ? "LOW ACTIVITY" : band(counted(p).share);
   const where = (p) => p.level === "all" && !p.picked ? "The campaign" : p.name;
@@ -112,7 +115,7 @@ export function makeFacts(data, { partner = false, whole: everything = false } =
   /** The log stores a share of the target as whole percent. Here it is written as everywhere else, from the figures of this page, but only where they are plainly the same share. */
   const exact = (i, said, cycle) => { const p = get(pathOf(i)), k = +(/\d/.exec(cycle ?? "")?.[0] ?? 0), x = p && (k ? shares(p)[k - 1] : counted(p).share); return typeof x === "number" && Math.abs(x * 100 - said) <= .51 ? pct(x) : `${said}%`; };
   function say(i) {
-    const f = String((everything ? i.issue_finding : i.issue_finding_own) || (i.issue_finding ?? "").replace(/; campaign: \d+%/, "")), c = /^Cycle/.test(i.cycle) ? " in " + i.cycle.toLowerCase() : "", s = f.match(/^(\d+)% \((\d+) of (\d+)\)(?:; campaign: (\d+)%)?/), num = +(f.match(/\d+/)?.[0] ?? NaN), cover = f.match(/(\d+)% of target/)?.[1];
+    const f = String((everything ? i.issue_finding : i.issue_finding_own) || (i.issue_finding ?? "").replace(/; campaign: \d+(?:\.\d+)?%/, "")), c = /^Cycle/.test(i.cycle) ? " in " + i.cycle.toLowerCase() : "", s = f.match(/^(\d+(?:\.\d+)?)% \((\d+) of (\d+)\)(?:; campaign: (\d+(?:\.\d+)?)%)?/), num = +(f.match(/\d+/)?.[0] ?? NaN), cover = f.match(/(\d+(?:\.\d+)?)% of target/)?.[1];
     if (!f && BARE[i.issue_theme]) return BARE[i.issue_theme] + c + ".";
     const base = s && `${s[1]}% (${n(+s[2])} of ${n(+s[3])})${s[4] ? `, against ${s[4]}% in the whole campaign` : ""}`;
     const own = () => `${i.issue_theme}: ${lower(f)}${/[.!?]$/.test(f) ? "" : "."}`;
@@ -120,7 +123,7 @@ export function makeFacts(data, { partner = false, whole: everything = false } =
       case "Out of stock": { const age = f.match(/\((\d+)-(\d+) months/), d = f.match(/of (\d+)/)?.[1]; return age && d ? `Medicine for ages ${age[1]} to ${age[2]} months ran out: none left at the end of ${d} days${c}.` : own(); }
       case "Low coverage": return cover ? `Reached ${exact(i, cover, i.cycle)} of its target${c}.` : own();
       case "Over 100% of target": return cover ? `Reached ${exact(i, cover, i.cycle)} of its target${c}.` : own();
-      case "Falling coverage": return /^From/.test(f) ? `Fell ${f.replace(/^From/, "from").replace("of target", "of its target").replace(/(\d+)%((?: of its target)? in (cycle \d))/g, (_, x, rest, k) => exact(i, x, k) + rest)}.` : own();
+      case "Falling coverage": return /^From/.test(f) ? `Fell ${f.replace(/^From/, "from").replace("of target", "of its target").replace(/(\d+(?:\.\d+)?)%((?: of its target)? in (cycle \d))/g, (_, x, rest, k) => exact(i, x, k) + rest)}.` : own();
       case "Households missed": return base ? `Households never visited: ${base}.` : own();
       case "Refusals": return base ? `Visits refused: ${base}.` : own();
       case "Visits without success": return base ? `Visits that ended without treatment: ${base}.` : own();

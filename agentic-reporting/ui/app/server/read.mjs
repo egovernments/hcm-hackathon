@@ -78,6 +78,12 @@ async function campaigns(r) {
 const store = (map, k, v, most = 200) => { map.delete(k); map.set(k, v); while (map.size > most) map.delete(map.keys().next().value); return v; };
 const PLACES = ["state", "lga", "ward", "facility"], STATE_COLUMNS = ["place_state", "place_start_date", "place_start_moved_to", "place_logins_known"];
 
+/** SHARES. The page shows the share the data service gives for each place, dates and filters, and never works it out itself, except:
+    1. two wards that carry the same name: the service's list of wards can't tell them apart.
+    2. older data without a figure for it (no `achievement_cycle_N`), and more than one state in a list without a total.
+    Beside the share, two more divisions stay, and neither is shown as a place's share: how much one silent facility moves a share (facts.mjs, because), and each reason's part of all reasons. */
+const sharesOf = (K, cycles) => ({ [K.share]: "share", ...Object.fromEntries(cycles.map((c) => ["achievement_cycle_" + c, "share_cycle_" + c])) });
+const putShares = (names, x, first, row) => { for (const [k, as] of Object.entries(names)) { const v = k === first ? row.value : row.values?.[k]; if (v !== undefined) x[as] = v; } return x; };
 /** One campaign's counts for every place this person may see, for the dates and filters of `scope` or the whole campaign, and its issue log if they have one and it fits those dates. Our sums must equal the service's own total, or we would show two truths. */
 async function readCampaign({ name, type }, r, scope) {
   const K = KINDS[type]; if (!K) throw new Error(`don't know how to count a campaign of type ${type}`); // never guess: another type's target gives a wrong share
@@ -93,7 +99,7 @@ async function readCampaign({ name, type }, r, scope) {
     // Which communities sent nothing in the last cycle, and why, once the data service has it for this person. Its own state says if someone signed in; the date of a login is never asked for.
     const cycle = !cycles.length && !scope?.cycles ? null : scope?.cycles ? scope.cycles.at(-1) : "Cycle " + cycles.at(-1), states = cycle && STATE_COLUMNS.every((k) => has.has(k));
     const checked = !scope?.from || scope.cycles, inside = extra.length ? cycles.map((c) => "treated_in_coverage_cycle_" + c).filter((k) => has.has(k)) : [], columns = [...ISSUE, ...NEWER].filter((k) => has.has(k));
-    const wanted = [...new Set([...counts, ...cycles.flatMap((c) => ["target_cycle_" + c, "treated_cycle_" + c]), ...inside])], groups = chunks(wanted, 5);
+    const wanted = [...new Set([...counts, ...cycles.flatMap((c) => ["target_cycle_" + c, "treated_cycle_" + c]), ...inside])], groups = chunks(wanted, 5), shares = Object.fromEntries(Object.entries(sharesOf(K, cycles)).filter(([k]) => has.has(k))), [lead, ...rest] = Object.keys(shares), share = { measure: lead, ...(rest.length ? { measures: rest } : {}), filters, ...time };
     // On its own: when this list is refused, only its card is missing.
     const still = states ? questions({ quiet: { kind: "rows", entity: "sync_cycles", columns: ["facility", ...STATE_COLUMNS], limit: 1000, filters: [...where, { dimension: "cycle", op: "eq", value: cycle }, { dimension: "place_state", op: "neq", value: STATES.data }] } }, LATER, r.key).catch((e) => ({ quiet: { error: e.message } })) : null;
     // Where the health facilities are, for the map. Asked on its own: without it only the map is missing. Partners never come here, and the service refuses it to them as well.
@@ -101,6 +107,7 @@ async function readCampaign({ name, type }, r, scope) {
     const a = await questions({
       where: { kind: "rows", entity: "facility_cycles", columns: PLACES, limit: 1000, filters: where },
       ...(checked ? { issues: { kind: "rows", entity: "issues", columns, limit: 1000, filters: scope?.from ? [...where, { dimension: "cycle", op: "in", value: scope.cycles }] : where } } : {}),
+      ...(lead ? { all: { kind: "value", ...share }, ...Object.fromEntries(PLACES.map((d) => ["share " + d, { kind: "breakdown", dimension: d, limit: 500, ...share }])) } : {}),
       days: { kind: "series", measure: "records", grain: "day", filters: base }, total: { kind: "value", measure: K.target, measures: [K.done, "records", K.share], filters, ...time },
       ...Object.fromEntries(groups.map((g, i) => ["m" + i, { kind: "breakdown", dimension: "facility", measure: g[0], ...(g.length > 1 ? { measures: g.slice(1) } : {}), limit: 500, filters, ...time }])),
     }, LATER, r.key);
@@ -116,12 +123,14 @@ async function readCampaign({ name, type }, r, scope) {
     for (const [k, v] of [["target", total.value], ["treated", total.values[K.done]], ["records", total.values.records]]) if (Math.abs(sum(k) - (v ?? 0)) > .5) throw new Error(`${k}: our sum ${sum(k)}, the service says ${v}`);
     // Once the data leaves places with no target out of its own share, ours has to be the same number.
     if (extra.length && total.value && Math.abs((sum("treated") - sum("outside")) / sum("target") - total.values[K.share]) > .0005) throw new Error("our share of the target is not the service's");
+    if (lead) for (const d of PLACES) { const l = Map.groupBy([...places.values()].filter((p) => p.level === d), (p) => p.name); for (const row of must(a["share " + d], "shares").rows) { const at = l.get(row.group); if (!at) throw new Error("no place for " + row.group); if (at.length === 1) putShares(shares, at[0], lead, row); } }
+    const together = lead ? { total: putShares(shares, {}, lead, must(a.all, "share").rows[0] ?? {}) } : {};
     const order = (i) => columns.map((k) => i[k] ?? "").join("|");
     a.quiet = (await still)?.quiet; const at = new Map(((await pins) ?? []).filter((x) => spots.has(x.facility) && typeof x.lat === "number" && typeof x.lon === "number").map((x) => [x.facility, x])); // the place only; the colour comes from the same share as the page
     const mapped = at.size ? { spots: [...at].map(([f, x]) => ({ path: spots.get(f).join("/"), lat: x.lat, lon: x.lon })) } : {};
     if (states && !a.quiet?.ok) console.error("read: places without records:", a.quiet?.error);
     const quiet = states && a.quiet?.ok ? { cycle, of: a.quiet.data.records.filter((x) => spots.has(x.facility)).map((x) => ({ path: spots.get(x.facility).join("/"), records: 0, startDate: x.place_start_date, movedTo: x.place_start_moved_to, firstLogin: x.place_state === STATES.silent ? "2000-01-01" : null, loginsKnown: x.place_logins_known === "Yes" })) } : null;
-    return { ...daysOf(), ...mapped, quiet, places: all, ...(checked ? {} : { unchecked: true }), issues: !checked ? [] : must(a.issues, "issues").records.sort((x, y) => x.cycle.localeCompare(y.cycle) || order(x).localeCompare(order(y))) };
+    return { ...daysOf(), ...mapped, ...together, quiet, places: all, ...(checked ? {} : { unchecked: true }), issues: !checked ? [] : must(a.issues, "issues").records.sort((x, y) => x.cycle.localeCompare(y.cycle) || order(x).localeCompare(order(y))) };
     function daysOf() { const d = must(a.days, "days").rows.map((x) => String(x.group).slice(0, 10)).sort(); return { from: d[0], upTo: d.at(-1) }; }
   }
   /** Someone who gets totals only: states and districts, no days and no issue log. A count that is too small to show comes as null, and stays null: it is not zero. */
@@ -131,19 +140,21 @@ async function readCampaign({ name, type }, r, scope) {
     if (scope?.from) filters.push({ dimension: "cycle", op: "in", value: scope.cycles });
     const groups = chunks([...counts, K.share].filter((k) => has.has(k)), 5), q = {}, by = (dimension, g, f = []) => ({ kind: "breakdown", dimension, measure: g[0], ...(g.length > 1 ? { measures: g.slice(1) } : {}), limit: 500, filters: [...filters, ...f] });
     for (const d of ["state", "lga"]) { groups.forEach((g, i) => { q[`${d} ${i}`] = by(d, g); }); for (const c of cycles) q[`${d} c${c}`] = by(d, [K.target, K.done, ...(has.has(K.share) ? [K.share] : [])], [{ dimension: "cycle", op: "eq", value: "Cycle " + c }]); }
+    if (has.has(K.share)) for (const c of [0, ...cycles]) q["all " + c] = { kind: "value", measure: K.share, filters: [...filters, ...(c ? [{ dimension: "cycle", op: "eq", value: "Cycle " + c }] : [])] };
     const [a, up] = await Promise.all([questions(q, LATER, r.key), questions({ up: { kind: "breakdown", dimension: "lga", by: "state", measure: K.target, limit: 500, filters: where } }, LATER, r.key)]);
     const stateOf = new Map(must(up.up, "places").rows.map((x) => [x.group, x.series])), places = new Map();
     const at = (d, name) => { const parent = d === "lga" ? stateOf.get(name) : ""; if (parent === undefined) throw new Error("no state for " + name); const path = d === "lga" ? `${parent}/${name}` : name; if (!places.has(path)) places.set(path, { name, level: d, path, parent }); return places.get(path); };
     for (const d of ["state", "lga"]) {
       groups.forEach((g, i) => { for (const row of must(a[`${d} ${i}`], "counts").rows) g.forEach((k, j) => { at(d, row.group)[rename(k)] = (j ? row.values?.[k] : row.value) ?? null; }); });
-      for (const c of cycles) for (const row of must(a[`${d} c${c}`], "cycles").rows) Object.assign(at(d, row.group), { ["target_cycle_" + c]: row.value, ["treated_cycle_" + c]: row.values?.[K.done] ?? fromShare(row.value, row.values?.[K.share]) });
+      for (const c of cycles) for (const row of must(a[`${d} c${c}`], "cycles").rows) Object.assign(at(d, row.group), { ["target_cycle_" + c]: row.value, ["treated_cycle_" + c]: row.values?.[K.done] ?? fromShare(row.value, row.values?.[K.share]), ...(has.has(K.share) ? { ["share_cycle_" + c]: row.values?.[K.share] ?? null } : {}) });
     }
     // A count held back, because it would give away a single place, is not an empty one: the share is there. What the share stands for is all we say, and that something arrived.
-    for (const p of places.values()) { p.treated ??= fromShare(p.target, p[K.share]); if (p.records === null && p.treated > 0) p.records = p.treated; delete p[K.share]; }
+    for (const p of places.values()) { p.treated ??= fromShare(p.target, p[K.share]); if (p.records === null && p.treated > 0) p.records = p.treated; if (K.share in p) p.share = p[K.share]; delete p[K.share]; }
     const all = [...places.values()];
     for (const s of all.filter((p) => p.level === "state")) for (const k of ["target", "treated"]) { const l = all.filter((p) => p.parent === s.path); if (l.every((p) => p[k] !== null) && Math.abs(l.reduce((t, p) => t + p[k], 0) - s[k]) > .5) throw new Error(`${k}: the districts of ${s.name} don't add up to its total`); }
     const mine = periodsOf(name); // totals have no days, but the catalogue knows when the cycles were
-    return { from: mine[0]?.from, upTo: mine.at(-1)?.to, places: all, issues: [] };
+    const total = {}; if (has.has(K.share)) for (const c of [0, ...cycles]) total[c ? "share_cycle_" + c : "share"] = must(a["all " + c], "share").rows[0]?.value ?? null;
+    return { from: mine[0]?.from, upTo: mine.at(-1)?.to, total, places: all, issues: [] };
   }
 }
 
