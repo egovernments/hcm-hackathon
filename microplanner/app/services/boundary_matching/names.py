@@ -38,10 +38,17 @@ _KINDS = {
         "community health center": "chc",
         "family health centre": "fhc",
         "family health center": "fhc",
+        # French-speaking countries: "CS Bemangara" is the health centre of the health area Bemangara.
+        "centre de sante integre": "cs",
+        "centre de sante": "cs",
+        "health centre": "cs",
+        "health center": "cs",
         "health area": "ha",
         "phc": "phc",
         "chc": "chc",
         "fhc": "fhc",
+        "csi": "cs",
+        "cs": "cs",
         "ha": "ha",
         **_WARD,
     },
@@ -125,9 +132,11 @@ def _same_words(a: str, b: str) -> bool:
     return all(has_partner(w, theirs) for w in ours) and all(has_partner(w, ours) for w in theirs)
 
 
-def match_name(name: str, pool: Pool, *, auto: float, suggest: float) -> NameMatch:
+def match_name(name: str, pool: Pool, *, auto: float, suggest: float, typo: float | None = None) -> NameMatch:
     """``auto`` and ``suggest``: the scores from which a match is automatic, or worth showing.
 
+    ``typo``: from this score a match is automatic too, if it is the only name worth showing and nothing tells
+    them apart (numbers, kind, words): "Muavuu" is Muavu when no other village of the area comes close.
     Weaker ones are not returned: next to "it is a new village" a wild guess looks like advice.
     """
     ours = PlaceName.of(name, pool.level)
@@ -145,7 +154,7 @@ def match_name(name: str, pool: Pool, *, auto: float, suggest: float) -> NameMat
         ),
         key=lambda c: (-c.score, c.differs is not None, not c.same_name, c.node.code),
     )
-    if _one_clear_match(candidates, auto):
+    if _one_clear_match(candidates, auto) or _only_a_typo(candidates, typo, suggest):
         status = BoundaryMatchStatus.MATCHED
     elif candidates and candidates[0].score >= suggest:
         status = BoundaryMatchStatus.SUGGESTED
@@ -164,3 +173,11 @@ def _one_clear_match(candidates: list[Candidate], auto: float) -> bool:
     best, second = sure[0], sure[1]
     # Two good ones: only a perfect one wins, and only over one that is not.
     return (best.same_name and not second.same_name) or (best.score == 100 > second.score)
+
+
+def _only_a_typo(candidates: list[Candidate], typo: float | None, suggest: float) -> bool:
+    """One name close enough to show, nearly the same, and nothing that makes them different places."""
+    if typo is None:
+        return False
+    shown = [c for c in candidates if c.score >= suggest]
+    return len(shown) == 1 and shown[0].score >= typo and shown[0].differs is None

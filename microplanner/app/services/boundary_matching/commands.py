@@ -127,6 +127,7 @@ class _Matcher:
         self.area = area
         self.seen: list[BoundaryMatch] = []
         self._auto, self._suggest = settings.boundary_auto_match, settings.boundary_suggest
+        self._typo = settings.boundary_auto_typo
         self._comparisons_left = settings.max_boundary_comparisons
 
     def match(self, row: BoundaryMatch, parent: BoundaryMatch | None) -> None:
@@ -143,7 +144,7 @@ class _Matcher:
 
     @property
     def _limits(self) -> dict[str, float]:
-        return {"auto": self._auto, "suggest": self._suggest}
+        return {"auto": self._auto, "suggest": self._suggest, "typo": self._typo}
 
     def _user_decision_stands(self, row: BoundaryMatch) -> bool:
         """Unless the boundary they picked is gone, or is not of the right type any more."""
