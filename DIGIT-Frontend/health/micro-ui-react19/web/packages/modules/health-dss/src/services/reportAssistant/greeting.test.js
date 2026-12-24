@@ -20,6 +20,13 @@ test("a report that is ready comes first, then areas behind, then a repeated rep
   expect(chooseGreeting({ ...all, notifications: [], behind: undefined }, t)).toMatchObject({ templateCode: "STOCK" });
 });
 
+test("what was said last time makes room for something else, if there is anything", () => {
+  const all = { ...facts, notifications: [note()], runs: often, behind: { ...behind, id: "7" } };
+  expect(chooseGreeting({ ...all, history: ["READY-1"] }, t)).toMatchObject({ insightId: "7" });
+  expect(chooseGreeting({ ...all, history: ["READY-1", "7"] }, t)).toMatchObject({ runId: "1" });
+  expect(chooseGreeting({ ...facts, notifications: [note()], runs: [run("1")], history: ["READY-1"] }, t)).toMatchObject({ runId: "1" });
+});
+
 test("a report already read, already announced on this page or of another campaign is not mentioned", () => {
   const say = (more, runs = [run("1")]) => chooseGreeting({ ...facts, runs, notifications: [note(more)] }, t);
   expect(say({ readAt: "2026-12-20T09:30:00Z" })).toBeNull();

@@ -140,14 +140,18 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
     setHighlight(opened.id);
   }, [opened]);
 
-  const finish = (message, id) => {
+  /** Shows the new report on the page, behind any open window. */
+  const made = (message, id) => {
     setFailure(null);
-    setChoice(null);
-    setRerunning(null);
     setTab("reports");
     setNotice(message);
     setHighlight(id);
     reports.reload();
+  };
+
+  const closeAll = () => {
+    setChoice(null);
+    setRerunning(null);
   };
 
   const share = async (run, codes) => {
@@ -168,10 +172,11 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
     const { run } = await client.create(spec, newKey(), acknowledgeLarge);
     awaited.current = run.id;
     inbox.expect(run.id);
-    finish(t(RA.CREATED_NOTICE), run.id);
+    made(t(RA.CREATED_NOTICE), run.id);
     return run;
   };
 
+  /** Creates from the chat, which stays open, and gives the question to ask next, if any. */
   const createInChat = async (...args) => {
     const run = await create(...args);
     if (offered.current.includes(run.templateCode)) return null;
@@ -184,8 +189,15 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
   const schedule = async (spec, form) => {
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const answer = await client.schedule(toSchedule(form, spec, session().user.uuid, timezone, context.campaignEndDate), newKey());
-    finish(t(RA.SCHEDULED_NOTICE), answer.schedule.id);
+    made(t(RA.SCHEDULED_NOTICE), answer.schedule.id);
   };
+
+  const thenClose =
+    (action) =>
+    async (...args) => {
+      await action(...args);
+      closeAll();
+    };
 
   const onAction = (action, job) =>
     attempt(async () => {
@@ -311,14 +323,13 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
                     setHighlight(id);
                   }}
                   onTemplate={choose}
-                  onRepeat={(run) => setRerunning({ run, name: names[run.templateCode], weekly: true })}
                 />
               )
             : undefined
         }
         renderChat={
           context.features.includes("CHAT")
-            ? ({ onClose, onDone, onPick, greeting, greetedInsight }) => (
+            ? ({ onClose, onPick, greeting, greetedInsight }) => (
                 <LiveChat
                   greeting={greeting}
                   hiddenInsights={[...dismissed, greetedInsight]}
@@ -329,7 +340,6 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
                   locale={locale}
                   userId={session().user.uuid}
                   onClose={onClose}
-                  onDone={onDone}
                   onPick={onPick}
                   onGenerate={createInChat}
                   onSchedule={schedule}
@@ -346,13 +356,13 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
           client={client}
           context={context}
           spec={rerunning.run.spec}
-          weekly={rerunning.weekly}
-          title={t(rerunning.weekly ? RA.SCHEDULE : RA.ACTION_RUN_AGAIN)}
+          earlier
+          title={t(RA.ACTION_RUN_AGAIN)}
           name={rerunning.name}
           locale={locale}
           onClose={() => setRerunning(null)}
-          onCreate={create}
-          onSchedule={schedule}
+          onCreate={thenClose(create)}
+          onSchedule={thenClose(schedule)}
         />
       )}
       {choice && (
@@ -366,9 +376,11 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
           locale={locale}
           userId={session().user.uuid}
           onClose={() => setChoice(null)}
-          onCreate={create}
-          onSchedule={schedule}
+          onCreate={thenClose(create)}
+          onSchedule={thenClose(schedule)}
           onAlert={alert}
+          hiddenInsights={dismissed}
+          inChat={{ onGenerate: createInChat, onSchedule: schedule }}
           onSave={save}
           onOpenReport={download}
         />

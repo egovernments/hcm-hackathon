@@ -1,5 +1,5 @@
 /** What a report request is made of, and how the screen words the service's codes. */
-import { RA } from "../../configs/reportAssistant/keys";
+import { RA, TEMPLATE_DESCRIPTIONS } from "../../configs/reportAssistant/keys";
 
 export const ACTIVE_STATUSES = ["QUEUED", "RUNNING"];
 
@@ -35,7 +35,7 @@ export const applyPatch = (spec, patch) => {
   const isObject = (value) => value && typeof value === "object" && !Array.isArray(value);
   return Object.entries(patch).reduce(
     (next, [key, value]) => ({ ...next, [key]: isObject(value) && isObject(next[key]) ? applyPatch(next[key], value) : value }),
-    { ...spec }
+    { ...spec },
   );
 };
 
@@ -61,6 +61,20 @@ export const withColumns = (spec, template, columns) => ({
     };
   }),
 });
+
+/** The request with what was settled elsewhere: other filters, areas, and the rows and order of the first sheet. */
+export const withKept = (spec, template, { codes, filters = {}, sheet = {} }, several) => {
+  const { cycle, ...others } = filters;
+  const all = { ...others, ...(several && cycle && { cycle }), ...spec.filters };
+  const [{ key, columns }] = template.sheets;
+  const sheets = spec.sheets || [{ key, columns }];
+  return {
+    ...spec,
+    ...(codes && { boundaryCodes: codes }),
+    ...(Object.keys(all).length && { filters: all }),
+    ...(Object.keys(sheet).length && { sheets: sheets.map((item) => (item.key === key ? { ...sheet, ...item } : item)) }),
+  };
+};
 
 /**
  * A report's request with another area, cycle, dates or file type; its sheets and other filters stay.
@@ -105,3 +119,10 @@ export const labelOf = (t, code, fallback) => {
 };
 
 export const templateName = (t, template) => template.name || labelOf(t, template.titleCode || template.code);
+
+/** What a report holds. HCM's message wins; until it has one, our own line says it. */
+export const templateDescription = (t, template) => {
+  const code = template.extends || template.code;
+  if (template.descriptionCode && t(template.descriptionCode) !== template.descriptionCode) return t(template.descriptionCode);
+  return TEMPLATE_DESCRIPTIONS[code] ? t(TEMPLATE_DESCRIPTIONS[code]) : labelOf(t, template.descriptionCode || code, templateName(t, template));
+};

@@ -49,6 +49,16 @@ export const isComplete = (action, values) =>
 /** The newest reply with a report to show. A preview opens the report window when it names its template. */
 export const lastPreview = (lines) => [...lines].reverse().find(({ preview }) => preview?.spec?.templateCode);
 
+/** What the user last asked in words before a reply. Answers to the chat's own questions do not count. */
+export const questionBefore = (lines, reply) =>
+  lines
+    .slice(
+      0,
+      lines.findIndex(({ id }) => id === reply.id),
+    )
+    .reverse()
+    .find(({ asked }) => asked)?.asked;
+
 const MAX_BUTTONS = 3;
 
 /** Whether there are too many options to show each as a button. */
@@ -67,9 +77,9 @@ export const specOfButton = (action, message, { tenantId, contextId }, locale, f
   locale,
 });
 
-/** Carries out a button of the chat. None creates a report: `onCheck` has its choices checked in a window first. */
-export const runButton = (action, spec, { onCheck, onSave, onOpenReport }) => {
-  if (action.action === "GENERATE_REPORT") return onCheck(spec);
+/** Carries out a button of the chat. None creates a report: `onAsk` asks for its choices first. */
+export const runButton = (action, spec, { onAsk, onSave, onOpenReport }) => {
+  if (action.action === "GENERATE_REPORT") return onAsk(spec);
   if (action.action === "SAVE_TEMPLATE") return onSave(spec);
   return onOpenReport(action.ref);
 };
@@ -101,7 +111,7 @@ export const previewFacts = (preview, areas, t) => {
   const filtered = filter && columns.find(({ code }) => code === filter.column);
   return {
     columns,
-    kept: filtered ? { column: filtered, sign: SIGNS[filter.op], value: filter.value } : null,
+    kept: filtered ? { column: filtered, op: filter.op, sign: SIGNS[filter.op], value: filter.value } : null,
     // Null when an area has no name: an identifier tells the reader nothing.
     areas: names.every(Boolean) ? names : null,
     dates: from && to ? `${from} → ${to}` : "",

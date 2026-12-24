@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Add } from "@egovernments/digit-ui-svg-components";
@@ -6,13 +6,13 @@ import { RA } from "../../../configs/reportAssistant/keys";
 import useReturnFocus from "../../../hooks/reportAssistant/useReturnFocus";
 import { chosenFormat, lastPreview, specOfButton } from "../../../services/reportAssistant/chat";
 import { openingLines } from "../../../services/reportAssistant/opening";
+import { FINDINGS, historyKey, loadShown, noteShown, notLast } from "../../../services/reportAssistant/shown";
 import { clampSize, LARGE, loadSize, saveSize } from "../../../services/reportAssistant/windowSize";
 import Choices from "../Choices";
 import ChatThread from "./ChatThread";
 import ChatWorkspace from "./ChatWorkspace";
 import Opening from "./Opening";
 import PreviewPopup from "./PreviewPopup";
-import RerunForm from "./RerunForm";
 import ResizeHandle from "./ResizeHandle";
 
 /**
@@ -35,7 +35,6 @@ const LiveChat = ({
   onSave,
   onOpenReport,
   onClose,
-  onDone,
 }) => {
   const { t } = useTranslation();
   const panel = useRef(null);
@@ -45,13 +44,20 @@ const LiveChat = ({
   const greetingLast = before > 0 && lines.length === before;
   // A new chat tells one finding at a time, after what the closed button had to say.
   const names = Object.fromEntries(choices.map(({ code, name }) => [code, name]));
-  const waiting =
-    opening && !lines.length && !greeting ? openingLines(opening, names, hiddenInsights, t).filter(({ key }) => !passed.includes(key)) : [];
+  const findingsKey = historyKey(userId, context.contextId, FINDINGS);
+  // The finding told last time comes last. Read once for each new chat, so that nothing moves while it is open.
+  const told = useMemo(
+    () => opening && { ...opening, cards: notLast(opening.cards, loadShown(findingsKey), ({ id }) => id) },
+    [opening, findingsKey],
+  );
+  const waiting = told && !lines.length && !greeting ? openingLines(told, names, hiddenInsights, t).filter(({ key }) => !passed.includes(key)) : [];
   const [finding] = waiting;
+  const findingId = told?.cards.find(({ id }) => id === finding?.key)?.id;
+  useEffect(() => {
+    if (findingId) noteShown(findingsKey, [findingId]);
+  }, [findingId, findingsKey]);
   const send = (message, shown) => chat.send(message, shown, finding?.text);
   const toBox = () => document.getElementById("chat-message")?.focus();
-  // The report behind an answer, while the user checks its choices.
-  const [checking, setChecking] = useState(null);
   // None while the window has its normal size.
   const [size, setSize] = useState(loadSize);
   const resize = (wanted) => {
@@ -74,14 +80,14 @@ const LiveChat = ({
   }, []);
 
   const reportName = (preview) => choices.find(({ code }) => code === preview.spec?.templateCode)?.name || t(RA.PREVIEW);
-  // Out of the way of the report just made; the thread is kept for the next opening.
-  const thenClose =
-    (action) =>
+  /** A report made beside the thread is told in the thread too. */
+  const thenTell =
+    (action, done) =>
     async (...args) => {
-      onDone(await action(...args));
+      chat.steps.made("", t(done), await action(...args));
     };
   const pick = (wanted) => onPick(choices.find(({ code }) => code === wanted));
-  const thread = { chat: { ...chat, send }, previewed, context, locale, userId, onCheck: setChecking, onSave, onOpenReport };
+  const thread = { client, chat: { ...chat, send }, previewed, context, locale, userId, onGenerate, onSchedule, onSave, onOpenReport };
 
   return (
     <div
@@ -92,7 +98,7 @@ const LiveChat = ({
       aria-label={t(RA.TITLE)}
       style={size || undefined}
       // React passes on the keys of an open report window too, which closes by itself.
-      onKeyDown={(event) => event.key === "Escape" && !showPreview && !checking && onClose()}
+      onKeyDown={(event) => event.key === "Escape" && !showPreview && onClose()}
     >
       <ResizeHandle onSize={resize} />
       <header>
@@ -130,8 +136,8 @@ const LiveChat = ({
             name={reportName(previewed.preview)}
             disabled={busy}
             onSend={send}
-            onCreate={thenClose(onGenerate)}
-            onSchedule={thenClose(onSchedule)}
+            onCreate={thenTell(onGenerate, RA.STEPS_CREATED)}
+            onSchedule={thenTell(onSchedule, RA.STEPS_SCHEDULED)}
             onAlert={onAlert}
             thread={<ChatThread id="preview-message" {...thread} />}
           />
@@ -152,7 +158,9 @@ const LiveChat = ({
                     toBox();
                     send({ text: question }, question);
                   }}
-                  onReport={(action) => setChecking(specOfButton(action, {}, context, locale, context.formats[0]))}
+                  onReport={(action) =>
+                    chat.askFor(specOfButton(action, {}, context, locale, context.formats[0]), { said: t(RA.CREATE_REPORT), under: finding.text })
+                  }
                   onOpen={pick}
                   onNext={
                     waiting.length > 1
@@ -192,18 +200,6 @@ const LiveChat = ({
           )}
         </ChatThread>
       )}
-      {checking && (
-        <RerunForm
-          client={client}
-          context={context}
-          locale={locale}
-          spec={checking}
-          title={t(RA.CREATE_REPORT)}
-          onClose={() => setChecking(null)}
-          onCreate={thenClose(onGenerate)}
-          onSchedule={thenClose(onSchedule)}
-        />
-      )}
     </div>
   );
 };
@@ -225,8 +221,6 @@ LiveChat.propTypes = {
   onSave: PropTypes.func.isRequired,
   onOpenReport: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
-  /** Closes the chat after a report was made or scheduled, with what to say next, if anything. */
-  onDone: PropTypes.func.isRequired,
 };
 
 export default LiveChat;

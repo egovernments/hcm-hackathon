@@ -6,6 +6,7 @@ import { RA } from "../../../configs/reportAssistant/keys";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import { keptRows, previewFacts } from "../../../services/reportAssistant/chat";
 import { alertOff, isOver, previewRows } from "../../../services/reportAssistant/liveData";
+import { missingChoices } from "../../../services/reportAssistant/required";
 import { labelOf, rowLimitOf, withColumns } from "../../../services/reportAssistant/reportSpec";
 import DeliveryPanel from "../DeliveryPanel";
 import HowCalculated from "../HowCalculated";
@@ -32,6 +33,8 @@ const ReportPane = ({
   answerText,
   columnName,
   waiting,
+  choices,
+  controls,
   initialFormat,
   narrow,
   onCreate,
@@ -68,6 +71,9 @@ const ReportPane = ({
   const noAlert = alertOff(context, Boolean(measure));
   const blocked = Boolean(advisory) && (!advisory.continueAllowed || !accepted);
 
+  // The figures are for more than the user will get until every choice but the file type is made.
+  const open = missingChoices(template, choices).some(({ id }) => id !== "format");
+
   const act = async (action) => {
     let done = true;
     setBusy(true);
@@ -83,7 +89,8 @@ const ReportPane = ({
   };
 
   return (
-    <section className="ra-result" aria-label={t(RA.PREVIEW)}>
+    <section className="ra-result ra-stack" aria-label={t(RA.PREVIEW)}>
+      {controls}
       {preview.loading && <ProgressSteps onDone={() => {}} />}
       <ErrorNote error={preview.error} onRetry={preview.reload} />
       {shown && (
@@ -131,7 +138,9 @@ const ReportPane = ({
           <ErrorNote error={failure} />
           <DeliveryPanel
             disabled={busy || blocked || !title.trim() || columns.length === 0}
-            rows={rows}
+            template={template}
+            choices={choices}
+            rows={open ? undefined : rows}
             formats={formats.map((item) => item.toLowerCase())}
             downloadLabel={RA.CREATE_REPORT}
             initialFormat={initialFormat}
@@ -169,6 +178,10 @@ ReportPane.propTypes = {
   answerText: PropTypes.func.isRequired,
   columnName: PropTypes.func.isRequired,
   waiting: PropTypes.bool,
+  /** What the user has chosen, as `requiredChoices` takes it. */
+  choices: PropTypes.object.isRequired,
+  /** The controls for the choices that nothing else in the window asks for. */
+  controls: PropTypes.node,
   initialFormat: PropTypes.string,
   narrow: PropTypes.func,
   onCreate: PropTypes.func.isRequired,

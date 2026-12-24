@@ -10,6 +10,25 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Asked where they fit: dates, area type, cycle, listed statuses, product, role, hours without a sync, only the areas below 80%, one total per area, or a summary instead of a list. Every option is checked before it is offered. Users and facilities are never listed.
 - Settings: `REPORT_QUESTIONS_MAX`, `REPORT_QUESTIONS_MAX_OPTIONS` and `REPORT_QUESTIONS_BEHIND_PERCENT`.
 - Questions, starter questions and next steps have several wordings and move on with every new chat. A chat does not offer the same one twice. What the insights raise still comes first.
+### A report opens with a question
+- The window of a report no longer starts with "I have filled in the usual choices". A card asks something the report answers, such as "Who is falling behind?", and shows what the service found as small bars. Without a finding there are no bars and no figures.
+- Tiles such as "Only below 80%", and "Surprise me", start the questions in the chat with that choice made. Nothing is created before the summary there.
+- The question and the tiles change from one opening to the next, and the same finding is not told twice in a row, also in a new chat and beside the chat button. The browser remembers only codes, for each user and campaign.
+- The tags at the top of the window follow what is chosen in the chat, and a tapped tag asks there.
+
+### The chat asks its questions in the chat
+- "Create report" in any chat no longer opens a window. The chat says what the report shows and what is already clear, then asks for the rest one question at a time: area, period, cycle, other required filters and file type.
+- The last step lists every choice with the number of rows. A tap changes a choice. Only "Create now" and "Confirm schedule" there create anything; a schedule asks how often, which day, what time and until when.
+- A large report, one too long for PDF and one without rows are explained in the chat too.
+- Something typed in between goes to the assistant with the choices so far, and the questions go on from its answer.
+- The chat stays open after a report was created or scheduled, and asks there about a weekly schedule. "Run again" in My reports keeps its window.
+
+### Every required choice is made by the user
+- Nothing is created or scheduled until the file type, area, dates and cycle are chosen, as far as the report has them. "All areas", "Whole campaign" and "All cycles" are choices like any other, and custom dates need both From and To. What the question already said counts as chosen.
+- A schedule starts empty: how often, date, time and end date are for the user to choose.
+- Each open choice is marked "Required", and the buttons name what is still missing.
+- "Run again" and the weekly question keep the earlier report's choices, now with its file type.
+- The window tells what the report contains: what it is, what it covers, its row limit, order and columns, and a few made-up rows.
 
 ### Chat: questions and next steps from the data
 - The starter questions follow the insights of the session: the findings after the first bring their question first, and the question the screen already asks about the first one is left out. At most three.
@@ -59,6 +78,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Fixed: the file type and template choices did not show where the keyboard is.
 - "Older reports" looks like a link.
 - Tabs, counts, the "running" status, chat tags and placeholders are darker, for a contrast of at least 4.5 to 1.
+### Transaction type filter of the stock reports
+- Fixed: "Issued", "Received", "Lost" and "Damaged" found nothing, and "Returned" missed older records. Each choice now finds the movements it names.
+- Returned, lost and damaged stock is found only under its own name, not also under "Received" or "Issued", as in the stock reconciliation. A dispatch that was accepted is found under both "Issued" and "Received", because newer campaigns keep one record for both ends.
+- The transaction type column says "Issued" instead of `ISSUED`, in English, French and Portuguese.
 ### Listed values in words
 - Fixed: report files, sheet names and preview rows showed codes such as `BENEFICIARY_REFUSED`. Values listed in the template file now read as words in the user's language. A code that is not listed stays as it is.
 ### Report names and columns in the user's language
@@ -70,6 +93,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### The chosen campaign stays after a reload
 - Fixed: reloading the Report Assistant went back to another campaign. The choice is now kept in the page address.
 - Fixed: yes/no columns showed `1` or `0` in report files and `true` or `false` in some previews. They now read Yes or No in the user's language.
+- Fixed: the delivery status filter of the household reports found no rows, because the column holds a flag and not the listed code.
 
 ### Opening a shared report
 - Fixed: "Open" on a "shared with you" notification did not show the report. It now opens in its own campaign, listed and ready to download, or the screen says that the user cannot open it.
