@@ -623,6 +623,82 @@
   --tone: #00707a;
   --tint: #e0f3f5;
 }
+.ra button.ra-tile-speed {
+  --tone: #8a4b08;
+  --tint: #fbeedd;
+}
+.ra button.ra-tile-daywise {
+  --tone: #4a4fa3;
+  --tint: #eaebf8;
+}
+.ra button.ra-tile-transactions {
+  --tone: #4f6b0c;
+  --tint: #eef4dc;
+}
+.ra button.ra-tile-devices {
+  --tone: #b4351f;
+  --tint: #fcebe7;
+}
+.ra button.ra-tile-treated {
+  --tone: #7a2e8e;
+  --tint: #f5e8f8;
+}
+.ra button.ra-tile-cycles {
+  --tone: #1f5fa8;
+  --tint: #e6eefa;
+}
+.ra button.ra-tile-vaccination {
+  --tone: #0b6e4f;
+  --tint: #e3f4ee;
+}
+.ra button.ra-tile-site {
+  --tone: #a8325a;
+  --tint: #fbe9ef;
+}
+.ra button.ra-tile-delivery {
+  --tone: #9a5b00;
+  --tint: #fdf1dc;
+}
+.ra button.ra-tile-register {
+  --tone: #0b4b66;
+  --tint: #e8f1f5;
+}
+.ra button.ra-tile-district {
+  --tone: #6b3fa0;
+  --tint: #f1eaf9;
+}
+.ra button.ra-tile-distributor {
+  --tone: #00707a;
+  --tint: #e0f3f5;
+}
+.ra button.ra-tile-facility {
+  --tone: #1d70b8;
+  --tint: #e6f0fa;
+}
+.ra button.ra-tile-checklist {
+  --tone: #4f6b0c;
+  --tint: #eef4dc;
+}
+.ra button.ra-tile-responses {
+  --tone: #4a4fa3;
+  --tint: #eaebf8;
+}
+.ra button.ra-tile-missing {
+  --tone: #8a4b08;
+  --tint: #fbeedd;
+}
+.ra button.ra-tile-duplicates {
+  --tone: #7a2e8e;
+  --tint: #f5e8f8;
+}
+.ra button.ra-tile-identity {
+  --tone: #a8325a;
+  --tint: #fbe9ef;
+}
+.ra button.ra-tile-flow {
+  --tone: #1f5fa8;
+  --tint: #e6eefa;
+}
 .ra button.ra-tile-template {
   --tone: #0b4b66;
   --tint: #e8f1f5;

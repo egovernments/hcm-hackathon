@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Every report has its own icon
+- The reports for one campaign type, and the newer shared ones such as stock transactions and unsynced devices, showed the same document icon. Each now has its own icon and colour, on the report cards and in the chat.
+
 ### Insights for every campaign with a finished report
 - `/internal/insights/_refresh` no longer needs `tenantId`. Without it, the service refreshes every campaign that has at least one completed report run.
 - The report service refreshes those campaigns one by one; a campaign that fails is logged and the others go on. A report run that completes refreshes the insights of its own campaign in the background, without delaying or failing the run.
