@@ -7,8 +7,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### Errors name the support team
 - An error on the screen says "Reference for support: DST Team" instead of the request id. Pointing at it shows the id, which finds the request in the service's log. The name is the text `HCM_RA_SUPPORT_TEAM`, so a deployment can change it in HCM's localisation.
 
-### The calendar button is back in the date fields
-- HCM's own styles moved the calendar button out of the Report Assistant's date fields, such as the date of a schedule. It is inside the field again.
+### The calendar opens from a date box
+- Fixed: in Chrome and Edge the calendar of a date box (schedule dates, report dates) did not open. The health stylesheet places the calendar icon with `position: absolute`, and the Report Assistant's date boxes gave it no positioned box, so the icon sat on the panel's edge, away from the box. The date boxes now hold their icon in their own layout, centred like the clock of a time box.
 
 ### A chat answer lost on the way is fetched again
 - When the connection drops before a chat answer arrives, the screen sends the message once more with the same key. The service returns the answer it already saved, so the user no longer sees "The report service could not be reached" for a message that was answered.
