@@ -77,6 +77,11 @@ export function runQuery(m: Model, q: Query): Promise<string[][]> {
   if (!p) { p = (async () => { const r = await again(`/guide/q?q=${encodeURIComponent(JSON.stringify(q))}`), j = await r.json(); if (!r.ok) throw new Refused(j.error, j.code); if (j.d) told.set(JSON.stringify(q), j.d); return j.t; })(); p.catch(() => memo.delete(key)); memo.set(key, p); if (memo.size > 300) memo.delete(memo.keys().next().value!); }
   return p;
 }
+/** The place outside this person's area that a typed question names, or ""; null when that could not be checked. The names themselves never come here. */
+export async function farIn(m: Model, q: string): Promise<string | null> {
+  if (!m.limited) return "";
+  try { const r = await again("/guide/elsewhere", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q }) }); const j = await r.json(); return r.ok && typeof j.name === "string" ? j.name : null; } catch { return null; }
+}
 const done = new Map<string, Promise<Answer>>();
 export function getAnswer(c: Ctx, a: Ask): Promise<Answer> {
   const key = c.m.version + c.lang + person.value.id + askKey(a); let p = done.get(key);

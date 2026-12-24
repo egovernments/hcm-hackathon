@@ -10,7 +10,7 @@ function oneOff(a: string, b: string) { let i = 0; while (a[i] === b[i] && i < a
 export type Suggestion = { kind: "ask"; label: string; ask: Ask } | { kind: "report"; label: string; key: string };
 export type Match = { q: string; ask?: Ask; report?: string; matched: string[]; ignored: string[]; later?: string; past?: boolean; cant?: string; unsure?: string; others: Suggestion[] };
 
-export function match(c: Ctx, q: string, home: Place | null, campaign?: string): Match {
+export function match(c: Ctx, q: string, home: Place | null, campaign?: string, elsewhere?: string | null): Match {
   const text = plainly(q), stop = new Set(c.s.stop.map(norm)), words = text.split(" ").filter(Boolean), used = new Set<string>();
   const content = words.filter((w) => !stop.has(w));
   const hit = (hay: string) => { const hs = wordsOf(hay); return content.filter((w) => hs.some((h) => same(w, h))); };
@@ -23,9 +23,9 @@ export function match(c: Ctx, q: string, home: Place | null, campaign?: string):
   outer: for (const d of c.m.dims.filter((d) => d.role === "place" && !d.coded).sort((a, b) => a.level! - b.level!)) for (const v of Object.keys(c.m.places[d.key] ?? {})) { const n = norm(vLabel(c, d.key, v)); if (n.length > 2 && new RegExp(`\\b${n}\\b`).test(text)) { area = { dim: d.key, value: v }; areaWords = n.split(" "); break outer; } }
   areaWords.forEach((w) => used.add(w));
   // A place outside this person's area: say so, never answer for another place as if it were that one.
-  const far = area === home ? c.m.elsewhere?.find((v) => { const n = norm(v); return n.length > 2 && new RegExp(`\\b${n}\\b`).test(text); }) : undefined;
-  if (far) { const x = pickable(c.m).map((x) => ({ x, n: hit(mLabel(c, x) + " " + x.synonyms.join(" ")).length })).sort((a, b) => b.n - a.n)[0], k = x?.n ? x.x : lead(c, home), here = home ? vLabel(c, home.dim, home.value) : "";
-    return { q, matched: [], ignored: [], unsure: fill(c.s.type.outside, { own: here, x: far }), others: [{ kind: "ask", label: `${mLabel(c, k)}, ${here}`, ask: newAsk(c, k.key, home && areaFilter(c.m, k.dims, home) ? home : null, { campaign }) }] }; }
+  const far = area === home && elsewhere !== undefined ? elsewhere : "";
+  if (far || far === null) { const x = pickable(c.m).map((x) => ({ x, n: hit(mLabel(c, x) + " " + x.synonyms.join(" ")).length })).sort((a, b) => b.n - a.n)[0], k = x?.n ? x.x : lead(c, home), here = home ? vLabel(c, home.dim, home.value) : "";
+    return { q, matched: [], ignored: [], unsure: far ? fill(c.s.type.outside, { own: here, x: far }) : c.s.type.unchecked, others: [{ kind: "ask", label: `${mLabel(c, k)}, ${here}`, ask: newAsk(c, k.key, home && areaFilter(c.m, k.dims, home) ? home : null, { campaign }) }] }; }
   for (const d of c.m.dims) { if (d.role === "time" || d.role === "check" || d.role === "id" || d.coded) continue; const names = [dLabel(c, d), d.label, ...(d.role === "place" && d.level === 5 ? ["areas", "area", "places"] : []), ...(d.role === "team" ? ["team", "teams"] : [])]; const w = words.find((w) => !areaWords.includes(w) && names.some((n) => norm(n).split(" ").some((h) => h.length > 3 && same(w, h)))); if (w && !by) { by = d.key; used.add(w); } }
   if (/\b(trend|daily|day by day|each day|every day|over time|jour par jour|evolution)\b/.test(text)) { by = "day"; words.filter((w) => /trend|daily|day|time|jour|evolution/.test(w)).forEach((w) => used.add(w)); }
 

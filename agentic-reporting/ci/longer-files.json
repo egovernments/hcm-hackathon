@@ -25,7 +25,7 @@
  "ui/app/src/Blocks.tsx": 456,
  "ui/app/server/guide-model.ts": 451,
  "services/export/exporter/small.py": 451,
- "ui/app/server/server.mjs": 444,
+ "ui/app/server/server.mjs": 428,
  "services/export/exporter/charts.py": 442,
  "services/export/exporter/docx_out.py": 439,
  "platform/engine/gate/test/heard.test.mjs": 437,

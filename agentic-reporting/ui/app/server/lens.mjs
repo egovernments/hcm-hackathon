@@ -131,8 +131,11 @@ export function partOf(who, dimension, q) {
 }
 
 const inArea = (values, area) => area.every((a) => values.includes(a));
+/** Which of these names a typed question names, or "". The server compares, so the names stay here; the person only hears about the one they typed. */
+export const namesElsewhere = (names, text, norm) => { const t = ` ${norm(String(text ?? "").slice(0, 2000))} `; return (names ?? []).find((v) => { const n = norm(v); return n.length > 2 && t.includes(` ${n} `); }) ?? ""; };
 /** The description of the data as one person may have it: places on the way to and inside their own area, findings from there,
-    and no figure for the whole campaign unless they see all of it. An empty area list means nothing is theirs. */
+    and no figure for the whole campaign unless they see all of it. An empty area list means nothing is theirs.
+    `elsewhere` holds the names from outside that area. It is for this server only and never goes to a browser: see slim() and namesElsewhere(). */
 export function forPerson(whole, who, own, found) {
   const keep = (l, k) => own ? l.filter((x) => own[k].has(x.key) || (x.availability && x.availability !== "now")) : l;
   const { values, ...theirs } = found ?? {}, { policy, ...words } = whole; // what this app knows about its own list stays here
@@ -151,8 +154,10 @@ export function forPerson(whole, who, own, found) {
   // The checks name a ward only; its place in the tree says whose it is.
   const wards = new Set(Object.entries(places).filter(([k]) => level.get(k) >= Math.max(deep, 1)).flatMap(([, l]) => Object.keys(l)));
   const all = [1, 2, 3].flatMap((n) => m.dims.filter((d) => d.role === "place" && d.level === n && !d.coded && !/_/.test(d.key)).flatMap((d) => Object.keys(m.places[d.key] ?? {}).filter((v) => !places[d.key]?.[v])));
-  return { ...m, elsewhere: [...new Set(all)], places, flags: partner ? [] : m.flags.filter((f) => mine(f) || (f.area && !Object.keys(f).some((k) => level.get(k) === 1) && wards.has(f.area))), issues: m.issues.filter(mine),
+  // Campaigns that never ran in the area are left out as well, with their days. Where the places don't say which ran there, all stay.
+  const ran = new Set(Object.entries(places).filter(([k]) => level.get(k) >= Math.max(deep, 1)).flatMap(([, l]) => Object.values(l).flatMap((i) => i.camps ?? []))), here = (c) => !ran.size || ran.has(c);
+  return { ...m, limited: true, elsewhere: [...new Set(all)], ...(m.periods && { periods: m.periods.filter((p) => here(p.campaign)) }), places, flags: partner ? [] : m.flags.filter((f) => mine(f) || (f.area && !Object.keys(f).some((k) => level.get(k) === 1) && wards.has(f.area))), issues: m.issues.filter(mine),
     // Which campaigns have the number, not what it came to.
-    measures: m.measures.map((x) => ({ ...x, example: x.example && {}, ex: x.ex && Object.fromEntries(Object.keys(x.ex).map((k) => [k, {}])) })),
-    dims: m.dims.map((d) => d.values && (d.role === "team" || /(^|_)(who|place|from|to|where|spot|reason)$/.test(d.key) || d.values.length > 40) ? { ...d, values: undefined } : d) };
+    measures: m.measures.map((x) => ({ ...x, example: x.example && {}, ex: x.ex && Object.fromEntries(Object.keys(x.ex).filter(here).map((k) => [k, {}])) })),
+    dims: m.dims.map((d) => d.key === "campaign" && d.values ? { ...d, values: d.values.filter(here) } : d.values && (d.role === "team" || /(^|_)(who|place|from|to|where|spot|reason)$/.test(d.key) || d.values.length > 40) ? { ...d, values: undefined } : d) };
 }

@@ -30,3 +30,9 @@ test("what the setup explains about a part says it too", async () => {
   const text = JSON.stringify(explain({ id: "a", title: "Treated", show: "kpi", query: q }, { cat, spec: { filters: [shut], sections: [] }, upTo: null })); assert.match(text, /limited to a choice not open to you/); assert.ok(!/undefined/.test(text), text.slice(0, 300));
 });
 test("without a Superset draft no hint says to change the dashboard", () => assert.match(src("src/superset/index.tsx"), /its = draftOf\(page\)\?\.head\.filters, loose = its && /));
+// A place that isn't there equals a value that isn't there: such a filter was taken for the person's own area, and dropped.
+test("it never counts as the person's own area: no rows are worked out without it, and a type made from the report keeps it", async () => {
+  const { basis } = await import("../server/setup/rows.mjs"), camp = { dimension: "campaign", op: "eq", value: "SMC 2026" }, q = { kind: "value", measure: "target_achievement", filters: [camp] };
+  for (const code of ["*", "Zemebodor", "Zemebodor|Belepim"]) { const me = { area: { code } }; assert.ok(basis({ query: q }, { filters: [] }, me), "without it there are rows"); for (const dimension of ["state", "lga", "ward", "facility", "community"]) assert.equal(basis({ query: q }, { filters: [{ dimension, op: "eq", closed: true }] }, me), null, `${code}, ${dimension}`); }
+  assert.match(src("server/setup/types.mjs"), /mine = \(f\) => !isClosed\(f\) && /);
+});

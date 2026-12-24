@@ -1,5 +1,6 @@
 // "Show the rows behind this" in Validate: from one figure of treated against target to smaller places, to days, and to health facilities day by day.
 // The steps are the shared ones (ui/shared/drill-steps.mjs); here is only what belongs to a report: which parts can be opened, from which place, and with which filters.
+import { isClosed } from "../../src/closed.mjs";
 import { LEVELS, NotThis, drill } from "../../../shared/drill-steps.mjs";
 export { NotThis };
 const FIGURES = new Set(["target_achievement", "target", "treated_in_coverage", "net_coverage", "target_nets", "nets_in_coverage"]);
@@ -15,7 +16,7 @@ export const placeOf = (me) => (!me.area?.code || me.area.code === "*" ? [] : me
 export function basis(section, spec, me) {
   const q = section?.query; if (!q || !FIGURES.has(q.measure) || !["value", "breakdown"].includes(q.kind) || (q.kind === "breakdown" && !SPLIT.includes(q.dimension))) return null;
   const mine = placeOf(me), all = [...(spec.filters ?? []), ...(q.filters ?? [])], text = (v) => typeof v === "string" && v.length < 200, campaign = all.find((f) => f.dimension === "campaign" && (f.op ?? "eq") === "eq" && text(f.value))?.value; if (!campaign) return null;
-  const rest = all.filter((f) => f.dimension !== "campaign" && !((f.op ?? "eq") === "eq" && mine[LEVELS.indexOf(f.dimension)] === f.value)); if (!rest.every((f) => PLAIN.includes(f.dimension) && ["eq", "in"].includes(f.op ?? "eq") && [].concat(f.value).every(text))) return null;
+  const rest = all.filter((f) => f.dimension !== "campaign" && !((f.op ?? "eq") === "eq" && !isClosed(f) && mine[LEVELS.indexOf(f.dimension)] === f.value)); if (!rest.every((f) => PLAIN.includes(f.dimension) && ["eq", "in"].includes(f.op ?? "eq") && [].concat(f.value).every(text))) return null;
   const time = q.time ? { from: q.time.from, to: q.time.to } : null; if (time && !(INSTANT.test(time.from) && INSTANT.test(time.to))) return null; // `to` is the first moment after the last day
   return { campaign, filters: rest.map((f) => ({ dimension: f.dimension, op: f.op ?? "eq", value: f.value })), ...(time && { time }) };
 }

@@ -12,13 +12,15 @@ import { fileURLToPath } from "node:url";
 import { lines, pack as pack1, packBig, serve, warm } from "./files.mjs";
 import { lowActivityOf, lowNames, withRecords, withoutZeros } from "./missing.mjs";
 import { rightly, some } from "./none.mjs";
+import { plainly } from "../src/guide/find.ts";
 import { closedAnswer, hasClosed } from "../src/closed.mjs";
 import { door, passOn } from "./access.mjs";
 import { noPeople, onward, ours } from "./ours.mjs";
 import { atBase } from "./base.mjs";
 import { dataLabel } from "./label.mjs";
 import { NO_LAST_DAY, asOfFrom, catalogue, countsBack } from "./settings.mjs";
-import { DATA, NoOne, asked, callData, describe, forPerson, outside, partOf, placeList, refused, whoAsks } from "./lens.mjs";
+import { forHome } from "./home-part.mjs";
+import { DATA, NoOne, asked, callData, describe, forPerson, namesElsewhere, outside, partOf, placeList, refused, whoAsks } from "./lens.mjs";
 import { WHERE_A_HOME_IS, currentModel, findings, ownPlaces, ownValues, query as ask1, serviceStatus, startModel, things } from "./guide-model.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -251,28 +253,20 @@ const slimmed = new Map(); const kept = new Map();
 async function slim(whole, who) {
   const { keys } = await getMeta(who), found = await getFindings(who, whole.version); let hit = slimmed.get(who.key);
   if (hit?.version !== whole.version || hit.found !== found || hit.keys !== keys.measures.size + "," + keys.dimensions.size) {
-    const m = forPerson(whole, who, keys, found);
+    const { elsewhere, ...m } = forPerson(whole, who, keys, found); // the names from outside the area stay on this server
     const fits = {}, measures = m.measures.map(({ dims, no, ...x }) => { const f = { dims, no }; if (!dims.length) return x; fits[x.entity] ??= f; return JSON.stringify(fits[x.entity]) === JSON.stringify(f) ? x : { ...x, ...f }; });
     const tell = (l) => l.map((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, noWider(v)]))), full = { ...m, dataLabel: LABEL, measures, fits, flags: tell(m.flags), issues: tell(m.issues) };
-    const text = JSON.stringify(full); hit = { version: whole.version, found, keys: keys.measures.size + "," + keys.dimensions.size, text, home: JSON.stringify(forHome(full)), tag: createHash("sha1").update(text).digest("hex").slice(0, 16) };
+    const text = JSON.stringify(full); hit = { version: whole.version, found, keys: keys.measures.size + "," + keys.dimensions.size, text, elsewhere, home: JSON.stringify(forHome(full)), tag: createHash("sha1").update(text).digest("hex").slice(0, 16) };
     slimmed.delete(who.key); slimmed.set(who.key, hit); if (slimmed.size > 12) slimmed.delete(slimmed.keys().next().value);
   }
   return hit;
-}
-/** What Home needs and no more, for a first figure on a slow phone. The rest follows when another place opens. */
-const HOME = new Set(["net_coverage", "target_achievement", "success_rate", "tasks", "households", "individuals", "undelivered", "stock_received", "days_synced", "side_effects", "referrals", "missed_rate", "refusal_rate", "sync_rate", "stock_out_days", "balance_difference", "duplicates", "net_scan_rate"]);
-function forHome(m) {
-  const measures = m.measures.filter((x) => HOME.has(x.key)).map(({ plain, formula, synonyms, no, ex, ...x }) => ({ ...x, .../* what makes a share one of a target */ (/coverage|target/.test(x.key) ? { plain, formula } : {}), synonyms: [], ex: Object.fromEntries(Object.keys(ex ?? {}).map((k) => [k, ex[k]])) })), level = new Map(m.dims.filter((d) => d.role === "place").map((d) => [d.key, d.level])), used = new Set(measures.map((x) => x.entity));
-  const keep = (k) => !m.dims.find((d) => d.key === k)?.coded && !/^(issue|sync|sop|lga)_/.test(k), some = {};
-  const places = Object.fromEntries(Object.entries(m.places).filter(([k]) => keep(k)).map(([k, l]) => [k, Object.fromEntries(Object.entries(l).filter(([, i]) => (level.get(k) ?? 0) < 5 || (some[k + i.in.ward] = (some[k + i.in.ward] ?? 0) + 1) <= 2).map(([v, i]) => [v, { in: Object.fromEntries(Object.entries(i.in).filter(([p]) => keep(p) && p !== "country")), ...(i.camps ? { camps: i.camps } : {}), ...(i.at && (level.get(k) ?? 0) <= 5 ? { at: i.at } : {}) }]))])); // positions for the map: only what this person may see at all
-  const dims = m.dims.filter((d) => keep(d.key) && !/^(sop|procedure|stock)_/.test(d.key)).map(({ plain, synonyms, raw, ...d }) => ({ ...d, raw, synonyms: [], ...(d.values ? { values: d.values.length > 12 ? d.values.slice(0, 3) : d.values } : {}) })), known = new Set(dims.map((d) => d.key));
-  const fits = Object.fromEntries(Object.entries(m.fits).filter(([e]) => used.has(e)).map(([e, f]) => [e, { dims: f.dims.filter((k) => known.has(k)), no: {} }]));
-  return { ...m, home: true, measures: measures.map((x) => x.dims ? { ...x, dims: x.dims.filter((k) => known.has(k)) } : x), dims, places, fits, entities: [], reports: m.reports.map(({ key, title, for: f, when, answers, availability, campaignTypes, sectionsNow, sectionsTotal }) => ({ key, title, for: f, when, answers, availability, campaignTypes, sectionsNow, sectionsTotal, sections: [] })), issues: m.issues.map(({ issue_next_step, issue_known_day, issue_when, issue_where, issue_state, ...f }) => f) };
 }
 const VARY = "x-demo-role, x-demo-person, authorization, cookie, accept-encoding";
 async function guide(req, res, what, u) {
   const m = currentModel();
   if (what === "model") { if (!m) return send(res, 503, { error: "starting" }); const who = await whoAsks(req), one = await slim(m, who), small = u.searchParams.has("home"), tag = `"${one.tag}${small ? "-home" : ""}"`; if (req.headers["if-none-match"] === tag) { res.writeHead(304, { etag: tag, "cache-control": "private, no-cache", vary: VARY }); return res.end(); } const b = await packBig(req, (small ? "home " : "model ") + who.key, one.tag, small ? one.home : one.text); res.writeHead(200, { "content-type": "application/json", "cache-control": "private, no-cache", etag: tag, ...b.h, vary: VARY }); return res.end(b.b); }
+  // Does a typed question name a place outside the person's area? Sent as a body, so that nothing typed stands in an address.
+  if (what === "elsewhere") { if (req.method !== "POST") return send(res, 405, { error: "not a question" }); if (!m) return send(res, 503, { error: "starting" }); const who = await whoAsks(req); let b = ""; for await (const x of req) { b += x; if (b.length > 9000) return send(res, 413, { error: "too long" }); } let q; try { q = JSON.parse(b).q; } catch { return send(res, 400, { error: "not a question" }); } return send(res, 200, { name: namesElsewhere((await slim(m, who)).elsewhere, q, plainly) }); }
   if (what === "services") return send(res, 200, await serviceStatus());
   if (what === "things") return send(res, 200, things());
   if (what === "explain") { const who = await whoAsks(req), r = await lens(who, `/explain?${new URLSearchParams({ q: u.searchParams.get("q") ?? "" })}`), x = await r.json().catch(() => ({})); return send(res, r.status, explained(who, x)); }

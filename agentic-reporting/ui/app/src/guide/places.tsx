@@ -7,7 +7,7 @@ import { campFor, timeDates, areaFilter, areaLabel, askKey, askShow, askTitle, c
 import { areaOptions, Options, AnswerView, Blank, Problem, SectionView, Sentence, Sheet, useAnswer } from "./parts.tsx";
 import { match } from "./match.ts";
 import { fill } from "./strings.ts";
-import { bridge, setTurn, addTurn, askTurn, ctx, home, patchTurn, person, s, target, turns, uid } from "./store.ts";
+import { bridge, setTurn, addTurn, askTurn, ctx, farIn, home, patchTurn, person, s, target, turns, uid } from "./store.ts";
 
 // ---- today -----------------------------------------------------------------------------------------------------
 export const CHECK: Record<string, string> = { "Households not visited": "missed_rate", "Visits refused": "refusal_rate", "Visits without success": "success_rate" };
@@ -89,16 +89,16 @@ function MessageTurn({ t }: { t: Extract<Turn, { kind: "message" }> }) {
   const c = ctx.value!, x: Message = t.msg; return <article id={"turn-" + t.id} class="turn mail"><p class="fine"><span class="tag" data-tag="simulated">{c.s.simulated}</span> {c.s.today.via[x.channel] ?? x.channel}, {date(c, x.at, true)}. {x.simulated ? c.s.rep.simNote : c.s.rep.sendNote}</p><h2>{x.subject}</h2><p class="mail-body">{x.text.split("\n").filter((l) => !/https?:\/\//.test(l)).join("\n").replace(/\n{3,}/g, "\n\n")}</p>{mailPage(x) ? <a class="g-btn g-primary" href={mailPage(x)}>{c.s.rep.openRep}</a> : x.report && <button class="g-primary" onClick={() => bridge.open(x.report!)}>{c.s.rep.openRep}</button>}</article>;
 }
 function SearchTurn({ t }: { t: Extract<Turn, { kind: "search" }> }) {
-  const c = ctx.value!, r = match(c, t.q, home.value), y = c.s.type;
+  const c = ctx.value!, r = match(c, t.q, home.value, undefined, t.far), y = c.s.type;
   return <article id={"turn-" + t.id} class="turn search"><div class="answer"><p class="g-lead">{r.unsure ?? (r.later ? fill(y.later, { x: r.later }) : fill(y.none, { q: t.q }))}</p>{!r.unsure && <p>{y.nearest}</p>}<div class="near">{r.others.map((o) => <button key={o.label} onClick={() => o.kind === "ask" ? askTurn(o.ask) : addTurn({ id: uid(), kind: "report", key: o.key })}>{o.label}</button>)}</div><p><a href="#/data">{c.s.tabs.all}</a></p></div></article>;
 }
 /* The chat panel answers whoever may use it; for everybody else the same field looks for the nearest question by its words. */
 const ai = () => !!(chat as { canAsk?: () => boolean }).canAsk?.(), toChat = (q: string) => (chat as { askChat?: (q: string) => void }).askChat?.(q);
 function Composer() {
   const c = ctx.value!, y = c.s.type, a = c.s.askTop, on = ai(), [q, setQ] = useState("");
-  const send = (e: Event) => { e.preventDefault(); const t = q.trim(); if (!t) return; if (ai()) { setQ(""); return toChat(t); } const r = match(c, t, home.value); setQ(""); (document.activeElement as HTMLElement | null)?.blur();
+  const send = async (e: Event) => { e.preventDefault(); const t = q.trim(); if (!t) return; if (ai()) { setQ(""); return toChat(t); } setQ(""); const far = await farIn(c.m, t), r = match(c, t, home.value, undefined, far); (document.activeElement as HTMLElement | null)?.blur();
     const from = `“${t}” ${r.matched.length ? fill(y.found, { words: r.matched.slice(0, 5).join(", ") }) : ""}${r.ignored.length ? ` ${fill(y.ignored, { words: r.ignored.slice(0, 5).join(", ") })}` : ""}${r.past ? ` ${y.past}` : ""}${r.cant ? ` ${r.cant}` : ""}`;
-    if (r.ask) askTurn(r.ask, from); else if (r.report) addTurn({ id: uid(), kind: "report", key: r.report }); else addTurn({ id: uid(), kind: "search", q: t }); };
+    if (r.ask) askTurn(r.ask, from); else if (r.report) addTurn({ id: uid(), kind: "report", key: r.report }); else addTurn({ id: uid(), kind: "search", q: t, far }); };
   return <form class="composer" role="search" onSubmit={send}><h1><label for="q">{on ? a.title : y.label}</label></h1><div><input id="q" type="text" enterkeyhint={on ? "send" : "search"} autocomplete="off" maxLength={2000} placeholder={on ? person.value.role === "partner" ? a.forPartner.hint : a.placeholder : y.placeholder} aria-describedby="q-note" value={q} onInput={(e) => setQ(e.currentTarget.value)} /><button type="submit" class="g-primary">{on ? a.go : y.go}</button></div>{on && <div class="tries" role="group" aria-label={a.examples}>{person.value.role === "partner" ? partnerAsks(c, home.value).map((x) => <button key={x.by} type="button" onClick={() => askTurn(x)}>{a.forPartner[x.by]}</button>) : a.tries.map((t) => <button key={t} type="button" onClick={() => toChat(t)}>{t}</button>)}</div>}<p id="q-note">{on ? a.note : y.note} <a href="#/data">{c.s.today.orData}</a></p></form>;
 }
 export function Ask() {

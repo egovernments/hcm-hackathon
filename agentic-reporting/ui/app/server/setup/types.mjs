@@ -1,4 +1,5 @@
 // Report types a person made: a new one, a changed one, and offering it to others.
+import { isClosed } from "../../src/closed.mjs";
 import { dated, No } from "./dates.mjs";
 import { body, mustSetUp, share } from "./base.mjs";
 import { nameOf, typesFor } from "./lists.mjs";
@@ -7,7 +8,7 @@ import { saveCopy } from "./save.mjs";
 // ---- the person's own report types
 /** A type is for any campaign, place and dates, so what the report on screen was filled in with comes out again. */
 function asType(spec, me) {
-  const place = (me.area?.code ?? "*").split("|"), LEVELS = ["state", "lga", "ward", "facility", "community"], mine = (f) => (f.op ?? "eq") === "eq" && (f.dimension === "campaign" || place[LEVELS.indexOf(f.dimension)] === f.value);
+  const place = (me.area?.code ?? "*").split("|"), LEVELS = ["state", "lga", "ward", "facility", "community"], mine = (f) => !isClosed(f) && (f.op ?? "eq") === "eq" && (f.dimension === "campaign" || place[LEVELS.indexOf(f.dimension)] === f.value);
   const free = dated(spec, null), { campaign, filled, range, titleForPartners, ...rest } = free;
   return { ...rest, campaign: "", filters: (free.filters ?? []).filter((f) => !mine(f)), sections: free.sections.map((s) => { if (!s.query?.kind) return s; const { time, ...q } = s.query; return { ...s, query: { ...q, filters: (q.filters ?? []).filter((f) => !mine(f)) } }; }) };
 }
