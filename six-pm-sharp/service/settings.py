@@ -39,7 +39,7 @@ class Settings:
     hourly_check: bool = False  # run the hourly check for today in the background, on the hour
     practice: bool = False  # adds the practice campaign on made-up data, for trying out situations day by day
     demo_reset: bool = False  # lets POST /reset clear a day on real data, for rehearsing the demo
-    today: int = 2  # the campaign day the demo treats as today, when reading the shared database
+    today: int | None = None  # a campaign day to treat as today, for a demonstration on a finished campaign. None: from the campaign's dates
     clickhouse_port: int = 443
     # Which campaign, area and cycle to read. All from the environment; none is kept in the repo.
     tenant: str = ""
@@ -95,7 +95,7 @@ def load(env=None) -> Settings:
         pg_user=env.get("PGUSER", ""),
         pg_password=env.get("PGPASSWORD", ""),
         pg_sslmode=env.get("PGSSLMODE", "require"),
-        today=int(env.get("TODAY", "2")),
+        today=int(env["TODAY"]) if env.get("TODAY") else None,
         demo_reset=env.get("DEMO_RESET") == "1",
         practice=env.get("PRACTICE_CAMPAIGN") == "1",
         campaign_type=env.get("CAMPAIGN_TYPE", "").strip().upper(),

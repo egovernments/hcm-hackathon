@@ -3,6 +3,7 @@ import json
 import mimetypes
 import re
 import time
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -259,6 +260,14 @@ def make_handler(settings: Settings, rules: dict, days: Days = None, sessions: S
                 return days.campaign()
             if days is not None and (method, path.rstrip("/")) == ("GET", "/api/plan"):
                 return days.plan()
+            if days is not None and path.rstrip("/") == "/api/campaign/clock":
+                if method == "GET":
+                    clock = days.clock()
+                    return dict(clock, can_move=clock["can_move"] and self._role() == "planner")
+                if method == "POST":
+                    self._planner()
+                    return days.move_today(self._body().get("day"))
+                raise Refused("not found", 404)
             if days is not None and path.rstrip("/") == "/api/campaign/extension":
                 if method == "POST":
                     body = self._body()
@@ -343,11 +352,17 @@ def build(settings: Settings) -> ThreadingHTTPServer:
 
         def from_file(path, store, main):
             c = campaign_mod.load(path)
-            # Which campaign day counts as today: the TODAY setting for the main campaign; another one can name its own in its file.
+            # Which campaign day counts as today: the campaign's own dates against the calendar (India time), read on every request.
+            # A demonstration on a finished campaign names the day: TODAY for the main campaign, "today" in the file of another one.
             # What a team can do in a day (assumed): the main campaign keeps its figure; another one gets it from its file or its largest daily plan.
             most = max(-(-t["target"] // len(c["days"])) for t in c["teams"])
             layer = read.ReadLayer(c, run) if main else read.ReadLayer(c, run, capacity=c.get("capacity") or max(460, round(settings.capacity_factor * most)))
-            d = Days(store, rules, facts_for=layer.day_facts, today=min(settings.today if main else c.get("today") or settings.today, len(layer.dates)), known_days=layer.days,
+            fixed = settings.today if main else c.get("today") or settings.today
+
+            def today():
+                return min(fixed or campaign_mod.day_on(c, datetime.now(read.IST).date()), len(layer.dates))
+
+            d = Days(store, rules, facts_for=layer.day_facts, today=today, known_days=layer.days,
                      live_for=lambda day: live.postgres_live(layer, day), allow_reset=settings.demo_reset,
                      campaign=dict(key=c["campaign_id"], name=c.get("campaign_name", c["campaign_id"]),
                                    type=(settings.campaign_type if main else "") or c.get("project_type", "")),

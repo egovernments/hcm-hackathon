@@ -44,6 +44,7 @@ docker run -p 8080:8080 six-pm-sharp
 | `POST`, `DELETE /api/campaign/extension` | Add days to the campaign (`{"days", "reason"}`) or take the last extension back. The target stays; what is left is spread over the days left ([../docs/extension-and-handover.md](../docs/extension-and-handover.md)) |
 | `GET /api/days/{day}/notices?to=`, `POST /api/days/{day}/notices/seen` | The notices: those written when a plan is confirmed (one for the health facility supervisor and one for each team) and the messages sent to a team during the day (version 0) |
 | `DELETE /api/days/{day}/own?key=` | Remove one of the supervisor's own recommendations |
+| `GET /api/campaign/clock`, `POST /api/campaign/clock {"day": 3}` | Which day is today and where it comes from. With `DEMO_RESET=1` the planner can move today to another campaign day, or back (`{}`); no data is changed |
 | `GET /api/practice`, `POST /api/practice/plan`, `/today`, `/next`, `/restart` | The practice campaign, with `PRACTICE_CAMPAIGN=1`: pick the situations before Day 1 and for a day (`{"situations": [...]}`), start the next day, start again (a testing tool; it has no page) |
 | `GET /api/areas` | The health facility areas of the main campaign (keys and names only), for everyone signed in. Another area of the same campaign can be opened by the one who only sees the confirmed plan; another campaign cannot |
 | `/campaigns.html`, `GET /api/campaigns`, `/api/c/{campaign}/...` | The campaigns the service knows, and every route above for one of them |
@@ -84,7 +85,7 @@ Read from environment variables. None are needed to start.
 | `PRACTICE_CAMPAIGN` | Set to `1` to add the practice campaign: made-up data, one day at a time, for trying out situations | not set |
 | `ADMIN_ROLES` | HCM roles that may change the rule set of a campaign type. Empty: nobody can | not set |
 | `PLANNER_ROLES` | HCM roles that prepare and confirm the plan. Another signed-in user sees only the confirmed plan. Empty: every signed-in user prepares | not set |
-| `TODAY` | The campaign day treated as today when reading the shared database | `2` |
+| `TODAY` | A campaign day to treat as today, for a demonstration on a campaign that is over. Without it, today comes from the campaign's dates and the calendar (India time): Day 1 before the start, the last day after the end | from the dates |
 | `HCM_TENANT`, `HCM_CAMPAIGN`, `HCM_SUPERVISOR_AREA` | Which campaign and which supervisor's area to read. All three must be set, with the login, to leave sample data | not set |
 | `HCM_CYCLE_START`, `HCM_CYCLE_DAYS`, `HCM_TODAY` | First day of the cycle, its length, and which day is today | none, `4`, `2` |
 | `CAPACITY_FACTOR` | What a team can do in a day, as a share of its daily plan | `1.28` |

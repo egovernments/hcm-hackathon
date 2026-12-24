@@ -48,6 +48,12 @@ def day_of(c, iso_date):
     return next((d["day"] for d in c["days"] if d["date"] == iso_date), None)
 
 
+def day_on(c, on):
+    """The campaign day that is today on a calendar date: Day 1 before the campaign starts, the last day once it is over."""
+    started = [d["day"] for d in c["days"] if date.fromisoformat(d["date"]) <= on]
+    return started[-1] if started else c["days"][0]["day"]
+
+
 def planned_per_day(c, team_id):
     """A team's target split evenly over the campaign days, rounded up. HCM holds one target per project, not per day."""
     t = next(t for t in c["teams"] if t["id"] == team_id)

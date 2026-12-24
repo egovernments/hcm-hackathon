@@ -22,13 +22,39 @@ class Refused(Exception):
 class Days:
     def __init__(self, store, rules, facts_for=sample.day_facts, today=sample.TODAY, known_days=sample.days, live_for=live_mod.sample_live, allow_reset=False,
                  campaign=None, hour_facts_for=hourly_mod.sample_hour_facts, types=None, plan_for=sample.plan_info):
-        self.store, self.rules, self.facts_for, self.today, self.known_days = store, rules, facts_for, today, known_days
+        self.store, self.rules, self.facts_for, self.known_days = store, rules, facts_for, known_days
+        self._start, self._moved = today, None  # today: a day number, or a function that works it out from the campaign's dates
         self.live_for, self.allow_reset = live_for, allow_reset
         # key: which campaign the rule settings belong to. type: which prepared rule set it gets.
         self.campaign_of = campaign or dict(key="sample-smc", name="Sample campaign", type="SMC")
         self.hour_facts_for = hour_facts_for
         self.plan_for = plan_for  # the campaign as planned before Day 1: teams, people, stock issued. None when the source has none.
         self.types = types  # the administrator's rule sets by campaign type (typesets.TypeSets), when the service keeps them
+
+    # which campaign day counts as today
+    @property
+    def today(self):
+        return self._moved if self._moved is not None else self._started()
+
+    @today.setter
+    def today(self, day):
+        self._start, self._moved = day, None
+
+    def _started(self):
+        return self._start() if callable(self._start) else self._start
+
+    def clock(self):
+        """Which day is today, where that comes from, and whether a demonstration may move it."""
+        return dict(today=self.today, starts_at=self._started(), days=list(self.known_days()), moved=self._moved is not None, can_move=self.allow_reset)
+
+    def move_today(self, day=None):
+        """Move today to another campaign day for a demonstration, or back (no day). The data is not changed: later days are only shown or hidden."""
+        if not self.allow_reset:
+            raise Refused("Today follows the campaign's dates. Start the service with DEMO_RESET=1 to move it for a demonstration.")
+        if day is not None and (isinstance(day, bool) or not isinstance(day, int) or day not in self.known_days()):
+            raise Refused("Give a day of this campaign.")
+        self._moved = None if day == self._started() else day
+        return self.clock()
 
     # the rules of this campaign
     def _doc(self):
