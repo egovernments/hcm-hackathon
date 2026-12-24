@@ -6,6 +6,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Change per cycle
 - Coverage by area has an optional column, the change in coverage from the cycle before, in percentage points. It needs the cycle column, is empty in the first cycle shown, and works with sorting, row filters and alerts.
+
 ### Stock totals
 - Fixed: stock reconciliation was all zeros for a campaign whose stock records carry no entry type and status. The service now counts from `rpt_stock_movements`: such a record counts for the holder who made it, by event type and reason. Other campaigns are counted as before.
 - Those older records do not say what was sent back or is in transit, so the two columns stay 0 for them.
@@ -44,6 +45,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The context answer carries `campaignNumber`, so a page can open the right campaign.
 - English and French wording for the next screens: file type question, run again, new chat, desktop messages, greetings, sharing, usage insights.
 - The Report Assistant's own tests now run in the pull request checks.
+
 ### Schedules after the campaign ended
 - Every schedule type works for a campaign that has ended. A repeating one needs an end date, at most `REPORT_SCHEDULE_AFTER_END_DAYS` (30) days ahead, and stops there. Alerts still stop at the campaign end.
 
