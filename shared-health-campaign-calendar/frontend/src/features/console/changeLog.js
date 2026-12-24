@@ -6,7 +6,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { masterData } from "../../config/masterData";
 import { calendarApi } from "../../services/calendarApi";
-import { fmt, toDay } from "../calendar-view/dates";
+import { fmt, toDay, todayDay } from "../calendar-view/dates";
 
 const HISTORY_LIMIT = 100;
 const DELETED_LIMIT = 200;
@@ -20,8 +20,9 @@ const STAGE_KEY = { PLANNED: "SHCC_STATUS_PLANNED", CONFIRMED: "SHCC_STATUS_CONF
 
 /** "22 Dec 2026, 14:30" in the reader's language and time zone. */
 export const stampOf = (ms, locale) => {
-  const day = toDay(ms);
-  if (day === null) return "";
+  if (!Number.isFinite(ms)) return "";
+  // The local date of this moment. Not toDay: that is for campaign dates, and reads some clock times as midnight elsewhere.
+  const day = todayDay(new Date(ms));
   const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms));
   return `${fmt(day, locale)}, ${time}`;
 };

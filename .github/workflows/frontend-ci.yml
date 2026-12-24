@@ -1,0 +1,68 @@
+# Shared Health Campaign Calendar website (shared-health-campaign-calendar/frontend): lint, test and build.
+#
+# The backend and the HCM Console share-popup code are checked by shared-calendar-ci.yml.
+# Follows the same conventions: read-only token, actions pinned to a commit SHA (version in the comment),
+# no persisted credentials.
+
+name: Calendar frontend CI
+
+on:
+  push:
+    branches: [ "exception-handlers", "exception-handlers-*" ]
+    paths:
+      - "shared-health-campaign-calendar/frontend/**"
+      - "shared-health-campaign-calendar/master-data/**"
+      - ".github/workflows/frontend-ci.yml"
+  pull_request:
+    branches: [ "exception-handlers" ]
+    paths:
+      - "shared-health-campaign-calendar/frontend/**"
+      - "shared-health-campaign-calendar/master-data/**"
+      - ".github/workflows/frontend-ci.yml"
+  workflow_dispatch:
+
+# Least-privilege default for GITHUB_TOKEN.
+permissions:
+  contents: read
+
+# One run per branch at a time. Older runs are not cancelled: a cancelled run counts as not passing.
+concurrency:
+  group: calendar-frontend-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  calendar-frontend:
+    name: Calendar frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: shared-health-campaign-calendar/frontend
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # The website imports its reference data from ../master-data.
+          sparse-checkout: |
+            shared-health-campaign-calendar/frontend
+            shared-health-campaign-calendar/master-data
+
+      - name: Set up Node 20
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20"
+          cache: yarn
+          cache-dependency-path: shared-health-campaign-calendar/frontend/yarn.lock
+
+      - name: Install
+        run: yarn install --frozen-lockfile --non-interactive
+
+      - name: Lint
+        run: yarn lint
+
+      - name: Unit tests
+        run: yarn test
+
+      - name: Build
+        run: yarn build

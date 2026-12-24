@@ -1019,8 +1019,7 @@ These are defects or gaps found in the code as of 24 Dec 2026, each with where i
 | Frontend | Place names are rebuilt from area keys, so punctuation is lost: Itas/Gadau shows as Itas Gadau in campaign details and the overlap popup | calendar-view/places.js | Use the names from the area list |
 | Frontend | Two small differences from the prototype’s overlap popup remain: the Match tags keep DIGIT’s padding (the prototype makes them smaller), and DIGIT’s dividers show when the popup’s content scrolls | OverlapPopup | Accept, or agree a change to DIGIT’s Tag and PopUp |
 | Frontend | Send a Message uses a native `<textarea>` and checkboxes where DIGIT’s TextArea and CheckBox could fit | OverlapPopup | Move to DIGIT components |
-| Frontend | The file upload is not offered; `FileImport` is kept, unused | AddCampaignPage, FileImport | Offer it again, or remove it |
+| Frontend | No CSV or Excel upload on the website today: a fixed template would make every organisation reshape its data to fit us first. `FileImport` is kept, unused | AddCampaignPage, FileImport | Future scope: accept data in the format each organisation already uses and convert it into the calendar’s format on our side |
 | Backend | `POST /v1/clash/_message` has no Postman request, because it needs a signed-in partner | `postman/` | A request with a test partner’s token |
 | Frontend | French, Portuguese and Swahili are machine drafts | `src/localization` | Native review |
 | Kalenda | Its SQLite file is lost on every sandbox redeploy | `data/assistant.db` | A persistent volume |
-| Master data | The README says only English is active in `Languages`; the file has four active | `master-data/README.md` | Correct the README |
