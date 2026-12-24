@@ -12,6 +12,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - CSV and PDF files show percentages with two decimals; coordinates are not rounded.
 - Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
 - Excel columns fit their content, and decimals such as coordinates show up to six decimals.
+### Contract for the next features
+- Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.
+- The context answer carries `campaignNumber`, so a page can open the right campaign.
+- English and French wording for the next screens: file type question, run again, new chat, desktop messages, greetings, sharing, usage insights.
+- The Report Assistant's own tests now run in the pull request checks.
 
 ### Demo gaps
 - A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.
