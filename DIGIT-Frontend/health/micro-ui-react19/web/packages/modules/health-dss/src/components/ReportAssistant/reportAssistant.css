@@ -1452,6 +1452,9 @@
   color: #0b4b66;
   text-decoration: underline;
 }
+.ra-insight-toggle + .ra-insight-toggle {
+  margin-left: 0;
+}
 
 .ra-usage-title {
   margin: 0.75rem 0 0;

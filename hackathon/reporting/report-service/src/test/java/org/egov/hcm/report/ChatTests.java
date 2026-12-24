@@ -159,14 +159,53 @@ class ChatTests {
                 .andExpect(status().isForbidden());
     }
 
+    List<String> starters(String user, String locale) throws Exception {
+        return body(call("chat/sessions/_create", user, Map.of("idempotencyKey", "open-" + UUID.randomUUID(), "tenantId", "north",
+                "contextId", "n0", "locale", locale)).andExpect(status().isOk())).get("suggestedQuestions").findValuesAsString("text");
+    }
+
     @Test
     void theStarterQuestionsAreInTheLanguageOfTheSession() throws Exception {
+        jdbc.sql("DELETE FROM insight").update();
         for (Map.Entry<String, String> question : Map.of("fr_FR", "Quelle zone a la couverture la plus basse ?", "pt_MZ",
                 "Que área tem a cobertura mais baixa?", "en_IN", "Which area has the lowest coverage?").entrySet()) {
-            JsonNode opened = body(call("chat/sessions/_create", national, Map.of("idempotencyKey", "open-" + UUID.randomUUID(), "tenantId", "north",
-                    "contextId", "n0", "locale", question.getKey())).andExpect(status().isOk()));
-            assertThat(opened.get("suggestedQuestions").findValuesAsString("text")).contains(question.getValue());
+            jdbc.sql("DELETE FROM chat_session WHERE owner_uuid = :user").param("user", UUID.fromString(national)).update();
+            assertThat(starters(national, question.getKey())).startsWith(question.getValue());
         }
+    }
+
+    @Test
+    void everyNewChatOffersOtherQuestionsUntilAllWereShown() throws Exception {
+        jdbc.sql("DELETE FROM insight").update();
+        List<String> shown = new ArrayList<>();
+        for (int chat = 0; chat < 3; chat++) {
+            shown.addAll(starters(national, "en_IN"));
+        }
+        assertThat(shown).hasSize(9).doesNotHaveDuplicates();
+        assertThat(shown).startsWith("Which area has the lowest coverage?").contains("Where is coverage lowest?");
+    }
+
+    @Test
+    void aChatDoesNotOfferTheSameQuestionTwice() throws Exception {
+        String session = open(national);
+        List<String> shown = new ArrayList<>();
+        for (int turn = 0; turn < 3; turn++) {
+            model("refuse", Map.of("reason", "OFF_TOPIC", "text", "I can only help with reports."));
+            shown.addAll(say(national, session, "Something else " + "please ".repeat(turn)).at("/actions/0/options").findValuesAsString("text"));
+        }
+        assertThat(shown).isNotEmpty().doesNotHaveDuplicates();
+    }
+
+    @Test
+    void aPreviewInTheChatAsksWhatFitsTheReportAndNotAgain() throws Exception {
+        String session = open(national);
+        model("propose_report", coverage("sheets", List.of(), "format", null));
+        JsonNode first = say(national, session, "Show coverage");
+        List<String> keys = first.at("/preview/questions").findValuesAsString("key");
+        assertThat(keys).isNotEmpty().hasSizeLessThanOrEqualTo(3);
+        assertThat(first.at("/actions/0/action").asString()).isEqualTo("GENERATE_REPORT");
+        model("propose_report", coverage("sheets", List.of(), "format", null));
+        assertThat(say(national, session, "Show coverage again").at("/preview/questions").findValuesAsString("key")).doesNotContainAnyElementsOf(keys);
     }
 
     @Test
@@ -189,7 +228,8 @@ class ChatTests {
                 "contextId", "n0")).andExpect(status().isOk()));
         jdbc.sql("DELETE FROM insight").update();
         assertThat(opened.get("suggestedQuestions").findValuesAsString("text")).hasSizeLessThanOrEqualTo(3)
-                .startsWith("Which area has the lowest coverage?").doesNotContain("Show the stock balance of each facility.");
+                .startsWith("Where is coverage lowest?")
+                .doesNotContain("Show the stock balance of each facility.", "How much stock is left at each facility?");
     }
 
     @Test
@@ -480,7 +520,8 @@ class ChatTests {
                 .andExpect(status().isOk())).get("message");
         assertThat(sent.getLast().get("message").asString()).isEqualTo("Stock");
         assertThat(refused.get("text").asString()).isEqualTo("The reports I have cannot show that.");
-        assertThat(refused.at("/actions/0/options").findValuesAsString("text")).contains("Which area has the lowest coverage?");
+        assertThat(refused.at("/actions/0/options").findValuesAsString("text")).isNotEmpty()
+                .doesNotContain("Which area has the lowest coverage?");
         model("refuse", Map.of("reason", "OFF_TOPIC", "text", "I only help with reports."));
         body(send(national, session, Map.of("reply", Map.of("actionId", form, "values",
                 Map.of("date_range", Map.of("from", "2026-01-01", "to", "2026-01-10"))))).andExpect(status().isOk()));

@@ -18,7 +18,10 @@ const Summary = ({ client, context, steps, onAnswer, onGenerate, onSchedule, onE
   const { flow } = steps;
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
-  const loaded = useLoad(useMemo(() => () => client.preview(specOf(flow)), [client, flow]));
+  const loaded = useLoad(
+    // The answer that had nothing more to suggest is for this very request.
+    useMemo(() => () => (flow.fresh ? Promise.resolve({ preview: flow.fresh }) : client.preview(specOf(flow))), [client, flow]),
+  );
   const shown = loaded.data?.preview;
   const rows = shown?.estimate?.rows;
   const advisory = shown?.advisory;
@@ -62,12 +65,12 @@ const Summary = ({ client, context, steps, onAnswer, onGenerate, onSchedule, onE
   return (
     <>
       <ul className="ra-made">
-        {choicesMade(flow, t).map(({ id, label, text }) => (
+        {choicesMade(flow, t).map(({ id, label, text, fixed }) => (
           <li key={id}>
             <button
               type="button"
               aria-label={`${fill(t(RA.CHANGE_CHOICE), { choice: label })}: ${text}`}
-              disabled={busy}
+              disabled={busy || fixed}
               onClick={() => {
                 onAnswer();
                 steps.edit(id);
@@ -134,6 +137,11 @@ const ReportSteps = ({ client, context, steps, takeFocus, onAnswer, onGenerate, 
     steps.begin(spec, { said: t(followUp.yes), asking: false, format: spec.format, schedule: { repeat: "week" } });
   };
 
+  const suggest = (option) => {
+    onAnswer();
+    steps.suggest(step.question, option);
+  };
+
   return (
     // The question itself was read out as a line of the thread; its controls are not read as well.
     <div className="ra-asks ra-stack" ref={root} aria-live="off">
@@ -165,17 +173,27 @@ const ReportSteps = ({ client, context, steps, takeFocus, onAnswer, onGenerate, 
               onAnswer();
               steps.answer(step.id, patch);
             }}
+            onSuggestion={suggest}
           />
-          <button
-            type="button"
-            className="ra-insight-toggle"
-            onClick={() => {
-              onAnswer();
-              steps.back();
-            }}
-          >
-            {t(back(flow) ? RA.BACK : RA.ACTION_CANCEL)}
-          </button>
+          <div className="ra-row">
+            {step.question && (
+              <button type="button" className="ra-insight-toggle" onClick={() => suggest(null)}>
+                {t(RA.SKIP)}
+              </button>
+            )}
+            {(!step.question || flow.editing) && (
+              <button
+                type="button"
+                className="ra-insight-toggle"
+                onClick={() => {
+                  onAnswer();
+                  steps.back();
+                }}
+              >
+                {t(back(flow) ? RA.BACK : RA.ACTION_CANCEL)}
+              </button>
+            )}
+          </div>
         </>
       )}
     </div>

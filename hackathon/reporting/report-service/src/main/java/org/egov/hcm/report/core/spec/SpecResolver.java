@@ -67,7 +67,7 @@ public class SpecResolver {
             List<SheetSpec> sheets, ReportFormat format, String locale, String timezone) {
     }
 
-    private static final Set<ColumnType> NUMBERS = Set.of(ColumnType.INTEGER, ColumnType.DECIMAL, ColumnType.PERCENT);
+    public static final Set<ColumnType> NUMBERS = Set.of(ColumnType.INTEGER, ColumnType.DECIMAL, ColumnType.PERCENT);
 
     private final ConfigPort config;
     private final ScopeResolver scopes;

@@ -10,6 +10,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -44,11 +46,15 @@ import org.egov.hcm.report.model.Suggestion;
 import org.egov.hcm.report.model.SuggestionKind;
 import org.egov.hcm.report.port.ConfigPort;
 import org.egov.hcm.report.port.LocalizationPort;
+import org.egov.hcm.report.store.ChatRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 @Component
 public class PreviewService {
 
+    private static final Logger log = LoggerFactory.getLogger(PreviewService.class);
     private static final int CONTRACT_MAX_SAMPLE_ROWS = 20;
 
     private final ReportPlanner planner;
@@ -56,8 +62,13 @@ public class PreviewService {
 
     private final QueryBuilder queries;
     private final LocalizationPort localization;
+    private final ReportQuestions questions;
+    private final ChatRepository chats;
 
-    public PreviewService(ReportPlanner planner, ConfigPort config, QueryBuilder queries, LocalizationPort localization) {
+    public PreviewService(ReportPlanner planner, ConfigPort config, QueryBuilder queries, LocalizationPort localization,
+            ReportQuestions questions, ChatRepository chats) {
+        this.questions = questions;
+        this.chats = chats;
         this.localization = localization;
         this.queries = queries;
         this.planner = planner;
@@ -65,7 +76,26 @@ public class PreviewService {
     }
 
     public PreviewResult preview(Identity identity, RunnableSpec request, String sheetKey) {
+        return shown(planner.plan(identity, request), sheetKey);
+    }
+
+    /** A preview with what the user could still choose, without the questions in {@code asked}. */
+    public PreviewResult preview(Identity identity, RunnableSpec request, String sheetKey, Set<String> asked) {
         Plan plan = planner.plan(identity, request);
+        return shown(plan, sheetKey).questions(plan.rows() == 0 ? List.of() : questions.next(plan.spec(), asked, turn(identity)));
+    }
+
+    // Every new chat turns the questions on, so two chats in a row do not start alike.
+    private int turn(Identity identity) {
+        try {
+            return chats.opened(identity.tenantId(), UUID.fromString(identity.uuid()));
+        } catch (RuntimeException e) {
+            log.warn("questions keep their usual order cause={}", e.getClass().getSimpleName());
+            return 0;
+        }
+    }
+
+    private PreviewResult shown(Plan plan, String sheetKey) {
         SheetPlan shown = sheetKey == null ? plan.sheets().getFirst() : plan.sheets().stream()
                 .filter(s -> s.sheet().key().equals(sheetKey)).findFirst()
                 .orElseThrow(() -> ReportException.invalidSpec("The report has no such sheet.", Map.of("field", "sheetKey")));
