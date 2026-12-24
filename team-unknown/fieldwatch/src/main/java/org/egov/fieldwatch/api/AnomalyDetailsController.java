@@ -33,7 +33,7 @@ class AnomalyDetailsController {
                       @RequestParam(defaultValue = "50") int limit,
                       @RequestParam(defaultValue = "0") long cursor, @Parameter(hidden = true) @RequestAttribute(Viewer.ATTRIBUTE) Viewer viewer) {
         if (!Set.of("urgent", "suggested").contains(sort)) throw new ApiException(422, "INVALID", "Sort is urgent or suggested.", "sort");
-        FlagFilter filter = new FlagFilter(Set.of(), ruleId == null ? Set.of() : Set.of(ruleId), status, severity, area, escalated, from, to, null);
+        FlagFilter filter = new FlagFilter(Set.of(), ruleId == null ? Set.of() : Set.of(ruleId), status, severity, area, escalated, from, to, null, Set.of());
         return service.search(filter, sort.equals("suggested"), limit, cursor, viewer);
     }
 

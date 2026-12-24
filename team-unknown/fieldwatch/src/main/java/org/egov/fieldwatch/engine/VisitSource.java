@@ -171,11 +171,11 @@ public class VisitSource {
 
     VisitSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
-        this.visits = new PerDay<>(hcm::day);
+        this.visits = new PerDay<>(hcm);
         this.before = String.valueOf(tuning.visit().daysBefore() * 86_400_000L);
     }
 
-    /** Oldest phone time first. Read once and kept in memory. */
+    /** Oldest phone time first. Kept in memory. All of it is read again after new records, because a late one can make an older one a repeat. */
     public List<Visit> visits() {
         return visits.get(this::load);
     }

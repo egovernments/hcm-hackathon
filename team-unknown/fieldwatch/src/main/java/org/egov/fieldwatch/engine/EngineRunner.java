@@ -19,6 +19,7 @@ import org.egov.fieldwatch.config.TuningProperties;
 import org.egov.fieldwatch.store.CaseStore;
 import org.egov.fieldwatch.store.DemoTeam;
 import org.egov.fieldwatch.store.FindingStore;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -26,7 +27,8 @@ import org.springframework.stereotype.Component;
 /** Loads the day once, then runs the rules each time there may be new records or a rule has changed. Then the next day of the replay, if there is one. */
 @Slf4j
 @Component
-public class EngineRunner {
+@ConditionalOnProperty(name = "fieldwatch.analysis.on-demand", havingValue = "false", matchIfMissing = true)
+public class EngineRunner implements EngineState {
     private final FieldWatchProperties properties;
     private final DeliverySource source;
     private final HcmDatabase hcm;
@@ -61,6 +63,7 @@ public class EngineRunner {
         this.team = team;
     }
 
+    @Override
     public String state() {
         return state;
     }

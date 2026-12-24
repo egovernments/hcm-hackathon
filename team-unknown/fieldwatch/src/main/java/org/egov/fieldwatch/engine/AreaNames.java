@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,12 +30,17 @@ public class AreaNames {
                 AND btrim(message) <> ''
             ORDER BY code, (locale = :locale) DESC, locale""";
 
+    // As JSON, so a state without that column has no name instead of a failed read.
+    private static final String CAMPAIGN = """
+            SELECT to_jsonb(c) ->> 'campaignname' AS name FROM eg_cm_campaign_details c WHERE c.tenantid = :tenant AND c.campaignnumber = :campaign""";
+
     private final FieldWatchProperties properties;
     private final HcmDatabase hcm;
     private final CampaignDay day;
     private final String locale;
     private final Duration retry;
     private volatile Map<String, String> names;
+    private volatile String campaign;
     private volatile Instant next = Instant.MIN;
 
     AreaNames(FieldWatchProperties properties, HcmDatabase hcm, CampaignDay day, @Value("${fieldwatch.area-names.locale}") String locale,
@@ -49,12 +55,13 @@ public class AreaNames {
     /** Once, after the day is loaded. A name is never worth holding back a check, so a failed read waits long before the next. */
     @Scheduled(fixedDelayString = "${fieldwatch.run-every-ms}")
     void load() {
-        if (names != null || !properties.hasSource() || !day.isLoaded() || Instant.now().isBefore(next)) return;
+        if (names != null || !properties.hasSource() || !day.isLoaded() && !day.isOnDemand() || Instant.now().isBefore(next)) return;
         try {
             // Some states have an empty table of their own, which hides the shared one.
             Map<String, String> found = read("message");
             names = Map.copyOf(found.isEmpty() ? read("public.message") : found);
             log.info("Found names for {} areas", names.size());
+            campaign = hcm.query(CAMPAIGN, (rs, n) -> rs.getString("name")).stream().filter(Objects::nonNull).findFirst().orElse(null);
         } catch (HcmDatabase.RestingException e) {
             log.debug("Area names wait: {}", e.getMessage());
         } catch (RuntimeException e) {
@@ -76,6 +83,11 @@ public class AreaNames {
     /** False until the first read has worked or failed. An email cannot be corrected later, so it waits for this. */
     public boolean isSettled() {
         return names != null || !next.equals(Instant.MIN) || !properties.hasSource();
+    }
+
+    /** The campaign's name in HCM, or null when it is not known yet or has none. */
+    public String ofCampaign() {
+        return campaign;
     }
 
     /** The name of the smallest area in a path, or null when HCM has none. */

@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -69,6 +70,8 @@ public class HcmDatabase {
     Duration rest;
     private volatile Instant restUntil = Instant.MIN;
     private final ThreadLocal<LocalDate> otherDay = new ThreadLocal<>();
+    private final ThreadLocal<Window> window = new ThreadLocal<>();
+    private final ThreadLocal<Boolean> onlyChanged = ThreadLocal.withInitial(() -> false);
     private HikariDataSource pool;
     private Map<String, String> areas;
 
@@ -116,7 +119,7 @@ public class HcmDatabase {
 
     /** The same, with values of the caller's own. */
     public <T> List<T> queryByAccount(String sql, int groupSize, Map<String, Object> more, RowMapper<T> row) {
-        List<String> all = query(ACCOUNTS, (rs, n) -> rs.getString("id"));
+        List<String> all = onlyChanged.get() ? List.copyOf(window.get().accounts()) : query(ACCOUNTS, (rs, n) -> rs.getString("id"));
         List<T> found = new ArrayList<>();
         for (int from = 0; from < all.size(); from += Math.min(groupSize, all.size())) {
             List<String> group = all.subList(from, (int) Math.min((long) from + groupSize, all.size()));
@@ -173,11 +176,43 @@ public class HcmDatabase {
         }
     }
 
-    /** The values of :day_start, :day_end and :replay_end for a day of the campaign. */
+    /** What the analysis that runs on this thread reads, or null outside one. */
+    public Window window() {
+        return window.get();
+    }
+
+    /** Everything that is read in here belongs to this analysis. */
+    void during(Window analysis, Runnable reads) {
+        window.set(analysis);
+        try {
+            reads.run();
+        } finally {
+            window.remove();
+        }
+    }
+
+    /** Reads by account in here take only the accounts of the workers with new records. */
+    public <T> T onlyChanged(Supplier<T> read) {
+        onlyChanged.set(true);
+        try {
+            return read.get();
+        } finally {
+            onlyChanged.remove();
+        }
+    }
+
+    /** Waits until the shared database has had its rest after a failed read. */
+    void awaitRest() throws InterruptedException {
+        long left = Duration.between(Instant.now(), restUntil).toMillis();
+        if (left > 0) Thread.sleep(left);
+    }
+
+    /** The values of :day_start, :day_end and :replay_end for a day of the campaign. An analysis on demand never reads past its own end. */
     public Map<String, Object> timesOf(LocalDate date) {
-        Instant start = date.atStartOfDay(properties.timezone()).toInstant();
+        Instant start = date.atStartOfDay(properties.timezone()).toInstant(), end = start.plus(day.replayLength());
+        Instant limit = window.get() != null ? window.get().until() : day.analysedUntil();
         return Map.of("day_start", start.toEpochMilli(), "day_end", date.plusDays(1).atStartOfDay(properties.timezone()).toInstant().toEpochMilli(),
-                "replay_end", start.plus(day.replayLength()).toEpochMilli());
+                "replay_end", (limit != null && limit.isBefore(end) ? limit : end).toEpochMilli());
     }
 
     /** The same, with values of the caller's own. */

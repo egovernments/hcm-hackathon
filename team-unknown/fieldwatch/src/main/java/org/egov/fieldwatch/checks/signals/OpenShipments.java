@@ -56,6 +56,11 @@ public class OpenShipments implements Signal {
     }
 
     @Override
+    public Integer hoursAfterDay() {
+        return 0;
+    }
+
+    @Override
     public List<Reading> read(SignalInput in) {
         return in.dayIsOver() ? readings(source.openShipments(), source.movements(), source.given(), in) : List.of();
     }

@@ -74,7 +74,8 @@ class FlagRepository {
                 read(rs, "body").path("title").asText(), rs.getString("severity"), rs.getString("status"), rs.getInt("level"),
                 rs.getString("tenant"), rs.getString("campaign"), rs.getString("worker_ref"), rs.getString("worker_name"), rs.getString("area_path"),
                 names.of(rs.getString("area_path")), time(rs, "event_at"), time(rs, "ack_due_at"),
-                rs.getString("rule_id"), rs.getInt("row_version"), rs.getString("priority"), texts(rs, "because"))).list();
+                rs.getString("rule_id"), rs.getInt("row_version"), rs.getString("priority"), texts(rs, "because"),
+                rs.getObject("analysis_id", Long.class))).list();
         long next = offset + items.size();
         return new Dto.FlagPage(items, total, next < total ? String.valueOf(next) : null, shown);
     }
@@ -95,7 +96,7 @@ class FlagRepository {
                     new Dto.RuleInfo(rs.getString("rule_id"), rs.getInt("rule_version"), rule.path("params")),
                     measured, threshold, read(rs, "evidence"), read(rs, "context"), time(rs, "event_at"),
                     time(rs, "detected_at"), time(rs, "ack_due_at"), time(rs, "close_due_at"), actions, List.of(),
-                    time(rs, "created_at"), time(rs, "changed_at"), null);
+                    time(rs, "created_at"), time(rs, "changed_at"), null, rs.getObject("analysis_id", Long.class));
         }).optional().map(flag -> flag.with(trail(id), penalties.find(id).orElse(null)));
     }
 

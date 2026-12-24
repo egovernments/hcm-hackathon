@@ -43,6 +43,11 @@ public class WorkerStock implements Signal {
     }
 
     @Override
+    public Integer hoursAfterDay() {
+        return 0;
+    }
+
+    @Override
     public List<Reading> read(SignalInput in) {
         return in.dayIsOver() ? readings(source.movements(), source.given(), in) : List.of();
     }

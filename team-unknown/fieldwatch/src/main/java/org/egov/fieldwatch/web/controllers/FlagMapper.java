@@ -22,7 +22,8 @@ final class FlagMapper {
         return Flag.builder().id(f.id()).tenantId(f.tenant()).rowVersion(f.rowVersion()).campaignNumber(f.campaign()).ruleId(f.ruleId()).title(f.title())
                 .severity(f.severity()).status(f.status()).level(f.level()).workerRef(f.workerRef()).workerName(f.workerName())
                 .areaPath(f.areaPath()).areaName(f.areaName())
-                .eventAt(ms(f.eventAt())).ackDueAt(ms(f.ackDueAt())).priority(f.priority()).because(f.because()).build();
+                .eventAt(ms(f.eventAt())).ackDueAt(ms(f.ackDueAt())).priority(f.priority()).because(f.because())
+                .analysisId(f.analysisId()).build();
     }
 
     static Flag full(Dto.Flag f) {
@@ -36,7 +37,7 @@ final class FlagMapper {
                 .eventAt(ms(f.eventAt())).ackDueAt(ms(f.ackDueAt())).day(f.day()).ruleVersion(f.rule().version())
                 .explanation(f.explanation()).innocentReason(f.innocentReason()).measured(f.measured()).threshold(f.threshold())
                 .evidence(f.evidence()).context((ObjectNode) f.context()).detectedAt(ms(f.detectedAt())).closeDueAt(ms(f.closeDueAt()))
-                .allowedActions(f.allowedActions()).trail(trail).penalty(f.penalty() == null ? null : penalty(f.penalty(), f.tenant()))
+                .analysisId(f.analysisId()).allowedActions(f.allowedActions()).trail(trail).penalty(f.penalty() == null ? null : penalty(f.penalty(), f.tenant()))
                 .auditDetails(AuditDetails.builder().createdBy("engine").createdTime(ms(f.createdAt()))
                         .lastModifiedBy(changedBy).lastModifiedTime(ms(f.changedAt())).build()).build();
     }

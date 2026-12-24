@@ -45,14 +45,19 @@ public class SyncSource {
 
     SyncSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
-        this.workers = new PerDay<>(hcm::day);
+        this.workers = new PerDay<>(hcm);
         this.sql = SQL.replace("{days_before}", String.valueOf(tuning.sync().daysBefore()));
         this.accountsPerQuery = tuning.sync().accountsPerQuery();
     }
 
     /** Every worker of this campaign who had a record arrive from sync.days-before days before the day to the end of the replay. */
     public Map<String, Worker> workers() {
-        return workers.get(() -> Map.copyOf(load()));
+        return workers.get(() -> Map.copyOf(load()), (before, changed) -> {
+            Map<String, Worker> all = new HashMap<>(before);
+            hcm.window().workers().forEach(w -> all.computeIfPresent(w, (k, old) -> changed.getOrDefault(w, old)));
+            changed.forEach((ref, worker) -> all.putIfAbsent(ref, worker));
+            return Map.copyOf(all);
+        });
     }
 
     private Map<String, Worker> load() {

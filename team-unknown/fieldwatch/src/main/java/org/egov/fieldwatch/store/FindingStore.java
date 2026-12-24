@@ -42,43 +42,53 @@ public class FindingStore {
                 .filter(Objects::nonNull).map(OffsetDateTime::toInstant).findFirst().orElse(null);
     }
 
+    /** What saving a finding did. UPDATED: the flag was there and got other numbers. */
+    public enum Saved { NEW, UPDATED, SAME }
+
     /** Returns true for a new flag. A known fingerprint only gets fresh evidence, so a re-run never duplicates. */
     @Transactional
     public boolean save(Finding f, Instant now) {
+        return save(f, now, null) == Saved.NEW;
+    }
+
+    /** @param analysis the analysis that found it, or null when the engine runs by itself */
+    @Transactional
+    public Saved save(Finding f, Instant now, Long analysis) {
         String severity = f.rule().severity();
         Instant ackDue = timers.reviewDue(severity, now);
         Instant closeDue = timers.closeDue(severity, now, properties.timezone());
         Long id = db.sql("""
                 INSERT INTO flag (fingerprint, rule_id, rule_version, severity, tenant, campaign, worker_ref, area_path, day,
-                                  measured, threshold, evidence, condition_values, event_at, detected_at, ack_due_at, close_due_at)
+                                  measured, threshold, evidence, condition_values, event_at, detected_at, ack_due_at, close_due_at,
+                                  analysis_id)
                 VALUES (:fp, :rule, :version, :severity, :tenant, :campaign, :worker, :area, :day,
-                        :measured, :threshold, :evidence::jsonb, :values::jsonb, :event, :now, :ack::timestamptz, :close::timestamptz)
+                        :measured, :threshold, :evidence::jsonb, :values::jsonb, :event, :now, :ack::timestamptz, :close::timestamptz, :analysis::bigint)
                 ON CONFLICT (fingerprint) DO NOTHING RETURNING id""")
                 .param("fp", f.fingerprint()).param("rule", f.rule().id()).param("version", f.rule().version())
                 .param("severity", severity).param("tenant", properties.tenant()).param("campaign", f.campaign()).param("worker", f.workerRef())
                 .param("area", f.areaPath()).param("day", f.day()).param("measured", f.measured())
                 .param("threshold", f.threshold()).param("evidence", JsonText.of(mapper, f.evidence())).param("values", JsonText.of(mapper, f.values()))
-                .param("event", at(f.eventAt()))
+                .param("event", at(f.eventAt())).param("analysis", analysis)
                 .param("now", at(now)).param("ack", at(ackDue)).param("close", at(closeDue))
                 .query(Long.class).optional().orElse(null);
         if (id == null) {
-            refresh(f, now, ackDue, closeDue);
-            return false;
+            return refresh(f, now, ackDue, closeDue) ? Saved.UPDATED : Saved.SAME;
         }
         db.sql("INSERT INTO flag_event (flag_id, actor, action, to_status, at) VALUES (?, 'engine', 'RAISED', 'NEW', ?)")
                 .params(id, at(now)).update();
         firstAlert(id, f, now);
-        return true;
+        return Saved.NEW;
     }
 
     /**
      * A finished flag keeps the numbers the supervisor decided on. One that nobody opened follows a newer version of its rule, so a list
      * never shows two limits or two severities for the same rule. With another severity, or without a deadline so far, its deadlines start now.
+     * Returns whether its number changed.
      */
-    private void refresh(Finding f, Instant now, Instant ackDue, Instant closeDue) {
-        record Known(long id, int level, boolean startsNow) {}
-        db.sql("""
-                WITH known AS (SELECT id, severity <> :severity OR status = 'NEW' AND ack_due_at IS NULL AND :ack::timestamptz IS NOT NULL AS starts_now
+    private boolean refresh(Finding f, Instant now, Instant ackDue, Instant closeDue) {
+        record Known(long id, int level, boolean startsNow, boolean changed) {}
+        Known known = db.sql("""
+                WITH known AS (SELECT id, measured, severity <> :severity OR status = 'NEW' AND ack_due_at IS NULL AND :ack::timestamptz IS NOT NULL AS starts_now
                                FROM flag
                                WHERE fingerprint = :fp AND (rule_version = :version AND status NOT IN ('CLOSED', 'DISMISSED')
                                                             OR rule_version < :version AND status = 'NEW') FOR UPDATE)
@@ -86,13 +96,14 @@ public class FindingStore {
                        severity = :severity,
                        ack_due_at = CASE WHEN known.starts_now THEN :ack::timestamptz ELSE ack_due_at END,
                        close_due_at = CASE WHEN known.starts_now THEN :close::timestamptz ELSE close_due_at END
-                FROM known WHERE flag.id = known.id RETURNING flag.id, flag.level, known.starts_now""")
+                FROM known WHERE flag.id = known.id RETURNING flag.id, flag.level, known.starts_now, flag.measured <> known.measured""")
                 .param("fp", f.fingerprint()).param("version", f.rule().version()).param("measured", f.measured())
                 .param("evidence", JsonText.of(mapper, f.evidence())).param("values", JsonText.of(mapper, f.values()))
                 .param("threshold", f.threshold()).param("severity", f.rule().severity())
                 .param("ack", at(ackDue)).param("close", at(closeDue))
-                .query((rs, n) -> new Known(rs.getLong(1), rs.getInt(2), rs.getBoolean(3))).optional()
-                .filter(k -> k.startsNow() && k.level() == 1).ifPresent(k -> firstAlert(k.id(), f, now));
+                .query((rs, n) -> new Known(rs.getLong(1), rs.getInt(2), rs.getBoolean(3), rs.getBoolean(4))).optional().orElse(null);
+        if (known != null && known.startsNow() && known.level() == 1) firstAlert(known.id(), f, now);
+        return known != null && known.changed();
     }
 
     /**

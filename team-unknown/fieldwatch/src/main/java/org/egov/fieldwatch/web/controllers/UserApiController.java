@@ -13,6 +13,7 @@ import org.egov.fieldwatch.auth.SignIn;
 import org.egov.fieldwatch.auth.Viewer;
 import org.egov.fieldwatch.config.FieldWatchProperties;
 import org.egov.fieldwatch.engine.AreaNames;
+import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.web.access.HcmUsers;
 import org.egov.fieldwatch.web.access.RequestAccess;
 import org.egov.fieldwatch.web.models.EmptyResponse;
@@ -20,6 +21,7 @@ import org.egov.fieldwatch.web.models.LogoutRequest;
 import org.egov.fieldwatch.web.models.RequestInfoWrapper;
 import org.egov.fieldwatch.web.models.SupervisorResponse;
 import org.egov.fieldwatch.web.models.SupervisorResponse.Assignment;
+import org.egov.fieldwatch.web.models.SupervisorResponse.Campaign;
 import org.egov.fieldwatch.web.models.SupervisorResponse.Supervisor;
 import org.egov.fieldwatch.web.models.TokenResponse;
 import org.springframework.http.CacheControl;
@@ -40,6 +42,7 @@ class UserApiController {
     private final AuthProperties auth;
     private final FieldWatchProperties properties;
     private final AreaNames names;
+    private final CampaignDay day;
 
     @PostMapping(value = RequestAccess.SIGN_IN, consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     @SecurityRequirements
@@ -71,6 +74,8 @@ class UserApiController {
                 .map(a -> Assignment.builder().areaPath(a.path()).areaName(names.of(a.path())).level(a.level()).role(auth.roleOf(a.level())).build()).toList();
         return ResponseEntity.ok(SupervisorResponse.builder().responseInfo(ResponseInfoFactory.createResponseInfo(request.getRequestInfo(), true))
                 .supervisor(Supervisor.builder().userName(viewer.userId()).tenantId(properties.tenant())
-                        .roles(areas.stream().map(Assignment::getRole).distinct().toList()).assignments(areas).build()).build());
+                        .roles(areas.stream().map(Assignment::getRole).distinct().toList()).assignments(areas)
+                        .campaign(Campaign.builder().id(properties.campaign()).name(names.ofCampaign()).day(day.day()).tz(properties.timezone().getId()).build())
+                        .build()).build());
     }
 }

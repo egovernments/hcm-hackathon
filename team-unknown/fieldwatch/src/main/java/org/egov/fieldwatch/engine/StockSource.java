@@ -150,10 +150,10 @@ public class StockSource {
 
     StockSource(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
-        this.scanReceived = new PerDay<>(hcm::day);
-        this.movements = new PerDay<>(hcm::day);
-        this.given = new PerDay<>(hcm::day);
-        this.openShipments = new PerDay<>(hcm::day);
+        this.scanReceived = new PerDay<>(hcm);
+        this.movements = new PerDay<>(hcm);
+        this.given = new PerDay<>(hcm);
+        this.openShipments = new PerDay<>(hcm);
         this.accountsPerQuery = tuning.stock().accountsPerQuery();
         String days = String.valueOf(tuning.stock().lookbackDays());
         this.openShipmentsSql = OPEN_SHIPMENTS.replace("{lookback_days}", days);
@@ -169,7 +169,7 @@ public class StockSource {
 
     /** What this campaign's workers gave out, by worker, product and round. */
     public synchronized List<Given> given() {
-        return given.get(() -> List.copyOf(loadGiven(hcm.areas())));
+        return given.get(() -> List.copyOf(loadGiven(hcm.areas())), (before, changed) -> hcm.window().join(before, changed, Given::workerRef));
     }
 
     /** Shipments of this campaign that the receiver had not confirmed by the end of the day, oldest first. */

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.LocalDate;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -33,6 +34,22 @@ public class SupervisorResponse {
         private String tenantId;
         private List<String> roles;
         private List<Assignment> assignments;
+        private Campaign campaign;
+    }
+
+    /** The campaign the user is signed in to. day is the campaign day the engine looks at, tz its time zone. */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
+    @Schema(name = "SignedInCampaign")
+    public static class Campaign {
+        private String id;
+        @Schema(description = "As HCM names it. Null when it is not known yet")
+        private String name;
+        private LocalDate day;
+        private String tz;
     }
 
     /** One area, with the user's level there: 1 field, 2 district, 3 campaign. */

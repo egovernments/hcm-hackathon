@@ -81,6 +81,8 @@ has moved, and both use the same `FlagService`, so they can be mixed. `/api`, `/
 | `/flag/v1/_update` | Move a flag with `workflow.action`, or save its `context` |
 | `/flag/summary/v1/_search`, `/flag/activity/v1/_search` | Open flags per area, of those the user can read; the worker's day by hour |
 | `/penalty/v1/_create` | Penalise the field supervisor who let a flag pass its time limit. District supervisor and up |
+| `/analysis/v1/_create` | Check the records that arrived since the last time. Campaign manager only, see [Analyse on demand](#analyse-on-demand) |
+| `/analysis/v1/_search` | How far an analysis is, what it found, and the ones before it |
 | `/rule/v1/_search`, `/signal/v1/_search` | Rules with their status and history; what a rule can measure, with the allowed ranges |
 | `/rule/v1/_create`, `/rule/v1/_preview`, `/rule/v1/_update` | Save a draft, try it on the loaded day, approve or pause it. Campaign manager only |
 | `/flag/v1/_stream` | Live updates |
@@ -302,6 +304,31 @@ schema (`FIELDWATCH_DB_URL`), with a login that may write there, because the `DA
   so the others still get their turn.
 - Use `HcmDatabase.hashed(column, "W")` for ids, so a real id never leaves the database.
 - The team shares 20 connections. Load once and keep the result; do not query on every run.
+
+## Analyse on demand
+
+By default the rules run by themselves. With `FIELDWATCH_ANALYSIS_ON_DEMAND=true` nothing is checked until a campaign manager asks for it:
+
+```
+POST /fieldwatch/analysis/v1/_create   "Analysis": {"tenantId", "campaignNumber"}          -> 202 with the id
+POST /fieldwatch/analysis/v1/_search   "Analysis": {"campaignNumber", "id": [7]}           -> ask again every 3 seconds until it has ended
+```
+
+Phones work without a network and often sync in the evening, or on a later day. So the bookmark is the time when HCM's **server** received
+a record, never the time on the phone. A visit made at 11:00 and synced at 17:15 is new for the first analysis after 17:15, and the rules
+still judge it as a visit at 11:00. On one real campaign day 65% of the records had arrived by 16:00, 88% by midnight and 98% a day later.
+
+- HCM has one task table per state, without a running number, and many records share one time. So an exact row number cannot be kept.
+  Each analysis also reads the 10 minutes before the bookmark again (`FIELDWATCH_ANALYSIS_OVERLAP`), because HCM stamps a record some time
+  before it is in the table. A record that is read twice raises no second flag.
+- Only the workers with new records are read again, with their whole day, because a rule needs all of it. The others stay in memory.
+- Stock goes by its last change, because HCM notes a receipt in the row of the shipment.
+- A rule that needs the whole day has the status `WAITS_FOR_DAY_END` until then. An analysis on the next day runs it, with the late records.
+  A day is looked at again for 48 hours (`FIELDWATCH_TUNING_ENGINE_REPLAY_LENGTH`). Records that arrive later than that are not checked.
+- The bookmark moves only when every rule ran (`COMPLETED`). After `PARTIAL` or `FAILED` the next analysis reads the same time again.
+- One runs at a time. A restart ends it as `FAILED` with the code `INTERRUPTED`, and it can be started again.
+- `"scope": "ALL"` reads everything again. `fromDay` begins on an earlier day. `dataUntil` is for a demo: act as if it were this time.
+- `found` and `byRule` count the whole campaign, so only the campaign manager gets them. A flag knows the analysis that raised it (`analysisId`).
 
 ## Live updates
 
