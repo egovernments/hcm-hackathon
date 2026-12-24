@@ -3,7 +3,7 @@ import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
-import { formReply, isComplete, specOfButton, SUPPORTED_BUTTONS } from "../../../services/reportAssistant/chat";
+import { formReply, formText, isComplete, specOfButton, SUPPORTED_BUTTONS } from "../../../services/reportAssistant/chat";
 import { FORMATS } from "../../../services/reportAssistant/files";
 import { labelOf } from "../../../services/reportAssistant/reportSpec";
 import Choices from "../Choices";
@@ -20,7 +20,7 @@ const ChatForm = ({ action, disabled, userId, onSend }) => {
       className="ra-bubble ra-row"
       onSubmit={(event) => {
         event.preventDefault();
-        onSend(formReply(action, values, userId), t(RA.SEND));
+        onSend(formReply(action, values, userId), formText(action, values, (code) => labelOf(t, code)) || t(RA.SEND));
       }}
     >
       {action.fields.map((field) => {
@@ -193,7 +193,11 @@ const ChatThread = ({
         {intro}
         {lines.map((line) => (
           <React.Fragment key={line.id}>
-            <p className={line.role === "user" ? "ra-bubble ra-mine" : "ra-bubble"}>{wordsOf(line)}</p>
+            {line.role === "note" ? (
+              <p className="ra-note">{t(line.text)}</p>
+            ) : (
+              <p className={line.role === "user" ? "ra-bubble ra-mine" : "ra-bubble"}>{wordsOf(line)}</p>
+            )}
             {/* The newest preview can be opened again; older replies keep their words. */}
             {line === previewed && onOpenPreview && <Button variation="secondary" size="medium" label={t(RA.OPEN_PREVIEW)} onClick={onOpenPreview} />}
           </React.Fragment>

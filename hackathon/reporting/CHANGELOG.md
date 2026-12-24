@@ -4,6 +4,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Chat screen: new chat
+- A small icon button in the chat header starts a new chat.
+- When the service has closed a chat after a break, the screen opens a new one, keeps the old lines and sends the message once more with the last report.
+- A form sent in the chat shows what was filled in, not the word "Send".
+
 ### Chat screen: window
 - The chat window can be resized from its top left corner, by dragging or with the arrow keys, and has a bigger/normal size button. The browser remembers the size.
 - The last report stays on show after a reply without one, and the chat beside it scrolls to the newest line.
