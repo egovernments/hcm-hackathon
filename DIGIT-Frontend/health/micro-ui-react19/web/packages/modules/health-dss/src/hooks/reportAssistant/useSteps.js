@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RA } from "../../configs/reportAssistant/keys";
-import { answered, back, introText, openFlow, questionText, specOf, answerText, understoodText } from "../../services/reportAssistant/ask";
+import { answered, back, introText, nextStep, openFlow, questionText, specOf, answerText, understoodText } from "../../services/reportAssistant/ask";
 import { loadAreas, withNames } from "../../services/reportAssistant/areas";
 import { chosenFormat } from "../../services/reportAssistant/chat";
 import { now } from "../../services/reportAssistant/clock";
@@ -98,7 +98,7 @@ const useSteps = (client, context, locale, { add, load }) => {
     begin,
     follow,
     answer,
-    edit: (id) => ask({ ...current.current, editing: id }),
+    edit: (id) => nextStep(current.current).id !== id && ask({ ...current.current, editing: id }),
     schedule: (said) => ask({ ...current.current, schedule: {} }, { role: "user", text: said }),
     back: goBack,
     made,

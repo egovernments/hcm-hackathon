@@ -987,6 +987,108 @@
 .ra-asks {
   flex: none;
 }
+/* The opening of a report's window: a question, what was found, and ways to start. */
+.ra-guide {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border: 1px solid #d6d5d4;
+  border-left: 0.25rem solid #c84c0e;
+  border-radius: 0.5rem;
+  background: #fff;
+  padding: 0.75rem 1rem;
+  animation: ra-rise 0.25s ease-out;
+}
+.ra-guide-head,
+.ra-guide-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: #0b4b66;
+}
+.ra .ra-guide h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+.ra-guide-icon {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: #c84c0e;
+}
+.ra-guide-line {
+  flex: none;
+}
+.ra-guide-line .ra-guide-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.ra-guide-found p {
+  margin: 0;
+}
+.ra .ra-guide-found ul {
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+.ra-guide-bar {
+  position: relative;
+  display: block;
+  height: 0.5rem;
+  margin-top: 0.25rem;
+  border-radius: 0.25rem;
+  background: #eee;
+}
+.ra-guide-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #c84c0e;
+  transform-origin: left;
+  animation: ra-grow 0.6s ease-out;
+}
+/* Where the target is. */
+.ra-guide-bar > i {
+  position: absolute;
+  top: -0.2rem;
+  bottom: -0.2rem;
+  width: 2px;
+  background: #0b4b66;
+}
+@keyframes ra-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+.ra-guide-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.ra .ra-guide-tiles button {
+  min-height: 2.5rem;
+  border: 1px solid #c84c0e;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #c84c0e;
+  font: inherit;
+  font-weight: 700;
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+}
+.ra .ra-guide-tiles button:hover {
+  background: #fbeee8;
+}
+.ra .ra-guide-tiles .ra-guide-surprise {
+  border-style: dashed;
+  border-color: #0b4b66;
+  color: #0b4b66;
+}
 /* Each choice made is a button that changes it. */
 .ra .ra-made {
   display: flex;

@@ -4,6 +4,12 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### A report opens with a question
+- The window of a report no longer starts with "I have filled in the usual choices". A card asks something the report answers, such as "Who is falling behind?", and shows what the service found as small bars. Without a finding there are no bars and no figures.
+- Tiles such as "Only below 80%", and "Surprise me", start the questions in the chat with that choice made. Nothing is created before the summary there.
+- The question and the tiles change from one opening to the next, and the same finding is not told twice in a row, also in a new chat and beside the chat button. The browser remembers only codes, for each user and campaign.
+- The tags at the top of the window follow what is chosen in the chat, and a tapped tag asks there.
+
 ### The chat asks its questions in the chat
 - "Create report" in any chat no longer opens a window. The chat says what the report shows and what is already clear, then asks for the rest one question at a time: area, period, cycle, other required filters and file type.
 - The last step lists every choice with the number of rows. A tap changes a choice. Only "Create now" and "Confirm schedule" there create anything; a schedule asks how often, which day, what time and until when.

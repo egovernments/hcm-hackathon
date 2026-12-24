@@ -5,59 +5,104 @@ import { RA } from "../../../configs/reportAssistant/keys";
 import useConversation from "../../../hooks/reportAssistant/useConversation";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import { loadAreas, withNames } from "../../../services/reportAssistant/areas";
+import { forTags } from "../../../services/reportAssistant/ask";
 import { chosenFormat, lastPreview } from "../../../services/reportAssistant/chat";
 import { now } from "../../../services/reportAssistant/clock";
+import { findingsFor, withTile } from "../../../services/reportAssistant/guide";
 import { areaCodeOf, datesOf, toReport } from "../../../services/reportAssistant/liveData";
-import { ALL, requestOf, startingChoices, wrongChoice } from "../../../services/reportAssistant/required";
-import { applyPatch, buildSpec, runnable, withColumns } from "../../../services/reportAssistant/reportSpec";
+import { ALL, requestOf, SAME, startingChoices, wrongChoice } from "../../../services/reportAssistant/required";
+import { applyPatch, buildSpec, runnable, withColumns, withKept } from "../../../services/reportAssistant/reportSpec";
 import { Question, Tags } from "../ConversationPane";
 import ChatThread from "./ChatThread";
 import ChatWorkspace from "./ChatWorkspace";
 import ErrorNote from "./ErrorNote";
+import GuideCard from "./GuideCard";
 import PreviewPopup from "./PreviewPopup";
 import ReportChoices from "./ReportChoices";
 import ReportPane from "./ReportPane";
 
 /** The chat and the live preview of one template. Its area and period are set by the tags, or asked for in the chat. */
-const Workspace = ({ client, context, template, report, areas, choice, locale, thread, onCreate, onSchedule, onAlert }) => {
+const Workspace = ({ client, context, template, report, areas, findings, choice, locale, userId, thread, onCreate, onSchedule, onAlert }) => {
   const { t } = useTranslation();
   const conversation = useConversation({ ...choice, report, explicit: true }, t);
-  const { answers, columns, setColumns, needsDates, answerText } = conversation;
+  const { answers, adopt, columns, setColumns, needsDates, answerText } = conversation;
   const { from, to } = datesOf(answers, now());
   // The tags ask for the area and the period; what they do not ask for is chosen beside the preview.
   const [rest, setRest] = useState(() => startingChoices({ template, spec: {}, context, asking: true }));
   const tagged = report.prompts.map(({ id }) => id);
-  const areaCode = areaCodeOf(answers, areas);
-  const answered = answers.area === RA.OPT_CAMPAIGN ? ALL : "";
+  // What the thread settled that no tag shows, such as which rows to keep.
+  const [kept, setKept] = useState({});
+  const sameArea = kept.area && kept.area === answers.area;
+  const areaCode = sameArea ? undefined : areaCodeOf(answers, areas);
+  const answered = sameArea ? SAME : answers.area === RA.OPT_CAMPAIGN ? ALL : "";
+  const base = runnable(template);
+  const flow = thread?.chat.steps.flow;
+  const talked = flow?.choices && flow.spec.templateCode === base.code ? flow : null;
+  useEffect(() => {
+    if (!talked) return;
+    const { answers: said, rest: others, kept: more } = forTags(talked, t);
+    adopt(said);
+    setRest((current) => ({ ...current, ...others }));
+    setKept(more);
+    // Only the thread's own choices are taken over: what a tag changes later stays.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [talked]);
   const choices = {
     ...rest,
     ...(tagged.includes("area") && { area: areaCode || answered }),
     ...(tagged.includes("period") && { period: answers.period, from, to }),
   };
   const { cycle } = requestOf(rest);
+  const several = rest.cycles === SAME;
 
   const specFor = useCallback(
     (format, extra) => {
-      const base = runnable(template);
-      const spec = buildSpec({ tenantId: context.tenantId, contextId: context.contextId, template: base, format, locale, areaCode, cycle, from, to });
-      return extra ? applyPatch(spec, extra) : spec;
+      const { tenantId, contextId } = context;
+      const spec = buildSpec({ tenantId, contextId, template: runnable(template), format, locale, areaCode, cycle, from, to });
+      return withKept(extra ? applyPatch(spec, extra) : spec, template, { ...kept, codes: sameArea ? kept.codes : undefined }, several);
     },
-    [context, template, locale, areaCode, cycle, from, to],
+    [context, template, locale, areaCode, cycle, from, to, kept, sameArea, several],
   );
 
   const question = <Question conversation={conversation} campaign={{ start: context.campaignStartDate, end: context.campaignEndDate }} />;
   /** The assistant is told what the tags and columns say. No file type is sent, as none is chosen yet. */
   const send = (message, shown) => thread.chat.send({ spec: withColumns(specFor(), template, columns), ...message }, shown);
   /** "All areas" or "Whole campaign" on a tag is an answer, which a request does not show. */
-  const askFor = (spec, start) => thread.chat.askFor(spec, { ...start, chosen: { templateCode: runnable(template).code, choices } });
+  const askFor = (spec, start) => thread.chat.askFor(spec, { ...start, chosen: { templateCode: base.code, choices } });
+  /** A tile, or Create report, starts the questions in the thread. The text box holds the keyboard until the first one. */
+  const begin = (tile) => {
+    document.getElementById(thread.id)?.focus();
+    const spec = specFor(template.formats.find((item) => context.formats.includes(item)));
+    askFor(tile ? withTile(spec, template, columns, tile) : withColumns(spec, template, columns), { said: t(tile?.label || RA.CREATE_REPORT) });
+  };
+  /** While the thread asks, a tag asks there too. */
+  const change = (prompt) => {
+    if (!flow) conversation.change(prompt);
+    else if (talked && !thread.chat.busy) thread.chat.steps.edit(prompt.id);
+  };
 
   return (
     <div className="ra-split">
       <section className="ra-chat" aria-label={t(RA.CONVERSATION)}>
-        <Tags report={report} conversation={conversation} />
+        <Tags report={report} conversation={{ ...conversation, change }} />
         {thread ? (
-          <ChatThread {...thread} chat={{ ...thread.chat, send, askFor }} intro={<p className="ra-bubble">{t(RA.HI)}</p>}>
-            {!thread.chat.steps.flow && question}
+          <ChatThread
+            {...thread}
+            chat={{ ...thread.chat, send, askFor }}
+            intro={
+              <GuideCard
+                template={template}
+                context={context}
+                userId={userId}
+                areas={areas}
+                findings={findings}
+                name={choice.name}
+                small={thread.lines.length > 0 || thread.chat.busy}
+                onStart={begin}
+              />
+            }
+          >
+            {!flow && (conversation.asking || needsDates) && question}
           </ChatThread>
         ) : (
           <div className="ra-thread" aria-live="polite">
@@ -80,15 +125,18 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, t
         waiting={needsDates || Boolean(wrongChoice(rest))}
         choices={choices}
         controls={
-          <ReportChoices
-            template={template}
-            context={context}
-            spec={{}}
-            areas={areas}
-            value={rest}
-            only={["area", "cycle"].filter((id) => !tagged.includes(id))}
-            onChange={setRest}
-          />
+          // The thread asks for these while it has the word.
+          !flow && (
+            <ReportChoices
+              template={template}
+              context={context}
+              spec={{}}
+              areas={areas}
+              value={rest}
+              only={["area", "cycle"].filter((id) => !tagged.includes(id))}
+              onChange={setRest}
+            />
+          )
         }
         onCreate={onCreate}
         onSchedule={onSchedule}
@@ -114,18 +162,28 @@ const LivePopup = ({
   onSave,
   onOpenReport,
   inChat,
+  hiddenInsights,
 }) => {
   const { t } = useTranslation();
   // The chat is shared with the chat window: only what is said from here on belongs to this report.
   const [start] = useState(chat.lines.length);
   const lines = chat.lines.slice(start);
+  // An older error of the shared chat is not about this report.
+  const [asked, setAsked] = useState(false);
   const previewed = lastPreview(lines);
   const name = (previewed && choices.find(({ code }) => code === previewed.preview.spec.templateCode)?.name) || choice.name;
   const thread = context.features.includes("CHAT") && {
     id: "report-message",
     client,
     ...inChat,
-    chat: { ...chat, error: lines.length ? chat.error : null },
+    chat: {
+      ...chat,
+      askFor: (...args) => {
+        setAsked(true);
+        return chat.askFor(...args);
+      },
+      error: lines.length || asked ? chat.error : null,
+    },
     lines,
     previewed,
     context,
@@ -140,7 +198,7 @@ const LivePopup = ({
     useCallback(async () => {
       const criteria = { tenantId: context.tenantId, contextId: context.contextId, locale };
       const [{ template }, areas] = await Promise.all([client.template(context.tenantId, choice.code), loadAreas(client, criteria)]);
-      return { template, areas };
+      return { template, areas, findings: await findingsFor(client, criteria, template) };
     }, [client, context, choice.code, locale]),
   );
 
@@ -193,8 +251,10 @@ const LivePopup = ({
           template={loaded.data.template}
           report={toReport(t, loaded.data.template, withNames(loaded.data.areas, t))}
           areas={withNames(loaded.data.areas, t)}
+          findings={loaded.data.findings.filter(({ id }) => !hiddenInsights.includes(id))}
           choice={choice}
           locale={locale}
+          userId={userId}
           thread={thread || undefined}
           onCreate={onCreate}
           onSchedule={onSchedule}
@@ -220,6 +280,8 @@ Workspace.propTypes = {
   template: PropTypes.object.isRequired,
   report: PropTypes.object.isRequired,
   areas: PropTypes.array.isRequired,
+  findings: PropTypes.array.isRequired,
+  userId: PropTypes.string.isRequired,
   thread: PropTypes.object,
 };
 LivePopup.propTypes = {
@@ -230,6 +292,8 @@ LivePopup.propTypes = {
   onClose: PropTypes.func.isRequired,
   /** How the thread creates and schedules: the window stays open. */
   inChat: PropTypes.shape({ onGenerate: PropTypes.func, onSchedule: PropTypes.func }).isRequired,
+  /** The findings the user dismissed on the page. */
+  hiddenInsights: PropTypes.arrayOf(PropTypes.string).isRequired,
   onSave: PropTypes.func.isRequired,
   onOpenReport: PropTypes.func.isRequired,
 };
