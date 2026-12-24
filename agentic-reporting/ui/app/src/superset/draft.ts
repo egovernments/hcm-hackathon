@@ -7,7 +7,7 @@ export type Change = { part: string; words: string };
 export type Changes = { kept: Change[]; changed: Change[]; lost: Change[] };
 /** What a measure means where it came from. Travels with the part, so it survives saving and borrowing. */
 export type Meaning = { label: string; plain?: string; words?: string; sql?: string; dialect?: string; format?: string; adds?: string; certified?: string; warning?: string; dataset?: string };
-export type Given = SuppliedData & { measures?: Record<string, Meaning>; limits?: string[]; readBy?: string | Reader; dashboard?: string; withheld?: boolean };
+export type Given = SuppliedData & { measures?: Record<string, Meaning>; limits?: string[]; /** Columns whose filters limit these figures; null: one nobody could place. Missing: not known. Exactly as the bridge says it: the sharing service decides by it who may read the part. */ limitedBy?: (string | null)[]; readBy?: string | Reader; dashboard?: string; withheld?: boolean };
 /** Who read the figures. The share service writes this on saving, whatever the browser says; before that it is only the person's id. */
 export type Reader = { id: string; area: string; role: string; campaigns?: string[] };
 /** `origin` ties a part to the chart it came from, so an update finds it whatever it is called now. */
@@ -60,7 +60,7 @@ export function fromModel(m: any, readBy: string): Spec & { sections: Part[] } {
         measures[c.key] = { label: str(d?.label) || str(c.label) || c.key, format: c.format ?? d?.format, adds: d?.adds, ...(d?.plain ? { plain: d.plain } : {}), ...(d?.formula?.words ? { words: d.formula.words } : {}), ...(d?.formula?.sql ? { sql: d.formula.sql, dialect: d.formula.dialect } : {}), ...(d?.certified?.by ? { certified: d.certified.by } : {}), ...(d?.warning ? { warning: d.warning } : {}), ...(d?.dataset ? { dataset: str(sets.get(d.dataset)?.label) || d.dataset } : {}) };
       }
       const limits = (m.controls ?? []).filter((c: any) => c.default !== undefined && c.default !== null && (!c.appliesTo || c.appliesTo.includes("*") || c.appliesTo.includes(s.id))).map((c: any) => `${c.label}: ${wordsOf(c.default)}`);
-      part.data = { columns: s.data.columns, rows: s.data.rows.slice(0, ROWS), asOf: str(s.data.asOf) || readAt, cut: !!s.data.cut || s.data.rows.length > ROWS, from: str(s.data.from) || "superset", measures, limits, readBy, dashboard: title };
+      part.data = { columns: s.data.columns, rows: s.data.rows.slice(0, ROWS), asOf: str(s.data.asOf) || readAt, cut: !!s.data.cut || s.data.rows.length > ROWS, from: str(s.data.from) || "superset", measures, limits, ...(Array.isArray(s.data.limitedBy) ? { limitedBy: s.data.limitedBy } : {}), readBy, dashboard: title };
     }
     if (onlyThere(part)) continue;
     const p = plain(part);
