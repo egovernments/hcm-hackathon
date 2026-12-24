@@ -88,6 +88,21 @@ export function timerFor(flag, now, tz = DEFAULT_TZ) {
   return null;
 }
 
+/**
+ * The time limit that runs on a flag now, from when it was raised: { part (0 to 1, used up), left ("1 day 21 h"),
+ * short ("1 d", for a small space), tone }. Null when none runs or a time is not known.
+ */
+export function timeLeft(flag, now) {
+  if (!flag || !now || flag.level > 1 || ["CLOSED", "DISMISSED"].includes(flag.status)) return null;
+  const due = flag.status === "NEW" && flag.ackDueAt ? flag.ackDueAt : flag.closeDueAt;
+  const total = due && flag.detectedAt ? minutesBetween(flag.detectedAt, due) : 0;
+  if (!(total > 0)) return null;
+  const left = Math.min(total, Math.max(0, minutesBetween(now, due)));
+  const part = 1 - left / total;
+  const short = left >= 1440 ? `${Math.floor(left / 1440)} d` : left >= 60 ? `${Math.floor(left / 60)} h` : `${Math.ceil(left)} min`;
+  return { part, left: left > 0 && left < 1 ? "Under 1 min" : formatDuration(left), short, tone: left === 0 ? "overdue" : part >= 0.75 ? "soon" : "calm" };
+}
+
 /** Last part of an area path, for when no name is known: "d1/b1/a1/" to "a1". */
 export const areaShort = (path) => (path || "").split("/").filter(Boolean).pop() || path;
 

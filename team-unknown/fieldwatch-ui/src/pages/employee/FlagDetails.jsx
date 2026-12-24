@@ -11,7 +11,7 @@ import { ContextForm } from "../../components/ContextForm.jsx";
 import { AreaMap } from "../../components/AreaMap.jsx";
 import { useSession } from "../../components/Shell.jsx";
 import { useActivity, useAreas, useCampaignNow, useCampaignTime, useFlag, useFlagsInFull, useRuleVersions } from "../../hooks/fieldwatch/index.js";
-import { CHECKS, REASONS, RULE_INFO } from "../../utils/constants.js";
+import { CHECKS, OPEN_STATUSES, REASONS, RULE_INFO } from "../../utils/constants.js";
 import { isReader, isReported } from "../../utils/rights.js";
 import { areaShort, formatDateTime, formatHappened, formatTime, isWholeDay, paramList, paramValue, ruleSentence } from "../../utils/format.js";
 
@@ -59,7 +59,7 @@ export default function FlagDetails() {
   const reader = isReader(me); // sees reported flags only, among the worker's other flags too
   const now = useCampaignNow();
   const flag = useFlag(id);
-  const time = useCampaignTime(isReported(flag.data));
+  const time = useCampaignTime(isReported(flag.data) || OPEN_STATUSES.includes(flag.data?.status));
   const activity = useActivity(flag.data ? id : null);
   const areas = useAreas();
   // An older engine sends only the ids of the worker's other flags, so read the first ones.

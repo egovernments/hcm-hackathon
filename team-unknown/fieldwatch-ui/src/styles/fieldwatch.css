@@ -475,6 +475,15 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-next h2:focus { outline: none; } /* focused by script only, after a review starts */
 .fw-next .due { margin: 6px 0 0; font-size: 14px; font-weight: 700; color: var(--fw-warn-ink); }
 .fw-next .due.late { color: var(--fw-error); }
+.fw-time { display: flex; align-items: center; gap: 14px; margin: 12px 0 14px; --time: var(--fw-seq-450); }
+.fw-time.soon { --time: var(--fw-warn-line); }
+.fw-time.overdue { --time: var(--fw-error); }
+.fw-time .ring { position: relative; flex: none; width: 72px; height: 72px; display: grid; place-items: center; font-size: 14px; font-weight: 700; }
+.fw-time .ring svg { position: absolute; inset: 0; }
+.fw-time circle { fill: none; stroke: var(--fw-line-2); stroke-width: 7; }
+.fw-time .used { stroke: var(--time); }
+.fw-time b { font-size: 16px; }
+.fw-time .due { margin-top: 2px; }
 .fw-next .help { margin: 8px 0 14px; font-size: 14px; }
 .fw-penalty { margin-top: 14px; font-size: 14px; }
 .fw-penalty h3 { font-size: 16px; margin: 0 0 4px; }

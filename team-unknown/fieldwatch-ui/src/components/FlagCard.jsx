@@ -12,7 +12,7 @@ import { PenalizedTag, Penalty } from "./Penalty.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
 import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, STATUS_ORDER, STATUS } from "../utils/constants.js";
 import { isReported, lateness } from "../utils/rights.js";
-import { areaShort, formatDateTime, formatHappened, timerFor } from "../utils/format.js";
+import { areaShort, formatDateTime, formatHappened, timeLeft, timerFor } from "../utils/format.js";
 import { useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError, isCode } from "../services/errors.js";
 
@@ -62,6 +62,26 @@ export function FlagMeta({ flag, tz }) {
   );
 }
 
+/** The time limit as a ring that fills from when the flag was raised until the limit. */
+function TimeRing({ time, children }) {
+  const used = Math.round(time.part * 100);
+  return (
+    <div className={`fw-time ${time.tone}`}>
+      <div className="ring" role="progressbar" aria-label="Time used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={used} aria-valuetext={time.tone === "overdue" ? "Time is up" : `${time.left} left`}>
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="28" />
+          {used > 0 && <circle className="used" cx="32" cy="32" r="28" pathLength="100" strokeDasharray={`${used} 100`} transform="rotate(-90 32 32)" />}
+        </svg>
+        <span aria-hidden="true">{time.short}</span>
+      </div>
+      <div>
+        <b>{time.tone === "overdue" ? "Time is up" : `${time.left} left`}</b>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** What people wrote on the flag at earlier steps. */
 function Recorded({ flag }) {
   const notes = Object.keys(CONTEXT_FIELDS)
@@ -96,7 +116,7 @@ function Recorded({ flag }) {
  * time autoStart is true decides. A flag the user may start only later, while
  * the page is open, waits for the button. So does one that could not start.
  *
- * `time` is the campaign time a reported flag's delay is counted to.
+ * `time` is the campaign time: the time left, or a reported flag's delay, is counted to it.
  * With canPenalize, a reported flag offers a penalty for the field supervisor.
  */
 export function NextStep({ flag, tz, now, time = now, autoStart = false, canPenalize = false }) {
@@ -130,6 +150,7 @@ export function NextStep({ flag, tz, now, time = now, autoStart = false, canPena
     ? "You can read this flag, but not change it." : null);
   const timer = timerFor(flag, now, tz);
   const late = timer?.tone === "overdue";
+  const running = timeLeft(flag, time);
   const lateBy = isReported(flag) ? lateness(flag, time) : null;
   const due = flag.status === "NEW" && flag.ackDueAt ? ["Start by", flag.ackDueAt] : ["Close by", flag.closeDueAt];
   const deadline = timer && (late ? timer.text : `${due[0]} ${formatDateTime(due[1], tz)}`);
@@ -137,7 +158,8 @@ export function NextStep({ flag, tz, now, time = now, autoStart = false, canPena
   return (
     <div className={`fw-next ${final ? "done" : ""}`}>
       <h2 ref={heading} tabIndex={-1}>{action ? ACTIONS[action].ask : final ? STATUS[flag.status].label : isReported(flag) ? "Reported" : "Nothing for you to do yet"}</h2>
-      {deadline && <p className={`due ${late ? "late" : ""}`}>{deadline}</p>}
+      {running ? <TimeRing time={running}>{deadline && <p className={`due ${late ? "late" : ""}`}>{deadline}</p>}</TimeRing>
+        : deadline && <p className={`due ${late ? "late" : ""}`}>{deadline}</p>}
       {lateBy && <p className="due late">{lateBy}</p>}
       {action && <p className="help">{ACTIONS[action].askHelp}{action !== "DISMISS" && actions.includes("DISMISS") && " Dismiss it if there is an innocent reason."}</p>}
       {readOnly && <Notice tone="info" title="Read only">{readOnly}</Notice>}

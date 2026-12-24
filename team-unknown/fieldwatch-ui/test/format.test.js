@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { conditionText, fillHours, formatDateTime, formatEvidence, formatHappened, isWholeDay, paramValue, ruleChanges, ruleSentence, safeEvidence } from "../src/utils/format.js";
+import { conditionText, fillHours, formatDateTime, formatEvidence, formatHappened, isWholeDay, paramValue, ruleChanges, ruleSentence, safeEvidence, timeLeft } from "../src/utils/format.js";
 
 test("private or nested evidence is held back, known counts are not", () => {
   const { shown, hidden } = safeEvidence({
@@ -92,4 +92,15 @@ test("a rule says when it flags in one sentence", () => {
   expect(ruleSentence(rule([["packs", "LT", 3]]))).toBe("Packs involved LT 3.");
   expect(ruleSentence(rule([["deliveries_in_window", "GT", 20]], {}))).toBe("Deliveries in the window over 20.");
   expect(ruleSentence({ when: [] })).toBe("Nothing to measure yet.");
+});
+
+test("the time left counts from when the flag was raised to the limit that runs now", () => {
+  const h = (n) => 1_000_000 + n * 3_600_000;
+  const f = { status: "ACTION", level: 1, detectedAt: h(0), ackDueAt: h(1), closeDueAt: h(48) };
+  expect(timeLeft(f, h(3))).toMatchObject({ part: 0.0625, left: "1 day 21 h", short: "1 d", tone: "calm" });
+  expect(timeLeft(f, h(40))).toMatchObject({ left: "8 h", short: "8 h", tone: "soon" });
+  expect(timeLeft(f, h(50))).toMatchObject({ part: 1, short: "0 min", tone: "overdue" });
+  expect(timeLeft({ ...f, status: "NEW" }, h(0.5))).toMatchObject({ part: 0.5, left: "30 min" });
+  for (const none of [{ level: 2 }, { status: "CLOSED" }, { closeDueAt: null }, { detectedAt: null }]) expect(timeLeft({ ...f, ...none }, h(3))).toBeNull();
+  expect(timeLeft(f, null)).toBeNull();
 });
