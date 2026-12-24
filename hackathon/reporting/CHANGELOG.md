@@ -4,6 +4,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Campaign days
+- Fixed: the user performance and daywise reports cover the campaign's own dates unless the user picks others. A device with a wrong clock no longer adds day columns outside the campaign.
 ### Names in another language
 - Fixed: an area or column with no wording in the user's language shows its name in the default language, not its code.
 ### Report summaries
