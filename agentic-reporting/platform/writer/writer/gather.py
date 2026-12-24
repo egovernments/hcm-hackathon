@@ -123,8 +123,9 @@ class Gather:
             self.book.facts[fid] = f
         return fid
 
-    def derive(self, fid, op, args, *, measure, label, unit, formula="", **k):
-        """A number worked out from other facts, by a rule the checker can repeat."""
+    def derive(self, fid, op, args, *, measure, label, unit, formula="", own=None, **k):
+        """A number worked out from other facts, by a rule the checker can repeat. `own`: the same number as a measure of the data service. Where it gave one,
+        that one is shown, and the sum is only the check."""
         from .checkers.recompute import compute
         vals = [self.book.facts.get(a) for a in args]
         if any(v is None or v.value is None for v in vals):
@@ -132,7 +133,13 @@ class Gather:
         v = compute(op, [x.value for x in vals])
         if v is None:
             return None
-        self.book.facts[fid] = Fact(id=fid, measure=measure, label=label, formula=formula, value=v, unit=unit, source={"op": op, "args": args},
+        source, given = {"op": op, "args": args}, self.book.facts.get(own) if own else None
+        if given and given.value is not None and not given.hidden:
+            theirs = max(0.0, given.value) if op == "gap" else given.value        # past its target nothing is left to reach
+            if abs(theirs - v) > (0.0005 if unit != "count" else 0.5):
+                self.problem("rate_mismatch", f"{label} is given as {theirs:g}, but the counts beside it make {v:g}.", args, blocks=True)
+            v, source = theirs, source | {"given": given.source}
+        self.book.facts[fid] = Fact(id=fid, measure=measure, label=label, formula=formula, value=v, unit=unit, source=source,
                                     partner_safe=all(x.partner_safe for x in vals), hidden=next((x.hidden for x in vals if x.hidden), None), **k)
         return fid
 
@@ -302,11 +309,28 @@ class Gather:
                 self.add("facility_cycles", three, "facility", by="cycle")
             if not self.limits:         # a limited reader's "whole campaign" would be their own place
                 self.add("campaign_main", main[:1], filters=self.filters(area=False))
+        self.own(smc, whole and not b.dates)
         p = self.one_cycle()
         if b.day or b.dates and p:
             f = self.filters(day=False)
             self.add("whole", [main[1]], filters=f)
-            self.add("so_far", [main[2]], filters=f + [{"dimension": "campaign_day", "op": "lte", "value": b.day} if b.day else during(p["from"], b.dates[1])])
+            until = f + [{"dimension": "campaign_day", "op": "lte", "value": b.day} if b.day else during(p["from"], b.dates[1])]
+            self.add("so_far", [main[2]], filters=until)
+            if not self.partner:
+                self.add("own_so_far", ["coverage_of_whole_target_so_far" if smc else "net_coverage_of_whole_target_so_far"], filters=until)
+
+    def own(self, smc, cycles):
+        """Measures a sentence needs beside the tables, so that nobody works them out here. Partners' rows don't have them."""
+        if self.partner:
+            return
+        gap, refused = ["target_gap"] if smc else [], ["refusal_rate"]
+        self.add("own_main", [*gap, *refused, *(["achievement_change"] if cycles else [])])
+        if not self.b.area:
+            self.add("own_areas", [*gap, *refused], "lga")
+            if cycles:
+                self.add("own_changes", ["achievement_change"], "lga")
+        self.add("own_wards", refused, "ward", by="lga")
+        self.add("own_facilities", [*gap, *refused], "facility", by="lga")
 
     def one_cycle(self):
         """The cycle that holds the whole range, if there is one."""
@@ -388,6 +412,10 @@ class Gather:
             if s["id"] in self.q:
                 lv = s["level"]
                 self.single(s["id"]) if lv == "value" else self.table(s["id"], {"day": "cycle_day"}.get(lv, lv), by_level="lga" if lv in ("facility", "ward") else None)
+        for k, lv in (("own_main", None), ("own_areas", "lga"), ("own_changes", "lga"), ("own_wards", "ward"), ("own_facilities", "facility")):
+            if k in self.q:
+                self.table(k, lv, by_level="lga" if lv in ("ward", "facility") else None) if lv else self.single(k)
+                book.tables.pop(k, None)      # facts for the sentences, not a table of the report
         days = self.table("days", "cycle_day") if "days" in self.q else None
         if days and days.rows:
             book.period = [days.rows[0].name.replace("_", "-"), days.rows[-1].name.replace("_", "-")]
@@ -422,7 +450,10 @@ class Gather:
         add = lambda i, m, v, k, src: self.book.facts.__setitem__(i, Fact(id=i, measure=m, label=k[0], formula=k[1], value=v, unit="count", target_kind=k[2], source=src, **base))
         add(n("whole_target"), "whole_target", w[0]["value"], ("Whole campaign's target", "target for all days", "campaign"), {"query": "whole", "row": None, "column": self.q["whole"]["measure"]})
         add(n("treated_so_far"), "treated_so_far", s[0]["value"], ("Treated so far", "treated from the first day to this day", None), {"query": "so_far", "row": None, "column": self.q["so_far"]["measure"]})
-        self.derive(n("whole_coverage"), "ratio", [n("treated_so_far"), n("whole_target")], measure="whole_coverage", label="Coverage of the whole campaign's target so far",
+        got = self.rows("own_so_far") if "own_so_far" in self.q else []
+        if got and got[0]["value"] is not None:
+            self.book.facts[n("own_so_far")] = Fact(id=n("own_so_far"), measure="coverage_of_whole_target_so_far", label="Coverage of the whole campaign's target so far", value=got[0]["value"], unit="percent", source={"query": "own_so_far", "row": None, "column": self.q["own_so_far"]["measure"]}, **base)
+        self.derive(n("whole_coverage"), "ratio", [n("treated_so_far"), n("whole_target")], own=n("own_so_far"), measure="whole_coverage", label="Coverage of the whole campaign's target so far",
                     unit="percent", formula="treated from the first day to this day ÷ target for all days", target_kind="campaign", level=sc["level"], place=sc["place"], cycle=sc["cycle"], num=n("treated_so_far"), den=n("whole_target"))
 
     def nothing(self):

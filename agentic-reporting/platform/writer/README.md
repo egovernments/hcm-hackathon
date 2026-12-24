@@ -94,5 +94,6 @@ Every step is also an API call (`POST /api/steps/{gather|find|outline|write|chec
 - Partner documents lack some counts, because the partner data does not hold them (treatments given where no target is set, for one).
 - For a partner, an empty answer means the figure is kept back ("not shown"). Only a record count that is really 0 reads "No records".
 - If a place has no records in the last cycle, a partner version can't say how much of a fall comes from that: partners don't get that figure.
+- Figures come from the data service. A few sums made for one sentence have no measure in the pack, so the writer makes them from the service's counts: the result without the lowest district, the result counting only places with records, a district's share of the gap, and days compared. Where the pack has the measure, the writer's own sum is only a check.
 - The figures show what happened and where, never why.
 - A live report takes 10 to 30 seconds, most of it asking for figures.

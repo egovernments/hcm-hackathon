@@ -100,7 +100,7 @@ class Find:
         slots = dict(cov=m, goal=g, **({"done": d} if self.ok(d) else {}), **place)
         if v < 1:
             self.derive(self.at("short"), "short_of_full", [m], "short", "Points short of the target", "points", level=self.sc["level"], place=self.sc["place"], cycle=self.sc["cycle"], day=self.sc["day"])
-            self.derive(self.at("target_gap"), "gap", [g, d], "target_gap", "Still to reach", "count", level=self.sc["level"], place=self.sc["place"], cycle=self.sc["cycle"], day=self.sc["day"], formula="target − done")
+            self.derive(self.at("target_gap"), "gap", [g, d], "target_gap", "Still to reach", "count", own=self.at("target_gap"), level=self.sc["level"], place=self.sc["place"], cycle=self.sc["cycle"], day=self.sc["day"], formula="target − done")
             slots |= dict(short=self.at("short"), **({"gap": self.at("target_gap")} if self.ok(self.at("target_gap")) else {}))
         if self.sc["place"] and self.ok(self.main):
             slots["all"] = self.main
@@ -166,7 +166,7 @@ class Find:
         (a, ra), (b, rb), (top, rt) = r[0], r[1], r[-1]
         for _, x in r:          # for the table of districts
             g, d = x.cells.get(self.goal), x.cells.get(self.done)
-            if g and d and (gid := self.derive(f"target_gap.{x.name}", "gap", [g, d], "target_gap", "Still to reach", "count", level="lga", place=x.name)) and self.F[gid].value < 0:
+            if g and d and (gid := self.derive(f"target_gap.{x.name}", "gap", [g, d], "target_gap", "Still to reach", "count", own=f"target_gap.{x.name}", level="lga", place=x.name)) and self.F[gid].value < 0:
                 del self.F[gid]         # over its target: nothing is left to reach
         mid = median(f.value for f, _ in r)
         goal, done = (lambda row, c: row.cells.get(c))(ra, self.goal), ra.cells.get(self.done)
@@ -174,7 +174,7 @@ class Find:
         tied = show(a, self.k) == show(b, self.k)
         if mid - a.value >= POINTS and a.value < HIGH and not tied:
             s = dict(place=ra.name, cov=a.id, n=n) | ({} if len(r) > 2 and show(r[2][0], self.k) == show(b, self.k) else dict(next=rb.name, nextcov=b.id))      # two districts can't both come next
-            g = self.derive(f"target_gap.{ra.name}", "gap", [goal, done], "target_gap", "Still to reach", "count", level="lga", place=ra.name) if goal and done else None
+            g = self.derive(f"target_gap.{ra.name}", "gap", [goal, done], "target_gap", "Still to reach", "count", own=f"target_gap.{ra.name}", level="lga", place=ra.name) if goal and done else None
             if g and self.ok(g, gap_all) and self.F[gap_all].value > 0 and len(r) > 2:
                 share = self.derive(f"gap_share.{ra.name}", "ratio", [g, gap_all], "gap_share", "Share of everything still to reach", level="lga", place=ra.name)
                 if self.F[share].value <= 1 and all((self.F[x.cells[self.done]].value or 0) <= (self.F[x.cells[self.goal]].value or 0) * 1.05 for _, x in r):
@@ -204,7 +204,7 @@ class Find:
         a, z = self.F[rows[0].cells[self.main]], self.F[rows[-1].cells[self.main]]
         if not self.ok(a.id, z.id):
             return
-        d = self.derive(self.at("cycle_change"), "change", [a.id, z.id], "cycle_change", "Change from first to last cycle", "points", level=self.sc["level"], place=self.sc["place"])
+        d = self.derive(self.at("cycle_change"), "change", [a.id, z.id], "cycle_change", "Change from first to last cycle", "points", own=self.at("achievement_change"), level=self.sc["level"], place=self.sc["place"])
         ch = z.value - a.value
         s = dict(first=a.id, last=z.id, c1=rows[0].name, c2=rows[-1].name, change=d)
         if self.sc["place"]:
@@ -221,7 +221,7 @@ class Find:
                 ch2.sort()
                 if len(ch2) > 2 and ch2[0][0] <= -POINTS and ch2[0][0] < 2 * ch2[1][0] + 1e-9:
                     _, p, x, y = ch2[0]
-                    dd = self.derive(f"cycle_change.{p}", "change", [x, y], "cycle_change", "Change from first to last cycle", "points", level="lga", place=p)
+                    dd = self.derive(f"cycle_change.{p}", "change", [x, y], "cycle_change", "Change from first to last cycle", "points", own=f"achievement_change.{p}", level="lga", place=p)
                     self.add("trend-area", "area_fell_most", "bad", 80, "One district fell at least 10 points, and at least twice as much as any other.", evidence="area_cycles", place=p, first=x, last=y, c1=rows[0].name, c2=rows[-1].name, change=dd, **self.missing_records(p, rows[-1].name))
         elif ch >= 0.03:
             self.add("trend", "cycles_rose", "good", 70, "The result rose by 3 points or more from the first cycle to the last.", evidence="cycles", **s)
@@ -289,7 +289,7 @@ class Find:
             gaps = []
             for f, x in r:
                 g, d = x.cells.get(self.goal), x.cells.get(self.done)
-                gid = self.derive(f"target_gap.{x.name}", "gap", [g, d], "target_gap", "Still to reach", "count", level="facility", place=x.name)
+                gid = self.derive(f"target_gap.{x.name}", "gap", [g, d], "target_gap", "Still to reach", "count", own=f"target_gap.{x.name}", level="facility", place=x.name)
                 if gid:
                     gaps.append((self.F[gid].value, x.name, gid, f.id))
             gaps.sort(key=lambda g: (-g[0], g[1]))
@@ -315,10 +315,10 @@ class Find:
             if not hits:
                 continue
             _, a, b, r = max(hits, key=lambda h: h[0])
-            rate = self.derive(f"refused_rate.{r.name}", "ratio", [a.id, b.id], "refused_rate", "Refused visits", formula="visits refused ÷ all visits", level=level, place=r.name)
+            rate = self.derive(f"refused_rate.{r.name}", "ratio", [a.id, b.id], "refused_rate", "Refused visits", own=f"refusal_rate.{r.name}", formula="visits refused ÷ all visits", level=level, place=r.name)
             allr = self.at("refused_rate")
             if allr not in self.F and self.ok(self.at("refused"), self.at("records")):
-                self.derive(allr, "ratio", [self.at("refused"), self.at("records")], "refused_rate", "Refused visits", formula="visits refused ÷ all visits", level=self.sc["level"], place=self.sc["place"])
+                self.derive(allr, "ratio", [self.at("refused"), self.at("records")], "refused_rate", "Refused visits", own=self.at("refusal_rate"), formula="visits refused ÷ all visits", level=self.sc["level"], place=self.sc["place"])
             if level != "lga" and "refusals" in {f.id for f in self.out}:
                 f = next(f for f in self.out if f.id == "refusals")
                 parent = self.k.names[self.g_place(f)]
