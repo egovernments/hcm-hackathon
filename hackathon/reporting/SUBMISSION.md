@@ -2,6 +2,8 @@
 
 UnifyHack, use case 06. Licence: [MIT](LICENSE).
 
+**Demo video (4 minutes):** [watch on Google Drive](https://drive.google.com/file/d/1rofcMAy2I8N8kZXzead35ZQlSl8zNXB7/view)
+
 ## The problem
 
 A campaign supervisor needs numbers during a campaign and cannot write queries. Today someone else has to build the report, and by then the day it was needed is over.

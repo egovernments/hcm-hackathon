@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Demo video linked in the submission
+- Added: `SUBMISSION.md` links the demo video.
+
 ### The calendar opens from a date box
 - Fixed: in Chrome and Edge the calendar of a date box (schedule dates, report dates) did not open. The health stylesheet places the calendar icon with `position: absolute`, and the Report Assistant's date boxes gave it no positioned box, so the icon sat on the panel's edge, away from the box. The date boxes now hold their icon in their own layout, centred like the clock of a time box.
 
