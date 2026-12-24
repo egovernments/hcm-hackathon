@@ -1,7 +1,7 @@
 // One conversation: greeting, listening, reading back, yes or no, passing on. It decides nothing about the report itself.
 // The line brings what was heard and plays what is said; `pass` hands words to the engine. Time and both of these come from outside, so tests need neither.
 import { yesEar } from "./ear.mjs";
-import { isIll } from "./gate.mjs";
+import { isIll, maybeIll } from "./gate.mjs";
 import { makeJudge } from "./judge.mjs";
 import { DEPOT, makeOrder, placeFrom } from "./order.mjs";
 import { closest, named } from "./places.mjs";
@@ -17,7 +17,7 @@ export const WAIT = { silence: 12_000, answer: 15_000, moment: 1500 };
  * pass({ key, text, confirmed }) -> { ok, chain?, warning?, reason?, later? }   clean(text): takes out phone numbers and addresses
  */
 export function makeTalk({ id, line, pass, sorter = null, depot = () => null, about = null, log = () => {}, places = [], own = [], asked: note = () => {}, clean = (t) => t, wait = WAIT, changed = () => {}, timers = { set: setTimeout, clear: clearTimeout } }) {
-  let phase = "calling", partial = "", draft = "", before = [], misses = 0, asked = 0, typing = false, spoke = false, n = 0, ended = null, timer = null, turn = 0, ownVoice = "", ownUntil = 0, callerTalks = false, resume = null, late = "", wish = null, ask = null, placed = false, last = null, vague = false, dropped = false, sorry = false, cannot = "", warned = false, danger = false;
+  let phase = "calling", partial = "", draft = "", before = [], misses = 0, asked = 0, typing = false, spoke = false, n = 0, ended = null, timer = null, turn = 0, ownVoice = "", ownUntil = 0, callerTalks = false, resume = null, late = "", wish = null, ask = null, placed = false, last = null, vague = false, dropped = false, sorry = false, cannot = "", warned = false, danger = false, cared = false; // cared: the gentler advice was given
   const ear = yesEar(() => { const o = order.open ? order.view() : null; return o ? (o.step === "yes" ? { key: `warehouse ${o.ref}`, text: o.question } : null) : phase === "confirming" && draft ? { key: draft, text: SAY.heard(draft) } : null; }); let counts = false;
   const speech = ownSpeech(), said = [], sent = [], queue = []; // sent: { text, confirmed, parts: [{ key, text, state, chain, warning, reason }] }
   let working = Promise.resolve(), closing = null, answered = false, moment = null;
@@ -61,9 +61,11 @@ export function makeTalk({ id, line, pass, sorter = null, depot = () => null, ab
   const answerTo = (text) => { if (placed || !own.length) return { say: SAY.heard(text) }; const c = closest(text, own); return c.known ? { say: SAY.heard(text) } : { ask: c.place ? c : {}, say: c.place ? SAY.meant(c.heard, c.place) : SAY.where }; };
   /** Said once, in front of what is read back: that the question in it isn't answered. */
   const first = () => { const c = cannot; cannot = ""; return c; };
+  /** A doubtful report: the gentler advice, once per call, in front of what is read back or asked, so that nobody misses it by hanging up, and the question stays the last thing said. */
+  const gently = () => { if (cared || warned || !maybeIll(draft, [...own, ...places])) return ""; cared = true; return `${SAY.care} `; };
   function readBack(lead = "") {
     const a = answerTo(draft); if (!a.ask) return check(lead);
-    placed = true; ask = a.ask; phase = "placing"; asked = 0; note({ clear: Boolean(ask.place) }); say(first() + lead + a.say, waitForPlace);
+    placed = true; ask = a.ask; phase = "placing"; asked = 0; note({ clear: Boolean(ask.place) }); say(first() + gently() + lead + a.say, waitForPlace);
   }
   const waitForPlace = () => after(wait.answer, () => { if (++asked > 1) { vague = true; check(); } else say(ask.place ? SAY.meant(ask.heard, ask.place) : SAY.where, waitForPlace); });
   /** Puts words where the unclear place stands in the report, or at its end. The report always holds what was heard; only the caller's word changes it. */
@@ -92,7 +94,7 @@ export function makeTalk({ id, line, pass, sorter = null, depot = () => null, ab
   }
   /** A yes that came before the report was read out to its end, or into another sentence: the report is read out, and then asked about. While something added is still being sorted, that comes first. */
   const readAgain = () => (judge?.open ? tell() : say(SAY.heard(draft), waitForYes));
-  function check(lead = "") { ask = null; phase = "confirming"; asked = 0; say(first() + lead + SAY.heard(draft), waitForYes); }
+  function check(lead = "") { ask = null; phase = "confirming"; asked = 0; say(first() + gently() + lead + SAY.heard(draft), waitForYes); }
   function heard(text, lead) { misses = 0; typing = false; draft = draft ? `${draft} ${text}` : text; readBack(lead); }
   const waitForNext = () => after(wait.silence, () => { if (++misses > 1) hangUp("done"); else say(SAY.more, waitForNext); });
   /** The open question once more, after the desk has answered something else. */

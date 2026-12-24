@@ -7,7 +7,7 @@ const soon = () => new Promise((r) => setTimeout(r, 5));
 function start({ last = null, pass, own = [] } = {}) {
   const said = [], passed = []; let due = null;
   const line = { say: async (t) => { said.push(t); }, hush() {}, finish: async () => last };
-  const talk = makeTalk({ id: "c1", line, own, pass: pass ?? (async (p) => { passed.push(p); return { ok: true, chain: `ev_${passed.length}` }; }), timers: { set: (f) => { due = f; return 1; }, clear: () => { due = null; } } });
+  const talk = makeTalk({ id: "c1", line, own, places: ["Belozu", "Triavizu", "Belepim"], pass: pass ?? (async (p) => { passed.push(p); return { ok: true, chain: `ev_${passed.length}` }; }), timers: { set: (f) => { due = f; return 1; }, clear: () => { due = null; } } });
   return { talk, said, passed, wait: async () => { const f = due; due = null; assert.ok(f, "nothing is being waited for"); f(); await soon(); } };
 }
 const REPORT = "We have run out of medicine in Belozu.";

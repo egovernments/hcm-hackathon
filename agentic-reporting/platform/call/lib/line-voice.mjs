@@ -18,7 +18,9 @@ export function makeVoice({ openEar, voices, ready = () => true, log = () => {},
     async function by(v) {
       const { speak, fixed } = voices[v], file = fixed.get(text); if (file) return put(file);
       // "I heard:" is there beforehand, only the caller's own words are made fresh. It waits until this voice has really begun, because the rest must come from the same one.
-      const lead = text.startsWith(`${SAY.lead} `) ? fixed.get(SAY.lead) : null, fresh = lead ? text.slice(SAY.lead.length + 1) : text;
+      // The same goes for the advice to get help in front of it, so nobody waits longer because of it.
+      const ahead = []; let fresh = text; for (let p; (p = [SAY.danger, SAY.care, SAY.lead].find((x) => fresh.startsWith(`${x} `) && fixed.get(x)));) { ahead.push(fixed.get(p)); fresh = fresh.slice(p.length + 1); }
+      const lead = ahead.length ? Buffer.concat(ahead) : null; if (lead && fixed.get(fresh)) { put(lead); return put(fixed.get(fresh)); }
       const late = new AbortController(), clock = v < last && setTimeout(() => late.abort(), first); let began = false, held = Buffer.alloc(0), started = false;
       try {
         for await (const b of speak(fresh, { signal: AbortSignal.any([stop.signal, late.signal]) })) {
@@ -60,7 +62,7 @@ export function makeVoice({ openEar, voices, ready = () => true, log = () => {},
             for await (const b of voice.sound()) { if (!current()) return voice.drop(); if (first === null) { first = Date.now(); note("answer", { voice: voices[who.v].name, prepared: Boolean(was), made_beforehand: fixed.has(text), sound_ms: first - from, after_heard_ms: heardAt && first - heardAt, after_speech_ms: spokenAt && first - spokenAt }); heardAt = spokenAt = null; } put(b); }
           } finally { clearTimeout(moment); }
           if (!current()) return;
-          if (voice.error) { note("voice_failed", { code: voice.error.code ?? voice.error.name }); if (text.startsWith("I heard") && fixed.has(SAY.onScreen)) put(fixed.get(SAY.onScreen)); }
+          if (voice.error) { note("voice_failed", { code: voice.error.code ?? voice.error.name }); if (text.includes(`${SAY.lead} `) && fixed.has(SAY.onScreen)) put(fixed.get(SAY.onScreen)); }
           tell({ end: k }); if (!bytes || !page) return;
           if (asking && !voice.error) due = setTimeout(() => { if (current()) asking(); }, Math.max(0, bytes / 32 - TAIL - (Date.now() - (first ?? from)))); // the question stands at the end
           await new Promise((r) => { waits = { n: k, r, t: setTimeout(() => done(k), bytes / 32 + 3000 - (Date.now() - from)) }; }); clearTimeout(due);

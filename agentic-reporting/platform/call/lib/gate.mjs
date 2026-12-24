@@ -6,6 +6,8 @@ const no = () => false;
 export const forModel = (text, places = [], check = shared?.forModel ?? no) => { try { return check(text, { places }) === true; } catch { return false; } };
 /** Was a sign of illness, injury or death recognised? Only for what the desk says; it never lets anything through. */
 export const isIll = (text, places = [], check = shared?.healthOf) => { try { return check?.(text, { places }) === "health"; } catch { return false; } };
+/** Might it be about somebody who is ill? Also when nobody can tell, because the check is missing: a needless sentence costs three seconds. */
+export const maybeIll = (text, places = [], check = shared?.healthOf) => { try { return check?.(text, { places }) !== "ordinary"; } catch { return true; } };
 export const gateReady = () => typeof shared?.forModel === "function";
 
 const LIST = 60, last = (p) => String(p).split("/").at(-1);

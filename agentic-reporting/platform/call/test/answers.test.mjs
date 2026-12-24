@@ -10,7 +10,7 @@ const REPORT = "We have run out of medicine in Belozu.", soon = async (n = 6) =>
 /** ask: "read" the desk has just read the report back, "asked" it has asked "Is that right? Please say yes or no." during: the desk is still speaking. model: one beside it that doesn't answer. */
 async function start({ ask = "read", during = false, model = false, last = null } = {}) {
   const passed = [], said = []; let due = null, stay = false, release = null;
-  const talk = makeTalk({ id: "c", ...(model && { sorter: async () => { throw Object.assign(new Error("x"), { code: "failed" }); } }), pass: async (p) => { passed.push(p); return { ok: true, chain: "e" }; },
+  const talk = makeTalk({ id: "c", places: ["Belozu", "Triavizu", "Belepim"], ...(model && { sorter: async () => { throw Object.assign(new Error("x"), { code: "failed" }); } }), pass: async (p) => { passed.push(p); return { ok: true, chain: "e" }; },
     line: { say: (t) => { said.push(t); return stay ? new Promise((r) => { release = r; }) : Promise.resolve(); }, hush() {}, finish: async () => last, prepare() {} },
     timers: { set: (f, ms) => { if (ms !== 1500) due = f; return 1; }, clear: () => { due = null; } } });
   talk.joined(); await soon(); if (ask === "read") stay = during; talk.final(REPORT, true); await soon(); if (ask === "asked") { stay = during; due(); await soon(); }

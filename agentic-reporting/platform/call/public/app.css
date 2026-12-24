@@ -99,3 +99,4 @@ body { background: var(--bg); color: var(--text); font: 400 var(--text-base)/var
 @media (max-height: 820px) { /* the subtitles take room: a long report scrolls in its box, and the places stand side by side, so that all answers stay in sight */
   .phone[data-view="call"] { & .confirm .heard { max-height: 6.6rem; } & .places { grid-template-columns: repeat(3, 1fr); gap: var(--space-2); } & .places .answer { padding: 0 var(--space-1); font-size: 1rem; overflow-wrap: anywhere; } }
 }
+.unsure .heard { margin-block: .5rem; }

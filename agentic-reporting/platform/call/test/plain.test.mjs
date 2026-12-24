@@ -42,7 +42,7 @@ test("it says only once that it can't answer", async () => { const a = await sta
 test("somebody who is called and asks something hears that it can't be answered, and the open question stays", async () => {
   for (const step of [{ label: "Ask" }, null]) {
     const said = [], did = [], brief = makeBrief({ item: { text: "Medicine is short. Shall I ask the warehouse?", question: "Shall I ask the warehouse?", place: "Triavizu", step }, line: { say: async (t) => { said.push(t); }, hush() {}, prepare() {}, finish: async () => null }, answer: async (w) => { did.push(w); return { ok: true }; }, ended: async () => {} });
-    brief.joined(); await soon(20); brief.final("How many children are waiting there?", true); await soon(); assert.equal(said.at(-1), step ? ASIDE.asked : ASIDE.asked_plain); assert.deepEqual(did, []); brief.final(step ? "Yes." : "Understood.", true); await soon(); assert.deepEqual(did, [step ? "yes" : "understood"]); await brief.hangUp("done");
+    brief.joined(); await soon(20); brief.final("How many children are waiting there?", true); await soon(); assert.equal(said.at(-1), step ? ASIDE.asked : ASIDE.asked_plain); assert.deepEqual(did, []); if (step) { brief.final("Yes.", true); await soon(); assert.deepEqual(did, [], "more was said than yes or no, so what counts is asked once more"); assert.ok(said.at(-1).endsWith(`${ASIDE.counts} Shall I ask the warehouse?`)); } brief.final(step ? "Yes." : "Understood.", true); await soon(); assert.deepEqual(did, [step ? "yes" : "understood"]); await brief.hangUp("done");
   }
 });
 test("said while the warehouse question is open: kept, and read back once that is settled", async () => {

@@ -21,6 +21,7 @@ export const SAY = {
   notPassed: "This was not passed on. The campaign system can't take it now. Please tell your supervisor yourself.",
   open: "Campaign desk. How can I help?",
   danger: "If somebody is in danger, please get a health worker there now.",
+  care: "If this is about somebody who is ill, please get a health worker.",
   more: "Is there anything else?",
   bye: "Goodbye.",
   noAnswers: "I can't answer questions right now. I can take a report.",
