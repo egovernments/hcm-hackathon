@@ -185,6 +185,7 @@
   "HCM_RA_ERR_FILE_EXPIRED": "O ficheiro expirou. Crie o relatório de novo.",
   "HCM_RA_ERR_TRY_AGAIN": "O serviço está ocupado. Tente de novo dentro de momentos.",
   "HCM_RA_SUPPORT_REFERENCE": "Referência para o apoio",
+  "HCM_RA_SUPPORT_TEAM": "DST Team",
   "HCM_RA_SCHEDULE_ENDED": "Esta campanha terminou, por isso não é possível agendar.",
   "HCM_RA_DESC_COVERAGE": "Metas, pessoas alcançadas e o que falta, área por área.",
   "HCM_RA_DESC_BENEFICIARIES": "Uma linha por beneficiário, com o que recebeu.",
