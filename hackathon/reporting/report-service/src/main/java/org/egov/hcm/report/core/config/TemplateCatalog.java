@@ -359,7 +359,7 @@ public record TemplateCatalog(
         }
     }
 
-    public enum MeasureOp { RATIO, SUM, DIFF }
+    public enum MeasureOp { RATIO, SUM, DIFF, CHANGE }
 
     public record Measure(
             @JsonProperty(required = true) String key,

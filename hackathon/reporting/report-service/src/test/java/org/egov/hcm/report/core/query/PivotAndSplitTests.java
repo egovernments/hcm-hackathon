@@ -95,14 +95,14 @@ class PivotAndSplitTests {
         List<Part> parts = parts(DISTRICT_A1, spec("templateCode", "STOCK_MOVEMENTS",
                 "sheets", List.of(Map.of("key", "data", "splitBy", "product_name"))));
         assertThat(parts).extracting(p -> p.slice().splitValue()).containsExactly("PRODUCT_X", "PRODUCT_Y");
-        assertThat(parts).allSatisfy(part -> assertThat(part.rows()).hasSize(1));
+        assertThat(parts).extracting(part -> part.rows().size()).containsExactly(10, 1);
         assertThat(parts.getFirst().rows().getFirst()).containsEntry("product_name", "PRODUCT_X");
     }
 
     @Test
     void aSplitIntoMoreValuesThanAllowedIsRefused() {
         ReportQueries capped = new ReportQueries(new QueryBuilder(QueryFixture.CONFIG, new QueryProperties(
-                Map.of("unifyhack_workspace", "default", "analytics", "default"), QueryFixture.TABLES, 1, QueryFixture.COVERAGE), QueryFixture.TREE), STORE);
+                Map.of("unifyhack_workspace", "default", "analytics", "default"), QueryFixture.TABLES, 1, QueryFixture.COVERAGE), QueryFixture.TREE, QueryFixture.CLOCK), STORE);
         ResolvedSpec spec = resolve(DISTRICT_A1, spec("templateCode", "STOCK_MOVEMENTS",
                 "sheets", List.of(Map.of("key", "data", "splitBy", "product_name"))));
         assertThatThrownBy(() -> capped.slices(spec, spec.sheets().getFirst()))

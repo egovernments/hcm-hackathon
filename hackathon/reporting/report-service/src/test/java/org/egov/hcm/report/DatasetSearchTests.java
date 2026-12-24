@@ -72,7 +72,7 @@ class DatasetSearchTests {
                 .andExpect(jsonPath("$.datasets[0].labelCode").value("HCM_REPORT_DATASET_COVERAGE"))
                 .andExpect(jsonPath("$.datasets[0].available").value(true))
                 .andExpect(jsonPath("$.datasets[0].columns[*].code",
-                        contains("boundary", "cycle", "target", "reached", "quantity", "coverage_pct", "gap")))
+                        contains("boundary", "cycle", "target", "reached", "quantity", "coverage_pct", "gap", "coverage_change")))
                 .andExpect(jsonPath("$.datasets[0].columns[0].repeatPer").value("boundary_level"))
                 .andExpect(jsonPath("$.datasets[0].columns[5].type").value("percent"))
                 .andExpect(jsonPath("$.datasets[0].filters[*].code",

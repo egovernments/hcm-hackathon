@@ -131,6 +131,18 @@ class NotificationChannelsTests {
     }
 
     @Test
+    void aResendUsesOnlyTheChannelsThatFailedOrAreNew() {
+        ObjectRef run = new ObjectRef("REPORT_RUN", UUID.randomUUID());
+        UUID id = service.notify(tenant, List.of(me), "REPORT_SHARED", TITLE, TEXT, run, null).getFirst().notificationId();
+        notifications.recordChannels(id, tenant, List.of(new ChannelStatus("IN_APP", "SENT", null),
+                new ChannelStatus("EMAIL", "FAILED", "NOTIFICATION_FAILED")));
+        Delivery again = service.notify(tenant, List.of(me), "REPORT_SHARED", TITLE, TEXT, run, "", List.of("EMAIL"), true).getFirst();
+        assertThat(again.channels()).extracting(ChannelStatus::status).containsExactly("SENT", "LOGGED");
+        assertThat(notifications.search(new Query(tenant, me, false, null, null, 10, 0)).items().getFirst().channels())
+                .isEqualTo(again.channels());
+    }
+
+    @Test
     void inAppIsAlwaysSentFirst() {
         Delivery delivery = service.notify(tenant, List.of(me), "INSIGHT", "HCM_NOTIFY_INSIGHT_TITLE", "A new insight is ready.",
                 new ObjectRef("INSIGHT", UUID.randomUUID()), List.of("EMAIL")).getFirst();

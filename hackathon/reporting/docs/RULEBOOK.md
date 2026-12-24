@@ -123,7 +123,7 @@ Before a push, check the diff for addresses and build output.
 | A-3 | An HRMS jurisdiction at the top level means the whole of the campaign the user selects, inside their own tenant. Codes are not compared at that level, because one country can have several codes | Compare codes at the top level too; users with another code are then refused |
 | A-4 | Reporting marts in the team workspace are not readable by the app account | Demo reads the standard marts and entity tables |
 | A-5 | Five synthetic sample rows are enough for the preview table; the count is configuration | Change the configured count |
-| A-6 | A user may end a repeating schedule earlier than the campaign end, never later | Remove `endDate` from the request; the campaign end stays the only stop |
+| A-6 | A user may end a repeating schedule earlier than the campaign end, never later. Once the campaign has ended, a repeating schedule needs an end date at most 30 days ahead (configuration), and its data is not limited by date | Set `REPORT_SCHEDULE_AFTER_END_DAYS` to another number of days |
 | A-7 | The root project of a project tree is the campaign, and the tree has the same levels as the boundary hierarchy | A campaign with another shape needs its own campaign and boundary source |
 | A-8 | A user with no mapped role may see coverage without personal data | Remove the default entry from the role mapping; those users are then refused |
 
