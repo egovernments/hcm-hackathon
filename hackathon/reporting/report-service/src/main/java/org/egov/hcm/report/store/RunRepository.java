@@ -60,6 +60,9 @@ public class RunRepository {
             Instant createdFrom, Instant createdTo, int limit, int offset) {
     }
 
+    public record Usage(String templateCode, int runs) {
+    }
+
     private final JdbcClient jdbc;
     private final JsonMapper json;
 
@@ -169,6 +172,30 @@ public class RunRepository {
         List<Run> items = jdbc.sql("SELECT * FROM report_run WHERE " + where + " ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset").params(params)
                 .param("limit", q.limit()).param("offset", q.offset()).query(this::map).list();
         return new Page<>(items, total);
+    }
+
+    public List<Usage> usageOfSameAreas(String tenant, String contextId, String scopeKey, List<String> templates, Integer hours,
+            int minUsers, int limit) {
+        return usage("split_part(scope_key, '|', 4) = split_part(:scopeKey, '|', 4)",
+                Map.of("tenant", tenant, "context", contextId, "scopeKey", scopeKey), templates, hours, minUsers, limit);
+    }
+
+    public List<Usage> usageOfSameRole(String tenant, String contextId, String scopeKey, UUID caller, List<String> templates, Integer hours,
+            int minUsers, int limit) {
+        return usage("scope_key = :scopeKey AND owner_uuid <> :caller",
+                Map.of("tenant", tenant, "context", contextId, "scopeKey", scopeKey, "caller", caller), templates, hours, minUsers, limit);
+    }
+
+    // now(), not the service clock: created_at is real time even when a demo moves the clock.
+    private List<Usage> usage(String who, Map<String, ?> params, List<String> templates, Integer hours, int minUsers, int limit) {
+        if (templates.isEmpty()) return List.of();
+        return jdbc.sql("SELECT template_code, count(*) AS runs FROM report_run WHERE tenant_id = :tenant AND context_id = :context"
+                        + " AND NOT private AND trigger_type = 'USER' AND template_code IN (:templates) AND " + who
+                        + (hours == null ? "" : " AND created_at >= now() - make_interval(hours => :hours)")
+                        + " GROUP BY template_code HAVING count(DISTINCT owner_uuid) >= :minUsers"
+                        + " ORDER BY runs DESC, template_code LIMIT :limit")
+                .params(params).param("templates", templates).param("hours", hours).param("minUsers", minUsers).param("limit", limit)
+                .query((rs, row) -> new Usage(rs.getString("template_code"), rs.getInt("runs"))).list();
     }
 
     public Optional<UUID> claim(UUID id, String tenant, String workflowRunId, Instant at, long leaseSeconds) {
