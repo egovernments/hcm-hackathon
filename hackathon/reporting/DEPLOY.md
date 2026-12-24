@@ -141,3 +141,19 @@ Limits on the sandbox:
   with the address can act as any user. Use demo data only until the gateway is in front.
 - `/report-service-internal` is public too, guarded only by `REPORT_INTERNAL_CREDENTIAL`. Keep it long and random.
 - Files are kept in the team database (`REPORT_FILESTORE_ADAPTER=db`).
+
+## Dashboard (Report Assistant screen)
+
+The DIGIT dashboard with the Report Assistant runs as its own service, `ui`. Deploy the report service first.
+
+1. On the server, write `~/report-ui/.env` from `hackathon/reporting/ui-sandbox/.env.example`.
+2. On your computer, from the repository root:
+
+```bash
+SANDBOX_SSH=<login> hackathon/reporting/ui-sandbox/deploy.sh
+```
+
+- The build on the server takes about 10 minutes.
+- The screen is at `/dashboard-ui/employee` on the address that `hack-deploy` prints. Sign in with an HCM user.
+- The service passes `/report-service/v1/` to the report service and every other request to HCM, so the browser
+  talks to one address only.
