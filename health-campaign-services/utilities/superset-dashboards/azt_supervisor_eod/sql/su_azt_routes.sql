@@ -22,7 +22,7 @@ WITH
 SELECT a.round_label AS round_label, a.cycle_no AS cycle_no, a.day_label AS day_label, a.campaign_day AS campaign_day,
        a.state AS state, a.lga AS lga, a.ward AS ward, a.health_facility AS health_facility, a.hf_code AS hf_code,
        a.team AS team, r.path_json AS path_json, r.start_time AS start_time, r.end_time AS end_time, r.points AS points,
-       r.mid_lat AS latitude, r.mid_lon AS longitude
+       r.mid_lat AS latitude, r.mid_lon AS longitude, a.campaign_number AS campaign_number
 FROM (
     SELECT cycle_no, campaign_day, team,
            concat('[', arrayStringConcat(arrayMap(x -> concat('[', toString(tupleElement(x, 2)), ',', toString(tupleElement(x, 3)), ']'),

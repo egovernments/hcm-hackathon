@@ -11,8 +11,8 @@ def nb(monkeypatch):
     return load_dag_module(monkeypatch, "nba_to_bronze")
 
 
-def test_recommendation_and_decision_by_default(nb):
-    assert nb.TABLES == ["recommendation", "decision"]
+def test_recommendation_decision_and_run_by_default(nb):
+    assert nb.TABLES == ["recommendation", "decision", "run"]
 
 
 def test_tables_setting(monkeypatch):

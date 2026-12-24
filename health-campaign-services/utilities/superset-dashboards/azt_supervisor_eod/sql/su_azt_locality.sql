@@ -38,7 +38,8 @@ SELECT a.round_label AS round_label, a.cycle_no AS cycle_no, a.day_label AS day_
        ifNull(nullIf(nc.name, ''), x.community_code) AS community,
        x.teams AS teams, ifNull(tg.target, 0) AS community_target,
        least(a.campaign_day, 4) / 4 AS plan_share,
-       x.treated_to_date AS treated_to_date, x.missed_not_reached_to_date AS missed_not_reached_to_date
+       x.treated_to_date AS treated_to_date, x.missed_not_reached_to_date AS missed_not_reached_to_date,
+       a.campaign_number AS campaign_number
 FROM (
     SELECT dl.cycle_no AS cycle_no, ad.campaign_day AS as_of, dl.community_code AS community_code,
            any(dl.hf_code) AS hf_code,
