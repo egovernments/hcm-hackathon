@@ -26,6 +26,8 @@ capture.transcript = voice.transcript;       // at "dastak done"
 await voice.speak(result.summarySpoken);
 voice.playTone('start');                     // 'start' | 'briefing_done' | 'saved'
 voice.on('said', ({ text, heard }) => {});   // after each speak(); heard false = the tone played
+voice.cue('failed');                         // 'processing' | 'saved' | 'failed', queued with the lines (#445)
+voice.startTicking();                        // processing tick; any line, cue, hush or stop ends it
 voice.hush();                                // cut off the line being said, drop the queue
 voice.stop();                                // end of shift
 ```
@@ -85,6 +87,36 @@ sentence is watched (`sayWatched`):
   `error:<code>`), never the words.
 
 Soak run in headless Chrome, with stalls faked: `web/visit/NOTES.md`.
+
+## Sounds
+
+`sounds.ts` (#445). Made with Web Audio on the AudioContext the mic already
+keeps running, so a sound takes no new audio focus. Softer than the tones
+(gain 0.05 to 0.15 against 0.4) and shorter than 0.6 s.
+
+| Sound | What | When (in `web/visit`) |
+|---|---|---|
+| `processing` | one soft 1.4 kHz tick | from 1 s into a wait for the brain or a save, every 1.5 s |
+| `saved` | rising C5 to G5 | just before "Saved. Say Dastak at the next door." |
+| `failed` | falling low square-wave buzz, 196 then 147 Hz | just before any spoken failure |
+
+The #232 `unheard` tone (sine, 440 then 330 Hz) is kept separate: it comes
+after a line the phone could not say and means "read the screen", while
+`failed` comes before a line that is heard and means "something went wrong".
+
+So that Android never pauses speech for them (#232):
+- `cue()` goes through the speech queue: it waits for the line before it, then
+  250 ms (`SOUND_GAP_MS`) after that line ended, plays, and holds the queue
+  (and the muted mic) until it ends. The next line waits 250 ms after it.
+- The tick plays only while the queue is empty and 250 ms after it emptied.
+  `speak()`, `cue()`, `hush()` and `stop()` end it before anything is queued,
+  and a line queued just after a tick waits for the tick to end plus 250 ms.
+- `cancel()`/`resume()` before each line and the watchdog are untouched.
+
+Switches: `sounds` in the tenant config, sent by `GET /api/voice/config`;
+`?sounds=off|on` (kept in `localStorage` as `dastak.sounds`); the switch on
+the test page. `effectiveSounds()` folds them together: the phone can only
+turn sounds off. No answer from the server means no sounds.
 
 ## Voice
 
@@ -178,7 +210,9 @@ cd dastak && npm --prefix web/voice test
 ```
 
 Typechecks, builds, then tests the matcher, engine, browser helpers and token
-route with fakes. One test is live: it asks the token route for a real token,
+route with fakes. `tests/engine.test.js` checks on a fake clock that no sound
+ever starts during a line or within 250 ms of one; `tests/sounds.test.js`
+covers the switches and the tick's timing. One test is live: it asks the token route for a real token,
 and is skipped if `ELEVENLABS_API_KEY` is not set.
 
 ## Status
@@ -200,6 +234,9 @@ with commands 0.4 to 1.3 s after the end of speech.
 `docs/reports/2026-12-22-s2-voice.md`.
 
 ## Known issues
+
+- Sounds (#445) are tested on a fake clock and in desktop headless Chrome
+  only, not yet on a phone.
 
 - If the phone's speech engine is dead for good, each message costs up to 4 s
   of muted mic (two 2 s tries) before its tone. Not yet seen on a phone.
