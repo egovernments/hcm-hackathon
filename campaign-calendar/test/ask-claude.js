@@ -13,7 +13,7 @@ const one = async ([question, , want]) => {
     raw = await read(asked);
     let form = readForm({ ...raw, unused: raw.not_used }, { ...context, question }), result;
     if (form.kind === "search" || (raw.kind === "checks" && form.missing === "question")) ({ form, found: result } = await search({ ...asked, write, tables, isSignedIn: true }));
-    const reply = replyTo(form, { ...context, found: result }), found = want.cells ? tableProblem(reply, want) : problem(reply, want);
+    const reply = replyTo(form, { ...context, found: result }), found = searches.some(([q]) => q === question) ? tableProblem(reply, want) : problem(reply, want);
     if (found) wrong.push(`${question}\n  ${found}\n  ${JSON.stringify(form.sql ? form : raw)}`);
   } catch (e) { wrong.push(`${question}\n  ${e.message}`); }
 };
