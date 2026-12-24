@@ -4,6 +4,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Pages in My reports
+- My reports is split into pages. The number of rows follows the height of the window, with at least five.
+- Every report can be reached, not only the newest 50. Older ones load as the pages are turned, and a search looks through all of them.
+- The numbers on the filters count every report. A new report, or one from a notification, opens on its own page.
+
 ### Pinned headers
 - The tabs, the filters with search and "New report", and the column names stay in view while the reports scroll. On a phone only the tabs stay.
 

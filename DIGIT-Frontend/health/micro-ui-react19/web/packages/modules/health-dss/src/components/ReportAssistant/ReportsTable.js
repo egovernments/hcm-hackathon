@@ -1,11 +1,13 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
 import { RA } from "../../configs/reportAssistant/keys";
 import { measured } from "../../hooks/reportAssistant/measured";
 import { FORMATS, PDF_ROW_LIMIT } from "../../services/reportAssistant/files";
+import { pageAt, rowsThatFit } from "../../services/reportAssistant/pages";
 import { nameOf } from "./format";
+import Pager from "./Pager";
 
 const measureToolbar = measured("--ra-tools");
 const measureHead = measured("--ra-head");
@@ -80,24 +82,67 @@ const RowActions = ({ job, choosing, onChoosing, onAction }) => {
   );
 };
 
-/** The user's scheduled, running and past reports, with a status filter and a search box. */
-const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick, highlight }) => {
+/**
+ * The user's scheduled, running and past reports in pages, with a status filter and a search box. When only
+ * the newest are loaded, `counts` has the full number per filter and `onMore(count)` loads up to that many.
+ */
+const ReportsTable = ({ jobs, counts, onMore, onAction, onCreate, suggestions, onPick, highlight }) => {
   const reveal = useCallback((row) => row?.scrollIntoView({ block: "nearest" }), []);
   const { t } = useTranslation();
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [downloading, setDownloading] = useState("");
+  const [first, setFirst] = useState(0);
+  const [size, setSize] = useState(() => rowsThatFit(0, 1));
   const inFilter = (id) => jobs.filter((job) => FILTERS.find((item) => item.id === id).states.includes(job.state));
+  const countOf = (id) => counts?.[id] ?? inFilter(id).length;
   const wanted = search.trim().toLowerCase();
   const shown = inFilter(filter).filter((job) => nameOf(job, t).toLowerCase().includes(wanted));
+  const total = wanted ? shown.length : Math.max(countOf(filter), shown.length);
+  const { from, to } = pageAt(first, size, total);
+  const rows = shown.slice(from, to);
+
+  // Names are known here only, so a search needs every report.
+  const short = Boolean(onMore) && (Boolean(wanted) || shown.length < to);
+  const needed = wanted ? Infinity : to + jobs.length - shown.length;
+  useEffect(() => {
+    if (short) onMore(needed);
+  }, [short, needed, onMore]);
+
+  const place = shown.findIndex((job) => job.id === highlight);
+  const placed = useRef(false);
+  useEffect(() => {
+    if (placed.current || place < 0) return;
+    placed.current = true;
+    setFirst(place);
+  }, [place]);
+
+  // An unseen box as high as the room for rows: it follows the window and everything that is pinned.
+  const room = useCallback((box) => {
+    if (!box) return undefined;
+    const observer = new ResizeObserver(() => {
+      const heights = [...box.parentElement.querySelectorAll("tbody tr")].map((row) => row.offsetHeight);
+      setSize(rowsThatFit(box.offsetHeight, Math.min(...heights)));
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <section className="ra-panel" aria-label={t(RA.TAB_MY_REPORTS)}>
       <div ref={measureToolbar} className="ra-toolbar">
         <div className="ra-segments">
           {FILTERS.map((item) => (
-            <button key={item.id} type="button" aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>
-              {t(item.label)} <span className="ra-count">{inFilter(item.id).length}</span>
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={filter === item.id}
+              onClick={() => {
+                setFilter(item.id);
+                setFirst(0);
+              }}
+            >
+              {t(item.label)} <span className="ra-count">{countOf(item.id)}</span>
             </button>
           ))}
         </div>
@@ -107,15 +152,17 @@ const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick, highlight
             name="report-search"
             placeholder={t(RA.SEARCH_REPORTS)}
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setFirst(0);
+            }}
           />
         </div>
         <Button variation="primary" size="medium" label={t(RA.NEW_REPORT)} onClick={onCreate} />
       </div>
       {/* Headings over no rows say nothing; the message takes their place. */}
-      {shown.length === 0 ? (
-        <p className="ra-empty">{t(RA.NO_REPORTS)}</p>
-      ) : (
+      {total === 0 && !short && <p className="ra-empty">{t(RA.NO_REPORTS)}</p>}
+      {rows.length > 0 && (
         <table className="ra-jobs">
           <thead ref={measureHead}>
             <tr>
@@ -127,7 +174,7 @@ const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick, highlight
             </tr>
           </thead>
           <tbody>
-            {shown.map((job) => (
+            {rows.map((job) => (
               <tr key={job.id} ref={job.id === highlight ? reveal : undefined} className={job.id === highlight ? "ra-row-new" : undefined}>
                 <td>
                   <strong>{nameOf(job, t)}</strong>
@@ -151,6 +198,13 @@ const ReportsTable = ({ jobs, onAction, onCreate, suggestions, onPick, highlight
           </tbody>
         </table>
       )}
+      {short && (
+        <p className="ra-empty" role="status">
+          {t(RA.LOADING)}
+        </p>
+      )}
+      {total > 0 && <Pager first={first} size={size} total={total} onFirst={setFirst} />}
+      {rows.length > 0 && <div ref={room} className="ra-room" aria-hidden="true" />}
       {jobs.length === 0 && (
         <div className="ra-suggestions">
           <p>{t(RA.START_WITH)}</p>
@@ -183,6 +237,8 @@ RowActions.propTypes = {
 
 ReportsTable.propTypes = {
   jobs: PropTypes.arrayOf(jobShape).isRequired,
+  counts: PropTypes.objectOf(PropTypes.number),
+  onMore: PropTypes.func,
   onAction: PropTypes.func.isRequired,
   onCreate: PropTypes.func.isRequired,
   suggestions: PropTypes.arrayOf(PropTypes.shape({ name: PropTypes.string })).isRequired,
