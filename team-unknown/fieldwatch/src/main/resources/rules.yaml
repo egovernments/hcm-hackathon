@@ -118,16 +118,16 @@ rules:
   explanation: "The count in this warehouse differs by {measured} packs from the records, more than {difference_pct}% of them. Up to {threshold} packs are allowed."
   innocent_reason: A delivery or a return may not be recorded yet, or boxes were counted instead of packs.
   enabled: true
-# Working hours are 08:00 to 17:00. Every worker is measured against the same hours, in the campaign's own time zone.
-# Limit: we allow 4 a day, for a family that was not at home earlier.
+# Working hours are 09:00 to 17:00. Every worker is measured against the same hours, in the campaign's own time zone.
+# Limit: 0, because no visit is expected outside working hours. On the real campaign day that flags 1,576 of 2,971 workers.
 - id: R-HOURS-01
-  version: 5
+  version: 6
   signal: worker_deliveries
   title: Visits recorded outside working hours
   severity: medium
-  params: {start_hour: 8, end_hour: 17}
+  params: {start_hour: 9, end_hour: 17}
   when:
-    - {metric: deliveries_outside_hours, op: GT, limit: 4}
+    - {metric: deliveries_outside_hours, op: GT, limit: 0}
   explanation: "{measured} deliveries were recorded before {start_hour}:00 or after {end_hour}:00. The limit is {threshold}."
   innocent_reason: Extra hours may have been approved.
   enabled: true

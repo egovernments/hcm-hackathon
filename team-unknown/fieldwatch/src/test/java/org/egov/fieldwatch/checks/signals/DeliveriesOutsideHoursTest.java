@@ -19,7 +19,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class DeliveriesOutsideHoursTest {
-    static final int LIMIT = 4;
+    static final int LIMIT = 0;
     static final Rule RULE = TestRules.real("R-HOURS-01");
     static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
 
@@ -36,13 +36,13 @@ class DeliveriesOutsideHoursTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"3,false", "4,false", "5,true"})
+    @CsvSource({"0,false", "1,true", "2,true"})
     void flagsOnlyAboveTheLimit(int count, boolean flagged) {
         assertThat(!run(deliveries(count, "W-1", "2026-01-15T23:00:00"), INDIA).isEmpty()).isEqualTo(flagged);
     }
 
     @ParameterizedTest
-    @CsvSource({"07:59:59,true", "08:00:00,false", "16:59:59,false", "17:00:00,true"})
+    @CsvSource({"08:59:59,true", "09:00:00,false", "16:59:59,false", "17:00:00,true"})
     void workingHoursRunFromTheStartHourUpToTheEndHour(String clock, boolean flagged) {
         assertThat(!run(deliveries(LIMIT + 1, "W-1", "2026-01-15T" + clock), INDIA).isEmpty()).isEqualTo(flagged);
     }
@@ -56,20 +56,21 @@ class DeliveriesOutsideHoursTest {
         assertThat(run(list, INDIA)).singleElement().satisfies(f -> {
             assertThat(f.fingerprint()).isEqualTo("R-HOURS-01|c1|W-1|2026-01-15");
             assertThat(f.measured()).isEqualByComparingTo("6");
-            assertThat(f.threshold()).isEqualByComparingTo("4");
-            assertThat(f.eventAt()).isEqualTo(time("2026-01-15T23:30")); // the fifth of the six
-            assertThat(f.areaPath()).isEqualTo("d1/b1/23:30/");
+            assertThat(f.threshold()).isEqualByComparingTo("0");
+            assertThat(f.eventAt()).isEqualTo(time("2026-01-15T00:20")); // the first of the six
+            assertThat(f.areaPath()).isEqualTo("d1/b1/00:20/");
             assertThat(f.evidence()).isEqualTo(Map.of("outside_hours", 6, "earliest", time("2026-01-15T00:20").toString(),
-                    "latest", time("2026-01-15T23:50").toString(), "working_hours", "08:00 to 17:00"));
+                    "latest", time("2026-01-15T23:50").toString(), "working_hours", "09:00 to 17:00"));
         });
     }
 
     @Test
     void workersAndDaysAreNotMixed() {
-        List<Delivery> list = deliveries(LIMIT, "W-1", "2026-01-15T23:59:59");
-        list.addAll(deliveries(LIMIT, "W-2", "2026-01-15T23:59:59"));
-        list.addAll(deliveries(LIMIT, "W-1", "2026-01-16T00:00:00"));
-        assertThat(run(list, INDIA)).isEmpty();
+        List<Delivery> list = deliveries(3, "W-1", "2026-01-15T23:59:59");
+        list.addAll(deliveries(2, "W-2", "2026-01-15T23:59:59"));
+        list.addAll(deliveries(4, "W-1", "2026-01-14T23:59:59"));
+        assertThat(run(list, INDIA)).extracting(f -> f.workerRef() + " " + f.day() + " " + f.measured().intValue())
+                .containsExactlyInAnyOrder("W-1 2026-01-15 3", "W-2 2026-01-15 2", "W-1 2026-01-14 4");
     }
 
     @Test

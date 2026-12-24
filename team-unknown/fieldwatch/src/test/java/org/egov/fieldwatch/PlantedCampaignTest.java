@@ -99,11 +99,10 @@ class PlantedCampaignTest {
 
         plantAgeChanges();
 
-        // Outside working hours: more than 4 before 08:00 or from 17:00
-        String late = worker("5 after five in the afternoon", "R-HOURS-01"), four = worker("exactly 4 after five in the afternoon");
-        for (int i = 0; i < 5; i++) one(late, START + 17 * HOUR + i * 10 * MINUTE);
-        for (int i = 0; i < 4; i++) one(four, START + 17 * HOUR + i * 10 * MINUTE);
-        one(four, START + 17 * HOUR - 1); // and every worker starts at 08:00 sharp, which is inside too
+        // Outside working hours: any visit before 09:00 or from 17:00
+        one(worker("one at five in the afternoon", "R-HOURS-01"), START + 17 * HOUR);
+        one(worker("one just before nine", "R-HOURS-01"), START + 9 * HOUR - 1);
+        one(worker("one just before five in the afternoon"), START + 17 * HOUR - 1); // and every worker starts at 09:00 sharp, which is inside too
 
         // Many homes at one spot: more than 20, and more than half of the worker's day
         homes(worker("21 of 31 homes at one spot", "R-SPOT-01"), 21, 0);
@@ -199,17 +198,17 @@ class PlantedCampaignTest {
         return name;
     }
 
-    /** Ten deliveries yesterday and ten today, one every half hour, with exactly the stock for them. */
+    /** Ten deliveries yesterday and ten today, one every quarter of an hour from 09:00, with exactly the stock for them. */
     private static String worker(String name, String... rules) {
         named(name, rules);
-        for (int i = 0; i < 20; i++) one(name, START - (i < 10 ? DAY : 0) + 8 * HOUR + i % 10 * 30 * MINUTE);
+        for (int i = 0; i < 20; i++) one(name, START - (i < 10 ? DAY : 0) + 9 * HOUR + i % 10 * 15 * MINUTE);
         return name;
     }
 
     private static String yesterday(String name, String area, String... rules) {
         named(name, rules);
         for (int i = 0; i < 10; i++) {
-            long at = START - DAY + 8 * HOUR + i * 30 * MINUTE;
+            long at = START - DAY + 9 * HOUR + i * 30 * MINUTE;
             task(name, area, name + i, GIVEN, at, at + HOUR, "1", 1);
         }
         return name;
@@ -269,7 +268,7 @@ class PlantedCampaignTest {
     /** Homes at one spot, and others 110 metres apart, five minutes from one to the next. */
     private static void homes(String worker, int atSpot, int elsewhere) {
         for (int i = 0; i < atSpot + elsewhere; i++) {
-            long at = START + 13 * HOUR + i * 5 * MINUTE;
+            long at = START + 12 * HOUR + i * 5 * MINUTE;
             one(worker, at);
             PLACES.add(new Object[] {worker + at, i < atSpot ? 10.5 + i * 0.000001 : 11 + i * 0.001});
         }

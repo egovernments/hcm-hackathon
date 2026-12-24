@@ -24,7 +24,7 @@ public class WorkerDeliveries implements Signal {
     private static final SignalInfo INFO = SignalInfo.builder().code("worker_deliveries").subject(Subject.WORKER)
             .description("A worker's successful deliveries of one day, by the time on the phone")
             .param(new SignalInfo.Param("window_minutes", "Length of the busiest period", 1, 240, 10))
-            .param(new SignalInfo.Param("start_hour", "Working hours start", 0, 23, 8))
+            .param(new SignalInfo.Param("start_hour", "Working hours start", 0, 23, 9))
             .param(new SignalInfo.Param("end_hour", "Working hours end", 1, 24, 17))
             .metric(new SignalInfo.Metric("deliveries_in_window", "deliveries", 1, 1000))
             .metric(new SignalInfo.Metric("deliveries_outside_hours", "deliveries", 0, 1000))

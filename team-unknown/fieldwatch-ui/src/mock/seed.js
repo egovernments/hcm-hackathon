@@ -177,11 +177,11 @@ export const RULES = [
   rule("R-HOURS-01", {
     version: 1,
     signal: "worker_deliveries",
-    params: { start_hour: 8, end_hour: 17 },
-    when: [gt("deliveries_outside_hours", 4)],
+    params: { start_hour: 9, end_hour: 17 },
+    when: [gt("deliveries_outside_hours", 0)],
     explanation: "{measured} deliveries were recorded before {start_hour}:00 or after {end_hour}:00. The limit is {threshold}.",
     innocentReason: "Extra hours may have been approved.",
-    nearMisses: [4, 3, 3, 2],
+    nearMisses: [],
   }),
   rule("R-SYNC-01", {
     version: 2,
@@ -248,7 +248,7 @@ const metric = (name, unit, min, max) => ({ name, unit, ops: ["GT", "GTE"], min,
 export const SIGNALS = [
   {
     code: "worker_deliveries", subject: "WORKER",
-    params: [int("window_minutes", 1, 120, 10), int("start_hour", 0, 12, 8), int("end_hour", 12, 24, 17)],
+    params: [int("window_minutes", 1, 120, 10), int("start_hour", 0, 12, 9), int("end_hour", 12, 24, 17)],
     metrics: [metric("deliveries_in_window", "deliveries", 1, 500), metric("deliveries_outside_hours", "deliveries", 0, 200)],
   },
   {
