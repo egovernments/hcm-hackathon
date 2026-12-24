@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report file names and PDF heading
+- File names carry the campaign's name and the date of the request instead of the campaign's id.
+- A PDF says under its title which campaign, areas, filters and date it covers, on every part.
+
 ### Report file values
 - CSV and PDF files show percentages with two decimals; coordinates are not rounded.
 - Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.

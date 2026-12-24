@@ -225,6 +225,11 @@ public class PdfWriter implements ReportWriter {
             Paragraph heading = new Paragraph(title, new Font(font, TITLE_SIZE, Font.BOLD));
             heading.setSpacingAfter(6);
             document.add(heading);
+            for (String note : sheet.notes()) {
+                Paragraph line = new Paragraph(printable(note), new Font(font, TEXT_SIZE));
+                line.setSpacingAfter(2);
+                document.add(line);
+            }
             table = new PdfPTable(widths);
             table.setWidthPercentage(100);
             table.setComplete(false);
