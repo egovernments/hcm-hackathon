@@ -3,8 +3,10 @@ import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
-import { formReply, isComplete, specOfButton, SUPPORTED_BUTTONS } from "../../../services/reportAssistant/chat";
+import { chosenFormat, formReply, isComplete, specOfButton, SUPPORTED_BUTTONS } from "../../../services/reportAssistant/chat";
+import { FORMATS } from "../../../services/reportAssistant/files";
 import { labelOf } from "../../../services/reportAssistant/reportSpec";
+import Choices from "../Choices";
 import ChatWorkspace from "./ChatWorkspace";
 import ErrorNote from "./ErrorNote";
 import PreviewPopup from "./PreviewPopup";
@@ -60,24 +62,29 @@ const ChatForm = ({ action, disabled, userId, onSend }) => {
 /** What the last reply offers: choices, forms and buttons. Older replies keep only their words. */
 const Actions = ({ message, disabled, userId, onReply, onButton }) => {
   const { t } = useTranslation();
-  return (message.actions || []).map((action, index) => {
+  // The button that was pressed and still needs a file type.
+  const [asking, setAsking] = useState(null);
+  const question = useRef(null);
+  useEffect(() => {
+    question.current?.scrollIntoView({ block: "nearest" });
+  }, [asking]);
+  const buttons = (message.actions || []).map((action, index) => {
     if (action.kind === "form") {
       return <ChatForm key={action.id} action={action} disabled={disabled} userId={userId} onSend={onReply} />;
     }
     if (action.kind === "choice") {
+      const asked = action.labelCode;
       return (
-        <div key={action.id} className="ra-row">
-          {action.options.map((option) => (
-            <Button
-              key={option.code}
-              variation="secondary"
-              size="medium"
-              label={option.text || option.code}
-              isDisabled={disabled}
-              onClick={() => onReply({ actionId: action.id, optionCodes: [option.code] }, option.text || option.code)}
-            />
-          ))}
-        </div>
+        <Choices
+          key={action.id}
+          label={asked && t(asked) !== asked ? t(asked) : t(action.multiple ? RA.CHOOSE_SEVERAL : RA.CHOOSE_OPTION)}
+          options={action.options.map(({ code, text }) => ({ value: code, label: text || code }))}
+          multiple={action.multiple}
+          disabled={disabled}
+          onChoose={(picked) =>
+            onReply({ actionId: action.id, optionCodes: picked.map(({ value }) => value) }, picked.map(({ label }) => label).join(", "))
+          }
+        />
       );
     }
     if (!SUPPORTED_BUTTONS.includes(action.action)) return null;
@@ -93,10 +100,29 @@ const Actions = ({ message, disabled, userId, onReply, onButton }) => {
         size="medium"
         label={large ? t(RA.CHAT_CREATE_ANYWAY) : labelOf(t, action.labelCode || action.action)}
         isDisabled={disabled}
-        onClick={() => onButton(action, message)}
+        onClick={() => (action.formats?.length ? setAsking(action) : onButton(action, message))}
       />
     );
   });
+  return (
+    <>
+      {buttons}
+      {asking && (
+        <div className="ra-turn" ref={question}>
+          <p className="ra-bubble">{t(RA.CHOOSE_FORMAT)}</p>
+          <Choices
+            label={t(RA.FILE_TYPE)}
+            options={asking.formats.map((format) => ({ value: format, label: FORMATS[format.toLowerCase()] || format }))}
+            disabled={disabled}
+            onChoose={([{ value }]) => {
+              setAsking(null);
+              onButton(asking, message, value);
+            }}
+          />
+        </div>
+      )}
+    </>
+  );
 };
 
 /**
@@ -128,19 +154,19 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
     send({ text }, text);
   };
 
-  const press = async (action, message) => {
+  const press = async (action, message, format) => {
     setFailure(null);
     try {
       if (action.action === "GENERATE_REPORT") {
         // The button of a large report reads "create the full file anyway": pressing it is the acknowledgement.
-        await onGenerate(specOfButton(action, message, context, locale), Boolean(message.preview?.advisory));
+        await onGenerate(specOfButton(action, message, context, locale, format), Boolean(message.preview?.advisory));
         // Out of the way of the report it made; the thread is kept for the next opening.
         onClose();
       }
       if (action.action === "OPEN_REPORT") await onOpenReport(action.ref);
       if (action.action === "SAVE_TEMPLATE") {
         const code = message.preview?.spec?.templateCode;
-        await onSave(code ? labelOf(t, code) : t(RA.TITLE), specOfButton(action, message, context, locale));
+        await onSave(code ? labelOf(t, code) : t(RA.TITLE), specOfButton(action, message, context, locale, format));
         setDone(t(RA.CHAT_SAVED));
       }
     } catch (problem) {
@@ -177,19 +203,13 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
       </header>
       <div className="ra-thread" aria-live="polite">
         <p className="ra-bubble">{t(RA.HI)}</p>
-        {!lines.length && (
-          <div className="ra-row">
-            {suggestions.map((question) => (
-              <Button
-                key={question.code}
-                variation="secondary"
-                size="medium"
-                label={question.text}
-                isDisabled={busy}
-                onClick={() => send({ text: question.text }, question.text)}
-              />
-            ))}
-          </div>
+        {!lines.length && suggestions.length > 0 && (
+          <Choices
+            label={t(RA.CHOOSE_QUESTION)}
+            options={suggestions.map(({ code, text }) => ({ value: code, label: text }))}
+            disabled={busy}
+            onChoose={([{ label }]) => send({ text: label }, label)}
+          />
         )}
         {lines.map((line) => (
           <React.Fragment key={line.id}>
@@ -201,7 +221,7 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
           </React.Fragment>
         ))}
         {!busy && last?.role === "assistant" && last !== previewed && (
-          <Actions message={last} disabled={busy} userId={userId} onReply={(reply, shown) => send({ reply }, shown)} onButton={press} />
+          <Actions key={last.id} message={last} disabled={busy} userId={userId} onReply={(reply, shown) => send({ reply }, shown)} onButton={press} />
         )}
         {busy && <p role="status">{t(RA.LOADING)}</p>}
         <ErrorNote error={error} />
@@ -210,11 +230,11 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
         {offerReports && (
           <>
             <p className="ra-bubble">{t(RA.WHICH_REPORT)}</p>
-            <div className="ra-row">
-              {choices.map((choice) => (
-                <Button key={choice.code} variation="secondary" size="medium" label={choice.name} onClick={() => onPick(choice)} />
-              ))}
-            </div>
+            <Choices
+              label={t(RA.CHOOSE_REPORT)}
+              options={choices.map(({ code, name }) => ({ value: code, label: name }))}
+              onChoose={([{ value }]) => onPick(choices.find(({ code }) => code === value))}
+            />
           </>
         )}
         <div ref={end} />
@@ -229,6 +249,7 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
             context={context}
             locale={locale}
             preview={previewed.preview}
+            format={chosenFormat(previewed)}
             name={reportName(previewed.preview)}
             disabled={busy}
             onSend={send}
@@ -251,6 +272,7 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
                   ))}
                   {/* The buttons of a preview are those of the pane beside; only its questions are asked here. */}
                   <Actions
+                    key={previewed.id}
                     message={{ ...previewed, actions: (previewed.actions || []).filter(({ kind }) => kind === "form" || kind === "choice") }}
                     disabled={busy}
                     userId={userId}

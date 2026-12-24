@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Chat screen: choices
+- More than three options are a drop-down instead of a wall of buttons: opening reports and questions, the choices of a reply, the area and period questions, and the Create a report tab. A question that takes several answers has tick boxes.
+- A chat button that carries `formats` asks for the file type first. The report window starts with a file type only when the user has settled on one.
+
 ### Report notifications across the dashboard
 - A new notification shows by itself on every dashboard page, and as a desktop message where the user allowed it. Several at once are one summary; none names a report or a figure.
 - Desktop messages are asked for only after a click: once under "report started", and in the notification list.

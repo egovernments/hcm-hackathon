@@ -32,6 +32,7 @@ const ReportPane = ({
   answerText,
   columnName,
   waiting,
+  initialFormat,
   narrow,
   onCreate,
   onSchedule,
@@ -129,6 +130,7 @@ const ReportPane = ({
             rows={rows}
             formats={formats.map((item) => item.toLowerCase())}
             downloadLabel={RA.CREATE_REPORT}
+            initialFormat={initialFormat}
             pdfLimit={rowLimitOf(context, "PDF")}
             canSchedule={context.features.includes("SCHEDULE")}
             ended={isOver(context.campaignEndDate)}
@@ -163,6 +165,7 @@ ReportPane.propTypes = {
   answerText: PropTypes.func.isRequired,
   columnName: PropTypes.func.isRequired,
   waiting: PropTypes.bool,
+  initialFormat: PropTypes.string,
   narrow: PropTypes.func,
   onCreate: PropTypes.func.isRequired,
   onSchedule: PropTypes.func.isRequired,

@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
 import { RA } from "../../configs/reportAssistant/keys";
+import Choices from "./Choices";
 
 /** The custom date range question. */
 const DateRange = ({ start, end, onUse }) => {
@@ -68,11 +69,11 @@ const ConversationPane = ({ report, conversation, campaign }) => {
         {!needsDates && prompt && (
           <div className="ra-turn" key={prompt.id}>
             <p className="ra-bubble">{t(prompt.text)}</p>
-            <div className="ra-row">
-              {prompt.options.map((option) => (
-                <Button key={option} variation="secondary" size="medium" label={t(option)} onClick={() => answer(prompt.id, option)} />
-              ))}
-            </div>
+            <Choices
+              label={t(prompt.label)}
+              options={prompt.options.map((option) => ({ value: option, label: t(option) }))}
+              onChoose={([{ value }]) => answer(prompt.id, value)}
+            />
           </div>
         )}
         <div ref={end} />

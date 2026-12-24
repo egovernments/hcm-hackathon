@@ -25,12 +25,21 @@ export const isComplete = (action, values) =>
     return Boolean(values[key] || initial);
   });
 
+const MAX_BUTTONS = 3;
+
+/** Whether there are too many options to show each as a button. */
+export const asDropdown = (options) => options.length > MAX_BUTTONS;
+
+/** The file type the user has settled on; none while a button of the reply still asks for it. */
+export const chosenFormat = ({ actions, preview }) =>
+  (actions || []).some(({ formats }) => formats?.length) ? undefined : preview?.spec?.format?.toLowerCase();
+
 /** The report a chat button stands for. The service holds its details under the button's `ref`. */
-export const specOfButton = (action, message, { tenantId, contextId }, locale) => ({
+export const specOfButton = (action, message, { tenantId, contextId }, locale, format) => ({
   tenantId,
   contextId,
   specRef: action.ref,
-  format: message.preview?.spec?.format || "XLSX",
+  format: format || message.preview?.spec?.format || "XLSX",
   locale,
 });
 
