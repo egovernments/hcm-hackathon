@@ -51,8 +51,10 @@ export const SAY = {
 } as const;
 
 export interface Timings {
-  /** How long "Dastak", "done" and "skip" wait for the camera and a GPS fix. */
+  /** How long "done" and "skip" wait for the camera and a GPS fix. */
   gpsMs: number;
+  /** How long "Dastak" waits for a new fix when no held one will do (#461). */
+  doorFixMs: number;
   duplicateMs: number;
   analyseMs: number;
   saveMs: number;
@@ -66,6 +68,7 @@ export interface Timings {
 
 export const TIMINGS: Timings = {
   gpsMs: 5000,
+  doorFixMs: 3000,
   duplicateMs: 3000,
   analyseMs: 60_000,
   saveMs: 60_000,
@@ -73,6 +76,14 @@ export const TIMINGS: Timings = {
   skipQuietMs: 2500,
   skipMaxMs: 10_000,
 };
+
+/**
+ * At "Dastak", the position held between doors runs the duplicate check at
+ * once if it is younger than `maxAgeMs` and within `maxAccuracyM`, the
+ * duplicate radius (`duplicateRadiusM` in config/tenants/kb.json; a test keeps
+ * them equal, as this page has no build step to read the file) (#461).
+ */
+export const HELD_FIX = { maxAgeMs: 30_000, maxAccuracyM: 30 } as const;
 
 /** `VisitCapture.round` in HCM is the campaign cycle. The MVP runs one. */
 export const CAMPAIGN_ROUND = 1;
@@ -160,6 +171,8 @@ export interface VisitLog {
   rounds: number;
   gps: Gps | null;
   duplicateCheck: DuplicateCheck;
+  /** The check ran at once on the position held between doors (#461). */
+  duplicateCheckHeldFix: boolean;
   duplicateQuestion: DuplicateQuestion;
   transcript: string;
   doorwayFrame: string;
@@ -252,6 +265,7 @@ interface Visit {
   matchedId?: string;
   /** What the duplicate check answered, for the test log. See `DuplicateCheck`. */
   duplicateCheck: DuplicateCheck;
+  duplicateCheckHeldFix: boolean;
   /** Set by "Dastak revisit": the visit adds to this household. */
   householdId?: string;
   /** Camera problems, held until the worker is not expected to be talking. */
@@ -495,6 +509,7 @@ export class VisitFlow {
       answerMayFollow: false,
       analyseOnAnswer: false,
       duplicateCheck: 'not run',
+      duplicateCheckHeldFix: false,
       warnings: [],
       warned: new Set(),
       said: [],
@@ -514,19 +529,24 @@ export class VisitFlow {
     const fix = camera.getGps().then((gps) => {
       visit.gps ??= gps;
     });
-    await this.within(Promise.all([visit.doorway, fix]), this.timings.gpsMs);
+    // The location watch stays on between doors, so a fresh, accurate position
+    // is often already held: the check runs on it at once (#461). It is only
+    // for the check; the visit's own fix is still the one saved.
+    const held = camera.heldGps(HELD_FIX.maxAgeMs, HELD_FIX.maxAccuracyM);
+    if (!held) await this.within(Promise.all([visit.doorway, fix]), this.timings.doorFixMs);
     if (turn !== this.turn) return;
 
     // No fix, a failure or a slow answer all mean "clear": never stall a door.
-    const checked = visit.gps !== null;
-    if (checked) {
-      if (await this.checkDuplicate(visit, turn, false)) return;
+    const at = held ?? visit.gps;
+    if (at) {
+      visit.duplicateCheckHeldFix = !!held;
+      if (await this.checkDuplicate(visit, turn, false, at)) return;
       if (turn !== this.turn) return;
     }
     await this.begin(visit, turn);
-    // GPS is off between doors, so a cold fix can miss the wait above. Then the
-    // check runs when the fix comes, rather than never (#300).
-    if (!checked && turn === this.turn) void this.checkWhenFixed(visit, turn, fix);
+    // A cold fix can still miss the wait above. Then the check runs when the
+    // fix comes, rather than never (#300).
+    if (!at && turn === this.turn) void this.checkWhenFixed(visit, turn, fix);
   }
 
   /**
@@ -538,10 +558,10 @@ export class VisitFlow {
    * "Dastak done" has been said, the answer is dropped. If the worker has
    * started talking, it does not cut in: the next "Dastak done" asks it.
    */
-  private async checkDuplicate(visit: Visit, turn: number, late: boolean): Promise<boolean> {
+  private async checkDuplicate(visit: Visit, turn: number, late: boolean, at: Gps): Promise<boolean> {
     const answer = await this.post(
       '/api/duplicate/check',
-      { ...visit.gps, ...(visit.doorwayFrame ? { doorwayFrame: visit.doorwayFrame } : {}) },
+      { ...at, ...(visit.doorwayFrame ? { doorwayFrame: visit.doorwayFrame } : {}) },
       this.timings.duplicateMs,
     );
     if (turn !== this.turn || this.visit !== visit) return false;
@@ -602,7 +622,7 @@ export class VisitFlow {
       return;
     }
     if (this.state !== 'visit') return;
-    await this.checkDuplicate(visit, turn, true);
+    await this.checkDuplicate(visit, turn, true, visit.gps);
   }
 
   private async begin(visit: Visit, turn: number): Promise<void> {
@@ -802,6 +822,7 @@ export class VisitFlow {
       rounds: visit.answered,
       gps: visit.gps,
       duplicateCheck: visit.duplicateCheck,
+      duplicateCheckHeldFix: visit.duplicateCheckHeldFix,
       duplicateQuestion: { ...visit.question },
       transcript: this.deps.voice.transcript,
       doorwayFrame: visit.doorwayFrame,
