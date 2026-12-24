@@ -1837,9 +1837,9 @@ test("events are read with the right days, and only real days count", () => {
 });
 
 test("a link to a calendar page leads to the calendar itself", () => {
-  const file = "https://calendar.google.com/calendar/ical/team%40group.calendar.google.com/public/basic.ics";
-  assert.equal(sheetUrl("https://calendar.google.com/calendar/embed?src=team%40group.calendar.google.com&ctz=Asia%2FKolkata"), file);
-  assert.equal(sheetUrl(`https://calendar.google.com/calendar/u/0?cid=${Buffer.from("team@group.calendar.google.com").toString("base64url")}`), file);
+  const file = "https://calendar.google.com/calendar/ical/example-team%40group.calendar.google.com/public/basic.ics";
+  assert.equal(sheetUrl("https://calendar.google.com/calendar/embed?src=example-team%40group.calendar.google.com&ctz=Asia%2FKolkata"), file);
+  assert.equal(sheetUrl(`https://calendar.google.com/calendar/u/0?cid=${Buffer.from("example-team@group.calendar.google.com").toString("base64url")}`), file);
   assert.equal(sheetUrl("webcal://example.org/plan.ics"), "https://example.org/plan.ics");
   assert.equal(sheetUrl("webcal://127.0.0.1/plan.ics"), null);
 });
