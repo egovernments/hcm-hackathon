@@ -81,3 +81,48 @@ Use `/?log=` at a door that matches (a `dastak-` test household):
    dose…", and the saved visit should be on the same household.
 5. In the Runs tab, each visit's details should show `duplicateQuestion` with
    the right `asked`, `answer` and times.
+
+## Addition: the check at once, on a warm fix (#461)
+
+The question came late because GPS was switched off between doors (#248), so
+the fix started cold at "Dastak" and the check waited for it.
+
+- `web/camera`: one location watch now runs for the whole shift. It is not
+  cleared between doors. Only the latest position is held, in memory. Between
+  doors it is never emitted, logged, shown or sent: `heldGps()` returns null
+  unless a visit is open. A visit's own fix still comes only from positions
+  that arrive after its start. If location is denied, the watch and the held
+  position are cleared, and each visit asks and warns exactly as before.
+- `web/visit`: at "Dastak", a held position that is under 30 s old and within
+  30 m (`duplicateRadiusM` in `kb.json`; a test keeps them equal) runs the
+  check at once, without waiting for the camera. It is used only for the
+  check; the visit saves its own new fix. Otherwise "Dastak" waits up to 3 s
+  for a new fix (down from 5 s), then falls back to the late check (#300).
+- The `?log=` record gets `duplicateCheckHeldFix` (true when the check ran on
+  the held position).
+
+Tests: a fresh fix gives an immediate check (match and clear); a stale or
+inaccurate held fix waits for a new one, then falls back to the late check;
+location off behaves as before; nothing about position is read, sent, shown
+or logged while idle (in the flow and in the camera module).
+
+### Known risks
+
+- A position up to 30 s old can be the previous door, if she walked there
+  quickly and GPS updates stalled. The check could then match the household
+  just visited. Normally the watch updates about once a second while she
+  walks, so the held position is usually seconds old.
+- With the screen off between doors, Chrome may pause the watch. The held
+  position then goes stale and the 3 s wait applies.
+- GPS left on all shift uses more battery.
+
+### More for Sanjana to check
+
+6. Walk to a matching `dastak-` door with the page open, wait a few seconds,
+   then say "Dastak". The question should come within about a second, and the
+   Runs tab should show `duplicateCheckHeldFix: true`.
+7. Lock the screen for a minute between doors, then say "Dastak". The check
+   should still run, after up to 3 s.
+8. Turn location off for Chrome: you should hear "Location blocked…" at each
+   door, as before.
+9. Watch the battery over an hour's shift.

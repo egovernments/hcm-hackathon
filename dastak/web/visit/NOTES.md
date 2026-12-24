@@ -54,12 +54,17 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
   the test log (see `web/evidence/NOTES.md`). Its `voices` list gives the phone
   voice each spoken line was said in, `{ line, voice }` (#455).
 - The duplicate check never stalls a door: no answer within 3 s counts as
-  clear. With no GPS fix within 5 s the visit starts anyway, and the check runs
-  when the fix comes (#300). A late match asks "revisit or new house" at once
+  clear. At "Dastak", a position held between doors that is under 30 s old and
+  within the 30 m duplicate radius runs the check at once, so the question
+  comes straight away (#461); it is used only for the check, and the visit
+  saves its own fix. Otherwise "Dastak" waits up to 3 s for a new fix. With
+  none by then the visit starts anyway, and the check runs when the fix comes
+  (#300). Location off: no held position, as before. A late match asks "revisit or new house" at once
   only if nothing has been said yet; once the worker is talking it is held and
   asked at the next "Dastak done", before any must-fix, and the answer goes
   straight on to that check (#314). A fix that comes after "Dastak done" is
   dropped. The test log records what the check answered (`duplicateCheck`)
+  whether it ran on the held position (`duplicateCheckHeldFix`),
   and the question's state (`duplicateQuestion`: asked, askedAt, askedAtDone,
   answered, answer, answeredAt), shown in the Runs tab.
 - `analyse` gets the whole transcript, up to 15 frames from all rounds, the
