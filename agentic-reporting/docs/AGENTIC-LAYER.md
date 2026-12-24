@@ -86,5 +86,5 @@ Measured once, on 22 December 2026, with our own questions on made-up data, not 
 - A chatbot front end, and a connection to a running DIGIT 3 setup. Roles and tenants follow its public model.
 - Weekly and monthly schedules by chat. The app's Send window offers them.
 - The checker is careful and often can't confirm the wording of a correct sentence: in the run above, 22 of 61 sentences got no confirmation.
-- It also lets some wrong sentences pass. It calls "the highest" wrong when a place is the lowest, but accepts "the second lowest" for the lowest one. The app's copy accepts a wrong count of places, such as "the lowest of 4 districts" when there are 3; the writer's copy leaves that unconfirmed. For ranks and counts, go by the chart or table.
+- It checks only the lowest and the highest place. The app's copy marks a place in between ("the second lowest") and a count of places as "Not checked", also when they are right. The writer's copy still accepts a wrong place in between, so whoever approves a report compares ranks with the table.
 - The chat engine's code is not in this copy yet. The contract and the report writer are.

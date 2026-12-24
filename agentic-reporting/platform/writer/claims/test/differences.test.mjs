@@ -11,7 +11,7 @@ test("one figure per place, cycle and measure: no difference", () => {
   assert.deepEqual(differences(both(CHAT), chatFacts), {}); assert.deepEqual(differences([...both(OWN), ...both(LATER), ...[...made(ownFacts)].map(([t]) => t)], ownFacts), {});
 });
 test("counts of places, and wards inside their district", () => assert.deepEqual(differences(both(COUNT), placeFacts), {
-  "Dova is the lowest of 4 districts, at 51.2% of its target.": ["passes", "unchecked"], // false: there are 3
+  "Dova is the lowest of 3 districts, at 51.2% of its target.": ["unchecked", "passes"], // true, but the app's copy can't count places
   "1 of 3 districts reached 95% of its target or more.": ["wrong", "passes"], "2 of 3 districts reached 80% of their target or more.": ["unchecked", "passes"],
   "2 of 4 wards ended under 70% of their target.": ["unchecked", "passes"], "None of the 4 wards ended under 40% of their target.": ["unchecked", "passes"],
   "Limo in Dova reached 65.5% of its target.": ["unchecked", "passes"], "In Dova, the ward of Sarn reached 40.2% of its target.": ["unchecked", "passes"],

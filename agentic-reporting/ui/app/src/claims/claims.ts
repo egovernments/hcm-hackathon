@@ -30,7 +30,8 @@ export function numbersIn(text: string): Num[] {
     let end = m.index + m[0].length; const start = m.index, pre = text.slice(Math.max(0, start - 28), start), raw = text.slice(end, end + 24), value = +m[0].replace(/,/g, "");
     const pc = /^\s?(?:%|per ?cent\b)/i.exec(raw), points = /^\s?(?:percentage )?(?:points?|pp)\b/i.test(raw); if (pc) end += pc[0].length;
     const lineStart = !text.slice(text.lastIndexOf("\n", start - 1) + 1, start).trim();
-    if (!pc && !points && (BEFORE.test(pre) || AFTER.test(raw) || (lineStart && /^[.)]\s/.test(raw)) || (/^(?:19|20)\d\d$/.test(m[0]) && !/\b(?:of|to|were|was|only|about)\s$/i.test(pre)))) continue;
+    // "the lowest of 4 districts" says how many there are; "the lowest 4 wards" only names them.
+    if (!pc && !points && ((BEFORE.test(pre) && !/\b(?:lowest|highest|worst|best|top|first|last) of $/i.test(pre)) || AFTER.test(raw) || (lineStart && /^[.)]\s/.test(raw)) || (/^(?:19|20)\d\d$/.test(m[0]) && !/\b(?:of|to|were|was|only|about)\s$/i.test(pre)))) continue;
     const whole = !m[0].includes(".");
     out.push({ start, end, said: text.slice(start, end), value, percent: !!pc, dec: whole ? 0 : m[0].split(".")[1].length, points });
   }
@@ -337,6 +338,9 @@ export function check(text: string, facts: Facts): Checked {
     for (const w of words(/\b(?:up|down) from\b/gi)) { const i = told.findIndex((n) => n.start >= w.end), a = told[i], b = told[i - 1], f = a && sure.get(a)?.[0], g = b && sure.get(b)?.find((o) => o.measure === f?.measure && o.place === f?.place); if (f?.period && g?.period && !/\d/.test(text.slice(w.end, a.start)) && timeKey(f.period).localeCompare(timeKey(g.period), "en", { numeric: true }) < 0 && (/up/i.test(w.said) ? g.value > f.value : g.value < f.value)) ok.push(w); }
     // "Check why coverage collapsed" says that it did
     if (action && /\bwhy\b/i.test(t)) doubt.push("why");
+
+    // "the second lowest": only the first place is looked up
+    for (const m of t.matchAll(/\b(?:second|third|fourth|fifth|next|\d+(?:st|nd|rd|th))[ -](?:lowest|highest|worst|best|weakest|strongest)\b/gi)) doubt.push(m[0]);
 
     /* ---- the verdict ---- */
     const labels = stems(tied.map((f) => f.label + " " + f.partTitle).join(" ")), inside = (w: Span) => ok.some((o) => w.start >= o.start && w.end <= o.end) || ["targe", "cover"].includes(stem(w.said)), loose: string[] = [...doubt];

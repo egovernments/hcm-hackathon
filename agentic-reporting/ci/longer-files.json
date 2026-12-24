@@ -8,7 +8,7 @@
  "ui/app/src/read/test.mjs": 707,
  "platform/writer/claims/src/claims/claims.ts": 697,
  "services/share/store.mjs": 696,
- "ui/app/src/claims/claims.ts": 639,
+ "ui/app/src/claims/claims.ts": 644,
  "ui/console/server.mjs": 624,
  "services/share/policy.mjs": 614,
  "platform/writer/server.py": 613,

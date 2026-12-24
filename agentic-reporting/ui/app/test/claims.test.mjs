@@ -14,6 +14,11 @@ test("wrong words are caught", () => { assert.deepEqual(kinds("Target achievemen
 test("a number that isn't there, with the closest one", () => { const t = "Target achievement was 82.5%."; assert.deepEqual(kinds(t), ["number"]); assert.equal(fixed(t), "Target achievement was 81.5%."); });
 test("a right number on the wrong place", () => { const t = "Galeridor reached 102%."; assert.deepEqual(kinds(t), ["place"]); assert.equal(fixed(t), "Galeridor reached 69%."); });
 test("dates, cycles, codes and lists are not claims", () => assert.deepEqual(numbersIn("1. In SMC 2026, cycle 2, day 1 of 4 (31 Aug 2026, 17:00), CDD-0412 worked for 3 days.\n2) See the 2nd round.").map((n) => n.said), []));
+test("how many places there are, or a second place, is never passed in silence", () => {
+  const says = (t) => check(t, facts).sentences.map((v) => v.result).join(); assert.equal(says("Galeridor is the lowest, at 68.9% of its target."), "agrees");
+  for (const t of ["Galeridor is the lowest of 4 districts, at 68.9% of its target.", "Tovuvek is the highest of 7 districts, at 102.0% of its target.", "Galeridor is the second lowest, at 68.9% of its target.", "Galeridor is the 3rd-lowest district, at 68.9% of its target."]) assert.equal(says(t), "unchecked", t);
+  assert.deepEqual(numbersIn("The lowest 3 wards and the top 5."), []);
+});
 test("the draft passes its own check", () => { const d = draft(facts); assert.match(d, /81\.5%\*\*, 18\.5 points below/); assert.match(d, /fell from 84\.0% in cycle 1 to 77\.0% in cycle 3/); assert.deepEqual(check(d, facts).issues, []); assert.ok(check(d, facts).matches.length >= 7); });
 
 /* Rule by rule: what must fail and what must pass. */
