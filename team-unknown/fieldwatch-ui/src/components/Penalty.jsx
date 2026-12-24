@@ -11,6 +11,9 @@ import { areaShort, formatDateTime } from "../utils/format.js";
 import { usePenalize } from "../hooks/fieldwatch/index.js";
 import { ApiError, isCode, notBuilt } from "../services/errors.js";
 
+/** Beside the flag's status, once a penalty was given. */
+export const PenalizedTag = ({ flag }) => (flag.penalty ? <span className="fw-tag penalized" title="The field supervisor got a penalty for the missed time limit">Penalized</span> : null);
+
 function PenaltyDialog({ flag, tz, lateBy, onClose }) {
   const [comments, setComments] = useState("");
   const [error, setError] = useState(null);

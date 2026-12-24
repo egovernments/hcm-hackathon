@@ -145,7 +145,7 @@ export function useFlagList(filters, offset = 0, matches = null) {
     return { ...all.data, Flags: hits.slice(offset, offset + PAGE_SIZE), TotalCount: hits.length, offset };
   }, [all.data, matches, offset]);
   const list = matches ? { ...all, data: found } : paged;
-  // The engine's list has no numbers and no closing deadline. A search by id has them, so ask once for the page.
+  // The engine's list has no numbers, no closing deadline and no penalty. A search by id has them, so ask once for the page.
   const bare = (list.data?.Flags || []).filter((f) => f.measured == null);
   const full = useFlagsInFull(bare);
   const data = useMemo(() => {
@@ -154,8 +154,8 @@ export function useFlagList(filters, offset = 0, matches = null) {
     return {
       ...list.data,
       Flags: list.data.Flags.map((f) => {
-        const { measured, threshold, closeDueAt } = byId.get(f.id) || {};
-        return measured == null ? f : { ...f, measured, threshold, closeDueAt };
+        const { measured, threshold, closeDueAt, penalty } = byId.get(f.id) || {};
+        return measured == null ? f : { ...f, measured, threshold, closeDueAt, penalty };
       }),
     };
   }, [list.data, full.data]);
@@ -245,6 +245,9 @@ export function usePenalize(id) {
     onSuccess: (penalty) => {
       qc.setQueryData(keys.flag(id), (flag) => flag && { ...flag, penalty });
       qc.invalidateQueries({ queryKey: keys.flag(id) }); // for the new line in its history
+      // A penalty leaves the flag's rowVersion as it is, so the rows of the list would keep their old copy.
+      qc.invalidateQueries({ queryKey: ["flags"] });
+      qc.invalidateQueries({ queryKey: ["flags-in-full"] });
     },
     onError: (e) => { if (isCode(e, "DUPLICATE_PENALTY")) qc.invalidateQueries({ queryKey: keys.flag(id) }); },
   });

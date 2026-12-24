@@ -596,7 +596,7 @@ function listItem(f, user) {
   if (ENGINE) return item;
   return {
     ...item, measured: f.measured, threshold: f.threshold, unit: infoOf(f).unit,
-    closeDueAt: f.closeDue, areaName: AREA_NAMES[f.areaPath], canAct: canAct(user, f),
+    closeDueAt: f.closeDue, areaName: AREA_NAMES[f.areaPath], canAct: canAct(user, f), penalty: clone(f.penalty) ?? null,
   };
 }
 
@@ -618,7 +618,7 @@ function detail(f, user) {
   };
   if (ENGINE) return flag;
   return {
-    ...flag, penalty: clone(f.penalty) ?? null, aiExplanation: aiExplanation(f), readOnlyReason: canAct(user, f) ? null : readOnlyReason(user, f),
+    ...flag, aiExplanation: aiExplanation(f), readOnlyReason: canAct(user, f) ? null : readOnlyReason(user, f),
   };
 }
 

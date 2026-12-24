@@ -222,6 +222,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .fw-status.CLOSED { background: var(--fw-success-bg); border-color: var(--fw-success); color: var(--fw-success); }
 .fw-status.DISMISSED { background: var(--fw-line-2); color: var(--fw-ink-2); }
 .fw-tag.escalated { background: var(--fw-warn-bg); border-color: #e2b55c; color: var(--fw-warn-ink); }
+.fw-tag.penalized { background: var(--fw-error-bg); border-color: var(--fw-error); color: var(--fw-error); }
 .fw-tag.ai { background: #f0ecfb; border-color: #c9bdf3; color: #43308f; }
 .fw-tag.readonly { background: var(--fw-line-2); color: var(--fw-ink-2); }
 .fw-timer { font-size: 13px; font-weight: 500; }

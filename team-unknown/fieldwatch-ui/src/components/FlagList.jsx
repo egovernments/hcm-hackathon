@@ -2,6 +2,7 @@ import { Link, useHref, useNavigate } from "react-router-dom";
 import { SeverityTag, StatusTag, Loader, ErrorState } from "./ui.jsx";
 import { EmptyFlags } from "./EmptyFlags.jsx";
 import { Pager } from "./Pager.jsx";
+import { PenalizedTag } from "./Penalty.jsx";
 import { areaShort, formatDateTime, formatHappened, plural, timerFor } from "../utils/format.js";
 import { BECAUSE, OPEN_STATUSES, RULE_INFO, SEVERITY, STATUS, rowLabel } from "../utils/constants.js";
 import { REPORTED_TEXT, isReader, isReported, mayAct } from "../utils/rights.js";
@@ -136,6 +137,7 @@ function FlagRow({ item, now, tz, me, nameOf }) {
         <span className="fw-tags">
           <StatusTag status={item.status} />
           {isReported(item) && <span className="fw-tag escalated" title="Reported to the district supervisor and the campaign manager">Reported</span>}
+          <PenalizedTag flag={item} />
           {!canAct && !isReader(me) && OPEN_STATUSES.includes(item.status) && <span className="fw-tag readonly" title={isReported(item) ? REPORTED_TEXT : "You can read this flag but not change it"}>Read only</span>}
         </span>
       </td>

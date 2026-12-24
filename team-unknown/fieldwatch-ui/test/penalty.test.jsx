@@ -1,10 +1,11 @@
 // A penalty for the field supervisor of a flag that was not handled in time. All data is made up.
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ToastProvider } from "../src/components/ui.jsx";
 import App from "../src/App.jsx";
+import { useFlagList } from "../src/hooks/fieldwatch/index.js";
 import { FieldWatchService as S } from "../src/services/fieldwatch/FieldWatchService.js";
 import { ApiError } from "../src/services/errors.js";
 import { lateness, missedLimit } from "../src/utils/rights.js";
@@ -94,4 +95,30 @@ test("a flag that was not reported gets no penalty", async () => {
   const { Flags } = await call("/flag/v1/_search", { Flag: { escalated: false } }, { limit: 1, offset: 0 });
   await expect(give(Flags[0].id)).rejects.toMatchObject({ code: "NOT_REPORTED" });
   await expect(give(undefined)).rejects.toMatchObject({ code: "MISSING_FIELD" });
+});
+
+test("a penalized flag has the tag beside its status, in the list and on its page, for every role", async () => {
+  as("cm-samuel");
+  const flags = await reported();
+  const { id } = flags[0];
+  if (!(await flag(id)).penalty) await give(id);
+  for (const user of ["cm-samuel", "dist-meera"]) {
+    as(user);
+    open("/");
+    const row = (await screen.findByRole("link", { name: new RegExp(`flag #${id}$`) }, { timeout: 5_000 })).closest("tr");
+    expect(within(row.querySelector('[data-label="Status"]')).getByText("Penalized")).toBeTruthy();
+    for (const f of await reported()) if (!f.penalty) expect(within(screen.getByRole("link", { name: new RegExp(`flag #${f.id}$`) }).closest("tr")).queryByText("Penalized")).toBeNull();
+    cleanup();
+  }
+  open(`/flags/${id}`);
+  expect(within(await screen.findByRole("list", { name: "Flag at a glance" }, { timeout: 5_000 })).getByText("Penalized")).toBeTruthy();
+}, 20_000);
+
+test("the engine's list has no penalty, so it comes from the search by id", async () => {
+  const qc = new QueryClient();
+  const row = { id: 9, rowVersion: 1, status: "NEW", level: 2 };
+  vi.spyOn(S, "flags").mockResolvedValue({ Flags: [row], TotalCount: 1 });
+  vi.spyOn(S, "flagsInFull").mockResolvedValue([{ ...row, measured: 5, threshold: 3, penalty: { flagId: 9 } }]);
+  const { result } = renderHook(() => useFlagList({}), { wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> });
+  await waitFor(() => expect(result.current.data?.Flags[0].penalty).toEqual({ flagId: 9 }));
 });

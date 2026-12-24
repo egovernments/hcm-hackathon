@@ -8,7 +8,7 @@ import { Link } from "react-router-dom";
 import { AiTag, Button, Notice, SeverityTag, StatusTag, useToast } from "./ui.jsx";
 import { FlagComparison } from "./FlagComparison.jsx";
 import { noteText } from "./FlagParts.jsx";
-import { Penalty } from "./Penalty.jsx";
+import { PenalizedTag, Penalty } from "./Penalty.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
 import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, STATUS_ORDER, STATUS } from "../utils/constants.js";
 import { isReported, lateness } from "../utils/rights.js";
@@ -53,6 +53,7 @@ export function FlagMeta({ flag, tz }) {
         <SeverityTag severity={flag.severity} />
         {FINAL_STATUSES.includes(flag.status) && <StatusTag status={flag.status} />}
         {isReported(flag) && <span className="fw-tag escalated">Reported</span>}
+        <PenalizedTag flag={flag} />
       </li>
       <li>Area <b title={flag.areaPath}>{flag.areaName || areaShort(flag.areaPath)}</b></li>
       <li>{flag.workerRef ? <>Worker <b title={flag.workerRef}>{flag.workerName || flag.workerRef}</b></> : <b>Whole area, no single worker</b>}</li>
