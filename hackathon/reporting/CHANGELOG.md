@@ -4,10 +4,6 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
-### Report file values
-- CSV and PDF files show percentages with two decimals; coordinates are not rounded.
-- Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
-- Excel columns fit their content, and decimals such as coordinates show up to six decimals.
 ### Contract for the next features
 - Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.
 - The context answer carries `campaignNumber`, so a page can open the right campaign.
@@ -29,6 +25,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The chat can put each area on its own sheet (`split_by` on a sheet of a proposal).
 - Fixed: area names and headings fell back to codes when a report had many areas, because one label query was too long for the store. The default `REPORT_LOCALIZATION_BATCH_SIZE` is now 200.
 - Fixed: an area type with no wording headed its column with the code; it now reads as words.
+
+### Report file values
+- CSV and PDF files show percentages with two decimals; coordinates are not rounded.
+- Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
+- Excel columns fit their content, and decimals such as coordinates show up to six decimals.
 
 ### Readable report headings
 - Files no longer show message codes as column headings or sheet names when a message is missing.
