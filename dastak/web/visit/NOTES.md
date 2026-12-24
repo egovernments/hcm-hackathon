@@ -54,7 +54,7 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
   the test log (see `web/evidence/NOTES.md`). Its `voices` list gives the phone
   voice each spoken line was said in, `{ line, voice }` (#455).
 - The duplicate check never stalls a door: no answer within 3 s counts as
-  clear. At "Dastak", a position held between doors that is under 30 s old and
+  clear. At "Dastak", a position held between doors that is under 10 s old and
   within the 30 m duplicate radius runs the check at once, so the question
   comes straight away (#461); it is used only for the check, and the visit
   saves its own fix. Otherwise "Dastak" waits up to 3 s for a new fix. With

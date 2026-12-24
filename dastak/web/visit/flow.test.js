@@ -1415,7 +1415,7 @@ test('a held position that is clear starts the visit at once (#461)', async (t) 
 });
 
 for (const [name, held] of [
-  ['stale (30 s old)', { gps: HELD, ageMs: 30_000 }],
+  ['stale (10 s old)', { gps: HELD, ageMs: 10_000 }],
   ['not accurate enough for the radius', { gps: { ...HELD, accuracyM: 31 }, ageMs: 1_000 }],
 ]) {
   test(`a held position ${name} waits for a new fix, then checks with it (#461)`, async (t) => {
@@ -1445,7 +1445,7 @@ for (const [name, held] of [
 
 test('"Dastak" waits up to 3 s for a new fix when no held one will do (#461)', () => {
   assert.equal(TIMINGS.doorFixMs, 3000);
-  assert.equal(HELD_FIX.maxAgeMs, 30_000);
+  assert.equal(HELD_FIX.maxAgeMs, 10_000, 'fresh only under 10 s, not the door she just left');
 });
 
 test('the held position must be within the duplicate radius in config (#461)', async () => {

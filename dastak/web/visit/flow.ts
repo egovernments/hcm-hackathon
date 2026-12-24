@@ -79,11 +79,12 @@ export const TIMINGS: Timings = {
 
 /**
  * At "Dastak", the position held between doors runs the duplicate check at
- * once if it is younger than `maxAgeMs` and within `maxAccuracyM`, the
+ * once if it is younger than `maxAgeMs` (10 s, so it is not the door she
+ * just left) and within `maxAccuracyM`, the
  * duplicate radius (`duplicateRadiusM` in config/tenants/kb.json; a test keeps
  * them equal, as this page has no build step to read the file) (#461).
  */
-export const HELD_FIX = { maxAgeMs: 30_000, maxAccuracyM: 30 } as const;
+export const HELD_FIX = { maxAgeMs: 10_000, maxAccuracyM: 30 } as const;
 
 /** `VisitCapture.round` in HCM is the campaign cycle. The MVP runs one. */
 export const CAMPAIGN_ROUND = 1;

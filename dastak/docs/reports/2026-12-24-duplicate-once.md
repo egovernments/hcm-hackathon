@@ -93,7 +93,7 @@ the fix started cold at "Dastak" and the check waited for it.
   unless a visit is open. A visit's own fix still comes only from positions
   that arrive after its start. If location is denied, the watch and the held
   position are cleared, and each visit asks and warns exactly as before.
-- `web/visit`: at "Dastak", a held position that is under 30 s old and within
+- `web/visit`: at "Dastak", a held position that is under 10 s old and within
   30 m (`duplicateRadiusM` in `kb.json`; a test keeps them equal) runs the
   check at once, without waiting for the camera. It is used only for the
   check; the visit saves its own new fix. Otherwise "Dastak" waits up to 3 s
@@ -108,10 +108,9 @@ or logged while idle (in the flow and in the camera module).
 
 ### Known risks
 
-- A position up to 30 s old can be the previous door, if she walked there
-  quickly and GPS updates stalled. The check could then match the household
-  just visited. Normally the watch updates about once a second while she
-  walks, so the held position is usually seconds old.
+- A held position counts as fresh only under 10 s old (first set at 30 s,
+  lowered on review), so it is unlikely to be the door she just left. Older
+  than that, "Dastak" waits up to 3 s for a new fix.
 - With the screen off between doors, Chrome may pause the watch. The held
   position then goes stale and the 3 s wait applies.
 - GPS left on all shift uses more battery.
@@ -125,4 +124,5 @@ or logged while idle (in the flow and in the camera module).
    should still run, after up to 3 s.
 8. Turn location off for Chrome: you should hear "Location blocked…" at each
    door, as before.
-9. Watch the battery over an hour's shift.
+
+Battery use over a shift is not checked today.
