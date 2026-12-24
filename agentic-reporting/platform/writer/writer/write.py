@@ -18,7 +18,7 @@ class Rules:
         self.W = (days_book if brief.dates else day_book if brief.day else book_of)(brief.language)
         self.by = {f.id: f for f in findings}
         smc = book.campaign_type == "SMC"
-        n = self.W["nouns"]["ITN" if not smc else "SMC1" if brief.cycle or brief.day else "SMC"]
+        n = self.W["nouns"]["SMC" if smc else "ITN"]
         ov = self.by.get("overall")
         place = ov.slots.get("place") if ov else None
         cyc = next((f"{{{{name:{x.id}}}}}" for x in book.names.values() if x.level == "cycle" and brief.cycle and x.text == brief.cycle), None)

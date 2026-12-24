@@ -263,7 +263,7 @@ class Outline:
         return self.U["of_target"] if self.smc else label("Net coverage", self.lang)
 
     def nk(self):
-        return "ITN" if not self.smc else "SMC1" if self.b.cycle or self.b.day else "SMC"
+        return "SMC" if self.smc else "ITN"  # also in one cycle: a second record counts again
 
     def review(self):
         U, short = self.U, self.b.length == "short"

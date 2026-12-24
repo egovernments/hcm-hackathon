@@ -330,7 +330,7 @@ measures:
   # Targets and coverage. Sums of `performance`, so a coverage of any area is total over total, never an average of averages.
   - { key: target, entity: performance, agg: sum, field: target, label: "Target", hint: "Children to treat (SMC) or households to serve (Bed nets), from the microplan. Over several cycles each child counts once per cycle.", synonyms: ["campaign target", "microplan"] }
   - { key: records, entity: performance, agg: sum, field: records, label: "Visit records", hint: "Every record, duplicates included.", synonyms: ["visits recorded"] }
-  - { key: treated, entity: performance, agg: sum, field: treated, label: "Treated", hint: "SMC: treatments given; a child treated in every cycle counts three times. Bed nets: households given nets. Duplicates included, as in the field reports.", synonyms: ["administered", "served"] }
+  - { key: treated, entity: performance, agg: sum, field: treated, label: "Treated", hint: "SMC: treatments given, not children; a child treated in every cycle counts three times, and a second record of the same visit counts again, as in the field reports. Bed nets: households given nets.", synonyms: ["administered", "served"] }
   - { key: not_treated, entity: performance, agg: sum, field: not_treated, label: "Not treated" }
   - { key: records_in_coverage, entity: performance, agg: sum, field: cov_records, label: "Visit records, facilities with a target", hint: "The top of a coverage percentage: only facilities that have a target in that cycle." }
   - { key: treated_in_coverage, entity: performance, agg: sum, field: cov_treated, label: "Treated, facilities with a target", hint: "The top of a coverage percentage: only facilities that have a target in that cycle." }
@@ -348,7 +348,7 @@ measures:
   - { key: target_achievement, entity: performance, derived: "(treated_in_coverage / target) * (records / records)", format: percent, label: "Target achievement", hint: "Treated / target. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%.", synonyms: ["coverage", "administrative coverage"] }
   - { key: population_coverage, entity: performance, derived: "(records_in_coverage / target) * (records / records)", format: percent, label: "Population coverage", hint: "Records / target. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records or no target, not 0%.", synonyms: ["reach"] }
   - { key: treatment_coverage, entity: performance, derived: "treated / records", format: percent, label: "Treatment coverage", hint: "Treated / records." }
-  - { key: treated_once, entity: performance, agg: sum, field: treated_once, label: "Treated, without duplicates", hint: "Each child or household once per cycle.", synonyms: ["treated, duplicates left out", "unique treated"] }
+  - { key: treated_once, entity: performance, agg: sum, field: treated_once, label: "Treated, without duplicates", hint: "Each child or household once per cycle. In one cycle of SMC this is the number of children.", synonyms: ["treated, duplicates left out", "unique treated"] }
   - { key: target_where_started, entity: performance, agg: sum, field: target_where_started, label: "Target where started", hint: "Target of the communities where the campaign has started, or where we don't know." }
   - { key: treated_where_started, entity: performance, agg: sum, field: treated_where_started, label: "Treated where started", hint: "Treated in those communities, facilities with a target only." }
   - { key: coverage_where_started, entity: performance, derived: "(treated_where_started / target_where_started) * (records / records)", format: percent, label: "Coverage where started", hint: "Treated / target, leaving out communities that are postponed or not started. Always show it beside Target achievement, which counts every target. Empty means no visit records or no target, not 0%." }
@@ -365,17 +365,17 @@ measures:
   - { key: target_gap, entity: performance, derived: "target - treated_in_coverage", label: "Still to reach", hint: "Target less treated, in facilities with a target. Below zero when an area passed its target.", synonyms: ["shortfall"] }
   # Cycle against cycle (SMC)
   - { key: target_cycle_1, entity: performance, agg: sum, field: target, filter: "cycle = 'Cycle 1'", label: "Target, cycle 1" }
-  - { key: treated_cycle_1, entity: performance, agg: sum, field: treated, filter: "cycle = 'Cycle 1'", label: "Treated, cycle 1" }
+  - { key: treated_cycle_1, entity: performance, agg: sum, field: treated, filter: "cycle = 'Cycle 1'", label: "Treatments in cycle 1", hint: "Treatments in cycle 1, not children: a second record of the same visit counts again. For children, use Children treated in cycle 1, each counted once." }
   - { key: treated_in_coverage_cycle_1, entity: performance, agg: sum, field: cov_treated, filter: "cycle = 'Cycle 1'", label: "Treated in cycle 1, facilities with a target" }
   - { key: records_cycle_1, entity: performance, agg: sum, field: records, filter: "cycle = 'Cycle 1'", label: "Visit records, cycle 1" }
   - { key: achievement_cycle_1, entity: performance, derived: "(treated_in_coverage_cycle_1 / target_cycle_1) * (records_cycle_1 / records_cycle_1)", format: percent, label: "Target achievement, cycle 1", hint: "Treated / target, in cycle 1 only. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records in this cycle or no target, not 0%." }
   - { key: target_cycle_2, entity: performance, agg: sum, field: target, filter: "cycle = 'Cycle 2'", label: "Target, cycle 2" }
-  - { key: treated_cycle_2, entity: performance, agg: sum, field: treated, filter: "cycle = 'Cycle 2'", label: "Treated, cycle 2" }
+  - { key: treated_cycle_2, entity: performance, agg: sum, field: treated, filter: "cycle = 'Cycle 2'", label: "Treatments in cycle 2", hint: "Treatments in cycle 2, not children: a second record of the same visit counts again. For children, use Children treated in cycle 2, each counted once." }
   - { key: treated_in_coverage_cycle_2, entity: performance, agg: sum, field: cov_treated, filter: "cycle = 'Cycle 2'", label: "Treated in cycle 2, facilities with a target" }
   - { key: records_cycle_2, entity: performance, agg: sum, field: records, filter: "cycle = 'Cycle 2'", label: "Visit records, cycle 2" }
   - { key: achievement_cycle_2, entity: performance, derived: "(treated_in_coverage_cycle_2 / target_cycle_2) * (records_cycle_2 / records_cycle_2)", format: percent, label: "Target achievement, cycle 2", hint: "Treated / target, in cycle 2 only. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records in this cycle or no target, not 0%." }
   - { key: target_cycle_3, entity: performance, agg: sum, field: target, filter: "cycle = 'Cycle 3'", label: "Target, cycle 3" }
-  - { key: treated_cycle_3, entity: performance, agg: sum, field: treated, filter: "cycle = 'Cycle 3'", label: "Treated, cycle 3" }
+  - { key: treated_cycle_3, entity: performance, agg: sum, field: treated, filter: "cycle = 'Cycle 3'", label: "Treatments in cycle 3", hint: "Treatments in cycle 3, not children: a second record of the same visit counts again. For children, use Children treated in cycle 3, each counted once." }
   - { key: treated_in_coverage_cycle_3, entity: performance, agg: sum, field: cov_treated, filter: "cycle = 'Cycle 3'", label: "Treated in cycle 3, facilities with a target" }
   - { key: records_cycle_3, entity: performance, agg: sum, field: records, filter: "cycle = 'Cycle 3'", label: "Visit records, cycle 3" }
   - { key: achievement_cycle_3, entity: performance, derived: "(treated_in_coverage_cycle_3 / target_cycle_3) * (records_cycle_3 / records_cycle_3)", format: percent, label: "Target achievement, cycle 3", hint: "Treated / target, in cycle 3 only. Facilities without a target are left out of both; see Treated where there is no target. Empty means no visit records in this cycle or no target, not 0%." }
@@ -429,9 +429,9 @@ measures:
   - { key: facility_coverage_median, entity: facility_cycles, agg: median, field: coverage, format: percent, label: "Middle facility's coverage", hint: "The median over facilities of the coverage behind their status." }
   # Children over the three SMC cycles
   - { key: children_enrolled, entity: children, agg: count, label: "Children enrolled" }
-  - { key: children_cycle_1, entity: children, agg: sum, field: c1, label: "Children treated in cycle 1" }
-  - { key: children_cycle_2, entity: children, agg: sum, field: c2, label: "Children treated in cycle 2" }
-  - { key: children_cycle_3, entity: children, agg: sum, field: c3, label: "Children treated in cycle 3" }
+  - { key: children_cycle_1, entity: children, agg: sum, field: c1, label: "Children treated in cycle 1, each counted once", hint: "Children enrolled and treated in cycle 1. Can be a little lower than the treatments, because second records don't count." }
+  - { key: children_cycle_2, entity: children, agg: sum, field: c2, label: "Children treated in cycle 2, each counted once", hint: "Children enrolled and treated in cycle 2. Can be a little lower than the treatments, because second records don't count." }
+  - { key: children_cycle_3, entity: children, agg: sum, field: c3, label: "Children treated in cycle 3, each counted once", hint: "Children enrolled and treated in cycle 3. Can be a little lower than the treatments, because second records don't count." }
   - { key: children_all_cycles, entity: children, agg: count, filter: "cycles_treated = 3", label: "Children treated in every cycle", synonyms: ["children treated in all three cycles"] }
   - { key: children_never, entity: children, agg: count, filter: "cycles_treated = 0", label: "Children never treated" }
   - { key: children_seen_cycle_1, entity: children, agg: count, filter: "(campaignid, localitycode) IN (SELECT campaignid, localitycode FROM fact_performance WHERE cycle = 'Cycle 1' AND records > 0)", label: "Children in communities with visit records in cycle 1", hint: "Only for telling a place without records from a real 0." }

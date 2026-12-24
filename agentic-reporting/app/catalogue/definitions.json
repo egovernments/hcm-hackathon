@@ -282,7 +282,7 @@
    "format": "number"
   },
   "treated_cycle_1": {
-   "name": "Treated, cycle 1",
+   "name": "Treatments in cycle 1",
    "format": "number"
   },
   "treated_in_coverage_cycle_1": {
@@ -308,7 +308,7 @@
    "format": "number"
   },
   "treated_cycle_2": {
-   "name": "Treated, cycle 2",
+   "name": "Treatments in cycle 2",
    "format": "number"
   },
   "treated_in_coverage_cycle_2": {
@@ -334,7 +334,7 @@
    "format": "number"
   },
   "treated_cycle_3": {
-   "name": "Treated, cycle 3",
+   "name": "Treatments in cycle 3",
    "format": "number"
   },
   "treated_in_coverage_cycle_3": {
@@ -574,15 +574,15 @@
    "format": "number"
   },
   "children_cycle_1": {
-   "name": "Children treated in cycle 1",
+   "name": "Children treated in cycle 1, each counted once",
    "format": "number"
   },
   "children_cycle_2": {
-   "name": "Children treated in cycle 2",
+   "name": "Children treated in cycle 2, each counted once",
    "format": "number"
   },
   "children_cycle_3": {
-   "name": "Children treated in cycle 3",
+   "name": "Children treated in cycle 3, each counted once",
    "format": "number"
   },
   "children_all_cycles": {

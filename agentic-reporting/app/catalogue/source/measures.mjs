@@ -2,9 +2,9 @@
 const U = "up", D = "down", N = "none", S = ["SMC"], T = ["ITN"], B = ["SMC", "ITN"];
 const cyc = (n) => [
   [`target_cycle_${n}`, `Target, cycle ${n}`, `How many children cycle ${n} aimed to treat`, `target, cycle ${n} only`, "performance", N, S],
-  [`treated_cycle_${n}`, `Treated, cycle ${n}`, `Treatments recorded in cycle ${n}`, `treated, cycle ${n} only`, "performance", U, S],
+  [`treated_cycle_${n}`, `Treatments in cycle ${n}`, `Treatments in cycle ${n}, not children: a second record of the same visit counts again`, `treated, cycle ${n} only`, "performance", U, S],
   [`achievement_cycle_${n}`, `Target achievement, cycle ${n}`, `How much of the cycle ${n} target was reached. A place with no visit records in this cycle shows “No records”`, `treated ÷ target, cycle ${n} only`, "performance", U, S],
-  [`children_cycle_${n}`, `Children treated in cycle ${n}`, `Enrolled children treated in cycle ${n}, each counted once`, `children treated in cycle ${n}`, "children", U, S],
+  [`children_cycle_${n}`, `Children treated in cycle ${n}, each counted once`, `Children enrolled and treated in cycle ${n}. Can be a little lower than the treatments, because second records don't count`, `children treated in cycle ${n}`, "children", U, S],
 ];
 const why = (key, label, plain) => [key, label, plain, `visits marked ${label.toLowerCase()}`, "performance", D, B];
 const bad = (key, label, plain, c = B) => [key, label, plain, `records with this problem`, "performance", D, c];
@@ -13,13 +13,13 @@ export default [
   // Results against target
   ["target_achievement", "Target achievement", "Of those we aimed to treat, how many were treated. A place with no visit records in our data shows “No records”", "treated ÷ target", "performance", U, B],
   ["target", "Target", "How many the campaign aimed to treat: children in SMC, households in bed nets", "sum of targets", "performance", N, B, "Don't add SMC and bed nets together. Each child counts once per cycle."],
-  ["treated", "Treated", "Treatments given to children, or households given nets", "visits marked treated", "performance", U, B, "A child treated in every cycle counts three times. Includes duplicate records, as today's field reports do."],
+  ["treated", "Treated", "Treatments given to children, or households given nets", "visits marked treated", "performance", U, B, "Counts treatments, not children: a child treated in every cycle counts three times, and a second record of the same visit counts again, as in today's field reports."],
   ["not_treated", "Not treated", "Visits that ended without giving anything. These are visits, not children: a child treated on a later visit still counts here for the earlier one", "visits not marked treated", "performance", D, B],
   ["records", "Visit records", "Every visit recorded, whatever happened", "count of visit records", "performance", U, B],
   ["population_coverage", "Population coverage", "Of those we aimed to reach, how many have any record. A place with no visit records in our data shows “No records”", "records ÷ target", "performance", U, S],
   ["treatment_coverage", "Treatment coverage", "Of all visit records, the share with a treatment", "treated ÷ records", "performance", U, B],
   ["target_gap", "Still to reach", "How many short of the target", "target − treated", "performance", D, B, "Below zero when an area passed its target."],
-  ["treated_once", "Treated, without duplicates", "Treated, counting each child or household once per cycle", "treated, first treatment in the cycle only", "performance", U, B],
+  ["treated_once", "Treated, without duplicates", "Treated, counting each child or household once per cycle. In one cycle of SMC this is the number of children", "treated, first treatment in the cycle only", "performance", U, B],
   ["target_achievement_once", "Target achievement, without duplicates", "Target achievement after removing repeated records. A place with no visit records in our data shows “No records”", "treated once ÷ target", "performance", U, B],
   // Bed nets
   ["net_coverage", "Net coverage", "Of the nets we planned to give, how many were given. A place with no visit records in our data shows “No records”", "nets given ÷ target nets", "performance", U, T],

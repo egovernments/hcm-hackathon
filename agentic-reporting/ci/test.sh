@@ -16,7 +16,7 @@ ci)
 data)
   npm ci --prefix platform/access               # the tests of the figures use its DuckDB, and the check of what partners see reads the access policy with it
   node --test app/catalogue/anomalies.test.mjs app/catalogue/place-state.test.mjs app/catalogue/compare-years.test.mjs \
-    app/catalogue/not-for-partners.test.mjs app/catalogue/lib.test.mjs app/catalogue/figures.test.mjs app/catalogue/calls-report.test.mjs app/scripts/make-visibility.test.mjs app/test/*.test.mjs platform/reconcile/test/reconcile.test.mjs platform/warehouse/test/reporting.test.mjs platform/warehouse/test/calls.test.mjs
+    app/catalogue/not-for-partners.test.mjs app/catalogue/lib.test.mjs app/catalogue/treatments.test.mjs app/catalogue/figures.test.mjs app/catalogue/calls-report.test.mjs app/scripts/make-visibility.test.mjs app/test/*.test.mjs platform/reconcile/test/reconcile.test.mjs platform/warehouse/test/reporting.test.mjs platform/warehouse/test/calls.test.mjs
   node platform/reconcile/small.mjs ;;            # names and formulas agree with the pack; accepted differences end on a date
 field)
   node --test platform/field/test/*.test.mjs ;;
@@ -44,7 +44,7 @@ share)
 writer)
   node --test platform/writer/claims/test/claims.test.mjs platform/writer/claims/test/swaps.test.mjs platform/writer/claims/test/differences.test.mjs
   python_in platform/writer
-  (cd platform/writer && .venv/bin/python -m unittest tests.test_writer tests.test_one_source) ;;
+  (cd platform/writer && .venv/bin/python -m unittest tests.test_writer tests.test_treatments tests.test_one_source) ;;
 export)
   python_in services/export
   cd services/export

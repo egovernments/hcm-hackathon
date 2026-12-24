@@ -11,7 +11,7 @@ One meaning per name, and the formula always beside the number: "coverage" is ea
 | Word | Meaning |
 |---|---|
 | Record | One visit row, whatever the result. Bed nets: one per household. SMC (seasonal malaria medicine): one per child per cycle, or per dose |
-| Treated | SMC: a child given medicine. Bed nets: a household given nets. Visit result `ADMINISTRATION_SUCCESS`. **Duplicates are included**; "Treated, without duplicates" is beside it |
+| Treated | SMC: a child given medicine. Bed nets: a household given nets. Visit result `ADMINISTRATION_SUCCESS`. **Duplicates are included**; "Treated, without duplicates" is beside it. For one cycle: "Treatments in cycle 3" counts records, "Children treated in cycle 3, each counted once" counts children, and is a little lower wherever a child has a second record |
 | Target | The number the campaign aims to reach, from the plan |
 | Day's target; target so far | Target ÷ campaign days; that × days gone. DIGIT rounds the day's target down, so many small areas lose a little each |
 | Whole campaign's target | The target for all days together. For SMC, one whole cycle (a monthly round) |

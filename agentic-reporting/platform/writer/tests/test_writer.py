@@ -583,7 +583,7 @@ class NoRecords(unittest.TestCase):
 
     def test_records_without_treatments(self):
         t = self.text("visits-no-treatments")
-        self.assertRegex(t, "with no children treated")
+        self.assertRegex(t, "with no treatments")
         self.assertNotRegex(t, r"\b0(\.0)?% of")
 
 
