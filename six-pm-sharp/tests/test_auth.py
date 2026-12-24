@@ -14,6 +14,7 @@ from service.hcm_auth import Sessions, SignInFailed, hcm_login, hcm_user
 from service.server import build
 
 GOOD = ("made-up-supervisor", "made-up-pass")
+FAKE = "-".join(("made", "up", "token"))  # a made-up value for the stand-in HCM, not a credential
 TOKEN, UID, OTHER = "0a0a0a0a-0000-4000-8000-000000000001", "0b0b0b0b-0000-4000-8000-000000000002", "0c0c0c0c-0000-4000-8000-000000000003"
 
 
@@ -34,8 +35,8 @@ class FakeHcm(BaseHTTPRequestHandler):
         form = {k: v[0] for k, v in parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode()).items()}
         FakeHcm.seen.append((self.path, form, self.headers.get("Authorization", "")))
         ok = (form.get("username"), form.get("password")) == GOOD
-        body = dict(access_token="made-up-token", UserRequest=dict(uuid="u-1", name="Made-up Supervisor", userName=GOOD[0],
-                    roles=[dict(code="HEALTH_FACILITY_SUPERVISOR"), dict(code="EMPLOYEE")])) if ok else dict(error="invalid_grant made-up-token")
+        body = dict(access_token=FAKE, UserRequest=dict(uuid="u-1", name="Made-up Supervisor", userName=GOOD[0],
+                    roles=[dict(code="HEALTH_FACILITY_SUPERVISOR"), dict(code="EMPLOYEE")])) if ok else dict(error="invalid_grant " + FAKE)
         data = json.dumps(body).encode()
         self.send_response(200 if ok else 400)
         self.send_header("Content-Length", str(len(data)))

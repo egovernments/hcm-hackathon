@@ -19,3 +19,5 @@ The short list is in [SUBMISSION.md](../../SUBMISSION.md). This is every limit w
 - **Console.** The page sits in a frame, and the home-page link exists in our build only.
 - **ClickHouse source.** A fallback that was run and not hand-checked. "During the day" is not built on it.
 - **Not tested.** No load test, no field use, no run-through by a person outside the team.
+- **No scheduled run.** The day is run by the supervisor's button or by the API. There is no timer for the evening run and no log that says the run finished before the meeting.
+- **Risks are kept by team and day, not by boundary code.** A second run of a day stores its own rows. The area of a risk is in its evidence, not in its key.

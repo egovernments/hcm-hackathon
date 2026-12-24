@@ -532,6 +532,7 @@
     real = health.data_source !== 'sample' || CAMP === 'practice'; // the practice campaign has its own days, so it is always read from the service
     try {
       await (real ? loadReal(health) : loadSample());
+      if (!real && typeof S !== 'undefined' && typeof draw === 'function' && new URLSearchParams(location.search).get('view') === 'close' && S.view !== 'close') { S.view = 'close'; S.step = 2; draw(); } // a link that asks for End of day, on sample data too
     } catch (e) {
       say(real ? 'The service could not read the data: ' + e.message : 'Mock only: the service is not reachable', real);
     }
