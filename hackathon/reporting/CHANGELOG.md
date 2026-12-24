@@ -11,6 +11,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - "Run again" and the weekly question keep the earlier report's choices, now with its file type.
 - The window tells what the report contains: what it is, what it covers, its row limit, order and columns, and a few made-up rows.
 
+### Chat: questions and next steps from the data
+- The starter questions follow the insights of the session: the findings after the first bring their question first, and the question the screen already asks about the first one is left out. At most three.
+- An answer offers one next step: look inside the area it named, or compare with the cycle before. Picking it needs no model call.
+- Fixed: the user performance and daily distribution reports listed a cycle filter that their data cannot serve, so choosing a cycle was refused. The filter is gone; dates still work.
 ### Creating a report always asks first
 - Fixed: "Create report" under an answer still created the report at once in the window of a template, and beside an open report in the chat. Every chat now opens the window with the area, cycle, dates and file type first.
 - Escape closes only the window on top.
@@ -66,6 +70,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### The chosen campaign stays after a reload
 - Fixed: reloading the Report Assistant went back to another campaign. The choice is now kept in the page address.
 - Fixed: yes/no columns showed `1` or `0` in report files and `true` or `false` in some previews. They now read Yes or No in the user's language.
+- Fixed: the delivery status filter of the household reports found no rows, because the column holds a flag and not the listed code.
 
 ### Opening a shared report
 - Fixed: "Open" on a "shared with you" notification did not show the report. It now opens in its own campaign, listed and ready to download, or the screen says that the user cannot open it.

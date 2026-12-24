@@ -1053,7 +1053,7 @@
       "tagCodes": ["HCM_REPORT_TAG_USER", "HCM_REPORT_TAG_PERFORMANCE", "HCM_REPORT_TAG_DAILY"],
       "campaignTypes": ["*"],
       "dataset": "user_daily_activity",
-      "filters": ["campaign", "boundary", "cycle", "date_range", "measure"],
+      "filters": ["campaign", "boundary", "date_range", "measure"],
       "sheets": [
         {
           "key": "data",
@@ -1490,7 +1490,7 @@
       "titleCode": "HCM_REPORT_USER_DAYWISE_DISTRIBUTION_TITLE",
       "descriptionCode": "HCM_REPORT_USER_DAYWISE_DISTRIBUTION_DESCRIPTION",
       "campaignTypes": ["SMC", "ITN", "AZM"],
-      "filters": ["campaign", "boundary", "cycle", "date_range", "measure"],
+      "filters": ["campaign", "boundary", "date_range", "measure"],
       "sheets": [
         {
           "key": "data",

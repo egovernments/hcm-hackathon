@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.egov.hcm.report.adapter.projecttree.ProjectTree;
+import org.egov.hcm.report.core.config.TemplateCatalog.Column;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnSource;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnType;
 import org.egov.hcm.report.core.config.TemplateCatalog.Dataset;
@@ -28,6 +29,7 @@ import org.egov.hcm.report.core.config.TemplateCatalog.Operand;
 import org.egov.hcm.report.core.config.TemplateCatalog.PersonalData;
 import org.egov.hcm.report.core.config.TemplateCatalog.PivotBy;
 import org.egov.hcm.report.core.config.TemplateCatalog.SortKey;
+import org.egov.hcm.report.core.config.TemplateCatalog.ValueOption;
 import org.egov.hcm.report.core.spec.FilterSetting;
 import org.egov.hcm.report.core.spec.ResolvedSheet;
 import org.egov.hcm.report.core.spec.ResolvedSpec;
@@ -53,6 +55,10 @@ public class QueryBuilder {
             "mobileNumber", "argMax(mobile_number, row_version)",
             "age", "age('year', argMax(date_of_birth, row_version), today())");
     private static final Set<ColumnType> NUMERIC = Set.of(ColumnType.INTEGER, ColumnType.DECIMAL, ColumnType.PERCENT);
+    /** How a column with two listed values may be stored: the first value is a true flag or a count, the second a false one. */
+    public static final String TRUE_FLAG = "true|[1-9][0-9]*";
+    public static final String FALSE_FLAG = "false|0";
+
     private static final PersonalData ALWAYS = new PersonalData(true, null, null);
 
     public record Window(long offset, long limit) {
@@ -626,12 +632,19 @@ public class QueryBuilder {
                         if (filter.column() != null) {
                             // Catalog columns can be arrays or non-text, so values are compared as text on a flattened array.
                             where.add("hasAny(" + bind("Array(String)", filter.values().stream().map(Object::toString).toList())
-                                    + ", arrayMap(x -> toString(x), arrayFlatten([" + field(filter.column()) + "])))");
+                                    + ", arrayMap(x -> " + listed(filter.column()) + ", arrayFlatten([" + field(filter.column()) + "])))");
                         }
                     }
                 }
             }
             return String.join("\n  AND ", where);
+        }
+
+        private String listed(String column) {
+            List<ValueOption> options = config.column(column).map(Column::valueSet).flatMap(config::valueSet).orElse(List.of());
+            return options.size() != 2 ? "toString(x)" : "multiIf(match(toString(x), '^(" + TRUE_FLAG + ")$'), "
+                    + bind("String", options.getFirst().value()) + ", match(toString(x), '^(" + FALSE_FLAG + ")$'), "
+                    + bind("String", options.getLast().value()) + ", toString(x))";
         }
 
         String orderBy() {

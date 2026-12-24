@@ -411,7 +411,7 @@ public class RunExecutor {
         List<ValueOption> options = columnOptions(config, column);
         // Some of these columns are stored as a flag or a count; of two options the first one means true.
         String flag = options.size() == 2 ? String.valueOf(value) : "";
-        Object listed = flag.matches("true|[1-9]\\d*") ? options.getFirst().value() : flag.matches("false|0") ? options.getLast().value() : value;
+        Object listed = flag.matches(QueryBuilder.TRUE_FLAG) ? options.getFirst().value() : flag.matches(QueryBuilder.FALSE_FLAG) ? options.getLast().value() : value;
         return options.stream().filter(option -> option.value().equals(listed)).findFirst()
                 .<Object>map(option -> label(labels, option.labelCode())).orElse(value);
     }
