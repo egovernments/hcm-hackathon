@@ -31,6 +31,7 @@ public class EngineRunner {
     private final DeliverySource source;
     private final HcmDatabase hcm;
     private final CampaignDay day;
+    private final StateRules stateRules;
     private final RuleBook rules;
     private final FindingStore store;
     private final CaseStore cases;
@@ -45,13 +46,14 @@ public class EngineRunner {
     private List<Rule> lastRules;
     private volatile String state = "not_configured";
 
-    EngineRunner(FieldWatchProperties properties, DeliverySource source, HcmDatabase hcm, CampaignDay day, RuleBook rules,
+    EngineRunner(FieldWatchProperties properties, DeliverySource source, HcmDatabase hcm, CampaignDay day, StateRules stateRules, RuleBook rules,
                  FindingStore store, CaseStore cases, DemoSupervisors demo, DemoTeam team, TuningProperties tuning) {
         this.properties = properties;
         this.pause = tuning.engine().retryAfterFailure();
         this.source = source;
         this.hcm = hcm;
         this.day = day;
+        this.stateRules = stateRules;
         this.rules = rules;
         this.store = store;
         this.cases = cases;
@@ -71,6 +73,7 @@ public class EngineRunner {
                 state = "loading";
                 day.load(prepared(source.loadDay(), "FIELDWATCH_DAY"), store.lastEvent());
             }
+            stateRules.refresh();
             Instant data = day.dataTime();
             List<Rule> active = rules.enabled();
             if (!data.equals(lastRun) || !active.equals(lastRules)) {

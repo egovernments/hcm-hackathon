@@ -246,6 +246,30 @@ One class, `ConfiguredSignal`, runs every file in `resources/signals`. A file ha
   ones. In every other case the stored version wins, and the log says so.
 - **The AI layer may only suggest.** It calls `RuleService.draft` with `ProposedBy.AI`. A person approves.
 
+### Rules of a state, in HCM's MDMS
+
+A state can keep its own rules and limits where HCM keeps its other master data, and change them in HCM's workbench:
+
+1. Add the schema [`mdms/FIELDWATCH.Rules.json`](src/main/resources/mdms/FIELDWATCH.Rules.json) once, with the state's `tenantId`, by a call to
+   `/mdms-v2/schema/v1/_create`.
+2. Add an entry for each rule that differs from `rules.yaml`. It has the same fields, all of them, and a **higher version** than the rule in use.
+
+The engine reads them before its first check and then every `FIELDWATCH_MDMS_EVERY` (10 minutes). A new version replaces the old one, which is kept, and
+`enabled: false` switches a rule off for this state. An entry that cannot run is left out with a warning in the log. When MDMS is empty or cannot be read, the rules
+in use stay. They are read from HCM's table `eg_mdms_data`, with the same read-only login as all campaign data.
+
+### What else comes from HCM's setup
+
+| What | From |
+|---|---|
+| Areas of the campaign, and which area lies in which | HCM's boundaries: `boundary_relationship`, for the hierarchy the campaign names |
+| Area names | HCM's localisation, `hcm-boundary-*` |
+| Ages and doses of each medicine | The project type, which HCM copies from MDMS into the project |
+| Targets | `project_target` |
+
+Levels three, four and five of the boundary hierarchy make an area path. In all 28 hierarchies of the sandbox these are the levels below the country and the state,
+so another state needs no setting. `FIELDWATCH_AREA_LEVELS` changes them.
+
 ## How the coverage gap check counts
 
 `R-SKIP-01` flags an area, not a worker, when too few children were visited so far in this treatment round.

@@ -91,7 +91,8 @@ curl -s "https://fieldwatch-ui-unknown.hack.digit.org/health"      # the same an
 - One service runs many campaigns at once, of one state or of several (`FIELDWATCH_CAMPAIGNS_MORE`). As HCM has a schema for each state, each campaign has its own schema, rules, users and clock. The calls are the same: the sign-in decides which campaign answers.
 - Alert emails use HCM's existing path: a message on `egov.core.notification.email`, sent by `egov-notification-mail`, unchanged.
 - Sign-in works like HCM's egov-user and gateway: an open login call, a personal token on every other call, a 30-minute lockout, and no shared token. Users carry HCM role codes such as `FIELD_SUPERVISOR` and `DISTRICT_SUPERVISOR`.
-- Planned: rules in MDMS, sign-in through HCM's egov-user, and supervisors from HCM project staff.
+- A state can keep its own rules and limits in HCM's MDMS (`FIELDWATCH.Rules`) and change them in HCM's workbench. A higher version there replaces ours, without a new image. Areas come from HCM's boundaries, their names from its localisation, and the ages and doses of each medicine from the project type.
+- Planned: sign-in through HCM's egov-user, and supervisors from HCM project staff.
 
 ## Tests
 
@@ -123,6 +124,7 @@ Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-o
 - The sandbox runs one campaign. Our login there may not create a schema, so an admin has to add one for each further campaign. Several at once are tested on our own database with real campaigns of two states.
 - A flag is a reason to look, not proof of wrongdoing. Every rule carries a possible innocent reason.
 - A campaign whose stock is counted in another unit than its doses, such as azithromycin in bottles and millilitres, gets no flags for given-out versus received stock. HCM does not hold the bottle size. Unconfirmed shipments are still flagged for it.
+- No state in the sandbox has rules of ours in MDMS yet, because we may only read there. That part is tested on a made-up HCM database. We read MDMS and boundaries from HCM's tables, not through its services.
 - An older-app return carries no waybill, so it cannot be matched to its receipt and is not checked for confirmation.
 - With field app v2.1 a CDD can receive stock by scanning the store's QR code. The app then saves a receipt that names the dispatch but leaves the dispatch itself in transit. The stock checks count such a dispatch as received, as the app does. None of the 16 states in the sandbox has data from v2.1 yet, so this is tested on made-up records only.
 
