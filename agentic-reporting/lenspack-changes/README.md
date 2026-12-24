@@ -25,6 +25,7 @@ cd lenspack && pnpm install --frozen-lockfile && pnpm build
 | `0006-mark-changed-files` | One line at the top of every file we changed or added. No code |
 | `0007-clickhouse-empty-last` | On ClickHouse, empty values sort last, and a question is asked once more after a dropped connection |
 | `0008-clickhouse-example-snapshots` | The saved queries of lenspack's examples, as `0007` now writes them. Tests only |
+| `0009-turn-number-on-statements` | A request can carry the number of a chat's question (`x-turn`); its ClickHouse statements then carry it as `log_comment` |
 
 Each patch has its own tests and documentation. In lenspack's folder, `pnpm test` runs them with all of lenspack's own.
 
@@ -34,4 +35,4 @@ The assistant behind "Ask AI" is a further change to lenspack. It isn't here.
 
 ## Licence of lenspack
 
-Lenspack is under the Apache License 2.0; `LICENSE-lenspack` is its licence text. The patches contain parts of its files. As the licence asks, `0006` and `0007` mark each file that we changed. The six files in `0008` hold only saved queries that are compared word for word, so they carry no mark: we changed them, all in `examples/test/golden/`.
+Lenspack is under the Apache License 2.0; `LICENSE-lenspack` is its licence text. The patches contain parts of its files. As the licence asks, `0006`, `0007` and `0009` mark each file that we changed. The six files in `0008` hold only saved queries that are compared word for word, so they carry no mark: we changed them, all in `examples/test/golden/`.

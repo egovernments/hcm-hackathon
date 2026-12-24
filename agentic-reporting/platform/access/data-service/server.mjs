@@ -20,6 +20,7 @@ import { NO_HOUR, NO_UPTO, asksForAnHour, byHour, canShowHours, dataUpTo, visitM
 import { LEVELS, limitsOf, outsideArea, sayLimits } from "./say.mjs";
 import { PACK_FILE, headersFor, serve, sweep, writeLenspack } from "../lib/tool-lenspack.mjs";
 import { withoutStatement } from "./statement.mjs";
+import { turnHeader } from "./turn.mjs";
 
 const PEOPLE = process.env.PEOPLE_FILE ?? join(ROOT, "state/people.json");
 const HERE = import.meta.dirname, STATE = process.env.STATE_DIR ?? join(HERE, "../state/data-service"), LENSPACK = process.env.LENSPACK_DIR ?? join(ROOT, "../../lenspack"), CLI = join(LENSPACK, "packages/hosts/serve/dist/cli.js");
@@ -214,14 +215,14 @@ createServer(async (req, res) => {
       const own = Object.fromEntries(Object.entries(open).filter(([, x]) => x?.kind === "data_up_to" || (w.version !== "partner" && canShowHours(x) && asksForAnHour(set.visitMeasures, x)))), ids = Object.keys(own);
       if (ids.length > 40) throw new No(400, "TOO_MANY", "That is too many questions in one request.");
       if (ids.length) { refuseOneLogin(set.P, Object.values(own)); for (const id of ids) delete open[id];
-        const asks = async (queries) => { const part = { ...(asked.now ? { now: asked.now } : {}), queries }, r = await ask(set.base[w.tenant], { path, method: "POST", headers: { ...as, "x-hcm-gateway": set.secret, accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(part) }), text = await whole(r); if (r.statusCode !== 200) throw new No(r.statusCode === 429 ? 429 : 502, "DATA_DOWN", "The data can't be reached right now."); const a = JSON.parse(text); set.clock = a.now ?? set.clock; return sayLimits(a, part, lim, set.noPins).results; };
+        const asks = async (queries) => { const part = { ...(asked.now ? { now: asked.now } : {}), queries }, r = await ask(set.base[w.tenant], { path, method: "POST", headers: { ...as, ...turnHeader(req.headers), "x-hcm-gateway": set.secret, accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(part) }), text = await whole(r); if (r.statusCode !== 200) throw new No(r.statusCode === 429 ? 429 : 502, "DATA_DOWN", "The data can't be reached right now."); const a = JSON.parse(text); set.clock = a.now ?? set.clock; return sayLimits(a, part, lim, set.noPins).results; };
         const make = async (list) => ({ results: Object.fromEntries(await Promise.all(Object.entries(list).map(async ([id, x]) => [id, x.kind !== "data_up_to" ? await byHour(asks, set.P.data.single_visits.hour_says, x) : w.version === "partner" ? NO_UPTO : await dataUpTo(asks, LEVELS, x)]))) });
         const got = rights ? Object.fromEntries((await set.kept.answers(rights, `${path}#own`, asked.now ?? null, own, make)).out.map(([id, t]) => [id, JSON.parse(t)])) : (await make(own)).results; Object.assign(shut, got); }
       if (Object.keys(shut).length && !Object.keys(open).length) return send(res, 200, { now: asked.now ? new Date(asked.now).toISOString() : set.clock ?? new Date().toISOString(), results: shut }); }
     else { const why = (asked ? [asked, ...(Array.isArray(open) ? open : [])] : [...url.searchParams.values()].map(parsed)).map((x) => refusedQuestion(set, x)).find(Boolean); if (why) throw new No(403, why.code, why.error); }
     refuseOneLogin(set.P, asked ? Object.values(asked.queries ?? { asked }) : [...url.searchParams.values()].map((x) => parsed(x) ?? x));
     const head = (h = {}) => ({ ...Object.fromEntries(["content-type", "content-disposition", "content-length", "retry-after"].filter((k) => h[k]).map((k) => [k, h[k]])), "cache-control": "no-store", vary: "Authorization, X-Demo-Role, X-Demo-Person", "x-content-type-options": "nosniff", "x-access": { demo: "demo role, not a sign-in", ticket: "on behalf of someone" }[how] ?? "signed in", ...(lim ? { "x-limited-to": encodeURIComponent(lim.label) } : {}), ...(lim && url.pathname.endsWith("/export") && outsideArea(lim, parsed(url.searchParams.get("q"))) ? { "x-reason": "OUTSIDE_AREA" } : {}) });
-    const up = (b) => ask(set.base[w.tenant], { path: path + url.search, method: req.method, headers: { ...as, "x-hcm-gateway": set.secret, accept: req.headers.accept ?? "*/*", ...(b ? { "content-type": "application/json" } : {}) }, body: b });
+    const up = (b) => ask(set.base[w.tenant], { path: path + url.search, method: req.method, headers: { ...as, ...turnHeader(req.headers), "x-hcm-gateway": set.secret, accept: req.headers.accept ?? "*/*", ...(b ? { "content-type": "application/json" } : {}) }, body: b });
     try {
       // The usual shape: single questions, which can be kept. Anything else goes to the data server as it is.
       const q = asked?.queries, usual = rights && !url.search && q && typeof q === "object" && !Array.isArray(q) && Object.keys(asked).every((k) => k === "queries" || k === "now") && Object.keys(q).length > 0 && Object.keys(q).length <= 40;
