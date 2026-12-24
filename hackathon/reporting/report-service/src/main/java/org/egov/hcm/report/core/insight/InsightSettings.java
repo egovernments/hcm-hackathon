@@ -10,5 +10,5 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties("report.insights")
 public record InsightSettings(@NotNull List<InsightRuleCode> rules, @Min(1) int depth, @Min(1) int recentDays, @Min(1) int stockDays, @Min(0) int endedDays,
-        @NotNull Duration staleAfter) {
+        @NotNull Duration staleAfter, @Min(2) int minUsers, @Min(1) int usagePerRule) {
 }

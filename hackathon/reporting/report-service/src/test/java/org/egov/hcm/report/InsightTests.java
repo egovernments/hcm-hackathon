@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,6 +17,8 @@ import java.util.UUID;
 import org.egov.hcm.report.port.UserDirectoryPort;
 import org.egov.hcm.report.port.UserDirectoryPort.Jurisdiction;
 import org.egov.hcm.report.port.WorkflowPort;
+import org.egov.hcm.report.store.RunRepository;
+import org.egov.hcm.report.store.RunRepository.NewRun;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +52,9 @@ class InsightTests {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    RunRepository runs;
 
     @Value("${report.internal.credential}")
     String credential;
@@ -195,5 +201,46 @@ class InsightTests {
         call("reports/_preview", district, "north", Map.of("spec", spec)).andExpect(status().isForbidden());
         spec.put("specRef", "unknown");
         call("reports/_preview", national, "north", Map.of("spec", spec)).andExpect(status().isBadRequest());
+    }
+
+    void requested(String template, String role, String areas, int hoursAgo, UUID owner) {
+        runs.insertOrGetExisting(new NewRun("north", "n0", "north|n0|" + role + "|" + areas, owner, role, template, 1, json.readTree("{}"),
+                "USER", null, null, "CSV", "en_IN", "UTC", false, false, 1L, null, UUID.randomUUID().toString(), "h",
+                Instant.now().minus(Duration.ofHours(hoursAgo))));
+    }
+
+    void requestedByThree(String template, String role, String areas, int hoursAgo) {
+        for (int i = 0; i < 3; i++) {
+            requested(template, role, areas, hoursAgo, UUID.randomUUID());
+        }
+    }
+
+    List<String> usage(String user, Map<String, Object> extra) throws Exception {
+        Map<String, Object> criteria = new HashMap<>(extra);
+        criteria.put("tenantId", "north");
+        criteria.put("contextId", "n0");
+        List<String> found = new ArrayList<>();
+        body(call("insights/_search", user, "north", Map.of("criteria", criteria)).andExpect(status().isOk())).get("usage").forEach(u ->
+                found.add(String.join(" ", u.get("rule").asString(), u.get("templateCode").asString(), u.get("window").asString(),
+                        u.get("runs").asString())));
+        return found;
+    }
+
+    @Test
+    void usageTellsWhatOthersAskForInTheShortestWindowOfRealTime() throws Exception {
+        jdbc.sql("DELETE FROM report_share").update();
+        jdbc.sql("DELETE FROM report_run").update();
+        assertThat(usage(district, Map.of())).isEmpty();
+
+        requestedByThree("SYNC_STATUS", "DISTRICT_SUPERVISOR", "N_D1", 100);
+        requestedByThree("USER_PERFORMANCE", "DISTRICT_SUPERVISOR", "N_D2", 1);
+        requestedByThree("NOT_IN_THE_CATALOG", "DISTRICT_SUPERVISOR", "N_D1", 1);
+        assertThat(usage(district, Map.of())).containsExactly("MOST_REQUESTED SYNC_STATUS CAMPAIGN 3", "SAME_ROLE SYNC_STATUS CAMPAIGN 3");
+
+        requestedByThree("COVERAGE_BY_BOUNDARY", "DISTRICT_SUPERVISOR", "N_D1", 10);
+        requestedByThree("STOCK_RECONCILIATION", "WAREHOUSE_MANAGER", "N_D1", 2);
+        assertThat(usage(district, Map.of("boundaryCode", "N_A12"))).containsExactly("MOST_REQUESTED STOCK_RECONCILIATION LAST_6_HOURS 3",
+                "SAME_ROLE COVERAGE_BY_BOUNDARY LAST_24_HOURS 3");
+        assertThat(usage(national, Map.of())).isEmpty();
     }
 }
