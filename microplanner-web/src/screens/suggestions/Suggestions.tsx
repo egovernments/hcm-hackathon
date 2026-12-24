@@ -225,7 +225,7 @@ function AssumedNote({ fields, plan }: { fields: string[]; plan: Microplan }) {
   const words = fields.map((f) => (f === "access" ? "the road to the site" : "the distance from the depot"));
   return (
     <p className="note">
-      Worked out with the default value for {words.join(" and ")}, not with values from your file. Answer them in{" "}
+      Worked out with the default value for {words.join(" and ")}, not with values from your data. Answer them in{" "}
       <button type="button" className="q" onClick={() => go({ page: "plan", id: plan.id, step: "decisions" })}>
         Decisions
       </button>{" "}

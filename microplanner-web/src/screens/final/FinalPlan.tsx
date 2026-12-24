@@ -128,7 +128,7 @@ function Ready({ plan, onChange }: { plan: Microplan; onChange: () => Promise<vo
       {changes.length ? (
         <Answered story={changes} />
       ) : (
-        <p className="muted">Nothing: the plan is as your files gave it.</p>
+        <p className="muted">Nothing: the plan is as your data gave it.</p>
       )}
       {kept > 0 && (
         <p className="muted small gap-above">{plural(kept, "other question")} answered without a change of the plan.</p>

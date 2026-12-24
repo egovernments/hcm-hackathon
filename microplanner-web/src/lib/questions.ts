@@ -159,7 +159,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
       if (!evidence.outside || evidence.outside.ours === null) break;
       const { ours, value, year } = evidence.outside;
       const campaign = `The last campaign${year ? ` (${year})` : ""} registered ${people(value)}`;
-      const why = `Your file says ${people(ours)}. ${campaign}.`;
+      const why = `Your data says ${people(ours)}. ${campaign}.`;
       if (fix)
         return {
           ask: `How many people live in ${here}?`,
@@ -184,8 +184,8 @@ export function questionOf(issue: Issue, places: Location[]): Question {
         ? ` First check that it is not one of these villages under another name: ${unknown.slice(0, 5).join(", ")}.`
         : "";
       const why = evidence.rowInFile
-        ? `Your file has this village in row ${evidence.rowInFile}, but without a number of people.`
-        : "Your file does not have this village.";
+        ? `Your data has this village in row ${evidence.rowInFile}, but without a number of people.`
+        : "Your data does not have this village.";
       return {
         ask: `Add the village ${fix.name}?`,
         found: `${why} The last campaign${year ? ` (${year})` : ""} registered ${people(value)} there.${other}`,
@@ -284,7 +284,7 @@ export function questionOf(issue: Issue, places: Location[]): Question {
       return {
         ask: what?.ask ?? (ASK.default_value_used as string),
         found:
-          `Your file does not say ${what?.says ?? "which vehicle"} ${them} ${sites.length === 1 ? "has" : "have"}. ` +
+          `Your data does not say ${what?.says ?? "which vehicle"} ${them} ${sites.length === 1 ? "has" : "have"}. ` +
           `The plan uses ${shown} until you say more.`,
         yes: `Keep ${shown} for ${sites.length === 1 ? "it" : "all"}`,
         no: "",

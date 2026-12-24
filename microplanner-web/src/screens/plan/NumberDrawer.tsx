@@ -89,7 +89,7 @@ export function NumberDrawer(props: {
                   <div>Typed as “{String(n.source.text)}”</div>
                 </>
               ) : (
-                "Not in your files"
+                "Not in your data"
               )}
               {n.filled_down_from && <div>The cell was empty: taken from {n.filled_down_from} above it.</div>}
             </SlotCard>
