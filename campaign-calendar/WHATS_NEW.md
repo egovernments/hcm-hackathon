@@ -60,12 +60,12 @@ These work without HCM.
 - **After:** **Share on WhatsApp** opens WhatsApp with the message ready: both campaigns, their dates, the reason and a link. The person chooses who gets it.
 - **Where:** every open overlap, and every suggestion in **Untangle clashes**. The link in the message works for others only when the calendar has a public address.
 
-### 11. Who to tell
+### 11. Find workers
 - **Before:** a coordinator had to know who works where, and who is trained for what. *For a medicine round in Bellary, a person trained only for bednets could be called.*
 - **After:** for an HCM campaign, the calendar lists the workers in the area by their past campaigns, each with a reason. *"Basavaraj H. · Bellary. Same type of campaign: assigned to Deworming day, Feb 2026."* Nothing has to be typed.
 - **Similar work counts:** someone from a malaria medicine (SMC) round is also suggested for deworming, because both give medicine by mouth. *Before: only an exact match would find them. After: "Similar work: assigned to SMC round 2, Jul 2026."* For a new type, such as paracetamol, AI works out the kind of work, so there is nothing to fill in. *Before: an empty list to choose from. After: "5 workers in Bellary were assigned to give medicine by mouth before".*
 - **Help from nearby:** workers from other districts are listed with their distance. *Before: every other district in one list, whatever the distance. After: "Siddappa K. · Bellary North · about 20 km away", and the rest under **further away**. A bar shows how many workers are within 50, 100 and 200 km; click one to change the distance.*
-- **Where:** **Who to tell** in the details of an HCM campaign, for coordinators only. It uses sample workers and past campaigns, and it saves the message. A worker with an email address is also sent it.
+- **Where:** **Find workers** in the details of an HCM campaign, for coordinators only. It uses sample workers and past campaigns, and it saves the message. A worker with an email address is also sent it.
 
 ### 12. Ask AI counts, filters and says what it left out
 - **Before:** a question had to fit one of a few checks, and the rest was dropped quietly. *"Which are the busiest districts?" gave a list of 14 campaigns. "Which confirmed campaigns run in Bellary?" also listed the ones not confirmed.*
@@ -181,7 +181,7 @@ These work without HCM.
 - **All organisations together** (coordinators and visitors): people reached against target by type and district, weakest first, and what got in the way.
 - **How results get in:** after **Yes, it has finished**, the owner enters how many were planned and reached in each district, and what made it difficult.
 - **Private:** an organisation sees its own results, and coordinators see all. Others see sums without names, only where three organisations are in them.
-- **No AI:** fixed rules do this. The past results shown are sample data until organisations add their own.
+- **No AI:** fixed rules do this.
 
 ### 27. The next campaign does not repeat the mistake
 - **Before:** what one organisation learned stayed with it. *A polio campaign missed the brick kiln settlements, and the next one missed them again.*
@@ -190,3 +190,31 @@ These work without HCM.
 - **Sharing is a choice:** the owner decides whether to share a lesson, and whether to show its name. Others never see the numbers. Only verified organisations see lessons.
 - **Other types too:** a flooded road or the harvest touches every campaign, so difficulties of other types in the same district are shown as well.
 - **Where:** **Add campaign**, a campaign's window, and **Insights**.
+
+### 28. Emergency alert
+- **Before:** to reach workers, a coordinator needed an HCM campaign in the district and had to tick people one by one. *A suspected cholera outbreak in a district without a campaign could not be announced at all.*
+- **After:** choose the district, say what has happened, see "8 health workers in Bellary", and send. It takes under a minute.
+- **More than a message:** coordinators and organisations with a campaign there soon see a red notice at the top. Anyone who plans a campaign there is warned before saving.
+- **Not in the way:** an organisation can close the notice for itself. If it cancels its campaign there, the notice goes away. Others see it only when they choose the district.
+- **Ends by itself:** the coordinator chooses the last day, two weeks if nothing else is set, and is reminded two days before. The alert can be changed or made longer.
+- **Who hears it:** health workers of the district, organisations with a campaign there soon, and people who follow the district. Each address gets one email.
+- **Safe:** only coordinators can send, and it takes a second press. Ending it can tell everyone who was warned that it is over.
+- **Not included:** it does not detect outbreaks, and there is no SMS.
+- **Where:** **Emergency alert** at the top, for coordinators. **Who to tell** is now called **Find workers**: it picks suitable people for one campaign.
+
+### 29. Ask AI knows results, missed places and emergencies
+- **Before:** it could not answer *"What went wrong with polio in Belur North last time?"* or *"Is there an emergency here?"*
+- **After:** it says how earlier campaigns went, which places were missed and who will cover them, and which campaigns an open alert touches.
+- **Warns by itself:** asking for free dates in a district with an open alert starts with that alert, also while adding a campaign.
+- **Honest about running:** a campaign counts as running only when its organisation has confirmed the start. The others are named separately.
+- **Private:** each person gets only what **Insights** already shows them. Claude reads the question and never sees the results.
+- **Other AI assistants:** the MCP connection has two new tools, for emergency alerts and for past results as sums.
+- **Where:** **Ask AI**.
+
+### 30. Moved dates are kept, and each finished campaign has a report
+- **Before:** when a campaign moved, its old dates were gone. A report for a funder or the ministry had to be written by hand.
+- **After:** the campaign's details show each change with its reason. *"12–16 Jan, now 25–29 Jan 2027. Vaccines arrive two weeks late."* The reason is asked only when the dates change, and is optional.
+- **Report:** one page with the first and final dates, people reached by district, places missed, what was difficult and what worked. Print it or save it as PDF, and send it to anyone. It says that nobody checked the numbers independently.
+- **Private:** only the campaign's organisation and coordinators see the changes and the report.
+- **Limits:** dates are kept from now on, not from before. HCM gives no reasons and no final numbers, so its campaigns have no report.
+- **Where:** open a campaign. **Report** is there once it has finished and has results. Your own results in **Insights** also link to it.
