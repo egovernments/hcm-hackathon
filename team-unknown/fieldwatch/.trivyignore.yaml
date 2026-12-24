@@ -23,3 +23,27 @@ vulnerabilities:
       web filters, which the engine does not use: it has only spring-security-crypto, and actuator is excluded in the pom. No
       Spring Boot 3.5 release fixes it, only Spring Boot 4. Leave with the move to Spring Boot 4, together with the entries above.
     expired_at: 2027-01-31
+  - id: CVE-2026-59313
+    statement: >-
+      Spring's functional web framework (RouterFunction, ServerResponse.sse) when it streams plain text from users. The engine uses
+      annotated controllers only, and its live updates send JSON (LiveUpdates). The free fix is Spring 7.0.9, so only Spring Boot 4 has it.
+    expired_at: 2027-01-31
+  - id: CVE-2026-59282
+    statement: >-
+      Spring's data binding into a list that fills itself. The engine binds only HCM's URLParams, which has single values and no list.
+      The free fix is Spring 7.0.9, so only Spring Boot 4 has it.
+    expired_at: 2027-01-31
+  - id: CVE-2026-47889
+    statement: >-
+      Cookies of Spring WebFlux on Jetty 12. The engine runs Spring MVC on Tomcat, and has neither WebFlux nor Jetty.
+      The free fix is Spring 7.0.9, so only Spring Boot 4 has it.
+    expired_at: 2027-01-31
+  - id: CVE-2026-111108
+    statement: >-
+      A Kafka broker can run out of memory while it reads a request. The engine is no broker: it only sends emails to one with KafkaTemplate
+      (EmailChannel) and opens no Kafka port. No Kafka 3.9 release fixes it, only 4.2.2 and later. The broker itself needs the update.
+    expired_at: 2027-01-31
+  - id: CVE-2026-111115
+    statement: >-
+      The same as the entry above, in the header of a request to a Kafka broker. Leave together with it.
+    expired_at: 2027-01-31
