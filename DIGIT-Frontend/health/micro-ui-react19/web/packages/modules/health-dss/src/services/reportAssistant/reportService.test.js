@@ -79,6 +79,6 @@ test("without a campaign the user's own runs of every campaign are asked for", a
     return answer(200, { runs: [] });
   });
   await client.runs("demo");
-  expect(body.criteria).toEqual({ tenantId: "demo", mine: true });
+  expect(body.criteria).toEqual({ tenantId: "demo", mine: true, includeShared: true });
   expect(body.limit).toBe(50);
 });
