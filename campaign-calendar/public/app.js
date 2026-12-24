@@ -240,7 +240,11 @@ const passwordField = (label, name, { fresh = false, hint = null } = {}) => {
 };
 const emailField = (label, hint = null, value = null) => field(label, el("input", { name: "email", type: "email", required: true, maxlength: 254, autocomplete: "email", value }), hint);
 /** After signing in or joining: back to what the person was doing. */
-const enter = async (then, message, seconds) => { await refresh(); render(); if (then) then(); else $("dialog").close(); toast(typeof message === "function" ? message() : message, null, seconds); };
+const enter = async (then, message, seconds) => {
+  await refresh(); render();
+  if (then) then(); else $("dialog").close();
+  toast(typeof message === "function" ? message() : message, null, seconds);
+};
 /** `loses` is what closing would throw away, for example a campaign that is filled in but not saved. */
 const signInDialog = (then, loses = null) => {
   const account = form([field("Email or organisation name", el("input", { name: "email", required: true, maxlength: 254, autocomplete: "username", autocapitalize: "none", spellcheck: "false" })), passwordField("Password", "password")], "Sign in", async (f) => {
@@ -357,9 +361,9 @@ const profileDialog = () => {
 const needOrg = (action) => (boot.org ? action() : signInDialog(action));
 
 /** Choosing districts: what is chosen as chips, a search, and boxes to tick. */
-const districtPicker = (chosen, changed) => {
+const districtPicker = (chosen, changed, { without = [], legend = "Districts " } = {}) => {
   const search = el("input", { type: "search", placeholder: "Find a district", "aria-label": "Find a district" });
-  const boxes = boot.districts.map((d) => el("label", { class: "tick" }, el("input", { type: "checkbox", name: "districts", value: d.code, checked: chosen.includes(d.code) }), d.name));
+  const boxes = boot.districts.filter((d) => !without.includes(d.code)).map((d) => el("label", { class: "tick" }, el("input", { type: "checkbox", name: "districts", value: d.code, checked: chosen.includes(d.code) }), d.name));
   const chips = el("div", { class: "chips" }), none = el("p", { class: "muted", hidden: true }, "No district found."), count = el("span", { class: "count" });
   const inputs = boxes.map((b) => b.firstChild), ticked = () => inputs.filter((x) => x.checked), SHOWN = 6;
   const draw = () => {
@@ -370,7 +374,7 @@ const districtPicker = (chosen, changed) => {
   const setAll = (list, on) => () => { list().forEach((x) => { x.checked = on; }); draw(); changed(); };
   search.addEventListener("input", (e) => { e.stopPropagation(); const words = search.value.trim().toLowerCase(); boxes.forEach((b) => { b.hidden = !b.textContent.toLowerCase().includes(words); }); none.hidden = boxes.some((b) => !b.hidden); });
   search.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
-  const node = el("fieldset", { class: "picker" }, el("legend", {}, "Districts ", count), chips, search, el("div", { class: "ticks" }, boxes, none),
+  const node = el("fieldset", { class: "picker" }, el("legend", {}, legend, count), chips, search, el("div", { class: "ticks" }, boxes, none),
     el("div", { class: "row" }, el("button", { type: "button", class: "quiet", onclick: setAll(() => boxes.filter((b) => !b.hidden).map((b) => b.firstChild), true) }, "Select all shown"), el("button", { type: "button", class: "quiet", onclick: setAll(ticked, false) }, "Clear")));
   node.addEventListener("change", draw);
   draw();
@@ -388,12 +392,12 @@ const campaignDialog = (existing = null, preset = {}) => {
   const read = (f) => ({ name: f.name.value, category: f.category.value, start: f.start.value, end: f.end.value, status: f.status.value, source: f.source.value, microplan: f.microplan.value, districts: [...f.querySelectorAll("[name=districts]:checked")].map((x) => x.value) });
 
   const start = el("input", { name: "start", type: "date", value: c.start, required: true }), end = el("input", { name: "end", type: "date", value: c.end, required: true }), dates = readable(start, end);
-  const useDates = (to) => { touched = true; start.value = to.start; end.value = to.end; dates.draw(); check(); };
+  const useDates = (to) => { touched = true; start.value = to.start; end.value = to.end; dates.draw(); askWhy(); check(); };
   /** A chance to combine should bring campaigns together, not only offer dates that move them apart. */
   const joinDates = (o, input) => o.type === "combine" && o.other.start > boot.today && (o.other.start !== input.start || o.other.end !== input.end)
     && el("button", { type: "button", class: "move", onclick: () => useDates(o.other) }, `Join these dates: ${range(o.other.start, o.other.end)}`);
   const say = (look, ...content) => { result.className = `check ${look}`; result.replaceChildren(...content.flat().filter(Boolean)); };
-  const SHOWN = 5, learn = el("div", { class: "learn", "aria-live": "polite" }), ticked = new Set();
+  const SHOWN = 5, learn = el("div", { class: "learn", "aria-live": "polite" }), ticked = new Set(), danger = el("div", { "aria-live": "polite" });
   let learnFor = "";
   /** What happened to earlier campaigns here, while the plan can still change. Places missed can be taken up at once. */
   const drawLearn = (input) => {
@@ -413,6 +417,7 @@ const campaignDialog = (existing = null, preset = {}) => {
   const check = async () => {
     const mine = ++checkNumber, input = read(node);
     drawLearn(input);
+    danger.replaceChildren(...(input.end && input.end < boot.today ? [] : emergencyNotes(input.districts)));
     if (!input.districts.length || !input.start || !input.end) return say("", notice("info", "Choose districts and dates to see what else is planned."));
     if (input.end < input.start) return say("", notice("info", "Choose a last day after the first day to see what else is planned."));
     let answer;
@@ -433,14 +438,17 @@ const campaignDialog = (existing = null, preset = {}) => {
       found.length > SHOWN && el("p", { class: "muted" }, `And ${found.length - SHOWN} more.`));
   };
   const guest = !boot.org;
+  // Asked only when the dates really change, because that is when somebody knows the answer
+  const why = existing && el("div", { hidden: true }, field("Why did the dates change? (optional)", el("input", { name: "moveReason", maxlength: 200, placeholder: "For example: vaccines arrive a week later" }), "Only you and coordinators see this."));
+  const askWhy = () => { if (why) why.hidden = start.value === existing.start && end.value === existing.end; };
   const node = form([guest && el("p", {}, "See what else is planned on your dates. You need no account to check."), el("div", { class: "compose" },
     el("div", {},
       field("Campaign name", el("input", { name: "name", value: c.name, required: true, maxlength: 120 })),
       field("Category", el("input", { name: "category", value: c.category, required: true, list: "categories", maxlength: 80 }), "Pick one or type your own"),
       el("datalist", { id: "categories" }, boot.categories.map((x) => el("option", { value: x }))),
-      el("div", { class: "two" }, field("Start date", start), field("End date", end)), dates,
+      el("div", { class: "two" }, field("Start date", start), field("End date", end)), dates, why,
       districtPicker(c.districts, () => { touched = true; check(); })),
-    el("div", { class: "side" }, learn, result),
+    el("div", { class: "side" }, danger, learn, result),
     el("div", {},
       field("Status", select(boot.statuses.filter((s) => c.id || s !== "cancelled").map((s) => [s, s === "cancelled" ? "Cancelled (tells everyone who gets alerts)" : capital(s)]), c.status, { name: "status", onchange: (e) => { statusHelp.textContent = STATUS_HELP[e.target.value]; } }), statusHelp),
       field("Planned in (tool)", el("input", { name: "source", value: c.source || "Manual entry", maxlength: 60 }), "For example DHIS2 or a spreadsheet"),
@@ -448,7 +456,7 @@ const campaignDialog = (existing = null, preset = {}) => {
       existing && roundsOf(c).length > 0 && notice("info", "This campaign is merged or in a joint round. If you move it far away, it becomes separate again and the others are told.")))],
   existing ? "Save changes" : guest ? "Join and add it" : "Add campaign", async (f) => {
     if (!boot.org) { const draft = read(f); return signInDialog(() => campaignDialog(null, draft), "Close without saving? Your campaign will be lost."); }
-    const saved = await api(existing ? "PUT" : "POST", `/api/campaigns${existing ? `/${existing.id}` : ""}`, read(f));
+    const saved = await api(existing ? "PUT" : "POST", `/api/campaigns${existing ? `/${existing.id}` : ""}`, { ...read(f), ...(why && !why.hidden ? { moveReason: f.moveReason.value } : {}) });
     const failed = []; // the campaign is saved, so a promise that fails must not say otherwise
     for (const key of ticked) { try { await api("POST", `/api/gaps/${key}/cover`, { campaign: existing?.id || saved.id }); } catch (e) { failed.push(e.message); } }
     const before = new Set(campaigns.map((x) => x.id));
@@ -459,11 +467,49 @@ const campaignDialog = (existing = null, preset = {}) => {
     showNew();
     toast(failed.length ? `Campaign saved. A missed place could not be added: ${failed[0]}` : ticked.size ? `Campaign saved. You cover ${plural(ticked.size, "missed place")}.` : saved.result === "unchanged" ? "Nothing had changed" : existing ? "Changes saved" : "Campaign added. Everyone can see it now.");
   }, { foot: true, beside: guest ? [el("span", { class: "muted" }, "You sign in or join next. What you filled in is kept.")] : [] });
+  askWhy();
+  node.addEventListener("input", askWhy);
   node.addEventListener("input", (e) => { if (e.target.type !== "search") { clearTimeout(timer); timer = setTimeout(check, 250); } });
   openDialog({ title: existing ? "Edit campaign" : "Add a campaign", size: "large" }, node);
   check();
   // A new campaign starts with its name. On a touch screen the keyboard would cover the form
   if (!existing && canHover.matches) node.name.focus();
+};
+/* ---------- moved dates and the report ---------- */
+/** "3–7 Jan 2027, now 12–16 Jan 2027", with who can read why. */
+const moveText = (m) => [el("s", {}, range(...m.from)), " ", el("strong", {}, range(...m.to)), el("small", { class: "muted" }, `Changed on ${date(m.on)}. ${m.reason ? `“${m.reason}”` : "No reason given."}`)];
+/** How far the dates are now from the first plan. */
+const shiftText = (moves) => {
+  const [a, b] = moves[0].from, [c, d] = moves.at(-1).to, by = (x, y) => daysIn(x, y) - 1, say = (n) => `${plural(Math.abs(n), "day")} ${n > 0 ? "later" : "earlier"} than first planned`;
+  return by(a, c) ? say(by(a, c)) : by(b, d) ? `Ends ${say(by(b, d))}` : "Back on the dates first planned";
+};
+const reportButton = (c) => el("button", { type: "button", onclick: () => reportDialog(c) }, icon("file"), "Report");
+/** One page about a finished campaign, to send to a funder, a ministry or a manager. The numbers come from the organisation itself, and it says so. */
+const reportDialog = async (c) => {
+  let r;
+  try { r = await api("GET", `/api/campaigns/${c.id}/report`); } catch (e) { return toast(e.message); }
+  const { outcome } = r, part = (title, ...content) => el("section", {}, el("h3", {}, title), content), figure = (n, label) => el("div", {}, el("dt", {}, label), el("dd", {}, n));
+  const takenOn = (x) => (!x.missed ? "None reported" : [x.missed, el("small", { class: "muted" }, x.closed ? "Reached since then" : x.cover ? `Next: ${x.cover.name} (${x.cover.org}), ${range(x.cover.start, x.cover.end)}` : "No campaign covers them yet")]);
+  const page = el("article", { class: "report" },
+    el("p", { class: "about" }, [c.org, c.category, places(c.districts)].join(" · ")),
+    outcome ? el("dl", { class: "figures" }, figure(`${outcome.percent}%`, "of the target reached"), figure(number.format(outcome.reached), "people reached"), figure(number.format(outcome.target), "planned to reach"))
+      : notice("info", c.source === "HCM" ? "HCM does not send the final numbers to this calendar." : "The organisation has not entered its results yet."),
+    part("Dates", r.moves.length ? [el("p", {}, `First planned for ${range(...r.first)}. It ran ${range(c.start, c.end)}. ${shiftText(r.moves)}.`), r.moves.length === 1 ? el("p", { class: "muted" }, r.moves[0].reason ? `Reason: “${r.moves[0].reason}”` : "No reason was given.") : el("ul", { class: "moves" }, r.moves.map((m) => el("li", {}, moveText(m))))] : el("p", {}, `It ran ${range(c.start, c.end)}. No change of dates is recorded.`)),
+    outcome && part("Districts", el("div", { class: "scroll" }, el("table", { class: "agenda" }, el("thead", {}, el("tr", {}, ["District", "Planned", "Reached", "Places missed"].map((h) => el("th", { scope: "col" }, h)))), el("tbody", {}, outcome.rows.map((x) => el("tr", {}, el("th", { scope: "row" }, districtName(x.district)), el("td", {}, number.format(x.target)), el("td", {}, `${number.format(x.reached)} (${x.percent}%)`), el("td", {}, takenOn(x)))))))),
+    outcome && part("What was difficult", el("p", {}, [r.cause || "Nothing major", r.note && `: “${r.note}”`])),
+    r.worked && part("What worked", el("p", {}, `“${r.worked}”`)),
+    r.tip && part("For the next campaign", el("p", {}, r.tip)),
+    r.joined.length > 0 && part("Planned together with", el("p", {}, r.joined.map((x) => `${x.name} (${x.org})`).join(", "))),
+    el("p", { class: "muted from" }, `Reported by ${c.org}. Not checked independently. Shared campaign calendar, ${date(boot.today)}.`));
+  /** Prints the report alone: the calendar behind it is left out. */
+  const printIt = () => {
+    const sheet = el("div", { class: "sheet print-only" }, el("h1", {}, `${c.name}: report`), page.cloneNode(true));
+    document.body.append(sheet); document.body.classList.add("one-page");
+    const name = document.title; document.title = `${c.name}: report`; // the name of the PDF
+    addEventListener("afterprint", () => { sheet.remove(); document.body.classList.remove("one-page"); document.title = name; }, { once: true });
+    print();
+  };
+  openDialog({ title: `${c.name}: report`, category: c.category, size: "large" }, page, el("div", { class: "foot" }, el("button", { type: "button", class: "primary", onclick: printIt }, icon("print"), "Print or save as PDF")));
 };
 /* ---------- follow ---------- */
 const feedUrl = (org) => { const p = new URLSearchParams(); if (org) p.set("org", org); else if (state.district) p.set("district", state.district); if (state.category && !org) p.set("category", state.category); return `${boot.publicUrl}/calendar.ics${p.size ? `?${p}` : ""}`; };
@@ -557,7 +603,7 @@ const shareList = (rows, goal = false) => el("ul", { class: `shares${goal ? " go
   return el("li", {}, el("div", { class: "top-line" }, el("strong", {}, x.key), el("span", {}, x.percent < WEAK && el("span", { class: "weak-mark" }, icon("alert"), "Weak"), " ", el("strong", {}, `${x.percent}%`))), el("div", { class: "meter", "aria-hidden": "true" }, bar),
     el("small", {}, [`${number.format(x.reached)} of ${number.format(x.target)} reached`, x.when, x.cause && x.cause, x.note && `“${x.note}”`].filter(Boolean).join(" · ")));
 }));
-const lessonNote = (x) => notice("warn", el("strong", {}, `${districtName(x.district)}: ${x.percent}% reached last time`), ` (${range(x.start, x.end)})${x.cause ? `. ${x.cause}` : ""}${x.note ? `: “${x.note}”` : ""}.`, x.tip && el("p", { class: "lesson" }, el("strong", {}, "This time: "), x.tip), x.sample && el("small", { class: "muted" }, "Sample data"));
+const lessonNote = (x) => notice("warn", el("strong", {}, `${districtName(x.district)}: ${x.percent}% reached last time`), ` (${range(x.start, x.end)})${x.cause ? `. ${x.cause}` : ""}${x.note ? `: “${x.note}”` : ""}.`, x.tip && el("p", { class: "lesson" }, el("strong", {}, "This time: "), x.tip));
 const LEVEL = { good: ["agreed", "Went well", "check"], some: ["proposed", "Some people missed", "alert"], many: ["clash", "Many people missed", "alert"] };
 const monthText = (month) => monthLabel(month);
 const sameType = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -566,7 +612,7 @@ const sameType = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const hardPart = (x) => (x.cause ? [x.cause, x.note && `“${x.note}”`].filter(Boolean).join(". ") : "");
 const goodPart = (x) => { const text = x.worked || (!x.cause && x.note); return text ? `“${text}”` : ""; };
 const lessonCard = (x) => el("li", { class: `card t-${typeOf(x.category)}` }, el("div", { class: "line" }, typeTile(x.category), el("div", {}, el("strong", { class: "name" }, `${x.category}, ${districtName(x.district)}`), el("div", { class: "facts" }, el("b", { class: "when" }, monthText(x.month)), el("span", {}, x.org || "Another organisation")))),
-  el("div", { class: "tags" }, tag(...LEVEL[x.level]), x.sample && el("small", { class: "muted" }, "Sample data")),
+  el("div", { class: "tags" }, tag(...LEVEL[x.level])),
   hardPart(x) && el("p", {}, el("strong", {}, "Difficult: "), hardPart(x)),
   goodPart(x) && el("p", {}, el("strong", {}, "What worked: "), goodPart(x)), x.missed && el("p", {}, el("strong", {}, "Missed: "), x.missed), x.tip && el("p", {}, el("strong", {}, "Next time: "), x.tip));
 /** Lessons that help a plan: the same type first, then what happened to others in the same districts. */
@@ -579,7 +625,7 @@ const gapsFor = (category, districts, start) => insights.gaps.filter((g) => dist
 const coverText = (g) => (g.cover ? `${g.cover.org} plans to cover this: ${g.cover.name}, ${range(g.cover.start, g.cover.end)}.` : "Nobody covers this yet.");
 const cover = (key, campaign, message) => async (e) => { e.target.disabled = true; try { await api("POST", `/api/gaps/${key}/cover`, { campaign }); await refresh(); if ($("dialog").open) $("dialog").close(); render(); toast(message); } catch (x) { e.target.disabled = false; toast(x.message); } };
 /** Places an earlier campaign missed. `c` is a campaign that could cover them. */
-const gapNote = (g, c = null) => { const isOurs = g.cover && boot.org && byId(g.cover.id)?.orgId === boot.org.id; return notice(g.cover ? "good" : "warn", el("strong", {}, `Missed last time in ${districtName(g.district)}: `), g.missed, el("div", { class: "muted" }, `${g.category}, ${monthText(g.month)}, ${g.mine ? "your organisation" : g.org || "another organisation"}${g.sample ? " · Sample data" : ""}`), el("p", { class: "lesson" }, coverText(g)),
+const gapNote = (g, c = null) => { const isOurs = g.cover && boot.org && byId(g.cover.id)?.orgId === boot.org.id; return notice(g.cover ? "good" : "warn", el("strong", {}, `Missed last time in ${districtName(g.district)}: `), g.missed, el("div", { class: "muted" }, `${g.category}, ${monthText(g.month)}, ${g.mine ? "your organisation" : g.org || "another organisation"}`), el("p", { class: "lesson" }, coverText(g)),
   !g.cover && c && c.orgId === boot.org?.id && el("button", { type: "button", onclick: cover(g.key, c.id, "Saved. We ask whether you reached these places when the campaign is over.") }, icon("check"), "We will cover this"),
   isOurs && el("button", { type: "button", class: "link", onclick: cover(g.key, null, "Taken back. Another campaign can cover these places.") }, "Take it back"),
   g.mine && g.private && !g.cover && el("p", { class: "muted" }, "Only you and coordinators see this. Share it in the results of that campaign, so that others can cover it.")); };
@@ -630,9 +676,11 @@ const detailsDialog = (c) => {
     own && ["ended", "unclosed"].includes(phase) && notice("info", el("p", {}, `Its last day was ${date(c.end)}. Has it finished?`), el("button", { type: "button", onclick: () => resultsDialog(c) }, icon("check"), "Yes, it has finished")),
     own && c.source !== "HCM" && c.status === "completed" && c.end < boot.today && !c.results && notice("info", el("p", {}, "How did it go? A few numbers help you plan the next one."), el("button", { type: "button", onclick: () => resultsDialog(c) }, "Add results")),
     c.results && [section("Results"), shareList(c.results.rows.map((x) => ({ ...x, key: districtName(x.district) }))), c.results.worked && el("p", {}, el("strong", {}, "What worked: "), `“${c.results.worked}”`), c.results.rows.filter((x) => x.missed).map((x) => el("p", {}, el("strong", {}, `Missed in ${districtName(x.district)}: `), x.missed)), own && el("p", { class: "muted" }, ["Not shared with other organisations.", "Shared without your name.", "Shared with your name."][c.results.shared]), own && el("button", { type: "button", class: "link", onclick: () => resultsDialog(c) }, "Change results")],
+    c.moves && [section("How the dates changed"), el("ul", { class: "moves" }, c.moves.map((m) => el("li", {}, moveText(m))))],
     c.lessons && [section("Learn from last time"), c.lessons.map(lessonNote)],
     c.start > boot.today && c.status !== "cancelled" && ((gaps, { same }) => [gaps.length > 0 && [section("Places missed before"), gaps.map((g) => gapNote(g, c))], same.length > 0 && [section(`What others learned about ${c.category} here`), cards(same.slice(0, 4).map(lessonCard))]].flat(3))(gapsFor(c.category, c.districts, c.start), lessonsHere(c.category, c.districts, false)),
     c.progress && notice(isLate(c) ? "warn" : "info", c.progress.map(progressText).join("; "), ". Phones that have not sent their data yet are not counted."),
+    c.end >= boot.today && c.status !== "cancelled" && emergencyNotes(c.districts),
     c.tell && toldText(c.tell) && notice(c.tell.outdated ? "warn" : "good", toldText(c.tell)),
     repliesOf(c).length > 0 && [section("From the districts"), cards(repliesOf(c).map((r) => replyCard(r)))],
     roundsOf(c).length > 0 && [section(roundsOf(c).every((r) => r.merge) ? "Merge" : "Joint round"), cards(roundsOf(c).map(roundCard))],
@@ -643,7 +691,8 @@ const detailsDialog = (c) => {
       own && el("button", { class: "primary", onclick: () => campaignDialog(c) }, "Edit"),
       own && c.status !== "cancelled" && c.end >= boot.today && el("button", { title: "Tells everyone you checked these dates today", onclick: confirm }, icon("check"), "Still correct"),
       boot.org && c.status !== "cancelled" && c.end >= boot.today && !activeRound(c) && joined(campaigns).some((x) => x.id !== c.id && canMerge(c, x).ok) && el("button", { onclick: () => mergePicker(c) }, icon("link"), "Merge with…"),
-      c.tell && el("button", { onclick: () => whoToTellDialog(c) }, icon("people"), "Who to tell"),
+      c.end < boot.today && c.status !== "cancelled" && c.results && reportButton(c),
+      c.tell && el("button", { onclick: () => findWorkersDialog(c) }, icon("people"), "Find workers"),
       boot.org && !own && c.status !== "cancelled" && c.start > boot.today && c.districts.length > 0 && el("button", { onclick: () => wontWorkDialog(c) }, "Dates will not work"),
       el("button", { onclick: () => campaignDialog(null, { start: c.start, end: c.end, districts: c.districts }) }, icon("plus"), "Add another on these dates"),
       c.source === "HCM" && el("span", { class: "muted" }, "Read from HCM. Change it there.")));
@@ -662,7 +711,7 @@ const loadChat = () => {
   if (!chat.entries.length) { try { const saved = JSON.parse(sessionStorage.getItem(CHAT_KEY)); if (Array.isArray(saved?.entries)) chat = saved; } catch { /* start empty */ } }
   if (chat.org !== org) { chat = { org, entries: [] }; saveChat(); }
 };
-const rowsOf = (entry) => (entry?.reply?.answers || []).flatMap((a) => (a.table ? a.table.rows.filter((r) => r.id).map((r) => ({ ids: [r.id] })) : a.rows));
+const rowsOf = (entry) => (entry?.reply?.answers || []).flatMap((a) => (a.table || a.cards ? (a.cards || a.table.rows).filter((r) => r.id).map((r) => ({ ids: [r.id] })) : a.rows));
 
 const askDialog = async (createNow = false) => {
   loadChat();
@@ -695,9 +744,15 @@ const askDialog = async (createNow = false) => {
     const lines = el("tbody", {}, body(rows.slice(0, ROWS_SHOWN))), more = rows.length > ROWS_SHOWN && el("button", { type: "button", class: "link", onclick: () => { lines.append(...body(rows.slice(ROWS_SHOWN))); more.remove(); } }, `Show ${rows.length - ROWS_SHOWN} more`);
     return [el("div", { class: "found", tabindex: "0", role: "region", "aria-label": "Search result" }, el("table", {}, el("thead", {}, el("tr", {}, columns.map((c) => el("th", { scope: "col" }, capital(c))))), lines)), more];
   };
+  /** Results and missed places: a few words each, which a table would squeeze. */
+  const cardList = (list) => {
+    const one = (x) => { const c = x.id && byId(x.id); return el("li", {}, el("div", { class: "line" }, el("strong", {}, x.title), x.level && tag(...LEVEL[x.level])), el("div", { class: "muted" }, x.about), x.lines.length > 0 && el("dl", {}, x.lines.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, c && v.startsWith(c.name) ? [link(c), v.slice(c.name.length)] : v)]))); };
+    const all = (part) => el("ul", { class: "told" }, part.map(one));
+    return [all(list.slice(0, ROWS_SHOWN)), list.length > ROWS_SHOWN && el("details", {}, el("summary", {}, `Show ${list.length - ROWS_SHOWN} more`), all(list.slice(ROWS_SHOWN)))];
+  };
   const results = (rows, from) => el("ol", { class: "results", start: from }, rows.map((row, i) => line(row, i, from)));
   /** Numbered through the whole reply, so that "the second one" means what people see. */
-  const answer = (a, from) => el("div", {}, el("strong", {}, a.title), a.text && el("p", {}, a.text), a.groups?.length > 0 && counted(a.groups), a.table && found(a.table),
+  const answer = (a, from) => el("div", {}, el("strong", {}, a.title), a.text && el("p", {}, a.text), a.groups?.length > 0 && counted(a.groups), a.table && found(a.table), a.cards && cardList(a.cards),
     a.rows.length > 0 && results(a.rows.slice(0, ROWS_SHOWN), from),
     a.rows.length > ROWS_SHOWN && el("details", {}, el("summary", {}, `Show ${a.rows.length - ROWS_SHOWN} more`), results(a.rows.slice(ROWS_SHOWN), from + ROWS_SHOWN)));
   const bubble = ({ question, reply }) => {
@@ -708,7 +763,9 @@ const askDialog = async (createNow = false) => {
     const busiest = boot.districts.map((d) => [d.code, campaigns.filter((c) => c.status !== "cancelled" && c.end >= boot.today && c.districts.includes(d.code)).length]).sort((a, b) => b[1] - a[1])[0]?.[0];
     const district = state.district || busiest;
     const form = (check) => ({ kind: "checks", checks: [check] });
-    return [...(district ? [{ label: `What is coming to ${districtName(district)}?`, form: form({ check: "coming", district }) }, { label: `When is ${districtName(district)} free next?`, form: form({ check: "free", district, days: 5 }) }] : []), { label: "Which campaigns could be combined?", form: form({ check: "overlaps", only: "combine" }) }, { label: "Which districts are busiest?", form: form({ check: "count", measure: "campaigns", for_each: "district", order: "most" }) }, { label: "Add a campaign", form: { kind: "add", draft: {} } }];
+    const alarm = boot.emergencies?.length > 0 && { label: "Which campaigns does the emergency alert touch?", form: form({ check: "emergencies" }) };
+    const missed = boot.org && { label: "Which places were missed before?", form: form({ check: "missed" }) };
+    return [alarm, ...(district ? [{ label: `What is coming to ${districtName(district)}?`, form: form({ check: "coming", district }) }, { label: `When is ${districtName(district)} free next?`, form: form({ check: "free", district, days: 5 }) }] : []), { label: "Which campaigns could be combined?", form: form({ check: "overlaps", only: "combine" }) }, missed || { label: "Which districts are busiest?", form: form({ check: "count", measure: "campaigns", for_each: "district", order: "most" }) }, { label: "Add a campaign", form: { kind: "add", draft: {} } }].filter(Boolean);
   };
   /** The Create button. Whoever is not signed in does that first, and the conversation goes with them. */
   const create = () => (boot.org ? say("Create campaign", null, true) : leave(() => signInDialog(() => { chat = mine; mine.org = boot.org?.id ?? null; saveChat(); return askDialog(true); })));
@@ -749,7 +806,7 @@ const askDialog = async (createNow = false) => {
   node.addEventListener("input", (e) => e.stopPropagation()); // the conversation is kept, so a click outside may close this
   const again = el("button", { type: "button", class: "quiet", onclick: () => { chat = { org: mine.org, entries: [] }; saveChat(); askDialog(); } }, "Start again");
   openDialog("Ask the calendar",
-    el("p", { class: "muted" }, "Ask about campaigns, dates and overlaps, or add a campaign. Claude, an AI service, reads your question; the calendar finds the answer. Do not type personal details."), log, next, node);
+    el("p", { class: "muted" }, "Ask about campaigns, dates, overlaps and past results, or add a campaign. Claude, an AI service, reads your question; the calendar finds the answer. Do not type personal details."), log, next, node);
   $("dialog").querySelector(".close").before(again);
   if (mine.entries.length) {
     busy = true;
@@ -858,7 +915,7 @@ const fitPanel = (a, b, { ask = true, onLevel = () => {} } = {}) => {
     el("p", { class: "muted" }, sources || "General rules about how each type of campaign is delivered. ", "Your area may be different. Ask a health expert about giving medicines or vaccines together.")) });
   const show = (r) => {
     const [tone, label] = LEVELS[r.level];
-    draw({ tone, label, points: r.points, tip: r.tip, title: "AI suggestion for these two campaigns", state: r.sample ? el("p", { class: "muted" }, "Past results are sample data.") : null, basis: el("details", {}, el("summary", {}, "What is this based on?"),
+    draw({ tone, label, points: r.points, tip: r.tip, title: "AI suggestion for these two campaigns", basis: el("details", {}, el("summary", {}, "What is this based on?"),
       el("ul", { class: "muted" }, r.basis.map((f) => el("li", {}, f.text))), el("p", { class: "muted" }, sources || null, "AI wrote this from what the calendar knows, and it can be wrong. You decide. Ask a health expert about giving medicines or vaccines together.")) });
     onLevel(r.level);
   };
@@ -984,12 +1041,12 @@ const wontWorkDialog = (c) => {
     form([field("Where?", district), field("Why?", reason), field("Note (optional)", note, "Everyone can see it. Leave out names and health details.")], "Tell the planners", saveAnd("/api/replies", () => ({ campaign: c.id, district: district.value, reason: reason.value, note: note.value }), "Saved. The planners are told."), { foot: true }));
 };
 
-/* ---------- who to tell ---------- */
+/* ---------- find workers ---------- */
 /** A straight line between two approximate points, so never more exact than ten kilometres. */
 const kmText = (km) => (km === null ? "distance not known" : km < 10 ? "less than 10 km away" : `about ${Math.round(km / 10) * 10} km away`);
 const TASKS = { oral: "give medicine by mouth", injection: "give injections", items: "hand out items", screening: "check children" };
 /** Workers by the campaigns they were assigned to before. A person checks the list, and nothing is saved until they press the button. */
-const whoToTellDialog = async (c) => {
+const findWorkersDialog = async (c) => {
   let found, thinking = false;
   const find = async (within) => { found = await api("POST", "/api/workers/find", { campaign: c.id, within }); };
   try { await find(); } catch (e) { toast(e.message); return; }
@@ -1046,10 +1103,142 @@ const whoToTellDialog = async (c) => {
   const words = el("span", {}), preview = () => { words.textContent = message.value; };
   message.addEventListener("input", preview);
   preview();
-  openDialog("Who to tell", el("div", { class: "card" }, campaignLine(c, { open: null })), results, field("Message", message, "Saved for everyone you choose, and emailed where an address is known."),
+  openDialog("Find workers", el("div", { class: "card" }, campaignLine(c, { open: null })), results, field("Message", message, "Saved for everyone you choose, and emailed where an address is known."),
     el("div", { class: "foot" }, error, el("p", { class: "preview" }, icon("chat"), words, el("button", { type: "button", class: "link", onclick: () => { message.scrollIntoView({ block: "center" }); message.focus({ preventScroll: true }); } }, "Edit")), send, el("button", { type: "button", onclick: () => detailsDialog(byId(c.id) || c) }, "Back")));
 };
 const toldText = ({ count, at, outdated }) => [count && `Message saved for ${plural(count, "worker")} on ${date(new Date(at).toISOString().slice(0, 10))}`, outdated && `${plural(outdated, "worker")} ${outdated === 1 ? "has" : "have"} the old dates`].filter(Boolean).join(". ");
+
+/* ---------- emergency alerts ---------- */
+const namesOf = (codes) => (codes.length > 3 ? `${codes.length} districts` : new Intl.ListFormat("en-GB").format(codes.map(districtName)));
+const emergenciesIn = (districts) => boot.emergencies.filter((e) => e.districts.some((d) => districts.includes(d)));
+const sinceText = (e) => `since ${date(e.day)}`;
+const UNTIL_HINT = "Then the notice goes away by itself. You can change this day, or end the alert earlier.";
+const untilInput = (value) => el("input", { type: "date", name: "until", required: true, min: boot.today, max: addDays(boot.today, 90), value });
+const TITLES = { outbreak: "Suspected cholera", flood: "Flood", safety: "Stop using a medicine batch", other: "" };
+/** Warns everyone in a district at once. The number of people is shown first, and it is sent only after a second yes. */
+const emergencyDialog = () => {
+  let own = false, reach = null, number = 0; // `own`: the person has changed the message, so it is not written again
+  const title = el("input", { name: "title", required: true, maxlength: 60, placeholder: `For example ${TITLES.outbreak}` }), message = el("textarea", { name: "message", rows: 3, required: true, maxlength: 300 }), until = untilInput(addDays(boot.today, 14));
+  const who = el("div", { "aria-live": "polite" }), sure = el("div", { "aria-live": "polite" });
+  const unsure = () => { sure.replaceChildren(); node.querySelector(".primary").textContent = "Send emergency alert"; };
+  const chosen = () => [...node.querySelectorAll("[name=districts]:checked")].map((x) => x.value);
+  const write = () => { if (!own) message.value = title.value.trim() ? `${title.value.trim()} in ${chosen().length ? namesOf(chosen()) : "your district"}. Report to the district office today.` : ""; };
+  const count = async () => {
+    const mine = ++number, districts = chosen();
+    reach = null; unsure(); write();
+    if (!districts.length) return who.replaceChildren(notice("info", "Choose a district to see who gets this."));
+    let r;
+    try { r = await api("POST", "/api/emergencies/reach", { districts }); } catch (e) { if (mine === number) who.replaceChildren(notice("warn", e.message)); return; }
+    if (mine !== number) return;
+    reach = r;
+    who.replaceChildren(notice(r.workers ? "info" : "warn", el("strong", {}, `${plural(r.workers, "health worker")} in ${namesOf(districts)}`),
+      el("p", {}, !boot.emailEnabled ? "Email is off, so nobody gets a message. The notice still shows on the calendar." : !r.workers ? "No worker is on record there." : !r.workersWithEmail ? "None of them has an email address yet, so they get no message." : r.workersWithEmail === r.workers ? "All of them get the message by email." : `${r.workersWithEmail} of them ${r.workersWithEmail === 1 ? "has" : "have"} an email address and ${r.workersWithEmail === 1 ? "gets" : "get"} the message.`),
+      r.organisations.length > 0 && el("p", {}, `Also for organisations with a campaign there soon: ${new Intl.ListFormat("en-GB").format(r.organisations)}.`),
+      boot.emailEnabled && el("p", {}, `${plural(r.addresses, "email")} in total.`)));
+  };
+  title.addEventListener("input", () => { unsure(); write(); });
+  message.addEventListener("input", () => { own = Boolean(message.value.trim()); unsure(); });
+  const kind = select(boot.emergencyKinds, "outbreak", { name: "kind", onchange: (e) => { title.placeholder = TITLES[e.target.value] ? `For example ${TITLES[e.target.value]}` : ""; } });
+  const node = form([
+    field("What kind of emergency?", kind), field("What has happened?", title, "A few words. Anyone who looks at the district sees them."),
+    districtPicker(state.district ? [state.district] : [], () => { touched = true; count(); }), who, field("Message", message), field("Show until", until, UNTIL_HINT), sure], "Send emergency alert", async (f) => {
+    const districts = chosen();
+    if (!districts.length) throw new Error("Choose at least one district");
+    if (!reach) throw new Error("Wait a moment until the number of people is shown");
+    if (!sure.childNodes.length) { // the first press only asks
+      sure.replaceChildren(notice("bad", el("strong", {}, `Send “${title.value.trim()}” to ${namesOf(districts)} now?`), el("p", {}, `${boot.emailEnabled ? `${plural(reach.addresses, "email")} will go out. ` : ""}It cannot be taken back.`)));
+      node.querySelector(".primary").textContent = "Yes, send it now";
+      sure.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    const r = await api("POST", "/api/emergencies", { kind: kind.value, title: title.value, message: message.value, until: until.value, districts });
+    await refresh(); $("dialog").close(); render();
+    toast([`Alert is out for ${namesOf(districts)}`, boot.emailEnabled && `${plural(r.emailed, "email")} sent`, r.failed && `${r.failed} could not be sent`].filter(Boolean).join(", "));
+  }, { foot: true });
+  node.querySelector(".primary").classList.add("danger");
+  node.addEventListener("change", (e) => { if (e.target.name === "districts") count(); });
+  openDialog("Emergency alert", el("p", { class: "muted" }, "Warns every health worker in a district at once, and organisations with a campaign there soon. These organisations see a red notice at the top of the calendar."), node);
+  count();
+};
+/** A new message, more districts or another last day. Whoever closed the notice sees it again. */
+const changeEmergencyDialog = (e) => {
+  let reach = { fresh: 0, told: 0 }, isWaiting = true, number = 0;
+  const message = el("textarea", { name: "message", rows: 3, required: true, maxlength: 300 }, e.message), until = untilInput(e.until), tell = el("input", { type: "checkbox", checked: true });
+  const again = el("label", { class: "tick", hidden: true }), who = el("div", { "aria-live": "polite" }), sure = el("div", { "aria-live": "polite" });
+  const chosen = () => [...node.querySelectorAll("[name=districts]:checked")].map((x) => x.value), isNew = () => message.value.trim() !== e.message;
+  const emails = () => reach.fresh + (isNew() && tell.checked ? reach.told : 0);
+  const draw = () => {
+    sure.replaceChildren(); node.querySelector(".primary").textContent = "Save changes";
+    again.hidden = !boot.emailEnabled || !reach.told || !isNew();
+    again.replaceChildren(tell, `Email the new message to everyone already warned (${reach.told})`);
+    who.replaceChildren(chosen().length && boot.emailEnabled && !isWaiting ? notice("info", reach.fresh ? `${plural(reach.fresh, "more email")} for ${namesOf(chosen())}. Whoever was already warned gets no second alert.` : `Nobody new to email in ${namesOf(chosen())}. The notice will show there too.`) : "");
+  };
+  const count = async () => {
+    const mine = ++number;
+    isWaiting = true; draw();
+    try { const r = await api("POST", "/api/emergencies/reach", { id: e.id, districts: [...e.districts, ...chosen()] }); if (mine === number) { reach = r; isWaiting = false; draw(); } } catch (x) { if (mine === number) who.replaceChildren(notice("warn", x.message)); }
+  };
+  const node = form([
+    field("Message", message), again, field("Show until", until, UNTIL_HINT),
+    e.districts.length < boot.districts.length && districtPicker([], () => { touched = true; count(); }, { without: e.districts, legend: "Add districts " }), who, sure], "Save changes", async () => {
+    if (isWaiting) throw new Error("Wait a moment until the number of people is shown");
+    if (boot.emailEnabled && emails() && !sure.childNodes.length) { // the first press only asks
+      sure.replaceChildren(notice("bad", el("strong", {}, `Send ${plural(emails(), "email")} now?`), el("p", {}, "It cannot be taken back.")));
+      node.querySelector(".primary").textContent = "Yes, save and send";
+      sure.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    const r = await api("POST", `/api/emergencies/${e.id}/change`, { message: message.value, until: until.value, districts: chosen(), tell: tell.checked });
+    await refresh(); $("dialog").close(); render();
+    toast(["The alert is changed", r.emailed && `${plural(r.emailed, "email")} sent`, r.failed && `${r.failed} could not be sent`].filter(Boolean).join(", "));
+  }, { foot: true, beside: [el("button", { type: "button", onclick: () => emergencyDetails(e) }, "Back")] });
+  message.addEventListener("input", draw); tell.addEventListener("change", draw);
+  node.addEventListener("change", (x) => { if (x.target.name === "districts") count(); });
+  openDialog("Change the alert", el("div", { class: "alert-card" }, icon("alert"), el("div", {}, el("strong", {}, e.title), el("div", {}, places(e.districts)))), node);
+  count();
+};
+const emergencyDetails = (e) => {
+  const near = campaigns.filter((c) => c.status !== "cancelled" && c.end >= boot.today && c.start <= addDays(boot.today, 60) && c.districts.some((d) => e.districts.includes(d))).sort((a, b) => a.start.localeCompare(b.start));
+  const tell = el("input", { type: "checkbox", checked: true }), isCoordinator = boot.org?.role === "coordinator";
+  const about = [el("div", { class: "alert-card" }, icon("alert"), el("div", {}, el("strong", {}, e.title), el("div", {}, `${places(e.districts)}, ${sinceText(e)}`))),
+    e.message && el("p", {}, `“${e.message}”`), e.by && el("p", { class: "muted" }, `Sent by ${e.by}.${e.workers === undefined ? "" : ` For ${plural(e.workers, "health worker")}, ${plural(e.emailed, "email")} sent.`}`),
+    isCoordinator && el("p", { class: "muted" }, `Shows until ${date(e.until)}, then goes away by itself.`),
+    isCoordinator && boot.emailEnabled && e.emailed > 0 && el("label", { class: "tick" }, tell, "When I end it, email everyone who was warned that it is over"),
+    near.length > 0 && section("Campaigns there soon", { count: near.length, lead: "Check whether these dates still work." }), near.length > 0 && cards(near.map((c) => campaignCard(c)))].filter(Boolean);
+  // The buttons stay in sight, however long the list is
+  openDialog("Emergency alert", !isCoordinator ? el("div", {}, about) : form(about, "End this alert", async () => {
+    const r = await api("POST", `/api/emergencies/${e.id}/end`, { tell: tell.checked });
+    await refresh(); $("dialog").close(); render(); toast(["The alert has ended", r.emailed && `${plural(r.emailed, "email")} sent`].filter(Boolean).join(", "));
+  }, { foot: true, beside: [el("button", { type: "button", onclick: () => changeEmergencyDialog(e) }, "Change")] }));
+};
+/** Notices closed on this page, with the district that was chosen then. A changed alert has another key, so it shows again. */
+const shutHere = new Map(), shutKey = (e) => JSON.stringify([boot.org?.id, e.id, e.message, e.until, e.districts]);
+let lastDistrict;
+/**
+ * Every notice can be closed. An organisation with a campaign there closes it for good, until a coordinator changes the alert.
+ * For others it is only out of the way: it is back when they choose the district again or open the calendar again.
+ */
+const closeEmergency = async (e) => {
+  const forGood = e.onTop && boot.org.role === "partner", key = shutKey(e), where = namesOf(e.districts);
+  if (forGood) { try { await api("POST", `/api/emergencies/${e.id}/close`, {}); } catch (x) { return toast(x.message); } }
+  shutHere.set(key, state.district || "");
+  if (forGood) await refresh();
+  render();
+  ($("emergencies").querySelector("button") || $("view")).focus({ preventScroll: true });
+  if (forGood) toast(`Closed for ${boot.org.name}. You are still warned when you choose ${where} or plan there.`);
+  else toast(boot.org?.role === "coordinator" ? `Hidden for now. The alert is still open. Choose ${where} to see it again.` : `Closed. It shows again when you choose ${where}.`, ["Show again", () => { shutHere.delete(key); render(); }]);
+};
+/** Red notices under the tabs: for those with a campaign there soon and for coordinators on every page, for others only while they look at the district. */
+const drawEmergencies = () => {
+  const district = state.district || "", isHere = (e) => !["import", "impact"].includes(state.tab) && e.districts.includes(district);
+  if (district !== lastDistrict) shutHere.forEach((_, key) => shutHere.set(key, "")); // choosing the district again shows it again
+  lastDistrict = district;
+  const list = boot.emergencies.filter((e) => { const shut = shutHere.get(shutKey(e)); return shut === undefined ? e.onTop || isHere(e) : isHere(e) && shut !== district; });
+  const box = $("emergencies"), line = (e) => el("button", { type: "button", class: "about", onclick: () => emergencyDetails(e) }, icon("alert"), el("strong", {}, `${e.title} in ${namesOf(e.districts)}`), el("span", {}, sinceText(e)), el("u", {}, "Details"));
+  box.hidden = !list.length;
+  box.replaceChildren(...list.slice(0, 2).map((e) => el("div", {}, line(e), el("button", { type: "button", class: "shut", title: "Close this notice", "aria-label": `Close this notice: ${e.title} in ${namesOf(e.districts)}`, onclick: () => closeEmergency(e) }, icon("close")))), list.length > 2 ? el("div", {}, el("button", { type: "button", class: "about", onclick: () => openDialog("Emergency alerts", el("div", { class: "alert-list" }, list.map(line))) }, el("u", {}, `Show all ${list.length} alerts`))) : "");
+};
+const emergencyNotes = (districts) => emergenciesIn(districts).map((e) => notice("bad", el("strong", {}, `Emergency: ${e.title} in ${namesOf(e.districts)}`), el("p", {}, "Ask the coordinator before you send teams there.")));
 
 /* ---------- untangle a month ---------- */
 const monthLabel = (month) => new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01`));
@@ -1426,7 +1615,6 @@ const views = {
     const list = campaigns.filter((c) => (!state.district || c.districts.includes(state.district)) && (!state.category || c.category === state.category) && (!org || c.org === org)).sort((a, b) => a.start.localeCompare(b.start));
     const at = (...phases) => list.filter((c) => phases.includes(phaseOf(c, boot.today)));
     const fits = (x) => (!state.category || x.category === state.category) && (!state.district || x.district === state.district) && (!isCoordinator || !org || x.org === org);
-    const mark = (x) => insights.sample === "some" && x.sample && " · Sample data";
     const all = (title, n, content) => el("button", { type: "button", class: "link", onclick: () => openDialog({ title, size: "large" }, content()) }, `Show all ${n}`);
     const closing = at("ended", "unclosed").filter(actsFor);
 
@@ -1434,7 +1622,7 @@ const views = {
     const ahead = isPartner ? "Before your next campaigns" : "Before the next campaigns";
     const next = list.filter((c) => c.lessons?.length && c.start > boot.today && c.status !== "cancelled");
     const lastTime = (x) => { const bar = el("i", {}); bar.style.width = `${Math.min(100, x.percent)}%`; return el("div", { class: "last-time" },
-      el("div", {}, el("strong", {}, districtName(x.district)), el("div", { class: "meter", "aria-hidden": "true" }, bar), el("small", { class: "muted" }, `${x.percent}% reached in ${monthText(x.end.slice(0, 7))}`, mark(x))),
+      el("div", {}, el("strong", {}, districtName(x.district)), el("div", { class: "meter", "aria-hidden": "true" }, bar), el("small", { class: "muted" }, `${x.percent}% reached in ${monthText(x.end.slice(0, 7))}`)),
       el("div", {}, x.cause && el("small", { class: "muted" }, x.cause), el("strong", { class: "todo" }, x.tip || "Look at the result before you plan."))); };
     const nextRow = (c) => el("li", {}, campaignLine(c, { extra: soonTag(c) }), el("div", { class: "last-times" }, c.lessons.map(lastTime)));
 
@@ -1443,7 +1631,7 @@ const views = {
     const order = (g) => (g.cover ? (g.mine ? 1 : 3) : coming(g) ? 0 : g.mine ? 1 : 2);
     const gaps = insights.gaps.filter(fits).sort((a, b) => order(a) - order(b)), open = gaps.filter((g) => !g.cover).length, ours = isPartner ? gaps.filter((g) => order(g) < 2 || byId(g.cover?.id)?.orgId === boot.org.id) : gaps;
     const gapRow = (g) => { const c = coming(g), isOurs = g.cover && byId(g.cover.id)?.orgId === boot.org?.id; return el("li", { class: `t-${typeOf(g.category)}` },
-      el("div", { class: "line" }, typeTile(g.category), el("div", {}, el("strong", { class: "name" }, g.missed), el("div", { class: "facts" }, el("span", {}, `${g.category}, ${districtName(g.district)}, ${monthText(g.month)}`), el("span", {}, g.mine ? "Your organisation" : g.org || "Another organisation", mark(g))))),
+      el("div", { class: "line" }, typeTile(g.category), el("div", {}, el("strong", { class: "name" }, g.missed), el("div", { class: "facts" }, el("span", {}, `${g.category}, ${districtName(g.district)}, ${monthText(g.month)}`), el("span", {}, g.mine ? "Your organisation" : g.org || "Another organisation")))),
       el("div", {}, g.cover ? tag("agreed", "Planned", "check") : tag("proposed", "Not covered", "alert"), el("small", { class: "muted" }, g.cover ? `${g.cover.org}: ${g.cover.name}, ${range(g.cover.start, g.cover.end)}` : g.mine && g.private ? "Only you and coordinators see this. Share the result, so that others can cover it." : "")),
       el("div", { class: "end" }, g.cover ? isOurs && el("button", { type: "button", class: "link", onclick: cover(g.key, null, "Taken back. Another campaign can cover these places.") }, "Take it back")
         : c ? el("button", { type: "button", onclick: cover(g.key, c.id, "Saved. We ask whether you reached these places when the campaign is over.") }, icon("check"), `Add to ${c.name}`)
@@ -1456,7 +1644,7 @@ const views = {
     const useful = plans.length ? told.filter((x) => plans.some((c) => sameType(c.category, x.category) || c.districts.includes(x.district))) : told;
     const resultCell = (x) => { if (!isOwn) return tag(...LEVEL[x.level]); const bar = el("i", {}); bar.style.width = `${Math.min(100, x.percent)}%`; return el("div", { class: "own-result" }, el("strong", {}, `${x.percent}%`), x.percent < WEAK && el("span", { class: "weak-mark" }, icon("alert"), "Weak"), el("div", { class: "meter", "aria-hidden": "true" }, bar), el("small", { class: "muted" }, `${number.format(x.reached)} of ${number.format(x.target)}`)); };
     const lessonTable = (rows) => el("table", { class: "agenda stack lessons" }, el("thead", {}, el("tr", {}, ["Campaign", "Result", "What was difficult", "What worked"].map((h) => el("th", { scope: "col" }, h)))), el("tbody", {}, rows.map((x) => el("tr", { class: `t-${typeOf(x.category)}` },
-      el("th", { scope: "row" }, el("div", { class: "line" }, typeTile(x.category), el("div", {}, el("span", { class: "name" }, `${x.category}, ${districtName(x.district)}`), el("div", { class: "facts" }, el("span", {}, monthText(x.month)), (!isOwn || isCoordinator) && el("span", {}, x.org || "Another organisation"), mark(x) && el("span", {}, "Sample data"))))),
+      el("th", { scope: "row" }, el("div", { class: "line" }, typeTile(x.category), el("div", {}, el("span", { class: "name" }, `${x.category}, ${districtName(x.district)}`), el("div", { class: "facts" }, el("span", {}, monthText(x.month)), (!isOwn || isCoordinator) && el("span", {}, x.org || "Another organisation"), isOwn && byId(x.campaign) && el("button", { type: "button", class: "link", "aria-label": `Report on ${byId(x.campaign).name}`, onclick: () => reportDialog(byId(x.campaign)) }, "Report"))))),
       el("td", { "data-label": "Result" }, resultCell(x)), el("td", { "data-label": "What was difficult" }, hardPart(x) || el("span", { class: "muted" }, "Nothing major")), el("td", { "data-label": "What worked" }, goodPart(x) || el("span", { class: "muted" }, "Not told"))))));
     const pick = (id, label, n) => el("button", { type: "button", "aria-pressed": String((lessonsFrom === "own") === (id === "own")), onclick: () => { lessonsFrom = id; render(); } }, `${label} (${n})`);
 
@@ -1466,7 +1654,7 @@ const views = {
     const listed = (found, row, title, first = found) => el("div", { class: "panel" }, first.length > 0 && el("ul", { class: "rows" }, first.slice(0, MOST_HERE).map(row)), found.length > Math.min(first.length, MOST_HERE) && all(title, found.length, () => el("ul", { class: "rows" }, found.map(row))));
 
     return [pageHead("Insights", "What earlier campaigns teach the next ones.", filterButton(), el("button", { onclick: () => print() }, icon("print"), "Print or save as PDF")),
-      el("p", { class: "muted" }, startsWithMine() && !state.org && ["Showing only your campaigns. ", el("button", { class: "link", onclick: () => go({ org: "*" }) }, "Show all"), " "], insights.sample && (insights.sample === "all" ? "Past results are sample data." : "Some past results are sample data.")),
+      startsWithMine() && !state.org && el("p", { class: "muted" }, "Showing only your campaigns. ", el("button", { class: "link", onclick: () => go({ org: "*" }) }, "Show all")),
       closing.length > 0 && notice("info", el("strong", {}, "Finished? Say how it went, so that the next campaign can learn from it. "), el("div", { class: "row" }, closing.slice(0, MOST_HERE).map((c) => el("button", { type: "button", onclick: () => detailsDialog(c) }, c.name)))),
       !boot.org && notice("info", el("button", { type: "button", class: "link", onclick: () => signInDialog() }, "Sign in"), " to see your own results. Verified organisations also see the lessons that others share."),
       boot.org && [section(ahead, { lead: "Less than 80% was reached there last time. Do this first." }), next.length ? listed(next, nextRow, ahead) : el("p", { class: "muted" }, "Nothing to prepare from earlier results.")],
@@ -1506,9 +1694,9 @@ const importing = createImport({
 /** The buttons at the top. A phone keeps the main one and puts the rest in a menu, so that the calendar starts higher. */
 const accountButtons = () => {
   const add = el("button", { class: "primary", "aria-label": "Add campaign", onclick: () => campaignDialog() }, icon("plus"), narrow.matches ? "Add" : "Add campaign");
-  const who = boot.org && el("button", { class: "who", title: "Your organisation", "aria-label": alertsWait() ? `${boot.org.name}, alert email not confirmed` : narrow.matches ? boot.org.name : null, onclick: profileDialog }, avatar(boot.org.name), alertsWait() && el("i", { class: "dot" }), !narrow.matches && el("span", {}, boot.org.name));
-  const others = [!boot.org && ["Sign in", () => signInDialog(), "user"], ["Import", importPage, "upload"], !canFollow() && ["Get alerts", () => shareDialog(), "bell"]].filter(Boolean);
-  if (!narrow.matches) return [who, ...others.map(([label, onclick, name]) => el("button", { onclick, "aria-label": label }, icon(name), el("span", {}, label))), add];
+  const who = boot.org && el("button", { class: "who", title: boot.org.name, "aria-label": alertsWait() ? `${boot.org.name}, alert email not confirmed` : boot.org.name, onclick: profileDialog }, avatar(boot.org.name), alertsWait() && el("i", { class: "dot" }), !narrow.matches && el("span", {}, boot.org.name));
+  const others = [!boot.org && ["Sign in", () => signInDialog(), "user"], ["Import", importPage, "upload"], !canFollow() && ["Get alerts", () => shareDialog(), "bell"], boot.org?.role === "coordinator" && ["Emergency alert", emergencyDialog, "alert"]].filter(Boolean);
+  if (!narrow.matches) return [who, ...others.map(([label, onclick, name]) => el("button", { class: name === "alert" ? null : "minor", onclick, "aria-label": label, title: label }, icon(name), el("span", {}, label))), add];
   const menu = el("div", { id: "menu", popover: "auto" }, others.map(([label, act, name]) => el("button", { onclick: () => { menu.hidePopover(); act(); } }, icon(name), label)));
   const open = el("button", { class: "dots square", "aria-label": "More actions", popovertarget: "menu" }, icon("dots"));
   menu.addEventListener("beforetoggle", () => { const r = open.getBoundingClientRect(); menu.style.top = `${r.bottom + scrollY + 4}px`; menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 210))}px`; });
@@ -1560,6 +1748,7 @@ const render = () => {
   $("account").replaceChildren(...accountButtons().filter(Boolean));
   $("ask").hidden = !boot.askEnabled;
   drawTabs();
+  drawEmergencies();
   const pick = (key, label, options) => field(label, select([["", "All"], ...options], filterValue(key), { onchange: (e) => go({ [key]: e.target.value || (key === "org" && startsWithMine() ? "*" : "") }) }));
   const day = (key, label) => field(label, el("input", { type: "date", value: state[key], onchange: (e) => go({ [key]: e.target.value, ...(key === "from" && e.target.value ? { month: e.target.value.slice(0, 7) } : {}) }) }));
   const none = ["impact", "import"].includes(state.tab) || (state.tab === "district" && !state.district);
