@@ -12,7 +12,7 @@ const RULE = {
   id: "R-RATE-01", tenantId: "st", version: 3, status: "ACTIVE", signal: "worker_deliveries", title: "Too many deliveries", params: { window_minutes: 10 },
   when: [{ metric: "deliveries_in_window", op: "GT", limit: 20 }], skipWhen: [], severity: "high", explanation: "e", innocentReason: "Entered together.",
 };
-const NO_SIGNAL = { ...RULE, id: "R-AREA-01", title: "Far away", status: "PAUSED", signal: null, when: [], params: {} };
+const NO_SIGNAL = { ...RULE, id: "R-SPOT-01", title: "Far away", status: "PAUSED", signal: null, when: [], params: {} };
 const SIGNAL = {
   code: "worker_deliveries", params: [{ name: "window_minutes", type: "INTEGER", min: 1, max: 240 }],
   metrics: [{ name: "deliveries_in_window", unit: "deliveries", min: 1, max: 1000 }],

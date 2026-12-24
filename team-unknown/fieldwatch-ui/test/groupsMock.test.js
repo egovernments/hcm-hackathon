@@ -15,7 +15,7 @@ const find = async (test) => group((await list()).Cases.find(test).id);
 const decide = (g, workflow, fields = {}) =>
   call("/case/v1/_update", { Case: { id: g.id, tenantId: g.tenantId, flags: g.flags.map(({ id, rowVersion }) => ({ id, rowVersion })), ...fields }, workflow });
 const sync = (c) => c.kind === "AREA" && c.ruleIds[0] === "R-SYNC-01";
-const hours = (c) => c.kind === "AREA" && c.ruleIds[0] === "R-HOURS-01";
+const spot = (c) => c.kind === "AREA" && c.ruleIds[0] === "R-SPOT-01";
 
 test("every open flag is in exactly one line, and all three headings are in use", async () => {
   for (const user of ["sup-aisha", "sup-ravi", "dist-meera", "cm-samuel"]) {
@@ -49,7 +49,7 @@ test("a group has one rule and area for many workers, or one worker with several
 });
 
 test("starting the review moves each flag, with its own history", async () => {
-  const g = await find(hours);
+  const g = await find(spot);
   expect(g.lane).toBe("QUICK_CHECK");
   const result = await decide(g, { action: "START_REVIEW" });
   expect(result).toMatchObject({ Skipped: [], TakenOut: [], Case: { status: "IN_REVIEW", openFlags: g.openFlags } });
@@ -68,7 +68,7 @@ test("dismissing many flags needs a look at the sample; a refused step changes n
 });
 
 test("a flag that was taken out stays open on its own; one that changed is left out and named", async () => {
-  const g = await find(hours);
+  const g = await find(spot);
   const [out, changed, ...rest] = g.flags;
   await call("/flag/v1/_update", { Flag: { id: changed.id, tenantId: g.tenantId, rowVersion: changed.rowVersion }, workflow: { action: "START_REVIEW" } });
   const result = await decide(g, { action: "START_REVIEW" }, { takeOut: [out.id] });
@@ -79,11 +79,11 @@ test("a flag that was taken out stays open on its own; one that changed is left 
 });
 
 test("a step that one flag refuses is undone for the others", async () => {
-  const g = await find(hours);
+  const g = await find(spot);
   await decide(g, { action: "START_REVIEW" });
   const now = await group(g.id);
   const [noted] = now.flags;
-  await call("/flag/v1/_update", { Flag: { id: noted.id, tenantId: g.tenantId, rowVersion: noted.rowVersion, context: { finding: "Early start." } } });
+  await call("/flag/v1/_update", { Flag: { id: noted.id, tenantId: g.tenantId, rowVersion: noted.rowVersion, context: { finding: "Given at the school." } } });
   await expect(decide(await group(g.id), { action: "CONFIRM" })).rejects.toMatchObject({ code: "MISSING_FIELD", fields: ["context.finding"] });
   expect((await group(g.id)).flags.every((f) => f.status === "IN_REVIEW")).toBe(true);
 });

@@ -19,8 +19,8 @@ export const GROUP_FLAGS = [
     rule: "R-SYNC-01", area: "d1/b1/a1/", from: 8 * 60 + 10, detected: "08:40",
     values: [25, 38.5, 27, 31, 44, 26.5, 29, 33.5, 25.5, 41, 28, 36, 30, 26, 47.5, 32, 27.5, 39, 34, 25, 29.5, 37, 28.5, 43],
   }),
-  // An early start before the market. Their phones sent the records later in the morning.
-  ...several(1131, 331, { rule: "R-HOURS-01", area: "d1/b1/a2/", from: 4 * 60 + 40, detected: "09:20", values: [5, 7, 6, 8, 5, 9, 6, 7] }),
+  // The medicine was given at a school, so many homes were recorded at one spot.
+  ...several(1131, 331, { rule: "R-SPOT-01", area: "d1/b1/a2/", from: 9 * 60 + 5, detected: "09:20", values: [21, 24, 23, 27, 22, 26, 23, 25] }),
   // Fast entries in ward 3, one of them more than twice the limit.
   ...several(1141, 341, { rule: "R-RATE-01", area: "d1/b1/a3/", from: 10 * 60 + 5, detected: "10:20", values: [21, 24, 44, 23, 29, 26] }),
   ...several(1151, 351, { rule: "R-LOAD-03", area: "d1/b2/a4/", from: 9 * 60, detected: "09:15", values: [3, 4, 3.5, 5, 3, 6, 4.5] }),
@@ -48,12 +48,13 @@ export const GROUP_FLAGS = [
   one(1189, "R-LOAD-02", 389, "d1/b2/a4/", 35, "09:15", "09:25"),
 
   one(1191, "R-SPOT-01", 391, "d1/b1/a3/", 26, "10:20", "10:30"),
+  one(1194, "R-RATE-01", 394, "d1/b1/a2/", 25, "09:50", "09:55"), // nobody started it, so it was reported
   one(1192, "R-AGE-01", 392, "d1/b1/a2/", 7, "10:05", "10:10"),
   one(1193, "R-COUNT-01", null, "d1/b2/a5/", 18, "09:40", "09:45"),
 
-  // The fifth decision about unusual hours. From five on, the past counts: most were dismissed, so these flags come under "Quick check".
+  // The fifth decision about many homes at one spot. From five on, the past counts: most were dismissed, so these flags come under "Quick check".
   {
-    ...one(1190, "R-HOURS-01", 390, "d1/b1/a1/", 6, "04:45", "06:10"),
-    actions: [{ at: "08:15", by: "sup-aisha", action: "DISMISS", reason_code: "APPROVED_HOURS", note: "The team lead approved an early start to avoid the heat." }],
+    ...one(1190, "R-SPOT-01", 390, "d1/b1/a1/", 24, "08:00", "08:05"),
+    actions: [{ at: "08:15", by: "sup-aisha", action: "DISMISS", reason_code: "OTHER", note: "The team gave the medicine at the clinic, as planned." }],
   },
 ];
