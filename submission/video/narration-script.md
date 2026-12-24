@@ -1,12 +1,8 @@
-# Narration script, ready to record
+# Narration script
 
 Length: 4 min 56 s. One voice, a team member telling a story to a colleague. No announcer voice.
 
-**The video carries a generated voice today** (a neural voice, `en-IN-NeerjaExpressiveNeural`), because no recording by a team member was available. To replace it with your own voice:
-
-1. Record each scene as its own file, named as the scene: `voice/hook.wav`, `voice/context.wav` and so on (`.m4a` and `.mp3` also work).
-2. Keep each recording at least 0.8 s shorter than the scene length given below.
-3. Run `python mux.py` in this folder. It lays each file at the start of its scene and writes the video again.
+The video carries a generated voice (a neural voice, `en-IN-NeerjaExpressiveNeural`), because no recording by a team member was available in time.
 
 How to read it: speak a little slower than feels natural. A full stop is a full pause. **Bold** in the notes marks the word to lean on.
 
