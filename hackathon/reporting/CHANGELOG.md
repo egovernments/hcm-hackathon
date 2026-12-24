@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Errors name the support team
+- An error on the screen says "Reference for support: DST Team" instead of the request id. Pointing at it shows the id, which finds the request in the service's log. The name is the text `HCM_RA_SUPPORT_TEAM`, so a deployment can change it in HCM's localisation.
+
 ### Demo video linked in the submission
 - Added: `SUBMISSION.md` links the demo video.
 

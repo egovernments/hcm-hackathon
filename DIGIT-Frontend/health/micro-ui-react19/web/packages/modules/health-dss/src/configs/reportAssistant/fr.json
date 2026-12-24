@@ -185,6 +185,7 @@
   "HCM_RA_ERR_FILE_EXPIRED": "Le fichier a expiré. Créez à nouveau le rapport.",
   "HCM_RA_ERR_TRY_AGAIN": "Le service est occupé. Réessayez dans un instant.",
   "HCM_RA_SUPPORT_REFERENCE": "Référence pour l'assistance",
+  "HCM_RA_SUPPORT_TEAM": "DST Team",
   "HCM_RA_SCHEDULE_ENDED": "Cette campagne est terminée : la planification n'est pas possible.",
   "HCM_RA_DESC_COVERAGE": "Cibles, personnes atteintes et écart restant, zone par zone.",
   "HCM_RA_DESC_BENEFICIARIES": "Une ligne par bénéficiaire et ce qu’il a reçu.",

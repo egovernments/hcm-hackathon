@@ -32,7 +32,7 @@ const AI_LIMITS = {
   TENANT_MONTHLY_COST: RA.ERR_AI_MONTH,
 };
 
-/** An error in words, with the reference to quote to support. */
+/** An error in words, with the team to turn to. Pointing at the team shows the id of the request, which finds it in the log. */
 const ErrorNote = ({ error, onRetry }) => {
   const { t } = useTranslation();
   if (!error) return null;
@@ -47,8 +47,8 @@ const ErrorNote = ({ error, onRetry }) => {
     <div className="ra-notice ra-error" role="alert">
       <p>{latestEnd ? fill(t(RA.SCHEDULE_ENDED_UNTIL), { date: latestEnd }) : t(text)}</p>
       {error.correlationId && (
-        <p className="ra-note">
-          {t(RA.SUPPORT_REFERENCE)}: {error.correlationId}
+        <p className="ra-note" title={error.correlationId}>
+          {t(RA.SUPPORT_REFERENCE)}: {t(RA.SUPPORT_TEAM)}
         </p>
       )}
       {onRetry && <Button variation="secondary" size="medium" label={t(RA.RETRY)} onClick={onRetry} />}

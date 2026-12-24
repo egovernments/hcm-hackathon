@@ -185,6 +185,7 @@
   "HCM_RA_ERR_FILE_EXPIRED": "The file has expired. Create the report again.",
   "HCM_RA_ERR_TRY_AGAIN": "The service is busy. Try again in a moment.",
   "HCM_RA_SUPPORT_REFERENCE": "Reference for support",
+  "HCM_RA_SUPPORT_TEAM": "DST Team",
   "HCM_RA_SCHEDULE_ENDED": "This campaign has ended, so it cannot be scheduled.",
   "HCM_RA_DESC_COVERAGE": "Targets, people reached and the gap left, area by area.",
   "HCM_RA_DESC_BENEFICIARIES": "One row for each beneficiary and what they received.",
