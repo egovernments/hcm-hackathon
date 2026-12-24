@@ -24,7 +24,7 @@ A field supervisor who looks after many health workers in one area. Today unusua
 
 | Item | Value |
 |---|---|
-| Address | Dashboard: `https://fieldwatch-ui-unknown.hack.digit.org`, sign in with the test login below. Engine API: host `fieldwatch-unknown.hack.digit.org`, open it over HTTPS. Every call is listed at `/docs`; `/health` shows `"data":"ready"` once the day has loaded |
+| Address | Dashboard: `https://fieldwatch-dashboard-unknown.hack.digit.org`, sign in with the test login below. Engine API: host `fieldwatch-unknown.hack.digit.org`, open it over HTTPS. Every call is listed at `/docs`; `/health` shows `"data":"ready"` once the day has loaded |
 | Test login | User `tester`, password `fw-demo-a83a52db`. A demo supervisor of one health facility: sign in with `POST /api/login`, or in `/docs` with Authorize after signing in. A demo user, not a real person: the flags come from a real, anonymised campaign day, and worker ids are hashed. This public login is never locked; every other one is |
 | Walk the journey | In `/docs`: `POST /api/login` with `{"user_id": "tester", "password": "..."}`, then choose Authorize and paste the `token` from the answer (outside `/docs`, send it as `Authorization: Bearer <token>`). Next `GET /api/flags?status=NEW`, `GET /api/flags/{id}`, and `POST /api/flags/{id}/transition` four times with the actions `START_REVIEW`, `CONFIRM`, `RECORD_ACTION` and `CLOSE`. `/docs` has a ready example for each step. Send the flag's current `row_version` each time: 1 for a new flag, then one higher after each step. `CONFIRM` also needs `context.finding`, `RECORD_ACTION` needs `context.action_type` such as `CALL`, and `CLOSE` needs `context.outcome` |
 | Code | Engine `team-unknown/fieldwatch`, dashboard `team-unknown/fieldwatch-ui` |
@@ -36,7 +36,7 @@ Check that it is up:
 HOST=fieldwatch-unknown.hack.digit.org
 curl -s "https://$HOST/health"      # {"data":"ready","status":"UP"}
 curl -sL -o /dev/null -w "%{http_code}\n" "https://$HOST/docs"      # 200, the page with every call
-curl -s "https://fieldwatch-ui-unknown.hack.digit.org/health"      # the same answer, through the dashboard
+curl -s "https://fieldwatch-dashboard-unknown.hack.digit.org/health"      # the same answer, through the dashboard
 ```
 
 ## Status
@@ -68,7 +68,7 @@ curl -s "https://fieldwatch-ui-unknown.hack.digit.org/health"      # the same an
 | Daily summary email at 07:00 and 19:00, switched off for now: new flags since the last one, what was handled, what is open and what is due, for each supervisor's own areas. Counts only, never a worker. In the look of HCM, with the banner, headings, colours and footer as settings | Works on a laptop through HCM's own `egov-notification-mail` and a test inbox, on the 61 flags of the demo team. No real mail server is connected on the sandbox yet |
 | Email to the field supervisor about new high priority flags, with a link to each flag and to the dashboard. For now nobody else gets emails | Works on a laptop with made-up flags. The sandbox needs a mail server in its settings (`FIELDWATCH_SMTP_HOST`) |
 | Email to district supervisors and campaign managers about flags that were not handled in time, switched off for now (30 seconds, 1 or 2 minutes in the demo; 12, 24 or 48 hours in a real campaign), with links to the dashboard. The district supervisor is asked to follow up. The campaign manager gets it for information. Both read that a penalty for the field supervisor is optional, and never for a field worker | Works on a laptop with made-up flags and a stand-in mail server. The sandbox needs a mail server in its settings (`FIELDWATCH_SMTP_HOST`) |
-| React dashboard | Works on the sandbox at `https://fieldwatch-ui-unknown.hack.digit.org`, on the live engine: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
+| React dashboard | Works on the sandbox at `https://fieldwatch-dashboard-unknown.hack.digit.org`, on the live engine: sign-in, flag list, flag card and every move. The map, rules, replay and scoreboard screens wait for engine calls |
 | AI insights: patterns across flags, with a supervisor accepting or rejecting each one | Works on the sandbox with Claude (`claude-opus-5-5`), which sees only masked flags. The dashboard has no screen for it yet |
 | Suggested limits and new rules after a campaign: the engine counts, an AI agent chooses from masked counts, and the campaign manager accepts or rejects. An accepted one is saved as a rule draft and starts with the next campaign | Works on a laptop, on made-up campaigns with Claude (`claude-opus-5-5`). The agent and the engine that do this are on the sandbox, but no campaign has ended there yet |
 | AI agent: a separate service (`team-unknown/fieldwatch-agent`) that reads only masked data. It also writes advice for the start of the day and suggests which flags to look at first. Without it the engine uses its own texts and the usual order | Works on the sandbox with Claude (`claude-opus-5-5`): the engine sent it the masked flags of the demo team and stored its answer. The suggested order is saved but hidden until `FIELDWATCH_AGENT_SHOW_FLAG_ORDER=true` |
