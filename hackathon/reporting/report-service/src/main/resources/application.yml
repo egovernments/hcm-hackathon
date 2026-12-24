@@ -71,7 +71,7 @@ report:
       max-entries: ${REPORT_SCOPE_CACHE_MAX_ENTRIES:10000}
   notifications:
     poll-seconds: ${REPORT_NOTIFICATIONS_POLL_SECONDS:60}
-    channels: ${REPORT_NOTIFICATIONS_CHANNELS:IN_APP,EMAIL}
+    channels: ${REPORT_NOTIFICATIONS_CHANNELS:IN_APP}
     max-recipients: ${REPORT_NOTIFICATIONS_MAX_RECIPIENTS:500}
     retry:
       attempts: ${REPORT_NOTIFICATIONS_RETRY_ATTEMPTS:2}
@@ -84,6 +84,8 @@ report:
     stock-days: ${REPORT_INSIGHTS_STOCK_DAYS:7}
     ended-days: ${REPORT_INSIGHTS_ENDED_DAYS:90}
     stale-after: ${REPORT_INSIGHTS_STALE_AFTER:PT36H}
+    min-users: ${REPORT_INSIGHTS_MIN_USERS:3}
+    usage-per-rule: ${REPORT_INSIGHTS_USAGE_PER_RULE:2}
   llm:
     api-key: ${ANTHROPIC_API_KEY:}
     base-url: ${REPORT_LLM_BASE_URL:}
@@ -131,6 +133,8 @@ report:
     retry-delay: ${REPORT_RUN_RETRY_DELAY:PT5S}
     retry-multiplier: ${REPORT_RUN_RETRY_MULTIPLIER:2.0}
     leftover-age: ${REPORT_RUN_LEFTOVER_AGE:PT24H}
+  schedule:
+    after-end-days: ${REPORT_SCHEDULE_AFTER_END_DAYS:30}
   filestore:
     adapter: ${REPORT_FILESTORE_ADAPTER:}
     idle-timeout: ${REPORT_FILESTORE_IDLE_TIMEOUT:60s}

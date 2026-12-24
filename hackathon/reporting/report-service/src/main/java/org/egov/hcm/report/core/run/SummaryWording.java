@@ -32,11 +32,14 @@ class SummaryWording {
         }
         try {
             String text = Grounding.plain(llm.ask(Task.WORDING, SYSTEM, summary.getText(), List.of()).text(), Integer.MAX_VALUE);
-            if (!text.isEmpty() && text.length() <= Math.min(RunSummarizer.MAX_LENGTH, 2 * summary.getText().length())
-                    && Grounding.numbers(text).equals(Grounding.numbers(summary.getText()))) {
+            String source = summary.getText();
+            // A reply that asks, or that only lists the numbers, talks about the summary instead of rewording it.
+            boolean chatter = text.contains("?") && !source.contains("?") || 2 * text.length() < source.length();
+            if (!chatter && text.length() <= Math.min(RunSummarizer.MAX_LENGTH, 2 * source.length())
+                    && Grounding.numbers(text).equals(Grounding.numbers(source))) {
                 return new RunSummary(text, SourceEnum.MODEL);
             }
-            log.info("model summary left out: its numbers or length do not match");
+            log.info("model summary left out: its numbers or length do not match, or it asks something");
         } catch (RuntimeException e) {
             log.warn("model summary left out cause={}", e.getClass().getSimpleName());
         }

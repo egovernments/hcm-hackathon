@@ -4,6 +4,8 @@ import { Tag, Button, Card, SummaryCardFieldPair, Divider } from "@egovernments/
 import { useNavigate } from "react-router-dom";
 import { convertEpochToNewDateFormat } from "../utils/convertEpochToNewDateFormat";
 import { I18N_KEYS } from "../utils/i18nKeyConstants";
+import { campaignLink } from "../services/reportAssistant/campaign";
+import { reportServiceUrl } from "../services/reportAssistant/reportService";
 
 // function to generate tags
 const getTagElements = (rowData) => {
@@ -44,7 +46,7 @@ const getActionButtons = (rowData, tabData, navigate, t, boundaryCodeResponse, c
     size: "medium",
     onClick: () =>
       navigate(
-        `/${window?.contextPath}/employee/dss/campaign-reports?campaignNumber=${rowData?.referenceID}&campaignName=${encodeURIComponent(rowData?.name || "")}`
+        campaignLink(reportServiceUrl(window.globalConfigs) ? "report-assistant" : "campaign-reports", rowData?.referenceID, rowData?.name)
       ),
     icon: "Visibility",
     variation: "secondary",

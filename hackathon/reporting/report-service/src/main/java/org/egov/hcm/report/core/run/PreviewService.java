@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import org.egov.hcm.report.core.config.Messages;
 import org.egov.hcm.report.core.config.TemplateCatalog;
 import org.egov.hcm.report.core.config.TemplateCatalog.Column;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterRef;
@@ -40,6 +41,7 @@ import org.egov.hcm.report.model.SpecPatch;
 import org.egov.hcm.report.model.Suggestion;
 import org.egov.hcm.report.model.SuggestionKind;
 import org.egov.hcm.report.port.ConfigPort;
+import org.egov.hcm.report.port.LocalizationPort;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -51,8 +53,10 @@ public class PreviewService {
     private final ConfigPort config;
 
     private final QueryBuilder queries;
+    private final LocalizationPort localization;
 
-    public PreviewService(ReportPlanner planner, ConfigPort config, QueryBuilder queries) {
+    public PreviewService(ReportPlanner planner, ConfigPort config, QueryBuilder queries, LocalizationPort localization) {
+        this.localization = localization;
         this.queries = queries;
         this.planner = planner;
         this.config = config;
@@ -65,8 +69,10 @@ public class PreviewService {
                 .orElseThrow(() -> ReportException.invalidSpec("The report has no such sheet.", Map.of("field", "sheetKey")));
         List<OutputColumn> columns = shown.columns().stream().filter(c -> !c.hidden()).toList();
         Masking masking = new Masking(plan.spec().scope(), shown.sheet(), shown.columns());
+        Map<String, String> labels = labels(plan.spec(), columns);
         List<ColumnInfo> infos = columns.stream().map(c -> new ColumnInfo(c.code(),
                 config.column(c.code()).orElseThrow().labelCode(), type(c.type()), masking.mayHide(c))
+                .label(SpecResolver.BOUNDARY.equals(c.code()) ? RunExecutor.areaHeading(labels, c.labelCode()) : RunExecutor.label(labels, c.labelCode()))
                 .repeatValue(c.repeatValue())).toList();
         List<List<Object>> samples = new ArrayList<>();
         for (int row = 0; row < Math.min(config.limits().previewSampleRows(), CONTRACT_MAX_SAMPLE_ROWS); row++) {
@@ -82,6 +88,14 @@ public class PreviewService {
                 .explainCode(plan.spec().explainCode())
                 .query(queries.rows(plan.spec(), shown.sheet(), null).sql())
                 .advisory(plan.large() || plan.overFormatLimit() ? advisory(plan, shown) : null);
+    }
+
+    private Map<String, String> labels(ResolvedSpec spec, List<OutputColumn> columns) {
+        try {
+            return localization.labels(spec.scope().tenantId(), spec.locale(), columns.stream().map(OutputColumn::labelCode).distinct().toList());
+        } catch (ReportException e) {
+            return Messages.of(spec.locale());
+        }
     }
 
     static int count(long rows) {

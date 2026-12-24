@@ -156,6 +156,7 @@ While running, `stage` is one of `QUERYING`, `WRITING`, `PACKAGING`, `UPLOADING`
 4. `schedules/_cancel` stops future runs. `reports/_cancel` stops a run in flight.
 5. A repeating schedule stops at the campaign end date. The dispatcher reads that date again at each due time, so an extended campaign keeps its schedules.
 6. A user may set an earlier `endDate`, never a later one. The schedule shows `effectiveEndDate` and `endReason`.
+7. Every type also works for a campaign that has ended, for late-synced data. A repeating one then needs an `endDate` at most a configured number of days ahead (30) and stops there. The data is not limited by date.
 
 Schedule types are a table of "next run" functions: `NOW`, `ONCE`, `DAILY`, `WEEKLY`, `MONTHLY`. A new type is one entry.
 
@@ -192,7 +193,7 @@ Events that notify: report ready, report failed, schedule suspended, report shar
 |---|---|---|
 | In-app | A row in our store, returned by `notifications/_search` | Demo |
 | Desktop | The UI raises a browser notification for each new in-app row while the page is open | Demo |
-| Email, SMS | DIGIT notification topics | Demo as a logged message; live at integration |
+| Email, SMS | DIGIT notification topics | Not offered; live at integration |
 | Desktop when the page is closed | Web push through a service worker, or the platform's push service | Design only |
 | WhatsApp | No standard send channel | Design only |
 
@@ -202,6 +203,7 @@ Events that notify: report ready, report failed, schedule suspended, report shar
 4. `notifications/_acknowledge` marks rows as read.
 
 - Channels are a registry, like formats: a new channel is one entry.
+- A channel that fails or is not available fails alone; the in-app entry is always written. A logged message is not a delivery.
 - A notification carries a title code, a short text and an object reference. It never carries figures or personal data.
 - Recipients are resolved on the server; a user only ever reads their own rows.
 - Which channels a role may use, and the defaults, are configuration.
@@ -469,7 +471,7 @@ Output formats are a registry of writers. A new format is one entry.
 | A-3 | An HRMS jurisdiction at the top level means the whole of the campaign the user selects, inside their own tenant. Codes are not compared at that level, because one country can have several codes | Compare codes at the top level too; users with another code are then refused |
 | A-4 | Reporting marts in the team workspace are not readable by the app account | Demo reads the standard marts and entity tables |
 | A-5 | Five synthetic sample rows are enough for the preview table | Change the configured count |
-| A-6 | A user may end a repeating schedule earlier than the campaign end, never later | Remove `endDate` from the request |
+| A-6 | A user may end a repeating schedule earlier than the campaign end, never later. Once the campaign has ended, a repeating schedule needs an end date at most 30 days ahead (configuration), and its data is not limited by date | Set `REPORT_SCHEDULE_AFTER_END_DAYS` to another number of days |
 | A-7 | The root project of a project tree is the campaign, and the tree has the same levels as the boundary hierarchy | A campaign with another shape needs its own campaign and boundary source |
 | A-8 | A user with no mapped role may see coverage without personal data | Remove the default entry from the role mapping; those users are then refused |
 | O-1 | Address of the DIGIT sandbox | Needed only for integration |

@@ -280,11 +280,11 @@ class ChatTests {
         model("answer_question", coverage("filters", List.of(filter("boundary_level", List.of("DISTRICT"))), "column", "coverage_pct", "ask", "LOWEST"));
         JsonNode lowest = say(national, session, "Which district has the lowest coverage?");
         assertThat(lowest.get("type").asString()).isEqualTo("answer");
-        assertThat(lowest.get("text").asString()).matches(".+ has the lowest coverage percentage in cycle \\d+: \\d+\\.\\d%\\..*");
+        assertThat(lowest.get("text").asString()).matches("Coverage % in cycle \\d+ is lowest in .+: \\d+\\.\\d%\\..*");
         assertThat(lowest.at("/actions/0/action").asString()).isEqualTo("GENERATE_REPORT");
-        assertThat(sent.getFirst().toString()).doesNotContain("coverage percentage");
+        assertThat(sent.getFirst().toString()).doesNotContain("Coverage % in cycle");
         model("answer_question", coverage("column", "reached", "ask", "OVERALL"));
-        assertThat(say(national, session, "how many reached overall").get("text").asString()).matches("Overall reached in cycle \\d+: \\d+\\.");
+        assertThat(say(national, session, "how many reached overall").get("text").asString()).matches("Reached overall in cycle \\d+: \\d+\\.");
     }
 
     static Map<String, Object> filter(String key, List<String> values) {
