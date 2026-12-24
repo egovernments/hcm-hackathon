@@ -5,11 +5,11 @@ import { RA } from "../../../configs/reportAssistant/keys";
 import useConversation from "../../../hooks/reportAssistant/useConversation";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import { loadAreas, withNames } from "../../../services/reportAssistant/areas";
-import { forTags } from "../../../services/reportAssistant/ask";
+import { forTags, lastWeek } from "../../../services/reportAssistant/ask";
 import { chosenFormat, lastPreview } from "../../../services/reportAssistant/chat";
 import { now } from "../../../services/reportAssistant/clock";
 import { findingsFor, withTile } from "../../../services/reportAssistant/guide";
-import { areaCodeOf, datesOf, toReport } from "../../../services/reportAssistant/liveData";
+import { areaCodeOf, datesOf, patchOf, toReport } from "../../../services/reportAssistant/liveData";
 import { ALL, requestOf, SAME, startingChoices, wrongChoice } from "../../../services/reportAssistant/required";
 import { applyPatch, buildSpec, runnable, withColumns, withKept } from "../../../services/reportAssistant/reportSpec";
 import { Question, Tags } from "../ConversationPane";
@@ -72,7 +72,8 @@ const Workspace = ({ client, context, template, report, areas, findings, choice,
     [context, template, locale, areaCode, cycle, from, to, kept, sameArea, several],
   );
 
-  const question = <Question conversation={conversation} campaign={{ start: context.campaignStartDate, end: context.campaignEndDate }} />;
+  const campaign = { start: context.campaignStartDate, end: context.campaignEndDate };
+  const question = <Question conversation={conversation} campaign={campaign} />;
   /** The assistant is told what the tags and columns say. No file type is sent, as none is chosen yet. */
   const send = (message, shown) => thread.chat.send({ spec: withColumns(specFor(), template, columns), ...message }, shown);
   /** "All areas" or "Whole campaign" on a tag is an answer, which a request does not show. */
@@ -83,16 +84,17 @@ const Workspace = ({ client, context, template, report, areas, findings, choice,
     const spec = specFor(template.formats.find((item) => context.formats.includes(item)));
     askFor(tile ? withTile(spec, template, columns, tile) : withColumns(spec, template, columns), { said: t(tile?.label || RA.CREATE_REPORT) });
   };
-  /** While the thread asks, a tag asks there too. */
-  const change = (prompt) => {
-    if (!flow) conversation.change(prompt);
-    else if (talked && !thread.chat.busy) thread.chat.steps.edit(prompt.id);
+  /** While the thread asks, what is picked on a tag is an answer there, and the thread goes on from it. */
+  const pick = (id, value, range) => {
+    if (flow) thread.chat.steps.answer(id, patchOf({ id, value, range }, areas, now(), lastWeek(context, now())));
+    else conversation.pick(id, value, range);
   };
+  const tags = { ...conversation, pick, disabled: Boolean(flow) && (!talked || thread.chat.busy) };
 
   return (
     <div className="ra-split">
       <section className="ra-chat" aria-label={t(RA.CONVERSATION)}>
-        <Tags report={report} conversation={{ ...conversation, change }} />
+        <Tags report={report} conversation={tags} campaign={campaign} />
         {thread ? (
           <ChatThread
             {...thread}
@@ -110,7 +112,7 @@ const Workspace = ({ client, context, template, report, areas, findings, choice,
               />
             }
           >
-            {!flow && (conversation.asking || needsDates) && question}
+            {!flow && needsDates && question}
           </ChatThread>
         ) : (
           <div className="ra-thread" aria-live="polite">

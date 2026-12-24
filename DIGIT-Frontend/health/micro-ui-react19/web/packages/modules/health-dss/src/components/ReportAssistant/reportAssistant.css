@@ -1125,18 +1125,47 @@
 .ra-tags:empty {
   display: none;
 }
-.ra .ra-tags button {
-  border: 1px solid #c84c0e;
+.ra-tag {
+  position: relative;
+}
+.ra-tag .ra-select {
+  min-width: 0;
+}
+.ra .ra-tag .ra-select > button {
+  gap: 0.375rem;
+  min-height: 0;
+  padding: 0.25rem 0.75rem;
+  border-color: #c84c0e;
   border-radius: 999px;
   background: #fbeee8;
   color: #a83f0b;
-  font: inherit;
   font-size: 0.875rem;
-  padding: 0.25rem 0.75rem;
-  cursor: pointer;
 }
-.ra-tags span {
+.ra .ra-tag .ra-select > button:disabled {
+  opacity: 0.6;
+}
+.ra-tag button > span:first-child {
   color: #505a5f;
+}
+/* Both open over the thread, right under the tag. */
+.ra-tag .ra-select ul {
+  width: max-content;
+  max-width: 20rem;
+}
+.ra-tag .ra-select li {
+  white-space: normal;
+}
+.ra-tag-dates {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: 24rem;
+}
+.ra-tag-dates .ra-bubble {
+  max-width: none;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
 }
 .ra-waiting {
   display: flex;

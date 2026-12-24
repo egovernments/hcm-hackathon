@@ -2,7 +2,7 @@
 import { RA } from "../../configs/reportAssistant/keys";
 import { isoDay } from "../../components/ReportAssistant/format";
 import { now as clockNow } from "./clock";
-import { offersAll } from "./required";
+import { ALL, offersAll } from "./required";
 import { ACTIVE_STATUSES, labelOf, templateName, readable } from "./reportSpec";
 
 const DAY_MS = 86400000;
@@ -38,6 +38,13 @@ export const datesOf = ({ period, range }, now = new Date()) => {
 };
 
 export const areaCodeOf = (answers, areas) => areas.find((area) => (area.label || area.code) === answers.area)?.code;
+
+/** An answer picked on a tag, as the thread's own steps keep it. `week` is the campaign's own last 7 days, if it has begun. */
+export const patchOf = ({ id, value, range }, areas, now, week) => {
+  if (id === "area") return { area: value === RA.OPT_CAMPAIGN ? ALL : areaCodeOf({ area: value }, areas) };
+  const { from = "", to = "" } = (value === RA.OPT_WEEK && week) || datesOf({ period: value, range }, now);
+  return { period: from ? RA.OPT_CUSTOM : RA.OPT_CAMPAIGN, from, to };
+};
 
 /** The preview's rows by column code. A column repeated per area level is joined into one. */
 /* The preview's rows are made up: "BND_DISTRICT_1" reads "District 1", "SAMPLE_USERNAME_1" reads "Username 1". */

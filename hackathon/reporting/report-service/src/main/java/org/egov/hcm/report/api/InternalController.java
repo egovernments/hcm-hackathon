@@ -11,6 +11,7 @@ import org.egov.hcm.report.core.run.RunMapper;
 import org.egov.hcm.report.core.run.RunNotifier;
 import org.egov.hcm.report.core.run.RunService;
 import org.egov.hcm.report.core.run.ScheduleDispatcher;
+import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.DispatchRequest;
 import org.egov.hcm.report.model.DispatchResponse;
 import org.egov.hcm.report.model.DispatchResponseDispatchedInner;
@@ -18,12 +19,17 @@ import org.egov.hcm.report.model.ExecuteRunRequest;
 import org.egov.hcm.report.model.InsightRefreshRequest;
 import org.egov.hcm.report.model.InsightRefreshResponse;
 import org.egov.hcm.report.model.RunResponse;
+import org.egov.hcm.report.store.RunRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class InternalController implements InternalApi {
+
+    private static final Logger log = LoggerFactory.getLogger(InternalController.class);
 
     private final RunExecutor executor;
     private final RunService runs;
@@ -34,10 +40,12 @@ public class InternalController implements InternalApi {
     private final AlertChecker alerts;
     private final boolean demonstration;
     private final Clock clock;
+    private final RunRepository runRepository;
 
     public InternalController(RunExecutor executor, RunService runs, RunMapper mapper, ScheduleDispatcher dispatcher, RunNotifier notifier,
-            InsightRefresher insights, AlertChecker alerts, Clock clock,
+            InsightRefresher insights, AlertChecker alerts, Clock clock, RunRepository runRepository,
             @Value("${report.clock.start:}") String clockStart) {
+        this.runRepository = runRepository;
         this.demonstration = !clockStart.isBlank();
         this.alerts = alerts;
         this.insights = insights;
@@ -74,9 +82,35 @@ public class InternalController implements InternalApi {
 
     @Override
     public ResponseEntity<InsightRefreshResponse> refreshInsights(InsightRefreshRequest request) {
-        alerts.check(request.getTenantId(), request.getContextId());
-        InsightRefresher.Result result = insights.refresh(request.getTenantId(), request.getContextId(), request.getBoundaryCode());
+        InsightRefresher.Result result = request.getTenantId() == null ? refreshReported(request.getBoundaryCode())
+                : refresh(request.getTenantId(), request.getContextId(), request.getBoundaryCode());
         return ResponseEntity.ok(new InsightRefreshResponse(Responses.ok(request.getRequestInfo()), result.computed(), result.stale(),
                 clock.instant().atOffset(ZoneOffset.UTC)));
+    }
+
+    private InsightRefresher.Result refresh(String tenantId, String contextId, String boundaryCode) {
+        alerts.check(tenantId, contextId);
+        return insights.refresh(tenantId, contextId, boundaryCode);
+    }
+
+    private InsightRefresher.Result refreshReported(String boundaryCode) {
+        int computed = 0;
+        int stale = 0;
+        RuntimeException failed = null;
+        for (RunRepository.Campaign campaign : runRepository.reportedCampaigns()) {
+            try {
+                InsightRefresher.Result result = refresh(campaign.tenantId(), campaign.contextId(), boundaryCode);
+                computed += result.computed();
+                stale += result.stale();
+            } catch (RuntimeException e) {
+                log.warn("insights context={} not refreshed cause={}", campaign.contextId(),
+                        e instanceof ReportException known ? known.code() : e.getClass().getSimpleName());
+                failed = failed == null ? e : failed;
+            }
+        }
+        if (failed != null && computed == 0) {
+            throw failed;
+        }
+        return new InsightRefresher.Result(computed, stale);
     }
 }

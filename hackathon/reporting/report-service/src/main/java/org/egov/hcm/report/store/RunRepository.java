@@ -20,8 +20,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class RunRepository {
 
     private static final int REASON_MAX = 500;
-    private static final String VISIBLE = "tenant_id = :tenant AND context_id = :context"
-            + " AND (owner_uuid = :caller OR (:shared AND scope_key = :scopeKey AND NOT private))";
+    private static final String MINE = "owner_uuid = :caller";
+    private static final String MINE_OR_SHARED = "(owner_uuid = :caller OR id IN (:sharedIds))";
+    private static final String VISIBLE = visible(MINE);
     private static final String OWN = "tenant_id = :tenant AND owner_uuid = :caller";
     private static final String HELD = " WHERE id = :id AND tenant_id = :tenant AND attempt_id IS NOT DISTINCT FROM CAST(:attempt AS uuid)";
     private static final String RUNNING = HELD + " AND status = 'RUNNING'";
@@ -57,7 +58,10 @@ public class RunRepository {
     public record Query(
             String tenantId, String contextId, UUID caller, String scopeKey, HistoryVisibility historyVisibility,
             List<UUID> ids, List<String> statuses, String templateCode, UUID scheduleId, boolean mine,
-            Instant createdFrom, Instant createdTo, int limit, int offset) {
+            Instant createdFrom, Instant createdTo, int limit, int offset, List<UUID> sharedIds) {
+    }
+
+    public record Campaign(String tenantId, String contextId) {
     }
 
     public record Usage(String templateCode, int runs) {
@@ -125,6 +129,16 @@ public class RunRepository {
                 .query(this::map).optional();
     }
 
+    private static String visible(String mine) {
+        return "tenant_id = :tenant AND context_id = :context AND (" + mine + " OR (:shared AND scope_key = :scopeKey AND NOT private))";
+    }
+
+    public List<Run> sharedWith(String tenant, String contextId, UUID recipient) {
+        return jdbc.sql("SELECT * FROM report_run WHERE tenant_id = :tenant AND context_id = :context AND id IN "
+                        + "(SELECT run_id FROM report_share WHERE tenant_id = :tenant AND recipient_uuid = :recipient)")
+                .param("tenant", tenant).param("context", contextId).param("recipient", recipient).query(this::map).list();
+    }
+
     public Optional<Run> findForExecution(UUID id, String tenant) {
         return jdbc.sql("SELECT * FROM report_run WHERE id = :id AND tenant_id = :tenant")
                 .param("id", id).param("tenant", tenant).query(this::map).optional();
@@ -136,9 +150,17 @@ public class RunRepository {
                 .param("seconds", seconds).param("limit", limit).query(this::map).list();
     }
 
+    public List<Campaign> reportedCampaigns() {
+        return jdbc.sql("SELECT DISTINCT tenant_id, context_id FROM report_run WHERE status = 'COMPLETED' ORDER BY tenant_id, context_id")
+                .query((rs, row) -> new Campaign(rs.getString("tenant_id"), rs.getString("context_id"))).list();
+    }
+
     public Page<Run> search(Query q) {
-        StringBuilder where = new StringBuilder(q.contextId() == null ? OWN : VISIBLE);
+        boolean withShared = q.contextId() != null && q.sharedIds() != null && !q.sharedIds().isEmpty();
+        String mine = withShared ? MINE_OR_SHARED : MINE;
+        StringBuilder where = new StringBuilder(q.contextId() == null ? OWN : visible(mine));
         Map<String, Object> params = new HashMap<>();
+        if (withShared) params.put("sharedIds", q.sharedIds());
         params.put("tenant", q.tenantId());
         params.put("context", q.contextId());
         params.put("caller", q.caller());
@@ -160,7 +182,7 @@ public class RunRepository {
             where.append(" AND schedule_id = :scheduleId");
             params.put("scheduleId", q.scheduleId());
         }
-        if (q.mine()) where.append(" AND owner_uuid = :caller");
+        if (q.mine()) where.append(" AND ").append(mine);
         if (q.createdFrom() != null) {
             where.append(" AND created_at >= :createdFrom");
             params.put("createdFrom", Db.ts(q.createdFrom()));
