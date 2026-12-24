@@ -23,7 +23,7 @@ public class LlmCallRepository {
     }
 
     public record Total(String key, long calls, long inputTokens, long outputTokens, long cacheReadTokens, long cacheWriteTokens,
-            long costMicroUsd, long fallbackCalls, long failedCalls) {
+            long costMicroUsd, long fallbackCalls, long failedCalls, long refusedCalls) {
     }
 
     private static final Map<String, String> GROUPS = Map.of(
@@ -89,13 +89,15 @@ public class LlmCallRepository {
             params.put("to", Db.ts(q.to()));
         }
         long total = jdbc.sql("SELECT count(DISTINCT " + key + ") FROM llm_call WHERE " + where).params(params).query(Long.class).single();
-        List<Total> items = jdbc.sql("SELECT " + key + " AS key, count(*) AS calls, sum(input_tokens) AS input, sum(output_tokens) AS output,"
+        List<Total> items = jdbc.sql("SELECT " + key + " AS key, count(*) FILTER (WHERE status <> 'REFUSED_QUOTA') AS calls, sum(input_tokens) AS input, sum(output_tokens) AS output,"
                 + " sum(cache_read_tokens) AS cache_read, sum(cache_write_tokens) AS cache_write, sum(cost_micro_usd) AS cost,"
-                + " count(*) FILTER (WHERE fallback) AS fallbacks, count(*) FILTER (WHERE status <> 'OK') AS failed"
+                + " count(*) FILTER (WHERE fallback) AS fallbacks, count(*) FILTER (WHERE status = 'FAILED') AS failed,"
+                + " count(*) FILTER (WHERE status = 'REFUSED_QUOTA') AS refused"
                 + " FROM llm_call WHERE " + where + " GROUP BY 1 ORDER BY cost DESC, key LIMIT :limit OFFSET :offset")
                 .params(params).param("limit", q.limit()).param("offset", q.offset())
                 .query((rs, row) -> new Total(rs.getString("key"), rs.getLong("calls"), rs.getLong("input"), rs.getLong("output"),
-                        rs.getLong("cache_read"), rs.getLong("cache_write"), rs.getLong("cost"), rs.getLong("fallbacks"), rs.getLong("failed")))
+                        rs.getLong("cache_read"), rs.getLong("cache_write"), rs.getLong("cost"), rs.getLong("fallbacks"), rs.getLong("failed"),
+                        rs.getLong("refused")))
                 .list();
         return new Page<>(items, total);
     }

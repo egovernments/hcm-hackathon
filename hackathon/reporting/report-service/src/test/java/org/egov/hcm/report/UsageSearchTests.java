@@ -50,14 +50,17 @@ class UsageSearchTests {
 
     void seed(String tenantId, String contextId, String scopeKey, UUID user, UUID sessionId, String task, String model, long cost,
             boolean fallback, String status) {
+        boolean refused = status.equals("REFUSED_QUOTA");
         calls.append(new Call(day.plusSeconds(3600), tenantId, contextId, user, scopeKey, task, sessionId, sessionId == null ? null : "msg-1",
-                0, null, "model-a", model, fallback, 100, 10, 50, 5, cost, "test-prices-1", 7, status, null, 1, 2, 3));
+                0, null, "model-a", model, fallback, refused ? 0 : 100, refused ? 0 : 10, refused ? 0 : 50, refused ? 0 : 5, cost,
+                "test-prices-1", 7, status, refused ? "AI_QUOTA_EXCEEDED" : null, 1, 2, 3));
     }
 
     void seedScope() {
         seed("north", "n0", NATIONAL_SCOPE, first, session, "CHAT", "model-a", 3000, false, "OK");
         seed("north", "n0", NATIONAL_SCOPE, first, session, "CHAT", "model-a", 1000, false, "OK");
         seed("north", "n0", NATIONAL_SCOPE, second, null, "WORDING", "model-b", 5000, true, "FAILED");
+        seed("north", "n0", NATIONAL_SCOPE, first, session, "CHAT", null, 0, false, "REFUSED_QUOTA");
         seed("north", "n0", "north|n0|DISTRICT_SUPERVISOR|N_D1", first, session, "CHAT", "model-a", 90_000, false, "OK");
         seed("south", "n0", NATIONAL_SCOPE, first, session, "CHAT", "model-a", 90_000, false, "OK");
         seed("north", "m0", NATIONAL_SCOPE, first, session, "CHAT", "model-a", 90_000, false, "OK");
@@ -92,6 +95,9 @@ class UsageSearchTests {
                 .andExpect(jsonPath("$.items[0].fallbackCalls").value(1))
                 .andExpect(jsonPath("$.items[0].failedCalls").value(1))
                 .andExpect(jsonPath("$.items[1].calls").value(2))
+                .andExpect(jsonPath("$.items[1].failedCalls").value(0))
+                .andExpect(jsonPath("$.items[1].refusedCalls").value(1))
+                .andExpect(jsonPath("$.items[0].refusedCalls").value(0))
                 .andExpect(jsonPath("$.items[1].inputTokens").value(200))
                 .andExpect(jsonPath("$.items[1].outputTokens").value(20))
                 .andExpect(jsonPath("$.items[1].cacheReadTokens").value(100))

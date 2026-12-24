@@ -429,6 +429,7 @@
   "HCM_RA_AI_COST": "Custo estimado",
   "HCM_RA_AI_FAILED": "Falhadas",
   "HCM_RA_AI_FALLBACK": "Modelo alternativo",
+  "HCM_RA_AI_REFUSED": "Recusadas (limite)",
   "HCM_RA_AI_SHOWN_ONLY": "Os totais cobrem as linhas mostradas.",
   "HCM_RA_AI_EMPTY": "Nenhum uso do assistente nos últimos 30 dias.",
   "HCM_RA_AI_NOTE": "Últimos 30 dias. Estimado a partir dos preços configurados. O registo de uso não guarda texto das conversas.",

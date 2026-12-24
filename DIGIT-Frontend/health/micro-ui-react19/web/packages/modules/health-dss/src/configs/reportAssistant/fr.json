@@ -429,6 +429,7 @@
   "HCM_RA_AI_COST": "Coût estimé",
   "HCM_RA_AI_FAILED": "Échecs",
   "HCM_RA_AI_FALLBACK": "Modèle de secours",
+  "HCM_RA_AI_REFUSED": "Refusés (limite)",
   "HCM_RA_AI_SHOWN_ONLY": "Les totaux portent sur les lignes affichées.",
   "HCM_RA_AI_EMPTY": "Aucune utilisation de l’assistant ces 30 derniers jours.",
   "HCM_RA_AI_NOTE": "30 derniers jours. Estimation à partir des prix configurés. Le journal d’utilisation ne contient aucun texte de discussion.",

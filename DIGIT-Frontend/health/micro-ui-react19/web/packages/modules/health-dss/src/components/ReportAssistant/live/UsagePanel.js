@@ -37,6 +37,7 @@ const UsagePanel = ({ client, context }) => {
     [RA.AI_COST, (row) => cost(row.costEstimate)],
     [RA.AI_FAILED, (row) => count(row.failedCalls)],
     [RA.AI_FALLBACK, (row) => count(row.fallbackCalls)],
+    [RA.AI_REFUSED, (row) => count(row.refusedCalls || 0)],
   ];
   const groupLabel = t(GROUPS.find((group) => group.code === groupBy).label);
 

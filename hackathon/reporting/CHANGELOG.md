@@ -162,6 +162,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Usage log: every model call writes one `llm_call` row with tokens, cost estimate, latency and status, and no prompt or chat text.
 - Limits: daily tokens per user, turns per chat session and monthly model cost per tenant, all configuration.
 - Usage search: totals by user, session, day, model or task, for cost checks.
+- Usage totals count calls refused by a limit apart (`refusedCalls`), not as calls or failures. A fallback call writes one row per model tried, each priced at its own rate. A failed usage write no longer breaks the answer.
 - One chat turn in flight per user: a second message waits up to `REPORT_CHAT_TURN_WAIT` (default 2 s), then answers 409 `CHAT_TURN_IN_PROGRESS` (retryable). The dashboard says the assistant is still answering.
 - Docs: design, threat model and rulebook cover usage, limits and cost.
 ### Usage insights
@@ -262,13 +263,6 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - A share is `SENT` when at least one channel sent it, with the status of every channel. A message that was only logged does not count.
 - Only the in-app channel is offered until e-mail and SMS can really be sent.
 - A share answer names the failure code of each channel that failed.
-### AI usage and limits
-- Dashboard: an "AI usage" tab for roles with `AUDIT`, and a clear chat message when an AI limit is reached.
-- Contract: `AI_QUOTA_EXCEEDED` (429) on chat messages, `meta/usage/_search` for roles with `AUDIT`, and the caller's `budget` on a chat answer.
-- Usage log: every model call writes one `llm_call` row with tokens, cost estimate, latency and status, and no prompt or chat text.
-- Limits: daily tokens per user, turns per chat session and monthly model cost per tenant, all configuration.
-- Usage search: totals by user, session, day, model or task, for cost checks.
-- Docs: design, threat model and rulebook cover usage, limits and cost.
 
 ### Contract for the next features
 - Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.

@@ -1,4 +1,4 @@
-const FIELDS = ["calls", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costEstimate", "fallbackCalls", "failedCalls"];
+const FIELDS = ["calls", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costEstimate", "fallbackCalls", "failedCalls", "refusedCalls"];
 
 /** The sum of each figure over the usage rows given. */
 export const usageTotals = (rows) =>

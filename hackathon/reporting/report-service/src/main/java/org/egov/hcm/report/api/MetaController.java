@@ -146,7 +146,7 @@ public class MetaController implements MetaApi {
                 .resMsgId(UUID.randomUUID().toString()).ts(System.currentTimeMillis());
         return ResponseEntity.ok(new UsageSearchResponse(responseInfo, page.items().stream().map(t -> new UsageRow(t.key(), t.calls(),
                 t.inputTokens(), t.outputTokens(), t.cacheReadTokens(), t.cacheWriteTokens(), t.costMicroUsd() / 1_000_000d,
-                t.fallbackCalls(), t.failedCalls())).toList(), Math.toIntExact(page.totalCount())));
+                t.fallbackCalls(), t.failedCalls(), t.refusedCalls())).toList(), Math.toIntExact(page.totalCount())));
     }
 
     @Override

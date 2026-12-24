@@ -429,6 +429,7 @@
   "HCM_RA_AI_COST": "Estimated cost",
   "HCM_RA_AI_FAILED": "Failed",
   "HCM_RA_AI_FALLBACK": "Fallback",
+  "HCM_RA_AI_REFUSED": "Refused (limit)",
   "HCM_RA_AI_SHOWN_ONLY": "Totals cover the rows shown.",
   "HCM_RA_AI_EMPTY": "No assistant use in the last 30 days.",
   "HCM_RA_AI_NOTE": "Last 30 days. Estimated from configured prices. The usage log holds no chat text.",

@@ -2187,6 +2187,7 @@ paths:
                         costEstimate: 0.42
                         fallbackCalls: 0
                         failedCalls: 1
+                        refusedCalls: 0
                       - key: 8d2c4a6e-1f3b-4a5c-b7d9-e1f3a5c7b9d2
                         calls: 3
                         inputTokens: 9000
@@ -2196,6 +2197,7 @@ paths:
                         costEstimate: 0.08
                         fallbackCalls: 1
                         failedCalls: 0
+                        refusedCalls: 2
                     totalCount: 2
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -4188,17 +4190,18 @@ components:
         offset: { $ref: '#/components/schemas/Offset' }
     UsageRow:
       type: object
-      required: [key, calls, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costEstimate, fallbackCalls, failedCalls]
+      required: [key, calls, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costEstimate, fallbackCalls, failedCalls, refusedCalls]
       properties:
         key: { type: string, maxLength: 250, description: "User uuid, session id, day (yyyy-MM-dd, UTC), model or task, by `groupBy`." }
-        calls: { type: integer, format: int64, minimum: 0 }
+        calls: { type: integer, format: int64, minimum: 0, description: "Model calls made, one per model tried." }
         inputTokens: { type: integer, format: int64, minimum: 0 }
         outputTokens: { type: integer, format: int64, minimum: 0 }
         cacheReadTokens: { type: integer, format: int64, minimum: 0 }
         cacheWriteTokens: { type: integer, format: int64, minimum: 0 }
         costEstimate: { type: number, format: double, minimum: 0, description: "US dollars, from the configured price table at the time of each call." }
         fallbackCalls: { type: integer, format: int64, minimum: 0 }
-        failedCalls: { type: integer, format: int64, minimum: 0 }
+        failedCalls: { type: integer, format: int64, minimum: 0, description: "Model calls that failed. Calls refused by a limit are not counted here." }
+        refusedCalls: { type: integer, format: int64, minimum: 0, description: "Calls refused by an AI usage limit before any model was called. Not counted in `calls`." }
     UsageSearchResponse:
       type: object
       required: [ResponseInfo, items, totalCount]
