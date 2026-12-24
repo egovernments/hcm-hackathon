@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from app.errors import invalid, not_found
 from app.geometry_footprint import GeometryStore
+from app.match_layout import layout
 from app.match_report import groups, measures, summary, villages
 from app.schemas import MatchRequest, MatchSide
 from app.settings import Settings
@@ -136,7 +137,8 @@ def load(
     against = [Against(other, set(first.codes) & set(other.codes)) for other in others]
     everywhere = set.intersection(*(one.shared for one in against))
     for side, skip in [(first, everywhere), *((one.other, one.shared) for one in against)]:
-        listed = [code for code in side.codes if code not in skip]
+        # A boundary on both sides is not scored, so its geometry is read only to draw it.
+        listed = [code for code in side.codes if request.includeLayout or code not in skip]
         needed = {leaf for code in listed for leaf in side.tree.leaves_of(code)} | set(listed)
         if len(needed) > settings.geometry_max_leaves:
             raise invalid(
@@ -378,4 +380,5 @@ def run(
         "sides": describe_sides(sides, pairs),
         "pairs": pairs,
         "groups": made,
+        **({"layout": layout(sides, settings)} if request.includeLayout else {}),
     }

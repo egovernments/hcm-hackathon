@@ -274,9 +274,6 @@ figcaption { font-size: 0.875rem; color: var(--text-quiet); margin-top: var(--s2
 .map-name { margin: var(--s2) 0 0; padding-top: var(--s2); border-top: 1px solid var(--divider); font-weight: 700; color: var(--secondary); font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.03em; }
 .partners { display: grid; gap: var(--s3); }
 .partners.side-by-side { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
-.partner { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s3); align-items: start; }
-.side-by-side .partner { grid-template-columns: minmax(0, 1fr); }
-.partner:has(> .partner-words:only-child) { grid-template-columns: minmax(0, 1fr); }
 .match-picture { display: block; width: 100%; max-width: 9rem; height: auto; border: 1px solid var(--text-quiet); border-radius: 2px; shape-rendering: crispEdges; }
 .match-ground { fill: var(--paper-2); }
 .partner-words p { margin: 0 0 var(--s1); font-size: 0.875rem; overflow-wrap: anywhere; }
@@ -292,6 +289,91 @@ figcaption { font-size: 0.875rem; color: var(--text-quiet); margin-top: var(--s2
 .group-line { margin: var(--s2) 0 0; padding-top: var(--s2); border-top: 1px solid var(--divider); font-weight: 500; }
 .match .tour-card, .match .means { margin-bottom: var(--s3); }
 @media (max-width: 30rem) {
-  .partner { grid-template-columns: 6rem minmax(0, 1fr); }
   .match-maps { padding: var(--s2) var(--s3); }
 }
+
+/* The maps drawn side by side, and the short figures on each card. */
+.maps-card { display: grid; gap: var(--s2); }
+.diagram-scroll { overflow-x: auto; }
+.match-diagram { display: block; width: 100%; min-width: 28rem; max-width: 34rem; height: auto; margin: 0 auto; }
+.match-diagram.three { min-width: 46rem; max-width: 56rem; }
+.map-ground { fill: var(--paper-2); stroke: var(--divider); }
+.map-ground.reference { fill: var(--primary-bg); }
+.map-title { font-size: 15px; font-weight: 700; text-anchor: middle; fill: var(--secondary); }
+.map-title.reference { fill: var(--primary); }
+.map-divider { stroke: var(--divider); stroke-dasharray: 3 4; }
+.map-house-reference { fill: var(--primary); }
+.map-house-other { fill: var(--secondary); }
+.map-house-alone, .map-house-unmeasured { fill: none; stroke: var(--text-quiet); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.map-code { font-size: 12px; font-weight: 700; text-anchor: middle; fill: var(--text-strong); }
+.map-code-alone, .map-code-unmeasured { font-weight: 400; fill: var(--text-quiet); }
+.map-link { stroke-linecap: round; }
+.map-link-same { stroke: var(--success); stroke-width: 3.5; }
+.map-link-close { stroke: var(--warning); stroke-width: 3; stroke-dasharray: 10 7; }
+.map-link-weak { stroke: var(--error); stroke-width: 3; stroke-dasharray: 2 7; }
+.map-link-none { stroke: var(--text-quiet); stroke-width: 1.5; stroke-dasharray: 1 5; }
+.map-score { font-size: 13px; font-weight: 700; text-anchor: middle; fill: var(--text-strong); }
+.map-score-back { fill: var(--paper); stroke-width: 1.5; }
+.map-score-back-same { stroke: var(--success); }
+.map-score-back-close { stroke: var(--warning); stroke-dasharray: 4 2; }
+.map-score-back-weak { stroke: var(--error); stroke-dasharray: 1.5 2.5; }
+.map-score-back-none { stroke: var(--text-quiet); stroke-dasharray: 1 3; }
+.map-key { flex: none; }
+.meanings { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s2) var(--s4); margin: 0; }
+.meanings dt { font-weight: 700; color: var(--text-strong); }
+.meanings dd { margin: 0; }
+.partner { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+.figures { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s1) var(--s3); margin: 0; font-size: 0.9375rem; }
+.figures dt { color: var(--text-quiet); }
+.figures dd { margin: 0; font-weight: 700; color: var(--text-strong); overflow-wrap: anywhere; }
+.figures dd:first-of-type { font-size: 1.25rem; }
+.partner-note { margin: 0; font-size: 0.875rem; }
+.working { font-size: 0.875rem; }
+.working summary { color: var(--secondary); font-weight: 700; cursor: pointer; }
+.working .match-picture { margin: var(--s2) 0; }
+.working .sum { margin: 0 0 var(--s2); font-weight: 700; color: var(--text-strong); }
+.working .match-legend { display: grid; gap: var(--s1); font-size: 0.8125rem; }
+@media (max-width: 40rem) {
+  .meanings { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .meanings dd { margin-bottom: var(--s2); }
+}
+
+/* Every map on one shared map: sea, land, outlines in each map's own line, houses in its colour. */
+.view-choice { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s6); margin: 0; padding: 0; border: 0; }
+.view-choice label { display: flex; gap: var(--s2); align-items: center; }
+.shared-view, .pairs-view { display: grid; gap: var(--s2); }
+.shared-map { display: block; max-width: 100%; min-width: 30rem; height: auto; margin: 0 auto; }
+.sea { fill: #dcebf5; }
+.coast { fill: #b9cbb0; stroke: #b9cbb0; stroke-width: 44; stroke-linejoin: round; }
+.land { fill: #f4f1e4; stroke: #f4f1e4; stroke-width: 38; stroke-linejoin: round; }
+.house-ground { fill: #f4f1e4; }
+.graticule { stroke: #0b4b66; stroke-opacity: 0.08; }
+.north { font-size: 13px; font-weight: 700; text-anchor: middle; fill: var(--text-quiet); }
+.north-arrow { fill: var(--text-quiet); }
+.shared-map .map-area, .map-key .map-area { fill: none; stroke-width: 2.5; }
+.shared-map .map-area { stroke-width: 3; }
+.elsewhere { margin: 0; }
+.map-name-0 { color: #c84c0e; }
+.map-name-1 { color: #0b4b66; }
+.map-name-2 { color: #6a1b9a; }
+.map-name-3 { color: #00703c; }
+.map-name-4 { color: #9e5f00; }
+.map-name-5 { color: #363636; }
+.map-area-0 { stroke: #c84c0e; }
+.map-area-1 { stroke: #0b4b66; stroke-dasharray: 8 5; }
+.map-area-2 { stroke: #6a1b9a; stroke-dasharray: 2 5; stroke-linecap: round; }
+.map-area-3 { stroke: #00703c; stroke-dasharray: 12 4 2 4; }
+.map-area-4 { stroke: #9e5f00; stroke-dasharray: 5 3; }
+.map-area-5 { stroke: #363636; stroke-dasharray: 1 3; }
+.shared-house { stroke: #ffffff; stroke-width: 1.2; }
+.shared-house-0 { fill: #c84c0e; }
+.shared-house-1 { fill: #0b4b66; }
+.shared-house-2 { fill: #6a1b9a; }
+.shared-house-3 { fill: #00703c; }
+.shared-house-4 { fill: #9e5f00; }
+.shared-house-5 { fill: #363636; }
+.shared-map .map-code { font-size: 16px; paint-order: stroke; stroke: #f4f1e4; stroke-width: 3; }
+.shared-score { font-size: 16px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #ffffff; stroke-width: 3.5; }
+.shared-score-same { fill: #00572f; }
+.shared-score-close { fill: #7a4900; text-decoration: underline dashed; }
+.shared-score-weak { fill: var(--error); text-decoration: underline dotted; }
