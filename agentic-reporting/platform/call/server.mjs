@@ -85,8 +85,8 @@ async function who(req) {
 }
 /** Names a sign-in without giving it away: the same in every answer to one browser and one person. */
 const tag = (req) => { const p = personCookie(req); return p && createHash("sha256").update(`page:${p}`).digest("hex").slice(0, 16); };
-/** Nobody's words go to an AI model before their page has said so. The page says with `told` that it did; the model may have been switched on after it was opened. */
-async function toldFirst(told, cookie) { if (told !== true && await reads(cookie)) fail(409, "told", "An AI model may read your words now. Please load this page again, then go on."); }
+/** Nobody's words go to an AI model before their page has said so. The page says with `told` that it did: "all" for everything said in the call, true only for reports once they are passed on; the model may have been switched on after it was opened. */
+async function toldFirst(told, cookie) { if (awake() ? told !== "all" : told !== true && told !== "all" && await reads(cookie)) fail(409, "told", "An AI model may read your words now. Please load this page again, then go on."); }
 async function answer(req, res) {
   const path = req.url.split("?")[0], { method } = req, [, , what, hold, rest] = path.split("/");
   if (path === "/health" && method === "GET") return send(res, 200, { name: "call-page", ok: true, simulated: people.mode === "demo", line: voice.kind, voice_ready: voice.ready });

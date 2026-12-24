@@ -31,7 +31,7 @@ test("the forms with figures are made ready when the page opens, once for each p
   const count = () => desk.server.out.split('"what":"warmed"').length - 1, before = count(), c = await desk.client().as("district"); for (let i = 0; i < 3; i++) assert.equal((await c.get("/api/desk")).status, 200); await until(() => count() === before + 1); await c.get("/api/desk"); await new Promise((r) => setTimeout(r, 200)); assert.equal(count(), before + 1); assert.doesNotMatch(plain.server.out, /warmed/);
 });
 test("in a call to somebody no figures are looked up, even where the caller could have them", async () => {
-  const c = await desk.client().as("district"), id = door.ring.start("district"); let s; await until(async () => (s = await c.post(`/api/ring/${id}`, { do: "picked_up", key: "tab-one-1234", typing: true, told: true })).status === 201); const n = seen.length; let v = null;
+  const c = await desk.client().as("district"), id = door.ring.start("district"); let s; await until(async () => (s = await c.post(`/api/ring/${id}`, { do: "picked_up", key: "tab-one-1234", typing: true, told: "all" })).status === 201); const n = seen.length; let v = null;
   const r = await fetch(`${desk.base}/api/calls/${s.json.call}/stream`, { headers: { cookie: c.cookie } }); (async () => { let rest = ""; try { for await (const b of r.body.pipeThrough(new TextDecoderStream())) { rest += b; const m = rest.split("\n\n"); rest = m.pop(); for (const x of m) if (x.startsWith("data: ")) v = JSON.parse(x.slice(6)); } } catch { /* closed */ } })();
   await until(() => v?.phase === "asking"); await c.post(`/api/calls/${s.json.call}`, { do: "say", text: "How many children are waiting?" }); await until(() => v.said.some((x) => x.who === "caller") && v.said.at(-1).who === "desk" && !v.thinking); assert.ok(!v.said.some((x) => /There are figures/.test(x.text)), JSON.stringify(v.said.slice(-3))); assert.ok(!seen.slice(n).some((h) => h["content-type"])); await c.post(`/api/calls/${s.json.call}`, { do: "hang_up" });
 });
@@ -44,8 +44,8 @@ test("switched off while it runs: the fixed rules go on in the same call, nobody
 });
 test("somebody who is called is told before picking up that a model reads along: without that nothing begins", async () => {
   const c = await desk.client().as("district"), id = door.ring.start("district"), pick = (told) => c.post(`/api/ring/${id}`, { do: "picked_up", key: "tab-one-9999", typing: true, ...(told && { told }) }); const judged = desk.server.out.split('"what":"judged"').length;
-  await until(async () => (await pick()).status === 409); assert.equal((await pick()).json.error.code, "told"); assert.deepEqual(door.ring.did, []); assert.equal(desk.server.out.split('"what":"judged"').length, judged);
-  const s = await pick(true); assert.equal(s.status, 201); await c.post(`/api/calls/${s.json.call}`, { do: "hang_up" }); await until(() => door.ring.did.includes("ended"));
+  await until(async () => (await pick()).status === 409); assert.equal((await pick()).json.error.code, "told"); assert.deepEqual(door.ring.did, []); assert.equal((await pick(true)).json.error.code, "told", "a page that only spoke of reports once they are passed on"); assert.equal(desk.server.out.split('"what":"judged"').length, judged);
+  const s = await pick("all"); assert.equal(s.status, 201); await c.post(`/api/calls/${s.json.call}`, { do: "hang_up" }); await until(() => door.ring.did.includes("ended"));
 });
 test("no report of their own: the latest from the area is never called theirs", async () => {
   const c = await caller(desk.base, { person: "supervisor", place: "Zemebodor/Belepim/Triavizu" }); await c.phase("listening"); await c.act("say", "What happened to my report?"); await answered(c, /^I can't find a report that you made/); assert.doesNotMatch(last(c), /[Yy]our report/); await c.act("hang_up"); await c.phase("over");

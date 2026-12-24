@@ -9,6 +9,9 @@ export const ASIDE = {
   again_brief: "I'll say it again.",
   unclear: "I didn't understand that. Please answer the question, or say: again.",
   unclear_plain: "I didn't understand that. If you have understood the report, please say so, or say: again.",
+  no_answers: "I can't answer questions right now.",
+  asked: "I can't answer questions right now. Please answer the question, or say: again.",
+  asked_plain: "I can't answer questions right now. If you have understood the report, please say so, or say: again.",
   amount: "I can only ask without an amount. Shall I ask without it?",
   silent_step: "I didn't hear an answer. The question stays on your page. Goodbye.",
   silent_plain: "I didn't hear an answer. The report stays on your page. Goodbye.",
@@ -28,7 +31,7 @@ export const sentences = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).map((s) =
 
 export function makeBrief({ line, item, answer, sorter = null, log = () => {}, ended: noAnswer, clean = (t) => t, wait = WAIT, changed: tell = () => {}, note = () => {}, timers = { set: setTimeout, clear: clearTimeout } }) {
   const question = sentences(item.question), all = sentences(item.text), from = Math.max(0, all.length - question.length), step = item.step ?? null, choices = step ? ["yes", "no"] : ["understood"];
-  let phase = "calling", at = -1, turn = 0, timer = null, asked = 0, partial = "", callerTalks = false, aside = null, own = "", ownUntil = 0, result = null, error = null, over = null, closing = null, waiting = null, dropped = false, sorry = false;
+  let phase = "calling", at = -1, turn = 0, timer = null, asked = 0, partial = "", callerTalks = false, aside = null, own = "", ownUntil = 0, result = null, error = null, over = null, closing = null, waiting = null, dropped = false, sorry = false, told = false;
   const speech = ownSpeech(), said = []; // the whole conversation, for reading along
   const judge = sorter && makeJudge({ turn: sorter, log, now: () => ({ kind: "in", draft: null, turns: said.slice(-9, -1), brief: { sentences: all, question: item.question || null }, decides: Boolean(step), places: [item.place] }) });
   const live = () => !closing, still = () => timers.clear(timer), after = (ms, what) => { still(); timer = timers.set(what, ms); };
@@ -68,9 +71,9 @@ export function makeBrief({ line, item, answer, sorter = null, log = () => {}, e
     if (!text || result || phase === "answering") return tell();
     if (!typed && ((Date.now() < ownUntil && ownWords(text, own)) || itself)) return notHeard(); dropped = sorry = false;
     said.push({ who: "caller", text }); const m = meaning(text, step, item.question); if (m === "again") return again();
-    if (phase === "telling") return judge && !m && text.split(/\s+/).length > 2 ? void reply(text, () => void tellAll(null, Math.max(0, at))) : tell(); // a yes before the question is an answer to nothing
+    if (phase === "telling") { const on = () => { const first = asks(text) && !told; told ||= first; quiet(); void tellAll(first ? ASIDE.no_answers : null, Math.max(0, at)); }; return m || text.split(/\s+/).length <= 2 ? tell() : judge ? void reply(text, on) : asks(text) && !told ? on() : tell(); } // once in a call: its own echo could sound like a question // a yes before the question is an answer to nothing
     if (m === "amount") { quiet(); return void say(ASIDE.amount); }
-    if (m) return void choose(m, "voice"); const unclear = () => { quiet(); void say(step ? ASIDE.unclear : ASIDE.unclear_plain); };
+    if (m) return void choose(m, "voice"); const unclear = () => { quiet(); void say(asks(text) ? (step ? ASIDE.asked : ASIDE.asked_plain) : step ? ASIDE.unclear : ASIDE.unclear_plain); };
     if (judge && text.split(/\s+/).length > 2) return void reply(text, unclear); unclear();
   }
   function hangUp(why) {

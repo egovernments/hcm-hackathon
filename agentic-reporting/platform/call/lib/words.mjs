@@ -23,6 +23,8 @@ export const SAY = {
   danger: "If somebody is in danger, please get a health worker there now.",
   more: "Is there anything else?",
   bye: "Goodbye.",
+  noAnswers: "I can't answer questions right now. I can take a report.",
+  tell: "Please tell me what has happened, and where.",
   unconfirmed: "I didn't hear a yes, so I'm passing it on as not confirmed.",
 };
 /** "Say that again", and nothing else. */
@@ -81,6 +83,15 @@ const AMOUNT = /\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twel
 export const yesWithAmount = (text) => { const t = plain(text); return !asks(text) && AMOUNT.test(t) && new RegExp(`^(?:(?:um|uh|well|oh) )*${YEA} `).test(t) && !/\b(?:no|not|dont|but|if|wait)\b/.test(t); };
 /** Asks something, so it answers nothing. */
 export const asks = (text) => /\?\s*$|^\W*(?:(?:and|but|so|okay|ok|well|sorry)\W+)*(?:what|who|why|how|when|where|which|if|is|are|was|were|does|do (?:i|you|we|they)|did|has|have|can|could|should|shall|would|will)\b/i.test(text);
+const MY = "(?:my|our|the) (?:own |last |latest |earlier )?(?:reports?|calls?|messages?|requests?)", TO_DESK = new RegExp(`^(?:(?:and|but|so|ok|okay|well|sorry|please|hello|hi|hey|thanks|thank you) )*(?:${[
+  "who (?:are you|is this|is speaking|am i (?:talking|speaking) to)", "are you (?:a |an )?(?:real|human|person|robot|machine|computer|ai)(?: person)?", "what (?:can|do) you do(?: for (?:me|us))?", "how can you help(?: me| us)?(?: with)?",
+  "(?:what is|whats) (?:open|new|going on|happening|waiting)(?: (?:in|for) (?:my|our) (?:area|place|answer))?(?: (?:today|now))?", `(?:what (?:became|has become) of|what (?:has )?happened (?:to|with)|what about|where is|how is) ${MY}`,
+  "what did (?:i|we) report(?: (?:today|yesterday|last))?", `(?:can i (?:ask for|have|get) |is there |do you have |have you )?(?:any )?news (?:of|on|about) ${MY}`, `(?:did|has|have|was|were) ${MY} (?:arrived?|come|gone|go|been)(?: (?:through|passed on|sent|read|seen))?`,
+  "who (?:decides|approves|answers)(?: (?:that|this|it|about (?:that|this|it)|whether the warehouse is asked))?", "can i ask (?:you )?(?:something|a question)",
+].join("|")})(?: please)?$`);
+const WANTS = /^(?:(?:hello|hi|hey|yes|please) )*(?:i|we) (?:want|need|would like|have) to (?:report something|make a report)(?: please)?$/;
+/** Only a question to the desk itself, or only the wish to report: nothing in it is news, so it is never taken down. Whole sentences from a short list, because "Can you send medicine to Belozu?" is a report as much as a question. */
+export const toDesk = (text) => { const all = text.split(/(?<=[.!?])\s+/).map(plain).filter(Boolean); return !all.length ? null : all.every((s) => WANTS.test(s)) ? "tell" : all.every((s) => TO_DESK.test(s) || WANTS.test(s)) ? "question" : null; };
 /**
  * An answer that sets something off: a plain "yes" or a plain "no", and beside it only a few phrases that change nothing. Whole phrases, not single words: "Yes, send 500" and "Yes, so" are no answer.
  * Everything else is null, and the desk asks again. question: the open question; a place it names may be repeated ("Yes, for Triavizu"), and "ask again" only answers a question about that.

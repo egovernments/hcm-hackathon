@@ -16,7 +16,9 @@ const demo = () => h("p", { class: "demo" }, you && h("span", { class: "you" }, 
 const face = (more) => h("div", { class: `face ${more ?? ""}`, "aria-hidden": "true" }, h("span", { class: "ci", "data-i": "desk" }));
 const show = (name, ...kids) => { root.dataset.view = name; set(root, kids); root.querySelector("h1")?.focus(); };
 /** Said before anybody speaks or types, only while the engine works with a real model. "unknown": the engine didn't tell. */
-const readsLine = (reads, what = "what you say or type", please = "mention") => reads ? `An AI model ${reads === "model" ? "reads" : "may read"} ${what}. Please don't ${please} names or phone numbers.` : null;
+const readsLine = ({ reads, talks }, what = "what you say or type", please = "mention") => reads ? `An AI model ${reads === "model" ? "reads" : "may read"} ${talks ? what : "a report once it is passed on"}. Please don't ${please} names or phone numbers.` : null;
+/** What this page has said: "all" (every word), true (a report once it is passed on) or false. */
+const told = (desk) => (desk.reads && desk.talks ? "all" : Boolean(desk.reads));
 const nowReads = () => alertBox("info", "Please read this first", h("p", null, "An AI model may read your words now. That wasn't so when you opened this page. Nothing was passed on yet."));
 const problem = (title, ...kids) => alertBox("error", title, kids);
 
@@ -49,7 +51,7 @@ async function before(note) {
   };
   const earlier = desk.waiting > 0 && alertBox("warning", "Words from an earlier call were not passed on", h("p", null, "The campaign system doesn't have them yet."), h("button", { class: "dg-btn", type: "button", onclick: async (e) => {
     e.currentTarget.disabled = true;
-    try { const r = await post("/api/waiting", { told: Boolean(desk.reads) }); before(r.left ? problem("Not passed on", h("p", null, r.reason), h("p", null, "Your words are still kept here.")) : alertBox("success", "Passed on", h("p", null, "The campaign system has them now, marked as not confirmed where you hadn't said yes."))); } catch (x) { before(x.code === "told" ? nowReads() : problem("Not passed on", h("p", null, x.message))); }
+    try { const r = await post("/api/waiting", { told: told(desk) }); before(r.left ? problem("Not passed on", h("p", null, r.reason), h("p", null, "Your words are still kept here.")) : alertBox("success", "Passed on", h("p", null, "The campaign system has them now, marked as not confirmed where you hadn't said yes."))); } catch (x) { before(x.code === "told" ? nowReads() : problem("Not passed on", h("p", null, x.message))); }
   } }, "Pass on now"));
   show("before", face(), h("h1", { tabindex: "-1" }, DESK), h("p", { class: "lead" }, desk.talks ? "Tell us what has happened, or ask about your reports." : "Tell us what has happened in your area."), said,
     engine.mode === null ? problem("The campaign system can't be reached", h("p", null, "You can't report anything here until it is back. Try again in a few minutes. If it is urgent, tell your supervisor yourself."))
@@ -58,7 +60,7 @@ async function before(note) {
     h("div", { class: "fields" }, own ? h("p", { class: "signed" }, "You are signed in", me ? ` as ${me.person.role_label}. ` : ". ", h("a", { class: "dg-link", href: "/auth/logout" }, "Sign out")) : h("label", { class: "dg-field", for: "who" }, h("span", { class: "dg-label" }, "Who are you?"), who), h("label", { class: "dg-field", for: "where" }, h("span", { class: "dg-label" }, own && me?.places.length > 1 ? "Which place is it about?" : "Where are you calling from?"), where)),
     me && !ready && h("p", { class: "hint" }, own ? "Your account can't send reports from here. Sign out, then sign in with another one." : "Your role can't send reports. Choose somebody else."),
     noVoice && ready && h("p", { class: "hint", role: "status" }, icon("warning"), h("span", null, noVoice)),
-    desk.reads && h("p", { class: "reads" }, readsLine(desk.reads)),
+    desk.reads && h("p", { class: "reads" }, readsLine(desk)),
     h("div", { class: "start" },
       h("button", { class: "round go", type: "button", disabled: !ready || Boolean(noVoice), onclick: () => go(false) }, h("span", { class: "ci", "data-i": "call", "aria-hidden": "true" }), h("span", null, "Call")),
       h("button", { class: "round", type: "button", disabled: !ready, onclick: () => go(true) }, h("span", { class: "ci", "data-i": "keyboard", "aria-hidden": "true" }), h("span", null, "Type instead"))),
@@ -78,7 +80,7 @@ const noMic = (kind) => problem(NO_MIC[kind][0], h("p", null, NO_MIC[kind][1]));
 async function call({ place, typing, desk, about }) {
   const spoken = !typing && desk.line === "voice"; let mic = null, voice = null, over = false, quietRing = () => {}, from = null, clock = null, muted = false, loud = true;
   if (spoken) mic = await microphone();
-  let started; try { started = await post("/api/calls", { place, typing, told: Boolean(desk.reads), ...(about && { about }) }); } catch (e) { mic?.getTracks().forEach((t) => t.stop()); throw e; }
+  let started; try { started = await post("/api/calls", { place, typing, told: told(desk), ...(about && { about }) }); } catch (e) { mic?.getTracks().forEach((t) => t.stop()); throw e; }
   const path = `/api/calls/${started.call}`, act = (what, text) => post(path, { do: what, ...(text !== undefined && { text }) });
 
   const state = h("p", { class: "state-line", role: "status" }, "Ringing…"), time = h("p", { class: "time", "aria-hidden": "true" }), talk = log("What is being said"), subs = subtitles(() => voice), now = h("p", { class: "now", "aria-hidden": "true" });
@@ -87,7 +89,7 @@ async function call({ place, typing, desk, about }) {
   const which = h("section", { class: "confirm", hidden: true, "aria-label": "The place" }); // "Did you mean Belozu?" or "Which place?"
   const text = h("textarea", { class: "dg-input", id: "typed", rows: "3", dir: "auto", maxlength: "8000" }), sendIt = h("button", { class: "dg-btn dg-btn-primary", type: "submit" }, "Send");
   const form = h("form", { class: "typed", hidden: true, onsubmit: async (e) => { e.preventDefault(); if (!text.value.trim() || sendIt.disabled) return; sendIt.disabled = true; try { const words = text.value.trim(); for (let i = 0; ; i++) try { await act("say", words); break; } catch (x) { if (x.code !== "not_yet" || i > 20) throw x; await new Promise((r) => setTimeout(r, 300)); } text.value = ""; set(trouble); } catch (x) { set(trouble, problem("Not sent", h("p", null, x.message))); } finally { sendIt.disabled = false; } } },
-    h("label", { class: "dg-label", for: "typed" }, spoken || typing ? "Type what has happened" : "Voice isn't connected yet. Type what you would say."), text, h("p", { class: "small" }, readsLine(desk.reads, "this text", "write") ?? "Please leave out names and phone numbers."), sendIt);
+    h("label", { class: "dg-label", for: "typed" }, spoken || typing ? "Type what has happened" : "Voice isn't connected yet. Type what you would say."), text, h("p", { class: "small" }, readsLine(desk, "this text", "write") ?? "Please leave out names and phone numbers."), sendIt);
   const key = (name, label, press, off) => { const b = h("button", { class: "round small-round", type: "button", "aria-pressed": "false", disabled: off, onclick: press }, h("span", { class: "ci", "data-i": name, "aria-hidden": "true" }), h("span", null, label)); return b; };
   const mute = key("mic", "Mute", () => { muted = !muted; mute.setAttribute("aria-pressed", muted); voice?.mute(muted); }, !spoken);
   const speaker = key("speaker", "Sound", () => { loud = !loud; speaker.setAttribute("aria-pressed", loud); voice?.speaker(loud); if (!loud) quietRing(); }); speaker.setAttribute("aria-pressed", "true");

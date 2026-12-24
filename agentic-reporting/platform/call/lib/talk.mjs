@@ -3,7 +3,7 @@
 import { makeJudge } from "./judge.mjs";
 import { makeOrder, placeFrom } from "./order.mjs";
 import { closest, named } from "./places.mjs";
-import { answerIn, asks, clear, correct, denied, empty, maybeOwn, NO_WORDS, onlyHello, ownSpeech, ownWords, repeats, SAY, split, takesBack, wantsAgain, wavers } from "./words.mjs";
+import { answerIn, asks, clear, correct, denied, empty, maybeOwn, NO_WORDS, onlyHello, ownSpeech, ownWords, repeats, SAY, split, takesBack, toDesk, wantsAgain, wavers } from "./words.mjs";
 
 const KEPT = 200; // sentences of a call its page can show
 export const WAIT = { silence: 12_000, answer: 15_000, moment: 1500 };
@@ -15,7 +15,7 @@ export const WAIT = { silence: 12_000, answer: 15_000, moment: 1500 };
  * pass({ key, text, confirmed }) -> { ok, chain?, warning?, reason?, later? }   clean(text): takes out phone numbers and addresses
  */
 export function makeTalk({ id, line, pass, sorter = null, depot = () => null, about = null, log = () => {}, places = [], own = [], asked: note = () => {}, clean = (t) => t, wait = WAIT, changed = () => {}, timers = { set: setTimeout, clear: clearTimeout } }) {
-  let phase = "calling", partial = "", draft = "", before = [], misses = 0, asked = 0, typing = false, spoke = false, n = 0, ended = null, timer = null, turn = 0, ownVoice = "", ownUntil = 0, callerTalks = false, resume = null, late = "", wish = null, ask = null, placed = false, last = null, vague = false, dropped = false, sorry = false;
+  let phase = "calling", partial = "", draft = "", before = [], misses = 0, asked = 0, typing = false, spoke = false, n = 0, ended = null, timer = null, turn = 0, ownVoice = "", ownUntil = 0, callerTalks = false, resume = null, late = "", wish = null, ask = null, placed = false, last = null, vague = false, dropped = false, sorry = false, cannot = "";
   const speech = ownSpeech(), said = [], sent = [], queue = []; // sent: { text, confirmed, parts: [{ key, text, state, chain, warning, reason }] }
   let working = Promise.resolve(), closing = null, answered = false, moment = null;
   const judge = sorter && makeJudge({ turn: sorter, log, state: () => JSON.stringify([before, draft]), now: () => ({ kind: "out", draft: draft || null, turns: said.slice(-9).filter((s, i, all) => !(i === all.length - 1 && s.who === "caller")), brief: null, places: own }) });
@@ -55,9 +55,11 @@ export function makeTalk({ id, line, pass, sorter = null, depot = () => null, ab
   const sure = () => { const v = vague; vague = false; return !v; };
   /** What the desk would answer to this report: a question about the place, or the reading back. */
   const answerTo = (text) => { if (placed || !own.length) return { say: SAY.heard(text) }; const c = closest(text, own); return c.known ? { say: SAY.heard(text) } : { ask: c.place ? c : {}, say: c.place ? SAY.meant(c.heard, c.place) : SAY.where }; };
+  /** Said once, in front of what is read back: that the question in it isn't answered. */
+  const first = () => { const c = cannot; cannot = ""; return c; };
   function readBack(lead = "") {
     const a = answerTo(draft); if (!a.ask) return check(lead);
-    placed = true; ask = a.ask; phase = "placing"; asked = 0; note({ clear: Boolean(ask.place) }); say(lead + a.say, waitForPlace);
+    placed = true; ask = a.ask; phase = "placing"; asked = 0; note({ clear: Boolean(ask.place) }); say(first() + lead + a.say, waitForPlace);
   }
   const waitForPlace = () => after(wait.answer, () => { if (++asked > 1) { vague = true; check(); } else say(ask.place ? SAY.meant(ask.heard, ask.place) : SAY.where, waitForPlace); });
   /** Puts words where the unclear place stands in the report, or at its end. The report always holds what was heard; only the caller's word changes it. */
@@ -76,19 +78,25 @@ export function makeTalk({ id, line, pass, sorter = null, depot = () => null, ab
     if (denied(text, own)) return whichPlace();
     const c = short ? closest(text, own) : {};
     if (c.place && size - c.heard.split(/\s+/).length <= 2) { quiet(); put(c.heard.replace(/^the\s+/i, "")); ask.place = c.place; asked = 0; return say(SAY.meant(ask.heard, ask.place), waitForPlace); }
-    return sort(more, (t) => { draft = `${draft} ${t}`; quiet(); if (ask.place) return say(SAY.meant(ask.heard, ask.place), waitForPlace); vague = !named(draft, own).length; check(); }); // no place: it belongs to the report
+    return sort(more, (t) => { draft = `${draft} ${t}`; quiet(); if (ask.place) return say(first() + SAY.meant(ask.heard, ask.place), waitForPlace); vague = !named(draft, own).length; check(); }); // no place: it belongs to the report
   }
-  function check(lead = "") { ask = null; phase = "confirming"; asked = 0; say(lead + SAY.heard(draft), waitForYes); }
+  function check(lead = "") { ask = null; phase = "confirming"; asked = 0; say(first() + lead + SAY.heard(draft), waitForYes); }
   function heard(text, lead) { misses = 0; typing = false; draft = draft ? `${draft} ${text}` : text; readBack(lead); }
   const waitForNext = () => after(wait.silence, () => { if (++misses > 1) hangUp("done"); else say(SAY.more, waitForNext); });
   /** The open question once more, after the desk has answered something else. */
   const openQuestion = () => (order.open ? order.question() : phase === "confirming" ? [SAY.heard(draft), waitForYes] : phase === "placing" ? [ask.place ? SAY.meant(ask.heard, ask.place) : SAY.where, waitForPlace] : ["", waitForNext]);
+  /** Without the model's answer. A question to the desk isn't answered, and the desk says so; a question that may be news is read back as well. */
+  function plainly(text, rules) {
+    const kind = toDesk(text); if (!kind) { if (asks(text)) cannot = `${SAY.noAnswers} `; return rules(text); }
+    quiet(); answered = true; misses = 0; const [again, next] = openQuestion(); asked = 0; if (phase === "passed") phase = "listening";
+    say([kind === "tell" ? !again && SAY.tell : SAY.noAnswers, again].filter(Boolean).join(" "), next);
+  }
   /** Words that may be a report, a question, both, or a goodbye. `rules`: what happens to them without the model. */
   async function sort(text, rules) {
-    if (!judge) return rules(text);
+    if (!judge) return plainly(text, rules);
     quiet(); still(); const slow = timers.set(() => { if (live() && judge.open && !callerTalks) moment = say(SAY.moment); }, wait.moment ?? 1500), done = judge.ask(text); tell();
     const got = await done; timers.clear(slow); if (!got || !live()) return; await moment; moment = null; if (!live()) return;
-    const { report, say: reply, end, urgent, warehouse } = got.result ?? {}; if (!got.result) return rules(got.text);
+    const { report, say: reply, end, urgent, warehouse } = got.result ?? {}; if (!got.result) return plainly(got.text, rules);
     if (warehouse && !urgent) {
       if (!depot() && !report && !draft) return rules(got.text); // who may not ask the warehouse says it as a report, and the officer decides
       if (depot() && !report && !draft) { phase = "passed"; answered = true; return void order.begin(warehouse); }
@@ -174,6 +182,7 @@ export function makeTalk({ id, line, pass, sorter = null, depot = () => null, ab
         const { answer, more = "" } = doubts ? {} : agreed ? { answer: "yes" } : answerIn(text); if (text) said.push({ who: "caller", text });
         // Not sorted yet: the model may still say that it was only a question. Without its answer the words count as a report.
         let words = more, whole = false; if (judge && (unsorted || more)) { const got = await judge.settle(more); words = got ? got.result ? got.result.report ?? "" : got.text : [unsorted, more].filter(Boolean).join(" "); whole = Boolean(got?.result); if (whole && !words) answered = true; }
+        if (words && !whole && toDesk(words)) { words = ""; answered = true; }
         if (words) draft = draft && !whole ? `${draft} ${words}` : words; else if (!more && !unsorted && was === "confirming" && answer === "yes" && draft) confirmed = true;
       }
       if (order.open && !itself(text) && clear(text, order.view()?.question ?? "") === "yes") void order.yes("voice"); // said just before hanging up

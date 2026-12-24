@@ -49,7 +49,7 @@ export async function call(door, env = {}, state = mkdtempSync(join(tmpdir(), "c
 }
 /** A caller: starts a call, follows it, does things. `view` is always the latest the page would see. */
 export async function caller(base, { person = "supervisor-3", place = "Zemebodor/Belepim/Belozu", typing = false } = {}) {
-  const c = await client(base).as(person), r = await c.post("/api/calls", { place, typing, told: true }); if (r.status !== 201) return { refused: r };
+  const c = await client(base).as(person), r = await c.post("/api/calls", { place, typing, told: "all" }); if (r.status !== 201) return { refused: r };
   const path = `/api/calls/${r.json.call}`, stop = new AbortController(), me = { cookie: c.cookie, view: null, all: "", started: r.json, act: (what, text) => c.post(path, { do: what, text }), drop: () => stop.abort() };
   const s = await fetch(`${base + path}/stream`, { headers: { cookie: c.cookie }, signal: stop.signal }); (async () => { let rest = ""; try { for await (const b of s.body.pipeThrough(new TextDecoderStream())) { me.all += b; rest += b; const m = rest.split("\n\n"); rest = m.pop(); for (const x of m) if (x.startsWith("data: ")) me.view = JSON.parse(x.slice(6)); } } catch { /* dropped */ } })();
   me.until = (f, ms) => until(() => me.view && f(me.view), ms, `last: ${JSON.stringify(me.view)?.slice(0, 600)}`); me.phase = (p, ms) => me.until((v) => v.phase === p, ms); return me;

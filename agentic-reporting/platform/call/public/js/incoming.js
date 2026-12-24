@@ -39,7 +39,7 @@ function ring(ui, c, done) {
   const off = (v) => { up.disabled = no.disabled = v; };
   up.onclick = async () => {
     wake(); off(true); quiet(); let mic = null; try { mic = await microphone(); } catch { /* then by button */ }
-    try { const started = await post(`/api/ring/${encodeURIComponent(c.id)}`, { do: "picked_up", key, typing: ui.desk.line !== "voice", told: Boolean(ui.desk.talks) }); stop(); await brief(ui, c, started, mic); }
+    try { const started = await post(`/api/ring/${encodeURIComponent(c.id)}`, { do: "picked_up", key, typing: ui.desk.line !== "voice", told: ui.desk.talks ? "all" : false }); stop(); await brief(ui, c, started, mic); }
     catch (e) { for (const t of mic?.getTracks() ?? []) t.stop(); if (e.code === "over") { stop(); return ui.back(alertBox("info", "This call is over", h("p", null, e.message))); }
       off(false); if (e.code === "told") { ui.desk.talks = true; reads.hidden = false; return set(trouble, alertBox("info", "Please read the line above first", h("p", null, "Then press “Pick up” again."))); } // the model was switched on after this page was opened
       set(trouble, alertBox("error", "That didn't get through", h("p", null, e.message))); }
