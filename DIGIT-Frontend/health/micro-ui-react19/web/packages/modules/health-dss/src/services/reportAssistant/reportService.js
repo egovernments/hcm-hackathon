@@ -71,7 +71,8 @@ export const createReportClient = (baseUrl, session, fetcher = (...args) => fetc
     runs: (tenantId, contextId) => post("/reports/_search", { criteria: { tenantId, contextId, mine: true }, limit: 50 }),
     cancel: (tenantId, id) => post("/reports/_cancel", { tenantId, id }),
     download: (tenantId, id) => post("/reports/_download", { tenantId, id }),
-    saveTemplate: (name, spec, idempotencyKey) => post("/templates/_create", { idempotencyKey, template: { name, visibility: "USER", spec } }),
+    /** `visibility` is USER for the user alone, or TEAM. */
+    saveTemplate: (name, spec, idempotencyKey, visibility = "USER") => post("/templates/_create", { idempotencyKey, template: { name, visibility, spec } }),
     schedules: (tenantId, contextId) => post("/schedules/_search", { criteria: { tenantId, contextId, status: ["ACTIVE"] }, limit: 50 }),
     schedule: (schedule, idempotencyKey) => post("/schedules/_create", { idempotencyKey, schedule }),
     cancelSchedule: (tenantId, id) => post("/schedules/_cancel", { tenantId, id }),

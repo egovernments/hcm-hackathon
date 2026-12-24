@@ -54,15 +54,15 @@ const STATES = { COMPLETED: "done", FAILED: "failed", CANCELLED: "cancelled" };
 const when = (value, language) => (value ? new Date(value).toLocaleString((language || "en_IN").replace("_", "-")) : "");
 
 /** A run as a row of the reports table. */
-export const runToJob = (run, names, language) => ({
+export const runToJob = (run, names, language, canShare = true) => ({
   id: run.id,
   run,
   name: names[run.templateCode] || run.templateCode,
   state: ACTIVE_STATUSES.includes(run.status) ? "running" : STATES[run.status],
   format: run.format,
   when: when(run.createdAt, language),
-  // A finished report can also be sent to colleagues.
-  ...(run.status === "COMPLETED" && { actions: ["download", "rerun", "share"] }),
+  // A finished report can also be sent to colleagues, by a role that may share.
+  ...(run.status === "COMPLETED" && { actions: ["download", "rerun", ...(canShare ? ["share"] : [])] }),
 });
 
 export const scheduleToJob = (schedule, names, language) => ({

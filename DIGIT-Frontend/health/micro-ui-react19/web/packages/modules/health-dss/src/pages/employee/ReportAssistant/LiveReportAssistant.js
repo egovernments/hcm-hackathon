@@ -23,7 +23,7 @@ import useInbox, { useContexts } from "../../../hooks/reportAssistant/useInbox";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import usePolled from "../../../hooks/reportAssistant/usePolled";
 import { saveBlob } from "../../../services/reportAssistant/files";
-import { findUsers } from "../../../services/reportAssistant/people";
+import { shareWith } from "../../../services/reportAssistant/people";
 import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAssistant/liveData";
 import { createReportClient, session } from "../../../services/reportAssistant/reportService";
 import { ACTIVE_STATUSES, labelOf, templateName } from "../../../services/reportAssistant/reportSpec";
@@ -66,7 +66,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   );
   const jobs = [
     ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale)),
-    ...(reports.data?.runs || []).map((item) => runToJob(item, names, locale)),
+    ...(reports.data?.runs || []).map((item) => runToJob(item, names, locale, context.features.includes("SHARE"))),
   ];
   const notifications = (inbox.data?.notifications || []).map((item) => ({
     ...item,
@@ -117,11 +117,13 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   };
 
   const share = async (run, codes) => {
-    const users = await findUsers(tenantId, codes);
-    await client.share(tenantId, run.id, users);
-    setSharing(null);
-    setNotice(t(RA.SHARED_NOTICE));
+    const result = await shareWith(client, tenantId, run.id, codes);
+    if (!result.failed.length && !result.unknown.length) {
+      setSharing(null);
+      setNotice(t(RA.SHARED_NOTICE));
+    }
     reloadInbox();
+    return result;
   };
 
   const alert = (spec, measure, value) => client.alert({ spec, measure, op: "LT", value, recipients: [session().user.uuid], channels: ["IN_APP"] }, newKey());
