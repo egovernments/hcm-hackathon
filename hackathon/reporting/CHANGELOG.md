@@ -157,6 +157,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
 - Excel columns fit their content, and decimals such as coordinates show up to six decimals.
 
+### File names in words, time zone in files
+- File names held template and area codes. They now read report title, campaign, area names and date, in the report's language. An area with no name is left out.
+
 ### Readable report headings
 - Files no longer show message codes as column headings or sheet names when a message is missing.
 

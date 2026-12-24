@@ -232,8 +232,8 @@ public class RunExecutor {
         try {
             ResolvedSpec spec = resolve(run);
             ReportWriter writer = writers.get(run.format());
-            FileNames names = names(spec, run);
             Map<String, String> labels = labels(spec);
+            FileNames names = names(spec, run, labels);
             RunSummarizer summarizer = new RunSummarizer(run.id(),
                     spec.templateCode() == null ? null : config.template(spec.templateCode()).orElse(null),
                     builder.notAdditive(spec.dataset()), builder.maxSlices());
@@ -305,12 +305,22 @@ public class RunExecutor {
         return name == null || name.codePoints().noneMatch(Character::isLetterOrDigit) ? scope.contextId() : name;
     }
 
-    private FileNames names(ResolvedSpec spec, Run run) {
+    private String titleCode(ResolvedSpec spec) {
+        return spec.templateCode() == null ? spec.dataset().labelCode() : config.template(spec.templateCode()).orElseThrow().titleCode();
+    }
+
+    private static boolean named(Map<String, String> labels, String code) {
+        return !label(labels, code).equals(code);
+    }
+
+    private FileNames names(ResolvedSpec spec, Run run, Map<String, String> labels) {
         Map<String, String> values = new HashMap<>();
         values.put("templateCode", spec.templateCode() == null ? spec.datasetKey() : spec.templateCode());
+        values.put("report", label(labels, titleCode(spec)));
         values.put("campaign", campaign(spec.scope()));
         values.put("date", run.createdAt().atZone(spec.timezone()).toLocalDate().toString());
-        values.put("boundary", String.join("_", spec.scope().codes()));
+        values.put("boundary", spec.scope().codes().stream().filter(code -> named(labels, code)).map(labels::get)
+                .collect(Collectors.joining("_")));
         spec.filters().values().stream().filter(f -> f.type() == FilterType.DATE_RANGE).findFirst().ifPresent(f -> {
             values.put("dateFrom", f.from() == null ? null : f.from().toString());
             values.put("dateTo", f.to() == null ? null : f.to().toString());
@@ -453,14 +463,17 @@ public class RunExecutor {
                     PreviewService.type(c.type()), c.format());
         }).toList();
         ResolvedSheet sheet = unit.sheet();
+        String title = label(labels, sheet.nameCode());
+        String key = title == null ? sheet.key() : title;
         String value = unit.slice().splitValue();
         if (value == null) {
-            return new ReportWriter.Sheet(sheet.key(), label(labels, sheet.nameCode()), columns, notes);
+            return new ReportWriter.Sheet(key, title, columns, notes);
         }
         boolean hidden = !Boolean.TRUE.equals(spec.scope().role().personalData())
                 && sheet.column(sheet.splitBy()).map(SpecColumn::personal).orElse(true);
         String name = hidden ? String.valueOf(unit.number()) : label(labels, worded(config, sheet.splitBy(), value, labels).toString());
-        return new ReportWriter.Sheet(sheet.key() + "_" + name, name, columns, notes);
+        boolean unnamed = SpecResolver.BOUNDARY.equals(sheet.splitBy()) && !named(labels, value);
+        return new ReportWriter.Sheet(key + "_" + (unnamed ? unit.number() : name), name, columns, notes);
     }
 
     /** A report's own message code with no wording reads as words; any other code, such as an area's, stays as it is. */
@@ -493,6 +506,7 @@ public class RunExecutor {
         codes.addAll(Messages.codes(RunSummarizer.PREFIX));
         codes.addAll(spec.scope().codes());
         codes.add(CREATED);
+        codes.add(titleCode(spec));
         for (String key : List.of(SpecResolver.CAMPAIGN, SpecResolver.BOUNDARY)) {
             codes.add(config.filter(key).orElseThrow().labelCode());
         }
