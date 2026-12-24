@@ -833,6 +833,17 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 
 /* --------------------------------------------------- campaign review */
 .fw-review .fw-notice { margin-bottom: 14px; }
+.fw-analysis .head { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.fw-analysis .head p { margin: 6px 0 0; }
+.fw-analysis .head .fw-btn { flex: none; }
+.fw-analysis .of { font-size: 14px; overflow-wrap: anywhere; }
+.fw-analysis .of span { color: var(--fw-ink-2); }
+.fw-analysis .of > span + span { margin-left: 18px; }
+.fw-analysis-progress { margin-top: 14px; }
+.fw-analysis-result { margin: 14px 0 4px; }
+.fw-analysis .fw-notice { margin: 12px 0 0; }
+.fw-numbers-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 10px; }
+.fw-numbers-head p { margin: 0; }
 .fw-step.keep { background: var(--fw-success-bg); border-color: var(--fw-success); color: var(--fw-success); }
 .fw-step.check { background: var(--fw-warn-bg); border-color: var(--fw-warn-line); color: var(--fw-warn-ink); }
 .fw-step.off { background: var(--fw-error-bg); border-color: var(--fw-error); color: var(--fw-error); }
@@ -905,6 +916,7 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
   .fw-queue td.issue { flex-wrap: nowrap; flex-direction: column; gap: 0; order: -1; }
   .fw-queue td.issue::before { display: none; }
   .fw-table.fw-queue td.act { padding-top: 8px; }
+  .fw-analysis .head { flex-direction: column; align-items: stretch; }
   .fw-kpis, .fw-review .fw-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fw-kpi .value { font-size: 26px; }
   .fw-card:not(.fw-flush) { padding: 14px; }

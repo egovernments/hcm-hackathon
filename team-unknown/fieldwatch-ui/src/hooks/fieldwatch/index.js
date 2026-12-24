@@ -9,6 +9,7 @@ import { CHANGED_CODES, isCode, isStatus, notBuilt } from "../../services/errors
 import { USE_MOCK, apiBase } from "../../services/http.js";
 import { areaShort, isoDay } from "../../utils/format.js";
 import { FINAL_STATUSES, PAGE_SIZE } from "../../utils/constants.js";
+import { isOver } from "../../utils/analysis.js";
 import { groupWithRights, isReported, withRights } from "../../utils/rights.js";
 
 export const keys = {
@@ -29,6 +30,9 @@ export const keys = {
   drafts: ["rule-drafts"],
   signals: ["signals"],
   metrics: ["metrics"],
+  campaignId: ["campaign-id"],
+  analyses: ["analyses"],
+  analysis: (id) => ["analysis", id],
   brief: ["brief"],
   dayAdvice: ["day-advice"],
   questions: ["questions"],
@@ -414,5 +418,86 @@ export const useAnswer = () => useMutation({ mutationFn: (question) => S.answer(
 
 // ------------------------------------------------------------- scoreboard
 
+/**
+ * The ID of the campaign the user is logged in to. The engine names it in Supervisor.campaign; one that does not yet
+ * says it beside the learned rules, to campaign managers. null when it says neither.
+ */
+export function useCampaignId(campaign) {
+  const { data } = useQuery({
+    queryKey: keys.campaignId,
+    queryFn: async () => (await optional(S.learning)())?.campaignNumber ?? null,
+    enabled: !campaign?.id,
+    staleTime: Infinity,
+  });
+  return campaign?.id ?? data ?? null;
+}
+
+const POLL_MS = 3000;
+
+/** No analysis is running and none may start: the engine still reads the campaign, for about a minute after it starts. */
+const isLoadingCampaign = (current) => current?.mode === "ON_DEMAND" && !current.mayStart && current.runningId == null;
+
+/**
+ * The Analyse button of the campaign review. `mode`: "loading", "missing" (the engine has no such call, or does not
+ * name the campaign), "failed" (it did not answer), "auto" (it checks new records by itself) or "button".
+ * `run` is the analysis started here, or by another manager while this page is open; `finished` is true once one
+ * brought results since the page opened.
+ */
+export function useAnalysis({ tenantId, campaign }) {
+  const qc = useQueryClient();
+  const campaignNumber = campaign?.id ?? null;
+  const [id, setId] = useState(null);
+  const [finished, setFinished] = useState(false);
+  const state = useQuery({
+    queryKey: keys.analyses, queryFn: optional(() => S.analyses(campaignNumber)), enabled: campaignNumber != null, ...missingStays,
+    refetchInterval: (query) => (isLoadingCampaign(query.state.data?.Current) ? 10_000 : false),
+  });
+  const current = state.data?.Current;
+  const runningId = current?.runningId ?? null;
+  useEffect(() => {
+    if (runningId != null) setId(runningId);
+  }, [runningId]);
+
+  const one = useQuery({
+    queryKey: keys.analysis(id),
+    queryFn: async () => (await S.analyses(campaignNumber, id)).Analyses[0] ?? null, // null: the engine no longer knows it
+    enabled: id != null,
+    refetchInterval: (query) => (query.state.data === null || isOver(query.state.data) ? false : POLL_MS),
+  });
+  const run = one.data ?? null;
+  const over = isOver(run);
+  useEffect(() => {
+    if (!over) return;
+    if (run.status !== "FAILED") setFinished(true);
+    qc.invalidateQueries({ queryKey: keys.analyses });
+    qc.invalidateQueries({ queryKey: keys.health }); // no longer "not_analysed"
+    invalidateFlagViews(qc);
+  }, [run?.id, over]);
+
+  const start = useMutation({
+    mutationFn: () => S.analyse(tenantId, campaignNumber),
+    onSuccess: (analysis) => {
+      qc.setQueryData(keys.analysis(analysis.id), analysis);
+      setId(analysis.id);
+    },
+    onError: (e) => {
+      const other = isCode(e, "ANALYSIS_RUNNING") ? Number(e.fields[0]) : NaN;
+      if (Number.isInteger(other)) setId(other); // another manager was faster: follow that one
+      if (isCode(e, "ANALYSIS_RUNNING", "ANALYSIS_AUTOMATIC", "NOT_AUTHORIZED")) qc.invalidateQueries({ queryKey: keys.analyses });
+    },
+  });
+
+  const mode = campaignNumber == null || isMissing(state) ? "missing" : current ? (current.mode === "ON_DEMAND" ? "button" : "auto") : state.error ? "failed" : "loading";
+  const busy = start.isPending || (id != null && one.data !== null && !over);
+  return {
+    mode, run, busy, finished,
+    waiting: !busy && isLoadingCampaign(current),
+    analysedUntil: current?.analysedUntil ?? null,
+    mayStart: mode === "button" && !busy && current.mayStart !== false,
+    error: isCode(start.error, "ANALYSIS_RUNNING") ? null : start.error || (mode === "failed" ? state.error : null),
+    start: () => start.mutate(),
+    retry: () => state.refetch(),
+  };
+}
 export const useMetrics = () => useQuery({ queryKey: keys.metrics, queryFn: optional(() => S.metrics()), ...missingStays });
 export const useBrief = () => useQuery({ queryKey: keys.brief, queryFn: optional(() => S.brief()), ...missingStays });

@@ -24,6 +24,7 @@ import {
 } from "./seed.js";
 import { GROUP_FLAGS } from "./groupFlags.js";
 import { decideGroup, formGroups, searchGroups } from "./groups.js";
+import { newAnalyses, searchAnalyses, startAnalysis } from "./analysis.js";
 import { dayAdvice, decideLearned, newLearning, searchLearning, startLearning } from "./learning.js";
 import { ACTORS, METRIC_LABELS, ROLES, RULE_INFO } from "../utils/constants.js";
 import { plural } from "../utils/format.js";
@@ -156,6 +157,7 @@ function createDb(startAt) {
     groups: new Map(),
     changed: new Map(),
     learning: newLearning(),
+    analyses: newAnalyses(),
   };
   advanceTo(startAt);
   db.changed.clear();
@@ -776,12 +778,21 @@ function supervisor(user) {
   };
 }
 
+/** Records replayed until a moment of the campaign day. */
+const recordsUntil = (ms) => Math.round(6240 * Math.max(0, Math.min(1, (ms - DAY_START) / (DAY_END - DAY_START))));
+
+/** What analysis.js needs to know. It covers the whole campaign, not only the user's areas. */
+const analysisContext = (user) => ({
+  fail, tenantId: TENANT, campaignNumber: CAMPAIGN.id, userId: user.userId, isManager: user.role === "CAMPAIGN_MANAGER",
+  now: db.now, dayStart: DAY_START, rules: [...db.rules.keys()].map(currentOf).filter((r) => r?.status === "ACTIVE"),
+  records: (from, until) => recordsUntil(until) - recordsUntil(from),
+  raised: (ruleId, from, until) => [...db.flags.values()].filter((f) => f.released && f.ruleId === ruleId && f.detectedAt > from && f.detectedAt <= until).length,
+});
+
 function replayState() {
-  const span = DAY_END - DAY_START;
-  const done = Math.max(0, Math.min(1, (db.now - DAY_START) / span));
   return {
     state: db.replay.state, speed: db.replay.speed, now: db.now, dayStart: DAY_START, dayEnd: DAY_END,
-    eventsReleased: Math.round(6240 * done), eventsTotal: 6240,
+    eventsReleased: recordsUntil(db.now), eventsTotal: 6240,
   };
 }
 
@@ -1219,6 +1230,8 @@ if (!ENGINE) {
     requireManager(user);
     return user;
   };
+  call("/analysis/v1/_create", (_, __, body) => startAnalysis(db.analyses, body.Analysis, analysisContext(requireUser())));
+  call("/analysis/v1/_search", (_, q, body) => searchAnalyses(db.analyses, body.Analysis, q, analysisContext(requireUser())));
   call("/suggestion/v1/_search", () => manager() && searchLearning(db.learning, { campaign: CAMPAIGN.id }));
   call("/suggestion/v1/_create", () => manager() && startLearning(db.learning, { campaign: CAMPAIGN.id }));
   call("/suggestion/v1/_update", (_, __, body) => decideLearned(db.learning, body, { fail, userId: manager().userId, now: db.now }));

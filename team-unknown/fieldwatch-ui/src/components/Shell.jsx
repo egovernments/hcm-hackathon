@@ -246,10 +246,21 @@ function useTopHeight(active) {
   return ref;
 }
 
-/** Says when the campaign day is not loaded, so an empty list is not read as "nothing to check". */
-function EngineNotice({ areas }) {
+/** Says when the campaign is not analysed or its day is not loaded, so an empty list is not read as "nothing to check". */
+function EngineNotice({ me }) {
   const { data, error } = useHealth();
+  const { pathname } = useLocation();
   if (error) return <Notice tone="error">{error.message}</Notice>;
+  if (data?.data === "not_analysed") { // the engine waits for a campaign manager to press Analyse
+    if (pathname === "/campaign-review") return null; // the card with the button says it there
+    return (
+      <Notice tone="info" title="This campaign is not analysed yet">
+        {canReviewCampaign(me)
+          ? <>New flags appear after an analysis. Start one on the <Link to="/campaign-review">Campaign review</Link> page.</>
+          : "New flags appear after a campaign manager starts an analysis."}
+      </Notice>
+    );
+  }
   if (data && data.data !== "ready") {
     return (
       <Notice tone="warn" title="The campaign day is not loaded">
@@ -257,7 +268,7 @@ function EngineNotice({ areas }) {
       </Notice>
     );
   }
-  if (API_MODE === "engine" && !areas.length) return <Notice tone="info">No areas are assigned to you, so there are no flags to show.</Notice>;
+  if (API_MODE === "engine" && !me.areas.length) return <Notice tone="info">No areas are assigned to you, so there are no flags to show.</Notice>;
   return null;
 }
 
@@ -289,7 +300,7 @@ export function SignedInShell() {
           <SideNav me={me} />
           <main id="main" className={`fw-main ${ask.open ? "with-ask" : ""}`}>
             <Breadcrumbs />
-            <EngineNotice areas={me.areas} />
+            <EngineNotice me={me} />
             <Outlet />
           </main>
         </div>

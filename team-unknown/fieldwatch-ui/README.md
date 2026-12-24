@@ -59,7 +59,7 @@ then shows the sign-in screen again.
 
 Before it sends a password, the dashboard checks `/health` to make sure the
 address is the engine and not another program on the same port. After sign-in
-it warns when the campaign day is not loaded, so an empty list is not mistaken
+it warns when the campaign day is not loaded or not analysed yet, so an empty list is not mistaken
 for "nothing to check".
 
 The calls the dashboard uses:
@@ -70,6 +70,7 @@ The calls the dashboard uses:
 | Flags, flag card | `flag/v1/_search` (list, and one flag by id), `flag/summary/v1/_search`, `flag/activity/v1/_search`, `flag/v1/_update` (a move with `workflow`, or notes alone), `flag/v1/_stream` |
 | Rules | `rule/v1/_search`, `signal/v1/_search`, `rule/v1/_create` (a draft), `rule/v1/_preview`, `rule/v1/_update` (ACTIVATE, PAUSE, REJECT) |
 | Scoreboard, campaign review | `metrics/v1/_search` |
+| Analyse button (campaign review) | `analysis/v1/_create`, `analysis/v1/_search` |
 
 Only the mock has these, and against the engine the screens do without them:
 
