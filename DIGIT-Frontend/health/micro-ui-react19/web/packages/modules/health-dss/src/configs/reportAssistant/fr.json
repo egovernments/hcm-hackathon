@@ -220,6 +220,8 @@
   "HCM_NOTIFY_REPORT_SHARED_TITLE": "Rapport partagé avec vous",
   "HCM_NOTIFY_ALERT_FIRED_TITLE": "Alerte : sous votre seuil",
   "HCM_RA_INSIGHTS": "À surveiller",
+  "HCM_RA_INSIGHTS_SHOW": "Afficher",
+  "HCM_RA_INSIGHTS_HIDE": "Masquer",
   "HCM_RA_INSIGHTS_BACK": "Retour",
   "HCM_RA_INSIGHTS_NONE": "Rien à signaler ici.",
   "HCM_RA_INSIGHTS_WORST": "Le plus en retard",

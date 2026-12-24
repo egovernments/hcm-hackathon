@@ -220,6 +220,8 @@
   "HCM_NOTIFY_REPORT_SHARED_TITLE": "Relatório partilhado consigo",
   "HCM_NOTIFY_ALERT_FIRED_TITLE": "Alerta: abaixo do seu nível",
   "HCM_RA_INSIGHTS": "Precisa de atenção",
+  "HCM_RA_INSIGHTS_SHOW": "Mostrar",
+  "HCM_RA_INSIGHTS_HIDE": "Ocultar",
   "HCM_RA_INSIGHTS_BACK": "Voltar",
   "HCM_RA_INSIGHTS_NONE": "Nada a assinalar aqui.",
   "HCM_RA_INSIGHTS_WORST": "Mais atrasada",

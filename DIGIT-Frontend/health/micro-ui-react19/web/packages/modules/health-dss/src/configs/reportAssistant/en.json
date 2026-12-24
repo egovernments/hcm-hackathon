@@ -220,6 +220,8 @@
   "HCM_NOTIFY_REPORT_SHARED_TITLE": "Report shared with you",
   "HCM_NOTIFY_ALERT_FIRED_TITLE": "Alert: below your level",
   "HCM_RA_INSIGHTS": "Needs attention",
+  "HCM_RA_INSIGHTS_SHOW": "Show",
+  "HCM_RA_INSIGHTS_HIDE": "Hide",
   "HCM_RA_INSIGHTS_BACK": "Back",
   "HCM_RA_INSIGHTS_NONE": "Nothing stands out here.",
   "HCM_RA_INSIGHTS_WORST": "Furthest behind",

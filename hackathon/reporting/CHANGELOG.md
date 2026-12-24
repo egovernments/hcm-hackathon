@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### More room for the reports
+- The title, campaign, dates, "Older reports" and notifications share one row, and "Needs attention" is one line that opens and closes. The browser remembers the choice.
+
 ### Keyboard and contrast
 - Fixed: "Create a report" could not be reached with the keyboard. The arrow keys, Home and End move between the tabs, and "New report" takes the keyboard along.
 - Fixed: the file type and template choices did not show where the keyboard is.
