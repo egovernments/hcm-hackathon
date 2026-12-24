@@ -47,7 +47,7 @@ Some programs also have an older name of their own, such as `WRITER_LENS`, `SHAR
 | `GATE`, `STAND_IN`, `STATE`, `ORIGINS`, `SIGN_IN`, `START`, `APP_COPY` | Comments on the screens: see `platform/feedback/README.md` |
 | `APP`, `STATE`, `FROM`, `CHAT_SETTINGS`, `MORE`, `PORT` | Page about the AI chat: see `platform/chat-log/README.md` |
 | `CALL_LINE`, `DEEPGRAM_API_KEY` | `voice` speaks and listens through Deepgram, which costs money and needs your key; typed words unless set |
-| `CALL_MIND`, `ANTHROPIC_API_KEY` | `on` lets a model sort what callers on the call page want. It costs money and needs your key; off unless set |
+| `CALL_MIND`, `ANTHROPIC_API_KEY` | `on` lets a model sort what callers on the call page want. It costs money and needs your key; off unless set. Leave it off for real people's reports: nothing keeps words about their health away from the model yet |
 | `ENGINE_THINK` | The engine's stand-in for a model: `stand-in` unless set, or `off` |
 | `ENGINE_EMAIL`, `ENGINE_EMAIL_KEY_FILE`, `ENGINE_EMAIL_AT` | `test-inbox` sends the engine's emails to the test inbox; off unless set. The file with its key for the share service, and that service's address on this machine, `http://127.0.0.1:8515` unless set |
 | `ENGINE_REAL_MODEL` | The model the engine asks instead of its stand-in. It costs money, and needs one of the next two lines |
