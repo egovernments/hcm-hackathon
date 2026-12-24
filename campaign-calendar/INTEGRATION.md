@@ -115,6 +115,8 @@ A district feed also shows its overlaps. An organisation's feed has its campaign
 | `check_dates` | `district`, `category`, `start`, `end` | Would polio on 10 to 14 March clash in Bellary? |
 | `find_free_dates` | `district`; optional `days` (1 to 60, normally 5), `from` | When is Bellary next free for 3 days? |
 | `list_open_clashes` | nothing; optional `district` | Which clashes still need a decision? |
+| `emergency_alerts` | nothing; optional `district` | Is there an outbreak alert, and which campaigns does it touch? |
+| `past_results` | nothing; optional `district` | Which campaign types reached the fewest people? |
 | `run_plan` | `steps`, up to 5 | When is the busiest district free next? Which districts have polio but no vitamin A? |
 
 `run_plan` answers what the others cannot. Each step is a building block, and `use` names the earlier steps whose results it needs:
