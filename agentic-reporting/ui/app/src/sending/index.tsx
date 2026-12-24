@@ -21,7 +21,7 @@ function useAsk<T>(path: string) {
   return { d, e, again, setD };
 }
 const Head = ({ title, children }: { title: string; children?: ReactNode }) => <header className="sd-head"><h1>{title}</h1>{children}</header>;
-const Trouble = ({ e, what, again }: { e: unknown; what: string; again: () => void }) => <div className="err" role="alert"><p>{sendError(e, what)}</p>{!(e instanceof ShareError && e.status === 403) && <button className="btn small" onClick={again}>Try again</button>}</div>;
+const Trouble = ({ e, what, again }: { e: unknown; what: string; again: () => void }) => <div className="err" role="alert"><p>{e instanceof ShareError && e.code === "INBOX_AWAY" ? e.message : sendError(e, what)}</p>{!(e instanceof ShareError && [403, 404].includes(e.status)) && <button className="btn small" onClick={again}>Try again</button>}</div>;
 
 /* ---------- what is sent by itself ---------- */
 export function Schedules() {

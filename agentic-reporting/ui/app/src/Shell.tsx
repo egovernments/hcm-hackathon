@@ -27,7 +27,7 @@ const ROLE: Record<string, string> = { national: "National programme", state: "S
 function Inbox({ who, label }: { who: string; label: string }) {
   const a = useRef<HTMLAnchorElement>(null);
   useEffect(() => { const ask = () => { if (a.current && !document.hidden) countInbox(a.current); }; ask(); document.addEventListener("visibilitychange", ask); return () => document.removeEventListener("visibilitychange", ask); }, [who]);
-  return <a ref={a} className="to-inbox" href="/r/inbox" aria-label={label} dangerouslySetInnerHTML={{ __html: inboxInner(label) }} />;
+  return <a ref={a} className="to-inbox" href="#/inbox" aria-label={label} dangerouslySetInnerHTML={{ __html: inboxInner(label) }} />;
 }
 
 /** The bar every place shares: where you are, who you are viewing as, and how the screen looks. */

@@ -22,6 +22,7 @@ test("who gets it and with what file", () => {
   assert.equal(whoOf(to("Every state manager", "District A")), "every state manager and District A"); assert.equal(whoOf(to("A", "B", "C", "D", "E")), "A, B, C and 2 more");
 const by = (...l) => fileOf({ channels: l.map(([channel, format]) => ({ channel, format })) });
   assert.equal(by(["email", "pdf"], ["email", "docx"]), "By email, with PDF and Word."); assert.equal(by(["email", "link"]), "By email, with a link and no file.");
+  assert.equal(fileOf({ channels: [{ channel: "email", format: "pdf", formats: ["pdf", "docx"] }] }), "By email, with PDF and Word.", "one email with two files");
   assert.equal(by(["email", "pdf"], ["sms", null], ["whatsapp", null]), "By email, with PDF. By SMS and WhatsApp, simulated: nothing leaves this service.");
   for (const s of ["planned", "sending", "sent", "partly_sent", "not_sent", "paused", "stopped"]) assert.ok(STATE[s], s);
 });
