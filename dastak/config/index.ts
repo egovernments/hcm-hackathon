@@ -126,8 +126,16 @@ export interface ReferralConfig {
   fallbackReasons: string[];
 }
 
+/** The voice the phone speaks the lines in. */
+export interface SpeechVoiceConfig {
+  /** BCP 47 language tag, such as `en-IN`. */
+  lang: string;
+}
+
 export interface TenantConfig {
   tenantId: string;
+  /** Absent: the phone's default voice. */
+  speechVoice?: SpeechVoiceConfig;
   /** HCM project this campaign runs under. Placeholder until read from HCM. */
   projectId: string;
   products: ProductConfig[];
