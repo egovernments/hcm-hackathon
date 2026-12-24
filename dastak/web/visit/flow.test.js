@@ -5,7 +5,7 @@ import { StubCamera, STUB_GPS } from '../camera/stub.js';
 import { TEST_IMAGE } from '../camera/test-image.js';
 import { StubVoiceEngine } from '../voice/stub.js';
 import { SOUNDS_OFF, effectiveSounds } from '../voice/sounds.js';
-import { SAY, VisitFlow } from './flow.js';
+import { HELD_FIX, SAY, TIMINGS, VisitFlow, duplicateAnswerIn } from './flow.js';
 
 const NOW = '2026-12-23T10:00:00.000Z';
 const MATCH =
@@ -42,6 +42,15 @@ class Voice extends StubVoiceEngine {
 
 class Camera extends StubCamera {
   fix = STUB_GPS;
+  /** The position held between doors: `{ gps, ageMs }`, or null. */
+  held = null;
+  heldReads = 0;
+  heldGps(maxAgeMs, maxAccuracyM) {
+    this.heldReads++;
+    const held = this.held;
+    if (!held || held.ageMs >= maxAgeMs || held.gps.accuracyM > maxAccuracyM) return null;
+    return { ...held.gps };
+  }
   starts = 0;
   stops = 0;
   async start() {
@@ -83,7 +92,7 @@ async function shift(t, replies = {}, timings = {}, now = () => new Date(NOW), s
     fetch,
     now,
     newId: () => `visit-${++ids}`,
-    timings: { gpsMs: 40, duplicateMs: 20, analyseMs: 200, saveMs: 200, retryMs: [0, 0, 0], skipQuietMs: 10, skipMaxMs: 150, ...timings },
+    timings: { gpsMs: 40, doorFixMs: 40, duplicateMs: 20, analyseMs: 200, saveMs: 200, retryMs: [0, 0, 0], skipQuietMs: 10, skipMaxMs: 150, ...timings },
     ...(sounds ? { sounds: () => sounds } : {}),
   });
   t.after(() => voice.stop());
@@ -103,6 +112,13 @@ async function shift(t, replies = {}, timings = {}, now = () => new Date(NOW), s
 }
 
 const DUPLICATE = ['/api/duplicate/check', { ...STUB_GPS, doorwayFrame: TEST_IMAGE }];
+
+/** Collects what the flow sends to the ?log= test log. */
+const logged = (s) => {
+  const filed = [];
+  s.flow.deps.log = { start() {}, dropped() {}, filed: (log) => filed.push(log) };
+  return filed;
+};
 
 const capture = ({ id = 'visit-1', transcript = TALK, round = 1 } = {}) => ({
   visitId: id,
@@ -190,17 +206,41 @@ test('revisit, then skip: no second household is filed', async (t) => {
   assert.equal(s.calls.length, 1);
 });
 
-test('"revisit or new house" is asked once: a bare "Dastak" says nothing, done and confirm ask for the answer (#314)', async (t) => {
-  const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
+test('"revisit or new house" is asked once: a bare "Dastak" says nothing, and done with no answer goes on without asking again (#461)', async (t) => {
+  const good = result();
+  const s = await shift(t, { '/api/duplicate/check': [POSSIBLE], '/api/visit/analyse': [[200, good]] });
+  const filed = logged(s);
   await s.run('dastak', 'dastak');
   assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH]);
-  await s.run('dastak_done', 'dastak_confirm');
-  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH, SAY.answerDuplicateFirst, SAY.answerDuplicateFirst]);
   assert.equal(s.flow.screen.state, 'duplicate');
-  assert.deepEqual(s.calls, [DUPLICATE], 'no check, no save');
-  // The answer still works after the reminder.
-  await s.run('dastak_new_house');
+  // Her answer was not recognised; she carried on talking.
+  await s.run(say(TALK), 'dastak_done');
+  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH, SAY.checking, good.summarySpoken]);
+  assert.deepEqual(s.calls, [DUPLICATE, analyse()]);
+  assert.equal(s.calls[1][1].householdId, undefined, 'goes on as a new house');
   assert.equal(s.flow.screen.state, 'visit');
+  await s.run('dastak_revisit', 'dastak_new_house', 'dastak_done');
+  assert.equal(s.voice.spoken.filter((line) => line === MATCH).length, 1, 'never asked again');
+  assert.ok(!s.voice.spoken.includes(SAY.answerDuplicateFirst));
+  assert.equal(filed.length, 0);
+});
+
+test('confirm with the question unanswered checks the visit, never asks again and never saves unchecked (#461)', async (t) => {
+  const good = result();
+  const s = await shift(t, {
+    '/api/duplicate/check': [POSSIBLE],
+    '/api/visit/analyse': [[200, good]],
+    '/api/visit/confirm': [SAVED],
+  });
+  const filed = logged(s);
+  await s.run('dastak', say(TALK), 'dastak_confirm');
+  assert.deepEqual(s.calls, [DUPLICATE, analyse()]);
+  await s.run('dastak_confirm');
+  assert.deepEqual(s.calls.map(([url]) => url), ['/api/duplicate/check', '/api/visit/analyse', '/api/visit/confirm']);
+  assert.equal(s.voice.spoken.filter((line) => line === MATCH).length, 1);
+  assert.equal(filed[0].duplicateQuestion.asked, true);
+  assert.equal(filed[0].duplicateQuestion.answered, false);
+  assert.equal(filed[0].duplicateQuestion.answer, 'none');
 });
 
 test('answered early, the question never comes back, even when a second check matches (#314)', async (t) => {
@@ -1217,4 +1257,236 @@ test('campaign off, or this phone off, gives exactly what no sounds gave', async
   ]) {
     assert.deepEqual(await heard(settings), before, JSON.stringify(settings));
   }
+});
+
+// ---------------------------------------------------------------------------
+// "Revisit or new house" at most once a visit (#461)
+// ---------------------------------------------------------------------------
+
+test('duplicateAnswerIn: an answer in a segment, or after a "Dastak" said alone', () => {
+  assert.equal(duplicateAnswerIn('Dastak new house.', false), 'new_house');
+  assert.equal(duplicateAnswerIn('Okay, Dastak revisit, she is at home', false), 'revisit');
+  assert.equal(duplicateAnswerIn('New house.', true), 'new_house');
+  assert.equal(duplicateAnswerIn('Revisit', true), 'revisit');
+  assert.equal(duplicateAnswerIn('New house.', false), null, 'not without a Dastak');
+  assert.equal(duplicateAnswerIn('They built a new house last year', true), null, 'only at the start');
+  assert.equal(duplicateAnswerIn('Say Dastak revisit or Dastak new house.', false), null, 'the question heard back');
+  assert.equal(duplicateAnswerIn('Dastak.', true), null);
+});
+
+test('the answer in the same segment as other words is recorded once (#461)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
+  await s.run('dastak', [say('Okay Dastak new house, she is at home'), 'dastak_new_house']);
+  assert.equal(s.flow.screen.state, 'visit');
+  assert.deepEqual(s.voice.tones, ['start'], 'the visit began once');
+});
+
+test('"Dastak" fired early, then the segment "Dastak new house": the answer counts (#461)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
+  // The engine acted on the bare "Dastak" from a partial, so it sends no second command.
+  await s.run('dastak', 'dastak', say('Dastak new house.'));
+  assert.equal(s.flow.screen.state, 'visit');
+});
+
+test('"Dastak" and "revisit" split into two segments: the answer counts and links the household (#461)', async (t) => {
+  const s = await shift(t, {
+    '/api/duplicate/check': [[200, { status: 'possible_match', spoken: MATCH, match: { householdId: 'hh-7' } }]],
+    '/api/visit/analyse': [[200, result()]],
+  });
+  await s.run('dastak', [say('Dastak.'), 'dastak'], say('Revisit.'));
+  assert.equal(s.flow.screen.state, 'visit');
+  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH, SAY.checkDosed]);
+  await s.run(say(TALK), 'dastak_done');
+  assert.equal(s.calls.at(-1)[1].householdId, 'hh-7');
+});
+
+test('"new house" without a "Dastak" before it, or after other words, is not an answer (#461)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
+  await s.run('dastak', say('New house.'));
+  assert.equal(s.flow.screen.state, 'duplicate');
+  await s.run('dastak', say('Hello, how are you?'), say('New house.'));
+  assert.equal(s.flow.screen.state, 'duplicate');
+});
+
+test('the question heard back from the earphone is not an answer (#461)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
+  await s.run('dastak', say(MATCH));
+  assert.equal(s.flow.screen.state, 'duplicate');
+});
+
+test('a late match asked at once and answered is never asked again, and the check runs once (#461)', async (t) => {
+  const fix = result({ gaps: ['Must fix: say the age.'] });
+  const s = await shift(t, {
+    '/api/duplicate/check': [POSSIBLE, POSSIBLE],
+    '/api/visit/analyse': [[200, fix], [200, result()]],
+  });
+  slowFix(s.camera, 90);
+  await s.run('dastak');
+  await pause();
+  assert.equal(s.flow.screen.state, 'duplicate');
+  await s.run('dastak_new_house', say(TALK), 'dastak_done', say('He is 18 months.'), 'dastak_done');
+  assert.equal(s.voice.spoken.filter((line) => line === MATCH).length, 1);
+  assert.equal(s.calls.filter(([url]) => url === '/api/duplicate/check').length, 1);
+  assert.equal(s.flow.screen.allClear, true);
+});
+
+test('a late match held for "Dastak done" and not answered there goes on at the next done, never asked again (#461)', async (t) => {
+  const s = await shift(t, {
+    '/api/duplicate/check': [POSSIBLE],
+    '/api/visit/analyse': [[200, result()]],
+  });
+  slowFix(s.camera, 90);
+  await s.run('dastak', say(TALK));
+  await pause();
+  await s.run('dastak_done');
+  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH]);
+  await s.run(say('Um, yes.'), 'dastak_done');
+  assert.deepEqual(s.voice.spoken, [SAY.ready, MATCH, SAY.checking, result().summarySpoken]);
+  assert.equal(s.calls.filter(([url]) => url === '/api/visit/analyse').length, 1);
+});
+
+test('the ?log= record carries the question: asked, answered, answer and when (#461)', async (t) => {
+  const good = result();
+  let clock = Date.parse(NOW);
+  const s = await shift(
+    t,
+    { '/api/duplicate/check': [POSSIBLE], '/api/visit/analyse': [[200, good]], '/api/visit/confirm': [SAVED] },
+    {},
+    () => new Date(clock),
+  );
+  const filed = logged(s);
+  await s.run('dastak');
+  clock += 4000;
+  await s.run('dastak_new_house', say(TALK), 'dastak_done', 'dastak_confirm');
+  assert.deepEqual(filed[0].duplicateQuestion, {
+    asked: true,
+    askedAt: NOW,
+    askedAtDone: false,
+    answered: true,
+    answer: 'new_house',
+    answeredAt: new Date(Date.parse(NOW) + 4000).toISOString(),
+  });
+});
+
+test('the ?log= record says when the question was never asked (#461)', async (t) => {
+  const s = await shift(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, result()]],
+    '/api/visit/confirm': [SAVED],
+  });
+  const filed = logged(s);
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
+  assert.deepEqual(filed[0].duplicateQuestion, { asked: false, answered: false });
+});
+
+// ---------------------------------------------------------------------------
+// The duplicate check at once, on the position held between doors (#461)
+// ---------------------------------------------------------------------------
+
+const HELD = { lat: 12.9718, lng: 77.5949, accuracyM: 12 };
+
+test('a fresh, accurate held position runs the check at once and asks straight away (#461)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [POSSIBLE], '/api/visit/analyse': [[200, result()]], '/api/visit/confirm': [SAVED] });
+  const filed = logged(s);
+  s.camera.held = { gps: HELD, ageMs: 4_000 };
+  // The new fix would take far longer than the wait: it is not waited for.
+  slowFix(s.camera, 1_000);
+  s.voice.command('dastak');
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(s.calls, [['/api/duplicate/check', HELD]], 'sent at once, on the held position');
+  assert.equal(s.flow.screen.state, 'duplicate');
+  assert.equal(s.voice.spoken.at(-1), MATCH);
+  await s.run('dastak_new_house', say(TALK));
+  await new Promise((resolve) => setTimeout(resolve, 1_050));
+  await s.run('dastak_done', 'dastak_confirm');
+  assert.equal(filed[0].duplicateCheckHeldFix, true);
+  assert.deepEqual(filed[0].gps, STUB_GPS, 'the visit saves its own fix, not the held one');
+  assert.equal(s.calls.filter(([url]) => url === '/api/duplicate/check').length, 1);
+});
+
+test('a held position that is clear starts the visit at once (#461)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR] });
+  s.camera.held = { gps: HELD, ageMs: 0 };
+  slowFix(s.camera, 1_000);
+  s.voice.command('dastak');
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(s.flow.screen.state, 'visit');
+  assert.deepEqual(s.voice.tones, ['start']);
+});
+
+for (const [name, held] of [
+  ['stale (10 s old)', { gps: HELD, ageMs: 10_000 }],
+  ['not accurate enough for the radius', { gps: { ...HELD, accuracyM: 31 }, ageMs: 1_000 }],
+]) {
+  test(`a held position ${name} waits for a new fix, then checks with it (#461)`, async (t) => {
+    const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
+    s.camera.held = held;
+    slowFix(s.camera, 25);
+    s.voice.command('dastak');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(s.calls, [], 'still waiting for the new fix');
+    await pause();
+    assert.deepEqual(s.calls, [DUPLICATE], 'checked on the new fix');
+    assert.equal(s.flow.screen.state, 'duplicate');
+  });
+
+  test(`a held position ${name}, and no new fix within the wait: the late check as before (#461)`, async (t) => {
+    const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
+    s.camera.held = held;
+    slowFix(s.camera, 90);
+    await s.run('dastak');
+    assert.deepEqual(s.calls, []);
+    assert.equal(s.voice.tones.at(-1), 'start');
+    await pause();
+    assert.deepEqual(s.calls, [DUPLICATE]);
+    assert.equal(s.flow.screen.state, 'duplicate');
+  });
+}
+
+test('"Dastak" waits up to 3 s for a new fix when no held one will do (#461)', () => {
+  assert.equal(TIMINGS.doorFixMs, 3000);
+  assert.equal(HELD_FIX.maxAgeMs, 10_000, 'fresh only under 10 s, not the door she just left');
+});
+
+test('the held position must be within the duplicate radius in config (#461)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const kb = JSON.parse(await readFile(new URL('../../config/tenants/kb.json', import.meta.url), 'utf8'));
+  assert.equal(HELD_FIX.maxAccuracyM, kb.duplicateRadiusM);
+});
+
+test('location permission off: no held position and no fix, exactly as before (#461)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [POSSIBLE] });
+  s.camera.fix = null;
+  await s.run('dastak');
+  await pause();
+  assert.deepEqual(s.calls, []);
+  assert.equal(s.flow.screen.state, 'visit');
+  assert.deepEqual(s.voice.spoken, [SAY.ready]);
+});
+
+test('between doors the held position is never read, sent, shown or logged (#461)', async (t) => {
+  const s = await shift(t, { '/api/duplicate/check': [CLEAR], '/api/visit/skip': [SAVED] });
+  const filed = logged(s);
+  const logs = [];
+  for (const method of ['log', 'info', 'warn', 'error', 'debug']) {
+    t.mock.method(console, method, (...args) => logs.push(args));
+  }
+  s.camera.held = { gps: HELD, ageMs: 0 };
+  await pause();
+  await s.run('dastak_done', 'dastak_confirm', 'dastak_skip', 'dastak_cancel');
+  assert.equal(s.camera.heldReads, 0, 'not read while idle');
+  assert.deepEqual(s.calls, []);
+  assert.deepEqual(filed, []);
+  assert.ok(!JSON.stringify(s.flow.screen).includes(String(HELD.lat)));
+  // After a visit closes, idle again: still never read.
+  await s.run('dastak', ['dastak_skip', say('Nobody home. The head is Rao.')]);
+  await pause();
+  await pause();
+  await pause();
+  const reads = s.camera.heldReads;
+  assert.equal(reads, 1, 'read once, at "Dastak"');
+  await pause();
+  assert.equal(s.camera.heldReads, reads);
+  assert.ok(!JSON.stringify(logs).includes(String(HELD.lat)));
+  assert.ok(!JSON.stringify(s.flow.screen).includes(String(HELD.lat)));
 });

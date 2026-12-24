@@ -4,6 +4,7 @@
  * Commands change the state at once. The work they start is async, and `turn`
  * marks it stale when a later command (cancel, skip) has taken over.
  */
+import { findCommands, stripCommands } from '../voice/matcher.js';
 import { SOUNDS_OFF } from '../voice/sounds.js';
 import { headNameFromReply, headNameIn, reasonIn } from './heard.js';
 /**
@@ -38,6 +39,7 @@ export const SAY = {
 };
 export const TIMINGS = {
     gpsMs: 5000,
+    doorFixMs: 3000,
     duplicateMs: 3000,
     analyseMs: 60_000,
     saveMs: 60_000,
@@ -45,10 +47,34 @@ export const TIMINGS = {
     skipQuietMs: 2500,
     skipMaxMs: 10_000,
 };
+/**
+ * At "Dastak", the position held between doors runs the duplicate check at
+ * once if it is younger than `maxAgeMs` (10 s, so it is not the door she
+ * just left) and within `maxAccuracyM`, the
+ * duplicate radius (`duplicateRadiusM` in config/tenants/kb.json; a test keeps
+ * them equal, as this page has no build step to read the file) (#461).
+ */
+export const HELD_FIX = { maxAgeMs: 10_000, maxAccuracyM: 30 };
 /** `VisitCapture.round` in HCM is the campaign cycle. The MVP runs one. */
 export const CAMPAIGN_ROUND = 1;
 /** What web/camera returns for one visit, and what the request size allows. */
 const MAX_FRAMES = 15;
+/**
+ * The answer in one heard segment, for when the engine's commands miss it
+ * (#461): a bare "Dastak" fired early, so "Dastak new house" was counted as
+ * already acted on; or "Dastak" and "new house" came as two segments, which
+ * `afterDastak` allows. A segment holding both answers is the earphone's own
+ * question heard back, so it is no answer.
+ */
+export function duplicateAnswerIn(segment, afterDastak) {
+    const found = findCommands(segment);
+    if (afterDastak)
+        found.push(...findCommands(`dastak ${segment}`).slice(0, 1));
+    const revisit = found.includes('dastak_revisit');
+    if (revisit === found.includes('dastak_new_house'))
+        return null;
+    return revisit ? 'revisit' : 'new_house';
+}
 const spokenIn = (answer) => {
     const spoken = answer?.body?.spoken;
     return typeof spoken === 'string' && spoken ? spoken : undefined;
@@ -110,6 +136,7 @@ export class VisitFlow {
                 return;
             this.heard = text;
             this.changed();
+            this.answerIn(this.visit, text);
         });
         voice.on('error', (sentence) => void this.sayFailed(sentence));
         voice.on('said', ({ text, heard, voice: spokenIn }) => {
@@ -177,14 +204,16 @@ export class VisitFlow {
         }
         // "Revisit or new house" is asked once (#314). A bare "Dastak" while it
         // waits for an answer is often the earphone's own words heard back, so
-        // nothing is said over it; done or confirm get one short line, not the question.
+        // nothing is said over it. Done or confirm with no answer recognised goes
+        // on as a new house: the question is never asked again (#461).
         if (state === 'duplicate' && command !== 'dastak_revisit' && command !== 'dastak_new_house') {
             if (command === 'dastak_cancel')
                 return this.cancel(visit);
             if (command === 'dastak_skip')
                 return this.skip(visit);
             if (command === 'dastak_done' || command === 'dastak_confirm')
-                void this.say(SAY.answerDuplicateFirst);
+                return void this.answered(visit, 'none');
+            visit.answerMayFollow = true;
             return;
         }
         if (command === 'dastak')
@@ -202,7 +231,7 @@ export class VisitFlow {
             case 'dastak_revisit':
             case 'dastak_new_house':
                 if (state === 'duplicate')
-                    void this.answered(visit, command === 'dastak_revisit');
+                    void this.answered(visit, command === 'dastak_revisit' ? 'revisit' : 'new_house');
                 return;
             case 'dastak_done':
             case 'dastak_confirm':
@@ -246,6 +275,17 @@ export class VisitFlow {
             void this.fileSkip(visit, headNameFromReply(reply));
         }
     }
+    /** An answer to "revisit or new house" that the commands missed (#461). */
+    answerIn(visit, segment) {
+        if (this.state !== 'duplicate')
+            return;
+        const answer = duplicateAnswerIn(segment, visit.answerMayFollow);
+        if (answer)
+            return void this.answered(visit, answer);
+        // Only the very next words can finish a "Dastak" said alone.
+        if (stripCommands(segment))
+            visit.answerMayFollow = false;
+    }
     cameraProblem(spoken) {
         if (this.state === 'starting')
             return void this.say(spoken);
@@ -272,10 +312,11 @@ export class VisitFlow {
             round: 0,
             saveFailed: false,
             doneFailed: false,
-            duplicateAsked: false,
-            duplicateAnswered: false,
+            question: { asked: false, answered: false },
+            answerMayFollow: false,
             analyseOnAnswer: false,
             duplicateCheck: 'not run',
+            duplicateCheckHeldFix: false,
             warnings: [],
             warned: new Set(),
             said: [],
@@ -295,21 +336,27 @@ export class VisitFlow {
         const fix = camera.getGps().then((gps) => {
             visit.gps ??= gps;
         });
-        await this.within(Promise.all([visit.doorway, fix]), this.timings.gpsMs);
+        // The location watch stays on between doors, so a fresh, accurate position
+        // is often already held: the check runs on it at once (#461). It is only
+        // for the check; the visit's own fix is still the one saved.
+        const held = camera.heldGps(HELD_FIX.maxAgeMs, HELD_FIX.maxAccuracyM);
+        if (!held)
+            await this.within(Promise.all([visit.doorway, fix]), this.timings.doorFixMs);
         if (turn !== this.turn)
             return;
         // No fix, a failure or a slow answer all mean "clear": never stall a door.
-        const checked = visit.gps !== null;
-        if (checked) {
-            if (await this.checkDuplicate(visit, turn, false))
+        const at = held ?? visit.gps;
+        if (at) {
+            visit.duplicateCheckHeldFix = !!held;
+            if (await this.checkDuplicate(visit, turn, false, at))
                 return;
             if (turn !== this.turn)
                 return;
         }
         await this.begin(visit, turn);
-        // GPS is off between doors, so a cold fix can miss the wait above. Then the
-        // check runs when the fix comes, rather than never (#300).
-        if (!checked && turn === this.turn)
+        // A cold fix can still miss the wait above. Then the check runs when the
+        // fix comes, rather than never (#300).
+        if (!at && turn === this.turn)
             void this.checkWhenFixed(visit, turn, fix);
     }
     /**
@@ -321,8 +368,8 @@ export class VisitFlow {
      * "Dastak done" has been said, the answer is dropped. If the worker has
      * started talking, it does not cut in: the next "Dastak done" asks it.
      */
-    async checkDuplicate(visit, turn, late) {
-        const answer = await this.post('/api/duplicate/check', { ...visit.gps, ...(visit.doorwayFrame ? { doorwayFrame: visit.doorwayFrame } : {}) }, this.timings.duplicateMs);
+    async checkDuplicate(visit, turn, late, at) {
+        const answer = await this.post('/api/duplicate/check', { ...at, ...(visit.doorwayFrame ? { doorwayFrame: visit.doorwayFrame } : {}) }, this.timings.duplicateMs);
         if (turn !== this.turn || this.visit !== visit)
             return false;
         const check = answer?.status === 200 ? answer.body : null;
@@ -330,7 +377,7 @@ export class VisitFlow {
         visit.duplicateCheck = late ? `late ${status}` : status;
         if (check?.status !== 'possible_match')
             return false;
-        if (visit.duplicateAsked || visit.duplicateAnswered)
+        if (visit.question.asked)
             return false;
         if (late && this.state !== 'visit')
             return false;
@@ -342,21 +389,31 @@ export class VisitFlow {
         return true;
     }
     askDuplicate(visit, check, atDone) {
-        visit.duplicateAsked = true;
+        visit.question = { asked: true, askedAt: this.timestamp(), askedAtDone: atDone, answered: false };
+        visit.answerMayFollow = false;
         visit.duplicateLater = undefined;
         visit.matchedId = check.match?.householdId;
         visit.analyseOnAnswer = atDone;
         this.to('duplicate');
         void this.say(check.spoken);
     }
-    /** "Dastak revisit" or "Dastak new house": the visit starts, or its check goes ahead. */
-    async answered(visit, revisit) {
-        visit.duplicateAnswered = true;
+    /**
+     * "Dastak revisit" or "Dastak new house": the visit starts, or its check goes
+     * ahead. `none` is done or confirm with no answer recognised: the visit goes
+     * on as a new house and its check goes ahead, without asking again (#461).
+     */
+    async answered(visit, answer) {
+        Object.assign(visit.question, { answered: answer !== 'none', answer, answeredAt: this.timestamp() });
+        const revisit = answer === 'revisit';
         if (revisit)
             visit.householdId = visit.matchedId;
         const turn = ++this.turn;
-        if (!visit.analyseOnAnswer)
-            return this.begin(visit, turn);
+        if (!visit.analyseOnAnswer) {
+            await this.begin(visit, turn);
+            if (answer === 'none' && turn === this.turn)
+                await this.analyse(visit);
+            return;
+        }
         visit.analyseOnAnswer = false;
         this.to('checking');
         if (revisit) {
@@ -377,7 +434,7 @@ export class VisitFlow {
         }
         if (this.state !== 'visit')
             return;
-        await this.checkDuplicate(visit, turn, true);
+        await this.checkDuplicate(visit, turn, true, visit.gps);
     }
     async begin(visit, turn) {
         this.to('checking');
@@ -420,7 +477,7 @@ export class VisitFlow {
         if (!voice.transcript.trim())
             return void this.say(SAY.nothingHeard);
         // A late match held back while she talked: asked now, before any must-fix.
-        if (visit.duplicateLater && !visit.duplicateAnswered && !visit.duplicateAsked) {
+        if (visit.duplicateLater && !visit.question.asked) {
             this.turn++;
             return this.askDuplicate(visit, visit.duplicateLater, true);
         }
@@ -584,6 +641,8 @@ export class VisitFlow {
             rounds: visit.answered,
             gps: visit.gps,
             duplicateCheck: visit.duplicateCheck,
+            duplicateCheckHeldFix: visit.duplicateCheckHeldFix,
+            duplicateQuestion: { ...visit.question },
             transcript: this.deps.voice.transcript,
             doorwayFrame: visit.doorwayFrame,
             frames: visit.frames,
