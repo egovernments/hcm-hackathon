@@ -5,12 +5,16 @@ import { given, isIn, listed, plain, plural, readCategory, tidy } from "./ask-ad
 import { CATEGORIES } from "./categories.js";
 import { addDays, daysBetween, isDay, readable, readableRange } from "./dates.js";
 import { gapBetween, overlapsWith, suggestClearDates } from "./overlaps.js";
+import { LEARNED, LEARNED_TITLE, alertWarning } from "./learned.js";
 import { nearestFree } from "./untangle.js";
 
 export const MAX_CHECKS = 3, MAX_STEPS = 5; // answers shown, and steps in all
-export const CHECKS = ["coming", "dates", "free", "overlaps", "count", "campaign", "sets", "fix", "calc"];
+export const CHECKS = ["coming", "dates", "free", "overlaps", "count", "campaign", "sets", "fix", "calc", "results", "missed", "emergencies"];
 export const CALCS = ["total_days", "average_days", "busy_days", "longest_gap"], SORTS = ["start", "end", "days", "name", "changed"];
-export const MEASURES = ["campaigns", "overlaps", "clashes", "chances_to_combine"], STATUSES = ["planned", "confirmed", "completed", "cancelled"], SOURCES = ["hcm", "partner"], OPS = ["both", "either", "but_not"];
+export const MEASURES = ["campaigns", "overlaps", "clashes", "chances_to_combine"], STATUSES = ["planned", "confirmed", "completed", "cancelled"], SOURCES = ["hcm", "partner"], OPS = ["both", "either", "but_not"], PROGRESS = ["running", "not_confirmed"];
+/** The same reading as the campaign windows: a campaign whose first day has passed runs only once its owner says so. */
+export const progressOf = (c, today) => (["cancelled", "completed"].includes(c.status) || c.start > today || c.end < today ? null : c.status === "confirmed" ? "running" : "not_confirmed");
+const PROGRESS_NAME = { running: "running now", not_confirmed: "start not confirmed" };
 const ONLY = { clashes: "clash", chances_to_combine: "combine" };
 const SOURCE_NAME = { hcm: "HCM campaigns", partner: "partner campaigns" };
 const MEASURE_NAME = { campaigns: "Campaigns", overlaps: "Overlaps", clashes: "Clashes", chances_to_combine: "Chances to combine" };
@@ -55,13 +59,13 @@ const findOrg = (typed, orgs) => {
   return orgs.find((o) => o.toLowerCase() === wanted) || (near.length === 1 ? near[0] : null);
 };
 /** What a step finds that a later one can use. */
-const provides = (step, steps) => ({ count: step.for_each, calc: step.for_each, free: "dates", coming: "campaigns", sets: step.check === "sets" ? provides(steps[step.a - 1], steps) : null })[step.check] || null;
+const provides = (step, steps) => ({ results: "district", missed: "district", emergencies: "district", count: step.for_each, calc: step.for_each, free: "dates", coming: "campaigns", sets: step.check === "sets" ? provides(steps[step.a - 1], steps) : null })[step.check] || null;
 const whole = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : null);
 
 /** Returns a checked copy of one step, or {kind: "unclear"} naming what to ask back. */
 const readStep = (c, { find, today, shown = [], districts = [], orgs = [], me = null }, before) => {
   if (!CHECKS.includes(c?.check)) return unclear("question");
-  const isSearch = ["coming", "overlaps", "count", "fix", "calc"].includes(c.check), isEarlier = (n) => whole(n, 1, before.length);
+  const isLearned = Object.hasOwn(LEARNED, c.check), isSearch = isLearned || ["coming", "overlaps", "count", "fix", "calc"].includes(c.check), isEarlier = (n) => whole(n, 1, before.length);
   const stateOf = (name) => districts.find((d) => d.state && d.state.toLowerCase() === tidy(name, 80).toLowerCase())?.state || null;
   if (c.check === "sets") {
     if (!OPS.includes(c.op) || !isEarlier(c.a) || !isEarlier(c.b) || c.a === c.b) return unclear("question");
@@ -78,7 +82,7 @@ const readStep = (c, { find, today, shown = [], districts = [], orgs = [], me = 
   const use = [...new Set(list(c.use))];
   if (!use.every(isEarlier)) return unclear("question");
   const given_ = use.map((n) => provides(before[n - 1], before));
-  if (given_.includes(null) || (!isSearch && given_.some((k) => !["district", "state", "month", "dates"].includes(k)))) return unclear("question");
+  if (given_.includes(null) || (isLearned && given_.some((k) => !["district", "state", "type", "organisation"].includes(k))) || (!isSearch && given_.some((k) => !["district", "state", "month", "dates"].includes(k)))) return unclear("question");
   const district = packed(places), hasPlace = district || given_.some((k) => ["district", "state"].includes(k)), hasDates = given_.some((k) => ["month", "dates"].includes(k));
   let ids = null;
   if (Array.isArray(c.ids) || Number.isInteger(c.item)) {
@@ -87,7 +91,7 @@ const readStep = (c, { find, today, shown = [], districts = [], orgs = [], me = 
   }
   let start = c.start || null, end = c.end || null;
   if ((start && !isDay(start)) || (end && !isDay(end))) return unclear("dates");
-  const isPast = (isSearch && c.include_past === true) || null;
+  const isPast = (isSearch && (c.include_past === true || isLearned)) || null;
   if (end && !start && !isPast) start = today;
   if (end && start && (end < start || daysBetween(start, end) > (isSearch ? 3660 : 730))) return unclear("dates");
   const category = packed(list(c.category).slice(0, 20).map(readCategory).filter(Boolean)), only = ["clash", "combine"].includes(c.only) ? c.only : null;
@@ -102,9 +106,11 @@ const readStep = (c, { find, today, shown = [], districts = [], orgs = [], me = 
     who[field] = packed(found);
   }
   const uses = use.length ? use : null, min = whole(c.min_days, 1, 730), max = whole(c.max_days, 1, 730);
-  const which = { name: isSearch ? packed(list(c.name).slice(0, 5).map((x) => tidy(x, 120)).filter((x) => plain(x))) : null, include_past: isPast, state: packed(states), organisation: who.organisation, status: STATUSES.includes(c.status) ? c.status : null, source: SOURCES.includes(c.source) ? c.source : null, min_days: min, max_days: max && (!min || max >= min) ? max : null, use: uses };
+  const which = { name: isSearch ? packed(list(c.name).slice(0, 5).map((x) => tidy(x, 120)).filter((x) => plain(x))) : null, include_past: isPast, state: packed(states), organisation: who.organisation, status: STATUSES.includes(c.status) ? c.status : null, source: SOURCES.includes(c.source) ? c.source : null, progress: PROGRESS.includes(c.progress) ? c.progress : null, min_days: min, max_days: max && (!min || max >= min) ? max : null, use: uses };
   const other = { with_organisation: who.with_organisation, with_category: packed(list(c.with_category).slice(0, 20).map(readCategory).filter(Boolean)), with_source: SOURCES.includes(c.with_source) ? c.with_source : null };
   switch (c.check) {
+    case "results": case "missed": return given({ check: c.check, district, state: which.state, start, end, category, organisation: who.organisation, ...(c.check === "results" ? { weak: c.weak === true || null } : { open: c.open === true || null }), use: uses });
+    case "emergencies": return given({ check: "emergencies", district, state: which.state, use: uses });
     case "coming": return given({ check: "coming", district, start, end, category, ...which, sort: SORTS.includes(c.sort) ? c.sort : null, order: SORTS.includes(c.sort) && c.order === "fewest" ? "fewest" : null, take: whole(c.take, 1, 50) });
     case "calc": {
       if (!CALCS.includes(c.calc)) return unclear("question");
@@ -178,15 +184,20 @@ const run = (c, context, isUsed, results) => {
   const length = (x) => daysBetween(x.start, x.end) + 1;
   const isAmong = (value, asked) => !list(asked).length || list(asked).includes(value);
   /** One campaign must fit everything that was asked about it. */
-  const fits = (x) => isType(x.category, c.category) && isAmong(x.org, c.organisation) && (c.status ? isAmong(x.status, c.status) : x.status !== "cancelled") && isAmong(sourceOf(x), c.source) && (!c.name || list(c.name).some((n) => isIn(n, x.name) || plain(x.name).includes(plain(n))))
+  const fits = (x) => isType(x.category, c.category) && isAmong(x.org, c.organisation) && (c.status ? isAmong(x.status, c.status) : x.status !== "cancelled") && isAmong(sourceOf(x), c.source) && (!c.progress || progressOf(x, today) === c.progress) && (!c.name || list(c.name).some((n) => isIn(n, x.name) || plain(x.name).includes(plain(n))))
     && (!c.min_days || length(x) >= c.min_days) && (!c.max_days || length(x) <= c.max_days) && (!c.within || c.within.has(x.id));
   const fitsOther = (x) => isType(x.category, c.with_category) && isAmong(x.org, c.with_organisation) && isAmong(sourceOf(x), c.with_source);
   const fitsPair = (o) => (c.with_category || c.with_organisation || c.with_source ? (fits(o.a) && fitsOther(o.b)) || (fits(o.b) && fitsOther(o.a)) : fits(o.a) || fits(o.b));
   const from = c.start || (c.include_past ? "2000-01-01" : today), inTime = (x) => (c.ranges ? c.ranges.some((r) => x.end >= r.start && x.start <= r.end) : x.end >= from && (!c.end || x.start <= c.end));
   const place = isAnywhere ? "All districts" : listed([...places.map(nameOf), ...states]);
   const when = c.ranges ? listed(c.ranges.map((r) => nameMonth(r.start))) : c.end ? (c.start ? readableRange(c.start, c.end) : `until ${readable(c.end)}`) : c.start ? `from ${readable(c.start)}` : c.include_past ? "past and coming" : "from today";
+  if (Object.hasOwn(LEARNED, c.check)) {
+    const about = [LEARNED_TITLE[c.check], !isAnywhere && place, (c.start || c.end) && when, ...list(c.category), ...list(c.organisation), c.weak && "where people were missed", c.open && "not covered yet"].filter(Boolean).join(", ");
+    const { answer, keys } = LEARNED[c.check](c, context, { title: about, isPlace, isType });
+    return { answer, out: { kind: "district", keys } };
+  }
   const others = [...list(c.with_organisation), ...list(c.with_category), ...list(c.with_source).map((s) => SOURCE_NAME[s])];
-  const title = [c.name && list(c.name).map((n) => `“${n}”`).join(" or "), place, when, ...list(c.category), ...list(c.organisation), ...list(c.status), ...list(c.source).map((s) => SOURCE_NAME[s]), c.min_days && `at least ${plural(c.min_days, "day")} long`, c.max_days && `at most ${plural(c.max_days, "day")} long`, others.length && `with ${listed(others)}`, c.within && "from the step before"].filter(Boolean).join(", ");
+  const title = [c.name && list(c.name).map((n) => `“${n}”`).join(" or "), place, when, ...list(c.category), ...list(c.organisation), ...list(c.status), ...list(c.source).map((s) => SOURCE_NAME[s]), PROGRESS_NAME[c.progress], c.min_days && `at least ${plural(c.min_days, "day")} long`, c.max_days && `at most ${plural(c.max_days, "day")} long`, others.length && `with ${listed(others)}`, c.within && "from the step before"].filter(Boolean).join(", ");
   const pairs = () => overlaps.filter((o) => o.districts.some(isPlace) && inTime(o) && fitsPair(o) && (!c.ids || c.ids.some((id) => o.a.id === id || o.b.id === id)));
 
   if (c.check === "coming") {
@@ -196,16 +207,19 @@ const run = (c, context, isUsed, results) => {
     every.sort((a, b) => turn * (value(a) < value(b) ? -1 : value(a) > value(b) ? 1 : 0) || a.start.localeCompare(b.start));
     const found = c.take ? every.slice(0, c.take) : every, level = c.take && c.sort && every.length > c.take ? every.filter((x) => value(x) === value(found.at(-1))).length - found.filter((x) => value(x) === value(found.at(-1))).length : 0;
     const extra = `${found.length < every.length ? ` ${every.length} in all.` : ""}${level ? ` ${level} more ${level === 1 ? "is" : "are"} level with the last one.` : ""}${c.sort === "days" && found.length ? ` ${listed(found.map((x) => `${x.name}: ${plural(length(x), "day")}`))}.` : ""}`;
-    return { answer: { title: c.sort ? `${title}, ${SORT_NAME[c.sort][c.order === "fewest" ? 1 : 0]} first` : title, text: found.length ? `${plural(found.length, "campaign")}.${extra}` : "No campaigns found.", rows: found.map((x) => ({ ids: [x.id] })) }, out: { kind: "campaigns", keys: found.map((x) => x.id) } };
+    // Campaigns that should have started are not counted as running, and that must not be hidden
+    const unsure = c.progress === "running" ? campaigns.filter((x) => progressOf(x, today) === "not_confirmed" && (isAnywhere || x.districts.some(isPlace)) && isType(x.category, c.category) && isAmong(x.org, c.organisation)).length : 0, more = unsure ? ` ${unsure} more should have started, but the organisation has not confirmed it.` : "";
+    return { answer: { unsure, title: c.sort ? `${title}, ${SORT_NAME[c.sort][c.order === "fewest" ? 1 : 0]} first` : title, text: found.length ? `${plural(found.length, "campaign")}.${extra}${more}` : `No campaigns found.${more}`, rows: found.map((x) => ({ ids: [x.id] })) }, out: { kind: "campaigns", keys: found.map((x) => x.id) } };
   }
-  if (c.check === "dates") return { answer: runDates(c, { ...context, title, places }), out: NONE };
+  const alarm = ["dates", "free"].includes(c.check) ? alertWarning(context.alerts, places, nameOf) : "", warned = (text) => (alarm ? `${alarm} ${text}` : text);
+  if (c.check === "dates") { const answer = runDates(c, { ...context, title, places }); return { answer: { ...answer, text: warned(answer.text) }, out: NONE }; }
   if (c.check === "free") {
     const earliest = from > today ? from : addDays(today, 1), draft = { id: null, category: "", start: earliest, end: addDays(earliest, c.days - 1), districts: places };
     const near = campaigns.filter((x) => x.status !== "cancelled" && x.districts.some((d) => places.includes(d))).some((x) => gapBetween(draft, x) <= windowDays);
     const free = near ? suggestClearDates(draft, campaigns, windowDays, earliest, 365) : { start: draft.start, end: draft.end };
     const isIn = free && (!c.end || free.end <= c.end), clear = `No other campaign is within ${windowDays} days${places.length > 1 ? " in any of these districts" : ""}.`;
     const text = !free ? "There are no clear dates in the next year." : isIn ? `The first clear dates are ${readableRange(free.start, free.end)}. ${clear}` : `There are no clear dates in that time. The first after it are ${readableRange(free.start, free.end)}. ${clear}`;
-    return { answer: { title: `${place}, ${plural(c.days, "day")}${c.days === 1 ? "" : " in a row"}, ${c.start ? when : "from tomorrow"}`, rows: [], free, text }, out: { kind: "dates", keys: isIn ? [free] : [] } };
+    return { answer: { title: `${place}, ${plural(c.days, "day")}${c.days === 1 ? "" : " in a row"}, ${c.start ? when : "from tomorrow"}`, rows: [], free, text: warned(text) }, out: { kind: "dates", keys: isIn ? [free] : [] } };
   }
   if (c.check === "count") {
     const things = c.measure === "campaigns" ? campaigns.filter((x) => fits(x) && inTime(x) && (isAnywhere || x.districts.some(isPlace))).map((x) => ({ ...x, sides: [x] }))
