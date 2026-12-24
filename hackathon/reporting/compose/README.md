@@ -21,7 +21,7 @@ docker compose --env-file ~/.config/hcm-report/local.env -f compose/docker-compo
 
 Airflow takes about a minute to answer.
 
-Chat and model-worded summaries need `ANTHROPIC_API_KEY`. Put it in the same file, or in a second one outside the repository passed as another `--env-file`. Without it everything else works. `REPORT_INSIGHT_TENANTS` lists the tenants the DAG `insight_refresh` refreshes.
+Chat and model-worded summaries need `ANTHROPIC_API_KEY`. Put it in the same file, or in a second one outside the repository passed as another `--env-file`. Without it everything else works. The DAG `insight_refresh` refreshes every campaign with a completed report run; it needs no tenant list.
 
 ## Stop
 

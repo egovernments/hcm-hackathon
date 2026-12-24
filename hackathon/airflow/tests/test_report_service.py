@@ -298,18 +298,12 @@ def test_seconds_since():
 
 def test_refresh_insights_returns_the_counts(stub):
     stub.script(S.refresh_path, (200, {"computed": 3, "stale": 1}))
-    assert client(stub).refresh_insights("tenant-a", "r-1") == (3, 1)
-    assert stub.calls(S.refresh_path)[0]["tenantId"] == "tenant-a"
+    assert client(stub).refresh_insights("r-1") == (3, 1)
+    assert "tenantId" not in stub.calls(S.refresh_path)[0]
 
 
 @pytest.mark.parametrize("answer", [{}, {"computed": "3", "stale": 1}, {"computed": True, "stale": 0}])
 def test_refresh_insights_refuses_unexpected_answers(stub, answer):
     stub.script(S.refresh_path, (200, answer))
     with pytest.raises(ServiceError, match="no counts"):
-        client(stub).refresh_insights("tenant-a", "r-1")
-
-
-def test_refresh_tenants_are_checked():
-    assert Settings.from_env({"REPORT_INSIGHT_TENANTS": "a, b,"}).refresh_tenants == ("a", "b")
-    with pytest.raises(ValueError, match="REPORT_INSIGHT_TENANTS"):
-        Settings.from_env({"REPORT_INSIGHT_TENANTS": "a b"})
+        client(stub).refresh_insights("r-1")

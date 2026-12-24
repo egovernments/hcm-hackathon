@@ -2263,7 +2263,8 @@ paths:
       summary: Recompute insight cards (workflow only)
       description: |
         Service credential only. Never routed through the gateway. Not for the UI.
-        Called by the `insight_refresh` workflow. Computes cards per campaign and boundary from the configured rules and stores them. Cards whose source data is stale are marked `stale`.
+        Called by the `insight_refresh` workflow without `tenantId`, which refreshes every campaign that has a completed report run. A run that completes also refreshes its own campaign.
+        Computes cards per campaign and boundary from the configured rules and stores them. Cards whose source data is stale are marked `stale`.
         The same pass checks every active alert and notifies its recipients on a new crossing.
       security:
         - serviceCredential: []
@@ -2279,6 +2280,10 @@ paths:
                   RequestInfo: { apiId: insight-refresh-dag, ver: '1.0', msgId: msg-refresh-01 }
                   tenantId: demo
                   contextId: CMP-DEMO-01
+              refreshReported:
+                summary: Refresh every campaign with a completed report run
+                value:
+                  RequestInfo: { apiId: insight-refresh-dag, ver: '1.0', msgId: msg-refresh-02 }
       responses:
         '200':
           description: Counts of cards written.
@@ -2292,6 +2297,13 @@ paths:
                     ResponseInfo: { apiId: insight-refresh-dag, ver: '1.0', msgId: msg-refresh-01, resMsgId: res-refresh-01, status: successful }
                     computed: 14
                     stale: 2
+                    computedAt: '2026-12-23T06:00:00Z'
+                refreshReported:
+                  summary: Cards written for every reported campaign
+                  value:
+                    ResponseInfo: { apiId: insight-refresh-dag, ver: '1.0', msgId: msg-refresh-02, resMsgId: res-refresh-02, status: successful }
+                    computed: 31
+                    stale: 0
                     computedAt: '2026-12-23T06:00:00Z'
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -4093,7 +4105,10 @@ components:
           items: { $ref: '#/components/schemas/Uuid' }
     InsightRefreshRequest:
       type: object
-      required: [RequestInfo, tenantId]
+      description: |
+        With `tenantId`, refreshes that tenant's campaigns: the one named by `contextId`, or else every campaign that has not ended long ago.
+        Without `tenantId`, refreshes every campaign (tenant and `contextId`) that has at least one `COMPLETED` report run; `contextId` is then ignored.
+      required: [RequestInfo]
       properties:
         RequestInfo: { $ref: '#/components/schemas/RequestInfo' }
         tenantId: { $ref: '#/components/schemas/TenantId' }

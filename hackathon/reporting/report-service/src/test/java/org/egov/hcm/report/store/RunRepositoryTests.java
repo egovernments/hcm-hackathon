@@ -204,6 +204,24 @@ class RunRepositoryTests {
     }
 
     @Test
+    void reportedCampaignsAreThoseWithACompletedRunListedOnce() {
+        for (int i = 0; i < 2; i++) {
+            Run r = queued();
+            runs.claim(r.id(), tenant, null, T0, LEASE);
+            assertThat(runs.complete(r.id(), tenant, attempt(r.id()), List.of(), 0, null, T0)).isTrue();
+        }
+        Run failed = runs.insertOrGetExisting(new NewRun(tenant, "CTX_FAILED", scope, owner, "ROLE_A", "VISITS_BASE", 1, spec(), "USER",
+                null, null, "CSV", "en_IN", "UTC", false, false, 10L, null, "key-" + UUID.randomUUID(), "h", T0)).run();
+        runs.claim(failed.id(), tenant, null, T0, LEASE);
+        runs.fail(failed.id(), tenant, attempt(failed.id()), "EXPORT_FAILED", "failed", true, T0);
+        Run waiting = runs.insertOrGetExisting(new NewRun(tenant, "CTX_QUEUED", scope, owner, "ROLE_A", "VISITS_BASE", 1, spec(), "USER",
+                null, null, "CSV", "en_IN", "UTC", false, false, 10L, null, "key-" + UUID.randomUUID(), "h", T0)).run();
+        assertThat(waiting.status()).isEqualTo("QUEUED");
+        assertThat(runs.reportedCampaigns()).filteredOn(c -> c.tenantId().equals(tenant))
+                .containsExactly(new RunRepository.Campaign(tenant, context));
+    }
+
+    @Test
     void transitionsInAnotherTenantDoNotApply() {
         Run r = queued();
         assertThat(runs.claim(r.id(), "other.tenant", null, T0, LEASE)).isEmpty();

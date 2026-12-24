@@ -124,4 +124,4 @@ The steps above are for the Python service. For the Java service:
 3. Give it its own Postgres database. It creates its tables at the first start.
 4. Expose only `/report-service/v1`, behind the gateway that fills `RequestInfo.userInfo`. Never expose `/report-service-internal`, and never expose the service without the gateway: it trusts `userInfo`.
 5. Set `ANTHROPIC_API_KEY` on the server for chat. Without it chat answers `ASSISTANT_UNAVAILABLE`.
-6. Set `REPORT_INSIGHT_TENANTS` in the Airflow environment file for insights and alerts.
+6. Insights and alerts need no tenant setting: the DAG `insight_refresh` refreshes every campaign with a completed report run, and each completed run refreshes its own campaign.

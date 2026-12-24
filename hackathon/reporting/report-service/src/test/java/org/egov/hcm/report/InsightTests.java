@@ -221,6 +221,35 @@ class InsightTests {
         call("reports/_preview", national, "north", Map.of("spec", spec)).andExpect(status().isBadRequest());
     }
 
+    void completed(String tenant, String context) {
+        UUID id = runs.insertOrGetExisting(new NewRun(tenant, context, tenant + "|" + context + "|ROLE|AREA", UUID.randomUUID(), "ROLE",
+                "COVERAGE_BY_BOUNDARY", 1, json.readTree("{}"), "USER", null, null, "CSV", "en_IN", "UTC", false, false, 1L, null,
+                UUID.randomUUID().toString(), "h", NOW)).run().id();
+        UUID attempt = runs.claim(id, tenant, null, NOW, 60).orElseThrow();
+        assertThat(runs.complete(id, tenant, attempt, List.of(), 0, null, NOW)).isTrue();
+    }
+
+    ResultActions refreshReported() throws Exception {
+        return mvc.perform(post("/report-service-internal/v1/internal/insights/_refresh")
+                .header("Authorization", "Bearer " + credential).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("RequestInfo", Map.of("apiId", "test")))));
+    }
+
+    @Test
+    void withoutATenantEveryCampaignWithACompletedRunIsRefreshedAndOneThatFailsDoesNotStopTheOthers() throws Exception {
+        jdbc.sql("DELETE FROM report_share").update();
+        jdbc.sql("DELETE FROM report_run").update();
+        assertThat(body(refreshReported().andExpect(status().isOk())).get("computed").asInt()).isZero();
+
+        completed("north", "no-such-campaign");
+        assertThat(body(refreshReported().andExpect(status().isNotFound())).at("/Errors/0/code").asString()).isEqualTo("NOT_FOUND");
+
+        completed("north", "n0");
+        completed("north", "n0");
+        assertThat(body(refreshReported().andExpect(status().isOk())).get("computed").asInt()).isPositive();
+        assertThat(cards(national, "north", "n0", Map.of())).isNotEmpty();
+    }
+
     void requested(String template, String role, String areas, int hoursAgo, UUID owner) {
         runs.insertOrGetExisting(new NewRun("north", "n0", "north|n0|" + role + "|" + areas, owner, role, template, 1, json.readTree("{}"),
                 "USER", null, null, "CSV", "en_IN", "UTC", false, false, 1L, null, UUID.randomUUID().toString(), "h",

@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Insights for every campaign with a finished report
+- `/internal/insights/_refresh` no longer needs `tenantId`. Without it, the service refreshes every campaign that has at least one completed report run.
+- The report service refreshes those campaigns one by one; a campaign that fails is logged and the others go on. A report run that completes refreshes the insights of its own campaign in the background, without delaying or failing the run.
+- The DAG `insight_refresh` makes one call without a tenant. `REPORT_INSIGHT_TENANTS` is gone from Airflow, the local stack and the deploy notes.
 ### Reports shared with you stay in your list
 - Run search takes `includeShared`: with `mine`, it also returns runs shared with the caller in that campaign, only while the caller's current areas still cover them (the same check as opening the run). It needs `contextId`.
 - New index on shares by recipient.
