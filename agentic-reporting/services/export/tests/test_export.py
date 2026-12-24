@@ -11,7 +11,7 @@ from docx import Document
 from PIL import Image
 from pptx import Presentation
 
-from exporter import charts as chart
+from exporter import charts as chart, docx_out
 from exporter import fmt, model, policy, ranges, small, superset_out
 from exporter.lens import Lens, Person
 from tests.kinds import kinds
@@ -1440,6 +1440,18 @@ class DateRanges(unittest.TestCase):
             q = s["query"]; cycle = [f["value"] for f in q.get("filters") or [] if f["dimension"] == "cycle"]
             self.assertEqual((q.get("time"), cycle), (None, ["Cycle 3"] if q["kind"] == "points" else []), s["title"])
             self.assertTrue("whole campaign" not in s["title"] and (q["kind"] != "points" or "one cycle at a time: here Cycle 3" in s["note"]), (s["title"], s["note"]))
+
+    def test_days_before_the_first_cycle_are_said_beside_the_campaign_s_dates(self):
+        """Households are registered before the first cycle, so the cycles' dates alone are not the dates of the figures."""
+        r = next(r for r in policy.catalogue()["reports"] if r["key"] == "registration")
+        spec = {"title": r["title"], "basedOn": r["key"], "campaign": "SMC 2026", "filters": self.C, "sections": [s for s in r["sections"] if not s.get("needs")]}
+        d = self.build(spec, "district", "docx"); s = next(s for s in d["sections"] if s["query"]["kind"] == "series")
+        early = sorted(str(x[0])[:10] for x in s["rows"] if x[1] and str(x[0])[:10] < "2026-07-02"); self.assertTrue(early)
+        line = f"Some figures here are from before the first cycle: {ranges.days(early[0], early[-1])}"
+        self.assertEqual(d["under"][:2], ["Data for the whole campaign, 2 July to 31 August 2026", line])
+        self.assertIn(line, " ".join(p.text for p in Document(io.BytesIO(docx_out.render(d)[0])).paragraphs[:5]))
+        treated = {**spec, "sections": [{"title": "Treated", "show": "line", "query": {"kind": "series", "measure": "treated", "grain": "day"}}]}
+        self.assertNotIn("first cycle", " ".join(self.build(treated, "district", "docx")["under"]))
 
     def test_area_only_in_the_parts(self):
         s = self.spec(area=False)

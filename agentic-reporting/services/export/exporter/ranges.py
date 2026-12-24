@@ -79,6 +79,14 @@ def days(a, b):
     return fmt.span(date.fromisoformat(a), date.fromisoformat(b))
 
 
+def before(sections, dates):
+    """A campaign's dates are those of its cycles, but households are registered earlier. The days on show before the first cycle, in words; "" when there are none."""
+    first = min((p["from"] for p in dates.periods if p["campaign"] == dates.campaign), default="")
+    early = [d for s in sections if s["status"] == "ok" and s["query"].get("kind") == "series" and s["query"].get("grain", "day") == "day"
+             for r in s["rows"] if (d := str(r[0])[:10]) < first and r[1]]
+    return f"Some figures here are from before the first cycle: {days(min(early), max(early))}" if early else ""
+
+
 class Dates:
     """The dates of a report and of each of its parts."""
 

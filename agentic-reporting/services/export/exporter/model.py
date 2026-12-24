@@ -1068,7 +1068,7 @@ def write_out(spec, role, lens, fmt, now=None):
     doc["several"] = limit_words([several], w).split(":")[0].lower() if several else ""
     doc["fresh"] = fresh
     # The lines under the title: which dates, how new the data is, and what the report is limited to.
-    doc["under"] = list(dict.fromkeys(x for x in (doc["upto"], fresh, limit_words([f for f in open_ if not place_words([f], w)], w) if named else doc["limits"]) if x))
+    doc["under"] = list(dict.fromkeys(x for x in (doc["upto"], doc.get("whole") and ranges.before(todo, dates), fresh, limit_words([f for f in open_ if not place_words([f], w)], w) if named else doc["limits"]) if x))
     where = place_words(limits, w) or ("this report's area" if of_places(limits) else area[1] if area else "")
     ends = f" The last data is from {last}." if last else f" This campaign has no records{' in ' + where if where else ''} yet." if last == "" else ""
     for s in todo:
