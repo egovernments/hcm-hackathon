@@ -8,7 +8,7 @@ import { MIN_PASSWORD, passwordProblem } from "./lib/password.js";
 import { list as listOfValues, packed } from "./lib/plan.js";
 import { CATEGORIES } from "./lib/categories.js";
 import { PlanTooLong } from "./lib/claude.js";
-import { COLUMNS, STATUSES, checkEntries, districtFinder, isTemplate, parseCsv, readDate, readLink, readTable, validateCampaign } from "./lib/csv.js";
+import { COLUMNS, STATUSES, checkEntries, districtFinder, isTemplate, parseCsv, readDate, readTable, validateCampaign } from "./lib/csv.js";
 import { addDays, dayInZone, daysBetween, isDay, readableRange } from "./lib/dates.js";
 import { UnreadableFile, readUpload } from "./lib/files.js";
 import { progressOf } from "./lib/facts.js";

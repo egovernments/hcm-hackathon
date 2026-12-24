@@ -1,6 +1,6 @@
 // The Import page: add a plan (a file, or a link to a sheet or an online calendar), check what was found, publish.
 // The plan lives here, outside the page, so that signing in, another tab or a reload loses nothing.
-import { el, empty, icon, notice, pageHead, tag, typeTile } from "./parts.js";
+import { el, empty, icon, notice, pageHead, typeTile } from "./parts.js";
 
 const KEPT = "import-plan", MAX_FILE_MB = 4, SHOWN_DISTRICTS = 3;
 const fileText = (file) => new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(",")[1] ?? ""); r.onerror = () => fail(new Error("This file could not be opened")); r.readAsDataURL(file); });
