@@ -6,6 +6,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Questions that fit the report
 - A template carries `filterRules`: which filters it needs, their defaults and the area types it takes, so a screen can ask before the report runs.
+- Contract only, for now: a preview carries `questions`, what the user could still choose for this report, and takes `askedQuestions` back.
 
 ### Chat: questions and next steps from the data
 - The starter questions follow the insights of the session: the findings after the first bring their question first, and the question the screen already asks about the first one is left out. At most three.

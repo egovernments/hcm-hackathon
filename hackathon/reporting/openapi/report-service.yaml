@@ -141,6 +141,18 @@ paths:
                       synthetic: true
                       estimate: { rows: 12, exact: true }
                       filePlan: { format: XLSX, parts: 1, sheets: 1, zipped: false, approxSizeMb: 0.1 }
+                      questions:
+                        - key: rows_below
+                          kind: ROW_FILTER
+                          text: Only the areas that are behind?
+                          options:
+                            - code: below_80
+                              text: Only below 80%
+                              specPatch:
+                                sheets:
+                                  - key: coverage
+                                    columns: [boundary, cycle, reached, target, coverage_pct]
+                                    rowFilter: { column: coverage_pct, op: LT, value: 80 }
                 largeStockMovements:
                   summary: Large report with the LARGE_REPORT advisory and masked columns
                   value:
@@ -2912,6 +2924,37 @@ components:
         filePlan: { $ref: '#/components/schemas/FilePlan' }
         advisory: { $ref: '#/components/schemas/LargeReportAdvisory' }
         query: { type: string, description: "The query behind the sheet shown, with placeholders where values are bound. It holds no values." }
+        questions:
+          type: array
+          description: |
+            What the user could still choose for this report, best first: grouping, filters, a limit on a value, or a summary instead of a list. Ask one at a time, at most three; each can be skipped.
+            Worked out from the template, the role, the areas and what `spec` already says. Preview again after each answer; the next list leaves out what is chosen. The report can be created at any time.
+          items: { $ref: '#/components/schemas/ReportQuestion' }
+    ReportQuestion:
+      type: object
+      required: [key, kind, text]
+      properties:
+        key: { type: string, maxLength: 64, description: "Stays the same however the question is worded. Send it in `askedQuestions` once asked." }
+        kind: { type: string, enum: [GROUP, FILTER, ROW_FILTER, SUMMARY] }
+        text: { type: string, maxLength: 200, description: "In the language of the spec. The wording may differ between calls." }
+        input: { type: string, enum: [OPTIONS, DATE_RANGE], default: OPTIONS, description: "`DATE_RANGE`: show a date picker and send the range as `filters.<key>`." }
+        options:
+          type: array
+          description: For `OPTIONS`. One can be picked.
+          maxItems: 20
+          items: { $ref: '#/components/schemas/ReportQuestionOption' }
+    ReportQuestionOption:
+      type: object
+      description: Holds either `specPatch` or `spec`.
+      required: [code, text]
+      properties:
+        code: { type: string }
+        text: { type: string, maxLength: 80 }
+        specPatch: { $ref: '#/components/schemas/SpecPatch' }
+        spec:
+          description: A different report to preview instead, such as the summary of a list.
+          allOf:
+            - $ref: '#/components/schemas/ReportSpec'
     PreviewRequest:
       type: object
       required: [RequestInfo, spec]
@@ -2919,6 +2962,12 @@ components:
         RequestInfo: { $ref: '#/components/schemas/RequestInfo' }
         spec: { $ref: '#/components/schemas/RunnableSpec' }
         sheetKey: { type: string, description: "Sheet to sample. Defaults to the first sheet." }
+        askedQuestions:
+          type: array
+          description: Keys of the questions already asked or skipped for this report. They are not returned again.
+          maxItems: 50
+          uniqueItems: true
+          items: { type: string, maxLength: 64 }
     PreviewResponse:
       type: object
       required: [ResponseInfo, preview]
