@@ -914,23 +914,3 @@ main {
 .working {
   margin-top: 12px;
 }
-.digit-footer {
-  display: flex;
-  justify-content: center;
-  padding: 28px 16px 36px;
-}
-.digit-footer a {
-  display: inline-flex;
-  align-items: center;
-  color: var(--muted);
-  text-decoration: none;
-}
-.digit-footer img {
-  display: block;
-  height: 28px;
-  width: auto;
-}
-.digit-footer-words strong {
-  color: var(--blue-dark);
-  letter-spacing: 0.04em;
-}

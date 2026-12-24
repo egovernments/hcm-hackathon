@@ -1,4 +1,3 @@
-import { PoweredByDigit } from "./components/PoweredByDigit";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api/client";
 import type { MasterData, Microplan } from "./api/types";
@@ -148,7 +147,6 @@ export function App() {
           )}
         </main>
       </PlanMasterData.Provider>
-      <PoweredByDigit />
     </div>
   );
 }
