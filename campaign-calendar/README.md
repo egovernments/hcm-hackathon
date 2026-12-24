@@ -16,6 +16,18 @@ Viewing needs no login. To add campaigns, choose **Sign in**.
 
 With Docker: `docker build -t campaign-calendar . && docker run -p 8080:8080 -v calendar:/app/data campaign-calendar`. The volume keeps the data when the container is replaced.
 
+Every setting is optional and explained in [.env.example](.env.example). To tell people whom to ask, set `CALENDAR_CONTACT`, for example to the coordinator's email address. Everyone who opens the page **About this calendar** can see it.
+
+## Find the right document
+
+| You want to | Read |
+|---|---|
+| Know who needs each feature, why, and whether it is built | [USE_CASES.md](USE_CASES.md) |
+| See what was added, with a before and after for each | [WHATS_NEW.md](WHATS_NEW.md) |
+| Present the calendar in three minutes | [DEMO.md](DEMO.md) |
+| Check that a demo leaves nothing out | [DEMO_CHECKLIST.md](DEMO_CHECKLIST.md) |
+| Connect another system to the calendar | [INTEGRATION.md](INTEGRATION.md) |
+
 ## Sign in
 
 | Who | How |
