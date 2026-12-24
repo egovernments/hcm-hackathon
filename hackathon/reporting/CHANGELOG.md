@@ -4,6 +4,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Keyboard and contrast
+- Fixed: "Create a report" could not be reached with the keyboard. The arrow keys, Home and End move between the tabs, and "New report" takes the keyboard along.
+- Fixed: the file type and template choices did not show where the keyboard is.
+- "Older reports" looks like a link.
+- Tabs, counts, the "running" status, chat tags and placeholders are darker, for a contrast of at least 4.5 to 1.
 ### Listed values in words
 - Fixed: report files, sheet names and preview rows showed codes such as `BENEFICIARY_REFUSED`. Values listed in the template file now read as words in the user's language. A code that is not listed stays as it is.
 ### Report names and columns in the user's language
