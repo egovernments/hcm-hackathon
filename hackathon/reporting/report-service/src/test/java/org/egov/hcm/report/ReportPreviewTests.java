@@ -35,6 +35,14 @@ class ReportPreviewTests extends ReportFixture {
     }
 
     @Test
+    void columnsCarryTheirHeadingInTheLanguageOfTheReport() throws Exception {
+        preview(NATIONAL, spec("locale", "fr_FR", "sheets", List.of(Map.of("key", "data", "columns", List.of("boundary", "beneficiary_name")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preview.columns[?(@.code == 'boundary' && @.repeatValue == 'DISTRICT')].label", contains("District")))
+                .andExpect(jsonPath("$.preview.columns[?(@.code == 'beneficiary_name')].label", contains("Nom du bénéficiaire")));
+    }
+
+    @Test
     void aRowFilterMustNameASelectedNumberColumn() throws Exception {
         preview(NATIONAL, spec("sheets", List.of(Map.of("key", "data", "columns", List.of("boundary", "cycle"),
                 "rowFilter", Map.of("column", "boundary", "op", "LT", "value", 1))))).andExpect(status().isBadRequest());

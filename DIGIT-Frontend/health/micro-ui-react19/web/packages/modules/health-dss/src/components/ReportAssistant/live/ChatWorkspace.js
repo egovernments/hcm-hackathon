@@ -12,7 +12,7 @@ import Narrow from "./Narrow";
 import ReportPane from "./ReportPane";
 
 /** The report the assistant prepared, in the same pane as a report picked from the templates. */
-const Prepared = ({ client, context, preview, template, areas, name, locale, disabled, onSend, ...actions }) => {
+const Prepared = ({ client, context, preview, template, areas, name, locale, format: chosen, disabled, onSend, ...actions }) => {
   const { t } = useTranslation();
   const report = toReport(t, template, areas);
   const sheet = preview.spec.sheets?.find(({ key }) => key === template.sheets[0].key);
@@ -41,14 +41,15 @@ const Prepared = ({ client, context, preview, template, areas, name, locale, dis
       setColumns={setColumns}
       answerText={answerText}
       columnName={columnName}
+      initialFormat={chosen}
       narrow={(shown) => <Narrow preview={shown} columns={facts.columns} areas={areas} context={context} disabled={disabled} onSend={onSend} />}
       {...actions}
     />
   );
 };
 
-/** The conversation on the left, the report it has led to on the right. */
-const ChatWorkspace = ({ thread, preview, ...props }) => {
+/** The conversation on the left, the report it has led to on the right. A new preview, by its `id`, starts the pane afresh. */
+const ChatWorkspace = ({ id, thread, preview, ...props }) => {
   const { client, context, locale } = props;
   const { t } = useTranslation();
   const code = preview.spec.templateCode;
@@ -64,7 +65,7 @@ const ChatWorkspace = ({ thread, preview, ...props }) => {
     <div className="ra-split">
       <div className="ra-chat">{thread}</div>
       {loaded.data ? (
-        <Prepared {...props} preview={preview} template={loaded.data.template} areas={withNames(loaded.data.areas, t)} />
+        <Prepared key={id} {...props} preview={preview} template={loaded.data.template} areas={withNames(loaded.data.areas, t)} />
       ) : (
         <section className="ra-result">
           {loaded.loading && <p role="status">{t(RA.LOADING)}</p>}
@@ -87,9 +88,10 @@ Prepared.propTypes = {
   template: PropTypes.object.isRequired,
   areas: PropTypes.array.isRequired,
   name: PropTypes.string.isRequired,
+  format: PropTypes.string,
   disabled: PropTypes.bool.isRequired,
   onSend: PropTypes.func.isRequired,
 };
-ChatWorkspace.propTypes = { ...shared, thread: PropTypes.node.isRequired };
+ChatWorkspace.propTypes = { ...shared, id: PropTypes.string.isRequired, thread: PropTypes.node.isRequired };
 
 export default ChatWorkspace;

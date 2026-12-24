@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
 import { RA } from "../../configs/reportAssistant/keys";
 import { findChoice, interpret } from "../../services/reportAssistant/mockConversation";
+import Choices from "./Choices";
 
 /** The greeting window: find out which report is wanted, from a click or a sentence. */
 const HelloChat = ({ choices, ready, onPick, onClose }) => {
@@ -36,11 +37,11 @@ const HelloChat = ({ choices, ready, onPick, onClose }) => {
         <p className="ra-bubble">{t(RA.HI)}</p>
         <p className="ra-bubble">{t(ready ? RA.WHICH_REPORT : RA.CHOOSE_CAMPAIGN_FIRST)}</p>
         {ready && (
-          <div className="ra-row">
-            {choices.map((choice) => (
-              <Button key={choice.name} variation="secondary" size="medium" label={choice.name} onClick={() => onPick(choice)} />
-            ))}
-          </div>
+          <Choices
+            label={t(RA.CHOOSE_REPORT)}
+            options={choices.map(({ name }) => ({ value: name, label: name }))}
+            onChoose={([{ value }]) => onPick(choices.find(({ name }) => name === value))}
+          />
         )}
         {missed && <p className="ra-bubble">{t(RA.NOT_UNDERSTOOD_REPORT)}</p>}
       </div>
@@ -63,10 +64,12 @@ const HelloChat = ({ choices, ready, onPick, onClose }) => {
 const GREETING_MS = 5000;
 
 /** The floating chat button and the greeting window behind it. */
-const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat }) => {
+const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat, renderGreeting }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [small, setSmall] = useState(false);
+  const button = useRef(null);
+  const focusButton = useCallback(() => button.current?.focus(), []);
 
   useEffect(() => {
     const timer = setTimeout(() => setSmall(true), GREETING_MS);
@@ -78,15 +81,19 @@ const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat }) => {
 
   if (!open) {
     return (
-      <button
-        type="button"
-        className={small ? "ra-launcher ra-launcher-small" : "ra-launcher"}
-        aria-label={t(RA.LAUNCHER)}
-        onClick={() => setOpen(true)}
-      >
-        <span aria-hidden="true">💬</span>
-        <span className="ra-launcher-text">{t(RA.LAUNCHER)}</span>
-      </button>
+      <>
+        {renderGreeting?.({ onClose: focusButton })}
+        <button
+          type="button"
+          ref={button}
+          className={small ? "ra-launcher ra-launcher-small" : "ra-launcher"}
+          aria-label={t(RA.LAUNCHER)}
+          onClick={() => setOpen(true)}
+        >
+          <span aria-hidden="true">💬</span>
+          <span className="ra-launcher-text">{t(RA.LAUNCHER)}</span>
+        </button>
+      </>
     );
   }
   const pick = (choice) => {
@@ -113,6 +120,7 @@ ChatLauncher.propTypes = {
   hidden: PropTypes.bool.isRequired,
   onPick: PropTypes.func.isRequired,
   renderChat: PropTypes.func,
+  renderGreeting: PropTypes.func,
 };
 
 export default ChatLauncher;

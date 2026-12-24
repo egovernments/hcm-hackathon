@@ -115,6 +115,7 @@ public class ReportsController implements ReportsApi {
             return new ShareRecipient(sent.recipient(), ShareRecipient.StatusEnum.FAILED).failureCode(ErrorCode.NOTIFICATION_FAILED);
         }
         return new ShareRecipient(sent.recipient(), ShareRecipient.StatusEnum.SENT).channels(sent.channels().stream()
-                .map(c -> new ChannelStatus(Channel.fromValue(c.channel()), ChannelStatus.StatusEnum.fromValue(c.status()))).toList());
+                .map(c -> new ChannelStatus(Channel.fromValue(c.channel()), ChannelStatus.StatusEnum.fromValue(c.status()))
+                        .failureCode(c.code() == null ? null : ErrorCode.fromValue(c.code()))).toList());
     }
 }

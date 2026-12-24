@@ -8,19 +8,25 @@ import { fill } from "../../services/reportAssistant/insights";
 import ScheduleForm from "./ScheduleForm";
 import { formatNumber } from "./format";
 
-/** Pick a file type, which is never chosen for the user, then download now or set when the report should run. */
+/**
+ * Pick a file type, preselected only when the user already chose one in the chat, then download now
+ * or set when the report should run. `rows` is left out while it is not known.
+ */
 const DeliveryPanel = ({
   disabled,
   rows,
   formats = Object.keys(FORMATS),
   downloadLabel = RA.DOWNLOAD_NOW,
   canSchedule = true,
+  ended,
+  latestEnd,
   onDownload,
   onSchedule,
   pdfLimit = PDF_ROW_LIMIT,
+  initialFormat = "",
 }) => {
   const { t, i18n } = useTranslation();
-  const [format, setFormat] = useState("");
+  const [format, setFormat] = useState(formats.includes(initialFormat) ? initialFormat : "");
   const [scheduling, setScheduling] = useState(false);
   const tooLong = rows > pdfLimit;
   // A filter change can make the report too long for the format already picked.
@@ -30,7 +36,8 @@ const DeliveryPanel = ({
     <div className="ra-delivery">
       <fieldset className="ra-row" aria-describedby={chosen ? undefined : "format-hint"}>
         <legend>
-          {t(RA.FILE_TYPE)} · {t(RA.ABOUT_ROWS)} {formatNumber(rows, i18n.language)}
+          {t(RA.FILE_TYPE)}
+          {rows !== undefined && ` · ${t(RA.ABOUT_ROWS)} ${formatNumber(rows, i18n.language)}`}
         </legend>
         {Object.entries(FORMATS)
           .filter(([value]) => formats.includes(value))
@@ -59,21 +66,31 @@ const DeliveryPanel = ({
         {canSchedule ? (
           <Button variation="secondary" label={t(RA.SCHEDULE)} isDisabled={disabled || !chosen} onClick={() => setScheduling(!scheduling)} />
         ) : (
-          <span className="ra-note">{t(RA.SCHEDULE_ENDED)}</span>
+          <span className="ra-note">{t(RA.SCHEDULE_OFF_ROLE)}</span>
         )}
       </div>
-      {scheduling && !disabled && chosen && <ScheduleForm onSchedule={(when, form) => onSchedule(`${when} (${FORMATS[chosen]})`, chosen, form)} />}
+      {scheduling && chosen && (
+        <ScheduleForm
+          ended={ended}
+          latestEnd={latestEnd}
+          disabled={disabled}
+          onSchedule={(when, form) => onSchedule(`${when} (${FORMATS[chosen]})`, chosen, form)}
+        />
+      )}
     </div>
   );
 };
 
 DeliveryPanel.propTypes = {
   disabled: PropTypes.bool,
-  rows: PropTypes.number.isRequired,
+  rows: PropTypes.number,
   formats: PropTypes.arrayOf(PropTypes.string),
   downloadLabel: PropTypes.string,
   pdfLimit: PropTypes.number,
+  initialFormat: PropTypes.string,
   canSchedule: PropTypes.bool,
+  ended: PropTypes.bool,
+  latestEnd: PropTypes.string,
   onDownload: PropTypes.func.isRequired,
   onSchedule: PropTypes.func.isRequired,
 };

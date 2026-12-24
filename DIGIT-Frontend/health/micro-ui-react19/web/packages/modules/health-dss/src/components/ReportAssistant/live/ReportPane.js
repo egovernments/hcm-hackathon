@@ -5,14 +5,12 @@ import { Button, CheckBox } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import { keptRows, previewFacts } from "../../../services/reportAssistant/chat";
-import { now } from "../../../services/reportAssistant/clock";
-import { previewRows } from "../../../services/reportAssistant/liveData";
+import { alertOff, isOver, previewRows } from "../../../services/reportAssistant/liveData";
 import { labelOf, rowLimitOf, withColumns } from "../../../services/reportAssistant/reportSpec";
 import DeliveryPanel from "../DeliveryPanel";
 import HowCalculated from "../HowCalculated";
 import PreviewEditor from "../PreviewEditor";
 import ProgressSteps from "../ProgressSteps";
-import { isoDay } from "../format";
 import AlertForm from "./AlertForm";
 import ErrorNote from "./ErrorNote";
 
@@ -34,6 +32,7 @@ const ReportPane = ({
   answerText,
   columnName,
   waiting,
+  initialFormat,
   narrow,
   onCreate,
   onSchedule,
@@ -60,26 +59,27 @@ const ReportPane = ({
       [client, template, specFor, patch, waiting, filtered]
     )
   );
-  // The service accepts no schedule for a campaign that is over.
-  const canSchedule = context.features.includes("SCHEDULE") && context.campaignEndDate >= isoDay(now());
-  const canAlert = context.features.includes("ALERT") && context.campaignEndDate >= isoDay(now());
   const shown = preview.data?.preview;
   const rows = shown?.estimate?.rows || 0;
   const advisory = shown?.advisory;
   const kept = shown && previewFacts(shown, [], t).kept;
   // A threshold is offered on the first percentage the report shows.
   const measure = shown?.columns.find(({ type }) => type === "percent");
+  const noAlert = alertOff(context, Boolean(measure));
   const blocked = Boolean(advisory) && (!advisory.continueAllowed || !accepted);
 
   const act = async (action) => {
+    let done = true;
     setBusy(true);
     setFailure(null);
     try {
       await action();
     } catch (error) {
       setFailure(error);
+      done = false;
     }
     setBusy(false);
+    return done;
   };
 
   return (
@@ -95,11 +95,12 @@ const ReportPane = ({
             rows={keptRows(shown, previewRows(shown))}
             onTitle={setTitle}
             onColumns={setColumns}
-            onSaveTemplate={() => act(() => client.saveTemplate(title.trim(), chosen(formats[0]), newKey()))}
+            onSaveTemplate={(visibility) => act(() => client.saveTemplate(title.trim(), chosen(formats[0]), newKey(), visibility))}
+            canSaveForTeam={context.features.includes("SHARE")}
           />
           {kept && (
             <p>
-              <strong>{t(RA.ONLY_ROWS)}:</strong> {`${labelOf(t, kept.column.labelCode)} ${kept.sign} ${kept.value}`}
+              <strong>{t(RA.ONLY_ROWS)}:</strong> {`${labelOf(t, kept.column.labelCode, kept.column.label)} ${kept.sign} ${kept.value}`}
             </p>
           )}
           <HowCalculated
@@ -133,14 +134,19 @@ const ReportPane = ({
             rows={rows}
             formats={formats.map((item) => item.toLowerCase())}
             downloadLabel={RA.CREATE_REPORT}
+            initialFormat={initialFormat}
             pdfLimit={rowLimitOf(context, "PDF")}
-            canSchedule={canSchedule}
+            canSchedule={context.features.includes("SCHEDULE")}
+            ended={isOver(context.campaignEndDate)}
+            latestEnd={failure?.params?.latestEndDate}
             onDownload={(format) => act(() => onCreate(chosen(format.toUpperCase()), accepted))}
             onSchedule={(when, format, form) => act(() => onSchedule(chosen(format.toUpperCase()), form))}
           />
-          {canAlert && measure && (
+          {noAlert ? (
+            <p className="ra-note">{t(noAlert)}</p>
+          ) : (
             <AlertForm
-              column={labelOf(t, measure.labelCode)}
+              column={labelOf(t, measure.labelCode, measure.label)}
               disabled={busy}
               onAlert={(value) => onAlert(specFor(formats[0], patch), measure.code, value)}
             />
@@ -163,6 +169,7 @@ ReportPane.propTypes = {
   answerText: PropTypes.func.isRequired,
   columnName: PropTypes.func.isRequired,
   waiting: PropTypes.bool,
+  initialFormat: PropTypes.string,
   narrow: PropTypes.func,
   onCreate: PropTypes.func.isRequired,
   onSchedule: PropTypes.func.isRequired,

@@ -143,6 +143,24 @@
   color: #c84c0e;
   font-weight: 700;
 }
+/* Options that are too many for buttons. The list stays inside the chat window. */
+.ra-choices {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.ra-choices > .ra-field {
+  width: 100%;
+  max-width: 32rem;
+}
+.ra-choices .ra-select ul {
+  right: 0;
+}
+.ra-choices .ra-select li {
+  white-space: normal;
+}
 /* Floating chat button and its greeting window */
 .ra .ra-launcher {
   position: fixed;
@@ -193,6 +211,56 @@
 .ra-hello.ra-chat-live {
   width: min(30rem, calc(100vw - 3rem));
   height: min(38rem, calc(100vh - 3rem));
+  max-width: calc(100vw - 3rem);
+  max-height: calc(100vh - 3rem);
+}
+.ra-chat-live header {
+  gap: 0.75rem;
+  padding-left: 1.75rem;
+}
+.ra-chat-live header h2 {
+  margin-right: auto;
+}
+.ra-chat-live header .ra-close {
+  display: inline-flex;
+  align-items: center;
+}
+.ra-chat-live header .ra-close:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ra-chat-live header button:focus-visible,
+.ra .ra-resize:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+/* The window is held at its bottom right, so the corner to drag is the opposite one. */
+.ra .ra-resize {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.ra-resize::before {
+  content: "";
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid #fff;
+  border-width: 2px 0 0 2px;
+}
+@media (max-width: 640px) {
+  .ra .ra-resize {
+    display: none;
+  }
 }
 .ra-chat-live .ra-bubble {
   white-space: pre-wrap;
@@ -707,6 +775,7 @@
 .ra-split {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
@@ -720,6 +789,17 @@
   overflow-y: auto;
   padding: 1rem;
   background: #eee;
+}
+@media (min-width: 801px) {
+  .ra-popup:has(.ra-rerun) {
+    width: min(48rem, calc(100vw - 2rem));
+    height: auto;
+    max-height: calc(100vh - 3rem);
+  }
+  /* Room for the open list of areas. */
+  .ra-rerun {
+    min-height: 22rem;
+  }
 }
 .ra-thread .ra-bubble {
   flex: none;
@@ -1152,4 +1232,46 @@
     width: 100%;
     justify-content: flex-start;
   }
+}
+
+/* A new notification, on any dashboard page. */
+.ra-alert {
+  position: fixed;
+  top: 5rem;
+  right: 1.5rem;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: min(22rem, calc(100vw - 3rem));
+  padding: 1rem;
+  border-left: 4px solid #00703c;
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ra-alert {
+    animation: ra-rise 0.25s ease-out;
+  }
+}
+
+/* What the closed chat button says by itself, just above it. */
+.ra-greeting {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 5.5rem;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: min(22rem, calc(100vw - 3rem));
+  padding: 1rem;
+  border: 1px solid #c84c0e;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
+  animation: ra-rise 0.25s ease-out;
 }

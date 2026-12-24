@@ -21,6 +21,7 @@ import org.egov.hcm.report.store.RunRepository.NewRun;
 import org.egov.hcm.report.store.RunRepository.Query;
 import org.egov.hcm.report.store.RunRepository.Run;
 import org.egov.hcm.report.store.RunRepository.StoredFile;
+import org.egov.hcm.report.store.RunRepository.Usage;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -445,5 +446,37 @@ class RunRepositoryTests {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    void asked(String template, UUID who, String contextId, String scopeKey, boolean isPrivate, boolean scheduled) {
+        Instant now = Instant.now();
+        runs.insertOrGetExisting(new NewRun(tenant, contextId, scopeKey, who, "ROLE_A", template, 1, spec(), scheduled ? "SCHEDULE" : "USER",
+                scheduled ? UUID.randomUUID() : null, scheduled ? now : null, "CSV", "en_IN", "UTC", isPrivate, false, 10L, null,
+                scheduled ? null : UUID.randomUUID().toString(), scheduled ? null : "h", now));
+    }
+
+    @Test
+    void usageNeedsEnoughPeopleAndSkipsPrivateScheduledAndOtherCampaigns() {
+        String mine = tenant + "|" + context + "|ROLE_A|BND_A";
+        String otherRole = tenant + "|" + context + "|ROLE_B|BND_A";
+        List<String> templates = List.of("STOCK", "VISITS");
+        UUID second = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+        asked("STOCK", owner, context, mine, false, false);
+        asked("STOCK", second, context, mine, false, false);
+        asked("STOCK", second, context, mine, false, false);
+        asked("STOCK", third, context, mine, true, false);
+        asked("STOCK", third, context, mine, false, true);
+        asked("STOCK", third, "CTX_B", mine, false, false);
+        asked("STOCK", third, context, tenant + "|" + context + "|ROLE_A|BND_B", false, false);
+        assertThat(runs.usageOfSameAreas(tenant, context, mine, templates, 6, 3, 5)).isEmpty();
+
+        asked("STOCK", third, context, otherRole, false, false);
+        assertThat(runs.usageOfSameAreas(tenant, context, mine, templates, 6, 3, 5)).containsExactly(new Usage("STOCK", 4));
+        assertThat(runs.usageOfSameAreas(tenant, context, mine, List.of("VISITS"), 6, 3, 5)).isEmpty();
+        assertThat(runs.usageOfSameAreas(tenant, context, mine, List.of(), 6, 3, 5)).isEmpty();
+        assertThat(runs.usageOfSameRole(tenant, context, mine, owner, templates, null, 2, 5)).isEmpty();
+        asked("STOCK", UUID.randomUUID(), context, mine, false, false);
+        assertThat(runs.usageOfSameRole(tenant, context, mine, owner, templates, null, 2, 5)).containsExactly(new Usage("STOCK", 3));
     }
 }

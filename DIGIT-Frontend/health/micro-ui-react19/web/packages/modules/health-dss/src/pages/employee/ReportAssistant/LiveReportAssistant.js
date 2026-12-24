@@ -1,41 +1,39 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HeaderComponent, Tab } from "@egovernments/digit-ui-components";
 import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
 import ErrorNote from "../../../components/ReportAssistant/live/ErrorNote";
+import Greeting from "../../../components/ReportAssistant/live/Greeting";
 import InsightsPanel from "../../../components/ReportAssistant/live/InsightsPanel";
 import LiveChat from "../../../components/ReportAssistant/live/LiveChat";
 import LivePopup from "../../../components/ReportAssistant/live/LivePopup";
 import { newKey } from "../../../components/ReportAssistant/live/ReportPane";
+import RerunForm from "../../../components/ReportAssistant/live/RerunForm";
 import ShareForm from "../../../components/ReportAssistant/live/ShareForm";
 import TemplateList from "../../../components/ReportAssistant/live/TemplateList";
+import DesktopAsk from "../../../components/ReportAssistant/DesktopAsk";
 import NotificationBell from "../../../components/ReportAssistant/NotificationBell";
 import ReportsTable from "../../../components/ReportAssistant/ReportsTable";
 import Select from "../../../components/ReportAssistant/Select";
 import "../../../components/ReportAssistant/reportAssistant.css";
 import { RA } from "../../../configs/reportAssistant/keys";
 import useChat from "../../../hooks/reportAssistant/useChat";
+import useDesktopPermission from "../../../hooks/reportAssistant/useDesktopPermission";
+import useInbox, { useContexts } from "../../../hooks/reportAssistant/useInbox";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import usePolled from "../../../hooks/reportAssistant/usePolled";
+import { campaignLink, pickContext } from "../../../services/reportAssistant/campaign";
 import { saveBlob } from "../../../services/reportAssistant/files";
-import { findUsers } from "../../../services/reportAssistant/people";
+import { shareWith } from "../../../services/reportAssistant/people";
 import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAssistant/liveData";
-import { createReportClient } from "../../../services/reportAssistant/reportService";
+import { createReportClient, session } from "../../../services/reportAssistant/reportService";
 import { ACTIVE_STATUSES, labelOf, templateName } from "../../../services/reportAssistant/reportSpec";
 
 const RUN_POLL_MS = 3000;
-const NOTIFY_POLL_MS = 60000;
 const COVERAGE = "COVERAGE_BY_BOUNDARY";
 const runDelay = ({ runs }) => (runs.some((run) => ACTIVE_STATUSES.includes(run.status)) ? RUN_POLL_MS : 0);
-const notifyDelay = () => NOTIFY_POLL_MS;
-
-/** The signed-in user, read at the time of each call so that a new token is used. */
-const session = () => {
-  const user = Digit.UserService.getUser();
-  return { token: user?.access_token, user: user?.info };
-};
 
 /** One campaign: the user's reports, the templates, the chat button and the report window. */
 const Campaign = ({ client, context, contexts, onCampaign }) => {
@@ -44,9 +42,11 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   const [tab, setTab] = useState("reports");
   const [choice, setChoice] = useState(null);
   const [sharing, setSharing] = useState(null);
+  const [rerunning, setRerunning] = useState(null);
   const [notice, setNotice] = useState("");
   const [highlight, setHighlight] = useState("");
   const [failure, setFailure] = useState(null);
+  const { state: link } = useLocation();
   // The report just asked for is saved to the computer as soon as it is ready.
   const awaited = useRef("");
   const { tenantId, contextId } = context;
@@ -59,10 +59,8 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
     }, [client, tenantId, contextId]),
     runDelay,
   );
-  const inbox = usePolled(
-    useCallback(() => client.notifications(tenantId), [client, tenantId]),
-    notifyDelay,
-  );
+  const inbox = useInbox(client, tenantId);
+  const desktop = useDesktopPermission();
 
   const chat = useChat(client, context, locale);
 
@@ -72,7 +70,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   );
   const jobs = [
     ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale)),
-    ...(reports.data?.runs || []).map((item) => runToJob(item, names, locale)),
+    ...(reports.data?.runs || []).map((item) => runToJob(item, names, locale, context.features.includes("SHARE"))),
   ];
   const notifications = (inbox.data?.notifications || []).map((item) => ({
     ...item,
@@ -107,8 +105,16 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
     if (run.status === "COMPLETED") download(run.id).catch(setFailure);
   }, [runs, download, reloadInbox]);
 
+  // A notification opened from anywhere in the dashboard leads to its report.
+  useEffect(() => {
+    if (!link?.reportId) return;
+    setTab("reports");
+    setHighlight(link.reportId);
+  }, [link]);
+
   const finish = (message, id) => {
     setChoice(null);
+    setRerunning(null);
     setTab("reports");
     setNotice(message);
     setHighlight(id);
@@ -116,11 +122,13 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   };
 
   const share = async (run, codes) => {
-    const users = await findUsers(tenantId, codes);
-    await client.share(tenantId, run.id, users);
-    setSharing(null);
-    setNotice(t(RA.SHARED_NOTICE));
+    const result = await shareWith(client, tenantId, run.id, codes);
+    if (!result.failed.length && !result.unknown.length) {
+      setSharing(null);
+      setNotice(t(RA.SHARED_NOTICE));
+    }
     reloadInbox();
+    return result;
   };
 
   const alert = (spec, measure, value) => client.alert({ spec, measure, op: "LT", value, recipients: [session().user.uuid], channels: ["IN_APP"] }, newKey());
@@ -128,8 +136,11 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
   const create = async (spec, acknowledgeLarge) => {
     const { run } = await client.create(spec, newKey(), acknowledgeLarge);
     awaited.current = run.id;
+    inbox.expect(run.id);
     finish(t(RA.CREATED_NOTICE), run.id);
   };
+
+  const save = (name, spec) => client.saveTemplate(name, spec, newKey());
 
   const schedule = async (spec, form) => {
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -142,7 +153,7 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
       if (action === "download") await download(job.id);
       if (action === "cancel") await (job.schedule ? client.cancelSchedule(tenantId, job.id) : client.cancel(tenantId, job.id));
       if (action === "share") setSharing(job);
-      else if (action === "rerun") await create(job.run.spec, true);
+      else if (action === "rerun") setRerunning(job);
       else reports.reload();
     });
 
@@ -186,14 +197,15 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
             setHighlight(item.objectRef.id);
           }}
           onReadAll={() => read(notifications.filter((item) => !item.readAt).map((item) => item.id))}
-          canAsk={false}
-          onAskPermission={() => {}}
+          canAsk={desktop.permission === "default"}
+          onAskPermission={desktop.ask}
         />
       </section>
       {notice && (
-        <p className="ra-notice" role="status">
-          {notice}
-        </p>
+        <div className="ra-notice">
+          <p role="status">{notice}</p>
+          {[t(RA.CREATED_NOTICE), t(RA.SCHEDULED_NOTICE)].includes(notice) && <DesktopAsk permission={desktop.permission} onAsk={desktop.ask} />}
+        </div>
       )}
       <ErrorNote error={failure} />
       <InsightsPanel
@@ -237,6 +249,28 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
         ready={chatChoices.length > 0}
         hidden={Boolean(choice)}
         onPick={setChoice}
+        renderGreeting={
+          reports.data && inbox.data && templates.data
+            ? ({ onClose }) => (
+                <Greeting
+                  client={client}
+                  context={context}
+                  locale={locale}
+                  notifications={inbox.data.notifications}
+                  runs={reports.data.runs}
+                  schedules={reports.data.schedules}
+                  names={names}
+                  onRun={(id, notificationId) => {
+                    read([notificationId]);
+                    open("reports");
+                    setHighlight(id);
+                  }}
+                  onTemplate={choose}
+                  onClose={onClose}
+                />
+              )
+            : undefined
+        }
         renderChat={
           context.features.includes("CHAT")
             ? ({ onClose, onPick }) => (
@@ -252,24 +286,41 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
                   onGenerate={create}
                   onSchedule={schedule}
                   onAlert={alert}
-                  onSave={(name, spec) => client.saveTemplate(name, spec, newKey())}
+                  onSave={save}
                   onOpenReport={download}
                 />
               )
             : undefined
         }
       />
+      {rerunning && (
+        <RerunForm
+          client={client}
+          context={context}
+          run={rerunning.run}
+          name={rerunning.name}
+          locale={locale}
+          onClose={() => setRerunning(null)}
+          onCreate={create}
+          onSchedule={schedule}
+        />
+      )}
       {choice && (
         <LivePopup
           key={choice.code}
           client={client}
+          chat={chat}
           context={context}
           choice={choice}
+          choices={chatChoices}
           locale={locale}
+          userId={session().user.uuid}
           onClose={() => setChoice(null)}
           onCreate={create}
           onSchedule={schedule}
           onAlert={alert}
+          onSave={save}
+          onOpenReport={download}
         />
       )}
     </>
@@ -281,10 +332,14 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
   const { t } = useTranslation();
   const { search } = useLocation();
   const client = useMemo(() => createReportClient(serviceUrl, session), [serviceUrl]);
-  const [picked, setPicked] = useState(new URLSearchParams(search).get("campaignNumber") || "");
-  const { data, error, loading, reload } = useLoad(useCallback(() => client.contexts(tenantId), [client, tenantId]));
+  const link = new URLSearchParams(search);
+  const number = link.get("campaignNumber");
+  const [picked, setPicked] = useState("");
+  const { data, error, loading, reload } = useContexts(client, tenantId);
   const contexts = data?.contexts || [];
-  const context = contexts.find((item) => item.contextId === picked) || contexts[0];
+  const context = pickContext(contexts, { picked, number });
+  // Reports made before the assistant stay on their own page, for the campaign on screen or the one asked for.
+  const older = context ? [context.campaignNumber, context.campaignName] : [number, link.get("campaignName")];
 
   return (
     <div className="ra">
@@ -292,7 +347,19 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
         <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>
         {loading && <p role="status">{t(RA.CAMPAIGNS_LOADING)}</p>}
         <ErrorNote error={error} onRetry={reload} />
-        {data && !context && <p className="ra-note">{t(RA.NO_CAMPAIGNS)}</p>}
+        {older[0] && <Link to={campaignLink("campaign-reports", ...older)}>{t(RA.OLDER_REPORTS)}</Link>}
+        {data && !contexts.length && <p className="ra-note">{t(RA.NO_CAMPAIGNS)}</p>}
+        {contexts.length > 0 && !context && (
+          <section className="ra-panel" aria-label={t(RA.CAMPAIGN)}>
+            <p role="alert">{t(RA.CAMPAIGN_NOT_FOUND)}</p>
+            <Select
+              label={t(RA.SELECT_CAMPAIGN)}
+              options={contexts.map((item) => ({ value: item.contextId, label: item.campaignName || item.contextId }))}
+              value=""
+              onChange={setPicked}
+            />
+          </section>
+        )}
         {context && <Campaign key={context.contextId} client={client} context={context} contexts={contexts} onCampaign={setPicked} />}
       </div>
     </div>

@@ -9,12 +9,19 @@ export const reportServiceUrl = (globalConfigs) => (globalConfigs?.getConfig("RE
 
 /** An error answer of the service, or a failure to reach it (code "UNREACHABLE"). */
 export class ReportError extends Error {
-  constructor(code, message, correlationId) {
+  constructor(code, message, correlationId, params = {}) {
     super(message || code);
     this.code = code;
     this.correlationId = correlationId;
+    this.params = params;
   }
 }
+
+/** The signed-in user, read at the time of each call so that a new token is used. */
+export const session = () => {
+  const user = window.Digit.UserService.getUser();
+  return { token: user?.access_token, user: user?.info };
+};
 
 /** Only what the service needs to know the caller: no names, phone numbers or e-mail. */
 const identity = (user) =>
@@ -23,7 +30,7 @@ const identity = (user) =>
 const failure = async (response) => {
   const body = await response.json().catch(() => ({}));
   const error = body.Errors?.[0];
-  return new ReportError(error?.code || "UNREACHABLE", error?.message, body.ResponseInfo?.correlationId);
+  return new ReportError(error?.code || "UNREACHABLE", error?.message, body.ResponseInfo?.correlationId, error?.params);
 };
 
 /**
@@ -64,7 +71,8 @@ export const createReportClient = (baseUrl, session, fetcher = (...args) => fetc
     runs: (tenantId, contextId) => post("/reports/_search", { criteria: { tenantId, contextId, mine: true }, limit: 50 }),
     cancel: (tenantId, id) => post("/reports/_cancel", { tenantId, id }),
     download: (tenantId, id) => post("/reports/_download", { tenantId, id }),
-    saveTemplate: (name, spec, idempotencyKey) => post("/templates/_create", { idempotencyKey, template: { name, visibility: "USER", spec } }),
+    /** `visibility` is USER for the user alone, or TEAM. */
+    saveTemplate: (name, spec, idempotencyKey, visibility = "USER") => post("/templates/_create", { idempotencyKey, template: { name, visibility, spec } }),
     schedules: (tenantId, contextId) => post("/schedules/_search", { criteria: { tenantId, contextId, status: ["ACTIVE"] }, limit: 50 }),
     schedule: (schedule, idempotencyKey) => post("/schedules/_create", { idempotencyKey, schedule }),
     cancelSchedule: (tenantId, id) => post("/schedules/_cancel", { tenantId, id }),
