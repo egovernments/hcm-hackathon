@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Test questions
+- `evaluation/`: 24 questions with the expected reply, a script that scores the chat for each kind of user, and queries for the time to share a report and the number of people by role.
+
 ### Contract for the next features
 - Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.
 - The context answer carries `campaignNumber`, so a page can open the right campaign.
