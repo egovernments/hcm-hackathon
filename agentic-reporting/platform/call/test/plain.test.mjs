@@ -45,3 +45,11 @@ test("somebody who is called and asks something hears that it can't be answered,
     brief.joined(); await soon(20); brief.final("How many children are waiting there?", true); await soon(); assert.equal(said.at(-1), step ? ASIDE.asked : ASIDE.asked_plain); assert.deepEqual(did, []); brief.final(step ? "Yes." : "Understood.", true); await soon(); assert.deepEqual(did, [step ? "yes" : "understood"]); await brief.hangUp("done");
   }
 });
+test("said while the warehouse question is open: kept, and read back once that is settled", async () => {
+  const NEWS = "The bridge to our store is gone.", ASK = "Shall I ask the warehouse for more medicine for Triavizu?";
+  for (const end of ["Yes.", "No.", null]) {
+    const said = [], passed = [], went = []; const c = makeTalk({ id: "c", own: ["Triavizu"], places: ["Triavizu"], depot: () => ({ places: ["Z/Triavizu"], check: async () => ({ ok: true, question: ASK, contents_hash: "h" }), send: async (o) => { went.push(o); return { ok: true, say: "Asked." }; } }), line: { say: async (x) => { said.push(x); }, hush() {}, prepare() {}, finish: async () => null }, pass: async (p) => { passed.push(p); return { ok: true, chain: "e" }; } });
+    c.joined(); await soon(5); c.warehouse(null); await soon(5); c.final(NEWS, true); await soon(5); assert.equal(went.length, 0); if (end) { c.final(end, true); await soon(20); assert.equal(went.length, end === "Yes." ? 1 : 0); assert.match(said.at(-1), /Which place|I heard: The bridge/); }
+    await c.hangUp("caller"); assert.ok(has(passed.map((p) => p.text).join(" "), NEWS), `${end}: ${JSON.stringify(passed)}`); assert.ok(passed.every((p) => !p.confirmed));
+  }
+});

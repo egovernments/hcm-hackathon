@@ -81,6 +81,9 @@ const ALSO_NO = `${THANKS}|not (?:now|yet|today)|(?:please )?(?:i )?(?:dont|do n
 const AMOUNT = /\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|half|double|doses?|boxes|packs)\b/;
 /** A yes that also names an amount. Asking the warehouse can't carry one yet, and it must not get lost silently. */
 export const yesWithAmount = (text) => { const t = plain(text); return !asks(text) && AMOUNT.test(t) && new RegExp(`^(?:(?:um|uh|well|oh) )*${YEA} `).test(t) && !/\b(?:no|not|dont|but|if|wait)\b/.test(t); };
+const NO_NEWS = new Set("yes but only yeah yep yup ok okay sure right correct please thanks thank you um uh well oh hm hmm hello hi and so for in at to of the a it is its this that village place warehouse ask send need needs want wants more medicine spaq tablets".split(" "));
+/** Does an answer about the warehouse hold more than the answer? Then those words may be news, and they are kept. amount: the desk has just answered the amount itself. */
+export const beyond = (text, places = [], amount = false) => list(places.reduce((t, p) => t.replace(new RegExp(p.replace(/[^\p{L}\p{N} ]/gu, "."), "giu"), " "), text)).some((w) => !NO_NEWS.has(w) && !(amount && AMOUNT.test(w)));
 /** Asks something, so it answers nothing. */
 export const asks = (text) => /\?\s*$|^\W*(?:(?:and|but|so|okay|ok|well|sorry)\W+)*(?:what|who|why|how|when|where|which|if|is|are|was|were|does|do (?:i|you|we|they)|did|has|have|can|could|should|shall|would|will)\b/i.test(text);
 const MY = "(?:my|our|the) (?:own |last |latest |earlier )?(?:reports?|calls?|messages?|requests?)", TO_DESK = new RegExp(`^(?:(?:and|but|so|ok|okay|well|sorry|please|hello|hi|hey|thanks|thank you) )*(?:${[

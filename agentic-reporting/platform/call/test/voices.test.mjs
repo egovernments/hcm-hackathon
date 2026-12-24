@@ -31,3 +31,9 @@ test("both voices away: the call goes on", async () => { const l = await line(vo
 test("interrupted, or prepared for nothing: the voice stops at once and isn't blamed for it", async () => {
   const a = voice("a", A, "slow"), b = voice("b", B, "good"), l = await line(a, b), c = await l.open(); const said = c.say(TEXT); await sleep(150); c.hush(); await Promise.race([said, sleep(500)]); const n = c.heard[0].length; await sleep(200); assert.equal(c.heard[0].length, n); assert.ok(a.stopped >= 1); c.prepare(TEXT); await sleep(20); c.prepare("Did you mean Belepim?"); await sleep(20); await c.say("Did you mean Belepim?"); assert.deepEqual(c.heard[1], [A]); assert.deepEqual(l.changes(), []); assert.deepEqual(b.asked, []);
 });
+test("the question at the end is reported when it is being heard, not when its sound was sent, and never after an interruption", async () => {
+  const v = { name: "a", fixed: new Map(), async *speak() { for (let i = 0; i < 10; i++) yield tone(A, 100); } }, l = await makeVoice({ openEar: async () => ({ audio() {}, finish: async () => {} }), voices: [v], first: 150, log: () => {} }).open({ id: "12345678", terms: [], on: { joined() {}, lost() {} } });
+  const page = new EventEmitter(); let bytes = 0; Object.assign(page, { readyState: 1, close() {}, send(m) { if (Buffer.isBuffer(m)) { bytes += m.length; return; } const x = JSON.parse(m); if (x.play) bytes = 0; if (x.end) setTimeout(() => page.emit("message", JSON.stringify({ played: x.end }), false), bytes / 32); } }); l.attach(page);
+  let from = Date.now(), at = null; await l.say(TEXT, () => { at = Date.now() - from; }); const all = Date.now() - from; assert.ok(at >= 380 && at < all - 300, `the question after ${at} ms, all of it ${all} ms`);
+  at = null; from = Date.now(); const p = l.say(TEXT, () => { at = Date.now() - from; }); await sleep(150); l.hush(); await p; await sleep(600); assert.equal(at, null); await l.finish();
+});

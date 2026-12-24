@@ -4,6 +4,8 @@ import { quietStart } from "./fixed.mjs";
 import { SAY } from "./words.mjs";
 
 const BACK = 15_000, SLOW = 1200, FIRST = 1000;
+/** ms. "Is that right?" takes this long at least at the end of a sentence, in both voices (measured: 640 and 1020 with the silence after it). */
+const TAIL = 600;
 /** openEar({ id, terms, on, log }) -> { audio, finish }.
  *  voices: [{ name, speak(text, { signal }) -> sound piece by piece, fixed: text -> sound made beforehand }], the first one first. If it refuses, or stays silent for FIRST ms, the next one
  *  says the whole sentence, and stays for the rest of the call; new calls try the first one again after a minute. Within a sentence the voice never changes. */
@@ -50,9 +52,9 @@ export function makeVoice({ openEar, voices, ready = () => true, log = () => {},
           if (!joined) { joined = true; on.joined(); }
         },
         prepare(text) { if (over || next?.text === text) return; next?.drop(); next = begin(text, who, note); },
-        async say(text) {
+        async say(text, asking) {
           const mine = ++turn, k = ++n, was = next?.text === text ? next : (next?.drop(), null), voice = was ?? begin(text, who, note); next = null; done(); tell({ hush: true }); tell({ play: k, text }); // the text goes with the sound: subtitles
-          let bytes = 0, odd = null, first = null; const from = Date.now(), current = () => mine === turn && !over, put = (b) => { if (odd) { b = Buffer.concat([odd, b]); odd = null; } if (b.length % 2) { odd = b.subarray(-1); b = b.subarray(0, -1); } bytes += b.length; tell(b); };
+          let bytes = 0, odd = null, first = null, due = null; const from = Date.now(), current = () => mine === turn && !over, put = (b) => { if (odd) { b = Buffer.concat([odd, b]); odd = null; } if (b.length % 2) { odd = b.subarray(-1); b = b.subarray(0, -1); } bytes += b.length; tell(b); };
           const moment = setTimeout(() => { if (current() && first === null && fixed.has(SAY.moment)) { note("one_moment"); put(fixed.get(SAY.moment)); } }, SLOW); // no dead air
           try {
             for await (const b of voice.sound()) { if (!current()) return voice.drop(); if (first === null) { first = Date.now(); note("answer", { voice: voices[who.v].name, prepared: Boolean(was), made_beforehand: fixed.has(text), sound_ms: first - from, after_heard_ms: heardAt && first - heardAt, after_speech_ms: spokenAt && first - spokenAt }); heardAt = spokenAt = null; } put(b); }
@@ -60,7 +62,8 @@ export function makeVoice({ openEar, voices, ready = () => true, log = () => {},
           if (!current()) return;
           if (voice.error) { note("voice_failed", { code: voice.error.code ?? voice.error.name }); if (text.startsWith("I heard") && fixed.has(SAY.onScreen)) put(fixed.get(SAY.onScreen)); }
           tell({ end: k }); if (!bytes || !page) return;
-          await new Promise((r) => { waits = { n: k, r, t: setTimeout(() => done(k), bytes / 32 + 3000 - (Date.now() - from)) }; });
+          if (asking && !voice.error) due = setTimeout(() => { if (current()) asking(); }, Math.max(0, bytes / 32 - TAIL - (Date.now() - (first ?? from)))); // the question stands at the end
+          await new Promise((r) => { waits = { n: k, r, t: setTimeout(() => done(k), bytes / 32 + 3000 - (Date.now() - from)) }; }); clearTimeout(due);
         },
         hush() { turn++; done(); tell({ hush: true }); },
         finish() { over = true; note("sound", { got_ms: Math.round(sound), lost_in_browser_ms: lost }); next?.drop(); clearTimeout(gone); done(); page?.close(); return ear.finish(); },

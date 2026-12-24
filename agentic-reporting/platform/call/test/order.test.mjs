@@ -21,7 +21,7 @@ test("by voice: the place is named, a no and silence ask nobody", async () => {
   c.talk.warehouse(T); await soon(); await c.wait(); assert.equal(c.said.at(-1), DEPOT.yes); await c.wait(); assert.equal(c.said.at(-1), DEPOT.unanswered); assert.equal(c.went.length, 0); await c.talk.hangUp("caller"); assert.deepEqual(c.passed, []);
 });
 test("yes with something else in it isn't a clear yes", async () => {
-  const c = start({ about: { place: T } }); c.talk.joined(); await soon(); c.talk.final("Yes, but only for Belozu."); await soon(); assert.equal(c.went.length, 0); assert.equal(c.said.at(-1), DEPOT.yes); c.talk.final("Yes, please."); await soon(); assert.equal(c.went.length, 1); assert.equal(c.went[0].by, "voice");
+  const c = start({ about: { place: T } }); c.talk.joined(); await soon(); c.talk.final("Yes, but only for Belozu."); await soon(); assert.equal(c.went.length, 0); assert.ok(c.said.at(-1).endsWith(DEPOT.yes)); c.talk.final("Yes, please."); await soon(); assert.equal(c.went.length, 1); assert.equal(c.went[0].by, "voice");
 });
 test("no answer from the engine: the same request once more, and never 'asked' when nobody knows", async () => {
   const c = start({ about: { place: T }, send: async () => ({ ok: false, code: "lost" }) }); c.talk.joined(); await soon(); c.ok(); await soon(); assert.equal(c.went.length, 2); assert.equal(c.went[0].key, c.went[1].key); assert.equal(c.said.at(-1), DEPOT.unsure); assert.equal(c.talk.view().warehouse.state, null);

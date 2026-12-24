@@ -43,10 +43,10 @@ test("the table: of the desk's own words, misheard, only a plain yes or right ca
     const fine = during ? ["i yes", "yes i"] : ask === "read" ? [] : ["right", "yes", "i yes", "yes i"]; assert.deepEqual(hit.filter((t) => !fine.includes(t)), [], `${ask} ${during}`);
   }
 });
-test("a yes while the desk says \"Please say yes or no\" is asked for again; one during the reading back counts", async () => {
+test("a yes while the desk says \"Please say yes or no\" is asked for again; one during the reading back doesn't count, and the report is read out", async () => {
   const { talk, passed, said, stop } = await start({ ask: "asked", during: true }); talk.started(); talk.partial("yes"); await stop(); talk.final("Yes."); await soon(); assert.equal(passed.length, 0); assert.equal(said.at(-1), SAY.sorry); talk.final("Yes."); await soon(); assert.deepEqual(passed.map((p) => p.confirmed), [true]);
   const h = await start({ ask: "asked", during: true, last: { text: "yes" } }); h.talk.started(); await h.talk.hangUp("caller"); assert.deepEqual(h.passed.map((p) => p.confirmed), [false]);
-  const r = await start({ during: true }); r.talk.started(); r.talk.final("Yes."); await soon(); assert.deepEqual(r.passed.map((p) => p.confirmed), [true]);
+  const r = await start({ during: true }); r.talk.started(); r.talk.final("Yes."); await soon(); assert.equal(r.passed.length, 0); assert.equal(r.said.at(-1), SAY.heard(REPORT)); await r.stop(); r.talk.final("Yes."); await soon(); assert.deepEqual(r.passed.map((p) => p.confirmed), [true]);
 });
 test("the desk's first question never has yes or no in it, so an echo can't answer it; only the second one, after an unclear answer or none, says \"Please say yes or no\"", () => {
   for (const q of [SAY.heard(REPORT), SAY.long, SAY.onScreen, SAY.meant("Belozo", "Belozu"), DEPOT.amount, ASIDE.amount, ASIDE.unclear, ASIDE.unclear_plain, DEPOT.where, SAY.where]) assert.doesNotMatch(q, /\b(?:yes|yeah|no|okay)\b/i, q);

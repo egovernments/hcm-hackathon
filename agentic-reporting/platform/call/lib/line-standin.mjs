@@ -7,7 +7,7 @@ export function makeStandIn({ perLetter = 45 } = {}) {
       let stop = null; queueMicrotask(() => setTimeout(() => on.joined(), perLetter * 20));
       return {
         browser: { kind: "stand-in" },
-        say: (text) => new Promise((r) => { stop?.(); const t = setTimeout(r, Math.min(text.length * perLetter, 9000)); stop = () => { clearTimeout(t); r(); }; }),
+        say: (text, asking) => new Promise((r) => { stop?.(); asking?.(); /* all of it is on the screen at once */ const t = setTimeout(r, Math.min(text.length * perLetter, 9000)); stop = () => { clearTimeout(t); r(); }; }),
         hush() { stop?.(); stop = null; },
         async finish() { return null; },
       };
