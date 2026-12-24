@@ -100,6 +100,14 @@ class AnalysisTest {
         hcm.sql("INSERT INTO aa.task_resource VALUES (?, 'aa', ?, 'pv1', 1, true, ?, false, ?)").params(id, id, ms(server), worker).update();
     }
 
+    /** Packs given out in one record, also through the account of somebody else's phone. */
+    static void gave(String worker, String account, int packs, String time) {
+        String id = worker + account + time;
+        hcm.sql("INSERT INTO aa.project_task VALUES (?, 'aa', 'v1', 'ADMINISTRATION_SUCCESS', ?, ?, ?, ?, ?, '{}', false)")
+                .params(id, worker, account, id, ms(time), ms(time)).update();
+        hcm.sql("INSERT INTO aa.task_resource VALUES (?, 'aa', ?, 'pv1', ?, true, ?, false, ?)").params(id, id, packs, ms(time), account).update();
+    }
+
     /** The worker received this many packs before the day. */
     static void stock(String worker, long packs) {
         hcm.sql("INSERT INTO aa.stock VALUES (?, 'aa', 'pv1', ?, 'v1', 'PROJECT', 'DISPATCHED', 'WAREHOUSE', 'wh', 'STAFF', ?, "
@@ -223,21 +231,32 @@ class AnalysisTest {
     void theNextMorningBringsTheLateRecordsAndTheRulesThatWaited() throws Exception {
         for (int minute = 10; minute < 40; minute++) delivery("nostock", "v1", "2026-01-15T12:" + minute, "2026-01-15T21:00");
         delivery("nostock", "v1", "2026-01-15T18:30", "2026-01-16T08:00");
+        stock("shared", 100);
+        gave("shared", "colleague", 60, "2026-01-12T12:00");
+        gave("shared", "shared", 160, "2026-01-15T22:00");
         JsonNode third = analyse("2026-01-16T09:00", "");
-        found(third, 31, 1, 2, 0); // one flag of each rule
+        found(third, 32, 2, 4, 0); // one flag of each rule for both workers
         assertThat(rule(third, "R-LOAD-01")).isEqualTo("DONE");
-        assertThat(flags("R-LOAD-01")).isEqualTo(1);
+        assertThat(flags("R-LOAD-01")).isEqualTo(2);
     }
 
     @Test
     @Order(6)
     void nothingNewChangesNothing() throws Exception {
         found(analyse("2026-01-16T09:00", ""), 0, 0, 0, 0);
-        found(analyse("2026-01-16T09:30", ""), 0, 0, 0, 0);
+        found(analyse("2026-01-16T09:20", ""), 0, 0, 0, 0);
+    }
+
+    /** What the worker gave out before through a colleague's phone still counts, so the flag about the stock keeps its number. */
+    @Test
+    @Order(7)
+    void aNewRecordDoesNotHideOlderOnesOfAnotherAccount() throws Exception {
+        delivery("shared", "v1", "2026-01-15T13:00", "2026-01-16T09:25");
+        found(analyse("2026-01-16T09:30", ""), 1, 1, 0, 0);
     }
 
     @Test
-    @Order(7)
+    @Order(8)
     void aFailedReadIsReadAgainByTheNextOne() throws Exception {
         delivery("quiet", "v2", "2026-01-15T07:00", "2026-01-16T10:00");
         hcm.sql("ALTER TABLE aa.project_task RENAME TO away").update();
@@ -248,7 +267,7 @@ class AnalysisTest {
         search("cm", "").andExpect(jsonPath("$.Current.analysedUntil").value(ms("2026-01-16T09:30")));
 
         hcm.sql("ALTER TABLE aa.away RENAME TO project_task").update();
-        hcm.sql("ALTER TABLE aa.task_resource RENAME TO away").update();
+        hcm.sql("ALTER TABLE aa.stock RENAME COLUMN transactiontype TO away").update(); // only the stock rule reads it
         JsonNode partial = analyse("2026-01-16T11:00", "");
         assertThat(partial.at("/status").asText()).isEqualTo("PARTIAL");
         assertThat(rule(partial, "R-LOAD-01")).isEqualTo("FAILED");
@@ -256,7 +275,7 @@ class AnalysisTest {
         found(partial, 1, 1, 0, 0); // still one visit too early: the earlier one was deleted above
         search("cm", "").andExpect(jsonPath("$.Current.analysedUntil").value(ms("2026-01-16T09:30")));
 
-        hcm.sql("ALTER TABLE aa.away RENAME TO task_resource").update();
+        hcm.sql("ALTER TABLE aa.stock RENAME COLUMN away TO transactiontype").update();
         JsonNode whole = analyse("2026-01-16T12:00", "");
         assertThat(whole.at("/status").asText()).isEqualTo("COMPLETED");
         assertThat(whole.at("/dataFrom").asLong()).isEqualTo(ms("2026-01-16T09:30"));
@@ -264,7 +283,7 @@ class AnalysisTest {
     }
 
     @Test
-    @Order(8)
+    @Order(9)
     void onlyOneRunsAtATimeAndARestartEndsIt() throws Exception {
         long id = db.sql("INSERT INTO analysis (scope, status, from_day, data_from, data_until, created_by) VALUES ('NEW', 'RUNNING', '2026-01-15', now(), now(), 'cm') "
                 + "RETURNING id").query(Long.class).single();
@@ -279,17 +298,18 @@ class AnalysisTest {
         app.destroyBean(afterRestart);
         search("cm", ",'id':[" + id + "]").andExpect(jsonPath("$.Analyses[0].status").value("FAILED"))
                 .andExpect(jsonPath("$.Analyses[0].problem.code").value("INTERRUPTED"));
-        assertThat(day.arrivedBy(Instant.ofEpochMilli(ms("2026-01-16T12:00")))).hasSize(2 + 1 + 30 + 1 + 1 + 31);
+        assertThat(day.arrivedBy(Instant.ofEpochMilli(ms("2026-01-16T12:00")))).hasSize(2 + 1 + 30 + 1 + 1 + 31 + 2);
     }
 
     @Test
-    @Order(9)
-    void everythingAgainRaisesNothingTwice() throws Exception {
+    @Order(10)
+    void everythingAgainFindsWhatWasMissedAndRaisesNothingTwice() throws Exception {
         int before = flags("R-HOURS-01") + flags("R-LOAD-01");
+        delivery("later", "v1", "2026-01-15T07:00", "2026-01-15T12:00"); // written to HCM's table hours after its stamp
         JsonNode all = analyse("2026-01-16T12:00", ",'scope':'ALL','fromDay':'2026-01-14'");
         assertThat(all.at("/status").asText()).isEqualTo("COMPLETED");
         assertThat(all.at("/progress/daysTotal").asInt()).isEqualTo(2);
-        found(all, 66, 5, 0, 0);
-        assertThat(flags("R-HOURS-01") + flags("R-LOAD-01")).isEqualTo(before);
+        found(all, 69, 6, 1, 0);
+        assertThat(flags("R-HOURS-01") + flags("R-LOAD-01")).isEqualTo(before + 1);
     }
 }

@@ -323,7 +323,8 @@ still judge it as a visit at 11:00. On one real campaign day 65% of the records 
   before it is in the table. A record that is read twice raises no second flag.
 - Only the workers with new records are read again, with their whole day, because a rule needs all of it. The others stay in memory.
 - Stock goes by its last change, because HCM notes a receipt in the row of the shipment.
-- A rule that needs the whole day has the status `WAITS_FOR_DAY_END` until then. An analysis on the next day runs it, with the late records.
+- A rule that needs the whole day has the status `WAITS_FOR_DAY_END` until then. An analysis on the next day runs it, with the late records:
+  after midnight, and the one about missed families from noon on.
   A day is looked at again for 48 hours (`FIELDWATCH_TUNING_ENGINE_REPLAY_LENGTH`). Records that arrive later than that are not checked.
 - The bookmark moves only when every rule ran (`COMPLETED`). After `PARTIAL` or `FAILED` the next analysis reads the same time again.
 - One runs at a time. A restart ends it as `FAILED` with the code `INTERRUPTED`, and it can be started again.

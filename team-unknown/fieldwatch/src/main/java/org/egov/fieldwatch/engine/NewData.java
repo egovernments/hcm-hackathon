@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.egov.fieldwatch.config.TuningProperties;
 import org.springframework.stereotype.Component;
 
 /**
@@ -49,11 +50,14 @@ class NewData {
     record Found(long records, int workers, long tail, Window window) {}
 
     private final HcmDatabase hcm;
+    /** The first analysis learns the accounts from this much before its start too, because some checks look at the days before. */
+    private final Duration before;
     /** The accounts each worker's records came in with. Nearly always one, but a phone can be used by two people. */
     private final Map<String, Set<String>> accountsOf = new HashMap<>();
 
-    NewData(HcmDatabase hcm) {
+    NewData(HcmDatabase hcm, TuningProperties tuning) {
         this.hcm = hcm;
+        this.before = Duration.ofDays(tuning.sync().daysBefore());
     }
 
     /**
@@ -63,7 +67,7 @@ class NewData {
      */
     Found since(Instant bookmark, Instant begin, Instant until, Duration overlap, long tailBefore) {
         Instant since = bookmark == null ? begin.minusMillis(1) : bookmark;
-        Map<String, Object> times = Map.of("since", since.toEpochMilli(), "read_from", (bookmark == null ? since : since.minus(overlap)).toEpochMilli(),
+        Map<String, Object> times = Map.of("since", since.toEpochMilli(), "read_from", since.minus(bookmark == null ? before : overlap).toEpochMilli(),
                 "read_until", until.toEpochMilli(), "tail", until.minus(overlap).toEpochMilli());
         List<Row> rows = new ArrayList<>(hcm.queryByAccount(TASKS, bookmark == null ? ACCOUNTS_AT_ONCE : HcmDatabase.ALL, times, (rs, n) -> ours(rs)));
         rows.addAll(hcm.query(STOCK, times, (rs, n) -> ours(rs)));

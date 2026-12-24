@@ -47,8 +47,8 @@ public class ConfiguredSignal implements Signal {
     /** Rows as JSON lists by the name of the read, for the last settings used. */
     private final Map<Map<String, Object>, Kept> kept = new LinkedHashMap<>(4, 0.75f, true);
 
-    /** @param until the server time up to which an analysis on demand read them, or null */
-    private record Kept(Map<String, String> rows, Instant until) {}
+    /** @param by the analysis on demand that read them, or null */
+    private record Kept(Map<String, String> rows, Window by) {}
 
     public ConfiguredSignal(SignalFile file, HcmDatabase hcm, JdbcClient own) {
         this.file = file;
@@ -97,11 +97,12 @@ public class ConfiguredSignal implements Signal {
         used.put("campaign_day", hcm.day());
         Kept before = kept.get(used);
         Window window = hcm.window();
-        if (before != null && (window == null || file.hoursAfterDay() != null || window.until().equals(before.until()))) return before.rows();
-        boolean follows = before != null && window.follows(before.until());
+        if (before != null && (window == null || window == before.by())) return before.rows();
+        boolean follows = before != null && before.by() != null && window.follows(before.by().until());
+        if (follows && file.hoursAfterDay() != null) return before.rows();
         Map<String, String> rows = follows && !window.changed() ? before.rows() : load(used, from, follows ? before.rows() : Map.of());
         if (before == null && kept.size() >= Limits.current().checks().signalDaysKept()) kept.remove(kept.keySet().iterator().next());
-        kept.put(used, new Kept(rows, window == null ? null : window.until()));
+        kept.put(used, new Kept(rows, window));
         return rows;
     }
 

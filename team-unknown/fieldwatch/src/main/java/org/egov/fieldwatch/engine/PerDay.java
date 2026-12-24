@@ -14,8 +14,12 @@ import java.util.function.Supplier;
 final class PerDay<T> {
     private static final int DAYS = 2;
 
-    /** @param until the server time up to which the rows were read, or null outside an analysis */
-    private record Kept<T>(T value, Instant until) {}
+    /** @param by the analysis that read the rows, or null outside one */
+    private record Kept<T>(T value, Window by) {
+        Instant until() {
+            return by == null ? null : by.until();
+        }
+    }
 
     private final Supplier<LocalDate> today;
     private final HcmDatabase hcm;
@@ -33,18 +37,27 @@ final class PerDay<T> {
 
     /** In an analysis with something new, everything is read again. */
     T get(Supplier<T> read) {
-        return get(read, null);
+        return get(read, null, null);
     }
 
     /** @param join puts the rows of the workers with new records into the rows there were */
-    synchronized T get(Supplier<T> read, BinaryOperator<T> join) {
+    T get(Supplier<T> read, BinaryOperator<T> join) {
+        return get(read, join, null);
+    }
+
+    /** For rows that no later record can change once this time has passed. */
+    T getUntil(Instant settled, Supplier<T> read) {
+        return get(read, null, settled);
+    }
+
+    private synchronized T get(Supplier<T> read, BinaryOperator<T> join, Instant settled) {
         LocalDate now = today.get();
         Window window = hcm == null ? null : hcm.window();
         Kept<T> before = kept.get(now);
-        if (before != null && (window == null || window.until().equals(before.until()))) return before.value();
+        if (before != null && (window == null || window == before.by())) return before.value();
         boolean follows = before != null && window.follows(before.until());
         T value;
-        if (follows && !window.changed()) {
+        if (follows && (!window.changed() || settled != null && !before.until().isBefore(settled))) {
             value = before.value();
         } else if (follows && join != null) {
             value = join.apply(before.value(), hcm.onlyChanged(read));
@@ -52,7 +65,7 @@ final class PerDay<T> {
             if (before == null && kept.size() >= DAYS) kept.remove(kept.keySet().iterator().next()); // before the read, so three days are never in memory
             value = read.get();
         }
-        kept.put(now, new Kept<>(value, window == null ? null : window.until()));
+        kept.put(now, new Kept<>(value, window));
         return value;
     }
 }

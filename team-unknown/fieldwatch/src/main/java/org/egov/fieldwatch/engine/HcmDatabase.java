@@ -207,6 +207,11 @@ public class HcmDatabase {
         if (left > 0) Thread.sleep(left);
     }
 
+    /** Midnight at the end of the campaign day that every query is about. */
+    Instant dayEnd() {
+        return Instant.ofEpochMilli((long) timesOf(day()).get("day_end"));
+    }
+
     /** The values of :day_start, :day_end and :replay_end for a day of the campaign. An analysis on demand never reads past its own end. */
     public Map<String, Object> timesOf(LocalDate date) {
         Instant start = date.atStartOfDay(properties.timezone()).toInstant(), end = start.plus(day.replayLength());
