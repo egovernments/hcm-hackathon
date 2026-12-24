@@ -45,7 +45,16 @@ from app.schemas import (
     TranslateRequest,
 )
 from app.settings import Settings
-from app.similarity import BASIS_CODE, Pair, choose, picture, read_places, score_pairs
+from app.similarity import (
+    BASIS_CODE,
+    Budget,
+    Pair,
+    TooMuch,
+    choose,
+    picture,
+    read_places,
+    score_pairs,
+)
 from app.sources import BoundarySource, SeedSource, all_projects
 from app.subjects import campaign_footprint, holds, project_footprint, trees_holding_all
 from app.tree import Tree, build_tree
@@ -669,17 +678,26 @@ class Crosswalk:
             read, missing = read_places(tree, listed, raws, settings.geometry_max_vertices)
             places.append(read)
             without.append(missing)
-        matched, review = choose(score_pairs(*places, settings), settings.match_same_from)
-        matched = [Pair(code, code, 1.0, BASIS_CODE) for code in sorted(shared)] + matched
         by_code = [{place.code: place for place in side} for side in places]
+        budget = Budget(settings)
 
         def row(pair: Pair) -> dict:
             body = pair.describe()
             if request.includeMatrix and pair.basis != BASIS_CODE:
+                budget.check()
                 shapes = (by_code[0][pair.first], by_code[1][pair.second])
-                body["matrix"] = picture(pair, shapes, settings.match_picture_width)
+                body["matrix"] = picture(pair, shapes, settings)
             return body
 
+        # Over a bound the whole request is refused: part of an answer would read as all of it.
+        try:
+            scored = score_pairs(*places, settings, budget)
+            matched, review = choose(scored, settings.match_same_from)
+            matched = [Pair(code, code, 1.0, BASIS_CODE) for code in sorted(shared)] + matched
+            rows = [row(pair) for pair in matched]
+            for_review = [{**row(pair), "reason": reason} for pair, reason in review]
+        except TooMuch as problem:
+            raise invalid(f"{problem}; name a node in `within`") from problem
         done = ({p.first for p in matched}, {p.second for p in matched})
         name = request.second.hierarchyType
         return {
@@ -687,8 +705,8 @@ class Crosswalk:
             "confidenceIs": "shared area divided by combined area; 1 is the same shape",
             "sameFrom": settings.match_same_from,
             "reviewFrom": settings.match_review_from,
-            "matches": [row(pair) for pair in matched],
-            "review": [{**row(pair), "reason": reason} for pair, reason in review],
+            "matches": rows,
+            "review": for_review,
             "unmatched": {
                 side: [code for code in listed if code not in found]
                 for side, listed, found in zip(("first", "second"), codes, done, strict=True)

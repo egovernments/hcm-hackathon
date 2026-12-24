@@ -254,6 +254,8 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `BOUNDARY_DEFINITIONS_PATH`, `BOUNDARY_RELATIONSHIPS_PATH`, `BOUNDARY_DEFINITIONS_LIMIT` | The two boundary service calls used. |
 | `MATCH_SAME_FROM`, `MATCH_REVIEW_FROM` | Confidence from which two places are the same (0.8), and from which a pair is listed for a person to look at (0.5). |
 | `MATCH_CELLS`, `MATCH_PICTURE_WIDTH` | About how many cells a pair of shapes is laid on, and the width of a returned picture. |
+| `MATCH_MAX_PAIRS`, `MATCH_TIMEOUT_SECONDS` | Bounds on one `/match` request: the most pairs of places laid on a grid (10000), and the seconds the comparing may take (30). Over either, the request is refused whole. |
+| `MATCH_CELLS_HELD` | The most cells kept in memory at once while matching (200000, about 20 MB). Lower costs time and never changes an answer. |
 | `PROJECT_SEARCH_PATH`, `PROJECT_SEARCH_LIMIT` | The project search, and the most ids sent in one call. |
 | `TREE_CACHE_SECONDS`, `TREE_CACHE_MAX_TREES` | How long a loaded tree is kept, and how many. |
 | `MAX_SUBJECTS` | Most subjects in one `/compare`. |
@@ -444,6 +446,11 @@ curl -s localhost:8080/match -H 'content-type: application/json' -d '{
 second, 3 both. `villages` in the answer can be pasted into a campaign's
 `additionalDetails.integratedCampaign.villages`, which project-factory uses to merge campaigns
 of different hierarchies.
+
+Limit: one request compares at most `MATCH_MAX_PAIRS` pairs (pairs ruled out by size or
+position are not counted) for at most `MATCH_TIMEOUT_SECONDS`. Over either it is refused with
+422 and "name a node in `within`", never answered in part. Memory stays level however many
+places are compared: a pair keeps two counts, and the cells for a picture are made again.
 
 `seed-villages/` is made up like the rest, and separate so that `demo` stays as it is.
 
