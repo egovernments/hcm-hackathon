@@ -34,7 +34,7 @@ public class Shares {
     public record Sent(UUID recipient, List<ChannelStatus> channels) {
 
         public boolean delivered() {
-            return !channels.isEmpty() && channels.stream().noneMatch(c -> "FAILED".equals(c.status()));
+            return channels.stream().anyMatch(c -> "SENT".equals(c.status()));
         }
     }
 

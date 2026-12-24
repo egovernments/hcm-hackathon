@@ -193,7 +193,7 @@ Events that notify: report ready, report failed, schedule suspended, report shar
 |---|---|---|
 | In-app | A row in our store, returned by `notifications/_search` | Demo |
 | Desktop | The UI raises a browser notification for each new in-app row while the page is open | Demo |
-| Email, SMS | DIGIT notification topics | Demo as a logged message; live at integration |
+| Email, SMS | DIGIT notification topics | Not offered; live at integration |
 | Desktop when the page is closed | Web push through a service worker, or the platform's push service | Design only |
 | WhatsApp | No standard send channel | Design only |
 
@@ -203,6 +203,7 @@ Events that notify: report ready, report failed, schedule suspended, report shar
 4. `notifications/_acknowledge` marks rows as read.
 
 - Channels are a registry, like formats: a new channel is one entry.
+- A channel that fails or is not available fails alone; the in-app entry is always written. A logged message is not a delivery.
 - A notification carries a title code, a short text and an object reference. It never carries figures or personal data.
 - Recipients are resolved on the server; a user only ever reads their own rows.
 - Which channels a role may use, and the defaults, are configuration.

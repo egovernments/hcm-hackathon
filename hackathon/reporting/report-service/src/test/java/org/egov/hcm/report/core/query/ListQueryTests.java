@@ -137,7 +137,7 @@ class ListQueryTests {
             assertThat(c.hidden()).isTrue();
         });
         List<Map<String, Object>> rows = run(spec, query);
-        assertThat(rows).hasSize(2);
+        assertThat(rows).hasSize(11);
         assertThat(rows.getFirst().get("created_time").toString()).contains("2026-03-02T00:30");
         assertThat(rows.getFirst().get("bales")).isEqualTo(2.0);
         assertThat(rows.getFirst().get("waybill_quantity")).isNull();
@@ -154,6 +154,22 @@ class ListQueryTests {
         List<Map<String, Object>> rows = rows(DISTRICT_A2, spec("templateCode", "SYNC_STATUS"));
         assertThat(values(rows, "username")).containsExactly("user-a2");
         assertThat(rows.getFirst().get("last_sync")).isNull();
+        assertThat(values(rows(NATIONAL, spec("templateCode", "SYNC_STATUS", "sheets", List.of(Map.of("key", "data",
+                "columns", List.of("last_sync"))))), "last_sync")).hasSize(2);
+    }
+
+    @Test
+    void unsyncedDevicesAreThoseOverTheHoursOrNeverSynced() {
+        // user-a1 synced 48 whole hours before the fixture's clock, user-a2 never did.
+        assertThat(unsynced(Map.of())).isEqualTo(2);
+        assertThat(unsynced(Map.of("not_synced_hours", Map.of("values", List.of(47))))).isEqualTo(2);
+        assertThat(unsynced(Map.of("not_synced_hours", Map.of("values", List.of(48))))).isEqualTo(1);
+        assertThat(rows(DISTRICT_A1, spec("templateCode", "UNSYNCED_DEVICES",
+                "filters", Map.of("not_synced_hours", Map.of("values", List.of(4_294_967_295L)))))).isEmpty();
+    }
+
+    private static long unsynced(Map<String, Object> filters) {
+        return QueryFixture.count(NATIONAL, spec("templateCode", "UNSYNCED_DEVICES", "filters", filters));
     }
 
     @Test

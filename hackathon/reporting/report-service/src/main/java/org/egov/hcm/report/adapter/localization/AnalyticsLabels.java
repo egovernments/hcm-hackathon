@@ -47,13 +47,22 @@ public class AnalyticsLabels implements LocalizationPort {
     public Map<String, String> labels(String tenantId, String locale, Collection<String> codes) {
         Map<String, String> labels = new LinkedHashMap<>();
         codes.forEach(code -> labels.put(code, code));
-        List<String> distinct = List.copyOf(labels.keySet());
-        for (int from = 0; from < distinct.size(); from += settings.batchSize()) {
-            List<String> batch = distinct.subList(from, Math.min(from + settings.batchSize(), distinct.size()));
-            store.lookup(Lookup.LABELS, new Caller(tenantId, null, null),
-                    Map.of("locale", Objects.requireNonNullElse(locale, settings.defaultLocale()), "codes", batch))
-                    .forEach(row -> labels.put(row.get("code").toString(), row.get("label").toString()));
+        String wanted = Objects.requireNonNullElse(locale, settings.defaultLocale());
+        labels.putAll(find(tenantId, wanted, labels.keySet()));
+        if (!wanted.equals(settings.defaultLocale())) {
+            labels.putAll(find(tenantId, settings.defaultLocale(), labels.keySet().stream().filter(code -> labels.get(code).equals(code)).toList()));
         }
         return labels;
+    }
+
+    private Map<String, String> find(String tenantId, String locale, Collection<String> codes) {
+        Map<String, String> found = new LinkedHashMap<>();
+        List<String> all = List.copyOf(codes);
+        for (int from = 0; from < all.size(); from += settings.batchSize()) {
+            List<String> batch = all.subList(from, Math.min(from + settings.batchSize(), all.size()));
+            store.lookup(Lookup.LABELS, new Caller(tenantId, null, null), Map.of("locale", locale, "codes", batch))
+                    .forEach(row -> found.put(row.get("code").toString(), row.get("label").toString()));
+        }
+        return found;
     }
 }

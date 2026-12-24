@@ -25,6 +25,7 @@ import org.egov.hcm.report.core.config.TemplateCatalog.Template;
 import org.egov.hcm.report.core.query.OutputColumn;
 import org.egov.hcm.report.core.spec.ResolvedSheet;
 import org.egov.hcm.report.core.spec.SpecColumn;
+import org.egov.hcm.report.model.RowFilter;
 import org.egov.hcm.report.model.RunSummary.SourceEnum;
 import org.junit.jupiter.api.Test;
 
@@ -36,7 +37,7 @@ class RunSummarizerTests {
     static final AlertRule BELOW_80 = new AlertRule("coverage_pct", AlertOp.LT, new BigDecimal(80));
     static final List<String> BY_AREA = List.of("boundary", "target", "reached", "coverage_pct");
     static final List<String> BY_CYCLE = List.of("boundary", "cycle", "target", "reached", "coverage_pct");
-    static final Map<String, String> LABELS = Map.of("coverage_pct", "Coverage", "total", "Total", "gap", "Gap",
+    static final Map<String, String> LABELS = Map.of("coverage_pct", "Coverage", "target", "Target", "reached", "Reached", "total", "Total", "gap", "Gap",
             "BND_DISTRICT_A1", "District One", "BND_DISTRICT_A2", "District Two", "BND_DISTRICT_A3", "District Three");
 
     record Table(ResolvedSheet sheet, List<OutputColumn> columns) {
@@ -116,7 +117,8 @@ class RunSummarizerTests {
         assertThat(covered(BY_AREA, of("BND_DISTRICT_A1", 100L, 50L, 50.0), of("BND_DISTRICT_A2", 10L, 10L, 100.0),
                 of("BND_DISTRICT_A3", 890L, 760L, 85.39325842696630)))
                 .isEqualTo("Rows in the report: 3. Coverage is 82.00% overall. Rows with Coverage below 80.00%: 1 of 3. "
-                        + "Lowest is District One at 50.00%. Highest is District Two at 100.00%.");
+                        + "Lowest is District One at 50.00%. Highest is District Two at 100.00%. "
+                        + "The largest gap between Target and Reached is 130, in District Three.");
     }
 
     @Test
@@ -125,7 +127,7 @@ class RunSummarizerTests {
                 of("BND_DISTRICT_A1", 1, 20L, 13L, 65.0), of("BND_DISTRICT_A2", 1, 10L, 10L, 100.0)))
                 .isEqualTo("Rows in the report: 4. The figures below are for cycle 02. Coverage is 50.00% overall. "
                         + "Rows with Coverage below 80.00%: 1 of 2. Lowest is District One at 30.00%. Highest is District Two at 90.00%. "
-                        + "Coverage was 76.67% in cycle 01 and 50.00% in cycle 02.");
+                        + "The largest gap between Target and Reached is 14, in District One. Coverage was 76.67% in cycle 01 and 50.00% in cycle 02.");
     }
 
     @Test
@@ -187,6 +189,37 @@ class RunSummarizerTests {
                 .contains("Highest is District Three at 90.00%.").doesNotContain("Lowest");
         assertThat(covered(BY_AREA, of("BND_NO_LABEL", 10L, 0L, 0.0), of(null, 10L, 10L, 100.0), of("BND_DISTRICT_A3", 10L, 9L, 90.0)))
                 .doesNotContain("Lowest", "Highest", "BND_");
+    }
+
+    @Test
+    void aTiedOrAbsentGapIsNotNamed() {
+        assertThat(covered(BY_AREA, of("BND_DISTRICT_A1", 10L, 5L, 50.0), of("BND_DISTRICT_A2", 100L, 95L, 95.0))).doesNotContain("largest gap");
+        assertThat(covered(BY_AREA, of("BND_DISTRICT_A1", 10L, 10L, 100.0), of("BND_DISTRICT_A2", 10L, 12L, 120.0))).doesNotContain("largest gap");
+    }
+
+    @Test
+    void aFilteredReportMakesNoClaimAboutTheWhole() {
+        Table all = coverage(BY_CYCLE);
+        ResolvedSheet s = all.sheet();
+        Table filtered = new Table(new ResolvedSheet(s.key(), null, s.layout(), s.columns(), s.groupBy(), null, null, List.of(), Map.of(), 3, null,
+                new RowFilter()), all.columns());
+        assertThat(text(template("coverage_pct", BELOW_80), filtered, of("BND_DISTRICT_A1", 1, 10L, 4L, 40.0),
+                of("BND_DISTRICT_A1", 2, 10L, 5L, 50.0), of("BND_DISTRICT_A2", 2, 10L, 6L, 60.0)))
+                .isEqualTo("Rows in the report: 3. The figures below are for cycle 02. Only the rows that pass the filter on the figures are counted. "
+                        + "Lowest is District One at 50.00%. Highest is District Two at 60.00%. "
+                        + "The largest gap between Target and Reached is 5, in District One.");
+    }
+
+    @Test
+    void areasFarFromTheRestAreCountedOnlyWhenThereAreEnough() {
+        Object[][] rows = new Object[8][];
+        for (int i = 0; i < rows.length; i++) {
+            long reached = i == 0 ? 5 : 80 + i;
+            rows[i] = of("BND_" + i, 100L, reached, (double) reached);
+        }
+        assertThat(covered(BY_AREA, rows)).contains("Areas with Coverage far from the rest: 1 of 8.");
+        assertThat(covered(BY_AREA, Arrays.copyOf(rows, 7))).doesNotContain("far from the rest");
+        assertThat(covered(BY_AREA, Arrays.stream(rows).map(r -> of(r[0], 100L, 85L, 85.0)).toArray(Object[][]::new))).doesNotContain("far from the rest");
     }
 
     @Test
