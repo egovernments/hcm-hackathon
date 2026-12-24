@@ -9,7 +9,7 @@ Smart Microplanner: messy files or answers from the field go in, a checked micro
 - Branch: `niramaya`
 - Members (GitHub handle): `Vansh4664` (lead), `kdev-egov`, `shanoorb`, and one member whose handle is still to be added to `hackathon/teams.yml`
 - Contact for the bot (GitHub handle): `Vansh4664`
-- Code: [microplanner/](microplanner/README.md) (service) and [microplanner-web/](microplanner-web/README.md) (screens)
+- Code: [microplanner/](microplanner/README.md) (service) and [microplanner-web/](microplanner-web/README.md) (screens), under the [MIT licence](microplanner/LICENSE)
 
 ## Problem
 
@@ -30,7 +30,7 @@ and villages are missing. Somebody repairs this by hand. A village that is forgo
 4. **Calculate.** Nets, bales, teams, trips and cost. Every number shows the cell of the file or the formula it comes from.
 5. **Compare** with the last campaign's households in HCM, with WorldPop, and with buildings seen from satellites.
 6. **Ask, with the consequence next to the question.** "Add the village Tikem Sud? +470 people, +235 nets, +$558." The planner decides.
-7. **Finish.** Nine checks run, and then the plan is final: Excel, JSON, and HCM's own campaign file with the targets filled in.
+7. **Finish.** Nine checks run, and then the plan is final: Excel, JSON, and HCM's own campaign file with the targets filled in. The screen says how long it took from the first file.
 
 **What is different.** This is not a dashboard: every finding is a question with a suggested answer, its cost, and an undo. The plan is searched
 for what is *not* in it: villages the last campaign reached, and groups of houses in no village. AI only helps to read the words of the files.
@@ -150,7 +150,7 @@ steps:
 
 ### Another state or country
 
-The tenant, the hierarchy and the language are settings. The levels are not fixed: a plan says which HCM level is its health area and which
+The tenant, the hierarchy, the language and the database schema with HCM's tables are settings. The levels are not fixed: a plan says which HCM level is its health area and which
 is its village. We ran it with the invented district, and outside this repository with places of a health zone in DR Congo. Another campaign
 type needs a new profile ([app/profiles](microplanner/app/profiles)); only bed nets has one today.
 
@@ -174,7 +174,7 @@ Tests: [test_l6_data_quality.py](microplanner/tests/test_l6_data_quality.py), [t
 ## Technical choices
 
 - Python, FastAPI and Postgres with PostGIS; React for the screens. One calculation engine makes every number, also those of "What would change".
-- Secrets come from environment variables. A public server does not start without a password.
+- Secrets come from environment variables. A server set to `MP_ENV=prod` does not start without a password.
 - SQL has bound parameters only. HCM's tables are only read. Long lists have pages, and every file and list has a size limit.
 - Every change is written to a history that the database refuses to change.
 - The CI runs the tests, linting, types, a secret scan and an audit of the dependencies.
@@ -194,7 +194,8 @@ cd microplanner-web && npm ci && npm test
 - HCM's tables about individuals are never read. Of the staff, only the id, name and role are read, to say who can answer for a health area.
 - Columns with names or phone numbers are recognised and their cells removed. The AI never sees them, nor village names or numbers.
 - A link of the field opens one health area and can be switched off. Answers with a phone number or an e-mail address are refused.
-- Everything in this repository and in the demo is invented. More, with the known gaps: [SECURITY.md](microplanner/SECURITY.md).
+- Everything in this repository and in the demo is invented. The households and buildings are drawn by a random generator,
+  [invented_points.py](microplanner/scripts/invented_points.py), so the repository has no list of them. More, with the known gaps: [SECURITY.md](microplanner/SECURITY.md).
 
 ## What is real and what is not
 
@@ -204,12 +205,15 @@ cd microplanner-web && npm ci && npm test
 | District, people, households, buildings and files of the demo | **Invented** |
 | AI | Off in the demo. With a key, Claude reads unusual column names and words |
 | Sending the links to the field | **Not built.** The planner copies the message and sends it |
-| Sign-in | **Demo only.** One shared password on a server; no HCM login yet |
+| Sign-in | **Demo only.** One shared password, if the server has one; no HCM login yet |
 | Photos and PDF files | **Not built.** Only Excel and CSV |
 
 ## Deployed URL
 
-None yet. How it is deployed: [microplanner/docs/deploy.md](microplanner/docs/deploy.md).
+<https://web-niramaya.hack.digit.org>
+
+It opens without a password. It can be older than this branch, and its database starts empty after a new deployment. To see the
+tool with data, use [How to run](#how-to-run). How it is deployed: [microplanner/docs/deploy.md](microplanner/docs/deploy.md).
 
 ## Demo video and deck
 
@@ -219,9 +223,10 @@ None yet. How it is deployed: [microplanner/docs/deploy.md](microplanner/docs/de
 ## Assumptions and gaps
 
 - Only bed net campaigns. The figures for teams, vehicles and costs are our starting values, and a campaign expert must approve them.
-- Everybody who knows the password of a server can open every plan on it.
+- There are no accounts yet: everybody who can open a server can open every plan on it.
 - If a plan misses a village with fewer than 5 registered households, nothing says so. That is the price of hiding small counts.
-- We did not measure yet how much time a planner saves, or how accurate the plan of a real district is.
+- Each plan says how long it took, but we have no time of a plan made by hand to compare it with. How accurate the plan of a real
+  district is, we did not measure.
 - Distances are straight lines, not roads.
 
 ## Next steps
@@ -237,3 +242,5 @@ None yet. How it is deployed: [microplanner/docs/deploy.md](microplanner/docs/de
 - New: collecting the data from the field, with a form for each health area.
 - Shorter: the way from the files to the final plan has seven steps, and the questions are grouped in topics.
 - New: this file, the demo with one command, hidden small counts, and a better layout on phones.
+- After the first feedback: health areas and districts are listed by the largest gap in %, each plan says how long it took, the
+  schema of HCM's tables is a setting, and the invented positions are no longer stored as files.

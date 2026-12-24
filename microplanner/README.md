@@ -8,6 +8,7 @@ Turns messy microplanning spreadsheets into a clean, explained, reviewable micro
 * Deploy it on a server → [docs/deploy.md](docs/deploy.md)
 * Security, privacy and known gaps → [SECURITY.md](SECURITY.md)
 * Engineering standard every change follows → [agent_quality.md](agent_quality.md)
+* Licence → [MIT](LICENSE)
 
 ## Quickstart
 
