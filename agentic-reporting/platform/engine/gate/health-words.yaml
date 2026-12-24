@@ -1,7 +1,68 @@
 # Words that may mean somebody is ill. A message with one of them goes to the boss at once, whatever the model says and also without it.
 # The list can only ADD an alert, never prevent one, so too many words are better than too few.
-# Without accents and in small letters. A * at the end stands for any ending. Hindi and Hinglish have NOT been read by a native speaker.
-en: [vomit*, vommit*, "threw up", "throwing up", puk*, purg*, fever*, "hot body", "body hot", "body dey hot", diarr*, sick*, ill, illness*, unwell, "not well", dizz*, faint*, collaps*, convuls*, seizure*, fits, swell*, swollen, rash*, itch*, breath*, unconscious*, "not waking", "not wake", weak*, tired*, sleepy, pain*, ache*, headache*, stomach*, bleed*, blood*, allerg*, "side effect*", reaction*, poison*, overdos*, "too much medicine", "too many tablets", died, dies, dying, dead, death*]
-fr: [vomi*, fievre*, diarrhee*, malade*, maladie*, vertige*, evanoui*, inconscien*, convulsion*, gonfl*, eruption*, bouton*, demange*, respir*, faible*, faiblesse*, fatigue*, somnol*, "mal au ventre", "mal a la tete", "mal au coeur", nause*, douleur*, saign*, allergi*, "effet* secondaire*", empoison*, surdos*, mort*, decede*, deces]
-hi: [उल्टी*, उलटी*, बुखार*, दस्त*, बीमार*, चक्कर*, बेहोश*, सूज*, दाने, खुजली*, सांस*, साँस*, कमजोर*, दर्द*, थक*, तबीयत*, तबियत*, एलर्जी*, दौरा, दौरे, खून*, मर गय*, मौत*, दुष्प्रभाव*]
-hi_latin: [ulti, ultee, ultiya*, bukhar*, bukhaar*, dast, bimar*, beemar*, bimaar*, chakkar*, behosh*, sujan*, soojan*, khujli*, saans*, kamzor*, kamjor*, dard*, thak*, tabiyat*, tabiat*, tabyat*, daura, khoon*, "mar gay*", "mar gai", maut*]
+# It is a list of words and no diagnosis: a message without them can still be about somebody who is ill. That is what the question to the model is for, and its "unsure" goes to a person.
+# Without accents and in small letters. A * at the end stands for any ending.
+# TO READ stands before every part that no native speaker has read yet: Hindi, Hinglish, and the French added on 24 December 2026. Please correct it there and take the mark away.
+en: [vomit*, vommit*, "threw up", "throwing up", puk*, purg*, fever*, "hot body", "body hot", "body dey hot", diarr*, sick*, ill, illness*, unwell, "not well", dizz*, faint*, collaps*, convuls*, seizure*, fits, swell*, swollen, rash*, itch*, breath*, unconscious*, "not waking", "not wake", "passed out", "blacked out", unresponsive, lifeless, lethargic*, epilep*, "a fit", foaming, gasp*, chok*, breth*, limp, floppy, "throw/throws/throwing up", "throw/throws/throwing everything up", spew*, hives, "passed away", weak*, tired*, sleepy, pain*, ache*, headache*, stomach*, bleed*, blood*, allerg*, "side effect*", reaction*, poison*, overdos*, "too much medicine", "too many tablets", died, dies, dying, dead, death*, "no better", "it is/s serious", "it is/s very serious", "his/her condition", ambulance*]
+fr: [vomi*, fievre*, diarrhee*, malade*, maladie*, vertige*, evanoui*, inconscien*, convuls*, gonfl*, eruption*, bouton*, demange*, respir*, faible*, faiblesse*, fatigue*, somnol*, "mal au ventre", "mal a la tete", "mal au coeur", nause*, douleur*, saign*, allergi*, "effet* secondaire*", empoison*, surdos*, mort*, decede*, deces]
+# TO READ by a native speaker
+fr_new: ["perd*/sans connaissance", inerte*, epilep*, spasme*, etouff*, essouffl*, enfl*, urticaire*, "corps chaud/brulant", "son etat"]
+# TO READ by a native speaker
+hi: [उल्टी*, उलटी*, बुखार*, दस्त*, बीमार*, चक्कर*, बेहोश*, सूज*, दाने, खुजली*, सांस*, साँस*, कमजोर*, दर्द*, थक*, तबीयत*, तबियत*, एलर्जी*, दौरा, दौरे, झटके, ऐंठन*, मिर्गी*, निढाल*, चकत्त*, "चल बस*", "गुजर गय*", "दम तोड़*", मृत, मृत्यु*, देहांत*, "मर चुक*", "मर रह*", खून*, मर गय*, मौत*, दुष्प्रभाव*, "हालत खराब*/गंभीर", "अस्पताल ले*"]
+# TO READ by a native speaker
+hi_latin: [ulti, ultee, ultiya*, bukhar*, bukhaar*, dast, bimar*, beemar*, bimaar*, chakkar*, behosh*, sujan*, soojan*, khujli*, saans*, kamzor*, kamjor*, dard*, thak*, tabiyat*, tabiat*, tabyat*, daura, daure, jhatke, jhatka, mirgi*, nidhal*, chakatte, "chal bas*", "guzar/gujar gay*/gai", "dam tod*", mrityu*, "mar chuk*", "mar raha/rahi/rahe", khoon*, "mar gay*", "mar gai", maut*, "haalat/halat kharab*/gambhir", "aspatal/aspataal/hospital le/lekar/leke"]
+
+# What only counts when the message is about a person: "the baby doesn't wake up", not "the tablet doesn't wake up".
+#   who     somebody is meant, anywhere in the message. child: the words for a child alone
+#   not     the ways to say no
+#   between words that may stand where there is a "…", up to four of them
+#   signs   a / separates words of which one is there. <child> and <not> stand for those lists
+#   things  what else may not wake up: with one of these just before it, a sign doesn't count
+people:
+  en:
+    child: [baby, babies, infant*, newborn*, child, childs, children, childrens, kid, kids, toddler*, boy, boys, girl, girls, son, sons, daughter*, twin, twins, pikin*, "little one*"]
+    who: [he, she, him, her, patient*, mother, woman, somebody, someone]
+    not: [not, doesn't, don't, didn't, won't, wouldn't, can't, cannot, couldn't, isn't, aren't, wasn't, weren't, hasn't, haven't, never, nothing, nobody, "no one", unable, "no dey", "no fit", "no gree", "no wan"]
+    between: [be, been, get, to, even, able, want, wants, wanting, really, properly, fully, still, at, all, any, can, could, will, more, anymore, longer, him, her, them, his, their, the, a, my, our, this, that, these, is, are, was, were, has, have, very, so, too, feels, feel, felt, getting, got, body, skin, head, forehead, and, anything, s, dey, up, "<child>"]
+    things: [tablet*, phone*, device*, screen*, computer*, laptop*, app, scanner*, printer*, radio*, battery, batteries, system, car, generator*, team*, staff, driver*, colleague*]
+    signs: ["<not> … wake/wakes/waking/woke/woken/awake", "hard/difficult/impossible … wake/waken", "refuse/refuses/refused/refusing/stopped/stops … wake/waking/drink/drinking/feed/feeding/eat/eating/suck/sucking/breastfeed/breastfeeding/breast/milk/bottle/food", "<not> … open … eyes",
+      "<child> … <not> … respond/responds/responding/react/reacts/reacting/move/moves/moving", "turn*/gone/going blue", "blue lips/face/mouth", "lips/face … blue", "<not> … get … air",
+      "had/has/have/having/got … fit", jerking, twitching, shaking, trembling, shivering, stiff, "eyes … roll*", "roll* … eyes",
+      "<not> … hold … head", "<not> … stand/sit … up", "no strength/energy", "<not> … drink/drinks/drinking/drank/drunk/feed/feeds/feeding/fed/eat/eats/eating/eaten/ate/suck/sucks/sucking/suckle/suckling/nurse/nursing/swallow/swallowing/breastfeed/breastfeeding/breastfeeds", "<not> … take/takes/taking … breast/milk/bottle",
+      "<not> … keep/keeps/keeping … down", "keep/keeps/keeping nothing down", "bring/brings/bringing/brought everything/milk/food … up", "bring/brings/bringing/brought … everything back up",
+      "<child> … bring/brings/bringing/brought up … everything/milk/food/feed/water/medicine/tablet*", "he/she brings/brought up … everything/milk/food/feed/water/medicine/tablet*", pale, "hit/hits/hitting/bang/banged/bump/bumped/knocked/hurt/injured … head",
+      "spots/bumps/blisters … on … skin/face/body/arm*/leg*/mouth/belly", "covered in/with spots/bumps/blisters", "red spots/skin", puffy,
+      "<child> … hot", "he/she is/feels … hot", "hot baby/child", "skin/forehead/head … hot", "burning/boiling up/hot", "hot to … touch", "<child> … temperature", "high/a temperature",
+      "he/she/patient*/mother/woman … worse/worsening/deteriorating/critical", "<child> … worse/worsening/deteriorating/critical", "he/she/patient*/mother/woman … <not> … better/improving/improve/improved/ok/okay/fine/alright", "<child> … <not> … better/improving/improve/improved/ok/okay/fine/alright", "he/she/patient*/mother/woman is/are/was/were/looks/look/feels/feel … bad", "<child> is/are/was/were/looks/look/feels/feel … bad", "he/she/patient*/mother/woman … <not> … himself/herself", "<child> … <not> … himself/herself/itself/themselves", "bad/serious/critical state/condition",
+      "losing/lose … him/her", "losing/lose … <child>", "take/takes/taking/took/taken/bring/brought/rush/rushed/admitted … hospital/clinic", "in/at … hospital", "<not> … alive", "<not> … survive/survived", "didn't make it", "lost … <child>", "buried … <child>", "<child> … buried/gone cold"]
+  # TO READ by a native speaker, all of it
+  fr:
+    child: [bebe*, enfant*, nourrisson*, "nouveau ne*", petit, petite, petits, petites, gamin*, gosse*, garcon*, fille, filles, fillette*, fils, jumeau*, jumelle*]
+    who: [il, elle, ils, elles, lui, patient*, maman, mere, femme, quelqu'un]
+    not: [pas, plus, jamais, rien]
+    between: [ne, n, du, tout, toute, tous, toutes, a, au, le, la, les, l, de, d, se, s, son, sa, ses, est, sont, etait, etaient, tres, trop, encore, meme, arrive, arrivons, veut, veulent, peut, peuvent, bien, corps, front, peau, et, en, il, elle, "<child>"]
+    things: [tablette*, telephone*, appareil*, ecran*, ordinateur*, application*, imprimante*, radio*, batterie*, systeme, voiture, equipe*, chauffeur*, collegue*]
+    signs: ["reveill* … <not>", "<not> … reveill*", "impossible/difficile/dur de/a … reveiller", "refuse/refusent/refusait/refusaient … reveiller/boire/manger/teter/avaler/sein/lait/biberon/nourriture", "<child> … repond*/reagi*/reagissent/bouge/bougent … <not>", "ouvre/ouvrent … <not> … yeux", "ouvre/ouvrent <not> les yeux",
+      "levres/visage … bleu*", "devient/devenu/devenue/deviennent … bleu*", "fait/font/fais/eu/a une/des crise/crises", "en crise", trembl*, secousse*, raide, raides, "yeux revuls*", mou, molle, mous, molles, "sans/plus force/forces", "plus de force/forces", "tient/tiennent … <not> … tete/debout",
+      "boit/boivent/bu/mange/mangent/tete/tetent/avale/avalent … <not>", "veut/veulent/peut/peuvent/arrive/arrivent <not> … boire/manger/teter/avaler", "<not> … bu/mange/tete/avale", "prend/prennent … <not> … sein/lait/biberon",
+      "garde/gardent <not>", "rend/rejette/recrache/rendent/rejettent/recrachent … tout", "plaque/plaques/tache/taches … rouge*/peau/corps/visage", "taches/plaques/rougeurs sur … corps/peau/visage",
+      "<child> … chaud/chaude/chauds/chaudes", "elle/il est … chaud/chaude", brulant*, "<child> … temperature", "de la temperature",
+      "va/vont mal", "va/vont … plus mal", "va/vont … <not> … mieux/bien", "etat … grave", aggrav*, "emmen*/amen* … hopital/clinique", "a l'hopital", "<not> … vie/vivant*", "vit/vivent <not>", pale, pales, "<child> … rendu … lait", regurgit*, "cogne* … tete", "tombe* sur … tete", "perdu … <child>", "enterr* … <child>", "rendu l'ame", "<child> … quittes"]
+  # TO READ by a native speaker, all of it
+  hi:
+    child: [बच्च*, शिशु*, नवजात*, मुन्ना, मुन्नी, लड़का, लड़की, लड़के, बेटा, बेटी, बेटे]
+    who: [वह, वो, उसे, उसका, उसकी, उसको, मरीज*, माँ, मां]
+    not: [नहीं, नही, ना, न]
+    between: [ही, भी, तो, अब, को, का, की, के, से, में, है, हैं, बहुत, बिल्कुल, कुछ, दूध, पानी, खाना, शरीर, बदन, सिर, माथा, रहा, रही, रहे, पा]
+    things: [फोन, टैबलेट, मोबाइल, मशीन]
+    signs: ["उठ/उठता/उठती/उठते/जाग/जागता/जागती/जागते/जग … <not>", "<not> … उठ/उठता/उठती/उठते/उठा/उठी/उठे/जाग/जागता/जागती/जागते/जागा/जागी/जागे/जग", "होश … <not>", "हिल … <not>", ढीला, ढीली, ढीले, सुस्त*, अकड़*, कांप*, काँप*, "नीला/नीली/नीले पड़*", "पीला/पीली/पीले पड़*", "सिर पर/में … चोट",
+      "पी/पीता/पीती/पीते/खा/खाता/खाती/खाते/निगल … <not>", "<not> … पी/पीता/पीती/पीते/पिया/खा/खाता/खाती/खाते/खाया/निगल", "लाल निशान", "<child> … गर्म/गरम", "शरीर/बदन/माथा … गर्म/गरम/तप", "तप रहा/रही/रहे", "ठीक/बेहतर … <not>", "<child> नहीं रहा/रही/रहे"]
+  # TO READ by a native speaker, all of it
+  hi_latin:
+    child: [bachch*, bachh*, bacch*, bacha, bachi, bache, bachon, shishu*, munna, munni, ladka, ladki, ladke, beta, beti, bete]
+    who: [woh, wo, usko, uska, uski, use, usse, mareez*, mariz*, maa]
+    not: [nahi, nahin, nai, nhi, na]
+    between: [hi, bhi, to, ab, ko, ka, ki, ke, se, me, mein, hai, hain, bahut, bilkul, kuch, doodh, dudh, paani, pani, khana, sharir, badan, raha, rahi, rahe, pa]
+    things: [phone, tablet, mobile, machine]
+    signs: ["uth/uthta/uthti/uthte/jag/jaag/jagta/jagti/jagte/jaagta/jaagti/jaagte … <not>", "<not> … uth/uthta/uthti/uthte/utha/uthi/uthe/jag/jaag/jagta/jagti/jagte/jaaga/jaagi/jaage", "hosh … <not>", "hil … <not>", dheela, dheeli, dheele, dhila, dhili, sust, akad*, kaanp*, kaamp*, "neela/neeli/neele pad*", "peela/peeli/peele/pila/pili/pile pad*", "sir/sar par/pe/me/mein … chot",
+      "pi/pee/pita/piti/pite/peeta/peeti/peete/kha/khata/khati/khate/nigal … <not>", "<not> … pi/pee/pita/piti/pite/peeta/peeti/peete/piya/kha/khata/khati/khate/khaya/nigal", "lal/laal nishan", "<child> … garam", "sharir/badan/matha … garam/tap", "tap raha/rahi/rahe", "theek/thik/behtar … <not>", "<child> nahi/nahin raha/rahi/rahe"]
