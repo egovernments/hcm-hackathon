@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import en from "../../configs/reportAssistant/en.json";
-import { chooseGreeting, foldWhenIdle, mayGreet } from "./greeting";
+import { chooseFollowUp, chooseGreeting, foldWhenIdle, mayGreet } from "./greeting";
 
 const t = (key) => en[key];
 const since = Date.parse("2026-12-20T10:00:00Z");
@@ -33,6 +33,13 @@ test("a schedule is offered only for reports made by hand, not scheduled yet, by
   expect(say({ runs: often.map((item) => ({ ...item, trigger: "SCHEDULE" })) })).toBeNull();
   expect(say({ schedules: [{ templateCode: "STOCK" }] })).toBeNull();
   expect(say({ canSchedule: false })).toBeNull();
+});
+
+test("after a report made in the chat a weekly schedule is offered, unless it has one or the role may not", () => {
+  const made = run("1");
+  expect(chooseFollowUp(made, facts, t)).toMatchObject({ text: "Stock is on its way. Schedule it every week?", run: made });
+  expect(chooseFollowUp(made, { ...facts, schedules: [{ templateCode: "STOCK" }] }, t)).toBeNull();
+  expect(chooseFollowUp(made, { ...facts, canSchedule: false }, t)).toBeNull();
 });
 
 test("with nothing useful to say it says nothing", () => {

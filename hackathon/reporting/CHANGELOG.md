@@ -11,11 +11,19 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - My reports is split into pages. The number of rows follows the height of the window, with at least five.
 - Every report can be reached, not only the newest 50. Older ones load as the pages are turned, and a search looks through all of them.
 - The numbers on the filters count every report. A new report, or one from a notification, opens on its own page.
+### Findings in the chat
+- A new chat opens with one thing the service noticed in the campaign, with "Look closer", which asks the chat about it, and "Create report", which opens the window to check the choices first. "Show me another" goes on to the next one, then to what others ask for.
+- A finding that was dismissed, or that the greeting already told, is not told again. Without a finding the chat opens as before.
+- After a report is created from the chat, the chat button asks once whether to schedule it every week, when the role may schedule and that report has no schedule yet. "Yes" opens the schedule form with every week chosen; nothing is scheduled before it is confirmed there.
 
 ### Check a report before the chat creates it
 - "Create report" under an answer of the chat opens a window with the report's area, cycle, dates and file type, to run now or schedule. Nothing is created before the user confirms there.
 - Run again can change the cycle too. An empty cycle means all cycles.
 - Where the choices hold no rows, the window says so and does not create an empty report; it can still be scheduled.
+### Fewer failed checks
+- Each commit is checked once, not twice, and a newer commit on a pull request stops the older check.
+- Maven waits and tries again up to 10 times when its registry refuses a download, and the image build reuses what the tests downloaded.
+
 ### Pinned headers
 - The tabs, the filters with search and "New report", and the column names stay in view while the reports scroll. On a phone only the tabs stay.
 

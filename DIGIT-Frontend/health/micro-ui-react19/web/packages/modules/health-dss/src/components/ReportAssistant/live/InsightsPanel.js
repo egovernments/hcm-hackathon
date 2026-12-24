@@ -16,7 +16,7 @@ const SHOWN = "HCM_RA_INSIGHTS_SHOWN";
  * areas behind leads into the worst of them. What others ask for
  * comes below. It is one line until the user opens it, which the browser remembers. Nothing is shown when there is nothing to tell.
  */
-const InsightsPanel = ({ client, context, locale, names, onReport, onOpen }) => {
+const InsightsPanel = ({ client, context, locale, names, onReport, onOpen, onDismissed }) => {
   const { t } = useTranslation();
   const { tenantId, contextId } = context;
   const [inside, setInside] = useState(null);
@@ -53,6 +53,7 @@ const InsightsPanel = ({ client, context, locale, names, onReport, onOpen }) => 
   const gotIt = async (id) => {
     try {
       await client.acknowledgeInsights(tenantId, [id]);
+      onDismissed(id);
       loaded.reload();
     } catch (error) {
       setFailure(error);
@@ -124,6 +125,7 @@ InsightsPanel.propTypes = {
   names: PropTypes.objectOf(PropTypes.string).isRequired,
   onReport: PropTypes.func.isRequired,
   onOpen: PropTypes.func.isRequired,
+  onDismissed: PropTypes.func.isRequired,
 };
 
 export default InsightsPanel;
