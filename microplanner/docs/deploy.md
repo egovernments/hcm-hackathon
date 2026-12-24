@@ -54,7 +54,7 @@ has the invented district of the tests: use the boundary code `TST_DIST` and upl
 
 ## With HCM's tables instead of the sample district
 
-Leave `MP_HCM_BOUNDARY_FILE` out of `api.env`. The API then reads the schema `hcm` of the database and does not start
+Leave `MP_HCM_BOUNDARY_FILE` out of `api.env`. The API then reads the schema `hcm` (or `MP_HCM_SCHEMA`) of the database and does not start
 without it (README, "HCM's tables"). Load a copy with `scripts/load_hcm_tables.py` from a computer that reaches the
 database, or let HCM's own tables be in that schema: the app only reads them, so its user needs `SELECT` there and
 nothing else. For the staff give it single columns only: see [SECURITY.md](../SECURITY.md).

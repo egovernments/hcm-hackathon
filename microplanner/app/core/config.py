@@ -45,6 +45,8 @@ class Settings(BaseSettings):
 
     # --- HCM / eGov ---
     hcm_base_url: str = "http://localhost:8080"
+    # The schema of our database with HCM's tables. A server can have one for each state or country.
+    hcm_schema: str = Field(default="hcm", pattern=r"^[a-z_][a-z0-9_]*$")
     hcm_tenant_id: str = "kb"
     hcm_hierarchy_type: str = "ADMIN"
     hcm_locale: str = "en_IN"

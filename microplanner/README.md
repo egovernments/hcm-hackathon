@@ -199,7 +199,7 @@ The app sends no messages: the screens give the planner a text with the link to 
 
 ## HCM's tables
 
-The app reads HCM's own tables, in the schema `hcm` of the same database: boundaries with their names and outlines,
+The app reads HCM's own tables, in the schema `hcm` of the same database (`MP_HCM_SCHEMA`): boundaries with their names and outlines,
 the households of the last campaign, and facilities. It only reads them, and it does not start without them. A computer
 without HCM gets a copy:
 

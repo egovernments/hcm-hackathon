@@ -108,6 +108,23 @@ def test_the_tables_say_the_same_as_the_file(hcm: HcmTables, boundaries: StaticB
     assert hcm.levels() == boundaries.levels() == ["District", "HealthArea", "Village"]
 
 
+def test_the_schema_is_a_setting(
+    hcm: HcmTables,
+    connection: Connection,
+    session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A server can have the tables of each state in a schema of its own."""
+    expected = hcm.descendants("TST_DIST")
+    connection.execute(text("ALTER SCHEMA hcm RENAME TO one_state"))
+    monkeypatch.setattr(get_settings(), "hcm_schema", "one_state")
+    state = HcmTables(session_factory, get_settings())
+    state.check()
+    assert state.descendants("TST_DIST") == expected
+    assert len(state.households(VILLAGES, limit=9)) == 9
+    assert connection.scalar(text("SHOW search_path")) != "one_state"  # only for HCM's own queries
+
+
 def test_parents_come_before_children(hcm: HcmTables) -> None:
     seen: set[str | None] = {None}
     for node in hcm.descendants("TST_DIST"):
