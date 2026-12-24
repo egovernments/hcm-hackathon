@@ -89,7 +89,7 @@ Editing an official template starts a new draft; everyone else keeps the last of
 - **People who get a link.** When a signed-in person sends by hand, everybody else gets title, area, dates and a link, without figures or a file, because we hold no sign-in for them. `POST /preview` gives `linksOnly: { count, people, text }`: say so before sending. Schedules send each reader their own figures and file. An address outside the directory gives `422 NOT_IN_DIRECTORY`.
 - **Formats:** `pdf` (default), `docx`, `xlsx`, the other types the role may make, or `link`. `formats: [...]` for several files in one email. Over 10 MB together only the link goes; an Excel file over 20,000 rows is left out. The message says so.
 - **`note`** has at most 500 characters. With a partner among the readers, `noteForPartners: true | false` must be there (`422 NOTE_FOR_PARTNERS`): ask the sender.
-- **Links:** `<app address>/r/<id>?v=2&place=Zemebodor/Belepim&as=district`. `v` is the version sent, `place` where to open, `as` for demo people only.
+- **Links:** `<app address>/r/<id>?v=2&place=Zemebodor/Belepim&from=2026-08-25&to=2026-08-31&as=district`. `v` is the version sent, `place` where to open, `from` and `to` (both included) the days that were sent, when the saved report isn't fixed to them itself, never for partners, `as` for demo people only.
 - **Figures as they were sent** are kept in `figures`, to say what changed since. Someone whose area doesn't hold that place doesn't get them; a partner's small counts are null.
 - Sent on demand, a report always goes, also without records, and says so.
 

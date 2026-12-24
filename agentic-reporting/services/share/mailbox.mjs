@@ -17,7 +17,7 @@ export function makeMailbox({ db, store, mailer, engine, clock }) {
     const d = JSON.parse(m.detail), item = m.item_id ? store.row(m.item_id) : null, by = m.run_id ? db.get("SELECT by FROM runs WHERE id = ?", m.run_id)?.by : null; let may = false;
     // A ready-made report set up for them (setup.mjs) opens as itself; everything else only while they still have access.
     try { if (item) { store.open(me, item.id, item.kind); may = true; } } catch { /* no longer shared with them */ }
-    return { id: m.id, unread: !isRead(m.id), from_engine: Boolean(d.engine), by: by ? store.who(by).label : null, report: item ? { id: item.id, title: store.titleFor(me, item), version: m.version ?? null, link: may ? engine.linkFor({ id: item.id }, me, d.place, m.version) : null } : null };
+    return { id: m.id, unread: !isRead(m.id), from_engine: Boolean(d.engine), by: by ? store.who(by).label : null, report: item ? { id: item.id, title: store.titleFor(me, item), version: m.version ?? null, link: may ? engine.linkFor({ id: item.id }, me, d.place, m.version, { dates: d.linkDates }) : null } : null };
   }
   /** The newest first. Each one is looked up in both places; one that is missing in either isn't shown. */
   async function mine(me) {

@@ -29,6 +29,11 @@ export function rangeOf(spec, upTo, periods = [], campaign) {
   const cycle = [...(spec.filters ?? []), ...(first?.query.filters ?? [])].find((f) => f.dimension === "cycle" && (f.op ?? "eq") === "eq"), p = cycle && periods.find((x) => x.campaign === campaign && x.cycle === cycle.value);
   return p ? { from: p.from, to: p.to } : null; // a report about one cycle is about its days
 }
+/** The dates a link has to name to open as it was sent: null when the report itself is fixed to them, or has none. */
+export function linkDates(range, spec, periods, campaign) {
+  const fixed = range && rangeOf(spec, null, periods, campaign);
+  return !range || (fixed?.from === range.from && fixed.to === range.to) ? null : { from: range.from, to: range.to };
+}
 /** Every part of the report for these dates, each by its own rule. A part no rule is known for stays as it is. */
 export function withRange(spec, range, catalogue, campaign) {
   const rule = new Map(catalogue.measures.map((m) => [m.key, m.overRange]));

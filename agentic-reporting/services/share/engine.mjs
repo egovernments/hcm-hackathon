@@ -6,7 +6,8 @@ import * as P from "./policy.mjs";
 import { addDay, localDate, localTime, nextRun, nextRuns, toInstant, validZone, WEEKDAYS } from "./time.mjs";
 import { current } from "./rules.mjs";
 import { makeReading, targetOf, namesOf, noRecords, onTheClock } from "./reading.mjs";
-import { NO_DAYS, applyRange, lastDays, rangeOf, rangeText, withRange, withoutDays } from "./ranges.mjs";
+import { linkDates, NO_DAYS, applyRange, lastDays, rangeOf, rangeText, withRange, withoutDays } from "./ranges.mjs";
+import { makeLinkFor } from "./link.mjs";
 import * as M from "./message.mjs";
 import { mustKnowCampaign } from "./lens.mjs";
 import { mustAllow } from "./mail.mjs";
@@ -96,6 +97,8 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
   };
   const datesOf = (spec, upTo, camp) => rangeOf(spec.audience === "partner" ? withoutDays(spec).spec : spec, upTo, lens.catalogue().periods, camp?.id);
   /** The dates of a sending: { from, to } as they are, or a number of last days up to the newest data. */
+  const linkFor = makeLinkFor({ link, signIn });
+  const pinned = (range, spec, camp) => linkDates(range, spec, lens.catalogue().periods, camp?.id);
   const spanOf = (last, day) => last.from ? { from: last.from, to: last.to } : day ? lastDays(last, day) : null;
   const movingDates = (last, spec) => spec.audience === "partner" ? undefined : last; // "the last 3 days" means nothing where figures have no days
   const firstNumber = (spec) => spec.sections.find((s) => s.query?.kind === "value")?.query.measure;
@@ -128,16 +131,6 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
     return { root, about };
   }
   const json = (v) => v ? JSON.stringify(v) : null, parse = (v) => v ? JSON.parse(v) : null;
-  /** One person's own link. In the simulation it says who is reading; a signed-in person's sign-in says that, and nothing else may. */
-  function linkFor(item, reader, place, version, campaign) {
-    if (reader.outside) return null; // they have no way in
-    const q = new URLSearchParams();
-    if (campaign) q.set("campaign", campaign); // a ready report isn't about one campaign by itself
-    if (version) q.set("v", version); // the version that was sent, whatever is saved later
-    if (place) q.set("place", place.replaceAll("|", "/"));
-    if (signIn.demo && reader.tenant === "demo" && !reader.signedIn) q.set("as", reader.id);
-    return `${link(item.id, reader)}${q.size ? `?${q}` : ""}`;
-  }
   /** Sharing inside the app sends no file or email, but the figures of that moment are kept the same way. */
   async function keepFigures(me, item, since) {
     const spec = store.view(me, item, { full: true }).spec, camp = campaignOf(spec); if (!camp || item.kind !== "report") return;
@@ -162,7 +155,7 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
     const report = titled(reader, store.view(sender, item, { full: true, version })), reach = P.meet(sender, reader); if (reach === undefined) throw new Refusal(422, "NO_SHARED_AREA", "There is no area you both cover.");
     const camp = campaignOf(report.spec), { root, about } = places(report.spec, reader, reach), t = isAway(sender) ? { about, area: P.placeLabel(about) } : await topic(sender, reader, reach, report.spec);
     const day = isAway(sender) ? null : await dayUpTo(sender, reach, camp), moving = movingDates(last, report.spec), range = moving ? spanOf(moving, day) : datesOf(report.spec, day, camp);
-    return { away: true, report, reach, area: t.area, scoped: { spec: report.spec, notes: [] }, facts: [], campaign: camp?.label ?? P.campaignNamed(reader, report.campaign), look: "", early: "", dates: range ? rangeText(range) : null, figures: null, place: t.about === root ? null : t.about, finding: `${sender.label} shared a report with you. Sign in to see the figures for your area.`, dataUpTo: null };
+    return { away: true, linkDates: pinned(range, report.spec, camp), report, reach, area: t.area, scoped: { spec: report.spec, notes: [] }, facts: [], campaign: camp?.label ?? P.campaignNamed(reader, report.campaign), look: "", early: "", dates: range ? rangeText(range) : null, figures: null, place: t.about === root ? null : t.about, finding: `${sender.label} shared a report with you. Sign in to see the figures for your area.`, dataUpTo: null };
   }
 
   const ABOUT_TARGET = new Set(["target_achievement", "treatment_coverage", "treated", "target", "target_gap", "net_coverage", "nets_distributed", "target_nets", "records", "tasks", "success_rate"]);
@@ -175,8 +168,8 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
     // Two limits apply together: what both roles may see, and the area both cover.
     const camp0 = campaignOf(report.spec), only = onlyFor(sender, reader), { root, about, among, area } = await topic(sender, reader, reach, report.spec), upTo = await lens.as(sender).dataUpTo(reach, camp0?.id ?? only); // a partner's totals have no days, so the date comes from whoever sends them
     // "The last 3 days" is worked out now, from the last day with data; otherwise the report has its own dates, or none.
-    const span = movingDates(last, report.spec) && spanOf(last, upTo); if (span) report.spec = withRange(report.spec, span, lens.catalogue(), camp0?.id);
-    const range = datesOf(report.spec, upTo, camp0), today = localDate(clock(), camp0?.timezone ?? "Africa/Lagos");
+    const saved = report.spec, span = movingDates(last, saved) && spanOf(last, upTo); if (span) report.spec = withRange(report.spec, span, lens.catalogue(), camp0?.id);
+    const range = datesOf(report.spec, upTo, camp0), sent = pinned(range, saved, camp0), today = localDate(clock(), camp0?.timezone ?? "Africa/Lagos");
     const arrived = await reading.arrived(sender, about, camp0, { among, range, only, today });
     if (arrived && camp0 && !arrived.ever && arrived.target === 0 && reader.id !== sender.id) { // nothing planned and nothing done here, while the campaign does run elsewhere
       const all = await reading.arrived(sender, sender.area, camp0, { today });
@@ -207,9 +200,9 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
     const worst = hits?.length && condition && [...hits].sort((a, b) => condition.op === "below" ? a.value - b.value : b.value - a.value)[0];
     const look = worst ? (worst.key === "all" ? "" : `Look first at ${worst.label}.`) : (itsOwn && page ? "" : page?.look) ?? facts.find((f) => f.caution && !f.hidden)?.caution ?? "";
     if (came && !came.records && !hits?.length && !none?.length) // on demand it still goes, and says so
-      return { report, reach, area, scoped, facts: [], campaign, look: "", dates, covers: scoped.covers, early: "", empty: true, figures: null, place: about === root ? null : about, finding: noRecords(area, range, onTheClock(came.lastAt, camp0?.timezone)), dataUpTo: came.lastAt, zone: camp0?.timezone };
+      return { report, reach, area, scoped, linkDates: sent, facts: [], campaign, look: "", dates, covers: scoped.covers, early: "", empty: true, figures: null, place: about === root ? null : about, finding: noRecords(area, range, onTheClock(came.lastAt, camp0?.timezone)), dataUpTo: came.lastAt, zone: camp0?.timezone };
     const own1 = hits?.length || none?.length || partner ? null : await ownLine(scoped, reach, reader), full = itsOwn && dates && !hits?.length && !none?.length ? line.replace(/\.$/, `, ${dates}.`) : line;
-    return { report, reach, area, scoped, early: reading.earlyLine(came?.early, partner), facts, campaign, look: own1 ? [full, look].filter(Boolean).join(" ") : look, dates, covers: scoped.covers, ...(page?.started && !own1 && line === page.answer && { started: page.started }), figures: page ? { ...page.figures, asOf: page.figures.asOf ?? upTo, version: report.version } : null, place: about === root ? null : about, finding: own1 ?? full, dataUpTo: came?.lastAt ?? upTo, zone: camp0?.timezone };
+    return { report, reach, area, scoped, linkDates: sent, early: reading.earlyLine(came?.early, partner), facts, campaign, look: own1 ? [full, look].filter(Boolean).join(" ") : look, dates, covers: scoped.covers, ...(page?.started && !own1 && line === page.answer && { started: page.started }), figures: page ? { ...page.figures, asOf: page.figures.asOf ?? upTo, version: report.version } : null, place: about === root ? null : about, finding: own1 ?? full, dataUpTo: came?.lastAt ?? upTo, zone: camp0?.timezone };
   }
   /** The summary line somebody rewrote, with this reader's figures in it. null: ours stands, also when the export service can't be asked. */
   async function ownLine(scoped, reach, reader) {
@@ -266,7 +259,7 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
     const all = readersFor(sender, cleanTo(sender, to ?? "me", channel, onNow(sender, item)), item.audience).readers.map((x) => x.id === sender.id ? sender : x), [reader] = all;
     note = P.mustBeClearNote(cleanNote(note), noteForPartners === true && all.some((r) => r.role === "partner"));
     const dates = cleanRange(asked, true), last = dates?.from ? dates : dates?.last, p = isAway(reader) ? await invite(sender, reader, item, { last }) : await prepare(sender, reader, item, { last });
-    const m = compose(channel, { ...p, sender, reader, note: noteTo(reader, note, noteForPartners === true), notes: p.scoped.notes, link: linkFor(item, reader, p.place, p.report.version), document: channel === "whatsapp" && format === "pdf" && given ? fileName(p.report.title, "pdf") : undefined, attachment: { ok: false, why: p.away ? AWAY : format === "link" ? LINK_ONLY : several?.formats?.length > 1 ? `${and(several.formats.map((f) => CALLS[f]))} files will be attached when this is sent. If they are larger than ${together.bytes / 2 ** 20} MB together, only the link goes.` : `A ${format} file will be attached when this is sent.` }, why: "" });
+    const m = compose(channel, { ...p, sender, reader, note: noteTo(reader, note, noteForPartners === true), notes: p.scoped.notes, link: linkFor(item, reader, p.place, p.report.version, { dates: p.linkDates }), document: channel === "whatsapp" && format === "pdf" && given ? fileName(p.report.title, "pdf") : undefined, attachment: { ok: false, why: p.away ? AWAY : format === "link" ? LINK_ONLY : several?.formats?.length > 1 ? `${and(several.formats.map((f) => CALLS[f]))} files will be attached when this is sent. If they are larger than ${together.bytes / 2 ** 20} MB together, only the link goes.` : `A ${format} file will be attached when this is sent.` }, why: "" });
     return { channel, to: { id: reader.id, label: reader.label }, linksOnly: linksOnly(sender, all), simulated: channel !== "email", connected: connected.includes(channel), subject: m.subject, text: m.text, html: m.html, ...m.detail, notice: channel === "email" ? "Test only: this goes to the test inbox, not to real people." : connected.includes(channel) ? M.SIMULATED : `${CALLED[channel]} is not connected, so this is only a preview.` };
   }
 
@@ -403,8 +396,8 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
           }
           const rule = sched && JSON.parse(sched.rule);
           const why = run.trigger === "share" ? `You got this because ${sender.label} sent it to you.` : `You got this because ${sender.label} scheduled it: ${describeRule(rule, sched.timezone, await label(rule, sender))}.`;
-          const m = compose(plan.channel, { document: plan.channel === "whatsapp" && plan.format === "pdf" ? fileName(p.report.title, "pdf") : undefined, ...p, sender, reader, note: noteTo(reader, plan.note, plan.noteForPartners), notes: p.scoped.notes, link: linkFor(item, reader, p.place, p.report.version), attachment, why, test: run.trigger === "test" });
-          const info = { noteOnly: waits || undefined, version: p.report.version, dates: p.dates ?? undefined, figures: p.figures, dataUpTo: p.dataUpTo, area: p.reach, place: p.place ?? undefined, attachment: plan.channel === "email" ? { attached: attachment.ok, name: attachment.name, bytes: attachment.size ?? attachment.bytes?.length, why: attachment.ok && !attachment.but ? undefined : attachment.why, error: attachment.error, files: attachment.list, linkOnly: attachment.linkOnly, away: attachment.away } : undefined };
+          const m = compose(plan.channel, { document: plan.channel === "whatsapp" && plan.format === "pdf" ? fileName(p.report.title, "pdf") : undefined, ...p, sender, reader, note: noteTo(reader, plan.note, plan.noteForPartners), notes: p.scoped.notes, link: linkFor(item, reader, p.place, p.report.version, { dates: p.linkDates }), attachment, why, test: run.trigger === "test" });
+          const info = { noteOnly: waits || undefined, version: p.report.version, dates: p.dates ?? undefined, linkDates: p.linkDates ?? undefined, figures: p.figures, dataUpTo: p.dataUpTo, area: p.reach, place: p.place ?? undefined, attachment: plan.channel === "email" ? { attached: attachment.ok, name: attachment.name, bytes: attachment.size ?? attachment.bytes?.length, why: attachment.ok && !attachment.but ? undefined : attachment.why, error: attachment.error, files: attachment.list, linkOnly: attachment.linkOnly, away: attachment.away } : undefined };
           if (plan.channel !== "email") { put("simulated", m, info); simulated++; continue; }
           put("sending", m, { ...info, messageId });
           try { await mailer.send({ to: reader.email, account: reader.signedIn && reader.username ? `${reader.tenant}.${reader.username}` : null, ...m, messageId, attachment: attachment.ok ? attachment : null }); }
@@ -809,7 +802,7 @@ export function makeEngine({ db, store, lens, mailer, render, words = null, sign
     return db.all("SELECT m.*, i.kind, i.version AS item_version FROM messages m LEFT JOIN items i ON i.id = m.item_id WHERE m.to_key = ? AND m.status IN ('sent','simulated') ORDER BY m.at DESC, m.rowid DESC LIMIT 200", me.id).map((m) => {
       const d = JSON.parse(m.detail);
       return { id: m.id, channel: m.channel, simulated: Boolean(m.simulated), status: m.status, statusLabel: m.channel === "app" ? "In the app" : STATUS[m.status], at: m.at, subject: m.subject, text: m.text, html: m.html, parts: d.parts, size: d.size, attachment: d.attachment ?? null,
-        report: m.item_id ? { id: m.item_id, title: store.titleFor(me, store.row(m.item_id)) } : null, version: m.version, newerVersion: Boolean(m.version && m.item_version > m.version), dates: d.dates ?? null, figures: parse(m.figures), link: m.item_id ? linkFor({ id: m.item_id }, me, parse(m.detail)?.place, d.campaign ? null : m.version, d.campaign) : null, openInTestInbox: d.inboxId ? `${mailer.inbox}/view/${d.inboxId}` : null };
+        report: m.item_id ? { id: m.item_id, title: store.titleFor(me, store.row(m.item_id)) } : null, version: m.version, newerVersion: Boolean(m.version && m.item_version > m.version), dates: d.dates ?? null, figures: parse(m.figures), link: m.item_id ? linkFor({ id: m.item_id }, me, parse(m.detail)?.place, d.campaign ? null : m.version, { campaign: d.campaign, dates: d.linkDates }) : null, openInTestInbox: d.inboxId ? `${mailer.inbox}/view/${d.inboxId}` : null };
     });
   }
   /** For setup.mjs: the same rules for times, files and words. */
