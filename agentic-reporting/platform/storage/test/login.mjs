@@ -1,7 +1,7 @@
 // Signs a made-up person in the way a browser does: Keycloak's own form, then the page's callback. Returns a fetch that keeps the session.
 import { execFileSync } from "node:child_process";
-import { join } from "node:path"; import { IDENTITY, reach } from "./reach.mjs";
-const identity = join(IDENTITY, "identity"), out = (...a) => execFileSync(identity, a, { encoding: "utf8" }).trim();
+import { join } from "node:path"; import { identity, reach } from "./reach.mjs";
+const out = (...a) => execFileSync(join(identity(), "identity"), a, { encoding: "utf8" }).trim();
 export const token = (user, tenant = "HCMDEMO") => out("token", tenant, user);
 export async function login(base, user, tenant = "HCMDEMO") {
   const jar = {}, host = (u) => new URL(u).host;

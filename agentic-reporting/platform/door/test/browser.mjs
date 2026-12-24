@@ -1,8 +1,7 @@
 // A browser with cookies kept as browsers keep them: by host NAME and path, shared between ports. That is what "one sign-in" and the cookie questions depend on.
 import { execFileSync } from "node:child_process";
-import { join } from "node:path"; import { IDENTITY, reach } from "../../storage/test/reach.mjs";
-const identity = join(IDENTITY, "identity");
-export const password = (tenant, user) => execFileSync(identity, ["password", tenant, user], { encoding: "utf8" }).trim();
+import { join } from "node:path"; import { identity, reach } from "../../storage/test/reach.mjs";
+export const password = (tenant, user) => execFileSync(join(identity(), "identity"), ["password", tenant, user], { encoding: "utf8" }).trim();
 export class Browser {
   jar = new Map(); trail = []; forms = 0;
   cookiesFor(u) { const { hostname, pathname } = new URL(u); return [...this.jar.values()].filter((c) => c.host === hostname && (pathname + "/").startsWith(c.path.replace(/\/?$/, "/"))); }
