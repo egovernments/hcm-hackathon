@@ -30,7 +30,7 @@ test("a manager can choose another checked limit and accept", async () => {
   expect(screen.getByText(/already covered by/).textContent).toContain("Old rule");
   fireEvent.change(screen.getByLabelText(/Flag above/), { target: { value: "24" } });
   expect(screen.getByText(/avoided 4 false alarms and kept all 3 confirmed/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Accept for the next campaign" }));
+  fireEvent.click(screen.getByRole("button", { name: "Accept as a draft" }));
   await vi.waitFor(() => expect(S.decideLearned).toHaveBeenCalledWith({ id: 1, action: "ACCEPT", limit: 24 }));
 });
 

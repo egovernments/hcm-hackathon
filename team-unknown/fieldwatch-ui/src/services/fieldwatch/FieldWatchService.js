@@ -102,7 +102,7 @@ export const FieldWatchService = {
   /** { Current, TotalCount, Analyses }: whether one may start or is running, and the newest analysis, or the one with this id. */
   analyses: (campaignNumber, id) => digit("/analysis/v1/_search", { Analysis: { campaignNumber, ...(id != null ? { id: [id] } : {}) } }, { limit: 1, offset: 0 }),
 
-  // Rules learned from a campaign, for the next one. Only a campaign manager.
+  // Rules learned from a campaign. Only a campaign manager.
   learning: () => digit("/suggestion/v1/_search"),
   learn: () => digit("/suggestion/v1/_create"),
   decideLearned: ({ id, limit, inAreas, action, comments }) => digit("/suggestion/v1/_update", { Suggestion: { id, limit, inAreas }, workflow: { action, comments } }),
