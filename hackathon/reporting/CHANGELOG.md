@@ -37,6 +37,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - A report can be scheduled after its campaign has ended. A repeating one then needs an end date, and the last date the service allows is shown.
 - Where no alert or schedule can be set, the screen says why.
 - Fixed: the schedule form was emptied when the service rejected it.
+- Run again opens a form with the last run's area and dates and asks for a file type, then runs now or schedules. A large report is no longer accepted on the user's behalf.
 ### Report wording in three languages
 - Column headings, sheet names, report titles, summaries and the chat's answers have English, French and Portuguese wording in the service (`messages/`). Wording from HCM still comes first.
 - A native speaker has not checked the French and Portuguese yet.

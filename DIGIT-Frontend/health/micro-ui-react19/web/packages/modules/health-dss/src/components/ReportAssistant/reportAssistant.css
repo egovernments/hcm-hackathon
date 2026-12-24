@@ -790,6 +790,17 @@
   padding: 1rem;
   background: #eee;
 }
+@media (min-width: 801px) {
+  .ra-popup:has(.ra-rerun) {
+    width: min(48rem, calc(100vw - 2rem));
+    height: auto;
+    max-height: calc(100vh - 3rem);
+  }
+  /* Room for the open list of areas. */
+  .ra-rerun {
+    min-height: 22rem;
+  }
+}
 .ra-thread .ra-bubble {
   flex: none;
 }
