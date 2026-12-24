@@ -254,7 +254,6 @@
   "HCM_RA_CONTINUE": "Continuer",
   "HCM_RA_CHAT_OFF": "Le chat n’est pas disponible ici. Utilisez les étiquettes pour préparer votre rapport.",
   "HCM_RA_COL_FORMAT": "Type de fichier",
-  "HCM_RA_CHOOSE_FORMAT": "Quel type de fichier voulez-vous ?",
   "HCM_RA_FORMAT_HINT": "Choisissez un type de fichier pour continuer.",
   "HCM_RA_RERUN_HINT": "Vérifiez les choix ci-dessous, puis lancez le rapport maintenant ou planifiez-le.",
   "HCM_RA_RERUN_WHEN": "Quand faut-il le lancer ?",

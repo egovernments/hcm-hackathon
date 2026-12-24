@@ -254,7 +254,6 @@
   "HCM_RA_CONTINUE": "Continuar",
   "HCM_RA_CHAT_OFF": "A conversa não está disponível aqui. Use as etiquetas para preparar o relatório.",
   "HCM_RA_COL_FORMAT": "Tipo de ficheiro",
-  "HCM_RA_CHOOSE_FORMAT": "Que tipo de ficheiro pretende?",
   "HCM_RA_FORMAT_HINT": "Escolha um tipo de ficheiro para continuar.",
   "HCM_RA_RERUN_HINT": "Verifique as escolhas abaixo. Depois, execute o relatório agora ou agende-o.",
   "HCM_RA_RERUN_WHEN": "Quando deve ser executado?",

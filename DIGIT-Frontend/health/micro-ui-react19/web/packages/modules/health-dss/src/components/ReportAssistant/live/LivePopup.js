@@ -15,6 +15,7 @@ import ChatWorkspace from "./ChatWorkspace";
 import ErrorNote from "./ErrorNote";
 import PreviewPopup from "./PreviewPopup";
 import ReportPane from "./ReportPane";
+import RerunForm from "./RerunForm";
 
 /** The chat and the live preview of one template. Its area and period are set by the tags, or asked for in the chat. */
 const Workspace = ({ client, context, template, report, areas, choice, locale, thread, onCreate, onSchedule, onAlert }) => {
@@ -78,6 +79,8 @@ const LivePopup = ({ client, chat, context, choice, choices, locale, userId, onC
   // The chat is shared with the chat window: only what is said from here on belongs to this report.
   const [start] = useState(chat.lines.length);
   const lines = chat.lines.slice(start);
+  // The report behind an answer, while the user checks its choices.
+  const [checking, setChecking] = useState(null);
   const previewed = lastPreview(lines);
   const name = (previewed && choices.find(({ code }) => code === previewed.preview.spec.templateCode)?.name) || choice.name;
   const thread = context.features.includes("CHAT") && {
@@ -88,7 +91,7 @@ const LivePopup = ({ client, chat, context, choice, choices, locale, userId, onC
     context,
     locale,
     userId,
-    onGenerate: onCreate,
+    onCheck: setChecking,
     onSave,
     onOpenReport,
   };
@@ -116,42 +119,57 @@ const LivePopup = ({ client, chat, context, choice, choices, locale, userId, onC
   }, [replaced]);
 
   return (
-    <PreviewPopup title={name} subtitle={context.campaignName} onClose={onClose}>
-      {previewed && (
-        <ChatWorkspace
-          id={previewed.id}
+    <>
+      {/* Before the window it lies over: both close once the report is made, and the last to close gives the focus back. */}
+      {checking && (
+        <RerunForm
           client={client}
           context={context}
           locale={locale}
-          preview={previewed.preview}
-          format={chosenFormat(previewed)}
-          name={name}
-          disabled={chat.busy}
-          onSend={chat.send}
+          spec={checking}
+          title={t(RA.CREATE_REPORT)}
+          onClose={() => setChecking(null)}
           onCreate={onCreate}
           onSchedule={onSchedule}
-          onAlert={onAlert}
-          thread={<ChatThread {...thread} />}
         />
       )}
-      {!previewed && loaded.loading && <p role="status">{t(RA.LOADING)}</p>}
-      {!previewed && <ErrorNote error={loaded.error} onRetry={loaded.reload} />}
-      {!previewed && loaded.data && (
-        <Workspace
-          client={client}
-          context={context}
-          template={loaded.data.template}
-          report={toReport(t, loaded.data.template, withNames(loaded.data.areas, t))}
-          areas={withNames(loaded.data.areas, t)}
-          choice={choice}
-          locale={locale}
-          thread={thread || undefined}
-          onCreate={onCreate}
-          onSchedule={onSchedule}
-          onAlert={onAlert}
-        />
-      )}
-    </PreviewPopup>
+      <PreviewPopup title={name} subtitle={context.campaignName} onClose={onClose}>
+        {previewed && (
+          <ChatWorkspace
+            id={previewed.id}
+            client={client}
+            context={context}
+            locale={locale}
+            preview={previewed.preview}
+            format={chosenFormat(previewed)}
+            name={name}
+            disabled={chat.busy}
+            onSend={chat.send}
+            onCreate={onCreate}
+            onSchedule={onSchedule}
+            onAlert={onAlert}
+            thread={<ChatThread {...thread} />}
+          />
+        )}
+        {!previewed && loaded.loading && <p role="status">{t(RA.LOADING)}</p>}
+        {!previewed && <ErrorNote error={loaded.error} onRetry={loaded.reload} />}
+        {!previewed && loaded.data && (
+          <Workspace
+            client={client}
+            context={context}
+            template={loaded.data.template}
+            report={toReport(t, loaded.data.template, withNames(loaded.data.areas, t))}
+            areas={withNames(loaded.data.areas, t)}
+            choice={choice}
+            locale={locale}
+            thread={thread || undefined}
+            onCreate={onCreate}
+            onSchedule={onSchedule}
+            onAlert={onAlert}
+          />
+        )}
+      </PreviewPopup>
+    </>
   );
 };
 
