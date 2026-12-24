@@ -3,16 +3,13 @@ import { moment, day, clock } from "./time.js";
 import { isPreview } from "./sending.js";
 import { UNSURE, aboutHealth, asksHealth, byAsked, byPhone, careOf, healthOpen, isSeen } from "./health.js";
 export { aboutHealth, byAsked, byPhone, HEALTH, healthOpen, notAnswered } from "./health.js";
+import { CALL_ABOUT, CALL_KIND, callAbout, kindOf } from "./call-kinds.js";
+export { CALL_KIND, kindOf } from "./call-kinds.js";
 
 /** Counts belong in "Today so far", not in the list of what is happening. */
 export const COUNTS = new Set(["delivery.recorded_batch", "visit.recorded_batch", "stock.received", "stock.level", "sync.up", "sync.down", "login",
   "clock.hour", "clock.changed", "rules.changed", "engine.started", "engine.heartbeat", "engine.mode_changed"]);
 
-/** The kinds of a report by phone, as a title. */
-export const CALL_KIND = { shortage: "Medicine running out", refusal: "People refusing", health: "Side effect or illness", data: "Phone or data problem", other: "Something else" };
-/** The same inside a sentence. "other" says nothing a reader could use, so the line stays without it. */
-const CALL_ABOUT = { shortage: " about medicine running out", refusal: " about people refusing", health: " about a side effect or illness", data: " about a phone or data problem", other: "" };
-const callAbout = (d) => (Object.hasOwn(CALL_ABOUT, d?.kind ?? "") ? CALL_ABOUT[d.kind] : "");
 const CODE = /^[\p{L}\p{N}%][\p{L}\p{M}\p{N}._%+-]{0,23}(?: [\p{L}\p{M}\p{N}._%+-]{1,23})?$/u, NAMES = new Set(["item", "unit", "channel"]), OURS = /^(core|gate|agents)$/, STEPS_OF_OURS = /^(action|agent|rule|rules|answer|engine|clock|limit|handler|follow_up)\.|^report\.(seen|taken)$/;
 /** Everything a person may have written in an event, whatever its type, or null: the same as Core's freeText (contract 58), held together by a test. A type this page doesn't expect must never hide somebody's words. */
 export function written(e) {
@@ -146,12 +143,12 @@ const STEPS = {
   "call.busy": (d) => ({ text: `${Who(d.to)} ${verb(d.to, "is", "are")} in another call. It keeps ringing.`, quiet: true }),
   "call.picked_up": (d) => ({ text: `${Who(d.to)} picked up`, quiet: true }),
   "call.answered": (d) => ({ text: `${Who(d.to)} ${{ understood: "heard the report and understood it", yes: "said yes in the call", no: "said no in the call" }[d.answer] ?? "answered the call"}${{ voice: ", by voice", button: ", with a button" }[d.by] ?? ""}` }),
-  "call.not_answered": (d) => ({ text: `${Who(d.to)} picked up but gave no answer`, why: { ended: "The call was ended before an answer.", time: "No answer came in time." }[d.reason] }),
+  "call.not_answered": (d) => ({ text: `${Who(d.to)} picked up ${d.said ? "and said something that couldn't be taken as an answer" : "but gave no answer"}`, why: { ended: "The call was ended before an answer.", time: "No answer came in time." }[d.reason] }),
   "call.missed": (d) => ({ text: `${Who(d.to)} didn't pick up`, why: { time: "It rang for 30 seconds.", not_signed_in: `${Who(d.to)} didn't have the call page open.`, declined: `${Who(d.to)} pressed "Not now".` }[d.reason] }),
   "call.refused": (d, e) => ({ text: `A report by phone from ${place(e.place)} was refused`, why: "It named a place outside the caller's area." }),
   "warehouse.wanted": (d) => ({ text: `${Who(d.wanted_by)} ${verb(d.wanted_by, "wants", "want")} the warehouse asked${d.repeat ? " again" : ""}${{ voice: ", by voice", button: ", with a button" }[d.via] ?? ""}` }),
   "answer.refused": (d) => ({ text: "An answer was not accepted", why: d.reason }),
-  "reply.received": (d) => ({ text: `${Who(d.by)} answered`, quote: d.text }),
+  "reply.received": (d) => (d.channel === "call" ? { text: `${Who(d.by)} ${d.typed ? "also typed in the call" : "also said in the call"}`, quote: d.text, why: d.typed ? undefined : "As the call page understood it. It wasn't read back." } : { text: `${Who(d.by)} answered`, quote: d.text }),
   "report.seen": (d) => ({ text: `${Who(d.by)} ${verb(d.by, "has", "have")} ${d.read_only === true ? "read the answer" : "seen this report"}` }),
   "report.taken": (d) => ({ text: `${Who(d.by)} ${verb(d.by, "is", "are")} looking after this` }),
   "follow_up.due": (d) => ({ text: "Time to ask again", why: d.reason }),
@@ -247,8 +244,6 @@ export const unanswered = (events) => events.filter((e) => e.type === "action.do
 export const answeredAt = (events) => events.findLast((e) => ["action.approved", "action.rejected"].includes(e.type) || (e.type === "action.refused" && typeof e.data?.yes === "boolean"))?.recorded_at ?? null;
 /** The call page rang for this action. Its "done" then only means that it rings; what became of the call stands in the steps after it. */
 const rang = (e, events) => e.type === "action.done" && e.data?.action === "call.staff" && events.some((x) => x.type === "call.ringing" && x.data?.action_id === e.data.action_id);
-/** What a report by phone is about: as the agents understood it (`call.sorted`, the last one counts), otherwise as it was written down. */
-export const kindOf = (e, events) => events.findLast((x) => x.type === "call.sorted" && x.data?.report === e.id)?.data.kind ?? e.data?.kind;
 /** The last thing that happened in each call, without what only prolongs the ringing. */
 const lastOfCalls = (events) => [...events.reduce((m, e) => (/^call\.(ringing|picked_up|answered|not_answered|missed)$/.test(e.type ?? "") ? m.set(e.data?.action_id, e) : m), new Map()).values()];
 /** The steps worth reading: quiet ones only at the end, skipped rules only if nothing took the story up. */

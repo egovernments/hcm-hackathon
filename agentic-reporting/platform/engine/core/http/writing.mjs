@@ -45,6 +45,10 @@ export function makeWriting(core, { places, mayStore = () => true }) {
       const kind = b.channel === "call" && core.parts.calls ? byCall(who, { text, key, kind: b.kind }) : b.kind;
       return store(who, { type, place, campaign: core.parts.feeder?.feed.campaign ?? null, data: { text, channel: b.channel, ...(b.confirmed !== undefined && { confirmed: b.confirmed }), ...(kind && { kind }) } }, key);
     },
+    /** What the officer said in the desk's call beyond the answer (CONTRACT.md, 68). `asked: false`: it closes no question about somebody's health; that takes an answer in Campaign live. Nobody read it back to them, so it isn't confirmed. */
+    inCall(who, call, { text, typed }) {
+      return store(who, { type: "reply.received", place: call.place, campaign: call.campaign, cause: call.id, data: { text, action_id: call.data.action_id, asked: false, channel: "call", confirmed: false, typed, by: { role: who.role, role_label: who.role_label, place: who.place } } }, `call:${call.id}`);
+    },
     reply(who, b) {
       const text = say(b, "text", MAX_TEXT), key = say(b, "key", 200), id = say(b, "action_id", 300);
       // The message that is being answered: the last thing that happened to this action, in the present run.

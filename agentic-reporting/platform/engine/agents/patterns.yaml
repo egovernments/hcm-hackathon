@@ -227,6 +227,17 @@ patterns:
       en: "Please read it now in Campaign live."
       fr: "Merci de le lire maintenant dans Campaign live."
       hi: "कृपया इसे अभी Campaign live में पढ़ें।"
+  - id: maybe-health-in-call          # 12.68: instead of maybe-health, for what the officer said in the desk's call to them
+    kinds: []
+    use: [message.staff]
+    says:
+      en: "In a call from the campaign desk, the officer for {place} said something that may be about somebody's health."
+      fr: "Lors d'un appel du bureau de campagne, le responsable de {place} a dit quelque chose qui concerne peut-être la santé de quelqu'un."
+      hi: "अभियान डेस्क की कॉल में {place} के प्रभारी अधिकारी ने कुछ कहा है जो किसी के स्वास्थ्य के बारे में हो सकता है।"
+    asks:
+      en: "Please read it now in Campaign live."
+      fr: "Merci de le lire maintenant dans Campaign live."
+      hi: "कृपया इसे अभी Campaign live में पढ़ें।"
   - id: not-checked-for-illness       # 12.46: added to the ordinary message when the model is off as a whole
     kinds: []
     use: [message.staff]

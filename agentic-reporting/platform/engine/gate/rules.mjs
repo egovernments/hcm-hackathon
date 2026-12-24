@@ -19,7 +19,9 @@ export const isReport = (e) => REPORTS.has(e.type) && (e.actor.kind === "person"
  *  In any other type the event stays a record for the ordinary rules: a figure with a note is no report that the figures could contradict. */
 export const isWritten = (e) => isReport(e) || freeText(e) !== null;
 /** `type: "*"`: every other type in which somebody wrote something. Only for the health question. */
-export const appliesTo = (rule, e) => (rule.when.type === "*" ? !REPORTS.has(e.type) && freeText(e) !== null : rule.when.type === e.type);
+/** What an officer said in the desk's call beyond their answer (CONTRACT.md, 68): only the rules about somebody's health look at it. */
+export const inCall = (e) => e.type === "reply.received" && e.source === "capture" && e.data?.channel === "call";
+export const appliesTo = (rule, e) => (inCall(e) && !rule.words ? false : rule.when.type === "*" ? !REPORTS.has(e.type) && freeText(e) !== null : rule.when.type === e.type);
 export const COMPARE = { "<": (a, b) => a < b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, ">=": (a, b) => a >= b, "=": (a, b) => a === b, "!=": (a, b) => a !== b };
 const PLACES = ["event.place", "event.ward", "event.district", "event.state"];
 const text = { type: "string", minLength: 1, maxLength: 480 }, some = { type: "string", minLength: 1 };

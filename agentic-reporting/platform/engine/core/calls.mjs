@@ -1,5 +1,6 @@
 // Calls in both directions ("Reports by call" in ../README.md): what was reported by call, as data, and the ringing of the page of the one person a call is for.
 // Everything about a call stands in the log. In memory are only two things a restart may forget: who has the page open, and a "busy" that keeps it ringing longer.
+import { MAX_TEXT } from "./event.mjs";
 import { HttpError } from "./http/answer.mjs";
 
 export const KINDS = { shortage: "medicine running out", refusal: "people refusing", health: "side effect or illness", data: "phone or data problem", other: "something else" };
@@ -123,7 +124,7 @@ export function makeCalls(core, { seconds = Date.now } = {}) {
     ended(c, who, b, me) {
       if (c.last?.type === "call.not_answered") return;
       if (c.state !== "picked_up") throw over("This call is over.");
-      write("call.not_answered", c, me, { reason: "ended" });
+      write("call.not_answered", c, me, { reason: "ended", ...(b.words !== undefined && { said: true }) });
     },
     answered(c, who, b, me) {
       if (!["understood", "yes", "no"].includes(b.answer)) throw form('"answer" is understood, yes or no.');
@@ -143,13 +144,22 @@ export function makeCalls(core, { seconds = Date.now } = {}) {
       return reply(step);
     },
   };
-  /** POST /api/calls/ID */
-  function act(who, id, b) {
+  /** What the officer said in the call beyond the answer (CONTRACT.md, 68), checked before anything is written. */
+  function ownWords(b) {
+    if (b.words === undefined) { if (b.typed !== undefined) throw form('"typed" belongs to "words".'); return null; }
+    if (!["answered", "ended"].includes(b.do)) throw form('"words" belong to an answer or to the end of the call.');
+    if (typeof b.words !== "string" || !b.words.trim() || b.words.length > MAX_TEXT) throw form(`"words" is a text of up to ${MAX_TEXT} characters.`);
+    if (b.typed !== undefined && typeof b.typed !== "boolean") throw form('"typed" is true or false.');
+    return { text: b.words, typed: b.typed === true };
+  }
+  /** POST /api/calls/ID. `keep(who, call, words)` stores the officer's own words, as something a person wrote (http/writing.mjs). */
+  function act(who, id, b, keep) {
     if (!Object.hasOwn(DO, b.do)) throw form(`"do" is one of ${Object.keys(DO).join(", ")}.`);
     if (b.key !== undefined && !/^[\w.:-]{8,100}$/.test(b.key)) throw form('"key" has 8 to 100 letters and digits.');
-    here.set(post(who), seconds());
+    const words = ownWords(b); here.set(post(who), seconds());
     const said = DO[b.do](find(who, id), who, b, { kind: "person", id: who.id, role: who.role });
-    return { call: show(find(who, id), who), say: said ?? null };
+    if (words) keep(who, find(who, id).event, words); // under the call's own key: sending the same again changes nothing
+    return { call: show(find(who, id), who), say: said ?? null, ...(words && { kept: true }) };
   }
 
   /** Once a second. Real time from the log, so a restart in between loses no call: it's then written down as not picked up. */

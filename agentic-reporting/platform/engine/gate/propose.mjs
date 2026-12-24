@@ -1,7 +1,7 @@
 // The one door to every action. A proposal and what became of it are stored in one step; only then does a connector hear of it.
 import { sha256 } from "./yaml.mjs";
 import { canonical, freeText } from "../core/event.mjs";
-import { aboutHealth, entriesOf, isWritten, patternsOf } from "./rules.mjs";
+import { inCall, aboutHealth, entriesOf, isWritten, patternsOf } from "./rules.mjs";
 import { decide } from "./levels.mjs";
 import { REASONS, URGENT, hourOf, reached } from "./limits.mjs";
 import { limitText } from "./byhand.mjs";
@@ -26,7 +26,9 @@ const NOT_CHECKED = "not-checked-for-illness";
 export const keptBack = (ctx, { chain, run, data }, rule) => ctx.core.read({ type: "agent.failed", chain, run, limit: 5000 }).filter((x) => x.source === "agents" && x.data.for === data.event && x.data.rule === rule && x.data.purpose === "judge" && x.data.result === "kept_from_model").at(-1)?.data.sign ?? null;
 /** A doubtful text gets a sentence of its own that doesn't speak of health: if every second message did, nobody would take it seriously any more. */
 const DOUBTFUL = { "maybe-health": "nobody-checked" };
-const patternsFor = (ctx, rule, entry, m) => { const all = patternsOf(entry); return rule.words && all.some((p) => DOUBTFUL[p]) && keptBack(ctx, m, rule.id) === "doubtful" ? all.map((p) => DOUBTFUL[p] ?? p) : all; };
+/** What the officer said in the desk's call is named as theirs (68). */
+const IN_CALL = { "maybe-health": "maybe-health-in-call" };
+const patternsFor = (ctx, rule, entry, m) => { const all = patternsOf(entry); if (rule.words && inCall(ctx.core.get(m.data.event))) return all.map((p) => IN_CALL[p] ?? p); return rule.words && all.some((p) => DOUBTFUL[p]) && keptBack(ctx, m, rule.id) === "doubtful" ? all.map((p) => DOUBTFUL[p] ?? p) : all; };
 const saysUnchecked = (ctx, rule, m, def, to, performer) => def?.id === "message.staff" && !rule?.words && Boolean(ctx.ledger.reports().get(m.data.report)?.unchecked) && to?.role === performer?.reports_to.role && to.place === performer.reports_to.place;
 
 /** From the outside: { action, input, by: { kind, id }, cause: id or event of the rule.matched, level?, position?, pattern?, parts? } -> { level, decided_by, event } */
