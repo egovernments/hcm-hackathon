@@ -74,6 +74,13 @@
   border: 1px solid #505a5f;
   background: #fff;
 }
+/* The health stylesheet places the calendar icon with position: absolute, so in Chrome or Edge it lands on the
+   panel's edge and the calendar never opens from the field. Put it back in the box's own layout, where it sits
+   like the clock of a time box. */
+.ra-field input[type="date"]::-webkit-calendar-picker-indicator {
+  position: static;
+  transform: none;
+}
 /* Drop-down list */
 .ra-select {
   position: relative;

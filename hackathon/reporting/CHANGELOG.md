@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### The calendar opens from a date box
+- Fixed: in Chrome and Edge the calendar of a date box (schedule dates, report dates) did not open. The health stylesheet places the calendar icon with `position: absolute`, and the Report Assistant's date boxes gave it no positioned box, so the icon sat on the panel's edge, away from the box. The date boxes now hold their icon in their own layout, centred like the clock of a time box.
+
 ### A chat answer lost on the way is fetched again
 - When the connection drops before a chat answer arrives, the screen sends the message once more with the same key. The service returns the answer it already saved, so the user no longer sees "The report service could not be reached" for a message that was answered.
 
