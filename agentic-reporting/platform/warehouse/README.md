@@ -11,9 +11,10 @@ The campaign data in ClickHouse 25.8, loaded from the Parquet files in SeaweedFS
 
     ./setup.sh                          # server, databases, limits (safe to repeat)
     ./refresh.sh check [FILE]           # what new campaign data would change; changes nothing
-    ./refresh.sh                        # check, export, load, apply access to ClickHouse, compare, test
+    ./refresh.sh                        # check, export, load both databases, apply access, compare, test: about 45 minutes on a busy machine
     node reporting.mjs FILE.duckdb      # the reports' tables, from a copy of app/data/reporting.duckdb
     node reporting.mjs back             # the reports' tables from before that
+    node safe.mjs save FOLDER           # a safe copy of the databases; `check` compares, `restore` puts it back
     curl http://127.0.0.1:8524/ping  # health check; the page has /health
     node --test test/*.test.mjs         # about 40 s
 
@@ -21,7 +22,7 @@ The campaign data in ClickHouse 25.8, loaded from the Parquet files in SeaweedFS
 
 ## The reports' tables
 
-`refresh.sh` loads only the database `campaign`. Run `reporting.mjs` after it: it loads `reporting`, the finished tables that the reports count from. It builds them beside the old ones, compares the number of rows, and only then puts them in place. Phone numbers, dates of birth and names stay behind; an age band and "has a phone number" take their place.
+ClickHouse holds the data twice: `campaign` for people and Superset, `reporting` for the reports. `refresh.sh` loads both from one copy of the file and ends red if either differs from it. `reporting.mjs` alone loads only the second. It builds them beside the old ones, compares the number of rows, and only then puts them in place. Phone numbers, dates of birth and names stay behind; an age band and "has a phone number" take their place.
 
 In this copy the data service (`platform/access`) still reads the DuckDB file. The version that reads `reporting` follows in a later push.
 
