@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
@@ -43,7 +43,7 @@ const ACTIONS = {
 };
 
 /** The buttons of one row. Download first asks for the file type. */
-const RowActions = ({ job, choosing, onChoosing, onAction }) => {
+const RowActions = ({ job, choosing, onChoosing, reading, onReading, onAction }) => {
   const { t } = useTranslation();
   return (
     <>
@@ -66,6 +66,11 @@ const RowActions = ({ job, choosing, onChoosing, onAction }) => {
         </span>
       )}
       <span className="ra-actions">
+        {job.summary && (
+          <button type="button" aria-expanded={reading} onClick={() => onReading(!reading)}>
+            {t(RA.SUMMARY)}
+          </button>
+        )}
         {(job.actions || ACTIONS[job.state]).map((action) => (
           <button
             key={action}
@@ -92,6 +97,7 @@ const ReportsTable = ({ jobs, counts, onMore, onAction, onCreate, suggestions, o
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [downloading, setDownloading] = useState("");
+  const [reading, setReading] = useState("");
   const [first, setFirst] = useState(0);
   const [size, setSize] = useState(() => rowsThatFit(0, 1));
   const inFilter = (id) => jobs.filter((job) => FILTERS.find((item) => item.id === id).states.includes(job.state));
@@ -121,7 +127,7 @@ const ReportsTable = ({ jobs, counts, onMore, onAction, onCreate, suggestions, o
   const room = useCallback((box) => {
     if (!box) return undefined;
     const observer = new ResizeObserver(() => {
-      const heights = [...box.parentElement.querySelectorAll("tbody tr")].map((row) => row.offsetHeight);
+      const heights = [...box.parentElement.querySelectorAll("tbody tr:not(.ra-summary)")].map((row) => row.offsetHeight);
       setSize(rowsThatFit(box.offsetHeight, Math.min(...heights)));
     });
     observer.observe(box);
@@ -175,25 +181,34 @@ const ReportsTable = ({ jobs, counts, onMore, onAction, onCreate, suggestions, o
           </thead>
           <tbody>
             {rows.map((job) => (
-              <tr key={job.id} ref={job.id === highlight ? reveal : undefined} className={job.id === highlight ? "ra-row-new" : undefined}>
-                <td>
-                  <strong>{nameOf(job, t)}</strong>
-                </td>
-                <td>{FORMATS[job.format?.toLowerCase()] || "–"}</td>
-                <td>
-                  <span className={`ra-status ra-status-${job.state}`}>{t(STATES[job.state])}</span>
-                  {job.state === "running" && <span className="ra-progress" aria-hidden="true" />}
-                </td>
-                <td>{job.whenKey ? t(job.whenKey) : job.when}</td>
-                <td>
-                  <RowActions
-                    job={job}
-                    choosing={downloading === job.id}
-                    onChoosing={(open) => setDownloading(open ? job.id : "")}
-                    onAction={onAction}
-                  />
-                </td>
-              </tr>
+              <Fragment key={job.id}>
+                <tr ref={job.id === highlight ? reveal : undefined} className={job.id === highlight ? "ra-row-new" : undefined}>
+                  <td>
+                    <strong>{nameOf(job, t)}</strong>
+                  </td>
+                  <td>{FORMATS[job.format?.toLowerCase()] || "–"}</td>
+                  <td>
+                    <span className={`ra-status ra-status-${job.state}`}>{t(STATES[job.state])}</span>
+                    {job.state === "running" && <span className="ra-progress" aria-hidden="true" />}
+                  </td>
+                  <td>{job.whenKey ? t(job.whenKey) : job.when}</td>
+                  <td>
+                    <RowActions
+                      job={job}
+                      choosing={downloading === job.id}
+                      onChoosing={(open) => setDownloading(open ? job.id : "")}
+                      reading={reading === job.id}
+                      onReading={(open) => setReading(open ? job.id : "")}
+                      onAction={onAction}
+                    />
+                  </td>
+                </tr>
+                {reading === job.id && job.summary && (
+                  <tr className="ra-summary">
+                    <td colSpan={5}>{job.summary}</td>
+                  </tr>
+                )}
+              </Fragment>
             ))}
           </tbody>
         </table>
@@ -226,12 +241,15 @@ const jobShape = PropTypes.shape({
   rows: PropTypes.number,
   when: PropTypes.string,
   whenKey: PropTypes.string,
+  summary: PropTypes.string,
 });
 
 RowActions.propTypes = {
   job: jobShape.isRequired,
   choosing: PropTypes.bool.isRequired,
   onChoosing: PropTypes.func.isRequired,
+  reading: PropTypes.bool.isRequired,
+  onReading: PropTypes.func.isRequired,
   onAction: PropTypes.func.isRequired,
 };
 

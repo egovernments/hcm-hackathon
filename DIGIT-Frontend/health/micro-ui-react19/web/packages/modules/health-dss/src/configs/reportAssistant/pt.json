@@ -29,6 +29,7 @@
   "HCM_RA_PAGE_PREVIOUS": "Página anterior",
   "HCM_RA_PAGE_NEXT": "Página seguinte",
   "HCM_RA_PAGE_ROWS": "{from}–{to} de {total}",
+  "HCM_RA_SUMMARY": "Resumo",
   "HCM_RA_STARTED_NOW": "Começou agora mesmo",
   "HCM_RA_DEFAULT_REPORTS": "Relatórios padrão",
   "HCM_RA_YOUR_TEMPLATES": "Os seus modelos",

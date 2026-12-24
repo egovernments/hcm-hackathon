@@ -20,6 +20,8 @@ test("a run takes its table state from its status", () => {
     state: "running",
   });
   expect(runToJob({ id: "2", templateCode: "B", status: "CANCELLED" }, {}).state).toBe("cancelled");
+  expect(runToJob({ id: "4", templateCode: "B", status: "COMPLETED", summary: { text: "Two\nlines" } }, {}).summary).toBe("Two\nlines");
+  expect(runToJob({ id: "5", templateCode: "B", status: "COMPLETED" }, {}).summary).toBeUndefined();
   expect(runToJob({ id: "3", templateCode: "B", status: "COMPLETED" }, {}, "en_IN", false).actions).toEqual(["download", "rerun"]);
 });
 
