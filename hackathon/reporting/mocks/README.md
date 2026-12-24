@@ -52,6 +52,19 @@ curl -s -X POST http://localhost:4010/reports/_preview \
 - Example names are the keys under `examples:` in the contract.
 - The mock does not read the request to choose an answer: the id you send is not the id you get back.
 
+## Mark notifications as read
+
+The mock saves nothing, so a notification marked as read comes back unread. `notifications.js` remembers it for the UI's dev server, until that server stops. In your own webpack configuration, only while it uses the mock:
+
+```js
+config.devServer.setupMiddlewares = (middlewares) => [
+  ...require("<repository>/hackathon/reporting/mocks/notifications.js")(),
+  ...middlewares,
+];
+```
+
+Give the mock's address as the argument when it is not `http://127.0.0.1:4010`. Test: `node --test hackathon/reporting/mocks/notifications.test.js`.
+
 ## Check it
 
 - Contract only: `python3 hackathon/reporting/mocks/check_mock.py --static`

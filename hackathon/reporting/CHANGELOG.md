@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Mock: notifications marked as read stay read
+- `mocks/notifications.js` remembers, for the UI's dev server, which notifications a user marked as read. The mock saves nothing, so "Mark all as read" seemed not to work against it. The screen and the report service are unchanged.
+
 ### A report opens with a question
 - The window of a report no longer starts with "I have filled in the usual choices". A card asks something the report answers, such as "Who is falling behind?", and shows what the service found as small bars. Without a finding there are no bars and no figures.
 - Tiles such as "Only below 80%", and "Surprise me", start the questions in the chat with that choice made. Nothing is created before the summary there.
