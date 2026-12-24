@@ -52,7 +52,7 @@ export function CheckFigures({
       <h2 className="flush">Check the figures</h2>
       <p className="muted">
         Every number of the plan is made from these, taken from the standard figures. Change any that differ for this
-        campaign; you can still adjust them later with “Try it out”.{" "}
+        campaign; you can still compare other figures at the final check, before the plan becomes final.{" "}
         <button type="button" className="q small" onClick={() => go({ page: "masterData" })}>
           All standard figures
         </button>

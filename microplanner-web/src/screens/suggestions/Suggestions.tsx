@@ -17,7 +17,6 @@ import { BuildingsPanel } from "../plan/Buildings";
 import { AddPlace } from "../plan/PlanEdits";
 import { ForNowCard } from "./ForNowCard";
 import { TeamList } from "./TeamList";
-import { TryButton } from "../try/TryButton";
 
 export function Suggestions({ plan, onChange }: { plan: Microplan; onChange: () => Promise<void> }) {
   const review = useReview(plan, onChange);
@@ -66,7 +65,6 @@ export function Suggestions({ plan, onChange }: { plan: Microplan; onChange: () 
             ? `${plural(toCheck.length, "suggestion")} to check on the ground`
             : "No suggestion is open ✓"}
         </h1>
-        {editable && <TryButton plan={plan} from="suggestions" />}
       </div>
       <p className="lead">
         These come mostly from estimates, such as houses seen on satellite pictures. Someone who knows the area should
