@@ -191,14 +191,48 @@ class CampaignDayTest {
     @ParameterizedTest
     @ValueSource(doubles = {0, 1, 1e10})
     void onDemandTheClockNeverRunsAheadOfTheRealOne(double speed) {
-        TuningProperties tuning = mock(TuningProperties.class);
-        when(tuning.engine()).thenReturn(new TuningProperties.Engine(Duration.ZERO, Duration.between(START, END), true, List.of()));
-        LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
-        CampaignDay day = new CampaignDay(new FieldWatchProperties("", ZoneId.of("Asia/Kolkata"), "aa", "CMP-1", today, List.of(), List.of(), speed, 0, ""), tuning);
+        CampaignDay day = today(speed);
         day.onDemand(null);
         assertThat(day.now()).isBeforeOrEqualTo(Instant.now());
         if (speed == 0) {
             assertThat(day.now()).isAfter(Instant.now().minusSeconds(5));
         }
+    }
+
+    /** What arrived while the engine was down must be found by the next analysis, not hours later. */
+    @Test
+    void onTheDayItselfTheClockShowsTheRealTimeAfterARestart() {
+        CampaignDay day = today(0);
+        day.onDemand(Instant.now().minus(Duration.ofHours(3)));
+        assertThat(day.now()).isBetween(Instant.now().minusSeconds(5), Instant.now());
+    }
+
+    @Test
+    void onTheDayItselfAnAnalysisUpToAnEarlierTimeDoesNotSetTheClockBack() {
+        CampaignDay day = today(0);
+        day.onDemand(null);
+        Instant earlier = Instant.now().minus(Duration.ofHours(3));
+        day.analysing(earlier);
+        day.analysed(List.of(), earlier);
+        assertThat(day.now()).isBetween(Instant.now().minusSeconds(5), Instant.now());
+        assertThat(day.dataTime()).isEqualTo(earlier);
+    }
+
+    @Test
+    void onAFinishedDayTheFirstAnalysisMaySetTheClockBackAndARestartKeepsIt() {
+        CampaignDay day = at(0);
+        day.onDemand(null);
+        Instant two = START.plus(Duration.ofHours(14));
+        day.analysing(two);
+        assertThat(day.now()).isBetween(two, two.plusSeconds(5));
+        day.onDemand(two);
+        assertThat(day.now()).isBetween(two, two.plusSeconds(5));
+    }
+
+    private static CampaignDay today(double speed) {
+        TuningProperties tuning = mock(TuningProperties.class);
+        when(tuning.engine()).thenReturn(new TuningProperties.Engine(Duration.ZERO, Duration.between(START, END), true, List.of()));
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
+        return new CampaignDay(new FieldWatchProperties("", ZoneId.of("Asia/Kolkata"), "aa", "CMP-1", today, List.of(), List.of(), speed, 0, ""), tuning);
     }
 }

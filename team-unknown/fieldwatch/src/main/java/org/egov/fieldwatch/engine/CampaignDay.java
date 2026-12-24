@@ -71,17 +71,24 @@ public class CampaignDay {
      * @param last what the clock showed before a restart, or null
      */
     void onDemand(Instant last) {
-        onDemand = new Clock(last != null ? last : properties.replaySpeed() <= 0 ? endOf(0) : startOf(properties.day()), Instant.now());
+        Instant real = Instant.now(), first = properties.replaySpeed() <= 0 ? endOf(0) : startOf(properties.day());
+        onDemand = new Clock(isLive(real) ? real : last != null ? last : first, real);
+    }
+
+    /** Without a replay, a campaign day that is not over has the real time: what arrived while the engine was down must be found at once. */
+    private boolean isLive(Instant real) {
+        return properties.replaySpeed() <= 0 && real.isBefore(endOf(0));
     }
 
     public boolean isOnDemand() {
         return onDemand != null;
     }
 
-    /** An analysis looks at the records up to this time. Only the first one may set the clock back, because no flag has a time yet. */
+    /** An analysis looks at the records up to this time. Only the first one on a finished day may set the clock back, because no flag has a time yet. */
     void analysing(Instant until) {
-        Instant now = now();
-        onDemand = new Clock(analysedUntil == null || until.isAfter(now) ? until : now, Instant.now());
+        Instant now = now(), real = Instant.now();
+        boolean mayGoBack = analysedUntil == null && !isLive(real);
+        onDemand = new Clock(mayGoBack || until.isAfter(now) ? until : now, real);
     }
 
     /** The records of the campaign day up to this time are there. */
