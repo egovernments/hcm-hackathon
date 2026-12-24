@@ -111,6 +111,7 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
   }, [opened]);
 
   const finish = (message, id) => {
+    setFailure(null);
     setChoice(null);
     setRerunning(null);
     setTab("reports");
@@ -123,6 +124,7 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
     const result = await shareWith(client, tenantId, run.id, codes);
     if (!result.failed.length && !result.unknown.length) {
       setSharing(null);
+      setFailure(null);
       setNotice(t(RA.SHARED_NOTICE));
     }
     reloadInbox();
