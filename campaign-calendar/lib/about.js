@@ -13,6 +13,7 @@ export const aboutPage = ({ coordinators, contact, ai, email, hcm }) => `<div cl
 <tr><td>Microplan link</td><td>Its owner, coordinators, and those who agreed to a merge with it</td></tr>
 <tr><td>Email you sign in with</td><td>You and coordinators</td></tr>
 <tr><td>Email for alerts</td><td>You. Organisations whose campaigns overlap yours see it only if you allow it</td></tr>
+<tr><td>Earlier dates of your campaign, and why they changed</td><td>You and coordinators</td></tr>
 <tr><td>Results of your earlier campaigns</td><td>You and coordinators. Others see only sums without names, once three organisations are in them</td></tr>
 <tr><td>Lessons from your earlier campaigns: how it went in words, what made it difficult, what worked, and places missed</td><td>Verified organisations, only if you share them, and with your name only if you agree</td></tr>
 </tbody></table></div>
