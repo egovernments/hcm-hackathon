@@ -28,7 +28,7 @@ yarn start              # http://localhost:3000/calendar/
 | Script | What it does |
 |---|---|
 | `yarn start` | Dev server on port 3000. It proxies HCM paths to `REACT_APP_HCM_PROXY` and `/campaign-calendar` (the calendar service) to `REACT_APP_CALENDAR_API_PROXY`, by default the deployed service on `https://calendar-exceptionhandlers.hack.digit.org` (use `http://localhost:8080` for a local backend). |
-| `yarn test` | Jest with coverage: 74 suites, 668 tests. |
+| `yarn test` | Jest with coverage: 75 suites, 676 tests. |
 | `yarn lint` | ESLint over `src`, `tests` and the build files. |
 | `yarn build` | Production build in `build/`. |
 | `yarn build:analyze` | Production build plus a bundle size report. |
@@ -83,9 +83,10 @@ Runtime settings live in [public/globalConfigs.js](public/globalConfigs.js). The
 public/            index.html, globalConfigs.js (per environment), world-110m.json (the globe),
                    integrations/ (platform logos)
 src/
-  index.js         bootstrap: initLibraries() → messages → language → telemetry → render
+  index.js         bootstrap: initLibraries() → master lists → messages → language → telemetry → render
   App.js           providers, router, lazy-loaded routes
-  config/          appConfig (getConfig), routes, masterData (the lists in ../master-data)
+  config/          appConfig (getConfig), routes, masterData (the lists in ../master-data),
+                   masterDataLoader (the same lists from the calendar service at start, the files as fallback)
   telemetry/       track(), event catalog, sanitizer, consent, GA4 / Tag Manager / backend / console
                    providers, page tracking
   services/        calendarApi (every call to campaign-calendar-service), logo (partner logos),

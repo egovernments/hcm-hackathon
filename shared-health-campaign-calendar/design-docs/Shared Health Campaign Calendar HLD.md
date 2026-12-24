@@ -30,7 +30,7 @@ The system succeeds when a partner can see every campaign planned in their area 
 4. Let people follow an area by email and add a campaign to their own calendar (.ics).
 5. Answer questions in plain language through the Kalenda assistant.
 6. Work on phones, meet accessibility basics (keyboard, screen readers), and offer English, French, Portuguese and Swahili.
-7. Build on DIGIT: DIGIT UI components, MDMS-shaped master data, HCM boundaries.
+7. Build on DIGIT: DIGIT UI components, master data kept and served the DIGIT MDMS way, HCM boundaries.
 8. Measure use with Google Analytics and the project’s own telemetry.
 
 **Non-goals**
@@ -60,7 +60,7 @@ flowchart TB
     edge["Edge: console nginx<br/>/shared-calendar · /console · /campaign-calendar · /kalenda"]
     svc["Calendar service<br/>Java 17, Spring Boot 3.2: the source of truth<br/>Campaigns, areas, overlap engine, flags, decisions<br/>Google sign-in, .ics feeds, emails and partner messages, file import, DHIS2"]
     kal["Kalenda assistant<br/>Node 24, Express 5<br/>Claude with 16 read-only look-up tools<br/>Checks every figure before showing it"]
-    pg[("PostgreSQL 15<br/>18 tables, Flyway")]
+    pg[("PostgreSQL<br/>20 tables, Flyway")]
     sqlite[("SQLite<br/>Questions, usage")]
     subgraph ext["External services"]
         google["Google<br/>Sign-in and token keys"]
@@ -96,9 +96,9 @@ The calendar service owns every campaign, area, overlap and rule; the website, t
 | Calendar website: partner console | Add Campaign (first questions before sign-in), Google sign-in, setup, add (form, DHIS2), overlaps and messages to other teams, edit, remove, change log | Same app, separate chunks | `frontend/src/features/console` | Swathi |
 | HCM Console share step | Asks “share on the shared calendar?” when a campaign is created in HCM, then sends it | DIGIT micro-UI (campaign-manager module) | `DIGIT-Frontend/.../campaignCalendar.js` | Swathi |
 | Calendar service | Campaigns, areas, overlap engine, flags and decisions, .ics feeds, emails, partner messages, file import, DHIS2 connector, sign-in, audit | Java 17, Spring Boot 3.2, JdbcTemplate, Flyway | `Backend/campaign-calendar-service` | Ritik |
-| Calendar database | All service data | PostgreSQL 15 | `calendar-db` container | Ritik |
+| Calendar database | All service data, and the master lists kept the DIGIT MDMS way | PostgreSQL (16 on the sandbox, 15 in local Docker) | `shared_calendar_db` on the organisers’ permanent `teamdb` server | Ritik |
 | Kalenda assistant | Answers questions, usage dashboard, website telemetry counts | Node 24, Express 5, Claude, SQLite | `assistant/` | Shivam |
-| Master data | Countries, campaign types, diseases, languages, platforms, stages, organisation types | MDMS-shaped JSON with schemas, bundled into the website | `master-data/` | Swathi |
+| Master data | Countries, campaign types, diseases, languages, platforms, stages, organisation types, the countries shown | MDMS-shaped JSON with schemas; the same lists are kept the DIGIT MDMS way in the calendar database and served by the calendar service | `master-data/` | Swathi |
 | Edge (console nginx) | One public entry; routes paths to the website, HCM Console, service and assistant | nginx | `console/` | Team |
 
 **External services**
@@ -112,7 +112,7 @@ The calendar service owns every campaign, area, overlap and rule; the website, t
 | OpenStreetMap Overpass | Building a country’s area list when no HCM boundary file is loaded | Calendar service |
 | Google Analytics, Tag Manager | Product analytics | Website |
 
-HCM is not a connector: the HCM Console pushes campaigns into the calendar service. The calendar service calls no DIGIT backend service (MDMS, boundary, localization, user); HCM boundaries arrive as an uploaded boundary export.
+HCM is not a connector: the HCM Console pushes campaigns into the calendar service. The calendar service calls no DIGIT backend service (MDMS, boundary, localization, user): it keeps its master lists the DIGIT MDMS way in its own database and answers MDMS-style searches itself, and HCM boundaries arrive as an uploaded boundary export.
 
 ## Frontend overview
 
@@ -132,7 +132,7 @@ The frontend is two pieces of DIGIT-based React 19 code: the calendar website, w
 - **Only the calendar’s token is kept.** After Google sign-in the website keeps the calendar’s own token for the browser tab’s session and never stores Google’s. A rejected token signs the partner out and returns them to sign-in.
 - **The first questions come before sign-in.** Add Campaign asks when the campaign starts, its disease and type, and how many days it runs before anyone signs in. The answers wait in the browser tab until the campaign is published, the partner backs out or the tab closes; nothing about the campaign is sent before Publish.
 - **Kalenda on every page.** The chat is mounted once in the page frame, public and console alike, and moves up so it never covers a page’s own Back and Continue buttons.
-- **Text and lists ship with the app.** English, French, Portuguese and Swahili are bundled and switch without a reload; nothing is read from DIGIT’s localization service. Countries, campaign types, diseases, stages and other lists come from the shared master data at build time.
+- **Text and lists ship with the app.** English, French, Portuguese and Swahili are bundled and switch without a reload; nothing is read from DIGIT’s localization service. Countries, campaign types, diseases, stages and other lists are read from the calendar service once at start (`POST /v1/mdms/_search`, 4 seconds at most); any list it cannot give comes from the master-data files bundled at build time.
 - **Analytics always on, nothing personal.** Google Analytics 4 and Tag Manager, plus first-party events sent to Kalenda’s usage service. Events are filtered so no email or user id leaves the browser.
 - **One build for every environment.** Addresses and keys are read at load time from globalConfigs.js.
 - **The HCM save comes first.** The share step runs after HCM has saved the campaign. A calendar failure never blocks or undoes that save, and only campaign facts are sent, never the user’s name, phone or email.
@@ -156,7 +156,7 @@ The backend is one Spring Boot service, the calendar service, over one PostgreSQ
 | Rules and reference data | Per-country overlap settings and campaign types, changed only with the admin key. |
 | Records | A searchable change log and service-side usage counts. |
 
-**API.** 48 endpoints under /campaign-calendar, in DIGIT style: POST with a JSON body for searches and changes, with DIGIT’s RequestInfo accepted. They group into campaigns, overlaps (with messages to owners), calendar files, areas, partners and sign-in, connectors, settings and campaign types, subscriptions and email, telemetry, audit, and health.
+**API.** 49 endpoints under /campaign-calendar, in DIGIT style: POST with a JSON body for searches and changes, with DIGIT’s RequestInfo accepted. They group into campaigns, overlaps (with messages to owners), calendar files, areas, partners and sign-in, connectors, settings and campaign types, subscriptions and email, telemetry, audit, master lists, and health.
 
 | Caller | Can |
 | --- | --- |
@@ -310,23 +310,26 @@ erDiagram
     PARTNER_USER ||--o{ EMAIL_OUTBOX : "messages another campaign's owner"
 ```
 
-**Master data (bundled with the website)**
+**Master data (in `master-data/` and in the calendar database)**
 
 | List | Records | Examples |
 | --- | --- | --- |
 | Countries | 177 | ISO alpha-3 codes |
 | Campaign types | 14 | SMC, bed nets, IRS, polio, measles-rubella, vitamin A, deworming |
 | Campaign statuses | 6 | Draft, planned, active, completed, cancelled, failed |
-| Platforms | 7 | HCM, DHIS2, CommCare, Reveal, other, spreadsheet, paper |
+| Platforms | 7 (6 offered) | HCM, DHIS2, CommCare, Reveal, other, paper; spreadsheet is switched off, so a campaign from a file shows as another platform |
 | Disease groups | 6 | Polio, measles-rubella, malaria, NTD, vitamin A, other; with colours and icons |
 | Stages, organisation types, partner uses | 4, 6, 4 | Planned, confirmed, ongoing, completed; NGO, government, UN agency; add, follow, see, plan |
 | Languages | 4 | en, fr, pt, sw |
+| Countries shown | 3 | IN, NG, SL (India, Nigeria, Sierra Leone) |
+
+The same lists are kept the DIGIT MDMS way in the calendar database: one schema per list, one record per row, module `campaign-calendar`, tenant `kb`. The website reads them from the service when it starts and uses the bundled files for any list it cannot get; the service reads the countries shown from them, else its `CALENDAR_COUNTRIES` setting. A change to a list goes into both the file and a new migration.
 
 Area lists are not master data: the calendar service holds them, loaded from an HCM boundary export or from OpenStreetMap.
 
 ## Deployment and configuration
 
-Four containers run on the HCM hackathon sandbox under the team handle `exceptionhandlers`, and one nginx container is the single public entry for the website, the HCM Console and the assistant. Public addresses follow `https://<service>-exceptionhandlers.hack.digit.org`.
+Three containers run on the HCM hackathon sandbox under the team handle `exceptionhandlers`, and the calendar’s data is on the organisers’ permanent database server, `teamdb`. The nginx container is the single public entry for the website, the HCM Console and the assistant. Public addresses follow `https://<service>-exceptionhandlers.hack.digit.org`.
 
 ### Services
 
@@ -335,7 +338,7 @@ Four containers run on the HCM hackathon sandbox under the team handle `exceptio
 | `console` | `console/` (nginx mainline-alpine) | Two static builds plus a reverse proxy | `/console/`, `/shared-calendar/`, `/kalenda/`, `/kalenda/dashboard/` |
 | `calendar` | `Backend/campaign-calendar-service` | Java 17, Spring Boot | `/campaign-calendar/`, health at `/actuator/health` |
 | `assistant` | `assistant/` (node 24-alpine) | Node, Express 5, SQLite | `/assistant/`, with the usage page at `/assistant/usage/` (`/usage/` redirects there) |
-| `calendar-db` | `postgres:15-alpine` | PostgreSQL 15 | The calendar service’s data |
+| `teamdb` | Set up by the organisers | PostgreSQL 16 on a permanent 5 GB disk | Database `shared_calendar_db`: the calendar service’s data |
 
 ### Request routing (console nginx)
 
@@ -357,14 +360,14 @@ flowchart LR
     nginx -- "/kalenda/" --> asst["assistant<br/>/assistant/"]
     nginx -- "/kalenda/dashboard/" --> usage["assistant<br/>/assistant/usage/"]
     nginx -- "everything else" --> sbx["Sandbox HCM services"]
-    cal --> db[("calendar-db<br/>PostgreSQL 15")]
+    cal --> db[("teamdb<br/>shared_calendar_db")]
 ```
 
 ### Build and release
 
 1. `console/build.sh` builds the HCM Console; `console/build-shared-calendar.sh` builds the website with `PUBLIC_PATH=/shared-calendar/`, drops source maps and swaps in the sandbox `globalConfigs.js`.
 2. `./deploy.sh <dir> <name>` connects to the sandbox and runs `hack-deploy`, which builds the folder’s Dockerfile on the server from the pushed branch (`--local` sends the working copy; the console always needs it).
-3. Release order: `calendar-db`, `calendar`, `assistant`, `console`. nginx resolves service names once at start, so it goes last.
+3. Release order: `calendar`, `assistant`, `console` (`teamdb` is always there). nginx resolves service names once at start, so it goes last.
 4. Each service gets 1 CPU and 1 GiB by default, inside a team quota of 8 CPU, 16 GiB and 20 containers.
 
 ### Configuration and secrets
@@ -379,7 +382,7 @@ flowchart LR
 | Environment | Website address | Data |
 | --- | --- | --- |
 | Local | `http://localhost:3000/calendar/`, proxying `/campaign-calendar` to a running service | Local service or sample mode |
-| Sandbox | `https://console-exceptionhandlers.hack.digit.org/shared-calendar/` | No persistent disk: Flyway re-seeds demo data on each start; assistant history is lost on redeploy |
+| Sandbox | `https://console-exceptionhandlers.hack.digit.org/shared-calendar/` | The calendar’s data is in `shared_calendar_db` on `teamdb` and survives restarts and redeploys; the demo seed is a Flyway migration, so it is added once. Kalenda’s history is lost on redeploy |
 
 There is no Helm chart; `health-campaign-devops` has nothing for this project.
 
@@ -392,7 +395,7 @@ Reading is open to everyone; every write needs a signed-in partner, and no perso
 | Attribute | Design decision |
 | --- | --- |
 | Security | Google sign-in; the service checks Google’s ID token and issues its own bearer token. Reads are public; partner changes need the token, and a partner changes only their own campaigns. Calls from the HCM Console are not yet checked. A partner’s message goes only to a campaign the service itself finds overlapping, at most one per campaign a day and 10 a day. Secrets live in `.env` files and deployment secrets, never in the repository. |
-| Privacy | Only campaign-level facts are stored, never data about people reached. Following an area needs email confirmation first. Telemetry drops anything that looks like an email and sends no user id. A partner’s organisation logo (512 KB at most) is stored by the service and shown to everyone with their campaigns. A message to another team is sent only after the partner agrees to share their campaign and their name and email; the owner’s address is never shown, and the owner answers by replying, if they choose. A campaign started before sign-in stays in the browser tab until Publish. |
+| Privacy | Only campaign-level facts are stored, never data about people reached. Following an area needs email confirmation first. Telemetry drops anything that looks like an email and sends no user id. A partner’s organisation logo (512 KB at most) is stored by the service and shown to everyone with their campaigns. A message to another team is sent only after the partner agrees to share their campaign and their name and email; the owner’s address is never shown, and the owner answers by replying, if they choose. A campaign started before sign-in stays in the browser tab until Publish. In the service’s usage summary a count from 1 to 4 is left out and named in `suppressed` (`CALENDAR_TELEMETRY_MIN_COUNT`, default 5). |
 | Accessibility | Every control is reachable by keyboard and named for screen readers. Dialogs carry their role and title, and errors use alert roles and move focus to the field. Layouts work down to 320 px wide, and buttons shrink instead of cutting their label. |
 | Localization | English, French, Portuguese and Swahili, all bundled with the app. Content names (countries, campaign types) come from master data. |
 | Performance | Public and console code load as separate chunks, and each language is its own chunk. Server data is cached for 60 s. The campaign search is paged at 200 rows. |
@@ -405,9 +408,9 @@ Each part is tested on its own, mostly with unit and screen tests. The main gap 
 
 | Part | Tests | Run in CI |
 | --- | --- | --- |
-| Website | Jest and Testing Library: 74 suites, 668 tests on 24 Dec 2026; lint; production build; checks that every language has the same keys and that master data matches its schemas | Yes |
+| Website | Jest and Testing Library: 75 suites, 676 tests at commit 4ed24319 on 24 Dec 2026; lint; production build; checks that every language has the same keys and that master data matches its schemas | Yes |
 | HCM share step | Jest: 2 files, 26 tests (building the record, 409 to sync, retry, pop-ups); lint | Yes |
-| Calendar service | JUnit 5: 379 test methods in 64 classes (386 runs), no database; a Postman collection of 128 requests against a running service | Unit tests yes; Postman no |
+| Calendar service | JUnit 5: 392 test methods in 67 classes (399 runs), no database; a Postman collection of 128 requests (283 checks) against a running service | Unit tests yes; Postman no |
 | Kalenda | node:test with a Claude stand-in, 15 test files (132 tests); 29 real-Claude evaluation cases with a spend cap | Unit tests yes; evaluations no |
 | Deploy scripts | 2 shell tests of the build and deploy scripts | No |
 
@@ -416,19 +419,19 @@ Two CI workflows run on pushes to exception-handlers and exception-handlers-\* b
 **Release path**
 
 1. Changes reach the team branch, exception-handlers, by pull request, and CI runs on the way.
-2. ./deploy.sh deploys each part to the sandbox in order: calendar-db, calendar, assistant, console.
-3. After a deploy, the service’s and Kalenda’s health checks confirm they are up. The sandbox re-seeds demo data on each start.
+2. ./deploy.sh deploys each part to the sandbox in order: calendar, assistant, console.
+3. After a deploy, the service’s and Kalenda’s health checks confirm they are up. Flyway adds any new migration on start; the demo seed is added once, and the data stays in `teamdb`.
 
 ## Risks, gaps and next steps
 
-The two risks that block real use are unchecked calls from the HCM Console and the sandbox’s lack of persistent storage; the rest are smaller fixes or missing features.
+The risk that blocks real use is unchecked calls from the HCM Console. The calendar’s data is now on a permanent database, but Kalenda’s file is still lost on each redeploy; the rest are smaller fixes or missing features.
 
 ### Risks
 
 | Risk | Effect | Mitigation |
 | --- | --- | --- |
 | HCM Console calls are not authenticated (`addToCalendar` and `syncToCalendar` accept calls without a token; DIGIT tokens are ignored) | Anyone who can reach the service could add or change HCM campaigns | Check a DIGIT token or a shared service key on HCM calls |
-| No persistent disk on the sandbox | PostgreSQL is re-seeded and Kalenda’s question log and usage counts are lost on every restart | A persistent volume or managed database, with backups, before real use |
+| Kalenda has no persistent disk on the sandbox (the calendar’s data is on the permanent `teamdb`) | Kalenda’s question log and usage counts are lost on every redeploy | A persistent volume for Kalenda, and database backups, before real use |
 | Area lists are incomplete; the design doc rates this the biggest risk | Places that do not match cannot be compared, so overlaps are missed | Load HCM boundary exports; use OpenStreetMap for the rest; work through the match-review queue |
 | CORS defaults to `*` and the service has no general rate limit | Open to scripted abuse | Set `CALENDAR_CORS_ORIGINS`; rate-limit at the edge |
 | `CALENDAR_AUTH_TOKEN_SECRET` unset | Every restart signs all partners out | Set it in every environment |
@@ -443,6 +446,7 @@ The two risks that block real use are unchecked calls from the HCM Console and t
 - The overlap popup now follows the design prototype, Send a Message included. Two small differences remain: its Match tags keep DIGIT’s padding, and DIGIT’s dividers show when its content scrolls.
 - Future scope: accept campaign data from other organisations in the format they already use, and convert it into the calendar’s format on our side. That is why the website does not offer a CSV or Excel upload today: a fixed template would make every organisation reshape its data to fit us first. For now, partners add campaigns through the form or from DHIS2. The upload screen is kept in the code, unused, and the service still imports files.
 - The longer listening wait of Kalenda’s voice input has not been tried with a real voice yet.
+- Kalenda’s usage page shows a count the service hides (1 to 4) as 0, not as “fewer than 5”.
 - The district filter, the campaign name and free dates go beyond the prototype and are waiting for design sign-off.
 
 ### Open questions
@@ -472,7 +476,7 @@ The two risks that block real use are unchecked calls from the HCM Console and t
 | Follower | Someone who gets emails about an area after confirming their address. |
 | DIGIT | eGov Foundation’s open-source platform for public services; the website uses its UI components. |
 | HCM, HCM Console | DIGIT Health Campaign Management, and its web app for setting up campaigns. |
-| MDMS | DIGIT’s master data service. The calendar’s master data follows its shape but is bundled with the website, not read from MDMS. |
+| MDMS | DIGIT’s master data service. The calendar keeps its master lists the same way in its own database and answers MDMS-style searches (`POST /v1/mdms/_search`). It does not call HCM’s MDMS, where the team’s login can create a schema but not add records. |
 | DHIS2 | A health information platform; the calendar can read its programmes and publish them as campaigns. |
 | Kalenda | The calendar’s question-answering assistant. |
 | OpenID Connect, ID token | The sign-in standard used with Google; the ID token is Google’s signed statement of who signed in. |
