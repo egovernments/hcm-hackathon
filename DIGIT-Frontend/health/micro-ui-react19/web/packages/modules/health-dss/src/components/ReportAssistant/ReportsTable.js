@@ -163,7 +163,7 @@ const ReportsTable = ({ jobs, counts, onMore, onAction, onCreate, suggestions, o
             }}
           />
         </div>
-        <Button variation="primary" size="medium" label={t(RA.NEW_REPORT)} onClick={onCreate} />
+        {onCreate && <Button variation="primary" size="medium" label={t(RA.NEW_REPORT)} onClick={onCreate} />}
       </div>
       {/* Headings over no rows say nothing; the message takes their place. */}
       {total === 0 && !short && <p className="ra-empty">{t(RA.NO_REPORTS)}</p>}
@@ -219,7 +219,7 @@ const ReportsTable = ({ jobs, counts, onMore, onAction, onCreate, suggestions, o
       )}
       {total > 0 && <Pager first={first} size={size} total={total} onFirst={setFirst} />}
       {rows.length > 0 && <div ref={room} className="ra-room" aria-hidden="true" />}
-      {jobs.length === 0 && (
+      {jobs.length === 0 && suggestions.length > 0 && (
         <div className="ra-suggestions">
           <p>{t(RA.START_WITH)}</p>
           {suggestions.map((choice) => (
@@ -257,7 +257,7 @@ ReportsTable.propTypes = {
   counts: PropTypes.objectOf(PropTypes.number),
   onMore: PropTypes.func,
   onAction: PropTypes.func.isRequired,
-  onCreate: PropTypes.func.isRequired,
+  onCreate: PropTypes.func,
   suggestions: PropTypes.arrayOf(PropTypes.shape({ name: PropTypes.string })).isRequired,
   onPick: PropTypes.func.isRequired,
   highlight: PropTypes.string,

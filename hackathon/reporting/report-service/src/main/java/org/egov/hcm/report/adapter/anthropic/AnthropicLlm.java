@@ -16,6 +16,7 @@ import com.anthropic.models.messages.Tool.InputSchema;
 import com.anthropic.models.messages.ToolChoiceAuto;
 import com.anthropic.models.messages.ToolUseBlock;
 import jakarta.annotation.PreDestroy;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -69,21 +70,32 @@ public class AnthropicLlm implements LlmPort {
     }
 
     @Override
+    public String model(Task task) {
+        return profiles.get(task).model();
+    }
+
+    @Override
     public Reply ask(Task task, String system, String user, List<Tool> tools) {
         if (!available()) {
             throw new LlmException("NOT_CONFIGURED");
         }
         Profile profile = profiles.get(task);
         LlmException failed = null;
+        List<Attempt> attempts = new ArrayList<>();
         for (String model : Stream.of(profile.model(), profile.fallback()).filter(m -> m != null && !m.isBlank()).toList()) {
+            long started = System.nanoTime();
             try {
-                return once(clients.get(task), profile, model, system, user, tools);
+                Reply reply = once(clients.get(task), profile, model, system, user, tools);
+                attempts.add(new Attempt(reply.usage(), null, (System.nanoTime() - started) / 1_000_000));
+                return new Reply(reply.tool(), reply.input(), reply.text(), attempts);
             } catch (LlmException e) {
                 log.warn("llm task={} model={} failed cause={}", task, model, e.getMessage());
+                Usage used = e.usage().model() != null ? e.usage() : new Usage(model, 0, 0, 0, 0, !model.equals(profile.model()));
+                attempts.add(new Attempt(used, e.getMessage(), (System.nanoTime() - started) / 1_000_000));
                 failed = e;
             }
         }
-        throw failed;
+        throw new LlmException(failed.getMessage(), attempts);
     }
 
     private Reply once(AnthropicClient client, Profile profile, String model, String system, String user, List<Tool> tools) {
@@ -108,15 +120,18 @@ public class AnthropicLlm implements LlmPort {
         } catch (AnthropicException e) {
             throw new LlmException(e.getClass().getSimpleName());
         }
+        com.anthropic.models.messages.Usage used = message.usage();
+        Usage usage = new Usage(model, used.inputTokens(), used.outputTokens(), used.cacheReadInputTokens().orElse(0L),
+                used.cacheCreationInputTokens().orElse(0L), !model.equals(profile.model()));
         StopReason stop = message.stopReason().orElse(StopReason.END_TURN);
         boolean called = stop.equals(StopReason.TOOL_USE);
         if (!called && !stop.equals(StopReason.END_TURN)) {
-            throw new LlmException("STOPPED_" + stop.asString());
+            throw new LlmException("STOPPED_" + stop.asString(), usage);
         }
         ToolUseBlock call = !called ? null : message.content().stream().flatMap(block -> block.toolUse().stream()).findFirst()
-                .orElseThrow(() -> new LlmException("NO_TOOL_CALL"));
+                .orElseThrow(() -> new LlmException("NO_TOOL_CALL", usage));
         String text = message.content().stream().flatMap(block -> block.text().stream()).map(t -> t.text()).collect(Collectors.joining(" "));
         return new Reply(call == null ? null : call.name(), call == null ? null : json.valueToTree(call._input().convert(Map.class)),
-                text.strip(), model, message.usage().inputTokens(), message.usage().outputTokens());
+                text.strip(), usage);
     }
 }

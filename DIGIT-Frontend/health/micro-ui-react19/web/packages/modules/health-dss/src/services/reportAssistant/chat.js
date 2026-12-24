@@ -117,3 +117,5 @@ export const previewFacts = (preview, areas, t) => {
     dates: from && to ? `${from} → ${to}` : "",
   };
 };
+
+export const sendOnceMore = (send) => send().catch((failure) => (failure.code === "UNREACHABLE" ? send() : Promise.reject(failure)));

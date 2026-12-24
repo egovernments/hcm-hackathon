@@ -36,7 +36,7 @@ const zoned = (spec) => {
 const failure = async (response) => {
   const body = await response.json().catch(() => ({}));
   const error = body.Errors?.[0];
-  return new ReportError(error?.code || "UNREACHABLE", error?.message, body.ResponseInfo?.correlationId, error?.params);
+  return new ReportError(error?.code || "UNREACHABLE", error?.message, body.ResponseInfo?.correlationId, error?.params || {});
 };
 
 /**
@@ -99,6 +99,8 @@ export const createReportClient = (baseUrl, session, fetcher = (...args) => fetc
     acknowledgeInsights: (tenantId, ids) => post("/insights/_acknowledge", { tenantId, ids }),
     notifications: (tenantId) => post("/notifications/_search", { criteria: { tenantId }, limit: 20 }),
     acknowledge: (tenantId, ids) => post("/notifications/_acknowledge", { tenantId, ids }),
+    /** Model use in the campaign, for roles with the AUDIT feature. */
+    usage: (criteria) => post("/meta/usage/_search", { criteria, limit: 50 }),
     /** A file named by download(). Its path already holds the service's base path. */
     file: async (downloadPath) => {
       const url = new URL(downloadPath, new URL(baseUrl, window.location.origin)).href;

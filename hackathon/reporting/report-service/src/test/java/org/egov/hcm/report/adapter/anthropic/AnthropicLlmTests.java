@@ -8,6 +8,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
@@ -15,10 +16,12 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.egov.hcm.report.adapter.anthropic.LlmSettings.Profile;
+import org.egov.hcm.report.port.LlmPort.Attempt;
 import org.egov.hcm.report.port.LlmPort.LlmException;
 import org.egov.hcm.report.port.LlmPort.Reply;
 import org.egov.hcm.report.port.LlmPort.Task;
 import org.egov.hcm.report.port.LlmPort.Tool;
+import org.egov.hcm.report.port.LlmPort.Usage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,7 +60,7 @@ class AnthropicLlmTests {
                         ? "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"busy\"}}"
                         : """
                         {"id":"msg_1","type":"message","role":"assistant","model":"%s","content":[%s],"stop_reason":"%s","stop_sequence":null,
-                         "usage":{"input_tokens":12,"output_tokens":3}}""".formatted(model, content, stop))));
+                         "usage":{"input_tokens":12,"output_tokens":3,"cache_read_input_tokens":40,"cache_creation_input_tokens":7}}""".formatted(model, content, stop))));
     }
 
     static final String CALL = "{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"pick\",\"input\":{\"name\":\"x\"}}";
@@ -68,7 +71,7 @@ class AnthropicLlmTests {
         Reply reply = llm("test-key", null).ask(Task.CHAT, "system text", "user text", TOOLS);
         assertThat(reply.tool()).isEqualTo("pick");
         assertThat(reply.input().get("name").asString()).isEqualTo("x");
-        assertThat(reply.inputTokens()).isEqualTo(12);
+        assertThat(reply.usage()).isEqualTo(new Usage("model-a", 12, 3, 40, 7, false));
         server.verify(postRequestedFor(urlPathEqualTo("/v1/messages")).withHeader("Authorization", equalTo("Bearer test-key"))
                 .withRequestBody(matchingJsonPath("$.tools[0].strict", equalTo("true")))
                 .withRequestBody(matchingJsonPath("$.tools[0].input_schema.additionalProperties", equalTo("false")))
@@ -107,5 +110,21 @@ class AnthropicLlmTests {
         Reply reply = llm("test-key", null).ask(Task.WORDING, "s", "u", List.of());
         assertThat(reply.tool()).isNull();
         assertThat(reply.text()).isEqualTo("A sentence.");
+    }
+
+    @Test
+    void eachAttemptKeepsItsOwnModelTokensAndError() {
+        answers("model-a", 200, "refusal", CALL);
+        answers("model-b", 200, "tool_use", CALL);
+        Reply reply = llm("test-key", "model-b").ask(Task.CHAT, "s", "u", TOOLS);
+        assertThat(reply.attempts()).extracting(Attempt::usage)
+                .containsExactly(new Usage("model-a", 12, 3, 40, 7, false), new Usage("model-b", 12, 3, 40, 7, true));
+        assertThat(reply.attempts()).extracting(Attempt::error).containsExactly("STOPPED_refusal", null);
+        assertThat(reply.usage()).isEqualTo(new Usage("model-b", 24, 6, 80, 14, true));
+        answers("model-b", 529, null, null);
+        assertThatThrownBy(() -> llm("test-key", "model-b").ask(Task.CHAT, "s", "u", TOOLS)).isInstanceOfSatisfying(LlmException.class,
+                e -> assertThat(e.attempts()).extracting(Attempt::usage, Attempt::error).containsExactly(
+                        tuple(new Usage("model-a", 12, 3, 40, 7, false), "STOPPED_refusal"),
+                        tuple(new Usage("model-b", 0, 0, 0, 0, true), "HTTP_529")));
     }
 }

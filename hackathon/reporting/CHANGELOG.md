@@ -8,10 +8,20 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The workflow "UnifyHack images" builds Airflow, the report service and the dashboard on every push to `unifyhack` and pushes them to the GitHub registry, tagged with the commit. The server builds nothing.
 - Each `deploy.sh` takes the commit to run: `SANDBOX_SSH=<login> hackathon/reporting/report-service/deploy.sh <commit>`. Settings stay in the `.env` on the server.
 - The dashboard is a service of its own, `app`: it passes `/report-service/v1/` to the report service and every other request to HCM.
+### The calendar opens from a date box
+- Fixed: in Chrome and Edge the calendar of a date box (schedule dates, report dates) did not open. The health stylesheet places the calendar icon with `position: absolute`, and the Report Assistant's date boxes gave it no positioned box, so the icon sat on the panel's edge, away from the box. The date boxes now hold their icon in their own layout, centred like the clock of a time box.
+
+### A chat answer lost on the way is fetched again
+- When the connection drops before a chat answer arrives, the screen sends the message once more with the same key. The service returns the answer it already saved, so the user no longer sees "The report service could not be reached" for a message that was answered.
+
+### Every report has its own icon
+- The reports for one campaign type, and the newer shared ones such as stock transactions and unsynced devices, showed the same document icon. Each now has its own icon and colour, on the report cards and in the chat.
+
 ### Insights for every campaign with a finished report
 - `/internal/insights/_refresh` no longer needs `tenantId`. Without it, the service refreshes every campaign that has at least one completed report run.
 - The report service refreshes those campaigns one by one; a campaign that fails is logged and the others go on. A report run that completes refreshes the insights of its own campaign in the background, without delaying or failing the run.
 - The DAG `insight_refresh` makes one call without a tenant. `REPORT_INSIGHT_TENANTS` is gone from Airflow, the local stack and the deploy notes.
+
 ### Reports shared with you stay in your list
 - Run search takes `includeShared`: with `mine`, it also returns runs shared with the caller in that campaign, only while the caller's current areas still cover them (the same check as opening the run). It needs `contextId`.
 - New index on shares by recipient.
@@ -19,6 +29,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### The submission says how each outcome is met
 - `SUBMISSION.md` has a table of the use case outcomes: what is met, what is partly met and what was done instead. It also names Portuguese among the screen languages.
+
+### The tags of the report window open their own list
+- Dates and Area at the top of the report window are now lists: an answer is picked right there, and custom dates are filled in right under the tag. The chat no longer asks the question again. While the chat asks for a report's choices, what is picked on a tag counts as the answer there.
 
 ### The screen has the new summary wording
 - The screen's copy of the service's report wording includes the period and area sentences.
@@ -34,6 +47,12 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### Period and areas in the report summary
 - The summary of a finished report now says the period it covers (its dates and number of days, or the whole campaign) and its areas by name, right after the row count.
 - At most 10 area names are listed and the rest are counted; `REPORT_SUMMARY_MAX_AREAS` changes the number. The French and Portuguese wording needs checking by a speaker.
+### ClickHouse outage
+- After the scope source fails for a user, it is not asked again for that user for one minute (`REPORT_SCOPE_CACHE_FAILURE_BACKOFF`). Meanwhile the last known scope is served, or 503 when there is none. Only one request per user asks the source at a time, so a polling page no longer sends a query on every call.
+- With the label source down, area and column labels fall back to their codes and the service's own wording, instead of failing the request.
+
+### ClickHouse outage
+- While the campaign list cannot load, the page still shows the error with Try again, the notification inbox and the user's reports of every campaign, with download only.
 
 ### Your templates and team templates have their own sub-tabs
 - Create a report has three sub-tabs, each with its count: Default templates, Your templates and Team templates. A template of a kind the page does not know is shown with the default templates, so it is not lost.
@@ -148,6 +167,15 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### Usage insights on the screen
 - The findings panel shows what others ask for, and opens that report.
 
+### AI usage and limits
+- Dashboard: an "AI usage" button beside the notifications, for roles with `AUDIT`, opens the usage in a compact window (30-day totals, a table with a total row, readable user, task and day names), and a clear chat message when an AI limit is reached.
+- Contract: `AI_QUOTA_EXCEEDED` (429) on chat messages, `meta/usage/_search` for roles with `AUDIT`, and the caller's `budget` on a chat answer.
+- Usage log: every model call writes one `llm_call` row with tokens, cost estimate, latency and status, and no prompt or chat text.
+- Limits: daily tokens per user, turns per chat session and monthly model cost per tenant, all configuration.
+- Usage search: totals by user, session, day, model or task, for cost checks.
+- Usage totals count calls refused by a limit apart (`refusedCalls`), not as calls or failures. A fallback call writes one row per model tried, each priced at its own rate. A failed usage write no longer breaks the answer.
+- One chat turn in flight per user: a second message waits up to `REPORT_CHAT_TURN_WAIT` (default 2 s), then answers 409 `CHAT_TURN_IN_PROGRESS` (retryable). The dashboard says the assistant is still answering.
+- Docs: design, threat model and rulebook cover usage, limits and cost.
 ### Usage insights
 - `insights/_search` returns `usage`: the most requested reports for the caller's areas, and what others with the caller's role use. It names nobody and needs at least `REPORT_INSIGHTS_MIN_USERS` different people (default 3).
 ### Report Assistant in Portuguese

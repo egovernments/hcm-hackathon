@@ -69,6 +69,7 @@ report:
       refresh-after: ${REPORT_SCOPE_CACHE_REFRESH_AFTER:PT5M}
       lifetime: ${REPORT_SCOPE_CACHE_LIFETIME:PT1H}
       max-entries: ${REPORT_SCOPE_CACHE_MAX_ENTRIES:10000}
+      failure-backoff: ${REPORT_SCOPE_CACHE_FAILURE_BACKOFF:PT1M}
   notifications:
     poll-seconds: ${REPORT_NOTIFICATIONS_POLL_SECONDS:60}
     channels: ${REPORT_NOTIFICATIONS_CHANNELS:IN_APP}
@@ -89,6 +90,23 @@ report:
   llm:
     api-key: ${ANTHROPIC_API_KEY:}
     base-url: ${REPORT_LLM_BASE_URL:}
+    price-version: ${REPORT_LLM_PRICE_VERSION:demo-2026-12}
+    prices:
+      "[claude-opus-5-6]":
+        input: ${REPORT_LLM_PRICE_OPUS_5_6_INPUT:5}
+        output: ${REPORT_LLM_PRICE_OPUS_5_6_OUTPUT:25}
+        cache-read: ${REPORT_LLM_PRICE_OPUS_5_6_CACHE_READ:0.5}
+        cache-write: ${REPORT_LLM_PRICE_OPUS_5_6_CACHE_WRITE:6.25}
+      "[claude-opus-5-5]":
+        input: ${REPORT_LLM_PRICE_OPUS_5_5_INPUT:5}
+        output: ${REPORT_LLM_PRICE_OPUS_5_5_OUTPUT:25}
+        cache-read: ${REPORT_LLM_PRICE_OPUS_5_5_CACHE_READ:0.5}
+        cache-write: ${REPORT_LLM_PRICE_OPUS_5_5_CACHE_WRITE:6.25}
+      "[claude-haiku-5-5]":
+        input: ${REPORT_LLM_PRICE_HAIKU_5_5_INPUT:1}
+        output: ${REPORT_LLM_PRICE_HAIKU_5_5_OUTPUT:5}
+        cache-read: ${REPORT_LLM_PRICE_HAIKU_5_5_CACHE_READ:0.1}
+        cache-write: ${REPORT_LLM_PRICE_HAIKU_5_5_CACHE_WRITE:1.25}
     tasks:
       chat:
         model: ${REPORT_LLM_CHAT_MODEL:claude-opus-5-6}
@@ -116,6 +134,7 @@ report:
     idle-timeout: ${REPORT_CHAT_IDLE_TIMEOUT:PT5M}
     past-reports: ${REPORT_CHAT_PAST_REPORTS:20}
     level-tries: ${REPORT_CHAT_LEVEL_TRIES:3}
+    turn-wait: ${REPORT_CHAT_TURN_WAIT:PT2S}
   workflow:
     base-url: ${REPORT_WORKFLOW_BASE_URL}
     username: ${REPORT_WORKFLOW_USERNAME}

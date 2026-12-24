@@ -397,6 +397,11 @@ class ChatTests {
         assertThat(sent.getLast().at("/areasFound/0/matches").findValuesAsString("code")).containsExactly("N_D1");
         assertThat(sent.getLast().at("/areasFound/1/matches").findValuesAsString("code")).containsExactly("N_A11", "N_A12");
         assertThat(sent.toString()).doesNotContain("N_D2").doesNotContain("N_A21");
+        assertThat(jdbc.sql("""
+                SELECT round || ':' || status || ':' || task || ':' || input_tokens || ':' || output_tokens || ':' || (user_chars > 0)
+                    || ':' || (system_chars > 0) || ':' || (tools_chars > 0) || ':' || (scope_key LIKE 'north|n0|%')
+                FROM llm_call WHERE session_id = CAST(:id AS uuid) ORDER BY round""").param("id", session).query(String.class).list())
+                .containsExactly("0:OK:CHAT:10:5:true:true:true:true", "1:OK:CHAT:10:5:true:true:true:true", "2:OK:CHAT:10:5:true:true:true:true");
     }
 
     @Test
@@ -602,6 +607,58 @@ class ChatTests {
                 .at("/Errors/0/code").asString()).isEqualTo("ASSISTANT_UNAVAILABLE");
         assertThat(jdbc.sql("SELECT outcome FROM audit_event WHERE object_id = :id AND action = 'CHAT_TURN'").param("id", session)
                 .query(String.class).single()).isEqualTo("FAILED");
+        assertThat(jdbc.sql("SELECT status || ':' || error_code FROM llm_call WHERE session_id = CAST(:id AS uuid)").param("id", session)
+                .query(String.class).single()).isEqualTo("FAILED:HTTP_529");
+    }
+
+    @Test
+    void aChatAnswerCarriesTheOwnBudgetAndAUsedUpBudgetAnswers429() throws Exception {
+        String session = open(national);
+        model("refuse", Map.of("reason", "OFF_TOPIC", "text", "I only help with reports."));
+        JsonNode first = body(send(national, session, Map.of("text", "hello")).andExpect(status().isOk()));
+        assertThat(first.at("/budget/usedTokensToday").asLong()).isEqualTo(15);
+        assertThat(first.at("/budget/dailyTokens").asLong()).isEqualTo(2_000_000);
+        jdbc.sql("""
+                INSERT INTO llm_call (id, created_at, tenant_id, user_uuid, task, round, fallback, input_tokens, output_tokens,
+                    cache_read_tokens, cache_write_tokens, cost_micro_usd, latency_ms, status, system_chars, tools_chars, user_chars)
+                VALUES (gen_random_uuid(), '2026-01-20T01:00:00Z', 'north', CAST(:user AS uuid), 'CHAT', 0, false, 2000000, 0,
+                    0, 0, 0, 0, 'OK', 0, 0, 0)""").param("user", national).update();
+        JsonNode refused = body(send(national, session, Map.of("text", "coverage")).andExpect(status().isTooManyRequests()));
+        assertThat(refused.at("/Errors/0/code").asString()).isEqualTo("AI_QUOTA_EXCEEDED");
+        assertThat(refused.at("/Errors/0/params/limit").asString()).isEqualTo("USER_DAILY_TOKENS");
+        assertThat(refused.at("/Errors/0/params/retryAfterSeconds").asString()).isEqualTo("64800");
+        assertThat(sent).hasSize(1);
+        assertThat(jdbc.sql("SELECT reason_code FROM audit_event WHERE object_id = :id AND action = 'CHAT_TURN' AND outcome = 'FAILED'")
+                .param("id", session).query(String.class).single()).isEqualTo("AI_QUOTA_EXCEEDED");
+        assertThat(jdbc.sql("SELECT status FROM llm_call WHERE session_id = CAST(:id AS uuid) ORDER BY created_at, status").param("id", session)
+                .query(String.class).list()).containsExactlyInAnyOrder("OK", "REFUSED_QUOTA");
+    }
+
+    @Test
+    void aSecondTurnOfTheSameUserIsRefusedWhileTheFirstRuns() throws Exception {
+        String one = open(national);
+        String two = open(national);
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        org.mockito.Mockito.doAnswer(call -> {
+            entered.countDown();
+            release.await();
+            return new Reply("refuse", json.valueToTree(Map.of("reason", "OFF_TOPIC", "text", "")), "", "test-model", 10, 5);
+        }).when(llm).ask(any(), any(), any(), any());
+        var pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            var first = pool.submit(() -> send(national, one, Map.of("text", "hello")).andReturn().getResponse().getStatus());
+            entered.await();
+            JsonNode busy = body(send(national, two, Map.of("text", "hello")).andExpect(status().isConflict()));
+            assertThat(busy.at("/Errors/0/code").asString()).isEqualTo("CHAT_TURN_IN_PROGRESS");
+            assertThat(busy.at("/Errors/0/params/retryAfterSeconds").asString()).isEqualTo("2");
+            release.countDown();
+            assertThat(first.get()).isEqualTo(200);
+        } finally {
+            release.countDown();
+            pool.shutdown();
+        }
+        verify(llm, times(1)).ask(any(), any(), any(), any());
     }
 
     @Test

@@ -71,3 +71,31 @@ test("a preview, a new report and one run again carry the user's time zone", asy
   zone.mockRestore();
   expect(sent).toEqual([{ templateCode: "A", timezone: "Africa/Maputo" }, { templateCode: "A", timezone: "Africa/Maputo" }, { templateCode: "A" }]);
 });
+
+test("without a campaign the user's own runs of every campaign are asked for", async () => {
+  let body;
+  const client = createReportClient("/svc", session, async (url, init) => {
+    body = JSON.parse(init.body);
+    return answer(200, { runs: [] });
+  });
+  await client.runs("demo");
+  expect(body.criteria).toEqual({ tenantId: "demo", mine: true, includeShared: true });
+  expect(body.limit).toBe(50);
+});
+
+test("an AI limit answer keeps which limit was reached", async () => {
+  const body = { Errors: [{ code: "AI_QUOTA_EXCEEDED", params: { limit: "SESSION_TURNS" } }] };
+  const client = createReportClient("/svc", session, async () => answer(429, body));
+  await expect(client.say("demo", "s-1", { text: "hi" }, "k-1")).rejects.toMatchObject({ code: "AI_QUOTA_EXCEEDED", params: { limit: "SESSION_TURNS" } });
+});
+
+test("usage is asked for with the chosen grouping", async () => {
+  const calls = [];
+  const client = createReportClient("/svc", session, async (url, init) => {
+    calls.push([url, JSON.parse(init.body)]);
+    return answer(200, { items: [], totalCount: 0 });
+  });
+  await client.usage({ tenantId: "demo", contextId: "c", groupBy: "MODEL" });
+  expect(calls[0][0]).toBe("/svc/meta/usage/_search");
+  expect(calls[0][1].criteria).toEqual({ tenantId: "demo", contextId: "c", groupBy: "MODEL" });
+});

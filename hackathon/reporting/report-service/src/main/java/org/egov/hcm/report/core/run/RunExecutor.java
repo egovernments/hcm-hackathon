@@ -268,7 +268,8 @@ public class RunExecutor {
             }
             watch.stage(RunStage.SUMMARISING);
             completed = runs.complete(run.id(), run.tenantId(), watch.attempt, stored, rows,
-                    summarizer.summary(rows, labels, () -> coverage(spec)).map(wording::reword).<JsonNode>map(json::valueToTree).orElse(null), Instant.now());
+                    summarizer.summary(rows, labels, () -> coverage(spec)).map(summary -> wording.reword(run, summary)).<JsonNode>map(json::valueToTree)
+                    .orElse(null), Instant.now());
             log.info("run={} completed={} rows={} files={}", run.id(), completed, rows, stored.size());
             if (completed) {
                 refreshInsights(run);

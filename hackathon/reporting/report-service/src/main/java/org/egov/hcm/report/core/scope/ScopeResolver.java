@@ -9,6 +9,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.egov.hcm.report.core.config.RoleAccess;
@@ -35,11 +38,12 @@ public class ScopeResolver {
             @Value("${report.scope.cache.refresh-after}") Duration refreshAfter,
             @Value("${report.scope.cache.lifetime}") Duration lifetime,
             @Value("${report.scope.cache.max-entries}") int maxEntries,
+            @Value("${report.scope.cache.failure-backoff}") Duration failureBackoff,
             @Value("${report.scope.retry-after}") Duration retryAfter) {
         this.port = port;
         this.config = config;
         this.retryAfterSeconds = String.valueOf(retryAfter.toSeconds());
-        this.contexts = new Cache<>(refreshAfter, lifetime, maxEntries, found -> !found.isEmpty());
+        this.contexts = new Cache<>(refreshAfter, lifetime, failureBackoff, maxEntries, found -> !found.isEmpty());
     }
 
     public List<String> contexts(Identity identity) {
@@ -64,7 +68,7 @@ public class ScopeResolver {
 
     // For background work that has no user: whole campaigns, without personal data.
     public List<ResolvedScope> campaigns(String tenantId) {
-        RoleAccess system = new RoleAccess("SYSTEM", boundaryType(1), List.of(RoleAccess.ANY), false, HistoryVisibility.OWN, List.of());
+        RoleAccess system = new RoleAccess("SYSTEM", boundaryType(1), List.of(RoleAccess.ANY), false, HistoryVisibility.OWN, List.of(), null);
         return port.campaigns(tenantId).stream().map(context -> {
             int level = context.roots().stream().mapToInt(List::size).min().orElse(1);
             List<String> codes = context.roots().stream().map(List::getLast).distinct().sorted().toList();
@@ -135,12 +139,16 @@ public class ScopeResolver {
 
         private final long refreshAfter;
         private final long lifetime;
+        private final long failureBackoff;
         private final Predicate<V> keep;
         private final Map<List<String>, Cached<V>> entries;
+        private final Map<List<String>, Long> failures = new ConcurrentHashMap<>();
+        private final Map<List<String>, CompletableFuture<V>> loading = new ConcurrentHashMap<>();
 
-        Cache(Duration refreshAfter, Duration lifetime, int maxEntries, Predicate<V> keep) {
+        Cache(Duration refreshAfter, Duration lifetime, Duration failureBackoff, int maxEntries, Predicate<V> keep) {
             this.refreshAfter = refreshAfter.toNanos();
             this.lifetime = lifetime.toNanos();
+            this.failureBackoff = failureBackoff.toNanos();
             this.keep = keep;
             this.entries = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
                 @Override
@@ -156,8 +164,38 @@ public class ScopeResolver {
             if (cached != null && now - cached.at() < refreshAfter) {
                 return cached.value();
             }
+            if (backingOff(key, now)) {
+                return lastKnownGood(cached, now);
+            }
+            CompletableFuture<V> mine = new CompletableFuture<>();
+            CompletableFuture<V> running = loading.putIfAbsent(key, mine);
+            if (running != null) {
+                return await(running);
+            }
+            try {
+                V value = load(key, source);
+                mine.complete(value);
+                return value;
+            } catch (Throwable e) {
+                mine.completeExceptionally(e);
+                throw e;
+            } finally {
+                loading.remove(key, mine);
+            }
+        }
+
+        private V load(List<String> key, Supplier<V> source) {
+            Cached<V> cached = entries.get(key);
+            long now = System.nanoTime();
+            if (cached != null && now - cached.at() < refreshAfter) {
+                return cached.value();
+            }
+            if (backingOff(key, now)) {
+                return lastKnownGood(cached, now);
+            }
             try {
                 V value = source.get();
+                failures.remove(key);
                 if (keep.test(value)) {
                     entries.put(key, new Cached<>(value, now));
                 } else {
@@ -168,10 +206,29 @@ public class ScopeResolver {
                 if (!sourceDown(e)) {
                     throw e;
                 }
-                if (cached != null && now - cached.at() < lifetime) {
-                    return cached.value();
-                }
-                throw unavailable();
+                failures.values().removeIf(at -> now - at >= failureBackoff);
+                failures.put(key, now);
+                return lastKnownGood(cached, now);
+            }
+        }
+
+        private boolean backingOff(List<String> key, long now) {
+            Long failed = failures.get(key);
+            return failed != null && now - failed < failureBackoff;
+        }
+
+        private V lastKnownGood(Cached<V> cached, long now) {
+            if (cached != null && now - cached.at() < lifetime) {
+                return cached.value();
+            }
+            throw unavailable();
+        }
+
+        private static <V> V await(CompletableFuture<V> running) {
+            try {
+                return running.join();
+            } catch (CompletionException e) {
+                throw e.getCause() instanceof RuntimeException cause ? cause : e;
             }
         }
     }

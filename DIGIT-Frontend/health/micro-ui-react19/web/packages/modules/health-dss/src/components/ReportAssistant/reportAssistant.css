@@ -74,6 +74,13 @@
   border: 1px solid #505a5f;
   background: #fff;
 }
+/* The health stylesheet places the calendar icon with position: absolute, so in Chrome or Edge it lands on the
+   panel's edge and the calendar never opens from the field. Put it back in the box's own layout, where it sits
+   like the clock of a time box. */
+.ra-field input[type="date"]::-webkit-calendar-picker-indicator {
+  position: static;
+  transform: none;
+}
 /* Drop-down list */
 .ra-select {
   position: relative;
@@ -498,6 +505,13 @@
     padding: 0.5rem 0.75rem;
     border: 0;
   }
+  .ra .ra-usage td::before {
+    content: attr(data-label) ": ";
+  }
+  .ra .ra-usage tfoot,
+  .ra .ra-usage tfoot th {
+    display: block;
+  }
 }
 .ra-notice {
   border-left: 4px solid #00703c;
@@ -622,6 +636,82 @@
 .ra button.ra-tile-sync {
   --tone: #00707a;
   --tint: #e0f3f5;
+}
+.ra button.ra-tile-speed {
+  --tone: #8a4b08;
+  --tint: #fbeedd;
+}
+.ra button.ra-tile-daywise {
+  --tone: #4a4fa3;
+  --tint: #eaebf8;
+}
+.ra button.ra-tile-transactions {
+  --tone: #4f6b0c;
+  --tint: #eef4dc;
+}
+.ra button.ra-tile-devices {
+  --tone: #b4351f;
+  --tint: #fcebe7;
+}
+.ra button.ra-tile-treated {
+  --tone: #7a2e8e;
+  --tint: #f5e8f8;
+}
+.ra button.ra-tile-cycles {
+  --tone: #1f5fa8;
+  --tint: #e6eefa;
+}
+.ra button.ra-tile-vaccination {
+  --tone: #0b6e4f;
+  --tint: #e3f4ee;
+}
+.ra button.ra-tile-site {
+  --tone: #a8325a;
+  --tint: #fbe9ef;
+}
+.ra button.ra-tile-delivery {
+  --tone: #9a5b00;
+  --tint: #fdf1dc;
+}
+.ra button.ra-tile-register {
+  --tone: #0b4b66;
+  --tint: #e8f1f5;
+}
+.ra button.ra-tile-district {
+  --tone: #6b3fa0;
+  --tint: #f1eaf9;
+}
+.ra button.ra-tile-distributor {
+  --tone: #00707a;
+  --tint: #e0f3f5;
+}
+.ra button.ra-tile-facility {
+  --tone: #1d70b8;
+  --tint: #e6f0fa;
+}
+.ra button.ra-tile-checklist {
+  --tone: #4f6b0c;
+  --tint: #eef4dc;
+}
+.ra button.ra-tile-responses {
+  --tone: #4a4fa3;
+  --tint: #eaebf8;
+}
+.ra button.ra-tile-missing {
+  --tone: #8a4b08;
+  --tint: #fbeedd;
+}
+.ra button.ra-tile-duplicates {
+  --tone: #7a2e8e;
+  --tint: #f5e8f8;
+}
+.ra button.ra-tile-identity {
+  --tone: #a8325a;
+  --tint: #fbe9ef;
+}
+.ra button.ra-tile-flow {
+  --tone: #1f5fa8;
+  --tint: #e6eefa;
 }
 .ra button.ra-tile-template {
   --tone: #0b4b66;
@@ -1125,18 +1215,47 @@
 .ra-tags:empty {
   display: none;
 }
-.ra .ra-tags button {
-  border: 1px solid #c84c0e;
+.ra-tag {
+  position: relative;
+}
+.ra-tag .ra-select {
+  min-width: 0;
+}
+.ra .ra-tag .ra-select > button {
+  gap: 0.375rem;
+  min-height: 0;
+  padding: 0.25rem 0.75rem;
+  border-color: #c84c0e;
   border-radius: 999px;
   background: #fbeee8;
   color: #a83f0b;
-  font: inherit;
   font-size: 0.875rem;
-  padding: 0.25rem 0.75rem;
-  cursor: pointer;
 }
-.ra-tags span {
+.ra .ra-tag .ra-select > button:disabled {
+  opacity: 0.6;
+}
+.ra-tag button > span:first-child {
   color: #505a5f;
+}
+/* Both open over the thread, right under the tag. */
+.ra-tag .ra-select ul {
+  width: max-content;
+  max-width: 20rem;
+}
+.ra-tag .ra-select li {
+  white-space: normal;
+}
+.ra-tag-dates {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: 24rem;
+}
+.ra-tag-dates .ra-bubble {
+  max-width: none;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
 }
 .ra-waiting {
   display: flex;
@@ -1318,6 +1437,69 @@
 .ra .ra-bell-button:hover,
 .ra .ra-bell-button[aria-expanded="true"] {
   background: #fbeee8;
+}
+.ra-top .ra-ai-usage {
+  order: 2;
+  margin-left: auto;
+}
+.ra-top .ra-ai-usage + .ra-bell {
+  margin-left: 0;
+}
+.ra .ra-popup.ra-popup-compact {
+  width: min(56rem, calc(100vw - 2rem));
+  height: auto;
+  max-height: calc(100vh - 3rem);
+  border-radius: 0.5rem;
+}
+.ra-popup > .ra-ai-usage-body {
+  min-height: 0;
+  overflow: auto;
+  padding: 1rem;
+}
+.ra-usage-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.ra .ra-usage-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+.ra-usage-figures > div {
+  border: 1px solid #d6d5d4;
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+.ra-usage-figures dt {
+  font-size: 0.875rem;
+  color: #505a5f;
+}
+.ra-usage-figures dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #0b4b66;
+  font-variant-numeric: tabular-nums;
+}
+.ra-usage-scroll {
+  overflow-x: auto;
+}
+.ra .ra-usage tbody tr:hover {
+  background: none;
+}
+.ra .ra-usage tfoot :is(th, td) {
+  border-top: 2px solid #d6d5d4;
+  font-weight: 700;
+}
+.ra .ra-usage :is(th, td):not(:first-child) {
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 641px) {
+  .ra .ra-usage :is(th, td):not(:first-child) {
+    text-align: right;
+  }
 }
 .ra-bell-count {
   min-width: 1.35rem;

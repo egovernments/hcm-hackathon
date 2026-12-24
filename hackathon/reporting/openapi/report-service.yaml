@@ -1615,6 +1615,7 @@ paths:
                             - { kind: format, key: format, labelCode: HCM_CHAT_FIELD_FORMAT, required: true, default: XLSX, options: [{ code: XLSX, text: Excel }, { code: CSV, text: CSV }, { code: PDF, text: PDF }] }
                             - { kind: timezone, key: timezone, labelCode: HCM_CHAT_FIELD_TIMEZONE, required: false, default: UTC }
                       createdAt: '2026-12-23T08:11:02Z'
+                    budget: { usedTokensToday: 52000, dailyTokens: 2000000 }
                 answerForm:
                   summary: Preview with buttons
                   value:
@@ -1691,6 +1692,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/ChatMessageConflict' }
         '500': { $ref: '#/components/responses/InternalError' }
+        '429': { $ref: '#/components/responses/AiQuotaExceeded' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /insights/_search:
@@ -2010,7 +2012,7 @@ paths:
                           historyVisibility: SCOPE
                         boundaryRoots:
                           - { code: BND_PROVINCE_A, type: PROVINCE }
-                        features: [SCHEDULE, SHARE, CHAT]
+                        features: [SCHEDULE, SHARE, CHAT, AUDIT]
                         templates: [COVERAGE_BY_BOUNDARY, STOCK_MOVEMENTS, STOCK_RECONCILIATION, USER_PERFORMANCE]
                         formats: [XLSX, CSV, PDF]
                         channels: [IN_APP, EMAIL]
@@ -2136,6 +2138,67 @@ paths:
                         outcome: REFUSED
                         reasonCode: OUT_OF_SCOPE
                     totalCount: 3
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /meta/usage/_search:
+    post:
+      tags: [Meta]
+      operationId: searchUsage
+      summary: Search AI usage
+      description: Needs the `AUDIT` feature. Totals of model calls for the caller's scope key, grouped by `groupBy`, highest cost first. Holds no prompt or chat text.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UsageSearchRequest' }
+            examples:
+              byUser:
+                summary: Usage per user over one day
+                value:
+                  RequestInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-usage-01 }
+                  criteria:
+                    tenantId: demo
+                    contextId: CMP-DEMO-01
+                    groupBy: USER
+                    from: '2026-12-21T00:00:00Z'
+                    to: '2026-12-22T00:00:00Z'
+                  limit: 20
+                  offset: 0
+      responses:
+        '200':
+          description: One page of usage totals.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UsageSearchResponse' }
+              examples:
+                byUser:
+                  summary: Two users
+                  value:
+                    ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-usage-01, resMsgId: res-usage-01, status: successful }
+                    items:
+                      - key: 00000000-0000-4000-8000-000000000001
+                        calls: 12
+                        inputTokens: 48000
+                        outputTokens: 3600
+                        cacheReadTokens: 30000
+                        cacheWriteTokens: 6000
+                        costEstimate: 0.42
+                        fallbackCalls: 0
+                        failedCalls: 1
+                        refusedCalls: 0
+                      - key: 00000000-0000-4000-8000-000000000002
+                        calls: 3
+                        inputTokens: 9000
+                        outputTokens: 700
+                        cacheReadTokens: 0
+                        cacheWriteTokens: 3000
+                        costEstimate: 0.08
+                        fallbackCalls: 1
+                        failedCalls: 0
+                        refusedCalls: 2
+                    totalCount: 2
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -2464,7 +2527,7 @@ components:
                     description: Use a new idempotencyKey for a new request.
                     params: { idempotencyKey: ui-run-coverage-a1-01 }
     ChatMessageConflict:
-      description: The session was closed, or the idempotency key was used before with a different body. Not retryable as sent.
+      description: The session was closed, the idempotency key was used before with a different body, or another chat turn of the same user is still running. Only `CHAT_TURN_IN_PROGRESS` is retryable, after `retryAfterSeconds`.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -2487,6 +2550,15 @@ components:
                     message: This request key was already used for a different request.
                     description: Use a new idempotencyKey for a new request.
                     params: { idempotencyKey: ui-chat-msg-01 }
+            chatTurnInProgress:
+              summary: A second message while the first is still being answered
+              value:
+                ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-error-23, resMsgId: res-error-23, status: failed, correlationId: corr-demo-409f }
+                Errors:
+                  - code: CHAT_TURN_IN_PROGRESS
+                    message: The assistant is still answering your last message.
+                    description: Try again in a moment.
+                    params: { retryAfterSeconds: '2' }
     RunStateConflict:
       description: The run is not in a state that allows this action. Not retryable until the state changes.
       content:
@@ -2541,6 +2613,30 @@ components:
                     message: Something went wrong.
                     description: Quote the correlation id when reporting this.
                     params: { correlationId: corr-demo-500a }
+    AiQuotaExceeded:
+      description: An AI usage limit is reached. Retry after `retryAfterSeconds`, or open a new session for `SESSION_TURNS`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          examples:
+            userDailyTokens:
+              summary: The caller used their daily AI budget
+              value:
+                ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-error-30, resMsgId: res-error-30, status: failed, correlationId: corr-demo-429a }
+                Errors:
+                  - code: AI_QUOTA_EXCEEDED
+                    message: You have used today's assistant limit.
+                    description: You can still use the report catalogue. The limit resets tomorrow.
+                    params: { limit: USER_DAILY_TOKENS, retryAfterSeconds: '36000' }
+            sessionTurns:
+              summary: The session reached its turn limit
+              value:
+                ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-error-31, resMsgId: res-error-31, status: failed, correlationId: corr-demo-429b }
+                Errors:
+                  - code: AI_QUOTA_EXCEEDED
+                    message: This chat is too long.
+                    description: Start a new chat to continue.
+                    params: { limit: SESSION_TURNS }
     ServiceUnavailable:
       description: A dependency is unavailable. Retryable with backoff.
       content:
@@ -2690,6 +2786,7 @@ components:
         - LARGE_REPORT_NOT_ACKNOWLEDGED
         - IDEMPOTENCY_KEY_CONFLICT
         - SESSION_CLOSED
+        - CHAT_TURN_IN_PROGRESS
         - RUN_NOT_READY
         - RUN_NOT_CANCELLABLE
         - FILE_EXPIRED
@@ -2698,6 +2795,7 @@ components:
         - FILESTORE_UNAVAILABLE
         - SCOPE_SOURCE_UNAVAILABLE
         - ASSISTANT_UNAVAILABLE
+        - AI_QUOTA_EXCEEDED
         - EXPORT_FAILED
         - NOTIFICATION_FAILED
         - INTERNAL_ERROR
@@ -3688,6 +3786,14 @@ components:
       properties:
         ResponseInfo: { $ref: '#/components/schemas/ResponseInfo' }
         message: { $ref: '#/components/schemas/ChatMessage' }
+        budget: { $ref: '#/components/schemas/AiBudget' }
+    AiBudget:
+      type: object
+      description: The caller's own AI use today, in tokens. `dailyTokens` 0 means no limit.
+      required: [usedTokensToday, dailyTokens]
+      properties:
+        usedTokensToday: { type: integer, format: int64, minimum: 0 }
+        dailyTokens: { type: integer, format: int64, minimum: 0 }
 
     InsightCard:
       type: object
@@ -4065,6 +4171,46 @@ components:
           type: array
           items: { $ref: '#/components/schemas/AuditEvent' }
         totalCount: { $ref: '#/components/schemas/TotalCount' }
+    UsageSearchRequest:
+      type: object
+      required: [RequestInfo, criteria]
+      properties:
+        RequestInfo: { $ref: '#/components/schemas/RequestInfo' }
+        criteria:
+          type: object
+          required: [tenantId, contextId, groupBy]
+          properties:
+            tenantId: { $ref: '#/components/schemas/TenantId' }
+            contextId: { $ref: '#/components/schemas/ContextId' }
+            groupBy: { type: string, enum: [USER, SESSION, DAY, MODEL, TASK] }
+            userUuid: { $ref: '#/components/schemas/Uuid' }
+            from: { type: string, format: date-time }
+            to: { type: string, format: date-time }
+        limit: { $ref: '#/components/schemas/Limit' }
+        offset: { $ref: '#/components/schemas/Offset' }
+    UsageRow:
+      type: object
+      required: [key, calls, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costEstimate, fallbackCalls, failedCalls, refusedCalls]
+      properties:
+        key: { type: string, maxLength: 250, description: "User uuid, session id, day (yyyy-MM-dd, UTC), model or task, by `groupBy`." }
+        calls: { type: integer, format: int64, minimum: 0, description: "Model calls made, one per model tried." }
+        inputTokens: { type: integer, format: int64, minimum: 0 }
+        outputTokens: { type: integer, format: int64, minimum: 0 }
+        cacheReadTokens: { type: integer, format: int64, minimum: 0 }
+        cacheWriteTokens: { type: integer, format: int64, minimum: 0 }
+        costEstimate: { type: number, format: double, minimum: 0, description: "US dollars, from the configured price table at the time of each call." }
+        fallbackCalls: { type: integer, format: int64, minimum: 0 }
+        failedCalls: { type: integer, format: int64, minimum: 0, description: "Model calls that failed. Calls refused by a limit are not counted here." }
+        refusedCalls: { type: integer, format: int64, minimum: 0, description: "Calls refused by an AI usage limit before any model was called. Not counted in `calls`." }
+    UsageSearchResponse:
+      type: object
+      required: [ResponseInfo, items, totalCount]
+      properties:
+        ResponseInfo: { $ref: '#/components/schemas/ResponseInfo' }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/UsageRow' }
+        totalCount: { $ref: '#/components/schemas/TotalCount' }
 
     ExecuteRunRequest:
       type: object
@@ -4135,6 +4281,7 @@ x-error-catalogue:
   - { code: LARGE_REPORT_NOT_ACKNOWLEDGED, httpStatus: 400, retryable: false, meaning: "The estimate is above warnRows and acknowledgeLarge was not sent." }
   - { code: IDEMPOTENCY_KEY_CONFLICT, httpStatus: 409, retryable: false, meaning: "The idempotency key was used before with a different body." }
   - { code: SESSION_CLOSED, httpStatus: 409, retryable: false, meaning: "The chat session was closed after a time without messages. Open a new session and send the message there with a new idempotency key." }
+  - { code: CHAT_TURN_IN_PROGRESS, httpStatus: 409, retryable: true, meaning: "Another chat turn of this user is still running. Retry after it ends. params.retryAfterSeconds says when to try again." }
   - { code: RUN_NOT_READY, httpStatus: 409, retryable: false, meaning: "The run has no files yet or did not complete." }
   - { code: RUN_NOT_CANCELLABLE, httpStatus: 409, retryable: false, meaning: "The run has already finished." }
   - { code: FILE_EXPIRED, httpStatus: 410, retryable: false, meaning: "The run's files were removed by retention." }
@@ -4143,6 +4290,7 @@ x-error-catalogue:
   - { code: FILESTORE_UNAVAILABLE, httpStatus: 503, retryable: true, meaning: "The file store or object store is unreachable." }
   - { code: SCOPE_SOURCE_UNAVAILABLE, httpStatus: 503, retryable: true, meaning: "A source needed to resolve scope is down and no cached value exists." }
   - { code: ASSISTANT_UNAVAILABLE, httpStatus: 503, retryable: true, meaning: "The model failed after one retry and the fallback model." }
+  - { code: AI_QUOTA_EXCEEDED, httpStatus: 429, retryable: true, meaning: "An AI usage limit is reached. params.limit is USER_DAILY_TOKENS, SESSION_TURNS or TENANT_MONTHLY_COST; params.retryAfterSeconds says when it resets. SESSION_TURNS resets only in a new session. Reports outside the chat still work." }
   - { code: EXPORT_FAILED, httpStatus: 500, retryable: true, meaning: "Run failure code only, never an HTTP error. A part failed after its retries; partial files were removed." }
   - { code: NOTIFICATION_FAILED, httpStatus: 500, retryable: true, meaning: "Delivery status code only, never an HTTP error. A notification channel failed; the share can be re-sent." }
   - { code: INTERNAL_ERROR, httpStatus: 500, retryable: false, meaning: "Unexpected error. params.correlationId links to the logs." }

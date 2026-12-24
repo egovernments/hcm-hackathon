@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HeaderComponent } from "@egovernments/digit-ui-components";
+import AiUsageButton from "../../../components/ReportAssistant/AiUsageButton";
 import AssistantTabs, { focusTab } from "../../../components/ReportAssistant/AssistantTabs";
 import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
 import ErrorNote from "../../../components/ReportAssistant/live/ErrorNote";
@@ -10,6 +11,7 @@ import Greeting from "../../../components/ReportAssistant/live/Greeting";
 import InsightsPanel from "../../../components/ReportAssistant/live/InsightsPanel";
 import LiveChat from "../../../components/ReportAssistant/live/LiveChat";
 import LivePopup from "../../../components/ReportAssistant/live/LivePopup";
+import OutageView from "../../../components/ReportAssistant/live/OutageView";
 import { newKey } from "../../../components/ReportAssistant/live/ReportPane";
 import RerunForm from "../../../components/ReportAssistant/live/RerunForm";
 import ShareForm from "../../../components/ReportAssistant/live/ShareForm";
@@ -28,10 +30,10 @@ import { askedCampaign, findReport, pickContext, withOpened, withPicked } from "
 import { chooseFollowUp } from "../../../services/reportAssistant/greeting";
 import { saveBlob } from "../../../services/reportAssistant/files";
 import { shareWith } from "../../../services/reportAssistant/people";
-import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAssistant/liveData";
+import { notificationRows, runToJob, scheduleToJob, toSchedule } from "../../../services/reportAssistant/liveData";
 import { NO_RUNS, readRows, refreshRuns } from "../../../services/reportAssistant/pages";
 import { createReportClient, session } from "../../../services/reportAssistant/reportService";
-import { ACTIVE_STATUSES, labelOf, templateName } from "../../../services/reportAssistant/reportSpec";
+import { ACTIVE_STATUSES, templateName } from "../../../services/reportAssistant/reportSpec";
 
 const RUN_POLL_MS = 3000;
 const COVERAGE = "COVERAGE_BY_BOUNDARY";
@@ -111,11 +113,7 @@ const Campaign = ({ client: service, context, contexts, heading, onCampaign, ope
   const running = jobs.filter((job) => job.state === "running").length;
   const scheduled = reports.data?.schedules.length || 0;
   const counts = { all: total + scheduled, scheduled, running, history: total - running };
-  const notifications = (inbox.data?.notifications || []).map((item) => ({
-    ...item,
-    titleCode: labelOf(t, item.titleCode),
-    createdAt: new Date(item.createdAt).toLocaleString(locale.replace("_", "-")),
-  }));
+  const notifications = notificationRows(t, inbox.data?.notifications, locale);
 
   const attempt = async (action) => {
     setFailure(null);
@@ -251,6 +249,7 @@ const Campaign = ({ client: service, context, contexts, heading, onCampaign, ope
         <p className="ra-note">
           {context.campaignStartDate} → {context.campaignEndDate}
         </p>
+        <AiUsageButton client={client} context={context} me={session().user.uuid} />
         <NotificationBell
           notifications={notifications}
           subjectOf={(item) => jobs.find((job) => job.id === item.objectRef.id)?.name || item.text}
@@ -414,6 +413,7 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
   const { data, error, loading, reload } = useContexts(client, tenantId);
   const contexts = data?.contexts || [];
   const context = pickContext(contexts, asked);
+  const outage = Boolean(error) && !data;
   // Without a state, so that a reload does not open an earlier notification's report again.
   const pick = (contextId) => navigate({ search: withPicked(search, contextId) }, { replace: true, state: null });
   useEffect(() => {
@@ -449,10 +449,11 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
   return (
     <div className="ra">
       <div className="ra-main">
-        {!context && <div className="ra-top">{heading}</div>}
+        {!context && !outage && <div className="ra-top">{heading}</div>}
         {loading && <p role="status">{t(RA.CAMPAIGNS_LOADING)}</p>}
         <ErrorNote error={error} onRetry={reload} />
         <ErrorNote error={failure} />
+        {outage && <OutageView client={client} tenantId={tenantId} heading={heading} />}
         {data && !contexts.length && <p className="ra-note">{t(RA.NO_CAMPAIGNS)}</p>}
         {contexts.length > 0 && !context && (
           <section className="ra-panel" aria-label={t(RA.CAMPAIGN)}>

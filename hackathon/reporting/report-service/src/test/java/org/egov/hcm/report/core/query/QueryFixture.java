@@ -31,7 +31,7 @@ final class QueryFixture {
     static final ClickHouseAnalyticsStore STORE = AnalyticsTestStore.store(Duration.ofSeconds(20), 10_000);
     static final ProjectTree TREE = new ProjectTree(new ProjectTree.Tables("rpt_project", "rpt_project_address"));
     static final ScopeResolver SCOPES = new ScopeResolver(new ProjectTreeScope(TestPlatformDb.directory(TestPlatformDb.url()),
-            STORE, CONFIG, TREE), CONFIG, Duration.ZERO, Duration.ZERO, 100, Duration.ofSeconds(30));
+            STORE, CONFIG, TREE), CONFIG, Duration.ZERO, Duration.ZERO, 100, Duration.ZERO, Duration.ofSeconds(30));
     static final SpecResolver SPECS = new SpecResolver(CONFIG, SCOPES, "UTC");
     static final Map<String, String> TABLES = Map.of("individual", "unifyhack_workspace.rpt_individual",
             "coverage-targets", "unifyhack_workspace.rpt_project_target", "coverage-reached", "unifyhack_workspace.rpt_combined_child_report",
