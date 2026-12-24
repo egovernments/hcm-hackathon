@@ -17,7 +17,7 @@ const SAME = "";
 const ALL = "*";
 
 /** The choices of a report, to change before it runs. */
-const Choices = ({ client, context, spec, template, areas, onCreate, onSchedule }) => {
+const Choices = ({ client, context, spec, template, areas, weekly, onCreate, onSchedule }) => {
   const { t } = useTranslation();
   const last = spec.filters?.date_range;
   const cycles = spec.filters?.cycle?.values || [];
@@ -51,6 +51,10 @@ const Choices = ({ client, context, spec, template, areas, onCreate, onSchedule 
   // Agreeing to a large report counts only for the figures it was given for.
   const agreed = Boolean(shown) && accepted === shown;
   const blocked = !shown || (Boolean(advisory) && (!advisory.continueAllowed || !agreed));
+
+  const ended = isOver(context.campaignEndDate);
+  const { campaignEndDate: until } = context;
+  const everyWeek = weekly && { repeat: "week", ...(until && !ended && { until }) };
 
   const act = async (action) => {
     setBusy(true);
@@ -142,7 +146,9 @@ const Choices = ({ client, context, spec, template, areas, onCreate, onSchedule 
         downloadLabel={RA.RUN_NOW}
         pdfLimit={rowLimitOf(context, "PDF")}
         canSchedule={context.features.includes("SCHEDULE")}
-        ended={isOver(context.campaignEndDate)}
+        ended={ended}
+        initialFormat={weekly ? spec.format?.toLowerCase() : undefined}
+        initialSchedule={everyWeek || undefined}
         latestEnd={failure?.params?.latestEndDate}
         onDownload={(format) => act(() => onCreate(specFor(format.toUpperCase()), agreed))}
         onSchedule={(when, format, form) => act(() => onSchedule(specFor(format.toUpperCase()), form))}
@@ -154,6 +160,7 @@ const Choices = ({ client, context, spec, template, areas, onCreate, onSchedule 
 /**
  * The area, cycle and dates of a report to check or change, with its file type and when to run it, before anything runs.
  * The report is a run's `spec`, or one the service holds under its `specRef`. Its name is its template's unless given.
+ * `weekly` opens the schedule form with every week chosen.
  */
 const RerunForm = ({ title, name, onClose, locale, spec, ...props }) => {
   const { client, context } = props;
@@ -184,6 +191,7 @@ const shared = {
   client: PropTypes.object.isRequired,
   context: PropTypes.object.isRequired,
   spec: PropTypes.object.isRequired,
+  weekly: PropTypes.bool,
   onCreate: PropTypes.func.isRequired,
   onSchedule: PropTypes.func.isRequired,
 };
