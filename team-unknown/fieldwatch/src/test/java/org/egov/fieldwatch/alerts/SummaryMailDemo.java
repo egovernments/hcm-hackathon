@@ -36,7 +36,7 @@ import org.springframework.web.util.HtmlUtils;
 /**
  * Shows our emails on this computer only, with a throw-away database and MADE-UP flags. Nothing is really sent: a page at
  * http://localhost:8100 stands in for the mail service. One button moves the clock to the next 07:00 or 19:00, for the daily summary. The other
- * shows in two minutes how a flag that nobody opens is reported.
+ * shows the email about new high flags.
  */
 public final class SummaryMailDemo {
     private static final LocalDateTime START = LocalDateTime.parse("2026-01-15T07:00");
@@ -134,14 +134,14 @@ public final class SummaryMailDemo {
         left = 0;
     }
 
-    /** One flag of each severity is raised, and nobody opens it. */
+    /** Two high flags, a medium and a low one are raised, and nobody opens them. Only the high ones make an email. */
     private void live() {
         startOver();
         Inbox.clock = START.withHour(10);
-        for (String severity : List.of("high", "medium", "low")) {
+        for (String severity : List.of("high", "high", "medium", "low")) {
             raise(rules.rules().stream().filter(r -> r.severity().equals(severity)).findFirst().orElseThrow().id(), "d1/b1/a1/", 1, 27, 20);
         }
-        left = 130;
+        left = 40;
         send();
     }
 
@@ -207,7 +207,7 @@ public final class SummaryMailDemo {
                 <p>Demo with made-up flags. This page stands in for the mail service, so nothing is really sent.</p>
                 <div class="bar"><p>Clock: <b>""").append(CLOCK.format(Inbox.clock)).append("</b> (India)</p>")
                 .append("<form method=post action=/next><button class=go>Go to ").append(next).append("</button></form> ")
-                .append("<form method=post action=/live><button class=go>Show it live: a flag nobody opens (2 minutes)</button></form> ")
+                .append("<form method=post action=/live><button class=go>Show it live: new flags come in</button></form> ")
                 .append("<form method=post action=/again><button>Start over</button></form></div>");
         if (left > 0) page.append("<meta http-equiv=refresh content=5><p>Live for ").append(left).append(" more seconds. This page refreshes by itself.</p>");
         if (Inbox.MAILS.isEmpty()) page.append("<p>No mail yet.</p>");

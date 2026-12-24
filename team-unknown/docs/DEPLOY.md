@@ -68,7 +68,7 @@ cd team-unknown/docs
    # demo: flags are reported after 30 seconds, 1 or 2 minutes. A real campaign takes production: 12, 24 or 48 hours.
    FIELDWATCH_ENVIRONMENT=demo
    # Emails: HCM's Kafka cannot be reached from the sandbox, so the engine sends to a mail server itself. Leave the host empty for no emails.
-   # The first start with it also sends the alerts that have been waiting, one email for each high flag.
+   # Only field supervisors get emails, and only about new high flags. The first start with it also sends those that have been waiting.
    FIELDWATCH_SMTP_HOST=<mail server, such as smtp.example.org>
    FIELDWATCH_SMTP_PORT=587
    FIELDWATCH_SMTP_USERNAME=<its user>
