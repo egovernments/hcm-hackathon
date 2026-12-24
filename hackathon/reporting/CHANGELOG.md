@@ -113,6 +113,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Chat: one step at a time
 - The chat no longer picks Excel by itself: until the user names a file type, its buttons carry the types to choose from (`formats`).
+- A report without rows, a very large report and a refusal each come with choices for what to do next. `REPORT_CHAT_LEVEL_TRIES` caps the search for an area type that has rows.
+- "Who has not synced their device?" is offered for the report of unsynced devices.
+- The chat's own sentences are in English, French and Portuguese.
 - A preview offers two actions at most: create it, and schedule it (or save it as a template when the role cannot schedule).
 
 ### Chat: past reports by asking

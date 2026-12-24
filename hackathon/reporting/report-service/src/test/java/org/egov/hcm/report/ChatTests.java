@@ -211,7 +211,24 @@ class ChatTests {
         JsonNode message = say(national, session, "only coverage below zero");
         assertThat(message.at("/preview/spec/sheets/0/rowFilter/column").asString()).isEqualTo("coverage_pct");
         assertThat(message.at("/preview/estimate/rows").asInt()).isZero();
+        assertThat(message.at("/actions/0/options/0/text").asString()).isEqualTo("Keep all rows, whatever the value");
+        assertThat(message.get("actions").size()).isEqualTo(1);
         assertThat(message.at("/preview/query").asString()).contains("WHERE _c").doesNotContain("north");
+    }
+
+    @Test
+    void aReportWithoutRowsOffersAWiderOne() throws Exception {
+        String session = open(national);
+        model("propose_report", coverage("template_code", "BENEFICIARY_LIST", "filters", List.of(filter("cycle", List.of("99"))),
+                "sheets", List.of(), "format", null));
+        JsonNode message = say(national, session, "children in cycle 99");
+        assertThat(message.get("text").asString()).startsWith("Nothing matches this report.");
+        assertThat(message.at("/actions/0/options").findValuesAsString("text")).containsExactly("Use all cycles");
+        assertThat(message.at("/actions/0/kind").asString()).isEqualTo("choice");
+
+        model("propose_report", coverage("filters", List.of(filter("boundary_level", List.of("VILLAGE"))), "sheets", List.of(), "format", null));
+        JsonNode other = say(national, session, "coverage by village");
+        assertThat(other.at("/actions/0/options/0/text").asString()).isEqualTo("Show it by this area type: Country");
     }
 
     @Test
@@ -276,6 +293,7 @@ class ChatTests {
         assertThat(message.get("type").asString()).isEqualTo("refusal");
         assertThat(message.get("refusalReason").asString()).isEqualTo("OUT_OF_SCOPE");
         assertThat(message.get("text").asString()).doesNotContain("N_D2").contains("River District");
+        assertThat(message.at("/actions/0/options").findValuesAsString("text")).containsExactly("River District");
         assertThat(jdbc.sql("SELECT count(*) FROM audit_event WHERE object_id = :id AND action = 'CHAT_TURN' AND outcome = 'REFUSED'")
                 .param("id", session).query(Long.class).single()).isEqualTo(1);
     }
@@ -344,6 +362,7 @@ class ChatTests {
                 .andExpect(status().isOk())).get("message");
         assertThat(sent.getLast().get("message").asString()).isEqualTo("Stock");
         assertThat(refused.get("text").asString()).isEqualTo("The reports I have cannot show that.");
+        assertThat(refused.at("/actions/0/options").findValuesAsString("text")).contains("Which area has the lowest coverage?");
         model("refuse", Map.of("reason", "OFF_TOPIC", "text", "I only help with reports."));
         body(send(national, session, Map.of("reply", Map.of("actionId", form, "values",
                 Map.of("date_range", Map.of("from", "2026-01-01", "to", "2026-01-10"))))).andExpect(status().isOk()));

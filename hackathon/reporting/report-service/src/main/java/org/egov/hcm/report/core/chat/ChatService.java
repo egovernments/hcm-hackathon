@@ -3,6 +3,7 @@ package org.egov.hcm.report.core.chat;
 import org.egov.hcm.report.core.template.TemplateService;
 import org.egov.hcm.report.model.TemplateSearchRequestCriteria;
 import org.egov.hcm.report.model.TemplateVisibility;
+import java.text.NumberFormat;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -14,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -22,7 +24,9 @@ import org.egov.hcm.report.adapter.projecttree.BoundaryChildren;
 import org.egov.hcm.report.core.Idempotency;
 import org.egov.hcm.report.core.audit.Audit;
 import org.egov.hcm.report.core.config.Messages;
+import org.egov.hcm.report.core.config.TemplateCatalog.FilterRef;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterType;
+import org.egov.hcm.report.core.config.TemplateCatalog.Layout;
 import org.egov.hcm.report.core.config.TemplateCatalog.Output;
 import org.egov.hcm.report.core.config.TemplateCatalog.Template;
 import org.egov.hcm.report.core.insight.InsightService;
@@ -51,6 +55,7 @@ import org.egov.hcm.report.model.ChoiceAction;
 import org.egov.hcm.report.model.ChoiceOption;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.model.Feature;
+import org.egov.hcm.report.model.FilterValue;
 import org.egov.hcm.report.model.FormAction;
 import org.egov.hcm.report.model.FormField;
 import org.egov.hcm.report.model.PreviewResult;
@@ -90,18 +95,9 @@ public class ChatService {
     private static final int MAX_AREAS_SHOWN = 50;
     private static final String DATES = "date_range";
     private static final String SENTENCE = "HCM_CHAT_";
-    private static final String REWORD = "I did not understand that. Which report do you need, and for which area?";
 
-    private static final Map<String, SuggestedQuestion> QUESTIONS = Map.of(
-            "COVERAGE_BY_BOUNDARY", new SuggestedQuestion("HCM_CHAT_SUGGEST_LOWEST_COVERAGE", "Which area has the lowest coverage?"),
-            "STOCK_RECONCILIATION", new SuggestedQuestion("HCM_CHAT_SUGGEST_STOCK", "Show the stock balance of each facility."),
-            "SYNC_STATUS", new SuggestedQuestion("HCM_CHAT_SUGGEST_SYNC", "Who has not synced their device?"));
-
-    private static final Map<RefusalReason, String> REFUSALS = Map.of(
-            RefusalReason.PERSONAL_DATA, "I cannot show data about individual people for your role. I can show totals instead.",
-            RefusalReason.OFF_TOPIC, "I can only help with reports about this campaign.",
-            RefusalReason.UNSUPPORTED, "The reports I have cannot show that.",
-            RefusalReason.FEATURE_NOT_ALLOWED, "Your role may not run that report.");
+    private static final Map<String, String> QUESTIONS = Map.of("COVERAGE_BY_BOUNDARY", "SUGGEST_LOWEST_COVERAGE",
+            "STOCK_RECONCILIATION", "SUGGEST_STOCK", "UNSYNCED_DEVICES", "SUGGEST_SYNC");
 
     public record Opened(Session session, List<Card> cards, List<SuggestedQuestion> questions) {
     }
@@ -173,10 +169,22 @@ public class ChatService {
         if (!session.requestHash().equals(hash)) {
             throw Idempotency.conflict(request.getIdempotencyKey());
         }
-        Set<String> runnable = tools.templates(scope).stream().map(Template::code).collect(Collectors.toSet());
         return new Opened(session, settings.cards() == 0 ? List.of() : insights.top(scope, null, false, false, settings.cards(), 0).items(),
-                QUESTIONS.entrySet().stream().filter(q -> runnable.contains(q.getKey())).sorted(Map.Entry.comparingByKey())
-                        .map(Map.Entry::getValue).toList());
+                questions(scope, session));
+    }
+
+    private List<SuggestedQuestion> questions(ResolvedScope scope, Session session) {
+        return tools.templates(scope).stream().map(Template::code).filter(QUESTIONS::containsKey).sorted().map(QUESTIONS::get)
+                .map(code -> new SuggestedQuestion(SENTENCE + code, words(session, code))).toList();
+    }
+
+    private List<Action> suggestions(ResolvedScope scope, Session session) {
+        return offer(questions(scope, session).stream().map(SuggestedQuestion::getText).toList());
+    }
+
+    private static List<Action> offer(List<String> texts) {
+        List<String> shown = texts.stream().map(text -> Grounding.plain(text, MAX_OPTION)).distinct().limit(MAX_OPTIONS).toList();
+        return shown.isEmpty() ? List.of() : List.of(choices(shown));
     }
 
     public History history(Identity identity, UUID id, int limit) {
@@ -329,7 +337,7 @@ public class ChatService {
                 problems.add("The call had a value that is not allowed.");
             }
         }
-        return new Outcome(message(session, TypeEnum.QUESTION, REWORD, List.of()), null, null);
+        return new Outcome(message(session, TypeEnum.QUESTION, words(session, "REWORD"), suggestions(scope, session)), null, null);
     }
 
     private Map<String, Object> facts(ResolvedScope scope, Session session, List<Turn> history, ReportSpec onScreen, String said) {
@@ -395,14 +403,17 @@ public class ChatService {
 
     private Outcome refusal(ResolvedScope scope, Session session, RefusalReason reason, String text, String sent) {
         String shown = Grounding.plain(text, MAX_TEXT);
+        List<Action> instead = suggestions(scope, session);
         if (reason == RefusalReason.OUT_OF_SCOPE) {
-            shown = Grounding.plain("That area is outside your assigned areas. I can report on " + named(scope, session,
-                    scope.codes().stream().sorted().limit(MAX_OPTIONS).toList(), scope.boundaryType()).stream().map(a -> a.get("name"))
-                    .collect(Collectors.joining(", ")) + ".", MAX_TEXT);
+            List<String> own = named(scope, session, scope.codes().stream().sorted().limit(MAX_OPTIONS).toList(), scope.boundaryType())
+                    .stream().map(a -> a.get("name")).toList();
+            shown = Grounding.plain(Messages.text(session.locale(), SENTENCE + "REFUSAL_OUT_OF_SCOPE",
+                    Map.of("areas", String.join(", ", own))), MAX_TEXT);
+            instead = offer(own);
         } else if (shown.isEmpty() || !Grounding.grounded(shown, sent)) {
-            shown = REFUSALS.get(reason);
+            shown = words(session, "REFUSAL_" + reason.getValue());
         }
-        return new Outcome(message(session, TypeEnum.REFUSAL, shown, List.of()).refusalReason(reason), null, null);
+        return new Outcome(message(session, TypeEnum.REFUSAL, shown, instead).refusalReason(reason), null, null);
     }
 
     private Outcome preview(Identity identity, ResolvedScope scope, Session session, ReportSpec spec) {
@@ -411,6 +422,8 @@ public class ChatService {
             spec.format(ReportFormat.fromValue(output(spec).formats().getFirst()));
         }
         PreviewResult preview = previews.preview(identity, json.convertValue(spec, RunnableSpec.class), null);
+        boolean tooLargeForFormat = preview.getAdvisory() != null && !Boolean.TRUE.equals(preview.getAdvisory().getContinueAllowed());
+        undecided |= tooLargeForFormat;
         List<ReportFormat> formats = undecided ? formats(spec, preview.getEstimate().getRows()) : List.of();
         if (undecided) {
             preview.getSpec().format(null);
@@ -419,14 +432,87 @@ public class ChatService {
         int parts = preview.getFilePlan().getParts();
         String text = Messages.text(session.locale(), SENTENCE + (undecided ? "PREVIEW" : "PREVIEW_FORMAT"), Map.of("rows", String.valueOf(rows),
                 "parts", String.valueOf(parts), "format", preview.getFilePlan().getFormat().getValue()));
-        if (preview.getAdvisory() != null) {
-            text = narrowDown(rows, Boolean.TRUE.equals(preview.getAdvisory().getContinueAllowed()));
-        }
         String ref = "chat-" + UUID.randomUUID();
+        if (rows == 0) {
+            return new Outcome(message(session, TypeEnum.PREVIEW, words(session, "EMPTY"), offer(wider(identity, scope, session, spec, preview.getSpec())))
+                    .preview(preview), preview.getSpec(), ref);
+        }
+        if (preview.getAdvisory() != null) {
+            List<Action> narrower = new ArrayList<>(List.of(button(ButtonActionCode.GENERATE_REPORT, ref, "GENERATE").formats(formats)));
+            narrower.addAll(offer(narrower(scope, session, spec)));
+            return new Outcome(message(session, TypeEnum.PREVIEW, large(session.locale(), rows), narrower).preview(preview), preview.getSpec(), ref);
+        }
         List<Action> actions = List.of(button(ButtonActionCode.GENERATE_REPORT, ref, "GENERATE").formats(formats),
                 scope.role().features().contains(Feature.SCHEDULE) ? button(ButtonActionCode.SCHEDULE, ref, "SCHEDULE").formats(formats)
                         : button(ButtonActionCode.SAVE_TEMPLATE, ref, "SAVE_TEMPLATE"));
         return new Outcome(message(session, TypeEnum.PREVIEW, text, actions).preview(preview), preview.getSpec(), ref);
+    }
+
+    static String large(String locale, int rows) {
+        Locale language = Locale.of(locale == null ? "en" : locale.split("[_-]", 2)[0]);
+        return Messages.text(locale, SENTENCE + "LARGE", Map.of("rows", NumberFormat.getIntegerInstance(language).format(rows)));
+    }
+
+    private List<String> narrower(ResolvedScope scope, Session session, ReportSpec spec) {
+        List<String> options = new ArrayList<>();
+        if (tools.templates(scope).stream().flatMap(t -> t.sheets().stream()).anyMatch(sheet -> sheet.layout() == Layout.AGGREGATE)) {
+            options.add(words(session, "TRY_SUMMARY"));
+        }
+        options.add(words(session, "TRY_ONE_AREA"));
+        if (filterOf(spec, FilterType.DATE_RANGE).isPresent()) {
+            options.add(words(session, "TRY_SOME_DATES"));
+        }
+        return options;
+    }
+
+    private List<String> wider(Identity identity, ResolvedScope scope, Session session, ReportSpec spec, ReportSpec shown) {
+        List<String> options = new ArrayList<>();
+        if (shown.getSheets().stream().anyMatch(sheet -> sheet.getRowFilter() != null)) {
+            options.add(words(session, "TRY_ALL_ROWS"));
+        } else {
+            levelWithRows(identity, scope, spec, shown).ifPresent(type -> options.add(Messages.text(session.locale(), SENTENCE + "TRY_LEVEL",
+                    Map.of("level", labels.labels(scope.tenantId(), session.locale(), List.of(type)).getOrDefault(type, type)))));
+        }
+        Map<String, FilterValue> asked = spec.getFilters() == null ? Map.of() : spec.getFilters();
+        if (filterOf(spec, FilterType.DATE_RANGE).filter(asked::containsKey).isPresent()) {
+            options.add(words(session, "TRY_ALL_DATES"));
+        }
+        if (filterOf(spec, FilterType.CYCLE).filter(asked::containsKey).isPresent()) {
+            options.add(words(session, "TRY_ALL_CYCLES"));
+        }
+        if (spec.getBoundaryCodes() != null && !spec.getBoundaryCodes().isEmpty()) {
+            options.add(words(session, "TRY_ALL_AREAS"));
+        }
+        return options.isEmpty() ? questions(scope, session).stream().map(SuggestedQuestion::getText).toList() : options;
+    }
+
+    private Optional<String> filterOf(ReportSpec spec, FilterType type) {
+        return config.template(spec.getTemplateCode()).stream().flatMap(t -> t.filters().stream()).map(FilterRef::key)
+                .filter(key -> config.filter(key).filter(f -> f.type() == type).isPresent()).findFirst();
+    }
+
+    private Optional<String> levelWithRows(Identity identity, ResolvedScope scope, ReportSpec spec, ReportSpec shown) {
+        String key = filterOf(spec, FilterType.BOUNDARY_LEVEL).orElse(null);
+        if (key == null) {
+            return Optional.empty();
+        }
+        FilterValue empty = shown.getFilters() == null ? null : shown.getFilters().get(key);
+        List<String> others = config.boundaryTypes().stream().skip(scope.level() - 1L)
+                .filter(type -> empty == null || empty.getValues() == null || !empty.getValues().contains(type)).limit(settings.levelTries()).toList();
+        for (String type : others) {
+            Map<String, FilterValue> filters = new LinkedHashMap<>(spec.getFilters() == null ? Map.of() : spec.getFilters());
+            filters.put(key, new FilterValue().values(List.of(type)));
+            try {
+                if (previews.preview(identity, json.convertValue(spec, RunnableSpec.class).filters(filters), null).getEstimate().getRows() > 0) {
+                    return Optional.of(type);
+                }
+            } catch (ReportException e) {
+                if (e.code() != ErrorCode.INVALID_SPEC && e.code() != ErrorCode.INVALID_REQUEST) {
+                    return Optional.empty();
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     private Output output(ReportSpec spec) {
@@ -512,11 +598,6 @@ public class ChatService {
         shown.message().setText(Grounding.plain(Messages.text(session.locale(), SENTENCE + "SAVED",
                 Map.of("name", found.saved().name())) + " " + shown.message().getText(), MAX_TEXT));
         return shown;
-    }
-
-    static String narrowDown(int rows, boolean continueAllowed) {
-        return String.format(Locale.ENGLISH, "That is about %,d rows, which is too big to work with comfortably. Shall we narrow it down? "
-                + "Tell me a district or a date range", rows) + (continueAllowed ? ", or create the full file anyway." : ".");
     }
 
     private Outcome answer(Identity identity, ResolvedScope scope, Session session, JsonNode input) {
