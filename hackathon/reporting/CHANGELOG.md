@@ -4,6 +4,13 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Your templates and team templates have their own tabs
+- The page has four tabs: My reports, Create a report, Your templates and Team templates. Create a report shows only the default reports. A template of a kind the page does not know is shown there too, so it is not lost.
+- Reports and templates are always cards; the dropdown on the page is gone. The chat keeps its dropdown.
+- An empty tab says how a template gets there and has a button to create a report.
+- A template just saved is on its tab at once, without a reload of the page.
+- In a narrow window the tabs share the width, on a phone two in a row.
+
 ### A report opens with a question
 - The window of a report no longer starts with "I have filled in the usual choices". A card asks something the report answers, such as "Who is falling behind?", and shows what the service found as small bars. Without a finding there are no bars and no figures.
 - Tiles such as "Only below 80%", and "Surprise me", start the questions in the chat with that choice made. Nothing is created before the summary there.

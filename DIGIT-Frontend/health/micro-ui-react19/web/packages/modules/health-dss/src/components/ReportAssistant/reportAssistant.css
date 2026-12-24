@@ -474,6 +474,9 @@
   color: #505a5f;
   padding: 2rem;
 }
+.ra .ra-empty button {
+  margin: 1rem auto 0;
+}
 /* On a phone each report becomes its own card. */
 @media (max-width: 640px) {
   .ra .ra-jobs thead {
@@ -1234,16 +1237,24 @@
   color: #c84c0e;
   cursor: pointer;
 }
-/* On a phone the two tabs share the width, so the second one is not cut off. */
-@media (max-width: 640px) {
-  .ra .digit-tab,
-  .ra .digit-tab-item,
+/* In a narrow window the tabs share the width, two in a row on a phone, so that none is cut off. */
+@media (max-width: 900px) {
+  .ra .digit-tab {
+    flex-wrap: wrap;
+  }
   .ra .digit-tab-list {
-    width: 100%;
+    flex: 1 1 8.5rem;
     min-width: 0;
   }
-  .ra .digit-tab-item {
-    flex: 1;
+  .ra-tabs .digit-tab .digit-tab-list .digit-tab-item {
+    width: 100%;
+    /* DIGIT writes the width of the widest name on every tab. */
+    min-width: 0 !important;
+    padding: 0.75rem 0.5rem;
+  }
+  .ra .ra-tabs .digit-tab .digit-tab-list .digit-tab-item .digit-tab-label {
+    white-space: normal;
+    text-align: center;
   }
 }
 /* The chat button shrinks to its icon, and opens up again when pointed at or focused. */
