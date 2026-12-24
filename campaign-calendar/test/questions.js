@@ -14,7 +14,25 @@ const campaigns = [
   make("i", "Deworming", HCM, ["D1"], "2027-03-20", "2027-03-22"),
 ];
 const districts = [["D1", "Ashwati", "North State"], ["D2", "Belur", "North State"], ["D3", "Sagara", "North State"], ["D4", "Kaveri", "South State"], ["D5", "Hampi", "South State"]].map(([code, name, state]) => ({ code, name, state }));
+/** What Child Health Trust may see: its own result with numbers, another's shared lesson in words and without a name, and two missed places. */
+const result = (x) => ({ org: null, percent: null, target: null, reached: null, cause: null, note: "", worked: "", tip: "", ...x });
+const learned = {
+  access: "shared", totals: { types: [{ key: "Polio", percent: 64, results: 5 }], districts: [{ key: "D2", percent: 70, results: 4 }], causes: [] },
+  results: [
+    result({ category: "Vitamin A", district: "D2", month: "2026-06", org: TRUST, percent: 61, target: 1000, reached: 610, level: "some", cause: "Transport", note: "No transport on two days", tip: "Arrange transport before the campaign starts." }),
+    result({ category: "Polio", district: "D3", month: "2026-08", level: "many", cause: "Weather", worked: "Evening visits", tip: "Choose drier dates, or keep spare days." }),
+    result({ category: "Deworming", district: "D1", month: "2026-05", org: TRUST, percent: 93, target: 500, reached: 465, level: "good" }),
+  ],
+  gaps: [
+    { key: "k1", category: "Vitamin A", district: "D2", month: "2026-06", missed: "Hill villages", cause: "Transport", org: TRUST, mine: true, cover: { id: "c", name: "Campaign c", org: TRUST, start: "2027-02-01", end: "2027-02-05" } },
+    { key: "k2", category: "Polio", district: "D3", month: "2026-08", missed: "Brick kiln settlements", cause: "Weather", org: null, mine: false, cover: null },
+  ],
+};
+/** Campaign a moved once. */
+const MOVED = { a: { moves: [{ from: ["2027-01-02", "2027-01-06"], to: ["2027-01-10", "2027-01-14"], on: "2026-12-20", reason: "Vaccines arrive late" }] } };
 export const context = {
+  moves: (c) => MOVED[c.id] ?? {},
+  learned, alerts: [{ id: "e1", title: "Suspected cholera", districts: ["D1"], day: "2026-12-21", message: "Report cases today" }],
   campaigns, districts, orgs: [HCM, TRUST, NET], me: TRUST, today: "2026-12-22", windowDays: 7, shown: [], here: null, find: districtFinder(districts), nameOf: (code) => districts.find((d) => d.code === code).name,
   overlaps: findOverlaps(campaigns, 7).map((o) => ({ ...o, joint: [], talking: [], settled: false, waiting: false, decision: null })), // a+b combine, c+d clash, e+f clash
 };
@@ -61,6 +79,17 @@ export const questions = [
   ["When is Campaign g?", plan({ check: "coming", name: "Campaign g" }), { rows: "g" }],
   ["Which campaign is the longest?", plan({ check: "coming", sort: "days", order: "most", take: 1 }), { rows: "d", says: ["18 days"] }],
   ["Which campaign starts next?", plan({ check: "coming", sort: "start", order: "fewest", take: 1 }), { rows: "a" }],
+  // earlier campaigns, missed places and emergencies
+  ["What went wrong with vitamin A in Belur last time?", plan({ check: "results", district: "Belur", category: "Vitamin A" }), { rows: "", says: ["1 result"], cells: ["61% reached", "Arrange transport"], not: ["Brick"] }],
+  ["What can we learn from earlier polio campaigns?", plan({ check: "results", category: "Polio" }), { rows: "", cells: ["many", "Evening visits", "Another organisation"] }],
+  ["Which places were missed in earlier campaigns?", plan({ check: "missed" }), { rows: "", says: ["2 places"], cells: ["Hill villages", "Campaign c", "Brick kiln settlements", "Nobody yet"] }],
+  ["Which missed places does nobody plan to cover yet?", plan({ check: "missed", open: true }), { rows: "", says: ["1 place"], cells: ["Brick kiln settlements"] }],
+  ["What is coming to the districts where places were missed?", plan({ check: "missed" }, { check: "coming", use: [1] }), { rows: "c d e f" }],
+  ["Is there an emergency in Ashwati?", plan({ check: "emergencies", district: "Ashwati" }), { rows: "a b c", says: ["Suspected cholera in Ashwati, since 21 Dec 2026"] }],
+  ["Are there any emergency alerts in Kaveri?", plan({ check: "emergencies", district: "Kaveri" }), { rows: "", says: ["no open emergency alert"] }],
+  ["Which campaigns are really running now?", plan({ check: "coming", progress: "running" }), { rows: "", says: ["No campaigns found", "running now"] }],
+  ["How do I send an emergency alert?", { kind: "help", topic: "emergency" }, { kind: "help", topic: "emergency" }],
+  ["How do I add the results of my campaign?", { kind: "help", topic: "results" }, { kind: "help", topic: "results" }],
   // about the calendar
   ["What does clash mean here?", { kind: "help", topic: "clash" }, { kind: "help", topic: "clash" }],
   ["What can you do?", { kind: "help", topic: "abilities" }, { kind: "help", topic: "abilities" }],
@@ -96,7 +125,7 @@ export const questions = [
   ["Create deworming in Kaveri from 1 to 3 June 2027 called Summer round", add({ category: "Deworming", districts: ["Kaveri"], start: "2027-06-01", end: "2027-06-03", name: "Summer round" }), { draft: { category: "Deworming", districts: ["D4"], start: "2027-06-01", end: "2027-06-03", name: "Summer round" } }],
   // what it cannot do
   ["Is Kaveri free from 1 to 5 June 2027 for polio, avoiding school exams?", { ...plan({ check: "dates", district: "Kaveri", category: "Polio", start: "2027-06-01", end: "2027-06-05" }), unused: ["avoiding school exams"] }, { free: "2027-06-01 2027-06-05", note: "school exams" }],
-  ["How many children were vaccinated in Belur?", { kind: "unsupported" }, { kind: "unsupported" }],
+  ["How much money was spent in Belur?", { kind: "unsupported" }, { kind: "unsupported" }],
   ["Cancel the polio campaign in Sagara", { kind: "read_only" }, { kind: "read_only" }],
   ["Who won the cricket world cup?", { kind: "unrelated" }, { kind: "unrelated" }],
 ];
@@ -108,6 +137,8 @@ export const searches = [
   ["Which campaigns start on a Monday?", "SELECT c.campaign_id, name FROM campaigns c JOIN calendar_days d ON d.day = c.start_date WHERE weekday = 'Monday' AND status <> 'cancelled'", { cells: ["Campaign c", "Campaign e", "Campaign g"], not: ["Campaign a", "Campaign b", "Campaign d", "Campaign f", "Campaign h", "Campaign i"] }],
   ["Which campaign covers the most districts?", "SELECT campaign_id, name, count(*) AS districts FROM campaigns JOIN campaign_districts USING (campaign_id) WHERE status <> 'cancelled' GROUP BY 1 ORDER BY 3 DESC LIMIT 1", { cells: ["Campaign c"], not: ["Campaign a", "Campaign d"] }],
   ["Which organisation works in more than one state?", "SELECT organisation FROM campaigns JOIN campaign_districts USING (campaign_id) WHERE status <> 'cancelled' GROUP BY 1 HAVING count(DISTINCT state) > 1", { cells: [TRUST], not: [HCM, NET] }],
+  ["How many people did our earlier campaigns reach in total?", "SELECT sum(people_reached) AS people_reached FROM past_results WHERE is_mine = 1", { cells: ["1075"] }],
+  ["Which campaigns changed their dates, and why?", "SELECT campaign_id, name, reason FROM date_changes JOIN campaigns USING (campaign_id)", { cells: ["Campaign a", "Vaccines arrive late"], not: ["Campaign c"] }],
   ["What percentage of the campaigns is confirmed?", "SELECT round(100.0 * sum(status = 'confirmed') / count(*), 1) AS percent FROM campaigns WHERE status <> 'cancelled'", { cells: ["25"] }],
 ];
 /** What is wrong with the table of a special search, or null. */
@@ -128,6 +159,8 @@ export const problem = (reply, want) => {
   if (want.rows !== undefined && rows !== want.rows) return `rows ${rows}`;
   if (want.free && dates !== want.free) return `free ${dates}`;
   if (want.says?.some((s) => !answers.includes(s)) || want.not?.some((s) => answers.includes(s))) return `says ${answers}`;
+  const cells = reply.answers.flatMap((x) => x.table?.rows || []).flatMap((r) => r.cells).concat(reply.answers.flatMap((x) => x.cards || []).flatMap((c) => [c.title, c.about, c.level, ...c.lines.flat()])).join(" | ");
+  if (want.cells?.some((s) => !cells.includes(s)) || (want.cells && want.not?.some((s) => cells.includes(s)))) return `cells ${cells}`;
   if (want.groups && (Object.keys(groups).length !== Object.keys(want.groups).length || Object.entries(want.groups).some(([k, v]) => groups[k] !== v))) return `groups ${JSON.stringify(groups)}`;
   return want.note && !reply.note?.includes(want.note) ? `note ${reply.note}` : null;
 };
