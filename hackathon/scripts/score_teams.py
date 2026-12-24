@@ -156,6 +156,50 @@ def git_files(slug):
     return out
 
 
+def git_commits(slug):
+    """The team's commits, from local git rather than the compare API.
+
+    The compare endpoint caps its commits array at 250, the same way it caps
+    files at 300. Four teams are past it -- UnifyHack at 539, Unknown at 404,
+    Dastak at 305, The Daily Dozen at 253 -- and the window it returns is the
+    most recent 250, so the earliest commit the scorer could see was already
+    partway through the event.
+
+    Steady progress suffered most. It measures the blocks between a team's
+    FIRST commit and now, and a truncated list moves that first commit
+    forward: UnifyHack scored a perfect 10/10 for "4 of 4 blocks" while
+    actually having committed across 16. Commit quality was reading messages
+    from the last 250 only, and added-lines-per-commit divided by 250 rather
+    than by 539, inflating the average more than twofold.
+
+    Returns the shape the API returns, so nothing downstream changes.
+    """
+    raw = git("log", "--format=%aI%x1f%an%x1f%B%x1e", f"{BASE}..origin/{slug}")
+    if raw is None:
+        return None
+    out = []
+    for rec in raw.split("\x1e"):
+        rec = rec.strip("\n")
+        if not rec:
+            continue
+        parts = rec.split("\x1f")
+        if len(parts) < 3:
+            continue
+        when, who, msg = parts[0], parts[1], "\x1f".join(parts[2:])
+        try:
+            utc = datetime.fromisoformat(when).astimezone(timezone.utc)
+        except ValueError:
+            continue
+        out.append({"commit": {"message": msg.strip(),
+                               "author": {"date": utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                          "name": who}},
+                    # git records no GitHub login. The bot accounts commit
+                    # under names carrying the same marker, so the name is
+                    # enough to filter them -- selfcheck.py does the same.
+                    "author": {"login": who}})
+    return out
+
+
 def trivy_secrets(slug, authored):
     """Real secret scan over the lines this team added.
 
@@ -311,10 +355,16 @@ def score_team(slug, name, usecase):
     cmp = gh(f"repos/{REPO}/compare/{BASE}...{slug}")
     if cmp is None:
         return None
-    # Commits stay on the API: only it carries the GitHub login each commit
-    # must be matched to. The file list comes from git, which has no 300 cap.
-    commits = [c for c in (cmp.get("commits") or [])
-               if ((c.get("author") or {}).get("login") or "") not in BOTS]
+    # Both lists come from git, which has neither the 250-commit nor the
+    # 300-file ceiling the compare API imposes.
+    raw_commits = git_commits(slug)
+    if raw_commits is None:
+        raw_commits = cmp.get("commits") or []
+        print(f"  {slug}: no local branch, falling back to the API's "
+              f"250-commit window")
+    commits = [c for c in raw_commits
+               if ((c.get("author") or {}).get("login") or "") not in BOTS
+               and not ((c.get("author") or {}).get("login") or "").endswith("[bot]")]
     files = git_files(slug)
     if files is None:
         files = cmp.get("files") or []
