@@ -82,7 +82,14 @@ jobs:
         continue-on-error: true
         run: python3 hackathon/scripts/score_teams.py
 
+      # Nothing reads this step's outputs, and Pages has been configured for
+      # Actions since the event started, so it has nothing left to do. It
+      # still calls the Pages API, and that call is the first thing in the
+      # build to hit the installation token's rate limit -- it was failing
+      # before the collector or the scorer ran at all, so every build died
+      # on a step whose result is unused. Let it fail quietly.
       - uses: actions/configure-pages@v5
+        continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs
