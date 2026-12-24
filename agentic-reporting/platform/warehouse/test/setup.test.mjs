@@ -23,7 +23,7 @@ test("a first load that breaks off before the accounts are made leaves no data i
   let broken = true; const asked = [], db = createServer((q, r) => { let t = ""; q.setEncoding("latin1").on("data", (c) => (t += c)).on("end", () => {
     asked.push(t); const no = broken && t.startsWith("CREATE USER"); r.writeHead(no ? 500 : 200).end(no ? "broken off" : /FROM system\.databases/.test(t) ? "0" : "2"); }); });
   try {
-    await new Promise((done) => db.listen(0, "127.0.0.1", done)); mkdirSync(at(".")); symlinkSync(join(import.meta.dirname, "../../access"), join(root, "access")); for (const f of ["reporting.mjs", "ch.mjs"]) cpSync(join(import.meta.dirname, "..", f), at(f));
+    await new Promise((done) => db.listen(0, "127.0.0.1", done)); mkdirSync(at(".")); symlinkSync(join(import.meta.dirname, "../../access"), join(root, "access")); for (const f of ["reporting.mjs", "calls.mjs", "ch.mjs"]) cpSync(join(import.meta.dirname, "..", f), at(f));
     writeFileSync(at(".env"), `CH_URL=http://127.0.0.1:${db.address().port}\nCH_ADMIN_USER=a\n`); writeFileSync(at(".env.admin"), "CH_ADMIN_PASSWORD=b\n");
     const { DuckDBInstance } = createRequire(join(import.meta.dirname, "../../access/package.json"))("@duckdb/node-api"), made = await DuckDBInstance.create(at("t.duckdb")), c = await made.connect(); await c.run("CREATE TABLE fact_stock_day AS SELECT 'a' AS id UNION ALL SELECT 'b'"); c.closeSync(); made.closeSync();
     const load = () => new Promise((done) => execFile(process.execPath, [at("reporting.mjs"), at("t.duckdb")], { env: { PATH: process.env.PATH } }, (e, out, err) => done({ code: e?.code ?? 0, out, err }))), renamed = () => asked.some((x) => x.startsWith("RENAME DATABASE reporting_next TO reporting"));
