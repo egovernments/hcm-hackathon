@@ -3,7 +3,7 @@
 import { exact, queryOf, stamp } from "./audit.js";
 const $ = (id) => document.getElementById(id), form = $("filters");
 const el = (tag, text, cls) => { const x = document.createElement(tag); if (text !== undefined) x.textContent = text; if (cls) x.className = cls; return x; };
-const TOOL = { v1: "reports", reading: "reports", chat: "chat", console: "setup", export: "files", writer: "writer", share: "sharing" }, SAID = { files: "File maker", writer: "Report writer", sharing: "Sharing and schedules" };
+const TOOL = { v1: "reports", reading: "reports", chat: "chat", console: "setup", export: "files", writer: "writer", share: "sharing", bridge: "superset", engine: "engine", unnamed: "unnamed" }, SAID = { files: "File maker", writer: "Report writer", sharing: "Sharing and schedules", unnamed: "A program without a name" };
 for (const [k, v] of Object.entries(SAID)) form.tool.append(new Option(v, k));
 const toolOf = (l) => l.self ? "program" : TOOL[l.tool] ?? "program", toolName = (k) => SAID[k] ?? [...form.tool.options].find((o) => o.value === k)?.textContent ?? "A test program";
 const RESULT = { done: ["Answered", "success"], partly: ["Not everything answered", "warning"], refused: ["Refused", "warning"] };

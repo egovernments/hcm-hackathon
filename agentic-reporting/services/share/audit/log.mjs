@@ -24,6 +24,8 @@ function mayRead(me, line) {
   const places = Array.isArray(me.places) ? me.places.filter(Boolean) : [], areas = areasOf(line);
   return places.length > 0 && (areas?.length ? areas.every((a) => inside(a, places)) : areas === null && Boolean(line.refused));
 }
+/** What somebody asked with their own sign-in through a program that gives no name (the report writer, December 2026) is theirs all the same, not a test's. */
+const toolOf = (line) => line.tool ?? (PROVEN.has(line.how) ? "unnamed" : null);
 const list = (x) => Array.isArray(x) ? x : [];
 export const sqlOpen = (me) => me?.sql === true && me.role !== "partner" && ROLES.includes(me.role);
 export const maySeeSql = (me, line) => sqlOpen(me) && mayRead(me, line);
@@ -37,12 +39,12 @@ export function seen(me, line) {
     filters: list(q.filters).filter((f) => !partner || OPEN.has(f.dimension)).map((f) => ({ dimension: f.dimension, op: f.op, value: f.value })),
     result: q.result === "answered" ? "answered" : partner ? "not answered" : q.result,
   }));
-  return { id: line.id, at: line.at, tool: line.tool ?? null, self: line.self === true, run: line.run ?? null, turn: ["string", "number"].includes(typeof line.turn) ? line.turn : null, area: areasOf(line)?.join(", ").replaceAll("/", ", ") || null, questions,
+  return { id: line.id, at: line.at, tool: toolOf(line), self: line.self === true, run: line.run ?? null, turn: ["string", "number"].includes(typeof line.turn) ? line.turn : null, area: areasOf(line)?.join(", ").replaceAll("/", ", ") || null, questions,
     outcome: refused ? "refused" : questions.some((q) => q.result !== "answered") ? "partly" : "done",
     ...(!partner && { ...(refused && { reason: line.refused }), ms: line.ms, fromMemory: line.fresh === 0 && !refused && questions.length > 0 }) };
 }
 /** Our own tools, by the name they give themselves. Everything else is a test program, and counts only when asked for, before the list is cut. */
-const TOOLS = new Set(["v1", "reading", "chat", "console", "export", "writer", "share"]);
+const TOOLS = new Set(["v1", "reading", "chat", "console", "export", "writer", "share", "bridge", "engine", "unnamed"]);
 const byTool = (f) => (l) => Boolean(f.programs) || (TOOLS.has(l.tool) && l.self !== true);
 const wants = (f) => (l) => inTime(f)(l) && (!f.outcome || (f.outcome === "refused" ? l.outcome === "refused" : f.outcome === "done" ? l.outcome === "done" : l.outcome === "partly"));
 export function queriesFor(me, lines, f = {}, limit = 300) {
@@ -63,7 +65,7 @@ const namesClosed = (sql, closed) => (sql.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []
 /** Only through a line that is the reader's own: the statements themselves name nobody. */
 export function sqlFor(me, lines, statements, closed, f = {}, limit = 300) {
   if (!closed?.size) throw new Error("the closed names are needed");
-  const own = new Map(lines.filter((l) => maySeeSql(me, l)).map((l) => [l.id, l]));
+  const own = new Map(lines.filter((l) => maySeeSql(me, l)).map((l) => [l.id, { ...l, tool: toolOf(l) }]));
   const all = statements.filter((s) => own.has(s.id) && (!f.id || s.id === f.id) && inTime(f)(s) && (f.id || byTool(f)(own.get(s.id)))).sort((a, b) => a.at < b.at ? 1 : -1);
   return { open: sqlOpen(me), entries: all.slice(0, limit).map((s) => ({ id: s.id, at: s.at, ok: s.ok === true, ms: s.ms, sql: typeof s.sql === "string" && !namesClosed(s.sql, closed) ? s.sql : null, tool: own.get(s.id).tool })), more: all.length > limit };
 }

@@ -56,4 +56,10 @@ test("test programs don't push people's questions off the list", () => {
   const many = Array.from({ length: 400 }, (_, i) => line("national", { id: "t" + i, tool: "releasecheck", at: "2026-12-24T06:00:00Z" })), j = queriesFor(me("national"), [line("national"), ...many]);
   assert.deepEqual(j.entries.map((e) => e.id), ["q-national"]); assert.equal(j.programs, 400); assert.equal(queriesFor(me("national"), many, { programs: "1" }).entries.length, 300);
 });
+test("what our own programs ask for a person is listed; a name nobody knows only on request", () => {
+  for (const tool of ["v1", "reading", "chat", "console", "export", "writer", "share", "bridge", "engine"]) assert.equal(queriesFor(me("state"), [line("state", { tool })]).entries.length, 1, tool);
+  for (const how of ["token", "ticket"]) { const l = line("state", { tool: null, how }), S = [{ at: l.at, id: l.id, ok: true, ms: 1, sql: "SELECT 1" }]; assert.equal(queriesFor(me("state"), [l]).entries[0].tool, "unnamed"); assert.equal(sqlFor(me("state"), [l], S, CLOSED).entries[0].tool, "unnamed"); assert.equal(queriesFor(me("national"), [l], { programs: "1" }).entries.length, 0, "still only the owner"); }
+  { const l = line("state", { tool: null, how: "demo" }), j = queriesFor(me("state", { demo: true }), [l]); assert.equal(j.entries.length, 0); assert.equal(j.programs, 1); }
+  for (const tool of ["not known", "releasecheck"]) { const j = queriesFor(me("state"), [line("state", { tool })]); assert.equal(j.entries.length, 0); assert.equal(j.programs, 1); assert.equal(queriesFor(me("state"), [line("state", { tool })], { programs: "1" }).entries.length, 1); }
+});
 test("a program's own questions are nobody's", () => { const l = line("service", { id: "q-self", person: "service:v1-words", role: null, self: true, areas: [] }); for (const r of ROLES) assert.equal(seen(me(r), l), null, r); });
