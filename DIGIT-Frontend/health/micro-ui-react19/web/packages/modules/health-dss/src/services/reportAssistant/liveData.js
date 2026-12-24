@@ -65,14 +65,14 @@ export const runToJob = (run, names, language, canShare = true) => ({
   ...(run.status === "COMPLETED" && { actions: ["download", "rerun", ...(canShare ? ["share"] : [])] }),
 });
 
-export const scheduleToJob = (schedule, names, language) => ({
+export const scheduleToJob = (schedule, names, language, t = (code) => code) => ({
   id: schedule.id,
   schedule,
   name: names[schedule.templateCode] || schedule.templateCode,
   state: "scheduled",
   format: schedule.spec?.format,
   actions: ["cancel"],
-  when: [schedule.type, when(schedule.nextRunAt, language)].filter(Boolean).join(" · "),
+  when: [t(RA[schedule.type] || schedule.type), when(schedule.nextRunAt, language)].filter(Boolean).join(" · "),
 });
 
 const TYPES = { once: "ONCE", day: "DAILY", week: "WEEKLY", month: "MONTHLY" };

@@ -172,6 +172,8 @@
   "HCM_RA_ERR_NOT_ALLOWED": "A sua função não permite esta ação.",
   "HCM_RA_ERR_NOT_FOUND": "Este item já não está disponível.",
   "HCM_RA_ERR_FORMAT_LIMIT": "Demasiadas linhas para este tipo de ficheiro. Escolha outro.",
+  "HCM_RA_ERR_CHOICES": "Este relatório não pode ser criado com estas escolhas. Altere as colunas, a área ou as datas.",
+  "HCM_RA_ERR_NEEDS_CYCLE": "Este relatório precisa da coluna Ciclo. Adicione-a de novo, ou peça um só ciclo na conversa.",
   "HCM_RA_ERR_TOO_LARGE": "Este relatório é demasiado grande. Reduza a área ou as datas.",
   "HCM_RA_ERR_FILE_EXPIRED": "O ficheiro expirou. Crie o relatório de novo.",
   "HCM_RA_ERR_TRY_AGAIN": "O serviço está ocupado. Tente de novo dentro de momentos.",

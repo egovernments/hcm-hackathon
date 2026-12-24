@@ -38,6 +38,10 @@ test("made-up area codes in a preview read as words", () => {
   expect(previewRows(preview)).toEqual([{ boundary: "Administrative post 2", name: "Product name 1" }]);
 });
 
+test.each(["ONCE", "DAILY", "WEEKLY", "MONTHLY"])("a schedule of type %s is shown in words", (type) => {
+  expect(scheduleToJob({ id: "s", templateCode: "A", type }, {}, "en_IN", (code) => `<${code}>`).when).toBe(`<HCM_RA_${type}>`);
+});
+
 test("a schedule shows the file type it will make", () => {
   expect(scheduleToJob({ id: "s", templateCode: "A", type: "DAILY", spec: { format: "CSV" } }, {}).format).toBe("CSV");
   expect(scheduleToJob({ id: "s", templateCode: "A", type: "DAILY" }, {}).format).toBeUndefined();

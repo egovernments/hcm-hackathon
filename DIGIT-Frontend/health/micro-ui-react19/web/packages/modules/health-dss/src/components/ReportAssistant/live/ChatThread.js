@@ -145,7 +145,7 @@ const ChatThread = ({
   onOpenReport,
 }) => {
   const { t } = useTranslation();
-  const { busy, error, send } = chat;
+  const { busy, error, clearError } = chat;
   const [typed, setTyped] = useState("");
   const [done, setDone] = useState("");
   const [failure, setFailure] = useState(null);
@@ -155,6 +155,18 @@ const ChatThread = ({
   useEffect(() => {
     end.current.scrollIntoView({ block: "nearest" });
   }, [lines.length, busy, error, failure, done]);
+
+  /** An error or a "saved" belongs to the last thing the user did. */
+  const clear = () => {
+    setFailure(null);
+    setDone("");
+    clearError();
+  };
+
+  const send = (message, shown) => {
+    clear();
+    chat.send(message, shown);
+  };
 
   const submit = (event) => {
     event.preventDefault();
@@ -168,7 +180,7 @@ const ChatThread = ({
 
   const press = async (action, message, format) => {
     if (format) toBox();
-    setFailure(null);
+    clear();
     try {
       const spec = specOfButton(action, message, context, locale, format);
       // The button of a large report reads "create the full file anyway": pressing it is the acknowledgement.

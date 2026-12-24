@@ -77,6 +77,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Where no alert or schedule can be set, the screen says why.
 - Fixed: the schedule form was emptied when the service rejected it.
 - Run again opens a form with the last run's area and dates and asks for a file type, then runs now or schedules. A large report is no longer accepted on the user's behalf.
+- Fixed: the share form of a report just created could not be closed, and a second one appeared.
+- Fixed: a report that needs the Cycle column was refused without a reason. The screen now says what to change, in the user's language.
+- Fixed: scheduled reports showed DAILY or ONCE; they now say how often in the user's language.
+- Fixed: an old error stayed on screen after the next action worked.
 ### Report wording in three languages
 - Column headings, sheet names, report titles, summaries and the chat's answers have English, French and Portuguese wording in the service (`messages/`). Wording from HCM still comes first.
 - A preview gives each column its heading in the language of the report (`label`), which the screen uses when HCM has no wording. Filter names and listed values have wording too.
@@ -123,6 +127,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The context answer carries `campaignNumber`, so a page can open the right campaign.
 - English and French wording for the next screens: file type question, run again, new chat, desktop messages, greetings, sharing, usage insights.
 - The Report Assistant's own tests now run in the pull request checks.
+
+### Chat: one step at a time
+- The chat no longer picks Excel by itself: until the user names a file type, its buttons carry the types to choose from (`formats`).
+- A preview offers two actions at most: create it, and schedule it (or save it as a template when the role cannot schedule).
 
 ### Chat: past reports by asking
 - The chat finds and opens reports created before in the campaign (`REPORT_CHAT_PAST_REPORTS`, newest 20). A private report of somebody else is never among them.
