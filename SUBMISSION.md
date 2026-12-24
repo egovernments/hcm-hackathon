@@ -4,7 +4,7 @@ Team Exception Handlers. Use case 1. Branch: `exception-handlers`.
 
 One calendar for the health campaigns of every organisation, whichever tool they plan in. When two campaigns land in the same districts at nearly the same time, it says so, shows why, and lets the two teams agree what to do.
 
-_Last updated: 23 December 2026. What works and what is planned are kept apart._
+_Last updated: 24 December 2026. What works and what is planned are kept apart._
 
 ## The problem
 
@@ -114,6 +114,8 @@ curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.
 
 "Works" is used only for what was run on 22 or 23 December 2026. On 23 December the service's 365 unit tests and 128 Postman requests, the website's 619 tests and the assistant's 127 tests passed, and the steps above were run from a clean copy.
 
+On 24 December, after the last fixes, the service's 378 unit tests and the 128 Postman requests (283 checks) passed again.
+
 | # | Item | State | How to see it, or what is missing |
 |---|---|---|---|
 | 1 | HCM campaigns appear by themselves | **Partly** | HCM Console asks whether to share a new campaign and sends it in HCM's own shape. Tested on our sandbox on 22 December 2026: a campaign created in HCM Console showed up in the live calendar. Older HCM campaigns are not read in |
@@ -125,7 +127,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.
 | 7 | One notification | **Works** | With the test mailbox: when a flag starts, each owner gets one email about their campaign's best match. On the sandbox the service is set up with a real mail server |
 | 8 | Edit only your own campaigns | **Works** | The service refuses a change to another partner's campaign (`403 NOT_YOUR_CAMPAIGN`). On the website, My Campaigns lists only your own, each with Edit, Delete and a change log |
 | 9 | Telemetry | **Works** | `POST /v1/telemetry/_summary` with `{"country":"Nigeria"}`: campaigns added, flags, decisions, downloads, emails, share from outside HCM. A usage page shows the same for the team |
-| 10 | Runnable and reusable | **Partly** | README, a sample file and one start command. An open licence is missing |
+| 10 | Runnable and reusable | **Works** | README, a sample file and one start command; MIT licence in `shared-health-campaign-calendar/LICENSE`; design (HLD, LLD, tables, flows) in `shared-health-campaign-calendar/Backend/campaign-calendar-service/docs/DESIGN.md` |
 
 ## How it fits HCM
 
@@ -148,7 +150,7 @@ flowchart LR
 | Weights, limits and the 14-day window as country settings | A new country changes settings, not code |
 | Java 17, Spring Boot, PostgreSQL | The same line as the HCM services, so an HCM team can take it over |
 
-**Data:** the sample campaigns are made up and say "(sample)" in their organisation's name, and no sandbox data was copied. Keys and passwords come from environment variables.
+**Data:** the sample campaigns are made up and say "(sample)" in their organisation's name, and no sandbox data was copied. Keys and passwords come from environment variables. Usage numbers from 1 to 4 are not shown (`suppressed`), so a small count cannot point to one organisation.
 
 ## Known gaps
 
@@ -158,20 +160,38 @@ flowchart LR
 - Rounds are seen as one series when they carry the same series id, or when their names end in "round 1", "round 2" and the organisation and type are the same. HCM does not send rounds as a series by itself.
 - The assistant uses Claude for most questions. After its daily budget it answers only short questions in English.
 - Calls from HCM Console are not checked for a sign-in, so anyone who can reach the service could change an HCM campaign.
+- Country lists, campaign types and other master data are MDMS-shaped JSON files in `shared-health-campaign-calendar/master-data`, but the service does not read them from MDMS yet, and the shown countries come from a setting (`CALENDAR_COUNTRIES`). HCM's boundary service is not called: HCM's codes and partners' names are matched to the calendar's own area list.
+- Test campaigns are not told apart: a campaign named "test" is checked like any other. Use the sample file's made-up campaigns, or delete test ones.
 
 ## What comes next
 
 | Order | Step | Done when |
 |---|---|---|
 | 1 | This version on the sandbox | A campaign made in HCM Console reaches an officer's inbox |
-| 2 | Close the baseline: older HCM campaigns, a licence | Every row above says "Works" |
+| 2 | Close the baseline: older HCM campaigns (the licence is in) | Every row above says "Works" |
 | 3 | Rounds as one series from HCM itself | A campaign with four cycles in HCM shows as four linked rounds without anyone typing a series id |
+
+## How to check each judging criterion
+
+| # | Criterion | Where to see it |
+|---|---|---|
+| 1 | Innovation | "What is different" above; the score is plain rules anyone can redo by hand (`shared-health-campaign-calendar/Backend/campaign-calendar-service/src/main/java/org/egov/calendar/service/match/MatchEngine.java`); AI only matches place names written differently and never decides a flag |
+| 2 | Working solution | "run" and "journey" above; `mvn clean verify` in the service folder (378 tests); the Postman collection (`shared-health-campaign-calendar/Backend/campaign-calendar-service/postman`, 128 requests); CI in `.github/workflows/shared-calendar-ci.yml` |
+| 3 | User-centric design | The website (`shared-health-campaign-calendar/frontend`) has phone layouts for the add-campaign form, My Campaigns and the calendar; partners add a campaign in four steps |
+| 4 | Real-world applicability | Names written differently are corrected or sent to the administrator, never dropped (`shared-health-campaign-calendar/Backend/campaign-calendar-service/src/main/java/org/egov/calendar/service/area/AreaMatchService.java`); the same campaign added twice gets a warning (`shared-health-campaign-calendar/Backend/campaign-calendar-service/src/main/java/org/egov/calendar/service/SameCampaign.java`); cancelled and deleted campaigns close their flags; a place that moved in a new area list is found again, and kept when it cannot be; impossible dates are refused |
+| 5 | Platform thinking | A new country is settings, not code: `CALENDAR_COUNTRIES`, per-country weights and limits, places loaded from OpenStreetMap; HCM's own campaign shape and boundary codes (`shared-health-campaign-calendar/Backend/campaign-calendar-service/src/main/java/org/egov/calendar/service/area/HcmBoundaryCode.java`); MDMS-shaped master data in `shared-health-campaign-calendar/master-data` |
+| 6 | Future readiness | "Known gaps" and "What comes next" above; "Not done yet" in the service README |
+| 7 | Technical soundness | Keys only in environment variables (`shared-health-campaign-calendar/Backend/campaign-calendar-service/sandbox.env.example`); all SQL is parameterised (`shared-health-campaign-calendar/Backend/campaign-calendar-service/src/main/java/org/egov/calendar/repository`); searches are paged with a capped `limit`; gitleaks and osv-scanner run in CI; design in `shared-health-campaign-calendar/Backend/campaign-calendar-service/docs/DESIGN.md` |
+| 8 | Collaboration | Commits from four team members on `exception-handlers`; this file, the READMEs and the design documents tell one story |
+| 9 | Responsible data use | Public answers carry no emails or names; the audit log records that an email was set, not the email; usage numbers from 1 to 4 are hidden (`shared-health-campaign-calendar/Backend/campaign-calendar-service/src/main/java/org/egov/calendar/service/TelemetryService.java`); sample data is made up |
 
 ## Where to look
 
 | For | Open |
 |---|---|
-| Every call, setting and error | `shared-health-campaign-calendar/Backend/campaign-calendar-service/README.md` |
+| Run, settings and deploy of the service | `shared-health-campaign-calendar/Backend/campaign-calendar-service/README.md` |
+| Every call and error | `shared-health-campaign-calendar/Backend/campaign-calendar-service/docs/API.md` |
+| Design: HLD, LLD, tables, flows | `shared-health-campaign-calendar/Backend/campaign-calendar-service/docs/DESIGN.md` |
 | The website, its screens and start commands | `shared-health-campaign-calendar/frontend/README.md` |
 | The chat assistant and the usage page | `shared-health-campaign-calendar/assistant/README.md` |
 | All calls ready to run | `postman/campaign-calendar.postman_collection.json` in that folder |
