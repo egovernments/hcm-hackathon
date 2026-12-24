@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Every report has its own icon
+- The reports for one campaign type, and the newer shared ones such as stock transactions and unsynced devices, showed the same document icon. Each now has its own icon and colour, on the report cards and in the chat.
+
 ### The submission says how each outcome is met
 - `SUBMISSION.md` has a table of the use case outcomes: what is met, what is partly met and what was done instead. It also names Portuguese among the screen languages.
 
