@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report Assistant in Portuguese
+- The Report Assistant has Portuguese wording for every `pt_*` language. A text missing in French or Portuguese reads English. A native speaker has not checked it yet.
+
 ### Create screen
 - No file type is chosen for the user any more: a report is created or scheduled only after they pick one.
 - My reports shows each report's file type.
