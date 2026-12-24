@@ -19,15 +19,20 @@ const day = { ...text, description: "YYYY-MM-DD" };
 const MAX_DAYS = 60;
 const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
 const show = (c) => ({ name: c.name, organisation: c.org, category: c.category, start: c.start, end: c.end, status: c.status, source: c.source });
+/** A campaign whose first day has passed runs only once its organisation says so. */
+const underway = (c, today) => (c.start > today || c.end < today || !["planned", "confirmed"].includes(c.status) ? {} : { progress: c.status === "confirmed" ? "running" : "start not confirmed" });
+const alertsOf = ({ emergencies = [], districts }, code) => emergencies.filter((e) => !code || e.districts.includes(code)).map((e) => ({ title: e.title, since: e.day, shown_until: e.until, districts: e.districts.map((d) => districts.find((x) => x.code === d)?.name || d) }));
 
 const names = (description) => ({ type: "array", items: text, description }), number = (description) => ({ type: "integer", description }), choice = (values, description) => ({ ...text, enum: values, description });
 /** One step for run_plan. lib/plan.js checks and runs it, and a test keeps the two lists the same. */
 const STEP = {
-  check: choice(["coming", "dates", "free", "overlaps", "count", "sets", "fix", "calc"], "coming lists campaigns; dates checks dates for a new one; free finds clear dates, in all the districts at once; overlaps lists pairs; count counts for each district, month and so on; sets puts two earlier steps together; fix says which campaign to move to settle each open clash; calc adds up days"),
+  check: choice(["coming", "dates", "free", "overlaps", "count", "sets", "fix", "calc", "results", "missed", "emergencies"], "coming lists campaigns; dates checks dates for a new one; free finds clear dates, in all the districts at once; overlaps lists pairs; count counts for each district, month and so on; sets puts two earlier steps together; fix says which campaign to move to settle each open clash; calc adds up days; results says how earlier campaigns went, as sums over all organisations; missed lists places not reached, only for signed-in people on the calendar itself; emergencies lists open emergency alerts and the campaigns they touch"),
   use: { type: "array", items: { type: "integer" }, description: "Numbers of earlier steps, from 1, whose results fill the matching field of this one" },
   district: names("District names, any of them. A state's name for a whole state"), start: day, end: day, category: names("Campaign types, any of them"), organisation: names("Organisations, any of them"),
   name: names("Words in the campaign's name"), include_past: { type: "boolean", description: "Also campaigns that have ended. Without it, and without start, only those from today on" },
   status: choice(["planned", "confirmed", "completed", "cancelled"], "Leave out for all but cancelled"), source: choice(["hcm", "partner"], "Planned in HCM, or by partners"),
+  progress: choice(["running", "not_confirmed"], "running: under way, and its organisation confirmed the start. not_confirmed: the first day has passed, but nobody confirmed the start"),
+  weak: { type: "boolean", description: "For results: only where people were missed" },
   min_days: number("Lasts at least this many days"), max_days: number("Lasts at most this many days"),
   with_organisation: names("The other side of an overlap"), with_category: names("The type on the other side of an overlap"), with_source: choice(["hcm", "partner"], "HCM or partners on the other side of an overlap"),
   only: choice(["clash", "combine"], "For overlaps"), open: { type: "boolean", description: "Only overlaps that still need a decision" }, days: number("For free: days in a row, 1 to 60"),
@@ -37,9 +42,16 @@ const STEP = {
   op: choice(["both", "either", "but_not"], "For sets"), a: number("For sets: a step number"), b: number("For sets: a step number"),
 };
 
+const runSteps = async (steps) => {
+  const reply = (await api("/api/ask/run", { forms: [{ kind: "checks", checks: steps }] })).replies[0];
+  if (reply.form.kind !== "checks") throw new Error(reply.text || "These steps do not fit together");
+  const byId = new Map((await api("/api/campaigns")).campaigns.map((c) => [c.id, c]));
+  return { steps: (reply.steps || []).map(({ title, text }) => ({ title, text })), answers: reply.answers.map(({ title, text, rows, free, groups, table, cards }) => ({ title, text, ...(cards ? { cards: cards.map(({ title, about, level, lines }) => ({ title, about, ...(level ? { level } : {}), ...Object.fromEntries(lines) })) } : {}), ...(table ? { table: table.rows.map((r) => Object.fromEntries(table.columns.map((name, i) => [name, r.cells[i]]))) } : {}), ...(free ? { free } : {}), ...(groups?.length ? { groups } : {}), ...(rows.length ? { found: rows.map((r) => ({ campaigns: r.ids.map((id) => byId.get(id)).filter(Boolean).map(show), type: r.type, note: r.note })) } : {}) })) };
+};
+
 const tools = {
   whats_coming: {
-    description: "Lists health campaigns running or coming to a district, with any overlaps between them.",
+    description: "Lists health campaigns running or coming to a district, with any overlaps between them and any open emergency alert there.",
     inputSchema: { type: "object", properties: { district, from: day, to: day }, required: ["district"] },
     run: async (input) => {
       const boot = await api("/api/bootstrap"), d = findDistrict(boot, input.district);
@@ -47,7 +59,8 @@ const tools = {
       const all = (await api("/api/campaigns")).campaigns, byId = new Map(all.map((c) => [c.id, c]));
       return {
         district: d.name,
-        campaigns: all.filter((c) => c.status !== "cancelled" && c.districts.includes(d.code) && c.end >= from && c.start <= to).map(show),
+        campaigns: all.filter((c) => c.status !== "cancelled" && c.districts.includes(d.code) && c.end >= from && c.start <= to).map((c) => ({ ...show(c), ...underway(c, boot.today) })),
+        emergencies: alertsOf(boot, d.code),
         overlaps: (await api("/api/overlaps")).overlaps.filter((o) => o.districts.includes(d.code) && o.end >= from && o.start <= to)
           .map((o) => ({ type: o.type, campaigns: [o.a, o.b].map((id) => byId.get(id)?.name), reason: o.reason, decision: o.decision, note: o.note, jointRound: o.joint.length > 0 })),
       };
@@ -88,15 +101,23 @@ const tools = {
       };
     },
   },
+  emergency_alerts: {
+    description: "Lists open emergency alerts, such as an outbreak or a flood, and the campaigns running there or starting within 60 days. For one district, or for all of them.",
+    inputSchema: { type: "object", properties: { district } },
+    run: async ({ district: name }) => {
+      const boot = await api("/api/bootstrap"), d = name === undefined ? null : findDistrict(boot, name);
+      return { district: d?.name ?? "All districts", alerts: alertsOf(boot, d?.code), ...(await runSteps([{ check: "emergencies", ...(d ? { district: d.code } : {}) }])).answers[0] };
+    },
+  },
+  past_results: {
+    description: "How earlier campaigns went, weakest first: the share of people reached by campaign type, or by district when one is given. Sums over all organisations. Results of single organisations are private and need a sign-in on the calendar itself.",
+    inputSchema: { type: "object", properties: { district } },
+    run: async ({ district: name }) => (await runSteps([{ check: "results", ...(name === undefined ? {} : { district: findDistrict(await api("/api/bootstrap"), name).code }) }])).answers[0],
+  },
   run_plan: {
     description: "Answers questions that the other tools cannot, in up to 5 steps. A step can use what earlier ones found. For example, when is the busiest district free next: [{check: count, measure: campaigns, for_each: district, order: most, take: 1}, {check: free, use: [1], days: 5}]. Which districts have polio but no vitamin A: count Polio for_each district at_least 1, the same for Vitamin A, then {check: sets, op: but_not, a: 1, b: 2}. Clash rules are the calendar's own. Saves nothing.",
     inputSchema: { type: "object", properties: { steps: { type: "array", minItems: 1, maxItems: 5, items: { type: "object", properties: STEP, required: ["check"] } } }, required: ["steps"] },
-    run: async ({ steps }) => {
-      const reply = (await api("/api/ask/run", { forms: [{ kind: "checks", checks: steps }] })).replies[0];
-      if (reply.form.kind !== "checks") throw new Error(reply.text || "These steps do not fit together");
-      const byId = new Map((await api("/api/campaigns")).campaigns.map((c) => [c.id, c]));
-      return { steps: (reply.steps || []).map(({ title, text }) => ({ title, text })), answers: reply.answers.map(({ title, text, rows, free, groups }) => ({ title, text, ...(free ? { free } : {}), ...(groups?.length ? { groups } : {}), ...(rows.length ? { found: rows.map((r) => ({ campaigns: r.ids.map((id) => byId.get(id)).filter(Boolean).map(show), type: r.type, note: r.note })) } : {}) })) };
-    },
+    run: ({ steps }) => runSteps(steps),
   },
 };
 
