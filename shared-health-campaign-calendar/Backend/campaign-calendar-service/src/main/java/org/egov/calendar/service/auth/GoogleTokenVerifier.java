@@ -5,6 +5,7 @@ import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import com.nimbusds.jose.proc.JWSVerificationKeySelector;
 import com.nimbusds.jose.proc.SecurityContext;
+import com.nimbusds.jose.util.DefaultResourceRetriever;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.proc.DefaultJWTClaimsVerifier;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
@@ -34,8 +35,11 @@ public class GoogleTokenVerifier {
 
     @Autowired
     public GoogleTokenVerifier(CalendarProperties properties) throws MalformedURLException {
-        this(properties, JWKSourceBuilder.create(URI.create(properties.getAuth().getGoogleJwksUrl()).toURL())
-                .retrying(true).build());
+        // The library waits half a second for Google's keys, which a service that has just started can miss. The last keys
+        // are kept for a while when Google cannot be reached.
+        this(properties, JWKSourceBuilder.create(URI.create(properties.getAuth().getGoogleJwksUrl()).toURL(),
+                        new DefaultResourceRetriever(3000, 3000, 51200))
+                .retrying(true).outageTolerant(true).build());
     }
 
     GoogleTokenVerifier(CalendarProperties properties, JWKSource<SecurityContext> keys) {
