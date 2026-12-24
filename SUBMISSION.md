@@ -26,7 +26,7 @@ Every evening at about 18:00, a health facility supervisor meets the vaccination
 3. **Next best action.** For each problem the engine finds the likely cause, sets the severity and chooses the plan with the best score. Every row has the evidence and the limit of its rule.
 4. **AI with checks.** AI can improve the action text. Code checks every number, place and team in the answer. If a check fails, the text of the rule stays. The AI gets no names, logins or GPS points.
 5. **One store.** The list, the answers and the run log are saved only in our Postgres tables. The app service reads them there. Superset reads a copy that is renewed every 5 minutes and never changes them.
-6. **Learning.** The supervisor accepts, rejects with a reason, or suggests an own action. Rejected plans get a penalty and lose their place. After enough answers the AI may change the severity or action of a rule in that campaign, but never a limit.
+6. **Learning.** The supervisor accepts, or rejects with a reason and own words. Rejected plans get a penalty and lose their place. After enough answers the AI may change the severity or action of a rule in that campaign, but never a limit.
 
 Read more: `recommendation-engine/README.md`, `health-campaign-services/insights-engine/README.md`, `health-campaign-services/utilities/superset-dashboards/azt_supervisor_eod/README.md`.
 
@@ -42,7 +42,7 @@ Read more: `recommendation-engine/README.md`, `health-campaign-services/insights
 | 7. Repeated problems | Works: new, repeated, solved, and days in a row | `recommendation-engine/tests/test_action_list.py` |
 | 8. Readiness log | Works: start, finish and error of each run | `nba.run` |
 | 9. Reusable | Works for four campaign types. Another type needs a rule record, no code | `recommendation-engine/README.md` |
-| 10. Page in the field app | Works: list, accept, reject with a reason, own suggestion | `health-campaign-field-worker-app/apps/health_campaign_field_worker_app/lib/pages/insights/` |
+| 10. Page in the field app | Works: list with filters by severity, accept, reject with a reason, all answers sent with one Submit | `health-campaign-field-worker-app/apps/health_campaign_field_worker_app/lib/pages/insights/` |
 
 ### The whole flow on five days
 We made a campaign in the Console, changed its rules there, and ran its five days one after the other. The results are in the Postgres of the server. The delivery data came from a past AZT campaign in the sandbox.
@@ -85,11 +85,10 @@ See how a rule becomes a query, without a database: `cd health-campaign-services
 - Steps:
   1. Open the insights page in the field app. The problems are sorted by severity.
   2. Open the first recommendation. It shows the place, the evidence, the limit, the action, and for how many days the problem is there.
-  3. Accept the action, or reject it with a reason.
-  4. Write an own suggestion if another action is better.
-  5. The next evening, see which problems are new, repeated or solved.
+  3. Accept each action, or reject it with a reason. Then submit the review.
+  4. The next evening, see which problems are new, repeated or solved.
 
-**State today:** the page reads our service with the login of the supervisor, and it shows the list on a real phone. An answer is final. An own suggestion is possible after the answer. The steps from the list to the answers and the next day are also covered by `recommendation-engine/tests/test_flow.py`.
+**State today:** the page reads our service with the login of the supervisor, and it shows the list on a real phone. The answers can be changed until Submit; after that they are final. The steps from the list to the answers and the next day are also covered by `recommendation-engine/tests/test_flow.py`.
 
 The block below is only a check that our service starts and offers the three calls of the app. It is not the supervisor's journey.
 
