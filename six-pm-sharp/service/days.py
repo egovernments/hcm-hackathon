@@ -305,7 +305,17 @@ class Days:
             self.run(day)
             run = self.store.latest_run(day)
         recs = run["recommendations"] + self.store.own(day)
-        return run, recs, self.store.decisions(day), self.store.changes(day)
+        return run, recs, self._standing(recs, self.store.decisions(day)), self.store.changes(day)
+
+    @staticmethod
+    def _standing(recs, decisions):
+        """The decisions that still mean what was chosen. A later run can offer other actions for the same risk; a
+        decision whose action is no longer the one chosen is left out, so the risk is open again and not acted on wrongly."""
+        acts = {r["key"]: r["actions"] for r in recs}
+        def holds(key, d):
+            a = acts.get(key)
+            return a is None or not d.get("label") or (d["action"] < len(a) and a[d["action"]].get("label", "") == d["label"])
+        return {k: d for k, d in decisions.items() if holds(k, d)}
 
     def view(self, day, published=False):
         """The day as the person preparing the plan sees it. With `published`: as the health facility supervisor sees
@@ -479,7 +489,7 @@ class Days:
             raise Refused("No such action for this recommendation.", 400)
         if rec["actions"][action].get("needs_confirmation") and not confirmed:
             raise Refused("This action affects a person's pay or record. Confirm it to go ahead.", 409, needs_confirmation=True)
-        self.store.decide(day, key, action, str(note)[:500], self.store.latest_run(day)["run_no"], by)
+        self.store.decide(day, key, action, str(note)[:500], self.store.latest_run(day)["run_no"], by, label=rec["actions"][action].get("label", ""))
         return self.view(day)
 
     def undo(self, day, key):

@@ -167,13 +167,31 @@ EVALUATORS = dict(nothing_received=nothing_received, missed_children=missed_chil
 _ORDER = dict(critical=0, high=1, medium=2)
 
 
+def _own_keys(recs):
+    """Every card needs its own key. Two findings of one rule in one place (two teams over the threshold in the same
+    village) both stay: the later one carries its team in the key, or a number when no team is named."""
+    seen, out = set(), []
+    for r in recs:
+        key = r["key"]
+        if key in seen:
+            team = next((a["team"] for a in r["actions"] if a.get("team")), None)
+            key, n = (f"{r['key']}:{team}" if team else f"{r['key']}:2"), 2
+            while key in seen:
+                n += 1
+                key = f"{r['key']}:{n}"
+            r = dict(r, key=key)
+        seen.add(key)
+        out.append(r)
+    return out
+
+
 def evaluate(rules: dict, facts: dict) -> list:
     out = []
     for rule in rules["rules"]:
         fn = EVALUATORS.get(rule["id"])
         if fn:
             out.extend(fn(rule, rule["thresholds"], facts))
-    return rank(out)
+    return rank(_own_keys(out))
 
 
 def rank(recs: list) -> list:
