@@ -44,7 +44,7 @@ function GroupLine({ group, now, tz, nameOf }) {
         <span className="count fw-num">{single ? "1 flag" : plural(group.openFlags, "flag")}</span>
         <SeverityTag severity={group.severity} />
         <span className="due">{timer ? <span className={`fw-timer ${timer.tone}`}>{timer.text}</span> : <span className="fw-small fw-muted">No deadline</span>}</span>
-        <span className="fw-btn small">{rowLabel(group.status, group.canAct)}{!single && ` (${group.openFlags})`}</span>
+        <span className="fw-btn small">{rowLabel(group, group.canAct)}{!single && ` (${group.openFlags})`}</span>
       </Link>
     </li>
   );
