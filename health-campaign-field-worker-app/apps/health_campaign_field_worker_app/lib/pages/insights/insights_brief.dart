@@ -1,9 +1,10 @@
 import 'package:digit_ui_components/digit_components.dart';
 import 'package:digit_ui_components/theme/digit_extended_theme.dart';
 import 'package:digit_ui_components/widgets/atoms/digit_tag.dart';
+import 'package:digit_ui_components/widgets/atoms/pop_up_card.dart';
+import 'package:digit_ui_components/widgets/molecules/show_pop_up.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../data/insights/insights_repository.dart';
 import '../../models/insights/insight_models.dart';
@@ -15,6 +16,8 @@ import '../../widgets/localized.dart';
 
 /// Tonight's next best actions for the place the supervisor selected, most
 /// urgent first. Needs a connection: nothing is kept on the phone.
+///
+/// The answers are sent together with Submit, and can be changed until then.
 ///
 /// One list, without a "done" tab: an answer counts for the rule on all days,
 /// so tomorrow's card of an answered rule must still be seen.
@@ -38,7 +41,11 @@ class InsightsBriefPage extends LocalizedStatefulWidget {
 class _InsightsBriefPageState extends LocalizedState<InsightsBriefPage> {
   InsightsBrief? _brief;
   InsightsException? _error;
-  String? _busyInsightId;
+  InsightSeverity? _filter;
+
+  /// Answers that are not sent yet, by [InsightRule.question].
+  final Map<String, InsightDraft> _drafts = {};
+  bool _sending = false;
 
   @override
   void initState() {
@@ -64,100 +71,143 @@ class _InsightsBriefPageState extends LocalizedState<InsightsBriefPage> {
     _load();
   }
 
-  /// Returns what went wrong, or null when nothing is left to do.
-  Future<String?> _decide(
-    InsightRule rule,
-    InsightDecision decision, {
-    InsightRejectReason? reasonCode,
-    String? reason,
-  }) async {
-    try {
-      await widget.repository.decide(
-        rule.insightId,
-        decision,
-        reasonCode: reasonCode,
-        reason: reason,
-      );
-    } on InsightsException catch (error) {
-      if (error.code != InsightsException.alreadyDecided) {
-        return _saveError(error);
-      }
-      // Answered on another phone: show that answer.
-      await _load();
-      _toast(i18.insights.alreadyDecided, ToastType.error);
-      return null;
+  InsightDraft? _draftOf(InsightRule rule) => _drafts[rule.question];
+
+  /// Something would be lost when the page closes.
+  bool get _hasDrafts =>
+      _brief?.rules
+          .any((rule) => rule.decision == null && _draftOf(rule) != null) ??
+      false;
+
+  /// A second tap takes the answer back.
+  void _accept(InsightRule rule) => setState(() {
+        if (_draftOf(rule)?.decision == InsightDecision.accepted) {
+          _drafts.remove(rule.question);
+        } else {
+          _drafts[rule.question] = const InsightDraft(InsightDecision.accepted);
+        }
+      });
+
+  void _reject(InsightRule rule) {
+    if (_draftOf(rule)?.decision == InsightDecision.rejected) {
+      setState(() => _drafts.remove(rule.question));
+      return;
     }
-    if (!mounted) return null;
-    setState(() => _brief = _brief?.answered(rule.insightId, decision));
-    _toast(
-      decision == InsightDecision.accepted
-          ? i18.insights.acceptedToast
-          : i18.insights.rejectedToast,
-      ToastType.success,
-    );
-    // The answer counts for every card with this version of the rule.
-    await _load();
-    return null;
-  }
-
-  Future<void> _accept(InsightRule rule) async {
-    if (_busyInsightId != null) return;
-    setState(() => _busyInsightId = rule.insightId);
-    final error = await _decide(rule, InsightDecision.accepted);
-    if (!mounted) return;
-    setState(() => _busyInsightId = null);
-    if (error != null) {
-      Toast.showToast(context, message: error, type: ToastType.error);
-    }
-  }
-
-  void _openReject(InsightRule rule) => _openForm(
-        InsightRejectForm(
-          rule: rule,
-          onSubmit: (code, reason) => _decide(
-            rule,
-            InsightDecision.rejected,
-            reasonCode: code,
-            reason: reason,
-          ),
-        ),
-      );
-
-  void _openSuggest(InsightRule rule) {
-    // The same words sent again after a lost answer keep their id, so the
-    // API saves them once.
-    var id = '';
-    var sent = '';
-    _openForm(
-      InsightSuggestForm(
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorTheme.paper.primary,
+      builder: (_) => InsightRejectForm(
         rule: rule,
-        onSubmit: (suggestion) async {
-          if (suggestion != sent) id = const Uuid().v4();
-          sent = suggestion;
-          try {
-            await widget.repository.suggest(
-              id: id,
-              insightId: rule.insightId,
-              suggestion: suggestion,
-            );
-          } on InsightsException catch (error) {
-            return _saveError(error);
-          }
-          _toast(i18.insights.suggestedToast, ToastType.success);
-          return null;
-        },
+        onSubmit: (code, reason) =>
+            setState(() => _drafts[rule.question] = InsightDraft(
+                  InsightDecision.rejected,
+                  reasonCode: code,
+                  reason: reason,
+                )),
       ),
     );
   }
 
-  void _openForm(Widget form) => showModalBottomSheet<void>(
+  /// Sends the answers one by one. When one fails, those before it are saved
+  /// and the rest stay chosen, so Submit can be tapped again.
+  Future<void> _submit() async {
+    final brief = _brief;
+    if (brief == null || _sending) return;
+    setState(() => _sending = true);
+    InsightsException? failure;
+    var answeredBefore = false;
+    for (final rule in brief.rules) {
+      final draft = _draftOf(rule);
+      if (rule.decision != null || draft == null) continue;
+      try {
+        await widget.repository.decide(
+          rule.insightId,
+          draft.decision,
+          reasonCode: draft.reasonCode,
+          reason: draft.reason,
+        );
+      } on InsightsException catch (error) {
+        if (error.code == InsightsException.alreadyDecided) {
+          // Answered on another phone: that answer is loaded below.
+          answeredBefore = true;
+          continue;
+        }
+        failure = error;
+        break;
+      }
+      if (!mounted) return;
+      setState(() => _brief = _brief?.answered(rule.insightId, draft.decision));
+    }
+    if (!mounted) return;
+    if (failure == null) _drafts.clear();
+    if (failure == null || answeredBefore) await _load();
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (failure != null) {
+      Toast.showToast(context,
+          message: _saveError(failure), type: ToastType.error);
+    } else if (answeredBefore) {
+      _toast(i18.insights.alreadyDecided, ToastType.error);
+    } else {
+      _showSubmitted();
+    }
+  }
+
+  void _showSubmitted() => showCustomPopup(
         context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        showDragHandle: true,
-        backgroundColor: Theme.of(context).colorTheme.paper.primary,
-        builder: (_) => form,
+        builder: (popupContext) => Popup(
+          type: PopUpType.alert,
+          titleIcon: Icon(
+            Icons.check_circle,
+            size: spacer12,
+            color: Theme.of(context).colorTheme.alert.success,
+          ),
+          title: localizations.translate(i18.insights.reviewSubmitted),
+          description:
+              localizations.translate(i18.insights.reviewSubmittedDescription),
+          onOutsideTap: () => Navigator.of(popupContext).pop(),
+          onCrossTap: () => Navigator.of(popupContext).pop(),
+          actions: [
+            DigitButton(
+              label: localizations.translate(i18.common.coreCommonOk),
+              type: DigitButtonType.primary,
+              size: DigitButtonSize.large,
+              onPressed: () => Navigator.of(popupContext).pop(),
+            ),
+          ],
+        ),
       );
+
+  Future<void> _confirmLeave() async {
+    final leave = await showCustomPopup(
+      context: context,
+      builder: (popupContext) => Popup(
+        title: localizations.translate(i18.insights.leaveTitle),
+        description: localizations.translate(i18.insights.leaveDescription),
+        type: PopUpType.simple,
+        onOutsideTap: () => Navigator.of(popupContext).pop(false),
+        onCrossTap: () => Navigator.of(popupContext).pop(false),
+        actions: [
+          DigitButton(
+            label: localizations.translate(i18.insights.stay),
+            type: DigitButtonType.primary,
+            size: DigitButtonSize.large,
+            onPressed: () => Navigator.of(popupContext).pop(false),
+          ),
+          DigitButton(
+            label: localizations.translate(i18.insights.leave),
+            type: DigitButtonType.secondary,
+            size: DigitButtonSize.large,
+            onPressed: () => Navigator.of(popupContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted) Navigator.of(context).pop();
+  }
 
   void _toast(String code, ToastType type) {
     if (!mounted) return;
@@ -184,25 +234,55 @@ class _InsightsBriefPageState extends LocalizedState<InsightsBriefPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Theme.of(context).colorTheme.generic.background,
-      body: ScrollableContent(
-        header: const BackNavigationHelpHeaderWidget(showHelp: false),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              spacer4,
-              spacer2,
-              spacer4,
-              spacer6,
+    final brief = _brief;
+
+    return PopScope(
+      canPop: !_hasDrafts && !_sending,
+      onPopInvoked: (didPop) {
+        if (!didPop && !_sending) _confirmLeave();
+      },
+      child: Scaffold(
+        backgroundColor: Theme.of(context).colorTheme.generic.background,
+        // Gone once every answer is saved, also when the page is opened again.
+        bottomNavigationBar:
+            brief != null && brief.rules.any((rule) => rule.decision == null)
+                ? _buildSubmitBar(brief)
+                : null,
+        body: ScrollableContent(
+          header: const BackNavigationHelpHeaderWidget(showHelp: false),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                spacer4,
+                spacer4,
+                spacer4,
+                spacer6,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _buildContent(context),
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: _buildContent(context),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
+    );
+  }
+
+  /// Decisions that are left: cards that ask the same thing count once.
+  int _left(InsightsBrief brief) => brief.rules
+      .where((rule) => rule.decision == null && _draftOf(rule) == null)
+      .map((rule) => rule.question)
+      .toSet()
+      .length;
+
+  Widget _buildSubmitBar(InsightsBrief brief) {
+    final total = brief.rules.map((rule) => rule.question).toSet().length;
+    return InsightSubmitBar(
+      done: total - _left(brief),
+      total: total,
+      sending: _sending,
+      onSubmit: _submit,
     );
   }
 
@@ -245,28 +325,33 @@ class _InsightsBriefPageState extends LocalizedState<InsightsBriefPage> {
           description: localizations.translate(i18.insights.emptyDescription),
         )
       else
-        for (final severity in InsightSeverity.values)
-          ..._buildSection(
-            severity,
-            brief.cards.where((card) => card.severity == severity).toList(),
-          ),
+        ..._buildCards(brief.cards),
     ];
   }
 
-  List<Widget> _buildSection(
-      InsightSeverity severity, List<InsightCard> cards) {
-    if (cards.isEmpty) return const [];
+  /// The most severe first; within a severity, the order of the API.
+  List<Widget> _buildCards(List<InsightCard> cards) {
+    // After a reload the chosen severity may be gone: then show all.
+    final filter =
+        cards.any((card) => card.severity == _filter) ? _filter : null;
     return [
-      InsightSectionHeader(severity: severity, count: cards.length),
-      for (final card in cards)
-        InsightCardView(
-          key: ValueKey(card.id),
-          card: card,
-          busyInsightId: _busyInsightId,
-          onAccept: _accept,
-          onReject: _openReject,
-          onSuggest: _openSuggest,
-        ),
+      const SizedBox(height: spacer3),
+      InsightFilters(
+        cards: cards,
+        selected: filter,
+        onSelected: (severity) => setState(() => _filter = severity),
+      ),
+      for (final severity in InsightSeverity.values)
+        if (filter == null || filter == severity)
+          for (final card in cards.where((card) => card.severity == severity))
+            InsightCardView(
+              key: ValueKey(card.id),
+              card: card,
+              draftOf: _draftOf,
+              enabled: !_sending,
+              onAccept: _accept,
+              onReject: _reject,
+            ),
     ];
   }
 
@@ -284,7 +369,7 @@ class _InsightsBriefPageState extends LocalizedState<InsightsBriefPage> {
             color: theme.colorTheme.primary.primary2,
           ),
         ),
-        const SizedBox(height: spacer1),
+        const SizedBox(height: spacer2),
         Text(
           [
             if (widget.place.isNotEmpty) widget.place,
@@ -306,17 +391,18 @@ class _InsightsBriefPageState extends LocalizedState<InsightsBriefPage> {
           ),
         ),
         if (brief.cards.isNotEmpty) ...[
-          const SizedBox(height: spacer1),
+          const SizedBox(height: spacer4),
           Text(
-            brief.unanswered == 0
-                ? localizations.translate(i18.insights.allAnswered)
-                : fillInsightsText(
-                    localizations.translate(i18.insights.toAnswer),
-                    {'count': '${brief.unanswered}'},
-                  ),
-            style: textTheme.bodyS.copyWith(
+            switch (_left(brief)) {
+              0 => localizations.translate(i18.insights.allAnswered),
+              1 => localizations.translate(i18.insights.oneToDecide),
+              final left => fillInsightsText(
+                  localizations.translate(i18.insights.toDecide),
+                  {'count': '$left'},
+                ),
+            },
+            style: textTheme.headingS.copyWith(
               color: theme.colorTheme.text.primary,
-              fontWeight: FontWeight.w700,
             ),
           ),
         ],
