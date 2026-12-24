@@ -213,7 +213,7 @@ analysis suggests by counting. `DetachableAiTest` fails when a check, a flag or 
    something or has an unknown number is replaced by the engine's own.
 5. **Decide.** The manager accepts, picks another checked limit, or rejects with a note.
 6. **Use.** An accepted rule is saved as a draft next to all other rules, with `proposedBy: AI`. It starts to run when the engine starts with another
-   `FIELDWATCH_CAMPAIGN`. Until then a manager can also approve or reject the draft with `/fieldwatch/rule/v1/_update`.
+   `FIELDWATCH_CAMPAIGN`. Once this campaign has ended, a manager can also approve or reject the draft with `/fieldwatch/rule/v1/_update`.
 
 ### Masking
 

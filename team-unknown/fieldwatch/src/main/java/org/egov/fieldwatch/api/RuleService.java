@@ -15,6 +15,7 @@ import org.egov.fieldwatch.checks.RuleVersion;
 import org.egov.fieldwatch.checks.RuleVersion.ProposedBy;
 import org.egov.fieldwatch.checks.RuleVersion.Status;
 import org.egov.fieldwatch.checks.RunContext;
+import org.egov.fieldwatch.engine.CampaignDates;
 import org.egov.fieldwatch.engine.CampaignDay;
 import org.egov.fieldwatch.engine.HcmDatabase;
 import org.egov.fieldwatch.store.DemoTeam;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * How a rule gets better: anyone allowed to may save a draft, also the AI layer, and only a person makes it run.
  * Nothing is deleted, and a flag that somebody opened is never changed by a new version.
+ * While the campaign runs, nobody changes a rule, so every worker is judged by the same ones from the first day to the last.
  */
 @Slf4j
 @Service
@@ -49,6 +51,7 @@ public class RuleService {
     private final RuleRunner runner;
     private final RuleValidator validator;
     private final CampaignDay day;
+    private final CampaignDates dates;
     private final DemoTeam team;
     private final JdbcClient db;
     /** A preview may read HCM's database, which all teams share. */
@@ -67,9 +70,10 @@ public class RuleService {
                 .filter(v -> status.isEmpty() || status.contains(v.status())).toList();
     }
 
-    /** Saves a new version that does not run yet. The AI layer calls this with ProposedBy.AI. */
+    /** Saves a new version that does not run yet. The AI layer calls this with ProposedBy.AI, also while the campaign runs: that draft waits. */
     @Transactional
     public RuleVersion draft(Rule rule, Integer basedOn, String reason, String user, ProposedBy proposedBy) {
+        if (proposedBy == ProposedBy.PERSON) notWhileTheCampaignRuns();
         if (reason == null || reason.isBlank()) throw new ApiException(400, "MISSING_FIELD", "Say why the rule should change.", "Rule.reason");
         validate(rule);
         store.lock(rule.id());
@@ -89,6 +93,7 @@ public class RuleService {
 
     @Transactional
     public RuleVersion decide(String id, int number, Decision decision, String note, String user) {
+        notWhileTheCampaignRuns();
         if (note == null || note.isBlank()) throw new ApiException(400, "MISSING_FIELD", "Say why.", "workflow.comments");
         store.lock(id);
         RuleVersion version = seenHere(store.find(id, number).orElseThrow(RuleService::notFound));
@@ -149,6 +154,15 @@ public class RuleService {
             throw new ApiException(503, "BUSY", "A database did not answer in time. Try again in a minute.");
         } finally {
             onePreview.unlock();
+        }
+    }
+
+    /** By the campaign clock, so a replayed day counts as the day it shows. */
+    private void notWhileTheCampaignRuns() {
+        CampaignDates.Dates campaign = dates.find()
+                .orElseThrow(() -> new ApiException(503, "NOT_READY", "The dates of the campaign could not be read from HCM. Try again in a minute."));
+        if (campaign.include(day.now())) {
+            throw new ApiException(400, "CAMPAIGN_RUNNING", "The campaign is running. Its rules can change again after it ends.");
         }
     }
 

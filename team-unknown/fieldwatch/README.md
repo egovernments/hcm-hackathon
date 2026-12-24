@@ -76,7 +76,7 @@ has moved, and both use the same `FlagService`, so they can be mixed. `/api`, `/
 | Call, after `/fieldwatch` | Does |
 |---|---|
 | `/user/oauth/token`, `/user/_logout` | Sign in and out |
-| `/supervisor/v1/_search` | The signed-in user, roles and areas |
+| `/supervisor/v1/_search` | The signed-in user, roles and areas, and the campaign with its `startDate` and `endDate` from HCM |
 | `/flag/v1/_search` | List flags. With `id`, each flag comes in full. `lastChangedSince` brings only what changed |
 | `/flag/v1/_update` | Move a flag with `workflow.action`, or save its `context` |
 | `/flag/summary/v1/_search`, `/flag/activity/v1/_search` | Open flags per area, of those the user can read; the worker's day by hour |
@@ -84,7 +84,7 @@ has moved, and both use the same `FlagService`, so they can be mixed. `/api`, `/
 | `/analysis/v1/_create` | Check the records that arrived since the last time. Campaign manager only, see [Analyse on demand](#analyse-on-demand) |
 | `/analysis/v1/_search` | How far an analysis is, what it found, and the ones before it |
 | `/rule/v1/_search`, `/signal/v1/_search` | Rules with their status and history; what a rule can measure, with the allowed ranges |
-| `/rule/v1/_create`, `/rule/v1/_preview`, `/rule/v1/_update` | Save a draft, try it on the loaded day, approve or pause it. Campaign manager only |
+| `/rule/v1/_create`, `/rule/v1/_preview`, `/rule/v1/_update` | Save a draft, try it on the loaded day, approve or pause it. Campaign manager only, and `_create` and `_update` [not while the campaign runs](#change-a-rule-while-the-engine-runs) |
 | `/flag/v1/_stream` | Live updates |
 | `/metrics/v1/_search` | The scoreboard in total, per rule and per area |
 | `/advice/v1/_search` | What to look at before the day starts, for the user's areas |
@@ -240,6 +240,9 @@ One class, `ConfiguredSignal`, runs every file in `resources/signals`. A file ha
 3. `_update` with `ACTIVATE` makes it run within seconds, and the version before it becomes `REPLACED`. `REJECT` closes a draft,
    `PAUSE` switches a rule off. Each needs a comment, and we keep who decided it.
 
+- **Not while the campaign runs.** From HCM's start date to its end date (`eg_cm_campaign_details`), by the campaign clock, `_create` and `_update` answer
+  400 with `CAMPAIGN_RUNNING`, so every worker is judged by the same rules. `_search` and `_preview` always work. A suggestion of the AI layer
+  that the manager accepts is saved as a draft, and can be switched on after the campaign. Without dates in HCM nothing is refused.
 - **Nothing is deleted.** The database refuses to delete a version or to change its content. To go back, save the older content as
   a new version. A flag that somebody opened keeps the version that raised it. One
   that nobody opened yet gets the numbers, the limit and the severity of the new version, as long as it is still over that limit.

@@ -50,6 +50,10 @@ public class SupervisorResponse {
         private String name;
         private LocalDate day;
         private String tz;
+        @Schema(description = "First moment of the campaign in milliseconds, from HCM. Null when it is not known. Rules cannot change from here to endDate")
+        private Long startDate;
+        @Schema(description = "Last moment of the campaign in milliseconds, from HCM. Null when it is not known")
+        private Long endDate;
     }
 
     /** One area, with the user's level there: 1 field, 2 district, 3 campaign. */
