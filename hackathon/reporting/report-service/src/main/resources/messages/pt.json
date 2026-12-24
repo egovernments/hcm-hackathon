@@ -300,7 +300,7 @@
   "HCM_CHAT_ASK_DATE_RANGE": "Que datas deve abranger?",
   "HCM_CHAT_ASK_DATE_RANGE_2": "De que dia a que dia?",
   "HCM_CHAT_ASK_DATE_RANGE_3": "Todas as datas, ou só algumas?",
-  "HCM_CHAT_ASK_BOUNDARY_LEVEL": "Uma linha para cada área de que tipo?",
+  "HCM_CHAT_ASK_BOUNDARY_LEVEL": "Com que detalhe devem aparecer as áreas?",
   "HCM_CHAT_ASK_BOUNDARY_LEVEL_2": "Até que nível de área deve descer?",
   "HCM_CHAT_ASK_CYCLE": "De que ciclo precisa?",
   "HCM_CHAT_ASK_CYCLE_2": "Todos os ciclos, ou só um?",

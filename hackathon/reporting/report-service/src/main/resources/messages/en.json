@@ -300,7 +300,7 @@
   "HCM_CHAT_ASK_DATE_RANGE": "Which dates should it cover?",
   "HCM_CHAT_ASK_DATE_RANGE_2": "From which day to which day?",
   "HCM_CHAT_ASK_DATE_RANGE_3": "All dates, or only some of them?",
-  "HCM_CHAT_ASK_BOUNDARY_LEVEL": "One row for each of which area type?",
+  "HCM_CHAT_ASK_BOUNDARY_LEVEL": "How detailed should the areas be?",
   "HCM_CHAT_ASK_BOUNDARY_LEVEL_2": "How far down should the areas go?",
   "HCM_CHAT_ASK_CYCLE": "Which cycle do you need?",
   "HCM_CHAT_ASK_CYCLE_2": "All cycles, or just one?",
