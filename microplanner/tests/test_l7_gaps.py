@@ -204,3 +204,35 @@ def test_villages_only_an_outline_knows(plan: Plan, client: TestClient) -> None:
     assert "Kalgoa 2 (15 buildings)" in issues["TST_HA_A"]["message"]
     assert len(issues["TST_HA_B"]["evidence"]["villages"]) == 1  # nine buildings are too few to ask
     assert gaps(plan) == []
+
+
+@pytest.mark.parametrize(
+    ("outline", "registered", "starts"),
+    [
+        ({"TST_HA_B": (*MOUROUM, 4)}, None, "HA Beta: HCM has 1 village(s)"),
+        (
+            {},
+            b"boundary_code,people,latitude,longitude\nTST_B_V2,5,,",
+            "HA Beta: HCM has 1 village(s)",
+        ),  # another village there
+        ({}, None, "HCM has 1 village(s)"),  # nobody tells its name, and a code says nothing to a planner
+    ],
+)
+def test_a_health_area_that_is_not_in_the_plan_is_called_by_its_name(
+    client: TestClient,
+    plan_id: str,
+    outline: dict[str, tuple[float, float, float]],
+    registered: bytes | None,
+    starts: str,
+) -> None:
+    plan = Plan(client, plan_id)
+    plan.villages([["HA Alpha", "Site A", "Kalgoa 1", 1040, *KALGOA]], more=["Latitude", "Longitude"])
+    plan.build()
+    if registered:
+        plan.golden(registered)
+    use_roofs(client, cluster(KALGOA, 5), cluster(MOUROUM, 15))
+    plan.check_buildings()
+    plan.shapes(squares(TST_A_V1=(*KALGOA, 1), TST_B_V1=(*MOUROUM, 1), **outline))
+    [issue] = plan.issues("village_not_in_plan")
+    assert issue["evidence"]["boundary_code"] == "TST_HA_B"
+    assert issue["message"].startswith(starts)
