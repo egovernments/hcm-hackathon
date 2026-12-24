@@ -31,6 +31,7 @@ export const keys = {
   signals: ["signals"],
   metrics: ["metrics"],
   campaignId: ["campaign-id"],
+  campaigns: ["campaigns"],
   analyses: ["analyses"],
   analysis: (id) => ["analysis", id],
   brief: ["brief"],
@@ -98,16 +99,21 @@ export const useHealth = () =>
 
 export const useDemoUsers = () => useQuery({ queryKey: keys.demoUsers, queryFn: S.demoUsers, staleTime: Infinity, enabled: USE_MOCK });
 
-export function useLogin() {
+/** A login shows another user or campaign, so nothing read before it stays. */
+function useNewLogin(mutationFn) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (who) => S.login(who),
+    mutationFn,
     onSuccess: (me) => {
       qc.clear();
       qc.setQueryData(keys.me, me);
     },
   });
 }
+export const useLogin = () => useNewLogin((who) => S.login(who));
+
+/** Open another campaign of the campaign manager: { userId, campaignNumber, password? }. See S.openCampaign. */
+export const useOpenCampaign = () => useNewLogin((to) => S.openCampaign(to));
 
 export function useLogout() {
   const qc = useQueryClient();
@@ -431,6 +437,9 @@ export function useCampaignId(campaign) {
   });
   return campaign?.id ?? data ?? null;
 }
+
+/** The campaign manager's campaigns, the one of the login among them. */
+export const useCampaigns = () => useQuery({ queryKey: keys.campaigns, queryFn: optional(S.campaigns), staleTime: Infinity });
 
 const POLL_MS = 3000;
 

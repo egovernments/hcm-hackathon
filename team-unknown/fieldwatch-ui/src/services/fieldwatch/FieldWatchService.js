@@ -23,6 +23,7 @@ export const FieldWatchService = {
   demoUsers: () => api("GET", "/api/demo-users"), // the mocks' sign-in cards
   login: session.login,
   logout: session.logout,
+  openCampaign: session.openCampaign,
   me: session.me,
   health: session.health,
 
@@ -92,6 +93,9 @@ export const FieldWatchService = {
   decideRule: async ({ id, version }, action, comments) =>
     (await digit("/rule/v1/_update", { Rule: { id, version }, workflow: { action, comments } })).Rule,
   draftRule: (text) => api("POST", "/api/rules/draft", { text }), // mock only
+
+  /** Every campaign the signed-in campaign manager looks after, also those FieldWatch does not run. */
+  campaigns: async () => (await digit("/campaign/v1/_search")).Campaigns,
 
   /** Start an analysis: the engine checks what HCM received since the last one. Only a campaign manager. */
   analyse: async (tenantId, campaignNumber) => (await digit("/analysis/v1/_create", { Analysis: { tenantId, campaignNumber } })).Analysis,

@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAsk } from "./AskPanel.jsx";
 import { Button, Modal, Notice, useToast } from "./ui.jsx";
-import { useHealth, useLiveUpdates, useLogout, useMe, useReplay, useReplayControl } from "../hooks/fieldwatch/index.js";
+import { useCampaignId, useCampaigns, useHealth, useLiveUpdates, useLogout, useMe, useReplay, useReplayControl } from "../hooks/fieldwatch/index.js";
 import { API_MODE } from "../services/http.js";
 import { LEVELS, ROLES, SPEEDS } from "../utils/constants.js";
 import { formatDate, formatTime, initials } from "../utils/format.js";
@@ -105,6 +105,19 @@ export function Logo({ size = 26 }) {
   );
 }
 
+/** The campaign on the screen, for a campaign manager, with the way to another one when the engine lists more. */
+function CampaignSwitch({ campaign }) {
+  const id = useCampaignId(campaign);
+  const { data: list, isError } = useCampaigns();
+  const name = (campaign?.id && campaign.name) || id || "This campaign";
+  return (
+    <div className="fw-campaign-switch">
+      <b title={name}>{name}</b>
+      {(list?.length > 1 || isError) && <Link to="/campaigns">Change campaign</Link>}
+    </div>
+  );
+}
+
 function Header({ me, live, ask }) {
   const mode = MODE_PILL[API_MODE];
   const status = LIVE_PILL[live] || LIVE_PILL.connecting;
@@ -122,6 +135,7 @@ function Header({ me, live, ask }) {
           <small>Field activity and anomaly flags</small>
         </span>
       </NavLink>
+      {canReviewCampaign(me) && <CampaignSwitch campaign={me.campaign} />}
       <div className="fw-header-status">
         {mode && <span className="fw-pill mock" title={mode.title}>{mode.label}</span>}
         <span className="fw-pill" title={status.title}>

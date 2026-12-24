@@ -67,10 +67,28 @@ export async function login(who) {
   // Never send a password to some other service that took the engine's port.
   // The engine allows other origins only on its API calls, so this needs the proxy.
   if (!USE_MOCK && !apiBase()) await health();
-  const session = await oauthToken({ username, password: typeof who === "string" ? undefined : who.password });
+  return enter(await oauthToken({ username, password: typeof who === "string" ? undefined : who.password }));
+}
+
+/** Go on with the login the engine just answered. */
+function enter(session) {
   setToken(session.access_token);
   setTenant(session.UserRequest?.tenantId);
   return me();
+}
+
+/**
+ * Go to another campaign of the same person: a login belongs to one campaign, so this gives a new one.
+ * Without a password it asks the engine to open the campaign; an engine that cannot do that yet (see
+ * notBuilt) takes the password again, as `user@campaign`. A refusal leaves the present login as it is.
+ */
+export async function openCampaign({ userId, campaignNumber, password }) {
+  const session = password === undefined
+    ? await digit("/campaign/v1/_open", { Campaign: { campaignNumber } })
+    : await oauthToken({ username: `${userId}@${campaignNumber}`, password });
+  // End the login of the campaign we leave. Not waited for, and the mock has one user for the tab.
+  if (!USE_MOCK && hasToken()) logoutCall().catch(() => {});
+  return enter(session);
 }
 
 export async function logout() {

@@ -71,6 +71,12 @@ The calls the dashboard uses:
 | Rules | `rule/v1/_search`, `signal/v1/_search`, `rule/v1/_create` (a draft), `rule/v1/_preview`, `rule/v1/_update` (ACTIVATE, PAUSE, REJECT) |
 | Scoreboard, campaign review | `metrics/v1/_search` |
 | Analyse button (campaign review) | `analysis/v1/_create`, `analysis/v1/_search` |
+| Choose a campaign (campaign managers) | `campaign/v1/_search`, `campaign/v1/_open`, both proposed; without them see below |
+
+A login belongs to one campaign, so a campaign manager chooses one after the
+login and changes it from the header. An engine that cannot list campaigns has
+only the campaign of the login there: log in as `user@campaign` for another one, which an engine with
+`FIELDWATCH_CAMPAIGNS_MORE` takes.
 
 Only the mock has these, and against the engine the screens do without them:
 
@@ -157,7 +163,8 @@ Demo users in the full mock:
 The day is 12 June 2026 (synthetic, shown in IST). The full mock opens at 11:00
 with some flags already handled. Use **Play** in the replay bar to run the
 clock (up to 15 campaign minutes per second); escalations and new flags arrive
-as it runs. **Reset day** goes back to 05:00. The engine-calls mock starts with
+as it runs. **Reset day** goes back to 05:00. Samuel Mensah also has round 1 of
+the campaign, 9 to 13 May 2026, which is already over. The engine-calls mock starts with
 the whole day processed. Both mocks have the rules of the engine's
 `rules.yaml`. R-DUP-01 and R-STRENGTH-01 are on, but the sample day has no repeats.
 
@@ -203,8 +210,10 @@ src/
   mock/
     seed.js                   synthetic day: wards, users, rules, scripted flags
     server.js                 the mock engine, both profiles
+    days.js                   moves the sample day to the date of an earlier campaign
   pages/employee/
     SignIn.jsx                demo user picker
+    Campaigns.jsx             a campaign manager's choice of a campaign, after the login
     Home.jsx                  counters, area map or table, filters, flag table
     FlagDetails.jsx           full flag card: evidence, the day's activity, notes, trail
     GroupDetails.jsx          a group's page: why the flags are together, the flags, one decision for them

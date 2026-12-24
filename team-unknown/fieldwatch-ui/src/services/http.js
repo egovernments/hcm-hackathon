@@ -52,6 +52,7 @@ async function send(url, init) {
  */
 export async function digit(path, body = {}, params = {}) {
   const ts = Date.now();
+  const sent = token;
   const url = `/fieldwatch${path}${query({ tenantId, ...params })}`;
   const full = { RequestInfo: { apiId: "fieldwatch", ver: "1.0", ts, msgId: `${ts}|en_IN`, authToken: token }, ...body };
   if (USE_MOCK) return (await mock()).mockRequest("POST", url, full);
@@ -62,7 +63,8 @@ export async function digit(path, body = {}, params = {}) {
   });
   const data = await res.json().catch(() => null);
   if (!res.ok && !data && res.status >= 500) throw NO_ENGINE(res.status); // the dev proxy, with the engine down
-  if (res.status === 401 && token) { // expired, or the engine restarted
+  // Expired, or the engine restarted. A late answer to a login that was replaced meanwhile says nothing about the new one.
+  if (res.status === 401 && token && token === sent) {
     token = null;
     ended = true;
   }

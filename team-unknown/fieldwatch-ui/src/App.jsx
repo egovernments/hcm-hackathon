@@ -3,6 +3,7 @@ import { Card, ErrorState, Loader } from "./components/ui.jsx";
 import { SignedInShell } from "./components/Shell.jsx";
 import { useMe } from "./hooks/fieldwatch/index.js";
 import SignIn from "./pages/employee/SignIn.jsx";
+import Campaigns from "./pages/employee/Campaigns.jsx";
 import Home from "./pages/employee/Home.jsx";
 import FlagDetails from "./pages/employee/FlagDetails.jsx";
 import GroupDetails from "./pages/employee/GroupDetails.jsx";
@@ -29,6 +30,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<SignIn />} />
+      <Route path="/campaigns" element={<Campaigns />} />
       <Route element={<SignedInShell />}>
         <Route index element={<Home />} />
         <Route path="flags/:id" element={<FlagDetails />} />
