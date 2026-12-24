@@ -9,6 +9,7 @@ import {
   lastPreview,
   previewFacts,
   resumeMessage,
+  sendOnceMore,
   runButton,
   specOfButton,
 } from "./chat";
@@ -111,4 +112,27 @@ test("sample rows agree with the row filter", () => {
   const preview = { spec: { sheets: [{ rowFilter: { column: "pct", op: "LT", value: 80 } }] } };
   expect(keptRows(preview, rows)).toEqual([{ pct: "60" }]);
   expect(keptRows({ spec: {} }, rows)).toEqual(rows);
+});
+
+describe("sendOnceMore", () => {
+  const lost = Object.assign(new Error("lost"), { code: "UNREACHABLE" });
+
+  it("sends again once when the answer was lost and returns the saved answer", async () => {
+    const send = vi.fn().mockRejectedValueOnce(lost).mockResolvedValueOnce({ message: "saved" });
+    await expect(sendOnceMore(send)).resolves.toEqual({ message: "saved" });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after the second loss", async () => {
+    const send = vi.fn().mockRejectedValue(lost);
+    await expect(sendOnceMore(send)).rejects.toBe(lost);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not send again when the service answered with an error", async () => {
+    const closed = Object.assign(new Error("closed"), { code: "SESSION_CLOSED" });
+    const send = vi.fn().mockRejectedValue(closed);
+    await expect(sendOnceMore(send)).rejects.toBe(closed);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 });

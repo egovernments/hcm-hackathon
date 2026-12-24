@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### A chat answer lost on the way is fetched again
+- When the connection drops before a chat answer arrives, the screen sends the message once more with the same key. The service returns the answer it already saved, so the user no longer sees "The report service could not be reached" for a message that was answered.
+
 ### The submission says how each outcome is met
 - `SUBMISSION.md` has a table of the use case outcomes: what is met, what is partly met and what was done instead. It also names Portuguese among the screen languages.
 
