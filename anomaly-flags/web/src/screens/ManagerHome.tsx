@@ -177,7 +177,8 @@ export function ManagerHome() {
           <p className="muted">
             {assigned > 0 &&
               `${num(visited)} of ${num(assigned)} households visited (${pct((100 * visited) / assigned)}). `}
-            Only a team&apos;s supervisor can review its flags; you can comment and follow up.
+            Each flag is reviewed by the person responsible, normally the team&apos;s supervisor. You can comment on any
+            flag.
           </p>
         </div>
       </div>

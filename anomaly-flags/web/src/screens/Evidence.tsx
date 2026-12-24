@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import type { FlagDetail } from "../api/types";
 import { HourlyChart } from "../components/charts";
-import { FlagMap, type MapPoint } from "../components/FlagMap";
+import { type MapPoint } from "../components/FlagMap";
+import { RouteMap } from "../components/RouteMap";
 import { duplicateDeliveries } from "../lib/evidence";
 import { clock, duration, num } from "../lib/format";
 
@@ -141,10 +142,15 @@ export function EvidencePicture({ d, shift }: { d: FlagDetail; shift: [number, n
     case "GEOFENCE":
       return (
         <>
-          <p className="muted cap">The flagged deliveries (red) compared with the assigned area (green circle).</p>
-          <FlagMap
+          <p className="muted cap">
+            The flagged deliveries (red) compared with the assigned area (green circle).
+            {d.route.length > 1 &&
+              " Small blue dots show where the phone was. A blue line with arrows is a trip outside the area."}
+          </p>
+          <RouteMap
             points={points}
             area={area}
+            route={d.route}
             height={320}
             label={`Map of the assigned area of ${w.id} and the flagged deliveries`}
           />
@@ -162,9 +168,11 @@ export function EvidencePicture({ d, shift }: { d: FlagDetail; shift: [number, n
               <p className="muted cap gap-above">
                 Assigned households now: red ones have no delivery yet (
                 {num(d.households.filter((h) => h.visited === false).length)} of {num(d.households.length)}).
+                {d.route.length > 1 && " Small blue dots show where the phone was."}
               </p>
-              <FlagMap
+              <RouteMap
                 area={area}
+                route={d.route}
                 households={d.households}
                 showUnvisited
                 height={320}

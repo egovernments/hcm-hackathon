@@ -27,10 +27,10 @@ expected not to render because the Content-Security-Policy blocks their external
 | `GET /api/health` | anyone | liveness |
 | `GET /api/state` | signed in | clock, workers, flags, counts |
 | `GET /api/flags/{id}` | team access | one flag with context |
-| `POST /api/flags/{id}/transition` | responsible supervisor | move the flag |
+| `POST /api/flags/{id}/transition` | person responsible | move the flag |
 | `POST /api/flags/{id}/comment` | team access | add an audit comment |
 | `GET /api/flags/{id}/investigation` | team access | stored investigation |
-| `POST /api/flags/{id}/investigation/regenerate` | responsible supervisor | queue a new run |
+| `POST /api/flags/{id}/investigation/regenerate` | person responsible | queue a new run |
 | `GET /api/rules` | signed in | rules and defaults |
 | `PUT /api/rules/{rule_id}` | manager | change a rule |
 | `GET /api/config-log` | signed in | last 50 rule changes |
@@ -39,7 +39,8 @@ expected not to render because the Content-Security-Policy blocks their external
 | `GET /api/outbox` | signed in | alerts addressed to you (latest 60) |
 | `POST /api/replay` | manager | demo controls |
 
-"Team access" means the manager, or the supervisor responsible for the flag. A missing flag and another team's flag both answer
+"Team access" means the manager, or the supervisor of the flag's team. The "person responsible" is that supervisor, or the manager if
+the rule had `acts_role` `manager` when the flag was raised (`supervisor_id` holds their id). A missing flag and another team's flag both answer
 404 `Flag not found`. A duplicate-beneficiary flag that matches another team's delivery shows its supervisor only
 `cross_team_match: true`, not that delivery's worker, household, time or location; the manager sees everything.
 
@@ -97,7 +98,7 @@ Writes an `access_log` row.
 | `other_flags_for_worker` | up to 10 |
 | `audit` | `ts_sim, ts_wall, actor, actor_role, action, from_status, to_status, note` |
 | `alerts` | `channel, recipient_id, status, detail, ts_sim` |
-| `next_statuses` | allowed moves; empty unless you are the responsible supervisor |
+| `next_statuses` | allowed moves; empty unless you are the person responsible |
 | `dismiss_reasons` | reason code to label |
 
 ## `POST /api/flags/{id}/transition`
@@ -118,7 +119,7 @@ Returns the same body as `GET /api/flags/{id}`.
 - `VALIDATED`, `ACTION_TAKEN` and `CLOSED` need a note of at least 3 characters. Notes are limited to 2000.
 - `DISMISSED` needs a `reason_code`: `OUTSIDE_AREA_LEGITIMATE`, `DEVICE_OR_NETWORK`, `DATA_ENTRY_ERROR`, `APPROVED_EXCEPTION`,
   `DUPLICATE_FLAG`, `RULE_TOO_SENSITIVE` or `OTHER` (which also needs a note of at least 5 characters).
-- Errors: 400 invalid move or missing note or reason; 403 not the responsible supervisor; 404; 409 the flag changed meanwhile.
+- Errors: 400 invalid move or missing note or reason; 403 not the person responsible; 404; 409 the flag changed meanwhile.
 
 ## `POST /api/flags/{id}/comment`
 
@@ -154,12 +155,13 @@ version, updated_at, updated_by, defaults`.
 `PUT /api/rules/{rule_id}` takes any of:
 
 ```json
-{"enabled": true, "severity": "LOW", "params": {"radius_factor": 1.5}, "notify": ["whatsapp", "email"]}
+{"enabled": true, "severity": "LOW", "params": {"radius_factor": 1.5}, "notify": ["whatsapp", "email"], "acts_role": "manager"}
 ```
 
 Returns `{"before": {...}, "after": {...}, "effect": {"created": 0, "updated": 0, "superseded": 0}}`.
 
 - `params` are merged; `notify` is replaced (`in_app`, `sms`, `whatsapp`, `email`).
+- `acts_role` is `supervisor` or `manager`: who is responsible for the **new** flags of the rule. Flags already raised do not move.
 - `include_same_worker` must be `true` or `false`. Numbers must be 0 to 100000, times `HH:MM`, checkpoint lists 1 to 24 items with exactly `at` and `min_pct`.
   Values are not cross-checked (for example start before end).
 - A real change raises the version, re-evaluates that rule, supersedes `OPEN` and `IN_REVIEW` flags that no longer match
@@ -208,7 +210,7 @@ Which problems happen most, by campaign, team and worker. All need a sign-in.
 | `GET /api/campaigns` | every campaign this user may see: totals and `problems`, most common first |
 | `GET /api/campaigns/{campaign}` | the same for one campaign, with `team_list` and `not_checked` rules |
 | `GET /api/campaigns/{campaign}/problems/{rule}` | one problem by area, team and worker, and in the other rounds of the same campaign |
-| `GET /api/campaigns/{campaign}/teams/{team}` | the same for one team, with `worker_list` |
+| `GET /api/campaigns/{campaign}/teams/{team}` | the same for one team, with `worker_list` (always empty for HCM campaigns; an HCM team with fewer than 5 workers is 404) |
 
 `source` is `demo` (this application's synthetic day; dismissed and superseded flags are left out) or `hcm` (totals from HCM). A
 supervisor gets only their own team in the demo campaign and no HCM campaign; anything else is 404.
@@ -217,6 +219,21 @@ HCM totals come from an optional file, `data/hcm_campaigns.json` (or `NIRAMAYA_H
 hand with `data-platform/campaign_snapshot.py`, which reads HCM in a read-only session and brings back counts only: worker and area ids
 are replaced by running numbers inside the query. Which campaigns it reads is in `data/hcm_campaign_list.json` (or
 `NIRAMAYA_HCM_CAMPAIGN_LIST`), also never committed; `data-platform/campaigns.example.json` shows the format. `hcm_error` is set when the file is damaged; it is then ignored as a whole.
+
+**Small counts in HCM totals.** These are real people, so no worker is listed (`worker_list` and `top_workers` are empty), a team with
+fewer than 5 workers is left out (`teams_hidden` says how many), and a count of 1 to 4 is `null` together with its rate and share. The
+`flags` total does not include hidden counts. The simulated campaign is not changed.
+
+### AI review of a campaign (optional)
+
+| Route | Does |
+|---|---|
+| `GET /api/campaigns/{campaign}/review` | `{available, reason, review}`; asks nobody. `review` is the last one made from exactly the current figures, or `null` |
+| `POST /api/campaigns/{campaign}/review` | asks Claude and waits (about 5 to 15 seconds). 429 with `Retry-After` within 30 seconds or while another review runs; 503 when AI cannot be used or its answer was refused |
+
+Manager only. `review` has `attention` (`LOW`, `MEDIUM`, `HIGH`), `summary`, `actions[]`, `checks[]`, the `facts[]` they cite and
+`not_known[]`. Claude receives totals only: no campaign name, worker, team or id. Reviews are kept in memory, so a restart clears them.
+HCM totals are sent only when `NIRAMAYA_AI_HCM_TOTALS=1` is set as well; see app/campaign_ai.py for the checks on an answer.
 
 `pattern` says where a problem likely sits. It comes from fixed limits, not AI, and is a place to start looking, not a cause:
 

@@ -304,4 +304,4 @@ def test_alert_recipients_stay_isolated_by_team(world, gw):
     contact = {u["id"]: {u["phone"], u["email"]} for u in db.all("SELECT * FROM users")}
     assert all(r["recipient_id"] == by_flag[r["flag_id"]] for r in db.all("SELECT * FROM outbox"))
     for call in gw.calls:
-        assert call["to"] in contact[by_flag[int(call["text"].split("#flag-")[1])]]
+        assert call["to"] in contact[by_flag[int(call["text"].split("#/flags/")[1])]]

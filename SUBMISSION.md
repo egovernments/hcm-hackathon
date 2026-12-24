@@ -1,15 +1,44 @@
 # SUBMISSION
 
-Smart Microplanner: messy files or answers from the field go in, a checked microplan for HCM comes out.
+**Niramaya: plan the campaign, then watch it happen.** Two tools, one for before the campaign and one for the days it runs.
+
+| | Part 1: Smart Microplanner | Part 2: Field Activity & Anomaly Flags |
+|---|---|---|
+| Use case | 02 | 05 |
+| When | before the campaign | during the campaign day, and between rounds |
+| Main user | the planner, and the person in the field who knows the villages | the team supervisor, on a phone |
+| In one line | messy files or answers from the field go in, a checked microplan for HCM comes out | tells the right person what to check, and follows it until it is closed |
+| Code | [microplanner/](microplanner/README.md), [microplanner-web/](microplanner-web/README.md) | [anomaly-flags/](anomaly-flags/README.md) |
+| Video and slides | [Part 1](#demo-video-and-deck) | [Part 2](#flags-video-and-slides) |
+
+Both end in a decision by a person, not in a dashboard. They run on their own and do not exchange data yet.
 
 ## Team
 
 - Team name: Niramaya
-- Use case: 02, Smart Microplanning
+- Use cases: 02, Smart Microplanning, and 05, User/Field Activity & Anomaly Flags
 - Branch: `niramaya`
 - Members (GitHub handle): `Vansh4664` (lead), `kdev-egov`, `shanoorb`, and one member whose handle is still to be added to `hackathon/teams.yml`
 - Contact for the bot (GitHub handle): `Vansh4664`
-- Code: [microplanner/](microplanner/README.md) (service) and [microplanner-web/](microplanner-web/README.md) (screens), under the [MIT licence](microplanner/LICENSE)
+- Code: [microplanner/](microplanner/README.md) (service) and [microplanner-web/](microplanner-web/README.md) (screens), under the [MIT licence](microplanner/LICENSE); [anomaly-flags/](anomaly-flags/README.md) (service and screens), under the [MIT licence](anomaly-flags/LICENSE)
+
+## Where each criterion is answered
+
+| # | Criterion | Part 1, Microplanner | Part 2, Anomaly flags |
+|---|---|---|---|
+| 1 | Innovation | Approach, "What is different" | Flags: what is different |
+| 2 | Working solution | How to run, Primary user journey, Tests | Flags: how to run, main journey |
+| 3 | User-centric design | Primary user journey (on a phone) | Flags: main journey (on a phone) |
+| 4 | Real-world applicability | Messy data | Flags: messy data |
+| 5 | Platform thinking | HCM parts used, Another state or country | Flags: fit with HCM |
+| 6 | Future readiness | What is real and what is not, Assumptions and gaps, Next steps | Flags: what is real, gaps, next steps |
+| 7 | Technical soundness | Technical choices | Flags: technical choices |
+| 8 | Collaboration | The Git history of the branch | The Git history of the branch |
+| 9 | Responsible data use | Responsible data use | Flags: responsible data use |
+
+---
+
+# Part 1: Smart Microplanner
 
 ## Problem
 
@@ -35,20 +64,6 @@ and villages are missing. Somebody repairs this by hand. A village that is forgo
 **What is different.** This is not a dashboard: every finding is a question with a suggested answer, its cost, and an undo. The plan is searched
 for what is *not* in it: villages the last campaign reached, and groups of houses in no village. AI only helps to read the words of the files.
 It never writes a number, and everything here runs without it.
-
-## Where each criterion is answered
-
-| # | Criterion | Section |
-|---|---|---|
-| 1 | Innovation | Approach, "What is different" |
-| 2 | Working solution | How to run, Primary user journey, Tests |
-| 3 | User-centric design | Primary user journey (on a phone) |
-| 4 | Real-world applicability | Messy data |
-| 5 | Platform thinking | HCM parts used, Another state or country |
-| 6 | Future readiness | What is real and what is not, Assumptions and gaps, Next steps |
-| 7 | Technical soundness | Technical choices |
-| 8 | Collaboration | The Git history of the branch |
-| 9 | Responsible data use | Responsible data use |
 
 ## How to run
 
@@ -253,3 +268,122 @@ Both show Kimpangu, a health zone in DR Congo, and not the invented district of 
 - New: this file, the demo with one command, hidden small counts, and a better layout on phones.
 - After the first feedback: health areas and districts are listed by the largest gap in %, each plan says how long it took, the
   schema of HCM's tables is a setting, and the invented positions are no longer stored as files.
+
+---
+
+# Part 2: Field Activity & Anomaly Flags
+
+## Flags: the problem
+
+A dashboard can say "84% of households visited" while one worker recorded 13 deliveries in a minute, another recorded deliveries 5 km from the
+assigned area, and 25 units of medicine are not accounted for. A supervisor cannot follow everyone, and next week is too late.
+
+## Flags: what is different
+
+- A flag is **a signal to check, not an accusation**. It opens with what to check first and possible innocent reasons, and it can only
+  be closed or dismissed with a note or a reason.
+- Fixed rules raise the flags, so the same data gives the same flags. AI may explain one when asked. It never raises or decides one.
+- Dismissals teach the manager which rule is too strict. The tool suggests a change and never makes it by itself.
+
+The seven rules: too many deliveries in one minute, out of area, outside working hours, medicine unaccounted for, same child twice,
+phone not syncing, coverage behind plan.
+
+## Flags: how to run
+
+Needs Python 3.12 and Node 20 or newer. No database, Docker or key. It uses port 8081, so it can run next to Part 1. From the root of the repository:
+
+```bash
+pip install -r anomaly-flags/requirements.txt
+cd anomaly-flags/web && npm ci && npm run build && cd ../..
+cd anomaly-flags && DEMO_PIN=niramaya-demo SHOW_LOGIN_USERS=1 NIRAMAYA_ALLOW_DEMO_RESET=1 REPLAY_SPEED=1800 python -m uvicorn app.main:app --host 0.0.0.0 --port 8081
+```
+
+Then open <http://localhost:8081>. It replays a **simulated** campaign day; all 13 flags are there about 40 seconds after the start.
+The PIN is only for this local simulation. How to deploy it: [anomaly-flags/docs/deploy.md](anomaly-flags/docs/deploy.md). It has no public address yet.
+
+Tests: `cd anomaly-flags && pip install -r requirements-dev.txt && python -m pytest -q tests/test_engine.py tests/test_rule_edges.py tests/test_campaigns.py tests/test_malformed_records.py`
+
+## Flags: main journey
+
+**Persona:** the supervisor of the South team, at the end of the day, on a phone (360×740).
+
+| # | Do this | You see |
+|---|---|---|
+| 1 | Choose `Supervisor B` (`S-2`), type the PIN `niramaya-demo`, **Sign in** | 6 workers to speak to |
+| 2 | Open **4 deliveries up to 5.1 km from the area centre** (worker W-10) | What to check first |
+| 3 | **Start review** | Confirm it is real |
+| 4 | **Confirm it is real**, write a note, **Save** | Record the action taken |
+| 5 | **Record the action taken**, write a note, **Save** | Close the flag |
+| 6 | **Close the flag**, write a note, **Save** | Go to the next flag |
+
+Then sign in as the campaign manager (`M-1`, same PIN): **Today** shows a child recorded by two teams, **What we learned** shows how each
+rule was judged, and **Rules** changes a limit without code.
+
+## Flags: messy data
+
+| Case | What happens |
+|---|---|
+| GPS point without a longitude, or impossible | The position is not used and nothing is placed on the map; the record still counts elsewhere |
+| Duplicates | A record sent twice counts once; two different records for one child are flagged |
+| Deleted rows | Left out when HCM totals are read |
+| Test campaigns | Only campaigns on an explicit list are read |
+| Place missing from the hierarchy | **Gap:** a worker without a mapped area stops the replay |
+| Missing time, unknown worker, unreadable stock | The record is skipped with a reason that names no one |
+
+Tests: [test_malformed_records.py](anomaly-flags/tests/test_malformed_records.py), [test_resent_records.py](anomaly-flags/tests/test_resent_records.py),
+[test_rule_edges.py](anomaly-flags/tests/test_rule_edges.py).
+
+## Flags: fit with HCM
+
+- **Boundaries.** HCM totals are grouped by the district of the project hierarchy.
+- **Another state or campaign.** The totals reader takes the state's schema, campaign and dates from a file outside Git. It was run on 8
+  finished campaigns: azithromycin, bed nets and seasonal malaria. Limits, severity, alerts and who acts are changed on a page.
+- **HCM APIs and MDMS.** Not used yet. The rule settings are already data, which is what would move to MDMS.
+
+## Flags: technical choices
+
+- Python and FastAPI, one SQLite file, and React for the screens. HCM is only read, with a time limit, one query at a time.
+- Secrets come from environment variables. CI runs the tests, a secret scan and dependency audits.
+- Input values are bound parameters in SQL. The long lists of alerts, records and changes are limited.
+- A flag, its history and its alerts are saved together or not at all. A restart keeps everything.
+- More: [architecture](anomaly-flags/docs/architecture.md), [API](anomaly-flags/docs/api-reference.md).
+
+## Flags: responsible data use
+
+- **Totals, not people.** For HCM campaigns no worker is listed. Counts of 1 to 4 are shown as "few", and teams with fewer than 5 workers are not listed.
+- The totals query returns only counts and running numbers that change with every run. It reads no name, phone, address, child or position. The file is never committed.
+- The day with single workers, flags and maps is **simulated**, and labelled so on screen.
+- A supervisor sees only their own team. If a child was also recorded by another team, they learn only that a match may exist.
+- AI is off unless someone sets a key. It gets facts and totals, no names, and code checks its answer.
+
+## Flags: what is real and what is not
+
+| Part | State |
+|---|---|
+| Rules, review steps, history, access per team, rule changes | Works, on simulated data |
+| 13 flags of the demo day | **Simulated:** 11 problems planted, all 11 caught, 1 false alarm on a look-alike. This says nothing about accuracy on real data |
+| Totals of 8 finished campaigns | **Real HCM totals** for 3 of the 7 rules, not reviewed by anyone. The file is not in the repository, so a fresh copy does not show them |
+| SMS and WhatsApp | **Simulated**, no gateway |
+| E-mail | Built, not yet confirmed with a real delivery |
+| Sign-in | **Demo only.** One shared PIN |
+
+## Flags: video and slides
+
+- **Demo video** (4:25, computer voice and captions, waiting times cut): [anomaly-flags-demo.mp4](anomaly-flags/docs/anomaly-flags-demo.mp4)
+- **Slide deck** (23 slides): [anomaly-flags-story.pdf](anomaly-flags/docs/anomaly-flags-story.pdf)
+
+Both show the simulated day. Meera, the supervisor of the story, is **invented**.
+
+## Flags: gaps
+
+- Not connected to a live campaign. Four rules need data that HCM totals do not give us: assigned areas, sync times, targets and stock per worker.
+- The data is in one file and one process. On the sandbox a new deployment starts the day again.
+- The totals can still reveal a small number if someone subtracts everything that is shown from a total.
+- Limits were chosen by us and need approval from campaign experts.
+
+## Flags: next steps
+
+1. **HCM sign-in and roles** instead of the shared PIN.
+2. **Read a live campaign** through HCM's APIs, and keep the rule limits in MDMS.
+3. **Connect the two tools:** the areas and targets of the final microplan become the areas and targets the flags check against.
+4. **A pilot in one district,** to measure how many flags were worth a call.

@@ -31,7 +31,7 @@ export function Alerts() {
       {q.data && q.data.length === 0 && (
         <Empty title="No alerts for you">
           {user?.role === "manager"
-            ? "Alerts go to the supervisor responsible for each flag, so the manager's list is normally empty. Sign in as a supervisor to see them."
+            ? "Alerts go to the person responsible for each flag, normally the team's supervisor. Sign in as a supervisor to see them."
             : "You will see a message here whenever a flag is raised for your team."}
         </Empty>
       )}

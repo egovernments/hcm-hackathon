@@ -128,7 +128,7 @@ def test_alerts_go_only_to_the_responsible_supervisor_also_on_retry(world, gw):
     by_flag = {f["id"]: f["supervisor_id"] for f in db.all("SELECT * FROM flags")}
     assert all(x["recipient_id"] == by_flag[x["flag_id"]] for x in rows(db, "1=1"))
     for call in gw.calls:
-        fid = int(call["text"].split("#flag-")[1])
+        fid = int(call["text"].split("#/flags/")[1])
         assert call["to"] in contact[by_flag[fid]]
 
 
@@ -166,7 +166,7 @@ def test_a_flag_that_is_already_handled_is_not_alerted_late(world, gw):
     gw.up = True
     drain(world)
     assert {x["status"] for x in rows(db, f"channel!='in_app' AND flag_id={f['id']}")} == {"failed"}
-    assert not any(c["text"].endswith(f"#flag-{f['id']}") for c in gw.calls)
+    assert not any(c["text"].endswith(f"#/flags/{f['id']}") for c in gw.calls)
 
 
 def test_when_email_went_out_but_the_bridge_failed_only_the_bridge_is_retried(world, gw, monkeypatch):

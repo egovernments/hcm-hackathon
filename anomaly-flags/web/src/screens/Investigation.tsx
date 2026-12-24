@@ -144,7 +144,7 @@ export function Explanations({ inv: hook }: { inv: Inv }) {
       {data?.state === "failed" && (
         <p className="note err" role="alert">
           The investigation could not be produced.{" "}
-          {data.regenerate.allowed ? "Try running it again." : "Ask the responsible supervisor to run it again."}
+          {data.regenerate.allowed ? "Try running it again." : "Ask the person responsible to run it again."}
         </p>
       )}
       {inv?.source === "llm" && (

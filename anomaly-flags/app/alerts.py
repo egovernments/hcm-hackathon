@@ -43,12 +43,14 @@ class Notifier:
         """Record what has to be sent. Sends nothing; the engine calls it inside the transaction that stores the flag."""
         sup = self.db.one("SELECT * FROM users WHERE id=?", (supervisor_id,))
         flag = self.db.one("SELECT * FROM flags WHERE id=?", (flag_id,))
-        link = f"{C.PUBLIC_BASE_URL}/#flag-{flag_id}"
+        link = f"{C.PUBLIC_BASE_URL}/#/flags/{flag_id}"
         body = (f"[Niramaya] {flag['severity']} signal #{flag_id}: {flag['title']}. "
                 f"Worker {flag['worker_id']}. Please review - this is a signal to check, not a finding. {link}")
         for ch in ["in_app"] + [c for c in rule["notify"] if c != "in_app"]:
             field = {"sms": "phone", "whatsapp": "phone", "email": "email"}.get(ch)
             to = supervisor_id if field is None else (sup or {}).get(field)
+            if ch == "email" and C.DEMO_ALERT_EMAIL and self.db.meta("data_class") == "synthetic":
+                to = C.DEMO_ALERT_EMAIL
             self.db.run("INSERT INTO outbox(flag_id,channel,recipient_id,recipient,body,status,detail,ts_sim,ts_wall) VALUES(?,?,?,?,?,?,?,?,?)",
                         (flag_id, ch, supervisor_id, to, body, "pending", "not yet attempted", now, self.clock()))
 

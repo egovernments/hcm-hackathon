@@ -75,6 +75,8 @@ ALLOW_DEMO_RESET = strict_flag(os.environ.get("NIRAMAYA_ALLOW_DEMO_RESET"))
 HCM_SNAPSHOT = os.environ.get("NIRAMAYA_HCM_SNAPSHOT", "data/hcm_campaigns.json")
 DEMO_PIN = os.environ.get("DEMO_PIN", "niramaya")  # demo login only; set your own
 DEMO_PIN_IS_DEFAULT = "DEMO_PIN" not in os.environ  # one shared PIN for every account: fine for a local demo, not for anything else
+# The hackathon sandbox always sets TEAM, and gives the service a public address.
+ON_SANDBOX = bool(os.environ.get("TEAM"))
 # Off by default: the sign-in page then asks for a user ID instead of listing every account to anonymous visitors.
 SHOW_LOGIN_USERS = os.environ.get("SHOW_LOGIN_USERS", "0") == "1"
 # Sessions and sign-in protection (all overridable by environment variable)
@@ -90,6 +92,8 @@ INVESTIGATION_COOLDOWN_SECONDS = int(os.environ.get("INVESTIGATION_COOLDOWN_SECO
 INVESTIGATION_QUEUE_MAX = int(os.environ.get("INVESTIGATION_QUEUE_MAX", "1000"))  # jobs waiting; further automatic jobs are dropped
 # Optional AI explanations (app/llm_investigator.py): off unless exactly "1", on request only, synthetic data only.
 AI_ENABLED = strict_flag(os.environ.get("NIRAMAYA_AI_ENABLED"))
+# HCM totals are eGov's data. They go to the AI service only if this is exactly "1" as well (app/campaign_ai.py).
+AI_HCM_TOTALS = strict_flag(os.environ.get("NIRAMAYA_AI_HCM_TOTALS"))
 AI_MODEL = os.environ.get("NIRAMAYA_AI_MODEL", "claude-opus-5-6")
 AI_MAX_TOKENS = int(os.environ.get("NIRAMAYA_AI_MAX_TOKENS", "8000"))             # per answer, thinking included
 AI_DAILY_TOKENS = int(os.environ.get("NIRAMAYA_AI_DAILY_TOKENS", "200000"))       # per process, sliding 24 hours
@@ -107,3 +111,5 @@ SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
 SMTP_USER = os.environ.get("SMTP_USER", "")
 SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
 SMTP_FROM = os.environ.get("SMTP_FROM", "")
+# The simulated people have made-up addresses. For a demo, e-mail alerts of a SYNTHETIC database go to this inbox instead.
+DEMO_ALERT_EMAIL = os.environ.get("NIRAMAYA_DEMO_ALERT_EMAIL", "").strip()

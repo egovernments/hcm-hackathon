@@ -98,13 +98,15 @@ Real DIGIT authentication and production deployment are unverified.
 - A dismissed, closed or superseded flag is never raised again for the same key. `ODD_HOURS` and `LOAD_MISMATCH` keys have no
   date, so with several days of data a worker could get only one of each.
 - `COVERAGE_GAP`: a worker offline at a checkpoint is never checked for that checkpoint later.
-- `RATE` counts calendar minutes, not a sliding 60 seconds.
-- `GEOFENCE` groups by UTC clock hour, which is the half hour in IST, so two outliers either side of that boundary raise nothing.
-- `LOAD_MISMATCH` is evaluated only for workers who recorded a return.
+- `RATE` counts any 60 seconds and `GEOFENCE` any 60 minutes from the first far delivery (`tests/test_rule_edges.py`). The HCM campaign
+  totals made by `campaign_snapshot.py` still count clock minutes, so they can miss a burst that crosses one.
+- `LOAD_MISMATCH` is evaluated only for workers who recorded a return, and not for a worker who delivered without any stock issued.
+- `DUPLICATE_BENEFICIARY` compares IDs exactly: the same ID typed with other capitals or spaces is not matched.
+- `COVERAGE_GAP` skips a worker with no assigned households.
 - The campaign is one day with fixed shift hours (`SIM_DATE`, `SHIFT_START`, `SHIFT_END`); events outside the replay window are
   still processed, because `[start, end)` is defined but not yet enforced. Evidence times are `HH:MM` without a date.
 
-These are rule-behaviour changes. They are deferred to T09 (decision D7) and need separate approval.
+Further rule-behaviour changes are deferred to T09 (decision D7) and need separate approval.
 
 ### Data safety (synthetic SQLite)
 
@@ -144,7 +146,7 @@ two items, with grants that remove the engine's delete rights.
 
 - One shared PIN for all accounts.
 - Sessions, rate limits and the investigation queue are in memory. Run one process only.
-- No database row-level security, no TLS in the app, container runs as root, API schema is publicly readable.
+- No database row-level security, no TLS in the app, API schema is publicly readable.
 - No backup tool for the SQLite database.
 - No penetration test, dependency audit or load test.
 

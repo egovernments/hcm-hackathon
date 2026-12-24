@@ -50,6 +50,23 @@ describe("Rules", () => {
     expect(api.calls.find((c) => c.method === "PUT")?.body).toEqual({ params: { radius_factor: 1.5, min_events: 2 } });
   });
 
+  it("lets the manager choose who acts on the new flags of a rule, and a supervisor only see it", async () => {
+    const api = show("manager", {
+      "PUT /rules/GEOFENCE": { body: { before: {}, after: {}, effect: { created: 0, updated: 0, superseded: 0 } } },
+    });
+    const card = await screen.findByRole("article", { name: "Out of area" });
+    await userEvent.selectOptions(within(card).getByLabelText("Who acts on new flags"), "Campaign manager");
+    expect(within(card).getByText(/New flags go to the supervisor → manager/)).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(api.calls.find((c) => c.method === "PUT")?.body).toEqual({ acts_role: "manager" });
+  });
+  it("does not let a supervisor change who acts", async () => {
+    show("supervisor");
+    const card = await screen.findByRole("article", { name: "Out of area" });
+    expect(within(card).getByLabelText("Who acts on new flags")).toBeDisabled();
+  });
+
   it("confirms the save and its effect after the new version of the rule has loaded", async () => {
     let saved = false;
     show("manager", {

@@ -15,9 +15,11 @@ from . import config as C
 from . import auth, metrics, workflow
 from .db import Db, jd, jl
 from .geo import haversine_m
+from .campaign_ai import Busy, CampaignAdvisor
 from .campaigns import Campaigns
 from .investigation_service import (InvestigationAiUnavailable, InvestigationBusy, InvestigationCooldown, InvestigationDisabled,
                                     InvestigationService)
+from .llm_investigator import AiUnavailable
 from .records import has_position, valid_timestamp
 from .replay import Replay, ResetRefused
 from .seed import DEFAULT_RULES, seed
@@ -28,8 +30,14 @@ MAX_NOTE = 2000          # characters; bounds what one request can write into th
 db = Db(C.DB_PATH)
 investigations = InvestigationService(db, now_fn=lambda: replay.now())
 campaign_totals = Campaigns(db)
+campaign_advisor = CampaignAdvisor(campaign_totals, lambda: investigations.llm, lambda: db.provenance()[0])
 replay = Replay(db, on_flag_created=investigations.on_flag_created, on_reset=investigations.clear)
 DEFAULT_PARAMS = {r["id"]: r["params"] for r in DEFAULT_RULES}
+
+def require_a_pin_on_the_sandbox():
+    if C.ON_SANDBOX and (C.DEMO_PIN_IS_DEFAULT or len(C.DEMO_PIN.strip()) < 8):
+        raise RuntimeError("DEMO_PIN needs at least 8 characters of your own here: this address is public. See docs/deploy.md")
+
 
 def warn_insecure_defaults():
     if C.DEMO_PIN_IS_DEFAULT:
@@ -38,6 +46,7 @@ def warn_insecure_defaults():
 
 @asynccontextmanager
 async def lifespan(_app):
+    require_a_pin_on_the_sandbox()
     warn_insecure_defaults()
     replay.prepare()               # seeds an EMPTY database once; otherwise keeps every record. Never resets.
     replay.start()
@@ -161,6 +170,39 @@ def campaign_detail(cid: str, u=Depends(current_user)):
     return out
 
 
+def _manager_only(u):
+    if u["role"] != "manager":
+        raise HTTPException(403, "Only the campaign manager can ask for an AI review")
+
+
+@app.get("/api/campaigns/{cid}/review")
+def campaign_review(cid: str, u=Depends(current_user)):
+    _manager_only(u)
+    out = campaign_advisor.get(cid, visible_team_ids(u))
+    if not out:
+        raise HTTPException(404, "Campaign not found")
+    return out
+
+
+@app.post("/api/campaigns/{cid}/review")
+def campaign_review_ask(cid: str, u=Depends(current_user)):
+    """Asks Claude and waits for the answer. Runs in a worker thread and holds no database lock."""
+    _manager_only(u)
+    try:
+        review = campaign_advisor.ask(cid, visible_team_ids(u))
+    except Busy as e:
+        raise HTTPException(429, f"A review was just made. Try again in {e.retry_after} seconds.", headers={"Retry-After": str(e.retry_after)})
+    except AiUnavailable as e:
+        log.warning("AI campaign review not produced: %s", e.reason)
+        raise HTTPException(503, {"ai_rejected": "The AI answer did not pass the safety checks, so it is not shown. You can try again.",
+                                  "ai_not_allowed_for_this_data": "AI is not switched on for HCM data."}.get(
+                                      e.reason, "The AI review is not available now. The suggestions on this page are not affected."))
+    if not review:
+        raise HTTPException(404, "Campaign not found")
+    log_access(u, "campaign_review", cid)
+    return {"available": True, "reason": None, "review": review}
+
+
 @app.get("/api/campaigns/{cid}/problems/{rule_id}")
 def campaign_problem(cid: str, rule_id: str, u=Depends(current_user)):
     out = campaign_totals.problem(cid, rule_id, *_campaign_scope(u))
@@ -207,7 +249,7 @@ def worker_activity(u, now):
             "id": wid, "team_id": w["team_id"], "area": w["area_name"], "lat": w["area_lat"], "lon": w["area_lon"],
             "radius_m": w["area_radius_m"], "deliveries": d["n"], "first_delivery": d["first"], "last_delivery": d["last"],
             "per_hour": round(d["n"] / min(hours, 8.5), 1) if hours else 0, "households_visited": vis,
-            "households_assigned": w["households_assigned"], "coverage_pct": round(100 * vis / w["households_assigned"], 1),
+            "households_assigned": w["households_assigned"], "coverage_pct": round(100 * vis / w["households_assigned"], 1) if w["households_assigned"] else 0,
             "route_km": round(dist / 1000, 1), "last_gps": ({"lat": gps[-1]["lat"], "lon": gps[-1]["lon"], "ts": gps[-1]["ts"]} if gps else None),
             "last_sync": last_sync, "open_flags": open_flags,
         })
@@ -236,7 +278,7 @@ def state(u=Depends(current_user)):
 @app.get("/api/flags/{flag_id}")
 def flag_detail(flag_id: int, u=Depends(current_user)):
     f = db.one("SELECT * FROM flags WHERE id=?", (flag_id,))
-    if not f or not workflow.can_see(u, f):
+    if not f or not workflow.can_see(u, f, db):
         raise HTTPException(404, "Flag not found")
     log_access(u, "view_flag_with_location", f"flag:{flag_id}/worker:{f['worker_id']}")
     f["evidence"] = jl(f["evidence"])
@@ -294,7 +336,7 @@ def flag_comment(flag_id: int, body: Note, u=Depends(current_user)):
 def _visible_flag_or_404(flag_id, u):
     """Same answer for a missing flag and another team's flag, so flag IDs cannot be probed."""
     f = db.one("SELECT * FROM flags WHERE id=?", (flag_id,))
-    if not f or not workflow.can_see(u, f):
+    if not f or not workflow.can_see(u, f, db):
         raise HTTPException(404, "Flag not found")
     return f
 
@@ -307,8 +349,8 @@ def flag_investigation(flag_id: int, u=Depends(current_user)):
 @app.post("/api/flags/{flag_id}/investigation/regenerate", status_code=202)
 def flag_investigation_regenerate(flag_id: int, ai: bool = False, u=Depends(current_user)):
     f = _visible_flag_or_404(flag_id, u)
-    if u["role"] != "supervisor" or f["supervisor_id"] != u["id"]:
-        raise HTTPException(403, "Only the responsible supervisor can regenerate an investigation")
+    if f["supervisor_id"] != u["id"]:
+        raise HTTPException(403, "Only the person responsible for this flag can regenerate an investigation")
     try:
         return investigations.request_regeneration(flag_id, ai)
     except InvestigationAiUnavailable:
@@ -338,6 +380,7 @@ class RulePatch(BaseModel):
     severity: str | None = None
     params: dict | None = None
     notify: list[str] | None = None
+    acts_role: str | None = Field(None, max_length=16)
 
 
 @app.put("/api/rules/{rule_id}")
@@ -408,7 +451,11 @@ def get_metrics(u=Depends(current_user)):
 
 @app.get("/api/outbox")
 def outbox(u=Depends(current_user)):
-    return db.all("SELECT id,flag_id,channel,recipient,body,status,detail,ts_sim FROM outbox WHERE recipient_id=? ORDER BY id DESC LIMIT 60", (u["id"],))
+    rows = db.all("SELECT id,flag_id,channel,recipient,body,status,detail,ts_sim FROM outbox WHERE recipient_id=? ORDER BY id DESC LIMIT 60", (u["id"],))
+    for r in rows:
+        if C.DEMO_ALERT_EMAIL and r["recipient"] == C.DEMO_ALERT_EMAIL:
+            r["recipient"] = "demo inbox"                # a real person's address: never on a screen that is being presented
+    return rows
 
 
 # ---------------------------------------------------------------- demo controls

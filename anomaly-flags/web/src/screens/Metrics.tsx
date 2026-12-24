@@ -90,9 +90,7 @@ export function Metrics() {
           <section className="c pad" aria-label="Accuracy">
             <div className="row between">
               <h2 className="flush">Accuracy against the planted anomalies</h2>
-              <Chip tone={synthetic ? "amber" : "grey"}>
-                {synthetic ? "Synthetic data only" : "Check the data source"}
-              </Chip>
+              {!synthetic && <Chip tone="grey">Check the data source</Chip>}
             </div>
             <p className="note info small">
               This compares the flags with anomalies that were deliberately planted in the synthetic day. It says

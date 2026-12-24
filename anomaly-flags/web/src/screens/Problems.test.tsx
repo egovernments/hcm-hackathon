@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { CampaignDetail, CampaignSummary, Problem, ProblemDetail, Spread } from "../api/types";
 import { LiveProvider } from "../live";
@@ -46,7 +46,11 @@ function show(routes: Record<string, Reply>, props: { campaign?: string; problem
     "niramaya.session",
     JSON.stringify({ token: "t", user: { id: "M-1", name: "M", role: "manager" } }),
   );
-  fakeApi({ "GET /state": { body: state() }, ...routes });
+  fakeApi({
+    "GET /state": { body: state({ user: { id: "M-1", name: "M", role: "manager" } }) },
+    "GET /campaigns/new/review": { body: { available: false, reason: "ai_off", review: null } },
+    ...routes,
+  });
   render(
     <SessionProvider>
       <LiveProvider pollMs={100000}>
@@ -96,7 +100,7 @@ describe("disease groups", () => {
       "20,0002 campaigns from HCM",
     );
     expect(screen.getByText("Workers with a flag", { selector: ".d" }).parentElement).toHaveTextContent("40%");
-    expect(screen.getByText("Flags waiting, demo day").parentElement).toHaveTextContent("2Synthetic data");
+    expect(screen.getByText("Flags waiting in running campaigns").parentElement).toHaveTextContent("2Open today");
     expect(screen.getByRole("link", { name: /Campaign old, Too many in one minute: 90 per 1,000/ })).toHaveAttribute(
       "href",
       "#/campaigns/old/problem/RATE",
@@ -114,6 +118,7 @@ it("shows for each problem where it sits, bars by district and the kind of actio
       { ...problem("RATE", 1, { workers_pct: 0, per_1000: 0 }), ...spread({ pattern: "too_few" }) },
     ],
     team_list: [],
+    teams_hidden: 0,
   };
   show({ "GET /campaigns/new": { body } }, { campaign: "new" });
   const card = within(await screen.findByRole("region", { name: "Problems in this campaign" }));
@@ -163,6 +168,16 @@ describe("one problem", () => {
     expect(screen.getByRole("region", { name: "Suggested action" })).toHaveTextContent("Training");
   });
 
+  it("says that HCM flags are unreviewed only on an HCM campaign", async () => {
+    open();
+    const advice = () => screen.findByRole("region", { name: "Suggested action" });
+    expect(await advice()).toHaveTextContent("No one has reviewed HCM flags");
+    cleanup();
+    open({ campaign: { ...detail.campaign, source: "demo" } });
+    expect(await advice()).toHaveTextContent("Open the flags and find out the cause before you act");
+    expect(await advice()).not.toHaveTextContent("HCM");
+  });
+
   it("does not claim a pattern from a handful of flags", async () => {
     open({ pattern: "too_few", rounds: [], count: 2 });
     for (const text of ["Too few to tell", "Cannot tell", "No other round"])
@@ -170,13 +185,35 @@ describe("one problem", () => {
   });
 
   it.each([
-    ["few_workers", "A few workers", "Speak to the workers"],
-    ["most_workers", "Most workers", "not at single workers"],
-    ["few_areas", "A few districts", "districts shown in orange"],
+    ["few_workers", "A few workers", "Half the flags come from 3 workers. Speak to them first"],
+    ["most_workers", "Most workers", "40% of workers have this. Look at the process"],
+    ["few_areas", "A few districts", "Start with District 9."],
   ] as const)("says what to do first for %s", async (pattern, title, next) => {
     open({ pattern });
     expect(await sits()).toHaveTextContent(title);
     expect(await sits()).toHaveTextContent(next);
+  });
+
+  it("shows a small HCM count as few, and no worker", async () => {
+    open({
+      count: null,
+      per_1000: null,
+      flagged_workers: null,
+      half_from: null,
+      top_teams: [],
+      top_workers: [],
+      pattern: "too_few",
+    });
+    expect(await sits()).toHaveTextContent("fewer than 5 of 10");
+    expect(document.body).toHaveTextContent("fewer than 5 flags");
+    expect(document.body).toHaveTextContent("No single worker is shown");
+    expect(screen.queryByRole("region", { name: "Workers with most flags" })).toBeNull();
+    expect(document.body).not.toHaveTextContent(/null|NaN/);
+  });
+
+  it("still lists workers of the simulated campaign", async () => {
+    open({ campaign: { ...detail.campaign, source: "demo" } });
+    expect(await screen.findByRole("region", { name: "Workers with most flags" })).toHaveTextContent("Worker 4");
   });
 
   it("says so when there is nothing", async () => {

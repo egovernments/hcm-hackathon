@@ -113,7 +113,7 @@ class LlmInvestigator:
         """None if a request may be made now, otherwise a short code."""
         if not C.AI_ENABLED:
             return "ai_off"
-        if data_class != "synthetic":
+        if data_class != "synthetic" and not (data_class == "hcm_totals" and C.AI_HCM_TOTALS):
             return "ai_not_allowed_for_this_data"
         if self.clock() < self._open_until:
             return "ai_paused"
@@ -135,11 +135,21 @@ class LlmInvestigator:
     # ------------------------------------------------------------ the request
     def investigate(self, pack, data_class):
         """(validated result, tokens). Raises AiUnavailable for every other outcome; never anything else."""
+        def build(data):
+            result = _assemble(data, pack)
+            return result, investigator.validate(result, pack, allowed_sources=("llm",))
+        return self._guarded(data_class, lambda: self._answer(payload(pack), SYSTEM, OUTPUT_SCHEMA, build))
+
+    def ask(self, body, system, schema, check, data_class):
+        """The same request, limits and rules for another question. `check(data)` lists what is wrong with an answer."""
+        return self._guarded(data_class, lambda: self._answer(body, system, schema, lambda d: (d, check(d))))
+
+    def _guarded(self, data_class, run):
         why = self.unavailable_reason(data_class)
         if why:
             raise AiUnavailable(why)
         try:
-            result, tokens = self._ask(pack)
+            result, tokens = run()
         except AiUnavailable as e:
             self._outcome(False)
             raise e
@@ -150,7 +160,7 @@ class LlmInvestigator:
         self._outcome(True)
         return result, tokens
 
-    def _send(self, body):
+    def _send(self, body, system, schema):
         try:
             import anthropic
         except ImportError:
@@ -160,8 +170,8 @@ class LlmInvestigator:
                 self._client = anthropic.Anthropic()          # credentials come from the environment, never from this code
             # extra_body: output_config is newer than some installed SDK versions, which would reject it as an argument.
             return self._client.with_options(timeout=C.AI_TIMEOUT_SECONDS, max_retries=0).messages.create(
-                model=C.AI_MODEL, max_tokens=C.AI_MAX_TOKENS, system=SYSTEM, messages=[{"role": "user", "content": body}],
-                extra_body={"output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}}})
+                model=C.AI_MODEL, max_tokens=C.AI_MAX_TOKENS, system=system, messages=[{"role": "user", "content": body}],
+                extra_body={"output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": schema}}})
         except anthropic.APITimeoutError:
             raise AiUnavailable("ai_timeout", C.AI_MAX_TOKENS) from None       # may have been billed: assume the worst
         except anthropic.APIConnectionError:
@@ -176,10 +186,9 @@ class LlmInvestigator:
         except (anthropic.AnthropicError, TypeError):         # the SDK's way of saying that it has no credentials
             raise AiUnavailable("ai_credentials") from None
 
-    def _ask(self, pack):
-        body = payload(pack)
+    def _answer(self, body, system, schema, build):
         try:
-            r = self._send(body)
+            r = self._send(body, system, schema)
         except AiUnavailable as e:
             self._charge(e.tokens)
             raise
@@ -188,8 +197,7 @@ class LlmInvestigator:
         if r.stop_reason != "end_turn":
             raise AiUnavailable({"refusal": "ai_declined", "max_tokens": "ai_too_long"}.get(r.stop_reason, "ai_invalid"), tokens)
         try:
-            result = _assemble(json.loads(next(b.text for b in reversed(r.content) if b.type == "text")), pack)
-            errs = investigator.validate(result, pack, allowed_sources=("llm",))
+            result, errs = build(json.loads(next(b.text for b in reversed(r.content) if b.type == "text")))
         except (ValueError, KeyError, TypeError, AttributeError, StopIteration):
             raise AiUnavailable("ai_invalid", tokens) from None
         if errs:

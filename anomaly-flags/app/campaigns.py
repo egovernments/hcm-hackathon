@@ -5,6 +5,8 @@ Two sources, never mixed in one figure:
   flags are left out, because they do not show a need to act.
 - `hcm`: a file of totals made by data-platform/campaign_snapshot.py from the read-only HCM database. Managers only. It holds counts and
   running numbers, no ids; it has not been reviewed by anyone, so its figures are signals to check, like every flag.
+  These are real people, so no figure may point at one of them: no worker is listed, a team with fewer than MIN_SHOWN workers is not
+  listed, and a count from 1 to MIN_SHOWN - 1 is None ("few") with its rate, and is left out of the totals it could be worked out from.
 """
 import json
 import logging
@@ -24,6 +26,7 @@ ALL_RULES = ("RATE", "LOAD_MISMATCH", "DUPLICATE_BENEFICIARY", "GEOFENCE", "COVE
 MIN_FLAGS = 30              # fewer than this says nothing about a pattern
 HIGH_AREA = 1.5             # an area this many times above the campaign's own rate stands out
 TOP = 10
+MIN_SHOWN = 5               # HCM only: the smallest count, and the smallest team, that is shown
 
 
 def _rate(n, deliveries):
@@ -85,6 +88,34 @@ def _summary(workers, rules):
                              "per_1000": _rate(n, deliveries)})
     problems.sort(key=lambda p: (-p["count"], p["rule_id"]))
     return {"workers": len(everyone), "flagged_workers": len({w["id"] for w in workers if any(w["counts"].values())}), "deliveries": deliveries, "flags": sum(p["count"] for p in problems), "problems": problems}
+
+
+def _few(n):
+    return None if 0 < n < MIN_SHOWN else n
+
+
+def _hide(g, *also):
+    """`g` with a small count as None, together with everything it could be worked out from."""
+    return g if _few(g["count"]) is not None else {**g, "count": None, **dict.fromkeys(also)}
+
+
+def _hide_summary(s):
+    problems = [_hide(p, "workers", "workers_pct", "per_1000") for p in s["problems"]]
+    problems = [{**p, "workers": None, "workers_pct": None} if p["workers"] and _few(p["workers"]) is None else p for p in problems]
+    return {**s, "problems": problems, "flags": sum(p["count"] or 0 for p in problems), "flagged_workers": _few(s["flagged_workers"])}
+
+
+def _hide_spread(s):
+    areas = [_hide(a, "per_1000") for a in s["areas"]]
+    return {**s, "half_from": _few(s["half_from"]), "areas": [{**a, "high": a["high"] and a["count"] is not None} for a in areas]}
+
+
+def _big_teams(rows):
+    """The rows of teams that are large enough to be shown."""
+    people = defaultdict(set)
+    for r in rows:
+        people[r["team"]].add(r["id"])
+    return [r for r in rows if len(people[r["team"]]) >= MIN_SHOWN]
 
 
 class Snapshot:
@@ -167,8 +198,9 @@ class Campaigns:
 
     @staticmethod
     def _head(c):
+        total = _summary(c["rows"], c["rules"])
         return {**{k: c[k] for k in ("id", "name", "type", "start", "end", "source")}, "teams": len({r["team"] for r in c["rows"]}),
-                "not_checked": [r for r in ALL_RULES if r not in c["rules"]], **_summary(c["rows"], c["rules"])}
+                "not_checked": [r for r in ALL_RULES if r not in c["rules"]], **(_hide_summary(total) if c["source"] == "hcm" else total)}
 
     def listing(self, team_ids, manager):
         found, taken, error = self._all(team_ids, manager)
@@ -179,14 +211,17 @@ class Campaigns:
         c = self._all(team_ids, manager)[0].get(cid)
         if not c:
             return None
+        hcm = c["source"] == "hcm"
         by = defaultdict(list)
-        for r in c["rows"]:
+        for r in _big_teams(c["rows"]) if hcm else c["rows"]:
             by[r["team"]].append(r)
-        teams = [{"id": k, "name": v[0]["team_name"], "area": v[0]["area"], **_summary(v, c["rules"])} for k, v in by.items()]
+        teams = [{"id": k, "name": v[0]["team_name"], "area": v[0]["area"],
+                  **(_hide_summary(_summary(v, c["rules"])) if hcm else _summary(v, c["rules"]))} for k, v in by.items()]
         teams.sort(key=lambda t: (-t["flags"], t["name"]))
         head = self._head(c)
-        head["problems"] = [{**p, **_spread(c["rows"], p["rule_id"])} for p in head["problems"]]
-        return {**head, "team_list": teams}
+        spread = (lambda r: _hide_spread(_spread(c["rows"], r))) if hcm else (lambda r: _spread(c["rows"], r))
+        head["problems"] = [{**p, **spread(p["rule_id"])} for p in head["problems"]]
+        return {**head, "team_list": teams, "teams_hidden": head["teams"] - len(teams)}
 
     def problem(self, cid, rule, team_ids, manager):
         """One problem in one campaign: by area, team and worker, and in the other rounds of the same campaign."""
@@ -194,7 +229,7 @@ class Campaigns:
         c = found.get(cid)
         if not c or rule not in c["rules"]:
             return None
-        rows, total = c["rows"], _summary(c["rows"], [rule])
+        rows, total, hcm = c["rows"], _summary(c["rows"], [rule]), c["source"] == "hcm"
         by = {}
         for r in rows:
             w = by.setdefault(r["id"], {"id": r["id"], "count": 0, "deliveries": 0})
@@ -210,18 +245,26 @@ class Campaigns:
                 rounds.append({"id": o["id"], "name": o["name"][len(series[1]) + 2:].capitalize(), "start": o["start"], "count": n["flags"],
                                "per_1000": _rate(n["flags"], n["deliveries"]) or 0})
         rounds.sort(key=lambda o: o["start"])
-        return {"campaign": {k: c[k] for k in ("id", "name", "type", "source")}, "rule_id": rule, "count": total["flags"],
-                "workers": total["workers"], "flagged_workers": len(workers), "deliveries": total["deliveries"],
-                "per_1000": _rate(total["flags"], total["deliveries"]), **_spread(rows, rule), "top_teams": teams[:TOP], "teams_hit": len(teams),
-                "top_workers": workers[:TOP], "rounds": rounds if len(rounds) > 1 else []}
+        out = {"campaign": {k: c[k] for k in ("id", "name", "type", "source")}, "rule_id": rule, "count": total["flags"],
+               "workers": total["workers"], "flagged_workers": len(workers), "deliveries": total["deliveries"],
+               "per_1000": _rate(total["flags"], total["deliveries"]), **_spread(rows, rule), "top_teams": teams[:TOP], "teams_hit": len(teams),
+               "top_workers": workers[:TOP], "rounds": rounds if len(rounds) > 1 else []}
+        if not hcm:
+            return out
+        shown = {r["team"] for r in _big_teams(rows)}
+        teams = [t for t in teams if t["id"] in shown and _few(t["count"]) is not None]
+        return _hide({**_hide_spread(out), "flagged_workers": _few(out["flagged_workers"]), "top_teams": teams[:TOP], "teams_hit": len(teams),
+                      "top_workers": [], "rounds": [_hide(o, "per_1000") for o in out["rounds"]]}, "per_1000", "flagged_workers")
 
     def team(self, cid, tid, team_ids, manager):
         c = self._all(team_ids, manager)[0].get(cid)
         rows = [r for r in c["rows"] if r["team"] == tid] if c else []
-        if not rows:
+        hcm = bool(c) and c["source"] == "hcm"
+        if not rows or (hcm and not _big_teams(rows)):
             return None
-        workers = [{"id": r["id"], "deliveries": r["deliveries"], "counts": r["counts"], "total": sum(r["counts"].values()), "flags": r.get("flags", [])}
+        total = _summary(rows, c["rules"])
+        workers = [] if hcm else [{"id": r["id"], "deliveries": r["deliveries"], "counts": r["counts"], "total": sum(r["counts"].values()), "flags": r.get("flags", [])}
                    for r in rows]
         workers.sort(key=lambda w: (-w["total"], w["id"]))
         return {"campaign": {k: c[k] for k in ("id", "name", "source")}, "id": tid, "name": rows[0]["team_name"], "area": rows[0]["area"],
-                "not_checked": [r for r in ALL_RULES if r not in c["rules"]], **_summary(rows, c["rules"]), "worker_list": workers}
+                "not_checked": [r for r in ALL_RULES if r not in c["rules"]], **(_hide_summary(total) if hcm else total), "worker_list": workers}

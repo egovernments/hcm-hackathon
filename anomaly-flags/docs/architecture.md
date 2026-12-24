@@ -40,7 +40,7 @@ This is **not live HCM ingestion**. Nothing reads from HCM, and the engine does 
 | [app/records.py](../app/records.py) | Which stored values can be relied on: timestamp, position and stock checks that quarantine a bad record |
 | [app/visibility.py](../app/visibility.py) | What one team may see of another team's duplicate-beneficiary match |
 | [app/workflow.py](../app/workflow.py) | Flag status transitions, comments, rule editing and validation |
-| [app/alerts.py](../app/alerts.py) | Message delivery to the responsible supervisor |
+| [app/alerts.py](../app/alerts.py) | Message delivery to the person responsible |
 | [app/evidence.py](../app/evidence.py) | Builds a pack of numbered facts and missing-data statements for one flag |
 | [app/investigator.py](../app/investigator.py) | Template-based explanation of a pack, with a validator and a safe fallback |
 | [app/investigation_service.py](../app/investigation_service.py) | In-memory queue, one worker thread, versioned results |
@@ -55,7 +55,7 @@ Detection is deterministic rules. `app/investigator.py` fills fixed templates wi
 model and no network call. This is what runs for every flag.
 
 `app/llm_investigator.py` can add an explanation written by Claude. It is off unless `NIRAMAYA_AI_ENABLED=1` and runs only when the
-responsible supervisor asks for it:
+person responsible asks for it:
 
 - it receives the rule, its thresholds, the flag title and the numbered fact statements; no raw rows, coordinates, supervisor or
   contact details. Fact statements do contain worker, household and child codes, so it refuses any database not marked synthetic;
@@ -72,7 +72,7 @@ It has been tested with a fake client only. No request has been made to the real
 | Rule | Severity | Default parameters | Fires when |
 |---|---|---|---|
 | `ODD_HOURS` | MEDIUM | `day_start` 07:00, `day_end` 19:00 | any delivery falls outside the window |
-| `RATE` | HIGH | `max_per_minute` 8 | that many or more deliveries fall in one calendar minute |
+| `RATE` | HIGH | `max_per_minute` 8 | that many or more deliveries fall within any 60 seconds |
 | `GEOFENCE` | MEDIUM | `radius_factor` 1.0, `min_events` 2 | enough deliveries in one hour lie outside the assigned circle |
 | `LOAD_MISMATCH` | HIGH | `tolerance_pct` 10 | issued differs from delivered plus returned by more than the tolerance |
 | `DUPLICATE_BENEFICIARY` | MEDIUM | `include_same_worker` true | one beneficiary has two or more successful deliveries in the same cycle |
@@ -92,7 +92,7 @@ OPEN -> IN_REVIEW -> VALIDATED -> ACTION_TAKEN -> CLOSED
 OPEN or IN_REVIEW --> SUPERSEDED (by the system, when a rule change means the condition no longer matches)
 ```
 
-Only the responsible supervisor moves a flag. Each move and each comment writes an `audit` row. Investigations never change a
+Only the person responsible moves a flag: the team's supervisor, or the manager if the rule says so (`acts_role`). Each move and each comment writes an `audit` row. Investigations never change a
 flag's status, and no endpoint changes a worker's record.
 
 ## 5. Database

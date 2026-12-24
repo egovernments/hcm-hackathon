@@ -188,6 +188,8 @@ export interface Investigation {
   };
 }
 
+/** Who is responsible for the new flags of a rule. */
+export type ActsRole = "supervisor" | "manager";
 export interface Rule {
   id: string;
   name: string;
@@ -196,6 +198,7 @@ export interface Rule {
   severity: Severity;
   params: Record<string, unknown>;
   notify: string[];
+  acts_role: ActsRole | null;
   version: number;
   updated_at: number | null;
   updated_by: string | null;
@@ -206,6 +209,7 @@ export interface RulePatch {
   severity?: Severity;
   params?: Record<string, unknown>;
   notify?: string[];
+  acts_role?: ActsRole;
 }
 export interface RuleChange {
   before: Record<string, unknown>;
@@ -284,16 +288,18 @@ export interface OutboxRow {
   ts_sim: number;
 }
 
+/** A count from HCM. null means 1 to 4: it is not shown, so that no figure points at one person. */
+export type Count = number | null;
 export interface Problem {
   rule_id: string;
-  count: number;
-  workers: number;
-  workers_pct: number;
+  count: Count;
+  workers: Count;
+  workers_pct: Count;
   per_1000: number | null;
 }
 interface Totals {
   workers: number;
-  flagged_workers: number;
+  flagged_workers: Count;
   deliveries: number;
   flags: number;
   problems: Problem[];
@@ -322,31 +328,32 @@ export type Pattern = "few_workers" | "most_workers" | "few_areas" | "spread" | 
 export interface Group {
   id: string;
   name: string;
-  count: number;
+  count: Count;
   deliveries: number;
   per_1000: number | null;
 }
 export interface Spread {
   pattern: Pattern;
-  half_from: number;
+  half_from: Count;
   areas: (Group & { high: boolean })[];
 }
 export type CampaignDetail = Omit<CampaignSummary, "problems"> & {
   problems: (Problem & Spread)[];
   team_list: CampaignTeam[];
+  teams_hidden: number;
 };
 export interface ProblemDetail extends Spread {
   campaign: Pick<CampaignSummary, "id" | "name" | "type" | "source">;
   rule_id: string;
-  count: number;
+  count: Count;
   workers: number;
-  flagged_workers: number;
+  flagged_workers: Count;
   deliveries: number;
   per_1000: number | null;
   top_teams: Group[];
   teams_hit: number;
   top_workers: { id: string; count: number; deliveries: number }[];
-  rounds: { id: string; name: string; start: string; count: number; per_1000: number }[];
+  rounds: { id: string; name: string; start: string; count: Count; per_1000: number | null }[];
 }
 export interface TeamWorker {
   id: string;
@@ -360,3 +367,23 @@ export type CampaignTeamDetail = CampaignTeam & {
   not_checked: string[];
   worker_list: TeamWorker[];
 };
+
+export interface CampaignReview {
+  attention: "LOW" | "MEDIUM" | "HIGH";
+  summary: { text: string; cites: string[] };
+  actions: {
+    kind: "Training" | "Equipment" | "Supervision" | "Planning";
+    title: string;
+    how: string;
+    why: string;
+    cites: string[];
+  }[];
+  checks: { text: string; cites: string[] }[];
+  facts: { id: string; statement: string }[];
+  not_known: string[];
+}
+export interface ReviewState {
+  available: boolean;
+  reason: string | null;
+  review: CampaignReview | null;
+}

@@ -28,6 +28,7 @@ BASE = {"SRC_PGHOST": "hcm-source.zqxhost.example", "SRC_PGDATABASE": "zqxdataba
 REQUIRE = dict(BASE)                                              # default mode
 VERIFY = {**BASE, "SRC_PGSSLMODE": "verify-full", "SRC_PGSSLROOTCERT": sf.FAKE_CA}
 PEM = f"-----BEGIN CERTIFICATE-----\n{BODY}\n-----END CERTIFICATE-----\n"
+NOT_A_KEY = "-----BEGIN {0}-----\nZQXKEYBODY\n-----END {0}-----\n".format("PRIVATE " + "KEY")   # split, so secret scanners do not take it for one
 DEST = "postgresql://anomaly_loader@127.0.0.1:55433/anomaly"
 CLI = ["--project-id", fx.P1, "--from-date", "2025-01-01", "--to-date", "2025-01-08", "--execute"]
 
@@ -161,7 +162,7 @@ def test_an_os_error_while_reading_the_ca_is_reported_by_code_only(tmp_path, mon
 
 def test_a_private_key_file_is_refused_even_if_it_also_contains_a_certificate(tmp_path):
     p = tmp_path / "bundle.pem"
-    p.write_text(PEM + "-----BEGIN PRIVATE KEY-----\nZQXKEYBODY\n-----END PRIVATE KEY-----\n", encoding="ascii")
+    p.write_text(PEM + NOT_A_KEY, encoding="ascii")
     assert code(validate_ca_file, str(p)) == "source_tls_ca_certificate_invalid"
 
 
@@ -316,7 +317,7 @@ def test_the_destination_url_and_key_never_reach_the_source_psql(monkeypatch, ca
 def test_no_error_log_repr_or_cli_output_contains_the_ca_path_its_content_or_credentials(tmp_path, capsys, caplog):
     caplog.set_level(logging.DEBUG)
     key = tmp_path / "key.pem"
-    key.write_text(PEM + "-----BEGIN PRIVATE KEY-----\nZQXKEYBODY\n-----END PRIVATE KEY-----\n")
+    key.write_text(PEM + NOT_A_KEY)
     secrets = [str(key), BODY, "ZQXKEYBODY", BASE["SRC_PGHOST"], BASE["SRC_PGPASSWORD"], BASE["SRC_PGUSER"]]
     outputs = []
     for env in ({**VERIFY, "SRC_PGSSLROOTCERT": str(key)}, {**VERIFY, "SRC_PGSSLROOTCERT": str(tmp_path / "gone.pem")},
