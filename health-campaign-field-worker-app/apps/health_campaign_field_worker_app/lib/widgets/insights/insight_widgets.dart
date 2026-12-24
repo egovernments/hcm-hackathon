@@ -271,3 +271,153 @@ class _RuleView extends StatelessWidget {
     );
   }
 }
+
+/// One row of filters: all problems, or one severity, each with its count.
+/// Severities without a problem are left out.
+class InsightFilters extends StatelessWidget {
+  final List<InsightCard> cards;
+
+  /// Null: all.
+  final InsightSeverity? selected;
+  final ValueChanged<InsightSeverity?> onSelected;
+
+  const InsightFilters({
+    super.key,
+    required this.cards,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final localizations = AppLocalizations.of(context);
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _chip(context, null, localizations.translate(i18.insights.filterAll),
+              cards.length),
+          for (final severity in InsightSeverity.values)
+            if (cards.any((card) => card.severity == severity))
+              _chip(
+                context,
+                severity,
+                localizations.translate(insightSeverityLabelCode(severity)),
+                cards.where((card) => card.severity == severity).length,
+              ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(
+      BuildContext context, InsightSeverity? value, String label, int count) {
+    final theme = Theme.of(context);
+    final on = value == selected;
+
+    return Padding(
+      padding: const EdgeInsets.only(right: spacer2),
+      child: ChoiceChip(
+        label: Text('$label $count'),
+        selected: on,
+        showCheckmark: false,
+        shape: const StadiumBorder(),
+        side: BorderSide(
+          color: on
+              ? theme.colorTheme.primary.primary2
+              : theme.colorTheme.generic.inputBorder,
+        ),
+        backgroundColor: theme.colorTheme.paper.primary,
+        selectedColor: theme.colorTheme.primary.primary2,
+        labelStyle: theme.digitTextTheme(context).bodyS.copyWith(
+              color: on
+                  ? theme.colorTheme.paper.primary
+                  : theme.colorTheme.text.primary,
+              fontWeight: FontWeight.w700,
+            ),
+        onSelected: (_) => onSelected(value),
+      ),
+    );
+  }
+}
+
+/// At the bottom while something is left to send: how far the supervisor is,
+/// and the button that sends all answers.
+class InsightSubmitBar extends StatelessWidget {
+  final int done;
+  final int total;
+  final bool sending;
+  final VoidCallback onSubmit;
+
+  const InsightSubmitBar({
+    super.key,
+    required this.done,
+    required this.total,
+    required this.sending,
+    required this.onSubmit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final localizations = AppLocalizations.of(context);
+    final left = total - done;
+
+    return Material(
+      color: theme.colorTheme.paper.primary,
+      child: SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.all(spacer4),
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: theme.colorTheme.generic.divider),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                fillInsightsText(
+                  localizations.translate(i18.insights.progress),
+                  {'done': '$done', 'total': '$total'},
+                ),
+                style: theme.digitTextTheme(context).bodyS.copyWith(
+                      color: theme.colorTheme.text.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              const SizedBox(height: spacer2),
+              ExcludeSemantics(
+                child: LinearProgressIndicator(
+                  value: total == 0 ? 0 : done / total,
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(3),
+                  color: theme.colorTheme.primary.primary2,
+                  backgroundColor: theme.colorTheme.generic.divider,
+                ),
+              ),
+              const SizedBox(height: spacer3),
+              DigitButton(
+                label: left > 0
+                    ? fillInsightsText(
+                        localizations.translate(i18.insights.answerMore),
+                        {'count': '$left'},
+                      )
+                    : localizations.translate(i18.insights.submitReview),
+                capitalizeLetters: false,
+                type: DigitButtonType.primary,
+                size: DigitButtonSize.large,
+                mainAxisSize: MainAxisSize.max,
+                isDisabled: sending || left > 0,
+                onPressed: onSubmit,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
