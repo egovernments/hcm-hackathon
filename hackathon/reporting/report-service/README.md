@@ -491,7 +491,7 @@ Run summary (`RunSummarizer`, `summary` of a completed run, `source` always `TEM
 |---|---|
 | Insights | `internal/insights/_refresh` works out the cards per campaign and area; the DAG `insight_refresh` calls it per tenant. Rules and limits: `report.insights` |
 | Alerts | Checked in the same call, under the owner's access at that time. An alert fires when a row crosses the limit that was not over it at the last check. Recipients who may not see the area are not told |
-| Chat | One request to the model per step, at most `report.chat.rounds`. Each ends in one strict tool call: ask, find areas, propose, answer or refuse. The server checks every proposal and works out every figure |
+| Chat | One request to the model per step, at most `report.chat.rounds`. Each ends in one strict tool call: ask, find areas, propose, answer or refuse. The server checks every proposal and works out every figure. A chat nobody used for `report.chat.idle-timeout` is closed; it can still be read |
 | Summary wording | The model rewords the template summary. If its numbers are not the same, in the same order, the template text is kept |
 
 - Set `ANTHROPIC_API_KEY` in the environment to turn on chat and summary wording. Never commit it.

@@ -107,6 +107,7 @@ report:
     history-turns: ${REPORT_CHAT_HISTORY_TURNS:10}
     cards: ${REPORT_CHAT_CARDS:3}
     area-matches: ${REPORT_CHAT_AREA_MATCHES:20}
+    idle-timeout: ${REPORT_CHAT_IDLE_TIMEOUT:PT5M}
   workflow:
     base-url: ${REPORT_WORKFLOW_BASE_URL}
     username: ${REPORT_WORKFLOW_USERNAME}
