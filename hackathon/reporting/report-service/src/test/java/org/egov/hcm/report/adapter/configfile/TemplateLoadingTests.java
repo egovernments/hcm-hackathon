@@ -176,6 +176,11 @@ class TemplateLoadingTests {
                 broken("dataset visits: cycleField is not a valid identifier", root -> obj(root, "/datasets/visits").put("cycleField", "v.cycle + drop")),
                 broken("dataset visits: dateFields.visit is not a valid identifier", root -> obj(root, "/datasets/visits/dateFields").put("visit", "now() drop")),
                 broken("dataset visits: boundaryColumns.boundary[2] is not a valid identifier", root -> arr(root, "/datasets/visits/boundaryColumns/boundary").add("v.level drop")),
+                broken("dataset visits: filterValues.visited does not cover the listed values of the filter",
+                        root -> obj(root, "/datasets/visits").putObject("filterValues").putObject("visited").putArray("YES")),
+                broken("dataset visits: filterValues.visited: column ghost is not in the dataset",
+                        root -> obj(root, "/datasets/visits").putObject("filterValues").putObject("visited").putArray("YES")
+                                .addObject().putObject("when").putArray("ghost").add("X")),
                 broken("dataset visits: tenantColumn and campaignColumn are required", root -> obj(root, "/datasets/visits").putNull("tenantColumn")),
                 broken("dataset computed: tenantColumn and campaignColumn are required", root -> obj(root, "/datasets/computed").putNull("campaignColumn")),
                 broken("dataset visits: columns.extra is not a column or an allowed expression", root -> obj(root, "/datasets/visits/columns").put("extra", "sleep(10) drop")),
