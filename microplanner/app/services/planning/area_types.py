@@ -44,6 +44,7 @@ from app.services.issues.wording import finding_key, some
 from app.services.master_data import plan_master_data
 from app.services.outside_data.compare import find_dataset
 from app.services.planning.fields import PlanFields
+from app.services.planning.queries import plan_totals
 from app.services.planning.rates import RateBook
 from app.services.planning.store import Change, load_numbers, save_changes
 
@@ -252,7 +253,7 @@ def update_area_types(
             del values[AREA_TYPE]
     numbers.calculate(fields, rates)
     changes = save_changes(session, plan.id, before, numbers.values)
-    _log(session, plan.id, changes, after_seq)
+    _log(session, plan, changes, after_seq)
     return changes
 
 
@@ -263,14 +264,14 @@ def _kept(value: PlanValue) -> Found | None:
     return None
 
 
-def _log(session: Session, microplan_id: str, changes: list[Change], after_seq: int | None) -> None:
+def _log(session: Session, plan: Microplan, changes: list[Change], after_seq: int | None) -> None:
     """Like every recalculation (``commands.log_recalculated``)."""
     if not changes:
         return
     types = sum(c.field == AREA_TYPE for c in changes)
     record(
         session,
-        microplan_id,
+        plan.id,
         Actor.system(),
         "recalculate",
         target_table="location_value",
@@ -280,6 +281,7 @@ def _log(session: Session, microplan_id: str, changes: list[Change], after_seq: 
             "after_seq": after_seq,
             "changed_count": len(changes),
             "changed": [c.as_json() for c in changes[:LOGGED]],
+            "totals": plan_totals(session, plan),
         },
     )
 
