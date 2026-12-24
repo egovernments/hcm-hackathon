@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report Assistant in Portuguese
+- The Report Assistant has Portuguese wording for every `pt_*` language. A text missing in French or Portuguese reads English. A native speaker has not checked it yet.
+
 ### The chat button speaks up
 - The closed chat button can say one useful thing: a report is ready, areas are behind, or a report made often could be scheduled. "Yes" leads straight there.
 - At most once per visit, never over a window or while the user types, and closed with "No, thanks" or Escape. With nothing useful to say it stays quiet.
