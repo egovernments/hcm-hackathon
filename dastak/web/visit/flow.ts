@@ -134,9 +134,17 @@ export interface VisitLog {
   said: string[];
   /** Lines the phone could not speak, even after retrying: only on the screen. */
   unheard: string[];
+  /** The phone voice each spoken line was said in, in the order they ended (#455). */
+  voices: SpokenWith[];
   result?: VisitResult;
   /** The server's answer to the save. */
   receipt: unknown;
+}
+
+/** One spoken line and the phone voice that said it, for the test log. */
+export interface SpokenWith {
+  line: string;
+  voice: string;
 }
 
 /** Told when a visit opens, then whether it was filed or dropped. */
@@ -219,6 +227,7 @@ interface Visit {
   /** Every line spoken during this visit. */
   said: string[];
   unheard: string[];
+  voices: SpokenWith[];
 }
 
 interface Answer {
@@ -296,8 +305,9 @@ export class VisitFlow {
       this.changed();
     });
     voice.on('error', (sentence) => void this.sayFailed(sentence));
-    voice.on('said', ({ text, heard }) => {
+    voice.on('said', ({ text, heard, voice: spokenIn }) => {
       if (!heard) this.visit?.unheard.push(text);
+      if (heard && spokenIn) this.visit?.voices.push({ line: text, voice: spokenIn });
       if (text !== this.said) return;
       this.saidHeard = heard;
       this.changed();
@@ -444,6 +454,7 @@ export class VisitFlow {
       warned: new Set(),
       said: [],
       unheard: [],
+      voices: [],
       remindersHeard: [],
     };
     this.visit = visit;
@@ -741,6 +752,7 @@ export class VisitFlow {
       frames: visit.frames,
       said: visit.said,
       unheard: visit.unheard,
+      voices: visit.voices,
       result: visit.confirmable?.result ?? visit.previous,
       receipt: answer.body,
     });
