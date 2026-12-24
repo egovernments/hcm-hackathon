@@ -61,6 +61,7 @@ export const runToJob = (run, names, language, canShare = true) => ({
   state: ACTIVE_STATUSES.includes(run.status) ? "running" : STATES[run.status],
   format: run.format,
   when: when(run.createdAt, language),
+  summary: run.status === "COMPLETED" ? run.summary?.text : undefined,
   // A finished report can also be sent to colleagues, by a role that may share.
   ...(run.status === "COMPLETED" && { actions: ["download", "rerun", ...(canShare ? ["share"] : [])] }),
 });

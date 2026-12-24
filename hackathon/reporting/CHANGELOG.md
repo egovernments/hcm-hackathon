@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Summary in My reports
+- A finished report has a "Summary" button that opens the service's own summary under its row.
+
 ### Pages in My reports
 - My reports is split into pages. The number of rows follows the height of the window, with at least five.
 - Every report can be reached, not only the newest 50. Older ones load as the pages are turned, and a search looks through all of them.
