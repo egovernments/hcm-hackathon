@@ -452,8 +452,6 @@ const sw = {
   SHCC_AC_WAY_CONNECT_HINT: "DHIS2, CommCare au Reveal. Ingia kisha uchague kampeni zako.",
   SHCC_AC_WAY_MANUAL: "Weka maelezo mwenyewe",
   SHCC_AC_WAY_MANUAL_HINT: "Jibu maswali machache: lini unaanza, ugonjwa, kampeni itachukua muda gani, na maelezo mengine machache.",
-  SHCC_AC_WAY_FILE: "Pakia faili ya CSV au Excel",
-  SHCC_AC_WAY_FILE_HINT: "Ongeza kampeni kadhaa kwa mara moja. Kila safu katika faili ni kampeni moja.",
   SHCC_AC_ERR_WAY: "Chagua jinsi unavyotaka kuongeza kampeni yako",
 
   // Manual: steps

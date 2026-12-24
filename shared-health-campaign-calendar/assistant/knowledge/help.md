@@ -16,12 +16,12 @@ Campaigns created on HCM come in by themselves. Nobody types them again. The cal
 
 ## How to add a campaign that is not on HCM
 Also asked as: add campaign, new campaign, create, paper, partner, ngo, form, csv, excel, import, spreadsheet, upload
-Sign in with Google, then add the campaign with its name, type, dates, country and districts. Everyone who opens the calendar can see it. Many campaigns can be added at once from a spreadsheet. Campaigns on HCM do not need this.
+Sign in with Google, then add the campaign with its name, type, dates, country and districts. Everyone who opens the calendar can see it. Campaigns kept in DHIS2 can be read from there. Campaigns on HCM do not need this.
 [link: add-campaign]
 
 ## How to change or delete a campaign
 Also asked as: edit, update, move dates, wrong date, cancel, remove, delete campaign, correct, my campaigns
-Sign in and open My campaigns. Choose Edit or Delete beside the campaign and say why. The change shows on the calendar at once. You can only do this for campaigns you added or uploaded yourself. A campaign from HCM or another platform is changed there.
+Sign in and open My campaigns. Choose Edit or Delete beside the campaign and say why. The change shows on the calendar at once. You can only do this for campaigns you added yourself. A campaign from HCM or another platform is changed there.
 [link: my-campaigns]
 
 ## What an overlap is

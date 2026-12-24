@@ -456,9 +456,6 @@ const pt = {
   SHCC_AC_WAY_MANUAL: "Adicionar os dados manualmente",
   SHCC_AC_WAY_MANUAL_HINT:
     "Responda a algumas perguntas: quando começa, a doença, quanto tempo dura a campanha e mais alguns detalhes.",
-  SHCC_AC_WAY_FILE: "Carregar um ficheiro CSV ou Excel",
-  SHCC_AC_WAY_FILE_HINT:
-    "Adicione várias campanhas de uma só vez. Cada linha do ficheiro é uma campanha.",
   SHCC_AC_ERR_WAY: "Escolha como pretende adicionar a sua campanha",
 
   // Manual: steps

@@ -117,7 +117,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.
 | # | Item | State | How to see it, or what is missing |
 |---|---|---|---|
 | 1 | HCM campaigns appear by themselves | **Partly** | HCM Console asks whether to share a new campaign and sends it in HCM's own shape. Tested on our sandbox on 22 December 2026: a campaign created in HCM Console showed up in the live calendar. Older HCM campaigns are not read in |
-| 2 | Partners add campaigns easily | **Partly** | The website has a form and a CSV or Excel upload. The form asks the dates and the disease first and Google sign-in after that; the upload is for signed-in partners. The upload's check was run on the service: it says row by row what is wrong. On 23 December the form was opened on the sandbox after a real Google sign-in and filled to its last step. The upload was run through its screen on a local copy, not yet on the sandbox with a partner's account |
+| 2 | Partners add campaigns easily | **Partly** | The website has a form and can read campaigns from DHIS2. The form asks the dates and the disease first and Google sign-in after that. On 23 December it was opened on the sandbox after a real Google sign-in and filled to its last step. A CSV or Excel file can be sent to the service (command A): it says row by row what is wrong. The website does not offer the file upload yet |
 | 3 | Common record for every tool | **Works** | Campaigns from HCM, DHIS2, a file and the form are kept in one shape. Command B shows the ones from a file; the Postman collection adds the others |
 | 4 | One view, filters, district view | **Works** | The website shows day, week, month and year, by country, state, district, disease, organisation and platform. A district shows its own campaigns and those that run in its whole state |
 | 5 | Overlaps found and explained | **Works** | Commands C and D. On the website a mark shows them, and a campaign's details list the others with the days they share. When a partner adds a campaign that overlaps, the website says so before it is saved, finds the nearest free dates and can send the other team a message |
@@ -164,7 +164,7 @@ flowchart LR
 | Order | Step | Done when |
 |---|---|---|
 | 1 | This version on the sandbox | A campaign made in HCM Console reaches an officer's inbox |
-| 2 | Close the baseline: older HCM campaigns, the upload with a partner's account on the sandbox | Every row above says "Works" |
+| 2 | Close the baseline: older HCM campaigns, a file upload on the website | Every row above says "Works" |
 | 3 | Rounds as one series from HCM itself | A campaign with four cycles in HCM shows as four linked rounds without anyone typing a series id |
 
 ## Where to look

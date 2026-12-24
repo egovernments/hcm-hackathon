@@ -453,8 +453,6 @@ const fr = {
   SHCC_AC_WAY_CONNECT_HINT: "DHIS2, CommCare ou Reveal. Connectez-vous et choisissez vos campagnes.",
   SHCC_AC_WAY_MANUAL: "Saisir les informations manuellement",
   SHCC_AC_WAY_MANUAL_HINT: "Répondez à quelques questions : la date de lancement, la maladie, la durée de la campagne et quelques informations complémentaires.",
-  SHCC_AC_WAY_FILE: "Importer un fichier CSV ou Excel",
-  SHCC_AC_WAY_FILE_HINT: "Ajoutez plusieurs campagnes à la fois. Chaque ligne du fichier correspond à une campagne.",
   SHCC_AC_ERR_WAY: "Choisissez comment ajouter votre campagne",
 
   // Manual: steps

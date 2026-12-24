@@ -22,9 +22,6 @@ const enAdd = {
   SHCC_AC_WAY_MANUAL: "Add details manually",
   SHCC_AC_WAY_MANUAL_HINT:
     "Answer a few questions: when you go live, the disease, how long the campaign runs, and a few more details.",
-  SHCC_AC_WAY_FILE: "Upload a CSV or Excel file",
-  SHCC_AC_WAY_FILE_HINT:
-    "Add several campaigns at once. Each row in the file is one campaign.",
   SHCC_AC_ERR_WAY: "Choose how you want to add your campaign",
 
   // Manual: steps
