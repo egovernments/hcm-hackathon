@@ -57,11 +57,22 @@ Several campaigns become one, so a family gets one visit for everything planned 
 | How it works, and the format | `health-campaign-services/health-services/project-factory/INTEGRATED_CAMPAIGNS.md` |
 | Visit screens in the field app | `health-campaign-field-worker-app/apps/health_campaign_field_worker_app/lib/integrated_campaign/` |
 | Demo web app, runs without a backend | `integrated-campaign-app/` |
+| Matching the same villages across two boundary hierarchies | `boundary-crosswalk/` |
 | Synthetic data, demo videos, privacy note | `integrated-campaign-data/` |
+| What was built, test results, gaps and next steps | `SUBMISSION.md` |
+
+**Campaigns planned on different boundary hierarchies** can be merged too:
+
+1. `POST /match` in `boundary-crosswalk/` compares the village shapes of the hierarchies and gives each pair a confidence from 0 to 1.
+2. Its `villages` answer goes into the campaign's `additionalDetails.integratedCampaign.villages`. Each entry lists the same village's code in the other hierarchies as `similarVillage`.
+3. On every save project-factory replaces those codes with the merged campaign's own, then merges by boundary code.
+
+Step 2 is done by hand, and so far `/match` reads made-up shapes only.
 
 Before you use it:
 
 - **Campaign admins:** merge campaigns while they are drafts. A source that has already created projects keeps them, next to the merged ones.
+- **Campaign admins, different hierarchies:** read `integratedCampaign.notes` before creating the campaign. A village pair under 0.8 is merged and noted there, not refused.
 - **Field workers:** deliver from the Integrated Visit screen. After a delivery there, the normal delivery screens can show a person as done for everything.
 - **Everyone:** the field app part has not yet been run on a phone against a live server.
 
