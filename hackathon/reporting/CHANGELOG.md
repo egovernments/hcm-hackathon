@@ -4,6 +4,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Check a report before the chat creates it
+- "Create report" under an answer of the chat opens a window with the report's area, cycle, dates and file type, to run now or schedule. Nothing is created before the user confirms there.
+- Run again can change the cycle too. An empty cycle means all cycles.
+- Where the choices hold no rows, the window says so and does not create an empty report; it can still be scheduled.
+
 ### Keyboard and greeting fixes
 - Fixed: Escape did not close the chat window. Over a report opened from the chat it still closes only the report.
 - Fixed: closing a report window or the chat lost the keyboard's place. It goes back to what opened the window, or to the chat when that is gone.
