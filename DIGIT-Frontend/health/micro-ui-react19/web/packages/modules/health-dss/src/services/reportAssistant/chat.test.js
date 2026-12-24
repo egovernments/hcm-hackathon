@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { asDropdown, chosenFormat, formReply, isComplete, keptRows, previewFacts, specOfButton } from "./chat";
+import { asDropdown, chosenFormat, formReply, isComplete, keptRows, lastPreview, previewFacts, specOfButton } from "./chat";
 
 const form = {
   id: "act-dates",
@@ -40,6 +40,12 @@ test("a file type counts as chosen once no button asks for it", () => {
   expect(chosenFormat({ preview, actions: [{ kind: "button", formats: ["XLSX", "CSV"] }] })).toBeUndefined();
   expect(chosenFormat({ preview, actions: [{ kind: "button", formats: [] }] })).toBe("xlsx");
   expect(chosenFormat({ preview })).toBe("xlsx");
+});
+
+test("the last report stays on show after a reply without one", () => {
+  const report = { id: "2", preview: { spec: { templateCode: "COVERAGE" } } };
+  expect(lastPreview([{ id: "1" }, report, { id: "3", text: "It means..." }, { id: "4", preview: { spec: {} } }])).toBe(report);
+  expect(lastPreview([])).toBeUndefined();
 });
 
 test("three options are buttons, four are a drop-down", () => {
