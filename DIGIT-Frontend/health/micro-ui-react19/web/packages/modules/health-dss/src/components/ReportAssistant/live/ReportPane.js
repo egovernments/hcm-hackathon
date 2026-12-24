@@ -69,14 +69,17 @@ const ReportPane = ({
   const blocked = Boolean(advisory) && (!advisory.continueAllowed || !accepted);
 
   const act = async (action) => {
+    let done = true;
     setBusy(true);
     setFailure(null);
     try {
       await action();
     } catch (error) {
       setFailure(error);
+      done = false;
     }
     setBusy(false);
+    return done;
   };
 
   return (
@@ -92,7 +95,8 @@ const ReportPane = ({
             rows={keptRows(shown, previewRows(shown))}
             onTitle={setTitle}
             onColumns={setColumns}
-            onSaveTemplate={() => act(() => client.saveTemplate(title.trim(), chosen(formats[0]), newKey()))}
+            onSaveTemplate={(visibility) => act(() => client.saveTemplate(title.trim(), chosen(formats[0]), newKey(), visibility))}
+            canSaveForTeam={context.features.includes("SHARE")}
           />
           {kept && (
             <p>

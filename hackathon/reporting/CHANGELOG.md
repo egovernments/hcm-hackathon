@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Clear results after sharing and saving
+- Sharing tells, by employee code, who did not get the report and which codes are not known. The form stays open with those codes until everyone has it.
+- "Saved" shows only after the service has saved the template. A template can be saved for the user alone or, for a role that may share, for the team.
+- Share is not offered to a role that may not use it.
 ### Chat screen: new chat
 - A small icon button in the chat header starts a new chat.
 - When the service has closed a chat after a break, the screen opens a new one, keeps the old lines and sends the message once more with the last report.
