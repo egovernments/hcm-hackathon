@@ -1,6 +1,8 @@
 """Evaluate the rules on one day's facts. Pure functions: same facts in, same recommendations out."""
 import math
 
+from .live import SMALL
+
 
 def _rec(rule, place, what, evidence, actions, key=None, stake=(0, "children")):
     """One recommendation. stake is what is lost if nothing is done: a number and its unit. The list is ranked by it."""
@@ -148,11 +150,15 @@ def will_not_finish(rule, th, facts):
 def person_no_data(rule, th, facts):
     for p in facts["silent"]:
         if p["days"] >= th["days_silent"]:
+            # The estimate is this person's usual day times the silent days. A usual day under SMALL is a small
+            # count for one person, so only its upper limit is sent.
+            limit = SMALL * p["days"]
+            small = 0 < p["maybe_records"] < limit
             yield _rec(rule, f"Distributor {p['person']} · {_team_name(facts, p['team'])}",
                        f"One person on {_team_name(facts, p['team'])} has sent no data for {p['days']} days.",
-                       [f"{p['days']} days", f"about {p['maybe_records']}", p["synced"]],
+                       [f"{p['days']} days", f"fewer than {limit}" if small else f"about {p['maybe_records']}", p["synced"]],
                        _acts(rule, {1: dict(team=p["team"]), 2: dict(team=p["team"])}), key=p["person"],
-                       stake=(p["maybe_records"], "children possibly unrecorded"))
+                       stake=(limit, "children possibly unrecorded, at most") if small else (p["maybe_records"], "children possibly unrecorded"))
 
 
 EVALUATORS = dict(nothing_received=nothing_received, missed_children=missed_children, coverage_below_plan=coverage_below_plan,

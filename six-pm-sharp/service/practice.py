@@ -157,7 +157,7 @@ class Practice:
                 active[0]["so_far"] += so_far - sum(p["so_far"] for p in people)
             teams.append(dict(id=t["id"], name=t["name"], planned=t["planned"], capacity=t["capacity"], so_far=so_far,
                               last=t["last"] if so_far == 0 else f"13:{40 + i * 2}", silent=so_far == 0, people=people))
-        return live_mod._frame(day, hour, source="practice", total_days=TOTAL_DAYS, done_before=f["done_before"], teams=teams)
+        return live_mod._frame(day, hour, source="practice", total_days=TOTAL_DAYS, done_before=f["done_before"], teams=live_mod.hide_small(teams))
 
     # what the tester does
     def _limit(self):

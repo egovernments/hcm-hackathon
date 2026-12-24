@@ -47,6 +47,54 @@ class LiveTest(unittest.TestCase):
         self.assertNotIn("login-", str(v))
 
 
+def _team(*counts):
+    return dict(id="T1", so_far=sum(counts), people=[dict(code=f"D-{i}", so_far=n, silent=n == 0, days_silent=0) for i, n in enumerate(counts)])
+
+
+class SmallCountTest(unittest.TestCase):
+    def test_a_small_count_is_not_sent(self):
+        (t,) = live.hide_small([_team(40, 3, 0)])
+        big, small, zero = t["people"]
+        self.assertEqual((small["so_far"], small["small"], small["hidden"]), (None, True, False))
+        self.assertNotIn("3", str(small))
+        self.assertEqual((zero["so_far"], zero["small"], zero["hidden"], zero["silent"]), (0, False, False, True))  # zero is unchanged
+
+    def test_team_totals_are_unchanged(self):
+        a, b = live.hide_small([_team(40, 3, 0), _team(40, 30)])
+        self.assertEqual((a["so_far"], a["people_hidden"]), (43, True))
+        self.assertEqual((b["so_far"], b["people_hidden"]), (70, False))
+        self.assertEqual([(p["so_far"], p["small"], p["hidden"]) for p in b["people"]], [(40, False, False), (30, False, False)])
+
+    def test_the_hidden_number_cannot_be_worked_out_from_the_rest(self):
+        (t,) = live.hide_small([_team(40, 25, 3, 0)])
+        self.assertEqual([(p["so_far"], p["small"], p["hidden"]) for p in t["people"]],
+                         [(None, False, True), (None, False, True), (None, True, False), (0, False, False)])
+        shown = sum(p["so_far"] for p in t["people"] if p["so_far"] is not None)
+        self.assertEqual(shown, 0)  # the total minus what is shown is the sum of three people, not one person's count
+
+    def test_the_limit_itself_is_shown(self):
+        (t,) = live.hide_small([_team(live.SMALL, 9)])
+        self.assertEqual([p["so_far"] for p in t["people"]], [live.SMALL, 9])
+
+    def test_postgres_hides_a_small_count(self):
+        rows = [("p1", "login-a", "2026-07-03", 70, AT_13), ("p1", "login-b", "2026-07-03", 2, AT_13)]
+        v = live.postgres_live(read.ReadLayer(CAMPAIGN, lambda sql, params: rows), 2)
+        t1 = v["teams"][0]
+        self.assertEqual((v["small_below"], t1["so_far"], t1["people_hidden"]), (live.SMALL, 72, True))
+        self.assertEqual(sorted((p["so_far"], p["small"], p["hidden"]) for p in t1["people"]), [(None, False, True), (None, True, False)])
+
+    def test_the_silent_person_estimate_follows_the_same_limit(self):
+        from service import evaluate, sample
+        rules = rules_mod.load(Path(__file__).parent.parent / "service" / "rules.json")
+        facts = dict(sample.day_facts(2), silent=[dict(person="D-21", team="T5", days=3, maybe_records=9, synced="4 of 5")])
+        rec = next(r for r in evaluate.evaluate(rules, facts) if r["rule_id"] == "person_no_data")
+        self.assertEqual(rec["evidence"][1]["value"], "fewer than 15")
+        self.assertEqual(rec["at_stake"]["value"], 15)
+        facts["silent"][0]["maybe_records"] = 120
+        rec = next(r for r in evaluate.evaluate(rules, facts) if r["rule_id"] == "person_no_data")
+        self.assertEqual((rec["evidence"][1]["value"], rec["at_stake"]["value"]), ("about 120", 120))
+
+
 class DaysLiveAndResetTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()

@@ -94,8 +94,8 @@
     const by = (f) => Object.fromEntries(v.teams.map((t) => [t.id, f(t)]));
     LIVE[d] = {before: v.done_before, so: by((t) => t.so_far), last: by((t) => esc(t.last)), off: v.teams.filter((t) => t.silent).map((t) => t.id),
       offU: v.teams.filter((t) => !t.silent).flatMap((t) => t.people.filter((p) => p.silent).map((p) => p.code)),
-      people: by((t) => t.people.map((p) => ({c: esc(p.code), so: p.so_far, off: p.silent, days: p.days_silent}))),
-      at: esc(v.as_of), share: v.day_share, hp: v.hours_passed, hl: v.hours_left};
+      people: by((t) => t.people.map((p) => ({c: esc(p.code), so: p.so_far, off: p.silent, days: p.days_silent, sm: p.small, hid: p.hidden}))),
+      small: v.small_below, at: esc(v.as_of), share: v.day_share, hp: v.hours_passed, hl: v.hours_left};
   }
 
   function show(d) { // put a day's tables and state on screen
@@ -416,6 +416,7 @@
       const rec = d.recommendations.find((r) => r.key === key);
       if (rec && rec.decision) { S.dec[id] = rec.decision.action; if (rec.decision.note) S.rm[id] = rec.decision.note; n++; }
     }
+    window.SPS_OWED = (t) => ((d.plan.teams || []).find((x) => x.id === t.id) || {}).owed || null; // so the plan panel and the team plans show the same targets
     S.refreshed = S.refreshed || d.run.include_late;
     if (Object.keys(d.plan.changes.adjust).length || d.plan.changes.moves.length) { S.adj = d.plan.changes.adjust; S.mv = d.plan.changes.moves; }
     if (d.plan.confirmed) S.confirmed = true;

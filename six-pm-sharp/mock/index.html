@@ -554,7 +554,7 @@ details .log{padding:0 16px 12px}
 // Sample data only. CAP is an assumed daily capacity used to warn about overload.
 const CAP=460, PLAN=360, BUF=18;
 // A team's own plan and capacity when the service supplies them; the sample figures otherwise. RX is set by api-bridge.js on real data.
-let RX=null;const pl=t=>t.plan??PLAN,bf=t=>t.plan===undefined?BUF:t.plan*.05,cp0=t=>t.cap??CAP,PT=()=>T.reduce((s,t)=>s+pl(t),0);
+let RX=null;const OW=t=>RX&&RX.owed?RX.owed(t):(window.SPS_OWED?window.SPS_OWED(t):null); /* the arrears share the service put into tomorrow, on sample data too */const pl=t=>t.plan??PLAN,bf=t=>t.plan===undefined?BUF:t.plan*.05,cp0=t=>t.cap??CAP,PT=()=>T.reduce((s,t)=>s+pl(t),0);
 const T=[
  {id:'T1',n:'Team 1',done:372,sync:'ok',last:'17:42'},
  {id:'T2',n:'Team 2',done:353,sync:'ok',last:'17:50'},
@@ -625,7 +625,7 @@ function target(t){ // tomorrow = planned + carried gap (outside buffer) − wor
   else if(syncOf(t)==='none'){parts.push('no data, kept as planned');}
   else if(gap>bf(t)){v+=gap;parts.push('+'+gap+' carried');}
   else if(gap<0){v+=gap;parts.push('−'+(-gap)+' ahead');}
-  const ow=!sp&&syncOf(t)!=='none'&&RX&&RX.owed&&RX.owed(t); // a share of what is owed from earlier days, as far as the team's capacity allows
+  const ow=!sp&&syncOf(t)!=='none'&&OW(t); // a share of what is owed from earlier days, as far as the team's capacity allows
   if(ow&&ow.arrears>0){v+=ow.taken; // the column starts from target today less done today, then says where it goes
     if(gap>=0){const into=(gap>bf(t)?gap:0)+ow.taken,missed=pl(t)+ow.arrears-d;if(gap>bf(t))parts.pop();parts.push(missed+' not reached','+'+into+' tomorrow');if(missed>into)parts.push((missed-into)+' later');}
     else if(ow.taken)parts.push('+'+ow.taken+' arrears');}
@@ -730,9 +730,13 @@ function drawLive(){
     <td class="c">${o?'–':`${ph} <span class="small">${v>=e?'on pace':'needs '+nh}</span>`}</td>
     <td class="c">${o?'unknown':`${pj(v)} <span class="small">of ${tgt}</span>`}</td>
     <td><span class="pill ${k[0]}">${k[1]}</span></td></tr>`};
+  // A person whose count the service did not send: no number, no bar value, and no status worked out from it.
+  const few=L.small||5,kept=u=>`<tr class="usr"><td>${u.c}</td>
+    <td><div class="cell2"><span class="num">${u.sm?'fewer than '+few:'not shown'}</span><div class="track" style="--f:var(--muted)"><i style="width:0"></i></div></div></td>
+    <td class="c">–</td><td class="c">not shown</td><td><span class="pill p-low">Not shown</span></td></tr>`;
   const rows=T.map(t=>{const o=off(t),x=!!S.exp[t.id];
     return line(`<span class="xp">${x?'▾':'▸'}</span><span class="strong">${t.n}</span>`,L.so[t.id],pl(t),o,'team',`data-exp="${t.id}" tabindex="0" role="button" aria-expanded="${x}"`,'last received '+L.last[t.id])+
-      (x?ppl(t).map((u,_,all)=>line(u.c,u.so,Math.round(pl(t)/all.length),u.off,'usr','',u.off&&!o?'no data for '+(u.days||3)+' day'+((u.days||3)>1?'s':''):'')).join(''):'')}).join('');
+      (x?ppl(t).map((u,_,all)=>u.sm||u.hid?kept(u):line(u.c,u.so,Math.round(pl(t)/all.length),u.off,'usr','',u.off&&!o?'no data for '+(u.days||3)+' day'+((u.days||3)>1?'s':''):'')).join(''):'')}).join('');
   $('lmain').innerHTML=`<div class="ph"><h3 class="grow">Today so far · Day ${S.day} of ${DAYS} · records received before ${at}</h3><span class="small">Only records already received are counted</span></div>
   <div class="pb">
     <div class="strip">${ic(S.day===1?'flag':'clock')}<span>${RX?RX.liveStrip(L,day,camp):S.day===1
@@ -747,7 +751,7 @@ function drawLive(){
   </div>
   <table class="lt"><thead><tr><th>Team / person</th><th>Done so far</th><th class="c">Per hour</th><th class="c">End of day at this pace</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
   ${RO()?'':`<div class="say">${ownBlock('-live')}</div>`}
-  <div class="foot"><span class="small grow">Click a team to see its people. The mark on each bar is where it should be by ${at}. People are shown by code only.</span></div>`;
+  <div class="foot"><span class="small grow">Click a team to see its people. The mark on each bar is where it should be by ${at}. People are shown by code only.<br>Counts under ${few} for one person are not shown. Where a team has one, the counts of its other people are not shown either.</span></div>`;
   const beh=T.filter(t=>!off(t)&&L.so[t.id]<pl(t)*now*.95),far=beh.filter(t=>L.so[t.id]<pl(t)*now*.6),mid=beh.filter(t=>!far.includes(t));
   const today=far.map(t=>`<li><b>${t.n}</b> needs ${Math.ceil((pl(t)-L.so[t.id])/hl)} an hour to reach ${pl(t)} today and has done ${Math.round(L.so[t.id]/hn)} an hour. It will not catch up today: ${beh.length<T.length-L.off.length?`move part of its afternoon area to ${best.n}.`:'plan its gap into the days left.'}</li>`).join('')+(mid.length?`<li><b>${mid.map(t=>t.n).join(', ')}</b> ${mid.length>1?'are':'is'} behind by less. ${mid.length>1?'Each needs':'It needs'} ${Math.min(...mid.map(t=>Math.ceil((pl(t)-L.so[t.id])/hl)))} to ${Math.max(...mid.map(t=>Math.ceil((pl(t)-L.so[t.id])/hl)))} an hour for the rest of the day. Call the team leads and check what is slowing them.</li>`:'');
   $('lside').innerHTML=`<div class="ph"><h3 class="grow">If the day continues like this</h3></div>
@@ -884,9 +888,9 @@ function check(){
   if(tot>mx)out.push({l:'bad',m:`The plan (${fmt(tot)}) is more than all teams together can do in a day (${fmt(mx)}).`});
   if(tot<st)out.push({l:'warn',m:`Your changes leave ${st-tot} children out of tomorrow's plan. No team has them.`,fix:['Put them back','rstall']});
   if(tot>st)out.push({l:'warn',m:`Your changes add ${tot-st} children more than the suggested plan.`});
-  const sh=T.map(t=>({t,o:RX&&RX.owed&&RX.owed(t)})).filter(x=>x.o&&x.o.short>0);
+  const sh=T.map(t=>({t,o:OW(t)})).filter(x=>x.o&&x.o.short>0);
   if(sh.length){const d=sh[0].o.days,n=sh.reduce((a,x)=>a+x.o.short,0),who=sh.map(x=>x.t.n).join(' and '),left=`the ${d} day${d===1?'':'s'} left`; // a team that cannot clear its own arrears is not yet a reason for more days: the others may have room
-    const room=G.filter(x=>syncOf(x.t)!=='none'&&!sh.some(y=>y.t===x.t)).reduce((a,x)=>{const o=(RX.owed&&RX.owed(x.t))||{arrears:0,taken:0};return a+Math.max(0,Math.max(0,x.c-x.g.v)+(d-1)*Math.max(0,x.c-pl(x.t))-(o.arrears-o.taken))},0);
+    const room=G.filter(x=>syncOf(x.t)!=='none'&&!sh.some(y=>y.t===x.t)).reduce((a,x)=>{const o=OW(x.t)||{arrears:0,taken:0};return a+Math.max(0,Math.max(0,x.c-x.g.v)+(d-1)*Math.max(0,x.c-pl(x.t))-(o.arrears-o.taken))},0);
     out.push({l:'warn',m:n<=room?`${who} cannot clear ${fmt(n)} children owed from earlier days on their own in ${left}. The other teams have room for ${fmt(room)} over those days: move work to them.`:`${fmt(n-room)} children owed from earlier days do not fit in ${left}, even with every team at the most it can do and work moved between teams (${who}). This needs more days: extend the campaign.`});}
   const crit=R.filter(r=>r.sev==='crit'&&S.dec[r.id]===undefined).length;
   if(crit)out.push({l:'warn',m:`${crit} critical risk has no decision yet. The plan can be confirmed, but it is marked incomplete.`});

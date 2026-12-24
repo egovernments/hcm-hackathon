@@ -8,20 +8,44 @@ from datetime import timedelta
 from . import read, sample
 
 DAY_START, DAY_END = 8, 18  # the field day, in hours (assumed)
+SMALL = 5  # a count for one person above 0 and below this is not sent (assumed)
 
 # Per team, login and campaign day: delivered records that had reached the server by the cut, and the last arrival.
+# A record sent twice is counted once, as in the read layer.
 Q_LIVE = f"""
     SELECT projectid::text, createdby::text, {read._EVENT_DATE} AS d,
-           count(*) FILTER (WHERE status = '{read.DELIVERED}') AS delivered, max(createdtime) AS last_in
+           count(DISTINCT COALESCE(clientreferenceid, id)::text) FILTER (WHERE status = '{read.DELIVERED}') AS delivered, max(createdtime) AS last_in
     FROM {{s}}.project_task
     WHERE projectid::text = ANY(:ids) AND NOT COALESCE(isdeleted, false)
       AND clientcreatedtime >= :from_ms AND clientcreatedtime < :cut AND createdtime <= :cut
     GROUP BY 1, 2, 3"""  # noqa: S608 - no user input: fixed text and a schema name checked in the campaign file
 
 
+def hide_small(teams):
+    """Small counts for one person do not leave the service. Call this last, on the finished teams.
+
+    The rule: a person whose count so far is above 0 and below SMALL gets small=True and so_far=None.
+    The team total stays exact, so the hidden number could be worked out as the total minus the other people.
+    To stop that, when a team has any small person, every other person in that team with a count above 0
+    gets hidden=True and so_far=None too, and the team gets people_hidden=True. A count of 0 stays 0:
+    nothing received is a state to act on, not a small count.
+    What is left: a team total is a total and is always exact, so where one person is the only one sending
+    in a team, the team total is that person's count.
+    """
+    for t in teams:
+        some = any(0 < p["so_far"] < SMALL for p in t["people"])
+        for p in t["people"]:
+            n = p["so_far"]
+            p["small"], p["hidden"] = 0 < n < SMALL, some and n >= SMALL
+            if some and n > 0:
+                p["so_far"] = None
+        t["people_hidden"] = some
+    return teams
+
+
 def _frame(day, hour, **more):
     passed, length = hour - DAY_START, DAY_END - DAY_START
-    return dict(day=day, as_of=f"{hour:02d}:00", day_share=round(passed / length, 2), hours_passed=passed, hours_left=DAY_END - hour, **more)
+    return dict(day=day, as_of=f"{hour:02d}:00", small_below=SMALL, day_share=round(passed / length, 2), hours_passed=passed, hours_left=DAY_END - hour, **more)
 
 
 # ---- sample data: the figures the mock shows ----
@@ -51,7 +75,7 @@ def sample_live(day, hour=14):
             active[0]["so_far"] += so_far - sum(p["so_far"] for p in people)
         teams.append(dict(id=base["id"], name=base["name"], planned=base["planned"], capacity=base["capacity"],
                           so_far=so_far, last=s["last"][i], silent=so_far == 0, people=people))
-    return _frame(day, hour, source="sample", total_days=5, done_before=s["done_before"], teams=teams)
+    return _frame(day, hour, source="sample", total_days=5, done_before=s["done_before"], teams=hide_small(teams))
 
 
 # ---- the shared Postgres database ----
@@ -84,5 +108,5 @@ def postgres_live(layer, day, hour=14):
         teams.append(dict(id=t["id"], name=t["name"], planned=-(-t["target"] // len(layer.dates)), capacity=layer.capacity, so_far=so_far,
                           last=read._last(max(lasts), d) if lasts else "no data yet", silent=so_far == 0,
                           people=sorted(people, key=lambda p: p["code"])))
-    return _frame(day, hour, source="postgres", total_days=len(layer.dates), done_before=done_before, teams=teams,
+    return _frame(day, hour, source="postgres", total_days=len(layer.dates), done_before=done_before, teams=hide_small(teams),
                   counted_to=(d + timedelta(days=0)).isoformat())
