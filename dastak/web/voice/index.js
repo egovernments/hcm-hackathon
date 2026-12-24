@@ -1,6 +1,7 @@
 import { DEFAULT_AUDIO, browserEnv } from './browser.js';
 import { ElevenLabsVoiceEngine } from './elevenlabs.js';
-export { DEFAULT_AUDIO } from './browser.js';
+export { DEFAULT_AUDIO, chosenVoice } from './browser.js';
+export { pickVoice } from './voices.js';
 export { DEFAULT_GUARDS, ElevenLabsVoiceEngine, SPOKEN, describeGuards, } from './elevenlabs.js';
 export { VoiceEngine, } from './engine.js';
 export { ATTEMPTS, END_MS, START_MS, SpeechQueue, sayWatched } from './speaker.js';

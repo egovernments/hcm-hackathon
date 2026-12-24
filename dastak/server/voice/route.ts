@@ -1,5 +1,6 @@
 /**
  * `GET /api/voice/token`: a single-use ElevenLabs token for the phone.
+ * `GET /api/voice/config`: the tenant's speech language.
  *
  * ELEVENLABS_API_KEY is read here and only sent to ElevenLabs. It is never
  * returned, logged or put in an error message.
@@ -10,6 +11,7 @@ import path from 'node:path';
 
 import type { Request, Response } from 'express';
 
+import { loadTenantConfig, type TenantConfig } from '../../config';
 import { CONFIG_ROOT } from '../paths';
 
 export const TOKEN_URL = 'https://api.elevenlabs.io/v1/single-use-token/realtime_scribe';
@@ -82,3 +84,18 @@ export const voiceTokenHandler = createVoiceTokenHandler({
   fetch: (...args) => fetch(...args),
   glossaryPath: path.join(CONFIG_ROOT, 'speech-glossary.json'),
 });
+
+/** `{ lang }`, or `{ lang: null }` when the tenant sets none or has no readable config. */
+export function createVoiceConfigHandler(load: () => Pick<TenantConfig, 'speechVoice'>) {
+  return function (_req: Request, res: Response): void {
+    let lang: unknown;
+    try {
+      lang = load().speechVoice?.lang;
+    } catch {
+      console.error('voice config: status=200 code=NO_TENANT_CONFIG');
+    }
+    res.json({ lang: typeof lang === 'string' && lang.trim() ? lang.trim() : null });
+  };
+}
+
+export const voiceConfigHandler = createVoiceConfigHandler(() => loadTenantConfig());
