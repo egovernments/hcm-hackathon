@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { SETTLED_MS } from "./report.js";
 import { findOverlaps } from "./overlaps.js";
 import { readRound } from "./rounds.js";
 
@@ -41,11 +42,15 @@ export const openStore = (path) => {
     CREATE TABLE IF NOT EXISTS replies (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, district TEXT NOT NULL, who TEXT NOT NULL, by TEXT, reason TEXT NOT NULL, note TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, at INTEGER NOT NULL, answer TEXT, answered_by TEXT, answered_at INTEGER, UNIQUE (campaign_id, district, who));
     CREATE TABLE IF NOT EXISTS workers (id TEXT PRIMARY KEY, name TEXT NOT NULL, district TEXT NOT NULL, email TEXT);
     CREATE TABLE IF NOT EXISTS worker_campaigns (worker_id TEXT NOT NULL REFERENCES workers(id) ON DELETE CASCADE, name TEXT NOT NULL, category TEXT NOT NULL, role TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, PRIMARY KEY (worker_id, name, start));
+    CREATE TABLE IF NOT EXISTS emergencies (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, districts TEXT NOT NULL, message TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, workers INTEGER NOT NULL DEFAULT 0, emailed INTEGER NOT NULL DEFAULT 0, ended INTEGER, until TEXT, changed INTEGER NOT NULL DEFAULT 0, reminded TEXT);
+    CREATE TABLE IF NOT EXISTS emergency_told (emergency_id TEXT NOT NULL REFERENCES emergencies(id) ON DELETE CASCADE, email TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (emergency_id, email));
+    CREATE TABLE IF NOT EXISTS emergency_closed (emergency_id TEXT NOT NULL REFERENCES emergencies(id) ON DELETE CASCADE, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, PRIMARY KEY (emergency_id, org_id));
     CREATE TABLE IF NOT EXISTS work_kinds (type TEXT PRIMARY KEY, kind TEXT);
     CREATE TABLE IF NOT EXISTS worker_messages (campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, worker_id TEXT NOT NULL REFERENCES workers(id) ON DELETE CASCADE, message TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, emailed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (campaign_id, worker_id));
     CREATE TABLE IF NOT EXISTS plan_answers (campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id) ON DELETE CASCADE, answer TEXT NOT NULL, reason TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, basis TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sheets (org_id TEXT PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE, url TEXT NOT NULL, known TEXT NOT NULL DEFAULT '[]', checked INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'ok', news_at INTEGER);
     CREATE TABLE IF NOT EXISTS past_results (id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, category TEXT NOT NULL, district TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, target INTEGER NOT NULL, reached INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '', sample INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS date_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE, old_start TEXT NOT NULL, old_end TEXT NOT NULL, new_start TEXT NOT NULL, new_end TEXT NOT NULL, at INTEGER NOT NULL, reason TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS resets (token TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS events (at INTEGER NOT NULL, type TEXT NOT NULL, org_id TEXT, detail TEXT NOT NULL DEFAULT '{}');
   `);
@@ -57,6 +62,8 @@ export const openStore = (path) => {
   // Map points came later. They are optional, and reading the districts again keeps them
   if (!all("PRAGMA table_info(districts)").some((c) => c.name === "lat")) db.exec("ALTER TABLE districts ADD COLUMN lat REAL; ALTER TABLE districts ADD COLUMN lng REAL");
   if (!all("PRAGMA table_info(workers)").some((c) => c.name === "email")) db.exec("ALTER TABLE workers ADD COLUMN email TEXT; ALTER TABLE worker_messages ADD COLUMN emailed INTEGER NOT NULL DEFAULT 0");
+  // Alerts first stayed until someone ended them. Those that are open get two weeks from now, so that none disappears unseen
+  if (!all("PRAGMA table_info(emergencies)").some((c) => c.name === "until")) db.exec("ALTER TABLE emergencies ADD COLUMN until TEXT; ALTER TABLE emergencies ADD COLUMN changed INTEGER NOT NULL DEFAULT 0; ALTER TABLE emergencies ADD COLUMN reminded TEXT; UPDATE emergencies SET until = date('now', '+14 days')");
   // A merge is a round with a gap: how far apart its campaigns may move before they are separate again
   if (!all("PRAGMA table_info(rounds)").some((c) => c.name === "gap")) db.exec("ALTER TABLE rounds ADD COLUMN gap INTEGER; ALTER TABLE rounds ADD COLUMN split TEXT");
   // Accounts first had only a name and a code. The code is the password until the organisation chooses its own
@@ -81,7 +88,8 @@ export const openStore = (path) => {
     log: (type, orgId = null, detail = {}) => run("INSERT INTO events VALUES (?,?,?,?)", Date.now(), type, orgId, JSON.stringify(detail)),
 
     districts: () => all("SELECT * FROM districts ORDER BY name"),
-    saveDistricts: (list) => transaction(() => list.forEach((d) => run("INSERT INTO districts (code, name, state) VALUES (?,?,?) ON CONFLICT(code) DO UPDATE SET name=excluded.name, state=excluded.state", d.code, d.name, d.state || ""))),
+    /** A district that comes without a name, only its code, keeps the name and state it had. */
+    saveDistricts: (list) => transaction(() => list.forEach((d) => run("INSERT INTO districts (code, name, state) VALUES (?,?,?) ON CONFLICT(code) DO UPDATE SET state = CASE WHEN excluded.name = code THEN state ELSE excluded.state END, name = CASE WHEN excluded.name = code THEN name ELSE excluded.name END", d.code, d.name, d.state || ""))),
 
     placeDistrict: (code, lat, lng) => run("UPDATE districts SET lat = ?, lng = ? WHERE code = ?", lat, lng, code),
 
@@ -245,6 +253,22 @@ export const openStore = (path) => {
       const work = Map.groupBy(all("SELECT * FROM worker_campaigns"), (x) => x.worker_id);
       return all("SELECT * FROM workers ORDER BY name").map((w) => ({ ...w, work: (work.get(w.id) || []).map(({ worker_id, ...x }) => x) }));
     },
+    /** Emergency alerts that show on this day, newest first: nobody ended them, and their last day has not passed. */
+    emergencies: (day) => all("SELECT * FROM emergencies WHERE ended IS NULL AND until >= ? ORDER BY at DESC", day).map((e) => ({ ...e, districts: JSON.parse(e.districts) })),
+    addEmergency: ({ kind, title, districts, message, by, until }) => { const id = randomUUID(); run("INSERT INTO emergencies (id, kind, title, districts, message, by, at, until) VALUES (?,?,?,?,?,?,?,?)", id, kind, title, JSON.stringify(districts), message, by, Date.now(), until); return id; },
+    changeEmergency: ({ id, districts, message, until }) => run("UPDATE emergencies SET districts = ?, message = ?, until = ?, changed = ? WHERE id = ? AND ended IS NULL", JSON.stringify(districts), message, until, Date.now(), id).changes > 0,
+    countEmergency: (id, workers, emailed) => run("UPDATE emergencies SET workers = ?, emailed = ? WHERE id = ?", workers, emailed, id),
+    endEmergency: (id) => run("UPDATE emergencies SET ended = ? WHERE id = ? AND ended IS NULL", Date.now(), id).changes > 0,
+    remindedOfEmergency: (id, until) => run("UPDATE emergencies SET reminded = ? WHERE id = ?", until, id),
+    /** Who got the alert by email, so that the same people hear when it is over. Forgotten once it has ended. */
+    emergencyTold: (id) => all("SELECT email, name FROM emergency_told WHERE emergency_id = ?", id),
+    tellEmergency: (id, people) => transaction(() => people.forEach((p) => run("INSERT OR IGNORE INTO emergency_told VALUES (?,?,?)", id, p.email.toLowerCase(), p.name || ""))),
+    forgetEmergencies: (day) => run("DELETE FROM emergency_told WHERE emergency_id IN (SELECT id FROM emergencies WHERE ended IS NOT NULL OR until < ?)", day),
+    /** An organisation closed the notice for itself. A change that matters opens it again. */
+    closedEmergencies: (orgId) => new Set(all("SELECT emergency_id AS id FROM emergency_closed WHERE org_id = ?", orgId).map((r) => r.id)),
+    closeEmergency: (id, orgId) => run("INSERT OR IGNORE INTO emergency_closed VALUES (?,?)", id, orgId),
+    reopenEmergency: (id) => run("DELETE FROM emergency_closed WHERE emergency_id = ?", id),
+    districtFollowers: () => all("SELECT email, district FROM subscribers WHERE confirmed = 1 AND district NOT LIKE 'org:%'"),
     hasWorkers: () => Boolean(one("SELECT 1 FROM workers LIMIT 1")),
     addWorkers: (list) => transaction(() => list.forEach((w) => {
       if (!run("INSERT INTO workers (id, name, district, email) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING", w.id, w.name, w.district, w.email ?? null).changes) return;
@@ -261,6 +285,15 @@ export const openStore = (path) => {
 
     /** The owner says the plan still holds, without changing it. */
     setVerified: (orgId, on) => run("UPDATE orgs SET verified = ? WHERE id = ? AND role = 'partner'", on ? 1 : 0, orgId),
+    dateChanges: () => Map.groupBy(all("SELECT * FROM date_changes ORDER BY id"), (r) => r.campaign_id),
+    /** Keeps the dates a campaign had. Corrections within the hour are one change, and none at all if the dates come back. */
+    noteMove: (old, c, reason = "") => {
+      const last = one("SELECT * FROM date_changes WHERE campaign_id = ? ORDER BY id DESC LIMIT 1", old.id);
+      if (last && last.at > Date.now() - SETTLED_MS) {
+        if (last.old_start === c.start && last.old_end === c.end) run("DELETE FROM date_changes WHERE id = ?", last.id);
+        else run("UPDATE date_changes SET new_start = ?, new_end = ?, reason = ? WHERE id = ?", c.start, c.end, reason || last.reason, last.id);
+      } else run("INSERT INTO date_changes (campaign_id, old_start, old_end, new_start, new_end, at, reason) VALUES (?,?,?,?,?,?,?)", old.id, old.start, old.end, c.start, c.end, Date.now(), reason);
+    },
     /** Partners whose name no coordinator has checked. */
     unverified: () => new Set(all("SELECT id FROM orgs WHERE role = 'partner' AND verified = 0").map((o) => o.id)),
     coordinators: () => all("SELECT name FROM orgs WHERE role = 'coordinator' ORDER BY name").map((o) => o.name),
@@ -284,6 +317,7 @@ export const openStore = (path) => {
       const same = microplan === old.microplan && ["name", "category", "start", "end", "status", "source"].every((k) => old[k] === c[k]) && old.reference === reference && before === [...c.districts].sort().join();
       if (same) return { id: old.id, result: "unchanged" };
       run("UPDATE campaigns SET name=?, category=?, start=?, end=?, status=?, source=?, reference=?, updated=?, microplan=? WHERE id=?", c.name, c.category, c.start, c.end, c.status, c.source, reference, now, microplan, old.id);
+      if ((old.start !== c.start || old.end !== c.end) && c.status !== "cancelled" && old.status !== "cancelled") store.noteMove(old, c, c.moveReason);
       run("DELETE FROM campaign_districts WHERE campaign_id = ?", old.id);
       c.districts.forEach((d) => run("INSERT INTO campaign_districts VALUES (?,?)", old.id, d));
       return { id: old.id, result: "updated" };
