@@ -75,9 +75,9 @@ export const createReportClient = (baseUrl, session, fetcher = (...args) => fetc
     /** `askedQuestions` are the keys of the questions the service need not suggest again. */
     preview: (spec, askedQuestions) => post("/reports/_preview", { spec: zoned(spec), ...(askedQuestions && { askedQuestions }) }),
     create: (spec, idempotencyKey, acknowledgeLarge) => post("/reports/_create", { spec: zoned(spec), idempotencyKey, acknowledgeLarge }),
-    /** Newest first. `criteria` narrows the user's own runs further. */
+    /** Newest first: the user's own runs and runs shared with them. `criteria` narrows them further. */
     runs: (tenantId, contextId, offset = 0, criteria = {}) =>
-      post("/reports/_search", { criteria: { ...criteria, tenantId, contextId, mine: true }, limit: 50, offset }),
+      post("/reports/_search", { criteria: { ...criteria, tenantId, contextId, mine: true, includeShared: true }, limit: 50, offset }),
     /** One run the user may see: their own, or one shared with them. The service checks their areas. */
     run: (tenantId, id) => post("/reports/_get", { tenantId, id }),
     cancel: (tenantId, id) => post("/reports/_cancel", { tenantId, id }),
