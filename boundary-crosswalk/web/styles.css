@@ -328,11 +328,16 @@ figcaption { font-size: 0.875rem; color: var(--text-quiet); margin-top: var(--s2
 .figures dd { margin: 0; font-weight: 700; color: var(--text-strong); overflow-wrap: anywhere; }
 .figures dd:first-of-type { font-size: 1.25rem; }
 .partner-note { margin: 0; font-size: 0.875rem; }
-.working { font-size: 0.875rem; }
-.working summary { color: var(--secondary); font-weight: 700; cursor: pointer; }
-.working .match-picture { margin: var(--s2) 0; }
-.working .sum { margin: 0 0 var(--s2); font-weight: 700; color: var(--text-strong); }
-.working .match-legend { display: grid; gap: var(--s1); font-size: 0.8125rem; }
+/* Not ".working": that is the page's waiting state, which lays its children out in a row. */
+.match-working { font-size: 0.875rem; }
+.match-working summary { color: var(--secondary); font-weight: 700; cursor: pointer; }
+.match-working .match-picture { margin: var(--s2) 0; }
+.match-working .sum { margin: 0 0 var(--s2); font-weight: 700; color: var(--text-strong); }
+.match-working .match-legend { display: grid; gap: var(--s1); font-size: 0.8125rem; }
+/* Two partners side by side are narrow: each figure's name goes above its value, so a value
+   such as "48% of A04, 100% of C04N" is not broken one word to a line. */
+.side-by-side .figures { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.side-by-side .figures dd { margin-bottom: var(--s1); overflow-wrap: normal; }
 @media (max-width: 40rem) {
   .meanings { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .meanings dd { margin-bottom: var(--s2); }

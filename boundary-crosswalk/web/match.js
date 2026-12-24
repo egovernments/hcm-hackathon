@@ -185,7 +185,7 @@ function partnerBlock(partner) {
   partner.figures.forEach((figure) => rows.append(el("dt", { text: figure.label }), el("dd", { text: figure.value })));
   const note = partner.note ? el("p", { className: "partner-note", text: partner.note }) : null;
   const working = partner.picture
-    ? el("details", { className: "working" }, [el("summary", { text: "Show the working" }), picture(partner.picture, partner.pictureText), el("p", { className: "sum", text: partner.arithmetic }), legend()])
+    ? el("details", { className: "match-working" }, [el("summary", { text: "Show the working" }), picture(partner.picture, partner.pictureText), el("p", { className: "sum", text: partner.arithmetic }), legend()])
     : null;
   return el("li", { className: "partner" }, [head, partner.figures.length ? rows : null, note, working]);
 }

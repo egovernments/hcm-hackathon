@@ -332,12 +332,14 @@ export class TemplateClass {
         requestInfo?: RequestInfo
     ) {
         logger.info("Processing project creation in order");
+        // Each boundary starts from the campaign's own project, so it never carries the tasks of the boundary before it
+        const projectTemplate = JSON.stringify(Projects[0]);
         for (const boundaryData of sortedBoundaryData) {
             const data = boundaryData?.data;
             const boundaryCode = data?.["HCM_ADMIN_CONSOLE_BOUNDARY_CODE"];
             try {
                 // Projects is the array inside projectCreateBody, so the entry is replaced in place
-                Projects[0] = withIntegratedTasks(Projects[0], boundaryMap[boundaryCode]?.integratedTasks);
+                Projects[0] = withIntegratedTasks(JSON.parse(projectTemplate), boundaryMap[boundaryCode]?.integratedTasks);
                 Projects[0].address = {
                     tenantId,
                     boundary: boundaryCode,

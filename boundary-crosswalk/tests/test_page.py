@@ -71,3 +71,11 @@ def test_the_match_panel_is_in_the_page_with_its_own_scripts_and_no_inline_style
         answer = client.get(path)
         assert answer.status_code == 200 and "javascript" in answer.headers["content-type"]
     assert "innerHTML" not in (WEB / "match.js").read_text()
+
+
+def test_the_match_panels_classes_do_not_reuse_one_the_page_styles_for_something_else():
+    styles, panel = (WEB / "styles.css").read_text(), (WEB / "match.js").read_text()
+    # ".working" is the waiting state, a row of two; the panel's disclosure once took its layout.
+    assert 'className: "working"' not in panel and 'className: "match-working"' in panel
+    assert ".match-working summary" in styles and ".side-by-side .figures" in styles
+    assert not re.search(r"^\.working (summary|\.sum|\.match-)", styles, re.MULTILINE)
