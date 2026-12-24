@@ -398,7 +398,11 @@ public class RunExecutor {
 
     /** A listed value of the column in words; any other value, such as a code the configuration does not know, stays as it is. */
     static Object worded(ConfigPort config, String column, Object value, Map<String, String> labels) {
-        return columnOptions(config, column).stream().filter(option -> option.value().equals(value)).findFirst()
+        List<ValueOption> options = columnOptions(config, column);
+        // Some of these columns are stored as a flag or a count; of two options the first one means true.
+        String flag = options.size() == 2 ? String.valueOf(value) : "";
+        Object listed = flag.matches("true|[1-9]\\d*") ? options.getFirst().value() : flag.matches("false|0") ? options.getLast().value() : value;
+        return options.stream().filter(option -> option.value().equals(listed)).findFirst()
                 .<Object>map(option -> label(labels, option.labelCode())).orElse(value);
     }
 
