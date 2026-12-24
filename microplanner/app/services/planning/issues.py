@@ -430,7 +430,7 @@ def _zero_depot(session: Session, microplan_id: str) -> list[NewIssue]:
     return [
         _warning(
             ZERO_DEPOT,
-            f"{len(sites)} site(s) are 0 km from the depot, so bringing their stock costs nothing: "
+            f"The depot is 0 km from {len(sites)} site(s), so bringing their stock costs nothing: "
             f"{some(name for _, name in sites)}. Set the real distance for each, or keep 0 if the stock is "
             "already at the site.",
             (id_ for id_, _ in sites),

@@ -214,7 +214,7 @@ def test_a_site_zero_km_from_its_depot_is_asked_about(plan: Plan) -> None:
     issue = open_one(plan, "depot_distance_zero")
     assert issue is not None and (issue["severity"], issue["field"]) == ("warning", "depot_distance_km")
     assert issue["message"].startswith(
-        "1 site(s) are 0 km from the depot, so bringing their stock costs nothing: Site A."
+        "The depot is 0 km from 1 site(s), so bringing their stock costs nothing: Site A."
     )
     assert issue["step"] == "decision"
     assert plan.finals("Site A", "transport_cost") == [0]
