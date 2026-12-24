@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 // Against the engine: it rejects fields it does not know, so no workflow.commentCheck.
 vi.mock("../src/services/http.js", async (original) => ({ ...(await original()), RECORDS_COMMENT_CHECK: false }));
 vi.mock("../src/services/ai.js", () => ({
+  aiAnswers: (status) => status?.enabled === true,
   aiStatusQuery: { queryKey: ["ai-status"], queryFn: async () => ({ enabled: true }), staleTime: Infinity, retry: false },
   askAi: vi.fn(async () => ({ comments: [{ field: "note", verdict: "too_vague", reason: "Say what you checked." }] })),
 }));

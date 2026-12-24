@@ -12,7 +12,7 @@ const RULE = {
   id: "R-RATE-01", tenantId: "st", version: 3, status: "ACTIVE", signal: "worker_deliveries", title: "Too many deliveries", params: { window_minutes: 10 },
   when: [{ metric: "deliveries_in_window", op: "GT", limit: 20 }], skipWhen: [], severity: "high", explanation: "e", innocentReason: "Entered together.",
 };
-const NO_SIGNAL = { ...RULE, id: "R-AREA-01", title: "Far away", status: "PAUSED", signal: null, when: [], params: {} };
+const NO_SIGNAL = { ...RULE, id: "R-SPOT-01", title: "Far away", status: "PAUSED", signal: null, when: [], params: {} };
 const SIGNAL = {
   code: "worker_deliveries", params: [{ name: "window_minutes", type: "INTEGER", min: 1, max: 240 }],
   metrics: [{ name: "deliveries_in_window", unit: "deliveries", min: 1, max: 1000 }],
@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.spyOn(S, "rules").mockResolvedValue([RULE, NO_SIGNAL]);
   vi.spyOn(S, "signals").mockResolvedValue([SIGNAL]);
   vi.spyOn(S, "ruleDrafts").mockResolvedValue([]);
-  vi.spyOn(S, "ruleVersions").mockResolvedValue([]);
+  vi.spyOn(S, "ruleVersions").mockResolvedValue([RULE]);
   vi.spyOn(S, "metrics").mockResolvedValue({ byRule: [{ ruleId: "R-RATE-01", flags: 7, dismissed: 4, dismissalRate: 1, dismissReasons: {} }] });
 });
 afterEach(() => {
@@ -43,7 +43,9 @@ test("each rule is one line; the rest opens on request", async () => {
   expect(screen.queryByText("Entered together.")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Details: Too many deliveries" }));
   expect(screen.getByText("Entered together.")).toBeTruthy();
-  expect(screen.getByText("R-RATE-01, version 3")).toBeTruthy();
+  expect(screen.getByText("Changes so far")).toBeTruthy();
+  expect(await screen.findByRole("table")).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/R-RATE-01|version|\bv3\b/i); // rule ids and versions stay out of the screens
 });
 
 test("Change opens a dialog and saves a draft with a reason", async () => {
@@ -79,4 +81,21 @@ test("others can read the rules but not change them", async () => {
   expect(screen.getByText(/Only a campaign manager can change them/)).toBeTruthy();
   expect(screen.queryByRole("switch")).toBeNull();
   expect(screen.queryByRole("button", { name: /Change/ })).toBeNull();
+});
+
+test("for reading, the rules are by subject, with the harmless reason in view and the ones off last", async () => {
+  canEdit = false;
+  S.rules.mockResolvedValue([NO_SIGNAL, RULE, { ...RULE, id: "R-LOAD-01", title: "Gave out too much" }, { ...RULE, id: "R-NEW-01", title: "A learned rule", severity: "low" }]);
+  await open();
+  const visits = within(screen.getByRole("region", { name: "Visits and deliveries" }));
+  expect(visits.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Too many deliveries", "Far away Switched off"]);
+  expect(visits.getAllByText("Entered together.")).toHaveLength(2);
+  expect(await visits.findByText("7 flags")).toBeTruthy();
+  expect(visits.getByText("4 dismissed")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Medicine stock" })).getByText("No flags")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Other checks" })).getByText("A learned rule")).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Children and records" })).toBeNull();
+  fireEvent.click(visits.getByRole("button", { name: "Details: Too many deliveries" }));
+  expect(await screen.findByRole("table")).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/R-RATE-01|version|\bv3\b/i);
 });

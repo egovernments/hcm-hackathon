@@ -11,13 +11,13 @@ import { PAGE_SIZE, rowLabel } from "../utils/constants.js";
 import { plural, timerFor } from "../utils/format.js";
 import "../styles/groups.css";
 
-/** Who last looked at groups, so coming back from a flag or a group shows them again. */
-export const lastView = { groupsFor: null };
+/** How each user last looked at the flags ("all", "suggested" or "grouped"), so coming back from a flag or a group shows the same. */
+export const lastView = {};
 
 const LANES = {
-  DO_NOW: { label: "Do now", hint: "Due soon, escalated, far above the limit, or often confirmed before" },
+  DO_NOW: { label: "Do now", hint: "Due soon, reported, far above the limit, or often confirmed before" },
   QUICK_CHECK: { label: "Quick check", hint: "Flags like these were often dismissed before" },
-  CAN_WAIT: { label: "Can wait", hint: "Nothing urgent yet" },
+  CAN_WAIT: { label: "Can wait", hint: "Not urgent, and past decisions on flags like these show no clear pattern" },
 };
 
 /** "21 to 44", or null when the flags come from different rules. */

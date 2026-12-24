@@ -123,13 +123,16 @@ test("a wrong password says so, without the engine's details", async () => {
 
 test("an engine without the new sign-in call says so, not that the password is wrong", async () => {
   answers["/fieldwatch/user/oauth/token"] = () => reply(404, { timestamp: "2026-12-23T10:00:00Z", status: 404, error: "Not Found", path: "/fieldwatch/user/oauth/token" });
-  await expect(signIn()).rejects.toMatchObject({ status: 404, code: null, message: expect.stringContaining("does not have the new sign-in call") });
+  await expect(signIn()).rejects.toMatchObject({ status: 404, code: null, message: expect.stringContaining("does not have the new login call") });
 });
 
 test("an expired session drops the token", async () => {
   await signIn();
   answers["/fieldwatch/flag/summary/v1/_search"] = () => reply(401, { Errors: [{ code: "InvalidAccessTokenException", message: "Sign in again.", params: null }] });
   await expect(S.summary()).rejects.toMatchObject({ status: 401, code: "InvalidAccessTokenException", fields: [] });
+  const { ApiError, signInOver } = await import("../src/services/errors.js");
+  expect(signInOver(await S.summary().catch((e) => e))).toBe(true); // main.jsx then shows the sign-in page
+  expect(signInOver(new ApiError(401, { code: "SIGN_IN_FAILED" }))).toBe(false); // a wrong password
   expect(await S.me()).toBeNull();
   expect(sessionEnded()).toBe(true);
   await signIn();

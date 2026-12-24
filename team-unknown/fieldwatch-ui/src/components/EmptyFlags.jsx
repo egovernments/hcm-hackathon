@@ -54,10 +54,14 @@ const NoMatch = () => (
 const EMPTY = {
   open: { Picture: QuietMap, title: "No open flags", text: "Nothing in your areas is waiting for a decision." },
   high: { Picture: QuietMap, title: "No high severity flags", text: "No open flag in your areas is marked high." },
-  escalated: { Picture: QuietMap, title: "No escalated flags", text: "No open flag has been sent to a higher level." },
+  escalated: { Picture: QuietMap, title: "No reported flags", text: "Every flag in your areas was handled in time, or still can be." },
+  reported: { Picture: QuietMap, title: "No reported flags", text: "A flag appears here when the field supervisor does not handle it in time." },
+  unstarted: { Picture: QuietMap, title: "None waiting for a review", text: "No flag was reported because its review did not start in time." },
+  unfinished: { Picture: QuietMap, title: "None left unfinished", text: "No flag was reported because it was not closed in time." },
   closed: { Picture: BlankRecord, title: "No closed flags yet", text: "Flags appear here once they are dealt with and closed." },
   dismissed: { Picture: EmptyTray, title: "No dismissed flags", text: "Flags that needed no action appear here, with the reason." },
   all: { Picture: QuietMap, title: "No flags yet", text: "No flag has been raised in your areas." },
+  searched: { Picture: NoMatch, title: "No flags match your search", text: "Check the spelling or use fewer words. To search every status, choose All flags above." },
   filtered: { Picture: NoMatch, title: "No flags match these filters", text: "Try another rule, severity or area, or clear the filters." },
 };
 

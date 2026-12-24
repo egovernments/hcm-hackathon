@@ -24,9 +24,7 @@ const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { 
 const submit = () => fireEvent.submit(document.getElementById("fw-transition"));
 
 test.each([
-  ["CONFIRM", () => type(/What you found/, "Entered together"), {}, { finding: "Entered together" }],
   ["RECORD_ACTION", () => fireEvent.click(screen.getByLabelText("Visit")), {}, { action_type: "VISIT", action_due: "2026-06-14" }],
-  ["CLOSE", () => type(/Outcome/, "Done"), {}, { outcome: "Done" }],
   ["DISMISS", () => { fireEvent.click(screen.getByLabelText("GPS error")); type(/Note/, "Checked"); }, { reasonCode: "GPS_ERROR", comments: "Checked" }, undefined],
 ])("%s asks for its field and sends the flag's row version", async (action, fill, workflow, context) => {
   const send = vi.spyOn(S, "transition").mockResolvedValue(FLAG);
@@ -40,6 +38,19 @@ test.each([
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   // The whole flag goes to the service, which sends only its key (id, tenantId, rowVersion).
   expect(send).toHaveBeenCalledWith(FLAG, { action, ...workflow }, context);
+});
+
+test.each([["CONFIRM", "finding", /What you found/], ["CLOSE", "outcome", /Outcome/]].flatMap(([action, field, label]) => [
+  [action, "what is typed is sent", label, "Entered together", {}, { [field]: "Entered together" }],
+  [action, "an empty text is sent as no details, because the engine needs one", label, "", {}, { [field]: "No details added." }],
+  [action, "an empty text leaves an earlier one alone", label, "", { [field]: "Seen on the visit" }, undefined],
+]))("%s needs no text: %s", async (action, _, label, text, before, context) => {
+  const send = vi.spyOn(S, "transition").mockResolvedValue(FLAG);
+  const flag = { ...FLAG, context: before };
+  render(<QueryClientProvider client={new QueryClient()}><TransitionDialog flag={flag} action={action} onClose={() => {}} /></QueryClientProvider>);
+  if (text || before[Object.keys(before)[0]]) type(label, text);
+  submit();
+  await waitFor(() => expect(send).toHaveBeenCalledWith(flag, { action }, context));
 });
 
 test.each([["another date is kept", "2026-06-20", { action_type: "VISIT", action_due: "2026-06-20" }], ["a cleared date stays empty", "", { action_type: "VISIT" }]])("the finish date starts at today; %s", async (_, date, context) => {

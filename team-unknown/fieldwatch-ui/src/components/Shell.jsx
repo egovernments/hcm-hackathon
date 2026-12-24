@@ -7,6 +7,7 @@ import { API_MODE } from "../services/http.js";
 import { LEVELS, ROLES, SPEEDS } from "../utils/constants.js";
 import { formatDate, formatTime, initials } from "../utils/format.js";
 import { canReviewCampaign } from "../utils/campaignReview.js";
+import { isReader } from "../utils/rights.js";
 
 const SessionContext = createContext(null);
 
@@ -82,10 +83,10 @@ function ReplayBar({ tz }) {
 
 const STATE_LABEL = { RUNNING: "Playing", PAUSED: "Paused", FINISHED: "Day over" };
 
+/** Says that the data is made up. With real data there is nothing to say. */
 const MODE_PILL = {
   mock: { label: "Mock API", title: "Answers come from the in-browser mock of the whole engine API" },
   "mock-engine": { label: "Mock: engine calls", title: "Answers come from an in-browser mock of only the engine's own calls, with exactly their fields" },
-  engine: { label: "Engine", title: "Answers come from the FieldWatch engine" },
 };
 const LIVE_PILL = {
   connecting: { label: "Connecting", title: "Opening live updates", on: false },
@@ -122,7 +123,7 @@ function Header({ me, live, ask }) {
         </span>
       </NavLink>
       <div className="fw-header-status">
-        <span className={`fw-pill ${API_MODE === "engine" ? "engine" : "mock"}`} title={mode.title}>{mode.label}</span>
+        {mode && <span className="fw-pill mock" title={mode.title}>{mode.label}</span>}
         <span className="fw-pill" title={status.title}>
           <span className={`dot ${status.on ? "" : "off"}`} aria-hidden="true" />
           {status.label}
@@ -144,7 +145,7 @@ function Header({ me, live, ask }) {
         <Button
           variation="link"
           size="small"
-          label={API_MODE === "engine" ? "Sign out" : "Switch user"}
+          label={API_MODE === "engine" ? "Logout" : "Switch user"}
           onClick={() => logout.mutate(undefined, { onSettled: () => navigate("/login") })}
         />
       </div>
@@ -266,7 +267,7 @@ export function SignedInShell() {
   const location = useLocation();
   const live = useLiveUpdates(!!me);
   const topRef = useTopHeight(!!me);
-  const ask = useAsk(!!me);
+  const ask = useAsk(!!me && !isReader(me)); // its answers cover every flag, and readers see only reported ones
   // A new page opens at its top.
   useEffect(() => {
     window.scrollTo(0, 0);

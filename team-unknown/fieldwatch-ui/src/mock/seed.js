@@ -303,7 +303,7 @@ export const FLAG_SCRIPT = [
     ],
   },
   {
-    id: 1002, rule: "R-HOURS-01", worker: wref(203), area: "d1/b1/a2/", measured: 6, event: "04:50", detected: "06:05", email_fails: true,
+    id: 1002, rule: "R-HOURS-01", worker: wref(203), area: "d1/b1/a2/", measured: 6, event: "07:50", detected: "08:50",
     actions: [{ at: "09:05", by: "sup-aisha", action: "START_REVIEW", note: "Asking the team lead whether an early round was approved." }],
   },
   { id: 1003, rule: "R-RATE-01", worker: wref(142), area: "d1/b1/a1/", measured: 28, event: "10:38", detected: "10:42", actions: [] },
@@ -320,10 +320,10 @@ export const FLAG_SCRIPT = [
     actions: [{ at: "08:50", by: "sup-aisha", action: "DISMISS", reason_code: "THRESHOLD_TOO_STRICT", note: "Dense market street; 21 in 10 minutes is normal here." }],
   },
   {
-    id: 1007, rule: "R-HOURS-01", worker: wref(90), area: "d1/b1/a2/", measured: 5, event: "04:55", detected: "05:20",
+    id: 1007, rule: "R-SPOT-01", worker: wref(90), area: "d1/b1/a2/", measured: 23, event: "07:40", detected: "07:50",
     actions: [
       { at: "08:05", by: "sup-aisha", action: "START_REVIEW" },
-      { at: "08:30", by: "sup-aisha", action: "DISMISS", reason_code: "APPROVED_HOURS", note: "The team lead approved an early start for the market day." },
+      { at: "08:30", by: "sup-aisha", action: "DISMISS", reason_code: "OTHER", note: "The medicine was given at the primary school this morning." },
     ],
   },
   {
@@ -338,14 +338,14 @@ export const FLAG_SCRIPT = [
     actions: [{ at: "10:05", by: "sup-ravi", action: "START_REVIEW" }],
   },
   {
-    id: 1010, rule: "R-HOURS-01", worker: wref(221), area: "d1/b2/a5/", measured: 7, event: "04:30", detected: "06:30",
+    id: 1010, rule: "R-SPOT-01", worker: wref(221), area: "d1/b2/a5/", measured: 25, event: "06:25", detected: "06:30",
     actions: [
       { at: "07:00", by: "sup-ravi", action: "START_REVIEW" },
-      { at: "07:40", by: "sup-ravi", action: "CONFIRM", context: { contact_made: "VISIT", finding: "Worker started before dawn to avoid the heat; not approved." } },
-      { at: "07:55", by: "sup-ravi", action: "RECORD_ACTION", note: "Will go over working hours at tomorrow's briefing.", context: { action_type: "RETRAIN", action_due: "2026-06-13" } },
+      { at: "07:40", by: "sup-ravi", action: "CONFIRM", context: { contact_made: "VISIT", finding: "Homes were visited, but all entered afterwards from the health post." } },
+      { at: "07:55", by: "sup-ravi", action: "RECORD_ACTION", note: "Will go over recording at each home at tomorrow's briefing.", context: { action_type: "RETRAIN", action_due: "2026-06-13" } },
     ],
   },
-  { id: 1011, rule: "R-SYNC-01", worker: wref(230), area: "d1/b2/a4/", measured: 30, event: "07:10", detected: "07:12", actions: [] },
+  { id: 1011, rule: "R-SYNC-01", worker: wref(230), area: "d1/b2/a4/", measured: 30, event: "07:10", detected: "07:12", email_fails: true, actions: [] },
   { id: 1012, rule: "R-RATE-01", worker: wref(101), area: "d1/b1/a2/", measured: 23, event: "10:51", detected: "10:55", actions: [] },
   // Ravi dismissed five flags this morning. Four were saved with "Dismiss anyway"
   // after a comment warning and one was rewritten, so the scoreboard marks Ravi
@@ -355,8 +355,8 @@ export const FLAG_SCRIPT = [
     actions: [{ at: "08:20", by: "sup-ravi", action: "DISMISS", reason_code: "OTHER", note: "Checked, fine.", comment_check: { warned: true, overridden: true, verdicts: ["too_vague"] } }],
   },
   {
-    id: 1024, rule: "R-HOURS-01", worker: wref(244), area: "d1/b2/a5/", measured: 5, event: "04:40", detected: "06:15",
-    actions: [{ at: "08:45", by: "sup-ravi", action: "DISMISS", reason_code: "APPROVED_HOURS", note: "Checked, fine.", comment_check: { warned: true, overridden: true, verdicts: ["reused", "too_vague"] } }],
+    id: 1024, rule: "R-SPOT-01", worker: wref(244), area: "d1/b2/a5/", measured: 23, event: "08:10", detected: "08:15",
+    actions: [{ at: "08:45", by: "sup-ravi", action: "DISMISS", reason_code: "OTHER", note: "Checked, fine.", comment_check: { warned: true, overridden: true, verdicts: ["reused", "too_vague"] } }],
   },
   {
     id: 1025, rule: "R-SYNC-01", worker: wref(251), area: "d1/b2/a4/", measured: 25, event: "08:30", detected: "08:32",
@@ -367,10 +367,10 @@ export const FLAG_SCRIPT = [
     actions: [{ at: "09:50", by: "sup-ravi", action: "DISMISS", reason_code: "SHARED_DEVICE", note: "Checked, fine.", comment_check: { warned: true, overridden: true, verdicts: ["reused", "doesnt_fit"] } }],
   },
   {
-    id: 1027, rule: "R-HOURS-01", worker: wref(188), area: "d1/b2/a4/", measured: 6, event: "04:45", detected: "06:20",
+    id: 1027, rule: "R-SPOT-01", worker: wref(188), area: "d1/b2/a4/", measured: 24, event: "08:15", detected: "08:20",
     actions: [
       {
-        at: "09:40", by: "sup-ravi", action: "DISMISS", reason_code: "APPROVED_HOURS", note: "The team lead moved the round earlier for the market; the worker confirmed by phone.",
+        at: "09:40", by: "sup-ravi", action: "DISMISS", reason_code: "OTHER", note: "Families came together at the market for the medicine; the worker confirmed by phone.",
         comment_check: { warned: true, overridden: false, verdicts: ["doesnt_fit"] },
       },
     ],

@@ -33,7 +33,7 @@ it works offline with no backend.
 |---|---|---|---|
 | Mock (default) | nothing | Mock API | Every call the dashboard uses, mocked: replay clock, map, access by area and level, escalation, emails, rules and drafts, scoreboard, brief |
 | Mock: engine calls | `VITE_MOCK_PROFILE=engine` | Mock: engine calls | Only the engine's v1 calls, with the contract's fields and error codes. No map, replay, brief, AI drafts or per-person numbers; demo users have no password |
-| Engine | `VITE_USE_MOCK=false` | Engine | The FieldWatch engine, through the dev server's proxy |
+| Engine | `VITE_USE_MOCK=false` | no badge | The FieldWatch engine, through the dev server's proxy |
 
 Copy `.env.example` to `.env.local` to set these. `.env` and `.env.local` are
 git-ignored; never commit either.
@@ -107,6 +107,8 @@ are skipped, because the engine allows other origins on its API calls only.
 
 Before a flag step is saved, each comment the supervisor typed is checked,
 one by one; nothing is scored and **"… anyway"** always saves it as written.
+A group's dialog has the same check: Claude is then told the rules, how many flags
+the comment is for and their range of values, not which flags or workers.
 
 - **Used before**: the same text this user wrote on another flag (case,
   spacing and punctuation ignored). Runs in every mode. Only a hash of each
@@ -115,7 +117,10 @@ one by one; nothing is scored and **"… anyway"** always saves it as written.
   comment with the rule, the measured value and the chosen reason, never the
   worker, area or evidence. Only `npm run dev` with
   `FIELDWATCH_ANTHROPIC_API_KEY` set answers it; with `VITE_USE_MOCK=false`
-  it is off unless `FIELDWATCH_AI_REAL_COMMENTS=on`. A built site skips it. If
+  it is off unless `FIELDWATCH_AI_REAL_COMMENTS=on`. A built site skips it, unless
+  it is built with `VITE_AI_HELPER=on` and its server has the helper with
+  `sharedWithEngine` (`server/ai`): then only users signed in at the engine are
+  answered, with a limit for each and a cap on the total cost. If
   Claude does not answer, the step is saved and the toast says the comments
   were not checked. Each check costs about US$0.002 to 0.01 and is logged in
   the dev server's terminal. Phone numbers, emails and worker codes are taken
@@ -123,13 +128,16 @@ one by one; nothing is scored and **"… anyway"** always saves it as written.
 
 ### Dismiss suggestions
 
-A dismissal needs a reason; the note is always optional, in the engine
-(`FlagService`) too.
-When the dialog opens, Claude writes a line about each reason except *Other* for
-this flag: how it could explain it, or why that is unlikely. Only the chosen reason's line shows,
-below the list, with an *AI Generated* tag beside "Reason"; without AI, a fixed description shows instead.
-Claude chooses nothing and never
-fills the note. Claude
+A dismissal needs a reason; the note is always optional, for one flag and for
+a group, in the engine (`FlagService`, `CaseService`) too.
+When the dialog opens, Claude writes up to three harmless reasons for this flag,
+below four base reasons (*Recorded later in bulk*, *GPS error*, *Threshold too
+strict*, *Other*). The engine knows seven fixed reasons, so each of Claude's is
+filed under one of them and its words are saved in front of the note; the dialog
+says so. Choosing a reason shows a line about it for this flag. While Claude is
+thinking the base reasons can already be used, and without AI all seven fixed
+reasons show. Claude chooses nothing and never fills the note box. A group's
+dialog has the seven fixed reasons only. Claude
 gets the rule, severity, measured value, limit and the counts listed in
 `src/services/dismissFacts.js`: no worker, area, flag id, product, time, note
 or other text. It runs under the same conditions as the comment check.

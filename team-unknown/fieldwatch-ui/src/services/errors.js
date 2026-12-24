@@ -14,6 +14,8 @@ export class ApiError extends Error {
   }
 }
 
+/** The engine no longer knows the user: the token expired or the engine restarted. The two codes are its newer and older calls'. */
+export const signInOver = (error) => error instanceof ApiError && error.status === 401 && ["InvalidAccessTokenException", "SIGN_IN"].includes(error.code);
 export const isStatus = (error, status) => error instanceof ApiError && error.status === status;
 
 /**

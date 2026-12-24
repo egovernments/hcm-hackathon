@@ -27,6 +27,7 @@ import { decideGroup, formGroups, searchGroups } from "./groups.js";
 import { dayAdvice, decideLearned, newLearning, searchLearning, startLearning } from "./learning.js";
 import { ACTORS, METRIC_LABELS, ROLES, RULE_INFO } from "../utils/constants.js";
 import { plural } from "../utils/format.js";
+import { REPORTED_TEXT } from "../utils/rights.js";
 
 const ENGINE = import.meta.env.VITE_MOCK_PROFILE === "engine";
 const TENANT = "demo";
@@ -36,7 +37,7 @@ const HOUR = 60 * MIN;
 const LATENCY_MS = 120;
 const SESSION_KEY = "fw_mock_session";
 const WAIT = { high: 30 * MIN, medium: 4 * HOUR, low: null };
-const MAX_LEVEL = { high: 3, medium: 2, low: 1 };
+const MAX_LEVEL = { high: 2, medium: 2, low: 1 }; // reported once, to both levels above the field
 const SEVERITY_RANK = { high: 0, medium: 1, low: 2 };
 const mostUrgent = (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || (a.ackDue ?? Infinity) - (b.ackDue ?? Infinity) || a.id - b.id;
 const isOverdue = (f) => !FINAL.has(f.status) && Boolean((f.ackDue && db.now > f.ackDue) || (f.closeDue && db.now > f.closeDue));
@@ -53,7 +54,6 @@ const FLAG_SHARE = 0.5;
 // The engine design asks for 5 dismissals before a suggestion. The demo day is
 // short, so the mock asks for 2; the real engine should keep 5.
 const SUGGESTION_MIN_DISMISSALS = 2;
-const LEVEL_ROLE = { 1: "field supervisor", 2: "district supervisor", 3: "campaign manager" };
 const RULE_ACTIONS = { ACTIVATE: ["DRAFT", "PAUSED"], PAUSE: ["ACTIVE"], REJECT: ["DRAFT"] };
 
 const MOVES = {
@@ -244,7 +244,7 @@ function release(f) {
   f.ackDue = WAIT[f.severity] ? t + WAIT[f.severity] : null;
   f.closeDue = f.severity === "high" ? t + 4 * HOUR : f.severity === "medium" ? DAY_PLUS_2 : null;
   f.escNext = f.ackDue;
-  f.trail.push({ at: t, actor: "engine", action: "CREATED", toStatus: "NEW", comments: `Raised by ${rule.id} version ${rule.version}.` });
+  f.trail.push({ at: t, actor: "engine", action: "CREATED", toStatus: "NEW" });
   if (ENGINE) {
     // The engine writes an outbox row; no dispatcher sends it yet.
   } else if (f.severity === "high") {
@@ -259,9 +259,8 @@ function release(f) {
 
 function escalate(f, time, why) {
   f.level += 1;
-  const role = LEVEL_ROLE[f.level];
-  f.trail.push({ at: time, actor: "engine", action: "ESCALATED", comments: `${why}. Sent to the ${role} as well; the field supervisor keeps access.` });
-  if (!ENGINE) f.trail.push({ at: time, actor: "dispatcher", action: "EMAIL_SENT", comments: `Emailed the ${role}.` });
+  f.trail.push({ at: time, actor: "engine", action: "ESCALATED", comments: `${why}. Reported to the district supervisor and the campaign manager.` });
+  if (!ENGINE) f.trail.push({ at: time, actor: "dispatcher", action: "EMAIL_SENT", comments: "Emailed the district supervisor and the campaign manager." });
   markChanged(f, "escalated");
 }
 
@@ -310,7 +309,7 @@ function currentUser() {
 }
 function requireUser() {
   const user = currentUser();
-  if (!user) fail(401, "InvalidAccessTokenException", "Sign in first.");
+  if (!user) fail(401, "InvalidAccessTokenException", "Log in first.");
   return user;
 }
 function requireManager(user) {
@@ -318,7 +317,7 @@ function requireManager(user) {
 }
 const inAreas = (user, areaPath) => user.areas.some((p) => areaPath.startsWith(p));
 const canSee = (user, f) => f.released && inAreas(user, f.areaPath);
-const canAct = (user, f) => canSee(user, f) && f.level >= user.level;
+const canAct = (user, f) => canSee(user, f) && user.level === 1 && f.level === 1; // stricter than the engine: see utils/rights.js
 function visibleFlag(user, id) {
   const f = db.flags.get(Number(id));
   if (!f || !canSee(user, f)) notFound();
@@ -439,6 +438,25 @@ function saveContext(f, user, key) {
   }
 }
 
+/** A penalty for the field supervisor who did not handle the flag in time. The flag itself stays as it is. */
+function penalize(user, body) {
+  if (user.level === 1) fail(403, "NOT_AUTHORIZED", "Only a district supervisor or campaign manager can give a penalty.");
+  if (body?.flagId == null) fail(400, "MISSING_FIELD", MISSING, { fields: ["Penalty.flagId"] });
+  const f = visibleFlag(user, body.flagId);
+  if (f.level < 2) fail(400, "NOT_REPORTED", "This flag was not reported, so there is no penalty to give.");
+  if (f.penalty) fail(400, "DUPLICATE_PENALTY", "This flag already has a penalty.");
+  const comments = body.comments?.trim() || null;
+  if (comments?.length > 500) fail(400, "INVALID_ENTITY", "Use at most 500 characters.", { fields: ["Penalty.comments"] });
+  const supervisor = supervisorOf(f.areaPath) || fail(400, "NO_SUPERVISOR", "This area has no field supervisor.");
+  f.penalty = {
+    flagId: f.id, tenantId: TENANT, supervisorId: supervisor.userId, supervisorName: supervisor.displayName,
+    givenBy: user.userId, givenByName: user.displayName, givenAt: db.now, comments,
+  };
+  f.trail.push({ at: db.now, actor: actorOf(user), action: "PENALIZED", comments });
+  markChanged(f, "updated");
+  return { Penalty: clone(f.penalty) };
+}
+
 /** A dismissal's comment check: which warnings were shown, and whether it was saved anyway. The full mock only. */
 function validCommentCheck(c, action) {
   return (
@@ -449,8 +467,7 @@ function validCommentCheck(c, action) {
 }
 
 function readOnlyReason(user, f) {
-  if (user.level === 2) return "Not escalated to you yet. The field supervisor is responsible for this flag; you can act once it is escalated.";
-  if (user.level === 3) return "Not escalated to the campaign manager yet. You can read it; the supervisors are responsible.";
+  if (f && f.level > 1) return REPORTED_TEXT;
   return f && FINAL.has(f.status) ? "This flag is final." : "You can read this flag but not change it.";
 }
 
@@ -579,7 +596,7 @@ function listItem(f, user) {
   if (ENGINE) return item;
   return {
     ...item, measured: f.measured, threshold: f.threshold, unit: infoOf(f).unit,
-    closeDueAt: f.closeDue, areaName: AREA_NAMES[f.areaPath], canAct: canAct(user, f),
+    closeDueAt: f.closeDue, areaName: AREA_NAMES[f.areaPath], canAct: canAct(user, f), penalty: clone(f.penalty) ?? null,
   };
 }
 
@@ -858,7 +875,7 @@ function createRule(user, r) {
     // Based on the version that runs (or is switched off) now, so nobody overwrites a colleague.
     if (r.basedOnVersion == null) fail(400, "MISSING_FIELD", MISSING, { fields: ["Rule.basedOnVersion"] });
     if (current && r.basedOnVersion !== current.version) {
-      fail(400, "MISMATCHED_ROW_VERSION", `Version ${current.version} is now the one that runs. Review it before saving.`);
+      fail(400, "MISMATCHED_ROW_VERSION", "Someone else changed this rule first. Review it before saving.");
     }
   } else if (r.basedOnVersion != null) {
     notFound("Rule");
@@ -896,12 +913,12 @@ function decideRule(user, body) {
   if (blank(w.comments)) missing.push("workflow.comments");
   if (missing.length) fail(400, "MISSING_FIELD", MISSING, { fields: missing });
   if (!RULE_ACTIONS[w.action]) fail(400, "INVALID_ENTITY", INVALID, { fields: ["workflow.action"] });
-  const v = db.rules.get(key.id)?.versions.find((x) => x.version === key.version) || notFound("Rule version");
+  const v = db.rules.get(key.id)?.versions.find((x) => x.version === key.version) || notFound("Rule");
   if (!RULE_ACTIONS[w.action].includes(v.status)) fail(400, "MOVE_NOT_ALLOWED", `${w.action} is not possible from ${v.status}.`);
   const current = currentOf(v.id);
   if (w.action === "ACTIVATE" && v.status === "DRAFT") {
     if (current && v.basedOnVersion !== current.version) {
-      fail(400, "MISMATCHED_ROW_VERSION", `This draft is based on version ${v.basedOnVersion}, but version ${current.version} runs now. Make a new draft from it.`);
+      fail(400, "MISMATCHED_ROW_VERSION", "The rule has changed since this draft was made. Make a new draft.");
     }
     // Only one version of a rule is ACTIVE or PAUSED at a time.
     if (current) current.status = "REPLACED";
@@ -1194,6 +1211,7 @@ call("/supervisor/v1/_search", () => ({ Supervisor: supervisor(requireUser()) })
 call("/flag/v1/_search", (_, q, body) => searchFlags(requireUser(), body.Flag, q));
 call("/flag/v1/_update", (_, __, body) => updateFlag(requireUser(), body));
 if (!ENGINE) {
+  call("/penalty/v1/_create", (_, __, body) => penalize(requireUser(), body.Penalty));
   call("/case/v1/_search", (_, q, body) => searchGroups(groupContext(requireUser()), body.Case, q));
   call("/case/v1/_update", (_, __, body) => decideGroup(groupContext(requireUser()), body));
   const manager = () => {

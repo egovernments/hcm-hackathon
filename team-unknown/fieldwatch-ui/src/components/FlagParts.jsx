@@ -1,57 +1,53 @@
 import { useLayoutEffect, useState } from "react";
-import { ACTORS, CONTEXT_FIELDS, REASONS, STATUS, TRAIL_ACTION, CONTACT, ACTION_TYPES } from "../utils/constants.js";
+import { ACTORS, CONTEXT_FIELDS, REASONS, STATUS, TRAIL_ACTION, CONTACT, ACTION_TYPES, EVIDENCE_LABELS } from "../utils/constants.js";
 import { fillHours, formatDateTime, formatEvidence, formatDate, formatNumber, plural, safeEvidence } from "../utils/format.js";
 import { Button } from "./ui.jsx";
 
-/**
- * Measured value and the rule's limit as bars on one scale, each with its number beside it.
- * Between them the usual value of the workers nearby, when the engine compared enough of them.
- */
-export function MeasureBar({ measured, threshold, unit, who = "Measured", usual, compared }) {
-  const hasUsual = typeof usual === "number";
-  const max = Math.max(measured, threshold, hasUsual ? usual : 0) || 1;
-  const pctUnit = (unit || "").startsWith("%");
-  const show = (v) => (pctUnit ? `${formatNumber(v)}%` : formatNumber(v));
-  return (
-    <div className="fw-measure">
-      <dl>
-        {[[who, measured, "fill"], hasUsual && ["Usual nearby", usual, "usual"], ["Limit of the rule", threshold, "limit"]].filter(Boolean).map(([label, value, cls]) => (
-          <div key={cls}>
-            <dt>{label}</dt>
-            <dd>
-              <span className="track" aria-hidden="true"><span className={cls} style={{ width: `${Math.max(0, (value / max) * 100)}%` }} /></span>
-              <b className="fw-num">{show(value)}</b>
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <p className="fw-small fw-muted">{pctUnit ? unit.slice(1).trim() : unit}</p>
-      {hasUsual && compared > 0 && <p className="fw-small fw-muted">Usual nearby is the middle value of {plural(compared, "other worker")} around this area that day.</p>}
-    </div>
-  );
-}
+const LABEL_ORDER = Object.keys(EVIDENCE_LABELS);
+const place = (key) => (LABEL_ORDER.includes(key) ? LABEL_ORDER.indexOf(key) : LABEL_ORDER.length); // unknown keys last
 
-export function EvidenceTable({ evidence, tz }) {
-  const { shown: entries, hidden } = safeEvidence(evidence);
-  const note = hidden > 0 && <p className="fw-muted fw-small">{plural(hidden, "item")} not shown, because of possible private data.</p>;
-  if (!entries.length) return note || <p className="fw-muted fw-small">No evidence recorded.</p>;
+/** Stock numbers that are zero, as the end of "No stock …". */
+const NO_STOCK = {
+  in_transit: "is waiting to be accepted",
+  rejected: "was refused by the worker",
+  return_unconfirmed: "is in a return the store has not confirmed",
+};
+const orList = (words) => (words.length < 3 ? words.join(" or ") : `${words.slice(0, -1).join(", ")}, or ${words.at(-1)}`);
+
+/** Answers that tell the reader nothing: an empty value, or a "No" that is only worth saying as a "Yes". */
+const saysNothing = (key, value, evidence) => value == null || value === "" || (Array.isArray(value) && !value.length)
+  || (value === false && (key === "never_issued" || (key === "in_transit_covers_gap" && !evidence.in_transit)));
+
+/**
+ * Everything else the rule looked at, in a fixed order: the engine sends it in any order. Stock numbers
+ * that are zero share one sentence. What the comparison at the top shows (`above`, a set of keys) is not repeated, and
+ * the product's id is left out: it says nothing to a supervisor.
+ */
+export function Evidence({ evidence, tz, above = new Set() }) {
+  const { shown, hidden } = safeEvidence(evidence);
+  const rest = shown.filter(([key]) => key !== "product" && !above.has(key)).sort(([a], [b]) => place(a) - place(b));
+  const isNoStock = ([key, value]) => value === 0 && Object.hasOwn(NO_STOCK, key);
+  const noStock = rest.filter(isNoStock).map(([key]) => NO_STOCK[key]);
+  const rows = rest.filter((entry) => !isNoStock(entry) && !saysNothing(...entry, evidence));
   return (
     <>
-    <table className="fw-evidence">
-      <caption className="fw-sr">Data behind the flag</caption>
-      <tbody>
-        {entries.map(([key, value]) => {
-          const { label, text } = formatEvidence(key, value, tz);
-          return (
-            <tr key={key}>
-              <th scope="row">{label}</th>
-              <td className="fw-num">{text}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-    {note}
+      {rows.length > 0 && (
+        <dl className="fw-facts">
+          {rows.map(([key, value]) => {
+            const { label, text } = formatEvidence(key, value, tz);
+            return (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd className="fw-num">{text}</dd>
+              </div>
+            );
+          })}
+        </dl>
+      )}
+      {noStock.length > 0 && <p className="fw-small fw-muted">No stock {orList(noStock)}.</p>}
+      {hidden > 0 && <p className="fw-muted fw-small">{plural(hidden, "item")} not shown, because of possible private data.</p>}
+      {!shown.length && !hidden && <p className="fw-muted fw-small">No evidence recorded.</p>}
+      {shown.length > 0 && !rest.length && <p className="fw-muted fw-small">Only the numbers at the top of the page.</p>}
     </>
   );
 }
@@ -68,7 +64,8 @@ export function noteText(key, value) {
 }
 
 /**
- * The audit trail, newest first; the older part waits behind a button.
+ * The audit trail, newest first; the older part waits behind a button. A step's name says where the flag
+ * went, so its statuses are not repeated.
  * `changes` holds the context fields a step set, with their new values.
  */
 export function Trail({ trail = [], tz, limit = 6 }) {
@@ -79,18 +76,19 @@ export function Trail({ trail = [], tz, limit = 6 }) {
     <>
     <ol className="fw-trail">
       {items.map((e, i) => {
-        const cls = MOVES.has(e.action) ? "move" : e.action === "EMAIL_FAILED" ? "failed" : ["EMAIL_SENT", "ESCALATED"].includes(e.action) ? "alert" : "";
-        const step = e.fromStatus && e.toStatus && e.fromStatus !== e.toStatus ? ` · ${STATUS[e.fromStatus]?.label} → ${STATUS[e.toStatus]?.label}` : "";
+        const cls = MOVES.has(e.action) ? "move" : e.action === "EMAIL_FAILED" ? "failed" : ["EMAIL_SENT", "ESCALATED", "PENALIZED"].includes(e.action) ? "alert" : "";
+        const step = !MOVES.has(e.action) && e.fromStatus && e.toStatus && e.fromStatus !== e.toStatus ? ` · ${STATUS[e.fromStatus]?.label} → ${STATUS[e.toStatus]?.label}` : "";
         const changes = e.changes ? Object.keys(e.changes) : [];
         return (
-          <li key={`${e.at}-${newest.length - i}`} className={cls}>
-            <div className="what">
-              {TRAIL_ACTION[e.action] || e.action}
-              <span className="step">{step}</span>
+          <li key={`${e.at}-${newest.length - i}`} className={`${cls} ${i === 0 ? "latest" : ""}`}>
+            <div className="head">
+              <span className="what">
+                {TRAIL_ACTION[e.action] || e.action}
+                {step && <span className="step">{step}</span>}
+              </span>{" "}
+              <span className="when">{formatDateTime(e.at, tz)}</span>
             </div>
-            <div className="when">
-              {formatDateTime(e.at, tz)} · {e.actorLabel || ACTORS[e.actor] || e.actor}
-            </div>
+            <div className="who">by {e.actorLabel || ACTORS[e.actor] || e.actor}</div>
             {e.reasonCode && <div className="note">Reason: {REASONS[e.reasonCode] || e.reasonCode}</div>}
             {e.comments && <div className="note">{e.comments}</div>}
             {changes.length > 0 && (
@@ -107,7 +105,10 @@ export function Trail({ trail = [], tz, limit = 6 }) {
       })}
     </ol>
     {newest.length > limit && (
-      <Button variation="link" size="small" className="fw-mt" label={all ? "Show the latest only" : `Show all ${newest.length} entries`} aria-expanded={all} onClick={() => setAll((v) => !v)} />
+      <button type="button" className="fw-trail-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+        {all ? "Show less" : `Show ${newest.length - limit} earlier`}
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" /></svg>
+      </button>
     )}
     </>
   );
@@ -133,8 +134,8 @@ const clock = (hour) => `${String(hour).padStart(2, "0")}:00`;
 /**
  * The worker's day in hourly deliveries. Each bar stands between the start and
  * the end of its hour, so the times are under the edges of the bars. The hour
- * of the flagged event is drawn darker and labelled. A line across each bar marks what is usual for
- * other workers nearby, when the engine sends it; only then is there a legend.
+ * of the flagged event is drawn darker and labelled. Grey behind the bars, with a line on top, is what is
+ * usual for other workers nearby, when the engine sends it; only then is there a legend.
  * Hover shows the values; the table view lists every hour. It is drawn at the
  * width it has on the page, so its text keeps the size the styles give it.
  */
@@ -163,6 +164,12 @@ export function ActivityChart({ activity, focusHour, tz }) {
 
   return (
     <div className="fw-chart" ref={box}>
+      <p className="fw-small fw-muted">
+        Deliveries per hour.
+        {focusHour == null && " The flag is about the whole day."}
+        {hours.some((h) => h.hour === focusHour && h.deliveries > 0) && " The darker bar is the hour of the flag."}
+        {hours.some((h) => !h.deliveries) && ` An hour without a blue bar had no deliveries from this ${activity.workerRef ? "worker" : "area"}.`}
+      </p>
       <div className="fw-chart-tools">
         <Button variation="link" size="small" label={asTable ? "Show chart" : "Show as table"} onClick={() => setAsTable((v) => !v)} />
       </div>
@@ -215,8 +222,9 @@ export function ActivityChart({ activity, focusHour, tz }) {
               : "";
             return (
               <g key={h.hour}>
+                {usual(h.hour) > 0 && <rect className="usual-fill" x={pad.l + i * slot} width={slot} y={y(usual(h.hour))} height={H - pad.b - y(usual(h.hour))} />}
                 {path && <path d={path} className={`bar ${focus ? "focus" : ""} ${hover?.hour === h.hour ? "hover" : ""}`} />}
-                {hasUsual && ["halo", "usual"].map((cls) => (
+                {usual(h.hour) > 0 && ["halo", "usual"].map((cls) => (
                   <line key={cls} className={cls} x1={pad.l + i * slot} x2={pad.l + (i + 1) * slot} y1={y(usual(h.hour))} y2={y(usual(h.hour))} />
                 ))}
                 {focus && (

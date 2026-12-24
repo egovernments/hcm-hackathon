@@ -1,5 +1,4 @@
 /* Open flags in groups: one line per group, and the flags on a group's own page. */
-.fw-group-switch { padding: 12px 16px 0; }
 .fw-groups .fw-queue-foot { border-top: 1px solid var(--fw-line); }
 .fw-groups .lane > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 10px 16px; background: var(--fw-head); border-top: 1px solid var(--fw-line); }
 .fw-groups .lane h3 { font-size: 16px; }

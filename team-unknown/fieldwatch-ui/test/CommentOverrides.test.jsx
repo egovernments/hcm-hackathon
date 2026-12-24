@@ -62,7 +62,7 @@ describe("the scoreboard", () => {
     vi.spyOn(S, "metrics").mockResolvedValue(metrics);
     vi.spyOn(S, "brief").mockResolvedValue({ text: "Brief." });
     render(<QueryClientProvider client={new QueryClient()}><Scoreboard /></QueryClientProvider>);
-    await screen.findByText("Dismissal rate");
+    await screen.findByText("Response times");
   };
 
   test("lists people with the mark on the flagged one only", async () => {
