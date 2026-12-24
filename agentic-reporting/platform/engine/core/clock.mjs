@@ -27,9 +27,9 @@ export function makeClock({ at = FIRST_AT, speed = 0, end = null } = {}) {
     /** What a change would lead to, or a ClockError. Nothing changes yet. */
     plan({ at: to, speed: s = base.speed, fresh = false } = {}) {
       if (!SPEEDS.includes(s)) throw new ClockError(`The speed is one of ${SPEEDS.join(", ")}.`);
-      const t = to === undefined ? ms() : Date.parse(to);
+      const now = ms(), t = to === undefined ? now : Date.parse(to); // looked at once: at speed 600 two looks 2 ms apart are more than a second apart, and that would pass for a jump back
       if (!Number.isFinite(t)) throw new ClockError("The time looks like 2026-07-14T09:12:00Z.");
-      return { at: new Date(t).toISOString(), speed: s, run: fresh || t < ms() - 1000 ? base.run + 1 : base.run, jumped: fresh || (to !== undefined && Math.abs(t - ms()) > 1000) };
+      return { at: new Date(t).toISOString(), speed: s, run: fresh || t < now - 1000 ? base.run + 1 : base.run, jumped: fresh || (to !== undefined && Math.abs(t - now) > 1000) };
     },
     set({ at: to, speed: s, run, from: f }) { if (f !== undefined) from = Date.parse(f); base = { at: Date.parse(to), real: performance.now(), speed: s, run }; },
   };

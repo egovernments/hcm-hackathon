@@ -42,6 +42,12 @@ test("above speed 1 time stands still while somebody has to answer", () => {
   assert.deepEqual(c.now().held, ["person"]); const at = c.now().at; for (const end = Date.now() + 20; Date.now() < end;); assert.equal(c.now().at, at);
   act("action.approved", e.id); w.tick(); assert.deepEqual(c.now().held, []); c.setClock({ speed: 1 }); act("action.escalated", e.id); w.tick(); assert.deepEqual(c.now().held, []); c.close();
 });
+test("a new speed never begins a new run, however slow the machine is at that moment", (t) => {
+  const c = make("2026-07-03T12:00:00Z", { speed: 600 }); all(c); const at = c.now().at, real = performance.now.bind(performance); let late = 0;
+  t.mock.method(performance, "now", () => real() + (late += 5)); // every look at the clock comes 5 ms after the one before
+  c.setClock({ speed: 1 }); t.mock.restoreAll();
+  assert.equal(c.now().run, 1); assert.ok(c.now().at >= at); assert.deepEqual(c.now().held, []); assert.equal(c.read({ type: "clock.changed", latest: true, limit: 1 })[0].data.jumped, false); c.close();
+});
 test("an example for the demo leaves out what one ward sent, says so, and touches nothing else", () => {
   const place = "Zemebodor/Kelodor/Pluarambo", from = "2026-07-03T09:30:00.000Z", to = "2026-07-04T23:00:00.000Z", text = JSON.stringify({ scenario: 1, title: "A ward falls silent", place, from, to, leave_out: ["sync.up", "visit.recorded_batch"] }), x = withScenario(feed, text);
   const gone = feed.events.filter((e) => !x.events.includes(e)); assert.ok(gone.length > 5); assert.ok(gone.every((e) => e.place === place && e.at >= from && e.at < to && ["sync.up", "visit.recorded_batch"].includes(e.type)));
