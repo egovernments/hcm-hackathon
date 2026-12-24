@@ -11,7 +11,7 @@ import { session } from "../../../services/reportAssistant/reportService";
 
 const LOOK_MS = 5000;
 
-/** Says one useful thing beside the closed chat button, once per visit, when the user is not busy. */
+/** Says one useful thing at the top of the page while the chat is closed, once per visit, when the user is not busy. */
 const Greeting = ({ client, context, locale, notifications, runs, schedules, names, onRun, onTemplate, onClose }) => {
   const { t } = useTranslation();
   const { tenantId, contextId, campaignName } = context;
