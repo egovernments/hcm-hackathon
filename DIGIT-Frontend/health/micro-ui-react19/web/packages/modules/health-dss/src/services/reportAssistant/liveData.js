@@ -1,7 +1,7 @@
 /** Turns the report service's answers into what the assistant's components show, and back. */
 import { RA } from "../../configs/reportAssistant/keys";
 import { isoDay } from "../../components/ReportAssistant/format";
-import { ACTIVE_STATUSES, labelOf, templateName } from "./reportSpec";
+import { ACTIVE_STATUSES, labelOf, templateName, readable } from "./reportSpec";
 
 const DAY_MS = 86400000;
 const PERIODS = [RA.OPT_CAMPAIGN, RA.OPT_TODAY, RA.OPT_WEEK, RA.OPT_CUSTOM];
@@ -38,10 +38,13 @@ export const datesOf = ({ period, range }, now = new Date()) => {
 export const areaCodeOf = (answers, areas) => areas.find((area) => (area.label || area.code) === answers.area)?.code;
 
 /** The preview's rows by column code. A column repeated per area level is joined into one. */
+/* The preview's rows are made up: "BND_DISTRICT_1" reads "District 1", "SAMPLE_USERNAME_1" reads "Username 1". */
+const placeholder = (value) => value.replace(/^(?:BND|SAMPLE)_([A-Z_]+)_(\d+)$/, (_, name, number) => `${readable(name)} ${number}`);
+
 export const previewRows = (preview) =>
   preview.sampleRows.map((row) =>
     preview.columns.reduce((found, { code }, index) => {
-      const value = String(row[index] ?? "");
+      const value = placeholder(String(row[index] ?? ""));
       return { ...found, [code]: found[code] === undefined ? value : `${found[code]} / ${value}` };
     }, {}),
   );
@@ -57,6 +60,8 @@ export const runToJob = (run, names, language) => ({
   state: ACTIVE_STATUSES.includes(run.status) ? "running" : STATES[run.status],
   format: run.format,
   when: when(run.createdAt, language),
+  // A finished report can also be sent to colleagues.
+  ...(run.status === "COMPLETED" && { actions: ["download", "rerun", "share"] }),
 });
 
 export const scheduleToJob = (schedule, names, language) => ({

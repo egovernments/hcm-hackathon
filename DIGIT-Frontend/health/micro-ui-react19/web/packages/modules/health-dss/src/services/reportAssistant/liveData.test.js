@@ -31,3 +31,8 @@ test("a weekly schedule names its weekday and end date", () => {
     recipients: ["u-1"],
   });
 });
+
+test("made-up area codes in a preview read as words", () => {
+  const preview = { columns: [{ code: "boundary" }, { code: "name" }], sampleRows: [["BND_ADMINISTRATIVE_POST_2", "SAMPLE_PRODUCT_NAME_1"]] };
+  expect(previewRows(preview)).toEqual([{ boundary: "Administrative post 2", name: "Product name 1" }]);
+});

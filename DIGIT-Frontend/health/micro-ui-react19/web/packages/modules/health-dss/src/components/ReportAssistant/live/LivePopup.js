@@ -1,137 +1,59 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
-import { Button, CheckBox } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
 import useConversation from "../../../hooks/reportAssistant/useConversation";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
-import { choosableAreas, withNames } from "../../../services/reportAssistant/areas";
-import { areaCodeOf, datesOf, previewRows, toReport } from "../../../services/reportAssistant/liveData";
-import { applyPatch, buildSpec, labelOf } from "../../../services/reportAssistant/reportSpec";
+import { loadAreas, withNames } from "../../../services/reportAssistant/areas";
+import { now } from "../../../services/reportAssistant/clock";
+import { areaCodeOf, datesOf, toReport } from "../../../services/reportAssistant/liveData";
+import { applyPatch, buildSpec, runnable } from "../../../services/reportAssistant/reportSpec";
 import ConversationPane from "../ConversationPane";
-import { isoDay } from "../format";
-import DeliveryPanel from "../DeliveryPanel";
-import HowCalculated from "../HowCalculated";
-import PreviewEditor from "../PreviewEditor";
-import ProgressSteps from "../ProgressSteps";
 import ErrorNote from "./ErrorNote";
-
-export const newKey = () => `ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+import ReportPane from "./ReportPane";
 
 /** The conversation and the live preview of one template, as in the sample assistant. */
-const Workspace = ({ client, context, template, report, areas, choice, locale, onCreate, onSchedule }) => {
+const Workspace = ({ client, context, template, report, areas, choice, locale, onCreate, onSchedule, onAlert }) => {
   const { t } = useTranslation();
   const conversation = useConversation({ ...choice, report }, t);
   const { answers, columns, setColumns, needsDates, answerText } = conversation;
-  const [title, setTitle] = useState(choice.name);
-  const [patch, setPatch] = useState(null);
-  const [accepted, setAccepted] = useState(false);
-  const [failure, setFailure] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const { from, to } = datesOf(answers);
+  const { from, to } = datesOf(answers, now());
   const areaCode = areaCodeOf(answers, areas);
-  const sheet = template.sheets[0].key;
-  const formats = template.formats.filter((item) => context.formats.includes(item));
 
   const specFor = useCallback(
     (format, extra) => {
-      // A saved template is run as the report it was made from, with its columns.
-      const base = { ...template, code: template.extends || template.code };
+      const base = runnable(template);
       const spec = buildSpec({ tenantId: context.tenantId, contextId: context.contextId, template: base, format, locale, areaCode, from, to });
       return extra ? applyPatch(spec, extra) : spec;
     },
-    [context, template, locale, areaCode, from, to],
+    [context, template, locale, areaCode, from, to]
   );
-  /** The preview's columns, in the order and choice made here. */
-  const withColumns = (spec) => ({
-    ...spec,
-    sheets: template.sheets.map((item) => ({ key: item.key, columns: item.key === sheet ? columns : item.columns })),
-  });
-
-  const preview = useLoad(
-    useMemo(
-      () => (needsDates ? null : () => client.preview(specFor(formats[0], patch))),
-      // The first format only shapes the preview; formats is derived from the template and campaign.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [client, specFor, patch, needsDates],
-    ),
-  );
-  // The service accepts no schedule for a campaign that is over.
-  const canSchedule = context.features.includes("SCHEDULE") && context.campaignEndDate >= isoDay(new Date());
-  const shown = preview.data?.preview;
-  const rows = shown?.estimate?.rows || 0;
-  const advisory = shown?.advisory;
-  const blocked = Boolean(advisory) && (!advisory.continueAllowed || !accepted);
-
-  const act = async (action) => {
-    setBusy(true);
-    setFailure(null);
-    try {
-      await action();
-    } catch (error) {
-      setFailure(error);
-    }
-    setBusy(false);
-  };
 
   return (
     <div className="ra-split">
       <ConversationPane report={report} conversation={conversation} campaign={{ start: context.campaignStartDate, end: context.campaignEndDate }} />
-      <section className="ra-result" aria-label={t(RA.PREVIEW)}>
-        {preview.loading && <ProgressSteps onDone={() => {}} />}
-        <ErrorNote error={preview.error} onRetry={preview.reload} />
-        {shown && (
-          <div className="ra-stack">
-            <PreviewEditor
-              report={report}
-              title={title}
-              columns={columns}
-              rows={previewRows(shown)}
-              onTitle={setTitle}
-              onColumns={setColumns}
-              onSaveTemplate={() => act(() => client.saveTemplate(title.trim(), withColumns(specFor(formats[0], patch)), newKey()))}
-            />
-            <HowCalculated
-              report={report}
-              answerText={answerText}
-              columnNames={columns.map(conversation.labelOf)}
-              rows={rows}
-              note={RA.SAMPLE_ROWS}
-            />
-            {advisory && (
-              <div className="ra-notice">
-                <p>{t(RA.LARGE_WARNING)}</p>
-                {(advisory.suggestions || []).map((suggestion) => (
-                  <Button
-                    key={suggestion.labelCode}
-                    variation="secondary"
-                    size="medium"
-                    label={labelOf(t, suggestion.labelCode)}
-                    onClick={() => setPatch(suggestion.specPatch)}
-                  />
-                ))}
-                {advisory.continueAllowed && <CheckBox label={t(RA.LARGE_CONTINUE)} checked={accepted} onChange={() => setAccepted(!accepted)} />}
-              </div>
-            )}
-            <ErrorNote error={failure} />
-            <DeliveryPanel
-              disabled={busy || blocked || !title.trim() || columns.length === 0}
-              rows={rows}
-              formats={formats.map((item) => item.toLowerCase())}
-              downloadLabel={RA.CREATE_REPORT}
-              canSchedule={canSchedule}
-              onDownload={(format) => act(() => onCreate(withColumns(specFor(format.toUpperCase(), patch)), accepted))}
-              onSchedule={(when, format, form) => act(() => onSchedule(withColumns(specFor(format.toUpperCase(), patch)), form))}
-            />
-          </div>
-        )}
-      </section>
+      <ReportPane
+        client={client}
+        context={context}
+        template={template}
+        report={report}
+        specFor={specFor}
+        choice={choice}
+        columns={columns}
+        setColumns={setColumns}
+        answerText={answerText}
+        columnName={conversation.labelOf}
+        waiting={needsDates}
+        onCreate={onCreate}
+        onSchedule={onSchedule}
+        onAlert={onAlert}
+      />
     </div>
   );
 };
 
 /** The assistant's window for a template of the service. */
-const LivePopup = ({ client, context, choice, locale, onClose, onCreate, onSchedule }) => {
+const LivePopup = ({ client, context, choice, locale, onClose, onCreate, onSchedule, onAlert }) => {
   const { t } = useTranslation();
   const panel = useRef(null);
 
@@ -139,12 +61,9 @@ const LivePopup = ({ client, context, choice, locale, onClose, onCreate, onSched
   const loaded = useLoad(
     useCallback(async () => {
       const criteria = { tenantId: context.tenantId, contextId: context.contextId, locale };
-      const [{ template }, areas] = await Promise.all([client.template(context.tenantId, choice.code), choosableAreas(client, criteria)]);
-      // HCM's boundary names, for areas the service has none for.
-      const module = window.globalConfigs?.getConfig("REPORT_BOUNDARY_MODULE") || "hcm-boundary-admin";
-      await Digit.LocalizationService.getLocale({ modules: [module], locale, tenantId: context.tenantId }).catch(() => {});
+      const [{ template }, areas] = await Promise.all([client.template(context.tenantId, choice.code), loadAreas(client, criteria)]);
       return { template, areas };
-    }, [client, context, choice.code, locale]),
+    }, [client, context, choice.code, locale])
   );
 
   useEffect(() => {
@@ -179,6 +98,7 @@ const LivePopup = ({ client, context, choice, locale, onClose, onCreate, onSched
             locale={locale}
             onCreate={onCreate}
             onSchedule={onSchedule}
+            onAlert={onAlert}
           />
         )}
       </div>
@@ -193,6 +113,7 @@ const shared = {
   locale: PropTypes.string.isRequired,
   onCreate: PropTypes.func.isRequired,
   onSchedule: PropTypes.func.isRequired,
+  onAlert: PropTypes.func.isRequired,
 };
 
 Workspace.propTypes = { ...shared, template: PropTypes.object.isRequired, report: PropTypes.object.isRequired, areas: PropTypes.array.isRequired };

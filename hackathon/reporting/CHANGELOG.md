@@ -11,6 +11,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - `REPORT_CLOCK_START` runs the service as if it began at a given time, to show schedules and alerts on a campaign that is over. Leave it empty in any real deployment.
 - Fixed: a report summary showed a column's code where it had no wording.
 
+### Demo plan
+- `docs/DEMO.md`: self-score against the judging criteria, demo script and what not to claim.
+
 ### Chat: narrowing large reports, one sheet per area
 - The chat now asks the user to narrow a large report down, with the row count.
 - The chat can put each area on its own sheet (`split_by` on a sheet of a proposal).
@@ -27,6 +30,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Marts 16-19 carry `root_project_id`, can build one campaign tree (`--param_root`) and take the tree from `rpt_project_roots`, no staging table.
 
 ### Report Assistant in the HCM dashboard
+- A report asked for in the chat opens in the same window as one picked from the templates: the conversation on the left, and the same preview, columns, file type, scheduling and alert on the right.
+- On screen: the query behind a preview, sharing by employee code, a threshold alert, and a demo start time.
+- "Needs attention": the service's findings in a compact strip, with a look inside the area furthest behind, its report, and dismiss.
+- Fixed: creating a large report from the chat was rejected.
 - Translation keys with English and French wording; messages from HCM's localisation service take priority.
 - Made-up data, a stand-in for the conversation API and sample Excel, CSV and PDF files, with tests. The real APIs will replace these.
 - Hooks for the report list and the conversation, the two places that will call the APIs.
@@ -35,6 +42,14 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - New page at dss/report-assistant with its breadcrumb.
 - A Report Assistant button on the campaign reports page, carrying the campaign over.
 - A note on the code layout, languages, how to run and test it, and what is not done: `docs/report-assistant-dashboard.md`.
+- Reports the service has switched off are no longer listed.
+- Report cards have their own icon, colour and a line on what each report holds.
+- The preview shows its made-up areas as words, not codes.
+- Areas without a readable name are no longer offered as choices.
+- The reports table is hidden when there is nothing to list.
+- The chat button talks to the report service's conversation API, with the report choices still on offer when it is unavailable.
+- Notifications have readable titles in English and French.
+- Reports that are variants of another, such as registration anomalies, run as themselves.
 - The Report Assistant opens with a campaign already selected and shows the tenant's localised name.
 - A preview shows as soon as a report is picked, with the usual choices filled in; tags change them, and chat answers say what they answer.
 - The chat button shrinks to its icon after a few seconds and opens up when pointed at.
