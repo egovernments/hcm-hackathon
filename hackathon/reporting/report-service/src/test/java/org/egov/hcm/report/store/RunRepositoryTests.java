@@ -204,6 +204,24 @@ class RunRepositoryTests {
     }
 
     @Test
+    void reportedCampaignsAreThoseWithACompletedRunListedOnce() {
+        for (int i = 0; i < 2; i++) {
+            Run r = queued();
+            runs.claim(r.id(), tenant, null, T0, LEASE);
+            assertThat(runs.complete(r.id(), tenant, attempt(r.id()), List.of(), 0, null, T0)).isTrue();
+        }
+        Run failed = runs.insertOrGetExisting(new NewRun(tenant, "CTX_FAILED", scope, owner, "ROLE_A", "VISITS_BASE", 1, spec(), "USER",
+                null, null, "CSV", "en_IN", "UTC", false, false, 10L, null, "key-" + UUID.randomUUID(), "h", T0)).run();
+        runs.claim(failed.id(), tenant, null, T0, LEASE);
+        runs.fail(failed.id(), tenant, attempt(failed.id()), "EXPORT_FAILED", "failed", true, T0);
+        Run waiting = runs.insertOrGetExisting(new NewRun(tenant, "CTX_QUEUED", scope, owner, "ROLE_A", "VISITS_BASE", 1, spec(), "USER",
+                null, null, "CSV", "en_IN", "UTC", false, false, 10L, null, "key-" + UUID.randomUUID(), "h", T0)).run();
+        assertThat(waiting.status()).isEqualTo("QUEUED");
+        assertThat(runs.reportedCampaigns()).filteredOn(c -> c.tenantId().equals(tenant))
+                .containsExactly(new RunRepository.Campaign(tenant, context));
+    }
+
+    @Test
     void transitionsInAnotherTenantDoNotApply() {
         Run r = queued();
         assertThat(runs.claim(r.id(), "other.tenant", null, T0, LEASE)).isEmpty();
@@ -336,7 +354,7 @@ class RunRepositoryTests {
         UUID peers = runs.insertOrGetExisting(run(peer, scope, false, "key-peer0004", T0)).run().id();
         assertThat(visible(mine, owner, null, HistoryVisibility.SCOPE)).isTrue();
         assertThat(visible(peers, owner, null, HistoryVisibility.SCOPE)).isFalse();
-        Query q = new Query(tenant, context, owner, null, HistoryVisibility.SCOPE, null, null, null, null, false, null, null, 50, 0);
+        Query q = new Query(tenant, context, owner, null, HistoryVisibility.SCOPE, null, null, null, null, false, null, null, 50, 0, List.of());
         assertThat(runs.search(q).items()).extracting(Run::id).containsExactly(mine);
     }
 
@@ -413,8 +431,44 @@ class RunRepositoryTests {
         UUID schedule = UUID.randomUUID();
         runs.insertOrGetExisting(scheduled(schedule, T0));
         queued();
-        Query q = new Query(tenant, context, owner, scope, HistoryVisibility.OWN, null, null, null, schedule, false, null, null, 50, 0);
+        Query q = new Query(tenant, context, owner, scope, HistoryVisibility.OWN, null, null, null, schedule, false, null, null, 50, 0, List.of());
         assertThat(runs.search(q).items()).singleElement().extracting(Run::scheduleId).isEqualTo(schedule);
+    }
+
+    @Test
+    void sharedRunsAreListedOnlyForTheirRecipientAndOnlyWhenPassedIn() {
+        UUID peer = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        String otherScope = tenant + ":CTX_A:ROLE_A:BND_DISTRICT_B1";
+        UUID mine = runs.insertOrGetExisting(run(owner, scope, false, "key-shr00001", T0)).run().id();
+        UUID toMe = runs.insertOrGetExisting(run(peer, otherScope, true, "key-shr00002", T0)).run().id();
+        UUID toOther = runs.insertOrGetExisting(run(peer, otherScope, false, "key-shr00003", T0)).run().id();
+        UUID otherContext = runs.insertOrGetExisting(new NewRun(tenant, "CTX_B", otherScope, peer, "ROLE_A", "VISITS_BASE", 1, spec(),
+                "USER", null, null, "CSV", null, null, false, false, null, null, "key-shr00004", "h", T0)).run().id();
+        share(toMe, owner);
+        share(toOther, other);
+        share(otherContext, owner);
+
+        assertThat(runs.sharedWith(tenant, context, owner)).extracting(Run::id).containsExactly(toMe);
+        assertThat(runs.sharedWith("z" + tenant, context, owner)).isEmpty();
+        assertThat(shared(true, List.of())).containsExactly(mine);
+        assertThat(shared(true, List.of(toMe))).containsExactlyInAnyOrder(mine, toMe);
+        assertThat(shared(false, List.of(toMe))).containsExactlyInAnyOrder(mine, toMe);
+        assertThat(shared(true, List.of(toMe, otherContext))).containsExactlyInAnyOrder(mine, toMe);
+        assertThat(runs.search(new Query(tenant, null, owner, null, HistoryVisibility.OWN, null, null, null, null, true,
+                null, null, 50, 0, List.of(toMe))).items()).extracting(Run::id).doesNotContain(toMe);
+        assertThat(runs.search(new Query("z" + tenant, context, owner, scope, HistoryVisibility.OWN, null, null, null, null, true,
+                null, null, 50, 0, List.of(toMe))).totalCount()).isZero();
+    }
+
+    List<UUID> shared(boolean mine, List<UUID> sharedIds) {
+        return runs.search(new Query(tenant, context, owner, scope, HistoryVisibility.OWN, null, null, null, null, mine,
+                null, null, 50, 0, sharedIds)).items().stream().map(Run::id).toList();
+    }
+
+    void share(UUID run, UUID recipient) {
+        jdbc.sql("INSERT INTO report_share (id, tenant_id, run_id, recipient_uuid, shared_by, created_at) VALUES (:id, :t, :r, :to, :by, now())")
+                .param("id", UUID.randomUUID()).param("t", tenant).param("r", run).param("to", recipient).param("by", UUID.randomUUID()).update();
     }
 
     @Test
@@ -429,7 +483,7 @@ class RunRepositoryTests {
     }
 
     Query query(List<String> statuses, String template, List<UUID> ids, boolean mine, Instant from, Instant to, int limit, int offset, HistoryVisibility visibility) {
-        return new Query(tenant, context, owner, scope, visibility, ids, statuses, template, null, mine, from, to, limit, offset);
+        return new Query(tenant, context, owner, scope, visibility, ids, statuses, template, null, mine, from, to, limit, offset, List.of());
     }
 
     <T> List<T> parallel(int threads, Callable<T> task) throws Exception {

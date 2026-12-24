@@ -10,7 +10,7 @@ Airflow 3.0.6 in one container (`airflow standalone`), deployed with the sandbox
 | `FLOW.md` | How a report run moves between the UI, the report service and Airflow, and what happens when something fails. |
 | `dags/report_generate.py` | DAG: starts one report run in the report service and waits until it ends. See "Report DAGs". |
 | `dags/schedule_dispatcher.py` | DAG: turns due report schedules into `report_generate` runs. |
-| `dags/insight_refresh.py` | DAG: refreshes insight cards and checks alerts, once per tenant. |
+| `dags/insight_refresh.py` | DAG: refreshes insight cards and checks alerts of every campaign with a completed report run. |
 | `dags/report_service.py` | The report service client the two DAGs share: settings, calls with retries, and the rules for each run state. No DAG and no Airflow imports; listed in `dags/.airflowignore`. |
 | `tests/` | Tests for the client and the DAGs, with a stand-in for the report service (`stub_service.py`). See "Tests". |
 | `Dockerfile` | The image: Airflow 3.0.6, `clickhouse-connect` and `dags/`. |
@@ -82,7 +82,7 @@ The contract now defines `/internal/runs/_execute`: it needs `tenantId`, answers
 
 Retries: the client retries timeouts, lost connections, 5xx, 408, 425 and 429 (`REPORT_SERVICE_HTTP_ATTEMPTS`, backoff doubling from `REPORT_SERVICE_BACKOFF_SECONDS`); any other 4xx fails at once. `start_run` is also retried by Airflow (`REPORT_START_RETRIES`, from 1 minute, doubling up to 10). Only calls that are safe to repeat are retried.
 
-`insight_refresh` runs on `REPORT_INSIGHT_CRON` (default every 6 hours) and calls `/internal/insights/_refresh` once per tenant in `REPORT_INSIGHT_TENANTS` (comma-separated). The call works out insight cards and checks alerts. Without tenants or the Connection it skips.
+`insight_refresh` runs on `REPORT_INSIGHT_CRON` (default every 6 hours) and calls `/internal/insights/_refresh` once, without `tenantId`. The service works out insight cards and checks alerts for every campaign (tenant and `contextId`) with at least one completed report run. Without the Connection it skips.
 
 ## Tests
 

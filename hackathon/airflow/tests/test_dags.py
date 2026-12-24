@@ -215,17 +215,15 @@ def test_dispatcher_skips_without_connection(dagbag, stub, monkeypatch):
 
 # ---------------------------------------------------------------- insight_refresh
 
-def test_insight_refresh_calls_the_service_once_per_tenant(monkeypatch, request):
-    monkeypatch.setenv("REPORT_INSIGHT_TENANTS", "tenant-a, tenant-b")
-    stub = request.getfixturevalue("stub")
-    bag = request.getfixturevalue("dagbag")
+def test_insight_refresh_calls_the_service_once_without_a_tenant(dagbag, stub):
     stub.script(S.refresh_path, (200, {"computed": 3, "stale": 1}))
-    dr, states = run_dag(bag, "insight_refresh")
-    assert dr.state == "success"
-    assert [body["tenantId"] for body in stub.calls(S.refresh_path)] == ["tenant-a", "tenant-b"]
-
-
-def test_insight_refresh_without_tenants_skips(dagbag, stub):
     dr, states = run_dag(dagbag, "insight_refresh")
-    assert states["refresh_tenants"] == "skipped"
-    assert stub.calls(S.refresh_path) == []
+    assert states["refresh_insights"] == "success" and dr.state == "success"
+    assert [("tenantId" in body) for body in stub.calls(S.refresh_path)] == [False]
+
+
+def test_insight_refresh_skips_without_connection(dagbag, stub, monkeypatch):
+    monkeypatch.delenv("AIRFLOW_CONN_REPORT_SERVICE")
+    dr, states = run_dag(dagbag, "insight_refresh")
+    assert states["refresh_insights"] == "skipped" and dr.state == "success"
+    assert stub.requests == []

@@ -128,7 +128,7 @@ The steps above are for the Python service. The Java service runs as `api`, besi
    - `AIRFLOW_CONN_REPORT_SERVICE`: host `api`, schema `http`, port `8080`, `extra.base_path` `/report-service-internal/v1`, and as
      password the value of `REPORT_INTERNAL_CREDENTIAL`.
    - `REPORT_SERVICE_EXECUTE_PATH` and `REPORT_SERVICE_STATUS_PATH`: both `/internal/runs/_execute`.
-   - `REPORT_INSIGHT_TENANTS`: the tenants that get insights and alerts.
+   - Insights and alerts need no tenant setting: the DAG `insight_refresh` refreshes every campaign with a completed report run.
 3. From the repository root on your laptop, each time the service changes:
    ```
    SANDBOX_SSH=<login> hackathon/reporting/report-service/deploy.sh <commit>

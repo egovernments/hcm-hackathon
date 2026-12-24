@@ -1,11 +1,11 @@
 """insight_refresh: recompute insight cards and check threshold alerts.
 
-Runs on REPORT_INSIGHT_CRON (every six hours by default) and calls the service once per tenant
-in REPORT_INSIGHT_TENANTS. The service computes the cards of each campaign and area, and tells
+Runs on REPORT_INSIGHT_CRON (every six hours by default) and calls the service once, without a tenant.
+The service computes the cards of each campaign with a completed report run, per area, and tells
 the recipients of an alert when its threshold is crossed (reporting/docs/DESIGN.md section 10).
 Safe to repeat: a card is replaced only when its figures change and an alert fires once per crossing.
 
-Without tenants or the Airflow Connection report_service, the DAG skips instead of failing.
+Without the Airflow Connection report_service, the DAG skips instead of failing.
 """
 from __future__ import annotations
 
@@ -39,10 +39,8 @@ SETTINGS = Settings.from_env()
 )
 def insight_refresh():
 
-    @task(task_id="refresh_tenants")
-    def refresh_tenants() -> None:
-        if not SETTINGS.refresh_tenants:
-            raise AirflowSkipException("REPORT_INSIGHT_TENANTS is not set; nothing refreshed")
+    @task(task_id="refresh_insights")
+    def refresh_insights() -> None:
         try:
             conn = Connection.get(CONN_ID)
         except AirflowNotFoundException:
@@ -51,20 +49,16 @@ def insight_refresh():
             client = ReportServiceClient.from_connection(conn, SETTINGS)
         except ValueError as exc:
             raise AirflowFailException(str(exc)) from None
-        failed: list[ServiceError] = []
-        for number, tenant in enumerate(SETTINGS.refresh_tenants, start=1):
-            try:
-                computed, stale = client.refresh_insights(tenant, get_current_context()["dag_run"].run_id)
-                log.info("tenant %d: %d card(s), %d stale", number, computed, stale)
-            except ServiceError as exc:
-                log.error("tenant %d: %s", number, exc)
-                failed.append(exc)
-        if failed:
-            if any(exc.retryable for exc in failed):
-                raise failed[0]
-            raise AirflowFailException(str(failed[0]))
+        try:
+            computed, stale = client.refresh_insights(get_current_context()["dag_run"].run_id)
+        except ServiceError as exc:
+            log.error("refresh: %s", exc)
+            if exc.retryable:
+                raise
+            raise AirflowFailException(str(exc)) from None
+        log.info("refresh: %d card(s), %d stale", computed, stale)
 
-    refresh_tenants()
+    refresh_insights()
 
 
 insight_refresh()
