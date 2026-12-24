@@ -15,6 +15,8 @@ const DeliveryPanel = ({
   formats = Object.keys(FORMATS),
   downloadLabel = RA.DOWNLOAD_NOW,
   canSchedule = true,
+  ended,
+  latestEnd,
   onDownload,
   onSchedule,
   pdfLimit = PDF_ROW_LIMIT,
@@ -59,10 +61,17 @@ const DeliveryPanel = ({
         {canSchedule ? (
           <Button variation="secondary" label={t(RA.SCHEDULE)} isDisabled={disabled || !chosen} onClick={() => setScheduling(!scheduling)} />
         ) : (
-          <span className="ra-note">{t(RA.SCHEDULE_ENDED)}</span>
+          <span className="ra-note">{t(RA.SCHEDULE_OFF_ROLE)}</span>
         )}
       </div>
-      {scheduling && !disabled && chosen && <ScheduleForm onSchedule={(when, form) => onSchedule(`${when} (${FORMATS[chosen]})`, chosen, form)} />}
+      {scheduling && chosen && (
+        <ScheduleForm
+          ended={ended}
+          latestEnd={latestEnd}
+          disabled={disabled}
+          onSchedule={(when, form) => onSchedule(`${when} (${FORMATS[chosen]})`, chosen, form)}
+        />
+      )}
     </div>
   );
 };
@@ -74,6 +83,8 @@ DeliveryPanel.propTypes = {
   downloadLabel: PropTypes.string,
   pdfLimit: PropTypes.number,
   canSchedule: PropTypes.bool,
+  ended: PropTypes.bool,
+  latestEnd: PropTypes.string,
   onDownload: PropTypes.func.isRequired,
   onSchedule: PropTypes.func.isRequired,
 };
