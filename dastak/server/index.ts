@@ -10,7 +10,7 @@ import {
   skipVisitHandler,
 } from './visit/route';
 import { mountSupervisor } from './supervisor/route';
-import { voiceTokenHandler } from './voice/route';
+import { voiceConfigHandler, voiceTokenHandler } from './voice/route';
 import { WEB_ROOT } from './paths';
 import { closeStore, openStore, storeKind } from './db/backend';
 import { getHcmClient, hcmClientReason, type HcmClient } from './hcm';
@@ -52,6 +52,7 @@ export function createApp(options: { debug?: DebugDeps } = {}): express.Express 
   // a stray web/api-health file can never shadow it.
   app.get('/api/health', healthHandler);
   app.get('/api/voice/token', voiceTokenHandler);
+  app.get('/api/voice/config', voiceConfigHandler);
   app.get('/api/evidence/config', evidenceConfigHandler);
 
   // M5. Answers before the worker starts talking, so it is mounted with the

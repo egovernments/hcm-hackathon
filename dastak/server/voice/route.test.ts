@@ -6,7 +6,13 @@ import type { Request, Response } from 'express';
 
 import { loadDotEnv } from '../hcm/env';
 import { CONFIG_ROOT } from '../paths';
-import { TOKEN_URL, createVoiceTokenHandler, voiceTokenHandler } from './route';
+import {
+  TOKEN_URL,
+  createVoiceConfigHandler,
+  createVoiceTokenHandler,
+  voiceConfigHandler,
+  voiceTokenHandler,
+} from './route';
 
 const SECRET = 'sk_test_do_not_leak';
 const glossaryPath = path.join(CONFIG_ROOT, 'speech-glossary.json');
@@ -105,3 +111,22 @@ test(
     assert.ok((result.body.token as string).length > 0);
   },
 );
+
+function configured(handler: (req: Request, res: Response) => void) {
+  let body: unknown;
+  handler({} as Request, { json: (value: unknown) => (body = value) } as unknown as Response);
+  return body;
+}
+
+test("the shipped tenant's lines are spoken in Indian English", () => {
+  assert.deepEqual(configured(voiceConfigHandler), { lang: 'en-IN' });
+});
+
+test('a tenant with no speech voice, or no config, gets the default voice', (t) => {
+  t.mock.method(console, 'error', () => {});
+  assert.deepEqual(configured(createVoiceConfigHandler(() => ({}))), { lang: null });
+  const broken = createVoiceConfigHandler(() => {
+    throw new Error('no file');
+  });
+  assert.deepEqual(configured(broken), { lang: null });
+});
