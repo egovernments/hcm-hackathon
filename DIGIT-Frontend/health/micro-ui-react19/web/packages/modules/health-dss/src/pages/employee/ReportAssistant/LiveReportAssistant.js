@@ -306,7 +306,8 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
         <RerunForm
           client={client}
           context={context}
-          run={rerunning.run}
+          spec={rerunning.run.spec}
+          title={t(RA.ACTION_RUN_AGAIN)}
           name={rerunning.name}
           locale={locale}
           onClose={() => setRerunning(null)}
