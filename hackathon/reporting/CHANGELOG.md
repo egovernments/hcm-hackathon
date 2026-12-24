@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Change per cycle
+- Coverage by area has an optional column, the change in coverage from the cycle before, in percentage points. It needs the cycle column, is empty in the first cycle shown, and works with sorting, row filters and alerts.
+
 ### Demo gaps
 - A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.
 - A preview carries the query behind it, with placeholders and no values.

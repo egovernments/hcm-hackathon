@@ -106,6 +106,7 @@
     "reached": {"labelCode": "HCM_REPORT_COLUMN_REACHED", "type": "integer"},
     "quantity": {"labelCode": "HCM_REPORT_COLUMN_QUANTITY", "type": "integer"},
     "coverage_pct": {"labelCode": "HCM_REPORT_COLUMN_COVERAGE_PCT", "type": "percent"},
+    "coverage_change": {"labelCode": "HCM_REPORT_COLUMN_COVERAGE_CHANGE", "type": "decimal"},
     "gap": {"labelCode": "HCM_REPORT_COLUMN_GAP", "type": "integer"},
     "username": {"labelCode": "HCM_REPORT_COLUMN_USERNAME", "type": "string", "personalData": true},
     "name_of_user": {"labelCode": "HCM_REPORT_COLUMN_NAME_OF_USER", "type": "string", "personalData": true},
@@ -819,10 +820,20 @@
           "nameCode": "HCM_REPORT_SHEET_COVERAGE",
           "layout": "aggregate",
           "groupBy": ["boundary", "cycle"],
-          "columns": ["boundary", "cycle", "target", "reached", "quantity", "coverage_pct", "gap"],
+          "columns": [
+            "boundary",
+            "cycle",
+            "target",
+            "reached",
+            "quantity",
+            "coverage_pct",
+            "gap",
+            {"key": "coverage_change", "visible": false}
+          ],
           "measures": [
             {"key": "coverage_pct", "op": "ratio", "of": ["reached", "target"], "scale": 100},
-            {"key": "gap", "op": "diff", "of": ["target", "reached"]}
+            {"key": "gap", "op": "diff", "of": ["target", "reached"]},
+            {"key": "coverage_change", "op": "change", "of": ["reached", "target"], "scale": 100}
           ],
           "sort": [{"key": "coverage_pct", "dir": "asc"}]
         }
