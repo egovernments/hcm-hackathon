@@ -6,6 +6,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Report wording in three languages
 - Column headings, sheet names, report titles, summaries and the chat's answers have English, French and Portuguese wording in the service (`messages/`). Wording from HCM still comes first.
+- A preview gives each column its heading in the language of the report (`label`), which the screen uses when HCM has no wording. Filter names and listed values have wording too.
 - A native speaker has not checked the French and Portuguese yet.
 
 ### Names in another language
