@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Straight to the Report Assistant
+- "View reports" on a campaign opens the Report Assistant. "Older reports" there leads to the campaign reports page, which stays as it was.
+- Fixed: a link carries the campaign's number, but the screen compared it with another id and opened the first campaign without a word. It now matches the number and asks the user to choose when none fits.
+
 ### Clear results after sharing and saving
 - Sharing tells, by employee code, who did not get the report and which codes are not known. The form stays open with those codes until everyone has it.
 - "Saved" shows only after the service has saved the template. A template can be saved for the user alone or, for a role that may share, for the team.

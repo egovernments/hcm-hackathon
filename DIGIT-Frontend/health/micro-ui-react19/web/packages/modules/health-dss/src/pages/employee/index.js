@@ -12,6 +12,7 @@ import ReportDetailPage from "./ReportDetailPage";
 import ReportAssistant from "./ReportAssistant";
 import { RA } from "../../configs/reportAssistant/keys";
 import { registerTranslations } from "../../configs/reportAssistant/translations";
+import { reportServiceUrl } from "../../services/reportAssistant/reportService";
 import ReportAlerts from "../../components/ReportAssistant/ReportAlerts";
 import UserActivity from "../../components/UserActivityTracking/UserActivity";
 
@@ -90,7 +91,8 @@ const ProjectBreadCrumb = ({ location }) => {
       show:
         Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "CAMPAIGN_REPORTS" ||
         Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "REPORT_DETAIL" ||
-        Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "REPORT_ASSISTANT",
+        (Digit.Utils.locale.getTransformedLocale(location.pathname.split("/").pop()) === "REPORT_ASSISTANT" &&
+          !reportServiceUrl(window.globalConfigs)),
     },
     {
       internalLink: "",
