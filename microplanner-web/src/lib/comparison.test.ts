@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeArea, makeComparison, makeDashboard } from "../test/fixtures";
-import { comparisonRows, comparisonSentence } from "./comparison";
+import { comparisonRows, comparisonSentence, gapWords } from "./comparison";
 
 const near = makeComparison();
 const far = makeComparison({
@@ -48,7 +48,15 @@ describe("comparisonRows", () => {
     });
     const { areas } = comparisonRows(makeDashboard({ total: area, areas: [area] }), [], []);
     expect(areas).toHaveLength(1); // one health area is the whole plan: no second line with the same numbers
-    expect(areas[0]).toMatchObject({ kind: "area", campaign: 1550, worldpop: 1100, gap: -26.7, verdict: "check" });
+    expect(areas[0]).toMatchObject({
+      kind: "area",
+      campaign: 1550,
+      worldpop: 1100,
+      gap: -26.7,
+      gapSource: "worldpop",
+      verdict: "check",
+    });
+    expect(gapWords(areas[0]!)).toBe("WorldPop has 26.7% fewer people");
   });
 });
 
@@ -62,5 +70,13 @@ describe("comparisonSentence", () => {
 
   it("is empty when there is nothing to compare with", () => {
     expect(comparisonSentence([], 15)).toBeNull();
+  });
+});
+
+describe("gapWords", () => {
+  it("says which source differs, by how much, and which way", () => {
+    expect(gapWords({ gap: 25, gapSource: "worldpop" })).toBe("WorldPop has 25% more people");
+    expect(gapWords({ gap: -7.84, gapSource: "campaign" })).toBe("The last campaign has 7.8% fewer people");
+    expect(gapWords({ gap: null, gapSource: null })).toBe("");
   });
 });

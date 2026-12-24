@@ -4,8 +4,8 @@ import { useState } from "react";
 import { api } from "../../api/client";
 import type { Dashboard } from "../../api/types";
 import { Chip, ErrorNote, Spinner, useLoad } from "../../components/ui";
-import { comparisonRows, comparisonSentence, type ComparisonRow, type Verdict } from "../../lib/comparison";
-import { formatPercent } from "../../lib/format";
+import { comparisonRows, comparisonSentence, gapWords, type ComparisonRow, type Verdict } from "../../lib/comparison";
+import { go } from "../../route";
 import { formatNumber, plural, type Tone } from "../../labels";
 import { ShowMore, useShown } from "./Filters";
 
@@ -43,9 +43,13 @@ export function ComparisonCard({
       <div className="c pad">
         <h2>Is the plan close to what others counted?</h2>
         <p className="muted flush">
-          Nothing to compare with: HCM has no households of an earlier campaign here, and this server has no WorldPop
-          file.
+          Nothing to compare with yet. Last campaign&apos;s households would show who was registered where, and WorldPop
+          needs the villages on the map: this plan has neither yet. Load last campaign&apos;s households or the village
+          outlines in Decisions, under “Show sites, rates and own files”.
         </p>
+        <button className="s gap-above" onClick={() => go({ page: "plan", id: planId, step: "decisions" })}>
+          Go to Decisions to load them
+        </button>
       </div>
     );
 
@@ -105,9 +109,9 @@ function Row({ row }: { row: ComparisonRow }) {
       <td className="r">{formatNumber(row.ours)}</td>
       <td className="r">{formatNumber(row.campaign)}</td>
       <td className="r">{formatNumber(row.worldpop)}</td>
-      <td className="nowrap">
+      <td>
         <Chip tone={verdict.tone}>{verdict.word}</Chip>{" "}
-        {row.verdict === "check" && row.gap !== null && <span className="muted small">{formatPercent(row.gap)}</span>}
+        {row.verdict === "check" && row.gap !== null && <span className="muted small block">{gapWords(row)}</span>}
       </td>
     </tr>
   );
