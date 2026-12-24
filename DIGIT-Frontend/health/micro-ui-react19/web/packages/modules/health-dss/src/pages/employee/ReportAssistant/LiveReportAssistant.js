@@ -32,13 +32,14 @@ import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAss
 import { NO_RUNS, readRows, refreshRuns } from "../../../services/reportAssistant/pages";
 import { createReportClient, session } from "../../../services/reportAssistant/reportService";
 import { ACTIVE_STATUSES, labelOf, templateName } from "../../../services/reportAssistant/reportSpec";
+import { LIVE_TABS } from "../../../services/reportAssistant/tabs";
 
 const RUN_POLL_MS = 3000;
 const COVERAGE = "COVERAGE_BY_BOUNDARY";
 const runDelay = ({ runs }) => (runs.some((run) => ACTIVE_STATUSES.includes(run.status)) ? RUN_POLL_MS : 0);
 
 /** One campaign: the user's reports, the templates, the chat button and the report window. */
-const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOpenReport }) => {
+const Campaign = ({ client: service, context, contexts, heading, onCampaign, opened, onOpenReport }) => {
   const { t, i18n } = useTranslation();
   const locale = i18n.language || "en_IN";
   const [tab, setTab] = useState("reports");
@@ -55,7 +56,19 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
   const offered = useRef([]);
   const { tenantId, contextId } = context;
 
-  const templates = useLoad(useCallback(() => client.templates(tenantId, contextId), [client, tenantId, contextId]));
+  const templates = useLoad(useCallback(() => service.templates(tenantId, contextId), [service, tenantId, contextId]));
+  const { reload: reloadTemplates } = templates;
+  const client = useMemo(
+    () => ({
+      ...service,
+      saveTemplate: async (...args) => {
+        const saved = await service.saveTemplate(...args);
+        reloadTemplates();
+        return saved;
+      },
+    }),
+    [service, reloadTemplates],
+  );
   const kept = useRef(NO_RUNS);
   const wanted = useRef(0);
   const reports = usePolled(
@@ -226,6 +239,10 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
     setTab(name);
     setNotice("");
   };
+  const openCreate = () => {
+    focusTab("create");
+    open("create");
+  };
 
   return (
     <>
@@ -269,7 +286,7 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
         onOpen={choose}
         onDismissed={(id) => setDismissed((all) => [...all, id])}
       />
-      <AssistantTabs active={tab} onOpen={open} />
+      <AssistantTabs tabs={LIVE_TABS} active={tab} onOpen={open} />
       {tab === "reports" && (
         <>
           <ErrorNote error={reports.error} onRetry={reports.reload} />
@@ -290,16 +307,15 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
             counts={counts}
             onMore={reports.data?.read < reports.data?.total && !reports.error ? loadMore : undefined}
             onAction={onAction}
-            onCreate={() => {
-              focusTab("create");
-              open("create");
-            }}
+            onCreate={openCreate}
             suggestions={chatChoices.slice(0, 3)}
             onPick={(item) => choose(item.code)}
           />
         </>
       )}
-      {tab === "create" && <TemplateList client={client} context={context} onChoose={choose} />}
+      {tab !== "reports" && (
+        <TemplateList tab={tab} templates={templates} canShare={context.features.includes("SHARE")} onChoose={choose} onCreate={openCreate} />
+      )}
       <ChatLauncher
         choices={chatChoices}
         ready={chatChoices.length > 0}

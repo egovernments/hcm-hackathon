@@ -1,73 +1,59 @@
-import React, { useCallback } from "react";
+import React from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
-import { HeaderComponent } from "@egovernments/digit-ui-components";
+import { Button, HeaderComponent } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
-import useLoad from "../../../hooks/reportAssistant/useLoad";
-import { asDropdown } from "../../../services/reportAssistant/chat";
 import { templateDescription, templateName } from "../../../services/reportAssistant/reportSpec";
-import Choices from "../Choices";
+import { tabOfTemplate } from "../../../services/reportAssistant/tabs";
 import Tile from "../Tile";
 import ErrorNote from "./ErrorNote";
 
-/** The templates the user's role may run in this campaign. */
-const TemplateList = ({ client, context, onChoose }) => {
+const LABELS = { create: RA.DEFAULT_REPORTS, yours: RA.YOUR_TEMPLATES, team: RA.TEAM_TEMPLATES };
+const EMPTY = { create: RA.NO_DEFAULT_REPORTS, yours: RA.NO_TEMPLATES, team: RA.NO_TEAM_TEMPLATES };
+
+/** The templates of one tab as cards. `templates` is the loaded list of all the user may run in this campaign. */
+const TemplateList = ({ tab, templates, canShare, onChoose, onCreate }) => {
   const { t } = useTranslation();
-  const { data, error, loading, reload } = useLoad(
-    useCallback(() => client.templates(context.tenantId, context.contextId), [client, context.tenantId, context.contextId]),
-  );
-  const templates = data?.templates || [];
-
-  const groups = [
-    { title: RA.DEFAULT_REPORTS, saved: false, items: templates.filter((template) => template.visibility === "SYSTEM") },
-    { title: RA.YOUR_TEMPLATES, saved: true, items: templates.filter((template) => template.visibility !== "SYSTEM") },
-  ];
-
-  const all = groups.flatMap(({ title, saved, items }) =>
-    items.map((template) => ({
-      value: template.code,
-      label: saved ? `${t(title)}: ${templateName(t, template)}` : templateName(t, template),
-      description: templateDescription(t, template),
-    })),
-  );
+  const { data, error, loading, reload } = templates;
+  const shown = (data?.templates || []).filter((template) => tabOfTemplate(template) === tab);
+  const saved = tab !== "create";
 
   return (
-    <div className="ra-catalogue">
+    <section className="ra-panel" aria-label={t(LABELS[tab])}>
+      {!saved && <HeaderComponent className="ra-heading">{t(LABELS[tab])}</HeaderComponent>}
       {loading && <p role="status">{t(RA.LOADING)}</p>}
       <ErrorNote error={error} onRetry={reload} />
-      {data && !templates.length && <p className="ra-empty">{t(RA.NO_TEMPLATES)}</p>}
-      {asDropdown(all) && (
-        <section className="ra-panel">
-          <Choices label={t(RA.CHOOSE_REPORT)} options={all} onChoose={([{ value }]) => onChoose(value)} />
-        </section>
+      {data && !shown.length && (
+        <div className="ra-empty">
+          <p>{t(tab === "team" && !canShare ? RA.TEAM_TEMPLATES_BY_OTHERS : EMPTY[tab])}</p>
+          {saved && <Button variation="primary" size="medium" label={t(RA.CREATE_REPORT)} onClick={onCreate} />}
+        </div>
       )}
-      {(asDropdown(all) ? [] : groups)
-        .filter((group) => group.items.length)
-        .map((group) => (
-          <section key={group.title} className="ra-panel" aria-label={t(group.title)}>
-            <HeaderComponent className="ra-heading">{t(group.title)}</HeaderComponent>
-            <div className="ra-grid">
-              {group.items.map((template) => (
-                <Tile
-                  key={template.code}
-                  template={group.saved}
-                  code={template.code}
-                  name={templateName(t, template)}
-                  description={templateDescription(t, template)}
-                  onClick={() => onChoose(template.code)}
-                />
-              ))}
-            </div>
-          </section>
-        ))}
-    </div>
+      {shown.length > 0 && (
+        <div className="ra-grid">
+          {shown.map((template) => (
+            <Tile
+              key={template.code}
+              template={template.visibility !== "SYSTEM"}
+              code={template.code}
+              name={templateName(t, template)}
+              description={templateDescription(t, template)}
+              onClick={() => onChoose(template.code)}
+            />
+          ))}
+        </div>
+      )}
+    </section>
   );
 };
 
 TemplateList.propTypes = {
-  client: PropTypes.shape({ templates: PropTypes.func }).isRequired,
-  context: PropTypes.shape({ tenantId: PropTypes.string, contextId: PropTypes.string }).isRequired,
+  tab: PropTypes.oneOf(Object.keys(LABELS)).isRequired,
+  templates: PropTypes.shape({ data: PropTypes.object, error: PropTypes.object, loading: PropTypes.bool, reload: PropTypes.func }).isRequired,
+  /** Whether the user may save a template for the team. */
+  canShare: PropTypes.bool.isRequired,
   onChoose: PropTypes.func.isRequired,
+  onCreate: PropTypes.func.isRequired,
 };
 
 export default TemplateList;
