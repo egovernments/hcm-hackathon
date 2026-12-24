@@ -17,7 +17,7 @@ export function findTypesWithoutRule(sources: SourceCampaign[]): ProjectTypeCode
 export function findSourceErrors(sources: SourceCampaign[]): string[] {
     const errors: string[] = [];
     const hierarchies = [...new Set(sources.map(source => source.hierarchyType))];
-    if (hierarchies.length > 1) errors.push(`the campaigns use different boundary hierarchies: ${hierarchies.join(", ")}`);
+    if (hierarchies.length > 1) errors.push(`the campaigns use different boundary hierarchies: ${hierarchies.join(", ")}; name the same villages in integratedCampaign.villages to merge them`);
     const byType = new Map<ProjectTypeCode, CampaignNumber[]>();
     for (const { projectType, campaignNumber } of sources) byType.set(projectType, [...(byType.get(projectType) ?? []), campaignNumber]);
     for (const [type, numbers] of byType) {
@@ -165,6 +165,7 @@ export function mergeCampaigns(sources: SourceCampaign[], projectTypes: Map<Proj
             sourceCampaigns: sources.map(source => source.campaignNumber),
             tasks,
             boundaryTasks: mergeBoundaryTasks(coverage, tasks),
+            ...(request.villages && { villages: request.villages }),
             notes: converted.flatMap(({ notes }) => notes)
         },
         projectType: (getPrimaryRule(deliveryRules)?.code ?? sources[0].projectType) as ProjectTypeCode,

@@ -1,0 +1,63 @@
+{
+  "ResponseInfo": {
+    "apiId": "seed",
+    "status": "successful"
+  },
+  "totalCount": 2,
+  "BoundaryHierarchy": [
+    {
+      "id": "seed-admin",
+      "tenantId": "villages",
+      "hierarchyType": "ADMIN",
+      "boundaryHierarchy": [
+        {
+          "boundaryType": "STATE",
+          "parentBoundaryType": null,
+          "active": true
+        },
+        {
+          "boundaryType": "DISTRICT",
+          "parentBoundaryType": "STATE",
+          "active": true
+        },
+        {
+          "boundaryType": "WARD",
+          "parentBoundaryType": "DISTRICT",
+          "active": true
+        },
+        {
+          "boundaryType": "VILLAGE",
+          "parentBoundaryType": "WARD",
+          "active": true
+        }
+      ]
+    },
+    {
+      "id": "seed-health",
+      "tenantId": "villages",
+      "hierarchyType": "HEALTH",
+      "boundaryHierarchy": [
+        {
+          "boundaryType": "STATE",
+          "parentBoundaryType": null,
+          "active": true
+        },
+        {
+          "boundaryType": "HEALTH_ZONE",
+          "parentBoundaryType": "STATE",
+          "active": true
+        },
+        {
+          "boundaryType": "HEALTH_AREA",
+          "parentBoundaryType": "HEALTH_ZONE",
+          "active": true
+        },
+        {
+          "boundaryType": "VILLAGE",
+          "parentBoundaryType": "HEALTH_AREA",
+          "active": true
+        }
+      ]
+    }
+  ]
+}

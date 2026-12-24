@@ -36,12 +36,12 @@ Changes from v2.0 to v2.1, in plain language for product owners, QA and ops.
 
 **What happens on a merge**
 
-1. The source campaigns are loaded and only read. The merge is refused when two are of the same type, use different boundary hierarchies, or do not run within the merged campaign's dates.
+1. The source campaigns are loaded and only read. The merge is refused when two are of the same type, use different boundary hierarchies without saying which villages are the same, or do not run within the merged campaign's dates.
 2. They are combined: one delivery rule per source, every boundary any of them selected, and the tasks of each boundary. A task keeps its source's dates, shortened to the merged campaign's if needed, and its campaign number.
 3. The result is validated and saved like any other campaign, and the normal flow creates the projects.
 4. In the field app the family is registered once. Each delivery is saved as its own record, tagged with its task's code, so every programme can still be reported on separately.
 
-**Why the sources must share a boundary hierarchy.** The hierarchy is stored once, on the campaign (`hierarchyType`). A project stores only its boundary code, its level (`boundaryType`) and its parent project, and points back to the campaign through `referenceID`. The merged campaign can therefore hold one hierarchy, and each boundary has one parent. If a village sits under a district in one hierarchy and a health zone in the other, there is no single correct parent, so the merge is refused instead of guessing. Within one hierarchy, the sources can cover different areas and levels.
+**Campaigns of different boundary hierarchies.** The hierarchy is stored once, on the campaign (`hierarchyType`), and each project has one parent, so a merged campaign uses one hierarchy. A source planned in another one can still be merged when `integratedCampaign.villages` says which villages are the same: each entry has a `boundaryCode` and its `similarVillage` codes in other hierarchies, with a confidence from 0 to 1. From 0.8 on the two are taken as the same village. A less certain pair, or a selected village without a match, is refused instead of guessed. See `INTEGRATED_CAMPAIGNS.md`.
 
 **How workers get their tasks.** Workers are assigned from the merged campaign's user sheet, as in any other campaign. Each boundary code in a worker's row links them to that boundary's project through a project staff record, and the field app reads the tasks from the project. A worker therefore needs one row, not one per source campaign. The employee record also keeps the hierarchy, boundary code and level as a jurisdiction, but the staff record is what decides which projects the worker sees.
 

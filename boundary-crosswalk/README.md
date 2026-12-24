@@ -19,6 +19,7 @@ Typical questions:
 | Records mode: observed footprint from the read-only database, intended against observed | Done |
 | A project's or campaign's own tasks as its observed footprint; "observed, not intended" by code | Done |
 | Geometry mode: `/footprint`, `/compare` and `/translate` by the boundaries' own polygons and points, on seed data only | Done |
+| Match the same villages across two trees by the overlap of their shapes, `/match`, on seed data only | Done |
 | Locate by latitude and longitude; "observed, not intended" by cell, on seed data only | Done |
 
 ## Approach
@@ -251,6 +252,8 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `SEED_DIR` | Folder of the seed dataset. |
 | `SEED_WITH_HCM` | Keeps seed tenants available, unsigned and marked as made up, when `HCM_URL` is set. Off by default. |
 | `BOUNDARY_DEFINITIONS_PATH`, `BOUNDARY_RELATIONSHIPS_PATH`, `BOUNDARY_DEFINITIONS_LIMIT` | The two boundary service calls used. |
+| `MATCH_SAME_FROM`, `MATCH_REVIEW_FROM` | Confidence from which two places are the same (0.8), and from which a pair is listed for a person to look at (0.5). |
+| `MATCH_CELLS`, `MATCH_PICTURE_WIDTH` | About how many cells a pair of shapes is laid on, and the width of a returned picture. |
 | `PROJECT_SEARCH_PATH`, `PROJECT_SEARCH_LIMIT` | The project search, and the most ids sent in one call. |
 | `TREE_CACHE_SECONDS`, `TREE_CACHE_MAX_TREES` | How long a loaded tree is kept, and how many. |
 | `MAX_SUBJECTS` | Most subjects in one `/compare`. |
@@ -400,6 +403,49 @@ each subject (20 by default) are looked at first, spread evenly over its codes i
 order, and the geometry of the rest is fetched only if at least one of them has any. Where no boundary has geometry this costs one small call per subject.
 The sample can miss geometry that only a few leaves have; ask for `"mode": "geometry"` to
 skip it.
+
+### Matching the same villages across two trees
+
+`/match` finds which places of the second tree are the same as places of the first, by their
+drawn shapes, with a confidence for each pair:
+
+1. Both shapes of a pair are laid on one H3 grid. That is a matrix: a row per cell, a column
+   per shape, 1 where the cell is in the shape.
+2. The confidence is the cells in both divided by the cells in either. 1 is the same shape, 0
+   is no overlap. A small village inside a large one scores low, as it should.
+3. From `MATCH_SAME_FROM` (0.8) the two are the same place. From `MATCH_REVIEW_FROM` (0.5) up
+   to that, the pair is listed in `review` with the reason and never matched.
+4. Each place gets one partner, the best. Two equally good ones are left for a person.
+
+The grid is chosen per pair, about `MATCH_CELLS` cells, because the resolution 8 cells used
+elsewhere are about the size of a village. A code that is in both trees is one boundary, so it
+is matched with confidence 1 and not scored. A place without a drawn area (none, or a point) is
+listed in `withoutShape`.
+
+```bash
+SEED_DIR=seed-villages .venv/bin/uvicorn app.main:app --port 8080
+curl -s localhost:8080/match -H 'content-type: application/json' -d '{
+  "tenantId": "villages", "first": {"hierarchyType": "ADMIN"},
+  "second": {"hierarchyType": "HEALTH"}, "includeMatrix": true
+}'
+```
+
+| Pair in the seed | Confidence | Why |
+|---|---|---|
+| `A01`, `H01` | 1.0 | the same square |
+| `A04`, `H04` | 1.0 | the same area, drawn in two halves |
+| `A02`, `H02` | 0.8854 | slightly shifted |
+| `A05`, `H05` | 0.859 | one leaves out a hole |
+| `A03`, `H03` | 0.6833 | shifted further: in `review` |
+
+`first` is the tree a merged campaign will use. By default the leaves are compared;
+`boundaryType` compares another level and `within` only what is below one node.
+`includeMatrix` adds a small picture of each pair: 0 neither, 1 only the first, 2 only the
+second, 3 both. `villages` in the answer can be pasted into a campaign's
+`additionalDetails.integratedCampaign.villages`, which project-factory uses to merge campaigns
+of different hierarchies.
+
+`seed-villages/` is made up like the rest, and separate so that `demo` stays as it is.
 
 Limits of geometry mode:
 

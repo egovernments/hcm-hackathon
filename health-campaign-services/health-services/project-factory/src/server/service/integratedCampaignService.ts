@@ -1,11 +1,12 @@
 import { RequestInfo } from "../config/models/requestInfoSchema";
 import { CampaignNumber, CampaignStatus, EpochMs, HierarchyType, MdmsSchemaCode, ProjectTypeCode, TenantId } from "../config/models/brandedTypes";
-import { CampaignMergeRequest, DeliveryRule, SourceCampaign, campaignMergeSchema } from "../config/models/integratedCampaign";
+import { CampaignMergeRequest, DeliveryRule, SourceCampaign, VillageMapping, campaignMergeSchema } from "../config/models/integratedCampaign";
 import { campaignStatuses } from "../config/constants";
-import { searchMDMSDataViaV2Api } from "../api/coreApis";
+import { searchBoundaryRelationshipData, searchMDMSDataViaV2Api } from "../api/coreApis";
 import { searchProjectCampaignResourcData } from "../utils/campaignUtils";
 import { getAllBoundariesFromCampaign } from "../utils/onGoingCampaignUpdateUtils";
 import { findTypesWithoutRule, mergeCampaigns, needsChildBoundaries } from "../utils/campaignMergeUtils";
+import { indexHierarchy, moveToHierarchy, needsVillages, readSameVillages } from "../utils/similarVillageUtils";
 import { throwError } from "../utils/genericUtils";
 import { logger } from "../utils/logger";
 
@@ -73,6 +74,26 @@ async function withChildBoundaries(tenantId: TenantId, source: SourceCampaign): 
     return { ...source, boundaries: await getAllBoundariesFromCampaign({ ...source, tenantId }) };
 }
 
+/** Sources planned in another hierarchy are moved to the merged campaign's, village by village, where villages says which are the same. */
+async function moveSources(details: CampaignDetailsInput, sources: SourceCampaign[], villages: VillageMapping[] | undefined, requestInfo?: RequestInfo): Promise<SourceCampaign[]> {
+    const hierarchyType = details.hierarchyType ?? sources[0].hierarchyType;
+    if (!villages || sources.every(source => source.hierarchyType === hierarchyType)) return sources;
+    const relationships = await searchBoundaryRelationshipData(details.tenantId, hierarchyType, true, true, false, undefined, requestInfo);
+    const tree = indexHierarchy(relationships?.TenantBoundary?.[0]?.boundary ?? []);
+    const moved: SourceCampaign[] = [];
+    for (const source of sources) {
+        if (source.hierarchyType === hierarchyType) { moved.push(source); continue; }
+        try {
+            const same = readSameVillages(villages, source.hierarchyType, tree);
+            const listed = needsVillages(source, same) ? await withChildBoundaries(details.tenantId, source) : source;
+            moved.push(moveToHierarchy(listed, hierarchyType, same, tree));
+        } catch (error: unknown) {
+            return rejectMerge(error instanceof Error ? error.message : String(error));
+        }
+    }
+    return moved;
+}
+
 /** Not cached: the MDMS cache key leaves out the code filter, so another type's record could come back. */
 async function loadProjectType(tenantId: TenantId, code: ProjectTypeCode, requestInfo?: RequestInfo): Promise<DeliveryRule | undefined> {
     const response = await searchMDMSDataViaV2Api({ MdmsCriteria: { tenantId, schemaCode: PROJECT_TYPES_SCHEMA, filters: { code } } }, false, requestInfo);
@@ -91,8 +112,9 @@ export async function mergeSourceCampaigns(request: CampaignRequest): Promise<vo
     if (!details.tenantId) return rejectMerge("tenantId is required");
     if (details.tenantId !== requestInfo?.userInfo?.tenantId) return rejectMerge("tenantId is not matching with userInfo");
 
-    const loaded: SourceCampaign[] = [];
-    for (const campaignNumber of mergeRequest.sourceCampaigns) loaded.push(await loadSource(details.tenantId, campaignNumber));
+    const named: SourceCampaign[] = [];
+    for (const campaignNumber of mergeRequest.sourceCampaigns) named.push(await loadSource(details.tenantId, campaignNumber));
+    const loaded = await moveSources(details, named, mergeRequest.villages, requestInfo);
     const listChildren = needsChildBoundaries(loaded);
     const sources: SourceCampaign[] = [];
     for (const source of loaded) sources.push(listChildren ? await withChildBoundaries(details.tenantId, source) : source);

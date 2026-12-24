@@ -11,6 +11,7 @@ COPY defaults.env deploy.en[v] ./
 RUN chmod 644 /srv/*.env
 COPY app ./app
 COPY seed ./seed
+COPY seed-villages ./seed-villages
 COPY web ./web
 
 RUN useradd --system --no-create-home crosswalk

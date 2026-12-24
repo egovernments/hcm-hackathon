@@ -37,12 +37,15 @@ from app.schemas import (
     ExamplesRequest,
     FootprintRequest,
     LocateRequest,
+    MatchRequest,
+    MatchSide,
     ProjectSubject,
     Signed,
     TenantsRequest,
     TranslateRequest,
 )
 from app.settings import Settings
+from app.similarity import BASIS_CODE, Pair, choose, picture, read_places, score_pairs
 from app.sources import BoundarySource, SeedSource, all_projects
 from app.subjects import campaign_footprint, holds, project_footprint, trees_holding_all
 from app.tree import Tree, build_tree
@@ -643,6 +646,69 @@ class Crosswalk:
         allowed = self.settings.max_atoms_returned if request.includeAtoms else 0
         return {**body, **translate(footprint, target, request.target.boundaryType, allowed)}
 
+    def match(self, request: MatchRequest) -> dict:
+        """The places of the second tree that are the same as places of the first, each with
+        a confidence, and the block a merged campaign's configuration takes."""
+        sides, settings = (request.first, request.second), self.settings
+        if request.first.hierarchyType == request.second.hierarchyType:
+            raise invalid("name two different hierarchy types to match")
+        call = self._open(request)
+        trees = [call.tree(side.hierarchyType) for side in sides]
+        codes = [_places_of(tree, side) for tree, side in zip(trees, sides, strict=True)]
+        shared = set(codes[0]) & set(codes[1])  # one boundary in both trees: nothing to score
+        places, without = [], []
+        for tree, listed in zip(trees, codes, strict=True):
+            listed = [code for code in listed if code not in shared]
+            needed = {leaf for code in listed for leaf in tree.leaves_of(code)} | set(listed)
+            if len(needed) > settings.geometry_max_leaves:
+                raise invalid(
+                    f"{tree.hierarchy_type} needs the geometry of {len(needed)} boundaries and at "
+                    f"most {settings.geometry_max_leaves} are read; name a node in `within`"
+                )
+            raws = self.geometry.get(request.tenantId, sorted(needed), request.RequestInfo)
+            read, missing = read_places(tree, listed, raws, settings.geometry_max_vertices)
+            places.append(read)
+            without.append(missing)
+        matched, review = choose(score_pairs(*places, settings), settings.match_same_from)
+        matched = [Pair(code, code, 1.0, BASIS_CODE) for code in sorted(shared)] + matched
+        by_code = [{place.code: place for place in side} for side in places]
+
+        def row(pair: Pair) -> dict:
+            body = pair.describe()
+            if request.includeMatrix and pair.basis != BASIS_CODE:
+                shapes = (by_code[0][pair.first], by_code[1][pair.second])
+                body["matrix"] = picture(pair, shapes, settings.match_picture_width)
+            return body
+
+        done = ({p.first for p in matched}, {p.second for p in matched})
+        name = request.second.hierarchyType
+        return {
+            "tenantId": request.tenantId,
+            "confidenceIs": "shared area divided by combined area; 1 is the same shape",
+            "sameFrom": settings.match_same_from,
+            "reviewFrom": settings.match_review_from,
+            "matches": [row(pair) for pair in matched],
+            "review": [{**row(pair), "reason": reason} for pair, reason in review],
+            "unmatched": {
+                side: [code for code in listed if code not in found]
+                for side, listed, found in zip(("first", "second"), codes, done, strict=True)
+            },
+            "withoutShape": dict(zip(("first", "second"), without, strict=True)),
+            "villages": [
+                {
+                    "boundaryCode": pair.first,
+                    "similarVillage": [
+                        {
+                            "hierarchyType": name,
+                            "boundaryCode": pair.second,
+                            "confidence": pair.confidence,
+                        }
+                    ],
+                }
+                for pair in matched
+            ],
+        }
+
     def _translate_by_geometry(
         self, request: TranslateRequest, intended: Footprint, target: Tree, body: dict
     ) -> dict | None:
@@ -723,6 +789,21 @@ class Crosswalk:
             ),
             **restate(subject, {u: c for u, c in units.items() if c}, level),
         }
+
+
+def _places_of(tree: Tree, side: MatchSide) -> list[str]:
+    """The codes of one side of a match, checked against the caller's own words."""
+    if side.within and side.within not in tree.nodes:
+        raise not_found(f"boundary {side.within} is not in hierarchy type {side.hierarchyType}")
+    if side.boundaryType is None:
+        return sorted(tree.leaves_of(side.within) if side.within else tree.all_leaves)
+    if side.boundaryType not in tree.levels:
+        raise not_found(f"{side.hierarchyType} has no level {side.boundaryType}")
+    return sorted(
+        code
+        for code in tree.codes_at(side.boundaryType)
+        if not side.within or side.within in tree.nodes[code].path
+    )
 
 
 def spread(codes: list[str], count: int) -> list[str]:

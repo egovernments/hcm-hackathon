@@ -62,6 +62,10 @@ class Settings:
     geometry_max_cells: int
     geometry_max_vertices: int
     geometry_cache_max_codes: int
+    match_same_from: float
+    match_review_from: float
+    match_cells: int
+    match_picture_width: int
     project_search_path: str
     project_search_limit: int
     tree_cache_seconds: float
@@ -129,6 +133,16 @@ def _share(values: Mapping[str, str], key: str) -> float:
     if not 0 <= share <= 1:
         raise SettingsError(f"{key} must be between 0 and 1")
     return share
+
+
+def _match_levels(values: Mapping[str, str]) -> tuple[float, float]:
+    """Above a half, a place can be the same as only one of several that do not overlap."""
+    same_from, review_from = _share(values, "MATCH_SAME_FROM"), _share(values, "MATCH_REVIEW_FROM")
+    if not 0 < review_from <= same_from or same_from <= 0.5:
+        raise SettingsError(
+            "MATCH_SAME_FROM must be above 0.5, and MATCH_REVIEW_FROM above 0 and no higher"
+        )
+    return same_from, review_from
 
 
 def _hops(values: Mapping[str, str]) -> int:
@@ -211,6 +225,7 @@ def load_settings(
     values.update({k: v for k, v in (os.environ if env is None else env).items() if k in values})
     seed_dir = Path(values["SEED_DIR"])
     resolution, decimals = _cell_grid(values)
+    same_from, review_from = _match_levels(values)
     return Settings(
         hcm_url=values["HCM_URL"].rstrip("/"),
         hcm_timeout_seconds=_positive(values, "HCM_TIMEOUT_SECONDS", float),
@@ -239,6 +254,10 @@ def load_settings(
         geometry_max_cells=_positive(values, "GEOMETRY_MAX_CELLS"),
         geometry_max_vertices=_positive(values, "GEOMETRY_MAX_VERTICES"),
         geometry_cache_max_codes=_positive(values, "GEOMETRY_CACHE_MAX_CODES"),
+        match_same_from=same_from,
+        match_review_from=review_from,
+        match_cells=_positive(values, "MATCH_CELLS"),
+        match_picture_width=_positive(values, "MATCH_PICTURE_WIDTH"),
         project_search_path=values["PROJECT_SEARCH_PATH"],
         project_search_limit=_positive(values, "PROJECT_SEARCH_LIMIT"),
         tree_cache_seconds=_positive(values, "TREE_CACHE_SECONDS", float),

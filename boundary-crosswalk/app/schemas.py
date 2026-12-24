@@ -160,6 +160,24 @@ class TranslateRequest(Signed):
     pointRadiusMetres: float | None = Radius
 
 
+class MatchSide(BaseModel):
+    """The places of one tree: its leaves, or the units of one level. Optionally only those
+    below one node."""
+
+    hierarchyType: str = Name
+    boundaryType: str | None = Field(default=None, min_length=1, max_length=128)
+    within: str | None = Field(default=None, min_length=1, max_length=128)
+
+
+class MatchRequest(Signed):
+    """`first` is the tree a merged campaign would use; `second` is matched to it."""
+
+    first: MatchSide
+    second: MatchSide
+    # Adds to each pair a small picture of the two shapes laid over each other.
+    includeMatrix: bool = False
+
+
 def _field_names() -> frozenset[str]:
     names = {"body"}
     for model in list(globals().values()):

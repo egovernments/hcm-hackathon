@@ -9,6 +9,7 @@ import { BoundaryCode, CampaignNumber, CampaignStatus, EpochMs, HierarchyType, I
 const epochMs = z.number().int().positive().transform(v => v as EpochMs);
 const taskCode = z.string().min(1).max(64).transform(v => v as IntegratedTaskCode);
 const campaignNumber = z.string().min(1).max(128).transform(v => v as CampaignNumber);
+const boundaryCode = z.string().min(1).max(64).transform(v => v as BoundaryCode);
 const window = { startDate: epochMs.optional(), endDate: epochMs.optional() };
 
 export const integratedCampaignSchema = z.object({
@@ -20,17 +21,30 @@ export const integratedCampaignSchema = z.object({
         ...window
     })).min(1),
     boundaryTasks: z.array(z.object({
-        boundaryCode: z.string().min(1).max(64).transform(v => v as BoundaryCode),
+        boundaryCode,
         tasks: z.array(z.object({ code: taskCode, ...window })).min(1)
     })).min(1)
 });
 
 export type IntegratedCampaignConfig = z.infer<typeof integratedCampaignSchema>;
 
+/** A village of the merged campaign's hierarchy, and the same village under its code in other hierarchies. */
+const villageMappingSchema = z.object({
+    boundaryCode,
+    similarVillage: z.array(z.object({
+        hierarchyType: z.string().min(1).max(128).transform(v => v as HierarchyType),
+        boundaryCode,
+        confidence: z.number().min(0).max(1)
+    })).min(1)
+});
+
+export type VillageMapping = z.infer<typeof villageMappingSchema>;
+
 /** Same block when it only names existing campaigns: project-factory writes tasks and boundaryTasks from them. */
 export const campaignMergeSchema = z.object({
     sourceCampaigns: z.array(campaignNumber).min(2).max(20),
-    tasks: z.array(z.object({ code: taskCode, name: z.string().min(1).max(128).optional() })).optional()
+    tasks: z.array(z.object({ code: taskCode, name: z.string().min(1).max(128).optional() })).optional(),
+    villages: z.array(villageMappingSchema).min(1).optional()
 });
 
 export type CampaignMergeRequest = z.infer<typeof campaignMergeSchema>;
@@ -38,6 +52,7 @@ export type CampaignMergeRequest = z.infer<typeof campaignMergeSchema>;
 /** The block as stored for a merged campaign. */
 export interface MergedCampaignConfig extends IntegratedCampaignConfig {
     sourceCampaigns: CampaignNumber[];
+    villages?: VillageMapping[];
     notes: string[];
 }
 
