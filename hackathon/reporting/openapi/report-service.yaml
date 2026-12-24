@@ -2178,7 +2178,7 @@ paths:
                   value:
                     ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-usage-01, resMsgId: res-usage-01, status: successful }
                     items:
-                      - key: 3b7e9f2a-4c1d-4e8b-9a6f-c2d4e6f8a0b1
+                      - key: 00000000-0000-4000-8000-000000000001
                         calls: 12
                         inputTokens: 48000
                         outputTokens: 3600
@@ -2188,7 +2188,7 @@ paths:
                         fallbackCalls: 0
                         failedCalls: 1
                         refusedCalls: 0
-                      - key: 8d2c4a6e-1f3b-4a5c-b7d9-e1f3a5c7b9d2
+                      - key: 00000000-0000-4000-8000-000000000002
                         calls: 3
                         inputTokens: 9000
                         outputTokens: 700
