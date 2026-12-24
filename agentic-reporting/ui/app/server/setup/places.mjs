@@ -37,5 +37,6 @@ function pathOf(spec) {
 /** The same for the person looking. Where their own area is smaller than the report's, the figures are their area's, so it is named: also for a report that names no place. */
 export const placeFor = (spec, me) => {
   const at = pathOf(spec), code = me?.area?.code; if (!at || !code || code === "*") return areaOf(spec);
+  if (spec.sections.some((s) => s.query?.filters?.some((f) => DOWN.includes(f.dimension) && (f.op ?? "eq") !== "eq"))) return null; // a list of places may leave theirs out: then nothing is said
   const own = code.split("|"), inside = at.every((x, i) => !x || x === own[i]) && own.length > at.findLastIndex(Boolean) + 1; return inside ? me.area.label ?? own.at(-1) : areaOf(spec);
 };
