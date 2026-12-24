@@ -167,6 +167,8 @@ With Claude set up, the **Ask AI** button answers questions such as "Is 1 to 3 F
 
 The answer shows those steps, so that people can see how it was found. A plan has at most five steps and three answers. When two places are level, the answer says which one was used.
 
+Three more blocks (`lib/learned.js`) answer from **Insights** and emergency alerts: how earlier campaigns went, places missed and who will cover them, and open alerts with the campaigns they touch. They show each person only what Insights shows them: an owner and coordinators see numbers, a verified organisation sees shared lessons in words, and a visitor sees sums. A question about dates in a district with an open alert starts with a warning. "Running" means that the organisation has confirmed the start; campaigns that should have started are named separately.
+
 Lists, counts and overlaps can be narrowed by district, state, dates, type, organisation, name, status, length, and HCM or partner, and overlaps also by the campaign on the other side. "My campaigns" needs a login. Only campaigns from today on count, unless the question is about the past. Districts and months with none are counted too.
 
 To add something to filter or count by, add a line to `FIELDS` in `lib/plan.js`, the matching field to `CHECK` in `lib/claude.js`, and the same to `mcp.js`; a test fails if the last two differ. A new kind of calculation needs a new block.
@@ -205,11 +207,11 @@ When you are about to merge two campaigns, Claude says in 2 to 4 short points wh
 
 Past results are private: an organisation gets only its own numbers, and coordinators get all. An owner can choose to share the lesson from a campaign (what was missed, what was difficult, what worked) with other verified organisations, with or without its name. The numbers are never shared. The same facts are paid for once while the server runs. Suggestions count towards `ASK_DAILY_LIMIT`, and one visitor can ask for 20 in 10 minutes.
 
-**The past results are sample data** (`seed/results.json`), marked as such on the screen. `npm run seed:results` adds them to an existing calendar. Owners enter real ones after a campaign has finished, and `lib/insights.js` turns them into the **Insights** page and reminders. Results of finished HCM campaigns are not read yet.
+**The past results are sample data** (`seed/results.json`). `npm run seed:results` adds them to an existing calendar. Owners enter real ones after a campaign has finished, and `lib/insights.js` turns them into the **Insights** page and reminders. Results of finished HCM campaigns are not read yet.
 
 ## Ask from an AI assistant
 
-`mcp.js` is a Model Context Protocol server with five read-only tools: `whats_coming` (campaigns and overlaps in a district), `check_dates` (would these dates clash or combine?), `find_free_dates` (the next clear dates) `list_open_clashes` (what still needs a decision or a date change) and `run_plan` (anything else, in steps, on the same engine as **Ask AI**). To connect another system, see [INTEGRATION.md](INTEGRATION.md). For Claude Code:
+`mcp.js` is a Model Context Protocol server with seven read-only tools: `whats_coming` (campaigns, overlaps and open emergency alerts in a district), `check_dates` (would these dates clash or combine?), `find_free_dates` (the next clear dates), `list_open_clashes` (what still needs a decision or a date change), `emergency_alerts`, `past_results` (sums over all organisations, because the assistant is not signed in) and `run_plan` (anything else, in steps, on the same engine as **Ask AI**). To connect another system, see [INTEGRATION.md](INTEGRATION.md). For Claude Code:
 
 ```bash
 claude mcp add campaign-calendar -e CALENDAR_URL=http://localhost:8080 -- node /path/to/campaign-calendar/mcp.js
@@ -217,9 +219,29 @@ claude mcp add campaign-calendar -e CALENDAR_URL=http://localhost:8080 -- node /
 
 Then ask, for example, "What is coming to Bellary in January?"
 
-## Who to tell
+## Moved dates and the report
 
-A coordinator can open **Who to tell** in the details of a campaign that is in HCM. It lists workers by the campaigns they were assigned to before. Partners see HCM campaigns, but never this button or a worker's name, and the server refuses them too. Partner campaigns do not have it, because their workers are not in HCM.
+The calendar keeps the earlier dates of a campaign on every save, also from HCM, a file or an email link (`date_changes`). Corrections within an hour count as one change. The form asks for a reason only when the dates change; HCM gives none. Only the campaign's organisation and coordinators see this, in the campaign's details.
+
+A finished campaign with results has a **Report** (`lib/report.js`): one page to print or save as PDF, for a funder, a ministry or a manager. It says that the organisation reported the numbers and nobody checked them independently.
+
+## Emergency alert
+
+A coordinator can warn a whole district at once, with no campaign needed. A person decides and writes the alert. The calendar does not detect outbreaks.
+
+1. **Emergency alert** at the top asks what has happened, where, and what to do. Before anything is sent it shows how many health workers, organisations and emails that means. Sending takes a second press.
+2. It goes by email to the health workers of these districts who have an address, to organisations with a campaign there in the next 60 days, and to people who follow the district. Each address gets it once. There is no SMS.
+3. A red notice shows at the top of every page for coordinators and for organisations with a campaign there in the next 60 days. An organisation can close it for itself. Anyone else can close it too, and sees it again when they choose the district or open the calendar again. If it cancels or moves its last campaign there, the notice goes away. Everyone else sees it only while they look at the district. The message is shown only to signed-in organisations, and the number of people reached only to coordinators.
+4. The coordinator chooses the last day it shows: two weeks if nothing else is set, 90 days at most. Coordinators with a confirmed email get a reminder two days before. Then it goes away by itself, which does not mean that the emergency is over, and nobody is emailed.
+5. **Change** gives it a new message, more districts or another last day. Whoever closed the notice sees it again, unless the change is only an earlier last day. New districts are warned by email, and the new message can go to those already warned.
+6. **Add campaign** and the campaigns in these districts show a warning while the alert is open, also after the notice was closed. It never blocks a plan.
+7. Ending it can tell everyone who was warned that it is over, also those who cancelled their campaign since. Their addresses are kept only while the alert is open.
+
+The rules are in `lib/emergency.js`. The workers are the ones described below.
+
+## Find workers
+
+A coordinator can open **Find workers** in the details of a campaign that is in HCM. It lists workers by the campaigns they were assigned to before. Partners see HCM campaigns, but never this button or a worker's name, and the server refuses them too. Partner campaigns do not have it, because their workers are not in HCM.
 
 1. Nothing has to be typed: the campaign already has its districts and type. The same type of campaign comes first, then the same **kind of work**: giving medicine by mouth, giving injections, handing out items, or checking children. So someone from a malaria medicine (SMC) round is also suggested for deworming. The table is in `lib/workers.js`, and a health expert should check it.
 2. Fixed rules pick the workers, and each one has a reason. Claude never sees a worker. Someone who ran the store gave no medicine, so they are listed as having managed supplies. Everyone else in the area is still listed. Workers from other districts with the same or similar work come below: nearby first, then further away, with the same type before similar work and then by distance. Nearby means within 100 km. A bar shows how many workers are within 50, 100 and 200 km, and a click changes the distance. It is a straight line between approximate map points, so roads are longer. A district without a map point shows no distance, and those in the same state come first.
@@ -257,7 +279,7 @@ This repo also adds a calendar page to the HCM web app, for administrators who c
 
 - Anyone can join under a new organisation name. A real rollout needs someone to approve organisations.
 - Coordinators are created by the seed script only. Overlaps between two HCM campaigns need one, because nobody signs in as HCM. A coordinator who forgets the password needs an email on the account.
-- **Who to tell** uses sample workers and sample past campaigns. Before real ones are loaded, check that every coordinator may see HCM staff.
+- **Find workers** uses sample workers and sample past campaigns. Before real ones are loaded, check that every coordinator may see HCM staff.
 - Districts come from one HCM boundary hierarchy (`HCM_HIERARCHY_TYPE`). A campaign or worker recorded in another hierarchy cannot be matched to them yet.
 - Staff of one partner share one password. There are no personal accounts for them.
 - Unfinished HCM campaigns without a boundary appear on the calendar but cannot be checked for overlaps.
@@ -268,7 +290,7 @@ This repo also adds a calendar page to the HCM web app, for administrators who c
 
 ## Example data
 
-`npm run seed` fills an empty calendar with made-up districts and organisations, adds the sample workers for **Who to tell**, and prints a password for each one, once. In a container, run `node seed/seed.js`. With HCM settings it uses the real districts, and only the partner campaigns are made up.
+`npm run seed` fills an empty calendar with made-up districts and organisations, adds the sample workers for **Find workers**, and prints a password for each one, once. In a container, run `node seed/seed.js`. With HCM settings it uses the real districts, and only the partner campaigns are made up.
 
 ### A short tour
 
