@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import PropTypes from "prop-types";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { HeaderComponent, Tab } from "@egovernments/digit-ui-components";
+import { HeaderComponent } from "@egovernments/digit-ui-components";
+import AssistantTabs, { focusTab } from "../../../components/ReportAssistant/AssistantTabs";
 import ChatLauncher from "../../../components/ReportAssistant/ChatLauncher";
 import ErrorNote from "../../../components/ReportAssistant/live/ErrorNote";
 import Greeting from "../../../components/ReportAssistant/live/Greeting";
@@ -35,7 +36,7 @@ const COVERAGE = "COVERAGE_BY_BOUNDARY";
 const runDelay = ({ runs }) => (runs.some((run) => ACTIVE_STATUSES.includes(run.status)) ? RUN_POLL_MS : 0);
 
 /** One campaign: the user's reports, the templates, the chat button and the report window. */
-const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport }) => {
+const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOpenReport }) => {
   const { t, i18n } = useTranslation();
   const locale = i18n.language || "en_IN";
   const [tab, setTab] = useState("reports");
@@ -67,7 +68,7 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
     [templates.data, t],
   );
   const jobs = [
-    ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale)),
+    ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale, t)),
     ...withOpened(reports.data?.runs || [], opened).map((item) => runToJob(item, names, locale, context.features.includes("SHARE"))),
   ];
   const notifications = (inbox.data?.notifications || []).map((item) => ({
@@ -111,6 +112,7 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
   }, [opened]);
 
   const finish = (message, id) => {
+    setFailure(null);
     setChoice(null);
     setRerunning(null);
     setTab("reports");
@@ -123,6 +125,7 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
     const result = await shareWith(client, tenantId, run.id, codes);
     if (!result.failed.length && !result.unknown.length) {
       setSharing(null);
+      setFailure(null);
       setNotice(t(RA.SHARED_NOTICE));
     }
     reloadInbox();
@@ -176,7 +179,8 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
 
   return (
     <>
-      <section className="ra-panel ra-scope" aria-label={t(RA.CAMPAIGN)}>
+      <section className="ra-top" aria-label={t(RA.CAMPAIGN)}>
+        {heading}
         <Select
           label={t(RA.CAMPAIGN)}
           options={contexts.map((item) => ({ value: item.contextId, label: item.campaignName || item.contextId }))}
@@ -214,28 +218,29 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
         onReport={(area) => setChoice({ code: COVERAGE, name: names[COVERAGE] || COVERAGE, answers: { area } })}
         onOpen={choose}
       />
-      <Tab
-        showNav
-        configNavItems={[
-          { code: "reports", name: t(RA.TAB_MY_REPORTS) },
-          { code: "create", name: t(RA.TAB_CREATE) },
-        ]}
-        configItemKey="code"
-        configDisplayKey="name"
-        activeLink={tab}
-        setActiveLink={open}
-      />
+      <AssistantTabs active={tab} onOpen={open} />
       {tab === "reports" && (
         <>
           <ErrorNote error={reports.error} onRetry={reports.reload} />
-          {sharing && <ShareForm key={sharing.id} name={sharing.name} onShare={(codes) => share(sharing, codes)} onClose={() => setSharing(null)} />}
+          {sharing && (
+            <ShareForm
+              // The table beside it has a report's id as its key too.
+              key={`share-${sharing.id}`}
+              name={sharing.name}
+              onShare={(codes) => share(sharing, codes)}
+              onClose={() => setSharing(null)}
+            />
+          )}
           <ReportsTable
             // A new report remounts the table, which clears any filter that would hide it.
             key={highlight}
             highlight={highlight}
             jobs={jobs}
             onAction={onAction}
-            onCreate={() => open("create")}
+            onCreate={() => {
+              focusTab("create");
+              open("create");
+            }}
             suggestions={chatChoices.slice(0, 3)}
             onPick={(item) => choose(item.code)}
           />
@@ -249,8 +254,9 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
         onPick={setChoice}
         renderGreeting={
           reports.data && inbox.data && templates.data
-            ? ({ onClose }) => (
+            ? (saying) => (
                 <Greeting
+                  {...saying}
                   client={client}
                   context={context}
                   locale={locale}
@@ -264,15 +270,15 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
                     setHighlight(id);
                   }}
                   onTemplate={choose}
-                  onClose={onClose}
                 />
               )
             : undefined
         }
         renderChat={
           context.features.includes("CHAT")
-            ? ({ onClose, onPick }) => (
+            ? ({ onClose, onPick, greeting }) => (
                 <LiveChat
+                  greeting={greeting}
                   client={client}
                   chat={chat}
                   choices={chatChoices}
@@ -372,14 +378,24 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
   // Reports made before the assistant stay on their own page, for the campaign on screen or the one asked for.
   const older = context ? [context.campaignNumber, context.campaignName] : [asked.number, asked.name];
 
+  const heading = (
+    <>
+      <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>
+      {older[0] && (
+        <Link className="ra-link" to={campaignLink("campaign-reports", ...older)}>
+          {t(RA.OLDER_REPORTS)}
+        </Link>
+      )}
+    </>
+  );
+
   return (
     <div className="ra">
       <div className="ra-main">
-        <HeaderComponent className="ra-heading">{t(RA.TITLE)}</HeaderComponent>
+        {!context && <div className="ra-top">{heading}</div>}
         {loading && <p role="status">{t(RA.CAMPAIGNS_LOADING)}</p>}
         <ErrorNote error={error} onRetry={reload} />
         <ErrorNote error={failure} />
-        {older[0] && <Link to={campaignLink("campaign-reports", ...older)}>{t(RA.OLDER_REPORTS)}</Link>}
         {data && !contexts.length && <p className="ra-note">{t(RA.NO_CAMPAIGNS)}</p>}
         {contexts.length > 0 && !context && (
           <section className="ra-panel" aria-label={t(RA.CAMPAIGN)}>
@@ -398,6 +414,7 @@ const LiveReportAssistant = ({ serviceUrl, tenantId }) => {
             client={client}
             context={context}
             contexts={contexts}
+            heading={heading}
             onCampaign={pick}
             opened={opened?.contextId === context.contextId ? opened : null}
             onOpenReport={openReport}
@@ -412,6 +429,7 @@ Campaign.propTypes = {
   client: PropTypes.object.isRequired,
   context: PropTypes.object.isRequired,
   contexts: PropTypes.array.isRequired,
+  heading: PropTypes.node.isRequired,
   onCampaign: PropTypes.func.isRequired,
   opened: PropTypes.object,
   onOpenReport: PropTypes.func.isRequired,

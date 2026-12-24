@@ -148,7 +148,7 @@ const ReportPane = ({
             <AlertForm
               column={labelOf(t, measure.labelCode, measure.label)}
               disabled={busy}
-              onAlert={(value) => onAlert(specFor(formats[0], patch), measure.code, value)}
+              onAlert={(value) => act(() => onAlert(specFor(formats[0], patch), measure.code, value))}
             />
           )}
         </div>

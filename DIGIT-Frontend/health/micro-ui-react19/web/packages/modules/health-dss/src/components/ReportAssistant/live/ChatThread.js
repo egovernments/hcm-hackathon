@@ -145,7 +145,7 @@ const ChatThread = ({
   onOpenReport,
 }) => {
   const { t } = useTranslation();
-  const { busy, error, send } = chat;
+  const { busy, error, clearError } = chat;
   const [typed, setTyped] = useState("");
   const [done, setDone] = useState("");
   const [failure, setFailure] = useState(null);
@@ -156,6 +156,18 @@ const ChatThread = ({
     end.current.scrollIntoView({ block: "nearest" });
   }, [lines.length, busy, error, failure, done]);
 
+  /** An error or a "saved" belongs to the last thing the user did. */
+  const clear = () => {
+    setFailure(null);
+    setDone("");
+    clearError();
+  };
+
+  const send = (message, shown) => {
+    clear();
+    chat.send(message, shown);
+  };
+
   const submit = (event) => {
     event.preventDefault();
     const text = typed.trim();
@@ -163,8 +175,12 @@ const ChatThread = ({
     send({ text }, text);
   };
 
+  /** An answered question disappears, and would take the keyboard's place with it. */
+  const toBox = () => document.getElementById(id)?.focus();
+
   const press = async (action, message, format) => {
-    setFailure(null);
+    if (format) toBox();
+    clear();
     try {
       const spec = specOfButton(action, message, context, locale, format);
       // The button of a large report reads "create the full file anyway": pressing it is the acknowledgement.
@@ -207,7 +223,10 @@ const ChatThread = ({
             message={offered}
             disabled={busy}
             userId={userId}
-            onReply={(reply, shown) => send({ reply }, shown)}
+            onReply={(reply, shown) => {
+              toBox();
+              send({ reply }, shown);
+            }}
             onButton={press}
           />
         )}

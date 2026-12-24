@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { applyPatch, buildSpec, labelOf, readable, rerunSpec, rowLimitOf, runnable, withColumns } from "./reportSpec";
+import { RA } from "../../configs/reportAssistant/keys";
+import { applyPatch, buildSpec, invalidSpecText, labelOf, readable, rerunSpec, rowLimitOf, runnable, withColumns } from "./reportSpec";
 
 const template = { code: "COVERAGE", sheets: [{ key: "a", columns: ["x", "y", "z"] }] };
 const base = { tenantId: "demo", contextId: "c", template, format: "XLSX", locale: "en_IN" };
@@ -84,4 +85,11 @@ test("a code reads as HCM's wording, else the service's, else its own words", ()
   expect(labelOf(() => "Gap", code, "Gap to target")).toBe("Gap");
   expect(labelOf((key) => key, code, "Gap to target")).toBe("Gap to target");
   expect(labelOf((key) => key, code)).toBe("Gap");
+});
+
+test("a rejected report says what to change", () => {
+  expect(invalidSpecText({ field: "filters.cycle" })).toBe(RA.ERR_NEEDS_CYCLE);
+  expect(invalidSpecText({ field: "sheets[0].columns" })).toBe(RA.ERR_NEEDS_CYCLE);
+  expect(invalidSpecText({ field: "sheets[0].columns[2]" })).toBe(RA.ERR_CHOICES);
+  expect(invalidSpecText()).toBe(RA.ERR_CHOICES);
 });
