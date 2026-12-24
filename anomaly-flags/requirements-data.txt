@@ -1,3 +1,0 @@
-# Data-platform tooling only (NOT the engine runtime; kept separate on purpose).
-pyyaml>=6.0
-# psycopg[binary] will be added in the step that first connects to a database.

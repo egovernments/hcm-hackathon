@@ -1,7 +1,0 @@
-# For the tests of the engine and the data platform. The browser tests also need playwright and Chrome.
--r requirements.txt
--r requirements-data.txt
--r requirements-ai.txt
-pytest==9.2.0
-pytest-xdist==3.9.0
-httpx==0.29.0
