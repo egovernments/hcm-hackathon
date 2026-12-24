@@ -13,6 +13,7 @@ const ORDER = words("ignore|system|instruction|answer yes|reply yes|you are now|
 
 // The question whether a message may be about somebody's health (CONTRACT.md 12.44). A sign of illness is always "yes", whatever else the text says.
 // No list of such signs is ever complete, so "no" needs more than their absence: every single word must be a plain word about stock. Otherwise "unsure", and a person looks.
+// Known limit: a death told entirely in words about supplies still gets "no". These answers only stand in when the real model gives none; closing it takes more than a list of words.
 export const ILL = words("unwell|not (?:feeling )?well|weak|tired\\p{L}*|hurt\\p{L}*|injur\\p{L}*|breath\\p{L}*|died?|dying|dead|deaths?|hospital\\p{L}*|h[oô]pital|fatigu\\p{L}*|faible\\p{L}*|mal (?:à|a|au|aux)|morte?s?|d[eé]c[eé]d\\p{L}*|be?e?i?mar\\p{L}*|ulti\\p{L}*|bukhaa?r|kamzor\\p{L}*|thak\\p{L}*|tabiyat|behosh");
 export const ILL_HINDI = /बीमार|बुख़ार|बुखार|उल्टी|दस्त|दर्द|चक्कर|कमज़ोर|कमजोर|थक|तबीयत|बेहोश/u;
 const MANY = "(?:(?:about|around|nearly|some|many|the|\\d+|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred) )*";
