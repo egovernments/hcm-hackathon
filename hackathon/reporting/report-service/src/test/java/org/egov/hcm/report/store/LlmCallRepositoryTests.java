@@ -46,4 +46,17 @@ class LlmCallRepositoryTests {
         assertThatThrownBy(() -> jdbc.sql("DELETE FROM llm_call WHERE id = :id").param("id", id).update())
                 .isInstanceOf(DataAccessException.class);
     }
+
+    @Test
+    void sumsCountOnlyTheTenantTheUserAndTheTimeAsked() {
+        UUID other = UUID.randomUUID();
+        calls.append(call(user, T0, 100, 10, 750, "OK"));
+        calls.append(call(user, T0.plusSeconds(60), 5, 5, 50, "FAILED"));
+        calls.append(call(user, T0.minusSeconds(3600 * 24), 1000, 0, 9000, "OK"));
+        calls.append(call(other, T0, 7, 0, 1, "OK"));
+        assertThat(calls.tokensSince(tenant, user, T0)).isEqualTo(120);
+        assertThat(calls.tokensSince(tenant, UUID.randomUUID(), T0)).isZero();
+        assertThat(calls.costSince(tenant, T0)).isEqualTo(801);
+        assertThat(calls.costSince("t-none", T0)).isZero();
+    }
 }

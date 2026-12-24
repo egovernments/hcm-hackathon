@@ -10,7 +10,10 @@ public record Limits(
         Long hardMaxRows,
         @JsonProperty(required = true) Integer previewSampleRows,
         @JsonProperty(required = true) Duration downloadLinkLifetime,
-        @JsonProperty(required = true) Integer runExecutorThreads) {
+        @JsonProperty(required = true) Integer runExecutorThreads,
+        Long aiDailyTokens,
+        Integer aiSessionTurns,
+        Double aiTenantMonthlyCostUsd) {
 
     public List<String> problems() {
         List<String> problems = new ArrayList<>();
@@ -19,6 +22,9 @@ public record Limits(
         if (previewSampleRows == null || previewSampleRows < 1) problems.add("previewSampleRows must be positive");
         if (downloadLinkLifetime == null || !downloadLinkLifetime.isPositive()) problems.add("downloadLinkLifetime must be positive");
         if (runExecutorThreads == null || runExecutorThreads < 1) problems.add("runExecutorThreads must be positive");
+        if (aiDailyTokens != null && aiDailyTokens < 0) problems.add("aiDailyTokens must not be negative");
+        if (aiSessionTurns != null && aiSessionTurns < 0) problems.add("aiSessionTurns must not be negative");
+        if (aiTenantMonthlyCostUsd != null && aiTenantMonthlyCostUsd < 0) problems.add("aiTenantMonthlyCostUsd must not be negative");
         return problems;
     }
 }

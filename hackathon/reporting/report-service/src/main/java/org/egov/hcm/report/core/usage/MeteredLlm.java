@@ -3,6 +3,7 @@ package org.egov.hcm.report.core.usage;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
+import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.port.LlmPort;
 import org.egov.hcm.report.port.LlmPort.LlmException;
 import org.egov.hcm.report.port.LlmPort.Reply;
@@ -26,13 +27,15 @@ public class MeteredLlm {
     }
 
     private final LlmPort llm;
+    private final AiBudget budget;
     private final LlmCallRepository calls;
     private final Pricing pricing;
     private final Clock clock;
     private final JsonMapper json;
 
-    public MeteredLlm(LlmPort llm, LlmCallRepository calls, Pricing pricing, Clock clock, JsonMapper json) {
+    public MeteredLlm(LlmPort llm, AiBudget budget, LlmCallRepository calls, Pricing pricing, Clock clock, JsonMapper json) {
         this.llm = llm;
+        this.budget = budget;
         this.calls = calls;
         this.pricing = pricing;
         this.clock = clock;
@@ -43,7 +46,16 @@ public class MeteredLlm {
         return llm.available();
     }
 
+    // Checked once per turn, so the rounds of a started turn finish and may overshoot a limit slightly.
     public Reply ask(Caller caller, Task task, String system, String user, List<Tool> tools) {
+        if (caller.round() == 0) {
+            try {
+                budget.check(caller);
+            } catch (ReportException e) {
+                record(caller, task, system, user, tools, Usage.NONE, 0, "REFUSED_QUOTA", e.code().getValue());
+                throw e;
+            }
+        }
         long started = System.nanoTime();
         Usage usage = Usage.NONE;
         String status = "FAILED";
@@ -61,11 +73,16 @@ public class MeteredLlm {
             error = e.getClass().getSimpleName();
             throw e;
         } finally {
-            calls.append(new Call(clock.instant(), caller.tenantId(), caller.contextId(), caller.userUuid(), caller.scopeKey(),
-                    task.name(), caller.sessionId(), caller.turnKey(), caller.round(), caller.runId(), llm.model(task), usage.model(),
-                    usage.fallback(), usage.inputTokens(), usage.outputTokens(), usage.cacheReadTokens(), usage.cacheWriteTokens(),
-                    pricing.microUsd(usage), pricing.version(), (System.nanoTime() - started) / 1_000_000, status, error,
-                    system.length(), tools.isEmpty() ? 0 : json.writeValueAsString(tools).length(), user.length()));
+            record(caller, task, system, user, tools, usage, (System.nanoTime() - started) / 1_000_000, status, error);
         }
+    }
+
+    private void record(Caller caller, Task task, String system, String user, List<Tool> tools, Usage usage, long latencyMs, String status,
+            String error) {
+        calls.append(new Call(clock.instant(), caller.tenantId(), caller.contextId(), caller.userUuid(), caller.scopeKey(), task.name(),
+                caller.sessionId(), caller.turnKey(), caller.round(), caller.runId(), llm.model(task), usage.model(), usage.fallback(),
+                usage.inputTokens(), usage.outputTokens(), usage.cacheReadTokens(), usage.cacheWriteTokens(), pricing.microUsd(usage),
+                pricing.version(), latencyMs, status, error, system.length(), tools.isEmpty() ? 0 : json.writeValueAsString(tools).length(),
+                user.length()));
     }
 }

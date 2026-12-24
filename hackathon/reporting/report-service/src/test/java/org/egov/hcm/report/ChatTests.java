@@ -612,6 +612,29 @@ class ChatTests {
     }
 
     @Test
+    void aChatAnswerCarriesTheOwnBudgetAndAUsedUpBudgetAnswers429() throws Exception {
+        String session = open(national);
+        model("refuse", Map.of("reason", "OFF_TOPIC", "text", "I only help with reports."));
+        JsonNode first = body(send(national, session, Map.of("text", "hello")).andExpect(status().isOk()));
+        assertThat(first.at("/budget/usedTokensToday").asLong()).isEqualTo(15);
+        assertThat(first.at("/budget/dailyTokens").asLong()).isEqualTo(2_000_000);
+        jdbc.sql("""
+                INSERT INTO llm_call (id, created_at, tenant_id, user_uuid, task, round, fallback, input_tokens, output_tokens,
+                    cache_read_tokens, cache_write_tokens, cost_micro_usd, latency_ms, status, system_chars, tools_chars, user_chars)
+                VALUES (gen_random_uuid(), '2026-01-20T01:00:00Z', 'north', CAST(:user AS uuid), 'CHAT', 0, false, 2000000, 0,
+                    0, 0, 0, 0, 'OK', 0, 0, 0)""").param("user", national).update();
+        JsonNode refused = body(send(national, session, Map.of("text", "coverage")).andExpect(status().isTooManyRequests()));
+        assertThat(refused.at("/Errors/0/code").asString()).isEqualTo("AI_QUOTA_EXCEEDED");
+        assertThat(refused.at("/Errors/0/params/limit").asString()).isEqualTo("USER_DAILY_TOKENS");
+        assertThat(refused.at("/Errors/0/params/retryAfterSeconds").asString()).isEqualTo("64800");
+        assertThat(sent).hasSize(1);
+        assertThat(jdbc.sql("SELECT reason_code FROM audit_event WHERE object_id = :id AND action = 'CHAT_TURN' AND outcome = 'FAILED'")
+                .param("id", session).query(String.class).single()).isEqualTo("AI_QUOTA_EXCEEDED");
+        assertThat(jdbc.sql("SELECT status FROM llm_call WHERE session_id = CAST(:id AS uuid) ORDER BY created_at, status").param("id", session)
+                .query(String.class).list()).containsExactlyInAnyOrder("OK", "REFUSED_QUOTA");
+    }
+
+    @Test
     void theModelIsToldWhichReportsTheRoleMayRun() throws Exception {
         String session = open(national);
         model("refuse", Map.of("reason", "PERSONAL_DATA", "text", ""));

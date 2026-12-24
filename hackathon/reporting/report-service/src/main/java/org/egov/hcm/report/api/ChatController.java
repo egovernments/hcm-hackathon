@@ -41,7 +41,8 @@ public class ChatController implements ChatApi {
 
     @Override
     public ResponseEntity<ChatMessageResponse> createChatMessage(ChatMessageCreateRequest request) {
-        return ResponseEntity.ok(new ChatMessageResponse(Responses.ok(request.getRequestInfo()), chat.send(request)));
+        ChatService.Sent sent = chat.send(request);
+        return ResponseEntity.ok(new ChatMessageResponse(Responses.ok(request.getRequestInfo()), sent.message()).budget(sent.budget()));
     }
 
     private ChatSession model(Session s) {

@@ -40,6 +40,7 @@ import org.egov.hcm.report.core.scope.ScopeResolver;
 import org.egov.hcm.report.core.scope.ScopeService;
 import org.egov.hcm.report.core.spec.ResolvedSpec;
 import org.egov.hcm.report.core.spec.SpecResolver;
+import org.egov.hcm.report.core.usage.AiBudget;
 import org.egov.hcm.report.core.usage.MeteredLlm;
 import org.egov.hcm.report.core.usage.MeteredLlm.Caller;
 import org.egov.hcm.report.error.ReportException;
@@ -151,6 +152,7 @@ public class ChatService {
     private final LocalizationPort labels;
     private final ConfigPort config;
     private final MeteredLlm llm;
+    private final AiBudget budget;
     private final ChatRepository chats;
     private final SpecStore stored;
     private final Idempotency idempotency;
@@ -164,7 +166,7 @@ public class ChatService {
 
     public ChatService(ScopeService scopes, ScopeResolver resolver, SpecResolver specs, PreviewService previews, ChatTools tools,
             ChatAnswers answers, InsightService insights, BoundaryChildren areas, LocalizationPort labels, ConfigPort config, MeteredLlm llm,
-            ChatRepository chats, SpecStore stored, Idempotency idempotency, Audit audit, TransactionTemplate transaction,
+            AiBudget budget, ChatRepository chats, SpecStore stored, Idempotency idempotency, Audit audit, TransactionTemplate transaction,
             ChatSettings settings, Clock clock, JsonMapper json, TemplateService saved, RunService runs) {
         this.runs = runs;
         this.saved = saved;
@@ -179,6 +181,7 @@ public class ChatService {
         this.labels = labels;
         this.config = config;
         this.llm = llm;
+        this.budget = budget;
         this.chats = chats;
         this.stored = stored;
         this.idempotency = idempotency;
@@ -291,7 +294,10 @@ public class ChatService {
         return new History(session, messages.subList(Math.max(0, messages.size() - limit), messages.size()));
     }
 
-    public ChatMessage send(ChatMessageCreateRequest request) {
+    public record Sent(ChatMessage message, org.egov.hcm.report.model.AiBudget budget) {
+    }
+
+    public Sent send(ChatMessageCreateRequest request) {
         Identity identity = Identity.of(request.getRequestInfo(), request.getTenantId());
         boolean typed = request.getText() != null && !request.getText().isBlank();
         if (typed == (request.getReply() != null)) {
@@ -303,7 +309,7 @@ public class ChatService {
                 .reply(request.getReply())));
         var first = chats.turn(session.id(), request.getIdempotencyKey());
         if (first.isPresent()) {
-            return replayed(first.get(), hash);
+            return sent(scope, session, replayed(first.get(), hash));
         }
         if (closed(session)) {
             throw new ReportException(ErrorCode.SESSION_CLOSED, "This chat was closed because it was not used for a while.",
@@ -330,6 +336,12 @@ public class ChatService {
                     ErrorCode.ASSISTANT_UNAVAILABLE, List.of(), Map.of("cause", e.getMessage()));
             throw new ReportException(ErrorCode.ASSISTANT_UNAVAILABLE, "The assistant is not available right now.",
                     "You can still use the report catalogue.", Map.of());
+        } catch (ReportException e) {
+            if (e.code() == ErrorCode.AI_QUOTA_EXCEEDED) {
+                audit.record(scope, AuditAction.CHAT_TURN, ObjectTypeEnum.CHAT_SESSION, session.id().toString(), OutcomeEnum.FAILED,
+                        ErrorCode.AI_QUOTA_EXCEEDED, List.of(), Map.of("limit", e.params().get("limit")));
+            }
+            throw e;
         }
         Outcome reached = outcome;
         String tool = replies.isEmpty() ? ChatTools.ANSWER : String.valueOf(replies.getLast().tool());
@@ -348,10 +360,19 @@ public class ChatService {
             return true;
         }));
         if (!added) {
-            return replayed(chats.turn(session.id(), request.getIdempotencyKey()).orElseThrow(), hash);
+            return sent(scope, session, replayed(chats.turn(session.id(), request.getIdempotencyKey()).orElseThrow(), hash));
         }
         record(scope, session, turn);
-        return outcome.message();
+        return sent(scope, session, outcome.message());
+    }
+
+    private Sent sent(ResolvedScope scope, Session session, ChatMessage message) {
+        return new Sent(message, budget.today(caller(scope, session, null)));
+    }
+
+    private static Caller caller(ResolvedScope scope, Session session, String turnKey) {
+        return new Caller(scope.tenantId(), scope.contextId(), UUID.fromString(scope.userUuid()), scope.role().role(), scope.scopeKey(),
+                session.id(), turnKey, 0, null);
     }
 
     public Instant expiresAt(Session session) {
@@ -392,8 +413,7 @@ public class ChatService {
         facts.put("pastReports", described(scope, session, past));
         List<Map<String, Object>> found = new ArrayList<>();
         List<String> problems = new ArrayList<>();
-        Caller caller = new Caller(scope.tenantId(), scope.contextId(), UUID.fromString(scope.userUuid()), scope.role().role(), scope.scopeKey(), session.id(),
-                turnKey, 0, null);
+        Caller caller = caller(scope, session, turnKey);
         for (int round = 0; round < settings.rounds(); round++) {
             facts.put("areasFound", found);
             facts.put("problems", problems);

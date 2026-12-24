@@ -14,7 +14,8 @@ public record RoleAccess(
         @JsonProperty(required = true) List<String> templates,
         @JsonProperty(required = true) Boolean personalData,
         @JsonProperty(required = true) HistoryVisibility historyVisibility,
-        @JsonProperty(required = true) List<Feature> features) {
+        @JsonProperty(required = true) List<Feature> features,
+        Long aiDailyTokens) {
 
     public static final String ANY = "*";
 
@@ -26,7 +27,7 @@ public record RoleAccess(
     }
 
     public RoleAccess withoutPersonalData() {
-        return new RoleAccess(role, scopeLevel, templates, false, historyVisibility, features);
+        return new RoleAccess(role, scopeLevel, templates, false, historyVisibility, features, aiDailyTokens);
     }
 
     public List<Template> allowed(Collection<Template> all) {
@@ -56,6 +57,9 @@ public record RoleAccess(
         if (!missing.isEmpty()) {
             problems.add(where + ": " + String.join(", ", missing) + " must not be null");
             return problems;
+        }
+        if (aiDailyTokens != null && aiDailyTokens < 0) {
+            problems.add(where + ": aiDailyTokens must not be negative");
         }
         if (hierarchy.level(scopeLevel).isEmpty()) {
             problems.add(where + ": scopeLevel " + scopeLevel + " is not in the boundary hierarchy");

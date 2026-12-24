@@ -68,7 +68,7 @@ public class ScopeResolver {
 
     // For background work that has no user: whole campaigns, without personal data.
     public List<ResolvedScope> campaigns(String tenantId) {
-        RoleAccess system = new RoleAccess("SYSTEM", boundaryType(1), List.of(RoleAccess.ANY), false, HistoryVisibility.OWN, List.of());
+        RoleAccess system = new RoleAccess("SYSTEM", boundaryType(1), List.of(RoleAccess.ANY), false, HistoryVisibility.OWN, List.of(), null);
         return port.campaigns(tenantId).stream().map(context -> {
             int level = context.roots().stream().mapToInt(List::size).min().orElse(1);
             List<String> codes = context.roots().stream().map(List::getLast).distinct().sorted().toList();

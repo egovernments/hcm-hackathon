@@ -3,6 +3,9 @@
     "warnRows": 200000,
     "previewSampleRows": 5,
     "downloadLinkLifetime": "PT15M",
-    "runExecutorThreads": 4
+    "runExecutorThreads": 4,
+    "aiDailyTokens": 2000000,
+    "aiSessionTurns": 200,
+    "aiTenantMonthlyCostUsd": 200
   }
 ]

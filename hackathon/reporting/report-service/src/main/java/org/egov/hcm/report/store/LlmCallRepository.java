@@ -42,4 +42,17 @@ public class LlmCallRepository {
                 .update();
         return id;
     }
+
+    public long tokensSince(String tenantId, UUID userUuid, Instant from) {
+        return jdbc.sql("""
+                SELECT coalesce(sum(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens), 0) FROM llm_call
+                WHERE tenant_id = :tenant AND user_uuid = :user AND created_at >= :from
+                """)
+                .param("tenant", tenantId).param("user", userUuid).param("from", Db.ts(from)).query(Long.class).single();
+    }
+
+    public long costSince(String tenantId, Instant from) {
+        return jdbc.sql("SELECT coalesce(sum(cost_micro_usd), 0) FROM llm_call WHERE tenant_id = :tenant AND created_at >= :from")
+                .param("tenant", tenantId).param("from", Db.ts(from)).query(Long.class).single();
+    }
 }
