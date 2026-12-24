@@ -89,6 +89,33 @@ describe("Globe", () => {
     expect(onHover).toHaveBeenLastCalledWith(null);
   });
 
+  it("draws only while it can be seen", () => {
+    const real = window.IntersectionObserver;
+    let see;
+    window.IntersectionObserver = class {
+      constructor(tell) {
+        see = (isIntersecting) => tell([{ isIntersecting }]);
+      }
+      observe() {}
+      disconnect() {}
+    };
+    // Cancelled frames must not run, as in a browser.
+    const cancel = window.cancelAnimationFrame;
+    window.cancelAnimationFrame = () => {
+      frames = [];
+    };
+    const { unmount } = renderGlobe();
+    expect(frames).toHaveLength(0);
+    act(() => see(true));
+    act(() => runFrames(2));
+    expect(frames).toHaveLength(1);
+    act(() => see(false));
+    expect(frames).toHaveLength(0);
+    unmount();
+    window.IntersectionObserver = real;
+    window.cancelAnimationFrame = cancel;
+  });
+
   it("shows the tip for the country in focus", () => {
     renderGlobe({ hover: "AAA" });
     expect(screen.getByText("tip AAA")).toBeInTheDocument();

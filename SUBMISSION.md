@@ -4,7 +4,7 @@ Team Exception Handlers. Use case 1. Branch: `exception-handlers`.
 
 One calendar for the health campaigns of every organisation, whichever tool they plan in. When two campaigns land in the same districts at nearly the same time, it says so, shows why, and lets the two teams agree what to do.
 
-_Last updated: 23 December 2026. What works and what is planned are kept apart._
+_Last updated: 24 December 2026. What works and what is planned are kept apart._
 
 ## The problem
 
@@ -19,7 +19,7 @@ District health officers are the second reader. They never log in: the calendar 
 ## What is different
 
 - **A score anyone can check by hand:** place 40, dates 30, campaign type 30. Every flag shows its own sum. Fixed rules decide, not AI.
-- **Both teams have to agree** before two campaigns are marked as combined.
+- **Both teams have to agree** before two campaigns are marked as combined. The service checks this; the website has no button for it yet, there a team writes to the other one.
 - **Medicine rounds move together.** When new dates fall on a medicine round, the assistant shows every later round of that series that would start later if that team waits, and by how many days.
 - **It offers a way out.** When new dates overlap, one click gives the nearest dates, before and after, on which the calendar finds no overlap, and puts them in the form.
 - **It never blocks anyone.** If the calendar is down, the campaign is still created in HCM.
@@ -112,7 +112,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://console-exceptionhandlers.hack.
 
 ## The ten baseline items
 
-"Works" is used only for what was run on 22 to 24 December 2026. On 24 December the service's 388 unit tests and 128 Postman requests, the website's 659 tests and the assistant's 134 tests passed, and the steps above were run on an empty database.
+"Works" is used only for what was run on 22 to 24 December 2026. On 24 December the service's 388 unit tests and 128 Postman requests, the website's 660 tests and the assistant's 134 tests passed, and the steps above were run on an empty database.
 
 | # | Item | State | How to see it, or what is missing |
 |---|---|---|---|
@@ -150,8 +150,38 @@ flowchart LR
 
 **Data:** the sample campaigns are made up and say "(sample)" in their organisation's name, and no sandbox data was copied. Keys and passwords come from environment variables.
 
+## Messy data
+
+| What comes in | What happens |
+|---|---|
+| A place name spelled differently ("Torro" for Toro) | It is matched to the area list, and the match is recorded |
+| A place that is not on the area list | It is never guessed: the campaign is refused with the reason, or the place waits for an administrator |
+| A place that is taken out of the area list later | The campaign keeps the places it was saved with |
+| The same campaign sent twice, or the same file again | One record is updated, or the row is reported as already in the calendar |
+| Cancelled, failed or completed campaigns | They are not checked for overlaps |
+| An end date before the start date, or a missing type | Refused, with every problem named at once |
+
+## People's data
+
+- About campaigns, only facts are stored: type, dates, places and organisation. There is nothing about the people a campaign reaches, not even as counts, so there are no small numbers to hide.
+- About users, only what they give: a partner's Google name and email with their organisation, and a follower's email, which is removed if they do not confirm it.
+- HCM Console does not send the user's name, phone or email.
+- The usage page counts actions a day, not visitors. The chat takes names, emails and phone numbers out of a question before it is saved or sent to Claude.
+- The website uses Google Analytics to count visits, with advertising switched off.
+- The automatic overlap email gives each owner the other team's organisation and contact address, so that they can talk.
+
+## Another state or country
+
+- Places come from HCM's own boundary export, or from OpenStreetMap when there is none.
+- The compared level, the 14 days, the weights and the limits are settings per country.
+- Campaign types, statuses and the other lists are files in the MDMS shape, each with a schema (`shared-health-campaign-calendar/master-data`).
+
 ## Known gaps
 
+- The lists in the MDMS shape are built into the website. They are not read from an MDMS service yet.
+- Test campaigns are not recognised as such: somebody has to delete them.
+- The sample campaigns are the only made-up part. The sandbox shows what its users have added.
+- On a slow phone connection the first page takes long to load, mostly because of the size of the DIGIT UI library (about 2.4 MB). Lighthouse on 24 December, phone: accessibility 100, best practices 100, performance 34.
 - The whole period between first and last day counts as busy, even when teams work only some of those days.
 - A draft campaign can still be found by the service's search. It is never compared with others and raises no flag, and the website hides it.
 - Days are cut in one time zone for the whole service (`CALENDAR_TIMEZONE`, UTC unless set).
@@ -176,5 +206,5 @@ flowchart LR
 | The website, its screens and start commands | `shared-health-campaign-calendar/frontend/README.md` |
 | The chat assistant and the usage page | `shared-health-campaign-calendar/assistant/README.md` |
 | All calls ready to run | `postman/campaign-calendar.postman_collection.json` in that folder |
-| Scope, user journeys and research | `shared-health-campaign-calendar/design-docs` |
+| High-level and low-level design, scope, user journeys and research | `shared-health-campaign-calendar/design-docs` |
 | How HCM Console shares a campaign | `DIGIT-Frontend/health/micro-ui-react19/web/packages/modules/campaign-manager/src/utils/campaignCalendar.js` |

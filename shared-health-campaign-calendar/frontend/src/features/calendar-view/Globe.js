@@ -12,6 +12,7 @@ import { useCalendarText } from "./text";
 
 const HOME = [-18, -6]; // faces Africa
 const SPEED = 7; // degrees a second
+const FRAME_MS = 1000 / 30; // drawing every country more often than this only keeps a phone busy
 
 const prefersReducedMotion = () =>
   typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -53,6 +54,11 @@ const Globe = ({ world, countries, info, picked, hover, onHover, onPick, tip, tu
     const grat = geoGraticule10();
 
     const frame = (now) => {
+      // A little early is fine, so a 60 Hz screen draws every second time and not every third.
+      if (now - last < FRAME_MS - 4) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const st = state.current;
@@ -177,7 +183,17 @@ const Globe = ({ world, countries, info, picked, hover, onHover, onPick, tip, tu
       }
       raf = requestAnimationFrame(frame);
     };
-    raf = requestAnimationFrame(frame);
+    // On a phone the globe is below the first screen: it is only drawn while it can be seen.
+    const start = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(frame);
+    };
+    const io =
+      typeof IntersectionObserver === "function"
+        ? new IntersectionObserver((entries) => (entries[entries.length - 1].isIntersecting ? start() : cancelAnimationFrame(raf)))
+        : null;
+    if (io) io.observe(cv);
+    else start();
 
     const toLonLat = (e) => {
       const b = cv.getBoundingClientRect();
@@ -271,6 +287,7 @@ const Globe = ({ world, countries, info, picked, hover, onHover, onPick, tip, tu
     return () => {
       cancelAnimationFrame(raf);
       ro?.disconnect();
+      io?.disconnect();
       cv.removeEventListener("pointerdown", down);
       cv.removeEventListener("pointermove", move);
       cv.removeEventListener("pointerup", up);
