@@ -108,7 +108,8 @@ https://spare1.hack.digit.org (no sign-in needed; it shows counts from the share
 
 ## Demo video and deck
 - Demo video (3-5 min, link): https://drive.google.com/file/d/1_hb2zcYQ4hV8Ks7Zd9eHjstIDcL5c4J0/view?usp=sharing (4 min 42 s, open to anyone with the link)
-- Slide deck (link, and/or a PDF/PPTX in `submission/`): https://claude.ai/artifact/96GQvADdZd391WX1U49zvG (eight slides; it opens for the people it is shared with, and the video plays on its last slide)
+- Slide deck (link, and/or a PDF/PPTX in `submission/`): [submission/six-pm-sharp-deck.pdf](submission/six-pm-sharp-deck.pdf), eight slides. The live deck is at https://claude.ai/artifact/96GQvADdZd391WX1U49zvG (it opens for the people it is shared with, and the video plays on its last slide).
+- Screenshots of the six journey steps, on sample data: [submission/screens/](submission/screens/)
 
 ## Assumptions & gaps
 The five that matter. The full list is in [six-pm-sharp/docs/known-gaps.md](six-pm-sharp/docs/known-gaps.md), and what is mocked is under "Mocked parts, marked".
