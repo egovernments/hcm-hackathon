@@ -13,7 +13,7 @@ One file, [`policy.yaml`](policy.yaml), says who may do and see what. **It is th
 ./access who HCMDEMO.district      what one person may see and do
 ```
 
-`--tool superset,clickhouse` and `--tenant CODE` limit plan, apply and check; test takes `--tool` only. Unit tests: `npm test`. More tests are in `matrix/`: `saved-items.mjs` (other people's reports, schedules and drafts by address; it makes one report and one schedule and deletes both), `expired.mjs`, `whole-answers.mjs`, `as-partner.mjs`.
+`--tool superset,clickhouse` and `--tenant CODE` limit plan, apply and check; test takes `--tool` only. Unit tests: `npm test`. More tests are in `matrix/`: `saved-items.mjs` (other people's reports, schedules and drafts by address; it makes one report and one schedule and deletes both), `expired.mjs`, `whole-answers.mjs`, `as-partner.mjs`. For a trial copy with real sign-ins only: `warehouse.mjs` (who may ask the warehouse) and `way-back.mjs` (where a sign-in leads); `TRIAL_ID` is the path of an `identity` command such as `platform/identity/identity`.
 
 | User service | What |
 |---|---|
