@@ -148,7 +148,7 @@ export const RULES = [
     nearMisses: [19, 18, 18, 17, 16, 15, 15, 14],
   }),
   rule("R-LOAD-01", {
-    version: 3,
+    version: 6,
     signal: "worker_stock",
     params: {},
     when: [gt("given_over_received_pct", 5), gte("packs", 10)],
@@ -175,7 +175,7 @@ export const RULES = [
     nearMisses: [2.5, 2, 1.5],
   }),
   rule("R-HOURS-01", {
-    version: 1,
+    version: 7,
     signal: "worker_deliveries",
     params: { start_hour: 9, end_hour: 17 },
     when: [gt("deliveries_outside_hours", 0)],
@@ -202,7 +202,7 @@ export const RULES = [
     nearMisses: [18, 15, 12],
   }),
   rule("R-DUP-01", {
-    version: 7,
+    version: 8,
     signal: "child_results",
     params: {},
     when: [gt("repeats", 0)],
@@ -229,7 +229,7 @@ export const RULES = [
     nearMisses: [19, 17, 15],
   }),
   rule("R-AGE-01", {
-    version: 2,
+    version: 3,
     signal: "age_changes",
     params: { minutes_before: 10, tolerance_months: 1 },
     when: [gt("children_changed", 4)],

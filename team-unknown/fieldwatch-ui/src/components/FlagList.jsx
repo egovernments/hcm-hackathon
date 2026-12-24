@@ -2,7 +2,7 @@ import { Link, useHref, useNavigate } from "react-router-dom";
 import { SeverityTag, StatusTag, Loader, ErrorState } from "./ui.jsx";
 import { EmptyFlags } from "./EmptyFlags.jsx";
 import { Pager } from "./Pager.jsx";
-import { areaShort, formatDateTime, plural, timerFor } from "../utils/format.js";
+import { areaShort, formatHappened, plural, timerFor } from "../utils/format.js";
 import { BECAUSE, LEVELS, OPEN_STATUSES, RULE_INFO, rowLabel } from "../utils/constants.js";
 import "../styles/agent.css";
 
@@ -95,7 +95,7 @@ function FlagRow({ item, now, tz, me, nameOf }) {
     <tr className={item.severity === "high" ? "alert" : undefined} onClick={openFlag}>
       <td data-label="Flag">
         <b className="fw-num">#{item.id}</b>
-        <span className="sub">{formatDateTime(item.eventAt, tz)}</span>
+        <span className="sub">{formatHappened(item.eventAt, tz)}</span>
       </td>
       <td data-label="Description" className="issue">
         <b>{item.title}</b>

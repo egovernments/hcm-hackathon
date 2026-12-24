@@ -135,16 +135,16 @@ export const CHECKS = {
  */
 export const RULE_INFO = {
   "R-RATE-01": { check: "delivery_rate", title: "Visits recorded faster than a person can make them", severity: "high", unit: "deliveries in 10 min", enabled: true },
-  "R-LOAD-01": { check: "load_mismatch", title: "Worker gave out more than they received", severity: "high", unit: "% more given out or returned than received", enabled: true },
+  "R-LOAD-01": { check: "load_mismatch", title: "Worker gave out more than they received", severity: "low", unit: "% more given out or returned than received", enabled: true },
   "R-LOAD-02": { check: "load_mismatch", title: "Leftover stock never came back", severity: "medium", unit: "% of received stock neither given out nor returned", enabled: true },
   "R-LOAD-03": { check: "unconfirmed_shipment", title: "Stock sent, but nobody confirmed it arrived", severity: "medium", unit: "days since the stock was sent", enabled: true },
-  "R-HOURS-01": { check: "outside_hours", title: "Visits recorded outside working hours", severity: "medium", unit: "deliveries outside 09:00 to 17:00", enabled: true },
+  "R-HOURS-01": { check: "outside_hours", title: "Visits recorded outside working hours", severity: "high", unit: "deliveries outside 09:00 to 17:00", enabled: true },
   "R-SYNC-01": { check: "late_sync", title: "Worker's records missing for a day or more", severity: "medium", unit: "hours the records were off the server", enabled: true },
   "R-SKIP-01": { check: "coverage_gap", title: "Families in this area may have been missed", severity: "medium", unit: "% of the expected visits with no record", enabled: true },
-  "R-DUP-01": { check: "duplicate_beneficiary", title: "Child given the medicine twice in the same round", severity: "low", unit: "repeats in one day", enabled: true },
+  "R-DUP-01": { check: "duplicate_beneficiary", title: "Child given the medicine twice in the same round", severity: "high", unit: "repeats in one day", enabled: true },
   "R-STRENGTH-01": { check: "two_strengths", title: "Child given two different strengths in the same round", severity: "high", unit: "records with another strength in one day", enabled: true },
   "R-SPOT-01": { check: "one_spot", title: "Many homes recorded without moving", severity: "medium", unit: "homes recorded at one spot", enabled: true },
-  "R-AGE-01": { check: "age_change", title: "Ages changed just before the medicine was given", severity: "high", unit: "children whose age was changed", enabled: true },
+  "R-AGE-01": { check: "age_change", title: "Ages changed just before the medicine was given", severity: "low", unit: "children whose age was changed", enabled: true },
   "R-COUNT-01": { check: "store_count", title: "Stock on the shelf does not match the records", severity: "medium", unit: "packs between the count and the records", enabled: true },
 };
 /** Filter options when the rules list is not available. */

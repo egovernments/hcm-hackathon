@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { conditionText, fillHours, formatDateTime, formatEvidence, paramValue, ruleChanges, ruleSentence, safeEvidence } from "../src/utils/format.js";
+import { conditionText, fillHours, formatDateTime, formatEvidence, formatHappened, isWholeDay, paramValue, ruleChanges, ruleSentence, safeEvidence } from "../src/utils/format.js";
 
 test("private or nested evidence is held back, known counts are not", () => {
   const { shown, hidden } = safeEvidence({
@@ -9,6 +9,15 @@ test("private or nested evidence is held back, known counts are not", () => {
   expect(shown.map(([key]) => key)).toEqual(["deliveries", "households_visited", "new_count", "linked"]);
   expect(hidden).toBe(5);
   expect(safeEvidence(null)).toEqual({ shown: [], hidden: 0 });
+});
+
+test("a check of the whole day shows its day, not midnight of the next one", () => {
+  const midnight = Date.parse("2026-06-12T18:30:00Z"); // 13 June 00:00 in India, the end of 12 June
+  expect(formatHappened(midnight, "Asia/Kolkata")).toBe("12 Jun, whole day");
+  expect(isWholeDay(midnight, "Africa/Lagos")).toBe(false);
+  expect(formatHappened(midnight + 1733, "Asia/Kolkata")).toBe("13 Jun, 00:00"); // a real visit just after midnight
+  expect(formatHappened(midnight - 60000, "Asia/Kolkata")).toBe("12 Jun, 23:59");
+  expect(formatHappened(null)).toBe("–");
 });
 
 test("hours without deliveries come back as zero", () => {

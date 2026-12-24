@@ -215,7 +215,8 @@ One class, `ConfiguredSignal`, runs every file in `resources/signals`. A file ha
 
 - **Nothing is deleted.** The database refuses to delete a version or to change its content. To go back, save the older content as
   a new version. A flag that somebody opened keeps the version that raised it. One
-  that nobody opened yet gets the numbers and the limit of the new version, as long as it is still over that limit.
+  that nobody opened yet gets the numbers, the limit and the severity of the new version, as long as it is still over that limit.
+  With another severity its deadlines start again.
 - **`rules.yaml` is the starting set.** At each start the engine adds rules it does not know and versions higher than the stored
   ones. In every other case the stored version wins, and the log says so.
 - **The AI layer may only suggest.** It calls `RuleService.draft` with `ProposedBy.AI`. A person approves.
