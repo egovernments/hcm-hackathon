@@ -345,6 +345,9 @@ Postgres holds the user-owned state. Flyway applies `src/main/resources/db/migra
 | `report.query.coverage.beneficiary-type` | `REPORT_QUERY_COVERAGE_BENEFICIARY_TYPE` | `INDIVIDUAL`, the target rows that count |
 | `report.query.tables.household-distribution` | `REPORT_QUERY_TABLES_HOUSEHOLD_DISTRIBUTION` | `unifyhack_workspace.rpt_household_distribution`, deliveries for the `household_coverage` builder |
 | `report.query.tables.registration-cells` | `REPORT_QUERY_TABLES_REGISTRATION_CELLS` | `unifyhack_workspace.rpt_registration_location_cells`, location squares for the `registration_anomalies` builder |
+| `report.questions.max` | `REPORT_QUESTIONS_MAX` | `3`, most questions a preview carries; `0` turns them off |
+| `report.questions.max-options` | `REPORT_QUESTIONS_MAX_OPTIONS` | `12`, a cycle, product or role is only asked about when there are no more than this many (at most 20) |
+| `report.questions.behind-percent` | `REPORT_QUESTIONS_BEHIND_PERCENT` | `80`, the limit of "only the areas that are behind" |
 
 Spec resolution (`core.spec.SpecResolver`) turns a `ReportSpec` and the caller's `ResolvedScope` into an immutable `ResolvedSpec`:
 
