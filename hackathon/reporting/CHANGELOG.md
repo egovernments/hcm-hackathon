@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report summaries
+- The summary names the largest gap to the target and counts the areas far from the rest.
+- Fixed: a report filtered on a figure no longer claims an "overall" value, a threshold count or a trend.
+- Fixed: a model reply that asks a question or only repeats the numbers is no longer used as the summary.
 ### Report file names and PDF heading
 - File names carry the campaign's name and the date of the request instead of the campaign's id.
 - A PDF says under its title which campaign, areas, filters and date it covers, on every part.
