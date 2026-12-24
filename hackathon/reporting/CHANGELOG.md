@@ -4,6 +4,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report notifications across the dashboard
+- A new notification shows by itself on every dashboard page, and as a desktop message where the user allowed it. Several at once are one summary; none names a report or a figure.
+- Desktop messages are asked for only after a click: once under "report started", and in the notification list.
+- What was there on the first load is not announced. The list is asked for at the interval the service gives, and more often while a report just asked for is being made.
+- "Open" on a notification leads to its report.
 ### Submission
 - `SUBMISSION.md`: what works, the gaps, assumptions, next steps and who did what.
 - MIT licence for this folder, and a README that describes the current state.
