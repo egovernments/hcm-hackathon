@@ -982,6 +982,32 @@
 }
 .ra-thread .ra-bubble {
   flex: none;
+  white-space: pre-wrap;
+}
+.ra-asks {
+  flex: none;
+}
+/* Each choice made is a button that changes it. */
+.ra .ra-made {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ra .ra-made button {
+  border: 1px solid #505a5f;
+  border-radius: 1rem;
+  background: #fff;
+  color: #363636;
+  font: inherit;
+  padding: 0.25rem 0.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+.ra .ra-made button:hover {
+  border-color: #c84c0e;
 }
 .ra-tags {
   display: flex;
