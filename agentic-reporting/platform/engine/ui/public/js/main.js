@@ -81,7 +81,7 @@ function ended() {
   const typed = view?.draft?.() ?? null, accounts = real(); leave({ hash: location.hash, person: me?.person.id, draft: typed }); whenEnded(null); wipe(); over = true;
   if (!accounts) return void begin();
   if (!typed && document.visibilityState === "visible" && mayGo()) return location.replace(signInLink("/auth/login"));
-  alone("Your sign-in has ended", h("p", null, typed ? "What you typed is kept. It comes back when you sign in again with the same account." : "Please sign in again to go on."), h("div", null, signIn("/auth/login")));
+  alone("Your sign-in has ended", h("p", null, typed ? "What you entered is kept. It comes back when you sign in again with the same account." : "Please sign in again to go on."), h("div", null, signIn("/auth/login")));
 }
 const mark = (m) => JSON.stringify([m.person.id, m.person.role, m.person.place ?? null]);
 /** Is it still the same person? Asked when the tab comes back into view and when a lost connection returns. Only a clear answer changes anything: not reachable or 503 is none. */

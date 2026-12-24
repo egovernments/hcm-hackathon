@@ -2,6 +2,7 @@
 import { h, set, say, card, alertBox, icon, newKey } from "./dom.js";
 import { post } from "./api.js";
 import { longPlace } from "./words.js";
+import { entered } from "./session.js";
 import { typedHint } from "./typed.js";
 
 const MAX = 1000;
@@ -51,5 +52,6 @@ export function capture(root, { me, draft }) {
     me.places.length ? h("div", { class: "split" }, card(form),
       card(h("h2", { class: "dg-h3" }, "Or start from an example"), h("div", { class: "examples" }, EXAMPLES.map(([label, words]) => h("button", { class: "dg-btn", type: "button", onclick: () => { text.value = words; key = newKey(); length(); text.focus(); } }, label)))))
       : card(h("p", { class: "dg-empty" }, "Your role can read messages, but not send any.")));
-  return { draft: () => (text.value.trim() ? { text: text.value, place: where.value, channel: new FormData(form).get("channel"), key } : null) };
+  const state = () => ({ text: text.value, place: where.value, channel: new FormData(form).get("channel"), key }), first = draft ? null : state();
+  return { draft: () => entered(state(), first) };
 }

@@ -4,6 +4,7 @@ import { get, post } from "./api.js";
 import { longPlace, Who, verb } from "./words.js";
 import { nextStep } from "./sending.js";
 import { typedHint } from "./typed.js";
+import { entered } from "./session.js";
 
 /** The way to the form, for whoever may propose something. It stays away for everybody else, and if the engine doesn't answer. */
 export function proposeLink(chain) {
@@ -24,7 +25,7 @@ export function verdict(v) {
 }
 
 export function propose(root, { draft }, chain) {
-  let alive = true, options = null, key = draft?.key ?? newKey(), busy = false, timer, asked = 0, now = null;
+  let alive = true, options = null, first = null, key = draft?.key ?? newKey(), busy = false, timer, asked = 0, now = null;
   const back = chain ? "#/story/" + encodeURIComponent(chain) : "#/live", box = h("div");
   set(root, h("nav", { class: "dg-crumbs", "aria-label": "You are here" }, h("ol", null, h("li", null, h("a", { href: "#/live" }, "Live")), chain && h("li", null, h("a", { href: back }, "One story")), h("li", { "aria-current": "page" }, "Propose an action"))),
     h("div", { class: "page-head" }, h("h1", { class: "dg-title", tabindex: "-1" }, "Propose an action"), h("p", { class: "dg-lead" }, chain ? "It becomes part of this story. You choose what should happen, not the AI." : "You choose what should happen, not the AI. The same rules hold as for the agents.")), box);
@@ -87,16 +88,18 @@ export function propose(root, { draft }, chain) {
     h("div", { class: "dg-field" }, h("label", { class: "dg-label", for: "text" }, "In your words"), text, h("div", { class: "under" }, typedHint("hint", true), left)),
     what, h("div", { class: "send-row" }, send, h("a", { class: "dg-link", href: back }, "Cancel")), said);
 
+  const state = () => ({ text: text.value, action: action.value, place: where.value, to: to.value, hours: hours.value, key });
+  let ready = false;
   async function load() {
     set(box, card(h("p", { class: "dg-empty", role: "status" }, "Loading what you can propose…")));
     try {
       options = await get(optionsFor(chain)); if (!alive) return;
       if (!options.actions?.length) return void set(box, card(h("p", { class: "dg-empty" }, "Your role can read what happens, but not propose anything."), h("div", null, h("a", { class: "dg-btn", href: back }, "Back"))));
-      set(box, h("section", { class: "dg-card by-hand" }, form)); fill(action, options.actions.map((a) => [a.id, a.label]), draft?.action); if (draft?.text) text.value = draft.text; places(null, { ...draft, place: draft?.place ?? (chain ? await placeOfStory() : undefined) });
+      set(box, h("section", { class: "dg-card by-hand" }, form)); fill(action, options.actions.map((a) => [a.id, a.label]), draft?.action); if (draft?.text) text.value = draft.text; places(null, { ...draft, place: draft?.place ?? (chain ? await placeOfStory() : undefined) }); if (!draft) first = state(); ready = true;
     } catch (e) { if (alive) set(box, card(alertBox("error", "The form can't be shown", h("p", null, e.message), h("div", null, h("button", { class: "dg-btn", type: "button", onclick: load }, "Try again"))))); }
   }
   /** From a story its own place is chosen already. */
   const placeOfStory = () => get("/api/chain/" + encodeURIComponent(chain)).then((r) => r.events.find((e) => e.place)?.place, () => undefined);
   load();
-  return { end: () => { alive = false; clearTimeout(timer); }, draft: () => (text.value.trim() ? { text: text.value, action: action.value, place: where.value, to: to.value, hours: hours.value, key } : null) };
+  return { end: () => { alive = false; clearTimeout(timer); }, draft: () => (ready ? entered(state(), first) : draft ?? null) };
 }

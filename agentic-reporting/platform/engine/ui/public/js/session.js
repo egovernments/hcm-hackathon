@@ -11,6 +11,8 @@ const read = (store) => { try { return JSON.parse(store.getItem(SLOT)) ?? {}; } 
 export function mayGo(store = own(), now = Date.now()) {
   try { const last = Number(store.getItem(WENT)); if (last && now - last < 300000) return false; store.setItem(WENT, String(now)); return store.getItem(WENT) === String(now); } catch { return false; }
 }
+/** What a form hands over when the page has to leave: everything entered, with or without a text. null as long as it stands as it was opened. */
+export const entered = (now, first) => (Object.keys(now).some((k) => k !== "key" && now[k] !== first?.[k]) ? now : null);
 /** Without a person (nobody is signed in) an earlier draft stays, only the page is new. */
 export function leave({ hash, person, draft }, store = own()) {
   const next = person ? { hash, person, draft: draft ?? null } : { ...read(store), hash: hash || read(store).hash };

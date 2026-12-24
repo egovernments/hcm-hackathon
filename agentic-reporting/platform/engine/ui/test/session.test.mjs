@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inside, signInLink, mayGo, leave, comeBack } from "../public/js/session.js";
+import { inside, signInLink, mayGo, leave, comeBack, entered } from "../public/js/session.js";
 import { call, whenEnded } from "../public/js/api.js";
 import { serve } from "../dev/mock.mjs";
 
@@ -15,6 +15,12 @@ test("the page and typed text come back once, and the text only to the same pers
   leave({ hash: "#/send", person: "a", draft: { text: "x" } }, s); assert.deepEqual(comeBack("b", s), { hash: null, draft: null }, "somebody else gets nothing");
   leave({ hash: "#/live", person: undefined }, s); assert.equal(comeBack("b", s).hash, "#/live", "a link opened before anybody signed in");
   leave({ hash: "javascript:x", person: "a" }, s); assert.equal(comeBack("a", s).hash, null); assert.deepEqual(comeBack("a", null), { hash: null, draft: null });
+});
+test("a choice without a text is kept too, and a form as it was opened holds nobody up", () => {
+  const first = { text: "", action: "a", place: "p", to: "", hours: "", key: "1" };
+  assert.equal(entered({ ...first }, first), null); assert.equal(entered({ ...first, key: "2" }, first), null, "a new key alone is nothing a person entered");
+  for (const more of [{ action: "b" }, { place: "q" }, { text: "x" }, { hours: "4" }]) assert.deepEqual(entered({ ...first, ...more }, first), { ...first, ...more });
+  assert.deepEqual(entered({ ...first }, null), first, "what came back once is kept again");
 });
 test("going to sign in by itself can't become a loop", () => {
   const s = shelf(); assert.equal(mayGo(s, 1e6), true); assert.equal(mayGo(s, 1e6 + 1000), false); assert.equal(mayGo(s, 1e6 + 299000), false); assert.equal(mayGo(s, 1e6 + 300001), true); assert.equal(mayGo(null, 1), false);
