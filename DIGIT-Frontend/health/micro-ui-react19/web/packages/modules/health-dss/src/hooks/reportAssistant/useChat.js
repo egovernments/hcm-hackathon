@@ -71,7 +71,9 @@ const useChat = (client, { tenantId, contextId }, locale) => {
     setBusy(false);
   };
 
-  return { lines, suggestions, busy, error, restarted, open, restart, send, closedPreview, setClosedPreview };
+  const clearError = () => setError(null);
+
+  return { lines, suggestions, busy, error, clearError, restarted, open, restart, send, closedPreview, setClosedPreview };
 };
 
 export default useChat;

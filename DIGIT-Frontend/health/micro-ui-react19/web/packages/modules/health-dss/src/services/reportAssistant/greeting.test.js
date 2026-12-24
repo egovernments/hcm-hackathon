@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import en from "../../configs/reportAssistant/en.json";
-import { chooseGreeting, mayGreet } from "./greeting";
+import { chooseGreeting, foldWhenIdle, mayGreet } from "./greeting";
 
 const t = (key) => en[key];
 const since = Date.parse("2026-12-20T10:00:00Z");
@@ -50,4 +50,22 @@ test("it waits while a window is open, the user types or the page is hidden", ()
   expect(mayGreet(page({ hidden: true }))).toBe(false);
   expect(mayGreet(page({ dialog: {} }))).toBe(false);
   expect(mayGreet(page({ typing: true }))).toBe(false);
+});
+
+test("the greeting folds after 12 quiet seconds, counted again after it was in use", () => {
+  vi.useFakeTimers();
+  let held = false;
+  const fold = vi.fn();
+  const stop = foldWhenIdle(() => held, fold);
+  vi.advanceTimersByTime(11000);
+  held = true;
+  vi.advanceTimersByTime(30000);
+  held = false;
+  vi.advanceTimersByTime(11000);
+  expect(fold).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1000);
+  expect(fold).toHaveBeenCalledTimes(1);
+  stop();
+  expect(vi.getTimerCount()).toBe(0);
+  vi.useRealTimers();
 });

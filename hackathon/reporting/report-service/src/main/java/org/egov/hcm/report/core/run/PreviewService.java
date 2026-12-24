@@ -12,12 +12,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.egov.hcm.report.core.config.Messages;
 import org.egov.hcm.report.core.config.TemplateCatalog;
 import org.egov.hcm.report.core.config.TemplateCatalog.Column;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterRef;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterType;
 import org.egov.hcm.report.core.config.TemplateCatalog.Layout;
+import org.egov.hcm.report.core.config.TemplateCatalog.ValueOption;
 import org.egov.hcm.report.core.query.OutputColumn;
 import org.egov.hcm.report.core.run.ReportPlanner.Plan;
 import org.egov.hcm.report.core.run.ReportPlanner.SheetPlan;
@@ -79,7 +81,7 @@ public class PreviewService {
             List<Object> cells = new ArrayList<>();
             for (int i = 0; i < columns.size(); i++) {
                 cells.add(masking.mayHide(columns.get(i)) ? config.settings().personalData().mask()
-                        : sample(columns.get(i), row, i));
+                        : RunExecutor.worded(config, columns.get(i).code(), sample(columns.get(i), row, i), labels));
             }
             samples.add(cells);
         }
@@ -92,7 +94,8 @@ public class PreviewService {
 
     private Map<String, String> labels(ResolvedSpec spec, List<OutputColumn> columns) {
         try {
-            return localization.labels(spec.scope().tenantId(), spec.locale(), columns.stream().map(OutputColumn::labelCode).distinct().toList());
+            return localization.labels(spec.scope().tenantId(), spec.locale(), columns.stream().flatMap(c -> Stream.concat(Stream.of(c.labelCode()),
+                    RunExecutor.columnOptions(config, c.code()).stream().map(ValueOption::labelCode))).distinct().toList());
         } catch (ReportException e) {
             return Messages.of(spec.locale());
         }

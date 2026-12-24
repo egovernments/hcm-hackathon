@@ -51,6 +51,15 @@ export const headline = ({ rule, values = {}, boundaryCode }, nameOf, t) => {
       sentence: fill(t(RA.INSIGHTS_FORECAST), { ...values, area }),
     };
   }
+  if (rule === "STOCK_RISK" && values.balanceCount) {
+    const atRisk = values.lowCount + values.negativeCount;
+    return {
+      figure: `${atRisk}/${values.balanceCount}`,
+      caption: t(RA.INSIGHTS_CAPTION_STOCK),
+      share: (100 * atRisk) / values.balanceCount,
+      sentence: fill(t(RA.INSIGHTS_STOCK), { ...values, area }),
+    };
+  }
   return {};
 };
 

@@ -68,7 +68,7 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
     [templates.data, t],
   );
   const jobs = [
-    ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale)),
+    ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale, t)),
     ...withOpened(reports.data?.runs || [], opened).map((item) => runToJob(item, names, locale, context.features.includes("SHARE"))),
   ];
   const notifications = (inbox.data?.notifications || []).map((item) => ({
@@ -112,6 +112,7 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
   }, [opened]);
 
   const finish = (message, id) => {
+    setFailure(null);
     setChoice(null);
     setRerunning(null);
     setTab("reports");
@@ -124,6 +125,7 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
     const result = await shareWith(client, tenantId, run.id, codes);
     if (!result.failed.length && !result.unknown.length) {
       setSharing(null);
+      setFailure(null);
       setNotice(t(RA.SHARED_NOTICE));
     }
     reloadInbox();
@@ -220,7 +222,15 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
       {tab === "reports" && (
         <>
           <ErrorNote error={reports.error} onRetry={reports.reload} />
-          {sharing && <ShareForm key={sharing.id} name={sharing.name} onShare={(codes) => share(sharing, codes)} onClose={() => setSharing(null)} />}
+          {sharing && (
+            <ShareForm
+              // The table beside it has a report's id as its key too.
+              key={`share-${sharing.id}`}
+              name={sharing.name}
+              onShare={(codes) => share(sharing, codes)}
+              onClose={() => setSharing(null)}
+            />
+          )}
           <ReportsTable
             // A new report remounts the table, which clears any filter that would hide it.
             key={highlight}
@@ -244,8 +254,9 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
         onPick={setChoice}
         renderGreeting={
           reports.data && inbox.data && templates.data
-            ? ({ onClose }) => (
+            ? (saying) => (
                 <Greeting
+                  {...saying}
                   client={client}
                   context={context}
                   locale={locale}
@@ -259,15 +270,15 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
                     setHighlight(id);
                   }}
                   onTemplate={choose}
-                  onClose={onClose}
                 />
               )
             : undefined
         }
         renderChat={
           context.features.includes("CHAT")
-            ? ({ onClose, onPick }) => (
+            ? ({ onClose, onPick, greeting }) => (
                 <LiveChat
+                  greeting={greeting}
                   client={client}
                   chat={chat}
                   choices={chatChoices}
