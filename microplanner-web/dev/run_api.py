@@ -19,9 +19,11 @@ backend is changed.
 
 from __future__ import annotations
 
+import secrets
 import sys
 
 import uvicorn
+from pydantic import SecretStr
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.adapters.db.session import make_session_factory
@@ -47,6 +49,9 @@ def _hcm_tables() -> HcmTables | None:
     print("dev: reading HCM's tables (schema hcm)", flush=True)
     return tables
 
+
+if get_settings().link_secret is None:  # links of the field work until this server stops
+    get_settings().link_secret = SecretStr(secrets.token_urlsafe(32))
 
 hcm = _hcm_tables()
 

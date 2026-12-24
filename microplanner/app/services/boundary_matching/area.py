@@ -32,6 +32,10 @@ class Area:
         self._below: dict[str, Pool] = {}
 
     @property
+    def level_map(self) -> Mapping[str, str]:
+        return self._types
+
+    @property
     def codes(self) -> list[str]:
         return list(self._nodes)
 

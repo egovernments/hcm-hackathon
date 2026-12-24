@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api/client";
-import type { MasterData, Microplan } from "./api/types";
+import type { DataSource, MasterData, Microplan } from "./api/types";
 import { PlanMasterData } from "./components/Currency";
 import { ErrorNote, Spinner } from "./components/ui";
 import { Columns } from "./screens/Columns";
 import { Files } from "./screens/Files";
 import { Home } from "./screens/Home";
+import { AnswersStep } from "./screens/collect/AnswersStep";
+import { FormStep } from "./screens/collect/FormStep";
+import { WhereWeAre } from "./screens/collect/WhereWeAre";
+import { FillPage } from "./screens/fill/FillPage";
 import { FinalCheck } from "./screens/check/FinalCheck";
 import { Decisions } from "./screens/decisions/Decisions";
 import { Suggestions } from "./screens/suggestions/Suggestions";
@@ -16,21 +20,29 @@ import { FirstPlan } from "./screens/plan/FirstPlan";
 import { Setup } from "./screens/Setup";
 import { MasterDataPage } from "./screens/masterData/MasterDataPage";
 import { TryPage } from "./screens/try/TryPage";
-import { go, readHash, STEPS, type Route, type Step } from "./route";
+import { go, readHash, stepFor, stepsOf, type Route, type Step } from "./route";
 
-/** Where a plan opens: the first step that still needs the user. */
-function firstStep(plan: Microplan): Step {
+/** Where a plan opens: the first step that still needs the user. Null: ask the collection (WhereWeAre). */
+function firstStep(plan: Microplan): Step | null {
+  if (!hasNumbers(plan) && plan.data_source === "collect") return null;
   if (plan.status === "draft") return "files";
   if (plan.status === "mapping_review") return "columns";
   if (plan.status === "final") return "final";
   return "plan";
 }
 
+/** It was built at least once. */
+function hasNumbers(plan: Microplan): boolean {
+  return plan.status !== "draft" && plan.status !== "mapping_review";
+}
+
 /** Steps the backend lets the user use in this status. The plan needs a build, which needs confirmed files. */
 function openSteps(plan: Microplan): Set<Step> {
-  if (plan.status === "draft") return new Set(["files"]);
-  if (plan.status === "mapping_review") return new Set(["files", "columns", "places"]);
-  const built: Step[] = ["files", "columns", "places", "plan", "suggestions", "decisions", "check"];
+  const collects = plan.data_source === "collect";
+  if (plan.status === "draft" && !collects) return new Set(["files"]);
+  const source: Step[] = collects ? ["form", "answers"] : ["files", "columns", "places"];
+  if (!hasNumbers(plan)) return new Set(source);
+  const built: Step[] = [...source, "plan", "suggestions", "decisions", "check"];
   return new Set(plan.status === "final" ? [...built, "final"] : built);
 }
 
@@ -39,6 +51,7 @@ export function App() {
   const [plan, setPlan] = useState<Microplan | null>(null);
   const [masterData, setMasterData] = useState<MasterData | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [newSource, setNewSource] = useState<DataSource>("files");
 
   useEffect(() => {
     const onHash = () => setRoute(readHash());
@@ -77,7 +90,12 @@ export function App() {
     };
   }, [masterDataId]);
 
-  const step = route.page === "plan" && plan ? (route.step ?? firstStep(plan)) : null;
+  if (route.page === "fill") return <FillPage key={route.token} token={route.token} />;
+
+  const source = (route.page === "new" ? newSource : plan?.data_source) ?? "files";
+  const steps = stepsOf(source);
+  const wanted = route.page === "plan" && plan ? (route.step ?? firstStep(plan)) : null;
+  const step = wanted && stepFor(wanted, source);
   const open = plan ? openSteps(plan) : new Set<Step>();
 
   return (
@@ -98,9 +116,9 @@ export function App() {
         </div>
         {(route.page === "new" || step || (route.page === "try" && plan)) && (
           <nav className="steps" aria-label="Progress">
-            {STEPS.map((s, index) => {
+            {steps.map((s, index) => {
               const current = route.page === "new" ? "setup" : step;
-              const currentIndex = STEPS.findIndex((x) => x.step === current);
+              const currentIndex = steps.findIndex((x) => x.step === current);
               const usable = s.step !== "setup" && open.has(s.step) && planId;
               return (
                 <button
@@ -122,12 +140,15 @@ export function App() {
         <main>
           {route.page === "home" && <Home />}
           {route.page === "masterData" && <MasterDataPage />}
-          {route.page === "new" && <Setup />}
+          {route.page === "new" && <Setup source={newSource} onSource={setNewSource} />}
           {route.page === "overview" && <OverviewPage id={route.id} />}
           {route.page === "plan" && (
             <>
               <ErrorNote error={error} />
               {!plan && !error && <Spinner label="Opening the plan…" />}
+              {plan && !step && <WhereWeAre plan={plan} />}
+              {plan && step === "form" && <FormStep plan={plan} />}
+              {plan && step === "answers" && <AnswersStep plan={plan} area={route.area} onChange={refreshPlan} />}
               {plan && step === "files" && <Files plan={plan} onChange={refreshPlan} />}
               {plan && step === "columns" && <Columns plan={plan} onChange={refreshPlan} />}
               {plan && step === "places" && <Places plan={plan} onChange={refreshPlan} />}

@@ -110,3 +110,11 @@ def test_only_a_database_on_this_computer(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(settings, "hcm_boundary_file", FIXTURES / "boundaries.json")
     with pytest.raises(seed.SeedError, match="MP_HCM_BOUNDARY_FILE"):
         seed.local_database_url()
+
+
+def test_a_key_for_the_links_is_made_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "link_secret", None)
+    first, second = seed.link_secret(), seed.link_secret()
+    assert len(first["MP_LINK_SECRET"]) >= 32 and first != second
+    monkeypatch.setattr(get_settings(), "link_secret", SecretStr(first["MP_LINK_SECRET"]))
+    assert seed.link_secret() == {}

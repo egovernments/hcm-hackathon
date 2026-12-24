@@ -48,7 +48,7 @@ export function TryPage({
           </p>
         </div>
         <button className="q" onClick={leave}>
-          Back to {stepName(back).toLowerCase()}
+          Back to {stepName(back, plan.data_source).toLowerCase()}
         </button>
       </div>
       {open ? (

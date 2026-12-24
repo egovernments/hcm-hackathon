@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashOf, readHash, type Route } from "./route";
+import { hashOf, readHash, stepFor, stepName, stepsOf, type Route } from "./route";
 
 describe("routes", () => {
   it.each<[string, Route]>([
@@ -10,6 +10,9 @@ describe("routes", () => {
     ["#/p/mp_1/output", { page: "plan", id: "mp_1", step: "final" }],
     ["#/p/mp_1", { page: "plan", id: "mp_1", step: null }],
     ["#/p/mp_1/plan?area=loc_ha_b", { page: "plan", id: "mp_1", step: "plan", area: "loc_ha_b" }],
+    ["#/p/mp_1/answers?area=ca_1", { page: "plan", id: "mp_1", step: "answers", area: "ca_1" }],
+    ["#/fill/ca_1.1.a-b_c", { page: "fill", token: "ca_1.1.a-b_c" }],
+    ["#/fill", { page: "fill", token: "" }],
     ["#/overview", { page: "overview", id: null }],
     ["#/overview/mp_1", { page: "overview", id: "mp_1" }],
     ["#/master-data", { page: "masterData" }],
@@ -23,6 +26,7 @@ describe("routes", () => {
     const routes: Route[] = [
       { page: "home" },
       { page: "new" },
+      { page: "fill", token: "ca_1.1.a-b_c" },
       { page: "plan", id: "mp_1", step: "check" },
       { page: "plan", id: "mp_1", step: "plan", area: "loc_ha_b" },
       { page: "overview", id: null },
@@ -36,6 +40,24 @@ describe("routes", () => {
 
   it("falls back to the home page for an unknown address", () => {
     expect(readHash("#/somewhere/else")).toEqual({ page: "home" });
+    expect(readHash("#/p/mp_1/people")).toEqual({ page: "plan", id: "mp_1", step: "answers" }); // its old name
     expect(readHash("#/p/mp_1/unknown")).toEqual({ page: "plan", id: "mp_1", step: null });
+  });
+});
+
+describe("the steps", () => {
+  it("differ only in where the numbers come from", () => {
+    const names = (source: "files" | "collect") => stepsOf(source).map((s) => s.name);
+    expect(names("files").slice(0, 5)).toEqual(["Set up", "Files", "Columns", "Places", "First plan"]);
+    expect(names("collect").slice(0, 4)).toEqual(["Set up", "Form", "Answers", "First plan"]);
+    expect(names("collect").slice(3)).toEqual(names("files").slice(4));
+    expect(names("files")).toHaveLength(9);
+  });
+
+  it("leads to the answers where a plan from files leads to its files", () => {
+    expect(stepFor("columns", "collect")).toBe("answers");
+    expect(stepName("places", "collect")).toBe("Answers");
+    expect(stepFor("answers", "files")).toBe("files");
+    expect(stepFor("check", "collect")).toBe("check");
   });
 });

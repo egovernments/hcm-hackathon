@@ -141,7 +141,7 @@ function Row({ plan, name, check }: { plan: Microplan; name: string; check: Chec
       )}
       {check && !check.passed && plan.status !== "final" && (
         <button className="q small" onClick={() => go({ page: "plan", id: plan.id, step: words.fixAt })}>
-          Put it right in “{stepName(words.fixAt)}”
+          Put it right in “{stepName(words.fixAt, plan.data_source)}”
         </button>
       )}
     </li>

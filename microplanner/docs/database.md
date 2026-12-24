@@ -17,6 +17,7 @@
 > | L6 Outside data | Ch 10 `reference_dataset`, `reference_point`, `reference_value` | built |
 > | L7 Buildings | Ch 10.9 `boundary_shape`, `building` (and positions of sites, Ch 7.4) | built |
 > | L8 HCM export | no table: Ch 13.3 fills HCM's own campaign file | built |
+> | L9 Collect data | Ch 14 `form_definition`, `collection`, `collection_area`, `collection_answer` | built |
 >
 > The same example runs through every chapter: the village **Kalgoa 1** in **HA Alpha**.
 
@@ -37,6 +38,7 @@ This chapter lists them, so later chapters can point back to them.
 | **Campaign template** (fields, formulas, default rates for an LLIN campaign) | Written as `app/profiles/llin_mass_campaign.json` in the repo | **Yes, as a copy.** When the service starts, each template file is loaded into the `campaign_template` table (Chapter 1). Plans then point to a template row. |
 | **Uploaded file bytes** (the actual .xlsx / .csv) | File storage on disk (later object storage) | Databases are bad at big binary files. The DB keeps the file's details and a fingerprint (Chapter 2). |
 | **Last campaign in HCM** (households, facilities, outlines) | HCM's own tables, as above | Only what a plan needs: the households and outlines of its area, taken with every build (10.2). |
+| **Staff of HCM** (who works in which health area) | HCM's own tables, as above: `eg_hrms_jurisdiction`, `eg_hrms_employee`, `eg_user`, `eg_userrole_v1` | Only the person who is asked, for each health area: id and name (14.4) |
 | **Raw outside data** (WorldPop raster, files with buildings) | Files on the server. Households or outlines that HCM does not have: uploaded, read, not kept | These are millions of rows. We read only the part around our villages and keep households of our area only (Chapter 10). |
 
 ### 0.2 Our example: what the user brings
@@ -86,7 +88,7 @@ Here's what's messy about it. Each mess will be handled by a later chapter:
 
 ### 0.3 Ground rules for every table
 
-These hold for all 20 tables, so later chapters won't repeat them.
+These hold for all 26 tables, so later chapters won't repeat them.
 
 | Rule | What it means | Why |
 |---|---|---|
@@ -94,7 +96,7 @@ These hold for all 20 tables, so later chapters won't repeat them.
 | **`id`** | Every table has a text id: a short prefix for the table plus random hex, e.g. `mp_3f9a1c2b7d4e`, `iss_…` (the story shortens them to `mp_7f3a`) | Safe to create anywhere, and you can tell the table from the id |
 | **`microplan_id` everywhere** | Every table has it, except `campaign_template` (shared by all plans) and `microplan` itself | "Give me everything for this plan" and "delete this plan" are one query each |
 | **`created_at`** | Every table has a timestamp | Ordering and auditing |
-| **No personal data** | We need counts per place, not data about people. Real sheets do have columns with names and phone numbers: once such a column is recognised, its cells are removed (3.1). Users are stored as HCM ids, never names (D8) | Privacy |
+| **No personal data** | We need counts per place, not data about people. Real sheets do have columns with names and phone numbers: once such a column is recognised, its cells are removed (3.1). Users are stored as HCM ids, never names (D8). One agreed exception: the name of the person who answers for a health area (14.4) | Privacy |
 | **AI never writes a number** | AI only says which column or code something is; code computes every number (D2) | Every number can be traced to a file cell or a formula |
 | **Names** | Singular, snake_case, plain English (`location`, not `entities`) | Anyone can read the schema |
 
@@ -113,7 +115,8 @@ Ch 9  plan_assumption                rates and ratios used                 11
 Ch 10 reference_dataset / _point / _value   outside data                   14
 Ch 11 issue                          everything needing a decision         15
 Ch 12 change_log                     who changed what                      16
-Ch 13 integrity_check / microplan_output    final check + package          18
+Ch 13 integrity_check / microplan_output    final check + package          20
+Ch 14 form_definition, collection / _area / _answer   ask the field        24
 ```
 
 The product flow (D13) maps onto chapters like this:
@@ -121,7 +124,7 @@ The product flow (D13) maps onto chapters like this:
 | User does | Chapters |
 |---|---|
 | Names the plan, picks campaign type and boundary | 1 |
-| Uploads the file | 2–5 |
+| Uploads the file, or collects the data from the field | 2–5, or 14 |
 | (engine runs) | 6–10 |
 | Reviews issues | 11–12 |
 | Downloads the package | 13 |
@@ -220,6 +223,7 @@ Every later table hangs off this one. All the rows, numbers and issues of later 
 | `boundary_type` | text | `District` | Its level in HCM |
 | `boundary_name` | text | Test District | A copy for display only. HCM stays the owner; the code is what counts |
 | `status` | enum | `draft` | See below |
+| `data_source` | enum | `files` | `files`: the user uploads them (Ch 2–6). `collect`: the field answers a form (Ch 14). Chosen once, with the plan |
 | `level_map` | jsonb | `{"district":"District","health_area":"HealthArea","settlement":"Village"}` | Our level → the tenant's HCM boundary type (Ch 6) |
 | `reference_sources` | text[] | `{hcm_golden_set, worldpop}` | Which outside sources to use (Ch 10). The first build adds `google_open_buildings` if the server has a file of buildings |
 | `created_by` | text | `u_91c2` | HCM user id. **An id, never a name** (D8) |
@@ -314,7 +318,7 @@ The rows inside a tab aren't read yet. That's Chapter 3.
 | `id` | text | `F1` | |
 | `microplan_id` | → `microplan.id` | `mp_7f3a` | |
 | `original_name` | text | messy_microplan.csv | The name on the user's computer |
-| `file_type` | enum `csv` / `xlsx` | csv | Which reader opens it (`app/adapters/file_readers/`). `csv` also covers `.tsv` and `.txt`: text with commas, semicolons or tabs, including Excel's "Unicode Text". Empty for any other type |
+| `file_type` | enum `csv` / `xlsx` / `form` | csv | Which reader opens it (`app/adapters/file_readers/`). `csv` also covers `.tsv` and `.txt`: text with commas, semicolons or tabs, including Excel's "Unicode Text". `form` is an accepted answer of the field, made by a build (14.8). Empty for any other type |
 | `size_bytes` | int | 392 | |
 | `sha256` | text | `58d4…d1` | Fingerprint of the exact bytes |
 | `storage_path` | text | uploads/mp_7f3a/F1.csv | Where the bytes are kept. Empty when `failed`: those bytes are not kept |
@@ -2490,8 +2494,8 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | `microplan_id` | → `microplan.id` | mp_7f3a | |
 | `seq` | int | 14 | Order within the plan: 1, 2, 3… |
 | `at` | timestamp | 2026-12-22 11:40 | When |
-| `actor_type` | enum | `user` | `user` / `agent` (the AI) / `system` (the engine) |
-| `actor_id` | text | u_91c2 | HCM user id, `claude`, or `engine` (D8: ids, never names) |
+| `actor_type` | enum | `user` | `user` / `agent` (the AI) / `system` (the engine) / `field` (somebody with a link, Ch 14) |
+| `actor_id` | text | u_91c2 | HCM user id, `claude`, `engine`, or for the field the id of the `collection_area` (D8: ids, never names) |
 | `command` | text | `set_override` | What was done (12.4) |
 | `target_table` | text | location_value | Which table changed |
 | `target_id` | text | loc_kal1:population | Which row |
@@ -2529,6 +2533,12 @@ The other tables hold the plan **as it is now**. `change_log` holds **how it got
 | `finalise` | user | `integrity_check` (Ch 13), also when the run is blocked |
 | `export` | user | `microplan_output` (Ch 13) |
 | `fill_hcm_file` | user | nothing: the filled file is handed out, not kept (Ch 13.3) |
+| `set_form` / `finish_form` / `change_form` | user | `form_definition` (Ch 14.3). The page saves by itself, so `set_form` is only the first save |
+| `set_collection` | user | `collection`: deadline and message (Ch 14.4) |
+| `assign_person` / `assign_people` / `fill_people` / `new_link` | user | `collection_area` (Ch 14.4). `fill_people`: the app filled in who is known. The history never has the name |
+| `submit_answer` / `not_my_area` | field | `collection_answer`, `collection_area` (Ch 14.6). Saving a draft is not in the history |
+| `accept_answer` / `send_back_answer` | user | `collection_answer` (Ch 14.7) |
+| `use_answers` | user | `uploaded_file`, `file_sheet`, `sheet_row`, `column_mapping`, `boundary_match` (Ch 14.8) |
 
 ### 12.5 Sample rows: the story of `mp_7f3a`
 
@@ -2832,11 +2842,13 @@ SELECT version, format, change_log_seq, sha256, created_at FROM microplan_output
 WHERE microplan_id = 'mp_7f3a' ORDER BY version DESC;
 ```
 
-### 13.5 The complete database: 20 tables
+### 13.5 The complete database: 24 tables
 
 ```
  SETUP           campaign_template ──< microplan
                                           │
+ THE FIELD       form_definition · collection ─< collection_area ─< collection_answer
+ (Ch 14, instead of an upload)            │ (an accepted answer becomes a file)
  FILE SIDE       uploaded_file ─< file_sheet ─< sheet_row
  (what the user     │               └─< column_mapping
   gave us)          value_mapping · boundary_match
@@ -2871,6 +2883,10 @@ WHERE microplan_id = 'mp_7f3a' ORDER BY version DESC;
 | 18 | change_log | 12 | one change |
 | 19 | integrity_check | 13 | one check in one run |
 | 20 | microplan_output | 13 | one exported file |
+| 21 | form_definition | 14 | one version of a form |
+| 22 | collection | 14 | the round of questions of one plan |
+| 23 | collection_area | 14 | one health area and its person |
+| 24 | collection_answer | 14 | one try of one health area |
 
 **Kalgoa 1's journey, in one line:**
 - `sheet_row` S1:4 (cell D4 = "900")
@@ -2883,6 +2899,220 @@ WHERE microplan_id = 'mp_7f3a' ORDER BY version DESC;
 - → `change_log` seq 10 (900 → 1 040)
 - → `integrity_check` (+140 explained)
 - → `microplan_output` v1 (1 040, origin user, with its proof)
+
+---
+
+## Chapter 14: Collect data from the field
+
+**New tables: `form_definition`, `collection`, `collection_area`, `collection_answer` · Tables so far: 24**
+
+Chapters 2 to 6 start with files somebody sent. Often there are none, or everybody made their own. So a plan can
+also **ask**: one form, one person for each health area, one link for each person. What they answer becomes the
+same rows, columns and places as an uploaded file, and from Chapter 7 on nothing is different.
+
+### 14.1 What happens
+
+1. With the plan the user chooses `data_source = collect` (1.3). The plan gets a `collection` with one
+   `collection_area` for each health area of its boundary, from HCM's tree.
+2. The planner makes the **form** from one of the forms of the campaign template, and finishes it.
+3. Each health area has one **person**. The app fills in who is known (14.4); the planner chooses the rest, and a
+   **deadline**. Now each has a link. The app sends nothing: the planner copies the message.
+4. The **person in the field** opens the link, fills in sites and villages, and sends it.
+5. The planner **accepts** the answer or **sends it back** with a comment. The next try is a new row.
+6. At any time after the first accepted answer the planner **builds the plan**. More answers can join later.
+
+One plan has files or answers, not both: every upload and mapping route refuses a plan that collects.
+
+### 14.2 The four tables
+
+| Table | One row = |
+|---|---|
+| `form_definition` | one version of the form of a plan |
+| `collection` | the round of questions of one plan: its code, deadline and message |
+| `collection_area` | one health area, its person and its link |
+| `collection_answer` | one try of one health area |
+
+### 14.3 Table 21: `form_definition`
+
+| Column | Type | Example | Meaning |
+|---|---|---|---|
+| `id` | text | `fd_01` | |
+| `microplan_id` | → `microplan.id` | mp_7f3a | |
+| `version` | int | 1 | One more each time a finished form is opened again |
+| `based_on` | text | `standard` | Code of a form of the campaign template (`forms` in its definition) |
+| `layout` | jsonb | `{"sites": […], "villages": […], "new_villages": […]}` | The questions in order: key, label, kind, required, unit, limits, choices |
+| `answer_schema` | jsonb | JSON Schema, draft 2020-12 | What an answer must look like. Always made from the layout by the server, never sent by a browser |
+| `is_active` | bool | true | The version that counts; one for each plan |
+| `created_by` / `finished_by` | text | u_91c2 | HCM user ids |
+| `finished_at` | timestamp | | Set: it can't change any more, and links work |
+| `created_at` | timestamp | | |
+
+**What can be asked** comes from the campaign template: its columns for a village or a site, except what the plan
+calculates itself (nets, bales, teams …). So a form can never ask for something the plan does not understand, and a
+new campaign type brings its own forms. The planner can add up to 20 **questions of their own** for each village;
+the plan keeps those as extra information (4.8b).
+
+A finished form can be opened again (a new version) until somebody has started to fill it in.
+
+### 14.4 Tables 22 and 23: `collection` and `collection_area`
+
+`collection`, one for each plan:
+
+| Column | Type | Example | Meaning |
+|---|---|---|---|
+| `id`, `microplan_id` | | `co_01`, mp_7f3a | |
+| `code` | text | `TES-7F3A2` | Short, to talk about it |
+| `deadline` | date | 2026-12-31 | One day for everybody. Once chosen it can move, but not go away |
+| `message` | text | Count everybody who sleeps in the village. | Shown above the form |
+| `created_at` | timestamp | | |
+
+`collection_area`, one for each health area:
+
+| Column | Type | Example | Meaning |
+|---|---|---|---|
+| `id` | text | `ca_a` | Also in the link |
+| `microplan_id`, `collection_id` | | mp_7f3a, co_01 | |
+| `boundary_code` / `boundary_name` | text | `TST_HA_A` / HA Alpha | HCM's code, and its name for display |
+| `person_name` | text | Test Person | **The one name of a person in this database** (an agreed exception to D8): the planner must know whom to ask. Never in the history, never in the plan, never sent to the AI. No phone number, no e-mail |
+| `person_source` | enum | `hcm` | How we know: `hcm` (HCM's staff), `last_plan` (an earlier plan), `planner` (typed, or from a list). Empty: nobody |
+| `person_hcm_id` | text | | The HCM user, only for `hcm`. Two people can have the same name |
+| `link_number` | int | 1 | One more: every older link is dead |
+| `link_is_on` | bool | true | |
+| `opened_at` | timestamp | | First time the link that counts now was opened |
+| `not_mine_at` / `not_mine_note` | timestamp / text | | "This is not my area", and whom to ask instead |
+
+**Who is known.** The planner chose the area, so they should not have to type who works there. When the plan is
+made, and again when the planner asks for it, the app looks for each health area:
+
+1. HCM's staff whose jurisdiction is **exactly this health area**. Only active people, and only their id, name and
+   roles are read. A name that HCM keeps encrypted can't be used.
+2. HCM knows nobody: the person of the newest other plan of this tenant that asked there. Not somebody who said "not
+   my area", and not somebody who came from HCM and is not there any more.
+
+One person: they are filled in. Several: the planner chooses, with the roles next to the names. Nobody: the planner
+types a name or uploads a list (Excel) of the health areas that need one. What the planner chose is never replaced.
+Without HCM's staff tables, or without the right to read them, step 1 finds nobody and the rest works the same.
+
+**How far a health area is** is not stored; it follows from the rows, so it can't be wrong:
+
+| State | When |
+|---|---|
+| `nobody` | No person, or they said "this is not my area" |
+| `link_off` | The planner switched the link off |
+| `no_link_yet` | There is a person, but the form is not finished or there is no deadline |
+| `link_ready` | The link was not opened yet |
+| `opened` / `started` | The link was opened / something is saved |
+| `submitted` | Sent, and nobody decided yet |
+| `sent_back` | The planner wants it corrected |
+| `accepted` | It can go into the plan |
+
+*Late* is an extra mark: the deadline has passed and nothing was sent. A late answer is as welcome as any other.
+
+### 14.5 The link
+
+A link is the only key of the person in the field: no user, no password.
+
+- It carries `<collection_area.id>.<link_number>.<signature>`. The signature is an HMAC-SHA256 with `MP_LINK_SECRET`,
+  so only this server can make one, and **no key is stored in the database**.
+- It ends when the planner switches it off, makes a new one or chooses another person, and when the person says "not
+  my area". Every wrong or ended link gets the same answer (404), which never says why.
+- It is in the part of the address after `#` and travels in the header `X-Fill-Token`, so it does not end up in the
+  logs of a server.
+- It opens **one health area**: its villages, the deadline and the message. Nothing else of the plan.
+- With `MP_ACCESS_PASSWORD` set, the routes under `/fill` are the only ones that work without the password.
+
+Whoever has the link can fill in the form, so the planner sees every answer before it counts.
+
+### 14.6 Table 24: `collection_answer`
+
+| Column | Type | Example | Meaning |
+|---|---|---|---|
+| `id` | text | `an_01` | |
+| `microplan_id`, `collection_area_id`, `form_definition_id` | | mp_7f3a, ca_a, fd_01 | |
+| `round` | int | 1 | One more each time it was sent back. The older rows stay as they were |
+| `answers` | jsonb | see below | |
+| `save_number` | int | 7 | One more with every save. A page that changed an older copy is refused (409), so two phones never overwrite each other |
+| `saved_at` / `submitted_at` | timestamp | | Not submitted: a draft, which the planner does not see |
+| `decision` | enum | `accepted` | `accepted` / `sent_back`, empty: not decided |
+| `comment` | text | | Why it was sent back; then it can't be empty |
+| `decided_by` / `decided_at` | text / timestamp | u_91c2 | |
+| `uploaded_file_id` | → `uploaded_file.id` | F9 | The file it became in the plan (14.8). Empty: not in the plan yet |
+
+```json
+{
+  "sites": [{"name": "Site Alpha 1", "transport_mode": "motorbike"}],
+  "villages": {"TST_A_V1": {"population": 900, "site": "Site Alpha 1", "distance_to_site_km": 2}},
+  "new_villages": [{"name": "Kalgoa 3", "population": 210, "site": "Site Alpha 1", "lat": 10.1, "lon": 15.2}],
+  "empty": ["TST_A_V3"]
+}
+```
+
+Villages are keyed by HCM's code: the names came from HCM, so nobody has to match them later. A **draft** may be half
+done and have typing errors ("9oo" is kept, so the person sees it). To **send** it, the answer must follow the
+`answer_schema`, and more: every village is answered or empty, no name is there twice, every site is used, and no
+text has a phone number or an e-mail address. The page says all this while they type; the server checks it again.
+
+A number more than `MP_FILL_WARNING_PERCENT` (50) away from HCM's last campaign gets a note, and only **after** it was
+typed: a number shown before would become the answer.
+
+**A village HCM does not know** belongs to the health area of the link, and must say **where it is**, also when the form
+does not ask that of the other villages: HCM can't say it, and without a position nobody can add the village to HCM
+later. So `layout` has its own list, `new_villages`. The person uses the position of the phone, a pin on the map or
+two numbers. HCM's own tables are only read: the village stays in our plan.
+
+A position outside HCM's outline of the health area gets a note, on the page and for the planner. It is not refused:
+outlines are often rough, and then the village is right and the line is wrong. A position that is far from everything
+else of the plan is still not used: the build asks about it, as for a file (`coordinates_far_away`).
+
+### 14.7 The planner decides
+
+The planner sees every round of a health area next to the last campaign, with what stands out first. They accept, or
+send it back with a comment: the person finds their answers as they were, and the comment above them, with the same
+link. An accepted answer can also be opened again for a correction; if it is in the plan already, it leaves with the
+next build, until the corrected answer is accepted.
+
+While the answers come in, the planner sees for each health area how many villages are done, out of how many HCM has,
+and the people **of an answer that was sent** next to those of HCM's last campaign. Of a draft only the villages are
+counted: half of the numbers would look like few people. Nothing of this is stored.
+
+### 14.8 From answers to the plan
+
+A build turns each accepted answer into what Chapters 2 to 6 would have made of a file:
+
+| Row | What is in it |
+|---|---|
+| `uploaded_file` | `file_type = form`, "Answer of HA Alpha, round 1"; the bytes are the answer as JSON |
+| `file_sheet` + `sheet_row` | One sheet "Answer", one row for each village |
+| `column_mapping` | Every question is its field, confirmed. Questions of the planner are extra information |
+| `boundary_match` | By code: `matched` for HCM's villages, a new place for added ones |
+
+Nothing is guessed, so there is nothing to confirm. **The same data by file and by form gives the same plan**; a test
+compares every number (`tests/test_l9_plan.py`). Every number can still be followed to its cell.
+
+- A health area without an accepted answer is not in the plan and becomes one question (`area_missing_from_file`).
+- "Nobody lives there" for a village with people in the last campaign becomes a question (`missing_from_file`), once.
+- Building again keeps what the planner changed, like a corrected file does. A corrected answer replaces the file of
+  the one before (`replaces_file_id`).
+
+### 14.9 What you can now answer
+
+```sql
+-- How far is everybody?
+SELECT a.boundary_name, a.person_name, r.round, r.submitted_at, r.decision
+FROM collection_area a
+LEFT JOIN LATERAL (SELECT * FROM collection_answer WHERE collection_area_id = a.id
+                   ORDER BY round DESC LIMIT 1) r ON true
+WHERE a.microplan_id = 'mp_7f3a' ORDER BY a.boundary_name;
+```
+
+### 14.10 Not here (on purpose)
+
+| Not here | Why |
+|---|---|
+| Sending the links (e-mail, SMS, WhatsApp), automatic reminders | Needs a service of its own; the planner copies the message |
+| Files and answers in one plan | Which number wins would need rules of its own |
+| Users and logins for the field | The link is enough for one form; HCM owns users. We read who works where, and never write it |
+| Filling in without a connection | A page that is open keeps trying to save; nothing more |
 
 ---
 

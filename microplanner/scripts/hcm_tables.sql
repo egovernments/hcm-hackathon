@@ -6,6 +6,7 @@
 -- address, household, facility:                        ../health-campaign-services/health-services
 --
 -- Left out on purpose: household_member and individual. They are about people, and the tool never needs them (D8).
+-- The staff is in hcm_staff_tables.sql.
 
 CREATE TABLE boundary_hierarchy (
     id                varchar(64),

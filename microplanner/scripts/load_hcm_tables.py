@@ -80,13 +80,13 @@ def load(connection: Connection, tenant: Tenant, files: Files, *, replace: bool 
     codes = {node.code for node in nodes}
     outlines = read_outlines(files.outlines, codes) if files.outlines else {}
     count = {
-        "boundary_hierarchy": _copy(
+        "boundary_hierarchy": copy_rows(
             connection,
             "boundary_hierarchy",
             ("id", "tenantid", "hierarchytype", "boundaryhierarchy", "createdtime", "createdby"),
             [_hierarchy_row(tenant, source.levels(), now)],
         ),
-        "boundary": _copy(
+        "boundary": copy_rows(
             connection,
             "boundary",
             ("id", "tenantid", "code", "geometry", "createdtime", "createdby"),
@@ -102,7 +102,7 @@ def load(connection: Connection, tenant: Tenant, files: Files, *, replace: bool 
                 for n in nodes
             ),
         ),
-        "boundary_relationship": _copy(
+        "boundary_relationship": copy_rows(
             connection,
             "boundary_relationship",
             (
@@ -118,7 +118,7 @@ def load(connection: Connection, tenant: Tenant, files: Files, *, replace: bool 
             ),
             _relationship_rows(tenant, nodes, now),
         ),
-        "message": _copy(
+        "message": copy_rows(
             connection,
             "message",
             ("id", "locale", "code", "message", "tenantid", "module", "createdby"),
@@ -147,21 +147,30 @@ def load(connection: Connection, tenant: Tenant, files: Files, *, replace: bool 
 
 
 def make_schema(connection: Connection, *, replace: bool) -> None:
-    found = connection.execute(
-        text("SELECT obj_description(oid, 'pg_namespace') FROM pg_namespace WHERE nspname = :name"),
-        {"name": SCHEMA},
-    ).first()
+    found = schema_comment(connection)
     if found is not None:
-        if found[0] != MADE_HERE:
+        if found != MADE_HERE:
             raise LoadError(f'the schema "{SCHEMA}" was not made by this script, so it is left alone')
         if not replace:
             raise LoadError(f'the schema "{SCHEMA}" is there already: add --replace to load it again')
         connection.exec_driver_sql(f"DROP SCHEMA {SCHEMA} CASCADE")
     connection.exec_driver_sql(f"CREATE SCHEMA {SCHEMA}")
     connection.exec_driver_sql(f"COMMENT ON SCHEMA {SCHEMA} IS '{MADE_HERE}'")
+    in_schema(connection, TABLES)
+
+
+def schema_comment(connection: Connection) -> str | None:
+    """What the schema says about itself; "" if it says nothing, None if there is no schema."""
+    query = "SELECT obj_description(oid, 'pg_namespace') FROM pg_namespace WHERE nspname = :name"
+    found = connection.execute(text(query), {"name": SCHEMA}).first()
+    return None if found is None else found[0] or ""
+
+
+def in_schema(connection: Connection, statements: Path) -> None:
+    """Run a file of CREATE TABLE statements in the schema."""
     path = connection.exec_driver_sql("SHOW search_path").scalar_one()
     connection.exec_driver_sql(f"SET LOCAL search_path TO {SCHEMA}")
-    connection.exec_driver_sql(TABLES.read_text(encoding="utf-8"))
+    connection.exec_driver_sql(statements.read_text(encoding="utf-8"))
     connection.exec_driver_sql(f"SET LOCAL search_path TO {path}")
 
 
@@ -257,7 +266,7 @@ def _load_households(connection: Connection, tenant: Tenant, path: Path, registe
                 )
             )
     _copy_addresses(connection, addresses)
-    return _copy(
+    return copy_rows(
         connection,
         "household",
         (
@@ -326,7 +335,7 @@ def _load_facilities(connection: Connection, tenant: Tenant, path: Path, now: in
             )
         )
     _copy_addresses(connection, addresses)
-    return _copy(
+    return copy_rows(
         connection,
         "facility",
         (
@@ -349,10 +358,10 @@ def _load_facilities(connection: Connection, tenant: Tenant, path: Path, now: in
 
 def _copy_addresses(connection: Connection, rows: list[Row]) -> None:
     columns = ("id", "tenantid", "latitude", "longitude", "localitycode", "clientreferenceid")
-    _copy(connection, "address", columns, rows)
+    copy_rows(connection, "address", columns, rows)
 
 
-def _copy(connection: Connection, table: str, columns: Sequence[str], rows: Iterable[Row]) -> int:
+def copy_rows(connection: Connection, table: str, columns: Sequence[str], rows: Iterable[Row]) -> int:
     """Postgres' COPY: 70,000 households take seconds instead of minutes."""
     driver = connection.connection.driver_connection
     assert driver is not None  # an open connection has one

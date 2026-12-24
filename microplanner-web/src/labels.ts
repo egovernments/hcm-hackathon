@@ -1,5 +1,7 @@
 // Plain-language words for the codes the API sends. One place, so every screen says the same thing.
 
+import type { Microplan } from "./api/types";
+
 const FIELD_LABELS: Record<string, string> = {
   health_area: "Health area",
   site: "Distribution site",
@@ -146,18 +148,24 @@ export const METHOD_LABEL: Record<string, string> = {
 };
 
 export const SLOT_LABEL: Record<string, string> = {
-  file: "From your file",
+  file: "From your data",
   computed: "Calculated",
   user: "Your change",
 };
 
-export const STATUS_LABEL: Record<string, { text: string; tone: Tone }> = {
+const STATUS_LABEL: Record<string, { text: string; tone: Tone }> = {
   draft: { text: "Draft: add files", tone: "grey" },
   mapping_review: { text: "Checking files", tone: "blue" },
   engine_running: { text: "Calculating", tone: "blue" },
   issue_review: { text: "Decisions", tone: "amber" },
   final: { text: "Ready", tone: "green" },
 };
+
+export function statusLabel(plan: Pick<Microplan, "status" | "data_source">): { text: string; tone: Tone } {
+  const started = plan.status === "draft" || plan.status === "mapping_review";
+  if (started && plan.data_source === "collect") return { text: "Collecting data", tone: "blue" };
+  return STATUS_LABEL[plan.status] ?? { text: plan.status, tone: "grey" };
+}
 
 export type Tone = "grey" | "blue" | "green" | "amber" | "red";
 
