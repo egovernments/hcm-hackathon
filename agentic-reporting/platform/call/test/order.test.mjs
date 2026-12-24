@@ -6,10 +6,10 @@ import { makeTalk } from "../lib/talk.mjs";
 import { SAY } from "../lib/words.mjs";
 
 const soon = () => new Promise((r) => setTimeout(r, 15)), T = "Zemebodor/Belepim/Triavizu", B = "Zemebodor/Belepim/Belozu", ASK = "Shall I ask the warehouse for more medicine for Triavizu?", DONE = "The warehouse is being asked for Triavizu now. The message is simulated.";
-function start({ about = null, may = true, places = [T, B], check, send, sorter, last = null, pass } = {}) {
+function start({ hold = null, about = null, may = true, places = [T, B], check, send, sorter, last = null, pass } = {}) {
   const said = [], checked = [], went = [], passed = []; let due = null;
   const depot = may ? { places, check: check ?? (async (o) => { checked.push({ place: o.place, again: o.again }); return { ok: true, state: "free", question: ASK, contents_hash: "h1" }; }), send: async (o) => { went.push({ place: o.place, key: o.key, by: o.by, contents_hash: o.contents_hash, again: o.again }); return send ? send(went.length) : { ok: true, state: "approved", say: DONE }; } } : null;
-  const talk = makeTalk({ id: "c1", line: { say: async (t) => { said.push(t); }, hush() {}, finish: async () => last }, about, depot: () => depot, sorter, own: ["Zemebodor", "Belepim", "Triavizu", "Belozu"], pass: pass ?? (async (p) => { passed.push(p.text); return { ok: true, chain: "ev" }; }), timers: { set: (f, ms) => { if (ms !== 1500) due = f; return ms; }, clear: () => { due = null; } } });
+  const talk = makeTalk({ id: "c1", line: { say: async (t) => { said.push(t); if (hold && t === DEPOT.yes) await hold; }, hush() {}, finish: async () => last }, about, depot: () => depot, sorter, own: ["Zemebodor", "Belepim", "Triavizu", "Belozu"], pass: pass ?? (async (p) => { passed.push(p.text); return { ok: true, chain: "ev" }; }), timers: { set: (f, ms) => { if (ms !== 1500) due = f; return ms; }, clear: () => { due = null; } } });
   const ok = () => talk.yes(talk.view().warehouse?.ref ?? null); return { talk, ok, said, checked, went, passed, wait: async () => { const f = due; due = null; f(); await soon(); } };
 }
 test("by button: the place, the engine's question, yes, once, and what came of it", async () => {
@@ -60,4 +60,11 @@ test("the place is put right before the yes: the warehouse is offered for the pl
   assert.deepEqual((await run("Not in Triavizu, in Belozu the medicine has run out.")).checked, [{ place: B, again: false }]);
   for (const [text, want] of [["Not in Triavizu, in O'Neil-ville it ran out.", "O'Neil-ville"], ["Not only in Triavizu, in Belozu too.", "Triavizu"], ["Not in Triavizu.", null], ["It ran out.", "Triavizu"]]) assert.equal(placeFrom(first, text, [T, B, "Zemebodor/Belepim/O'Neil-ville"]).place, want, text);
   const one = await run("We have run out in Belozu.", [T]); assert.deepEqual(one.checked, []); assert.equal(one.said.at(-1), SAY.passed); assert.equal(one.talk.view().warehouse, null);
+});
+test("a yes from while the desk says \"Please say yes or no\" asks nobody, on the line or when hanging up; the next one does", async () => {
+  for (const last of [null, { text: "yes" }]) {
+    let free; const c = start({ about: { place: T }, last, hold: new Promise((r) => { free = r; }) }); c.talk.joined(); await soon(); await c.wait(); assert.equal(c.said.at(-1), DEPOT.yes); c.talk.started(); c.talk.partial("yes");
+    if (last) { await c.talk.hangUp("caller"); assert.equal(c.went.length, 0); continue; }
+    free(); await soon(); c.talk.final("Yes."); await soon(); assert.equal(c.went.length, 0); c.talk.final("Yes."); await soon(); assert.equal(c.went.length, 1);
+  }
 });

@@ -2,6 +2,7 @@
 export const SAY = {
   greeting: "Campaign desk. Please tell me what has happened, and where.",
   silent: "I can't hear you. Please tell me what has happened, and where.",
+  sorry: "Sorry, please say that again.",
   again: "Sorry, I didn't understand. Please say it once more.",
   retell: "Sorry. Please say it again, all of it.",
   type: "Sorry, I still can't understand you. Please type it on your screen.",
@@ -104,6 +105,38 @@ export function wavers(text) {
 export function echo(text, spoken) {
   const words = list(text), own = new Set(list(spoken ?? ""));
   return words.length >= 3 && words.filter((w) => own.has(w)).length / words.length >= 0.8;
+}
+const OWN_PERSON = /^(?:i|my|me|we|our|us|mine)$/;
+/** Is that the desk hearing itself? Not if a person must have said it: "What is open in my area?" after "... what is open in your area." Typed words are never asked about here. */
+export function ownWords(text, spoken) {
+  if (!echo(text, spoken)) return false; const own = new Set(list(spoken ?? "")), words = list(text);
+  return !words.some((w) => OWN_PERSON.test(w) && !own.has(w)) && !(asks(text) && !/\?/.test(spoken ?? "") && !words.some((w) => /^yours?$/.test(w)));
+}
+/**
+ * "Is that right? Please say yes or no.", or a piece of it: whoever repeats the desk's question hasn't answered it, be it the caller or the desk's own voice, misheard with an "I" in it.
+ * "Right", "that's right" and "yes, that right" are answers; "that right" and "I right" alone may be a piece of the question.
+ */
+export function repeats(text) {
+  const all = list(text), own = all.filter((w) => !OWN_PERSON.test(w)), t = own.join(" "), asked = new Set(list(SAY.answer));
+  if (!own.length || !own.every((w) => asked.has(w))) return false; // one word of the caller's own, and it may be an addition: "There is little or no medicine left"
+  if (/\b(?:is that|please say|say yes|say no|yes or|or no|right please)\b/.test(t) || t === "or") return true;
+  return !/^(?:yes|yeah|yep|yup|ok|okay|correct|exactly|sure)\b/.test(t) && (/\bthat right\b/.test(t) || (all.length > t.split(" ").length && /^(?:(?:is|that|right|please|say|yes|or|no)(?: |$))+$/.test(t)));
+}
+/**
+ * What the desk has been saying since the caller's words began: they may arrive a sentence later. In the first moments of a sentence the one before belongs to it as well.
+ * lone(text): spoken words that are all in there, or are just the end of the desk's sentence ("right" after "Is that right?"). They are no answer; the desk asks again.
+ */
+export function ownSpeech() {
+  let now = "", before = "", until = 0, since = ""; const recent = () => (Date.now() < until ? `${before} ${now}` : now);
+  return {
+    says(text, recently) { before = recently && !text.startsWith(SAY.sorry) ? now : ""; until = Date.now() + 1500; now = text; if (since) since += ` ${text}`; },
+    begins(talking) { if (talking) since ||= recent(); },
+    over() { since = ""; },
+    lone(text, talking, justOver) {
+      if (!text) return false; if (since || talking) return maybeOwn(text, `${since} ${recent()}`);
+      const t = list(text).join(" "); return justOver && answerIn(text).answer === "yes" && ` ${list(now).join(" ")}`.endsWith(` ${t}`);
+    },
+  };
 }
 export const MAX = 1000, ROOM = MAX - MARK.length - 24; // 24: "Part 12 of 34: " and a little
 /** Pieces of at most ROOM characters, cut between sentences or words. Only a single longer word is cut inside. Nothing is left out. */

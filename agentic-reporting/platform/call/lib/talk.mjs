@@ -3,7 +3,7 @@
 import { makeJudge } from "./judge.mjs";
 import { makeOrder, placeFrom } from "./order.mjs";
 import { closest, named } from "./places.mjs";
-import { answerIn, clear, correct, denied, echo, empty, maybeOwn, NO_WORDS, onlyHello, SAY, split, takesBack, wantsAgain, wavers } from "./words.mjs";
+import { answerIn, asks, clear, correct, denied, empty, maybeOwn, NO_WORDS, onlyHello, ownSpeech, ownWords, repeats, SAY, split, takesBack, wantsAgain, wavers } from "./words.mjs";
 
 const KEPT = 200; // sentences of a call its page can show
 export const WAIT = { silence: 12_000, answer: 15_000, moment: 1500 };
@@ -15,26 +15,34 @@ export const WAIT = { silence: 12_000, answer: 15_000, moment: 1500 };
  * pass({ key, text, confirmed }) -> { ok, chain?, warning?, reason?, later? }   clean(text): takes out phone numbers and addresses
  */
 export function makeTalk({ id, line, pass, sorter = null, depot = () => null, about = null, log = () => {}, places = [], own = [], asked: note = () => {}, clean = (t) => t, wait = WAIT, changed = () => {}, timers = { set: setTimeout, clear: clearTimeout } }) {
-  let phase = "calling", partial = "", draft = "", before = [], misses = 0, asked = 0, typing = false, spoke = false, n = 0, ended = null, timer = null, turn = 0, ownVoice = "", ownUntil = 0, callerTalks = false, resume = null, late = "", wish = null, ask = null, placed = false, last = null, vague = false;
-  const said = [], sent = [], queue = []; // sent: { text, confirmed, parts: [{ key, text, state, chain, warning, reason }] }
+  let phase = "calling", partial = "", draft = "", before = [], misses = 0, asked = 0, typing = false, spoke = false, n = 0, ended = null, timer = null, turn = 0, ownVoice = "", ownUntil = 0, callerTalks = false, resume = null, late = "", wish = null, ask = null, placed = false, last = null, vague = false, dropped = false, sorry = false;
+  const speech = ownSpeech(), said = [], sent = [], queue = []; // sent: { text, confirmed, parts: [{ key, text, state, chain, warning, reason }] }
   let working = Promise.resolve(), closing = null, answered = false, moment = null;
-  const judge = sorter && makeJudge({ turn: sorter, log, now: () => ({ kind: "out", draft: draft || null, turns: said.slice(-9).filter((s, i, all) => !(i === all.length - 1 && s.who === "caller")), brief: null, places: own }) });
+  const judge = sorter && makeJudge({ turn: sorter, log, state: () => JSON.stringify([before, draft]), now: () => ({ kind: "out", draft: draft || null, turns: said.slice(-9).filter((s, i, all) => !(i === all.length - 1 && s.who === "caller")), brief: null, places: own }) });
 
   const order = makeOrder({ id, depot: { check: (o) => depot().check(o), send: (o) => depot().send(o) }, places: () => depot()?.places ?? [], say: (text, then) => { quiet(); say(text, then); }, after: (ms, what) => after(ms, what), wait: wait.answer, changed: () => tell(), done: () => { if (!live()) return; phase = "passed"; asked = 0; misses = 0; answered = true; tell(); const words = late; late = ""; if (words) void sort(words, heard); else waitForNext(); } });
   const still = () => timers.clear(timer), tell = () => changed();
   const after = (ms, what) => { still(); timer = timers.set(what, ms); };
   const live = () => !closing;
   async function say(text, then, repeated = false) {
-    const mine = ++turn; still(); resume = null; if (text !== SAY.moment && text !== SAY.thanks) { last = { text, then }; if (!repeated) said.push({ who: "desk", text }); } ownVoice = text; ownUntil = Infinity; tell();
+    const mine = ++turn; still(); resume = null; if (text !== SAY.moment && text !== SAY.thanks) { if (text !== SAY.sorry) last = { text, then }; if (!repeated) said.push({ who: "desk", text }); } speech.says(text, Date.now() < ownUntil); ownVoice = text; ownUntil = Infinity; tell();
     try { await line.say(text); } catch { /* the words are on the screen, too */ }
     if (mine !== turn) return;
-    ownUntil = Date.now() + 1500; resume = then ?? null; goOn();
+    ownUntil = Date.now() + 1500; resume = then ?? null; if (dropped && then && live() && !callerTalks) return notHeard(); goOn();
+  }
+  /** Words were taken for the desk's own voice. It may have been the caller after all, so it asks once; until it has heard somebody it doesn't ask again, or its own echo would keep it asking. */
+  function notHeard() {
+    if (talking()) { dropped = true; return; } dropped = false; if (!live() || phase === "passing" || order.sending) return goOn();
+    const next = resume ?? (order.open ? order.question()[1] : phase === "confirming" ? waitForYes : phase === "placing" ? waitForPlace : phase === "passed" ? waitForMore : answered ? waitForNext : listen); resume = null;
+    if (sorry) return next(); sorry = true; void say(SAY.sorry, next);
   }
   /** After a sentence of the desk, and once the caller is quiet: what comes next. */
   const goOn = () => { if (!live() || callerTalks || ownUntil === Infinity) return; const f = resume; resume = null; f?.(); };
   /** The same sentence once more, and then on as before. */
   function again() { if (!live() || !last || ["calling", "passing"].includes(phase)) return; quiet(); say(last.text, last.then, true); }
   const talking = () => ownUntil === Infinity;
+  /** An answer the desk may have given itself ("yes" during "Please say yes or no") is none. */
+  const maybeItself = (text) => (phase === "confirming" || order.open) && speech.lone(text, talking(), Date.now() < ownUntil);
   /** The desk stops talking at once, but still waits for what it was waiting for. */
   const quiet = () => { turn++; ownUntil = Math.min(ownUntil, Date.now() + 1500); line.hush(); };
   const listen = () => after(wait.silence, () => { if (++misses > 1) offerTyping(SAY.type); else say(SAY.silent, listen); });
@@ -58,7 +66,7 @@ export function makeTalk({ id, line, pass, sorter = null, depot = () => null, ab
     draft = start + words + end; ask = { ...ask, heard: words, from: start.length, to: start.length + words.length };
   }
   /** The caller has named the place, or said yes to it: only now it stands in the report, and all of it is read back. */
-  function place(name) { quiet(); before = [...before, draft]; put(name); note({ settled: true }); check(); }
+  function place(name) { quiet(); before = [...before, draft]; put(name); absorb(); note({ settled: true }); check(); }
   function whichPlace() { quiet(); ask = { ...ask, place: null }; asked = 0; say(SAY.where, waitForPlace); }
   function placeAnswer(text) {
     const { answer, more } = answerIn(text), now = named(text, own), size = text.split(/\s+/).length, short = size <= 8;
@@ -92,6 +100,8 @@ export function makeTalk({ id, line, pass, sorter = null, depot = () => null, ab
     answered = true; misses = 0; typing = false; if (end) return void say(reply || SAY.bye).then(() => { if (live() && !callerTalks) hangUp("done"); });
     const [again, next] = openQuestion(); asked = 0; if (phase === "passed") phase = "listening"; say([reply, again].filter(Boolean).join(" "), next);
   }
+  /** The report is about to be changed or taken back while the model still sorts something added: that goes in first, in the caller's own words. Only if all of it is questions does it stay open, and is asked about again with the new report: "When we arrived the box was open" looks like one, too. */
+  function absorb() { const words = judge?.open ?? ""; if (words.split(/(?<=[.!?])\s+/).every((s) => !s || asks(s))) return; judge.drop(); draft = draft ? `${draft} ${words}` : words; }
   function missed() {
     if (order.open) return order.question()[1]();
     if (phase === "placing") return waitForPlace();
@@ -104,9 +114,9 @@ export function makeTalk({ id, line, pass, sorter = null, depot = () => null, ab
     const next = correct(draft, more, places) ?? (no && more.split(/\s+/).length >= 4 && !/\bnot\b/i.test(more) ? more : null); if (!next) return false;
     quiet(); if (next !== draft) before.push(draft); draft = next; readBack(); return true;
   }
-  function no() { if (order.open && live()) return order.no(); if (phase === "placing" && live()) return ask.place ? whichPlace() : undefined; if (phase !== "confirming" || !live()) return; quiet(); before.push(draft); draft = ""; placed = false; phase = "listening"; say(SAY.retell, listen); }
+  function no() { if (order.open && live()) return order.no(); if (phase === "placing" && live()) return ask.place ? whichPlace() : undefined; if (phase !== "confirming" || !live()) return; quiet(); absorb(); before.push(draft); draft = ""; placed = false; phase = "listening"; say(SAY.retell, listen); }
   /** ref: which question of the warehouse part a button answers. -> false if that question is no longer the open one. */
-  function yes(ref = null) { if (ref !== null || (order.open && live())) return live() && order.yes("button", ref); if (phase === "placing" && live()) return ask.place ? place(ask.place) : undefined; if (phase !== "confirming" || !live() || !draft) return; quiet(); before = []; deliver(take(), true); }
+  function yes(ref = null) { if (ref !== null || (order.open && live())) return live() && order.yes("button", ref); if (phase === "placing" && live()) return ask.place ? place(ask.place) : undefined; if (phase !== "confirming" || !live() || !draft) return; if (judge?.open) return tell(); quiet(); before = []; /* something was added and isn't read back yet: that comes first, and then the question */ deliver(take(), true); }
 
   /** Hands the words over, one delivery after the other. Until the engine has said yes to a part it stays in `owed`. */
   function deliver(text, confirmed) {
@@ -124,20 +134,21 @@ export function makeTalk({ id, line, pass, sorter = null, depot = () => null, ab
   }
   function settle(p, r) { Object.assign(p, r.ok ? { state: "passed", chain: r.chain, warning: r.warning, reason: undefined, later: undefined } : { state: "not_passed", reason: r.reason, later: r.later, drop: r.drop }); tell(); }
 
-  function heardFinal(raw) {
-    const text = clean(raw).trim(); partial = ""; callerTalks = false;
-    if (Date.now() < ownUntil && echo(text, ownVoice)) { tell(); return goOn(); }
-    if (!text) return missed();
+  function heardFinal(raw, typed = false) {
+    const text = clean(raw).trim(), itself = !typed && ((Date.now() < ownUntil && ownWords(text, ownVoice)) || maybeItself(text)); partial = ""; callerTalks = false; speech.over();
+    if (itself) { tell(); return notHeard(); }
+    if (!text) return missed(); dropped = sorry = false;
     said.push({ who: "caller", text });
     if (!draft || phase !== "listening") if (wantsAgain(text) || (onlyHello(text) && phase !== "passed")) return again();
     if (order.sending) { late = late ? `${late} ${text}` : text; return tell(); }
     if (order.open) return order.answer(text) ? undefined : sort(text, () => { const [again, next] = order.question(); say(again, next); });
+    if (phase === "confirming" && !takesBack(text) && repeats(text)) { tell(); return asked++ && !typed ? waitForYes() : say(SAY.answer, waitForYes); } // spoken: asked once more, or its own echo would keep it asking; typed: every time
     if ((phase === "placing" || phase === "confirming") && wavers(text)) { tell(); return judge && text.split(/\s+/).length > 2 ? sort(text, () => again()) : again(); }
     if (phase === "placing") return placeAnswer(text);
     if (phase === "confirming") {
       if (takesBack(text)) return no();
       if (clear(text, draft, { report: true }) === "yes") return yes();
-      const { answer, more } = answerIn(text);
+      const { answer, more } = answerIn(text); if (judge?.open && answer === "yes" && !more) return tell(); if (answer === "no" || denied(text, places) || (more && correct([draft, judge?.open].filter(Boolean).join(" "), more, places))) absorb();
       const fixed = more && answer !== "yes" && change(more, answer === "no"); if (fixed) return;
       if (answer === "no") { if (more) { before.push(draft); draft = more; } return no(); }
       const place = denied(text, places); if (place) return draft.includes(place) ? no() : (quiet(), readBack()); // the end of a correction, or a no
@@ -152,20 +163,20 @@ export function makeTalk({ id, line, pass, sorter = null, depot = () => null, ab
   /** What the line heard last is taken in, then everything nobody confirmed goes out marked as such. */
   function hangUp(why) {
     if (closing) return closing;
-    still(); quiet(); const was = phase, unsorted = [judge?.open, late].filter(Boolean).join(" "); late = ""; ended = why; phase = "ending";
+    still(); const speaking = talking(), just = Date.now() < ownUntil, itself = (t) => speech.lone(t, speaking, just); quiet(); const was = phase, unsorted = [judge?.open, late].filter(Boolean).join(" "); late = ""; ended = why; phase = "ending";
     closing = (async () => {
       let last = null; try { last = await line.finish(); } catch { /* then the words recognised so far count */ }
       const text = clean(last?.text ?? partial).trim(); partial = "";
       if (last?.nothing) spoke = true;
       let confirmed = false;
       if ((text || unsorted) && was !== "calling") {
-        const doubts = (was === "confirming" || order.open) && wavers(text), agreed = clear(text, order.open ? order.view().question ?? "" : draft, { report: !order.open }) === "yes" && (order.open || was === "confirming");
+        const doubts = (was === "confirming" || order.open) && (wavers(text) || itself(text) || (was === "confirming" && repeats(text))), agreed = clear(text, order.open ? order.view().question ?? "" : draft, { report: !order.open }) === "yes" && (order.open || was === "confirming");
         const { answer, more = "" } = doubts ? {} : agreed ? { answer: "yes" } : answerIn(text); if (text) said.push({ who: "caller", text });
         // Not sorted yet: the model may still say that it was only a question. Without its answer the words count as a report.
         let words = more, whole = false; if (judge && (unsorted || more)) { const got = await judge.settle(more); words = got ? got.result ? got.result.report ?? "" : got.text : [unsorted, more].filter(Boolean).join(" "); whole = Boolean(got?.result); if (whole && !words) answered = true; }
         if (words) draft = draft && !whole ? `${draft} ${words}` : words; else if (!more && !unsorted && was === "confirming" && answer === "yes" && draft) confirmed = true;
       }
-      if (order.open && clear(text, order.view()?.question ?? "") === "yes") void order.yes("voice"); // said just before hanging up
+      if (order.open && !itself(text) && clear(text, order.view()?.question ?? "") === "yes") void order.yes("voice"); // said just before hanging up
       await order.busy; if (confirmed) before = [];
       const rest = take(); tell();
       if (rest) deliver(rest, confirmed); else if (spoke && !sent.length && !answered) deliver(NO_WORDS, false);
@@ -175,19 +186,19 @@ export function makeTalk({ id, line, pass, sorter = null, depot = () => null, ab
   }
   return {
     joined() { if (phase !== "calling" || !live()) return; phase = "listening"; if (about && depot()) { phase = "passed"; return void order.begin(about); } say(judge ? SAY.open : SAY.greeting, listen); },
-    started() { if (!live()) return; still(); callerTalks = true; tell(); },
-    partial(text) { if (!live()) return; still(); callerTalks = true; const t = clean(text).trim(); if (Date.now() < ownUntil && echo(t, ownVoice)) return; if (talking() && t && !maybeOwn(t, ownVoice)) quiet(); partial = t; tell(); },
+    started() { if (!live()) return; still(); callerTalks = true; speech.begins(talking()); tell(); },
+    partial(text) { if (!live()) return; still(); callerTalks = true; speech.begins(talking()); const t = clean(text).trim(); if (Date.now() < ownUntil && ownWords(t, ownVoice)) return; if (talking() && t && !maybeOwn(t, ownVoice)) quiet(); partial = t; tell(); },
     /** The caller has probably finished. What the desk would answer is made ready, but not said. */
     early(text) {
-      const t = clean(text).trim(); if (!live() || !t || !line.prepare || (Date.now() < ownUntil && echo(t, ownVoice))) return;
+      const t = clean(text).trim(); if (!live() || !t || !line.prepare || (Date.now() < ownUntil && ownWords(t, ownVoice))) return;
       if (phase === "confirming") { const { answer, more } = answerIn(t); if (!more) return; line.prepare(SAY.heard((answer !== "yes" && correct(draft, more, places)) || `${draft} ${more}`)); }
       else if (judge) { if (["listening", "passed"].includes(phase) && !empty(t)) judge.early(t); }
       else if (phase === "listening" && !empty(t)) line.prepare(answerTo(draft ? `${draft} ${t}` : t).say);
     },
     /** false: nobody has answered yet, or the call is over; the words were not taken. */
-    final(text) { if (!live() || phase === "calling") return false; heardFinal(text); return true; },
+    final(text, typed = false) { if (!live() || phase === "calling") return false; heardFinal(text, typed); return true; },
     /** Somebody spoke, but there were no words in it. */
-    nothing() { if (!live() || phase === "calling") return; callerTalks = false; partial = ""; if (Date.now() < ownUntil) { tell(); return goOn(); } spoke = true; missed(); },
+    nothing() { if (!live() || phase === "calling") return; callerTalks = false; speech.over(); partial = ""; if (Date.now() < ownUntil) { tell(); return goOn(); } spoke = true; missed(); },
     /** The line can't hear any more; the screen still works. */
     deaf() { if (!live() || phase === "calling") return; callerTalks = false; typing = true; if (phase === "confirming") { tell(); waitForYes(); } else if (phase !== "passing") say(SAY.deaf, () => after(wait.silence * 10, () => hangUp("silent"))); else tell(); },
     yes, no, again, hangUp,

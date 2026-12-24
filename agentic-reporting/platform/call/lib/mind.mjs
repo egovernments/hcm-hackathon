@@ -23,6 +23,7 @@ export const SAID = {
   take_back: "If the report is wrong, please say no.",
   own_area: "I can only tell you what is on record for your own area.",
   only_answer: "In this call I can only take your answer. To report something, please call the desk.",
+  on_page: "I can only tell you what I've read to you. The whole report is in Campaign live.",
   danger: "If somebody is in danger, please get a health worker there now. Then please call the desk and report it.",
 };
 /** Questions about the desk itself. The answers stand here, checked against the engine (gate/rules, stock.request: always a person's yes), so the model only recognises the question. */
@@ -111,6 +112,9 @@ export function onlyAsked(say, text) {
   const drop = [[/\bnot (?:a|the|any) (?:team|person|name)|\bno names?\b|n['’]t (?:name|say who)/i, /\bteam|\bnames?\b|\bwhich person\b|\bcalled\b/i], [/n['’]t (?:say|know) how much|\bnot say how much/i, /\bhow much\b|\bhow many (?:doses|boxes|tablets|packs)\b|\bneed/i], [/\bto report something\b/i, /\breport\b/i]].filter(([, asked]) => !asked.test(text)).map(([x]) => x);
   return say.split(/(?<=[.!?])\s+/).filter((s, i) => i === 0 || !drop.some((x) => x.test(s))).join(" ");
 }
+/** "The report doesn't say how many": only true if the whole report was looked at. The desk reads out a part of it, and some words it may not pass on. How much is needed, teams and names are never in it (lib/reports.mjs). */
+export const missing = (say) => /\b(?:reports?|it|they|supervisors?|nobody|no one)\b[^.!?]{0,60}\b(?:(?:doesn|don|didn)['’]?t|does not|do not|did not|never)\s+(?:\w+\s+)?(?:say|said|mention|tell|give|state|include|specify|know)\b|\b(?:no|nobody|none)\b[^.!?]{0,40}\b(?:in the reports?|(?:was|were|is|are) (?:given|mentioned|reported|stated))\b/i.test(say) && !/\bhow much\b|\bteams?\b|\bnames?\b/i.test(say);
+const WITHHELD = /only in Campaign live|about somebody's health/i;
 /** Only an answer to "Is it about ...?", with nothing in it to report. */
 const SAME = /^\W*(?:(?:yes|yeah|yep|no|right|exactly)\W+)*(?:(?:it|that)(?:['’]s| is) )?(?:about )?(?:(the same)(?: (?:one|thing|matter|report|place))?|something else|another (?:one|thing|matter))\W*$/i;
 const TAKE_BACK = /\b(?:forget|never ?mind|cancel|drop|leave (?:it|that)|take (?:it|that) back)\b/i;
@@ -171,6 +175,7 @@ export function makeMind({ key, model = MODEL, spendFile, dayUsd = 3, tools: sha
     if (past.at(-1)?.who === "caller" && past.at(-1).text === text) past.pop();
     const around = { ...(caller?.role && { their_role: caller.role }), ...(campaign && { campaign }), ...(known && { on_record: known }) }, area = Boolean(tools.area);
     let a = await ask(rulesFor(kind, tools.figures?.tool, area), formFor(kind, tools.figures?.tool, OWN.test(text), true, area), { ...around, conversation: past, own_places: places.slice(0, 40), ...(out ? { draft: draft || "" } : { on_the_phone: brief }), just_said: text }, signal, bill);
+    if (!out && !a.urgent && a.look_up === "none" && !tools.figures && missing(a.say) && !answered(text, flat(brief))) a.look_up = "figures"; // first look at the reports themselves
     const said = [text, draft, ...past.filter((t) => t.who === "caller").map((t) => t.text)].filter(Boolean).join("\n"), asked = !out && a.look_up === "figures" && !a.urgent; let told = out ? "" : flat(brief);
     if (asked && tools.reports) told = [told, (await look(tools.reports, {}, signal))?.text].filter(Boolean).join("\n"); // the reports behind the call, in the people's own words
     if (asked && answered(text, told)) // it stands in the report they are deciding about, so a figure of the whole campaign would be a wrong answer
@@ -199,6 +204,7 @@ export function makeMind({ key, model = MODEL, spendFile, dayUsd = 3, tools: sha
     if (!out && /\bif i (?:say|press|answer) (?:yes|no)\b/i.test(text)) a.look_up = "what_next";
     else if (a.look_up === "what_next" && !NEXT.test(text)) a.look_up = area ? "area" : "certain_report"; // "Did anybody approve it?" asks about something certain
     if (out && a.look_up === "none" && REPORTED.test(text)) a.look_up = "last_report"; // "What did I report today?" is looked up, even if the model overlooks it
+    if (!out && a.look_up === "who_decides" && !/\b(?:decid\w*|decision|approv\w*|allow\w*|answer\w*|yes|no|my|me|i)\b/i.test(text)) a.look_up = "certain_report"; // "Who said that?" asks who reported it
     if (a.look_up === "who_you_are" && !/\b(?:you|this|speaking|calling|there)\b/i.test(text)) a.look_up = out && area ? "area" : "certain_report"; // "Who said that?" asks about the report
     const passed = turns.some((t) => t.who === "desk" && /\bPassed on\./.test(t.text)), how = !out && !(decides ?? /yes or no/i.test(told)) && HOW.plain[a.look_up] ? HOW.plain[a.look_up] : (out && !draft && passed && HOW.passed[a.look_up]) || (out && area && HOW.area[a.look_up]) || HOW[kind][a.look_up];
     if (how) return { kind: a.kind, report, urgent, warehouse, say: how, end: false, tool: a.look_up };
@@ -220,6 +226,7 @@ export function makeMind({ key, model = MODEL, spendFile, dayUsd = 3, tools: sha
       return { kind: a.kind, report, urgent, warehouse, say, end: false, tool: a.look_up };
     }
     if (!out && say) say = onlyAsked(say, text);
+    if (!out && say && missing(say) && (!asked || WITHHELD.test(told))) say = (answered(text, told) && !missing(say.split(/(?<=[.!?])\s+/)[0]) && say.split(/(?<=[.!?])\s+/).filter((s) => !missing(s)).join(" ")) || SAID.on_page; // what was asked was read out: the answer stays, the claim goes
     if (!out && say && brief?.question) { const open = new Set(brief.question.split(/(?<=[.!?])\s+/)); say = say.split(/(?<=[.!?])\s+/).filter((s) => !open.has(s)).join(" ") || say; } // the desk asks its open question again by itself
     const wrong = say ? fault(say, source, [], told) : null, sorry = tools.figures ? SAID.no_answer_figures : SAID.no_answer;
     if (!wrong && say && !tools.figures && OFFERS.test(say) && !OFFERS.test(told)) say = report ? null : sorry; // it can't look them up

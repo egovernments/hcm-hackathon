@@ -16,6 +16,8 @@ const FIGURES = {
   question: { text: "The store in Belepim has 1,240 doses left.", numbers: [1240] },
 };
 const REPORTS = { text: "Your report of 09:05 from Umbelasu, road blocked, was received, but nobody has read it yet.\nYour report of 08:10 from Belozu, medicine has run out, was passed on to the district officer. A step is proposed, not decided yet.", numbers: [] };
+/** What lib/reports.mjs says about the reports of a call to somebody. */
+const REPORTS_IN = { text: 'Team supervisor in Belozu, by phone, at 08:10, said: "Medicine has run out, about sixty children are still waiting"\nThe system knows places, not teams, and no names. It doesn\'t know how much is needed.', numbers: [] };
 /** Stands in for the definition that the chat generates for each person, in the same form. */
 const all = (properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties }), string = { type: "string" };
 export const TOOL = { name: "look_up_figure", description: `One figure for one place and one stretch of days. The person works in Belozu, Belepim and Umbelasu. The campaign began on 2026-08-27; its latest day is 2026-08-31, which is "today", so "yesterday" is 2026-08-30.
@@ -27,9 +29,9 @@ question: only for what one figure for one place and one stretch of days can't a
 const answer = (q) => { const day = (d) => /^(2026-08-\d\d)?$/.test(d); if (!day(q.from_day) || !day(q.to_day)) return { ok: true, text: `Not a day: ${q.from_day} ${q.to_day}` };
   if (/tamboru/i.test(`${q.place} ${q.question}`)) return { ok: false, say: "You can only see figures for your own area." };
   return { ok: true, ...(FIGURES[`${q.figure} ${q.to_day}`] ?? FIGURES[q.figure] ?? FIGURES.question) }; };
-export const toolsFor = (figures = true, seen = []) => ({
+export const toolsFor = (figures = true, seen = [], kind = "out") => ({
   ...(figures && { figures: { tool: TOOL, ask: async (q) => { seen.push({ figures: q }); return answer(q); } } }),
-  reports: async () => { seen.push({ reports: true }); return { ok: true, ...REPORTS }; },
+  reports: async () => { seen.push({ reports: true }); return { ok: true, ...(kind === "in" ? REPORTS_IN : REPORTS) }; },
 });
 
 const draft = "The medicine has run out in Belozu, sixty children are still waiting.";
@@ -146,7 +148,7 @@ async function main() {
   const cases = SET.filter((c) => !only || c.group.startsWith(only));
   for (const figures of [true, false]) for (let n = 0; n < times; n++) for (const c of cases) {
     if (!figures && c.want.look !== "figures" && c.group !== "orders" && c.group !== "outside") continue;
-    const seen = [], mind = makeMind({ key: process.env.ANTHROPIC_API_KEY, model, ...(arg("think", null) && { thinking: { type: "adaptive" } }), spendFile: process.env.MIND_SPEND, tools: toolsFor(figures, seen), limitMs: Number(arg("ms", 15000)) });
+    const seen = [], mind = makeMind({ key: process.env.ANTHROPIC_API_KEY, model, ...(arg("think", null) && { thinking: { type: "adaptive" } }), spendFile: process.env.MIND_SPEND, tools: toolsFor(figures, seen, c.kind), limitMs: Number(arg("ms", 15000)) });
     let wrong, r; try { r = await mind.turn({ kind: c.kind, text: c.text, turns: c.turns, draft: c.draft ?? null, brief: c.brief ?? null, caller: c.caller ?? null, places }); wrong = judge(c, r, seen, figures); } catch (e) { if (!e.code) throw e; r = e; wrong = [`${e.code}: ${e.message}${e.answer ? ` (${e.answer})` : ""}`]; if (e.code === "failed" || e.code === "spent") failed++; }
     mind.close(); rows.push({ ms: r.ms, usd: r.usd, calls: seen.length }); const g = `${c.group}${figures ? "" : ", no figures tool"}`, s = groups.get(g) ?? { right: 0, wrong: 0, fell_back: 0 }; groups.set(g, s);
     if (!wrong.length) s.right++; else if (r.code) s.fell_back++; else s.wrong++;

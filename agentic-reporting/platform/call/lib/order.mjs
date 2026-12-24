@@ -5,7 +5,7 @@ import { named } from "./places.mjs";
 export const DEPOT = {
   where: "Which place needs medicine?",
   yes: "Shall the warehouse be asked? Please say yes or no.",
-  amount: "I can only ask without an amount. Shall I ask without it? Please say yes or no.",
+  amount: "I can only ask without an amount. Shall I ask without it?",
   no: "All right. The warehouse isn't asked.",
   unanswered: "I didn't hear a yes, so the warehouse isn't asked.",
   away: "I can't reach the warehouse request right now. Nothing was asked.",

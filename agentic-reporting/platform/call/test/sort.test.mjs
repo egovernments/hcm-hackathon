@@ -78,3 +78,30 @@ test("the state of a report: five sentences, none from the text of an action", (
   assert.match(stateOf([e("action.asked")]), /waiting for a yes/); assert.match(stateOf([e("action.asked"), e("action.rejected")]), /answer was no/); assert.match(stateOf([e("action.asked"), e("action.approved"), e("action.done")]), /has been asked/); assert.match(stateOf([e("action.asked"), e("action.failed")]), /written down/);
   assert.match(stateOf([e("action.done", "message.staff", { to: { role: "district" } })]), /district officer/); assert.match(stateOf([]), /written down/);
 });
+test("silence is never the answer: the question the desk has just offered is answered, typed and spoken, and what sounds like its own voice makes it ask, once", async () => {
+  const W = "What can you do for me?", OPEN = "What is open in my area?", OFFER = "I can take a report, tell you what became of your reports, and say what is open in your area.", answers = { [W]: { say: OFFER }, [OPEN]: { say: "Nothing is open." }, "Tell you what became of your reports.": { say: "Not that." } };
+  for (const typed of [true, false]) { const { talk, said } = start({ answers }); talk.joined(); await soon(); talk.final(W, typed); await soon(); assert.equal(said.at(-1), OFFER); talk.final(OPEN, typed); await soon(); assert.equal(said.at(-1), "Nothing is open.", String(typed)); }
+  const t = start({ answers }); t.talk.joined(); await soon(); t.talk.final(W); await soon(); t.talk.final("Tell you what became of your reports.", true); await soon(); assert.equal(t.said.at(-1), "Not that.", "typed words are never an echo");
+  const e = start({ answers }); e.talk.joined(); await soon(); e.talk.final(W); await soon(); e.talk.started(); e.talk.final("Tell you what became of your reports."); await soon(); assert.equal(e.said.at(-1), SAY.sorry); e.talk.started(); e.talk.final("Sorry, please say that again."); await soon(); assert.equal(e.said.filter((x) => x === SAY.sorry).length, 1, "its own echo doesn't keep it asking");
+  await e.wait(); assert.equal(e.said.at(-1), SAY.more, "and it still waits for something"); e.talk.final(OPEN); await soon(); assert.equal(e.said.at(-1), "Nothing is open.");
+});
+test("called: words that sound like the desk's question make it ask again, once; typed ones never do", async () => {
+  const Q2 = "Shall I ask the warehouse for more medicine for Belozu?", make = () => { const said = [], brief = makeBrief({ wait: { answer: 5000, buttons: 5000, bye: 5 }, item: { text: `Medicine is running out. ${Q2}`, question: Q2, step: { label: "Ask", contents_hash: "h" }, place: "Belozu" }, line: { say: async (x) => { said.push(x); }, hush() {}, finish: async () => null }, answer: async () => ({ ok: true, say: "" }), ended: async () => {} }); return { said, brief }; };
+  const a = make(); a.brief.joined(); await soon(); a.brief.final("Ask the warehouse for more medicine."); await soon(); assert.equal(a.said.at(-1), `${SAY.sorry} ${Q2}`); a.brief.final("Ask the warehouse for more medicine."); await soon(); assert.equal(a.said.filter((x) => x.startsWith(SAY.sorry)).length, 1); assert.equal(a.brief.view().result ?? null, null); await a.brief.hangUp("done");
+  const b = make(); b.brief.joined(); await soon(); b.brief.final("Ask the warehouse for more medicine.", true); await soon(); assert.equal(b.said.at(-1), ASIDE.unclear); assert.equal(b.brief.view().result ?? null, null); await b.brief.hangUp("done");
+});
+test("the desk's question said back to it: asked again without the model, which could take it for an answer", async () => {
+  const { talk, said, passed, asked } = start({ answers: { [REPORT]: { report: REPORT }, "Is that right? Please say yes or no.": { say: "Yes, that's right." } } }); talk.joined(); await soon(); talk.final(REPORT, true); await soon(); const n = asked.length;
+  talk.final("Is that right? Please say yes or no.", true); await soon(); assert.equal(said.at(-1), SAY.answer); assert.equal(asked.length, n); assert.equal(passed.length, 0); talk.final("Yes.", true); await soon(); assert.deepEqual(passed.map((p) => p.confirmed), [true]);
+});
+test("a yes while something added isn't read back yet confirms nothing; both are read back, and the next yes counts for both", async () => {
+  const ADD = "About sixty children are still waiting."; for (const button of [false, true]) {
+    const { talk, said, passed } = start({ answers: { [REPORT]: { report: REPORT }, [ADD]: { report: `${REPORT} ${ADD}` } } }); talk.joined(); await soon(); talk.final(REPORT); await soon();
+    talk.final(ADD); if (button) talk.yes(); else talk.final("That's right."); await soon(); assert.deepEqual(passed, []); assert.match(said.at(-1), /sixty children are still waiting\. Is that right\?$/);
+    talk.final("Yes."); await soon(); assert.equal(passed.length, 1); assert.equal(passed[0].confirmed, true); assert.match(passed[0].text, /medicine.*sixty children/s); await talk.hangUp("caller"); assert.equal(passed.length, 1);
+  }
+});
+test("the question typed back again and again: the desk answers every time", async () => {
+  const { talk, said, passed } = start({ answers: { [REPORT]: { report: REPORT } } }); talk.joined(); await soon(); talk.final(REPORT, true); await soon();
+  for (let i = 0; i < 4; i++) { const n = said.length; talk.final("Is that right? Please say yes or no.", true); await soon(); assert.equal(said.length, n + 1); assert.equal(said.at(-1), SAY.answer); } assert.deepEqual(passed, []);
+});

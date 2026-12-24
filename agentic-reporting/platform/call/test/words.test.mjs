@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { answerIn, correct, echo, empty, MARK, MAX, SAY, split } from "../lib/words.mjs";
+import { answerIn, correct, echo, empty, MARK, MAX, SAY, split, ownWords } from "../lib/words.mjs";
 
 test("yes and no, also inside a short sentence", () => {
   for (const t of ["Yes.", "yeah", "That's right.", "Yes, that is correct, thank you", "OK"]) assert.deepEqual(answerIn(t), { answer: "yes", more: "" }, t);
@@ -27,4 +27,9 @@ test("corrections in one go, always shown again before a yes", () => {
   assert.equal(correct(r, "Belepim not Bellozu", P), "We have run out of medicine in Belepim."); assert.equal(correct("Forty children wait in Belozu", "fourteen, not forty", P), "fourteen children wait in Belozu");
   for (const t of ["and a child is sick", "something else", "London", "not good"]) assert.equal(correct(r, t, P), null, t); assert.equal(correct("From Belozu to Belepim", "Triavizu", P), null);
   assert.equal(answerIn("No, Belepim, not Belozu").more, "Belepim, not Belozu"); assert.equal(answerIn("Yes, that's right, and a child is sick").more, "and a child is sick"); assert.equal(answerIn("That's wrong, it's Belepim").answer, "no");
+});
+test("a question the desk has just offered is the caller's, its own sentence isn't", async () => {
+  const { HOW } = await import("../lib/mind.mjs"), area = HOW.area.what_you_can_do, inCall = HOW.in.what_you_can_do;
+  for (const [t, own] of [["What is open in my area?", area], ["what is open in my area", area], ["What became of my reports?", area], ["Can I take a report?", area], ["Can you repeat the report?", inCall], ["Can I ask for news of my own reports?", "You can report something, or ask for news of your own reports."], ["I want to report something.", "You can report something, or ask for news of your own reports."], ["What more is there?", "If there is more, say it now."]]) assert.equal(ownWords(t, own), false, t);
+  for (const [t, own] of [["tell you what became of your reports", area], ["what is open in your area", area], ["Tell me what has happened and where", SAY.greeting], ["Shall I ask the warehouse for more medicine", "Shall I ask the warehouse for more medicine for Belozu?"], ["Sorry, please say that again", SAY.sorry]]) assert.equal(ownWords(t, own), true, t);
 });

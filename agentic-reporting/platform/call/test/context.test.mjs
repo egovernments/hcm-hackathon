@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { meaning } from "../lib/brief.mjs";
 import { makeContext } from "../lib/context.mjs";
-import { claims, elsewhere, HOW, makeMind, mixedUp, onlyAsked, SAID } from "../lib/mind.mjs";
+import { claims, elsewhere, HOW, makeMind, missing, mixedUp, onlyAsked, SAID } from "../lib/mind.mjs";
 import { makeReports } from "../lib/reports.mjs";
 import { engineOf, request, story } from "./made-up.mjs";
 import { makeBrief } from "../lib/brief.mjs";
@@ -75,6 +75,25 @@ test("called, without figures: what stands in the reports is answered from there
   const mind = makeMind({ spendFile, sdk: class {}, client: { messages: { create: async (b) => { sent.push(b); return { stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify(reply()) }] }; } } } }); t.after(() => mind.close());
   const ask = (text) => mind.turn({ kind: "in", text, places: ["Triavizu"], brief: { sentences: ["Medicine has run out."], question: null }, tools: { reports: async () => ({ ok: true, text: 'Field supervisor in Triavizu, by phone, said: "About sixty children are still waiting"' }) } });
   assert.match((await ask("How many children are waiting there?")).say, /sixty/); assert.equal(sent.length, 2); assert.equal((await ask("How many children were treated yesterday?")).say, SAID.not_yet); assert.equal(sent.length, 3);
+});
+test("called: who said it is no question about who decides", async (t) => {
+  const dir = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), "context-"))), spendFile = join(dir, "spend.db"); assert.ok(spendFile.startsWith(realpathSync(tmpdir()))); writeFileSync(spendFile, "");
+  const mind = makeMind({ spendFile, sdk: class {}, client: { messages: { create: async () => ({ stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ kind: "question", urgent: false, look_up: "who_decides", say: "", end: false }) }] }) } } }); t.after(() => mind.close());
+  const ask = async (text) => (await mind.turn({ kind: "in", text, places: ["Triavizu"], decides: true, brief: { sentences: ["Medicine has run out."], question: "Shall I ask?" }, tools: { reports: async () => ({ ok: true, text: "Field supervisor in Triavizu, by phone, at 07:01" }) } })).say;
+  assert.equal(await ask("Who said that?"), "Field supervisor in Triavizu, by phone, at 07:01"); for (const q of ["Who decides about that?", "Who approves this?", "Is that up to me?"]) assert.equal(await ask(q), HOW.in.who_decides, q);
+});
+test("called: the desk never says that a report lacks something it hasn't looked at or may not pass on", async (t) => {
+  const dir = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), "context-"))), spendFile = join(dir, "spend.db"); assert.ok(spendFile.startsWith(realpathSync(tmpdir()))); writeFileSync(spendFile, "");
+  const NOT = "The report from Triavizu says medicine is running out, but it doesn't say how many children are waiting. Ask the supervisor for that number."; let says = [], n = 0;
+  const mind = makeMind({ spendFile, sdk: class {}, client: { messages: { create: async () => { n++; return { stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ kind: "question", urgent: false, look_up: "none", say: says.shift(), end: false }) }] }; } } } }); t.after(() => mind.close());
+  const ask = async (words, reports, more = {}) => { says = [NOT, ...words]; n = 0; return (await mind.turn({ kind: "in", text: "How many children are waiting there?", places: ["Triavizu"], brief: { sentences: ["In Triavizu, medicine is running out."], question: null }, tools: { ...(reports && { reports: async () => ({ ok: true, text: reports }) }) }, ...more })).say; };
+  assert.equal(await ask(["The report says about sixty children are still waiting."], 'Field supervisor in Triavizu, by phone, said: "About sixty children are still waiting"'), "The report says about sixty children are still waiting."); assert.equal(n, 2);
+  assert.equal(await ask([], "Field supervisor in Triavizu, by phone, reported something about somebody's health"), SAID.not_yet);
+  assert.equal(await ask([NOT], "Field supervisor in Triavizu, reported something. Its words are only in Campaign live. Children waiting"), SAID.on_page);
+  assert.equal(await ask([], null), SAID.not_yet);
+  says = ["The report says about sixty children are waiting. It doesn't give an exact number."]; assert.equal((await mind.turn({ kind: "in", text: "How many children are waiting?", places: ["Triavizu"], brief: { sentences: ["About sixty children are waiting in Triavizu."], question: null }, tools: {} })).say, "The report says about sixty children are waiting.");
+  for (const x of ["It doesn't say how much is needed.", "The report names a place, not a team.", "Two field supervisors reported it, both by phone.", "It has not been sent yet."]) assert.equal(missing(x), false, x);
+  for (const x of [NOT, "The reports don't mention any children.", "They didn't say when.", "No number was given.", "There is no number in the report."]) assert.equal(missing(x), true, x);
 });
 test("what was done in one place is never said of another", () => {
   const lines = ['A request for Belozu, "x". The district data officer approved it.', 'A request for Belepim, "x". It\'s waiting for a yes.'], places = ["Belozu", "Belepim"];
