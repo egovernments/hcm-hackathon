@@ -41,6 +41,8 @@ test("an earlier report without choices shows everything as chosen; the campaign
   const spec = { filters: { date_range: { from: "2026-11-01", to: "2027-01-31" } } };
   expect(start(spec).period).toBe("");
   expect(start(spec, false)).toMatchObject({ area: ALL, period: RA.OPT_CAMPAIGN, cycles: ALL });
+  const openEnded = start({ filters: { date_range: { from: "2026-11-05" } } }, false);
+  expect(ids(template, { ...openEnded, format: "xlsx" })).toEqual(["period"]);
 });
 
 test("a schedule needs its own fields, and an end date when it repeats", () => {

@@ -5,15 +5,22 @@ import { Button } from "@egovernments/digit-ui-components";
 import { RA } from "../../configs/reportAssistant/keys";
 import { FORMATS, PDF_ROW_LIMIT } from "../../services/reportAssistant/files";
 import { fill } from "../../services/reportAssistant/insights";
+import { missingChoices } from "../../services/reportAssistant/required";
+import Missing from "./Missing";
 import ScheduleForm from "./ScheduleForm";
 import { formatNumber } from "./format";
+
+const NO_CHOICES = { filters: [] };
 
 /**
  * Pick a file type, preselected only when the user already chose one in the chat, then download now
  * or set when the report should run. `rows` is left out while it is not known;
  * `initialSchedule` opens the schedule form with those answers. `empty` leaves nothing to create now, but it can still be scheduled.
+ * Nothing runs until every choice `template` requires is made in `choices`.
  */
 const DeliveryPanel = ({
+  template = NO_CHOICES,
+  choices,
   disabled,
   empty,
   rows,
@@ -34,12 +41,16 @@ const DeliveryPanel = ({
   const tooLong = rows > pdfLimit;
   // A filter change can make the report too long for the format already picked.
   const chosen = tooLong && format === "pdf" ? "" : format;
+  const made = { ...choices, format: chosen };
+  const missing = missingChoices(template, made);
+  const off = disabled || missing.length > 0;
 
   return (
     <div className="ra-delivery">
       <fieldset className="ra-row" aria-describedby={chosen ? undefined : "format-hint"}>
         <legend>
           {t(RA.FILE_TYPE)}
+          {!chosen && ` · ${t(RA.REQUIRED)}`}
           {rows !== undefined && ` · ${t(RA.ABOUT_ROWS)} ${formatNumber(rows, i18n.language)}`}
         </legend>
         {Object.entries(FORMATS)
@@ -65,15 +76,18 @@ const DeliveryPanel = ({
         )}
       </fieldset>
       <div className="ra-row">
-        <Button variation="primary" label={t(downloadLabel)} isDisabled={disabled || !chosen || empty} onClick={() => onDownload(chosen)} />
+        <Button variation="primary" label={t(downloadLabel)} isDisabled={off || empty} onClick={() => onDownload(chosen)} />
         {canSchedule ? (
-          <Button variation="secondary" label={t(RA.SCHEDULE)} isDisabled={disabled || !chosen} onClick={() => setScheduling(!scheduling)} />
+          <Button variation="secondary" label={t(RA.SCHEDULE)} isDisabled={off} onClick={() => setScheduling(!scheduling)} />
         ) : (
           <span className="ra-note">{t(RA.SCHEDULE_OFF_ROLE)}</span>
         )}
+        <Missing choices={missing} />
       </div>
       {scheduling && chosen && (
         <ScheduleForm
+          template={template}
+          choices={made}
           initial={initialSchedule}
           ended={ended}
           latestEnd={latestEnd}
@@ -86,6 +100,8 @@ const DeliveryPanel = ({
 };
 
 DeliveryPanel.propTypes = {
+  template: PropTypes.shape({ filters: PropTypes.array }),
+  choices: PropTypes.object,
   disabled: PropTypes.bool,
   empty: PropTypes.bool,
   rows: PropTypes.number,

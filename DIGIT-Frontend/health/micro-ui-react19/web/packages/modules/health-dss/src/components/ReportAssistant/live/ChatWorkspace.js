@@ -6,9 +6,11 @@ import useLoad from "../../../hooks/reportAssistant/useLoad";
 import { loadAreas, withNames } from "../../../services/reportAssistant/areas";
 import { previewFacts } from "../../../services/reportAssistant/chat";
 import { toReport } from "../../../services/reportAssistant/liveData";
-import { applyPatch } from "../../../services/reportAssistant/reportSpec";
+import { missingChoices, requestOf, startingChoices, wrongChoice } from "../../../services/reportAssistant/required";
+import { applyPatch, rerunSpec } from "../../../services/reportAssistant/reportSpec";
 import ErrorNote from "./ErrorNote";
 import Narrow from "./Narrow";
+import ReportChoices from "./ReportChoices";
 import ReportPane from "./ReportPane";
 
 /** The report the assistant prepared, in the same pane as a report picked from the templates. */
@@ -17,17 +19,23 @@ const Prepared = ({ client, context, preview, template, areas, name, locale, for
   const report = toReport(t, template, areas);
   const sheet = preview.spec.sheets?.find(({ key }) => key === template.sheets[0].key);
   const [columns, setColumns] = useState(sheet?.columns || template.sheets[0].columns);
-  const facts = previewFacts(preview, areas, t);
+  const [value, setValue] = useState(() => startingChoices({ template, spec: preview.spec, context, asking: true }));
+  const missing = missingChoices(template, value);
+  const facts = previewFacts({ ...preview, spec: rerunSpec(preview.spec, requestOf(value)) }, areas, t);
   const columnName = (key) => t(report.columns.find((column) => column.key === key).label);
 
   const specFor = useCallback(
     (format, extra) => {
-      const spec = { ...preview.spec, tenantId: context.tenantId, contextId: context.contextId, format, locale };
+      const asked = { ...preview.spec, tenantId: context.tenantId, contextId: context.contextId, locale };
+      const spec = rerunSpec(asked, { format, ...requestOf(value) });
       return extra ? applyPatch(spec, extra) : spec;
     },
-    [preview, context, locale]
+    [preview, context, locale, value]
   );
-  const answerText = (id) => (id === "period" ? facts.dates || t(RA.OPT_CAMPAIGN) : (facts.areas && facts.areas.join(", ")) || t(RA.ALL_AREAS));
+  const answerText = (id) => {
+    if (missing.some((item) => item.id === id)) return t(RA.NOT_CHOSEN);
+    return id === "period" ? facts.dates || t(RA.OPT_CAMPAIGN) : (facts.areas && facts.areas.join(", ")) || t(RA.ALL_AREAS);
+  };
 
   return (
     <ReportPane
@@ -42,6 +50,9 @@ const Prepared = ({ client, context, preview, template, areas, name, locale, for
       answerText={answerText}
       columnName={columnName}
       initialFormat={chosen}
+      waiting={Boolean(wrongChoice(value))}
+      choices={value}
+      controls={<ReportChoices template={template} context={context} spec={preview.spec} areas={areas} value={value} onChange={setValue} />}
       narrow={(shown) => <Narrow preview={shown} columns={facts.columns} areas={areas} context={context} disabled={disabled} onSend={onSend} />}
       {...actions}
     />

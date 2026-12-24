@@ -59,7 +59,7 @@ export const missingChoices = (...args) => requiredChoices(...args).filter(({ do
 export const startingChoices = ({ template, spec, context, asking }) => {
   const { from = "", to = "" } = spec.filters?.date_range || {};
   // The service fills in the campaign's own days when nobody chose any.
-  const dated = Boolean(from && to) && !(from === context.campaignStartDate && to === context.campaignEndDate);
+  const dated = Boolean(from || to) && !(from === context.campaignStartDate && to === context.campaignEndDate);
   const values = spec.filters?.cycle?.values || [];
   const open = (key) => (asking || !offersAll(template, key) ? "" : ALL);
   return {
