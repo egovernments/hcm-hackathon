@@ -65,6 +65,16 @@ class AlertTest {
                 BigDecimal.valueOf(20), NOW, Map.of()), NOW);
     }
 
+    /** The same rule in its next version, with another severity. */
+    void raiseAgain(String was, String severity, String worker, Instant now) {
+        Rule rule = rules.rules().stream().filter(r -> r.severity().equals(was)).findFirst().orElseThrow();
+        Rule next = rule.toBuilder().version(rule.version() + 1).severity(severity).build();
+        db.sql("INSERT INTO rule_version (rule_id, version, body) SELECT rule_id, ?, body FROM rule_version WHERE rule_id = ? AND version = ? ON CONFLICT DO NOTHING")
+                .params(next.version(), rule.id(), rule.version()).update();
+        store.save(new Finding(next, "c1", worker, "d1/b1/a1/", LocalDate.of(2026, 1, 15), BigDecimal.valueOf(21),
+                BigDecimal.valueOf(20), NOW, Map.of()), now);
+    }
+
     int sendAt(Duration later) {
         return sender.send(NOW.plus(later), NOW.plus(later));
     }
@@ -163,6 +173,33 @@ class AlertTest {
         assertThat(store.escalate(NOW.plus(Duration.ofDays(3)))).isZero();
         sendAt(Duration.ofHours(4));
         verify(email).send(eq("d@example.org"), contains("Escalated"), any());
+    }
+
+    @Test
+    void anUnopenedFlagTakesTheNewSeverityWithItsDeadlinesAndAlert() {
+        raise("low", "W-1");
+        Instant later = NOW.plus(Duration.ofHours(1));
+        raiseAgain("low", "high", "W-1", later);
+        raiseAgain("low", "high", "W-1", later.plusSeconds(60)); // the next run changes nothing more
+        assertThat(db.sql("SELECT severity FROM flag").query(String.class).single()).isEqualTo("high");
+        assertThat(store.escalate(later.plus(Duration.ofMinutes(29)))).isZero();
+        assertThat(store.escalate(later.plus(Duration.ofMinutes(30)))).isEqualTo(1);
+    }
+
+    @Test
+    void aFlagThatIsLowNowNeverMovesUp() {
+        raise("high", "W-1");
+        raiseAgain("high", "low", "W-1", NOW.plusSeconds(60));
+        assertThat(store.escalate(NOW.plus(Duration.ofDays(9)))).isZero();
+        assertThat(db.sql("SELECT severity FROM flag").query(String.class).single()).isEqualTo("low");
+    }
+
+    @Test
+    void aFlagThatSomebodyOpenedKeepsItsSeverity() {
+        raise("high", "W-1");
+        db.sql("UPDATE flag SET status = 'IN_REVIEW'").update();
+        raiseAgain("high", "low", "W-1", NOW.plusSeconds(60));
+        assertThat(db.sql("SELECT severity FROM flag").query(String.class).single()).isEqualTo("high");
     }
 
     @Test

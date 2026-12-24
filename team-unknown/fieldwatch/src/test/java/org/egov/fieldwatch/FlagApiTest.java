@@ -209,8 +209,8 @@ class FlagApiTest {
     @Test
     void eachFilterNarrowsTheList() throws Exception {
         raise("R-HOURS-01", "W-2", "d1/b1/a1/", "2026-01-16", NOW);
-        raise("R-DUP-01", "W-3", "d1/b1/a1/", "2026-01-17", NOW);
-        Map<String, Integer> expected = Map.of("severity=high", 1, "rule_id=R-HOURS-01", 1, "from=2026-01-16", 2, "to=2026-01-16", 2,
+        raise("R-LOAD-01", "W-3", "d1/b1/a1/", "2026-01-17", NOW);
+        Map<String, Integer> expected = Map.of("severity=low", 1, "rule_id=R-HOURS-01", 1, "from=2026-01-16", 2, "to=2026-01-16", 2,
                 "status=IN_REVIEW", 0, "status=NEW,CLOSED", 3, "area=d2/", 0, "escalated=false", 3);
         for (var filter : expected.entrySet()) {
             call(get("/api/flags?" + filter.getKey())).andExpect(jsonPath("$.total").value(filter.getValue()));

@@ -64,21 +64,42 @@ public class FindingStore {
                 .param("now", at(now)).param("ack", at(ackDue)).param("close", at(closeDue))
                 .query(Long.class).optional().orElse(null);
         if (id == null) {
-            // A finished flag keeps the numbers the supervisor decided on. One that nobody opened follows a newer version of its rule,
-            // so a list never shows two limits for the same rule.
-            db.sql("""
-                    UPDATE flag SET measured = :measured, evidence = :evidence::jsonb, rule_version = :version, threshold = :threshold
-                    WHERE fingerprint = :fp AND (rule_version = :version AND status NOT IN ('CLOSED', 'DISMISSED')
-                                                 OR rule_version < :version AND status = 'NEW')""")
-                    .param("measured", f.measured()).param("evidence", JsonText.of(mapper, f.evidence())).param("fp", f.fingerprint())
-                    .param("version", f.rule().version()).param("threshold", f.threshold()).update();
+            refresh(f, now, ackDue, closeDue);
             return false;
         }
         db.sql("INSERT INTO flag_event (flag_id, actor, action, to_status, at) VALUES (?, 'engine', 'RAISED', 'NEW', ?)")
                 .params(id, at(now)).update();
-        // Only a flag without a deadline can wait for the daily summary. The others move up, and their supervisor must hear of them first.
-        if (ackDue != null || !summary.isOn()) queueAlerts(id, 1, f.areaPath(), Timers.firstAlert(severity, now, properties.timezone()));
+        firstAlert(id, 1, f, now);
         return true;
+    }
+
+    /**
+     * A finished flag keeps the numbers the supervisor decided on. One that nobody opened follows a newer version of its rule, so a list
+     * never shows two limits or two severities for the same rule. With another severity its deadlines start again.
+     */
+    private void refresh(Finding f, Instant now, Instant ackDue, Instant closeDue) {
+        record Known(long id, int level, boolean otherSeverity) {}
+        db.sql("""
+                WITH known AS (SELECT id, severity FROM flag
+                               WHERE fingerprint = :fp AND (rule_version = :version AND status NOT IN ('CLOSED', 'DISMISSED')
+                                                            OR rule_version < :version AND status = 'NEW') FOR UPDATE)
+                UPDATE flag SET measured = :measured, evidence = :evidence::jsonb, rule_version = :version, threshold = :threshold,
+                       severity = :severity,
+                       ack_due_at = CASE WHEN known.severity = :severity THEN ack_due_at ELSE :ack::timestamptz END,
+                       close_due_at = CASE WHEN known.severity = :severity THEN close_due_at ELSE :close::timestamptz END
+                FROM known WHERE flag.id = known.id RETURNING flag.id, flag.level, known.severity <> :severity""")
+                .param("fp", f.fingerprint()).param("version", f.rule().version()).param("measured", f.measured())
+                .param("evidence", JsonText.of(mapper, f.evidence())).param("threshold", f.threshold()).param("severity", f.rule().severity())
+                .param("ack", at(ackDue)).param("close", at(closeDue))
+                .query((rs, n) -> new Known(rs.getLong(1), rs.getInt(2), rs.getBoolean(3))).optional()
+                .filter(Known::otherSeverity).ifPresent(k -> firstAlert(k.id(), k.level(), f, now));
+    }
+
+    /** Only a flag without a deadline can wait for the daily summary. The others move up, and their supervisor must hear of them first. */
+    private void firstAlert(long id, int level, Finding f, Instant now) {
+        String severity = f.rule().severity();
+        if (timers.review(severity) == null && summary.isOn()) return;
+        queueAlerts(id, level, f.areaPath(), Timers.firstAlert(severity, now, properties.timezone()));
     }
 
     /** One alert for each person who looks after this area at this level. */

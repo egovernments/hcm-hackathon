@@ -22,6 +22,15 @@ export function formatDateTime(time, tz = DEFAULT_TZ) {
   return fmt(tz, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(time));
 }
 
+/** Whether a flag is about a whole day. The engine dates those at the end of the day, which is midnight sharp. */
+export const isWholeDay = (time, tz = DEFAULT_TZ) => time != null && time !== "" && new Date(time) % 60000 === 0 && formatTime(time, tz) === "00:00";
+
+/** When a flag happened: "12 Jun, 10:38", or "12 Jun, whole day". */
+export function formatHappened(time, tz = DEFAULT_TZ) {
+  if (!isWholeDay(time, tz)) return formatDateTime(time, tz);
+  return `${fmt(tz, { day: "numeric", month: "short" }).format(new Date(new Date(time) - 1))}, whole day`;
+}
+
 /** The YYYY-MM-DD date of a moment, as a date field takes it. */
 export const isoDay = (time, tz = DEFAULT_TZ) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(time));
 

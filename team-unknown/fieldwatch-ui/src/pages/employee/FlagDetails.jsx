@@ -11,7 +11,7 @@ import { AreaMap } from "../../components/AreaMap.jsx";
 import { useSession } from "../../components/Shell.jsx";
 import { useActivity, useAreas, useCampaignNow, useFlag, useFlagsInFull, useRuleVersions } from "../../hooks/fieldwatch/index.js";
 import { CHECKS, REASONS, RULE_INFO } from "../../utils/constants.js";
-import { areaShort, conditionText, formatDateTime, formatTime, paramList, paramValue } from "../../utils/format.js";
+import { areaShort, conditionText, formatDateTime, formatHappened, formatTime, isWholeDay, paramList, paramValue } from "../../utils/format.js";
 
 /** How many of a worker's other flags are read in full when the engine sends only their ids. */
 const OTHERS = 20;
@@ -70,7 +70,7 @@ export default function FlagDetails() {
     );
   }
   const f = flag.data;
-  const focusHour = Number(formatTime(f.eventAt, tz).slice(0, 2));
+  const focusHour = isWholeDay(f.eventAt, tz) ? null : Number(formatTime(f.eventAt, tz).slice(0, 2));
   const others = activity.data?.otherFlagIds || [];
   const history = activity.data?.otherFlags || others.map((o) => {
     const { title, status, eventAt, trail = [] } = known.get(o) || {};
@@ -95,7 +95,7 @@ export default function FlagDetails() {
           </Card>
           <Card aria-labelledby="act-h">
             <h2 id="act-h" className="fw-section-title">{f.workerRef ? "This worker's day" : "The whole area's day"}</h2>
-            <p className="fw-small fw-muted">Deliveries per hour. The darker bar is the hour of the flag.</p>
+            <p className="fw-small fw-muted">Deliveries per hour. {focusHour == null ? "The flag is about the whole day." : "The darker bar is the hour of the flag."}</p>
             {activity.isLoading && <Loader label="Loading activity" />}
             {activity.error && <ErrorState error={activity.error} onRetry={activity.refetch} />}
             {activity.data && <ActivityChart activity={activity.data} focusHour={focusHour} tz={tz} />}
@@ -107,7 +107,7 @@ export default function FlagDetails() {
                 {history.map((o) => (
                   <li key={o.id}>
                     <Link to={`/flags/${o.id}`}>{o.title || "Flag"} #{o.id}</Link>
-                    {o.eventAt != null && <span className="fw-small fw-muted">{formatDateTime(o.eventAt, tz)}</span>}
+                    {o.eventAt != null && <span className="fw-small fw-muted">{formatHappened(o.eventAt, tz)}</span>}
                     {o.status && <StatusTag status={o.status} />}
                     {o.reasonCode && <span className="fw-small">Reason: {REASONS[o.reasonCode] || o.reasonCode}</span>}
                   </li>

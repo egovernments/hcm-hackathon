@@ -9,7 +9,7 @@ import { AiTag, Button, Notice, SeverityTag, StatusTag, useToast } from "./ui.js
 import { MeasureBar, noteText } from "./FlagParts.jsx";
 import { TransitionDialog } from "./TransitionDialog.jsx";
 import { ACTIONS, ACTION_ORDER, CONTEXT_FIELDS, FINAL_STATUSES, LEVELS, RULE_INFO, STATUS_ORDER, STATUS } from "../utils/constants.js";
-import { areaShort, formatDateTime, timerFor } from "../utils/format.js";
+import { areaShort, formatDateTime, formatHappened, timerFor } from "../utils/format.js";
 import { useTransition } from "../hooks/fieldwatch/index.js";
 import { ApiError, isCode } from "../services/errors.js";
 
@@ -57,7 +57,7 @@ export function FlagMeta({ flag, tz }) {
       </li>
       <li>Area <b title={flag.areaPath}>{flag.areaName || areaShort(flag.areaPath)}</b></li>
       <li>{flag.workerRef ? <>Worker <b title={flag.workerRef}>{flag.workerName || flag.workerRef}</b></> : <b>Whole area, no single worker</b>}</li>
-      <li>Happened <b>{formatDateTime(flag.eventAt, tz)}</b></li>
+      <li>Happened <b>{formatHappened(flag.eventAt, tz)}</b></li>
     </ul>
   );
 }
