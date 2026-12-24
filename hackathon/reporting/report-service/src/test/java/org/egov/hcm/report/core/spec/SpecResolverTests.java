@@ -266,6 +266,7 @@ class SpecResolverTests {
                 "filters", Map.of("measure", Map.of("values", List.of("ADMINISTRATION_SUCCESS"))))).filters()).isEqualTo(spec.filters());
         assertRefused(NATIONAL, spec("templateCode", "SYNC_STATUS",
                 "filters", Map.of("not_synced_hours", Map.of("values", List.of(48)))), ErrorCode.INVALID_SPEC);
+        assertThat(resolve(NATIONAL, spec("templateCode", "UNSYNCED_DEVICES")).filters().get("not_synced_hours").values()).containsExactly(24L);
         assertRefused(NATIONAL, spec("templateCode", "USER_PERFORMANCE",
                 "filters", Map.of("cycle", Map.of("values", List.of(1)))), ErrorCode.INVALID_SPEC);
         ResolvedSpec household = resolve(NATIONAL, spec("templateCode", "HOUSEHOLD_LIST",

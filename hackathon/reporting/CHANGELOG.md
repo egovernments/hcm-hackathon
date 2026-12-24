@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Unsynced devices
+- Fixed: the unsynced devices report listed every user. It now lists those who never synced or did not sync in the last `not_synced_hours` (24 unless the user picks another number). The sync status report still lists everyone and no longer offers that filter.
+
 ### Demo gaps
 - A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.
 - A preview carries the query behind it, with placeholders and no values.

@@ -5,6 +5,7 @@ import static org.egov.hcm.report.port.AnalyticsStorePort.CONTEXT;
 import static org.egov.hcm.report.port.AnalyticsStorePort.SCOPE_CODES;
 import static org.egov.hcm.report.port.AnalyticsStorePort.TENANT;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -75,13 +76,14 @@ public class QueryBuilder {
     private final int maxSlices;
     private final Map<String, DatasetBuilder> builders;
 
-    public QueryBuilder(ConfigPort config, QueryProperties properties, ProjectTree tree) {
+    public QueryBuilder(ConfigPort config, QueryProperties properties, ProjectTree tree, Clock clock) {
         this.config = config;
         this.tree = tree;
         this.builders = Map.of(
                 "coverage", new CoverageBuilder(tree, properties.coverage()),
                 "household_coverage", new HouseholdCoverageBuilder(),
-                "registration_anomalies", new RegistrationAnomaliesBuilder());
+                "registration_anomalies", new RegistrationAnomaliesBuilder(),
+                "sync_status", new SyncStatusBuilder(clock));
         this.maxSlices = properties.maxSlices();
         properties.databaseOverrides().forEach((from, to) -> {
             if (!NAME.matcher(from).matches() || !NAME.matcher(to).matches()) {
