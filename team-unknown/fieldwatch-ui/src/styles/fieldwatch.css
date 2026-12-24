@@ -759,7 +759,7 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-signin-story .controls .dot { width: 24px; display: grid; place-items: center; }
 .fw-signin-story .dot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
 .fw-signin-story .dot[aria-current]::before { width: 10px; height: 10px; background: #f9a11b; }
-.fw-signin-main { position: relative; z-index: 2; flex: none; width: 528px; min-height: 100vh; margin-left: -16px; padding: 40px 48px 24px; border-radius: 16px 0 0 16px; background: var(--fw-surface); display: flex; flex-direction: column; }
+.fw-signin-main { position: relative; z-index: 2; flex: none; width: 581px; min-height: 100vh; margin-left: -16px; padding: 40px 48px 24px; border-radius: 16px 0 0 16px; background: var(--fw-surface); display: flex; flex-direction: column; }
 .fw-signin-main .brand { margin-top: auto; display: flex; align-items: center; gap: 14px; }
 .fw-signin-main .brand .fw-hcm-logo { flex: none; }
 .fw-signin-main .brand .product { min-width: 0; display: grid; padding-left: 14px; border-left: 1px solid var(--fw-line); line-height: 1.35; }
