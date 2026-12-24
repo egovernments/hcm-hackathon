@@ -64,6 +64,7 @@ class AgentWorkTest {
     @Autowired ApplicationContext app;
     @Autowired FlagOrder order;
     @Autowired DayAdvice advice;
+    @MockBean AgentWork schedule; // the tests start the work themselves, so the engine's own timer must not
     @MockBean AgentClient agent;
     @MockBean CampaignHistory history;
     final ObjectMapper mapper = new ObjectMapper();
