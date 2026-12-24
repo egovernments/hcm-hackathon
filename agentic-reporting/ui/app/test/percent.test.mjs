@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"; import { mkdtempSync, readdirSync, readFileSync } from "node:fs"; import path from "node:path"; import { test } from "node:test"; import { pathToFileURL } from "node:url"; import { build } from "esbuild"; import { tmpdir } from "node:os";
 const app = path.join(import.meta.dirname, "..");
 globalThis.localStorage ??= { getItem: () => null, setItem() {} }; globalThis.location ??= { hash: "", search: "", origin: "http://x", pathname: "/" }; globalThis.setInterval = () => 0; delete globalThis.BroadcastChannel; // or its minutely look at the sign-in keeps this test open
-const load = async (f) => { const out = path.join(mkdtempSync(path.join(tmpdir(), "percent-")), "m.mjs"); await build({ entryPoints: [path.join(app, f)], outfile: out, bundle: true, format: "esm", platform: "node", logLevel: "silent", alias: { react: "preact/compat" } }); return import(pathToFileURL(out)); };
+const load = async (f) => { const out = path.join(mkdtempSync(path.join(tmpdir(), "percent-")), "m.mjs"); await build({ entryPoints: [path.join(app, f)], outfile: out, absWorkingDir: app, bundle: true, format: "esm", platform: "node", logLevel: "silent", alias: { react: "preact/compat" } }); return import(pathToFileURL(out)); };
 
 test("a share column and the Data page write a share like every report", async () => {
   const lib = (await load("src/lib.ts")).fmt, atlas = (await load("src/atlas/util.ts")).fmt;
