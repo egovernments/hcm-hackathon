@@ -66,6 +66,9 @@ class Settings:
     match_review_from: float
     match_cells: int
     match_picture_width: int
+    match_max_pairs: int
+    match_timeout_seconds: float
+    match_cells_held: int
     project_search_path: str
     project_search_limit: int
     tree_cache_seconds: float
@@ -258,6 +261,9 @@ def load_settings(
         match_review_from=review_from,
         match_cells=_positive(values, "MATCH_CELLS"),
         match_picture_width=_positive(values, "MATCH_PICTURE_WIDTH"),
+        match_max_pairs=_positive(values, "MATCH_MAX_PAIRS"),
+        match_timeout_seconds=_positive(values, "MATCH_TIMEOUT_SECONDS", float),
+        match_cells_held=_positive(values, "MATCH_CELLS_HELD"),
         project_search_path=values["PROJECT_SEARCH_PATH"],
         project_search_limit=_positive(values, "PROJECT_SEARCH_LIMIT"),
         tree_cache_seconds=_positive(values, "TREE_CACHE_SECONDS", float),
