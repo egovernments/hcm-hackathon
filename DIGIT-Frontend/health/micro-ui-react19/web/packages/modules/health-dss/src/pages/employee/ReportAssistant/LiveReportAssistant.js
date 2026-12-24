@@ -379,6 +379,7 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
           onCreate={thenClose(create)}
           onSchedule={thenClose(schedule)}
           onAlert={alert}
+          hiddenInsights={dismissed}
           inChat={{ onGenerate: createInChat, onSchedule: schedule }}
           onSave={save}
           onOpenReport={download}
