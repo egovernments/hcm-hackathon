@@ -44,7 +44,7 @@ share)
 writer)
   node --test ui/shared/claims/test/claims.test.mjs ui/shared/claims/test/swaps.test.mjs
   python_in platform/writer
-  (cd platform/writer && .venv/bin/python -m unittest tests.test_writer tests.test_treatments tests.test_one_source tests.test_second_checker) ;;
+  (cd platform/writer && .venv/bin/python -m unittest tests.test_writer tests.test_treatments tests.test_one_source tests.test_second_checker tests.test_who_asks) ;;
 export)
   python_in services/export
   cd services/export

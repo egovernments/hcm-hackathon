@@ -114,8 +114,9 @@ class LensSource:
             raise Unavailable("this writer works with the made-up campaign data only")
 
     def headers(self):
+        """X-App says which program asks, for the count and the audit page. It opens nothing: who is asking says the token."""
         p = self.person
-        return {"Content-Type": "application/json", "User-Agent": "hack-writer", **({"Authorization": f"Bearer {p.token}"} if p.token else {"X-Demo-Role": p.role, "X-Demo-Person": p.username})}
+        return {"Content-Type": "application/json", "User-Agent": "hack-writer", "X-App": "writer", **({"Authorization": f"Bearer {p.token}"} if p.token else {"X-Demo-Role": p.role, "X-Demo-Person": p.username})}
 
     def may_ask(self):
         """(measures, ways to split) this person has. Partners have fewer."""
