@@ -246,14 +246,31 @@ test("two maps make two columns, and with every place paired there is nothing be
   assert.ok(view.width < match.matchDiagram(ANSWER, CONFIG).width);
 });
 
-test("every map is on one shared map, cut to the ground the places fill", () => {
+test("the shared map is framed on the villages that have a partner, and is no taller than 600", () => {
   const view = match.sharedMap(ANSWER, CONFIG);
-  assert.deepEqual(view.maps.map((map) => [map.name, map.reference, map.places.length]), [["Administrative map", true, 5], ["Health map", false, 7], ["Census map", false, 7]]);
-  assert.ok(view.height > view.width); // this district is taller than it is wide, and so is its drawing
+  assert.deepEqual(view.maps.map((map) => [map.name, map.reference, map.places.map((place) => place.code).join(" ")]), [
+    ["Administrative map", true, "A01 A02 A03 A04 A05"],
+    ["Health map", false, "H01 H02 H03 H04 H05"],
+    ["Census map", false, "C01 C02 C04N C04S C05 C07"], // C07 has no partner but lies inside the frame
+  ]);
+  assert.ok(view.height <= 600 && view.width <= 960 && view.height >= 560); // the villages fill it
   const houses = view.maps.flatMap((map) => map.places);
   assert.ok(houses.every((house) => house.x > 0 && house.x < view.width && house.y > 0 && house.y < view.height));
   assert.ok(view.land.startsWith("M") && view.land.endsWith("Z"));
   assert.deepEqual(view.missing, ["A06 is not on the map: no shape is drawn for it on this map."]);
+});
+
+test("a place with no partner outside the frame is named under the map and not drawn", () => {
+  const view = match.sharedMap(ANSWER, CONFIG);
+  assert.deepEqual(view.elsewhere, [
+    { index: 1, name: "Health map", codes: ["H06", "H07"] },
+    { index: 2, name: "Census map", codes: ["C09"] },
+  ]);
+  const drawn = view.maps.flatMap((map) => map.places.map((place) => place.code));
+  assert.ok(!drawn.includes("H06") && !drawn.includes("H07") && !drawn.includes("C09"));
+  assert.ok(view.text.endsWith("Elsewhere, with no partner: H06, H07 on the Health map; C09 on the Census map."));
+  const paired = { ...ANSWER, pairs: ANSWER.pairs, layout: { sides: ANSWER.layout.sides.map((side) => ({ ...side, places: side.places.filter((place) => !["H06", "H07", "C09"].includes(place.boundaryCode)) })) } };
+  assert.deepEqual(match.sharedMap(paired, CONFIG).elsewhere, []);
 });
 
 test("houses of different maps stand side by side at one village, in the maps' order", () => {
@@ -261,23 +278,37 @@ test("houses of different maps stand side by side at one village, in the maps' o
   const at = (code) => view.maps.flatMap((map) => map.places).find((place) => place.code === code);
   assert.equal(at("A01").y, at("H01").y);
   assert.equal(at("H01").y, at("C01").y);
-  assert.ok(at("A01").x < at("H01").x && at("H01").x < at("C01").x);
-  assert.ok(at("H01").x - at("A01").x >= 24 && at("C01").x - at("H01").x >= 24);
-  assert.ok(at("H06").y < at("A05").y && at("C09").y > at("A01").y); // north is up
+  assert.ok(at("H01").x - at("A01").x > 41.9 && at("C01").x - at("H01").x > 41.9); // half as far again as before
+  assert.ok(at("A05").y < at("A01").y); // north is up
+  assert.ok(match.HOUSE.half >= 17 && match.HOUSE.above + match.HOUSE.below >= 66);
 });
 
-test("a house of another map carries its confidence with the reference map, and no house hides another", () => {
+test("a house of another map carries its confidence, and every house has room for its score and code", () => {
   const view = match.sharedMap(ANSWER, CONFIG);
   const at = (code) => view.maps.flatMap((map) => map.places).find((place) => place.code === code);
   assert.deepEqual(at("H02").score, { label: "0.89", band: "same", with: "A02" });
   assert.deepEqual(at("H03").score, { label: "0.68", band: "close", with: "A03" });
-  assert.deepEqual([at("C04N").score.label, at("C04S").score.label], ["0.48", "0.47"]);
-  assert.ok(Math.abs(at("C04N").y - at("C04S").y) >= 46); // the two halves are moved apart to be read
   assert.equal(at("A02").score, null); // the reference map's own houses carry none
-  assert.deepEqual([at("H06").alone, at("C09").alone, at("C07").alone, at("C07").score], [true, true, false, null]);
+  assert.deepEqual([at("C07").alone, at("C07").score], [false, null]);
+  const room = match.HOUSE.above + match.HOUSE.below;
   const houses = view.maps.flatMap((map) => map.places);
-  houses.forEach((a, n) => houses.slice(n + 1).forEach((b) => assert.ok(Math.abs(a.x - b.x) >= 24 || Math.abs(a.y - b.y) >= 40, `${a.code} and ${b.code} overlap`)));
-  assert.ok(view.text.includes("H02 stands with A02: 0.89, same") && view.text.includes("C09 stands alone"));
+  houses.forEach((a, n) => houses.slice(n + 1).forEach((b) => assert.ok(Math.abs(a.x - b.x) > 41.9 || Math.abs(a.y - b.y) > room - 0.1, `${a.code} and ${b.code} overlap`)));
+  assert.ok(view.text.includes("H02 stands with A02: 0.89, same"));
+});
+
+test("around a split village both halves keep their own house, score and code, clear of each other", () => {
+  const view = match.sharedMap(ANSWER, CONFIG);
+  const at = (code) => view.maps.flatMap((map) => map.places).find((place) => place.code === code);
+  assert.deepEqual([at("C04N").score.label, at("C04S").score.label], ["0.48", "0.47"]);
+  assert.equal(at("C04N").x, at("C04S").x);
+  assert.ok(Math.abs(at("C04S").y - at("C04N").y - (match.HOUSE.above + match.HOUSE.below)) < 0.2); // one above the other, just not touching
+  const top = at("C04N").y - match.HOUSE.above;
+  const bottom = at("C04S").y + match.HOUSE.below;
+  assert.ok(Math.abs((top + bottom) / 2 - at("A04").y) < 2); // and the two together centred on the village
+  const edges = at("A04").paths[0].match(/[\d.]+ [\d.]+/g).map((corner) => Number(corner.split(" ")[1]));
+  assert.ok(top > Math.min(...edges) && bottom < Math.max(...edges)); // inside the village's own outline
+  assert.ok(at("C04N").y < at("A04").y && at("C04S").y > at("A04").y); // north half above, south half below
+  assert.ok(at("C04N").x - at("H04").x > 41.9 && at("H04").x - at("A04").x > 41.9); // and clear of the other maps' houses
 });
 
 test("without a layout there is no shared map, and two maps draw two", () => {

@@ -344,12 +344,21 @@ figcaption { font-size: 0.875rem; color: var(--text-quiet); margin-top: var(--s2
 .shared-view, .pairs-view { display: grid; gap: var(--s2); }
 .shared-map { display: block; max-width: 100%; min-width: 30rem; height: auto; margin: 0 auto; }
 .sea { fill: #dcebf5; }
-.coast { fill: #b9cbb0; stroke: #b9cbb0; stroke-width: 104; stroke-linejoin: round; }
-.land { fill: #f4f1e4; stroke: #f4f1e4; stroke-width: 98; stroke-linejoin: round; }
+.coast { fill: #b9cbb0; stroke: #b9cbb0; stroke-width: 44; stroke-linejoin: round; }
+.land { fill: #f4f1e4; stroke: #f4f1e4; stroke-width: 38; stroke-linejoin: round; }
+.house-ground { fill: #f4f1e4; }
 .graticule { stroke: #0b4b66; stroke-opacity: 0.08; }
 .north { font-size: 13px; font-weight: 700; text-anchor: middle; fill: var(--text-quiet); }
 .north-arrow { fill: var(--text-quiet); }
 .shared-map .map-area, .map-key .map-area { fill: none; stroke-width: 2.5; }
+.shared-map .map-area { stroke-width: 3; }
+.elsewhere { margin: 0; }
+.map-name-0 { color: #c84c0e; }
+.map-name-1 { color: #0b4b66; }
+.map-name-2 { color: #6a1b9a; }
+.map-name-3 { color: #00703c; }
+.map-name-4 { color: #9e5f00; }
+.map-name-5 { color: #363636; }
 .map-area-0 { stroke: #c84c0e; }
 .map-area-1 { stroke: #0b4b66; stroke-dasharray: 8 5; }
 .map-area-2 { stroke: #6a1b9a; stroke-dasharray: 2 5; stroke-linecap: round; }
@@ -363,8 +372,8 @@ figcaption { font-size: 0.875rem; color: var(--text-quiet); margin-top: var(--s2
 .shared-house-3 { fill: #00703c; }
 .shared-house-4 { fill: #9e5f00; }
 .shared-house-5 { fill: #363636; }
-.shared-map .map-code { font-size: 10.5px; paint-order: stroke; stroke: #f4f1e4; stroke-width: 3; }
-.shared-score { font-size: 10.5px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #ffffff; stroke-width: 3.5; }
+.shared-map .map-code { font-size: 16px; paint-order: stroke; stroke: #f4f1e4; stroke-width: 3; }
+.shared-score { font-size: 16px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #ffffff; stroke-width: 3.5; }
 .shared-score-same { fill: #00572f; }
 .shared-score-close { fill: #7a4900; text-decoration: underline dashed; }
 .shared-score-weak { fill: var(--error); text-decoration: underline dotted; }

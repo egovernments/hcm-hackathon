@@ -5,7 +5,7 @@
 import { Problem, call } from "./api.js";
 import { byId, clear, el, svg } from "./dom.js";
 import { problem } from "./logic.js";
-import { headline, leftOver, matchBody, matchCards, matchDiagram, meanings, sharedMap, villagesText } from "./match-logic.js";
+import { HOUSE, headline, leftOver, matchBody, matchCards, matchDiagram, meanings, sharedMap, villagesText } from "./match-logic.js";
 import { reuse } from "./results.js";
 
 const LEGEND = [
@@ -58,13 +58,15 @@ function sharedMapCard(answer) {
   north.textContent = "N";
   frame.append(svg("path", { d: `M${view.width - 30} 14l8 20h-16Z`, class: "north-arrow" }), north);
   view.maps.forEach((map) => map.places.forEach((place) => place.paths.forEach((d) => frame.append(svg("path", { d, class: `map-area map-area-${map.index}` })))));
+  // A patch of land under each house and its words, so no outline runs through them.
+  view.maps.forEach((map) => map.places.forEach((place) => frame.append(svg("rect", { x: place.x - HOUSE.half, y: place.y - HOUSE.above, width: 2 * HOUSE.half, height: HOUSE.above + HOUSE.below, rx: 7, class: "house-ground" }))));
   view.maps.forEach((map) =>
     map.places.forEach((place) => {
-      const name = svg("text", { x: place.x, y: place.y + 21, class: "map-code" });
+      const name = svg("text", { x: place.x, y: place.y + 28, class: "map-code" });
       name.textContent = place.code;
-      frame.append(svg("path", { d: `M${place.x - 11} ${place.y - 1}L${place.x} ${place.y - 12}L${place.x + 11} ${place.y - 1}ZM${place.x - 8} ${place.y - 1}h16v10h-16Z`, class: `shared-house shared-house-${map.index}` }), name);
+      frame.append(svg("path", { d: `M${place.x - 17} ${place.y - 3}L${place.x} ${place.y - 19}L${place.x + 17} ${place.y - 3}ZM${place.x - 12} ${place.y - 3}h24v15h-24Z`, class: `shared-house shared-house-${map.index}` }), name);
       if (place.score) {
-        const score = svg("text", { x: place.x, y: place.y - 16, class: `shared-score shared-score-${place.score.band}` });
+        const score = svg("text", { x: place.x, y: place.y - 23, class: `shared-score shared-score-${place.score.band}` });
         score.textContent = place.score.label;
         frame.append(score);
       }
@@ -79,11 +81,21 @@ function sharedMapCard(answer) {
       el("span", { text: map.reference ? `${map.name}: every other map is compared with it` : map.name }),
     ]),
   ));
+  // Places with no partner that lie outside the picture: named in their map's colour, and by
+  // their map's name too, so colour is not the only sign.
+  const away = view.elsewhere.length
+    ? el("p", { className: "elsewhere" }, [
+        document.createTextNode("Elsewhere, with no partner: "),
+        ...view.elsewhere.flatMap((item, n) => [n ? document.createTextNode("; ") : null, el("strong", { className: `map-name-${item.index}`, text: item.codes.join(", ") }), document.createTextNode(` on the ${item.name}`)]),
+        document.createTextNode("."),
+      ])
+    : null;
   const notes = view.missing.map((line) => el("p", { className: "muted", text: line }));
   return el("div", { className: "shared-view" }, [
     el("p", { className: "muted", text: "Every map is drawn on the same ground. Where houses of different colours stand together, the maps agree that it is one village; the number over a house is its confidence with the " + config.reference.name + ". This is made-up ground, a diagram and not a real map." }),
     el("div", { className: "diagram-scroll", attributes: { tabindex: "0", role: "group", "aria-label": "The shared map. Scroll sideways on a narrow screen." } }, [frame]),
     key,
+    away,
     ...notes,
   ]);
 }

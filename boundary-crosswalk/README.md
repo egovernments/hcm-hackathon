@@ -526,7 +526,8 @@ are made again.
 tick the maps to compare with the administrative one. The answer is drawn two ways, with a
 switch between them. "On one shared map" puts every map on the same made-up ground (sea,
 land, a north arrow): each village's outline in its map's own line, and a house per map in
-that map's colour, with the confidence over it. "Side by side" shows each map as a column
+that map's colour, with the confidence over it. The map is framed on the villages that have a
+partner; one with no partner that lies outside that frame is named in a row under the map. "Side by side" shows each map as a column
 of houses, a row per village, with a line to each partner that carries the confidence. Below
 it "What the numbers mean" explains each figure once, and each village has a card with the
 confidence, its label, the two shares and the distance; "Show the working" opens the two
