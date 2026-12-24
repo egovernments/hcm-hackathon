@@ -81,6 +81,7 @@ class ContextSearchTests {
                 .andExpect(jsonPath("$.contexts[*].contextId", contains("n0", "m0", "ne0")))
                 .andExpect(jsonPath("$.contexts[0].tenantId").value("north"))
                 .andExpect(jsonPath("$.contexts[0].campaignName").value("North round campaign"))
+                .andExpect(jsonPath("$.contexts[0].campaignNumber").value("REF-n0"))
                 .andExpect(jsonPath("$.contexts[0].campaignType").value("TYPE-A"))
                 .andExpect(jsonPath("$.contexts[0].campaignStartDate").value("2026-01-01"))
                 .andExpect(jsonPath("$.contexts[0].campaignEndDate").value("2026-01-31"))

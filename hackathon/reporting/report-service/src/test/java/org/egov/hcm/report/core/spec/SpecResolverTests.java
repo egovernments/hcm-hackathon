@@ -275,6 +275,29 @@ class SpecResolverTests {
     }
 
     @Test
+    void aReportWithAColumnPerDayCoversTheCampaignUnlessTheUserPicksDates() {
+        LocalDate start = LocalDate.of(2026, 1, 5);
+        LocalDate end = LocalDate.of(2026, 1, 9);
+        ResolvedScope dated = TestScopes.of("tenant.a", "CTX-A", CONFIG.role("NATIONAL_SUPERVISOR").orElseThrow(), 1,
+                start, end, "BND_COUNTRY_A");
+        for (String code : List.of("USER_PERFORMANCE", "USER_DAYWISE_DISTRIBUTION")) {
+            ResolvedSpec spec = resolve(dated, spec("templateCode", code));
+            FilterSetting range = spec.sheets().getFirst().filters().get("date_range");
+            assertThat(range.from()).isEqualTo(start);
+            assertThat(range.to()).isEqualTo(end);
+            assertThat(range.explicit()).isFalse();
+            assertThat(RESOLVER.resolve(spec.toSpec(), dated).filters()).isEqualTo(spec.filters());
+            FilterSetting chosen = resolve(dated, spec("templateCode", code, "filters",
+                    Map.of("date_range", Map.of("from", "2026-01-07")))).filters().get("date_range");
+            assertThat(chosen.from()).isEqualTo(LocalDate.of(2026, 1, 7));
+            assertThat(chosen.to()).isNull();
+            assertThat(chosen.explicit()).isTrue();
+            assertThat(resolve(NATIONAL, spec("templateCode", code)).filters()).doesNotContainKey("date_range");
+        }
+        assertThat(resolve(dated, spec("templateCode", "COVERAGE_BY_BOUNDARY")).filters()).doesNotContainKey("date_range");
+    }
+
+    @Test
     void inlineDatasetSpecNeedsSheetsWithColumnsOfTheDataset() {
         ResolvedSpec spec = resolve(NATIONAL, spec("dataset", "stock_movements",
                 "sheets", List.of(Map.of("key", "moves", "columns", List.of("record_date", "quantity", "boundary")))));
