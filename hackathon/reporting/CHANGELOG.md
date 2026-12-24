@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Submission
+- `SUBMISSION.md`: what works, the gaps, assumptions, next steps and who did what.
+- MIT licence for this folder, and a README that describes the current state.
 ### Test questions
 - `evaluation/`: 24 questions with the expected reply, a script that scores the chat for each kind of user, and queries for the time to share a report and the number of people by role.
 ### Create screen
