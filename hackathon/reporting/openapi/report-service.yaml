@@ -902,6 +902,27 @@ paths:
                       scheduleTypes: [NOW, ONCE, DAILY, WEEKLY, MONTHLY]
                       channels: [IN_APP, EMAIL, SMS]
                       explainCode: HCM_REPORT_COVERAGE_BY_BOUNDARY_LOGIC
+                districtTemplate:
+                  summary: A template that needs an area of one type
+                  value:
+                    ResponseInfo: { apiId: hcm-report-ui, ver: '1.0', msgId: msg-template-get-02, resMsgId: res-template-get-02, status: successful }
+                    template:
+                      code: ITN_HOUSEHOLD_DISTRIBUTION_BY_DISTRICT
+                      version: 1
+                      tenantId: demo
+                      visibility: SYSTEM
+                      extends: HOUSEHOLD_LIST
+                      titleCode: HCM_REPORT_ITN_HOUSEHOLD_DISTRIBUTION_BY_DISTRICT_TITLE
+                      dataset: household
+                      enabled: true
+                      filters: [campaign, boundary, date_range]
+                      filterRules:
+                        - { key: boundary, required: true, boundaryType: DISTRICT }
+                      sheets:
+                        - key: household_distribution
+                          layout: list
+                          columns: [registration_boundary, household_id, member_count]
+                      formats: [XLSX, CSV]
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3130,6 +3151,10 @@ components:
           type: array
           maxItems: 200
           items: { type: string, maxLength: 128 }
+        filterRules:
+          type: array
+          description: Rules of the filters that have any, so a screen can ask for what the report needs before it runs. For a saved template, the rules of its base. A filter of `filters` without an entry is optional. The campaign has no entry, `contextId` sets it.
+          items: { $ref: '#/components/schemas/FilterRule' }
         sheets:
           type: array
           items: { $ref: '#/components/schemas/TemplateSheet' }
@@ -3145,6 +3170,17 @@ components:
         explainCode: { type: string, description: "Label code for the plain-language logic." }
         spec: { $ref: '#/components/schemas/ReportSpec' }
         createdAt: { type: string, format: date-time }
+    FilterRule:
+      type: object
+      required: [key, required]
+      properties:
+        key: { type: string, description: "A filter of the template. The rule of `boundary` is about `boundaryCodes`." }
+        required: { type: boolean, description: "The report is refused without a value." }
+        mustCoverAll: { type: boolean, description: "The report shows every value, such as every cycle." }
+        default: { description: "Used when no value is sent: a text or a whole number." }
+        role: { type: string, description: "Only users with this role." }
+        boundaryType: { type: string, description: "Areas must be of this type." }
+        minBoundaryType: { type: string, description: "Areas must be of this type or below." }
     TemplateCreateRequest:
       type: object
       required: [RequestInfo, idempotencyKey, template]

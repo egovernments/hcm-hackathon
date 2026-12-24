@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Questions that fit the report
+- A template carries `filterRules`: which filters it needs, their defaults and the area types it takes, so a screen can ask before the report runs.
+
 ### Chat: questions and next steps from the data
 - The starter questions follow the insights of the session: the findings after the first bring their question first, and the question the screen already asks about the first one is left out. At most three.
 - An answer offers one next step: look inside the area it named, or compare with the cycle before. Picking it needs no model call.

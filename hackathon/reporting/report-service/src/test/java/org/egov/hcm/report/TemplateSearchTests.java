@@ -132,6 +132,22 @@ class TemplateSearchTests {
     }
 
     @Test
+    void theFilterRulesOfATemplateAreSent() throws Exception {
+        when(resolver.contexts(any())).thenReturn(List.of("CTX-A"));
+        campaign("CTX-A", "NATIONAL_SUPERVISOR", "ITN", 1);
+        get("ITN_HOUSEHOLD_DISTRIBUTION_BY_DISTRICT", null).andExpect(jsonPath("$.template.filterRules.length()").value(1))
+                .andExpect(jsonPath("$.template.filterRules[0].key").value("boundary"))
+                .andExpect(jsonPath("$.template.filterRules[0].required").value(true))
+                .andExpect(jsonPath("$.template.filterRules[0].boundaryType").value("DISTRICT"));
+        get("UNSYNCED_DEVICES", null).andExpect(jsonPath("$.template.filterRules[0].default").value(24))
+                .andExpect(jsonPath("$.template.filterRules[0].required").value(false));
+        get("COVERAGE_BY_BOUNDARY", null).andExpect(jsonPath("$.template.filterRules").isEmpty());
+        search(Map.of("contextId", "CTX-A", "codes", List.of("BENEFICIARY_COHORT")))
+                .andExpect(jsonPath("$.templates[0].filterRules[0].key").value("cycle"))
+                .andExpect(jsonPath("$.templates[0].filterRules[0].mustCoverAll").value(true));
+    }
+
+    @Test
     void aTemplateTheCallerMayNotRunLooksLikeAnUnknownOne() throws Exception {
         when(resolver.contexts(any())).thenReturn(List.of("CTX-W"));
         campaign("CTX-W", "WAREHOUSE_MANAGER", "SMC", 3);
