@@ -16,6 +16,20 @@ describe("FinalCheck", () => {
     window.location.hash = "";
   });
 
+  it("offers to compare scenarios here, the last chance before the plan becomes final", async () => {
+    vi.spyOn(api, "checks").mockResolvedValue([]);
+    render(<FinalCheck plan={makePlan({ status: "issue_review" })} onChange={vi.fn()} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Compare scenarios before finalising" }));
+    expect(window.location.hash).toBe("#/p/mp_test/try?from=check");
+  });
+
+  it("does not offer it once the plan is final", async () => {
+    vi.spyOn(api, "checks").mockResolvedValue([]);
+    render(<FinalCheck plan={makePlan({ status: "final" })} onChange={vi.fn()} />);
+    expect(await screen.findAllByText("Not checked yet")).not.toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Compare scenarios before finalising" })).not.toBeInTheDocument();
+  });
+
   it("lists every check before the first run", async () => {
     vi.spyOn(api, "checks").mockResolvedValue([]);
     render(<FinalCheck plan={makePlan()} onChange={vi.fn()} />);

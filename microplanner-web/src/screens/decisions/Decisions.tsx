@@ -16,7 +16,6 @@ import { QuestionCard } from "./QuestionCard";
 import { QuestionList } from "./QuestionList";
 import { LastChange, ReadOnlyNote, ReviewFrame } from "./ReviewFrame";
 import { useReview } from "./useReview";
-import { TryButton } from "../try/TryButton";
 
 const LEVELS: Importance[] = ["must", "important", "optional"];
 
@@ -56,7 +55,6 @@ export function Decisions({ plan, onChange }: { plan: Microplan; onChange: () =>
         <h1 className="big grow flush">
           {open.length ? `${plural(open.length, "question")} for you` : "Every question is answered ✓"}
         </h1>
-        {editable && <TryButton plan={plan} from="decisions" />}
       </div>
       <p className="lead">
         You can answer these now, at your desk. Each one says what we found, how we know it, and what your answer
