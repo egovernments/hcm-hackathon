@@ -40,6 +40,17 @@ public class SignIn {
         return new Opened(issued.token(), issued.expiresAt(), new Viewer(userId, assignments.of(userId)));
     }
 
+    /** Without a password, for a user who is signed in already. Ends when that sign-in does, so nobody stays signed in by going on again and again. */
+    public Opened goOn(String userId, Instant until) {
+        SessionStore.Issued issued = sessions.open(userId, until);
+        return new Opened(issued.token(), issued.expiresAt(), new Viewer(userId, assignments.of(userId)));
+    }
+
+    /** When this sign-in runs out. In the past when there is none. */
+    public Instant endOf(String token) {
+        return sessions.find(token).map(SessionStore.Session::expiresAt).orElse(Instant.EPOCH);
+    }
+
     public void close(String token) {
         sessions.close(token);
     }

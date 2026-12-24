@@ -44,6 +44,12 @@ public class CampaignDates {
         }
     }
 
+    /** Without asking HCM, so one call can show several campaigns at once. */
+    public Dates known() {
+        Dates last = found;
+        return last == null ? NONE : last;
+    }
+
     /** Empty while they are not known, because HCM's database could not be read since the start. Then the next call asks again. */
     public Optional<Dates> find() {
         if (!properties.hasSource()) return Optional.of(NONE);

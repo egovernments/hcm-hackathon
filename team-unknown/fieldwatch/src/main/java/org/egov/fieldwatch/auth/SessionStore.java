@@ -38,12 +38,15 @@ class SessionStore {
     }
 
     Issued open(String userId) {
+        return open(userId, clock.instant().plus(properties.sessionTtl()));
+    }
+
+    Issued open(String userId, Instant expiresAt) {
         Instant now = clock.instant();
         sessions.values().removeIf(s -> !s.expiresAt().isAfter(now));
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        Instant expiresAt = now.plus(properties.sessionTtl());
         sessions.put(hash(token), new Session(userId, expiresAt));
         return new Issued(token, expiresAt);
     }
