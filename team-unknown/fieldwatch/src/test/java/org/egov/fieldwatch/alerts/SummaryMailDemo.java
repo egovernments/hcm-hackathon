@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.egov.fieldwatch.FieldWatchApplication;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
@@ -32,13 +34,13 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.util.HtmlUtils;
 
 /**
- * Shows the daily summary emails, and those about flags that stay open too long, on this computer only, with a throw-away database and
- * MADE-UP flags. Nothing is really sent: a page at http://localhost:8100 stands in for the mail service, and its button moves the clock to
- * the next 07:00 or 19:00.
+ * Shows our emails on this computer only, with a throw-away database and MADE-UP flags. Nothing is really sent: a page at
+ * http://localhost:8100 stands in for the mail service. One button moves the clock to the next 07:00 or 19:00, for the daily summary. The other
+ * shows in two minutes how a flag that nobody opens is reported.
  */
 public final class SummaryMailDemo {
     private static final LocalDateTime START = LocalDateTime.parse("2026-01-15T07:00");
-    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH);
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm:ss", Locale.ENGLISH);
 
     record Mail(String to, String subject, String body, LocalDateTime at) {}
 
@@ -55,6 +57,11 @@ public final class SummaryMailDemo {
                 public void sendHtml(String to, String subject, String body) {
                     MAILS.add(0, new Mail(to, subject, body, clock));
                 }
+
+                @Override
+                public void send(String to, String subject, String body) {
+                    MAILS.add(0, new Mail(to, subject, "<pre style=\"white-space:pre-wrap\">" + HtmlUtils.htmlEscape(body) + "</pre>", clock));
+                }
             };
         }
     }
@@ -63,17 +70,19 @@ public final class SummaryMailDemo {
     private final FindingStore store;
     private final CaseStore cases;
     private final SummarySender sender;
-    private final OverdueSender overdue;
+    private final AlertSender alerts;
     private final RuleBook rules;
     private final ZoneId zone;
     private int worker;
+    /** Seconds the live show still runs. */
+    private int left;
 
     private SummaryMailDemo(ConfigurableApplicationContext app) {
         this.db = app.getBean(JdbcClient.class);
         this.store = app.getBean(FindingStore.class);
         this.cases = app.getBean(CaseStore.class);
         this.sender = app.getBean(SummarySender.class);
-        this.overdue = app.getBean(OverdueSender.class);
+        this.alerts = app.getBean(AlertSender.class);
         this.rules = app.getBean(RuleBook.class);
         this.zone = app.getBean(FieldWatchProperties.class).timezone();
     }
@@ -95,12 +104,16 @@ public final class SummaryMailDemo {
         HttpServer page = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 8100), 0);
         page.createContext("/", demo::answer);
         page.start();
+        Executors.newSingleThreadScheduledExecutor().scheduleAtFixedRate(demo::fiveSeconds, 5, 5, TimeUnit.SECONDS);
     }
 
     private synchronized void answer(HttpExchange call) throws IOException {
         if (call.getRequestMethod().equals("POST")) {
-            if (call.getRequestURI().getPath().equals("/again")) startOver();
-            else next();
+            switch (call.getRequestURI().getPath()) {
+                case "/again" -> startOver();
+                case "/live" -> live();
+                default -> next();
+            }
             call.getResponseHeaders().add("Location", "/");
             call.sendResponseHeaders(303, -1);
         } else {
@@ -113,11 +126,37 @@ public final class SummaryMailDemo {
     }
 
     private void startOver() {
-        db.sql("TRUNCATE outbox, flag_event, flag, flag_case, flag_case_item, assignment, summary_mail, overdue_mail").update();
+        db.sql("TRUNCATE outbox, flag_event, flag, flag_case, flag_case_item, assignment, summary_mail").update();
         db.sql("INSERT INTO assignment VALUES ('s1','d1/b1/',1,'s1@example.org'), ('s2','d1/b2/',1,'s2@example.org'), ('d','d1/',2,'d@example.org'),"
                 + " ('m','d1/',3,'m@example.org')").update();
         Inbox.MAILS.clear();
         Inbox.clock = START;
+        left = 0;
+    }
+
+    /** One flag of each severity is raised, and nobody opens it. */
+    private void live() {
+        startOver();
+        Inbox.clock = START.withHour(10);
+        for (String severity : List.of("high", "medium", "low")) {
+            raise(rules.rules().stream().filter(r -> r.severity().equals(severity)).findFirst().orElseThrow().id(), "d1/b1/a1/", 1, 27, 20);
+        }
+        left = 130;
+        send();
+    }
+
+    /** The clock of the live show runs as fast as the real one. */
+    private synchronized void fiveSeconds() {
+        if (left <= 0) return;
+        left -= 5;
+        Inbox.clock = Inbox.clock.plusSeconds(5);
+        send();
+    }
+
+    private void send() {
+        var now = Inbox.clock.atZone(zone).toInstant();
+        store.escalate(now);
+        alerts.send(now, now);
     }
 
     /** Lives through the next 12 hours, one hour at a time, as the engine does. By day many flags come in, by night a few late ones. */
@@ -140,7 +179,6 @@ public final class SummaryMailDemo {
             var now = Inbox.clock.atZone(zone).toInstant();
             cases.group(now);
             store.escalate(now);
-            overdue.send(now, now);
         }
         var now = Inbox.clock.atZone(zone).toInstant();
         sender.send(now, now);
@@ -155,7 +193,7 @@ public final class SummaryMailDemo {
         }
     }
 
-    private static String html() {
+    private String html() {
         String next = CLOCK.format(Inbox.clock.plusHours(12));
         StringBuilder page = new StringBuilder("""
                 <!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -169,7 +207,9 @@ public final class SummaryMailDemo {
                 <p>Demo with made-up flags. This page stands in for the mail service, so nothing is really sent.</p>
                 <div class="bar"><p>Clock: <b>""").append(CLOCK.format(Inbox.clock)).append("</b> (India)</p>")
                 .append("<form method=post action=/next><button class=go>Go to ").append(next).append("</button></form> ")
+                .append("<form method=post action=/live><button class=go>Show it live: a flag nobody opens (2 minutes)</button></form> ")
                 .append("<form method=post action=/again><button>Start over</button></form></div>");
+        if (left > 0) page.append("<meta http-equiv=refresh content=5><p>Live for ").append(left).append(" more seconds. This page refreshes by itself.</p>");
         if (Inbox.MAILS.isEmpty()) page.append("<p>No mail yet.</p>");
         for (Mail m : Inbox.MAILS) {
             String mail = "<base target=\"_blank\"><style>body{font:14px/1.5 Arial,sans-serif;color:#222}</style>" + m.body(); // about as Gmail shows it

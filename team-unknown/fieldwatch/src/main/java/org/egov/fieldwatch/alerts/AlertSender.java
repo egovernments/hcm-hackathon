@@ -9,20 +9,25 @@ import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.egov.fieldwatch.config.MailProperties;
-import org.egov.fieldwatch.config.OverdueProperties;
+import org.egov.fieldwatch.engine.AreaNames;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.KafkaException;
 import org.springframework.stereotype.Component;
 
-/** Hands waiting alerts to HCM's mail service. Emails hold counts and an area code, never a name, a GPS point or child data. */
+/** Hands waiting alerts to HCM's mail service. Emails hold counts, areas and field supervisors, never a worker's name, a GPS point
+ * or child data. */
 @Slf4j
 @Component
 public class AlertSender {
+    /** From this level on, the reader of a report is a campaign manager. Level 2 is the district supervisor. */
+    private static final int MANAGER = 3;
+
     private record Alert(long id, long flagId, String recipient, int level, int attempts, String severity,
-                         String title, String area, BigDecimal measured, BigDecimal threshold) {
+                         String title, String area, BigDecimal measured, BigDecimal threshold, String supervisor, int readerLevel) {
         /** A new high flag goes alone. The rest are grouped: what was reported by person, new flags by person and severity. */
         String group() {
             if (level > 1) return recipient + " reported";
@@ -32,22 +37,24 @@ public class AlertSender {
 
     private final JdbcClient db;
     private final EmailChannel email;
+    private final ReportTemplate report;
+    private final AreaNames names;
     private final String dashboard;
     private final String note;
     private final List<Duration> retry;
     private final int emailsPerRun;
     private final int linesPerDigest;
-    private final OverdueProperties overdue;
 
-    AlertSender(JdbcClient db, EmailChannel email, AlertProperties properties, MailProperties mail, OverdueProperties overdue) {
+    AlertSender(JdbcClient db, EmailChannel email, ReportTemplate report, AreaNames names, AlertProperties properties, MailProperties mail) {
         this.db = db;
         this.email = email;
+        this.report = report;
+        this.names = names;
         this.dashboard = properties.dashboardUrl().replaceAll("/+$", "");
         this.note = mail.text().note();
         this.retry = List.copyOf(properties.retry());
         this.emailsPerRun = properties.emailsPerRun();
         this.linesPerDigest = properties.linesPerDigest();
-        this.overdue = overdue;
     }
 
     /** campaignNow decides what is due. realNow is used only for retries. Returns how many emails were handed over. */
@@ -56,14 +63,16 @@ public class AlertSender {
         db.sql("""
                 UPDATE outbox o SET state = 'SKIPPED' FROM flag f
                 WHERE f.id = o.flag_id AND o.state = 'PENDING' AND f.status IN ('CLOSED','DISMISSED')""").update();
-        skipCoveredLevels();
         Map<String, List<Alert>> groups = db.sql("""
                 SELECT o.id, o.flag_id, o.recipient, o.level, o.attempts, f.severity, r.body->>'title' AS title,
-                       f.area_path, f.measured, f.threshold
+                       f.area_path, f.measured, f.threshold,
+                       CASE WHEN o.level > 1 THEN (SELECT string_agg(DISTINCT s.user_id, ', ') FROM assignment s
+                                                   WHERE s.level = 1 AND starts_with(f.area_path, s.area_path)) END AS supervisor,
+                       (SELECT max(a.level) FROM assignment a WHERE a.email = o.recipient AND starts_with(f.area_path, a.area_path)) AS reader_level
                 FROM outbox o JOIN flag f ON f.id = o.flag_id
                 JOIN rule_version r ON r.rule_id = f.rule_id AND r.version = f.rule_version
                 WHERE o.state = 'PENDING' AND o.next_try_at <= :now AND (o.retry_at IS NULL OR o.retry_at <= :real)
-                ORDER BY o.level DESC, o.next_try_at, o.id""")
+                ORDER BY o.level DESC, array_position(ARRAY['high','medium','low'], f.severity), o.next_try_at, o.id""")
                 .param("now", campaignNow.atOffset(ZoneOffset.UTC)).param("real", realNow.atOffset(ZoneOffset.UTC))
                 .query(AlertSender::read).list().stream()
                 .collect(Collectors.groupingBy(Alert::group, LinkedHashMap::new, Collectors.toList()));
@@ -72,7 +81,8 @@ public class AlertSender {
             if (sent == emailsPerRun) break;
             List<Long> ids = group.stream().map(Alert::id).toList();
             try {
-                email.send(group.get(0).recipient(), subject(group), body(group));
+                if (group.get(0).level() > 1) sendReport(group, campaignNow);
+                else email.send(group.get(0).recipient(), subject(group), body(group));
             } catch (KafkaException e) {
                 retryLater(ids, group.stream().mapToInt(Alert::attempts).max().orElse(0), realNow);
                 log.warn("Alert email was not handed over: {}", e.getClass().getSimpleName());
@@ -86,11 +96,12 @@ public class AlertSender {
         return sent;
     }
 
-    /** A flag that moved up is in the email about flags still open, so its new supervisor does not get one for each flag as well. */
-    private void skipCoveredLevels() {
-        List<Integer> covered = overdue.levels().stream().filter(level -> level > 1 && overdue.covers(level)).toList();
-        if (covered.isEmpty()) return;
-        db.sql("UPDATE outbox SET state = 'SKIPPED' WHERE state = 'PENDING' AND level IN (:levels)").param("levels", covered).update();
+    /** The district supervisor is asked to follow up, the campaign manager gets the same list for information. */
+    private void sendReport(List<Alert> group, Instant now) {
+        ReportMail mail = new ReportMail(now, group.stream().map(a -> new ReportMail.Flag(a.flagId(), a.title(), a.severity(),
+                Objects.requireNonNullElse(names.of(a.area()), a.area()), a.supervisor())).toList(),
+                group.stream().anyMatch(a -> a.readerLevel() >= MANAGER));
+        email.sendHtml(group.get(0).recipient(), report.subject(mail), report.html(mail));
     }
 
     private void retryLater(List<Long> ids, int failedBefore, Instant realNow) {
@@ -103,7 +114,6 @@ public class AlertSender {
 
     private static String subject(List<Alert> group) {
         Alert first = group.get(0);
-        if (first.level() > 1) return group.size() == 1 ? "Reported: " + first.title() : group.size() + " flags were reported to you";
         if (group.size() == 1) return "Please check: " + first.title();
         return group.size() + " " + first.severity() + " flags to check";
     }
@@ -113,8 +123,7 @@ public class AlertSender {
                 + "\nMeasured: " + plain(a.measured()) + ", limit: " + plain(a.threshold())
                 + "\n" + dashboard + "/flags/" + a.flagId()).collect(Collectors.joining("\n\n"));
         int more = group.size() - linesPerDigest;
-        String reported = group.size() == 1 ? "This flag was" : "These flags were";
-        return (group.get(0).level() > 1 ? reported + " not handled in time and can only be read now.\n\n" : "") + flags
+        return flags
                 + (more > 0 ? "\n\nAnd " + more + " more: " + dashboard + "/" : "")
                 + (note.isEmpty() ? "" : "\n\n" + note);
     }
@@ -126,6 +135,6 @@ public class AlertSender {
     private static Alert read(ResultSet rs, int row) throws SQLException {
         return new Alert(rs.getLong("id"), rs.getLong("flag_id"), rs.getString("recipient"), rs.getInt("level"),
                 rs.getInt("attempts"), rs.getString("severity"), rs.getString("title"), rs.getString("area_path"),
-                rs.getBigDecimal("measured"), rs.getBigDecimal("threshold"));
+                rs.getBigDecimal("measured"), rs.getBigDecimal("threshold"), rs.getString("supervisor"), rs.getInt("reader_level"));
     }
 }

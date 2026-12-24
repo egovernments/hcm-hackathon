@@ -283,6 +283,11 @@ data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
 
 - A reported flag has level 2. Its district supervisor and campaign managers get one email with everything that was reported to them since the last run,
   and from then on everybody can only read it. The history has a line `ESCALATED` with the time.
+- That email lists each flag with its area and field supervisor, and links to it and to the dashboard. The district supervisor is asked to follow up. A campaign
+  manager reads "For your information". Both read that a penalty for the field supervisor is optional and never for a field worker
+  (`FIELDWATCH_MAIL_REPORT_PENALTY`).
+- These are the times of the demo, on a laptop and on the sandbox. `FIELDWATCH_ENVIRONMENT=production` sets 12, 24 and 48 hours, and 12 hours to close a high flag
+  (`application-production.properties`).
 - The times are campaign time: `FIELDWATCH_TUNING_REVIEW_HIGH`, `_MEDIUM` and `_LOW`, `_HIGH_CLOSE` and `_MEDIUM_CLOSE_DAYS`. In a replay at speed 120, 30 seconds
   on the screen are one hour, so set `1h`. With an empty `_LOW` a low flag is never reported and waits for the daily summary.
 - With longer times, a medium flag waits for the next full hour and a low flag for the end of the day, if that comes before it would be reported.
@@ -333,26 +338,6 @@ summary or reported are named first. It has counts, rule titles and the reader's
   summary is tried again after a minute.
 - After its time it may go out up to 6 hours late. If that passes too, the next one covers its flags.
 - It follows the campaign clock, which goes on in real time once the campaign day is over.
-
-### Flags still open
-
-When field supervisors have not finished flags in time, their district supervisor (level 2) gets an email to follow up with them. The campaign manager (level 3) gets
-the same list for information:
-
-| Severity | Setting | Default | For a demo |
-|---|---|---|---|
-| High | `FIELDWATCH_OVERDUE_HIGH` | 12 hours | `30s` |
-| Medium | `FIELDWATCH_OVERDUE_MEDIUM` | 24 hours | `1m` |
-| Low | `FIELDWATCH_OVERDUE_LOW` | 48 hours | `2m` |
-
-- One email lists every flag that is late and not closed or dismissed, the most urgent first, with a link to each one and to the dashboard. It lists at most 20
-  (`FIELDWATCH_OVERDUE_ROWS`) and counts the rest. It names rules, areas and field supervisors, never a worker.
-- The next one goes out only when another flag has passed its time, and at the earliest an hour later (`FIELDWATCH_OVERDUE_GAP`, `30s` for a demo).
-- A campaign manager's email has one more line: a penalty for a supervisor is optional, and never for a field worker. FieldWatch neither records nor applies one.
-  `FIELDWATCH_OVERDUE_PENALTY` changes the line.
-- These times are campaign time, like the deadlines above, and do not change those. A flag still moves up as before, but the supervisors who get this email no
-  longer get a single one for each flag that moved up. With this email switched off, they do again.
-- `FIELDWATCH_OVERDUE_ENABLED=false` switches it off. `FIELDWATCH_OVERDUE_LEVELS` sets who gets it.
 
 To try the emails on a laptop, start a Kafka, the released `egov-notification-mail` image and a test inbox such as Mailpit. Then start
 the engine with `SPRING_KAFKA_BOOTSTRAP_SERVERS` set to that Kafka.

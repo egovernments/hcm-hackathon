@@ -163,9 +163,9 @@ class AlertTest {
         assertThat(store.escalate(NOW.plusSeconds(120))).isEqualTo(2);
         assertThat(sendAt(Duration.ofSeconds(120))).isEqualTo(2);
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(email).send(eq("d@example.org"), eq("2 flags were reported to you"), body.capture());
-        verify(email).send(eq("m@example.org"), eq("2 flags were reported to you"), any());
-        assertThat(body.getValue()).startsWith("These flags were not handled in time and can only be read now.").doesNotContain("W-1", "W-2");
+        verify(email).sendHtml(eq("d@example.org"), eq("FieldWatch - Flags not handled in time, 2 flags"), body.capture());
+        verify(email).sendHtml(eq("m@example.org"), eq("FieldWatch - For your information: Flags not handled in time, 2 flags"), any());
+        assertThat(body.getValue()).contains("Field supervisors in your areas did not handle 2 flags in time.").doesNotContain("W-1", "W-2");
     }
 
     /** Flags of a group had a day more. Now each one keeps its own time. */

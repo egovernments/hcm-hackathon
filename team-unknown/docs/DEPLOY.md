@@ -65,11 +65,8 @@ cd team-unknown/docs
    FIELDWATCH_TENANT=<state tenant>
    FIELDWATCH_CAMPAIGN=<campaign number>
    FIELDWATCH_DAY=<campaign day, YYYY-MM-DD>
-   # For the demo: emails about flags still open after these times. Leave them out for the real 12, 24 and 48 hours.
-   FIELDWATCH_OVERDUE_HIGH=30s
-   FIELDWATCH_OVERDUE_MEDIUM=1m
-   FIELDWATCH_OVERDUE_LOW=2m
-   FIELDWATCH_OVERDUE_GAP=30s
+   # demo: flags are reported after 30 seconds, 1 or 2 minutes. A real campaign takes production: 12, 24 or 48 hours.
+   FIELDWATCH_ENVIRONMENT=demo
    # Emails: HCM's Kafka cannot be reached from the sandbox, so the engine sends to a mail server itself. Leave the host empty for no emails.
    # The first start with it also sends the alerts that have been waiting, one email for each high flag.
    FIELDWATCH_SMTP_HOST=<mail server, such as smtp.example.org>
@@ -131,7 +128,7 @@ cd team-unknown/docs
    the links in alert emails open it (step 1).
 
 To update the engine, run `git pull`, then `cd team-unknown/fieldwatch && hack-deploy fieldwatch --mem 2Gi --env-file ~/fieldwatch-private/engine.env` again.
-To see whether emails go out: `hack-logs fieldwatch` shows "Handed 2 emails about overdue flags to the mail service", or "was not handed over" when the mail server refuses.
+To see whether emails go out: `hack-logs fieldwatch` shows "Handed 2 alert emails to the mail service", or "was not handed over" when the mail server refuses.
 Without `--env-file`, `hack-deploy` keeps the variables of the last deploy. After changing the file, deploy again with it.
 To update the dashboard, `cd team-unknown/fieldwatch-ui && hack-deploy fieldwatch-ui --mem 256Mi`.
 If your `engine.env` is older than this guide, go through step 1 again first: the tester needs its own entry in `FIELDWATCH_AUTH_USERS`,
