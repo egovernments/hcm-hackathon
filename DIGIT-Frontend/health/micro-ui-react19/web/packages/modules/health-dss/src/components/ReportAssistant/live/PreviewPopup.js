@@ -4,16 +4,20 @@ import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { RA } from "../../../configs/reportAssistant/keys";
 
-/** The report window over the page, opened from the chat. */
+/** A window over the page. Focus goes back to where it was when the window closes. */
 const PreviewPopup = ({ title, subtitle, onClose, children }) => {
   const { t } = useTranslation();
   const panel = useRef(null);
 
   useEffect(() => {
+    const before = document.activeElement;
     panel.current.focus();
     const onKey = (event) => event.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      before?.focus();
+    };
     // Focus moves in once, when the window opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

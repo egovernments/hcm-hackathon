@@ -8,7 +8,10 @@ import { fill } from "../../services/reportAssistant/insights";
 import ScheduleForm from "./ScheduleForm";
 import { formatNumber } from "./format";
 
-/** Pick a file type, which is never chosen for the user, then download now or set when the report should run. */
+/**
+ * Pick a file type, which is never chosen for the user, then download now or set when the report
+ * should run. `rows` is left out while it is not known.
+ */
 const DeliveryPanel = ({
   disabled,
   rows,
@@ -32,7 +35,8 @@ const DeliveryPanel = ({
     <div className="ra-delivery">
       <fieldset className="ra-row" aria-describedby={chosen ? undefined : "format-hint"}>
         <legend>
-          {t(RA.FILE_TYPE)} · {t(RA.ABOUT_ROWS)} {formatNumber(rows, i18n.language)}
+          {t(RA.FILE_TYPE)}
+          {rows !== undefined && ` · ${t(RA.ABOUT_ROWS)} ${formatNumber(rows, i18n.language)}`}
         </legend>
         {Object.entries(FORMATS)
           .filter(([value]) => formats.includes(value))
@@ -78,7 +82,7 @@ const DeliveryPanel = ({
 
 DeliveryPanel.propTypes = {
   disabled: PropTypes.bool,
-  rows: PropTypes.number.isRequired,
+  rows: PropTypes.number,
   formats: PropTypes.arrayOf(PropTypes.string),
   downloadLabel: PropTypes.string,
   pdfLimit: PropTypes.number,
