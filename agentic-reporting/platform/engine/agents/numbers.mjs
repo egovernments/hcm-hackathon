@@ -1,5 +1,6 @@
 // Every number in a text must be one of the facts the agent says it used: as digits, in words, and as a percentage.
 // The idea is the report writer's: find the number, tie it to one figure, and refuse what can't be tied.
+import { percent } from "../../../app/catalogue/figures.mjs";
 
 const ONES = { zero: 0, nil: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
 const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
@@ -18,6 +19,7 @@ export function shown(fact) {
   const v = fact?.value;
   if (v === null || v === undefined || v === "") return null;
   if (typeof v !== "number") return String(v);
+  if (Number.isFinite(v) && isPercent(fact.unit)) return percent(v / 100).slice(0, -1);     // "95.0", by the catalogue's rule for shares
   return Number.isFinite(v) ? (Number.isInteger(v) ? v : Math.round(v * 10) / 10).toLocaleString("en-US") : null;
 }
 

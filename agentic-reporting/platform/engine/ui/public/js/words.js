@@ -1,6 +1,6 @@
 // Events in plain words. The only file that knows event types; no other page shows a type, a code or an id.
 import { moment, day, clock } from "./time.js";
-import { isPreview } from "./sending.js";
+import { isPreview } from "./sending.js"; import { percent } from "./percent.js"; // the one rule for shares
 import { UNSURE, aboutHealth, asksHealth, byAsked, byPhone, careOf, healthOpen, isSeen } from "./health.js";
 export { aboutHealth, byAsked, byPhone, HEALTH, healthOpen, notAnswered } from "./health.js";
 import { CALL_ABOUT, CALL_KIND, callAbout, kindOf } from "./call-kinds.js";
@@ -87,7 +87,7 @@ export function amount(v) {
   return typeof v.value === "number" ? v.value.toLocaleString("en-GB", { maximumFractionDigits: 1 }) : /^\d{4}-\d\d-\d\dT/.test(v.value) ? moment(v.value) : String(v.value);
 }
 export const known = (v) => v?.value != null || Boolean(v?.under);
-export const measured = (v) => (known(v) && v.unit ? (["%", "percent"].includes(v.unit) ? `${amount(v)}%` : `${amount(v)} ${v.unit}`) : amount(v));
+export const measured = (v) => (known(v) && v.unit ? (["%", "percent"].includes(v.unit) ? (typeof v.value === "number" ? percent(v.value / 100) : `${amount(v)}%`) : `${amount(v)} ${v.unit}`) : amount(v));
 
 const JUDGED = { yes: "The rule applies.", no: "The rule doesn't apply.", unsure: "It couldn't tell what follows from it." };
 const JUDGED_HEALTH = { yes: "It may be about somebody's health.", no: "It isn't about anybody's health.", unsure: "It couldn't tell whether it is about somebody's health." };

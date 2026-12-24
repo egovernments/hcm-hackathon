@@ -12,3 +12,5 @@ export function percentValue(share, { decimals, limits } = PERCENT) {
 }
 /** "85.2%", always with its decimal: "90.0%". `none` is what stands there without a figure. */
 export const percent = (share, none = "No records") => { const v = percentValue(share); return v === null ? none : `${v.toFixed(PERCENT.decimals)}%`; };
+/** The one exception: said aloud in a call, "95.0%" may be "95%". The same value, easier to hear. Never for anything written, and 94.9 stays 94.9. */
+export const spokenPercent = (share, none = "No records") => percent(share, none).replace(/\.0+%$/, "%");

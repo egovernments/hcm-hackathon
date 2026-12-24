@@ -21,7 +21,7 @@ test("rules and reader published together: refused, said so, restarted by itself
   chmodSync(own("policy.yaml"), 0o600); // the live one may be write-protected, and the copy takes that over
   for (const f of readdirSync(join(CASE, "services/share")).filter((f) => f.endsWith(".mjs"))) cpSync(join(CASE, "services/share", f), join(share, f));
   symlinkSync(join(HOME, "node_modules"), join(engine, "node_modules")); symlinkSync(join(CASE, "platform/access/node_modules"), join(access, "node_modules"));
-  symlinkSync(join(CASE, "platform/identity"), join(box, "platform/identity")); symlinkSync(join(CASE, "ui"), join(box, "ui"));
+  symlinkSync(join(CASE, "platform/identity"), join(box, "platform/identity")); symlinkSync(join(CASE, "ui"), join(box, "ui")); cpSync(join(CASE, "app/catalogue/figures.mjs"), join(box, "app/catalogue/figures.mjs"));
   const port = await pick(), B = `http://127.0.0.1:${port}`; let child, out = "", ended = null;
   const run = () => { ended = null; child = spawn(process.execPath, ["index.mjs"], { cwd: engine, env: { PATH: process.env.PATH, ENGINE_PORT: String(port), ENGINE_STATE: join(box, "state"), ENGINE_THINK: "stand-in", ENGINE_RESTART: "on" } }); child.stdout.on("data", (d) => { out += d; }); child.stderr.on("data", (d) => { out += d; }); child.on("exit", (code) => { ended = { code }; }); };
   t.after(async () => { if (!ended) { child.kill("SIGKILL"); await until("the end", () => ended); } rmSync(box, { recursive: true, force: true }); });
@@ -61,7 +61,7 @@ test("a release with its own reader: new values count at once, a newer reader ne
     symlinkSync(join(CASE, "platform/access/node_modules"), join(root, "platform/access/node_modules"));
   }
   mkdirSync(join(mine, "platform/engine")); for (const f of ["index.mjs", "package.json", "core", "gate", "agents", "ui"]) cpSync(join(HOME, f), join(mine, "platform/engine", f), { recursive: true });
-  symlinkSync(join(HOME, "node_modules"), join(mine, "platform/engine/node_modules")); symlinkSync(join(CASE, "ui"), join(mine, "ui"));
+  symlinkSync(join(HOME, "node_modules"), join(mine, "platform/engine/node_modules")); symlinkSync(join(CASE, "ui"), join(mine, "ui")); cpSync(join(CASE, "app/catalogue/figures.mjs"), join(mine, "app/catalogue/figures.mjs"));
   cpSync(realpathSync(join(CASE, "platform/access/policy.yaml")), join(live, "platform/access/policy.yaml")); symlinkSync(join(live, "platform/access/policy.yaml"), join(mine, "platform/access/policy.yaml"));
   const own = (name) => { const f = realpathSync(join(live, name)); assert.ok(f.startsWith(`${box}/`), `${f} is outside the test's own folder`); return f; }, rules = "platform/access/policy.yaml", good = readFileSync(own(rules), "utf8");
   const publish = (name, text) => { const f = own(name); writeFileSync(`${f}.new`, text); renameSync(`${f}.new`, f); }; // a new file in its place, like the console

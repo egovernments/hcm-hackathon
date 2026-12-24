@@ -1,5 +1,6 @@
 // The fixed list of facts. Each is worked out from the events of the present run in the log, never from the live data service.
 // A fact is null, with a reason, when nobody has told us or when it is too old. Never 0.
+import { percentValue } from "../../../app/catalogue/figures.mjs";
 const HOUR = 3600_000, DAY = 24 * HOUR;
 
 const latest = (type) => (x) => { const e = x.last(type); return e && { value: e.data.value, unit: e.data.unit, event: e }; };
@@ -51,7 +52,7 @@ export function createFacts({ core, ledger, rights, targets = {}, timeZone = "Af
       at, chain, target: targets[place], all, openFollowUps: (c) => ledger.openFollowUps(c).filter((f) => !f.hand).length, followUpsMade: (c) => ledger.followUps().filter((f) => !f.hand && f.run === core.now().run && f.chains.includes(c)).length,
       last: (type, ok = () => true) => all(type).filter((e) => ok(e.data)).reduce((a, b) => (a && a.at > b.at ? a : b), undefined),
       today: (type) => { const day = dayOf(at); return all(type).filter((e) => at - Date.parse(e.at) < DAY + HOUR && dayOf(Date.parse(e.at)) === day); },
-      share: (events, target) => (events.length && target > 0 ? { value: Math.round((1000 * events.reduce((n, e) => n + e.data.count, 0)) / target) / 10, event: events.at(-1) } : null),
+      share: (events, target) => (events.length && target > 0 ? { value: percentValue(events.reduce((n, e) => n + e.data.count, 0) / target), event: events.at(-1) } : null),
     };
   }
   /** -> { fact, label, value, unit, as_of, source, stand_in, place, reason? }. `who` (sign-in claims), if given, must cover the place. */

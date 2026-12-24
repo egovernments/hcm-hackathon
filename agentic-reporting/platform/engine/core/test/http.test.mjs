@@ -39,7 +39,8 @@ test("without a sign-in, from elsewhere, or in a role that is shut out: nothing"
   assert.equal((await call("partner", "/api/me")).json.may.see, false);
   assert.equal((await call("national", "/api/capture", sms("o1"), { origin: "http://evil.example" })).status, 403);
   assert.equal((await call("district", "/api/clock", { speed: 1 })).status, 403);
-  for (const p of ["/../core/log.mjs", "/%2e%2e/package.json", "/shared/%2e%2e/%2e%2e/platform/engine/package.json", "/shared/../../README.md"]) assert.equal((await call(null, p)).status, 404, p);
+  for (const p of ["/../core/log.mjs", "/%2e%2e/package.json", "/shared/%2e%2e/%2e%2e/platform/engine/package.json", "/shared/../../README.md", "/js/figures.mjs", "/js/../../../../../app/catalogue/definitions.json"]) assert.equal((await call(null, p)).status, 404, p);
+  const rule = await call(null, "/js/percent.js"); assert.equal(rule.status, 200); assert.match(rule.headers.get("content-type"), /javascript/); assert.match(rule.text, /export const percent /); // the one file from outside the pages
 });
 test("a message comes in once; its key can't be used for something else; numbers are masked", async () => {
   const a = await call("supervisor", "/api/me"); const place = a.json.places[0]; assert.equal(place, "Zemebodor/Belepim/Triavizu");

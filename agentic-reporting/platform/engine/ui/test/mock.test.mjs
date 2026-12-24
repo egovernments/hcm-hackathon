@@ -12,7 +12,7 @@ async function open(scene = "day", person = "p_district") {
 test("pages are served with the strict policy, and nothing outside the two folders", async () => {
   const s = await open(); try {
     const r = await fetch(s.base + "/"); assert.equal(r.status, 200); assert.match(r.headers.get("content-security-policy"), /script-src 'self';/); assert.doesNotMatch(r.headers.get("content-security-policy"), /unsafe/);
-    for (const p of ["/js/main.js", "/app.css", "/shared/tokens.css", "/shared/fonts/roboto-latin-400-normal.woff2"]) assert.equal((await fetch(s.base + p)).status, 200, p);
+    for (const p of ["/js/main.js", "/js/percent.js", "/app.css", "/shared/tokens.css", "/shared/fonts/roboto-latin-400-normal.woff2"]) assert.equal((await fetch(s.base + p)).status, 200, p);
     for (const p of ["/..%2fdev%2fmock.mjs", "/shared/..%2f..%2fpackage.json", "/nothing"]) assert.equal((await fetch(s.base + p)).status, 404, p);
   } finally { await s.close(); }
 });

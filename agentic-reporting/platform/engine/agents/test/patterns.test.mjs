@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { textProblems } from "../check.mjs";
+import { percentValue } from "../../../../app/catalogue/figures.mjs";
+import { shown } from "../numbers.mjs";
 import { check, factsIn, fitting, languages, matter, matters, patterns, render } from "../patterns.mjs";
 
 const place = "Zemebodor/Belepim/Belozu", at = "2026-07-14T08:00:00Z";
@@ -38,6 +40,14 @@ test("facts as a list, unknown language, one and several", () => {
   const list = Object.entries(facts).map(([fact, f]) => ({ fact, ...f }));
   assert.equal(render({ pattern: "refusals-counted", place, facts: list, language: "constructor" }).text, "Families at Belozu refuse the medicine. Recorded today: 1 refusal. Please ask the team for the reasons.");
   assert.match(render({ pattern: "coverage-behind-today", place, facts, language: "fr" }).text, /41,3 % .* le 14 juillet 2026, 09:00/);
+});
+test("percentages are written by the catalogue's rule, always with their decimal, and rounding twice changes nothing", () => {
+  const says = (value, language) => render({ pattern: "coverage-behind-today", place, language, facts: { ...facts, "coverage.today": { ...facts["coverage.today"], value } } }).text;
+  for (const [value, en, fr] of [[95, "95.0%", "95,0 %"], [69.96, "69.9%", "69,9 %"], [69.9, "69.9%", "69,9 %"], [99.97, "99.9%", "99,9 %"], [0, "0.0%", "0,0 %"]]) {
+    for (const l of ["en", "hi"]) assert.ok(says(value, l).includes(` ${en}`), `${l}: ${says(value, l)}`);
+    assert.ok(says(value, "fr").includes(` ${fr}`), says(value, "fr"));
+  }
+  for (let i = 0; i <= 1200; i++) { const v = i / 10; assert.equal(shown({ value: v, unit: "percent" }), v.toFixed(1)); assert.equal(percentValue(v / 100), v); }
 });
 test("a joint message that is too long loses whole findings, never half a sentence", () => {
   const parts = ["stock-out-low", "stock-running-low", "no-records-since", "coverage-behind-both", "refusals-counted", "side-effect-counted"];

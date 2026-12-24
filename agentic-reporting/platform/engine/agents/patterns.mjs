@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { PERCENT, percent, percentValue } from "../../../app/catalogue/figures.mjs";
 
 const GIVEN = new Set(["count", "list"]);      // values the gate passes in; never from a model
 const PLACEHOLDER = /\{([^{}]*)\}/g, LOCALES = { en: "en-GB", fr: "fr-FR", hi: "hi-IN" }, NUMBERS = { en: "en-US", fr: "fr-FR", hi: "hi-IN" };
@@ -45,8 +46,9 @@ export const timeOf = (f) => (Number.isFinite(instant(f?.value)) ? f.value : f?.
 
 function amount(f, language) {
   if (typeof f?.value !== "number" || !Number.isFinite(f.value)) return null;
+  // The catalogue's rule for shares takes 0.95, a fact holds 95. French writes the same value with its own comma and space.
+  if (f.unit === "percent") return language === "fr" ? `${percentValue(f.value / 100).toLocaleString(NUMBERS.fr, { minimumFractionDigits: PERCENT.decimals })} %` : percent(f.value / 100);
   const v = Math.round(f.value * 10) / 10, n = v.toLocaleString(NUMBERS[language]);
-  if (f.unit === "percent") return language === "fr" ? `${n} %` : `${n}%`;
   const unit = units[f.unit]?.[language];
   return unit ? `${n} ${unit[v === 1 ? 0 : 1]}` : null;
 }

@@ -24,6 +24,13 @@ test("numbers that are not in the facts are stopped", () => {
   for (const t of ["13 doses are left.", "Twelve percent is reached.", "62.4 doses are left.", "62% is reached.", "12% is reached.", "Send nine hundred doses.", "A dozen boxes.", "Half of the stock is gone.", "Two hundred children wait.", "12k doses", "x12 doses", "-12 doses",
     "1 2 doses", "one two doses", "Forty-two doses are left.", "१२ doses", "１２ doses", "½ of it", "xii doses", "cinquante doses", "lakh doses", "12 records arrived.", "1,24 records", "12.0.1 doses", "0 doses were lost.", "14 July 2026", "As of 13 July 2025.", "At 17:00.", "13 doses in July", "The two hundred doses.", "Send two.", "One dose is left.", "One medicine is left.", "One medicine box may be left.", "No one hundred doses."]) stopped(t);
 });
+test("a percentage counts in both forms, 95% and 95.0%, and only with its own value", () => {
+  const at = (value, text) => { const a = good(text); return checkAnswer(a, { agent, rule, event, facts: { ...facts, "coverage.today": { value, unit: "percent" } }, outside: "" }).ok; };
+  for (const t of ["95%", "95.0%", "95 percent", "95.0 percent", "Ninety-five percent"]) assert.ok(at(95, `${t} is reached.`), t);
+  for (const t of ["95.1%", "94.9%", "9.5%", "950%", "95.0 doses"]) assert.ok(!at(95, `${t} is reached.`), t);
+  // A share under a limit stays under it, and what is already rounded stays as it is.
+  for (const v of [69.96, 69.9]) { assert.ok(at(v, "69.9% is reached.")); assert.ok(!at(v, "70% is reached.")); assert.ok(!at(v, "70.0% is reached.")); }
+});
 test("a number counts only when its fact is named as used", () => {
   const a = good("12 doses are left."); a.facts_used = [];
   assert.equal(run(a).ok, false);
