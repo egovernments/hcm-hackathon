@@ -49,6 +49,17 @@ class ReportPreviewTests extends ReportFixture {
     }
 
     @Test
+    void theShownQueryHasPlaceholdersAndNoValues() throws Exception {
+        String query = body(preview(DISTRICT, spec("boundaryCodes", List.of("BND_DISTRICT_A1"),
+                "filters", Map.of("cycle", Map.of("values", List.of(213)), "date_range", Map.of("from", "2026-03-01", "to", "2026-04-30")),
+                "sheets", List.of(Map.of("key", "data", "columns", List.of("boundary", "cycle"),
+                        "rowFilter", Map.of("column", "cycle", "op", "GE", "value", 987.25))))).andExpect(status().isOk()))
+                .at("/preview/query").asString();
+        assertThat(query).contains("SELECT", ":String}", ":Array(String)}")
+                .doesNotContain("tenant.a", "CTX-A", "BND_", "213", "2026-", "987.25", OWNER);
+    }
+
+    @Test
     void personalColumnsAreMaskedAndNoStoredValueIsShown() throws Exception {
         String text = preview(NATIONAL, spec()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.preview.columns[-1].masked").value(true))

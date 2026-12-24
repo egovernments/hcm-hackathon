@@ -17,6 +17,7 @@
   "HCM_REPORT_COLUMN_REACHED": "Reached",
   "HCM_REPORT_COLUMN_QUANTITY": "Quantity",
   "HCM_REPORT_COLUMN_COVERAGE_PCT": "Coverage %",
+  "HCM_REPORT_COLUMN_COVERAGE_CHANGE": "Change in coverage (points)",
   "HCM_REPORT_COLUMN_GAP": "Gap to target",
   "HCM_REPORT_COLUMN_USERNAME": "Username",
   "HCM_REPORT_COLUMN_NAME_OF_USER": "Name of user",

@@ -82,7 +82,8 @@ public class ChatAnswers {
         Measure measure = column.measure();
         List<String> keys = measure == null ? List.of(column.key()) : measure.of().stream().map(Operand::keys).flatMap(List::stream).toList();
         if (keys.stream().anyMatch(builder.notAdditive(spec.dataset())::contains)
-                || measure == null && column.definition().type() == ColumnType.PERCENT) {
+                || measure == null && column.definition().type() == ColumnType.PERCENT
+                || measure != null && measure.op() == MeasureOp.CHANGE) {
             throw unsuitable("This number cannot be added up across areas. Propose a report instead.");
         }
         if (measure == null || measure.op() != MeasureOp.RATIO) {
