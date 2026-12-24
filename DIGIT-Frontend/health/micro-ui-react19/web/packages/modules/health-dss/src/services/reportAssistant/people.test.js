@@ -9,10 +9,15 @@ const employees = [
   { code: "EMP-3", user: {} },
 ];
 const find = async (_, codes) => matchPeople(codes, employees);
-const client = (statuses) => ({ share: async (tenant, run, ids) => ({ share: { recipients: ids.map((userId) => ({ userId, status: statuses[userId] })) } }) });
+const client = (statuses) => ({
+  share: async (tenant, run, ids) => ({ share: { recipients: ids.map((userId) => ({ userId, status: statuses[userId] })) } }),
+});
 
 test("codes are matched in any case and once; one without a user is not known", () => {
-  expect(matchPeople(["emp-1", "EMP-1", "EMP-3", "EMP-9"], employees)).toEqual({ found: [{ code: "emp-1", id: "id-1" }], unknown: ["EMP-3", "EMP-9"] });
+  expect(matchPeople(["emp-1", "EMP-1", "EMP-3", "EMP-9"], employees)).toEqual({
+    found: [{ code: "emp-1", id: "id-1" }],
+    unknown: ["EMP-3", "EMP-9"],
+  });
 });
 
 test("nobody found: nothing is sent", async () => {

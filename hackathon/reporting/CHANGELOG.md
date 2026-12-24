@@ -4,6 +4,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Clear results after sharing and saving
+- Sharing tells, by employee code, who did not get the report and which codes are not known. The form stays open with those codes until everyone has it.
+- "Saved" shows only after the service has saved the template. A template can be saved for the user alone or, for a role that may share, for the team.
+- Share is not offered to a role that may not use it.
+
 ### Report notifications across the dashboard
 - A new notification shows by itself on every dashboard page, and as a desktop message where the user allowed it. Several at once are one summary; none names a report or a figure.
 - Desktop messages are asked for only after a click: once under "report started", and in the notification list.
