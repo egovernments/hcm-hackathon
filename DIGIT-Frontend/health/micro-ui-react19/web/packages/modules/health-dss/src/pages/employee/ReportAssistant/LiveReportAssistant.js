@@ -200,7 +200,9 @@ const Campaign = ({ client, context, contexts, onCampaign }) => {
         client={client}
         context={context}
         locale={locale}
+        names={names}
         onReport={(area) => setChoice({ code: COVERAGE, name: names[COVERAGE] || COVERAGE, answers: { area } })}
+        onOpen={choose}
       />
       <Tab
         showNav

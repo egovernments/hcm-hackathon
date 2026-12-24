@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Usage insights on the screen
+- The findings panel shows what others ask for, and opens that report.
+
 ### Create screen
 - No file type is chosen for the user any more: a report is created or scheduled only after they pick one.
 - My reports shows each report's file type.

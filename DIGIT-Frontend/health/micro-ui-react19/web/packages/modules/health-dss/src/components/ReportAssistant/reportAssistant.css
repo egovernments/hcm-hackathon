@@ -1050,6 +1050,12 @@
   text-decoration: underline;
 }
 
+.ra-usage-title {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  color: #505a5f;
+}
+
 .ra-insights ul {
   margin: 0;
   padding: 0;
