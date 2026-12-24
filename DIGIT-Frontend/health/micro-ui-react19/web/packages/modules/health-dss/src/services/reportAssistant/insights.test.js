@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { focusArea, headline, worthShowing } from "./insights";
+import en from "../../configs/reportAssistant/en.json";
+import fr from "../../configs/reportAssistant/fr.json";
+import pt from "../../configs/reportAssistant/pt.json";
+import { focusArea, headline, usageLines, worthShowing } from "./insights";
 
 const client = (children) => ({
   boundaries: async ({ parentCode = "" }) => ({ boundaries: (children[parentCode] || []).map((code) => ({ code })) }),
@@ -26,5 +29,34 @@ describe("insights", () => {
     );
     expect(found).toMatchObject({ figure: "2/8", share: 25, sentence: "State: 2 of 8" });
     expect(headline({ rule: "STOCK_RISK" }, () => "", String)).toEqual({});
+  });
+
+  it("words what others ask for and leaves out a report without a name", () => {
+    const texts = { HCM_RA_USAGE_MOST_REQUESTED: "{report} x{runs} {window}", HCM_RA_USAGE_LAST_6_HOURS: "lately" };
+    const popular = { rule: "MOST_REQUESTED", templateCode: "STOCK", window: "LAST_6_HOURS", runs: 7, text: "" };
+    const unknown = [
+      { ...popular, templateCode: "GONE" },
+      { ...popular, rule: "NEW_RULE" },
+    ];
+    expect(usageLines([popular, ...unknown], { STOCK: "Stock report" }, (key) => texts[key] || key)).toEqual([
+      { key: "MOST_REQUESTED-STOCK", templateCode: "STOCK", text: "Stock report x7 lately" },
+    ]);
+    expect(usageLines(undefined, {}, String)).toEqual([]);
+  });
+
+  it.each([
+    ["en", en],
+    ["fr", fr],
+    ["pt", pt],
+  ])("builds every usage sentence in %s", (_, texts) => {
+    const usage = ["MOST_REQUESTED", "SAME_ROLE"].flatMap((rule) =>
+      ["LAST_6_HOURS", "LAST_24_HOURS", "CAMPAIGN"].map((window) => ({ rule, window, templateCode: "STOCK", runs: 7, text: "Service text" }))
+    );
+    const lines = usageLines(usage, { STOCK: "Stock report" }, (key) => texts[key] || key).map(({ text }) => text);
+    expect(new Set(lines).size).toBe(6);
+    lines.forEach((line) => {
+      expect(line).toMatch(/Stock report.*7|7.*Stock report/);
+      expect(line).not.toMatch(/[{}]|HCM_|Service text/);
+    });
   });
 });
