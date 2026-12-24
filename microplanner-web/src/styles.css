@@ -362,11 +362,58 @@ div.f > strong {
 .steps .p:not(.now) {
   color: var(--muted);
 }
+/* Seven names don't fit side by side on a phone: only the step you are on says its name. */
+@media (max-width: 640px) {
+  .top .bar {
+    min-height: 0;
+    padding: 8px 16px;
+  }
+  .steps {
+    padding: 0 16px 8px;
+  }
+  .steps .p {
+    display: flex;
+    flex-direction: column;
+    min-height: 32px;
+  }
+  .steps .p .line {
+    width: 100%;
+  }
+  .steps .name {
+    white-space: nowrap;
+  }
+  .steps .p:not(.now) .name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .steps .p:last-child {
+    align-items: flex-end;
+  }
+  .k {
+    padding: 3px 10px;
+    white-space: normal;
+  }
+  /* A long label goes on in the next line, or the page is wider than the phone. */
+  .b,
+  .s {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    white-space: normal;
+  }
+}
 main {
   width: 100%;
   max-width: 1280px;
   margin: 0 auto;
   padding: 36px 32px 76px;
+}
+@media (max-width: 640px) {
+  main {
+    padding: 24px 16px 56px;
+  }
 }
 
 /* KPI tiles */

@@ -126,7 +126,7 @@ export function App() {
                   onClick={() => planId && s.step !== "setup" && go({ page: "plan", id: planId, step: s.step })}
                 >
                   <div className="line" />
-                  {s.name}
+                  <span className="name">{s.name}</span>
                 </button>
               );
             })}
