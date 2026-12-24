@@ -1,4 +1,5 @@
 *
 !openapi/report-service.yaml
 !report-service/pom.xml
+!report-service/.mvn
 !report-service/src

@@ -72,6 +72,12 @@ const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat, renderGreeti
   const button = useRef(null);
   const [greeting, setGreeting] = useState(null);
   const [folded, setFolded] = useState(false);
+  // The finding a greeting was about, which the chat then does not tell again.
+  const [greetedInsight, setGreetedInsight] = useState("");
+  const show = useCallback((chosen) => {
+    setGreeting(chosen);
+    if (chosen.insightId) setGreetedInsight(chosen.insightId);
+  }, []);
   const fold = useCallback((hadFocus) => {
     setFolded(true);
     if (hadFocus) button.current.focus();
@@ -81,7 +87,7 @@ const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat, renderGreeti
     if (open && accepted) setOpen(false);
     else (button.current || document.querySelector("#chat-message, #hello-input"))?.focus();
   };
-  const greet = () => renderGreeting?.({ greeting, folded, inChat: open, onGreet: setGreeting, onFold: fold, onAnswer: answer });
+  const greet = () => renderGreeting?.({ greeting, folded, inChat: open, onGreet: show, onFold: fold, onAnswer: answer });
 
   useEffect(() => {
     const timer = setTimeout(() => setSmall(true), GREETING_MS);
@@ -124,7 +130,13 @@ const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat, renderGreeti
   };
   // The service's chat takes the greeting window's place where there is one.
   const said = greeting && greet();
-  if (renderChat) return renderChat({ onClose: () => setOpen(false), onPick: pick, greeting: said });
+  const done = (followUp) => {
+    setOpen(false);
+    if (!followUp) return;
+    setGreeting(followUp);
+    setFolded(false);
+  };
+  if (renderChat) return renderChat({ onClose: () => setOpen(false), onDone: done, onPick: pick, greeting: said, greetedInsight });
   return <HelloChat choices={choices} ready={ready} greeting={said} onClose={() => setOpen(false)} onPick={pick} />;
 };
 

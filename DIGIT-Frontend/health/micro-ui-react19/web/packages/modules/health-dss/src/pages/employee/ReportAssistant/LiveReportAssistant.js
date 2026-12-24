@@ -25,9 +25,11 @@ import useInbox, { useContexts } from "../../../hooks/reportAssistant/useInbox";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
 import usePolled from "../../../hooks/reportAssistant/usePolled";
 import { askedCampaign, campaignLink, findReport, pickContext, withOpened, withPicked } from "../../../services/reportAssistant/campaign";
+import { chooseFollowUp } from "../../../services/reportAssistant/greeting";
 import { saveBlob } from "../../../services/reportAssistant/files";
 import { shareWith } from "../../../services/reportAssistant/people";
 import { runToJob, scheduleToJob, toSchedule } from "../../../services/reportAssistant/liveData";
+import { NO_RUNS, readRows, refreshRuns } from "../../../services/reportAssistant/pages";
 import { createReportClient, session } from "../../../services/reportAssistant/reportService";
 import { ACTIVE_STATUSES, labelOf, templateName } from "../../../services/reportAssistant/reportSpec";
 
@@ -48,15 +50,37 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
   const [failure, setFailure] = useState(null);
   // The report just asked for is saved to the computer as soon as it is ready.
   const awaited = useRef("");
+  const [dismissed, setDismissed] = useState([]);
+  // The reports a schedule was offered for: each is asked about once.
+  const offered = useRef([]);
   const { tenantId, contextId } = context;
 
   const templates = useLoad(useCallback(() => client.templates(tenantId, contextId), [client, tenantId, contextId]));
+  const kept = useRef(NO_RUNS);
+  const wanted = useRef(0);
   const reports = usePolled(
     useCallback(async () => {
-      const [runs, schedules] = await Promise.all([client.runs(tenantId, contextId), client.schedules(tenantId, contextId)]);
-      return { runs: runs.runs, schedules: schedules.schedules };
+      const askRuns = async (...args) => {
+        const { runs, totalCount } = await client.runs(tenantId, contextId, ...args);
+        return { rows: runs, totalCount };
+      };
+      const askSchedules = async (offset) => {
+        const { schedules, totalCount } = await client.schedules(tenantId, contextId, offset);
+        return { rows: schedules, totalCount };
+      };
+      const [found, planned] = await Promise.all([refreshRuns(askRuns, kept.current, wanted.current), readRows(askSchedules, 0, Infinity)]);
+      kept.current = found;
+      return { ...found, schedules: planned.rows };
     }, [client, tenantId, contextId]),
     runDelay,
+  );
+  const { reload: reloadReports } = reports;
+  const loadMore = useCallback(
+    (count) => {
+      wanted.current = Math.max(wanted.current, count);
+      reloadReports();
+    },
+    [reloadReports],
   );
   const inbox = useInbox(client, tenantId);
   const desktop = useDesktopPermission();
@@ -71,6 +95,11 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
     ...(reports.data?.schedules || []).map((item) => scheduleToJob(item, names, locale, t)),
     ...withOpened(reports.data?.runs || [], opened).map((item) => runToJob(item, names, locale, context.features.includes("SHARE"))),
   ];
+  // Another user's report, opened from a notification, is on top of the user's own.
+  const total = (reports.data?.total || 0) + (opened && opened.owner !== session().user.uuid ? 1 : 0);
+  const running = jobs.filter((job) => job.state === "running").length;
+  const scheduled = reports.data?.schedules.length || 0;
+  const counts = { all: total + scheduled, scheduled, running, history: total - running };
   const notifications = (inbox.data?.notifications || []).map((item) => ({
     ...item,
     titleCode: labelOf(t, item.titleCode),
@@ -132,13 +161,22 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
     return result;
   };
 
-  const alert = (spec, measure, value) => client.alert({ spec, measure, op: "LT", value, recipients: [session().user.uuid], channels: ["IN_APP"] }, newKey());
+  const alert = (spec, measure, value) =>
+    client.alert({ spec, measure, op: "LT", value, recipients: [session().user.uuid], channels: ["IN_APP"] }, newKey());
 
   const create = async (spec, acknowledgeLarge) => {
     const { run } = await client.create(spec, newKey(), acknowledgeLarge);
     awaited.current = run.id;
     inbox.expect(run.id);
     finish(t(RA.CREATED_NOTICE), run.id);
+    return run;
+  };
+
+  const createInChat = async (...args) => {
+    const run = await create(...args);
+    if (offered.current.includes(run.templateCode)) return null;
+    offered.current.push(run.templateCode);
+    return chooseFollowUp(run, { schedules: reports.data?.schedules || [], names, canSchedule: context.features.includes("SCHEDULE") }, t);
   };
 
   const save = (name, spec) => client.saveTemplate(name, spec, newKey());
@@ -217,6 +255,7 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
         names={names}
         onReport={(area) => setChoice({ code: COVERAGE, name: names[COVERAGE] || COVERAGE, answers: { area } })}
         onOpen={choose}
+        onDismissed={(id) => setDismissed((all) => [...all, id])}
       />
       <AssistantTabs active={tab} onOpen={open} />
       {tab === "reports" && (
@@ -236,6 +275,8 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
             key={highlight}
             highlight={highlight}
             jobs={jobs}
+            counts={counts}
+            onMore={reports.data?.read < reports.data?.total && !reports.error ? loadMore : undefined}
             onAction={onAction}
             onCreate={() => {
               focusTab("create");
@@ -270,15 +311,17 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
                     setHighlight(id);
                   }}
                   onTemplate={choose}
+                  onRepeat={(run) => setRerunning({ run, name: names[run.templateCode], weekly: true })}
                 />
               )
             : undefined
         }
         renderChat={
           context.features.includes("CHAT")
-            ? ({ onClose, onPick, greeting }) => (
+            ? ({ onClose, onDone, onPick, greeting, greetedInsight }) => (
                 <LiveChat
                   greeting={greeting}
+                  hiddenInsights={[...dismissed, greetedInsight]}
                   client={client}
                   chat={chat}
                   choices={chatChoices}
@@ -286,8 +329,9 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
                   locale={locale}
                   userId={session().user.uuid}
                   onClose={onClose}
+                  onDone={onDone}
                   onPick={onPick}
-                  onGenerate={create}
+                  onGenerate={createInChat}
                   onSchedule={schedule}
                   onAlert={alert}
                   onSave={save}
@@ -301,7 +345,9 @@ const Campaign = ({ client, context, contexts, heading, onCampaign, opened, onOp
         <RerunForm
           client={client}
           context={context}
-          run={rerunning.run}
+          spec={rerunning.run.spec}
+          weekly={rerunning.weekly}
+          title={t(rerunning.weekly ? RA.SCHEDULE : RA.ACTION_RUN_AGAIN)}
           name={rerunning.name}
           locale={locale}
           onClose={() => setRerunning(null)}
