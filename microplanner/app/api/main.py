@@ -30,8 +30,8 @@ from app.adapters.hcm.tables import HcmData, HcmTables
 from app.adapters.llm import LLMProvider, build_llm
 from app.adapters.storage import FileStore, LocalFileStore
 from app.api.access import SharedPassword
-from app.api.routes import boundaries as boundaries_routes
 from app.api.routes import (
+    assistant,
     buildings,
     collection,
     fill,
@@ -43,6 +43,7 @@ from app.api.routes import (
     plan,
     uploads,
 )
+from app.api.routes import boundaries as boundaries_routes
 from app.core.config import ConfigurationError, get_settings
 from app.core.errors import ConflictError, DomainError, InvalidInputError, NotFoundError, TooLargeError
 from app.services.master_data import sync_definitions
@@ -157,6 +158,7 @@ def create_app(
     app.include_router(hcm_export.router)
     app.include_router(collection.router)
     app.include_router(fill.router)
+    app.include_router(assistant.router)
     return app
 
 

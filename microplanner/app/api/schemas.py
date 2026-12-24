@@ -30,6 +30,7 @@ from app.services.upload.queries import FileView
 
 # Limits for untrusted input. Codes and ids are short tokens; free text is bounded.
 CODE_PATTERN = r"^[A-Za-z0-9_.:-]+$"
+QUESTION_MAX = 500
 CODE_MAX = 64
 NAME_MAX = 200
 NOTE_MAX = 1000
@@ -1085,3 +1086,36 @@ class HcmExportOut(BaseModel):
 
 def _villages(places: list[PlanVillage]) -> list[PlanVillageOut]:
     return [PlanVillageOut.model_validate(p) for p in places]
+
+
+class TurnIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=1, max_length=QUESTION_MAX)
+    answer: str = Field(min_length=1, max_length=4000)
+
+
+class Ask(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(
+        min_length=1, max_length=QUESTION_MAX, examples=["Which areas have the biggest gap?"]
+    )
+    before: list[TurnIn] = Field(default=[], max_length=10)  # this conversation so far; nothing is kept here
+
+
+class ProposedChangeOut(_FromRow):
+    key: str
+    location_id: str | None
+    value: float | None
+
+
+class ProposalOut(_FromRow):
+    what: str  # "People per net, HA Beta: 2 -> 1.818"
+    changes: list[ProposedChangeOut]  # for POST /rates/apply
+    totals: list[TotalChangeOut]
+
+
+class AssistantOut(_FromRow):
+    text: str
+    looked_at: list[str]  # in words: "the numbers of the plan"
+    proposal: ProposalOut | None
+    by_ai: bool

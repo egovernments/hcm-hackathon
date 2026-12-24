@@ -3128,6 +3128,52 @@ WHERE a.microplan_id = 'mp_7f3a' ORDER BY a.boundary_name;
 
 ---
 
+## Chapter 15: Ask about the plan
+
+A planner asks in plain words ("Which areas have the biggest gap?") or says what to change ("Add 10% buffer stock in
+HA Beta"). `POST /microplans/{id}/ask` answers. **It has no table and stores nothing**, not even the question.
+
+### 15.1 How a question is answered
+
+A LangGraph agent (`services/assistant/agent.py`): `think → look_up → think → … → check → answer`, with at most 6 rounds.
+
+| Step | Who | What |
+|---|---|---|
+| `think` | Claude | Reads the question and asks for tools, or answers |
+| `look_up` | our code | Runs the tools in one short transaction |
+| `check` | our code | Every number of the answer must be in a tool result or in what the user wrote. If not, Claude gets one more try; after that the answer is "I am not sure enough" |
+
+### 15.2 The tools
+
+| Tool | Gives |
+|---|---|
+| `plan_numbers` | The totals, and those of each health area |
+| `population_gaps` | The gaps of each health area to the other sources, the largest first (Ch 10) |
+| `open_questions` | The open issues, the most important first (Ch 11) |
+| `find_place` | A village, site or health area by its name, also when it is spelled a bit differently |
+| `standard_figures` | The rates of the plan (Ch 9) |
+| `try_figure` | What another value of one rate would give (the same code as `POST /try`) |
+| `try_more_nets` | A buffer: 10% more nets is `people_per_net / 1.10`, rounded down to 4 decimals |
+
+No tool writes. A `try_` tool leaves a **proposal** in the answer: what changes, and the totals before and after. The
+user makes it with a button, which calls `POST /rates/apply` with the question as the reason. So it is in the history
+(Ch 12) as a change by the user, like any other.
+
+### 15.3 Without the AI
+
+If Claude is not available, or the server has no key, the common questions are recognised by their words and answered by
+the same tools (`services/assistant/basic.py`). The answer then has `by_ai: false`.
+
+### 15.4 Not here (on purpose)
+
+| Not here | Why |
+|---|---|
+| Changing people, villages or decisions | Each needs its own reason and proof; the page Review has them |
+| Several changes in one proposal | "Compare scenarios" does that |
+| Keeping the conversation | It can hold anything the user types |
+
+---
+
 ## Appendix A: A small India example (Pulse Polio, Karnataka)
 
 The same chapters, replayed for a real Indian setting. **The place names are real; the numbers and the file are made up.** The matching scores are real (our matcher run on these names).

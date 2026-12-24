@@ -84,8 +84,13 @@ def try_rates(session: Session, plan: Microplan, changes: Sequence[RateChange]) 
         totals=_totals(measures, _summed(old.values()), _summed(new.values())),
         areas=areas,
         sites=_sites(numbers, before, names, [m["field"] for m in fields.profile.measures]),
-        currency=get_master_data(session, plan.master_data_id).currency if plan.master_data_id else None,
+        currency=currency_of(session, plan),
     )
+
+
+def currency_of(session: Session, plan: Microplan) -> str | None:
+    """What the unit ``money`` means in this plan; None: it has no master data."""
+    return get_master_data(session, plan.master_data_id).currency if plan.master_data_id else None
 
 
 def apply_changes(

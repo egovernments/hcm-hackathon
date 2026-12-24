@@ -253,6 +253,7 @@ microplanner/
 │   │   ├── templates/       ← campaign templates into the database
 │   │   ├── microplans/      ← create a plan, its status, finalise and reopen
 │   │   ├── upload/          ← receive files, store their rows
+│   │   ├── assistant/       ← questions in plain words: a LangGraph agent, its tools, the check of its numbers
 │   │   ├── mapping/         ← what columns and values mean (AI first, checked by code), clean rows
 │   │   ├── boundary_matching/ ← place names → HCM codes
 │   │   ├── planning/        ← build the plan; change numbers, rates and places; checks
@@ -280,6 +281,7 @@ microplanner/
 |---|---|---|
 | Language | Python 3.12+ | Team experience, data libraries |
 | Package manager | **uv** | Fast, lockfile (`uv.lock`), one tool for venv and deps |
+| Agent | **LangGraph** | The steps of the assistant (`services/assistant/agent.py`). Its tracing to LangSmith is always off |
 | LLM | **Claude** (`claude-opus-5-5`) via `anthropic` SDK | Structured outputs (`messages.parse` with a Pydantic schema), refusal fallbacks |
 | Validation | **Pydantic v2** | Models double as API schemas and LLM output schemas |
 | Config | pydantic-settings | 12-factor, typed, `MP_` env prefix |
@@ -304,10 +306,10 @@ AI is used only where rules can't do the job, and it never owns a number.
    auto-confirmed when code independently reaches the same answer.
 2. **Pointers, not numbers (D2).** Output schemas return choices from an allowed list, such as a field name, a boundary code or a row index. They have no free-form numeric data. Validate the answer against the allowed list, and drop anything outside it.
 3. **AI answers alone are never final.** An AI answer that code doesn't confirm waits for the user.
-4. **Structured output only.** Use `LLMProvider.structured(system, prompt, schema)` with a Pydantic schema. Don't parse free text.
+4. **Structured output for files.** Use `LLMProvider.structured(system, prompt, schema)` with a Pydantic schema. Don't parse free text. Only the assistant talks in free text (`LLMProvider.converse`, `services/assistant/`): its tools read and calculate, none writes, and code checks that every number of an answer came from a tool.
 5. **Context through `get_context(name)` (D1).** Curated JSON lives in `app/context/`. There is no RAG or vector database.
 6. **Prompts live in files** under `adapters/llm/prompts/*.md`, loaded with `load_prompt(name)`. They are reviewed in PRs like code.
-7. **No PII to the LLM.** Send headers, and distinct values of category (enum) columns only. Never send other cell values.
+7. **No PII to the LLM.** Send headers, and distinct values of category (enum) columns only. Never send other cell values. The assistant's tools also give it names of places, their sums, rates and open questions; never households, staff or contacts.
 8. **Tests never call the real API.** Use `FakeLLM` and register a handler per schema. CI must pass offline.
 9. **Handle failure.** `ClaudeProvider` raises `LLMRefusalError` or `LLMError`. The mapping catches these, logs them and carries on with what code alone is sure of.
 10. **Model and effort come from config** (`MP_LLM_MODEL`, `MP_LLM_EFFORT`). Never hardcode them. `ClaudeProvider` turns on server-side refusal fallbacks (`fallbacks="default"`).
@@ -523,7 +525,6 @@ Done: L0 to L8, from the messy file to the final package and HCM's campaign file
 - Resolve places by map, aliases for old names.
 - Roads, rivers and travel time instead of straight lines for camps.
 - HCM login: the user from the auth token, roles, live households, rates and terrain to HCM's services.
-- Chat copilot (its own layer): Claude with read-only tools plus "propose a command", which the user confirms.
 
 **Open design questions:** Layer 2 questions 1–5 and 8–10 in `docs/LAYER_DESIGN.md`.
 

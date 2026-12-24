@@ -221,6 +221,9 @@ Keep files with HCM data, also anonymised, outside this repository.
 Claude proposes the mapping when `MP_LLM_PROVIDER=claude` and `ANTHROPIC_API_KEY` are set in `.env`. Without it,
 code alone proposes what it is sure of. `scripts/demo_L2.py --live` tries it on synthetic files and prints the cost.
 
+With the same key, Claude answers questions about a plan (`POST /microplans/{id}/ask`, [Chapter 15](docs/database.md)).
+Without it, the common questions are still answered.
+
 ## Before every push (CI runs the same)
 
 ```bash
