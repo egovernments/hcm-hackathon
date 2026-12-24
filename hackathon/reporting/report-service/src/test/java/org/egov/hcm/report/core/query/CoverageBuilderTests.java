@@ -171,9 +171,9 @@ class CoverageBuilderTests {
 
     @Test
     void rowsWithNeitherAreaNorProjectAreSeenFromTheTopOnly() {
-        Map<String, Object> stock = spec("templateCode", "STOCK_RECONCILIATION", "sheets", List.of(Map.of("key", "reconciliation",
-                "columns", List.of("holder_name", "received"))));
-        assertThat(rows(SOUTH, stock)).extracting(row -> row.get("holder_name")).containsExactly("Store S");
-        assertThat(rows(scope("south", "s0", "DISTRICT_SUPERVISOR", 2, "S_P1"), stock)).isEmpty();
+        Map<String, Object> users = spec("templateCode", "SYNC_STATUS", "sheets", List.of(Map.of("key", "data",
+                "columns", List.of("username"))));
+        assertThat(rows(SOUTH, users)).extracting(row -> row.get("username")).containsExactly("user-s");
+        assertThat(rows(scope("south", "s0", "DISTRICT_SUPERVISOR", 2, "S_P1"), users)).isEmpty();
     }
 }

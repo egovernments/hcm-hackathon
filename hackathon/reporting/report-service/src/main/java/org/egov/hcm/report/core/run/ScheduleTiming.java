@@ -121,18 +121,31 @@ public class ScheduleTiming {
         return entries.get(type).next().after(parameters, zone, after);
     }
 
-    public static void checkUserEndDate(LocalDate userEndDate, LocalDate campaignEndDate) {
+    private static boolean endedBefore(LocalDate campaignEndDate, LocalDate day) {
+        return campaignEndDate != null && campaignEndDate.isBefore(day);
+    }
+
+    public static void checkUserEndDate(LocalDate userEndDate, LocalDate campaignEndDate, LocalDate today, int afterEndDays) {
+        if (endedBefore(campaignEndDate, today)) {
+            LocalDate latest = today.plusDays(afterEndDays);
+            if (userEndDate == null || userEndDate.isAfter(latest)) {
+                throw new ReportException(ErrorCode.INVALID_REQUEST, "The request is not valid.",
+                        "The campaign has ended. Choose an end date on or before " + latest + ".",
+                        Map.of("field", "schedule.endDate", "campaignEndDate", campaignEndDate.toString(), "latestEndDate", latest.toString()));
+            }
+            return;
+        }
         if (userEndDate != null && campaignEndDate != null && userEndDate.isAfter(campaignEndDate)) {
             throw new ReportException(ErrorCode.INVALID_REQUEST, "The request is not valid.",
                     "endDate must be on or before the campaign end date.", Map.of("field", "schedule.endDate", "campaignEndDate", campaignEndDate.toString()));
         }
     }
 
-    public static Optional<EffectiveEnd> effectiveEnd(LocalDate userEndDate, LocalDate campaignEndDate) {
+    public static Optional<EffectiveEnd> effectiveEnd(LocalDate userEndDate, LocalDate campaignEndDate, LocalDate createdOn) {
         if (userEndDate == null && campaignEndDate == null) {
             return Optional.empty();
         }
-        if (userEndDate != null && (campaignEndDate == null || !userEndDate.isAfter(campaignEndDate))) {
+        if (userEndDate != null && (campaignEndDate == null || endedBefore(campaignEndDate, createdOn) || !userEndDate.isAfter(campaignEndDate))) {
             return Optional.of(new EffectiveEnd(userEndDate, EndReasonEnum.USER));
         }
         return Optional.of(new EffectiveEnd(campaignEndDate, EndReasonEnum.CAMPAIGN_END));

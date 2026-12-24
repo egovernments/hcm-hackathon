@@ -577,10 +577,12 @@
     "stock_holder_totals": {
       "labelCode": "HCM_REPORT_DATASET_STOCK_HOLDER_TOTALS",
       "store": "clickhouse",
-      "source": "unifyhack_workspace.rpt_stock_holder_totals",
+      "source": "unifyhack_workspace.rpt_stock_movements",
+      "builder": "stock_totals",
       "tenantColumn": "tenant_id",
       "campaignColumn": "campaign_number",
       "rootColumn": "root_project_id",
+      "projectColumn": "project_id",
       "boundaryColumns": {
         "boundary": [
           "level_one_code",

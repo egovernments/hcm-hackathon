@@ -83,6 +83,7 @@ public class QueryBuilder {
                 "coverage", new CoverageBuilder(tree, properties.coverage()),
                 "household_coverage", new HouseholdCoverageBuilder(),
                 "registration_anomalies", new RegistrationAnomaliesBuilder(),
+                "stock_totals", new StockTotalsBuilder(),
                 "sync_status", new SyncStatusBuilder(clock));
         this.maxSlices = properties.maxSlices();
         properties.databaseOverrides().forEach((from, to) -> {

@@ -6,6 +6,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Change per cycle
 - Coverage by area has an optional column, the change in coverage from the cycle before, in percentage points. It needs the cycle column, is empty in the first cycle shown, and works with sorting, row filters and alerts.
+### Stock totals
+- Fixed: stock reconciliation was all zeros for a campaign whose stock records carry no entry type and status. The service now counts from `rpt_stock_movements`: such a record counts for the holder who made it, by event type and reason. Other campaigns are counted as before.
+- Those older records do not say what was sent back or is in transit, so the two columns stay 0 for them.
+- `ddl/17` counts the same way at its next build; no rebuild is needed for the report.
 
 ### Unsynced devices
 - Fixed: the unsynced devices report listed every user. It now lists those who never synced or did not sync in the last `not_synced_hours` (24 unless the user picks another number). The sync status report still lists everyone and no longer offers that filter.
@@ -40,6 +44,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The context answer carries `campaignNumber`, so a page can open the right campaign.
 - English and French wording for the next screens: file type question, run again, new chat, desktop messages, greetings, sharing, usage insights.
 - The Report Assistant's own tests now run in the pull request checks.
+### Schedules after the campaign ended
+- Every schedule type works for a campaign that has ended. A repeating one needs an end date, at most `REPORT_SCHEDULE_AFTER_END_DAYS` (30) days ahead, and stops there. Alerts still stop at the campaign end.
 
 ### Demo gaps
 - A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.
@@ -57,8 +63,20 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Fixed: area names and headings fell back to codes when a report had many areas, because one label query was too long for the store. The default `REPORT_LOCALIZATION_BATCH_SIZE` is now 200.
 - Fixed: an area type with no wording headed its column with the code; it now reads as words.
 
+### Report file names and PDF heading
+- File names carry the campaign's name and the date of the request instead of the campaign's id.
+- A PDF says under its title which campaign, areas, filters and date it covers, on every part.
+
+### Report file values
+- CSV and PDF files show percentages with two decimals; coordinates are not rounded.
+- Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
+- Excel columns fit their content, and decimals such as coordinates show up to six decimals.
+
 ### Readable report headings
 - Files no longer show message codes as column headings or sheet names when a message is missing.
+
+### Query test
+- A test checks that a preview's query holds no tenant, campaign, area code or filter value.
 
 ### Reporting marts by root project
 - Marts fill empty level codes from the project tree (views `rpt_src_*` in 15a).
