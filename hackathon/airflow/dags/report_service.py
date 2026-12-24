@@ -87,7 +87,6 @@ class Settings:
     refresh_path: str = "/internal/insights/_refresh"
     refresh_cron: str = "15 */6 * * *"
     refresh_timeout_seconds: int = 900
-    refresh_tenants: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -99,9 +98,6 @@ class Settings:
         refresh_cron = env.get("REPORT_INSIGHT_CRON", "").strip() or d.refresh_cron
         if len(refresh_cron.split()) != 5 and not refresh_cron.startswith("@"):
             raise ValueError("REPORT_INSIGHT_CRON must be a cron expression with five fields")
-        tenants = tuple(t.strip() for t in env.get("REPORT_INSIGHT_TENANTS", "").split(",") if t.strip())
-        if not all(TENANT_ID_RE.match(t) for t in tenants):
-            raise ValueError("REPORT_INSIGHT_TENANTS must be tenant ids separated by commas")
         dispatch_limit = _env_int(env, "REPORT_DISPATCH_LIMIT", d.dispatch_limit)
         if dispatch_limit > DISPATCH_LIMIT_MAX:
             raise ValueError(f"REPORT_DISPATCH_LIMIT must be at most {DISPATCH_LIMIT_MAX}")
@@ -122,7 +118,6 @@ class Settings:
             refresh_path=_env_path(env, "REPORT_SERVICE_REFRESH_PATH", d.refresh_path),
             refresh_cron=refresh_cron,
             refresh_timeout_seconds=_env_int(env, "REPORT_INSIGHT_TIMEOUT_SECONDS", d.refresh_timeout_seconds),
-            refresh_tenants=tenants,
         )
 
 
@@ -442,10 +437,10 @@ class ReportServiceClient:
                  len(lists["dispatched"]), len(lists["ended"]), len(lists["suspended"]))
         return lists["dispatched"]
 
-    def refresh_insights(self, tenant_id: str, correlation_id: str) -> tuple[int, int]:
-        """Recompute the insight cards of a tenant's campaigns and check its alerts. Safe to repeat.
+    def refresh_insights(self, correlation_id: str) -> tuple[int, int]:
+        """Recompute the insight cards and check the alerts of every campaign with a completed report run. Safe to repeat.
         Returns how many cards were written and how many of them are stale."""
-        data = self._post("refresh insights", self._settings.refresh_path, {"tenantId": tenant_id}, correlation_id,
+        data = self._post("refresh insights", self._settings.refresh_path, {}, correlation_id,
                           self._settings.refresh_timeout_seconds)
         counts = [data.get(key) if isinstance(data, Mapping) else None for key in ("computed", "stale")]
         if any(isinstance(n, bool) or not isinstance(n, int) for n in counts):
