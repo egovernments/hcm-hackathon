@@ -1,0 +1,11 @@
+Microplan district TEST (synthetic data),,,,,,,
+,,,,,,,
+Health Area,Site Name,Village,Population,Residence Type,Distance (km),Transport,Contact Person
+HA Alpha,Site Alpha 1,Kalgoa 1,900,Urban,0,Motorbike,Test Person
+,,Kalgoa 2,831,,2,,
+,,Dembe,600,,5,,
+,Total Site Alpha 1,,2331,,,,
+HA Beta,Site Beta 1,Mouroum,1200,Rural,4,Motor bike,
+,,Tikem Nord,450,,7,,
+,,New Settlement,300,,3,,
+,,,,,,,

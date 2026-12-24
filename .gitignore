@@ -17,3 +17,14 @@ __pycache__/
 # public egovernments/health-campaign-devops repo and should be rotated there.
 # Not mirrored here.
 health-campaign-devops/infra-as-code/terraform/dev/terraform.tfstate
+
+# Local env files with real URLs/credentials
+.env
+
+# Team Niramaya local design notes (docs/ itself is the shared dashboard: keep it tracked)
+/docs/*.md
+/docs/*.dbml
+/docs/*.excalidraw
+/docs/*.clipboard.json
+/docs/gen_*.py
+/docs/krim-krim/

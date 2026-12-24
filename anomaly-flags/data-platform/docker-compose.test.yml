@@ -1,0 +1,43 @@
+# DISPOSABLE PostgreSQL 15 for the database permission tests ONLY. Not started or created yet (needs approval).
+# It shares NOTHING with the persistent database: different compose project, container, network and port, and it has NO
+# volumes at all (data lives on tmpfs, so there is nothing to delete but the container). It never mounts the
+# persistent data volume. Env file lives outside the repository (same file as the persistent one is fine):
+#   docker compose --env-file E:\Niramaya\secrets\niramaya-anomaly.env -p niramaya-anomaly-test -f data-platform/docker-compose.test.yml up -d
+# Remove (touches only this project; see README "Disposable test instance"):
+#   docker compose --env-file E:\Niramaya\secrets\niramaya-anomaly.env -p niramaya-anomaly-test -f data-platform/docker-compose.test.yml down   (env file needed even for down)
+name: niramaya-anomaly-test
+
+services:
+  testdb:
+    image: postgres:15.17
+    container_name: niramaya-anomaly-test-db
+    restart: "no"
+    environment:
+      POSTGRES_PASSWORD: ${ANOMALY_TEST_PG_PASSWORD:?set ANOMALY_TEST_PG_PASSWORD in the env file outside the repo}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+    command:
+      - postgres
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - log_statement=none
+      - -c
+      - fsync=off                       # disposable: speed over durability
+    ports:
+      - "127.0.0.1:55434:5432"
+    tmpfs:
+      - /var/lib/postgresql/data         # no named or anonymous volume is ever created
+    networks:
+      - niramaya_anomaly_test_net
+    mem_limit: 512m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+networks:
+  niramaya_anomaly_test_net:
+    name: niramaya_anomaly_test_net

@@ -1,0 +1,13 @@
+# Local Postgres + PostGIS for our own data (canonical plan, events, LangGraph checkpoints, geo).
+# Separate from HCM's databases. Port 5433 to avoid clashing with a local Postgres.
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: microplanner
+      POSTGRES_PASSWORD: microplanner
+      POSTGRES_DB: microplanner
+    ports: ["127.0.0.1:5433:5432"]  # this machine only: dev password, synthetic data
+    volumes: [microplanner-db:/var/lib/postgresql/data]
+volumes:
+  microplanner-db:

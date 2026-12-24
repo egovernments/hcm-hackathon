@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+data/
+.pytest_cache/
+.env
+*.env
+!.env.example
+backups/
+*.dump
+*.key
+data-platform/data/
+data-platform/**/*.csv
+*.pem
+*.crt
+*.cer

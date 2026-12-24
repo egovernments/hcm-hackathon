@@ -1,0 +1,21 @@
+# Engine only (the PostgreSQL data platform has its own compose files under data-platform/).
+#   docker compose -f docker-compose.yml up -d --build
+# The database is on the named volume niramaya_engine_data, so restarting or recreating the container keeps it.
+# NEVER run `docker compose down -v` or `docker volume rm` here: that is what deletes the history.
+name: niramaya-engine
+services:
+  engine:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      DB_PATH: /data/niramaya.db
+      # Set DEMO_PIN (and SHOW_LOGIN_USERS=1 only for a closed demo) through your own environment; nothing secret is written here.
+      DEMO_PIN: ${DEMO_PIN:?set DEMO_PIN in your environment}
+      # Deliberate, off by default. Set to 1 only for a demo, to let the manager use "Reset day" (it wipes the SYNTHETIC day).
+      NIRAMAYA_ALLOW_DEMO_RESET: ${NIRAMAYA_ALLOW_DEMO_RESET:-0}
+    volumes:
+      - niramaya_engine_data:/data
+    restart: unless-stopped
+volumes:
+  niramaya_engine_data:

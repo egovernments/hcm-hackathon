@@ -1,0 +1,23 @@
+{
+  "service": "boundary-service",
+  "purpose": "Tenant boundary hierarchy (country > ... > village). Users pick the plan's scope boundary from here.",
+  "verified_from": "health-campaign-services/health-services/project-factory/src/server/config/index.ts and api/coreApis.ts",
+  "endpoints": [
+    {
+      "name": "boundary_relationships_search",
+      "method": "POST",
+      "path": "boundary-service/boundary-relationships/_search",
+      "query": {"tenantId": "string", "hierarchyType": "string", "codes": "comma-separated boundary codes (optional)", "includeChildren": "bool", "includeParents": "bool"},
+      "body": {"RequestInfo": "object"},
+      "response_shape": "TenantBoundary[0].boundary[] = tree of {code, boundaryType, children[]}"
+    },
+    {
+      "name": "boundary_search",
+      "method": "POST",
+      "path": "boundary-service/boundary/_search",
+      "notes": "Boundary entities incl. optional geometry (Boundary.geometry)."
+    }
+  ],
+  "names": "Boundary names are NOT in the relationship tree. They are localization messages (module prefix 'hcm-boundary', e.g. hcm-boundary-<hierarchy>), keyed by boundary code. TO VERIFY on our tenant.",
+  "example_node": {"code": "KB_KK_CS01_V01", "boundaryType": "Village", "children": []}
+}

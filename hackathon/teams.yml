@@ -10,12 +10,11 @@
 - slug: niramaya
   name: Niramaya
   lead: Vansh Aggarwal
-  usecase: null
+  usecase: "02, 05"
   members:
     - { name: Vansh Aggarwal, github: [Vansh4664, vanshaggarwal-eng4664] }
     - { name: Krishnadev,     github: kdev-egov }
     - { name: Shanoor,        github: shanoorb }
-    - { name: Rudra,          github: null }
 
 - slug: the-daily-dozen
   name: The Daily Dozen
