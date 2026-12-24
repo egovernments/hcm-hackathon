@@ -31,7 +31,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.util.HtmlUtils;
 
 /** What the district supervisor and the campaign manager read about flags that were not handled in time. All flags and people are made up. */
-@SpringBootTest(properties = {"fieldwatch.alerts.dashboard-url=https://watch.example.org/", "fieldwatch.alerts.lines-per-digest=3"})
+@SpringBootTest(properties = {"fieldwatch.alerts.reports=true", "fieldwatch.alerts.dashboard-url=https://watch.example.org/", "fieldwatch.alerts.lines-per-digest=3"})
 class ReportMailTest {
     private static final Instant RAISED = Instant.parse("2026-01-15T05:30:00Z");
     private static final String TITLE = "Flags not handled in time, ";
@@ -84,7 +84,6 @@ class ReportMailTest {
                 "Dashboard: https://watch.example.org/").containsSubsequence("High 1 time limit 30 seconds", "Low 1 time limit 2 minutes",
                 "High, in d1/b1/a1/. Field supervisor: field", "Low, in d1/b1/a1/. Field supervisor: field", PENALTY).doesNotContain("For your information");
         assertThat(mailTo("m@example.org", "For your information: " + TITLE + "2 flags")).contains("For your information: field supervisors in your areas did not", PENALTY);
-        verify(email, never()).sendHtml(eq("f@example.org"), any(), any());
         verify(email, never()).sendHtml(eq("o@example.org"), any(), any());
     }
 

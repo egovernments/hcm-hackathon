@@ -41,7 +41,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.util.HtmlUtils;
 
 /** The summaries at 07:00 and 19:00 in India. All flags and people are made up. Flags have hours here, and low ones have no deadline. */
-@SpringBootTest(properties = {"fieldwatch.tuning.review.high=30m", "fieldwatch.tuning.review.medium=4h", "fieldwatch.tuning.review.low="})
+@SpringBootTest(properties = {"fieldwatch.summary.enabled=true", "fieldwatch.alerts.severities=high,medium,low",
+    "fieldwatch.tuning.review.high=30m", "fieldwatch.tuning.review.medium=4h", "fieldwatch.tuning.review.low="})
 class SummaryMailTest {
     private static final Instant EVENING = india("2026-01-15T19:00"), MORNING = india("2026-01-16T07:00");
 

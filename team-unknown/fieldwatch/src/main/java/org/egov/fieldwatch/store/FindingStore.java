@@ -105,7 +105,8 @@ public class FindingStore {
         db.sql("""
                 INSERT INTO outbox (flag_id, level, recipient, next_try_at)
                 SELECT DISTINCT :id, 1, email, :at::timestamptz FROM assignment WHERE level = 1 AND starts_with(:area, area_path)
-                ON CONFLICT DO NOTHING""")
+                ON CONFLICT (flag_id, level, recipient) DO UPDATE SET state = 'PENDING', next_try_at = excluded.next_try_at
+                WHERE outbox.state = 'SKIPPED'""") // its severity had no email before, and may have one now
                 .param("id", id).param("area", f.areaPath()).param("at", at(timers.firstAlert(severity, now, properties.timezone()))).update();
     }
 

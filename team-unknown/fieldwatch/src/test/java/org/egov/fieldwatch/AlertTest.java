@@ -2,7 +2,6 @@ package org.egov.fieldwatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -39,8 +38,8 @@ import org.springframework.kafka.KafkaException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/** With the time limits as they are set: 30 seconds, 1 minute and 2 minutes. */
-@SpringBootTest
+/** With all emails switched on, and the time limits as they are set: 30 seconds, 1 minute and 2 minutes. */
+@SpringBootTest(properties = {"fieldwatch.alerts.severities=high,medium,low", "fieldwatch.alerts.reports=true"})
 class AlertTest {
     private static final Instant NOW = Instant.parse("2026-01-15T06:10:00Z");
 
@@ -94,8 +93,8 @@ class AlertTest {
         assertThat(sendAt(Duration.ZERO)).isEqualTo(1);
         assertThat(sendAt(Duration.ofMinutes(1))).isZero();
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(email, times(1)).send(eq("s@example.org"), contains("Please check"), body.capture());
-        assertThat(body.getValue()).contains("Measured: 21, limit: 20", "d1/b1/a1/", "/flags/").doesNotContain("W-1");
+        verify(email, times(1)).sendHtml(eq("s@example.org"), eq("FieldWatch - 1 high priority flag to check"), body.capture());
+        assertThat(body.getValue()).contains("Measured 21, limit 20", "d1/b1/a1/", "/flags/").doesNotContain("W-1");
     }
 
     @ParameterizedTest
@@ -104,7 +103,7 @@ class AlertTest {
         raise(severity, "W-1");
         raise(severity, "W-2");
         assertThat(sendAt(Duration.ZERO)).isEqualTo(1);
-        verify(email).send(eq("s@example.org"), eq("2 " + severity + " flags to check"), any());
+        verify(email).sendHtml(eq("s@example.org"), eq("FieldWatch - 2 flags to check"), any());
     }
 
     @Test
@@ -112,27 +111,27 @@ class AlertTest {
         for (int i = 0; i < 51; i++) raise("medium", "W-" + i);
         assertThat(sendAt(Duration.ZERO)).isEqualTo(1);
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(email).send(any(), eq("51 medium flags to check"), body.capture());
-        assertThat(body.getValue().split("Measured:")).hasSize(51); // the text before the first flag, then 50 flags
-        assertThat(body.getValue()).contains("And 1 more: http://localhost:5173/\n", "A flag is just a heads-up.");
+        verify(email).sendHtml(any(), eq("FieldWatch - 51 flags to check"), body.capture());
+        assertThat(body.getValue().split("Measured ")).hasSize(51); // the text before the first flag, then 50 flags
+        assertThat(body.getValue()).contains("And 1 more on the dashboard.", "A flag is just a heads-up.");
         assertThat(db.sql("SELECT DISTINCT state FROM outbox").query(String.class).list()).containsExactly("SENT");
     }
 
     @Test
     void failedEmailIsRetriedThreeTimesThenMarkedFailed() {
-        doThrow(new KafkaException("down")).when(email).send(any(), any(), any());
+        doThrow(new KafkaException("down")).when(email).sendHtml(any(), any(), any());
         raise("high", "W-1");
         int[][] triesByMinute = {{0, 1}, {0, 1}, {1, 2}, {5, 2}, {6, 3}, {20, 3}, {21, 4}, {60, 4}}; // waits 1, 5 and 15 minutes
         for (int[] t : triesByMinute) {
             sendAt(Duration.ofMinutes(t[0]));
-            verify(email, times(t[1])).send(any(), any(), any());
+            verify(email, times(t[1])).sendHtml(any(), any(), any());
         }
         assertThat(db.sql("SELECT state FROM outbox").query(String.class).single()).isEqualTo("FAILED");
     }
 
     @Test
     void retryWorksWhenKafkaIsBack() {
-        doThrow(new KafkaException("down")).doNothing().when(email).send(any(), any(), any());
+        doThrow(new KafkaException("down")).doNothing().when(email).sendHtml(any(), any(), any());
         raise("high", "W-1");
         assertThat(sender.send(NOW, NOW)).isZero();
         assertThat(sender.send(NOW, NOW.plusSeconds(60))).isEqualTo(1);
@@ -239,7 +238,7 @@ class AlertTest {
         when(email.isReady()).thenReturn(true);
         db.sql("UPDATE flag SET status = 'DISMISSED'").update();
         assertThat(sendAt(Duration.ZERO)).isZero();
-        verify(email, never()).send(any(), any(), any());
+        verify(email, never()).sendHtml(any(), any(), any());
         assertThat(db.sql("SELECT state FROM outbox").query(String.class).single()).isEqualTo("SKIPPED");
     }
 }

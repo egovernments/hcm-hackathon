@@ -25,7 +25,7 @@ class SummaryTemplateTest {
                 new MailProperties.Text("Good morning", "Good evening", "Hello,", "In short", "Do first", "By kind", "Go", note), "#445566", "#778899", support,
                 "The Care Team", new MailProperties.Footer(logo, "Made-up Ministry", "No replies"));
         return new SummaryTemplate(Mustache.compiler().withLoader(new MustacheResourceTemplateLoader("classpath:/templates/", ".mustache")), mail,
-                new SummaryProperties(true, List.of(), Duration.ofHours(6), 3, 3), new AlertProperties("https://watch.example.org//", List.of(), 1, 1), properties);
+                new SummaryProperties(true, List.of(), Duration.ofHours(6), 3, 3), new AlertProperties("https://watch.example.org//", List.of("high"), false, List.of(), 1, 1), properties);
     }
 
     private static SummaryMail summary(String... areas) {

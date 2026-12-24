@@ -324,19 +324,22 @@ data:{"id":1042,"change":"updated","status":"IN_REVIEW","row_version":2}
 
 | Severity | Email to the field supervisor | Reported when not opened | Reported when not closed |
 |---|---|---|---|
-| High | At once, one for each flag | After 30 seconds | After 4 hours |
-| Medium | At once, grouped | After 1 minute | At midnight, 2 days later |
-| Low | At once, grouped | After 2 minutes | Never |
+| High | At once. Those raised together share one | After 30 seconds | After 4 hours |
+| Medium | None | After 1 minute | At midnight, 2 days later |
+| Low | None | After 2 minutes | Never |
 
-- A reported flag has level 2. Its district supervisor and campaign managers get one email with everything that was reported to them since the last run,
-  and from then on everybody can only read it. The history has a line `ESCALATED` with the time.
-- That email lists each flag with its area and field supervisor, and links to it and to the dashboard. The district supervisor is asked to follow up. A campaign
-  manager reads "For your information". Both read that a penalty for the field supervisor is optional and never for a field worker
-  (`FIELDWATCH_MAIL_REPORT_PENALTY`).
+- For now only field supervisors get emails, and only about new high flags. The email names each flag with its area, measured value and limit, and links to it and
+  to the dashboard. `FIELDWATCH_ALERTS_SEVERITIES=high,medium,low` sends them about all new flags.
+- A reported flag has level 2. Its district supervisor and campaign managers see it on the dashboard, and from then on everybody can only read it. The history has
+  a line `ESCALATED` with the time.
+- They get no email about it, unless `FIELDWATCH_ALERTS_REPORTS=true`. Then each gets one with everything that was reported to them since the last run, with area and
+  field supervisor. The district supervisor is asked to follow up. A campaign manager reads "For your information". Both read that a penalty for the field
+  supervisor is optional and never for a field worker (`FIELDWATCH_MAIL_REPORT_PENALTY`).
+- What was not sent because of these two settings is not sent later either.
 - These are the times of the demo, on a laptop and on the sandbox. `FIELDWATCH_ENVIRONMENT=production` sets 12, 24 and 48 hours, and 12 hours to close a high flag
   (`application-production.properties`).
 - The times are campaign time: `FIELDWATCH_TUNING_REVIEW_HIGH`, `_MEDIUM` and `_LOW`, `_HIGH_CLOSE` and `_MEDIUM_CLOSE_DAYS`. In a replay at speed 120, 30 seconds
-  on the screen are one hour, so set `1h`. With an empty `_LOW` a low flag is never reported and waits for the daily summary.
+  on the screen are one hour, so set `1h`. With an empty `_LOW` a low flag is never reported.
 - With longer times, a medium flag waits for the next full hour and a low flag for the end of the day, if that comes before it would be reported.
 - Flags in a group keep their own times. `FIELDWATCH_CASES_REVIEW=1d` gives them at least a day.
 - People and their areas come from the `assignment` table.
@@ -370,16 +373,15 @@ supervisor who let the flag pass its time limit, never for the worker.
 
 ### Daily summary
 
-Each supervisor gets a short email at 07:00 and 19:00 in the campaign's time zone: new flags since the last summary by severity and kind, how many were handled, and how
+Off for now. With `FIELDWATCH_SUMMARY_ENABLED=true`, each supervisor of every level gets a short email at 07:00 and 19:00 in the campaign's time zone: new flags since the last summary by severity and kind, how many were handled, and how
 many are open. Flags waiting for the reader's own review are counted apart from those still with the supervisors below, and the ones that are late, due before the next
 summary or reported are named first. It has counts, rule titles and the reader's own areas only, never a worker. It is sent as HTML through `egov-notification-mail`, in English only.
 
-- A flag with a time limit also has an email of its own, because its supervisor must hear of it before it is reported.
 - It is laid out as HCM's campaign emails (`project-factory`), in the colours of HCM's screens. The banner, headings, colours, logos, help address, signature and footer are the settings `fieldwatch.mail.*` in
   `application.properties`, or environment variables such as `FIELDWATCH_MAIL_BANNER_TITLE`. `EMAIL_NOTIFICATION_ID` and `EGOV_LOGO_LINK` are read as in `project-factory`.
   An empty logo, note or help address is left out. The help address is empty until `EMAIL_NOTIFICATION_ID` is set.
 - The layout is `templates/summary-mail.mustache`, which escapes every value. `SPRING_MUSTACHE_PREFIX=file:/some/folder/` takes it from another place.
-- Set the times with `FIELDWATCH_SUMMARY_TIMES=07:00,19:00`. `FIELDWATCH_SUMMARY_ENABLED=false`, or no time at all, switches it off.
+- Set the times with `FIELDWATCH_SUMMARY_TIMES=07:00,19:00`. No time at all switches it off too.
 - Someone with nothing new, open or handled gets no email.
 - An engine takes a summary in the table `summary_mail` before it sends it, so a restart or two engines at once do not send it twice. If an engine stops halfway, the
   summary is tried again after a minute.

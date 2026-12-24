@@ -12,7 +12,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.egov.fieldwatch.config.MailProperties;
 import org.egov.fieldwatch.engine.AreaNames;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.KafkaException;
@@ -28,10 +27,9 @@ public class AlertSender {
 
     private record Alert(long id, long flagId, String recipient, int level, int attempts, String severity,
                          String title, String area, BigDecimal measured, BigDecimal threshold, String supervisor, int readerLevel) {
-        /** A new high flag goes alone. The rest are grouped: what was reported by person, new flags by person and severity. */
+        /** One email for each person: about their new flags, and about what was reported to them. */
         String group() {
-            if (level > 1) return recipient + " reported";
-            return severity.equals("high") ? "alert " + id : recipient + " " + severity;
+            return recipient + (level > 1 ? " reported" : " new");
         }
     }
 
@@ -39,22 +37,20 @@ public class AlertSender {
     private final EmailChannel email;
     private final ReportTemplate report;
     private final AreaNames names;
-    private final String dashboard;
-    private final String note;
+    private final String[] severities;
+    private final boolean reports;
     private final List<Duration> retry;
     private final int emailsPerRun;
-    private final int linesPerDigest;
 
-    AlertSender(JdbcClient db, EmailChannel email, ReportTemplate report, AreaNames names, AlertProperties properties, MailProperties mail) {
+    AlertSender(JdbcClient db, EmailChannel email, ReportTemplate report, AreaNames names, AlertProperties properties) {
         this.db = db;
         this.email = email;
         this.report = report;
         this.names = names;
-        this.dashboard = properties.dashboardUrl().replaceAll("/+$", "");
-        this.note = mail.text().note();
+        this.severities = properties.severities().toArray(String[]::new);
+        this.reports = properties.reports();
         this.retry = List.copyOf(properties.retry());
         this.emailsPerRun = properties.emailsPerRun();
-        this.linesPerDigest = properties.linesPerDigest();
     }
 
     /** campaignNow decides what is due. realNow is used only for retries. Returns how many emails were handed over. */
@@ -62,7 +58,9 @@ public class AlertSender {
         if (!email.isReady()) return 0;
         db.sql("""
                 UPDATE outbox o SET state = 'SKIPPED' FROM flag f
-                WHERE f.id = o.flag_id AND o.state = 'PENDING' AND f.status IN ('CLOSED','DISMISSED')""").update();
+                WHERE f.id = o.flag_id AND o.state = 'PENDING' AND (f.status IN ('CLOSED','DISMISSED')
+                    OR o.level = 1 AND f.severity <> ALL (CAST(:severities AS text[])) OR o.level > 1 AND NOT :reports)""")
+                .param("severities", severities).param("reports", reports).update();
         Map<String, List<Alert>> groups = db.sql("""
                 SELECT o.id, o.flag_id, o.recipient, o.level, o.attempts, f.severity, r.body->>'title' AS title,
                        f.area_path, f.measured, f.threshold,
@@ -81,8 +79,7 @@ public class AlertSender {
             if (sent == emailsPerRun) break;
             List<Long> ids = group.stream().map(Alert::id).toList();
             try {
-                if (group.get(0).level() > 1) sendReport(group, campaignNow);
-                else email.send(group.get(0).recipient(), subject(group), body(group));
+                sendTogether(group, campaignNow);
             } catch (KafkaException e) {
                 retryLater(ids, group.stream().mapToInt(Alert::attempts).max().orElse(0), realNow);
                 log.warn("Alert email was not handed over: {}", e.getClass().getSimpleName());
@@ -96,12 +93,16 @@ public class AlertSender {
         return sent;
     }
 
-    /** The district supervisor is asked to follow up, the campaign manager gets the same list for information. */
-    private void sendReport(List<Alert> group, Instant now) {
+    /** The field supervisor reads about new flags. Of late ones, the district supervisor is asked to follow up and the campaign manager is informed. */
+    private void sendTogether(List<Alert> group, Instant now) {
         ReportMail mail = new ReportMail(now, group.stream().map(a -> new ReportMail.Flag(a.flagId(), a.title(), a.severity(),
-                Objects.requireNonNullElse(names.of(a.area()), a.area()), a.supervisor())).toList(),
-                group.stream().anyMatch(a -> a.readerLevel() >= MANAGER));
+                Objects.requireNonNullElse(names.of(a.area()), a.area()), a.measured(), a.threshold(), a.supervisor())).toList(), reader(group));
         email.sendHtml(group.get(0).recipient(), report.subject(mail), report.html(mail));
+    }
+
+    private static ReportMail.Reader reader(List<Alert> group) {
+        if (group.get(0).level() == 1) return ReportMail.Reader.FIELD_SUPERVISOR;
+        return group.stream().anyMatch(a -> a.readerLevel() >= MANAGER) ? ReportMail.Reader.CAMPAIGN_MANAGER : ReportMail.Reader.DISTRICT_SUPERVISOR;
     }
 
     private void retryLater(List<Long> ids, int failedBefore, Instant realNow) {
@@ -110,26 +111,6 @@ public class AlertSender {
                 .param("state", giveUp ? "FAILED" : "PENDING").param("attempts", failedBefore + 1)
                 .param("retry", giveUp ? null : realNow.plus(retry.get(failedBefore)).atOffset(ZoneOffset.UTC))
                 .param("ids", ids.toArray(Long[]::new)).update();
-    }
-
-    private static String subject(List<Alert> group) {
-        Alert first = group.get(0);
-        if (group.size() == 1) return "Please check: " + first.title();
-        return group.size() + " " + first.severity() + " flags to check";
-    }
-
-    private String body(List<Alert> group) {
-        String flags = group.stream().limit(linesPerDigest).map(a -> a.title() + "\nArea: " + a.area()
-                + "\nMeasured: " + plain(a.measured()) + ", limit: " + plain(a.threshold())
-                + "\n" + dashboard + "/flags/" + a.flagId()).collect(Collectors.joining("\n\n"));
-        int more = group.size() - linesPerDigest;
-        return flags
-                + (more > 0 ? "\n\nAnd " + more + " more: " + dashboard + "/" : "")
-                + (note.isEmpty() ? "" : "\n\n" + note);
-    }
-
-    private static String plain(BigDecimal value) {
-        return value.stripTrailingZeros().toPlainString();
     }
 
     private static Alert read(ResultSet rs, int row) throws SQLException {
