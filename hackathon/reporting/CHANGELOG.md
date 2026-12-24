@@ -4,6 +4,12 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Errors name the support team
+- An error on the screen says "Reference for support: DST Team" instead of the request id. Pointing at it shows the id, which finds the request in the service's log. The name is the text `HCM_RA_SUPPORT_TEAM`, so a deployment can change it in HCM's localisation.
+
+### The calendar button is back in the date fields
+- HCM's own styles moved the calendar button out of the Report Assistant's date fields, such as the date of a schedule. It is inside the field again.
+
 ### Every report has its own icon
 - The reports for one campaign type, and the newer shared ones such as stock transactions and unsynced devices, showed the same document icon. Each now has its own icon and colour, on the report cards and in the chat.
 

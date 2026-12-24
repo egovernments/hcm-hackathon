@@ -74,6 +74,12 @@
   border: 1px solid #505a5f;
   background: #fff;
 }
+/* HCM's own styles place the calendar button against a positioned box, which put it outside these fields. */
+.ra input[type="date"]::-webkit-calendar-picker-indicator {
+  position: static;
+  transform: none;
+  cursor: pointer;
+}
 /* Drop-down list */
 .ra-select {
   position: relative;
