@@ -8,6 +8,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Fixed: stock reconciliation was all zeros for a campaign whose stock records carry no entry type and status. The service now counts from `rpt_stock_movements`: such a record counts for the holder who made it, by event type and reason. Other campaigns are counted as before.
 - Those older records do not say what was sent back or is in transit, so the two columns stay 0 for them.
 - `ddl/17` counts the same way at its next build; no rebuild is needed for the report.
+
 ### Unsynced devices
 - Fixed: the unsynced devices report listed every user. It now lists those who never synced or did not sync in the last `not_synced_hours` (24 unless the user picks another number). The sync status report still lists everyone and no longer offers that filter.
 
