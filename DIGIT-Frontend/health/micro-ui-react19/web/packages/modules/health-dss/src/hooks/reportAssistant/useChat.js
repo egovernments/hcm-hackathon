@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { RA } from "../../configs/reportAssistant/keys";
-import { lastPreview, resumeMessage } from "../../services/reportAssistant/chat";
+import { lastPreview, resumeMessage, sendOnceMore } from "../../services/reportAssistant/chat";
 import { loadOpening } from "../../services/reportAssistant/opening";
 import useSteps from "./useSteps";
 
@@ -75,7 +75,8 @@ const useChat = (client, context, locale) => {
     const id = await open();
     if (!id) return;
     try {
-      const { message: answer } = await client.say(tenantId, id, message, newKey());
+      const key = newKey();
+      const { message: answer } = await sendOnceMore(() => client.say(tenantId, id, message, key));
       setLines((all) => [...all, answer]);
       // The questions stay in the thread; a report beside it is only replaced where one is open.
       const open = lastPreview(lines);
