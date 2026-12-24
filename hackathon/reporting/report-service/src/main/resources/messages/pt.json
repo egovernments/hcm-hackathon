@@ -17,6 +17,7 @@
   "HCM_REPORT_COLUMN_REACHED": "Alcançados",
   "HCM_REPORT_COLUMN_QUANTITY": "Quantidade",
   "HCM_REPORT_COLUMN_COVERAGE_PCT": "Cobertura (%)",
+  "HCM_REPORT_COLUMN_COVERAGE_CHANGE": "Variação da cobertura (pontos)",
   "HCM_REPORT_COLUMN_GAP": "Diferença para a meta",
   "HCM_REPORT_COLUMN_USERNAME": "Nome de utilizador",
   "HCM_REPORT_COLUMN_NAME_OF_USER": "Nome do utilizador",
