@@ -117,7 +117,7 @@ Our tables copy the shape of [DIGIT's public health services](https://github.com
 
 - **Two clocks:** `clientcreatedtime` is when the work was done, `createdtime` when it arrived. Use the first, in the campaign's time zone.
 - **Counting twice:** joins to items or members repeat rows, targets repeat at each place level, and a stock transfer has two rows.
-- **Rows that shouldn't count:** filter `isdeleted` in every table. Records made offline link by `…clientreferenceid`; the server `id` can be empty. In ClickHouse count with `FINAL`. In DIGIT's visit index one document is one product line.
+- **Rows that shouldn't count:** `isdeleted` must be filtered in every table. Our figures don't do it everywhere yet: deleted rows still count in the daily numbers of nets and of doses by product, and in the check whether a household has a head. The made-up data has no deleted rows there. Records made offline link by `…clientreferenceid`; the server `id` can be empty. In ClickHouse count with `FINAL`. In DIGIT's visit index one document is one product line.
 - **No sync table:** a person who did nothing and a phone that never synced look the same.
 - **Never show** free text (`additionaldetails`, comments), which can hold names. Age is the age on the visit date.
 

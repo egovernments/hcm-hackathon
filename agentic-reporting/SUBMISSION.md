@@ -21,18 +21,20 @@ You need git, Node 24, Python 3.12 and ClickHouse: with Docker it comes by itsel
 
 Open http://127.0.0.1:8518 when it says "Ready". The first start fetches and builds everything, ten to twenty minutes; later ones take under a minute. Ctrl+C stops everything.
 
+Run one copy on a machine: the ports and the names of the Docker containers are fixed. If the folder's path is very long, the export service may not start; then use `EXPORT_TMP=/tmp/our-export ./start.sh`. Everything in that folder is deleted at each start.
+
 ## The demo, step by step
 
 Pick a person at the top right. There is no password: this is a simulation of roles.
 
 1. **District data officer, Belepim. Home.** The result in one sentence: 90% of the target, down from 91% in cycle 1 to 86% in cycle 3.
 2. **"See the report".** Below the result it says where to look first: Belozu, 81%, and the health centre where a medicine ran out.
-3. **"Ask about this report", then "Look inside Belozu".** Two health centres: 71% and 91%. Every underlined part of the question can be changed.
-4. **"How is this counted?"** The formula, the number of records, the dates and the query.
+3. **"Ask" in the menu, then "Look inside Belozu".** Two health centres: 71% and 91%. Every underlined part of the question can be changed.
+4. **"How is this counted?"** The formula, the number of records, the dates and the query. "Close" it again: the panel covers the next button.
 5. **"Add to report".** Under "Dates" choose "Last 3 days": 12.3% and 94.7%. The curved arrow at the top takes it back.
-6. **"Save", then "Download", "Word".**
+6. **"Save", and "Save" again under the name, then "Download", "Word".**
 7. **"Send", "I have checked", "Email".** Tick the state programme manager and send. The message is in the test inbox, http://127.0.0.1:8516, with the report as PDF. "Repeat every week" sends it each week. Nothing reaches a real person.
-8. **Switch to "Partner" and open http://127.0.0.1:8518/r/smc-2026.** Districts only, and small counts are held back.
+8. **Pick "Partner, Zemebodor" at the top right and open http://127.0.0.1:8518/r/smc-2026.** Districts only, and small counts are held back.
 9. **Report writer, http://127.0.0.1:8527.** "Minister brief, one page", "SMC 2026", "Write". After about ten seconds there is a one-page document. It lists the sentences its checker couldn't confirm, and a person approves it.
 
 ## What works, and what doesn't

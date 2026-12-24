@@ -113,6 +113,14 @@ Other tests ask the running services the same questions as each made-up person, 
 - The demo runs on plain http, on one machine, with no backups. `platform/identity/README.md` lists what must change before real use.
 - It was not tested with field users. French texts need a native speaker's check.
 
+### Next steps, in this order
+
+1. Close the known limits of the access rules below, and get answers to the open questions in `platform/access/policy.yaml`.
+2. Load real HCM tables instead of the made-up file, with every trap in [DEFINITIONS.md](docs/data/DEFINITIONS.md#traps-in-real-data) handled.
+3. Get ready for real data: https, backups, no made-up people, and how long everything is kept ([PRIVACY.md](PRIVACY.md#before-real-data)).
+4. Connect to a running DIGIT installation, for sign-in first.
+5. Try it with field users, and have the French texts read by a native speaker.
+
 ### Known limits of the access rules
 
 Every person, place and figure here is made up, so today these limits expose nothing real. Each must be closed before real data comes in.
