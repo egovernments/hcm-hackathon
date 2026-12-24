@@ -5,10 +5,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button, Dropdown } from "@egovernments/digit-ui-components";
-import Assistant from "../../components/Assistant";
 import { countryPath } from "../../config/routes";
 import { track, EVENTS } from "../../telemetry";
-import { todayDay } from "./dates";
 import Globe from "./Globe";
 import { countryColours, DISEASES, isRunningOn, span } from "./model";
 import SiteHeader from "./SiteHeader";
@@ -17,6 +15,7 @@ import { useCampaigns, useCountries } from "./useCalendarData";
 import "./calendarView.css";
 import "./planner.css";
 import { namesOnly } from "../../localization/enDigitLibrary";
+import { useToday } from "./useToday";
 
 /**
  * The globe and its key (as in the prototype): each disease in the key shows only that disease on the globe,
@@ -69,7 +68,7 @@ export const HeroGlobe = ({ campaigns, countries, world, today, onPick }) => {
     const groups = [
       { w: "now", label: "SHCC_RUNNING_TODAY", live: true },
       { w: "soon", label: "SHCC_COMING_UP" },
-      { w: "done", label: "SHCC_FINISHED" },
+      { w: "done", label: "SHCC_STATUS_COMPLETED" },
     ].map((g) => ({ ...g, rows: group(g.w) }));
     return (
       <div className="pl-tipcard">
@@ -152,7 +151,7 @@ const HomePage = () => {
   const navigate = useNavigate();
   const { campaigns, isLoading, isError, refetch } = useCampaigns();
   const { world, countries } = useCountries(campaigns);
-  const [today] = useState(() => todayDay());
+  const today = useToday();
   const h1 = useRef(null);
 
   useEffect(() => {
@@ -217,7 +216,6 @@ const HomePage = () => {
           </div>
         </section>
       </main>
-      <Assistant />
     </div>
   );
 };

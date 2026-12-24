@@ -30,4 +30,6 @@ public class OtherCampaign {
     private String status;
     private Long startDate;
     private Long endDate;
+    /** Its owner can be written to (POST /v1/clash/_message). The address itself is never given. */
+    private Boolean contactable;
 }

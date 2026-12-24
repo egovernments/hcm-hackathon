@@ -10,10 +10,14 @@ import {
   emptyConnection,
   emptyDraft,
   filledEvents,
+  endAfter,
   hasStarted,
+  lengthOf,
   ownEvent,
   pickDisease,
   pickEnd,
+  pickLength,
+  pickRunning,
   pickStart,
   pickedCount,
   presetEvents,
@@ -59,7 +63,30 @@ describe("the draft", () => {
   it("keeps the type only when it belongs to the disease chosen", () => {
     const d = draft({ disease: "MALARIA", type: "SMC" });
     expect(pickDisease(d, "MALARIA").type).toBe("SMC");
-    expect(pickDisease(d, "POLIO").type).toBe("");
+    expect(pickDisease(d, "NTD").type).toBe("");
+  });
+
+  it("chooses the type with the disease when the disease has only one", () => {
+    expect(pickDisease(draft(), "POLIO").type).toBe("POLIO");
+    expect(pickDisease(draft(), "MALARIA").type).toBe("");
+  });
+
+  it("works out the end date from the number of days, both ends counted", () => {
+    expect(endAfter("2027-02-27", 1)).toBe("2027-02-27");
+    expect(endAfter("2027-02-27", 4)).toBe("2027-03-02");
+    const d = pickLength(draft({ start: "2027-12-30" }), 5);
+    expect(d.end).toBe("2028-01-03");
+    expect(lengthOf(d)).toBe(5);
+    [0, 1000, 2.5, NaN].forEach((n) => expect(pickLength(d, n).end).toBe(""));
+    expect(pickLength(draft(), 5).end).toBe("");
+    expect(lengthOf(draft({ start: "2027-04-01" }))).toBeNull();
+  });
+
+  it("keeps the length when the start moves, earlier or later", () => {
+    const d = draft({ start: "2027-04-10", end: "2027-04-14" });
+    expect(pickStart(d, "2027-05-01").end).toBe("2027-05-05");
+    expect(pickStart(d, "2027-04-01").end).toBe("2027-04-05");
+    expect(pickStart(d, "").end).toBe("2027-04-14");
   });
 
   it("clears an end before a new start, and ignores an end before the start", () => {
@@ -154,18 +181,46 @@ describe("checkStep", () => {
     ).toEqual({});
   });
 
-  it("asks for dates in order", () => {
-    expect(checkStep("when", draft(), TODAY)).toEqual({
+  it("asks for the go-live date, then how long the campaign runs", () => {
+    expect(checkStep("start", draft(), TODAY)).toEqual({
       start: ["SHCC_AC_ERR_START"],
+    });
+    expect(checkStep("start", draft({ start: "2027-04-10" }), TODAY)).toEqual({});
+    expect(checkStep("length", draft({ start: "2027-04-10" }), TODAY)).toEqual({
       end: ["SHCC_AC_ERR_END"],
     });
     expect(
       checkStep(
-        "when",
+        "length",
         draft({ start: "2027-04-10", end: "2027-04-01" }),
         TODAY,
       ),
     ).toEqual({ end: ["SHCC_AC_ERR_END_BEFORE"] });
+  });
+
+  it("takes today or later for an upcoming campaign, and today or earlier for an ongoing one", () => {
+    const start = (running, day) =>
+      checkStep("start", draft({ running, start: day }), TODAY).start;
+    expect(start(false, TODAY)).toBeUndefined();
+    expect(start(true, TODAY)).toBeUndefined();
+    expect(start(false, "2027-02-28")).toEqual(["SHCC_AC_ERR_START_BEFORE"]);
+    expect(start(true, "2027-02-28")).toBeUndefined();
+    expect(start(true, "2027-03-02")).toEqual(["SHCC_AC_ERR_START_AFTER"]);
+  });
+
+  it("wants an ongoing campaign to end today or later", () => {
+    const end = (running, day) =>
+      checkStep("length", draft({ running, start: "2027-02-01", end: day }), TODAY).end;
+    expect(end(true, "2027-02-28")).toEqual(["SHCC_AC_ERR_END_PAST"]);
+    expect(end(true, TODAY)).toBeUndefined();
+    expect(end(true, "2027-03-05")).toBeUndefined();
+  });
+
+  it("clears dates that no longer fit when upcoming becomes ongoing", () => {
+    const d = draft({ start: "2027-04-10", end: "2027-04-12" });
+    expect(pickRunning(d, true, TODAY)).toMatchObject({ running: true, start: "", end: "" });
+    expect(pickRunning(d, false, TODAY).start).toBe("2027-04-10");
+    expect(pickRunning(draft({ start: TODAY }), true, TODAY).start).toBe(TODAY);
   });
 
   it("checks each event against the campaign dates", () => {
@@ -194,8 +249,10 @@ describe("checkStep", () => {
       { id: 4, key: null, name: "", start: "2027-04-02", end: "2027-04-03" },
     ];
     const e = checkStep(
-      "when",
+      "more",
       draft({
+        country: { key: "x", name: "X" },
+        stage: "PLANNED",
         start: "2027-04-01",
         end: "2027-04-10",
         showEvents: true,
@@ -216,25 +273,34 @@ describe("checkStep", () => {
   });
 
   it("asks for a country, then a Level 1 boundary when the country lists them", () => {
-    expect(checkStep("where", draft(), TODAY)).toEqual({
-      country: ["SHCC_AC_ERR_COUNTRY"],
+    const ask = (over, opts) =>
+      checkStep("more", draft({ stage: "PLANNED", ...over }), TODAY, opts);
+    expect(ask()).toEqual({ country: ["SHCC_AC_ERR_COUNTRY"] });
+    expect(ask({}, { countryListed: false })).toEqual({
+      country: ["SHCC_AC_ERR_COUNTRY_TYPED"],
     });
-    expect(
-      checkStep("where", draft(), TODAY, { countryListed: false }),
-    ).toEqual({ country: ["SHCC_AC_ERR_COUNTRY_TYPED"] });
-    const d = draft({ country: { key: "x", name: "X" } });
-    expect(checkStep("where", d, TODAY, { levelOne: true })).toEqual({
+    const country = { key: "x", name: "X" };
+    expect(ask({ country }, { levelOne: true })).toEqual({
       "level-0": ["SHCC_AC_ERR_FIRST_LEVEL"],
     });
-    expect(checkStep("where", d, TODAY, { levelOne: false })).toEqual({});
+    expect(ask({ country }, { levelOne: false })).toEqual({});
   });
 
   it("asks for a stage unless the campaign has started", () => {
-    expect(checkStep("stage", draft({ start: "2027-04-01" }), TODAY)).toEqual({
-      stage: ["SHCC_AC_ERR_STAGE"],
-    });
-    expect(checkStep("stage", draft({ start: "2027-02-01" }), TODAY)).toEqual(
-      {},
+    const country = { key: "x", name: "X" };
+    expect(
+      checkStep("more", draft({ country, start: "2027-04-01" }), TODAY),
+    ).toEqual({ stage: ["SHCC_AC_ERR_STAGE"] });
+    expect(
+      checkStep("more", draft({ country, start: "2027-02-01" }), TODAY),
+    ).toEqual({});
+  });
+
+  it("lists the last screen's errors in the order of the screen, so focus goes to the topmost", () => {
+    const d = draft({ start: "2027-04-01", end: "2027-04-05", showEvents: true });
+    d.events[0] = { ...d.events[0], start: "2027-04-02" };
+    expect(Object.keys(checkStep("more", d, TODAY, { eventName: named }))).toEqual(
+      ["country", "stage", "ev-1"],
     );
   });
 });

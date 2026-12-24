@@ -10,6 +10,7 @@ const enConsole = {
   // Sign in
   SHCC_CS_SIGN_IN_TITLE: "Sign up with Google",
   SHCC_CS_SIGN_IN_LEAD: "Choose an account to continue to DIGIT Campaign Calendar.",
+  SHCC_CS_SIGN_IN_LEAD_DRAFT: "We kept your campaign's dates and disease. Sign in to add the last details and publish it.",
   SHCC_CS_SIGN_IN_NOTE: "You choose your account on Google's own page. The calendar never sees your Google password.",
   SHCC_CS_SIGN_IN_OFF_TITLE: "Not available yet",
   SHCC_CS_CONTINUE_WITH_GOOGLE: "Continue with Google",
@@ -55,7 +56,7 @@ const enConsole = {
   SHCC_CS_VIEW_ALL_MINE: "View All My Campaigns",
   SHCC_CS_NO_CAMPAIGNS_YET: "You have not added a campaign yet.",
   SHCC_CS_SAME_DAYS_TITLE: "Campaigns on the same days as yours",
-  SHCC_CS_SAME_DAYS_LEAD: "Other organisations’ campaigns in the same country. Talk to them about delivering together.",
+  SHCC_CS_SAME_DAYS_LEAD: "Campaigns others added in the same country. Talk to them about delivering together.",
   SHCC_CS_BY_ORG: "{{what}} by {{org}}",
   SHCC_CS_AN_ORGANISATION: "Organisation not given",
   SHCC_CS_SAME_DAYS_AS: "Same days as your {{what}}: {{dates}}, in {{place}}",
@@ -77,7 +78,6 @@ const enConsole = {
 
   // Campaign cards and timing
   SHCC_CS_RUNNING_NOW: "Running now",
-  SHCC_CS_FINISHED: "Finished",
   SHCC_CS_STARTS_IN_DAYS_ONE: "Starts in {{count}} day",
   SHCC_CS_STARTS_IN_DAYS_MANY: "Starts in {{count}} days",
   SHCC_CS_STARTS_IN_WEEKS_ONE: "Starts in {{count}} week",
@@ -100,6 +100,7 @@ const enConsole = {
 
   // Shell, Home and My Profile (prototype AppShell, CalHome, ProfilePage)
   SHCC_CS_LOGO_LINK: "DIGIT: open the public calendar",
+  SHCC_CS_LOGO_HOME: "DIGIT: go to your Home",
   SHCC_CS_BELL_NEW_ONE: "{{count}} new update on your campaigns",
   SHCC_CS_BELL_NEW_MANY: "{{count}} new updates on your campaigns",
   SHCC_CS_BELL_NONE: "Updates on your campaigns",
@@ -107,7 +108,7 @@ const enConsole = {
   SHCC_CS_N_ONGOING_MANY: "{{count}} ongoing",
   SHCC_CS_N_PLANNED_ONE: "{{count}} planned",
   SHCC_CS_N_PLANNED_MANY: "{{count}} planned",
-  SHCC_CS_METRIC_ALL_FINISHED: "All finished",
+  SHCC_CS_METRIC_ALL_FINISHED: "All completed",
   SHCC_CS_METRIC_NONE_YET: "None added yet",
   SHCC_CS_METRIC_UPDATES: "New updates",
   SHCC_CS_METRIC_UPDATES_SUB: "On your campaigns, last 7 days",
@@ -116,9 +117,9 @@ const enConsole = {
   SHCC_CS_CHANGE_LOGO: "Change Logo",
   SHCC_CS_LOGO_FILE: "Organisation logo",
   SHCC_CS_LOGO_BAD: "Choose a PNG, SVG or JPG image.",
-  SHCC_CS_LOGO_SAVED: "Logo changed. It now shows on your organisation's campaigns.",
-  SHCC_CS_LOGO_FAILED: "The logo could not be saved. Try again.",
-  SHCC_CS_LOGO_TOO_BIG: "This logo is too large to keep. Choose a smaller image.",
+  SHCC_CS_LOGO_SAVED: "Logo saved. It shows with your campaigns on the calendar.",
+  SHCC_CS_LOGO_TOO_BIG: "This logo is too large. Choose an image of at most 512 KB.",
+  SHCC_CS_LOGO_FAILED: "We couldn’t save your logo. Check your connection and try again.",
   SHCC_CS_YOUR_DETAILS: "Your details",
   SHCC_CS_FIELD_ORG_NAME: "Organisation name",
   SHCC_CS_FIELD_ORG_TYPE: "Type of organisation",

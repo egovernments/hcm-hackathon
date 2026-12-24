@@ -86,6 +86,9 @@ public class EmailSender {
         MimeMessageHelper h = new MimeMessageHelper(m, e.attachment() != null, StandardCharsets.UTF_8.name());
         h.setFrom(properties.getMail().getFrom());
         h.setTo(e.recipient());
+        if (e.replyTo() != null) {
+            h.setReplyTo(e.replyTo());
+        }
         h.setSubject(e.subject());
         h.setText(e.body(), false);
         if (e.attachment() != null) {

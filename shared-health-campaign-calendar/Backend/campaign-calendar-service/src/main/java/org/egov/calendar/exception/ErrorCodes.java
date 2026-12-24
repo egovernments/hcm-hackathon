@@ -51,6 +51,14 @@ public final class ErrorCodes {
     public static final String DECISION_NOT_ALLOWED = "DECISION_NOT_ALLOWED";
     public static final String NOT_COMBINABLE = "NOT_COMBINABLE";
 
+    public static final String INVALID_MESSAGE = "INVALID_MESSAGE";
+    public static final String CONSENT_REQUIRED = "CONSENT_REQUIRED";
+    public static final String NOT_OVERLAPPING = "NOT_OVERLAPPING";
+    public static final String NO_CONTACT = "NO_CONTACT";
+    public static final String ALREADY_MESSAGED = "ALREADY_MESSAGED";
+    public static final String TOO_MANY_MESSAGES = "TOO_MANY_MESSAGES";
+    public static final String MESSAGES_OFF = "MESSAGES_OFF";
+
     public static final String CAMPAIGN_NOT_FOUND = "CAMPAIGN_NOT_FOUND";
     public static final String NOT_YOUR_CAMPAIGN = "NOT_YOUR_CAMPAIGN";
     public static final String INVALID_ORGANISATION_TYPE = "INVALID_ORGANISATION_TYPE";

@@ -11,6 +11,8 @@ checked. The calendar service (`../Backend`) has its own rules for what it store
 | Public visitor | Nothing. Browsing the calendar needs no account. | Campaign searches go to the calendar service (`src/services/calendarApi.js`). |
 | Visitor who follows a country | Their email address. | Only to the calendar service (`POST /v1/subscriptions/_subscribe`), which emails a link to confirm before anything else is sent. |
 | Partner who signs in | Their Google account, on Google's own sign-in page (`src/features/console/googleSignIn.js`). The site never sees their Google password. | Google sends the person back with an ID token in the address's `#` part, which never reaches any server. The site takes it out of the address at once, sends it once to the calendar service (`POST /v1/auth/google`) and then drops it. |
+| Partner who sends a message about an overlap | Their name, email address, organisation, the campaign they are adding (name, type and dates, and the boundaries both share) and a note, if they write one. | To the calendar service (`POST /v1/clash/_message`), which emails it to the owner of the other campaign. Only after the partner ticks both agreements in the popup (`src/features/console/OverlapPopup.js`); the service checks them again. The owner's email address is never shown to the partner. |
+| Partner who adds a logo | Their organisation's logo. | To the calendar service (`POST /v1/auth/me`). It is public: anyone can see it with that partner's campaigns. |
 
 ## Analytics (Google Tag Manager and Google Analytics 4)
 
@@ -45,7 +47,8 @@ counts the visits) or `GA_MEASUREMENT_ID` (Google Analytics directly). When one 
 | `shcc-following` | localStorage | The names of the places followed from a campaign's Follow, so it reads "Following". Never the email address. | When the person presses Following, or clears the site's data. |
 | `shcc-prev` | sessionStorage | The address of the page visited before this one, so Back can return there. | When the tab closes. |
 | `shcc-google-sign-in` | sessionStorage | While the person is on Google's sign-in page: two random values (state and nonce) that prove Google's answer is for this request, and the page to open afterwards. | As soon as the person comes back from Google, or when the tab closes. |
-| `shcc-profile-<partner id>` | localStorage | What a partner chose at sign-up that the service does not keep: the name to call them by, language, country, logo, and when they last chose "Mark All as Read". | When the person clears the site's data. |
+| `shcc-add-draft` | sessionStorage | The campaign someone has started to add (dates, disease, type and any other details they typed), so it is still there after signing in. | When the campaign is on the calendar, or when the tab closes. |
+| `shcc-profile-<partner id>` | localStorage | What a partner chose at sign-up that the service does not keep: the name to call them by, language, country, and when they last chose "Mark All as Read". | When the person clears the site's data. |
 | `shcc-language` | localStorage | The language chosen for the site (en, fr, pt or sw). | When the person clears the site's data. |
 
 Nothing else is stored. The site sets no cookies of its own; the `_ga` cookies come from Google Analytics.

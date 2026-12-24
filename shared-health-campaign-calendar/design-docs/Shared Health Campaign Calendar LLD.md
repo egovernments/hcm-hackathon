@@ -41,7 +41,7 @@ The website is one React 19 single-page app; each page is its own lazy chunk, so
 | Server data | `@tanstack/react-query` 5 |
 | Text | `i18next` 23.2.3, `react-i18next` 15, initialised through DIGIT `initLibraries` |
 | Globe | `d3-geo` 3.1.1 with a bundled world map |
-| Spreadsheets | `exceljs`, `xlsx-js-style` (import preview) |
+| Spreadsheets | `exceljs`, `xlsx-js-style` (import preview in `FileImport`, which is not offered for now) |
 | Build | webpack 5 (`webpack.common.js`, `webpack.dev.js`, `webpack.prod.js`); `CopyWebpackPlugin` copies `public/` except `index.html` |
 | Tests and lint | Jest 29, Testing Library, jsdom; ESLint 8; DIGIT components replaced by stand-ins in `tests/__mocks__/digitUiComponents.js` |
 
@@ -51,10 +51,10 @@ The website is one React 19 single-page app; each page is its own lazy chunk, so
 | --- | --- | --- |
 | `src/` | `index.js`, `App.js`, `index.css` | Start-up, DIGIT library set-up, query client, routes |
 | `src/config` | `appConfig.js`, `routes.js`, `masterData.js` | Runtime settings with defaults; route paths and path builders; bundled master data |
-| `src/services` | `calendarApi.js`, `plainMessage.js`, `pictureUrl.js` | The only HTTP client for the calendar service; error messages in plain words; addresses of the service’s pictures (logos) |
-| `src/components` | `PublicShell`, `Assistant`, `ConsentBanner`, `useFit`, `previousPage` | Page frame, Kalenda mount, consent banner, button-fitting hook |
+| `src/services` | `calendarApi.js`, `plainMessage.js`, `logo.js` | The only HTTP client for the calendar service; error messages in plain words; organisation logos (`logoProblem` checks a chosen file’s type and size, `readLogo` reads it as a data URL, `logoSrc` gives the address of one the service keeps) |
+| `src/components` | `PublicShell`, `Assistant`, `ButtonBar`, `ConsentBanner`, `useFit`, `previousPage` | Page frame with Kalenda on every page, Kalenda mount, the bar of a page’s own buttons that Kalenda never covers, consent banner, button-fitting hook |
 | `src/features/calendar-view` | `HomePage`, `Globe`, `CalendarPage`, `CalendarBoard`, `FilterPanel`, `PlaceFilter`, `DetailsPanel`, `HoverCard`, `OverlapList`, `SiteHeader`, `views/` (Year, Month, Week, Day, ItemCard), `useCalendarData`, `mapCalendarCampaign`, `overlaps`, `places`, `dates`, `following`, `countries`, `model` | Public calendar |
-| `src/features/console` | `SignInPage`, `googleSignIn`, `session`, `SetupPage`, `SetupFrame`, `ConsoleShell`, `ConsoleHome`, `MyCampaignsPage`, `AddCampaignPage`, `ManualForm`, `FileImport`, `ConnectPlatform`, `AreaPicker`, `OverlapPopup`, `freeDates`, `EditDialog`, `ReasonDialog`, `ChangeLogPage`, `HistoryList`, `ProfilePage`, `profileStore`, `useConsole`, `addCampaign`, `campaignEdit`, `changeLog` | Partner console |
+| `src/features/console` | `StartCampaignPage`, `draftStore`, `SignInPage`, `googleSignIn`, `session`, `SetupPage`, `SetupFrame`, `ConsoleShell`, `ConsoleHome`, `MyCampaignsPage`, `AddCampaignPage`, `AddLayout`, `ManualForm`, `FileImport` (unused for now), `ConnectPlatform`, `AreaPicker`, `OverlapPopup`, `freeDates`, `EditDialog`, `ReasonDialog`, `ChangeLogPage`, `HistoryList`, `ProfilePage`, `profileStore`, `useConsole`, `addCampaign`, `campaignEdit`, `changeLog` | Partner console |
 | `src/features/privacy` | `PrivacyPage` | Privacy notice |
 | `src/localization` | `en.js`, `en.console.js`, `en.add.js`, `en.my.js`, `en.setup.js`, `enDigitLibrary.js`, `fr.js`, `pt.js`, `sw.js`, `i18n.js`, `language.js` | Text in four languages and switching |
 | `src/telemetry` | `events.js`, `sanitize.js`, `consent.js`, `index.js`, `usePageTracking.js`, `providers/` (ga4, gtm, backend, console) | Analytics |
@@ -62,7 +62,7 @@ The website is one React 19 single-page app; each page is its own lazy chunk, so
 
 ### Routes
 
-Defined in `src/config/routes.js` and wired in `src/App.js`. Public pages sit inside `PublicShell`; console pages sit inside `ConsoleShell`, which sends anyone not signed in to `/sign-in` and anyone without an organisation to `/welcome`.
+Defined in `src/config/routes.js` and wired in `src/App.js`. Public pages sit inside `PublicShell`; console pages sit inside `ConsoleShell`, which sends anyone not signed in to `/sign-in` (or, from `/my/add`, to `/add`) and anyone without an organisation to `/welcome`.
 
 | Path | Component | Access |
 | --- | --- | --- |
@@ -71,6 +71,7 @@ Defined in `src/config/routes.js` and wired in `src/App.js`. Public pages sit in
 | `/all` | `CalendarPage` | Public |
 | `/campaigns/:campaignId` | `CalendarPage`, campaign opened | Public |
 | `/privacy` | `PrivacyPage` | Public |
+| `/add` | `StartCampaignPage`: the first questions of Add Campaign; a signed-in partner goes on to `/my/add` | Public |
 | `/sign-in` | `SignInPage` | Public |
 | `/welcome` | `SetupPage` | Signed in |
 | `/my` | `ConsoleHome` | Signed in |
@@ -90,32 +91,33 @@ Each screen is built from DIGIT components where one fits, laid out by the featu
 
 | Screen | Behaviour | DIGIT components | Calls |
 | --- | --- | --- | --- |
-| Home (`HomePage`, `Globe`) | Slowly turning globe marking each country with campaigns (paused for people who ask for less motion); a country finder beside it is the real control; pick a country or all countries; header button to add a campaign (goes to sign-in) | Button, Dropdown | `searchCampaigns` (through `useCalendarData`) |
+| Home (`HomePage`, `Globe`) | Slowly turning globe marking each country with campaigns (paused for people who ask for less motion); a country finder beside it is the real control; pick a country or all countries; header button to add a campaign (opens `/add`) | Button, Dropdown | `searchCampaigns` (through `useCalendarData`) |
 | Calendar (`CalendarPage`, `CalendarBoard`) | Year, month, week and day views of the chosen countries; the address keeps the selection; a country with no campaigns stays selected and shows a message | AlertCard, Button, Loader, Toast, Toggle | `searchCampaigns` (all pages), `searchOverlaps` |
 | Filters (`FilterPanel`) | Countries; state or region and district when one country is shown (`PlaceFilter`, places from the area list; a campaign listed for the whole of a place above also counts); disease, campaign type, organisation, platform; chosen values shown as chips | Button, MultiSelectDropdown | Most filter the loaded data; a place uses `listAreas` and `searchCampaigns` with `area` and `areaAndAbove` |
 | Hover card (`HoverCard`) | Name, country, dates and an overlap line | None | None |
-| Campaign details (`DetailsPanel`) | Dates; places by name, grouped under the place above them (up to 8); organisation with its logo; stage; overlaps; the campaign’s own name under the title when it has one; add to calendar (.ics); copy link; follow the area by email | Button, ErrorMessage, TextInput | `getCampaign`, `campaignIcsUrl`, `subscribeToArea` |
+| Campaign details (`DetailsPanel`) | Dates; places by name, grouped under the place above them (up to 8); organisation with its logo; stage; overlaps; the campaign’s own name under the title when it has one; an “Open in” link to its platform (there is no “Campaign platform” row); add to calendar (.ics); copy link; follow the area by email | Button, ErrorMessage, TextInput | `getCampaign`, `campaignIcsUrl`, `subscribeToArea` |
 | Overlap list (`OverlapList`) | Saved flags for the view, by strength | Button, Tag | `searchOverlaps` |
-| Header (`SiteHeader`) | Brand, Add campaign button that shrinks (medium full label, medium short, small short, small one word) instead of cutting text | Button | None |
+| Header (`SiteHeader`) | Brand (home, or a signed-in partner’s own Home); Add campaign button, which opens `/add` and shrinks (medium full label, medium short, small short, small one word) instead of cutting text | Button | None |
+| Add Campaign before sign-in (`StartCampaignPage`, `ManualForm` with `guest`) | The form’s first three screens: new or ongoing campaign and its start date (a new one starts today or later; an ongoing one started today or earlier and ends today or later); disease and type as cards (a disease with one type picks it); length in days (cards for 1, 3, 5, 7, 14 and 30, or any number up to 999), which gives the end date. The answers go to `draftStore`; Continue on the third screen goes to `/sign-in`, and Back clears them. A link offers DHIS2, CommCare or Reveal instead | Button, Stepper, TextInput | None |
 | Privacy (`PrivacyPage`) | What is collected and why | Button, Card, CardText | None |
 
 ### Partner console
 
 | Screen | Behaviour | DIGIT components | Calls |
 | --- | --- | --- | --- |
-| Sign-in (`SignInPage`, step 1 of 6) | Continue with Google; handles Google’s return; shows sign-in errors | AlertCard, Button, ErrorMessage, Loader | `signInWithGoogle`, `getMe` |
-| Setup (`SetupPage`, `SetupFrame`, steps 2 to 6) | Language, name, organisation, country, logo (optional; PNG, SVG or JPEG up to 512 KB, sent to the service with `updateMe`) | Button, Dropdown, HeaderBar, Loader, TextInput | `updateMe` |
-| Console frame (`ConsoleShell`) | Side navigation: Home, My campaigns, Profile; organisation name; updates bell; stacks above the page on phones | None | `getMe` |
-| Home (`ConsoleHome`) | Pick a country (searchable); campaigns on the same days as the partner’s; other organisations’ coming campaigns | Button, Dropdown, Loader | `searchCampaigns`, `listAreas` |
-| My campaigns (`MyCampaignsPage`) | The partner’s campaigns, running and coming ones first (soonest on top), then finished ones; platform logo (XLS for a file upload), status, overlaps; Edit, Remove, history; success toast after adding | AlertCard, Button, Loader, Toast, Toggle | `searchCampaigns` (`mine: true`), `updateCampaign`, `deleteCampaign`, `getCampaignHistory` |
+| Sign-in (`SignInPage`, step 1 of 6) | Continue with Google; handles Google’s return; shows sign-in errors; says when a campaign started before sign-in is kept | AlertCard, Button, ErrorMessage, Loader | `signInWithGoogle`, `getMe` |
+| Setup (`SetupPage`, `SetupFrame`, steps 2 to 6) | Language, name, organisation, country, logo (optional; PNG, SVG or JPEG up to 512 KB, checked before sending, sent to the service with `updateMe`) | Button, Dropdown, HeaderBar, Loader, TextInput | `updateMe` |
+| Console frame (`ConsoleShell`) | Side navigation: Home, My campaigns, Profile; the DIGIT logo opens the partner’s Home; organisation name; updates bell; stacks above the page on phones | None | `getMe` |
+| Home (`ConsoleHome`) | Pick a country (searchable); campaigns others added, a colleague’s included, on the same days as the partner’s; others’ coming campaigns | Button, Dropdown, Loader | `searchCampaigns`, `listAreas` |
+| My campaigns (`MyCampaignsPage`) | The partner’s campaigns as cards (the default) or a list, running and coming ones first (soonest on top), then finished ones; platform logo (XLS for a file upload), status, overlaps; a campaign opens on its country’s calendar with its details; Edit, Remove, history; success toast after adding | AlertCard, Button, Loader, Toast, Toggle | `searchCampaigns` (`mine: true`), `updateCampaign`, `deleteCampaign`, `getCampaignHistory` |
 | Reason and edit dialogs (`ReasonDialog`, `EditDialog`) | Ask why, then edit name, country, type, dates, places; errors move focus to the field | AlertCard, Button, Dropdown, Loader, TextInput | `getCampaign`, `getCampaignTypes`, `listAreas` |
-| Add: chooser (`AddCampaignPage`) | Choose by hand, from a file, or from a platform (DHIS2, CommCare, Reveal, HCM) | Button | None |
-| Add: form (`ManualForm`, `AreaPicker`) | Four steps: type (with an optional campaign name, at most 200 characters; left empty, the campaign is named after its type), when (dates and events), where (country and places), stage; Publish | BreadCrumb, Button, Dropdown, MultiSelectDropdown, Stepper, TextInput, Toast | `getCampaignTypes`, `listAreas`, `checkCampaign`, `addToCalendar` |
-| Add: overlap popup (`OverlapPopup`) | Each overlapping campaign, shared places by name, days, score and suggestions; Find Free Dates gives the nearest free days of the same length before and after, within 60 days, and moves the draft and its events to the one picked; back to edit (focus returns to Publish) or add anyway | AlertCard, Button, PopUp, Tag, Toggle | `addToCalendar`, `checkCampaign` (free dates) |
-| Add: file (`FileImport`) | Template download; check a .csv or .xlsx; per-row results; import | Button, Tag | `validateCampaignFile`, `importCampaignFile` |
+| Add: chooser (`AddCampaignPage`) | Choose by hand or from a platform (DHIS2, CommCare, Reveal, HCM). A campaign started before sign-in skips the chooser and opens the form where it was. The file option is not offered for now | Button | None |
+| Add: form (`ManualForm`, `AddLayout`, `AreaPicker`) | Four steps (Date, Campaign, Length, Details): new or ongoing and the start date; disease and type as cards; length in days, which gives the end date; then country and places, stage, an optional campaign name (at most 200 characters; left empty, the campaign is named after its type) and events. Back and Continue sit in the card (`ButtonBar`); “Your Campaign Summary” sits beside it; Publish | BreadCrumb, Button, Dropdown, MultiSelectDropdown, Stepper, TextInput, Toast | `listAreas`, `checkCampaign`, `addToCalendar`, `messageOwner` |
+| Add: overlap popup (`OverlapPopup`) | The partner’s campaign beside each overlapping one (campaign, disease, dates, boundaries; a toggle picks one when there are several), the match bar and what to do. View Their Campaign opens it in its own popup with the organisation’s logo and every boundary by name. Send a Message, offered when `otherCampaign.contactable`, takes an optional note (1,000 characters at most) and both agreements, then shows Message Sent. Find Free Dates gives the nearest free days of the same length before and after, within 60 days, and moves the draft and its events to the one picked. The cross goes back to edit (focus returns to Publish); Skip and Add My Campaign adds it | AlertCard, Button, PopUp, Tag, Toggle | `addToCalendar`, `checkCampaign` (free dates), `getCampaign`, `messageOwner` |
+| Add: file (`FileImport`) | Not offered for now; kept in the code. Template download; check a .csv or .xlsx; per-row results; import | Button, Tag | `validateCampaignFile`, `importCampaignFile` |
 | Add: platform (`ConnectPlatform`) | Connection (address and password or token); find programmes in a date range; pick and map; publish | AlertCard, Button, CheckBox, Dropdown, Loader, RadioButtons, Tag, TextInput | `listConnectors`, `findOnPlatform`, `publishFromPlatform` |
 | Change log (`ChangeLogPage`, `HistoryList`) | Every change to the partner’s campaigns, or to one, newest first, with reasons and removed campaigns | AlertCard, BreadCrumb, CardText, Loader | `getCampaignHistory`, `searchAudit` |
-| Profile (`ProfilePage`) | Profile details, a logo change sent to the service, and Sign out | Button, Toast | `getMe`, `updateMe` |
+| Profile (`ProfilePage`) | Profile details, a logo change sent to the service (the service’s own reason shown when it refuses a file), and Sign out | Button, Toast | `getMe`, `updateMe`, `setLogo` |
 
 ## Frontend state and data access
 
@@ -146,7 +148,7 @@ flowchart LR
 | `campaignIcsUrl(id)` | `GET /v1/calendar/campaign/{id}.ics` (a link) | No |
 | `subscribeToArea(email, area)` | `POST /v1/subscriptions/_subscribe` | No |
 | `signInWithGoogle(idToken)` | `POST /v1/auth/google` | No |
-| `getMe(token)`, `updateMe(token, profile)` | `GET` and `POST /v1/auth/me` | Yes |
+| `getMe(token)`, `updateMe(token, profile)`, `setLogo(token, logo)` | `GET` and `POST /v1/auth/me` | Yes |
 | `getCampaignHistory(id, limit)` | `GET /v1/campaign/{id}/history` | No |
 | `searchAudit(criteria)` | `POST /v1/audit/_search` | No |
 | `updateCampaign(details, reason, token)` | `POST /v1/campaign/syncToCalendar` | Yes |
@@ -154,6 +156,7 @@ flowchart LR
 | `getCampaignTypes()` | `GET /v1/campaign-types` | No |
 | `listAreas(parent?)`, `searchAreas(country, q)` | `GET /v1/areas`, `GET /v1/areas/_search` | No |
 | `checkCampaign(details, token)` | `POST /v1/clash/_check` | Yes |
+| `messageOwner(details, message, token)` | `POST /v1/clash/_message` | Yes |
 | `addToCalendar(details, token)` | `POST /v1/campaign/addToCalendar` | Yes |
 | `validateCampaignFile(file, token)`, `importCampaignFile(file, token)` | `POST /v1/campaign/_validate`, `_import` | Yes |
 | `importTemplateUrl()` | `GET /v1/campaign/import-template.csv` (a link) | No |
@@ -168,7 +171,7 @@ The query client (`App.js`) treats data as fresh for 60 s, retries once and does
 | --- | --- | --- |
 | `calendar-campaigns` | Every campaign, read 200 a page up to 5,000 (`fetchAllCampaigns`) | Add, import, platform publish, edit, remove |
 | `calendar-overlaps` | Saved flags | Add, import |
-| `calendar-campaign`, `campaign-detail` | One campaign | Edit |
+| `calendar-campaign`, `campaign-detail` | One campaign; the overlap popup reads the other campaign’s logo and places through `calendar-campaign` | Edit |
 | `console-mine` (`MINE_KEY`) | The partner’s campaigns | Add, import, platform publish, edit, remove |
 | `console-me` | The partner’s profile | Removed on sign-out |
 | `campaign-history` | One campaign’s history | Edit, remove |
@@ -188,8 +191,9 @@ The query client (`App.js`) treats data as fresh for 60 s, retries once and does
 | `shcc-language` | localStorage | Chosen language |
 | `shcc-following` | localStorage | Place names this browser follows (never the email), so Follow reads “Following” |
 | `shcc-prev` | sessionStorage | The previous page, for Back links |
+| `shcc-add-draft` | sessionStorage | A campaign started in Add Campaign (`draftStore`: dates, disease, type and any other answers), kept through sign-in; removed once it is on the calendar, when the partner backs out, or when the tab closes |
 | `shcc.telemetry.consent` | localStorage | The consent banner’s answer |
-| Profile store, one key per partner | localStorage | The name, language and country chosen at sign-up; a logo only until the service has it |
+| Profile store, one key per partner | localStorage | The name, language and country chosen at sign-up; no logo (one kept by an earlier version is dropped) |
 
 ### Mapping and dates
 
@@ -316,13 +320,13 @@ The backend is one Spring Boot application, `campaign-calendar-service`, with pl
 
 | Package | Main classes | Responsibility |
 | --- | --- | --- |
-| `web.controllers` | 14 controllers, e.g. `CampaignController`, `CampaignImportController`, `ClashController`, `AreaController`, `ConnectorController`, `AuditController` | HTTP in and out only |
+| `web.controllers` | 15 controllers, e.g. `CampaignController`, `CampaignImportController`, `ClashController`, `ClashMessageController`, `AreaController`, `ConnectorController`, `AuditController` | HTTP in and out only |
 | `web.models` | `RequestInfo`, `ResponseInfo`, `ErrorRes`, request and response records | DIGIT-style envelopes |
 | `service` | `CampaignService`, `ClashService`, `SavedClashService`, `RecheckService`, `CalendarFileService`, `IcsWriter`, `CampaignFileReader`, `CampaignImportService`, `SettingsService`, `CampaignTypeService`, `TelemetryService` | Use cases |
 | `service.match` | `MatchEngine`, `PlaceResolver` | Scoring rules; place matching |
 | `service.area` | `OsmClient`, `OsmImportService`, `CountryAreaLoader`, `BoundaryFileReader`, `AreaNameMatcher`, `AreaNameAi`, `AreaMatchService` | Area lists and name matching |
 | `service.auth` | `AuthService`, `GoogleTokenVerifier`, `SessionTokens`, `PartnerLogoService` | Sign-in and profile |
-| `service.notify` | Outbox, composer, sender, signed tokens, subscriptions, reminders | Email |
+| `service.notify` | Outbox, composer, sender, signed tokens, subscriptions, reminders, `OwnerMessageService` | Email, and partners’ messages to owners |
 | `service.connector` | `ConnectorService`, `Dhis2Client`, `ConnectorAddress` | DHIS2 import and address checks |
 | `service.audit` | `AuditLog`, `CampaignDiff`, `Actor` | Change records |
 | `repository` | JdbcTemplate repositories, e.g. `CampaignRepository`, `UserRepository` | SQL |
@@ -344,7 +348,7 @@ A request passes controller, validator, service, repository. Saving a campaign (
 
 ## Calendar service API
 
-The service exposes about 45 endpoints under `/campaign-calendar`, in DIGIT style: `POST` with a JSON body for searches and changes, `RequestInfo` accepted but not checked. Access levels: **Public** (no sign-in), **Partner** (the calendar’s bearer token), **Partner (optional)** (works without one), **Admin** (`X-Admin-Key` header).
+The service exposes 48 endpoints under `/campaign-calendar`, in DIGIT style: `POST` with a JSON body for searches and changes, `RequestInfo` accepted but not checked. Access levels: **Public** (no sign-in), **Partner** (the calendar’s bearer token), **Partner (optional)** (works without one), **Admin** (`X-Admin-Key` header).
 
 ### Campaigns
 
@@ -359,22 +363,23 @@ The service exposes about 45 endpoints under `/campaign-calendar`, in DIGIT styl
 | `POST /v1/campaign/_validate`, `POST /v1/campaign/_import?dryRun=` | Partner (optional) | Multipart `file`, .csv or .xlsx, 2 MB at most | `{ rows, added, alreadyInCalendar, failed, results[{ row, action, campaignId, flags, errors }] }` |
 | `GET /v1/campaign/import-template.csv` | Public |  | CSV template |
 
-**`CampaignDetails` fields:** `id`, `campaignNumber`, `tenantId`, `campaignName`, `projectType`, `startDate`, `endDate` (epoch ms), `hierarchyType`, `status`, `action`, `boundaries[{ code, type }]` or `areas[{ path[] }]`, `sourceSystem`, `organisationName`, `tags`, `planUrl`, `ownerEmail`, `stage` (`PLANNED` or `CONFIRMED`; HCM campaigns, and any sent without a stage, are `CONFIRMED`), `seriesId`, `activities[{ startDate, endDate, what }]`. The source system `CSV` (a file upload) is its own kind, `FILE`, changed in the calendar.
+**`CampaignDetails` fields:** `id`, `campaignNumber`, `tenantId`, `campaignName`, `projectType`, `startDate`, `endDate` (epoch ms), `hierarchyType`, `status`, `action`, `boundaries[{ code, type }]` or `areas[{ path[] }]`, `sourceSystem`, `organisationName`, `tags`, `planUrl`, `ownerEmail`, `stage` (`PLANNED` or `CONFIRMED`; HCM campaigns, and any sent without a stage, are `CONFIRMED`), `seriesId`, `activities[{ startDate, endDate, what }]`. The source system `CSV` (a file upload) is its own kind, `FILE`, changed in the calendar. `seriesId` marks rounds of one campaign only within one `sourceSystem` and `tenantId`; otherwise `tenantId` is information only. When a partner adds a campaign, it takes their sign-in email as `ownerEmail` unless they give one.
 
 **`SearchCriteria` fields:** `text`, `country`, `countries`, `area`, `areaAndAbove` (with `area`: also campaigns listed for the whole of a place above it, so a state-wide campaign counts for each of its districts), `mine`, `ids`, `externalIds`, `boundaryCodes`, `sourceSystem(s)`, `organisations`, `projectTypes`, `tags`, `status`, `fromDate`, `toDate`, `limit` (1 to 200, default 50), `offset`. `mine: true` without a token answers 401.
 
-**Returned campaign (`CalendarCampaign`)** adds `campaignTypeName`, `disease`, `stage`, `country`, `sourceKind`, `selfReported`, `addedByMe`, `organisationLogoUrl` and `days` to the stored fields.
+**Returned campaign (`CalendarCampaign`)** adds `campaignTypeName`, `disease`, `stage`, `country`, `sourceKind`, `selfReported`, `addedByMe`, `organisationLogoUrl` and `days` to the stored fields. `organisationName` is who runs it (`StoredCampaign.runBy`): for a campaign pulled in from a platform (DHIS2), the platform’s name, with no partner logo. The stored organisation of the partner who pulled it in is used only to spot the same campaign added twice, and the `organisations` search filter matches the same “run by” value.
 
 ### Overlaps
 
 | Method and path | Access | Request | Response |
 | --- | --- | --- | --- |
 | `POST /v1/clash/_check` | Public | `{ CampaignDetails }` | `{ checkBoundaryType, windowDays, flagFromPct, strongFromPct, summary{ total, strong, good, sameType, differentType }, results[], warnings, warningDetails, busyAreaNotices }`; saves nothing (`explain=true` is still accepted and adds nothing) |
+| `POST /v1/clash/_message` | Partner | `{ RequestInfo?, CampaignDetails (as for _check, need not be saved), Message{ otherCampaignId, note (1,000 characters at most), shareCampaign, shareContact } }` | `202 { status: QUEUED, organisationName }`; the email goes out within seconds, with the partner as Reply-To |
 | `POST /v1/clash/_search` | Public | `{ SearchCriteria{ country, clashIds, campaignIds, statuses, types, boundaryCodes, includeHistory, limit ≤ 200, offset } }` | `{ Clashes[], totalCount }` |
 | `POST /v1/clash/_decide` | Partner (optional), owner checked | `{ Decision{ clashId, decision, actingCampaignId, actedBy, note } }` | The flag after the decision |
 | `POST /v1/clash/_recheck` | Admin |  | `{ campaignsChecked, flagsFound, flagsClosed, campaignsFailed, tookMs }` |
 
-**Each check result:** `type` (OVERLAP), `matchScore`, `strength`, `match{ placePoints, datesPoints, typePoints, calculation, stages, shares, messages, suggestion[], notes }`, `otherCampaign`, `sharedBoundaries`, `overlaps`, `gapDays`, `reason`, `reasonCode`, `reasonParams`. Decisions: `MARK_CLASH`, `PROPOSE_COMBINE`, `ACCEPT_COMBINE`, `DECLINE_COMBINE`.
+**Each check result:** `type` (OVERLAP), `matchScore`, `strength`, `match{ placePoints, datesPoints, typePoints, calculation, stages, shares, messages, suggestion[], notes }`, `otherCampaign` (with `contactable`: its owner gave an email and still takes emails about it; the address itself is never given), `sharedBoundaries`, `overlaps`, `gapDays`, `reason`, `reasonCode`, `reasonParams`. Decisions: `MARK_CLASH`, `PROPOSE_COMBINE`, `ACCEPT_COMBINE`, `DECLINE_COMBINE`.
 
 ### Calendar files (Public, `text/calendar`)
 
@@ -427,6 +432,11 @@ Every error answers `{ ResponseInfo: { status: "failed" }, Errors: [{ code, mess
 | --- | --- | --- |
 | Validation codes | 400 | One entry per problem field; for example `INVALID_DATES` when dates are missing, out of order or not before the year 2101 |
 | `GOOGLE_TOKEN_INVALID` | 401 | Google’s ID token failed a check |
+| `SIGN_IN_REQUIRED` | 401 | A partner-only call without the calendar’s token |
+| `CONSENT_REQUIRED`, `INVALID_MESSAGE`, `NOT_OVERLAPPING` | 400 | A message without both agreements; no other campaign, a note over 1,000 characters, or the partner’s own campaign; a campaign that does not, or no longer, overlap |
+| `NO_CONTACT`, `ALREADY_MESSAGED` | 409 | The owner gave no email or stopped emails about that campaign; this partner already wrote about it today |
+| `TOO_MANY_MESSAGES` | 429 | More than `calendar.mail.max-messages-per-day` (10) messages from one partner today |
+| `MESSAGES_OFF` | 503 | Email is switched off |
 | `NOT_YOUR_CAMPAIGN` | 403 | Changing a campaign someone else added, or an HCM campaign |
 | `SETTINGS_CHANGES_OFF` | 403 | No admin key is configured |
 | `CAMPAIGN_NOT_FOUND`, `CLASH_NOT_FOUND` | 404 | Unknown id |
@@ -461,7 +471,7 @@ Solid lines are foreign keys; dotted lines are links by key with no foreign key.
 
 | Table | Columns | Keys, constraints, indexes |
 | --- | --- | --- |
-| `calendar_campaign` | `id` UUID; `tenant_id` (information only); `source_system` VARCHAR(32); `external_id` VARCHAR(128); `campaign_number`; `name` VARCHAR(512); `project_type`; `campaign_type`; `organisation_name`; `hierarchy_type`; `status`; `start_date`, `end_date` BIGINT; `additional_details` JSONB; `activities` JSONB (default `[]`); `tags` TEXT\[\]; `plan_url`; `owner_stage` (default PLANNED); `series_id`; `country_key`; `owner_email`; `owner_email_optout`; `created_by`, `last_modified_by` (FK `calendar_user`); `created_time`, `last_modified_time` | PK `id`; UNIQUE (`source_system`, `external_id`); CHECK `end_date >= start_date`; GIN on `tags`; trigram GIN on text columns when `pg_trgm` is installed |
+| `calendar_campaign` | `id` UUID; `tenant_id` (information; it also tells one source’s series ids apart); `source_system` VARCHAR(32); `external_id` VARCHAR(128); `campaign_number`; `name` VARCHAR(512); `project_type`; `campaign_type`; `organisation_name`; `hierarchy_type`; `status`; `start_date`, `end_date` BIGINT; `additional_details` JSONB; `activities` JSONB (default `[]`); `tags` TEXT\[\]; `plan_url`; `owner_stage` (default PLANNED); `series_id`; `country_key`; `owner_email`; `owner_email_optout`; `created_by`, `last_modified_by` (FK `calendar_user`); `created_time`, `last_modified_time` | PK `id`; UNIQUE (`source_system`, `external_id`); CHECK `end_date >= start_date`; GIN on `tags`; trigram GIN on text columns when `pg_trgm` is installed |
 | `calendar_campaign_boundary` | `campaign_id`, `boundary_code`, `boundary_type` | PK (`campaign_id`, `boundary_code`); FK cascade |
 | `calendar_campaign_area` | `campaign_id`, `area_key`, `level` | The campaign’s resolved places |
 | `calendar_campaign_index` | `campaign_id`, `index_key` | Keys at the compared level, `code:<CODE>` or `country:<key>`; the overlap candidate join |
@@ -490,12 +500,12 @@ Solid lines are foreign keys; dotted lines are links by key with no foreign key.
 | --- | --- | --- |
 | `calendar_user` | `id`, `google_sub` (UNIQUE), `email`, `name`, `organisation`, `organisation_type`, `uses` TEXT\[\], `logo` BYTEA, `logo_content_type`, `logo_updated_time`, times | Partners; the organisation is a field here, not a table |
 | `calendar_subscription` | `email`, `place`, `verified`, `verify_token_hash`, `verify_expires`, times | UNIQUE (lower(`email`), `place`); the token is kept only as a hash |
-| `calendar_email` | `id`, `kind`, `recipient`, `subject`, `body`, `attachment_name`, `attachment`, `unsubscribe_url`, `status` (PENDING, SENT, FAILED, SKIPPED), `attempts`, `last_error`, `next_attempt_time`, `created_time`, `sent_time`, `scope` | Outbox |
-| `calendar_email_notice` | `subject_id`, `recipient_hash`, `kind` | Stops the same email twice |
+| `calendar_email` | `id`, `kind`, `recipient`, `subject`, `body`, `attachment_name`, `attachment`, `unsubscribe_url`, `status` (PENDING, SENT, FAILED, SKIPPED), `attempts`, `last_error`, `next_attempt_time`, `created_time`, `sent_time`, `scope`, `reply_to` VARCHAR(320) | Outbox; `reply_to` is set only on a partner’s message, to the partner’s address |
+| `calendar_email_notice` | `subject_id`, `recipient_hash`, `kind` | Stops the same email twice; also counts a partner’s messages a day (kind `MSG<date>`, keyed by the hash of the sender’s address) |
 | `calendar_telemetry_event` | `id`, `tenant_id`, `event`, `campaign_id`, `clash_id`, `source_system`, `details` JSONB, `created_time` | Service-side events for the summary |
 | `calendar_audit_log` | `id`, `entity_type`, `entity_id`, `action`, `changes` JSONB, `actor_kind`, `actor_user_id`, `source_system`, `request_msg_id`, `scope`, `created_time` | Who changed what |
 
-Later migrations dropped `calendar_campaign_window`, `calendar_combinable_pair` and an `interventions` column; a Mozambique area list was added and later removed.
+Later migrations dropped `calendar_campaign_window`, `calendar_combinable_pair` and an `interventions` column; a Mozambique area list was added and later removed. `V20261223233000` added `calendar_email.reply_to`.
 
 ## Overlap detection
 
@@ -505,7 +515,7 @@ Two campaigns are flagged when they share places, fall within 14 days of each ot
 
 1. **Find candidates** (`CampaignRepository.findCandidates`). Join on `calendar_campaign_index` at the country’s compared level (default District). Keep planned or active campaigns whose dates fall within this campaign’s dates plus or minus 15 days (window + 1) and that have not ended. Leave out the campaign itself; take at most 500 (`calendar.clash.max-candidates`).
 2. **Match places** (`PlaceResolver.between`). Take each campaign’s deepest places and expand coarser ones down the area tree. When that is not possible, compare both at their deepest common level and mark the match `rough`. `shared` is the intersection, `together` the union, and `areasOfSmaller` the smaller campaign’s count, which divides the place points. With no area list for a hierarchy, compare `code:` keys instead. A campaign whose only place is the whole country is never compared.
-3. **Apply the gates.** No flag when any holds: same series, or same owner and same name; either campaign completed; no shared place; no shared day and a gap over the window; both settled (both Confirmed, or both Ongoing) with no shared day.
+3. **Apply the gates.** No flag when any holds: rounds of one series (`MatchEngine.sameCampaignSeries`: the same `seriesId` from the same source system and tenant, sharing no day; the organisation, who added a campaign and its name play no part); either campaign completed; no shared place; no shared day and a gap over the window; both settled (both Confirmed, or both Ongoing) with no shared day.
 4. **Score** (below).
 5. **Decide.** Flag when the exact score is at least `flagFromPct` (60); strong when at least `strongFromPct` (80), else good. The shown score is rounded, and a good score is shown as at most 79.
 6. **Suggest.** `MatchEngine.suggestion()` writes rule-based suggestions by stage and source (which side still has room to move). No AI writes any part of a result; `explain=true` on a check is still accepted and changes nothing.
@@ -597,10 +607,11 @@ Sign-in, email, imports, the DHIS2 connector, area lists and the background jobs
 
 1. A change queues rows in `calendar_email` (the outbox); `calendar_email_notice` stops the same email going twice to the same recipient.
 2. The sender runs every 15 s (`CALENDAR_MAIL_SEND_EVERY_MS`), takes rows with `FOR UPDATE SKIP LOCKED`, sends over SMTP (`MAIL_*`), and retries failures later (`attempts`, `next_attempt_time`).
-3. Kinds: `VERIFY` (confirm a subscription), `FLAG`, `FLAG_STRONG`, `AREA_FLAG`, `NEW_CAMPAIGN`, `REMINDER` (`CALENDAR_REMINDER_DAYS_BEFORE`, daily at 07:00).
+3. Kinds: `VERIFY` (confirm a subscription), `FLAG`, `FLAG_STRONG`, `AREA_FLAG`, `NEW_CAMPAIGN`, `REMINDER` (`CALENDAR_REMINDER_DAYS_BEFORE`, daily at 07:00), `MESSAGE` (a partner’s message to an owner).
 4. Links in emails (confirm, unsubscribe, stop owner emails) are signed with HMAC (`CALENDAR_MAIL_TOKEN_SECRET`); a confirmation token is stored only as a hash. At most 5 confirmation emails go to one address a day.
 5. Owner emails name each campaign’s best open match only: the highest score, then the other campaign still being planned, then the one that starts sooner. When it clears, the next best is sent. One email per owner address across their campaigns.
-6. Locally, Mailpit (port 8025) catches every email.
+6. A partner’s message (`OwnerMessageService`, `POST /v1/clash/_message`): refused unless `shareCampaign` and `shareContact` are both true. The partner’s organisation comes from their profile, not the request. The overlap is worked out again with `_check`, so a message can only go to a campaign that really matches. Then: no owner email, or emails stopped, gives `NO_CONTACT`; one message per campaign per sender a day (`calendar_email_notice`) and `calendar.mail.max-messages-per-day` (10) in all. The email holds the partner’s note, their campaign, the owner’s own match lines, up to 10 shared places and a link that stops emails about the campaign; `Reply-To` is the partner, so the owner’s address stays hidden unless they answer.
+7. Locally, Mailpit (port 8025) catches every email.
 
 ### File import (`CampaignFileReader`, `CampaignImportService`)
 
@@ -648,6 +659,8 @@ There is no timed re-check: the nightly and startup runs were removed. An admin 
 | Import file | 2 MB |
 | Multipart request | 100 MB |
 | Partner logo | 512 KB |
+| Message note | 1,000 characters |
+| Messages per partner | One per campaign a day, 10 a day in all |
 | Boundaries per campaign | 20,000 |
 | Areas per resolve call | 500 |
 | Overlap candidates per check | 500 |
@@ -771,12 +784,12 @@ Kalenda serves its own web component, a streaming ask endpoint and a usage dashb
 | `POST /assistant/v1/answers/:id/rating` | Public | `{ useful: true \| false \| null, reason }`; reasons `wrong`, `old`, `not_my_question`, `too_long`, `language` | Saved on the question |
 | `POST /assistant/v1/reach-out` | Public | `{ message, email }` | Emails `REACH_OUT_EMAIL` through `MAIL_*`; 10 an hour per IP and `REACH_OUT_PER_DAY`; not stored, never sent to Claude |
 | `GET /assistant/v1/insights`, `POST /assistant/v1/sync` | `X-Api-Key` (`ASSISTANT_API_KEY`) |  | Internal |
-| `GET /usage/v1/overview?days=7\|30\|90`, `GET /usage/v1/records` | `X-Api-Key` (`USAGE_KEY`) | Filters: country, region, type, source, organisation, stage, strength, state, q | Findings, what to decide now, soon or later, impact, overlaps, partners, website, questions |
-| `POST /usage/v1/ask` | `X-Api-Key` (`USAGE_KEY`) | A question about the dashboard | Claude answers from the page’s figures only, with no tools |
-| `POST /usage/v1/website` | Public, 600 a minute | `{ events: [up to 100] }` | Daily counts only |
+| `GET /assistant/usage/v1/overview?days=7\|30\|90`, `GET /assistant/usage/v1/records` | `X-Api-Key` (`USAGE_KEY`) | Filters: country, region, type, source, organisation, stage, strength, state, q | Findings, what to decide now, soon or later, impact, overlaps, partners, website, questions |
+| `POST /assistant/usage/v1/ask` | `X-Api-Key` (`USAGE_KEY`) | A question about the dashboard | Claude answers from the page’s figures only, with no tools |
+| `POST /assistant/usage/v1/website` | Public, 600 a minute | `{ events: [up to 100] }` | Daily counts only |
 | `GET /assistant/campaign-assistant.js`, `/assistant/parts/*` | Public |  | The web component |
 
-The final `answer` object carries `id`, `talkId`, `mode` (ai, simple, held), `text`, `choices`, `links`, `message`, `views`, `filter`, `asked`, `readAt`, `stale`, `declined`, `fixed`, `cut`, `notRead`, `campaignIds`, `from`. Responses send a CSP with `frame-ancestors`, and CORS allows only `ASSISTANT_ALLOWED_ORIGINS`. The usage page is on only with `USAGE_PAGE=on`; its UI keeps the access code in sessionStorage.
+The final `answer` object carries `id`, `talkId`, `mode` (ai, simple, held), `text`, `choices`, `links`, `message`, `views`, `filter`, `asked`, `readAt`, `stale`, `declined`, `fixed`, `cut`, `notRead`, `campaignIds`, `from`. Responses send a CSP with `frame-ancestors`, and CORS allows only `ASSISTANT_ALLOWED_ORIGINS`. The usage page is on only with `USAGE_PAGE=on`; it is served at `/assistant/usage/` (the same routes still answer under `/usage`, and `/usage/` redirects), loads its shared files by relative addresses, and keeps the access code in sessionStorage. The console’s nginx sends `/kalenda/dashboard/` straight to `/assistant/usage/`, with no rewriting.
 
 ### Storage (`src/store.js`, file `data/assistant.db`)
 
@@ -796,19 +809,19 @@ The sandbox has no persistent disk, so this file is empty after every redeploy.
 ### On the website (`frontend/src/components/Assistant.js`)
 
 1. Renders nothing when `ASSISTANT_URL` is empty.
-2. Loads `${ASSISTANT_URL}/campaign-assistant.js` as a module and mounts one `<campaign-assistant name="Kalenda" shows="campaigns">` element for the whole visit.
-3. Shows the floating button only after `/v1/health` answers; retries every 60 s.
+2. Loads `${ASSISTANT_URL}/campaign-assistant.js` as a module and mounts one `<campaign-assistant name="Kalenda" shows="campaigns">` element for the whole visit, from `PublicShell`, so it is on every page, public and console.
+3. Shows the floating button only after `/v1/health` answers; retries every 60 s. A page’s `ButtonBar` measures itself on draw, scroll and resize and sets `--ca-lift`, so the button moves just above Back and Continue when they would meet, and never off the screen.
 4. Sets `context = { place }` so “here” means the place on screen: none on the home page, the country on the calendar when exactly one is shown, the viewed place on console home, the partner’s country on My campaigns.
 5. Listens for `campaign-assistant:open` and navigates to `campaignPath(id)`; the component also fires `campaign-assistant:answer`, `:ask` and `:look`.
 6. Listens for `campaign-assistant:go`: a link in the chat to a page of this site opens in the same tab, so a signed-in partner stays signed in.
 
-The component keeps `talkId` for the visit and the chosen language in localStorage (`campaign-assistant-language`). Its screen text exists in English, Hindi, French, Portuguese, Swahili, Arabic and Spanish (`public/parts/words.js`, `words-more.js`); voice input uses the Web Speech API and read-aloud uses `speechSynthesis` (`voice.js`, `speak.js`).
+The component keeps `talkId` for the visit and the chosen language in localStorage (`campaign-assistant-language`). Its screen text exists in English, Hindi, French, Portuguese, Swahili, Arabic and Spanish (`public/parts/words.js`, `words-more.js`); voice input uses the Web Speech API and read-aloud uses `speechSynthesis` (`voice.js`, `speak.js`). Listening (`LISTEN` in `voice.js`) waits 15 s for the first words and ends after 4 s of quiet, 90 s at most; when the browser stops sooner, it listens again and joins the words, except on Android, where it takes one sentence at a time.
 
 # End-to-end flows
 
 ## Publishing a campaign with the overlap check
 
-Publish calls the check before the add, so a partner sees every overlap while their campaign is still a draft on their screen. Solid arrows are calls; dashed arrows are answers.
+Publish calls the check before the add, so a partner sees every overlap while their campaign is still a draft on their screen. The form’s first three screens can come before sign-in (`/add`); the draft waits in `shcc-add-draft`, and the last screen, with Publish, opens after sign-in. Solid arrows are calls; dashed arrows are answers.
 
 ```mermaid
 sequenceDiagram
@@ -817,13 +830,15 @@ sequenceDiagram
     participant W as Website
     participant S as Calendar service
     participant D as PostgreSQL
-    P->>W: Publish
+    P->>W: date, disease and type, length
+    Note over W: kept in the tab, then sign-in
+    P->>W: a few more details, Publish
     W->>S: POST clash/_check
     S->>D: find candidates
     S-->>W: overlaps, nothing saved
     alt any overlap
         W-->>P: overlap popup
-        P->>W: Add anyway (Edit my campaign stops here)
+        P->>W: Skip and Add My Campaign (the cross stops here)
     end
     W->>S: POST campaign/addToCalendar
     S->>D: save, flags, audit, emails in one transaction
@@ -831,7 +846,32 @@ sequenceDiagram
     W-->>P: My campaigns and a success toast
 ```
 
-With no overlap the popup is skipped and the add follows at once. “Edit my campaign” closes the popup, returns keyboard focus to Publish and saves nothing. After the add, the website invalidates `console-mine`, `calendar-campaigns` and `calendar-overlaps`, then opens My campaigns with a success toast. Find Free Dates in the popup asks the same check about nearby days of the same length, up to 60 days either side, and choosing one moves the draft and its events. File import and DHIS2 publish skip the preview and go straight to the save, which runs the same check.
+With no overlap the popup is skipped and the add follows at once. The popup’s cross closes it, returns keyboard focus to Publish and saves nothing. After the add, the website removes the draft, invalidates `console-mine`, `calendar-campaigns` and `calendar-overlaps`, then opens My campaigns with a success toast. Find Free Dates in the popup asks the same check about nearby days of the same length, up to 60 days either side, and choosing one moves the draft and its events. File import and DHIS2 publish skip the preview and go straight to the save, which runs the same check.
+
+## Writing to the owner of an overlapping campaign
+
+Send a Message in the overlap popup lets a partner reach the other team without either side seeing the other’s address first. It is offered only when the check marked the other campaign `contactable`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor P as Partner
+    participant W as Website
+    participant S as Calendar service
+    participant D as PostgreSQL
+    actor O as Other campaign's owner
+    P->>W: Send a Message, note, both agreements
+    W->>S: POST clash/_message (Bearer)
+    S->>S: work the overlap out again
+    S->>D: one per campaign today, 10 in all
+    S->>D: queue the email, Reply-To the partner
+    S-->>W: 202 QUEUED, organisation
+    W-->>P: Message Sent, then Add My Campaign
+    S->>O: email within seconds
+    O-->>P: a reply by email, if they choose
+```
+
+The website sends the draft as it would to `_check`, the other campaign’s id, the note and both agreements. `ALREADY_MESSAGED`, `TOO_MANY_MESSAGES` and `NO_CONTACT` each have their own text; any other refusal shows a general one. Nothing is saved about the partner’s campaign; the outbox keeps the email until it is sent and cleaned up.
 
 ## Partner sign-in
 
@@ -866,7 +906,7 @@ sequenceDiagram
 | Checks state and nonce | The answer must carry the saved `state`, and the token’s `nonce` claim must match; otherwise the error `not_ours` is shown |
 | Verifies the token | RS256 signature against Google’s keys, audience in `GOOGLE_CLIENT_IDS`, Google issuer, not expired, `email_verified` |
 | Calendar token | HS256 JWT, issuer `campaign-calendar`, subject the user id, 12 hours, no refresh |
-| Where next | `/welcome` when the profile has no organisation yet; otherwise the page the partner came from, or `/my` |
+| Where next | `/welcome` when the profile has no organisation yet; otherwise the page the partner came from, Add Campaign (`/my/add`) when a campaign was started before sign-in, or `/my` |
 
 Every site address must be an authorised redirect URI on the Google OAuth client (for example `https://console-exceptionhandlers.hack.digit.org/shared-calendar/sign-in` and `http://localhost:3000/calendar/sign-in`); a missing one shows Google’s `redirect_uri_mismatch`.
 
@@ -904,7 +944,7 @@ Names and meanings only; values live in `globalConfigs.js` for the website and i
 | Email | `CALENDAR_MAIL_ENABLED`, `CALENDAR_MAIL_FROM`, `CALENDAR_PUBLIC_BASE_URL`, `CALENDAR_MAIL_TOKEN_SECRET` (secret), `CALENDAR_REMINDER_DAYS_BEFORE`, `CALENDAR_REMINDER_CRON`, `CALENDAR_MAIL_SEND_EVERY_MS`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` (secret), `MAIL_SMTP_AUTH`, `MAIL_STARTTLS` |
 | Connectors | `CONNECTORS_ENABLED`, `CONNECTORS_ALLOW_HTTP`, `CONNECTORS_ALLOW_PRIVATE_ADDRESSES`, `CONNECTORS_ALLOWED_HOSTS`, `CONNECTORS_TIMEOUT_SECONDS`, `CONNECTORS_DHIS2_AREA_LEVEL` |
 | OpenStreetMap | `OSM_OVERPASS_URL`, `OSM_TIMEOUT_SECONDS`, `OSM_LOAD_ON_STARTUP` |
-| Properties only | `calendar.clash.*` (fallback rules, `max-candidates`), `calendar.ai.*`, `calendar.feed.*`, `calendar.osm.levels.<ISO>` |
+| Properties only | `calendar.clash.*` (fallback rules, `max-candidates`), `calendar.ai.*`, `calendar.feed.*`, `calendar.osm.levels.<ISO>`, `calendar.mail.max-messages-per-day` (10) |
 | Database container | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` (secret) |
 
 ### Chatbot (environment variables)
@@ -943,11 +983,11 @@ Each part fails soft: the backend reports every problem with a code, the fronten
 
 | Part | Framework | Size | Covers |
 | --- | --- | --- | --- |
-| Frontend | Jest 29, Testing Library, jsdom; DIGIT stand-ins in `tests/__mocks__` | 70 suites, 619 tests, all passing on 24 Dec 2026 | Pages, forms, overlap popup, sign-in, header fitting (`useFit`), dates, localization key sets, telemetry filter, master-data schemas |
+| Frontend | Jest 29, Testing Library, jsdom; DIGIT stand-ins in `tests/__mocks__` | 73 suites, 663 tests, all passing on 24 Dec 2026 (commit eef23975) | Pages, forms, the first questions before sign-in and the kept draft, overlap popup with Send a Message, logos, sign-in, Kalenda kept off the buttons (`ButtonBar`), header fitting (`useFit`), dates, localization key sets, telemetry filter, master-data schemas |
 | HCM share step | Jest, in the isolated folder campaign-manager/test with its own package.json | 2 files, 26 tests | Building the record, 409 answered with a sync, retry, the share and retry pop-ups |
-| Backend | JUnit 5, AssertJ, Mockito; ical4j for .ics | 61 classes, 368 test methods, 12 of them `@WebMvcTest` controller slices | Match engine, flag service, decision rules, validators, area matching, OpenStreetMap, tokens, email, connectors, import, .ics output, audit |
-| Backend API | Postman collection (`postman/campaign-calendar.postman_collection.json`) | 128 requests on 23 Dec 2026 | End-to-end calls against a running service and database |
-| Kalenda | `node:test` with a Claude stand-in; `evals/questions.json` with `evals/run.js` | 14 test files; 29 real-Claude cases, capped at `EVAL_MOST_USD` (0.25) a run | Tools, guard, fact check, streaming, usage |
+| Backend | JUnit 5, AssertJ, Mockito; ical4j for .ics | 64 classes, 379 test methods (386 runs), 13 of them `@WebMvcTest` controller slices, all passing on 24 Dec 2026 | Match engine, flag service, decision rules, validators, area matching, OpenStreetMap, tokens, email, partner messages, connectors, import, .ics output, audit |
+| Backend API | Postman collection (`postman/campaign-calendar.postman_collection.json`) | 128 requests, 282 checks, all passing on 24 Dec 2026; none for `_message`, which needs a signed-in partner | End-to-end calls against a running service and database |
+| Kalenda | `node:test` with a Claude stand-in; `evals/questions.json` with `evals/run.js` | 15 test files, 132 tests on Node 24; 29 real-Claude cases, capped at `EVAL_MOST_USD` (0.25) a run | Tools, guard, fact check, streaming, usage, voice listening |
 | Deploy tooling | Bash (`tests/build_shared_calendar_test.sh`, `tests/deploy_test.sh`) | 2 scripts | Build paths, source maps dropped, config swap, deploy commands |
 
 The backend has no database-backed test (no `@SpringBootTest`, no Testcontainers), so its SQL is exercised only by the Postman run. CI (`.github/workflows/shared-calendar-ci.yml`) runs `mvn verify` on Java 17, the campaign-manager module’s lint and tests on Node 20, Kalenda’s `npm test` on Node 24, and a security job.
@@ -977,8 +1017,10 @@ These are defects or gaps found in the code as of 24 Dec 2026, each with where i
 | Frontend | Keyboard focus can leave the “their campaign” popup inside the overlap popup | `OverlapPopup` | Keep focus inside |
 | Frontend | The follow form can keep text from an earlier campaign | `DetailsPanel` | Reset on campaign change |
 | Frontend | Place names are rebuilt from area keys, so punctuation is lost: Itas/Gadau shows as Itas Gadau in campaign details and the overlap popup | calendar-view/places.js | Use the names from the area list |
-| Frontend | The overlap popup differs from the prototype: it restyles DIGIT’s alert to left-align the heading and message (the prototype centres them), its match bar is a grey box rather than a green pill, and Their Campaign shows no logo | console/add.css, OverlapPopup | Follow the prototype’s alert layout; fetch the logo with getCampaign |
-| Frontend | The prototype’s Send a Message, message and Message Sent popups are not built | OverlapPopup | Needs a way for the service to send the message |
+| Frontend | Two small differences from the prototype’s overlap popup remain: the Match tags keep DIGIT’s padding (the prototype makes them smaller), and DIGIT’s dividers show when the popup’s content scrolls | OverlapPopup | Accept, or agree a change to DIGIT’s Tag and PopUp |
+| Frontend | Send a Message uses a native `<textarea>` and checkboxes where DIGIT’s TextArea and CheckBox could fit | OverlapPopup | Move to DIGIT components |
+| Frontend | The file upload is not offered; `FileImport` is kept, unused | AddCampaignPage, FileImport | Offer it again, or remove it |
+| Backend | `POST /v1/clash/_message` has no Postman request, because it needs a signed-in partner | `postman/` | A request with a test partner’s token |
 | Frontend | French, Portuguese and Swahili are machine drafts | `src/localization` | Native review |
 | Kalenda | Its SQLite file is lost on every sandbox redeploy | `data/assistant.db` | A persistent volume |
 | Master data | The README says only English is active in `Languages`; the file has four active | `master-data/README.md` | Correct the README |

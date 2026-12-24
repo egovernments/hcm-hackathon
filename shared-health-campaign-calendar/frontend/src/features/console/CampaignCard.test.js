@@ -15,7 +15,7 @@ describe("CampaignCard", () => {
   it("says when a campaign runs", () => {
     const { result } = renderHook(() => useTiming());
     const timing = result.current;
-    expect(timing(today - 9, today - 1, today)).toBe("SHCC_CS_FINISHED");
+    expect(timing(today - 9, today - 1, today)).toBe("SHCC_STATUS_COMPLETED");
     expect(timing(today - 1, today + 1, today)).toBe("SHCC_CS_RUNNING_NOW");
     expect(timing(today + 1, today + 2, today)).toBe("SHCC_CS_STARTS_IN_DAYS_ONE");
     expect(timing(today + 14, today + 20, today)).toBe("SHCC_CS_STARTS_IN_DAYS_MANY");

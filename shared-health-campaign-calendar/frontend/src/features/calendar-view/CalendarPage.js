@@ -2,20 +2,20 @@
  * One country's calendar (/country/:countryKey), every country's (/all), and one campaign opened in the
  * all-countries calendar (/campaigns/:campaignId). Design prototype "#/view/country/…" and "#/view/all".
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@egovernments/digit-ui-components";
-import Assistant from "../../components/Assistant";
+import { AssistantPlace } from "../../components/Assistant";
 import { previousPage } from "../../components/previousPage";
 import { countryPath, ROUTES } from "../../config/routes";
 import { getToken } from "../console/session";
 import { track, EVENTS } from "../../telemetry";
 import CalendarBoard from "./CalendarBoard";
-import { todayDay } from "./dates";
 import { isRunningOn } from "./model";
 import SiteHeader from "./SiteHeader";
 import { useCalendarText } from "./text";
 import { useCampaigns, useCountries, useOverlaps } from "./useCalendarData";
+import { useToday } from "./useToday";
 import "./calendarView.css";
 import "./planner.css";
 
@@ -26,7 +26,7 @@ const CalendarPage = () => {
   const location = useLocation();
   const { campaigns, isLoading, isError, refetch, sample } = useCampaigns();
   const { countries, countryName, resolve } = useCountries(campaigns);
-  const [today] = useState(() => todayDay());
+  const today = useToday();
   const h1 = useRef(null);
 
   // One or more countries: /country/nigeria or /country/nigeria,kenya; none is every country.
@@ -106,7 +106,7 @@ const CalendarPage = () => {
         // page (My Campaigns' "See It on the Calendar").
         openId={campaignId || location.state?.openId || null}
       />
-      <Assistant place={keys.length === 1 ? name : null} />
+      <AssistantPlace place={keys.length === 1 ? name : null} />
     </div>
   );
 };

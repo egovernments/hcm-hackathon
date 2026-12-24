@@ -108,7 +108,7 @@ describe("HeroGlobe", () => {
     fireEvent.click(screen.getByRole("button", { name: "hover Nigeria" }));
     const card = document.querySelector(".pl-tipcard");
     expect(card).toHaveTextContent("Nigeria · SHCC_N_CAMPAIGNS_MANY");
-    expect([...card.querySelectorAll(".pl-tip-grp")].map((g) => g.textContent)).toEqual(["SHCC_RUNNING_TODAY", "SHCC_COMING_UP", "SHCC_FINISHED"]);
+    expect([...card.querySelectorAll(".pl-tip-grp")].map((g) => g.textContent)).toEqual(["SHCC_RUNNING_TODAY", "SHCC_COMING_UP", "SHCC_STATUS_COMPLETED"]);
     expect(card).toHaveTextContent("SHCC_GLOBE_TIP_ROW");
   });
 

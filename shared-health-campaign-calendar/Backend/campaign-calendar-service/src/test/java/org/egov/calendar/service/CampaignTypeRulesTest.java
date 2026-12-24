@@ -75,9 +75,9 @@ class CampaignTypeRulesTest {
         // different dates and names: no warning
         assertThat(ClashService.duplicateWarning(side("Bednets", "org:a", "SMC", "2027-03-02", "2027-03-05"),
                 side("SMC Kano round 1", "org:b", "SMC", "2027-03-01", "2027-03-05"), same, OTHER)).isEmpty();
-        // rounds of one campaign are not duplicates
-        assertThat(ClashService.duplicateWarning(side("SMC Kano round 1", "org:b", "SMC", "2027-03-01", "2027-03-05"),
-                side("SMC Kano round 1", "org:b", "SMC", "2027-03-01", "2027-03-05"), same, OTHER)).isEmpty();
+        // the same organisation's too: a colleague may have added it already
+        assertThat(ClashService.duplicateWarning(side("SMC Kano round 1", "MANUAL|", "SMC", "2027-03-01", "2027-03-05"),
+                side("SMC Kano round 1", "MANUAL|", "SMC", "2027-03-01", "2027-03-05"), same, OTHER)).isPresent();
     }
 
     @Test

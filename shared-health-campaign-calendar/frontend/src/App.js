@@ -11,6 +11,7 @@ const HomePage = lazy(() => import("./features/calendar-view/HomePage"));
 const CalendarPage = lazy(() => import("./features/calendar-view/CalendarPage"));
 const PrivacyPage = lazy(() => import("./features/privacy/PrivacyPage"));
 const SignInPage = lazy(() => import("./features/console/SignInPage"));
+const StartCampaignPage = lazy(() => import("./features/console/StartCampaignPage"));
 const ConsoleShell = lazy(() => import("./features/console/ConsoleShell"));
 const ConsoleHome = lazy(() => import("./features/console/ConsoleHome"));
 const MyCampaignsPage = lazy(() => import("./features/console/MyCampaignsPage"));
@@ -35,6 +36,8 @@ const App = () => (
             <Route path={ROUTES.ALL} element={<CalendarPage />} />
             <Route path={ROUTES.CAMPAIGN} element={<CalendarPage />} />
             <Route path={ROUTES.PRIVACY} element={<PrivacyPage />} />
+            {/* Adding a campaign starts here; signing in comes after its first questions. */}
+            <Route path={ROUTES.ADD} element={<StartCampaignPage />} />
 
             {/* Signed-in partners. The shell sends anyone not signed in to the sign-in page. */}
             <Route path={ROUTES.SIGN_IN} element={<SignInPage />} />

@@ -61,12 +61,14 @@ export const calendarApi = {
 
   // The Google ID token from Google's sign-in button, once. Answers { token, tokenType, expiresAt, User }.
   signInWithGoogle: (idToken) => request("/v1/auth/google", { method: "POST", body: { idToken } }),
-  // { User: { id, email, name, organisation, organisationType, uses } }
+  // { User: { id, email, name, organisation, organisationType, uses, logoUrl } }; logoUrl: a path of this service, see logo.js.
   getMe: (token) => request("/v1/auth/me", { token }),
   setOrganisation: (token, organisation) => request("/v1/auth/me", { method: "POST", body: { organisation }, token }),
   // Any of { organisation, organisationType (OrganisationTypes code), uses: [PartnerUses codes], logo (a data URL, at
   // most 512 KB; "" removes it) }; a field left out is kept.
   updateMe: (token, profile) => request("/v1/auth/me", { method: "POST", body: profile, token }),
+  // logo: a data URL (PNG, JPG or SVG, at most 512 KB), "" removes it. 400 INVALID_LOGO when it is refused.
+  setLogo: (token, logo) => request("/v1/auth/me", { method: "POST", body: { logo }, token }),
   // A campaign's changes and its flags' steps, newest first: { History: [...], totalCount }.
   getCampaignHistory: (id, limit = 20) => request(`/v1/campaign/${encodeURIComponent(id)}/history?limit=${limit}`),
   // The audit log, newest first. Criteria: entityType (CAMPAIGN...), entityId, actions (["DELETED"]), fromDate,
@@ -89,6 +91,10 @@ export const calendarApi = {
   // Overlaps a campaign would have; saves nothing. CampaignDetails as for addToCalendar.
   checkCampaign: (details, token) =>
     request("/v1/clash/_check", { method: "POST", body: { RequestInfo: {}, CampaignDetails: details }, token }),
+  // Writes to the owner of a campaign the check found. message: { otherCampaignId, note, shareCampaign, shareContact }; both
+  // shares must be true. Answers { status: "QUEUED", organisationName }.
+  messageOwner: (details, message, token) =>
+    request("/v1/clash/_message", { method: "POST", body: { RequestInfo: {}, CampaignDetails: details, Message: message }, token }),
   // CampaignDetails: campaignName, projectType, startDate, endDate, areas [{ path }], sourceSystem (not HCM),
   // stage, organisationName, planUrl, activities. Answers { action, Campaign, ClashCheck }.
   addToCalendar: (details, token) =>

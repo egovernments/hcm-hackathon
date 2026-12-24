@@ -37,6 +37,23 @@ describe("ConsentBanner", () => {
 });
 
 describe("PublicShell", () => {
+  it("shows Kalenda on every page, once", async () => {
+    window.globalConfigs = { getConfig: (key) => (key === "ASSISTANT_URL" ? "/kalenda" : undefined) };
+    await act(async () => {
+      render(
+        <MemoryRouter initialEntries={["/anything"]}>
+          <Routes>
+            <Route element={<PublicShell />}>
+              <Route path="*" element={<p>page</p>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    expect(document.querySelectorAll("campaign-assistant")).toHaveLength(1);
+    delete window.globalConfigs;
+  });
+
   it("tracks pages and shows the consent banner under the page", async () => {
     telemetry.needsConsentDecision.mockReturnValue(true);
     await act(async () => {

@@ -52,7 +52,7 @@ const WeekView = ({ cursor, today, list, countryName, onOpen, picked = null }) =
                   const meta = `${countryName(it.c.countryKey)} · ${dayInRound(t, day, it.s, it.e)}${step}`;
                   return (
                     <li key={`${it.c.id}-${it.r}`}>
-                      <ItemCard c={it.c} title={titleOf(it.c)} meta={meta} tone={toneOf(it.c, day, it.e, today)} onOpen={onOpen} />
+                      <ItemCard c={it.c} title={titleOf(it.c)} meta={meta} tone={toneOf(it.c, it, today)} onOpen={onOpen} />
                     </li>
                   );
                 })}

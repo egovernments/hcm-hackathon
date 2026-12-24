@@ -4,8 +4,11 @@
  * segmented bar are pinned on top. Step 1 is Google's sign-in (SignInPage); steps 2 to 6 are the questions
  * (SetupPage). DIGIT components (HeaderBar, Button) are used as they come.
  */
+import { Link } from "react-router-dom";
 import { Button, HeaderBar } from "@egovernments/digit-ui-components";
 import { BASENAME } from "../../config/appConfig";
+import { ROUTES } from "../../config/routes";
+import { getToken } from "./session";
 import { useConsoleText } from "./useConsole";
 import "./console.css";
 import "./setup.css";
@@ -23,7 +26,14 @@ const SetupFrame = ({ n, optional = false, art, artKey, onBack, headingRef, titl
         <span className="su-dots" />
       </div>
       <header className="su-top">
-        <HeaderBar start={<img className="su-logo" src={`${BASENAME}/digit-logo.png`} alt="DIGIT" />} />
+        <HeaderBar
+          start={
+            // Signed in already (the questions): the calendar, not the landing page.
+            <Link to={getToken() ? ROUTES.ALL : ROUTES.HOME} className="su-home" aria-label={t("SHCC_CS_LOGO_LINK")}>
+              <img className="su-logo" src={`${BASENAME}/digit-logo.png`} alt="" />
+            </Link>
+          }
+        />
       </header>
       <main className="sf-main">
         <div className="sf-card">

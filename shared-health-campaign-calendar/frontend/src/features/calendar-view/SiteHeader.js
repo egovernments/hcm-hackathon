@@ -4,6 +4,8 @@ import { Button } from "@egovernments/digit-ui-components";
 import useFit, { cutShort } from "../../components/useFit";
 import { BASENAME } from "../../config/appConfig";
 import { ROUTES } from "../../config/routes";
+import { clearDraft } from "../console/draftStore";
+import { getToken } from "../console/session";
 import { useCalendarText } from "./text";
 
 // The Add button as it fits beside the logo, largest first: the medium button with its whole label, the medium button
@@ -20,18 +22,26 @@ export const FITS = [
 const tooNarrow = (header) => cutShort(header) || cutShort(header.querySelector(".pl-login .digit-button-label"));
 
 /**
- * The public pages' header (design prototype "#/view"): the calendar's name (home) and one button,
- * "Add Campaign to Calendar". Adding needs a partner, so the button goes to
- * sign-in; once signed in, the partner lands on the console's Add Campaign page.
+ * The public pages' header (design prototype "#/view"): the calendar's name (home; a signed-in partner's own Home) and one button,
+ * "Add Campaign to Calendar". It asks the first questions about the campaign at once; signing in comes after them.
  */
 const SiteHeader = () => {
   const { t, locale } = useCalendarText();
   const navigate = useNavigate();
+  const signedIn = Boolean(getToken());
   const header = useRef(null);
+  const addCampaign = () => {
+    clearDraft(); // always an empty form
+    navigate(ROUTES.ADD);
+  };
   const fit = FITS[useFit(header, FITS.length, tooNarrow, locale)];
   return (
     <header className="pl-top" id="pl-top" ref={header}>
-      <Link className="hcal-brand" to={ROUTES.HOME} aria-label={t("SHCC_HOME_LINK")}>
+      <Link
+        className="hcal-brand"
+        to={signedIn ? ROUTES.MY_HOME : ROUTES.HOME}
+        aria-label={t(signedIn ? "SHCC_CS_LOGO_HOME" : "SHCC_HOME_LINK")}
+      >
         <img src={`${BASENAME}/digit-logo.png`} alt="DIGIT" className="hcal-digit" />
         <span className="hcal-brand-rule" aria-hidden="true" />
         <span className="hcal-brand-name">{t("SHCC_APP_TITLE")}</span>
@@ -44,7 +54,7 @@ const SiteHeader = () => {
           icon="Add"
           label={t(fit.label)}
           ariaLabel={t("SHCC_ADD_CAMPAIGN")}
-          onClick={() => navigate(ROUTES.SIGN_IN, { state: { from: ROUTES.MY_ADD } })}
+          onClick={addCampaign}
         />
       </div>
     </header>

@@ -15,7 +15,7 @@ flowchart LR
     bot["Kalenda chatbot<br/>(assistant)"]
     admin["Administrator"]
     svc["campaign-calendar-service<br/>Spring Boot · Java 17"]
-    db[("PostgreSQL<br/>calendar-db")]
+    db[("PostgreSQL<br/>shared_calendar_db")]
     google["Google Sign-In"]
     dhis2["DHIS2 server<br/>(partner's)"]
     osm["OpenStreetMap<br/>Overpass API"]
@@ -47,7 +47,7 @@ flowchart LR
 | Service | Image | Address |
 |---|---|---|
 | `calendar` | this service (`Dockerfile`) | `https://calendar-<team>.hack.digit.org/campaign-calendar` |
-| `calendar-db` | `postgres:15-alpine` | `calendar-db:5432` (internal only) |
+| `shared_calendar_db` | Postgres 16 with a permanent disk, from the organisers | `teamdb:5432` (internal only) |
 | `console` | website + HCM Console build | `https://console-<team>.hack.digit.org` (calls this service under `/campaign-calendar`) |
 | `assistant` | Kalenda chatbot | `https://assistant-<team>.hack.digit.org` |
 
@@ -123,7 +123,8 @@ flowchart TB
 For the campaign being saved or checked, against each other campaign in the same country that is planned or active
 and close in time (candidates come from `calendar_campaign_index`):
 
-1. Rounds of one campaign (same owner and same series or name) are never compared. Completed campaigns are not checked.
+1. Rounds of one campaign (same series, from the same source system and tenant, on different days) are not compared.
+   Two campaigns of one organisation are compared like any others. Completed campaigns are not checked.
 2. They must share at least one area (a region campaign is expanded to the districts under it).
 3. They must share a day, or be at most `windowDays` (14) apart.
 4. Two Confirmed, or two Ongoing, campaigns with no shared day: nothing.

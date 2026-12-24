@@ -255,6 +255,8 @@ const TextInput = ({
   const input = h("input", {
     name,
     id: id || name,
+    min: rest.min,
+    max: rest.max,
     value: value ?? "",
     onChange,
     placeholder,

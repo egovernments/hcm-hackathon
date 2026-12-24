@@ -6,17 +6,19 @@
  * "Updates" are the changes the calendar service records on the partner's own campaigns (and overlaps it found):
  * following other campaigns one by one is not in the service. What was read is kept in this browser (profileStore).
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { Button, Dropdown, Loader } from "@egovernments/digit-ui-components";
-import Assistant from "../../components/Assistant";
+import { AssistantPlace } from "../../components/Assistant";
 import { masterData } from "../../config/masterData";
 import { countryPath, ROUTES } from "../../config/routes";
-import { fmtRange, todayDay } from "../calendar-view/dates";
+import { fmtRange } from "../calendar-view/dates";
 import { DiseaseIcon } from "../calendar-view/icons";
 import { diseaseOf } from "../calendar-view/model";
 import { useCampaigns, useCountries } from "../calendar-view/useCalendarData";
+import { useToday } from "../calendar-view/useToday";
 import CampaignCard, { titleOf } from "./CampaignCard";
+import { clearDraft } from "./draftStore";
 import FindArt from "./FindArt";
 import HistoryList from "./HistoryList";
 import { comingUp, jumpTo, keysForCountry, myCounts, sameDays, unreadOf } from "./homeData";
@@ -49,10 +51,14 @@ const Metric = ({ tone, to, label, value, icon, sub, green }) => (
 const ConsoleHome = () => {
   const { t, n } = useConsoleText();
   const navigate = useNavigate();
+  const addCampaign = () => {
+    clearDraft(); // always an empty form
+    navigate(ROUTES.MY_ADD);
+  };
   const location = useLocation();
   const { me, profile } = useOutletContext() || {};
   const h1 = useRef(null);
-  const today = useMemo(() => todayDay(), []);
+  const today = useToday();
   const { mine, isLoading: mineLoading } = useMyCampaigns();
   const { campaigns } = useCampaigns();
   const { resolve } = useCountries(campaigns);
@@ -164,7 +170,7 @@ const ConsoleHome = () => {
           </div>
           <div className="cs-sec-cta">
             {mine.length > 0 && <Button variation="secondary" label={t("SHCC_CS_VIEW_ALL_MINE")} onClick={() => navigate(ROUTES.MY_CAMPAIGNS)} />}
-            <Button variation="primary" icon="Add" label={t("SHCC_CS_ADD_CAMPAIGN")} onClick={() => navigate(ROUTES.MY_ADD)} />
+            <Button variation="primary" icon="Add" label={t("SHCC_CS_ADD_CAMPAIGN")} onClick={addCampaign} />
           </div>
         </div>
         {mineLoading ? (
@@ -185,7 +191,7 @@ const ConsoleHome = () => {
       </section>
 
       <div className="cs-grid">
-        <section className="cs-card" id="cs-same" tabIndex={-1} aria-labelledby="cs-together-h">
+        <section className="cs-panel" id="cs-same" tabIndex={-1} aria-labelledby="cs-together-h">
           <header className="cs-card-head">
             <span className="cs-ic is-green" aria-hidden="true">
               <Icon name="together" />
@@ -226,7 +232,7 @@ const ConsoleHome = () => {
           </div>
         </section>
 
-        <section className="cs-card" id="cs-updates" tabIndex={-1} aria-labelledby="cs-updates-h">
+        <section className="cs-panel" id="cs-updates" tabIndex={-1} aria-labelledby="cs-updates-h">
           <header className="cs-card-head">
             <span className="cs-ic is-purple" aria-hidden="true">
               <Icon name="bell" />
@@ -271,6 +277,7 @@ const ConsoleHome = () => {
                 <CampaignCard
                   c={c}
                   to={countryPath(c.countryKey)}
+                  state={{ openId: c.id }}
                   where={countryName(c.countryKey)}
                   sub={c.organisation || t("SHCC_CS_AN_ORGANISATION")}
                   today={today}
@@ -285,7 +292,7 @@ const ConsoleHome = () => {
         )}
       </section>
 
-      <Assistant place={where || null} />
+      <AssistantPlace place={where || null} />
     </div>
   );
 };

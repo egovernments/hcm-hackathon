@@ -11,7 +11,7 @@ export const titleOf = (c) => c.intervention || c.name;
 export const useTiming = () => {
   const { t, n } = useConsoleText();
   return (s, e, today) => {
-    if (e < today) return t("SHCC_CS_FINISHED");
+    if (e < today) return t("SHCC_STATUS_COMPLETED");
     if (s <= today) return t("SHCC_CS_RUNNING_NOW");
     const days = s - today;
     if (days <= 14) return n(days, "SHCC_CS_STARTS_IN_DAYS");
@@ -24,14 +24,14 @@ export const useTiming = () => {
  * A campaign as a card (design prototype "hw-camp", plain markup there too): the disease band with its timing,
  * then the name, place and dates.
  */
-const CampaignCard = ({ c, to, where, sub, today }) => {
+const CampaignCard = ({ c, to, state, where, sub, today }) => {
   const { t } = useConsoleText();
   const timing = useTiming();
   const d = diseaseOf(c.disease);
   const { s, e } = span(c);
   const live = s <= today && e >= today;
   return (
-    <Link className="cs-camp" to={to} style={{ "--t": d.tint, "--c": d.colour }}>
+    <Link className="cs-camp" to={to} state={state} style={{ "--t": d.tint, "--c": d.colour }}>
         <span className="cs-camp-top">
           <span className="cs-camp-dz">
             <DiseaseIcon k={c.disease} size={16} />

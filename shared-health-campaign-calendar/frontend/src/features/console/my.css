@@ -59,15 +59,19 @@
 /* the cards */
 .my-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 20px; margin: 0; padding: 0; list-style: none; }
 .my-grid > li { display: flex; }
-.my-card { display: flex; flex-direction: column; width: 100%; overflow: hidden; border: 1px solid #d6d5d4; border-radius: 12px; background: #fff; transition: box-shadow 0.15s ease, border-color 0.15s ease; }
+.my-card { position: relative; display: flex; flex-direction: column; width: 100%; overflow: hidden; border: 1px solid #d6d5d4; border-radius: 12px; background: #fff; transition: box-shadow 0.15s ease, border-color 0.15s ease; }
 .my-card:hover { border-color: var(--c); box-shadow: 0 6px 18px rgb(16 24 40 / 0.1); }
 .my-card-band { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 72px; padding: 14px 16px; background: var(--t); border-bottom: 3px solid var(--c); }
 .my-card-disease { font-size: 16px; font-weight: 700; color: var(--c); }
 .my-card-body { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 16px; }
-.my-card-name { font-size: 18px; font-weight: 700; color: #363636; }
+.my-card-name { font-size: 18px; font-weight: 700; color: #363636; text-decoration: none; overflow-wrap: anywhere; }
+.my-card-name::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.my-card:hover .my-card-name, .my-t-name:hover { text-decoration: underline; }
+.my-card-name:focus-visible { outline: none; }
+.my-card-name:focus-visible::after { outline: 3px solid #0b4b66; outline-offset: -3px; }
 .my-card-line { font-size: 14px; color: #505a5f; }
 .my-card-src { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; color: #363636; }
-.my-card-foot { display: flex; padding: 12px 16px; border-top: 1px solid #eee; }
+.my-card-foot { position: relative; z-index: 1; display: flex; padding: 12px 16px; border-top: 1px solid #eee; }
 
 /* dialogs: why, and edit */
 .rs-dlg { width: min(560px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 12px; color: #363636; font-family: "Roboto", sans-serif; box-shadow: 0 16px 48px rgb(0 0 0 / 0.2); }

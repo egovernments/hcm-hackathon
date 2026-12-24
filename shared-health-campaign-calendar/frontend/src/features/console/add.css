@@ -3,7 +3,7 @@
    className. Wrappers around components set only their width, gap or margin. */
 
 /* The page sits on grey, edge to edge, inside the console's (white) content area. */
-.cs-main:has(.ac-page) { background: #f5f5f5; }
+.cs-main:has(.ac-page) { background: #f5f5f5; padding-bottom: 48px; }
 .ac-page { display: flex; flex-direction: column; margin-top: -8px; }
 .ac-top { margin: 0 0 16px; }
 
@@ -45,7 +45,7 @@
 .ac-box-lead { margin: -10px 0 0; font-size: 14px; line-height: 1.4; color: #505a5f; }
 
 /* Start: the three ways */
-.ac-ways { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.ac-ways { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .ac-ways > .ac-err { grid-column: 1 / -1; }
 .ac-way { position: relative; width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; padding: 20px; border: 1px solid #d6d5d4; border-radius: 8px; background: #fff; text-align: left; cursor: pointer; }
 .ac-way:hover { border-color: #c84c0e; box-shadow: 0 4px 14px rgba(200, 76, 14, 0.12); }
@@ -57,7 +57,6 @@
 .ac-way-art { display: flex; align-items: center; gap: 8px; height: 48px; }
 .ac-way-ic { width: 48px; height: 48px; border-radius: 8px; display: grid; place-items: center; background: #fbeee8; color: #c84c0e; }
 .ac-way.is-on .ac-way-ic { background: #c84c0e; color: #fff; }
-.ac-way.is-file .ac-way-ic { border-radius: 50%; background: #e4f2ea; color: #175c39; }
 .ac-way-logo { height: 48px; min-width: 48px; box-sizing: border-box; padding: 0 8px; display: grid; place-items: center; border: 1px solid #e5e5e5; border-radius: 8px; background: #fff; }
 .ac-way-text { display: flex; flex-direction: column; gap: 4px; }
 .ac-way-text strong { font: 700 18px/1.3 Roboto, sans-serif; color: #0b4b66; }
@@ -137,6 +136,43 @@
 .ac-levels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 24px; max-width: 680px; }
 .ac-ms { min-width: 0; }
 
+/* Answers as cards: diseases, campaign types, lengths */
+.ac-cards > .ac-err { margin: 6px 0 0; }
+.ac-cards-in { display: grid; gap: 16px; margin-top: 12px; }
+.is-disease > .ac-cards-in { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.is-type > .ac-cards-in { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.is-length > .ac-cards-in { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 0; }
+.ac-pick { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid #d6d5d4; border-radius: 10px; background: #fff; cursor: pointer; }
+.ac-pick:hover { border-color: #c84c0e; }
+.ac-pick.is-on { border-color: #c84c0e; box-shadow: inset 0 0 0 1px #c84c0e; background: #fff8f5; }
+.ac-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ac-pick.is-off { border-color: #d6d5d4; background: #f0f0f0; cursor: not-allowed; }
+.ac-pick.is-off .ac-pick-name { color: #6b6b6b; }
+.ac-pick:has(input:focus-visible) { outline: 3px solid #0b4b66; outline-offset: 2px; }
+.ac-pick-name { font: 700 16px/1.3 Roboto, sans-serif; color: #0b4b66; min-width: 0; overflow-wrap: break-word; }
+.ac-pick-hint { display: block; margin-top: 2px; font-size: 14px; font-weight: 400; line-height: 1.4; color: #505a5f; }
+.ac-pick-tick { flex: 0 0 auto; width: 20px; height: 20px; margin-left: auto; box-sizing: border-box; border: 2px solid #787878; border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.ac-pick.is-on .ac-pick-tick { border-color: #c84c0e; background: #c84c0e; }
+.is-disease .ac-pick { flex-direction: column; justify-content: center; text-align: center; min-height: 148px; padding: 24px 12px 20px; }
+.is-disease .ac-pick-tick { position: absolute; top: 12px; right: 12px; margin: 0; }
+.ac-pick-ic { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; color: var(--dz); background: var(--dz-tint); }
+.is-length .ac-pick { justify-content: center; text-align: center; padding: 18px 8px; }
+.is-length .ac-pick-tick { display: none; }
+.ac-length { max-width: 560px; }
+.ac-ends { margin: 0; min-height: 24px; font-size: 16px; font-weight: 500; color: #00703c; }
+
+/* Before signing in: no side nav, and what comes next */
+.cs.is-guest .cs-main { min-height: calc(100vh - 60px); }
+.cs.is-guest .ac-page { width: 100%; max-width: 1280px; margin-inline: auto; }
+.ac-next { margin: 0; font-size: 16px; line-height: 1.5; color: #505a5f; }
+
+/* The parts of the last screen */
+.ac-part { display: flex; flex-direction: column; gap: 16px; padding-top: 24px; border-top: 1px solid #e5e5e5; }
+.ac-part:first-child { padding-top: 0; border-top: 0; }
+.ac-part > h2:not(.digit-button-label) { margin: 0; font: 700 20px/1.3 Roboto, sans-serif; color: #0b4b66; }
+.ac-part > .ac-desc { margin-top: -10px; font-size: 16px; line-height: 1.5; max-width: 760px; }
+.ac-part > .ac-field { max-width: 720px; }
+
 /* Stage tiles */
 .ac-stages { display: flex; flex-wrap: wrap; gap: 20px; }
 .ac-stages > .ac-err { flex: 1 0 100%; }
@@ -171,39 +207,51 @@
 @keyframes ac-side-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .ac-side li { animation: none; } }
 
-/* The bar at the bottom: Back on the left, Continue or Publish on the right (prototype .cg-bar). Pinned to the
-   bottom of the screen across the content area, beside the console's side nav (248px wide). */
-.ac-bar { position: fixed; left: 248px; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 16px clamp(24px, 4vw, 56px); background: #fff; border-top: 1px solid #d6d5d4; box-shadow: 0 -4px 16px rgb(16 24 40 / 0.06); }
+/* The card's own buttons: Back on the left, Continue or Publish on the right. On a card taller than the screen they
+   stay in view at the bottom while it scrolls. The negative margins let the white reach the card's edges. */
+.ac-bar { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 32px -44px -36px; padding: 20px 44px; border-top: 1px solid #e5e5e5; border-radius: 0 0 20px 20px; background: #fff; }
 .ac-bar-end { display: flex; flex-wrap: wrap; gap: 12px; }
 
 /* Overlap popup: the content inside DIGIT's PopUp */
 .ma:focus { outline: none; }
-/* DIGIT centres an alert popup; here everything starts at the left, as on the other screens. */
-.digit-popup-wrapper.alert:has(.ma) .digit-popup-alert-content.with-shadow { align-items: flex-start; }
-.digit-popup-wrapper.alert:has(.ma) .digit-popup-alert-heading, .digit-popup-wrapper.alert:has(.ma) .digit-popup-alert-message { width: 100%; padding-inline: 0; text-align: left; line-height: 1.4; }
+/* DIGIT centres the alert's icon, heading and message, as the prototype does; these are the prototype's sizes and
+   colours for the heading and message, on our own spans inside them. */
+.ma-title { display: block; font: 700 24px/1.17 Roboto, sans-serif; color: #0b4b66; }
+.ma-lead { display: block; max-width: 520px; margin: 0 auto; font: 500 16px/1.4 Roboto, sans-serif; color: #363636; }
 .digit-popup-wrapper .ma { text-align: left; }
+/* The prototype hands the bar, table and to-do box to PopUp one by one, so DIGIT's own gap sits between them; ours
+   come in one wrapper, which takes the same gap from DIGIT's children wrap (24px desktop, less on smaller screens). */
+.ma-alert { display: flex; flex-direction: column; gap: inherit; }
 .ma-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ma-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.ma-bar { margin: 0 0 12px; padding: 12px 16px; border: 1px solid #d6d5d4; border-radius: 4px; background: #fafafa; font-size: 15px; font-weight: 700; line-height: 1.4; color: #a33e0b; }
-.ma-cmp { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; line-height: 1.4; border: 1px solid #d6d5d4; }
-.ma-cmp th, .ma-cmp td { padding: 10px 12px; text-align: left; vertical-align: middle; border: 1px solid #d6d5d4; overflow-wrap: anywhere; color: #363636; }
+.ma-bar { margin: 0 0 16px; padding: 8px 12px; border: 1px solid #8db8a3; border-radius: 20px; background: #e5f1ec; text-align: center; font: 700 16px/22px Roboto, sans-serif; color: #1f5e3f; }
+.ma-cmp { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; line-height: 19px; border: 1px solid #d6d5d4; }
+.ma-cmp th, .ma-cmp td { padding: 10px 12px; text-align: left; vertical-align: middle; border: 1px solid #d6d5d4; overflow-wrap: anywhere; color: #363636; font-size: 14px; line-height: 19px; }
 .ma-cmp thead th { background: #f3f3f3; color: #0b4b66; font-weight: 700; }
-.ma-cmp thead th:nth-child(1) { width: 22%; }
-.ma-cmp thead th:nth-child(4) { width: 26%; }
+.ma-cmp thead th:nth-child(1) { width: 20%; }
+.ma-cmp thead th:nth-child(2), .ma-cmp thead th:nth-child(3) { width: 28%; }
+.ma-cmp thead th:nth-child(4) { width: 24%; }
 .ma-cmp tbody th { font-weight: 500; color: #505a5f; }
 .ma-cmp tr.ma-r-same td:nth-child(2), .ma-cmp tr.ma-r-same td:nth-child(3) { background: #fff5f3; }
 .ma-cmp tr.ma-r-part td:nth-child(2), .ma-cmp tr.ma-r-part td:nth-child(3) { background: #fffaeb; }
-.ma-x { position: absolute; top: 12px; right: 12px; z-index: 2; }
+/* The cross sits in a 40px square 12px in from the corner, as in the prototype; the button is centred in it. */
+.ma-x { position: absolute; top: 12px; right: 12px; z-index: 2; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; }
 .ma-them { border: 1px solid #d6d5d4; background: #fff; text-align: left; }
-.ma-them-head { display: flex; flex-direction: column; gap: 2px; padding: 16px; border-bottom: 1px solid #d6d5d4; background: #fafafa; }
+.ma-them-head { display: flex; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid #d6d5d4; background: #fafafa; }
 .ma-them-head strong { font: 700 18px/1.3 Roboto, sans-serif; color: #0b4b66; }
-.ma-them-head span { font-size: 14px; color: #505a5f; }
+/* The badge's own styles are in the public calendar's stylesheet, which this page may not have loaded. */
+.ma-them-head .hcal-logo { display: grid; place-items: center; flex: none; width: 60px; height: 48px; box-sizing: border-box; padding: 4px; overflow: hidden; border: 1px solid #d6d5d4; border-radius: 6px; background: #fff; font: 700 14px/1 Roboto, sans-serif; color: #0b4b66; }
+.ma-them-head .hcal-logo img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.ma-them-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ma-them-head > div > span { font-size: 14px; color: #505a5f; }
 .ma-dl { margin: 0; padding: 0 16px; }
 .ma-dl > div { display: grid; grid-template-columns: 160px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e5e5e5; }
 .ma-dl > div:last-child { border-bottom: 0; }
 .ma-dl dt { font-size: 14px; font-weight: 500; color: #505a5f; }
 .ma-dl dd { margin: 0; font-size: 14px; color: #363636; overflow-wrap: anywhere; }
 .ma-todo { margin-top: 16px; }
+.ma-todo ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 20px; list-style: disc; font-size: 14px; line-height: 19px; color: #363636; }
+.ma-todo li { display: list-item; list-style: disc; }
 .ma-free { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }
 .ma-free h3, .ma-free > div:first-of-type { flex: 1 1 100%; margin: 0; }
 .ma-free h3 { font: 700 16px/1.4 Roboto, sans-serif; color: #0b4b66; }
@@ -219,11 +267,9 @@
   .ac-side { position: static; }
   .ac-stepper-wrap { margin: -24px -18px 0; padding: 20px 18px 12px; }
 }
-@media (max-width: 900px) {
-  .ac-bar { left: 0; }
-}
 @media (max-width: 720px) {
   .ac-card { padding: 24px 18px; }
+  .ac-bar { margin: 24px -18px -24px; padding: 16px 18px; }
   .ac-grid, .ac-plats { grid-template-columns: 1fr; }
   .ac-way { flex-direction: column; align-items: flex-start; }
   .ac-stage { flex-basis: 100%; }
@@ -233,10 +279,37 @@
   .ac-ev-row > .ac-x { grid-column: 2; grid-row: 1; }
   .ac-ev-row > .ac-ev-field:not(:first-child) { grid-column: 1 / -1; }
 }
+
+/* Send a Message (prototype my.css .ma-msg-*, .ma-ck, .ma-ok) */
+.ma-msg { text-align: left; }
+.ma-msg-box { padding: 12px 16px; border: 1px solid #d6d5d4; border-left-width: 4px; font-size: 14px; color: #363636; }
+.ma-msg-box.is-strong { border-color: #b91900; background: #fff5f3; }
+.ma-msg-box.is-good { border-color: #b36b00; background: #fffaeb; }
+.ma-msg-box strong { display: block; margin-bottom: 4px; }
+.ma-msg-box ul { margin: 0; padding-left: 20px; list-style: disc; }
+.ma-msg-box li { list-style: disc; line-height: 1.5; }
+.ma-msg-label { display: block; margin: 16px 0 6px; font-size: 16px; font-weight: 500; color: #363636; }
+.ma-note-in { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #505a5f; background: #fff; font: 16px/1.4 Roboto, sans-serif; color: #363636; resize: vertical; }
+.ma-note-in:focus { outline: 2px solid #0b4b66; outline-offset: 1px; }
+.ma-consent { margin: 16px 0 0; padding: 0; border: 0; display: grid; gap: 12px; }
+.ma-ck { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.4; color: #363636; cursor: pointer; }
+.ma-ck input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #c84c0e; }
+.ma-msg-err { margin: 12px 0 0; font-size: 14px; font-weight: 500; color: #b91900; }
+.ma-note { margin: 12px 0 0; font-size: 14px; line-height: 1.4; color: #505a5f; text-align: left; }
+.ma-ok-body { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 8px 16px; text-align: center; }
+.ma-ok-body h2:not(.digit-button-label) { margin: 0; font: 700 24px/1.2 Roboto, sans-serif; color: #00703c; }
+.ma-ok-body p { margin: 0; font-size: 16px; line-height: 1.4; color: #363636; }
+.ma-ok-ic { color: #00703c; line-height: 0; }
 /* On a phone the four columns keep their words whole. */
 @media (max-width: 480px) {
   .ma-cmp { font-size: 12px; }
   .ma-cmp th, .ma-cmp td { padding: 8px 4px; font-size: 12px; }
   .ma-cmp thead th:nth-child(n) { width: 25%; }
   .ma-cmp td:last-child * { padding-inline: 2px; font-size: 12px; }
+}
+/* The answer cards on smaller screens */
+@media (max-width: 1100px) { .is-length > .ac-cards-in { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .is-disease > .ac-cards-in { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .is-type > .ac-cards-in { grid-template-columns: minmax(0, 1fr); }
 }

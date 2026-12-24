@@ -81,19 +81,12 @@ server {
         proxy_read_timeout 60s;
     }
 
-    # Kalenda's usage dashboard: /kalenda/dashboard/x -> ${ASSISTANT_SERVICE_URL}/usage/x (access code needed).
-    # Its page loads shared files from /assistant/... and ../assistant/...; they are rewritten to /kalenda/...
-    # so they come through the route above.
+    # Kalenda's usage dashboard: /kalenda/dashboard/x -> ${ASSISTANT_SERVICE_URL}/assistant/usage/x (access code needed).
+    # Its page loads shared files from ../, which is the route above.
     location = /kalenda/dashboard { return 301 /kalenda/dashboard/; }
     location /kalenda/dashboard/ {
-        proxy_pass ${ASSISTANT_SERVICE_URL}/usage/;
-        proxy_redirect /usage/ /kalenda/dashboard/;
-        proxy_set_header Accept-Encoding "";   # the rewrite needs uncompressed answers
-        sub_filter_types text/css application/javascript text/javascript;
-        sub_filter_once off;
-        sub_filter '../assistant/' '/kalenda/';
-        sub_filter "'/assistant/" "'/kalenda/";
-        sub_filter '"/assistant/' '"/kalenda/';
+        proxy_pass ${ASSISTANT_SERVICE_URL}/assistant/usage/;
+        proxy_redirect /assistant/usage/ /kalenda/dashboard/;
         proxy_read_timeout 60s;
     }
 

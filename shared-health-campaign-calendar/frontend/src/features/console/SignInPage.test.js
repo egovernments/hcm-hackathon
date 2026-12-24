@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import SignInPage from "./SignInPage";
+import { clearDraft, saveDraft } from "./draftStore";
 import { readGoogleReturn, startGoogleSignIn } from "./googleSignIn";
 import { getToken, setToken } from "./session";
 import { ME_KEY } from "./useConsole";
@@ -74,6 +75,12 @@ describe("SignInPage", () => {
     expect(document.title).toBe("SHCC_CS_SIGN_IN_TITLE · SHCC_APP_TITLE");
   });
 
+  it("goes to the public calendar from the logo", () => {
+    renderAt(<SignInPage />, { path: "/sign-in" });
+    fireEvent.click(screen.getByRole("link", { name: "SHCC_CS_LOGO_LINK" }));
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+  });
+
   it("goes home with Back when the sign-in page was opened directly", () => {
     renderAt(<SignInPage />, { path: "/sign-in" });
     fireEvent.click(screen.getByRole("button", { name: "SHCC_BACK" }));
@@ -140,6 +147,18 @@ describe("SignInPage", () => {
     const { queryClient } = await backFromGoogle({ idToken: "id-token", from: "/my/add" });
     expect(queryClient.getQueryData(ME_KEY)).toBeNull();
     expect(screen.getByTestId("where")).toHaveTextContent("/my/add");
+  });
+
+  it("says the campaign started before signing in is kept, and returns to it", () => {
+    withClientId();
+    saveDraft({ start: "2099-03-01" });
+    renderAt(<SignInPage />, { path: "/sign-in" });
+    expect(screen.getByText("SHCC_CS_SIGN_IN_LEAD_DRAFT")).toBeInTheDocument();
+    fireEvent.click(button());
+    expect(startGoogleSignIn).toHaveBeenCalledWith({ clientId: "client-1", from: "/my/add" });
+    fireEvent.click(screen.getByRole("button", { name: "SHCC_BACK" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/add");
+    clearDraft();
   });
 
   it("says when the service has sign-in off", async () => {

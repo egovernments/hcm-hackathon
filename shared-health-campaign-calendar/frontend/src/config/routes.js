@@ -6,6 +6,8 @@ export const ROUTES = Object.freeze({
   ALL: "/all",
   CAMPAIGN: "/campaigns/:campaignId",
   PRIVACY: "/privacy",
+  // Start adding a campaign: the first questions, before signing in.
+  ADD: "/add",
   // Old address of the calendar; sends people home.
   CALENDAR: "/calendar-view",
 

@@ -1,11 +1,12 @@
 /**
  * The frame of every Add Campaign screen (design prototype Connect.tsx): the breadcrumb, one white card with the
- * stepper (adding manually), the heading and the lead, the form, an optional summary beside it, and the bar
- * pinned to the bottom with Back on the left and the main action on the right. Each new screen moves focus to
+ * stepper (adding manually), the heading and the lead, the form, and at the card's bottom Back on the
+ * left and the main action on the right; an optional summary sits beside the card. Each new screen moves focus to
  * its heading.
  */
 import { useCallback, useEffect, useRef } from "react";
 import { BreadCrumb, Button, Toast } from "@egovernments/digit-ui-components";
+import ButtonBar from "../../components/ButtonBar";
 import { ROUTES } from "../../config/routes";
 import { useConsoleText } from "./useConsole";
 import "./add.css";
@@ -27,12 +28,14 @@ export const focusFirstError = (errors) => {
 /**
  * A labelled question: label (tied to the input by id when `labelFor`), a line of help, the control, its error.
  * A question that must be answered has a red asterisk (screen readers hear "required"); others say "(optional)".
+ * `plain`: neither, for a question that is only another way to answer the one next to it.
  */
 export const Field = ({
   id,
   label,
   desc,
   optional,
+  plain,
   error,
   labelFor = true,
   children,
@@ -43,7 +46,7 @@ export const Field = ({
       {label}
       {optional ? (
         <span className="ac-opt"> {t("SHCC_AC_OPTIONAL")}</span>
-      ) : (
+      ) : plain ? null : (
         <>
           <span className="ac-req" aria-hidden="true">
             {" *"}
@@ -119,6 +122,7 @@ const AddLayout = ({
   children,
   onBack,
   primary,
+  guest = false, // not signed in yet: no console to link to
 }) => {
   const { t } = useConsoleText();
   const heading = useRef(null);
@@ -130,14 +134,14 @@ const AddLayout = ({
 
   const crumbs = [
     {
-      internalLink: ROUTES.MY_HOME,
+      internalLink: guest ? ROUTES.HOME : ROUTES.MY_HOME,
       content: t("SHCC_AC_CRUMB_HOME"),
       show: true,
     },
     {
       internalLink: ROUTES.MY_CAMPAIGNS,
       content: t("SHCC_AC_CRUMB_MINE"),
-      show: true,
+      show: !guest,
     },
     { content: t("SHCC_AC_CRUMB_ADD"), show: true },
   ];
@@ -161,19 +165,19 @@ const AddLayout = ({
           >
             {children}
           </form>
+          <ButtonBar className="ac-bar">
+            <Button
+              variation="secondary"
+              size="medium"
+              icon="ArrowBack"
+              label={t("SHCC_AC_BACK")}
+              onClick={onBack}
+            />
+            <div className="ac-bar-end">{primary}</div>
+          </ButtonBar>
         </section>
         {aside}
       </div>
-      <footer className="ac-bar">
-        <Button
-          variation="secondary"
-          size="medium"
-          icon="ArrowBack"
-          label={t("SHCC_AC_BACK")}
-          onClick={onBack}
-        />
-        <div className="ac-bar-end">{primary}</div>
-      </footer>
     </div>
   );
 };

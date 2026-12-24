@@ -66,7 +66,10 @@ Run it locally, not on the sandbox. Calls that need a Google sign-in are tested 
 
 ## Deploy on the HCM sandbox
 
-The service needs its own Postgres (`calendar-db`); it reads `DB_URL`, never the sandbox's read-only `DATABASE_URL`.
+The service needs its own Postgres; it reads `DB_URL`, never the sandbox's read-only `DATABASE_URL`.
+
+Our live calendar uses `shared_calendar_db`, on the organisers' permanent database server (see `DEPLOY.md`). The steps below
+set up a separate database for a new copy; its data has no permanent disk.
 
 ```bash
 cd shared-health-campaign-calendar/Backend/campaign-calendar-service

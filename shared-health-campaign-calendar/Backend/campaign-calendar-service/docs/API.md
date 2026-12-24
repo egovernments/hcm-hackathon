@@ -51,18 +51,19 @@ already has. Unknown fields are ignored.
 | `boundaries[]` `{code, type}` **or** `areas[]` `{path}` | yes | HCM sends codes; partners send names, for example `{"path": ["Nigeria", "Plateau", "Jos North"]}`. Codes are looked up in the area list for `hierarchyType`. |
 | `hierarchyType` | with codes | for example `NIGERIA` or `ADMIN`; codes of the same place differ between hierarchies and clusters, names do not |
 | `stage` | no | The owner's answer before the campaign starts: `PLANNED` ("Planning": dates may still change) or `CONFIRMED` ("All planned", the default). Campaigns from HCM are always `CONFIRMED`. Ongoing and completed are worked out from the dates. A planned campaign has more room to change than a confirmed one. |
-| `seriesId` | no | rounds of one campaign share it and are never compared with each other (same owner only) |
+| `seriesId` | no | rounds of one campaign share it; they are not compared with each other unless they share a day (same source system and tenant only) |
 | `deliveryRules` (and their `cycles`) | no | accepted as HCM sends them and **ignored**. Only the campaign's start and end dates count. |
 | `id`, `sourceSystem` | on edit | leave the campaign itself out of the check; `sourceSystem` default `HCM` |
-| `tenantId` | no | kept as information only: it plays no part in the check |
+| `tenantId` | no | kept as information; in the check it only tells one source's `seriesId`s apart |
 | `ownerEmail` | no | who is emailed about this campaign's flags. **Never returned by any API**; shown only in flag emails, as the contact for the other team. Left out on sync: the saved one stays; `""` removes it. |
 | `tags`, `planUrl`, `organisationName` | no | free labels (at most 20 of 50 characters), a link to the full plan, the owner |
 
 **The rules, in order** (from the overlap rules sheet, "Flagged overlap cases"):
 
 1. Planned, confirmed or ongoing campaigns are compared; drafts, completed and cancelled ones are not.
-2. Rounds of one campaign (same owner, and the same `seriesId` or the same name) are never compared. The owner is
-   the organisation (else the source system and tenant). A campaign that is probably the same one entered twice
+2. Rounds of one campaign (the same `seriesId` from the same source system and tenant, on different days) are not
+   compared. Nothing else is left out: the organisation, the person who added a campaign and its name play no part,
+   so two campaigns of one organisation are compared like any others. A campaign that is probably the same one entered twice
    (same type, same areas and same dates, or a very similar name at overlapping dates) gets a
    `POSSIBLE_DUPLICATE` warning. A partner's own campaign added twice is refused (see `addToCalendar`).
 3. The two must share at least one area. Coarser campaigns are expanded to the areas under them.
@@ -112,6 +113,28 @@ listed only for the whole country count in every area of it.
 
 `explain=true` is still accepted so older callers keep working, but it adds nothing: the service writes no AI text for
 people to read. AI is used only inside the service, to match place names written differently (see the area list).
+
+### `POST /v1/clash/_message` (a partner writes to the other campaign's owner; sign-in needed)
+
+```json
+{"RequestInfo": {}, "CampaignDetails": {...as sent to _check...},
+ "Message": {"otherCampaignId": "<otherCampaign.id>", "note": "Shall we share teams?", "shareCampaign": true, "shareContact": true}}
+```
+
+Answers `202` `{"status": "QUEUED", "organisationName"}`; the email goes out within seconds and an answer to it goes to
+the partner (Reply-To). The overlap is worked out again here, so a message can only go to a campaign that really
+matches. Show the button only when the result's `otherCampaign.contactable` is `true`; the owner's address is never given.
+
+| Refused with | When |
+|---|---|
+| `401 SIGN_IN_REQUIRED` | not signed in |
+| `400 CONSENT_REQUIRED` | `shareCampaign` or `shareContact` is not `true` |
+| `400 INVALID_MESSAGE` | no `otherCampaignId`, a `note` over 1000 characters, or the partner's own campaign |
+| `400 NOT_OVERLAPPING` | the campaign does not match (any more) |
+| `409 NO_CONTACT` | its owner gave no email or stopped emails about it |
+| `409 ALREADY_MESSAGED` | this partner already wrote about that campaign today |
+| `429 TOO_MANY_MESSAGES` | more than 10 messages from this partner today |
+| `503 MESSAGES_OFF` | email is switched off |
 
 ### `POST /v1/campaign/addToCalendar` (after HCM creates a campaign)
 
@@ -277,8 +300,11 @@ is no sign-up, and it is reset from time to time). Give the server's address onl
 Its programs are health programs, not campaigns, so most need a type. Use dates from 1 Dec 2026 to 31 Mar 2027 (its
 events are in that range). The demo's country, Sierra Leone, is in the default countries, so its provinces and districts
 are loaded from OpenStreetMap at start; DHIS2's district names ("Bo") match them, so its campaigns get country
-`sierra leone` and are compared with HCM's and partners' campaigns there. Set the partner's organisation in their
-profile (`POST /v1/auth/me`) first: it is the campaign's "run by".
+`sierra leone` and are compared with HCM's and partners' campaigns there.
+
+A campaign pulled in from a platform is shown as run by that platform (`organisationName: "DHIS2"`, and no partner
+logo) in every answer, calendar file and email. The organisation of the partner who pulled it in is still stored, only
+to recognise the same campaign added twice. It does not show who added it.
 
 ### `POST /v1/campaign/_search`
 
@@ -435,6 +461,7 @@ Rules 9 and 10 of the overlap rules sheet, and the brief's "at least one notific
 | Both owners (`ownerEmail`) | Their own percentages, the suggestion, the other team's contact, the calendar file | **once when a flag starts**, for each campaign's **best match only** (highest score, then the other campaign still being planned, then the one that starts sooner). Other matches are not listed; when the best one clears, the next best is sent. One email per owner address across all their campaigns |
 | Both owners | "Now a strong match" | only when a good match becomes strong |
 | Both owners | A reminder | **once**, in the morning, when the earlier campaign starts within 7 days (`CALENDAR_REMINDER_DAYS_BEFORE`) |
+| The other campaign's owner | A partner's message: their own words, their campaign and their contact (`POST /v1/clash/_message`) | when the partner sends it, after agreeing to share both |
 | Nobody | - | when a flag clears. A flag that clears and comes back is news again. |
 | People signed up for a place | Flags whose shared areas are in that place; new campaigns there (with the calendar file) | when they happen |
 
