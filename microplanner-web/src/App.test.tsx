@@ -19,27 +19,17 @@ describe("the steps of a plan", () => {
 
   it.each<[MicroplanStatus, string, string[]]>([
     ["draft", "files screen", ["Files"]],
-    ["mapping_review", "columns screen", ["Files"]],
-    ["issue_review", "first plan screen", ["Files", "Plan", "Review", "Finish"]],
-    ["final", "finish screen", ["Files", "Plan", "Review", "Finish"]],
+    ["mapping_review", "columns screen", ["Files", "Columns", "Places"]],
+    ["issue_review", "first plan screen", ["Files", "Columns", "Places", "Plan", "Review", "Finish"]],
+    ["final", "finish screen", ["Files", "Columns", "Places", "Plan", "Review", "Finish"]],
   ])("%s", async (status, opens, usable) => {
     vi.spyOn(api, "microplan").mockResolvedValue(makePlan({ status }));
     window.location.hash = "/p/mp_test";
     render(<App />);
     expect(await screen.findByText(opens)).toBeInTheDocument();
     const steps = [...screen.getByRole("navigation", { name: "Progress" }).querySelectorAll("button")];
-    expect(steps).toHaveLength(4);
-    expect(steps.filter((b) => !b.disabled).map((b) => b.getAttribute("aria-label"))).toEqual(usable);
-  });
-
-  it("shows the pages of the first stage, and which of them can be used", async () => {
-    vi.spyOn(api, "microplan").mockResolvedValue(makePlan({ status: "draft" }));
-    window.location.hash = "/p/mp_test";
-    render(<App />);
-    const pages = await screen.findByRole("navigation", { name: "Pages of this stage" });
-    const buttons = [...pages.querySelectorAll("button")];
-    expect(buttons.map((b) => b.textContent)).toEqual(["Files", "Columns", "Places"]);
-    expect(buttons.map((b) => b.disabled)).toEqual([false, true, true]);
+    expect(steps).toHaveLength(7);
+    expect(steps.filter((b) => !b.disabled).map((b) => b.textContent)).toEqual(usable);
   });
 
   it.each([

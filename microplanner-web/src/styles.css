@@ -329,73 +329,41 @@ div.f .hint {
   border-left: 1px solid var(--line);
   color: var(--muted);
 }
-.stages {
+.steps {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.stage {
-  display: flex;
-  align-items: center;
   gap: 10px;
-  min-height: 52px;
-  padding: 6px 16px 6px 12px;
+  padding: 0 32px 12px;
+}
+.steps .p {
+  flex: 1 1 0;
+  min-width: 0;
   border: 0;
-  border-radius: 10px;
   background: none;
+  padding: 0;
   text-align: left;
-  font-weight: 600;
-  line-height: 1.25;
+  font-size: 14px;
 }
-.stage:disabled {
+.steps .p:disabled {
   cursor: default;
-  color: var(--muted);
 }
-.stage:hover:not(:disabled, .now) {
-  background: var(--bg);
+.steps .p .line {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line);
+  margin-bottom: 8px;
 }
-.stage.now {
-  background: var(--blue-soft);
-}
-.stage .mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border: 2px solid var(--field);
-  border-radius: 50%;
-  font-size: 13px;
-  color: #fff;
-}
-.stage.now .mark {
-  border: 6px solid var(--blue);
-}
-.stage.done .mark {
-  border-color: var(--green);
+.steps .p.done .line {
   background: var(--green);
 }
-/* A row of its own under the stages, also under "Save & exit" */
-.pages {
-  order: 1;
-  flex: 1 0 100%;
-  display: flex;
-  gap: 24px;
-  margin: 0 -32px -8px;
-  padding: 0 32px;
-  border-top: 1px solid var(--line-soft);
+.steps .p.now .line {
+  background: var(--blue);
 }
-.pages .q {
-  border-bottom: 3px solid transparent;
-}
-.pages .q[aria-current="page"] {
-  border-bottom-color: var(--blue);
+.steps .p.now {
   color: var(--ink);
+  font-weight: 700;
 }
-.pages .q:disabled {
+.steps .p:not(.now) {
   color: var(--muted);
-  font-weight: 400;
-  cursor: default;
 }
 main {
   width: 100%;

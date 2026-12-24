@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "./api/client";
 import type { MasterData, Microplan } from "./api/types";
 import { PlanMasterData } from "./components/Currency";
-import { Stages } from "./components/Stages";
 import { ErrorNote, Spinner } from "./components/ui";
 import { Columns } from "./screens/Columns";
 import { Files } from "./screens/Files";
@@ -15,7 +14,7 @@ import { Review } from "./screens/review/Review";
 import { Setup } from "./screens/Setup";
 import { MasterDataPage } from "./screens/masterData/MasterDataPage";
 import { TryPage } from "./screens/try/TryPage";
-import { go, readHash, type Route, type Step } from "./route";
+import { go, readHash, STEPS, type Route, type Step } from "./route";
 
 /** Where a plan opens: the first step that still needs the user. */
 function firstStep(plan: Microplan): Step {
@@ -87,9 +86,6 @@ export function App() {
             Smart Microplanner
           </button>
           {plan && planId && <span className="plan">{plan.name}</span>}
-          {(route.page === "new" || step || (route.page === "try" && plan)) && (
-            <Stages plan={plan} current={route.page === "new" ? "setup" : step} open={open} />
-          )}
           <div className="grow" />
           {route.page !== "home" && (
             <button className="q" onClick={() => go({ page: "home" })}>
@@ -97,6 +93,27 @@ export function App() {
             </button>
           )}
         </div>
+        {(route.page === "new" || step || (route.page === "try" && plan)) && (
+          <nav className="steps" aria-label="Progress">
+            {STEPS.map((s, index) => {
+              const current = route.page === "new" ? "setup" : step;
+              const currentIndex = STEPS.findIndex((x) => x.step === current);
+              const usable = s.step !== "setup" && open.has(s.step) && planId;
+              return (
+                <button
+                  key={s.step}
+                  className={`p ${s.step === current ? "now" : index < currentIndex ? "done" : ""}`}
+                  disabled={!usable}
+                  aria-current={s.step === current ? "step" : undefined}
+                  onClick={() => planId && s.step !== "setup" && go({ page: "plan", id: planId, step: s.step })}
+                >
+                  <div className="line" />
+                  {s.name}
+                </button>
+              );
+            })}
+          </nav>
+        )}
       </header>
       <PlanMasterData.Provider value={masterData}>
         <main>

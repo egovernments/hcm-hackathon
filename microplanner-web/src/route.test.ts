@@ -7,7 +7,7 @@ describe("routes", () => {
     ["#/new", { page: "new" }],
     ["#/p/mp_1/plan", { page: "plan", id: "mp_1", step: "plan" }],
     ["#/p/mp_1/review", { page: "plan", id: "mp_1", step: "review" }],
-    // The names of before the four stages: old links still open the right page.
+    // Names the steps had before: old links still open the right page.
     ["#/p/mp_1/suggestions", { page: "plan", id: "mp_1", step: "review" }],
     ["#/p/mp_1/decisions", { page: "plan", id: "mp_1", step: "review" }],
     ["#/p/mp_1/check", { page: "plan", id: "mp_1", step: "finish" }],

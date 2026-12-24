@@ -16,7 +16,7 @@ export type Route =
   | { page: "masterData" }
   | { page: "try"; id: string; from: Step | null };
 
-/** Every page of a plan, in order. The header shows them as four stages. */
+/** Every page of a plan, in order, as the bar in the header shows them. */
 export const STEPS: { step: Step | "setup"; name: string }[] = [
   { step: "setup", name: "Set up" },
   { step: "files", name: "Files" },
@@ -25,19 +25,6 @@ export const STEPS: { step: Step | "setup"; name: string }[] = [
   { step: "plan", name: "Plan" },
   { step: "review", name: "Review" },
   { step: "finish", name: "Finish" },
-];
-
-export interface Stage {
-  name: string;
-  steps: (Step | "setup")[];
-}
-
-/** What the user sees as the way through: getting the files right is one stage, whatever pages it takes. */
-export const STAGES: Stage[] = [
-  { name: "Files", steps: ["setup", "files", "columns", "places"] },
-  { name: "Plan", steps: ["plan"] },
-  { name: "Review", steps: ["review"] },
-  { name: "Finish", steps: ["finish"] },
 ];
 
 export function stepName(step: Step): string {
