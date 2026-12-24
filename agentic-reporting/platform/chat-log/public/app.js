@@ -1,6 +1,8 @@
 // Shows what /chat-log/api/ answers. Everything goes in as text, never as HTML.
+import { read, write } from "./address.js";
 const $ = (id) => document.getElementById(id), form = $("filter"), LIMIT = 25;
-let offset = 0;
+let { offset, open, ...chosen } = read(location.search); for (const [k, v] of Object.entries(chosen)) form.elements[k].value = v;
+const remember = () => history.replaceState(null, "", location.pathname + write({ ...Object.fromEntries(new FormData(form)), offset, open }));
 const el = (tag, kids = [], more = {}) => { const e = Object.assign(document.createElement(tag), more); e.append(...[kids].flat().map((k) => (k instanceof Node ? k : String(k)))); return e; };
 const cell = (v, n) => el("td", v, n ? { className: "n" } : {});
 const usd = (v) => `$${v.toFixed(v < 0.995 ? 3 : 2)}`, secs = (v) => `${v.toFixed(1)} s`, num = (v) => v.toLocaleString("en"), when = (at) => new Date(at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
@@ -20,11 +22,13 @@ function detail(d, t) {
 function row(t, columns) {
   const b = el("button", "Open", { type: "button" }), more = el("tr", cell(""), { className: "open", hidden: true }), box = more.firstChild; box.colSpan = columns;
   b.setAttribute("aria-expanded", "false");
-  b.onclick = async () => {
+  const toggle = async () => {
     more.hidden = !more.hidden; b.textContent = more.hidden ? "Open" : "Close"; b.setAttribute("aria-expanded", String(!more.hidden));
     if (more.hidden || box.childElementCount) return;
     box.textContent = "Loading"; try { box.replaceChildren(...detail(await get(`turns/${encodeURIComponent(t.id)}`), t)); } catch (e) { box.textContent = e.message; }
   };
+  b.onclick = () => { open = more.hidden ? t.id : open === t.id ? "" : open; remember(); toggle(); };
+  if (open === t.id) toggle();
   return [el("tr", [cell(when(t.at)), cell(t.role ? `${t.person} (${t.role})` : t.person), cell((RESULT[t.result] ?? t.result) + (t.failed ? `, ${t.failed} failed model ${t.failed === 1 ? "call" : "calls"}` : "")), cell(t.looked || "None recorded", 1), cell(secs(t.seconds), 1), cell(usd(t.usd), 1), cell(b)]), more];
 }
 async function show() {
@@ -39,6 +43,6 @@ async function show() {
     $("newer").hidden = !d.page.prev; $("older").hidden = !d.page.next;
   } catch (e) { $("total").textContent = e.message; }
 }
-form.onsubmit = (e) => { e.preventDefault(); offset = 0; show(); };
-$("newer").onclick = () => { offset = Math.max(0, offset - LIMIT); show(); }; $("older").onclick = () => { offset += LIMIT; show(); };
+form.onsubmit = (e) => { e.preventDefault(); offset = 0; open = ""; remember(); show(); };
+$("newer").onclick = () => { offset = Math.max(0, offset - LIMIT); open = ""; remember(); show(); }; $("older").onclick = () => { offset += LIMIT; open = ""; remember(); show(); };
 show();

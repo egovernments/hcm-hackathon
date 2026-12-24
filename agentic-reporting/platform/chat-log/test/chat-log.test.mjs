@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { makeServer } from "../server.mjs";
+import { read, write } from "../public/address.js";
 
 const dir = mkdtempSync(path.join(tmpdir(), "chat-log-")), now = () => new Date("2026-12-24T10:00:00Z"), J = (l) => l.map((x) => JSON.stringify(x)).join("\n") + "\n{broken\n";
 const turn = (at, user, id, why = "finished", more = {}) => ({ at, user, action: "assistant-turn", outcome: why === "error" ? "refused" : "ok", detail: JSON.stringify({ turn: id, why, usd: 9, cards: 1, withheld: 2, ...more }) });
@@ -38,7 +39,7 @@ before(async () => {
 });
 after(() => { server.close(); app.close(); });
 const get = (what, role = "national", o = {}) => fetch(`${base}/chat-log/${what}`, { redirect: "manual", ...o, headers: { ...(role ? { cookie: `other=1; hcm_app_443=${role}; hcm_tenant=ONE` } : {}), ...o.headers } });
-const ALL = ["", "app.js", "page.css", "tokens.css", "api/turns", "api/turns/t2", "extra/"];
+const ALL = ["", "app.js", "address.js", "page.css", "tokens.css", "api/turns", "api/turns/t2", "extra/"];
 
 test("every address is for the national role alone", async () => {
   for (const a of ALL) {
@@ -83,6 +84,12 @@ test("a place is shown only when the campaign's list has it, and nothing somebod
 test("when the audit can't look people up, the page says so; an empty answer is only a number", async () => {
   assert.equal((await (await get("api/turns")).json()).notes.names, undefined);
   peopleAway = true; try { const d = await (await get("api/turns")).json(); assert.match(d.notes.names, /can't be looked up/); assert.equal(d.turns[1].person, "Person 1"); } finally { peopleAway = false; }
+});
+test("the address holds dates, result, page of the list and the opened answer, also on the way through the sign-in", async () => {
+  const at = "?from=2026-12-23&to=2026-12-24&result=error&offset=25&open=t_1-a"; assert.equal(write(read(at)), at); assert.equal(write(read("")), "");
+  assert.equal(write(read("?from=x&to=2026-1-1&result=<b>&offset=-1&open=a/b&next=//other.example")), "");
+  const next = async (s) => new URL((await get(s, null)).headers.get("location"), "http://x").searchParams.get("next");
+  assert.equal(await next(at), `/chat-log/${at}`); assert.equal(await next("?open=a/b&x=1"), "/chat-log/"); assert.equal(await next(""), "/chat-log/");
 });
 test("without a file that adds pages, ours works alone", async () => {
   const alone = makeServer({ app: "http://127.0.0.1:1", state: dir, from: "2026-12-23", now }), at = await listen(alone), r = await fetch(`${at}/chat-log/extra/`, { redirect: "manual" }); alone.close();

@@ -8,10 +8,11 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { between, listed, opened, page, placesShown, readRecords, todayAgainst } from "./records.mjs";
+import * as address from "./public/address.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), SHARED = path.join(HERE, "../../ui/shared"), AT = "/chat-log/";
 const JS = "text/javascript", CSS = "text/css", HTML = "text/html";
-const FILES = { "": ["public/index.html", HTML], "app.js": ["public/app.js", JS], "page.css": ["public/page.css", CSS] };
+const FILES = { "": ["public/index.html", HTML], "app.js": ["public/app.js", JS], "address.js": ["public/address.js", JS], "page.css": ["public/page.css", CSS] };
 const COOKIE = /(?:^|;\s*)(hcm_app_443=[^;\s]+)/;
 export const NOTES = {
   stored: "Questions and answers aren't stored, so they can't be shown here.",
@@ -61,7 +62,7 @@ export function makeServer({ app, state, settings, more, from, now = () => new D
     const rest = url.pathname.slice(AT.length), w = await who(req);
     if (w.status !== 200) {
       const isPage = rest === "" || Boolean(added?.pages.includes(rest));
-      if (w.status === 401 && isPage) return send(res, 302, "", HTML, { head: { location: `/auth/login?${new URLSearchParams({ next: AT + rest })}` } });
+      if (w.status === 401 && isPage) return send(res, 302, "", HTML, { head: { location: `/auth/login?${new URLSearchParams({ next: AT + rest + (rest === "" ? address.write(address.read(url.search)) : "") })}` } });
       return isPage ? send(res, w.status, WORDS[w.status], "text/plain") : send(res, w.status, { error: WORDS[w.status] });
     }
     if (Object.hasOwn(FILES, rest)) return send(res, 200, readFileSync(path.join(HERE, FILES[rest][0])), FILES[rest][1]);
