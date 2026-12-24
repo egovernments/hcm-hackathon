@@ -7,6 +7,7 @@
 //   GET  /read/campaigns.json and the two files again, for anyone who looks there
 // Who is asking comes from access.mjs' headers when they are there, else from the page's own cookie. The sharing service (8515) says
 // what that person may open and which area is theirs; the figures come from the data service (8510) and are cut to that area here.
+import { rightly, some } from "./none.mjs";
 import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -440,6 +441,8 @@ async function partsOf(report, r, p, upTo) {
   // Figures another tool brought were read with someone's own access. They show only to people whose area holds that person's.
   const w = await labels(r), seen0 = fit(report.sections.filter((s) => !s.data || mayRead(reach, r.list.find((x) => x.id === s.data.readBy), s.data.readBy, false)), { dates: report.dates, places: report.places ?? [] }, report.campaign.name, p, w.keys.has("facility")).map(withDay), seen = await byCommunity(seen0, now, r), said = seen.filter((s) => s.sentence?.reasonQuery), got = await results([...seen, ...said.map((s) => ({ query: { ...s.sentence.reasonQuery, filters: [...(s.sentence.reasonQuery.filters ?? []), ...(s.query.filters ?? [])], ...(s.query.time ? { time: s.query.time } : {}) } }))], now, r);
   const res = seen.map((s, i) => s.sentence && got[i]?.ok ? { ...got[i], reasons: got[seen.length + said.indexOf(s)]?.data?.rows ?? [] } : got[i]);
+  const good = r.me.role === "partner" ? [] : seen.map((s, i) => res[i]?.ok && !res[i].data?.rows?.length ? { i, ...rightly(s.query, (w.labels.get(s.query.dimension) ?? "place").toLowerCase()) } : null).filter((x) => x?.ask), full = good.length ? await results(good.map((x) => ({ query: x.ask })), now, r) : [];
+  good.forEach((x, k) => { if (full[k]?.ok && some(full[k].data?.rows)) res[x.i] = { ...res[x.i], none: x.say }; });
   // A row can open a report about that one place, for the same dates.
   const open = (o, name) => `/r/t_${encodeURIComponent(o.report)}?${new URLSearchParams({ campaign: report.campaign.id, [o.filter]: name, ...(o.range && report.dates ? report.dates : {}) })}`;
   return { seen, res, w: { ...w, open, change: !report.saved || ["own", "edit"].includes(report.right) } };

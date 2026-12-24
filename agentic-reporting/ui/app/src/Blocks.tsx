@@ -46,8 +46,9 @@ export function Refused({ data, onUse }: { data: Sectional; onUse?: (q: Query) =
     </div>
   );
 }
-export function NoRows({ section, spec }: { section: Section; spec: Spec }) {
+export function NoRows({ section, spec, none }: { section: Section; spec: Spec; none?: string }) {
   const pack = usePack(); const e = entityOf(pack, section.query); const t = section.query.time;
+  if (none && spec.audience !== "partner") return <div className="empty">{none}</div>;
   if (section.emptyText) return <div className="empty">{section.emptyText}</div>;
   const where = limitsOf([...spec.filters, ...(section.query.filters ?? [])]).map((f) => filterWords(pack, f)).join(" and ");
   return <div className="empty"><strong>Nothing recorded for these choices.</strong> No {low(e?.label ?? "records")}{where ? ` where ${where}` : ""}{t ? ` in ${periodWords(t)}` : ""}.</div>;
@@ -312,7 +313,7 @@ export function Body(p: BlockProps & { onQuery?: (q: Query) => void }) {
   // Right after "Table" or Undo the figures are still those of the other shape, and a line can't be drawn from a table's rows.
   if (!r || (data.query?.kind && data.query.kind !== s.query.kind)) return <div className={"skeleton " + s.show} aria-label="Reading the data" />;
   if (!r.ok) return <Refused data={data} onUse={p.onQuery} />;
-  if (!r.rows.length) return <NoRows section={s} spec={p.spec} />;
+  if (!r.rows.length) return <NoRows section={s} spec={p.spec} none={r.none} />;
   switch (s.show) {
     case "kpi": return <Kpi {...p} />;
     case "bar": return s.query.kind === "breakdown" ? <Bars {...p} /> : <Table {...p} />;

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { lines, pack as pack1, packBig, serve, warm } from "./files.mjs";
 import { lowActivityOf, lowNames, withRecords, withoutZeros } from "./missing.mjs";
+import { rightly, some } from "./none.mjs";
 import { door, passOn } from "./access.mjs";
 import { onward, ours } from "./ours.mjs";
 import { dataLabel } from "./label.mjs";
@@ -176,6 +177,7 @@ async function getData(who, q, urgent) {
     const r = await ask(who, q.kind === "points" ? { ...q, limit: undefined } : q, now, urgent);
     if (!r.ok) return { ok: false, code: r.kind === "refused" ? await meant(r) : "BUSY", error: r.error, nearest: r.nearest, key: r.key };
     const v = { ok: true, readAt: new Date().toISOString(), now, describes: r.describes, notes: r.data.notes, truncated: !!r.data.truncated, ...shape(q, r.data, meta, who), ...(r.data.silent ? { silent: r.data.silent.map(partOf(who, q.dimension, q)) } : {}), ...(r.data.low ? { low: r.data.low.map(partOf(who, q.dimension, q)) } : {}), ...blanks(q, r.data.rows, partOf(who, q.dimension, q)) };
+    const good = who.role !== "partner" && !r.data.rows?.length && rightly(q, (meta.catalogue.dimensions.find((d) => d.key === q.dimension)?.label ?? "place").toLowerCase()); if (good) { const a = await ask(who, good.ask, now, urgent); if (a.ok && some(a.data.rows)) v.none = good.say; }
     return q.kind === "points" ? byPlace(q, v, meta) : v;
   })().then((v) => { if (v.code !== "BUSY") { cache.set(k, { v, at: Date.now() }); if (cache.size > 3000) cache.delete(cache.keys().next().value); } return v; })
     .finally(() => pending.delete(k));

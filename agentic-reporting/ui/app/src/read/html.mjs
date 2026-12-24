@@ -68,7 +68,7 @@ export function part(s, res, { labels, formats, partner, open, change }) {
     if (s.sentence) return `<p class="rd-lead">${esc(toLook(anomalySentence(s.sentence, rows[0], res.reasons)))}</p>`;
     if (q.kind === "value") return `<p class="rd-figure">${got(rows[0] ?? {}, q.measure, rows[0]?.value ?? null)}</p>${more.length && rows[0] ? `<p class="rd-note">${note(rows[0])}</p>` : ""}`;
     if (q.kind === "rows") { const x = byDay(s, d.records ?? []); return (x.said ? `<p class="rd-quiet">${esc(x.said)}</p>` : "") + table(x.records, x.columns); }
-    if (!rows.length) return `<p class="rd-quiet">${partner ? HELD + "." : esc(s.emptyText || "No records.")}</p>`;
+    if (!rows.length) return `<p class="rd-quiet">${partner ? HELD + "." : esc(res.none || s.emptyText || "No records.")}</p>`;
     if (partner && q.kind !== "series") { const held = (r) => r.value === null || r.value === undefined || (f(q.measure) !== "percent" && r.value > 0 && r.value < 10); rows.sort((a, b) => held(a) - held(b) || (held(a) ? String(a.group).localeCompare(String(b.group)) : 0)); } // held back ones last, by name
     const small = (r) => partner && f(q.measure) !== "percent" && r.value > 0 && r.value < 10, max = f(q.measure) === "percent" ? 1 : Math.max(...rows.map((r) => r.value ?? 0));
     if (q.kind === "series" && !q.by) { const has = rows.filter((r) => r.value !== null), hi = has.reduce((a, r) => r.value > a.value ? r : a, has[0]), lo = has.reduce((a, r) => r.value < a.value ? r : a, has[0]), when = (r) => /^\d{4}-\d\d-\d\d/.test(r.group) ? DAY(r.group, false) : r.group;
