@@ -1,7 +1,7 @@
 import { BoundaryCode, HierarchyType } from "../config/models/brandedTypes";
 import { CampaignBoundary, SourceCampaign, VillageMapping } from "../config/models/integratedCampaign";
 
-/** From this confidence on, two villages of different hierarchies are taken as the same place. */
+/** From this confidence on, two villages of different hierarchies are surely the same place. Below it they are still merged, and noted. */
 export const SAME_VILLAGE_CONFIDENCE = 0.8;
 const LISTED_IN_ERRORS = 5;
 
@@ -10,6 +10,9 @@ interface RelationshipNode { code: string; boundaryType?: string; children?: Rel
 export type HierarchyTree = Map<BoundaryCode, { type?: string; parent: BoundaryCode | null }>;
 /** Code in a source's hierarchy → the same place in the merged campaign's hierarchy. */
 export type SameVillages = Map<BoundaryCode, BoundaryCode>;
+/** A pair named as the same village with a confidence under SAME_VILLAGE_CONFIDENCE. */
+export interface WeakMatch { boundaryCode: BoundaryCode; similarBoundaryCode: BoundaryCode; hierarchyType: HierarchyType; confidence: number }
+export interface VillagesRead { same: SameVillages; weak: WeakMatch[] }
 
 export function indexHierarchy(roots: RelationshipNode[]): HierarchyTree {
     const tree: HierarchyTree = new Map();
@@ -28,21 +31,25 @@ function listCodes(codes: string[]): string {
     return codes.slice(0, LISTED_IN_ERRORS).join(", ") + (more > 0 ? ` and ${more} more` : "");
 }
 
-/** The places of one other hierarchy named in similarVillage. Throws where a pair is unsure or not one to one. */
-export function readSameVillages(villages: VillageMapping[], hierarchyType: HierarchyType, tree: HierarchyTree): SameVillages {
+/**
+ * The places of one other hierarchy named in similarVillage. Throws where a pair is not one to one. A pair
+ * under SAME_VILLAGE_CONFIDENCE is read like any other and also returned in `weak`, for the caller to record.
+ */
+export function readSameVillages(villages: VillageMapping[], hierarchyType: HierarchyType, tree: HierarchyTree): VillagesRead {
     const same: SameVillages = new Map();
+    const weak: WeakMatch[] = [];
     const used = new Set<BoundaryCode>();
     for (const { boundaryCode, similarVillage } of villages) {
         for (const similar of similarVillage.filter(village => village.hierarchyType === hierarchyType)) {
             const pair = `${similar.boundaryCode} (${hierarchyType}) and ${boundaryCode}`;
-            if (similar.confidence < SAME_VILLAGE_CONFIDENCE) throw new Error(`${pair} match with a confidence of ${similar.confidence}; at least ${SAME_VILLAGE_CONFIDENCE} is needed to take them as the same village`);
             if (!tree.has(boundaryCode)) throw new Error(`the village ${boundaryCode} is not in the merged campaign's hierarchy`);
             if (used.has(boundaryCode) || same.has(similar.boundaryCode)) throw new Error(`${pair}: one of them is already matched to another village`);
             used.add(boundaryCode);
             same.set(similar.boundaryCode, boundaryCode);
+            if (similar.confidence < SAME_VILLAGE_CONFIDENCE) weak.push({ boundaryCode, similarBoundaryCode: similar.boundaryCode, hierarchyType, confidence: similar.confidence });
         }
     }
-    return same;
+    return { same, weak };
 }
 
 interface SelectedPlaces { matched: Map<BoundaryCode, boolean>; unmatched: CampaignBoundary[] }
@@ -77,6 +84,14 @@ function matchSelection(boundaries: CampaignBoundary[], same: SameVillages): Sel
 /** Whether the villages behind includeAllChildren have to be listed before the source can be moved. */
 export function needsVillages(source: SourceCampaign, same: SameVillages): boolean {
     return matchSelection(source.boundaries ?? [], same).unmatched.some(boundary => boundary.includeAllChildren);
+}
+
+/** One line per weak pair the source was moved by; a weak pair for a place it does not cover is left out. */
+export function noteWeakMatches(source: SourceCampaign, { same, weak }: VillagesRead): string[] {
+    const { matched } = matchSelection(source.boundaries ?? [], same);
+    return weak
+        .filter(pair => matched.has(pair.boundaryCode))
+        .map(pair => `${source.campaignNumber}: ${pair.similarBoundaryCode} (${pair.hierarchyType}) is merged into ${pair.boundaryCode} on a match of ${pair.confidence}, under ${SAME_VILLAGE_CONFIDENCE}`);
 }
 
 /**

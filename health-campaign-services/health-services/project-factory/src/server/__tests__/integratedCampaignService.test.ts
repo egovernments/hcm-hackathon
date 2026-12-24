@@ -166,9 +166,24 @@ describe('mergeSourceCampaigns', () => {
             campaigns['CMP-N'].boundaries.push(...list(['H06'], 'H_AREA_1'));
             expect(await failure(given())).toMatch(/1 of the places CMP-N covers in HEALTH have no similar village in ADMIN: H06/);
         });
-        it('refuses an unsure match, and different hierarchies without any villages', async () => {
+        it('merges on a match under 0.8 and records it in the notes', async () => {
             const unsure = { boundaryCode: 'A03', similarVillage: [{ hierarchyType: 'HEALTH', boundaryCode: 'H03', confidence: 0.68 }] };
-            expect(await failure(given({ villages: [...villages, unsure] }))).toMatch(/confidence of 0.68/);
+            campaigns['CMP-N'].boundaries.push(...list(['H03'], 'H_AREA_1'));
+            const merged = await merge(given({ villages: [...villages, unsure] }));
+            expect(merged.additionalDetails.integratedCampaign.notes).toContain('CMP-N: H03 (HEALTH) is merged into A03 on a match of 0.68, under 0.8');
+            const tasks = resolveBoundaryTasks(merged, merged.boundaries).get('A03' as any);
+            expect(tasks?.map(task => task.code)).toEqual(['POLIO', 'NETS']);
+        });
+        it('notes nothing for a sure match, or for a weak one the source does not cover', async () => {
+            const unused = { boundaryCode: 'A03', similarVillage: [{ hierarchyType: 'HEALTH', boundaryCode: 'H03', confidence: 0.68 }] };
+            for (const extra of [{ villages }, { villages: [...villages, unused] }]) {
+                const { notes } = (await merge(given(extra))).additionalDetails.integratedCampaign;
+                expect(notes.filter((note: string) => note.includes('on a match of'))).toEqual([]);
+            }
+        });
+        it('refuses a village matched twice whatever the confidence, and different hierarchies without any villages', async () => {
+            const twice = { boundaryCode: 'A03', similarVillage: [{ hierarchyType: 'HEALTH', boundaryCode: 'H01', confidence: 0.3 }] };
+            expect(await failure(given({ villages: [...villages, twice] }))).toMatch(/already matched to another village/);
             expect(await failure()).toMatch(/different boundary hierarchies: ADMIN, HEALTH; name the same villages/);
         });
         it('can use the hierarchy the merged campaign asks for', async () => {

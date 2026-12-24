@@ -1,5 +1,5 @@
 import { campaignMergeSchema } from '../config/models/integratedCampaign';
-import { indexHierarchy, moveToHierarchy, needsVillages, readSameVillages } from '../utils/similarVillageUtils';
+import { indexHierarchy, moveToHierarchy, needsVillages, noteWeakMatches, readSameVillages } from '../utils/similarVillageUtils';
 
 const node = (code: string, boundaryType: string, ...children: any[]) => ({ code, boundaryType, children });
 const tree = indexHierarchy([node('ADM', 'STATE',
@@ -7,7 +7,8 @@ const tree = indexHierarchy([node('ADM', 'STATE',
     node('A_WARD_2', 'WARD', node('A03', 'VILLAGE')),
 )]);
 const village = (boundaryCode: string, code: string, confidence = 1, hierarchyType = 'HEALTH') => ({ boundaryCode, similarVillage: [{ hierarchyType, boundaryCode: code, confidence }] });
-const read = (...villages: any[]) => readSameVillages(villages as any, 'HEALTH' as any, tree);
+const readAll = (...villages: any[]) => readSameVillages(villages as any, 'HEALTH' as any, tree);
+const read = (...villages: any[]) => readAll(...villages).same;
 const source = (...boundaries: any[]): any => ({ campaignNumber: 'CMP-N', projectType: 'NETS', hierarchyType: 'HEALTH', boundaries });
 const health = (extra: any = {}) => [{ code: 'HLT', type: 'STATE' }, { code: 'H_AREA', type: 'HEALTH_AREA', parent: 'HLT', ...extra }];
 const move = (from: any, same: any) => moveToHierarchy(from, 'ADMIN' as any, same, tree);
@@ -18,15 +19,33 @@ describe('readSameVillages', () => {
         const same = read(village('A01', 'H01'), village('A02', 'S02', 1, 'SCHOOLS'));
         expect([...same]).toEqual([['H01', 'A01']]);
     });
-    it('accepts a confidence of 0.8 and refuses less', () => {
-        expect(read(village('A01', 'H01', 0.8)).size).toBe(1);
-        expect(() => read(village('A01', 'H01', 0.79))).toThrow(/confidence of 0.79; at least 0.8/);
+    it('reads a pair under 0.8 like any other, and returns it as weak', () => {
+        expect(readAll(village('A01', 'H01', 0.8))).toEqual({ same: new Map([['H01', 'A01']]), weak: [] });
+        const { same, weak } = readAll(village('A01', 'H01', 0.79), village('A02', 'H02', 0), village('A03', 'S03', 0.1, 'SCHOOLS'));
+        expect([...same]).toEqual([['H01', 'A01'], ['H02', 'A02']]);
+        expect(weak).toEqual([
+            { boundaryCode: 'A01', similarBoundaryCode: 'H01', hierarchyType: 'HEALTH', confidence: 0.79 },
+            { boundaryCode: 'A02', similarBoundaryCode: 'H02', hierarchyType: 'HEALTH', confidence: 0 },
+        ]);
     });
+    it('still refuses a weak pair that is matched twice', () =>
+        expect(() => read(village('A01', 'H01', 0.3), village('A02', 'H01', 0.3))).toThrow(/already matched/));
     it('refuses a village that is matched twice, on either side, or is not in the hierarchy', () => {
         expect(() => read(village('A01', 'H01'), village('A02', 'H01'))).toThrow(/already matched/);
         expect(() => read(village('A01', 'H01'), village('A01', 'H02'))).toThrow(/already matched/);
         expect(() => read(village('NOWHERE', 'H01'))).toThrow(/NOWHERE is not in the merged/);
     });
+});
+
+describe('noteWeakMatches', () => {
+    const selected = [{ code: 'H01', type: 'VILLAGE', parent: 'H_AREA' }, { code: 'H02', type: 'VILLAGE', parent: 'H_AREA' }];
+
+    it('writes one line for each weak pair the source was moved by', () => {
+        const pairs = readAll(village('A01', 'H01', 0.68), village('A02', 'H02', 0.9), village('A03', 'H03', 0.4));
+        expect(noteWeakMatches(source(...health(), ...selected), pairs)).toEqual(['CMP-N: H01 (HEALTH) is merged into A01 on a match of 0.68, under 0.8']);
+    });
+    it('writes nothing when every pair used is sure', () =>
+        expect(noteWeakMatches(source(...health(), ...selected), readAll(village('A01', 'H01'), village('A02', 'H02', 0.8)))).toEqual([]));
 });
 
 describe('moveToHierarchy', () => {
