@@ -14,7 +14,7 @@ Everything shown runs on made-up data. Nothing here has been run on a phone agai
 | Anish Sharma | `anishEgov` | Shared campaign calendar |
 | Mithun Hegde | `mithunhegde-egov` | Integrated campaigns in project-factory and the field app |
 | Aaradhya Sahu | `aaradhya-egov` | Integrated campaigns, demo web app |
-| Kavi | `kavi-egov` | |
+| Kavi | `kavi-egov` | Problem statement, solution approach, implementation |
 
 Use cases: 07 Integrated Health Campaigns (main), 01 Shared Health Campaign Calendar.
 
