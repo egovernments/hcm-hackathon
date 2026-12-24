@@ -29,6 +29,7 @@ class ScheduleTimingTests {
 
     static final ScheduleTiming TIMING = new ScheduleTiming();
     static final Instant NOW = Instant.parse("2026-12-23T10:00:00Z");
+    static final LocalDate CREATED = LocalDate.parse("2026-12-23");
 
     static ScheduleParameters daily(String time) {
         return new ScheduleParameters().timeOfDay(time);
@@ -261,33 +262,57 @@ class ScheduleTimingTests {
         LocalDate user = LocalDate.parse("2027-01-15");
         LocalDate campaign = LocalDate.parse("2027-01-31");
 
-        assertThat(ScheduleTiming.effectiveEnd(user, campaign)).contains(new EffectiveEnd(user, EndReasonEnum.USER));
-        assertThat(ScheduleTiming.effectiveEnd(null, campaign)).contains(new EffectiveEnd(campaign, EndReasonEnum.CAMPAIGN_END));
-        assertThat(ScheduleTiming.effectiveEnd(user, null)).contains(new EffectiveEnd(user, EndReasonEnum.USER));
-        assertThat(ScheduleTiming.effectiveEnd(null, null)).isEmpty();
+        assertThat(ScheduleTiming.effectiveEnd(user, campaign, CREATED)).contains(new EffectiveEnd(user, EndReasonEnum.USER));
+        assertThat(ScheduleTiming.effectiveEnd(null, campaign, CREATED)).contains(new EffectiveEnd(campaign, EndReasonEnum.CAMPAIGN_END));
+        assertThat(ScheduleTiming.effectiveEnd(user, null, CREATED)).contains(new EffectiveEnd(user, EndReasonEnum.USER));
+        assertThat(ScheduleTiming.effectiveEnd(null, null, CREATED)).isEmpty();
     }
 
     @Test
     void aCampaignShortenedBelowTheUserDateTakesOverAndATieKeepsTheUserDate() {
         LocalDate user = LocalDate.parse("2027-01-31");
 
-        assertThat(ScheduleTiming.effectiveEnd(user, LocalDate.parse("2027-01-20"))).contains(new EffectiveEnd(LocalDate.parse("2027-01-20"), EndReasonEnum.CAMPAIGN_END));
-        assertThat(ScheduleTiming.effectiveEnd(user, user)).contains(new EffectiveEnd(user, EndReasonEnum.USER));
+        assertThat(ScheduleTiming.effectiveEnd(user, LocalDate.parse("2027-01-20"), CREATED)).contains(new EffectiveEnd(LocalDate.parse("2027-01-20"), EndReasonEnum.CAMPAIGN_END));
+        assertThat(ScheduleTiming.effectiveEnd(user, user, CREATED)).contains(new EffectiveEnd(user, EndReasonEnum.USER));
     }
 
     @Test
     void aUserEndDateAfterTheCampaignEndIsRefusedWithInvalidRequest() {
         LocalDate campaign = LocalDate.parse("2027-01-31");
 
-        assertThatThrownBy(() -> ScheduleTiming.checkUserEndDate(LocalDate.parse("2027-02-01"), campaign)).isInstanceOf(ReportException.class).satisfies(e -> {
+        assertThatThrownBy(() -> ScheduleTiming.checkUserEndDate(LocalDate.parse("2027-02-01"), campaign, CREATED, 30)).isInstanceOf(ReportException.class).satisfies(e -> {
             ReportException refused = (ReportException) e;
             assertThat(refused.code()).isEqualTo(ErrorCode.INVALID_REQUEST);
             assertThat(refused.params()).containsEntry("field", "schedule.endDate").containsEntry("campaignEndDate", "2027-01-31");
         });
-        ScheduleTiming.checkUserEndDate(campaign, campaign);
-        ScheduleTiming.checkUserEndDate(LocalDate.parse("2027-01-01"), campaign);
-        ScheduleTiming.checkUserEndDate(null, campaign);
-        ScheduleTiming.checkUserEndDate(LocalDate.parse("2030-01-01"), null);
+        ScheduleTiming.checkUserEndDate(campaign, campaign, CREATED, 30);
+        ScheduleTiming.checkUserEndDate(LocalDate.parse("2027-01-01"), campaign, CREATED, 30);
+        ScheduleTiming.checkUserEndDate(null, campaign, CREATED, 30);
+        ScheduleTiming.checkUserEndDate(LocalDate.parse("2030-01-01"), null, CREATED, 30);
+    }
+
+    @Test
+    void afterTheCampaignEndedTheUserDateIsNeededAndLimited() {
+        LocalDate ended = CREATED.minusDays(1);
+
+        for (LocalDate refusedDate : new LocalDate[] {null, CREATED.plusDays(31)}) {
+            assertThatThrownBy(() -> ScheduleTiming.checkUserEndDate(refusedDate, ended, CREATED, 30))
+                    .isInstanceOfSatisfying(ReportException.class, e -> {
+                        assertThat(e.code()).isEqualTo(ErrorCode.INVALID_REQUEST);
+                        assertThat(e.params()).containsEntry("field", "schedule.endDate").containsEntry("campaignEndDate", ended.toString())
+                                .containsEntry("latestEndDate", "2027-01-22");
+                    });
+        }
+        ScheduleTiming.checkUserEndDate(CREATED.plusDays(30), ended, CREATED, 30);
+        ScheduleTiming.checkUserEndDate(null, CREATED, CREATED, 30);
+    }
+
+    @Test
+    void theUserDateEndsAScheduleMadeAfterTheCampaignEnded() {
+        LocalDate user = CREATED.plusDays(10);
+
+        assertThat(ScheduleTiming.effectiveEnd(user, CREATED.minusDays(1), CREATED)).contains(new EffectiveEnd(user, EndReasonEnum.USER));
+        assertThat(ScheduleTiming.effectiveEnd(user, CREATED, CREATED)).contains(new EffectiveEnd(CREATED, EndReasonEnum.CAMPAIGN_END));
     }
 
     @ParameterizedTest(name = "end {0} in {1}: run {2} past end = {3}")

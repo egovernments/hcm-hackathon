@@ -41,6 +41,12 @@ class SummaryWordingTests {
     }
 
     @Test
+    void chatterThatRepeatsTheNumbersKeepsTheTemplate() {
+        assertThat(worded("I see 12 rows and 62.50%. What should I do with them?")).isSameAs(TEMPLATE);
+        assertThat(worded("Noted: 12, 62.50%.")).isSameAs(TEMPLATE);
+    }
+
+    @Test
     void oneSentenceIsNotSentToTheModel() {
         LlmPort llm = mock(LlmPort.class);
         when(llm.available()).thenReturn(true);

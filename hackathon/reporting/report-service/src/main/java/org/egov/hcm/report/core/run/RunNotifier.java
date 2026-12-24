@@ -44,7 +44,7 @@ public class RunNotifier {
             Optional<Schedule> schedule = Optional.ofNullable(run.scheduleId()).flatMap(id -> schedules.find(id, tenantId));
             List<String> channels = schedule.map(Schedule::channels).orElse(null);
             if (RunStatus.COMPLETED.getValue().equals(run.status())) {
-                ready(run, run.owner(), channels);
+                quietly("run", runId, () -> ready(run, run.owner(), channels));
                 schedule.map(Schedule::recipients).orElse(List.of()).stream().filter(r -> !r.equals(run.owner())).distinct()
                         .forEach(recipient -> quietly("run", runId, () -> scheduled(run, recipient, channels)));
             } else if (RunStatus.FAILED.getValue().equals(run.status())) {
