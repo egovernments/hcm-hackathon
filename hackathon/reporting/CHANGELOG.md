@@ -4,6 +4,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Create screen
+- No file type is chosen for the user any more: a report is created or scheduled only after they pick one.
+- My reports shows each report's file type.
+- Fixed: the screen offered PDF for up to 500 rows whatever the service allowed; it now uses the service's limit.
+
 ### Contract for the next features
 - Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.
 - The context answer carries `campaignNumber`, so a page can open the right campaign.

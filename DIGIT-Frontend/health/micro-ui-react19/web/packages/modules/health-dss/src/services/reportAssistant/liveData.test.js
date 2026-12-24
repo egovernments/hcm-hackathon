@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { RA } from "../../configs/reportAssistant/keys";
-import { datesOf, previewRows, runToJob, toSchedule } from "./liveData";
+import { datesOf, previewRows, runToJob, scheduleToJob, toSchedule } from "./liveData";
 
 test("a period becomes dates, and the whole campaign none", () => {
   const now = new Date(2026, 11, 23, 12);
@@ -35,4 +35,9 @@ test("a weekly schedule names its weekday and end date", () => {
 test("made-up area codes in a preview read as words", () => {
   const preview = { columns: [{ code: "boundary" }, { code: "name" }], sampleRows: [["BND_ADMINISTRATIVE_POST_2", "SAMPLE_PRODUCT_NAME_1"]] };
   expect(previewRows(preview)).toEqual([{ boundary: "Administrative post 2", name: "Product name 1" }]);
+});
+
+test("a schedule shows the file type it will make", () => {
+  expect(scheduleToJob({ id: "s", templateCode: "A", type: "DAILY", spec: { format: "CSV" } }, {}).format).toBe("CSV");
+  expect(scheduleToJob({ id: "s", templateCode: "A", type: "DAILY" }, {}).format).toBeUndefined();
 });

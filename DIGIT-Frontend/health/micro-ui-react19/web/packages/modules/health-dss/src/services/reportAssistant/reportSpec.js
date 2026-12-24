@@ -50,6 +50,9 @@ export const withColumns = (spec, template, columns) => ({
   }),
 });
 
+/** The most rows the service puts in one file of this type; undefined when it names no limit. */
+export const rowLimitOf = (context, format) => context.limits?.rowLimits?.find((item) => item.format === format)?.rows;
+
 /** "HCM_REPORT_COLUMN_COVERAGE_PCT" reads "Coverage pct" while HCM has no message for it. */
 export const readable = (code = "") => {
   const words = code
