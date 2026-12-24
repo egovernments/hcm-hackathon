@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import en from "../../configs/reportAssistant/en.json";
 import fr from "../../configs/reportAssistant/fr.json";
 import pt from "../../configs/reportAssistant/pt.json";
-import { focusArea, headline, usageLines, worthShowing } from "./insights";
+import { focusArea, headline, summaryLine, usageLines, worthShowing } from "./insights";
 
 const client = (children) => ({
   boundaries: async ({ parentCode = "" }) => ({ boundaries: (children[parentCode] || []).map((code) => ({ code })) }),
@@ -29,6 +29,37 @@ describe("insights", () => {
     );
     expect(found).toMatchObject({ figure: "2/8", share: 25, sentence: "State: 2 of 8" });
     expect(headline({ rule: "STOCK_RISK" }, () => "", String)).toEqual({});
+  });
+
+  it("sums the findings up in the words of the first one", () => {
+    const behind = { rule: "BOUNDARIES_BEHIND_TARGET", boundaryCode: "S", values: { behindCount: 7, areaCount: 20, expectedPct: 50 } };
+    const t = (key) => en[key] || key;
+    expect(summaryLine([behind, { rule: "STOCK_RISK" }], () => "State", t)).toBe("State: 7 of 20 areas are below 50% coverage");
+    expect(summaryLine([{ rule: "STOCK_RISK", titleCode: "HCM_INSIGHT_STOCK_RISK_TITLE" }], String, t)).toBe("Stock to watch");
+    expect(summaryLine([], String, t)).toBe("What others are using");
+  });
+
+  it.each([
+    ["en", en],
+    ["fr", fr],
+    ["pt", pt],
+  ])("words every finding of the service in %s", (_, texts) => {
+    const cards = [
+      { rule: "BOUNDARIES_BEHIND_TARGET", values: { behindCount: 2, areaCount: 8, expectedPct: 50 } },
+      { rule: "FORECAST_TO_TARGET", values: { forecastPct: 60, coveragePct: 40, daysLeft: 5 } },
+      { rule: "STOCK_RISK", values: { lowCount: 1, negativeCount: 2, balanceCount: 12, minDays: 7 } },
+    ].map((card) =>
+      headline(
+        { ...card, boundaryCode: "S" },
+        () => "State",
+        (key) => texts[key] || key
+      )
+    );
+    cards.forEach(({ caption, sentence }) => {
+      expect(sentence).toMatch(/^State/);
+      expect(`${caption} ${sentence}`).not.toMatch(/[{}]|HCM_|undefined/);
+    });
+    expect(cards[2]).toMatchObject({ figure: "3/12", share: 25 });
   });
 
   it("words what others ask for and leaves out a report without a name", () => {

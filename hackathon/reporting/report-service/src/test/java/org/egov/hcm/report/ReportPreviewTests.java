@@ -43,6 +43,17 @@ class ReportPreviewTests extends ReportFixture {
     }
 
     @Test
+    void listedValuesOfTheSampleRowsReadAsWords() throws Exception {
+        for (var words : Map.of("en_IN", List.of("Given", "Not eligible", "Referred", "Refused", "Closed household"),
+                "fr_FR", List.of("Administré", "Non éligible", "Référé", "Refusé", "Ménage fermé"),
+                "pt_MZ", List.of("Administrado", "Não elegível", "Encaminhado", "Recusou", "Casa fechada")).entrySet()) {
+            JsonNode rows = body(preview(NATIONAL, spec("locale", words.getKey(), "sheets", List.of(Map.of("key", "data", "columns",
+                    List.of("boundary", "administration_status"))))).andExpect(status().isOk())).at("/preview/sampleRows");
+            assertThat(rows.valueStream().map(row -> row.get(row.size() - 1).asString())).as(words.getKey()).containsExactlyElementsOf(words.getValue());
+        }
+    }
+
+    @Test
     void aRowFilterMustNameASelectedNumberColumn() throws Exception {
         preview(NATIONAL, spec("sheets", List.of(Map.of("key", "data", "columns", List.of("boundary", "cycle"),
                 "rowFilter", Map.of("column", "boundary", "op", "LT", "value", 1))))).andExpect(status().isBadRequest());

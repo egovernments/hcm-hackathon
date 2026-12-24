@@ -196,7 +196,7 @@ const ChatThread = ({
       if (action.action === "OPEN_REPORT") await onOpenReport(action.ref);
       if (action.action === "SAVE_TEMPLATE") {
         const code = message.preview?.spec?.templateCode;
-        await onSave(code ? labelOf(t, code) : t(RA.TITLE), spec);
+        await onSave(code ? labelOf(t, `HCM_REPORT_${code}_TITLE`) : t(RA.TITLE), spec);
         setDone(t(RA.CHAT_SAVED));
       }
     } catch (problem) {

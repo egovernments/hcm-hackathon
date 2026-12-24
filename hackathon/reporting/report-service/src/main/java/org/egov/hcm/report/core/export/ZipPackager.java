@@ -47,7 +47,7 @@ public final class ZipPackager {
     static String entryName(String requested) {
         String name = requested == null ? "" : requested;
         name = name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
-        name = FileNames.safe(name, 150);
+        name = FileNames.safe(name, FileNames.MAX_NAME);
         return name.isEmpty() ? "file" : name;
     }
 

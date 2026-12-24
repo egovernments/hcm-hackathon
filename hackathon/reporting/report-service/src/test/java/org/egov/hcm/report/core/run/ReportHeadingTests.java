@@ -7,6 +7,8 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
+import org.egov.hcm.report.adapter.configfile.ConfigFileAdapter;
+import org.egov.hcm.report.port.ConfigPort;
 import org.junit.jupiter.api.Test;
 
 class ReportHeadingTests {
@@ -14,6 +16,16 @@ class ReportHeadingTests {
     @Test
     void wordingIsUsedWhereThereIsSome() {
         assertThat(RunExecutor.label(Map.of("HCM_REPORT_COLUMN_USERNAME", "User"), "HCM_REPORT_COLUMN_USERNAME")).isEqualTo("User");
+    }
+
+    @Test
+    void onlyAListedValueOfTheColumnIsPutInWords() {
+        ConfigPort config = new ConfigFileAdapter("../../hcm_report_templates.json", "config/role-mapping.json", "config/limits.json", "config/boundary-hierarchy.json");
+        assertThat(RunExecutor.worded(config, "administration_status", "CLOSED_HOUSEHOLD", Map.of())).isEqualTo("Closed household");
+        assertThat(RunExecutor.worded(config, "administration_status", "NEW_CODE", Map.of())).isEqualTo("NEW_CODE");
+        assertThat(RunExecutor.worded(config, "administration_status", null, Map.of())).isNull();
+        assertThat(RunExecutor.worded(config, "reason", "CLOSED_HOUSEHOLD", Map.of())).isEqualTo("CLOSED_HOUSEHOLD");
+        assertThat(RunExecutor.worded(config, "no_such_column", 5, Map.of())).isEqualTo(5);
     }
 
     @Test

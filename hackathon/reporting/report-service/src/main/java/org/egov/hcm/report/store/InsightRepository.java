@@ -31,6 +31,9 @@ public class InsightRepository {
             int limit, int offset) {
     }
 
+    public record Place(String contextId, String boundaryCode) {
+    }
+
     private final JdbcClient jdbc;
     private final JsonMapper json;
 
@@ -89,9 +92,9 @@ public class InsightRepository {
         return new Page<>(items, total);
     }
 
-    public Optional<String> contextOf(UUID id, String tenantId) {
-        return jdbc.sql("SELECT context_id FROM insight WHERE id = :id AND tenant_id = :tenant")
-                .param("id", id).param("tenant", tenantId).query(String.class).optional();
+    public Optional<Place> placeOf(UUID id, String tenantId) {
+        return jdbc.sql("SELECT context_id, boundary_code FROM insight WHERE id = :id AND tenant_id = :tenant")
+                .param("id", id).param("tenant", tenantId).query((rs, row) -> new Place(rs.getString("context_id"), rs.getString("boundary_code"))).optional();
     }
 
     public void acknowledge(UUID id, UUID user, boolean mute, Instant at) {

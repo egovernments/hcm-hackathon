@@ -8,8 +8,8 @@ class ChatWordingTests {
 
     @Test
     void aLargeReportAsksTheUserToNarrowItDown() {
-        assertThat(ChatService.narrowDown(3328182, true)).isEqualTo("That is about 3,328,182 rows, which is too big to work with "
-                + "comfortably. Shall we narrow it down? Tell me a district or a date range, or create the full file anyway.");
-        assertThat(ChatService.narrowDown(5, false)).endsWith("Tell me a district or a date range.");
+        assertThat(ChatService.large("en_IN", 3328182)).contains("about 3,328,182 rows").contains("Do you need all of it?");
+        assertThat(ChatService.large("pt_MZ", 3328182)).contains("3.328.182 linhas");
+        assertThat(ChatService.large(null, 5)).contains("about 5 rows");
     }
 }

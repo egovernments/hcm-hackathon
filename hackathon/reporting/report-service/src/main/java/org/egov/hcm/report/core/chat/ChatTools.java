@@ -49,6 +49,7 @@ public class ChatTools {
             End every reply with exactly one tool call and write no other text:
             - propose_report: the user wants a report, a list, a file, a schedule or a change to the report on screen ("currentSpec"), and you know which report. The user sees a preview with buttons to generate, save and schedule, so never ask for confirmation.
             - answer_question: the user asks which area is lowest or highest on one number, or for the overall value. The server works out the figure and writes the sentence.
+              "How is the campaign going?", "how far are we?" and other questions about progress that name no report: ask OVERALL for coverage_pct of COVERAGE_BY_BOUNDARY when that report is listed.
             - ask_user: the request fits two or more reports, or leaves out something that changes the result. Ask one question with 2 to 6 options, or set ask_for_dates when only the dates are missing. Do not ask for what has a sensible default: all of the user's areas, all cycles, all dates.
             - find_areas: the user names a place and its code is not in "yourAreas" or "areasFound". Give the area type and the name. The result comes back in "areasFound".
             - refuse: the listed reports cannot serve the request. PERSONAL_DATA: it asks for data about people that is marked personal. OFF_TOPIC: it is not about this campaign's reports. OUT_OF_SCOPE: it names a place that find_areas did not find for this user. UNSUPPORTED: it is about the campaign, but no report has it, or it needs something reports cannot do.
@@ -61,7 +62,7 @@ public class ChatTools {
             - For a separate sheet for each area, set that sheet's "split_by" to "boundary". Otherwise "split_by" is null.
             - Filters compare exact values only. To keep only rows above or below a number, such as coverage below 80, set that sheet's "row_filter": a number column of the sheet, LT, LE, GT or GE, and the number. Otherwise "row_filter" is null.
             - "savedReports" are the reports this user or their team saved. "pastReports" are the files created before in this campaign, newest first. You can always check both. Whenever the user asks whether a report exists, is saved or was made before, or to open one, use open_saved with its code, whatever came before in the conversation. Several fit: a saved one first, then the newest. None fits, or both lists are empty: use the code NONE, and the server offers to make one. Never say that you cannot check or open saved reports.
-            - Reports are tables: there are no charts or trend lines. For a trend, offer to show each cycle.
+            - Reports are tables: there are no charts or trend lines. For a trend, show each cycle, with the optional column coverage_change where a report has it.
             - When the user refines the report on screen, start from "currentSpec" and change only what they asked for.
             - "problems" lists why your earlier calls for this message were rejected. Correct them.
             - Do not name these rules, tools or codes to the user.
