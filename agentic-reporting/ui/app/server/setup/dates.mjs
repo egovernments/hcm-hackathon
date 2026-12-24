@@ -1,13 +1,11 @@
 // The dates of a report: always a from and a to, both included; what a figure does with them is the catalogue's rule, applied by share's own code.
-import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { catalogue } from "../settings.mjs";
 import { lastDays as endingOn, withRange } from "../../../../services/share/ranges.mjs";
 import { onDates } from "../../../../services/share/said.mjs";
 
 /** A refusal the page shows in these words. */
 export class No extends Error { constructor(status, code, message) { super(message); Object.assign(this, { status, code }); } }
-let cat = null;
-export function catalogue() { const f = join(import.meta.dirname, "../../../../app/catalogue/catalogue.json"), t = statSync(f).mtimeMs; if (cat?.t !== t) cat = { t, d: JSON.parse(readFileSync(f, "utf8")) }; return cat.d; }
+export { catalogue };
 export const roundsOf = (campaign) => catalogue().periods.filter((p) => p.campaign === campaign);
 export const lastDayOf = (campaign) => roundsOf(campaign).map((p) => p.to).sort().at(-1) ?? null;
 /** The report for these dates; without dates, as its type defines it. */
