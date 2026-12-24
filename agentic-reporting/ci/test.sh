@@ -29,7 +29,7 @@ access)
   npm ci --prefix platform/access
   npm ci --prefix platform/storage              # the test of the stored files' safe copy uses its S3 package
   npm ci --prefix platform/identity/lib/node
-  node --test platform/access/test/*.test.mjs platform/door/test/tools.test.mjs platform/storage/test/opened.test.mjs platform/storage/test/decide.test.mjs platform/storage/test/server.test.mjs platform/warehouse/test/load.test.mjs platform/warehouse/test/refresh.test.mjs platform/warehouse/test/safe.test.mjs platform/storage/test/safe.test.mjs platform/warehouse/test/sql-rules.test.mjs platform/storage/test/tasks-rules.test.mjs platform/identity/lib/node/test/verify.test.mjs
+  node --test platform/access/test/*.test.mjs platform/door/test/tools.test.mjs platform/storage/test/opened.test.mjs platform/storage/test/decide.test.mjs platform/storage/test/server.test.mjs platform/warehouse/test/load.test.mjs platform/warehouse/test/refresh.test.mjs platform/warehouse/test/safe.test.mjs platform/warehouse/test/setup.test.mjs platform/storage/test/safe.test.mjs platform/warehouse/test/sql-rules.test.mjs platform/storage/test/tasks-rules.test.mjs platform/identity/lib/node/test/verify.test.mjs
   python_in platform/identity/lib/python
   (cd platform/identity/lib/python/test && ../.venv/bin/python -m unittest test_identity.Tokens) ;;
 share)

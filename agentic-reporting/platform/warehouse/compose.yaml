@@ -1,11 +1,11 @@
-# ClickHouse for the campaign warehouse. HTTP only, on the private network address. There is no `default` user.
-name: hack-warehouse
+# ClickHouse for the campaign warehouse. HTTP only, on this machine unless BIND says otherwise. There is no `default` user.
+name: hcm-reporting-warehouse
 services:
   clickhouse:
     image: clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
     restart: unless-stopped
-    env_file: .env                         # CH_ADMIN_SHA256, S3_READER_KEY, S3_READER_SECRET (the admin password itself is not passed in)
-    environment: { CLICKHOUSE_SKIP_USER_SETUP: "1", S3_DATASETS: "${S3_URL:-http://127.0.0.1:8522}/datasets/", S3_HOST: "${S3_HOST:-127.0.0.1}" }   # S3 as the container reaches it
+    env_file: .env                         # CH_ADMIN_SHA256, CH_UPLOADS_SHA256 (the passwords themselves are not passed in)
+    environment: { CLICKHOUSE_SKIP_USER_SETUP: "1", S3_DATASETS: "${S3_URL:-http://127.0.0.1:8522}/datasets/", S3_HOST: "${S3_HOST:-127.0.0.1}", S3_READER_KEY: "${S3_READER_KEY:-}", S3_READER_SECRET: "${S3_READER_SECRET:-}" }   # S3 as the container reaches it
     volumes:
       - data:/var/lib/clickhouse
       - ./server/config.xml:/etc/clickhouse-server/config.d/hack.xml:ro

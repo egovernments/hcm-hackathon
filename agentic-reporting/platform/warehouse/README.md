@@ -1,6 +1,6 @@
 # Warehouse: ClickHouse and the SQL page
 
-The campaign data in ClickHouse 25.8, loaded from the Parquet files in SeaweedFS. People run queries as themselves.
+The campaign data in ClickHouse 25.8. Every report reads it through the data service, and people run SQL queries as themselves.
 
 | What | Address |
 |---|---|
@@ -9,10 +9,12 @@ The campaign data in ClickHouse 25.8, loaded from the Parquet files in SeaweedFS
 
 ## Run
 
-    ./setup.sh                          # server, databases, limits (safe to repeat)
+    ./setup.sh figures                  # ClickHouse alone: all the reports need. ../../start.sh does this and the next step
+    node reporting.mjs FILE.duckdb      # the reports' tables, from a copy of app/data/reporting.duckdb (half a minute)
+    ./local.sh                          # instead of the container: the program `clickhouse`, on this machine only
+    ./setup.sh                          # also the sign-in for people who write SQL; set up ../storage first
     ./refresh.sh check [FILE]           # what new campaign data would change; changes nothing
     ./refresh.sh                        # check, export, load both databases, apply access, compare, test: about 45 minutes on a busy machine
-    node reporting.mjs FILE.duckdb      # the reports' tables, from a copy of app/data/reporting.duckdb
     node reporting.mjs back             # the reports' tables from before that
     node safe.mjs save FOLDER           # a safe copy of the databases; `check` compares, `restore` puts it back
     curl http://127.0.0.1:8524/ping  # health check; the page has /health
@@ -24,7 +26,9 @@ The campaign data in ClickHouse 25.8, loaded from the Parquet files in SeaweedFS
 
 ClickHouse holds the data twice: `campaign` for people and Superset, `reporting` for the reports. `refresh.sh` loads both from one copy of the file and ends red if either differs from it. `reporting.mjs` alone loads only the second. It builds them beside the old ones, compares the number of rows, and only then puts them in place. Phone numbers, dates of birth and names stay behind; an age band and "has a phone number" take their place.
 
-In this copy the data service (`platform/access`) still reads the DuckDB file. The version that reads `reporting` follows in a later push.
+The tables are defined in one place: the loader takes each column from the file and gives it its ClickHouse type (`shape` in `reporting.mjs`). A type it doesn't know stops the load, and the old data stays. It also makes the data service's two accounts: one only reads, the other may make tables in the database `serving` and nowhere else.
+
+To compare the running data service with the file: `node ../access/data-service/same-totals.mjs http://127.0.0.1:8535 ../../app/data/reporting.duckdb`.
 
 ## How a person signs in
 
