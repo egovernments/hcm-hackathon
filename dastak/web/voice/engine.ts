@@ -1,3 +1,5 @@
+import type { SoundKind } from './sounds.js';
+
 /** Same strings as `Command` in contracts/index.ts; contract-check.ts keeps them equal. */
 export type Command =
   | 'dastak'
@@ -115,4 +117,15 @@ export abstract class VoiceEngine {
    */
   abstract hush(): void;
   abstract playTone(kind: ToneKind): void;
+  /**
+   * A sound (#445), queued with the lines: it waits for the line before it to
+   * end, and the next line waits for it to end plus a short gap. Stops the tick.
+   */
+  abstract cue(kind: SoundKind): Promise<void>;
+  /**
+   * The processing tick: from 1 s on, every 1.5 s, never while a line or sound
+   * plays. Any line queued with speak(), a cue, hush() or stop() ends it.
+   */
+  abstract startTicking(): void;
+  abstract stopTicking(): void;
 }

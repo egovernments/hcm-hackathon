@@ -19,6 +19,24 @@ export {
   type VoiceEvents,
   type VoiceStatus,
 } from './engine.js';
+export {
+  SOUNDS_OFF,
+  SOUND_GAP_MS,
+  TICK_EVERY_MS,
+  TICK_FIRST_MS,
+  Ticker,
+  applySoundsParam,
+  effectiveSounds,
+  fetchSounds,
+  phoneStore,
+  readPhoneSounds,
+  readSounds,
+  soundMs,
+  writePhoneSounds,
+  type PhoneSounds,
+  type SoundKind,
+  type SoundSettings,
+} from './sounds.js';
 export { ATTEMPTS, END_MS, START_MS, SpeechQueue, sayWatched, type Spoken } from './speaker.js';
 export { DEFAULT_GATE, VoiceGate, type GateSettings } from './gate.js';
 export { findCommands, parseSegment, settledCommands, stripCommands } from './matcher.js';

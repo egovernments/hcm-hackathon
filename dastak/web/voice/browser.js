@@ -1,5 +1,6 @@
 import { SAMPLE_RATE } from './scribe.js';
 import { sayWatched } from './speaker.js';
+import { NOTE_GAP_S, SOUND_SHAPES, soundMs } from './sounds.js';
 import { FALLBACK_LANG, describeChoice, fetchSpeechLang, loadedVoices, pickVoice, } from './voices.js';
 export const DEFAULT_AUDIO = {
     noiseSuppression: true,
@@ -27,6 +28,23 @@ export function preferredMic(devices) {
 }
 /** Sentence by sentence: Chrome cuts off long utterances. */
 export const sentences = (text) => (text.match(/[^.!?]+(?:[.!?]+(?!\s|$)[^.!?]*)*[.!?]*/g) ?? []).map((s) => s.trim()).filter(Boolean);
+/** Plays notes one after another on `ctx`, with ramps to avoid clicks. */
+function playNotes(ctx, notes, wave, peak) {
+    let at = ctx.currentTime;
+    for (const [hz, seconds] of notes) {
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+        oscillator.type = wave;
+        oscillator.frequency.value = hz;
+        gain.gain.setValueAtTime(0, at);
+        gain.gain.linearRampToValueAtTime(peak, at + 0.01);
+        gain.gain.linearRampToValueAtTime(0, at + seconds);
+        oscillator.connect(gain).connect(ctx.destination);
+        oscillator.start(at);
+        oscillator.stop(at + seconds);
+        at += seconds + NOTE_GAP_S;
+    }
+}
 const TONES = {
     start: [[660, 0.12], [990, 0.12]],
     briefing_done: [[520, 0.3]],
@@ -245,20 +263,16 @@ export function browserEnv(audio = DEFAULT_AUDIO) {
         tone(kind) {
             const ctx = audioContext();
             void ctx.resume();
-            let at = ctx.currentTime;
-            for (const [hz, seconds] of TONES[kind]) {
-                const oscillator = ctx.createOscillator();
-                const gain = ctx.createGain();
-                oscillator.frequency.value = hz;
-                // Ramps avoid clicks.
-                gain.gain.setValueAtTime(0, at);
-                gain.gain.linearRampToValueAtTime(0.4, at + 0.01);
-                gain.gain.linearRampToValueAtTime(0, at + seconds);
-                oscillator.connect(gain).connect(ctx.destination);
-                oscillator.start(at);
-                oscillator.stop(at + seconds);
-                at += seconds + 0.02;
-            }
+            playNotes(ctx, TONES[kind], 'sine', 0.4);
+        },
+        // On the same AudioContext as the mic and the tones, which is already running:
+        // a sound takes no new audio focus from speech.
+        sound(kind) {
+            const ctx = audioContext();
+            void ctx.resume();
+            const { notes, wave, gain } = SOUND_SHAPES[kind];
+            playNotes(ctx, notes, wave, gain);
+            return soundMs(kind);
         },
         onMediaKey(press) {
             const session = navigator.mediaSession;

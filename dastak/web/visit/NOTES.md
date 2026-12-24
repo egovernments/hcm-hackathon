@@ -75,6 +75,17 @@ Start ─► idle ──"Dastak"──► checking ──possible match──►
   Voice errors are spoken at once.
 - Tones: `start` a visit opens; `briefing_done` at "Checking" and after a
   readback; `saved` after a confirm or skip.
+- Sounds (#445), each with its own switch (`deps.sounds`, see
+  `web/voice/NOTES.md`). `processing`: no "Checking"; the tick runs while the
+  state is `analysing` or `saving`, and done, confirm or any command during it
+  restart the tick instead of "Still checking/saving". The door check
+  (`checking`) keeps its spoken "Still checking". `saved`: the chime is queued
+  before "Saved" in place of the `saved` tone. `failed`: a buzz before
+  "Couldn't check", the server's "could not process", "Couldn't save" (and its
+  retry line), a 422 refusal, "No GPS fix" and every voice error such as
+  "Signal lost". All off: the lines and tones are exactly as before.
+- `?sounds=off` or `?sounds=on` on the link turns sounds off or back on for
+  this phone and is remembered; it can be combined with `?log=`.
 
 ## When speech fails
 
@@ -119,7 +130,7 @@ network or key.
 
 ## Status
 
-46 tests pass, including the confirm route on a revisit and idling after
+63 tests pass (7 of them for the sounds, #445), including the confirm route on a revisit and idling after
 each kind of close. On 23 Dec 2026 the real page also ran in desktop headless Chrome
 with a fake camera, speech service and speech output, against the real
 duplicate, confirm and skip routes on the fixture HCM client (`analyse` was
@@ -141,6 +152,9 @@ starts. It fails if any line was neither played nor marked unheard. Not part of
 commit's.
 
 ## Known issues
+
+- With the tick on, a save that is retried says the retry line (which ends the
+  tick) and then waits in silence until a command restarts the tick.
 
 - An open visit is held in memory. Reloading or closing the page loses it;
   there is no offline queue.

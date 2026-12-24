@@ -132,10 +132,28 @@ export interface SpeechVoiceConfig {
   lang: string;
 }
 
+/**
+ * Short sounds in the earphone (#445). `enabled` false, or the block absent,
+ * keeps the spoken lines only. Each sound can be turned off alone; a missing
+ * one counts as on. `processing` off brings back "Checking" and "Still
+ * checking/saving".
+ */
+export interface SoundsConfig {
+  enabled: boolean;
+  /** A soft tick while waiting for the brain or a save. */
+  processing?: boolean;
+  /** A rising chime before "Saved". */
+  saved?: boolean;
+  /** A falling low buzz before any spoken failure. */
+  failed?: boolean;
+}
+
 export interface TenantConfig {
   tenantId: string;
   /** Absent: the phone's default voice. */
   speechVoice?: SpeechVoiceConfig;
+  /** Absent: no sounds, spoken lines only. */
+  sounds?: SoundsConfig;
   /** HCM project this campaign runs under. Placeholder until read from HCM. */
   projectId: string;
   products: ProductConfig[];

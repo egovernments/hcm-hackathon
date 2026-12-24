@@ -2,6 +2,7 @@ import { VoiceEngine, type Command, type ToneKind, type VoiceStatus } from './en
 import { findCommands, parseSegment, partsAfter, settledCommands, type Part } from './matcher.js';
 import { audioMessage, readMessage, scribeUrl } from './scribe.js';
 import { SpeechQueue, type Spoken } from './speaker.js';
+import { SOUND_GAP_MS, Ticker, type SoundKind } from './sounds.js';
 import { VoiceGate } from './gate.js';
 import { trustCommitted, trustUncommitted, type ScoredWord } from './trust.js';
 
@@ -38,6 +39,8 @@ export interface VoiceEnv {
   say(text: string): Promise<Spoken | void>;
   hush(): void;
   tone(kind: ToneKind): void;
+  /** Starts a sound (#445) and returns how many milliseconds it lasts. */
+  sound(kind: SoundKind): number;
   onMediaKey(press: () => void): () => void;
   /** Called synchronously from start(), while the tap still counts as a gesture. */
   unlock(): void;
@@ -123,6 +126,13 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
   private status: VoiceStatus = 'stopped';
   private speaking = false;
   private mutedUntil = 0;
+  /** When the last line or sound in the queue finished (Date.now()). */
+  private quietSince = 0;
+  /** When the last sound ends (Date.now()). Lines wait for it, plus SOUND_GAP_MS. */
+  private soundUntil = 0;
+  /** When the last line finished, said or not (Date.now()). A sound waits SOUND_GAP_MS after it. */
+  private lineEnded = 0;
+  private readonly processing: Ticker;
   private lastCommand: Command | null = null;
   private pressedAt = -Infinity;
   private releaseMediaKey: (() => void) | undefined;
@@ -139,11 +149,20 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
     this.guards = Object.freeze({ ...DEFAULT_GUARDS, ...defined(guards) });
     this.gate = this.guards.gate ? new VoiceGate() : null;
     this.speaker = new SpeechQueue(
-      (text) => env.say(text),
+      async (text) => {
+        try {
+          return await env.say(text);
+        } finally {
+          this.lineEnded = Date.now();
+        }
+      },
       () => env.hush(),
       (busy) => {
         this.speaking = busy;
-        if (!busy) this.mutedUntil = Date.now() + ECHO_TAIL_MS;
+        if (!busy) {
+          this.mutedUntil = Date.now() + ECHO_TAIL_MS;
+          this.quietSince = Date.now();
+        }
       },
       (text, spoken) => {
         if (spoken === 'hushed') return;
@@ -151,6 +170,12 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
         if (spoken === 'failed') env.tone('unheard');
         this.emit('said', { text, heard: spoken === 'spoken' });
       },
+      () => this.soundUntil + SOUND_GAP_MS - Date.now(),
+    );
+    // A tick never falls on a line or sound, nor in the gap just after one.
+    this.processing = new Ticker(
+      () => this.sound('processing'),
+      () => this.speaking || Date.now() < this.quietSince + SOUND_GAP_MS,
     );
   }
 
@@ -178,21 +203,50 @@ export class ElevenLabsVoiceEngine extends VoiceEngine {
     this.mic?.close();
     this.mic = null;
     this.releaseMediaKey?.();
+    this.processing.stop();
     this.speaker.clear();
     this.lastCommand = null;
     this.setStatus('stopped');
   }
 
   speak(text: string): Promise<void> {
+    // Before the line is queued, so no tick can fall between now and its start.
+    this.processing.stop();
     return this.speaker.speak(text);
   }
 
   hush(): void {
+    this.processing.stop();
     this.speaker.clear();
   }
 
   playTone(kind: ToneKind): void {
     this.env.tone(kind);
+  }
+
+  cue(kind: SoundKind): Promise<void> {
+    this.processing.stop();
+    return this.speaker.play(async () => {
+      const after = this.lineEnded + SOUND_GAP_MS - Date.now();
+      if (after > 0) await new Promise((resolve) => setTimeout(resolve, after));
+      const ms = this.sound(kind);
+      // Held in the queue while it plays: the mic stays muted and nothing is said over it.
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  }
+
+  startTicking(): void {
+    this.processing.start();
+  }
+
+  stopTicking(): void {
+    this.processing.stop();
+  }
+
+  private sound(kind: SoundKind): number {
+    const ms = this.env.sound(kind);
+    this.soundUntil = Date.now() + ms;
+    return ms;
   }
 
   private async begin(run: number): Promise<boolean> {

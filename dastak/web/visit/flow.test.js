@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { StubCamera, STUB_GPS } from '../camera/stub.js';
 import { TEST_IMAGE } from '../camera/test-image.js';
 import { StubVoiceEngine } from '../voice/stub.js';
+import { SOUNDS_OFF, effectiveSounds } from '../voice/sounds.js';
 import { SAY, VisitFlow } from './flow.js';
 
 const NOW = '2026-12-23T10:00:00.000Z';
@@ -63,7 +64,7 @@ const pause = () => new Promise((resolve) => setTimeout(resolve, 60));
 const say = (text) => ({ say: text });
 
 /** `replies` maps a path to the answers it gives, in order. */
-async function shift(t, replies = {}, timings = {}, now = () => new Date(NOW), speakMs = 0) {
+async function shift(t, replies = {}, timings = {}, now = () => new Date(NOW), speakMs = 0, sounds) {
   const voice = new Voice(speakMs);
   const camera = new Camera();
   const calls = [];
@@ -83,6 +84,7 @@ async function shift(t, replies = {}, timings = {}, now = () => new Date(NOW), s
     now,
     newId: () => `visit-${++ids}`,
     timings: { gpsMs: 40, duplicateMs: 20, analyseMs: 200, saveMs: 200, retryMs: [0, 0, 0], skipQuietMs: 10, skipMaxMs: 150, ...timings },
+    ...(sounds ? { sounds: () => sounds } : {}),
   });
   t.after(() => voice.stop());
 
@@ -1043,4 +1045,159 @@ test('the confirm-time reminders count as heard in the next round', async (t) =>
   });
   await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm', 'dastak_done');
   assert.deepEqual(s.calls.at(-1)[1].remindersHeard, [a, b]);
+});
+
+// ---------------------------------------------------------------------------
+// Earphone sounds (#445)
+// ---------------------------------------------------------------------------
+
+const ALL_SOUNDS = { enabled: true, processing: true, saved: true, failed: true };
+/** `shift` with sounds: the same arguments, then the settings. */
+const withSounds = (t, replies, sounds = ALL_SOUNDS, timings = {}) =>
+  shift(t, replies, timings, undefined, 0, sounds);
+const COULD_NOT = 'I could not process this visit. Please say Dastak done again.';
+const couldNotProcess = {
+  ...result({ people: 0, summary: COULD_NOT }),
+  gaps: [{ type: 'evidence', blocking: true, priority: 1, spoken: COULD_NOT }],
+  allClear: false,
+};
+
+test('sounds on: no "Checking", a saved chime just before "Saved" in place of the saved tone', async (t) => {
+  const good = result();
+  const s = await withSounds(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': [[200, good]],
+    '/api/visit/confirm': [SAVED],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_confirm');
+
+  assert.deepEqual(s.voice.spoken, [SAY.ready, good.summarySpoken, SAY.saved]);
+  assert.deepEqual(s.voice.timeline.slice(-2), ['sound:saved', `say:${SAY.saved}`]);
+  // The command-heard tones are unchanged; only the old saved tone gives way to the chime.
+  assert.deepEqual(s.voice.tones, ['start', 'briefing_done', 'briefing_done']);
+  assert.equal(s.voice.tickStarts, 2, 'once for the brain, once for the save');
+  assert.equal(s.voice.ticking, false, 'no tick left running at the next door');
+});
+
+test('the tick runs while the brain is asked, and a command then restarts it instead of a line', async (t) => {
+  const s = await withSounds(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': ['hang'],
+  }, ALL_SOUNDS, { analyseMs: 10_000 });
+  await s.run('dastak', say(TALK), 'dastak_done');
+  assert.equal(s.flow.screen.state, 'analysing');
+  assert.equal(s.voice.ticking, true);
+  s.voice.stopTicking();
+  await s.run('dastak_done', 'dastak_confirm');
+  assert.deepEqual(s.voice.spoken, [SAY.ready], 'no "Checking" nor "Still checking"');
+  assert.equal(s.voice.ticking, true, 'ticking again');
+  await s.run('dastak_cancel');
+  assert.equal(s.voice.ticking, false, 'cancel ends the tick');
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.cancelled]);
+});
+
+test('the tick runs while a skip is saved, and "Still saving" gives way to it', async (t) => {
+  const s = await withSounds(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/skip': ['hang'],
+  }, ALL_SOUNDS, { saveMs: 10_000 });
+  await s.run('dastak', say('Nobody home, the house is closed. Head is Ramesh Kumar.'), 'dastak_skip');
+  await pause();
+  assert.equal(s.flow.screen.state, 'saving');
+  assert.equal(s.voice.ticking, true);
+  await s.run('dastak_confirm');
+  assert.ok(!s.voice.spoken.includes(SAY.stillSaving));
+});
+
+test('the door check keeps its spoken "Still checking": it has no tick', async (t) => {
+  const s = await withSounds(t, { '/api/duplicate/check': ['hang'] }, ALL_SOUNDS, { duplicateMs: 500 });
+  s.voice.command('dastak');
+  await pause();
+  s.voice.command('dastak_done');
+  await pause();
+  assert.deepEqual(s.voice.spoken, [SAY.ready, SAY.stillChecking]);
+  assert.equal(s.voice.tickStarts, 0);
+});
+
+test('a failed buzz comes just before every spoken failure', async (t) => {
+  const good = result();
+  const s = await withSounds(t, {
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': ['offline', [200, couldNotProcess], [200, good]],
+    '/api/visit/confirm': [DOWN, 'offline', DOWN, DOWN],
+  });
+  await s.run('dastak', say(TALK), 'dastak_done', 'dastak_done', 'dastak_done', 'dastak_confirm');
+  s.voice.emit('error', 'Signal lost, reconnecting');
+  await pause();
+
+  const failures = [SAY.analyseFailed, COULD_NOT, HCM_DOWN, SAY.confirmFailed, 'Signal lost, reconnecting'];
+  for (const line of failures) {
+    const at = s.voice.timeline.indexOf(`say:${line}`);
+    assert.ok(at > 0, line);
+    assert.equal(s.voice.timeline[at - 1], 'sound:failed', line);
+  }
+  assert.equal(s.voice.timeline.filter((item) => item === 'sound:failed').length, failures.length);
+  assert.equal(s.voice.timeline.indexOf(`say:${good.summarySpoken}`) > 0, true);
+  assert.notEqual(s.voice.timeline[s.voice.timeline.indexOf(`say:${good.summarySpoken}`) - 1], 'sound:failed');
+});
+
+test('each sound turns off alone; processing off brings back its spoken lines', async (t) => {
+  const good = result();
+  const replies = () => ({
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': ['hang', [200, good]],
+    '/api/visit/confirm': [SAVED],
+  });
+  const steps = ['dastak', say(TALK), 'dastak_done', 'dastak_done', 'dastak_done', 'dastak_confirm'];
+  const timings = { analyseMs: 100 };
+
+  const noTick = await withSounds(t, replies(), { ...ALL_SOUNDS, processing: false }, timings);
+  await noTick.run(...steps);
+  await pause();
+  assert.equal(noTick.voice.tickStarts, 0);
+  assert.ok(noTick.voice.spoken.includes(SAY.checking));
+  assert.ok(noTick.voice.spoken.includes(SAY.stillChecking));
+  assert.ok(noTick.voice.timeline.includes('sound:saved'));
+  assert.ok(noTick.voice.timeline.includes('sound:failed'));
+
+  const noChime = await withSounds(t, replies(), { ...ALL_SOUNDS, saved: false }, timings);
+  await noChime.run(...steps);
+  await pause();
+  assert.ok(!noChime.voice.timeline.includes('sound:saved'));
+  assert.equal(noChime.voice.tones.at(-1), 'saved', 'the old saved tone is back');
+  assert.ok(noChime.voice.timeline.includes('sound:failed'));
+
+  const noBuzz = await withSounds(t, replies(), { ...ALL_SOUNDS, failed: false }, timings);
+  await noBuzz.run(...steps);
+  await pause();
+  assert.ok(!noBuzz.voice.timeline.includes('sound:failed'));
+  assert.ok(noBuzz.voice.spoken.includes(SAY.analyseFailed));
+  assert.ok(noBuzz.voice.timeline.includes('sound:saved'));
+});
+
+test('campaign off, or this phone off, gives exactly what no sounds gave', async (t) => {
+  const good = result();
+  const replies = () => ({
+    '/api/duplicate/check': [CLEAR],
+    '/api/visit/analyse': ['offline', [200, good]],
+    '/api/visit/confirm': [DOWN, DOWN, SAVED],
+  });
+  const steps = ['dastak', say(TALK), 'dastak_done', 'dastak_done', 'dastak_confirm', 'dastak_done'];
+  const heard = async (sounds) => {
+    const s = await shift(t, replies(), {}, undefined, 0, sounds);
+    await s.run(...steps);
+    s.voice.emit('error', 'Signal lost, reconnecting');
+    await pause();
+    return { spoken: s.voice.spoken, tones: s.voice.tones, timeline: s.voice.timeline, ticks: s.voice.tickStarts };
+  };
+  const before = await heard(undefined);
+  assert.deepEqual(before.ticks, 0);
+  assert.ok(before.spoken.includes(SAY.checking));
+  for (const settings of [
+    SOUNDS_OFF,
+    effectiveSounds({ ...ALL_SOUNDS, enabled: false }, null),
+    effectiveSounds(ALL_SOUNDS, 'off'),
+  ]) {
+    assert.deepEqual(await heard(settings), before, JSON.stringify(settings));
+  }
 });

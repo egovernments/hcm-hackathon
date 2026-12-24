@@ -1,4 +1,5 @@
 import { VoiceEngine, type Command, type ToneKind } from './engine.js';
+import type { SoundKind } from './sounds.js';
 
 export type StubStep = { command: Command } | { say: string };
 
@@ -27,6 +28,12 @@ export class StubVoiceEngine extends VoiceEngine {
   /** What would have been said and played, for assertions. */
   readonly spoken: string[] = [];
   readonly tones: ToneKind[] = [];
+  /** Lines said and sounds cued, in the order they played: `say:<line>`, `sound:<kind>`. */
+  readonly timeline: string[] = [];
+  /** True between startTicking() and whatever ends it. */
+  ticking = false;
+  /** How many times ticking was started from off, for assertions. */
+  tickStarts = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
   private next = 0;
   private speaking = Promise.resolve();
@@ -57,6 +64,8 @@ export class StubVoiceEngine extends VoiceEngine {
   }
 
   speak(text: string): Promise<void> {
+    // Like the real engine: a line ends the tick.
+    this.ticking = false;
     const generation = this.generation;
     const ms = this.options.speakMs ?? 0;
     this.busy++;
@@ -66,6 +75,7 @@ export class StubVoiceEngine extends VoiceEngine {
       // Cut off or dropped by hush(): never said.
       if (generation !== this.generation) return;
       this.spoken.push(text);
+      this.timeline.push(`say:${text}`);
       this.emit('said', { text, heard: true });
     });
     return this.speaking;
@@ -74,10 +84,29 @@ export class StubVoiceEngine extends VoiceEngine {
   hush(): void {
     this.generation++;
     this.hushes++;
+    this.ticking = false;
   }
 
   playTone(kind: ToneKind): void {
     this.tones.push(kind);
+  }
+
+  cue(kind: SoundKind): Promise<void> {
+    this.ticking = false;
+    const generation = this.generation;
+    this.speaking = this.speaking.then(() => {
+      if (generation === this.generation) this.timeline.push(`sound:${kind}`);
+    });
+    return this.speaking;
+  }
+
+  startTicking(): void {
+    if (!this.ticking) this.tickStarts++;
+    this.ticking = true;
+  }
+
+  stopTicking(): void {
+    this.ticking = false;
   }
 
   private tick(): void {

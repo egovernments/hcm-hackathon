@@ -7,6 +7,13 @@ import { MicRecorder } from '../evidence/recorder.js';
 import { saveRun } from '../evidence/save.js';
 import { DEFAULT_AUDIO, micConstraints, preferredMic } from '../voice/browser.js';
 import { createVoice } from '../voice/index.js';
+import {
+  SOUNDS_OFF,
+  applySoundsParam,
+  effectiveSounds,
+  fetchSounds,
+  phoneStore,
+} from '../voice/sounds.js';
 import { VisitFlow, type FlowState, type Screen, type VisitLogger } from './flow.js';
 
 const LABELS: Record<FlowState, string> = {
@@ -84,12 +91,22 @@ function testLog(): VisitLogger | undefined {
   };
 }
 
+// Earphone sounds (#445): the campaign turns them on; ?sounds=off or ?sounds=on
+// (kept on this phone, as is the switch on /voice/voice-test.html) can turn them
+// off here. Spoken lines only until the server has answered, or if it cannot.
+const phoneSounds = applySoundsParam(location.search, phoneStore());
+let sounds = SOUNDS_OFF;
+void fetchSounds((url, init) => window.fetch(url, init)).then((campaign) => {
+  if (campaign) sounds = effectiveSounds(campaign, phoneSounds);
+});
+
 const flow = new VisitFlow({
   voice: createVoice(),
   camera: createCamera(),
   fetch: window.fetch,
   onChange: render,
   log: testLog(),
+  sounds: () => sounds,
 });
 
 // The camera holds the screen on during a visit; the mic needs it between doors too.

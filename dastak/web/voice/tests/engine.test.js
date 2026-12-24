@@ -14,6 +14,7 @@ import {
   SILENT_SERVER_MS,
   SPOKEN,
 } from '../elevenlabs.js';
+import { SOUND_GAP_MS, TICK_EVERY_MS, TICK_FIRST_MS, soundMs } from '../sounds.js';
 
 const flush = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
@@ -73,15 +74,27 @@ function fakeEnv() {
       env.loseMic = onLost;
       return { description: 'fake mic', close: () => env.micClosed++ };
     },
+    /** `[time, what]`: `start:<line>`, `end:<line>`, `sound:<kind>`, by the fake clock. */
+    events: [],
     say(text) {
       env.said.push(text);
-      return new Promise((resolve) => env.finish.push(resolve));
+      env.events.push([Date.now(), `start:${text}`]);
+      return new Promise((resolve) =>
+        env.finish.push((spoken) => {
+          env.events.push([Date.now(), `end:${text}`]);
+          resolve(spoken);
+        }),
+      );
     },
     hush() {
       env.hushed++;
       env.finish.splice(0).forEach((resolve) => resolve());
     },
     tone: () => {},
+    sound(kind) {
+      env.events.push([Date.now(), `sound:${kind}`]);
+      return soundMs(kind);
+    },
     onMediaKey(press) {
       env.press = press;
       return () => (env.press = null);
@@ -626,4 +639,164 @@ test('a message cut off by stop() is not reported and gets no tone', async (t) =
   await spoken;
   assert.deepEqual(said, []);
   assert.deepEqual(tones, []);
+});
+
+// ---------------------------------------------------------------------------
+// Sounds never overlap speech (#445, guarding #232)
+// ---------------------------------------------------------------------------
+
+/**
+ * Fails if any sound starts while a line is being said, or within the gap of
+ * a line's start or end on either side of the sound.
+ */
+function assertNoOverlap(events) {
+  const lines = [];
+  for (const [at, what] of events) {
+    if (what.startsWith('start:')) lines.push({ from: at, to: Infinity, text: what.slice(6) });
+    if (what.startsWith('end:')) lines.findLast((line) => line.text === what.slice(4)).to = at;
+  }
+  for (const [at, what] of events) {
+    if (!what.startsWith('sound:')) continue;
+    const ends = at + soundMs(what.slice(6));
+    for (const line of lines) {
+      const clear = ends + SOUND_GAP_MS <= line.from || line.to + SOUND_GAP_MS <= at;
+      assert.ok(clear, `${what} at ${at} overlaps "${line.text}" (${line.from}-${line.to})`);
+    }
+  }
+}
+
+/** Moves the fake clock in small steps, letting the queue run between them. */
+async function wait(t, ms) {
+  for (let done = 0; done < ms; done += 10) {
+    t.mock.timers.tick(10);
+    await flush();
+  }
+}
+
+const sounds = (env) => env.events.filter(([, what]) => what.startsWith('sound:'));
+
+test('the processing tick starts after 1 s and repeats every 1.5 s', async (t) => {
+  const { env, engine } = await listening(t);
+  const t0 = Date.now();
+  engine.startTicking();
+  await wait(t, TICK_FIRST_MS + 2 * TICK_EVERY_MS);
+  assert.deepEqual(
+    sounds(env).map(([at]) => at - t0),
+    [TICK_FIRST_MS, TICK_FIRST_MS + TICK_EVERY_MS, TICK_FIRST_MS + 2 * TICK_EVERY_MS],
+  );
+  engine.stopTicking();
+  await wait(t, 5000);
+  assert.equal(sounds(env).length, 3);
+});
+
+test('a line stops the tick at once, and waits out the gap after the last tick', async (t) => {
+  const { env, engine } = await listening(t);
+  engine.startTicking();
+  await wait(t, TICK_FIRST_MS);
+  const tickAt = sounds(env)[0][0];
+  engine.speak('Saved. Say Dastak at the next door.');
+  await wait(t, 10);
+  assert.deepEqual(env.said, [], 'not said on top of the tick');
+  await wait(t, soundMs('processing') + SOUND_GAP_MS);
+  assert.equal(env.said.length, 1);
+  assert.ok(env.events.at(-1)[0] >= tickAt + soundMs('processing') + SOUND_GAP_MS);
+  await wait(t, 10_000);
+  env.finish.shift()();
+  await wait(t, 5000);
+  assert.equal(sounds(env).length, 1, 'no tick after the line');
+  assertNoOverlap(env.events);
+});
+
+test('a tick never falls on a line already being said, nor just after it', async (t) => {
+  const { env, engine } = await listening(t);
+  engine.speak('A long line that takes a while to say.');
+  await flush();
+  engine.startTicking();
+  await wait(t, 4000);
+  assert.equal(sounds(env).length, 0, 'silent while the line plays');
+  env.finish.shift()();
+  await wait(t, 3000);
+  assert.ok(sounds(env).length >= 1, 'ticks once the line is over');
+  assertNoOverlap(env.events);
+});
+
+test('a failed or saved sound plays between lines with a gap on each side, never over them', async (t) => {
+  const { env, engine } = await listening(t);
+  engine.speak('one');
+  engine.cue('failed');
+  engine.speak("Couldn't save. Say Dastak confirm to try again.");
+  engine.cue('saved');
+  engine.speak('Saved. Say Dastak at the next door.');
+  for (let i = 0; i < 3; i++) {
+    await wait(t, 2000);
+    env.finish.shift()?.();
+  }
+  await wait(t, 2000);
+  assert.deepEqual(
+    env.events.map(([, what]) => what),
+    [
+      'start:one',
+      'end:one',
+      'sound:failed',
+      "start:Couldn't save. Say Dastak confirm to try again.",
+      "end:Couldn't save. Say Dastak confirm to try again.",
+      'sound:saved',
+      'start:Saved. Say Dastak at the next door.',
+      'end:Saved. Say Dastak at the next door.',
+    ],
+  );
+  assertNoOverlap(env.events);
+});
+
+test('the microphone stays muted while a sound plays, so it is not heard as words', async (t) => {
+  const { env, engine, socket } = await listening(t);
+  const loudest = () => {
+    env.audio();
+    return Math.max(...decode(socket.sent.at(-1)));
+  };
+  engine.cue('saved');
+  await flush();
+  assert.equal(loudest(), 0);
+  await wait(t, soundMs('saved') + 400);
+  assert.equal(loudest(), 1000);
+});
+
+test('hush and stop end the tick; a hushed sound is not played', async (t) => {
+  const { env, engine } = await listening(t);
+  engine.startTicking();
+  engine.hush();
+  await wait(t, 5000);
+  assert.equal(sounds(env).length, 0);
+  engine.speak('one');
+  engine.cue('failed');
+  engine.hush();
+  await wait(t, 2000);
+  assert.equal(sounds(env).length, 0, 'dropped with the queue');
+  engine.startTicking();
+  engine.stop();
+  await wait(t, 5000);
+  assert.equal(sounds(env).length, 0);
+});
+
+test('a line cut by hush during the gap after a sound is never said', async (t) => {
+  const { env, engine } = await listening(t);
+  engine.cue('failed');
+  engine.speak('dropped');
+  await wait(t, soundMs('failed') + 10);
+  engine.hush();
+  await wait(t, 2000);
+  assert.deepEqual(env.said, []);
+});
+
+test('the watchdog still marks a line it could not say: the unheard tone follows a failed line', async (t) => {
+  const { env, engine } = await listening(t);
+  const tones = [];
+  env.tone = (kind) => tones.push(kind);
+  engine.cue('failed');
+  engine.speak('Signal lost, reconnecting');
+  await wait(t, 1000);
+  env.finish.shift()('failed');
+  await wait(t, 100);
+  assert.deepEqual(tones, ['unheard']);
+  assertNoOverlap(env.events);
 });

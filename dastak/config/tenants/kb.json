@@ -23,6 +23,14 @@
     "an installed voice for it, else speaks in its default voice."
   ],
   "speechVoice": { "lang": "en-IN" },
+  "_soundsComment": [
+    "Short sounds in the earphone, quieter than speech (#445). processing: a",
+    "soft tick while the visit is checked or saved, in place of 'Checking' and",
+    "'Still checking/saving'. saved: a chime before 'Saved'. failed: a low buzz",
+    "before any spoken failure. enabled false gives the spoken lines only. A",
+    "phone can turn them off for itself with ?sounds=off on the visit link."
+  ],
+  "sounds": { "enabled": true, "processing": true, "saved": true, "failed": true },
   "projectName": "Dastak_Dec_2026",
   "projectId": "9dd5c232-2071-4edd-8307-bab285c0ef4d",
   "_boundaryComment": [

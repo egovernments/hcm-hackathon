@@ -40,6 +40,9 @@
       #errors { color: #fbbf24; }
       a { color: #93c5fd; }
       #saves button { min-height: 3rem; }
+      .buttons.three { grid-template-columns: 1fr 1fr 1fr; }
+      #sounds-switch button[aria-pressed='true'] { background: #15803d; }
+      #sounds-state { font-size: 1.2rem; }
     </style>
   </head>
   <body>
@@ -59,6 +62,20 @@
       <button id="gap">Speak a gap line</button>
       <button id="tones">Play the tones</button>
     </div>
+
+    <h2>Sounds</h2>
+    <p>Play sounds (as heard in the earphone during a visit):</p>
+    <div class="buttons three">
+      <button id="sound-processing">Processing tick</button>
+      <button id="sound-saved">Saved</button>
+      <button id="sound-failed">Failed</button>
+    </div>
+    <p id="sounds-state" role="status">Sounds on this phone: checking…</p>
+    <div class="buttons" id="sounds-switch">
+      <button id="sounds-on" aria-pressed="false" disabled>On</button>
+      <button id="sounds-off" aria-pressed="false" disabled>Off</button>
+    </div>
+    <p>The visit page on this phone follows this switch, as it does <code>?sounds=off</code> or <code>?sounds=on</code> on its link.</p>
 
     <p id="status" role="status">stopped</p>
     <p id="mic">no microphone</p>
@@ -92,6 +109,7 @@
 
     <script type="module">
       import { chosenVoice, createVoice, DEFAULT_AUDIO, describeGuards, StubVoiceEngine } from '/voice/index.js';
+      import { fetchSounds, phoneStore, readPhoneSounds, TICK_EVERY_MS, writePhoneSounds } from '/voice/sounds.js';
       import { micConstraints, preferredMic } from '/voice/browser.js';
       import { buildPayload, createFields, MicRecorder, saveRun, voiceSummary } from '/evidence/index.js';
 
@@ -271,6 +289,48 @@
         saveRun(payload, $('saves'));
       };
       $('gap').onclick = () => voice.speak(GAP_LINE);
+
+      // Sounds (#445). Each is queued like a line, so none plays over speech.
+      $('sound-processing').onclick = () => {
+        for (let i = 0; i < 3; i++) setTimeout(() => voice.cue('processing'), i * TICK_EVERY_MS);
+      };
+      $('sound-saved').onclick = () => voice.cue('saved');
+      $('sound-failed').onclick = () => voice.cue('failed');
+
+      const store = phoneStore();
+      // null: still asking; undefined: the server could not be asked.
+      let campaign = null;
+      let unkept = false;
+      function showSounds() {
+        const phone = readPhoneSounds(store);
+        const on = phone !== 'off';
+        let text;
+        if (campaign === null) text = 'Sounds on this phone: checking…';
+        else if (campaign && !campaign.enabled) text = 'Sounds on this phone: Off for this campaign';
+        else {
+          text = `Sounds on this phone: ${on ? 'On' : 'Off'}`;
+          const offHere = campaign ? ['processing', 'saved', 'failed'].filter((kind) => !campaign[kind]) : [];
+          if (offHere.length) text += ` (the campaign has ${offHere.join(', ')} off)`;
+          if (!campaign) text += ' (server not reached: the visit page speaks lines only until it is)';
+          if (unkept) text += ' (this phone would not keep the choice)';
+        }
+        $('sounds-state').textContent = text;
+        const locked = campaign === null || (campaign && !campaign.enabled);
+        $('sounds-on').disabled = $('sounds-off').disabled = !!locked;
+        $('sounds-on').setAttribute('aria-pressed', String(!locked && on));
+        $('sounds-off').setAttribute('aria-pressed', String(!locked && !on));
+      }
+      const choose = (value) => {
+        unkept = !writePhoneSounds(store, value);
+        showSounds();
+      };
+      $('sounds-on').onclick = () => choose('on');
+      $('sounds-off').onclick = () => choose('off');
+      fetchSounds((url, init) => fetch(url, init)).then((answer) => {
+        campaign = answer;
+        showSounds();
+      });
+      showSounds();
       $('tones').onclick = () => {
         ['start', 'briefing_done', 'saved'].forEach((kind, i) =>
           setTimeout(() => voice.playTone(kind), i * 900),

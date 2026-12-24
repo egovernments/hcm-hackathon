@@ -10,6 +10,7 @@ import {
   TOKEN_URL,
   createVoiceConfigHandler,
   createVoiceTokenHandler,
+  soundsFrom,
   voiceConfigHandler,
   voiceTokenHandler,
 } from './route';
@@ -118,15 +119,30 @@ function configured(handler: (req: Request, res: Response) => void) {
   return body;
 }
 
-test("the shipped tenant's lines are spoken in Indian English", () => {
-  assert.deepEqual(configured(voiceConfigHandler), { lang: 'en-IN' });
+const ALL_ON = { enabled: true, processing: true, saved: true, failed: true };
+const NONE = { enabled: false, processing: false, saved: false, failed: false };
+
+test("the shipped tenant's lines are spoken in Indian English, with every sound on", () => {
+  assert.deepEqual(configured(voiceConfigHandler), { lang: 'en-IN', sounds: ALL_ON });
 });
 
-test('a tenant with no speech voice, or no config, gets the default voice', (t) => {
+test('a tenant with no speech voice, or no config, gets the default voice and no sounds', (t) => {
   t.mock.method(console, 'error', () => {});
-  assert.deepEqual(configured(createVoiceConfigHandler(() => ({}))), { lang: null });
+  assert.deepEqual(configured(createVoiceConfigHandler(() => ({}))), { lang: null, sounds: NONE });
   const broken = createVoiceConfigHandler(() => {
     throw new Error('no file');
   });
-  assert.deepEqual(configured(broken), { lang: null });
+  assert.deepEqual(configured(broken), { lang: null, sounds: NONE });
+});
+
+test('sounds: enabled must be true; then each is on unless turned off alone', () => {
+  assert.deepEqual(soundsFrom(undefined), NONE);
+  assert.deepEqual(soundsFrom({ enabled: false, processing: true }), NONE);
+  assert.deepEqual(soundsFrom({ enabled: 'yes' }), NONE);
+  assert.deepEqual(soundsFrom({ enabled: true }), ALL_ON);
+  assert.deepEqual(soundsFrom({ enabled: true, processing: false }), { ...ALL_ON, processing: false });
+  assert.deepEqual(soundsFrom({ enabled: true, saved: false }), { ...ALL_ON, saved: false });
+  assert.deepEqual(soundsFrom({ enabled: true, failed: false }), { ...ALL_ON, failed: false });
+  const handler = createVoiceConfigHandler(() => ({ sounds: { enabled: true, failed: false } }));
+  assert.deepEqual(configured(handler), { lang: null, sounds: { ...ALL_ON, failed: false } });
 });

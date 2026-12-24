@@ -4,6 +4,7 @@
  * Commands change the state at once. The work they start is async, and `turn`
  * marks it stale when a later command (cancel, skip) has taken over.
  */
+import { SOUNDS_OFF } from '../voice/sounds.js';
 import { headNameFromReply, headNameIn, reasonIn } from './heard.js';
 /**
  * Every line the visit speaks. The closing lines (`saved`, `cancelled`,
@@ -59,6 +60,15 @@ function isResult(body) {
         Array.isArray(result.individuals) &&
         typeof result.summarySpoken === 'string');
 }
+/** The server's "could not process this visit" answer: names nobody, one blocking evidence gap that is also its summary. */
+function couldNotProcess(result) {
+    const [gap, ...more] = result.gaps;
+    return (!result.individuals.length &&
+        !more.length &&
+        gap?.type === 'evidence' &&
+        gap.blocking &&
+        gap.spoken === result.summarySpoken);
+}
 /** A list of lines that rides along on a result outside the contract. */
 function linesIn(result, key) {
     const lines = result[key];
@@ -101,7 +111,7 @@ export class VisitFlow {
             this.heard = text;
             this.changed();
         });
-        voice.on('error', (sentence) => void this.say(sentence));
+        voice.on('error', (sentence) => void this.sayFailed(sentence));
         voice.on('said', ({ text, heard }) => {
             if (!heard)
                 this.visit?.unheard.push(text);
@@ -178,7 +188,7 @@ export class VisitFlow {
         if (command === 'dastak')
             return void this.say(SAY.stillOpen);
         if (state === 'saving')
-            return void this.say(SAY.stillSaving);
+            return this.stillWaiting(SAY.stillSaving);
         switch (command) {
             case 'dastak_cancel':
                 return this.cancel(visit);
@@ -194,7 +204,10 @@ export class VisitFlow {
                 return;
             case 'dastak_done':
             case 'dastak_confirm':
-                if (state === 'checking' || state === 'analysing')
+                // The door check ('checking') has no tick, so it keeps its line.
+                if (state === 'analysing')
+                    this.stillWaiting(SAY.stillChecking);
+                else if (state === 'checking')
                     void this.say(SAY.stillChecking);
                 else if (state === 'ask_reason')
                     void this.ask(visit, 'ask_reason', SAY.askReason);
@@ -416,7 +429,9 @@ export class VisitFlow {
         visit.round = visit.answered + 1;
         this.to('analysing');
         voice.playTone('briefing_done');
-        void this.say(SAY.checking);
+        // With the tick on, the wait is heard as ticks instead.
+        if (!this.sounds.processing)
+            void this.say(SAY.checking);
         const endedAt = this.timestamp();
         const gps = await this.fix(visit);
         if (turn !== this.turn)
@@ -426,7 +441,7 @@ export class VisitFlow {
         if (turn !== this.turn)
             return;
         if (!gps) {
-            await this.say(SAY.noGpsDone);
+            await this.sayFailed(SAY.noGpsDone);
             return this.resume(visit, turn);
         }
         const capture = {
@@ -451,7 +466,7 @@ export class VisitFlow {
             return;
         const result = answer?.status === 200 && isResult(answer.body) ? answer.body : null;
         if (!result) {
-            await this.say(spokenIn(answer) ?? SAY.analyseFailed);
+            await this.sayFailed(spokenIn(answer) ?? SAY.analyseFailed);
             return this.resume(visit, turn);
         }
         visit.answered++;
@@ -466,6 +481,8 @@ export class VisitFlow {
         // The server's "could not process" result is a failure too: its one gap blocks as evidence.
         visit.doneFailed = result.gaps.some((gap) => gap.type === 'evidence' && gap.blocking);
         this.to('reading');
+        if (couldNotProcess(result) && this.sounds.failed)
+            void this.deps.voice.cue('failed');
         const lines = result.gaps.map((gap) => gap.spoken);
         // Empty while reminders are left: nothing is said after them.
         if ((result.allClear || !lines.length) && result.summarySpoken)
@@ -529,7 +546,7 @@ export class VisitFlow {
         // 422 means the server still sees a blocking gap, and says which.
         if (answer?.status === 422)
             visit.confirmable = undefined;
-        await this.say((answer?.status === 422 && spokenIn(answer)) || SAY.confirmFailed);
+        await this.sayFailed((answer?.status === 422 && spokenIn(answer)) || SAY.confirmFailed);
         if (turn === this.turn)
             this.listen();
     }
@@ -541,7 +558,7 @@ export class VisitFlow {
                 break;
             const spoken = spokenIn(answer);
             if (attempt === 0 && spoken)
-                await this.say(spoken);
+                await this.sayFailed(spoken);
             await sleep(wait);
             answer = await this.post(url, body, this.timings.saveMs);
         }
@@ -551,7 +568,11 @@ export class VisitFlow {
         const record = answer.body;
         this.lastSave =
             record?.dastakRecordSaved === false ? `${what} to HCM. Dastak's own record failed` : what;
-        this.deps.voice.playTone('saved');
+        // The chime is queued before the closing line; the old tone played over its start.
+        if (this.sounds.saved)
+            void this.deps.voice.cue('saved');
+        else
+            this.deps.voice.playTone('saved');
         const visit = this.visit;
         this.deps.log?.filed({
             outcome: what,
@@ -631,7 +652,7 @@ export class VisitFlow {
         if (turn !== this.turn)
             return;
         if (!gps) {
-            await this.say(SAY.noGpsSkip);
+            await this.sayFailed(SAY.noGpsSkip);
             if (turn === this.turn)
                 this.listen();
             return;
@@ -660,7 +681,7 @@ export class VisitFlow {
         visit.unsavedSkip = record;
         visit.saveFailed ||= !answer || answer.status >= 500;
         this.lastSave = 'Skip not saved';
-        await this.say(SAY.skipFailed);
+        await this.sayFailed(SAY.skipFailed);
         if (turn === this.turn)
             this.listen();
     }
@@ -728,8 +749,31 @@ export class VisitFlow {
         this.changed();
         return this.deps.voice.speak(text);
     }
+    /** A failure line, after the failed sound when it is on. Both are queued in order. */
+    sayFailed(text) {
+        if (this.sounds.failed)
+            void this.deps.voice.cue('failed');
+        return this.say(text);
+    }
+    /** A command while the visit is checked or saved: the tick (again) if on, else the line. */
+    stillWaiting(line) {
+        if (this.sounds.processing)
+            this.deps.voice.startTicking();
+        else
+            void this.say(line);
+    }
+    get sounds() {
+        return this.deps.sounds?.() ?? SOUNDS_OFF;
+    }
     to(state) {
         this.state = state;
+        // The tick runs only while the visit is checked or saved; the engine also ends it at any line.
+        if (this.sounds.processing) {
+            if (state === 'analysing' || state === 'saving')
+                this.deps.voice.startTicking();
+            else
+                this.deps.voice.stopTicking();
+        }
         this.changed();
     }
     timestamp() {
