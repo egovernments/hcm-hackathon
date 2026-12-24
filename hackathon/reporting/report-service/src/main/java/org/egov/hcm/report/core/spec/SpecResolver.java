@@ -23,6 +23,7 @@ import org.egov.hcm.report.core.config.TemplateCatalog.FilterRef;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterType;
 import org.egov.hcm.report.core.config.TemplateCatalog.Layout;
 import org.egov.hcm.report.core.config.TemplateCatalog.Measure;
+import org.egov.hcm.report.core.config.TemplateCatalog.MeasureOp;
 import org.egov.hcm.report.core.config.TemplateCatalog.PivotBy;
 import org.egov.hcm.report.core.config.TemplateCatalog.Sheet;
 import org.egov.hcm.report.core.config.TemplateCatalog.SheetColumn;
@@ -448,6 +449,11 @@ public class SpecResolver {
             sheet.columns().stream().filter(c -> !Boolean.FALSE.equals(c.visible())).map(SheetColumn::key).forEach(keys::add);
         }
         List<SpecColumn> columns = keys.stream().map(key -> column(key, sheet.measures(), dataset)).toList();
+        if (columns.stream().anyMatch(c -> c.measure() != null && c.measure().op() == MeasureOp.CHANGE)
+                && columns.stream().noneMatch(c -> c.source() != null && dataset.cycleField() != null
+                        && dataset.cycleField().equals(c.source().field()))) {
+            throw invalid("A change from the cycle before needs the cycle column on the sheet.", field + ".columns");
+        }
         boolean personalAllowed = Boolean.TRUE.equals(scope.role().personalData());
 
         List<SortKey> sort;
