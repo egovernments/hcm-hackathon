@@ -14,18 +14,19 @@ const opening = ({ sentence, answers }, t) => {
 
 /**
  * The state of one conversation: what has been answered, which columns are shown and what was
- * said. This is the one place that will call the conversation API.
+ * said. This is the one place that will call the conversation API. With `choice.explicit` nothing is answered
+ * for the user: each open question is asked in turn.
  */
 const useConversation = (choice, t) => {
-  const { report } = choice;
-  const [answers, setAnswers] = useState(() => ({ ...defaultAnswers(report), ...choice.answers }));
+  const { report, explicit } = choice;
+  const [answers, setAnswers] = useState(() => ({ ...(!explicit && defaultAnswers(report)), ...choice.answers }));
   const [asking, setAsking] = useState(null);
   const [columns, setColumns] = useState(choice.columns || report.columns.map((column) => column.key));
   const [log, setLog] = useState(() => opening(choice, t));
 
   const say = (...lines) => setLog((all) => [...all, ...lines]);
   const labelOf = (key) => t(report.columns.find((column) => column.key === key).label);
-  const answerText = (id) => (id === "period" && answers.range) || t(answers[id]);
+  const answerText = (id) => (id === "period" && answers.range) || t(answers[id] || RA.NOT_CHOSEN);
 
   /** An answer picked from the choices. `value` is a translation key, or the text of a date range. */
   const answer = (id, value) => {
@@ -57,7 +58,7 @@ const useConversation = (choice, t) => {
     say({ who: "me", text }, { who: "bot", text: changes.length ? `${t(RA.DONE)} ${changes.join(" · ")}` : t(RA.NOT_UNDERSTOOD) });
   };
 
-  const prompt = report.prompts.find((item) => item.id === asking) || null;
+  const prompt = report.prompts.find((item) => (asking ? item.id === asking : !answers[item.id])) || null;
   const needsDates = answers.period === RA.OPT_CUSTOM && !answers.range;
 
   return { answers, columns, setColumns, log, prompt, needsDates, labelOf, answerText, answer, change, send };

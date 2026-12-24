@@ -77,7 +77,7 @@ const useChat = (client, { tenantId, contextId }, locale) => {
     if (under) setTold(under);
     setBusy(true);
     setError(null);
-    setLines((all) => [...all, { id: newKey(), role: "user", text: shown }]);
+    setLines((all) => [...all, { id: newKey(), role: "user", text: shown, asked: message.text }]);
     await deliver(message, shown, false);
     setBusy(false);
   };

@@ -4,6 +4,13 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Every required choice is made by the user
+- Nothing is created or scheduled until the file type, area, dates and cycle are chosen, as far as the report has them. "All areas", "Whole campaign" and "All cycles" are choices like any other, and custom dates need both From and To. What the question already said counts as chosen.
+- A schedule starts empty: how often, date, time and end date are for the user to choose.
+- Each open choice is marked "Required", and the buttons name what is still missing.
+- "Run again" and the weekly question keep the earlier report's choices, now with its file type.
+- The window tells what the report contains: what it is, what it covers, its row limit, order and columns, and a few made-up rows.
+
 ### Chat: questions and next steps from the data
 - The starter questions follow the insights of the session: the findings after the first bring their question first, and the question the screen already asks about the first one is left out. At most three.
 - An answer offers one next step: look inside the area it named, or compare with the cycle before. Picking it needs no model call.

@@ -8,30 +8,42 @@ import { loadAreas, withNames } from "../../../services/reportAssistant/areas";
 import { chosenFormat, lastPreview } from "../../../services/reportAssistant/chat";
 import { now } from "../../../services/reportAssistant/clock";
 import { areaCodeOf, datesOf, toReport } from "../../../services/reportAssistant/liveData";
+import { ALL, requestOf, startingChoices, wrongChoice } from "../../../services/reportAssistant/required";
 import { applyPatch, buildSpec, runnable, withColumns } from "../../../services/reportAssistant/reportSpec";
 import { Question, Tags } from "../ConversationPane";
 import ChatThread from "./ChatThread";
 import ChatWorkspace from "./ChatWorkspace";
 import ErrorNote from "./ErrorNote";
 import PreviewPopup from "./PreviewPopup";
+import ReportChoices from "./ReportChoices";
 import ReportPane from "./ReportPane";
 import RerunForm from "./RerunForm";
 
 /** The chat and the live preview of one template. Its area and period are set by the tags, or asked for in the chat. */
 const Workspace = ({ client, context, template, report, areas, choice, locale, thread, onCreate, onSchedule, onAlert }) => {
   const { t } = useTranslation();
-  const conversation = useConversation({ ...choice, report }, t);
+  const conversation = useConversation({ ...choice, report, explicit: true }, t);
   const { answers, columns, setColumns, needsDates, answerText } = conversation;
   const { from, to } = datesOf(answers, now());
+  // The tags ask for the area and the period; what they do not ask for is chosen beside the preview.
+  const [rest, setRest] = useState(() => startingChoices({ template, spec: {}, context, asking: true }));
+  const tagged = report.prompts.map(({ id }) => id);
   const areaCode = areaCodeOf(answers, areas);
+  const answered = answers.area === RA.OPT_CAMPAIGN ? ALL : "";
+  const choices = {
+    ...rest,
+    ...(tagged.includes("area") && { area: areaCode || answered }),
+    ...(tagged.includes("period") && { period: answers.period, from, to }),
+  };
+  const { cycle } = requestOf(rest);
 
   const specFor = useCallback(
     (format, extra) => {
       const base = runnable(template);
-      const spec = buildSpec({ tenantId: context.tenantId, contextId: context.contextId, template: base, format, locale, areaCode, from, to });
+      const spec = buildSpec({ tenantId: context.tenantId, contextId: context.contextId, template: base, format, locale, areaCode, cycle, from, to });
       return extra ? applyPatch(spec, extra) : spec;
     },
-    [context, template, locale, areaCode, from, to]
+    [context, template, locale, areaCode, cycle, from, to]
   );
 
   const question = <Question conversation={conversation} campaign={{ start: context.campaignStartDate, end: context.campaignEndDate }} />;
@@ -43,7 +55,7 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, t
       <section className="ra-chat" aria-label={t(RA.CONVERSATION)}>
         <Tags report={report} conversation={conversation} />
         {thread ? (
-          <ChatThread {...thread} chat={{ ...thread.chat, send }} intro={<p className="ra-bubble">{t(RA.GREETING)}</p>}>
+          <ChatThread {...thread} chat={{ ...thread.chat, send }} intro={<p className="ra-bubble">{t(RA.HI)}</p>}>
             {question}
           </ChatThread>
         ) : (
@@ -64,7 +76,19 @@ const Workspace = ({ client, context, template, report, areas, choice, locale, t
         setColumns={setColumns}
         answerText={answerText}
         columnName={conversation.labelOf}
-        waiting={needsDates}
+        waiting={needsDates || Boolean(wrongChoice(rest))}
+        choices={choices}
+        controls={
+          <ReportChoices
+            template={template}
+            context={context}
+            spec={{}}
+            areas={areas}
+            value={rest}
+            only={["area", "cycle"].filter((id) => !tagged.includes(id))}
+            onChange={setRest}
+          />
+        }
         onCreate={onCreate}
         onSchedule={onSchedule}
         onAlert={onAlert}

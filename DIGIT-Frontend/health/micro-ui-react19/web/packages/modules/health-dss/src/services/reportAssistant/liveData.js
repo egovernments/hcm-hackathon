@@ -2,6 +2,7 @@
 import { RA } from "../../configs/reportAssistant/keys";
 import { isoDay } from "../../components/ReportAssistant/format";
 import { now as clockNow } from "./clock";
+import { offersAll } from "./required";
 import { ACTIVE_STATUSES, labelOf, templateName, readable } from "./reportSpec";
 
 const DAY_MS = 86400000;
@@ -19,7 +20,7 @@ export const toReport = (t, template, areas) => ({
       id: "area",
       label: RA.A_AREA,
       text: RA.Q_AREA,
-      options: [RA.OPT_CAMPAIGN, ...areas.slice(0, MAX_AREAS).map((area) => area.label || area.code)],
+      options: [...(offersAll(template, "boundary") ? [RA.OPT_CAMPAIGN] : []), ...areas.slice(0, MAX_AREAS).map((area) => area.label || area.code)],
     },
   ].filter(Boolean),
   columns: template.sheets[0].columns.map((key) => ({ key, label: labelOf(t, `HCM_REPORT_COLUMN_${key.toUpperCase()}`) })),

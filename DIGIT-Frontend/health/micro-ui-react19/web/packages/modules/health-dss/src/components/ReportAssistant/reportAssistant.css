@@ -936,6 +936,50 @@
     min-height: 22rem;
   }
 }
+.ra-contents {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border-radius: 0.5rem;
+  background: #fff;
+  padding: 0.75rem;
+}
+.ra-contents dl {
+  display: grid;
+  grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0;
+  font-size: 0.875rem;
+}
+.ra-contents dl > div {
+  display: contents;
+}
+.ra-contents dt {
+  color: #505a5f;
+}
+.ra-contents dd {
+  margin: 0;
+}
+.ra-contents summary {
+  color: #0b4b66;
+  cursor: pointer;
+}
+.ra-missing {
+  color: #a83f0b;
+  font-weight: 700;
+}
+.ra .ra-number {
+  width: 5rem;
+}
+.ra-missing:empty {
+  display: none;
+}
+/* The buttons stay in reach under long contents, but for the schedule's own form, which needs the room. */
+.ra-rerun .ra-delivery:not(:has(.ra-schedule)) {
+  position: sticky;
+  bottom: -1rem;
+  z-index: 1;
+}
 .ra-thread .ra-bubble {
   flex: none;
 }
