@@ -50,7 +50,10 @@ Some programs also have an older name of their own, such as `WRITER_LENS`, `SHAR
 | `CALL_MIND`, `ANTHROPIC_API_KEY` | `on` lets a model sort what callers on the call page want. It costs money and needs your key; off unless set. A check holds back what may be about somebody's health, but it is [no guarantee](../platform/call/README.md#decisions-and-limits) |
 | `ENGINE_THINK` | The engine's stand-in for a model: `stand-in` unless set, or `off` |
 | `ENGINE_EMAIL`, `ENGINE_EMAIL_KEY_FILE`, `ENGINE_EMAIL_AT` | `test-inbox` sends the engine's emails to the test inbox; off unless set. The file with its key for the share service, and that service's address on this machine, `http://127.0.0.1:8515` unless set |
-| `ASKED_DIR` | A folder for the data service's log of who asked what, with the SQL ([what it holds](../PRIVACY.md)). Off unless set. No page of this copy shows it yet |
+| `ASKED_DIR` | A folder for the data service's log of who asked what, with the SQL ([what it holds](../PRIVACY.md)). Off unless set |
+| `AUDIT_LOG` | The same folder, for the share service, which only reads it: the audit page at `/share/audit.html` in the reports app shows people their own questions. `platform/access/state/asked` unless set. Not live yet, and no menu leads to the page yet |
+| `SHARE_AUDIT_SQL` | Roles that see the SQL of their own questions on that page, with commas between: `analyst` unless set. Partners never see any. The data service keeps SQL for analysts only, whatever stands here |
+| `SHARE_AUDIT_DEMO` | `on` counts questions asked with only a role header as that person's own, for trials; off unless set |
 | `ENGINE_REAL_MODEL` | The model the engine asks instead of its stand-in. It costs money, and needs one of the next two lines. A check holds back what may be about somebody's health, but it is [no guarantee](../platform/engine/README.md#known-limits) |
 | `ENGINE_SPEND_FILE` | Straight to Anthropic, with `ANTHROPIC_API_KEY`: the file with the record of costs, at most 5 USD a day |
 | `ENGINE_MODEL_URL`, `ENGINE_MODEL_KEY` | Through a LiteLLM server, which holds the budget: its address and key |

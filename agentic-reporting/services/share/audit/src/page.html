@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-theme="digit"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Audit · Campaign reports</title><link rel="stylesheet" href="/shared/tokens.css"><link rel="stylesheet" href="/shared/digit.css"><link rel="stylesheet" href="audit.css"></head>
+<body class="dg-page">
+<!--top-->
+<main class="dg-main" id="main">
+<nav class="dg-crumbs" aria-label="Where you are"><ol><li><a href="/#/home">Campaign reports</a></li><li aria-current="page">Audit</li></ol></nav>
+<div class="head"><h1 class="dg-title">Audit</h1><p class="dg-lead">Who opened, changed, sent or downloaded something, and what was refused.</p></div>
+<div id="page">
+<div class="notes"><p><b>Who can see this:</b> National and data analysts can see what everyone did here. State managers see it for people in their state. <span id="sees"></span></p>
+<p>Most lines so far come from our own tests. Lines written by test programs are hidden unless you tick the box; tests done by clicking look like any other line.</p></div>
+<form class="dg-filters" id="filters">
+<label class="dg-field"><span class="dg-label">Person</span><select class="dg-input" name="person"><option value="">Everyone in this list</option></select></label>
+<label class="dg-field"><span class="dg-label">Used from</span><select class="dg-input" name="tool"></select></label>
+<label class="dg-field"><span class="dg-label">From</span><input class="dg-input" type="date" name="from"></label>
+<label class="dg-field"><span class="dg-label">To</span><input class="dg-input" type="date" name="to"></label>
+<label class="dg-field"><span class="dg-label">Result</span><select class="dg-input" name="outcome"><option value="">Any result</option><option value="done">Done</option><option value="refused">Refused</option><option value="failed">Failed</option></select></label>
+<label class="tick"><input type="checkbox" name="programs"> Show lines from test programs</label>
+</form>
+<div><p class="dg-hint" id="count" role="status"></p><p class="dg-hint">Times are West Africa Time, the campaign's clock. India is 4 hours 30 minutes ahead.</p></div>
+<div class="dg-table-wrap" id="wrap"><table class="dg-table dg-table-dense"><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Used from</th><th scope="col">Result</th><th scope="col"><span class="unseen">Details</span></th></tr></thead><tbody id="rows"></tbody></table></div>
+<p><button class="dg-btn" type="button" id="more" hidden>Show older lines</button></p>
+<p class="dg-hint">This page only shows the list; nothing can be changed here.</p>
+</div>
+<div class="dg-alert" id="trouble" hidden><strong id="trouble-head"></strong><p id="trouble-text"></p></div>
+<noscript><p>This page needs JavaScript. Turn it on for this site, then reload the page.</p></noscript>
+</main><!--low--><script type="module" src="audit.js"></script></body></html>

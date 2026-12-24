@@ -11,6 +11,7 @@ import { makeMailbox } from "./mailbox.mjs";
 import { makeFromEngine } from "./fromengine.mjs";
 import { FORMATS, TOGETHER, WAYS, fileName, forFile, makeEngine } from "./engine.mjs";
 import * as P from "./policy.mjs";
+import { auditRoutes } from "./audit/routes.mjs";
 import { learnPlaces, reworded, stamp } from "./wording.mjs";
 import { makeSignIn } from "./signin.mjs";
 import { SETTINGS } from "./config.mjs";
@@ -243,7 +244,7 @@ export async function makeApp(cfg = {}) {
   on("GET", "/mail/:mail/files/:n", (me, { mail, n }) => mailbox.file(me, mail, n));
   on("POST", "/mail/:mail/read", (me, { mail }, b) => mailbox.mark(me, mail, b.read));
   on("GET", "/inbox", (me) => ({ for: P.describe(me).label, messages: engine.inbox(me) }));
-  on("GET", "/audit", (me, _, __, q) => ({ entries: store.readAudit(me, Object.fromEntries(q)), sees: P.can(me, "audit.all") ? "everyone" : me.role === "state" ? "people in your state" : "you, and your reports" }));
+  auditRoutes(on, { store, lens, cfg });
 
   const ORIGIN = new RegExp(process.env.ALLOWED_ORIGINS ?? "^http://(127\\.0\\.0\\.1|localhost):851\\d$");
   const HEAD = { "cache-control": "no-store", "x-content-type-options": "nosniff", vary: "Origin, Authorization, X-Demo-Role, X-Demo-Person" };
@@ -309,7 +310,7 @@ export async function makeApp(cfg = {}) {
           }
         }
         const { status = 200, ...out } = (await fn(me, m.groups?.id && !narrow ? { ...m.groups, id: store.ownId(me, m.groups.id) } : m.groups ?? {}, body, url.searchParams)) ?? {};
-        if (out.file) { res.writeHead(200, { ...HEAD, ...origin, "content-type": out.type, "content-length": out.file.length, "content-disposition": `attachment; filename="${out.name}"`, "x-left-out": String(out.notes.length) }); return res.end(out.file); }
+        if (out.file) { res.writeHead(200, { ...HEAD, ...origin, "content-type": out.type, "content-length": out.file.length, "content-disposition": out.page ? "inline" : `attachment; filename="${out.name}"`, "x-left-out": String(out.notes.length) }); return res.end(out.file); }
         return send(status, out);
       }
       throw new Refusal(allowed ? 405 : 404, "NO_ROUTE", "There is nothing at this address.");

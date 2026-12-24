@@ -16,6 +16,9 @@ export const SETTINGS = {
   connected: ["email"], // email goes to our test inbox. WhatsApp and SMS have no service behind them: they can be previewed, not sent or scheduled
   // Copies to real addresses. Off; the file, mode 600, holds the provider's key and the whole list of who may get one (outgoing.mjs).
   outgoing: { on: process.env.SHARE_OUTGOING === "on", file: new URL("./state/keys/outgoing.json", import.meta.url) },
+  auditLog: process.env.AUDIT_LOG || new URL("../../platform/access/state/asked", import.meta.url).pathname, // the data service's record of questions and SQL (audit/log.mjs). Only read here
+  auditSql: (process.env.SHARE_AUDIT_SQL ?? "analyst").split(",").map((r) => r.trim()), // the one place that says which roles read the SQL of their own questions. Partners never (audit/log.mjs)
+  auditDemo: process.env.SHARE_AUDIT_DEMO === "on", // for a trial: lines asked with only a role header count as that person's own
   peopleKeptSeconds: 60,    // how old the list of people may be when someone shares. A scheduled run asks again (5 seconds at most)
 };
 // A place is its path of names: "State|LGA|Ward|Facility|Community". The names are made up, like the data.
