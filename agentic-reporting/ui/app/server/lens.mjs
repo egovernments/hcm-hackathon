@@ -53,12 +53,13 @@ export async function whatExists(age = 30000) {
   } finally { listed.wait = null; } })();
 }
 /** The same questions placeList answers, answered from that list. Null when the list doesn't say: then the page reads it as the person, or shows less. Sizes are only "there is some". */
-function fromList(d, q) {
+export function fromList(d, q) {
   const has = d.measures[q.measure], C = d.campaigns, mark = `${d.dataVersion} ${d.policyVersion}`, rows = (l) => ({ mark, rows: l });
   if (!has || (q.filters ?? []).length) return null;
   const mine = C.filter((c) => has.includes(c.name));
   if (q.kind === "value") return rows([[1, 1]]);
-  if (q.kind === "series") return !q.by ? rows([[d.firstDay, 1, 1], [d.lastDay, 1, 1]]) : q.by === "campaign" ? rows(mine.flatMap((c) => [[c.firstDay, c.name, 1, 1], [c.lastDay, c.name, 1, 1]])) : null;
+  const days = (x) => (x.firstDay && x.lastDay ? [x.firstDay, x.lastDay] : []); // one of the two alone would pass for the other
+  if (q.kind === "series") return !q.by ? rows(days(d).map((v) => [v, 1, 1])) : q.by === "campaign" ? rows(mine.flatMap((c) => days(c).map((v) => [v, c.name, 1, 1]))) : null;
   if (q.kind !== "breakdown") return null;
   if (q.dimension === "campaign") { const by = !q.by ? null : q.by === "cycle" ? (c) => c.cycles : q.by === "campaign_type" ? (c) => c.type ? [c.type] : [] : undefined; return by === undefined ? null : rows(mine.flatMap((c) => by ? by(c).map((v) => [c.name, v, 1, 1]) : [[c.name, 1, 1]])); }
   const level = ["state", "lga"].indexOf(q.dimension);

@@ -18,7 +18,7 @@ export const usePack = () => useContext(PackCtx);
 /* ---------- pack + catalogue ---------- */
 /* Same rule as services/export/config.json, so the page and the file drop the same columns. */
 const QUALITY = /duplicate|missing[ _](hh|household|head|child|gender|gps|net|code|location)|^missing_|manual|scanned|on_file|age_?(over|gt|above|under|zero|eq|is)?_?(59|0)(?!\d)|age_zero|without_(gps|location|gender|age)|data_quality|quality_|no_gps|_gps_|gps_/i;
-const unsafe = new Set<string>(); // measures the catalogue marks as not for partners
+const unsafe = new Set<string>(); // what the catalogue doesn't open to partners, or doesn't know
 export const isQuality = (k: string) => QUALITY.test(k) || unsafe.has(k);
 const COVERAGE = /coverage|achievement/i;
 /** Visits against the target are not coverage: no status, no target line. */
@@ -39,12 +39,12 @@ export async function loadPack(): Promise<Pack> {
     const x = cm.get(m.key);
     return [m.key, { ...m, packLabel: m.label, label: x?.label || m.label, plain: x?.plain || m.hint, formula: x?.formula, good: x?.goodDirection, overRange: x?.overRange, partnerSafe: c ? x?.partnerSafe : false, groupBy: x?.groupBy, notConnected: x?.notConnected }];
   }));
-  unsafe.clear(); for (const m of measures.values()) if (m.partnerSafe === false) unsafe.add(m.key);
+  unsafe.clear(); for (const m of measures.values()) if (m.partnerSafe !== true) unsafe.add(m.key);
   const dimensions = new Map<string, Dimension>(p.catalogue.dimensions.map((d: any) => {
     const x = cf.get(d.key);
     return [d.key, { ...d, label: x?.label || d.label, plain: x?.plain || d.hint, hint: d.hint, sensitive: !!x?.sensitive, partnerSafe: c ? x?.partnerSafe : false }];
   }));
-  for (const d of dimensions.values()) if (d.partnerSafe === false) unsafe.add(d.key);
+  for (const d of dimensions.values()) if (d.partnerSafe !== true) unsafe.add(d.key);
   const entities = new Map<string, Entity>(p.catalogue.entities.map((e: any) => {
     const x = ce.get(e.key);
     return [e.key, { key: e.key, grain: e.grain, hasTime: !!e.hasTime, hasLocation: !!e.hasLocation, label: x?.label ?? cap(e.key.replace(/_/g, " ")), plain: x?.plain, group: x?.group ?? "Other", fields: (x?.fields ?? []).map((f: any) => ({ key: f.key, label: f.label, plain: f.plain, sensitive: !!f.sensitive, safe: f.partnerSafe !== false, type: f.type, now: f.availability === "now" })), icon: x?.icon, source: x?.source?.postgres }];

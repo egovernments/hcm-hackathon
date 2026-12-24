@@ -1,0 +1,17 @@
+// What nobody has said is never taken for a yes: a measure the catalogue doesn't know is not open to partners, and a first day alone is not the last one.
+import assert from "node:assert/strict"; import test from "node:test"; import path from "node:path"; import { mkdtempSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { pathToFileURL } from "node:url"; import { build } from "esbuild";
+const app = path.join(import.meta.dirname, ".."), dir = mkdtempSync(path.join(tmpdir(), "known-only-"));
+globalThis.localStorage ??= { getItem: () => null, setItem() {} }; globalThis.location ??= { hash: "", search: "", origin: "http://x", pathname: "/" }; globalThis.setInterval = () => ({ unref() {} }); delete globalThis.BroadcastChannel;
+test("a measure or split missing from a whole catalogue is left out of a partner version", async () => {
+  const out = path.join(dir, "lib.mjs"); await build({ absWorkingDir: app, entryPoints: ["src/lib.ts"], outfile: out, bundle: true, format: "esm", platform: "node", logLevel: "silent", alias: { react: "preact/compat" } }); const lib = await import(pathToFileURL(out));
+  const m = (key) => ({ key, label: key, entity: "visit", nature: "adds" }), d = (key) => ({ key, label: key, entity: "visit", type: "text" });
+  const pack = { catalogue: { measures: [m("open_one"), m("shut_one"), m("new_one")], dimensions: [d("lga"), d("new_split")], entities: [{ key: "visit", hasTime: true }], reports: [] }, asOf: { now: null, lastDay: null } }, cat = { measures: [{ key: "open_one", partnerSafe: true }, { key: "shut_one", partnerSafe: false }], entities: [{ key: "visit", fields: [{ key: "lga", label: "District", partnerSafe: true }] }], reports: [], periods: [] };
+  const was = globalThis.fetch; globalThis.fetch = async (u) => new Response(JSON.stringify(String(u).includes("catalogue") ? cat : pack), { headers: { "content-type": "application/json" } }); try { await lib.loadPack(); } finally { globalThis.fetch = was; }
+  const part = (id, measure, dimension) => ({ id, title: id, show: "table", query: { kind: "breakdown", measure, dimension } }), got = lib.forAudience({ audience: "partner", sections: [part("a", "open_one", "lga"), part("b", "shut_one", "lga"), part("c", "new_one", "lga"), part("d", "open_one", "new_split")] });
+  assert.deepEqual(got.sections.map((s) => s.id), ["a"]); assert.deepEqual(got.droppedSections.map((s) => s.id), ["b", "c", "d"]);
+});
+test("a list of what exists with only one of its two days has no days", async () => {
+  process.env.IDENTITY_CLIENT = path.join(dir, "client.json"); writeFileSync(process.env.IDENTITY_CLIENT, JSON.stringify({ client: "app", secret: "a test", issuers: [{ tenant: "HCMDEMO", issuer: "http://127.0.0.1:1/realms/none" }] })); const { fromList } = await import("../server/lens.mjs");
+  const list = (firstDay, lastDay) => ({ dataVersion: "1", policyVersion: "1", firstDay, lastDay, measures: { tasks: ["C"] }, values: {}, campaigns: [{ name: "C", firstDay, lastDay, cycles: [], places: [] }] }), q = { kind: "series", measure: "tasks", grain: "day" }, days = (l, x = q) => fromList(l, x).rows.map((r) => r[0]);
+  assert.deepEqual(days(list("2026-07-02", "2026-08-31")), ["2026-07-02", "2026-08-31"]); for (const l of [list("2026-07-02", null), list(null, "2026-08-31"), list(null, null)]) { assert.deepEqual(days(l), []); assert.deepEqual(days(l, { ...q, by: "campaign" }), []); }
+});
