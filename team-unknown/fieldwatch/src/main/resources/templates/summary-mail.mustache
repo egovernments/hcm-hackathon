@@ -37,9 +37,18 @@
 {{/kinds}}
 </table>
 {{/hasKinds}}
+{{#hasItems}}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;font-size:14px">
+{{#items}}
+<tr><td style="padding:8px 0;border-top:1px solid #d6d5d4"><a href="{{link}}" style="color:{{mail.headingColor}}">{{title}}</a><br><span style="font-size:13px;color:#505a5f">{{detail}}</span></td></tr>
+{{/items}}
+</table>
+{{#more}}<p style="margin:8px 0 0;font-size:14px">{{more}}</p>{{/more}}
+{{/hasItems}}
 <table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:26px auto 0;border-collapse:separate"><tr><td style="border-radius:4px;background:{{mail.buttonColor}}">
 <a href="{{link}}" style="display:inline-block;padding:12px 30px;font-weight:bold;color:#ffffff;text-decoration:none">{{mail.text.button}}</a>
 </td></tr></table>
+{{#showLink}}<p style="margin:12px 0 0;font-size:13px;text-align:center">Dashboard: <a href="{{link}}" style="color:{{mail.headingColor}}">{{link}}</a></p>{{/showLink}}
 </td></tr></table>
 </td></tr>
 {{#hasFirst}}
@@ -54,6 +63,9 @@
 </td></tr></table>
 </td></tr>
 {{/hasFirst}}
+{{#penalty}}
+<tr><td style="padding:30px 30px 0"><p style="margin:0;padding:15px 20px;border:1px solid #d6d5d4;border-radius:4px;font-size:14px;color:#0b0c0c">{{penalty}}</p></td></tr>
+{{/penalty}}
 <tr><td style="padding:30px 30px 40px;font-size:14px">
 {{#mail.text.note}}<p style="margin:0 0 15px">{{mail.text.note}}</p>{{/mail.text.note}}
 {{#mail.support}}<p style="margin:0 0 15px">For any help, write to <a href="mailto:{{mail.support}}" style="color:{{mail.headingColor}};text-decoration:none">{{mail.support}}</a></p>{{/mail.support}}

@@ -55,7 +55,7 @@ cd team-unknown/docs
    # Make each hash with: htpasswd -nBC 10 '' | tr -d ':\n'   (it asks for the password)
    FIELDWATCH_DEMO=true
    FIELDWATCH_DEMO_PASSWORD_HASH='<hash of the demo password>'
-   FIELDWATCH_DEMO_MAIL_TO=
+   FIELDWATCH_DEMO_MAIL_TO=                 # one inbox of the team that gets every demo supervisor's emails
    # Users with their own passwords: user_id:bcrypt_hash, comma-separated. tester's password is public, in SUBMISSION.md.
    FIELDWATCH_AUTH_USERS='tester:<hash of the published password>'
    # The addresses the dashboard runs on. It replaces the default, so keep the two localhost entries.
@@ -65,6 +65,15 @@ cd team-unknown/docs
    FIELDWATCH_TENANT=<state tenant>
    FIELDWATCH_CAMPAIGN=<campaign number>
    FIELDWATCH_DAY=<campaign day, YYYY-MM-DD>
+   # demo: flags are reported after 30 seconds, 1 or 2 minutes. A real campaign takes production: 12, 24 or 48 hours.
+   FIELDWATCH_ENVIRONMENT=demo
+   # Emails: HCM's Kafka cannot be reached from the sandbox, so the engine sends to a mail server itself. Leave the host empty for no emails.
+   # The first start with it also sends the alerts that have been waiting, one email for each high flag.
+   FIELDWATCH_SMTP_HOST=<mail server, such as smtp.example.org>
+   FIELDWATCH_SMTP_PORT=587
+   FIELDWATCH_SMTP_USERNAME=<its user>
+   FIELDWATCH_SMTP_PASSWORD='<its password or app password>'
+   FIELDWATCH_SMTP_FROM=<the sender's address>
    # Optional: the campaign before it in the same state, for questions such as "How many visits did the last campaign have?"
    FIELDWATCH_LAST_CAMPAIGN=<its campaign number>
    FIELDWATCH_LAST_CAMPAIGN_DAY=<its last day, YYYY-MM-DD>
@@ -119,6 +128,7 @@ cd team-unknown/docs
    the links in alert emails open it (step 1).
 
 To update the engine, run `git pull`, then `cd team-unknown/fieldwatch && hack-deploy fieldwatch --mem 2Gi --env-file ~/fieldwatch-private/engine.env` again.
+To see whether emails go out: `hack-logs fieldwatch` shows "Handed 2 alert emails to the mail service", or "was not handed over" when the mail server refuses.
 Without `--env-file`, `hack-deploy` keeps the variables of the last deploy. After changing the file, deploy again with it.
 To update the dashboard, `cd team-unknown/fieldwatch-ui && hack-deploy fieldwatch-ui --mem 256Mi`.
 If your `engine.env` is older than this guide, go through step 1 again first: the tester needs its own entry in `FIELDWATCH_AUTH_USERS`,
