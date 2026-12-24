@@ -12,6 +12,7 @@ schema "hcm" that it made itself, never the tables of a real HCM.
 * facilities: a small invented workbook, sheet "microplan_facility". Two facilities are named like the
   sites of tests/fixtures/messy_microplan.csv and have a position, so a build suggests them (issue
   "last_site_place"); one has only a village.
+* staff:      microplanner/scripts/demo_staff.py, invented people for the health areas
 
 Afterwards run_api.py (next to this file) reads these tables.
 All data is invented: never put real HCM data here.
@@ -31,6 +32,7 @@ from app.core.config import PROJECT_DIR
 
 FIXTURES = PROJECT_DIR / "tests" / "fixtures"
 LOADER = PROJECT_DIR / "scripts" / "load_hcm_tables.py"
+STAFF = PROJECT_DIR / "scripts" / "demo_staff.py"
 REGISTERED_ON = "2024-06-01"
 
 FACILITY_COLUMNS = [
@@ -92,9 +94,10 @@ def main() -> None:
             "--facilities", str(work / "facilities.xlsx"),
             "--replace",
         ]  # fmt: skip
-        done = subprocess.run(command, cwd=PROJECT_DIR, check=False)  # noqa: S603 - our own script
-    if done.returncode:
-        sys.exit(done.returncode)
+        for step in (command, [sys.executable, str(STAFF)]):
+            done = subprocess.run(step, cwd=PROJECT_DIR, check=False)  # noqa: S603 - our own scripts
+            if done.returncode:
+                sys.exit(done.returncode)
     print("Loaded into the schema hcm. Start the dev API: uv run python ../microplanner-web/dev/run_api.py")
 
 

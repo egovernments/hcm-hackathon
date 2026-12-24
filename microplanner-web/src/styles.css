@@ -394,6 +394,9 @@ main {
   border-radius: 10px;
   background: var(--amber-soft);
 }
+.note + .note {
+  margin-top: 10px;
+}
 .note.info {
   background: var(--blue-soft);
 }
@@ -1115,6 +1118,57 @@ input[type="radio"] {
     padding: 0 16px;
   }
 }
+/* The planner's form: lists that belong together, side by side where there is room. */
+.two-lists,
+.choices.beside {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 0 16px;
+  align-items: start;
+}
+.two-lists {
+  gap: 16px;
+}
+.choices.beside {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.choices.beside .choice {
+  height: 100%;
+  margin: 0;
+}
+.question-line {
+  min-height: 48px;
+}
+/* The real form over the page, in its real size. */
+.try-form {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: inherit;
+}
+body:has(.try-form[open]) {
+  overflow: hidden; /* only the form scrolls */
+}
+.try-form .fill-page {
+  margin: 0 auto;
+  padding: 24px 16px 0;
+}
+.try-bar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 24px;
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  font-weight: 600;
+}
 .tabs {
   display: flex;
   flex-wrap: wrap;
@@ -1158,6 +1212,209 @@ input[type="radio"] {
   margin-top: 24px;
   z-index: 5;
 }
+.legend-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.hidden-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+/* What is asked of the planner: a hint, not an error. */
+.ask {
+  font-weight: 600;
+  color: var(--amber-ink);
+}
+
+.tabs.flush {
+  margin: 0;
+}
 .drawer:focus {
   outline: none; /* the panel itself; everything in it shows its focus */
+}
+
+/* The answers: numbers, list and map. All three show the same choice. */
+.answers-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px 40px;
+  margin-bottom: 22px;
+}
+.build {
+  flex: 0 1 330px;
+  text-align: right;
+}
+.build p {
+  margin-top: 8px;
+}
+@media (max-width: 1000px) {
+  .answers-head {
+    flex-direction: column;
+  }
+  .build {
+    flex-basis: auto;
+    text-align: left;
+  }
+}
+.tiles.low .tile {
+  display: flex;
+  flex-direction: column;
+  min-height: 104px;
+  padding: 12px 18px;
+}
+.tiles.low .v {
+  font-size: 30px;
+}
+.tile.choose {
+  color: inherit;
+}
+.tile.choose:hover:not(:disabled),
+.tile.choose.on {
+  border-color: var(--blue);
+}
+.tile.choose.on {
+  background: #f5f8fe;
+}
+.tile.choose:disabled {
+  cursor: default;
+}
+.tile .of {
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.attention {
+  color: var(--amber);
+}
+.list-and-map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.map-side {
+  position: sticky;
+  top: 126px; /* below the header */
+}
+@media (max-width: 1000px) {
+  .list-and-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .map-side {
+    position: static;
+    order: -1;
+  }
+}
+.s.person {
+  padding: 8px 16px;
+}
+.type-name {
+  flex-wrap: nowrap;
+}
+.area-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: inherit;
+  text-align: left;
+}
+.area-name:hover {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.t tr.lit > * {
+  background: var(--blue-soft);
+}
+.areas-map {
+  position: relative;
+  z-index: 0; /* its card and buttons stay under the header */
+}
+.areas-map .canvas {
+  height: clamp(320px, 100vh - 300px, 440px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(#f3f6fa, #e8edf3);
+}
+.areas-map .leaflet-interactive {
+  transition: fill-opacity 0.15s;
+}
+.area-label {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  text-shadow:
+    0 0 3px #fff,
+    0 0 3px #fff,
+    0 0 3px #fff,
+    0 0 4px #fff;
+}
+.area-label .on-dark {
+  color: #fff;
+  text-shadow: 0 0 3px rgba(23, 33, 47, 0.9);
+}
+.area-label span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+.area-card {
+  position: absolute;
+  z-index: 1000; /* over the buttons of the map */
+  pointer-events: none;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(23, 33, 47, 0.2);
+  font-size: 15px;
+}
+.area-numbers {
+  margin: 10px 0;
+}
+.pairs {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 14px;
+  margin: 8px 0 0;
+}
+.pairs dt {
+  color: var(--muted);
+}
+.pairs dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.legend button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  font-size: 14px;
+}
+.legend button:hover,
+.legend button[aria-pressed="true"] {
+  border-color: var(--blue);
+}
+.legend button[aria-pressed="true"] {
+  background: var(--blue-soft);
 }

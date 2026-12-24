@@ -1,7 +1,7 @@
 import { api } from "../api/client";
 import { go } from "../route";
 import { Chip, ErrorNote, Spinner, useLoad } from "../components/ui";
-import { STATUS_LABEL, when } from "../labels";
+import { statusLabel, when } from "../labels";
 
 export function Home() {
   const plans = useLoad(() => api.microplans(), []);
@@ -24,7 +24,9 @@ export function Home() {
       {plans.data?.length === 0 && (
         <div className="c pad" style={{ textAlign: "center" }}>
           <h2>No microplans yet</h2>
-          <p className="muted">Start one: pick the area and campaign, then upload the files from the field.</p>
+          <p className="muted">
+            Start one: pick the area and campaign, then add your files or collect the data from the field.
+          </p>
           <button className="b" onClick={() => go({ page: "new" })}>
             Start a microplan
           </button>
@@ -32,7 +34,7 @@ export function Home() {
       )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(330px, 100%), 1fr))", gap: 20 }}>
         {plans.data?.map((p) => {
-          const status = STATUS_LABEL[p.status] ?? { text: p.status, tone: "grey" as const };
+          const status = statusLabel(p);
           return (
             <button
               key={p.id}

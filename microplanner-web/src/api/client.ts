@@ -10,6 +10,7 @@ import type {
   Buildings,
   Camps,
   Comparison,
+  DataSource,
   Dashboard,
   Dataset,
   EarlierPlace,
@@ -159,8 +160,12 @@ export const api = {
   microplan: (id: string) => request<Microplan>("GET", plan(id)),
   /** HCM boundaries by name or code (2 characters or more), before a plan exists. Villages are never in it. */
   searchAreas: (text: string, limit = 20) => request<AreaFound[]>("GET", `/boundaries/search${q({ q: text, limit })}`),
-  createMicroplan: (body: { name: string; campaign_template_id: string; boundary_code: string }) =>
-    request<Microplan>("POST", "/microplans", body),
+  createMicroplan: (body: {
+    name: string;
+    campaign_template_id: string;
+    boundary_code: string;
+    data_source: DataSource;
+  }) => request<Microplan>("POST", "/microplans", body),
   changeLog: (id: string) => request<ChangeLogEntry[]>("GET", `${plan(id)}/change-log`),
   issues: (id: string) => request<Issue[]>("GET", `${plan(id)}/issues`),
   decideIssue: (id: string, issueId: string, decision: "accepted" | "edited" | "rejected", answer: Answer = {}) =>

@@ -42,7 +42,9 @@ export function FirstPlan({ plan, area, onChange }: { plan: Microplan; area?: st
   const toCheck = stillToCheck(issues).length;
   const people = summary.totals.find((t) => t.field === "population")?.value;
 
-  const backToFiles = async () => {
+  const collects = plan.data_source === "collect";
+  const backToSource = async () => {
+    if (collects) return go({ page: "plan", id: plan.id, step: "answers" }); // more answers can join at any time
     const done = await action.run(() => api.reopenPlan(plan.id));
     if (!done) return;
     await onChange();
@@ -56,22 +58,23 @@ export function FirstPlan({ plan, area, onChange }: { plan: Microplan; area?: st
           <h1 className="big">{story.length ? "The plan so far" : "Your first plan is ready"}</h1>
           <p className="lead flush">
             {plural(villages.length, "village")}, {plural(sites.length, "site")}, {plural(areas.length, "health area")}.
-            Every number comes from your files. Click an underlined number to see how it was made.
+            Every number comes from {collects ? "the answers of the field" : "your files"}. Click an underlined number
+            to see how it was made.
           </p>
         </div>
         <button className="s" onClick={() => go({ page: "overview", id: plan.id })}>
           Where to look first
         </button>
         {summary.status === "issue_review" && (
-          <button className="q" disabled={action.busy} onClick={() => void backToFiles()}>
-            Go back to the files
+          <button className="q" disabled={action.busy} onClick={() => void backToSource()}>
+            {collects ? "Go back to the answers" : "Go back to the files"}
           </button>
         )}
       </div>
 
       {!summary.is_current && (
         <div className="note spaced">
-          <strong>The files changed since this plan was made.</strong>{" "}
+          <strong>{collects ? "The answers" : "The files"} changed since this plan was made.</strong>{" "}
           <button className="q" onClick={() => go({ page: "plan", id: plan.id, step: "places" })}>
             Make it again
           </button>

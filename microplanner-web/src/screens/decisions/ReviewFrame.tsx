@@ -30,7 +30,9 @@ export function ReadOnlyNote({ plan }: { plan: Microplan }) {
         <strong>This plan is final. To change it, open it again on the Final plan page.</strong>
       ) : (
         <>
-          <strong>The files changed since this plan was made.</strong>{" "}
+          <strong>
+            {plan.data_source === "collect" ? "The answers" : "The files"} changed since this plan was made.
+          </strong>{" "}
           <button className="q" onClick={() => go({ page: "plan", id: plan.id, step: "places" })}>
             Make it again
           </button>
