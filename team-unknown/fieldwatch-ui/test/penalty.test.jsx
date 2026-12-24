@@ -107,6 +107,7 @@ test("a penalized flag has the tag beside its status, in the list and on its pag
     open("/");
     const row = (await screen.findByRole("link", { name: new RegExp(`flag #${id}$`) }, { timeout: 5_000 })).closest("tr");
     expect(within(row.querySelector('[data-label="Status"]')).getByText("Penalized")).toBeTruthy();
+    expect(within(row).getByRole("link").textContent).toBe("View");
     for (const f of await reported()) if (!f.penalty) expect(within(screen.getByRole("link", { name: new RegExp(`flag #${f.id}$`) }).closest("tr")).queryByText("Penalized")).toBeNull();
     cleanup();
   }

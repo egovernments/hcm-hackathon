@@ -23,6 +23,7 @@ export const FieldWatchService = {
   demoUsers: () => api("GET", "/api/demo-users"), // the mocks' sign-in cards
   login: session.login,
   logout: session.logout,
+  openCampaign: session.openCampaign,
   me: session.me,
   health: session.health,
 
@@ -93,7 +94,15 @@ export const FieldWatchService = {
     (await digit("/rule/v1/_update", { Rule: { id, version }, workflow: { action, comments } })).Rule,
   draftRule: (text) => api("POST", "/api/rules/draft", { text }), // mock only
 
-  // Rules learned from a campaign, for the next one. Only a campaign manager.
+  /** Every campaign the signed-in campaign manager looks after, also those FieldWatch does not run. */
+  campaigns: async () => (await digit("/campaign/v1/_search")).Campaigns,
+
+  /** Start an analysis: the engine checks what HCM received since the last one. Only a campaign manager. */
+  analyse: async (tenantId, campaignNumber) => (await digit("/analysis/v1/_create", { Analysis: { tenantId, campaignNumber } })).Analysis,
+  /** { Current, TotalCount, Analyses }: whether one may start or is running, and the newest analysis, or the one with this id. */
+  analyses: (campaignNumber, id) => digit("/analysis/v1/_search", { Analysis: { campaignNumber, ...(id != null ? { id: [id] } : {}) } }, { limit: 1, offset: 0 }),
+
+  // Rules learned from a campaign. Only a campaign manager.
   learning: () => digit("/suggestion/v1/_search"),
   learn: () => digit("/suggestion/v1/_create"),
   decideLearned: ({ id, limit, inAreas, action, comments }) => digit("/suggestion/v1/_update", { Suggestion: { id, limit, inAreas }, workflow: { action, comments } }),

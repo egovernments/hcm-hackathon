@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAsk } from "./AskPanel.jsx";
 import { Button, Modal, Notice, useToast } from "./ui.jsx";
-import { useHealth, useLiveUpdates, useLogout, useMe, useReplay, useReplayControl } from "../hooks/fieldwatch/index.js";
+import { useCampaignId, useCampaigns, useHealth, useLiveUpdates, useLogout, useMe, useReplay, useReplayControl } from "../hooks/fieldwatch/index.js";
 import { API_MODE } from "../services/http.js";
 import { LEVELS, ROLES, SPEEDS } from "../utils/constants.js";
 import { formatDate, formatTime, initials } from "../utils/format.js";
@@ -105,6 +105,19 @@ export function Logo({ size = 26 }) {
   );
 }
 
+/** The campaign on the screen, for a campaign manager, with the way to another one when the engine lists more. */
+function CampaignSwitch({ campaign }) {
+  const id = useCampaignId(campaign);
+  const { data: list, isError } = useCampaigns();
+  const name = (campaign?.id && campaign.name) || id || "This campaign";
+  return (
+    <div className="fw-campaign-switch">
+      <b title={name}>{name}</b>
+      {(list?.length > 1 || isError) && <Link to="/campaigns">Change campaign</Link>}
+    </div>
+  );
+}
+
 function Header({ me, live, ask }) {
   const mode = MODE_PILL[API_MODE];
   const status = LIVE_PILL[live] || LIVE_PILL.connecting;
@@ -122,6 +135,7 @@ function Header({ me, live, ask }) {
           <small>Field activity and anomaly flags</small>
         </span>
       </NavLink>
+      {canReviewCampaign(me) && <CampaignSwitch campaign={me.campaign} />}
       <div className="fw-header-status">
         {mode && <span className="fw-pill mock" title={mode.title}>{mode.label}</span>}
         <span className="fw-pill" title={status.title}>
@@ -246,10 +260,21 @@ function useTopHeight(active) {
   return ref;
 }
 
-/** Says when the campaign day is not loaded, so an empty list is not read as "nothing to check". */
-function EngineNotice({ areas }) {
+/** Says when the campaign is not analysed or its day is not loaded, so an empty list is not read as "nothing to check". */
+function EngineNotice({ me }) {
   const { data, error } = useHealth();
+  const { pathname } = useLocation();
   if (error) return <Notice tone="error">{error.message}</Notice>;
+  if (data?.data === "not_analysed") { // the engine waits for a campaign manager to press Analyse
+    if (pathname === "/campaign-review") return null; // the card with the button says it there
+    return (
+      <Notice tone="info" title="This campaign is not analysed yet">
+        {canReviewCampaign(me)
+          ? <>New flags appear after an analysis. Start one on the <Link to="/campaign-review">Campaign review</Link> page.</>
+          : "New flags appear after a campaign manager starts an analysis."}
+      </Notice>
+    );
+  }
   if (data && data.data !== "ready") {
     return (
       <Notice tone="warn" title="The campaign day is not loaded">
@@ -257,7 +282,7 @@ function EngineNotice({ areas }) {
       </Notice>
     );
   }
-  if (API_MODE === "engine" && !areas.length) return <Notice tone="info">No areas are assigned to you, so there are no flags to show.</Notice>;
+  if (API_MODE === "engine" && !me.areas.length) return <Notice tone="info">No areas are assigned to you, so there are no flags to show.</Notice>;
   return null;
 }
 
@@ -289,7 +314,7 @@ export function SignedInShell() {
           <SideNav me={me} />
           <main id="main" className={`fw-main ${ask.open ? "with-ask" : ""}`}>
             <Breadcrumbs />
-            <EngineNotice areas={me.areas} />
+            <EngineNotice me={me} />
             <Outlet />
           </main>
         </div>

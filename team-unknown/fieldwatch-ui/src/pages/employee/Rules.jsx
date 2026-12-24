@@ -1,10 +1,11 @@
 // Rules: change them without code (rule design: one runner, rules as data).
 // A rule is a signal that measures, its params, and `when` conditions that
-// must all hold. Only a campaign manager changes a rule: a change is saved as
-// a DRAFT version, and runs only once they switch it on. Flags already raised
-// keep the version that raised them.
+// must all hold. Only a campaign manager changes a rule, and not while the
+// campaign runs (useRuleRights). A change is saved as a DRAFT version, and runs
+// only once they switch it on. Flags already raised keep the version that
+// raised them.
 // The page is one line per rule; details, versions and the editor open on demand.
-// Supervisors only read it, so they get the rules by subject, each with its harmless reason (RuleGuide).
+// Who can only read it gets the rules by subject, each with its harmless reason (RuleGuide).
 //   POST /fieldwatch/rule/v1/_search, /signal/v1/_search, /rule/v1/_create,
 //   /rule/v1/_preview and /rule/v1/_update (ACTIVATE, PAUSE, REJECT).
 
@@ -12,7 +13,7 @@ import { useState } from "react";
 import { AiTag, Button, Card, ErrorState, Field, Loader, Modal, Notice, SeverityTag, useToast } from "../../components/ui.jsx";
 import { useSession } from "../../components/Shell.jsx";
 import {
-  isMissing, useCreateRule, useDecideRule, useDraftRule, useMetrics, usePreviewRule, useRuleDrafts, useRuleVersions, useRules, useSignals,
+  isMissing, useCreateRule, useDecideRule, useDraftRule, useMetrics, usePreviewRule, useRuleDrafts, useRuleRights, useRuleVersions, useRules, useSignals,
 } from "../../hooks/fieldwatch/index.js";
 import { CHECKS, METRIC_LABELS, OPS, PARAM_LABELS, REASONS, RULE_INFO, RULE_STATUS, SEVERITY } from "../../utils/constants.js";
 import { conditionText, formatDateTime, formatPct, paramList, paramValue, plural, ruleChanges, ruleSentence, sameCondition, subjectText } from "../../utils/format.js";
@@ -630,11 +631,12 @@ export default function Rules() {
   const rules = useRules();
   const signals = useSignals();
   const metrics = useMetrics();
-  const { data, isLoading, error, refetch } = rules;
+  const { canEdit, locked, note, isPending } = useRuleRights(me, tz);
+  const { error, refetch } = rules;
+  const data = isPending ? undefined : rules.data; // not first as a page to read and then as one to change
   // The one open dialog: { edit: rule, preset }, { decide: version, action } or { describe: true }.
   const [dialog, setDialog] = useState(null);
   const close = () => setDialog(null);
-  const canEdit = !!me.permissions?.editRules;
   const unitOf = unitsOf(signals.data);
   const signalOf = (code) => (code ? (signals.data || []).find((s) => s.code === code) : undefined);
   const statsOf = (id) => metrics.data?.byRule?.find((r) => r.ruleId === id);
@@ -658,20 +660,22 @@ export default function Rules() {
     <>
       <div className="fw-page-head">
         <div>
-          <h1>Rules{!canEdit && <> <span className="fw-tag readonly">Read only</span></>}</h1>
+          <h1>Rules{!canEdit && !isPending && <> <span className="fw-tag readonly">Read only</span></>}</h1>
           <p>
             These rules decide what is flagged.
             {data && ` ${data.length - paused} on, ${paused} off.`}
-            {!canEdit && " Only a campaign manager can change them."}
+            {!me.permissions?.editRules && " Only a campaign manager can change them."}
+            {canEdit && note && ` ${note}`}
           </p>
         </div>
         {canEdit && MOCK_PROFILE === "full" && data && <Button label="Describe a change" onClick={() => setDialog({ describe: true })} />}
       </div>
+      {locked && <Notice tone="info" title="Read only while the campaign runs">{note}</Notice>}
       {canEdit && signals.isSuccess && !signals.data && <Notice tone="info">This engine does not let you change the limits here yet.</Notice>}
-      <RuleDrafts canEdit={canEdit} rules={data || []} unitOf={unitOf} onEdit={signals.data ? editFrom : undefined} />
+      {!isPending && <RuleDrafts canEdit={canEdit} rules={data || []} unitOf={unitOf} onEdit={signals.data ? editFrom : undefined} />}
       {!canEdit && data && <RuleGuide rules={data} statsOf={statsOf} known={!!metrics.data?.byRule} unitOf={unitOf} tz={tz} />}
       {(canEdit || !data) && <Card className="fw-flush" aria-label="All rules">
-        {isLoading && <Loader label="Loading rules" />}
+        {(rules.isLoading || isPending) && !error && <Loader label="Loading rules" />}
         {error && <ErrorState error={error} onRetry={refetch} />}
         {data && (
           <ul className="fw-rules">

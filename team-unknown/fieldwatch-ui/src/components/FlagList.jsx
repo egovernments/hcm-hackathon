@@ -115,7 +115,7 @@ function FlagRow({ item, now, tz, me, nameOf }) {
   const timer = timerFor(item, now, tz);
   const m = measureText(item);
   const canAct = mayAct(item, me);
-  const label = rowLabel(item.status, canAct);
+  const label = rowLabel(item, canAct);
   return (
     <tr className={item.severity === "high" ? "alert" : undefined} onClick={openFlag}>
       <td data-label="Flag">

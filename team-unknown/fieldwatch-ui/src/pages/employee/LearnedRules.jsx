@@ -1,5 +1,6 @@
 // Rules learned from the campaign that is loaded. A campaign manager decides,
-// and accepted rules run in the next campaign, never in this one.
+// and an accepted rule is a draft for this campaign: it runs once it is
+// switched on on the Rules page. Later campaigns of the same kind are offered it.
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -166,7 +167,7 @@ function Suggestion({ s, onDecide, busy, aiUsed, rules }) {
   // An area that cannot use the chosen limit is never sent.
   const picked = withAreas ? pickedAll.filter((p) => s.evidence.areas.some((a) => a.area === p && areaOption(a, limit)?.usable)) : [];
   const some = withAreas && scope === "some";
-  const yes = !withAreas ? "Accept for the next campaign"
+  const yes = !withAreas ? "Accept as a draft"
     : some ? (picked.length ? `Yes, use ${limit} in ${plural(picked.length, "area")}` : "Pick an area first") : `Yes, use ${limit} in all areas`;
   return (
     <Card className="fw-learned" aria-labelledby={`fw-learned-${s.id}`}>
@@ -294,7 +295,7 @@ export default function LearnedRules() {
   const run = useMutation({ mutationFn: S.learn, onSuccess: (d) => qc.setQueryData(KEY, d), onError: () => qc.invalidateQueries({ queryKey: KEY }) });
   const decide = useMutation({
     mutationFn: (step) => S.decideLearned(step),
-    onSuccess: ({ Suggestion: s }) => toast(s.status === "ACCEPTED" ? "Accepted. It runs in the next campaign." : "Rejected. This limit will not be suggested again.", "success"),
+    onSuccess: ({ Suggestion: s }) => toast(s.status === "ACCEPTED" ? "Accepted as a draft for this campaign." : "Rejected. This limit will not be suggested again.", "success"),
     onError: (e) => toast(e.message, "error"),
     onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
   });
@@ -330,7 +331,7 @@ export default function LearnedRules() {
         key: s.id, title: s.title, note: s.comments,
         limit: (s.limitNow != null && s.status === "ACCEPTED" ? `${s.limitNow} → ${s.limit}` : s.limit)
           + (s.inAreas?.length ? ` in ${plural(s.inAreas.length, "area")}` : ""),
-        state: s.status === "ACCEPTED" ? "Accepted, runs in the next campaign" : "Rejected",
+        state: s.status === "ACCEPTED" ? "Accepted as a draft" : "Rejected",
       }))} />
       <Decided title="From earlier campaigns" empty="No earlier campaign has decided on a rule." rows={data.Memory.map((m, i) => ({
         key: i, title: m.title, limit: m.limit, from: m.campaignNumber, state: m.accepted ? "Accepted" : "Rejected",

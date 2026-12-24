@@ -1,14 +1,16 @@
 // Campaign review, for campaign managers: how the whole campaign went, to plan
 // the next round. Outcome per district, a review of each rule, the areas to
-// follow up, and a print layout and CSV files of the tables. Built from
+// follow up, and a print layout and CSV files of the tables. The numbers show
+// after an analysis (the Analyse button), when the engine can run one. Built from
 // /fieldwatch/metrics/v1/_search. Dismissal reasons per rule come from its
 // byRule rows when the engine sends them, and waiting rule drafts from
 // /fieldwatch/rule/v1/_search with status DRAFT.
 
 import { Link } from "react-router-dom";
 import { AiTag, Button, Card, ErrorState, Loader, Notice, SeverityTag } from "../../components/ui.jsx";
+import { CampaignCard } from "../../components/Analysis.jsx";
 import { useSession } from "../../components/Shell.jsx";
-import { isMissing, useAreas, useMetrics, useReplay, useRuleDrafts, useRules, useSignals, useSummary } from "../../hooks/fieldwatch/index.js";
+import { isMissing, useAnalysis, useAreas, useMetrics, useReplay, useRuleDrafts, useRuleRights, useRules, useSignals, useSummary } from "../../hooks/fieldwatch/index.js";
 import { RULE_INFO } from "../../utils/constants.js";
 import { formatDateTime, formatDuration, formatPct, plural, ruleChanges } from "../../utils/format.js";
 import {
@@ -154,6 +156,8 @@ const nameOf = (r) => r.title || RULE_INFO[r.ruleId]?.title || "Unnamed rule";
 const STEP_ORDER = ["off", "check", "keep", "few"];
 
 function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
+  const { me, tz } = useSession();
+  const { locked } = useRuleRights(me, tz);
   const used = rows.filter((r) => r.flags > 0);
   // The rules to do something about come first. One with too few decisions has nothing to say yet, unless a draft waits.
   const isShort = (r) => nextStep(r).key === "few" && !pendingOf(r.ruleId);
@@ -177,7 +181,7 @@ function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
         <Link className="fw-small fw-noprint" to="/rules">Open the rules</Link>
       </Head>
       <p className="fw-small fw-muted">
-        Suggestions only; you decide on the Rules page. From {formatPct(CHECK_FROM, 0)} false alarms: check the threshold. From {formatPct(OFF_FROM, 0)}: consider turning the rule off.
+        Suggestions only; you decide on the Rules page{locked && ", once the campaign is over"}. From {formatPct(CHECK_FROM, 0)} false alarms: check the threshold. From {formatPct(OFF_FROM, 0)}: consider turning the rule off.
       </p>
       {used.length === 0 ? (
         <p className="fw-muted fw-small">No rule raised a flag in your areas.</p>
@@ -213,7 +217,7 @@ function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
                     <td>
                       <span className={`fw-tag fw-step ${step.key}`}>{step.label}</span>
                       <div className="fw-small fw-muted">{step.hint}</div>
-                      {pending && <div className="fw-small"><DraftText {...pending} /> <Link className="fw-noprint" to="/rules">Decide on the Rules page</Link></div>}
+                      {pending && <div className="fw-small"><DraftText {...pending} /> <Link className="fw-noprint" to="/rules">{locked ? "See it" : "Decide"} on the Rules page</Link></div>}
                     </td>
                   </tr>
                 );
@@ -299,10 +303,11 @@ function NextRound({ rows, nameOf, asOf }) {
 
 // ------------------------------------------------------------------- page
 
-const PageHead = () => (
+const PageHead = ({ children }) => (
   <div className="fw-page-head">
     <div>
       <h1>Campaign review</h1>
+      {children}
     </div>
   </div>
 );
@@ -318,8 +323,8 @@ function NotForYou() {
   );
 }
 
-function Report() {
-  const { me, tz } = useSession();
+/** The campaign's numbers, under the Analyse button. */
+function Numbers({ me, tz }) {
   const metrics = useMetrics();
   const rules = useRules();
   const drafts = useRuleDrafts();
@@ -328,16 +333,13 @@ function Report() {
   const summary = useSummary();
   const replay = useReplay();
   const { data, isLoading, error, refetch } = metrics;
-  if (isLoading) return <Loader label="Loading the campaign review" />;
+  if (isLoading) return <Loader label="Loading the campaign's numbers" />;
   if (error) return <ErrorState error={error} onRetry={refetch} />;
   if (isMissing(metrics)) {
     return (
-      <>
-        <PageHead />
-        <Notice tone="info" title="The engine does not send campaign numbers yet">
-          This page fills in once the engine has POST /fieldwatch/metrics/v1/_search.
-        </Notice>
-      </>
+      <Notice tone="info" title="The engine does not send campaign numbers yet">
+        This page fills in once the engine has POST /fieldwatch/metrics/v1/_search.
+      </Notice>
     );
   }
   const mine = me.areas.map((a) => a.areaPath);
@@ -355,18 +357,10 @@ function Report() {
   };
   const running = replay.data && replay.data.state !== "FINISHED";
   return (
-    <div className="fw-review">
-      <div className="fw-page-head">
-        <div>
-          <h1>Campaign review</h1>
-          <p>
-            How the campaign went in your areas, to plan the next round. {me.campaign?.name && <>{me.campaign.name}. </>}
-            Computed by the engine at {formatDateTime(data.asOf, tz)} campaign time.
-          </p>
-        </div>
-        <div className="fw-btn-row fw-noprint">
-          <Button label="Print" onClick={() => window.print()} />
-        </div>
+    <>
+      <div className="fw-numbers-head">
+        <p className="fw-small fw-muted">Computed by the engine at {formatDateTime(data.asOf, tz)} campaign time.</p>
+        <Button className="fw-noprint" size="small" label="Print" onClick={() => window.print()} />
       </div>
       {running && (
         <Notice tone="warn" title="The campaign day is still running">
@@ -377,6 +371,22 @@ function Report() {
       <RuleReview rows={byRule} pendingOf={pendingOf} haveReasons={haveReasons} asOf={data.asOf} />
       <NextRound rows={byArea} nameOf={nameOf} asOf={data.asOf} />
       <p className="fw-small fw-muted">Counts per area and per rule, never per worker. A false alarm is a flag that a supervisor dismissed with a reason.</p>
+    </>
+  );
+}
+
+function Report() {
+  const { me, tz } = useSession();
+  const analysis = useAnalysis(me);
+  // With an Analyse button the numbers wait for it. Without one there is nothing to wait for.
+  const show = analysis.finished || ["missing", "auto", "failed"].includes(analysis.mode);
+  return (
+    <div className="fw-review">
+      <PageHead>
+        <p>How the campaign went in your areas, to plan the next round.</p>
+      </PageHead>
+      <CampaignCard campaign={me.campaign} analysis={analysis} tz={tz} />
+      {show ? <Numbers me={me} tz={tz} /> : analysis.mode === "loading" && <Loader label="Loading the campaign review" />}
     </div>
   );
 }

@@ -26,6 +26,19 @@ export const CAMPAIGN = {
   synthetic: true,
 };
 
+/** The campaign manager's campaigns, as /campaign/v1/_search lists them. All made up. */
+export const CAMPAIGNS = [
+  { campaignNumber: CAMPAIGN.id, campaignName: CAMPAIGN.name, projectType: "SMC", from: "2026-06-10", to: "2026-06-14", running: true },
+  { campaignNumber: "CMP-SEED-6", campaignName: "Seed campaign, round 1 (synthetic)", projectType: "SMC", from: "2026-05-09", to: "2026-05-13", running: true },
+  { campaignNumber: "CMP-SEED-5", campaignName: "Seed bednet campaign (synthetic)", projectType: "LLIN", from: "2026-02-02", to: "2026-02-20", running: false },
+].map(({ from, to, ...c }) => ({ ...c, tenantId: "demo", timezone: TZ, startDate: Date.parse(`${from}T00:00:00+05:30`), endDate: Date.parse(`${to}T23:59:59+05:30`) }));
+
+/** An earlier campaign is over: its clock stands on the morning after its last day. */
+export const MORNING_AFTER = DAY_END + 9 * 3_600_000;
+
+/** Days between the sample day above and the last day of an earlier campaign: 13 May 2026 for round 1. */
+export const DAYS_BACK = { "CMP-SEED-6": 30 };
+
 // A 4 x 3 grid of shared vertices, nudged so the wards look hand-drawn.
 // GeoJSON order: [longitude, latitude].
 const LON0 = 78.36;

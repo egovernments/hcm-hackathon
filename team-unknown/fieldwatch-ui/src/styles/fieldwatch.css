@@ -123,6 +123,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .fw-crumbs .fw-btn { margin-right: 8px; display: inline-flex; align-items: center; gap: 6px; }
 .fw-crumbs .fw-btn svg { flex: none; }
 .fw-crumbs .fw-btn:hover { text-decoration: none; }
+.fw-campaign-switch { display: grid; min-width: 90px; flex: 0 1 auto; padding-left: 16px; border-left: 1px solid var(--fw-line); font-size: 14px; line-height: 1.3; }
+.fw-campaign-switch b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
+.fw-campaign-switch a { justify-self: start; font-size: 12px; white-space: nowrap; }
 /* The chips stay on one row; when room runs out, the user's name and role line shrink instead. */
 .fw-header-status { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
 .fw-pill {
@@ -798,16 +801,71 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
 .fw-user-card .role { color: var(--fw-primary); font-weight: 500; }
 .fw-user-card .areas { font-weight: 500; }
 .fw-user-card .can { font-size: 13px; line-height: 18px; color: var(--fw-ink-2); }
+.fw-campaign-list { display: grid; gap: 10px; }
+.fw-campaign-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: start; padding: 14px 16px; text-align: left; font: inherit; font-size: 14px; line-height: 20px;
+  color: inherit; background: #fff; border: 1px solid var(--fw-line); border-left: 4px solid var(--fw-primary); border-radius: 6px; cursor: pointer; overflow-wrap: anywhere;
+}
+.fw-campaign-card:hover:enabled { border-color: var(--fw-primary); background: var(--fw-primary-bg); }
+.fw-campaign-card:disabled { cursor: default; background: var(--fw-line-2); border-left-color: var(--fw-line); }
+.fw-campaign-card b { font-size: 16px; line-height: 21px; color: var(--fw-header); }
+.fw-campaign-card:disabled b { color: var(--fw-ink-2); }
+.fw-campaign-card .tag { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--fw-info-bg); color: var(--fw-primary); }
+.fw-campaign-card .tag.off { background: #fff; color: var(--fw-ink-2); }
+.fw-campaign-card .about, .fw-campaign-card .dates { grid-column: 1 / -1; color: var(--fw-ink-2); }
+.fw-campaign-card .go { color: var(--fw-primary); font-weight: 500; text-decoration: underline; }
+.fw-signin-main > .fw-entry-exit { margin-top: 14px; }
+.fw-entry-exit .fw-btn { padding-left: 0; }
+.fw-open-campaign { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--fw-line); }
+.fw-open-campaign h2 { margin: 0; font-size: 16px; }
+.fw-signin-form.fw-open-campaign > p { margin: 4px 0 14px; font-size: 14px; color: var(--fw-ink-2); }
+.fw-open-campaign .fw-notice { margin-bottom: 14px; }
 @media (max-width: 900px) {
+  /* On a phone the picture is a banner, and the form is a sheet that overlaps it. */
+  .fw-signin-page { flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+  .fw-signin-story { --banner: clamp(150px, 28vh, 300px); position: relative; flex: none; height: var(--banner); padding: 0 20px 24px; }
+  .fw-signin-story .map { inset: calc(var(--banner) * 0.32 - var(--focus) * 112.5vw) 0 auto; height: auto; aspect-ratio: 8 / 9; }
+  .fw-signin-story .slide { max-width: none; min-height: 0; text-align: center; }
+  .fw-signin-story h2 { margin: 0; font-size: 20px; line-height: 28px; }
+  .fw-signin-story p { display: none; }
+  .fw-signin-story .controls button { width: 44px; height: 40px; }
+  .fw-signin-story .controls .dot { width: 28px; }
+  .fw-signin-main { flex: 1 0 auto; width: 100%; min-height: 0; margin: -16px 0 0; padding: 24px max(20px, calc(50% - 220px)) 16px; border-radius: 16px 16px 0 0; }
+  .fw-signin-main .brand { margin-top: 0; }
+  .fw-signin-main h1 { margin-top: 24px; font-size: 24px; }
+  .fw-signin-main > p { margin: 4px 0 20px; }
+  .fw-signin-form .fw-input, .fw-signin-form .fw-btn { min-height: 48px; font-size: 16px; }
+  .fw-password button { width: 48px; }
+}
+/* A short phone keeps the Login button on the screen: a slimmer banner, without the slide buttons. */
+@media (max-width: 900px) and (max-height: 640px) {
+  .fw-signin-story { --banner: 108px; }
+  .fw-signin-story h2 { font-size: 18px; }
+  .fw-signin-story .controls { display: none; }
+  .fw-signin-main { padding-top: 20px; }
+  .fw-signin-main h1 { margin-top: 16px; }
+}
+/* A phone on its side has no room for the picture. */
+@media (max-width: 900px) and (max-height: 480px) {
   .fw-signin-story { display: none; }
-  .fw-signin-page { background: var(--fw-surface); }
-  .fw-signin-main { width: 100%; max-width: 480px; margin: 0 auto; padding: 32px 20px 20px; border-radius: 0; }
+  .fw-signin-main { margin-top: 0; border-radius: 0; }
 }
 .fw-demo-notes { display: grid; gap: 0; }
 .fw-demo-notes .fw-notice { margin-bottom: 8px; }
 
 /* --------------------------------------------------- campaign review */
 .fw-review .fw-notice { margin-bottom: 14px; }
+.fw-analysis .head { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.fw-analysis .head p { margin: 6px 0 0; }
+.fw-analysis .head .fw-btn { flex: none; }
+.fw-analysis .of { font-size: 14px; overflow-wrap: anywhere; }
+.fw-analysis .of span { color: var(--fw-ink-2); }
+.fw-analysis .of > span + span { margin-left: 18px; }
+.fw-analysis-progress { margin-top: 14px; }
+.fw-analysis-result { margin: 14px 0 4px; }
+.fw-analysis .fw-notice { margin: 12px 0 0; }
+.fw-numbers-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 10px; }
+.fw-numbers-head p { margin: 0; }
 .fw-step.keep { background: var(--fw-success-bg); border-color: var(--fw-success); color: var(--fw-success); }
 .fw-step.check { background: var(--fw-warn-bg); border-color: var(--fw-warn-line); color: var(--fw-warn-ink); }
 .fw-step.off { background: var(--fw-error-bg); border-color: var(--fw-error); color: var(--fw-error); }
@@ -842,6 +900,9 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
   .fw-header { flex-wrap: wrap; padding: 0 14px; gap: 0 12px; }
   .fw-brand { order: 0; padding: 8px 0; }
   .fw-user { order: 1; margin-left: auto; }
+  .fw-campaign-switch { order: 2; width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0 0; border-left: 0; border-top: 1px solid var(--fw-line-2); }
+  .fw-campaign-switch b { max-width: none; }
+  .fw-campaign-switch a { font-size: 13px; padding: 4px 0; }
   .fw-user-text small { display: none; }
   .fw-avatar { width: 30px; height: 30px; font-size: 12px; }
   .fw-body { flex-direction: column; }
@@ -880,6 +941,7 @@ button.fw-counter[aria-pressed="true"] { background: var(--fw-info-bg); box-shad
   .fw-queue td.issue { flex-wrap: nowrap; flex-direction: column; gap: 0; order: -1; }
   .fw-queue td.issue::before { display: none; }
   .fw-table.fw-queue td.act { padding-top: 8px; }
+  .fw-analysis .head { flex-direction: column; align-items: stretch; }
   .fw-kpis, .fw-review .fw-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fw-kpi .value { font-size: 26px; }
   .fw-card:not(.fw-flush) { padding: 14px; }

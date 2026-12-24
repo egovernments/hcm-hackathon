@@ -19,11 +19,13 @@
 
 import { ApiError } from "../services/errors.js";
 import {
-  AREAS, AREA_NAMES, CAMPAIGN, DAY, DAY_END, DAY_PLUS_2, DAY_START, DEMO_START, FLAG_SCRIPT, OFFSET_MIN,
+  AREAS, AREA_NAMES, CAMPAIGN, CAMPAIGNS, DAY, DAYS_BACK, DAY_END, DAY_PLUS_2, DAY_START, DEMO_START, FLAG_SCRIPT, MORNING_AFTER, OFFSET_MIN,
   ROLE_LABEL, RULES, SIGNALS, USERS, at, supervisorOf, workerName,
 } from "./seed.js";
 import { GROUP_FLAGS } from "./groupFlags.js";
 import { decideGroup, formGroups, searchGroups } from "./groups.js";
+import { newAnalyses, searchAnalyses, startAnalysis } from "./analysis.js";
+import { daysMoved } from "./days.js";
 import { dayAdvice, decideLearned, newLearning, searchLearning, startLearning } from "./learning.js";
 import { ACTORS, METRIC_LABELS, ROLES, RULE_INFO } from "../utils/constants.js";
 import { plural } from "../utils/format.js";
@@ -114,7 +116,8 @@ const blank = (v) => v === undefined || v === null || (typeof v === "string" && 
 
 // ------------------------------------------------------------------ state
 
-let db;
+let db; // the day of the campaign this tab has open: see openDay
+const days = new Map(); // campaign ID: its db
 const listeners = new Set();
 
 function buildRules() {
@@ -147,18 +150,32 @@ function newFlag(def) {
   };
 }
 
+/** An earlier round has fewer flags, and no groups. */
+const flagsOf = (campaignId) => (campaignId === CAMPAIGN.id ? [...FLAG_SCRIPT, ...(ENGINE ? [] : GROUP_FLAGS)] : FLAG_SCRIPT.filter((def) => def.id % 3));
+
 function createDb(startAt) {
+  const { id } = campaign();
   db = {
     now: DAY_START,
-    replay: { state: "PAUSED", speed: 60 },
+    replay: { state: startAt >= DAY_END ? "FINISHED" : "PAUSED", speed: 60 },
     rules: buildRules(),
-    flags: new Map([...FLAG_SCRIPT, ...(ENGINE ? [] : GROUP_FLAGS)].map((def) => [def.id, newFlag(def)])),
+    flags: new Map(flagsOf(id).map((def) => [def.id, newFlag(def)])),
     groups: new Map(),
     changed: new Map(),
     learning: newLearning(),
+    analyses: newAnalyses(),
   };
+  days.set(id, db);
   advanceTo(startAt);
   db.changed.clear();
+}
+
+/** Each campaign has a day of its own. The full profile starts mid-morning so the replay has something to release. */
+function openDay() {
+  const { id } = campaign();
+  if (days.has(id)) db = days.get(id);
+  else if (id !== CAMPAIGN.id) createDb(MORNING_AFTER);
+  else createDb(ENGINE ? DAY_END : DEMO_START);
 }
 
 // ------------------------------------------------------- campaign clock
@@ -265,7 +282,8 @@ function escalate(f, time, why) {
 }
 
 function tick() {
-  if (ENGINE || !db || db.replay.state !== "RUNNING") return;
+  openDay();
+  if (ENGINE || db.replay.state !== "RUNNING") return;
   const target = Math.min(db.now + db.replay.speed * 1000, DAY_END);
   advanceTo(target);
   if (db.now >= DAY_END) db.replay.state = "FINISHED";
@@ -282,7 +300,8 @@ function flush() {
   if (!ENGINE) emit({ type: "clock", data: replayState() });
 }
 
-function emit(event) {
+function emit(message) {
+  const event = daysMoved(message, -daysBack());
   for (const fn of listeners) {
     try {
       fn(event);
@@ -302,11 +321,18 @@ export function subscribe(fn) {
 
 // The engine reads the user from the token. The mock keeps the chosen demo
 // user for the browser tab instead, so a reload keeps the session; it does
-// not check the token.
+// not check the token. A login belongs to one campaign: "cm-samuel@CMP-SEED-6",
+// or the first one without the "@", as in the engine.
+const sessionParts = () => ((typeof sessionStorage !== "undefined" && sessionStorage.getItem(SESSION_KEY)) || "").split("@");
 function currentUser() {
-  const id = typeof sessionStorage !== "undefined" ? sessionStorage.getItem(SESSION_KEY) : null;
-  return USERS.find((u) => u.userId === id) || null;
+  return USERS.find((u) => u.userId === sessionParts()[0]) || null;
 }
+/** The campaign of this login. Every day of data is made for the first campaign's day, and moved back for an earlier one: see mockRequest. */
+function campaign() {
+  const { campaignNumber: id, campaignName: name, startDate, endDate } = CAMPAIGNS.find((c) => c.running && c.campaignNumber === sessionParts()[1]) || CAMPAIGNS[0];
+  return { ...CAMPAIGN, id, name, ...daysMoved({ startDate, endDate }, DAYS_BACK[id]) };
+}
+const daysBack = () => DAYS_BACK[campaign().id] ?? 0;
 function requireUser() {
   const user = currentUser();
   if (!user) fail(401, "InvalidAccessTokenException", "Log in first.");
@@ -314,6 +340,11 @@ function requireUser() {
 }
 function requireManager(user) {
   if (user.role !== "CAMPAIGN_MANAGER") fail(403, "NOT_AUTHORIZED", "Only a campaign manager can do this.");
+}
+/** From the campaign's first day to its last nobody changes a rule. The engine sends no dates yet, so its mock has no such days. */
+function requireRulesOpen() {
+  const { startDate, endDate } = campaign();
+  if (!ENGINE && db.now >= startDate && db.now <= endDate) fail(400, "CAMPAIGN_RUNNING", "The rules cannot change while the campaign runs.");
 }
 const inAreas = (user, areaPath) => user.areas.some((p) => areaPath.startsWith(p));
 const canSee = (user, f) => f.released && inAreas(user, f.areaPath);
@@ -589,7 +620,7 @@ function allowedActions(user, f) {
 // The contract's fields first; the full profile adds the proposed ones.
 function listItem(f, user) {
   const item = {
-    id: f.id, tenantId: TENANT, campaignNumber: CAMPAIGN.id, ruleId: f.ruleId, title: f.title, severity: f.severity,
+    id: f.id, tenantId: TENANT, campaignNumber: campaign().id, ruleId: f.ruleId, title: f.title, severity: f.severity,
     status: f.status, level: f.level, workerRef: f.workerRef, workerName: workerName(f.workerRef), areaPath: f.areaPath, eventAt: f.eventAt, ackDueAt: f.ackDue,
     rowVersion: f.rowVersion,
   };
@@ -627,7 +658,8 @@ function detail(f, user) {
 function activity(f, user) {
   const h = hashOf(f.workerRef || f.areaPath);
   const scale = f.workerRef ? 1 : 6;
-  const nowHour = hourOf(db.now);
+  const now = Math.min(db.now, DAY_END); // the clock of an earlier campaign stands after its day
+  const nowHour = hourOf(now);
   const hours = [];
   for (let hour = 4; hour <= Math.min(23, nowHour); hour += 1) {
     let n = hour < 6 || hour > 19 ? (h + hour) % 3 : 5 + ((h * 7 + hour * 13) % 8);
@@ -647,13 +679,13 @@ function activity(f, user) {
   const area = hashOf(f.areaPath);
   const usualHours = f.workerRef ? hours.filter((x) => x.hour >= 7 && x.hour <= 18).map((x) => ({ hour: x.hour, deliveries: x.hour === 13 ? 3 : 6 + ((area + x.hour) % 3) })) : null;
   const others = f.workerRef ? visibleFlags(user).filter((x) => x.workerRef === f.workerRef && x.id !== f.id).sort((a, b) => b.eventAt - a.eventAt) : [];
-  const lastSync = infoOf(f).check === "late_sync" ? f.eventAt : db.now - ((h % 25) + 3) * MIN;
+  const lastSync = infoOf(f).check === "late_sync" ? f.eventAt : now - ((h % 25) + 3) * MIN;
   return {
     workerRef: f.workerRef,
     areaPath: f.areaPath,
     day: f.day,
     hours: hours.filter((x) => x.hour >= 5 || x.deliveries > 0),
-    lastSyncAt: Math.min(lastSync, db.now),
+    lastSyncAt: Math.min(lastSync, now),
     usualHours,
     otherFlagIds: others.map((x) => x.id),
     otherFlags: others.map((x) => ({ id: x.id, title: x.title, status: x.status, reasonCode: x.trail.findLast((e) => e.reasonCode)?.reasonCode ?? null, eventAt: x.eventAt })),
@@ -772,16 +804,25 @@ function supervisor(user) {
     displayName: user.displayName,
     assignments: s.assignments.map((a) => ({ ...a, areaName: AREA_NAMES[a.areaPath] || a.areaPath })),
     permissions: clone(user.permissions),
-    campaign: clone(CAMPAIGN),
+    campaign: clone(campaign()),
   };
 }
 
+/** Records replayed until a moment of the campaign day. */
+const recordsUntil = (ms) => Math.round(6240 * Math.max(0, Math.min(1, (ms - DAY_START) / (DAY_END - DAY_START))));
+
+/** What analysis.js needs to know. It covers the whole campaign, not only the user's areas. */
+const analysisContext = (user) => ({
+  fail, tenantId: TENANT, campaignNumber: campaign().id, userId: user.userId, isManager: user.role === "CAMPAIGN_MANAGER",
+  now: db.now, dayStart: DAY_START, rules: [...db.rules.keys()].map(currentOf).filter((r) => r?.status === "ACTIVE"),
+  records: (from, until) => recordsUntil(until) - recordsUntil(from),
+  raised: (ruleId, from, until) => [...db.flags.values()].filter((f) => f.released && f.ruleId === ruleId && f.detectedAt > from && f.detectedAt <= until).length,
+});
+
 function replayState() {
-  const span = DAY_END - DAY_START;
-  const done = Math.max(0, Math.min(1, (db.now - DAY_START) / span));
   return {
     state: db.replay.state, speed: db.replay.speed, now: db.now, dayStart: DAY_START, dayEnd: DAY_END,
-    eventsReleased: Math.round(6240 * done), eventsTotal: 6240,
+    eventsReleased: recordsUntil(db.now), eventsTotal: 6240,
   };
 }
 
@@ -869,6 +910,7 @@ function addVersion(r, proposedBy) {
 
 function createRule(user, r) {
   requireManager(user);
+  requireRulesOpen();
   checkRule(r, { needReason: true });
   const current = currentOf(r.id);
   if (db.rules.has(r.id)) {
@@ -904,6 +946,7 @@ function preview(user, r) {
 
 function decideRule(user, body) {
   requireManager(user);
+  requireRulesOpen();
   const key = body.Rule || {};
   const w = body.workflow || {};
   const missing = [];
@@ -1188,13 +1231,9 @@ const route = (method, pattern, handler, scope = "mock") => routes.push({ method
 /** One of the engine's HCM-style calls: POST /fieldwatch<path>. */
 const call = (path, handler) => route("POST", new RegExp(`^/fieldwatch${path.replace(/\//g, "\\/")}$`), handler, "engine");
 
-call("/user/oauth/token", (_, __, form) => {
-  const missing = ["username", "grant_type", "scope", "userType"].filter((k) => blank(form?.[k]));
-  if (missing.length) fail(400, "MISSING_FIELD", MISSING, { fields: missing });
-  const user = USERS.find((u) => u.userId === form.username);
-  // The demo users have no password. HCM's answer for a wrong one: 400 { error, error_description }.
-  if (!user) fail(400, "invalid_request", "The user ID or password is wrong.");
-  sessionStorage.setItem(SESSION_KEY, user.userId);
+const runs = (campaignId) => CAMPAIGNS.some((c) => c.running && c.campaignNumber === campaignId);
+function newSession(user, campaignId) {
+  sessionStorage.setItem(SESSION_KEY, [user.userId, campaignId].filter(Boolean).join("@"));
   return {
     access_token: `mock-${Math.random().toString(16).slice(2, 12)}`, token_type: "bearer", expires_in: 43199, scope: "read",
     UserRequest: {
@@ -1202,6 +1241,15 @@ call("/user/oauth/token", (_, __, form) => {
       roles: [{ code: user.role, name: ROLES[user.role], tenantId: TENANT }],
     },
   };
+}
+call("/user/oauth/token", (_, __, form) => {
+  const missing = ["username", "grant_type", "scope", "userType"].filter((k) => blank(form?.[k]));
+  if (missing.length) fail(400, "MISSING_FIELD", MISSING, { fields: missing });
+  const [userId, campaignId] = form.username.split("@");
+  const user = USERS.find((u) => u.userId === userId);
+  // The demo users have no password. HCM's answer for a wrong one: 400 { error, error_description }.
+  if (!user || (campaignId !== undefined && !runs(campaignId))) fail(400, "invalid_request", "The user ID or password is wrong.");
+  return newSession(user, campaignId);
 });
 call("/user/_logout", () => {
   sessionStorage.removeItem(SESSION_KEY);
@@ -1219,8 +1267,18 @@ if (!ENGINE) {
     requireManager(user);
     return user;
   };
-  call("/suggestion/v1/_search", () => manager() && searchLearning(db.learning, { campaign: CAMPAIGN.id }));
-  call("/suggestion/v1/_create", () => manager() && startLearning(db.learning, { campaign: CAMPAIGN.id }));
+  call("/campaign/v1/_search", () => manager() && { TotalCount: CAMPAIGNS.length, Campaigns: clone(CAMPAIGNS) });
+  call("/campaign/v1/_open", (_, __, body) => {
+    const user = manager();
+    const asked = body.Campaign?.campaignNumber;
+    if (blank(asked)) fail(400, "MISSING_FIELD", MISSING, { fields: ["Campaign.campaignNumber"] });
+    if (!runs(asked)) fail(400, "NON_EXISTENT_ENTITY", "FieldWatch does not run this campaign, or it is not one of yours.");
+    return newSession(user, asked);
+  });
+  call("/analysis/v1/_create", (_, __, body) => startAnalysis(db.analyses, body.Analysis, analysisContext(requireUser())));
+  call("/analysis/v1/_search", (_, q, body) => searchAnalyses(db.analyses, body.Analysis, q, analysisContext(requireUser())));
+  call("/suggestion/v1/_search", () => manager() && searchLearning(db.learning, { campaign: campaign().id }));
+  call("/suggestion/v1/_create", () => manager() && startLearning(db.learning, { campaign: campaign().id }));
   call("/suggestion/v1/_update", (_, __, body) => decideLearned(db.learning, body, { fail, userId: manager().userId, now: db.now }));
   call("/advice/v1/_search", () => {
     const user = requireUser();
@@ -1297,6 +1355,8 @@ const responseInfo = (requestInfo) => ({
   apiId: "fieldwatch", ver: "1.0", ts: Date.now(), resMsgId: requestInfo?.msgId ?? null, msgId: requestInfo?.msgId ?? null, status: "successful",
 });
 
+const CAMPAIGN_LIST = "/fieldwatch/campaign/v1/_search";
+
 /** Answer one API call the way the engine would. Throws ApiError on an error answer. */
 export async function mockRequest(method, url, body) {
   await new Promise((resolve) => setTimeout(resolve, LATENCY_MS));
@@ -1316,14 +1376,15 @@ export async function mockRequest(method, url, body) {
         fail(400, "TENANT_ID_INVALID", "tenantId is missing, or is not your state.");
       }
     }
-    const result = r.handler(match.slice(1), query, clone(body) ?? {});
+    openDay();
+    // The list of campaigns has their real dates; everything else is of the day that is open.
+    const back = path === CAMPAIGN_LIST ? 0 : daysBack();
+    const result = daysMoved(r.handler(match.slice(1), query, daysMoved(clone(body), back) ?? {}), -back);
     flush();
     return clone(hcm ? { ResponseInfo: responseInfo(body.RequestInfo), ...result } : result ?? null);
   }
   springNotFound(path);
 }
 
-// The engine profile has the whole day processed; the full profile starts
-// mid-morning so the replay has something to release.
-createDb(ENGINE ? DAY_END : DEMO_START);
+openDay();
 if (typeof window !== "undefined" && !ENGINE) setInterval(tick, 1000);

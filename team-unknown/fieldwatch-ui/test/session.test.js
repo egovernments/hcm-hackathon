@@ -153,3 +153,39 @@ test("signing out drops the token even when the engine is gone", async () => {
   await expect(S.logout()).rejects.toThrow("Cannot reach");
   expect(await S.me()).toBeNull();
 });
+
+// ------------------------------------------------------------------ campaigns
+
+const OTHER = "another-made-up-value";
+const openOther = (more) => S.openCampaign({ userId: "s1", campaignNumber: "CMP-2", ...more });
+const last = (path) => sent.filter((r) => r.url.startsWith(path)).at(-1);
+
+test("opens another campaign with the login of now, and goes on with the new one", async () => {
+  await signIn();
+  answers["/fieldwatch/campaign/v1/_open"] = () => reply(200, { ...OAUTH, access_token: OTHER });
+  answers["/fieldwatch/user/_logout"] = () => reply(401, { Errors: [{ code: "InvalidAccessTokenException", message: "late" }] });
+  await openOther();
+  expect(bodyOf(last("/fieldwatch/campaign/v1/_open"))).toMatchObject({ RequestInfo: { authToken: TOKEN }, Campaign: { campaignNumber: "CMP-2" } });
+  expect(bodyOf(last("/fieldwatch/user/_logout")).RequestInfo.authToken).toBe(TOKEN);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await S.me(); // the old login's late 401 does not end the new one
+  expect(bodyOf(last("/fieldwatch/supervisor/v1/_search")).RequestInfo.authToken).toBe(OTHER);
+  expect(sessionEnded()).toBe(false);
+});
+
+test("logs in as user@campaign when the engine cannot open one, and a refusal keeps the login of now", async () => {
+  await signIn();
+  answers["/fieldwatch/campaign/v1/_open"] = () => reply(404, { status: 404, error: "Not Found" });
+  await expect(openOther()).rejects.toMatchObject({ status: 404 });
+  answers["/fieldwatch/user/oauth/token"] = () => reply(400, { error: "invalid_request", error_description: "Invalid login credentials" });
+  await expect(openOther({ password: "wrong" })).rejects.toMatchObject({ code: "invalid_request" });
+  expect(last("/fieldwatch/user/_logout")).toBeUndefined();
+  await S.me();
+  expect(bodyOf(last("/fieldwatch/supervisor/v1/_search")).RequestInfo.authToken).toBe(TOKEN);
+
+  answers["/fieldwatch/user/oauth/token"] = () => reply(200, { ...OAUTH, access_token: OTHER });
+  answers["/fieldwatch/user/_logout"] = () => reply(200, {});
+  await openOther({ password: "pw" });
+  expect(Object.fromEntries(new URLSearchParams(last("/fieldwatch/user/oauth/token").body))).toMatchObject({ username: "s1@CMP-2", password: "pw" });
+  expect(bodyOf(last("/fieldwatch/supervisor/v1/_search")).RequestInfo.authToken).toBe(OTHER);
+});
