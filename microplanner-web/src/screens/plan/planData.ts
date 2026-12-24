@@ -1,4 +1,4 @@
-// The data of a built plan, for the steps "First plan" and "Decisions".
+// The data of a built plan, for the pages "Plan" and "Review".
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";

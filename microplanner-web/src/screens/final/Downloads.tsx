@@ -1,4 +1,4 @@
-// The files of the final plan, made by the final check.
+// The files of the final plan, and the printout.
 
 import { useState } from "react";
 import { api } from "../../api/client";
@@ -8,7 +8,17 @@ import { plural, when } from "../../labels";
 
 const FORMAT: Record<string, string> = { xlsx: "Excel workbook", package_json: "Plan package (JSON)" };
 
-export function Downloads({ planId, outputs }: { planId: string; outputs: PlanOutput[] }) {
+export function Downloads({
+  planId,
+  outputs,
+  printing,
+  onPrint,
+}: {
+  planId: string;
+  outputs: PlanOutput[];
+  printing: boolean;
+  onPrint: () => void;
+}) {
   const [saved, setSaved] = useState<string | null>(null);
   const action = useAction();
   const newest = outputs[0]?.version;
@@ -21,7 +31,7 @@ export function Downloads({ planId, outputs }: { planId: string; outputs: PlanOu
 
   return (
     <div className="c pad">
-      <h2>Files</h2>
+      <h2>Download and print</h2>
       {current.map((o) => (
         <div key={o.id} className="row tight divided">
           <span className="grow">
@@ -36,6 +46,15 @@ export function Downloads({ planId, outputs }: { planId: string; outputs: PlanOu
           </button>
         </div>
       ))}
+      <div className="row tight divided">
+        <span className="grow">
+          <strong>Printed plan</strong>
+          <span className="muted small"> · summary, map and a sheet for each site</span>
+        </span>
+        <button className="s" disabled={printing} onClick={onPrint}>
+          {printing ? "Preparing…" : "Print / PDF"}
+        </button>
+      </div>
       <ErrorNote error={action.error} />
       {saved && <p className="up small flush">Saved {saved}</p>}
       {outputs.length > current.length && (

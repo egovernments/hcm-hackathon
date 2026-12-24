@@ -1,4 +1,4 @@
-// What "Decisions" and "Suggestions" share: the plan, answering, taking back, and what the last click changed.
+// Behind the page "Review": the plan, answering, taking back, and what the last click changed.
 
 import { useState } from "react";
 import { api } from "../../api/client";
@@ -25,7 +25,7 @@ const SAVED: Record<Decision, string> = {
 
 function savedWords(issue: Issue, decision: Decision, askTeam = false): string {
   const what = issue.suggested_fix ? SAVED[decision] : "Saved. Nothing changed.";
-  return askTeam ? `${what} The team is asked to check it: see “Suggestions”.` : what;
+  return askTeam ? `${what} The team is asked to check it: see “For the field team”.` : what;
 }
 
 export function useReview(plan: Microplan, onChange: () => Promise<void>) {

@@ -206,52 +206,6 @@ export function buildEdit(fix: Fix, form: FixForm): EditFix | null {
   }
 }
 
-// ---------------------------------------------------------------- one answer for a whole kind
-
-/** Each of these changes the totals of the plan: ask before deciding all of them at once. */
-const CHANGES_TOTALS = new Set(["missing_from_file", "source_gap_golden", "add_booth"]);
-
-export interface IssueGroup {
-  rule: string;
-  issues: Issue[];
-}
-
-/** The open issues by kind, the kinds with something to decide first, then the largest. */
-export function groupByRule(issues: Issue[]): IssueGroup[] {
-  const groups = new Map<string, Issue[]>();
-  for (const issue of issues) groups.set(issue.rule, [...(groups.get(issue.rule) ?? []), issue]);
-  const blocking = (g: Issue[]) => g.some((i) => i.severity === "blocking");
-  return [...groups.entries()]
-    .map(([rule, list]) => ({ rule, issues: list }))
-    .sort(
-      (a, b) =>
-        Number(blocking(b.issues)) - Number(blocking(a.issues)) ||
-        b.issues.length - a.issues.length ||
-        a.rule.localeCompare(b.rule),
-    );
-}
-
-/**
- * "Accept all" runs every fix of the kind: only when each issue has one that needs nothing more from the user
- * (a missed settlement needs its people first), and not for kinds that close by themselves.
- */
-export function canAcceptAll(group: IssueGroup): boolean {
-  if (closesByItself(group.rule) || group.rule === "missed_settlement") return false;
-  return group.issues.every((i) => {
-    const fix = readFix(i);
-    return fix !== null && !needsPeople(fix);
-  });
-}
-
-/** "Reject all": any kind a user may decide. */
-export function canRejectAll(group: IssueGroup): boolean {
-  return closesByItself(group.rule) === null;
-}
-
-export function changesTotals(rule: string): boolean {
-  return CHANGES_TOTALS.has(rule);
-}
-
 export interface Evidence {
   transport?: { from: { vehicle: string; trips: number }; to: { vehicle: string; trips: number } };
   outside?: { ours: number | null; source: string; year: number | undefined; value: number; gapPercent: number | null };

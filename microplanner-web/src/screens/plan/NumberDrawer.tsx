@@ -170,7 +170,7 @@ export function NumberDrawer(props: {
               />
             </div>
           ) : (
-            <p className="note">The plan is open for changes in your data. Build it again to change numbers.</p>
+            <p className="note">To change a number, choose “Change something else” in Review.</p>
           )}
         </>
       )}

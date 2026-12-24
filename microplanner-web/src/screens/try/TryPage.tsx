@@ -27,7 +27,7 @@ export function TryPage({
   onChange,
 }: {
   plan: Microplan;
-  /** The step to go back to; empty: First plan. */
+  /** The step to go back to; empty: Plan. */
   from: Step | null;
   onChange: () => Promise<void>;
 }) {
@@ -62,8 +62,8 @@ export function TryPage({
       ) : (
         <p className="note">
           {plan.status === "final"
-            ? "This plan is final. To try other figures, open it again on the Final plan page."
-            : "Figures can be tried once the first plan is built."}
+            ? "This plan is final. To try other figures, open it again on the Finish page."
+            : "Figures can be tried once the plan is built."}
         </p>
       )}
     </>

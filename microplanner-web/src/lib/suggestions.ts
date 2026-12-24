@@ -35,7 +35,7 @@ export function isForNow(issue: Issue): boolean {
   return issue.asked_team_at !== null && issue.status !== "open";
 }
 
-/** The questions of the step "Decisions". */
+/** What can be answered at the desk. */
 export function decisionsOf(issues: Issue[]): Issue[] {
   return issues.filter((i) => i.step === "decision");
 }

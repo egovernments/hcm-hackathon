@@ -154,7 +154,7 @@ export function AreasMap({
       const group = GROUPS[groupOf(area)];
       shape.words.classList.toggle("on-dark", visible && !onStreets && group.isDark === true);
       shape.layer.setStyle({
-        color: isLit ? "#0B0C0C" : area.is_late ? "#B91900" : "#fff",
+        color: isLit ? "#17212F" : area.is_late ? "#9C2018" : "#fff",
         weight: isLit ? 3 : area.is_late ? 2.5 : 1.5,
         fillColor: group.colour,
         fillOpacity: (visible ? 0.92 : 0.18) * (onStreets ? 0.65 : 1),

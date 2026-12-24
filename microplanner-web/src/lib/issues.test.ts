@@ -10,6 +10,7 @@ import {
   readEvidence,
   readFix,
   ruleLabel,
+  otherWords,
 } from "./issues";
 
 describe("names", () => {
@@ -142,54 +143,7 @@ describe("readEvidence", () => {
   });
 });
 
-// Added with the "decide a whole kind" feature: a second import keeps the lines above untouched.
-import { canAcceptAll, canRejectAll, changesTotals, groupByRule, otherWords } from "./issues";
-
-describe("one answer for a whole kind", () => {
-  const fix = { command: "set_override", location_id: "loc_site_a1", field: "transport_mode", value: "tricycle" };
-
-  it("groups by rule: blocking kinds first, then the larger, then by rule name", () => {
-    const groups = groupByRule([
-      makeIssue({ id: "a1", rule: "transport_suggestion" }),
-      makeIssue({ id: "b1", rule: "closer_site" }),
-      makeIssue({ id: "a2", rule: "transport_suggestion" }),
-      makeIssue({ id: "c1", rule: "missing_from_file", severity: "blocking" }),
-      makeIssue({ id: "d1", rule: "add_booth" }),
-    ]);
-    expect(groups.map((g) => g.rule)).toEqual([
-      "missing_from_file",
-      "transport_suggestion",
-      "add_booth",
-      "closer_site",
-    ]);
-    expect(groups[1]?.issues.map((i) => i.id)).toEqual(["a1", "a2"]);
-    expect(groupByRule([])).toEqual([]);
-  });
-
-  it("accepts all only when each issue has a fix that needs nothing more", () => {
-    const withFix = (id: string) => makeIssue({ id, suggested_fix: fix });
-    expect(canAcceptAll({ rule: "transport_suggestion", issues: [withFix("1"), withFix("2")] })).toBe(true);
-    expect(canAcceptAll({ rule: "boundary_unmatched", issues: [withFix("1")] })).toBe(false);
-    expect(canAcceptAll({ rule: "missed_settlement", issues: [withFix("1")] })).toBe(false);
-    expect(canAcceptAll({ rule: "transport_suggestion", issues: [withFix("1"), makeIssue({ id: "2" })] })).toBe(false);
-    const noPeople = makeIssue({ id: "3", suggested_fix: { command: "add_settlement", population: null } });
-    expect(canAcceptAll({ rule: "village_not_in_plan", issues: [withFix("1"), noPeople] })).toBe(false);
-  });
-
-  it("rejects all for any kind a user may decide", () => {
-    expect(canRejectAll({ rule: "transport_suggestion", issues: [makeIssue()] })).toBe(true);
-    expect(canRejectAll({ rule: "missed_settlement", issues: [makeIssue()] })).toBe(true);
-    expect(canRejectAll({ rule: "boundary_unmatched", issues: [makeIssue()] })).toBe(false);
-    expect(canRejectAll({ rule: "calculation_failed", issues: [makeIssue()] })).toBe(false);
-  });
-
-  it("knows the kinds that change the totals", () => {
-    expect(changesTotals("missing_from_file")).toBe(true);
-    expect(changesTotals("source_gap_golden")).toBe(true);
-    expect(changesTotals("add_booth")).toBe(true);
-    expect(changesTotals("transport_suggestion")).toBe(false);
-  });
-
+describe("otherWords", () => {
   it("names the button for own values after what they are", () => {
     const words = (suggested_fix: Record<string, unknown>) => {
       const fix = readFix(makeIssue({ suggested_fix }));

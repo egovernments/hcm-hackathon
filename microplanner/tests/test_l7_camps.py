@@ -139,16 +139,24 @@ def test_add_a_camp(plan: Plan) -> None:
     assert plan.colours() == {"covered": 30, "site_unknown": 10}
 
 
-def test_a_refused_place_is_not_suggested_again(plan: Plan) -> None:
+def test_a_refused_camp_does_not_come_back_somewhere_else(plan: Plan) -> None:
+    """Dembe and Kalgoa 2 are equally good places for the same villages: one no is enough."""
     plan.put("Site A", village="Kalgoa 1")
     first = suggested(plan, "add_booth")
     plan.decide(first, "rejected", "no road in the rainy season")
-    second = suggested(plan, "add_booth")
-    assert second["evidence"]["place"] != first["evidence"]["place"]
-    assert second["evidence"]["people_gained"] == 900
-    plan.decide(second, "rejected")
-    # Kalgoa 1 has the site and Mouroum is in another health area.
     assert "add_booth" not in plan.open_issues()
+    assert len(camps(plan)["steps"]) == 1
+    plan.undo(first)
+    assert suggested(plan, "add_booth")["id"] == first["id"]
+
+
+def test_a_refused_camp_does_not_stop_one_for_other_villages(plan: Plan) -> None:
+    plan.put("Site A", village="Kalgoa 1")
+    plan.decide(suggested(plan, "add_booth"), "rejected")
+    # Now the site is far from Kalgoa 1 as well, which nobody said no for.
+    plan.put("Site A", village="Dembe")
+    issue = suggested(plan, "add_booth")
+    assert issue["suggested_fix"]["serves"] == [plan.place("Kalgoa 1")["id"]]
 
 
 def test_take_a_camp_back(plan: Plan) -> None:

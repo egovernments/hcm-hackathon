@@ -78,6 +78,7 @@ class Refused:
     """What the user has said no to."""
 
     camps: Metres  # places
+    no_camp_for: Collection[str]  # villages: another spot for the same ones is the same question
     closer: Collection[tuple[str, str]]  # village, site
     moves: Collection[str]  # sites
 
@@ -209,7 +210,7 @@ def advise(
             area.use_other_sites(refused)
             spots = _spots(picture, area_id, middles, groups, refused)
             area.move_camps(spots, refused, worth_moving)
-            area.add_camps(spots, extra)
+            area.add_camps(spots, refused, extra)
             areas.append(area)
     shares = share_out([a.values for a in areas], extra)
     steps = [
@@ -294,10 +295,11 @@ class _Area:
                 self.moves.append(Move(self._sites[number], spots[column], now, float(then[column])))
                 self.reached[rows] = by_spot[rows, column]
 
-    def add_camps(self, spots: list[Spot], extra: int) -> None:
+    def add_camps(self, spots: list[Spot], refused: Refused, extra: int) -> None:
         self._spots = spots
         places = np.array([s.at for s in spots]).reshape(-1, 2)
         self._gains = self._worth_it(self._reached(places))
+        self._gains[[v.id in refused.no_camp_for for v in self.villages]] = 0
         self._chosen = choose(self._gains, extra)
         self.values = [float(_best_of(self._gains, chosen).sum()) for chosen in self._chosen]
 

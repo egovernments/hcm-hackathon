@@ -1,4 +1,3 @@
-import { PoweredByDigit } from "./components/PoweredByDigit";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api/client";
 import type { DataSource, MasterData, Microplan } from "./api/types";
@@ -6,18 +5,16 @@ import { PlanMasterData } from "./components/Currency";
 import { ErrorNote, Spinner } from "./components/ui";
 import { Columns } from "./screens/Columns";
 import { Files } from "./screens/Files";
+import { Finish } from "./screens/finish/Finish";
 import { Home } from "./screens/Home";
 import { AnswersStep } from "./screens/collect/AnswersStep";
 import { FormStep } from "./screens/collect/FormStep";
 import { WhereWeAre } from "./screens/collect/WhereWeAre";
 import { FillPage } from "./screens/fill/FillPage";
-import { FinalCheck } from "./screens/check/FinalCheck";
-import { Decisions } from "./screens/decisions/Decisions";
-import { Suggestions } from "./screens/suggestions/Suggestions";
-import { FinalPlan } from "./screens/final/FinalPlan";
 import { Places } from "./screens/Places";
 import { OverviewPage } from "./screens/overview/OverviewPage";
 import { FirstPlan } from "./screens/plan/FirstPlan";
+import { Review } from "./screens/review/Review";
 import { Setup } from "./screens/Setup";
 import { MasterDataPage } from "./screens/masterData/MasterDataPage";
 import { TryPage } from "./screens/try/TryPage";
@@ -28,7 +25,7 @@ function firstStep(plan: Microplan): Step | null {
   if (!hasNumbers(plan) && plan.data_source === "collect") return null;
   if (plan.status === "draft") return "files";
   if (plan.status === "mapping_review") return "columns";
-  if (plan.status === "final") return "final";
+  if (plan.status === "final") return "finish";
   return "plan";
 }
 
@@ -43,8 +40,7 @@ function openSteps(plan: Microplan): Set<Step> {
   if (plan.status === "draft" && !collects) return new Set(["files"]);
   const source: Step[] = collects ? ["form", "answers"] : ["files", "columns", "places"];
   if (!hasNumbers(plan)) return new Set(source);
-  const built: Step[] = [...source, "plan", "suggestions", "decisions", "check"];
-  return new Set(plan.status === "final" ? [...built, "final"] : built);
+  return new Set([...source, "plan", "review", "finish"]);
 }
 
 export function App() {
@@ -154,10 +150,8 @@ export function App() {
               {plan && step === "columns" && <Columns plan={plan} onChange={refreshPlan} />}
               {plan && step === "places" && <Places plan={plan} onChange={refreshPlan} />}
               {plan && step === "plan" && <FirstPlan plan={plan} area={route.area} onChange={refreshPlan} />}
-              {plan && step === "decisions" && <Decisions plan={plan} onChange={refreshPlan} />}
-              {plan && step === "suggestions" && <Suggestions plan={plan} onChange={refreshPlan} />}
-              {plan && step === "check" && <FinalCheck plan={plan} onChange={refreshPlan} />}
-              {plan && step === "final" && <FinalPlan plan={plan} onChange={refreshPlan} />}
+              {plan && step === "review" && <Review plan={plan} onChange={refreshPlan} />}
+              {plan && step === "finish" && <Finish plan={plan} onChange={refreshPlan} />}
             </>
           )}
           {route.page === "try" && (
@@ -169,7 +163,6 @@ export function App() {
           )}
         </main>
       </PlanMasterData.Provider>
-      <PoweredByDigit />
     </div>
   );
 }
@@ -177,7 +170,7 @@ export function App() {
 function Logo() {
   return (
     <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
-      <path d="M15 2 26.3 8.5v13L15 28 3.7 21.5v-13z" fill="var(--primary)" />
+      <path d="M15 2 26.3 8.5v13L15 28 3.7 21.5v-13z" fill="#2350B5" />
       <path
         d="M15 8.5l5.6 3.3v6.4L15 21.5l-5.6-3.3v-6.4zM15 2v6.5M26.3 21.5l-5.7-3.3M3.7 21.5l5.7-3.3"
         fill="none"

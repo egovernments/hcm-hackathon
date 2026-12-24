@@ -1,4 +1,4 @@
-// The nine checks of the final check in simple words, and where to go when one fails. No UI here.
+// The nine checks that make a plan final, in simple words, and where to go when one fails. No UI here.
 
 import type { Step } from "../route";
 
@@ -23,12 +23,12 @@ const CHECKS: Record<string, CheckWords> = {
   population_total: {
     name: "The people add up",
     what: "All villages together are the total of the plan.",
-    fixAt: "decisions",
+    fixAt: "review",
   },
   difference_explained: {
     name: "Every change has a reason",
     what: "Where the plan is different from your data, the history says who changed it and why.",
-    fixAt: "decisions",
+    fixAt: "review",
   },
   subtotal_match: {
     name: "The total rows are right",
@@ -38,7 +38,7 @@ const CHECKS: Record<string, CheckWords> = {
   rollup_match: {
     name: "The areas add up",
     what: "Sites, health areas and the whole plan give the same totals.",
-    fixAt: "decisions",
+    fixAt: "review",
   },
   ai_wrote_no_numbers: {
     name: "The AI wrote no numbers",
@@ -48,7 +48,7 @@ const CHECKS: Record<string, CheckWords> = {
   no_blocking_issues: {
     name: "Every question that must be decided is decided",
     what: "Other questions and the suggestions may stay open.",
-    fixAt: "decisions",
+    fixAt: "review",
   },
   coverage: {
     name: "Villages are linked to HCM",
@@ -61,5 +61,5 @@ export const CHECK_NAMES = Object.keys(CHECKS);
 
 /** A check this app does not know yet still shows, by its code in words. */
 export function checkWords(name: string): CheckWords {
-  return CHECKS[name] ?? { name: name.replace(/_/g, " "), what: "", fixAt: "decisions" };
+  return CHECKS[name] ?? { name: name.replace(/_/g, " "), what: "", fixAt: "review" };
 }

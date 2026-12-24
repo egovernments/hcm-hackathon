@@ -39,7 +39,7 @@ export function HcmExport({ plan }: { plan: Microplan }) {
     <div className="c pad stack" style={{ gap: 12 }}>
       <div className="row">
         <h2 className="grow flush">Send the targets to HCM</h2>
-        {!isFinal && <Chip>After the final check</Chip>}
+        {!isFinal && <Chip>After the plan is final</Chip>}
       </div>
       <p className="small flush">
         Download the campaign file from HCM's admin console and choose it here. You get the same file back with the

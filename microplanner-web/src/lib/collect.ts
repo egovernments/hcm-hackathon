@@ -23,10 +23,10 @@ export type Group = "waiting" | "filling_in" | "not_started" | "nobody" | "accep
 /** In the order of the list: first what waits for the planner. The colours differ for colour-blind people too. */
 export const GROUPS: Record<Group, { text: string; colour: string; isDark?: boolean }> = {
   waiting: { text: "Waiting for you", colour: "#E8930C" },
-  nobody: { text: "Needs a person", colour: "#C9C8C6" },
-  filling_in: { text: "Filling in", colour: "#0B4B66", isDark: true },
-  not_started: { text: "Not started", colour: "#4FA3C4" },
-  accepted: { text: "Accepted", colour: "#00703C", isDark: true },
+  nobody: { text: "Needs a person", colour: "#C3CBD5" },
+  filling_in: { text: "Filling in", colour: "#2350B5", isDark: true },
+  not_started: { text: "Not started", colour: "#8FAAE3" },
+  accepted: { text: "Accepted", colour: "#1C7A4D", isDark: true },
 };
 
 /** What the list and the map show; "late" goes across the groups. */

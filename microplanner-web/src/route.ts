@@ -12,7 +12,7 @@ import type { DataSource } from "./api/types";
 
 type FromFiles = "files" | "columns" | "places";
 type FromTheField = "form" | "answers";
-export type Step = FromFiles | FromTheField | "plan" | "decisions" | "suggestions" | "check" | "final";
+export type Step = FromFiles | FromTheField | "plan" | "review" | "finish";
 export type Route =
   | { page: "home" }
   | { page: "new" }
@@ -40,11 +40,9 @@ const SOURCE_STEPS: Record<DataSource, NamedStep[]> = {
   ],
 };
 const SHARED_STEPS: NamedStep[] = [
-  { step: "plan", name: "First plan" },
-  { step: "suggestions", name: "Suggestions" },
-  { step: "decisions", name: "Decisions" },
-  { step: "check", name: "Final check" },
-  { step: "final", name: "Final plan" },
+  { step: "plan", name: "Plan" },
+  { step: "review", name: "Review" },
+  { step: "finish", name: "Finish" },
 ];
 
 export function stepsOf(source: DataSource): NamedStep[] {
@@ -65,7 +63,14 @@ export function stepName(step: Step, source: DataSource): string {
 const ALL_STEPS = [...stepsOf("files"), ...stepsOf("collect")];
 
 /** Steps that had another name: old links and bookmarks still open the right page. */
-const RENAMED: Record<string, Step> = { output: "final", people: "answers" };
+const RENAMED: Record<string, Step> = {
+  people: "answers",
+  suggestions: "review",
+  decisions: "review",
+  check: "finish",
+  final: "finish",
+  output: "finish",
+};
 
 function stepOf(name: string | null | undefined): Step | null {
   const step = RENAMED[name ?? ""] ?? name;

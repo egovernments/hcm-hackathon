@@ -1,6 +1,6 @@
 // One question, always in the same five parts: what we found, how we know, why it matters, the map, and what the
-// user can do. The words are in lib/questions.ts and lib/reasons.ts. "Decisions" and "Suggestions" both use it;
-// they differ in the buttons.
+// user can do. The words are in lib/questions.ts and lib/reasons.ts.
+// The buttons differ between what is answered at the desk and what the field team checks.
 
 import { useContext, useMemo, useState, type ReactNode } from "react";
 import type { Answer, Issue, Location } from "../../api/types";
@@ -150,9 +150,7 @@ function ForNow({
   return (
     <div className="note info flush rise">
       <strong>We ask the team to check it. What should the plan use until then?</strong>
-      <p className="small">
-        You find it again in “Suggestions”, in the list for the team. When they know more, you change it there.
-      </p>
+      <p className="small">You find it again under “For the field team”. When they know more, you change it there.</p>
       <div className="row tight">
         {canSayYes && (
           <button className="s" disabled={busy} onClick={() => void onDecide("accepted", { askTeam: true })}>

@@ -252,7 +252,7 @@ function Build({
   const { accepted, notInPlan } = progressOf(areas);
   const missing = areas.length - accepted;
   const say = (): string => {
-    if (plan.status === "final") return "The plan is final. Open it again on the Final plan page to add more answers.";
+    if (plan.status === "final") return "The plan is final. Open it again on the Finish page to add more answers.";
     if (accepted === 0) return "Accept at least one answer, then you can make the plan.";
     if (hasPlan && notInPlan) return `${plural(notInPlan, "accepted answer")} not in the plan yet.`;
     if (hasPlan) return "Every accepted answer is in the plan.";

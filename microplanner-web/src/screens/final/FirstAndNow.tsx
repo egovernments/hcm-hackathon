@@ -1,11 +1,11 @@
-// The totals of the first plan next to the final ones: what all the answers together changed, the cost in money.
+// The totals of the first plan next to the ones now: what all the answers together changed, the cost in money.
 
 import type { PlanSummary } from "../../api/types";
 import { useCurrency } from "../../components/Currency";
 import { formatNumber } from "../../labels";
 import { costFirst, formatAmount, formatMoneyChange, isMoney } from "../../lib/money";
 
-export function FirstAndNow({ summary }: { summary: PlanSummary }) {
+export function FirstAndNow({ summary, isFinal }: { summary: PlanSummary; isFinal: boolean }) {
   const first = summary.first?.totals ?? null;
   const currency = useCurrency();
   return (
@@ -15,7 +15,7 @@ export function FirstAndNow({ summary }: { summary: PlanSummary }) {
           <tr>
             <th>Total</th>
             {first && <th className="r">First plan (from your data)</th>}
-            <th className="r">Final plan</th>
+            <th className="r">{isFinal ? "Final plan" : "Now"}</th>
             {first && <th className="r">Change</th>}
           </tr>
         </thead>

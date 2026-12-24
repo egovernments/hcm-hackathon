@@ -43,7 +43,7 @@ describe("HcmExport", () => {
 
   it("waits for the final plan", () => {
     render(<HcmExport plan={makePlan({ status: "issue_review" })} />);
-    expect(screen.getByText("After the final check")).toBeInTheDocument();
+    expect(screen.getByText("After the plan is final")).toBeInTheDocument();
     expect(screen.queryByLabelText("HCM campaign file")).toBeNull();
   });
 
