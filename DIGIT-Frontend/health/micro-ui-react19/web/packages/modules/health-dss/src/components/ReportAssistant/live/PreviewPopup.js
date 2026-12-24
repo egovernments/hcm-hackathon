@@ -3,16 +3,16 @@ import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { RA } from "../../../configs/reportAssistant/keys";
+import useReturnFocus from "../../../hooks/reportAssistant/useReturnFocus";
 
 /** A window over the page. Focus goes back to where it was when the window closes. */
 const PreviewPopup = ({ title, subtitle, onClose, children }) => {
   const { t } = useTranslation();
   const panel = useRef(null);
 
+  useReturnFocus();
   useEffect(() => {
-    const before = document.activeElement;
     panel.current.focus();
-    return () => before?.focus();
   }, []);
   useEffect(() => {
     const onKey = (event) => event.key === "Escape" && onClose();

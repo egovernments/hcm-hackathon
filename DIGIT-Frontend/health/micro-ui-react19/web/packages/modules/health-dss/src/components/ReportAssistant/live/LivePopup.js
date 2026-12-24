@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { RA } from "../../../configs/reportAssistant/keys";
 import useConversation from "../../../hooks/reportAssistant/useConversation";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
+import useReturnFocus from "../../../hooks/reportAssistant/useReturnFocus";
 import { loadAreas, withNames } from "../../../services/reportAssistant/areas";
 import { chosenFormat, lastPreview } from "../../../services/reportAssistant/chat";
 import { now } from "../../../services/reportAssistant/clock";
@@ -109,6 +110,7 @@ const LivePopup = ({ client, chat, context, choice, choices, locale, userId, onC
     if (previewId) setClosedPreview(previewId);
   }, [previewId, setClosedPreview]);
 
+  useReturnFocus();
   // Also when the first preview replaces the pane that had the focus.
   const replaced = Boolean(previewed);
   useEffect(() => {
