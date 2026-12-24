@@ -2952,7 +2952,7 @@ components:
         text: { type: string, maxLength: 80 }
         specPatch: { $ref: '#/components/schemas/SpecPatch' }
         spec:
-          description: A different report to preview instead, such as the summary of a list.
+          description: A different report to preview instead, such as the summary of a list. In the chat it has no `format` until the user picked one.
           allOf:
             - $ref: '#/components/schemas/ReportSpec'
     PreviewRequest:
