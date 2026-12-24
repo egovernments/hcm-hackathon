@@ -274,7 +274,7 @@
             "additionalProperties": false,
             "properties": {
               "key": {"$ref": "#/$defs/key"},
-              "op": {"enum": ["ratio", "sum", "diff"]},
+              "op": {"enum": ["ratio", "sum", "diff", "change"]},
               "of": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/operand"}},
               "scale": {"type": "number"}
             }

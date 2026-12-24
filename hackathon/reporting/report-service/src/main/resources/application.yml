@@ -71,7 +71,7 @@ report:
       max-entries: ${REPORT_SCOPE_CACHE_MAX_ENTRIES:10000}
   notifications:
     poll-seconds: ${REPORT_NOTIFICATIONS_POLL_SECONDS:60}
-    channels: ${REPORT_NOTIFICATIONS_CHANNELS:IN_APP,EMAIL}
+    channels: ${REPORT_NOTIFICATIONS_CHANNELS:IN_APP}
     max-recipients: ${REPORT_NOTIFICATIONS_MAX_RECIPIENTS:500}
     retry:
       attempts: ${REPORT_NOTIFICATIONS_RETRY_ATTEMPTS:2}
@@ -109,6 +109,7 @@ report:
     history-turns: ${REPORT_CHAT_HISTORY_TURNS:10}
     cards: ${REPORT_CHAT_CARDS:3}
     area-matches: ${REPORT_CHAT_AREA_MATCHES:20}
+    idle-timeout: ${REPORT_CHAT_IDLE_TIMEOUT:PT5M}
   workflow:
     base-url: ${REPORT_WORKFLOW_BASE_URL}
     username: ${REPORT_WORKFLOW_USERNAME}
@@ -131,6 +132,8 @@ report:
     retry-delay: ${REPORT_RUN_RETRY_DELAY:PT5S}
     retry-multiplier: ${REPORT_RUN_RETRY_MULTIPLIER:2.0}
     leftover-age: ${REPORT_RUN_LEFTOVER_AGE:PT24H}
+  schedule:
+    after-end-days: ${REPORT_SCHEDULE_AFTER_END_DAYS:30}
   filestore:
     adapter: ${REPORT_FILESTORE_ADAPTER:}
     idle-timeout: ${REPORT_FILESTORE_IDLE_TIMEOUT:60s}

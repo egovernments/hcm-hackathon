@@ -4,7 +4,9 @@ import { useTranslation } from "react-i18next";
 import { HeaderComponent } from "@egovernments/digit-ui-components";
 import { RA, TEMPLATE_DESCRIPTIONS } from "../../../configs/reportAssistant/keys";
 import useLoad from "../../../hooks/reportAssistant/useLoad";
+import { asDropdown } from "../../../services/reportAssistant/chat";
 import { labelOf, templateName } from "../../../services/reportAssistant/reportSpec";
+import Choices from "../Choices";
 import Tile from "../Tile";
 import ErrorNote from "./ErrorNote";
 
@@ -28,12 +30,25 @@ const TemplateList = ({ client, context, onChoose }) => {
     { title: RA.YOUR_TEMPLATES, saved: true, items: templates.filter((template) => template.visibility !== "SYSTEM") },
   ];
 
+  const all = groups.flatMap(({ title, saved, items }) =>
+    items.map((template) => ({
+      value: template.code,
+      label: saved ? `${t(title)}: ${templateName(t, template)}` : templateName(t, template),
+      description: describe(template),
+    })),
+  );
+
   return (
     <div className="ra-catalogue">
       {loading && <p role="status">{t(RA.LOADING)}</p>}
       <ErrorNote error={error} onRetry={reload} />
       {data && !templates.length && <p className="ra-empty">{t(RA.NO_TEMPLATES)}</p>}
-      {groups
+      {asDropdown(all) && (
+        <section className="ra-panel">
+          <Choices label={t(RA.CHOOSE_REPORT)} options={all} onChoose={([{ value }]) => onChoose(value)} />
+        </section>
+      )}
+      {(asDropdown(all) ? [] : groups)
         .filter((group) => group.items.length)
         .map((group) => (
           <section key={group.title} className="ra-panel" aria-label={t(group.title)}>

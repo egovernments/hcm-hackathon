@@ -19,6 +19,7 @@ import java.util.Map;
 import org.egov.hcm.report.core.config.TemplateCatalog.Measure;
 import org.egov.hcm.report.core.config.TemplateCatalog.MeasureOp;
 import org.egov.hcm.report.core.config.TemplateCatalog.Operand;
+import org.egov.hcm.report.core.scope.ResolvedScope;
 import org.egov.hcm.report.core.spec.ResolvedSheet;
 import org.egov.hcm.report.core.spec.ResolvedSpec;
 import org.egov.hcm.report.core.spec.SpecColumn;
@@ -33,6 +34,25 @@ class AggregateQueryTests {
         assertThat(values(rows, "holder_name")).containsExactly("Synthetic Facility One", "Synthetic Staff Two");
         assertThat(values(rows, "in_hand")).containsExactly(33L, 49L);
         assertThat(count(DISTRICT_A1, spec("templateCode", "STOCK_RECONCILIATION"))).isEqualTo(2);
+    }
+
+    @Test
+    void theTotalsOfNewerRecordsCountBothEndsOfADispatch() {
+        assertThat(balances(QueryFixture.DISTRICT_A1)).containsExactlyInAnyOrder(
+                "Synthetic Facility One 100 60 5 10 2 3 33", "Synthetic Staff Two 50 0 0 0 1 0 49");
+    }
+
+    @Test
+    void olderRecordsWithoutAnEntryTypeCountForTheHolderWhoMadeThem() {
+        assertThat(balances(QueryFixture.scope("NATIONAL_SUPERVISOR", "CTX-OLD", 1, "BND_COUNTRY_A"))).containsExactlyInAnyOrder(
+                "Older Depot 100 40 5 0 5 0 60", "Older Facility 35 0 0 0 0 0 35");
+        assertThat(balances(QueryFixture.scope("DISTRICT_SUPERVISOR", "CTX-OLD", 3, "BND_DISTRICT_A2"))).isEmpty();
+    }
+
+    private static List<String> balances(ResolvedScope scope) {
+        List<String> figures = List.of("holder_name", "received", "issued", "returned_in", "returned_out", "lost", "in_transit", "in_hand");
+        return rows(scope, spec("templateCode", "STOCK_RECONCILIATION")).stream()
+                .map(row -> figures.stream().map(key -> String.valueOf(row.get(key))).collect(java.util.stream.Collectors.joining(" "))).toList();
     }
 
     @Test

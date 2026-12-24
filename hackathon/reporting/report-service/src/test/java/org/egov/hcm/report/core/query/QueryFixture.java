@@ -1,6 +1,9 @@
 package org.egov.hcm.report.core.query;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,8 +38,9 @@ final class QueryFixture {
             "household-distribution", "unifyhack_workspace.rpt_household_distribution",
             "registration-cells", "unifyhack_workspace.rpt_registration_location_cells");
     static final QueryProperties.Coverage COVERAGE = new QueryProperties.Coverage(List.of("ADMINISTRATION_SUCCESS"), "INDIVIDUAL");
+    static final Clock CLOCK = Clock.fixed(Instant.parse("2026-03-04T10:30:00Z"), ZoneOffset.UTC);
     static final QueryBuilder BUILDER = new QueryBuilder(CONFIG, new QueryProperties(
-            Map.of("unifyhack_workspace", "default", "analytics", "default"), TABLES, 200, COVERAGE), TREE);
+            Map.of("unifyhack_workspace", "default", "analytics", "default"), TABLES, 200, COVERAGE), TREE, CLOCK);
     static final JsonMapper JSON = JsonMapper.builder().build();
 
     static final ResolvedScope NATIONAL = scope("NATIONAL_SUPERVISOR", "CTX-A", 1, "BND_COUNTRY_A");

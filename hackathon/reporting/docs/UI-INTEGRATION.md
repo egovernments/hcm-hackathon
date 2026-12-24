@@ -108,12 +108,14 @@ QUEUED ──> RUNNING ──> COMPLETED
 | Topic | Rule |
 |---|---|
 | Types | `NOW`, `ONCE`, `DAILY`, `WEEKLY`, `MONTHLY`; offer only those in `scheduleTypes` |
-| End | A repeating schedule stops at the campaign end date |
-| Earlier end | The user may send `endDate`, earlier than the campaign end, never later |
+| End | While the campaign runs, a repeating schedule stops at the campaign end date |
+| Earlier end | While the campaign runs, the user may send `endDate`, earlier than the campaign end, never later |
+| Campaign already ended | Every type works. A repeating one must send `endDate`, at most 30 days ahead (server setting); a refusal gives the limit in `params.latestEndDate` |
 | What to show | `effectiveEndDate` and `endReason` (`CAMPAIGN_END` or `USER`) |
 | Campaign extended | The server picks it up; `effectiveEndDate` moves by itself |
 | Recipients | User ids, never emails or phone numbers |
 | Failed share | A recipient with status `FAILED` has no channel detail; offer "send again" |
+| Partly sent share | A recipient is `SENT` when at least one channel sent it; each channel has its own status, and a `FAILED` one can be sent again |
 | Status | `ACTIVE`, `SUSPENDED` (with `suspendedReason`), `CANCELLED`, `ENDED` |
 
 ## 8. Chat

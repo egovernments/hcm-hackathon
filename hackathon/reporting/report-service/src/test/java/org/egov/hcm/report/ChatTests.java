@@ -239,11 +239,11 @@ class ChatTests {
         model("answer_question", coverage("filters", List.of(filter("boundary_level", List.of("DISTRICT"))), "column", "coverage_pct", "ask", "LOWEST"));
         JsonNode lowest = say(national, session, "Which district has the lowest coverage?");
         assertThat(lowest.get("type").asString()).isEqualTo("answer");
-        assertThat(lowest.get("text").asString()).matches(".+ has the lowest coverage percentage in cycle \\d+: \\d+\\.\\d%\\..*");
+        assertThat(lowest.get("text").asString()).matches("Coverage % in cycle \\d+ is lowest in .+: \\d+\\.\\d%\\..*");
         assertThat(lowest.at("/actions/0/action").asString()).isEqualTo("GENERATE_REPORT");
-        assertThat(sent.getFirst().toString()).doesNotContain("coverage percentage");
+        assertThat(sent.getFirst().toString()).doesNotContain("Coverage % in cycle");
         model("answer_question", coverage("column", "reached", "ask", "OVERALL"));
-        assertThat(say(national, session, "how many reached overall").get("text").asString()).matches("Overall reached in cycle \\d+: \\d+\\.");
+        assertThat(say(national, session, "how many reached overall").get("text").asString()).matches("Reached overall in cycle \\d+: \\d+\\.");
     }
 
     static Map<String, Object> filter(String key, List<String> values) {
@@ -300,6 +300,33 @@ class ChatTests {
         assertThat(body(send(national, session, message).andExpect(status().isOk())).get("message")).isEqualTo(first.get("message"));
         assertThat(sent).hasSize(1);
         send(national, session, Map.of("text", "another", "idempotencyKey", "same-message-1")).andExpect(status().isConflict());
+    }
+
+    @Test
+    void anUnusedSessionClosesAndItsSpecCarriesOver() throws Exception {
+        String session = open(national);
+        model("propose_report", coverage("sheets", List.of(), "format", "CSV"));
+        Map<String, Object> asked = Map.of("text", "coverage report", "idempotencyKey", "same-message-2");
+        when(clock.instant()).thenReturn(Instant.parse("2026-01-20T06:04:00Z"));
+        JsonNode first = body(send(national, session, asked).andExpect(status().isOk())).get("message");
+        when(clock.instant()).thenReturn(Instant.parse("2026-01-20T06:08:59Z"));
+        JsonNode active = body(call("chat/sessions/_get", national, Map.of("tenantId", "north", "id", session)).andExpect(status().isOk()));
+        assertThat(active.at("/session/status").asString()).isEqualTo("ACTIVE");
+        assertThat(Instant.parse(active.at("/session/expiresAt").asString())).isEqualTo("2026-01-20T06:09:00Z");
+
+        when(clock.instant()).thenReturn(Instant.parse("2026-01-20T06:09:00Z"));
+        JsonNode refused = body(send(national, session, Map.of("text", "and now")).andExpect(status().isConflict()));
+        assertThat(refused.at("/Errors/0/code").asString()).isEqualTo("SESSION_CLOSED");
+        assertThat(sent).hasSize(1);
+        assertThat(body(send(national, session, asked).andExpect(status().isOk())).get("message")).isEqualTo(first);
+        JsonNode closed = body(call("chat/sessions/_get", national, Map.of("tenantId", "north", "id", session)).andExpect(status().isOk()));
+        assertThat(closed.at("/session/status").asString()).isEqualTo("CLOSED");
+        assertThat(closed.get("messages").size()).isEqualTo(2);
+
+        model("refuse", Map.of("reason", "OFF_TOPIC", "text", "I only help with reports."));
+        send(national, open(national), Map.of("text", "and now", "spec", json.convertValue(first.at("/preview/spec"), Map.class)))
+                .andExpect(status().isOk());
+        assertThat(sent.getLast().at("/currentSpec/templateCode").asString()).isEqualTo("COVERAGE_BY_BOUNDARY");
     }
 
     @Test

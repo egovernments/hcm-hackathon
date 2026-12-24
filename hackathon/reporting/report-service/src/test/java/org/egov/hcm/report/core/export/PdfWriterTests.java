@@ -174,6 +174,30 @@ class PdfWriterTests {
     }
 
     @Test
+    void theNotesStandUnderTheTitleOnTheFirstPageOnly() throws IOException {
+        Path file = dir.resolve("notes.pdf");
+        try (Part part = writer.open(file, UTC)) {
+            part.beginSheet(new Sheet("s", "Stock", ID, List.of("Campaign: Região 1", "Coverage ≥ 80")));
+            ids(200).forEach(part::row);
+            part.endSheet();
+        }
+        List<String> pages = pages(file);
+        assertThat(pages.getFirst()).startsWith("Stock Campaign: Região 1 Coverage ≥ 80 ID 100001");
+        assertThat(pages.get(1)).startsWith("ID ").doesNotContain("Campaign");
+    }
+
+    @Test
+    void notesLongerThanAPageKeepTheTableWhole() throws IOException {
+        Path file = dir.resolve("long-notes.pdf");
+        try (Part part = writer.open(file, UTC)) {
+            part.beginSheet(new Sheet("s", "Stock", ID, List.of("BND_SYNTHETIC ".repeat(1500))));
+            ids(150).forEach(part::row);
+            part.endSheet();
+        }
+        assertThat(String.join(" ", pages(file)).split("\\b10\\d{4}\\b", -1)).hasSize(151);
+    }
+
+    @Test
     void theFileNamesNoUserHostOrPath() throws IOException {
         Path file = write(UTC, "Data", ID, ids(1));
         try (PdfReader pdf = new PdfReader(file.toString())) {
