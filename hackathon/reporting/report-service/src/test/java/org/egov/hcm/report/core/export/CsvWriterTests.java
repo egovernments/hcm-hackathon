@@ -114,6 +114,14 @@ class CsvWriterTests {
     }
 
     @Test
+    void percentagesHaveTwoDecimalsAndCoordinatesKeepTheirs() throws IOException {
+        String text = write(UTC, List.of(column("p", ColumnType.PERCENT), column("lat", ColumnType.DECIMAL)),
+                new Object[] {66.66666666666667d, 1.234567d}, new Object[] {new BigDecimal("0.125"), new BigDecimal("-1.2345678")},
+                new Object[] {100, null});
+        assertThat(text).isEqualTo("P,LAT\r\n66.67,1.234567\r\n0.13,-1.2345678\r\n100.00,\r\n");
+    }
+
+    @Test
     void factsAndZeroRows() throws IOException {
         Path file = dir.resolve("z.csv");
         Part part = writer.open(file, UTC);

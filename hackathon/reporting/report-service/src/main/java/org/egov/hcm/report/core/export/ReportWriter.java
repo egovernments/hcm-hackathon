@@ -34,10 +34,15 @@ public interface ReportWriter {
     record Column(String code, String label, ColumnType type, String format) {
     }
 
-    record Sheet(String key, String name, List<Column> columns) {
+    record Sheet(String key, String name, List<Column> columns, List<String> notes) {
 
         public Sheet {
             columns = List.copyOf(columns);
+            notes = List.copyOf(notes);
+        }
+
+        public Sheet(String key, String name, List<Column> columns) {
+            this(key, name, columns, List.of());
         }
     }
 

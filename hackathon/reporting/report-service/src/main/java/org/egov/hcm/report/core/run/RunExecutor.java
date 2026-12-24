@@ -6,12 +6,16 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -21,9 +25,11 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import org.egov.hcm.report.core.config.Messages;
 import org.egov.hcm.report.core.config.TemplateCatalog.FilterType;
 import org.egov.hcm.report.core.config.TemplateCatalog.RowLimit;
 import org.egov.hcm.report.core.config.TemplateCatalog.RowScope;
+import org.egov.hcm.report.core.config.TemplateCatalog.ValueOption;
 import org.egov.hcm.report.core.export.ExportSettings;
 import org.egov.hcm.report.core.export.ExportTemp;
 import org.egov.hcm.report.core.export.FileNames;
@@ -41,6 +47,7 @@ import org.egov.hcm.report.core.query.QueryBuilder.Window;
 import org.egov.hcm.report.core.scope.Identity;
 import org.egov.hcm.report.core.scope.ResolvedScope;
 import org.egov.hcm.report.core.scope.ScopeService;
+import org.egov.hcm.report.core.spec.FilterSetting;
 import org.egov.hcm.report.core.spec.ResolvedSheet;
 import org.egov.hcm.report.core.spec.ResolvedSpec;
 import org.egov.hcm.report.core.spec.SpecColumn;
@@ -50,6 +57,7 @@ import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.AuditEvent.ObjectTypeEnum;
 import org.egov.hcm.report.model.ErrorCode;
 import org.egov.hcm.report.model.ReportSpec;
+import org.egov.hcm.report.model.RowFilter;
 import org.egov.hcm.report.model.RunStage;
 import org.egov.hcm.report.port.AnalyticsStorePort;
 import org.egov.hcm.report.port.ConfigPort;
@@ -70,7 +78,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class RunExecutor {
 
     private static final Logger log = LoggerFactory.getLogger(RunExecutor.class);
+    private static final String CREATED = "HCM_REPORT_COLUMN_CREATED_TIME";
     private static final double BYTES_PER_MB = 1024.0 * 1024.0;
+    private static final DateTimeFormatter LIST_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT);
 
     private record Unit(ResolvedSheet sheet, Slice slice, int number) {
     }
@@ -226,7 +236,7 @@ public class RunExecutor {
             RunSummarizer summarizer = new RunSummarizer(run.id(),
                     spec.templateCode() == null ? null : config.template(spec.templateCode()).orElse(null),
                     builder.notAdditive(spec.dataset()), builder.maxSlices());
-            List<Finished> parts = write(spec, writer, names, dir, labels, summarizer, watch);
+            List<Finished> parts = write(run, spec, writer, names, dir, labels, summarizer, watch);
             long rows = parts.stream().mapToLong(p -> p.facts().rows()).sum();
             boolean zip = parts.size() > 1 && Boolean.TRUE.equals(planner.output(spec).zipParts());
             if (zip) {
@@ -289,10 +299,16 @@ public class RunExecutor {
         return new ReportException(code, message, "Create the report again.", Map.of());
     }
 
+    static String campaign(ResolvedScope scope) {
+        String name = scope.campaign() == null ? null : scope.campaign().name();
+        return name == null || name.codePoints().noneMatch(Character::isLetterOrDigit) ? scope.contextId() : name;
+    }
+
     private FileNames names(ResolvedSpec spec, Run run) {
         Map<String, String> values = new HashMap<>();
         values.put("templateCode", spec.templateCode() == null ? spec.datasetKey() : spec.templateCode());
-        values.put("campaign", run.contextId());
+        values.put("campaign", campaign(spec.scope()));
+        values.put("date", run.createdAt().atZone(spec.timezone()).toLocalDate().toString());
         values.put("boundary", String.join("_", spec.scope().codes()));
         spec.filters().values().stream().filter(f -> f.type() == FilterType.DATE_RANGE).findFirst().ifPresent(f -> {
             values.put("dateFrom", f.from() == null ? null : f.from().toString());
@@ -303,15 +319,15 @@ public class RunExecutor {
         return FileNames.of(planner.output(spec).fileNamePattern(), values, ownFiles && several);
     }
 
-    private List<Finished> write(ResolvedSpec spec, ReportWriter writer, FileNames names, Path dir, Map<String, String> labels,
-            RunSummarizer summarizer, Watch watch) {
+    private List<Finished> write(Run run, ResolvedSpec spec, ReportWriter writer, FileNames names, Path dir,
+            Map<String, String> labels, RunSummarizer summarizer, Watch watch) {
         List<Finished> parts = new ArrayList<>();
         RowLimit limit = planner.limit(spec);
         PartingWriter out = new PartingWriter(writer, Options.of(spec.timezone(), config.settings().excel()), limit,
                 export.maxSheetsPerWorkbook(), names, dir, parts::add);
         try {
             for (Unit unit : units(spec)) {
-                sheet(spec, unit, out, Math.min(limit.rows(), writer.maxRowsPerSheet()), labels, summarizer, watch);
+                sheet(run, spec, unit, out, Math.min(limit.rows(), writer.maxRowsPerSheet()), labels, summarizer, watch);
             }
             out.close();
             return parts;
@@ -332,15 +348,15 @@ public class RunExecutor {
         return units;
     }
 
-    private void sheet(ResolvedSpec spec, Unit unit, PartingWriter out, long window, Map<String, String> labels,
-            RunSummarizer summarizer, Watch watch) {
+    private void sheet(Run run, ResolvedSpec spec, Unit unit, PartingWriter out, long window,
+            Map<String, String> labels, RunSummarizer summarizer, Watch watch) {
         ResolvedSheet sheet = unit.sheet();
         List<OutputColumn> columns = builder.rows(spec, sheet, unit.slice(), null).columns();
         List<OutputColumn> shown = columns.stream().filter(c -> !c.hidden()).toList();
         Masking masking = new Masking(spec.scope(), sheet, columns);
         summarizer.sheet(sheet, columns);
         String mask = config.settings().personalData().mask();
-        out.beginSheet(header(spec, unit, shown, labels));
+        out.beginSheet(header(spec, unit, shown, labels, notes(run, spec, sheet, labels)));
         for (long offset = 0; ; offset += window) {
             watch.check();
             Query query = builder.rows(spec, sheet, unit.slice(), new Window(offset, window));
@@ -349,7 +365,7 @@ public class RunExecutor {
                 Object[] cells = new Object[shown.size()];
                 for (int i = 0; i < cells.length; i++) {
                     OutputColumn column = shown.get(i);
-                    cells[i] = masking.hides(column, row) ? mask : cell(column, row.get(column.alias()), labels);
+                    cells[i] = masking.hides(column, row) ? mask : cell(column, row.get(column.alias()), labels, spec.timezone());
                 }
                 out.row(cells);
                 summarizer.row(row);
@@ -362,14 +378,61 @@ public class RunExecutor {
         out.endSheet();
     }
 
-    private static Object cell(OutputColumn column, Object value, Map<String, String> labels) {
+    static String listed(List<?> items, ZoneId zone) {
+        return items.stream().map(item -> item instanceof ZonedDateTime time
+                ? LIST_TIME.format(time.withZoneSameInstant(zone)) : String.valueOf(item)).collect(Collectors.joining(", "));
+    }
+
+    private static Object cell(OutputColumn column, Object value, Map<String, String> labels, ZoneId zone) {
         if (value instanceof ArrayValue list) {
-            return list.asList().stream().map(String::valueOf).collect(Collectors.joining(", "));
+            return listed(list.asList(), zone);
         }
         return SpecResolver.BOUNDARY.equals(column.code()) && value != null ? label(labels, value.toString()) : value;
     }
 
-    private static ReportWriter.Sheet header(ResolvedSpec spec, Unit unit, List<OutputColumn> shown, Map<String, String> labels) {
+    private List<String> notes(Run run, ResolvedSpec spec, ResolvedSheet sheet, Map<String, String> labels) {
+        List<String> notes = new ArrayList<>();
+        notes.add(filterLabel(SpecResolver.CAMPAIGN, labels) + ": " + campaign(spec.scope()));
+        notes.add(filterLabel(SpecResolver.BOUNDARY, labels) + ": "
+                + spec.scope().codes().stream().map(code -> label(labels, code)).collect(Collectors.joining(", ")));
+        sheet.filters().values().forEach(f -> notes.add(filterLabel(f.key(), labels) + ": " + filterValue(spec, f, labels)));
+        RowFilter kept = sheet.rowFilter();
+        if (kept != null) {
+            String op = switch (kept.getOp()) {
+                case LT -> "<";
+                case LE -> "≤";
+                case GT -> ">";
+                case GE -> "≥";
+            };
+            notes.add(label(labels, sheet.column(kept.getColumn()).orElseThrow().definition().labelCode()) + " " + op + " "
+                    + kept.getValue().toPlainString());
+        }
+        notes.add(label(labels, CREATED) + ": " + LIST_TIME.format(run.createdAt().atZone(spec.timezone())));
+        return notes;
+    }
+
+    private String filterLabel(String key, Map<String, String> labels) {
+        return label(labels, config.filter(key).orElseThrow().labelCode());
+    }
+
+    private String filterValue(ResolvedSpec spec, FilterSetting filter, Map<String, String> labels) {
+        if (filter.type() == FilterType.DATE_RANGE) {
+            return Objects.toString(filter.from(), "") + " – " + Objects.toString(filter.to(), "");
+        }
+        if (filter.type() == FilterType.USER && !Boolean.TRUE.equals(spec.scope().role().personalData())) {
+            return config.settings().personalData().mask();
+        }
+        return filter.values().stream().map(value -> filter.type() == FilterType.BOUNDARY_LEVEL ? areaHeading(labels, value.toString())
+                : options(filter.key()).stream().filter(option -> option.value().equals(value)).findFirst()
+                        .map(option -> label(labels, option.labelCode())).orElse(value.toString())).collect(Collectors.joining(", "));
+    }
+
+    private List<ValueOption> options(String filter) {
+        return Optional.ofNullable(config.filter(filter).orElseThrow().valueSet()).flatMap(config::valueSet).orElse(List.of());
+    }
+
+    private static ReportWriter.Sheet header(ResolvedSpec spec, Unit unit, List<OutputColumn> shown, Map<String, String> labels,
+            List<String> notes) {
         List<ReportWriter.Column> columns = shown.stream().map(c -> {
             boolean area = SpecResolver.BOUNDARY.equals(c.code());
             String label = area ? areaHeading(labels, c.labelCode()) : label(labels, c.labelCode());
@@ -380,12 +443,12 @@ public class RunExecutor {
         ResolvedSheet sheet = unit.sheet();
         String value = unit.slice().splitValue();
         if (value == null) {
-            return new ReportWriter.Sheet(sheet.key(), label(labels, sheet.nameCode()), columns);
+            return new ReportWriter.Sheet(sheet.key(), label(labels, sheet.nameCode()), columns, notes);
         }
         boolean hidden = !Boolean.TRUE.equals(spec.scope().role().personalData())
                 && sheet.column(sheet.splitBy()).map(SpecColumn::personal).orElse(true);
         String name = hidden ? String.valueOf(unit.number()) : label(labels, value);
-        return new ReportWriter.Sheet(sheet.key() + "_" + name, name, columns);
+        return new ReportWriter.Sheet(sheet.key() + "_" + name, name, columns, notes);
     }
 
     /** A report's own message code with no wording reads as words; any other code, such as an area's, stays as it is. */
@@ -404,7 +467,7 @@ public class RunExecutor {
     }
 
     private static String words(String code) {
-        String words = code.replaceFirst("^HCM_REPORT_(COLUMN_|SHEET_|TAG_)?", "").replaceFirst("_(TITLE|DESCRIPTION)$", "")
+        String words = code.replaceFirst("^HCM_REPORT_(COLUMN_|SHEET_|TAG_|FILTER_|VALUE_)?", "").replaceFirst("_(TITLE|DESCRIPTION)$", "")
                 .replace('_', ' ').toLowerCase(Locale.ROOT);
         return words.isEmpty() ? code : Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
@@ -412,15 +475,24 @@ public class RunExecutor {
     private Map<String, String> labels(ResolvedSpec spec) {
         LocalizationPort port = localization.getIfAvailable();
         if (port == null) {
-            return Map.of();
+            return Messages.of(spec.locale());
         }
         Set<String> codes = new LinkedHashSet<>(config.boundaryTypes());
-        codes.addAll(RunSummarizer.PATTERNS.keySet());
+        codes.addAll(Messages.codes(RunSummarizer.PREFIX));
+        codes.addAll(spec.scope().codes());
+        codes.add(CREATED);
+        for (String key : List.of(SpecResolver.CAMPAIGN, SpecResolver.BOUNDARY)) {
+            codes.add(config.filter(key).orElseThrow().labelCode());
+        }
         for (ResolvedSheet sheet : spec.sheets()) {
             if (sheet.nameCode() != null) {
                 codes.add(sheet.nameCode());
             }
             sheet.columns().forEach(column -> codes.add(column.definition().labelCode()));
+            sheet.filters().keySet().forEach(key -> {
+                codes.add(config.filter(key).orElseThrow().labelCode());
+                options(key).forEach(option -> codes.add(option.labelCode()));
+            });
             if (sheet.column(SpecResolver.BOUNDARY).isPresent()) {
                 // Read before the rows: a label query inside an open row stream could wait for a store slot the stream itself holds.
                 Query query = builder.boundaries(spec, sheet);
@@ -430,8 +502,8 @@ public class RunExecutor {
         try {
             return port.labels(spec.scope().tenantId(), spec.locale(), codes);
         } catch (ReportException e) {
-            log.warn("labels unavailable, codes are used code={}", e.code());
-            return Map.of();
+            log.warn("labels unavailable, the service's own wording is used code={}", e.code());
+            return Messages.of(spec.locale());
         }
     }
 
