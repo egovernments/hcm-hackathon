@@ -254,6 +254,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - A share is `SENT` when at least one channel sent it, with the status of every channel. A message that was only logged does not count.
 - Only the in-app channel is offered until e-mail and SMS can really be sent.
 - A share answer names the failure code of each channel that failed.
+### AI usage and limits
+- Contract: `AI_QUOTA_EXCEEDED` (429) on chat messages, `meta/usage/_search` for roles with `AUDIT`, and the caller's `budget` on a chat answer.
 
 ### Contract for the next features
 - Contract only, for the features that follow: `SESSION_CLOSED` with a session's `expiresAt` and `status`, `formats` on a chat button, repeating schedules after the campaign end (`latestEndDate`), `failureCode` per channel, `usage` and the rule `AREA_RANK` in insights, `label` on a preview column.
