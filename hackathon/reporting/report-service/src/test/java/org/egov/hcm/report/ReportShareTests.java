@@ -103,7 +103,9 @@ class ReportShareTests extends ReportFixture {
         JsonNode sent = share(OWNER, DISTRICT, id, List.of(national), 200).at("/share/recipients/0");
         assertThat(sent.get("status").asString()).isEqualTo("SENT");
         assertThat(sent.at("/channels/0/status").asString()).isEqualTo("SENT");
-        assertThat(sent.at("/channels/1/status").asString()).isEqualTo("LOGGED");
+        assertThat(sent.at("/channels/0").has("failureCode")).isFalse();
+        assertThat(sent.at("/channels/1/status").asString()).isEqualTo("FAILED");
+        assertThat(sent.at("/channels/1/failureCode").asString()).isEqualTo("NOTIFICATION_FAILED");
         assertThat(events(national, id)).containsExactly("REPORT_SHARED");
 
         call("_get", national, NATIONAL, open).andExpect(status().isOk());
@@ -168,13 +170,14 @@ class ReportShareTests extends ReportFixture {
                         INSERT INTO report_schedule (id, tenant_id, context_id, owner_uuid, role_code, scope_key, template_code, spec, type,
                             parameters, timezone, recipients, channels, status, next_run_at, idempotency_key, request_hash, created_at)
                         SELECT :schedule, tenant_id, context_id, owner_uuid, role_code, scope_key, template_code, spec, 'DAILY', '{}'::jsonb,
-                            'UTC', CAST(:recipients AS jsonb), '["IN_APP"]'::jsonb, 'ACTIVE', now() + interval '1 day', :key, 'h', now()
+                            'UTC', CAST(:recipients AS jsonb), '["IN_APP", "SMS"]'::jsonb, 'ACTIVE', now() + interval '1 day', :key, 'h', now()
                         FROM report_run WHERE id = :run
                         """).param("schedule", schedule).param("recipients", json.writeValueAsString(List.of(national, stranger)))
                         .param("key", "key-" + schedule).param("run", UUID.fromString(id)).update();
             }
             jdbc.sql("UPDATE report_run SET schedule_id = :s WHERE id = :id").param("s", schedule).param("id", UUID.fromString(id)).update();
             assertThat(execute(id).status()).isEqualTo("COMPLETED");
+            assertThat(events(OWNER, id)).containsExactly("REPORT_READY");
             assertThat(events(national, id)).containsExactly("REPORT_READY");
             assertThat(count(stranger, id)).isZero();
             call("_get", national, NATIONAL, Map.of("tenantId", "tenant.a", "id", id)).andExpect(status().isOk());

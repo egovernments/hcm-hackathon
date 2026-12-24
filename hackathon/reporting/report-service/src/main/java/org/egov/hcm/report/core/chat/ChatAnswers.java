@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.egov.hcm.report.core.config.Messages;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnType;
 import org.egov.hcm.report.core.config.TemplateCatalog.Layout;
 import org.egov.hcm.report.core.config.TemplateCatalog.Measure;
@@ -27,6 +28,7 @@ import org.springframework.stereotype.Component;
 public class ChatAnswers {
 
     private static final String CYCLE = "cycle";
+    private static final String SENTENCE = "HCM_CHAT_ANSWER_";
     private static final Set<ColumnType> NUMERIC = Set.of(ColumnType.INTEGER, ColumnType.DECIMAL, ColumnType.PERCENT);
 
     private final FigureReader figures;
@@ -53,30 +55,35 @@ public class ChatAnswers {
             }
         });
         if (rows.isEmpty()) {
-            return "There are no figures for this yet.";
+            return Messages.text(locale, SENTENCE + "NONE", Map.of());
         }
         BigDecimal cycle = !sheet.groupBy().contains(CYCLE) ? null
                 : rows.stream().map(r -> r.number(CYCLE)).filter(c -> c != null).max(BigDecimal::compareTo).orElse(null);
         List<Row> latest = cycle == null ? rows : rows.stream().filter(r -> r.number(CYCLE) != null && r.number(CYCLE).compareTo(cycle) == 0).toList();
-        String when = cycle == null ? "" : " in cycle " + cycle.stripTrailingZeros().toPlainString();
+        String inCycle = cycle == null ? "" : "_CYCLE";
+        String cycleNumber = cycle == null ? "" : cycle.stripTrailingZeros().toPlainString();
         String measure = name(spec, locale, column.definition().labelCode(), columnKey.replace("_pct", " percentage").replace('_', ' '));
         if (ask.equals("OVERALL")) {
-            return "Overall " + measure + when + ": " + format(overall(spec, column, latest), column) + ".";
+            return Messages.text(locale, SENTENCE + "OVERALL" + inCycle,
+                    Map.of("measure", measure, "cycle", cycleNumber, "value", format(overall(spec, column, latest), column)));
         }
         int direction = ask.equals("LOWEST") ? 1 : -1;
         BigDecimal best = latest.stream().map(r -> r.number(columnKey)).min((a, b) -> direction * a.compareTo(b)).orElseThrow();
         List<String> places = latest.stream().filter(r -> r.number(columnKey).compareTo(best) == 0)
                 .map(r -> r.path().stream().filter(p -> !p.isBlank()).reduce((a, b) -> b).orElse("")).distinct().toList();
         String place = name(spec, locale, places.getFirst(), places.getFirst());
-        return place + " has the " + ask.toLowerCase() + " " + measure + when + ": " + format(best, column) + "."
-                + (places.size() == 1 ? "" : " The same value holds in " + (places.size() - 1) + " more.");
+        String answer = Messages.text(locale, SENTENCE + (ask.equals("LOWEST") ? "LOWEST" : "HIGHEST") + inCycle,
+                Map.of("measure", measure, "cycle", cycleNumber, "place", place, "value", format(best, column)));
+        return places.size() == 1 ? answer
+                : answer + " " + Messages.text(locale, SENTENCE + "TIED", Map.of("count", Integer.toString(places.size() - 1)));
     }
 
     private BigDecimal overall(ResolvedSpec spec, SpecColumn column, List<Row> rows) {
         Measure measure = column.measure();
         List<String> keys = measure == null ? List.of(column.key()) : measure.of().stream().map(Operand::keys).flatMap(List::stream).toList();
         if (keys.stream().anyMatch(builder.notAdditive(spec.dataset())::contains)
-                || measure == null && column.definition().type() == ColumnType.PERCENT) {
+                || measure == null && column.definition().type() == ColumnType.PERCENT
+                || measure != null && measure.op() == MeasureOp.CHANGE) {
             throw unsuitable("This number cannot be added up across areas. Propose a report instead.");
         }
         if (measure == null || measure.op() != MeasureOp.RATIO) {

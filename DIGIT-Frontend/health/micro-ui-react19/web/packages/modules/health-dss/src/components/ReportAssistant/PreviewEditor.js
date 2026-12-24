@@ -6,9 +6,22 @@ import { RA } from "../../configs/reportAssistant/keys";
 import { sampleRows } from "../../services/reportAssistant/mockData";
 
 /** A preview with made-up rows: rename, show or hide columns, reorder them, or save as a template. */
-const PreviewEditor = ({ report, title, columns, rows, onTitle, onColumns, onSaveTemplate }) => {
+const PreviewEditor = ({ report, title, columns, rows, onTitle, onColumns, onSaveTemplate, canSaveForTeam }) => {
   const { t } = useTranslation();
-  const [saved, setSaved] = useState(false);
+  const [visibility, setVisibility] = useState("USER");
+  const [saving, setSaving] = useState(false);
+  const [savedAs, setSavedAs] = useState("");
+  // Saved holds until something changes; the changed report can then be saved as well.
+  const current = JSON.stringify([visibility, title, columns]);
+  const saved = savedAs === current;
+  const save = async () => {
+    setSaving(true);
+    const done = await onSaveTemplate(visibility);
+    setSaving(false);
+    // Only a clear "no" is a failure: the sample assistant answers nothing.
+    if (done !== false) setSavedAs(current);
+  };
+  const progress = saved && (visibility === "TEAM" ? RA.SAVED_TEAM_TEMPLATE : RA.SAVED_TEMPLATE);
   const labelOf = (key) => t(report.columns.find((column) => column.key === key).label);
   const toggle = (key) => onColumns(columns.includes(key) ? columns.filter((item) => item !== key) : [...columns, key]);
   const moveLeft = (index) => {
@@ -58,15 +71,29 @@ const PreviewEditor = ({ report, title, columns, rows, onTitle, onColumns, onSav
         </table>
       </div>
       <p className="ra-note">{t(RA.SAMPLE_ROWS_NOTE)}</p>
-      <Button
-        variation="link"
-        label={t(saved ? RA.SAVED_TEMPLATE : RA.SAVE_TEMPLATE)}
-        isDisabled={saved || !title.trim() || columns.length === 0}
-        onClick={() => {
-          onSaveTemplate();
-          setSaved(true);
-        }}
-      />
+      {canSaveForTeam && (
+        <fieldset className="ra-row">
+          <legend>{t(RA.SAVE_FOR)}</legend>
+          {[
+            ["USER", RA.SAVE_PERSONAL],
+            ["TEAM", RA.SAVE_TEAM],
+          ].map(([value, label]) => (
+            <label key={value} className="ra-choice">
+              <input type="radio" name="template-visibility" checked={visibility === value} onChange={() => setVisibility(value)} />
+              {t(label)}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <div className="ra-row">
+        <Button
+          variation="link"
+          label={t(RA.SAVE_TEMPLATE)}
+          isDisabled={saving || saved || !title.trim() || columns.length === 0}
+          onClick={save}
+        />
+        <p role="status">{saving ? t(RA.SAVING) : progress && t(progress)}</p>
+      </div>
     </div>
   );
 };
@@ -78,7 +105,9 @@ PreviewEditor.propTypes = {
   rows: PropTypes.arrayOf(PropTypes.object),
   onTitle: PropTypes.func.isRequired,
   onColumns: PropTypes.func.isRequired,
+  /** Called with "USER" or "TEAM"; answers false when it did not work. */
   onSaveTemplate: PropTypes.func.isRequired,
+  canSaveForTeam: PropTypes.bool,
 };
 
 export default PreviewEditor;

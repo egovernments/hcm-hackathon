@@ -66,7 +66,7 @@
   "HCM_RA_SIZE": "Size",
   "HCM_RA_ABOUT_ROWS": "Approx. rows:",
   "HCM_RA_FILE_TYPE": "File type",
-  "HCM_RA_PDF_LIMIT": "PDF is offered for up to 500 rows. Narrow the dates or area to use it.",
+  "HCM_RA_PDF_LIMIT": "PDF is offered for up to {limit} rows. Narrow the dates or area to use it.",
   "HCM_RA_DOWNLOAD_NOW": "Download now",
   "HCM_RA_SCHEDULE": "Schedule it",
   "HCM_RA_HOW_OFTEN": "How often",
