@@ -1,6 +1,6 @@
 // Calls in both directions ("Reports by call" in ../README.md): what was reported by call, as data, and the ringing of the page of the one person a call is for.
 // Everything about a call stands in the log. In memory are only two things a restart may forget: who has the page open, and a "busy" that keeps it ringing longer.
-import { MAX_TEXT } from "./event.mjs";
+import { ANSWERED_BY, MAX_TEXT } from "./event.mjs";
 import { HttpError } from "./http/answer.mjs";
 
 export const KINDS = { shortage: "medicine running out", refusal: "people refusing", health: "side effect or illness", data: "phone or data problem", other: "something else" };
@@ -101,7 +101,7 @@ export function makeCalls(core, { seconds = Date.now } = {}) {
   /** GET /api/calls. Asking is also how the engine knows that this person has the page open. */
   function list(who) {
     here.set(post(who), seconds());
-    return { on: true, calls: forThem(who).filter((c) => c.state !== "over" && !(c.state === "ringing" && seconds() >= c.until)).reverse().map((c) => show(c, who)) };
+    return { on: true, answered_by: ANSWERED_BY, calls: forThem(who).filter((c) => c.state !== "over" && !(c.state === "ringing" && seconds() >= c.until)).reverse().map((c) => show(c, who)) };
   }
 
   const find = (who, id) => forThem(who).find((c) => c.id === id) ?? (() => { throw new HttpError(404, "not_found", "There is no such call."); })();
@@ -128,7 +128,7 @@ export function makeCalls(core, { seconds = Date.now } = {}) {
     },
     answered(c, who, b, me) {
       if (!["understood", "yes", "no"].includes(b.answer)) throw form('"answer" is understood, yes or no.');
-      if (!["voice", "button"].includes(b.by)) throw form('"by" is voice or button.');
+      if (!ANSWERED_BY.includes(b.by)) throw form('"by" is voice, button or typed.');
       const reply = (step) => agents()?.spokenReply?.(b.answer, { step })?.text ?? null, step = c.event.data.step ?? null;
       if (c.last?.type === "call.answered") { if (c.last.data.answer === b.answer) return reply(step); throw over("This call was already answered."); }
       if (c.state !== "picked_up") throw over("This call is over.");

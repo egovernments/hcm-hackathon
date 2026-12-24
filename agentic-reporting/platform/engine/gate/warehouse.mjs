@@ -2,7 +2,7 @@
 // The path is the one of every request: proposed, asked, a person's yes, sent, all in the log. The desk proposes, the officer says yes.
 // Two people are always behind it (answers.mjs, "own"): the officer's yes is enough only where somebody else reported the shortage. Otherwise it is their proposal by hand, and the next one up decides.
 import { sha256 } from "./yaml.mjs";
-import { canonical } from "../core/event.mjs";
+import { ANSWERED_BY, canonical } from "../core/event.mjs";
 import { answer, currentHash, mayAnswer, waitsFor } from "./answers.mjs";
 import { checkByHand, limitText, proposeByHand } from "./byhand.mjs";
 import { unconfirmed, withSentence } from "./calls.mjs";
@@ -90,7 +90,7 @@ const byHand = (x) => ({ action: ACTION, place: x.place, to: { role: x.to.role, 
 export function askWarehouse(ctx, who, body, { campaign, report } = {}) {
   const { key, by, again, contents_hash } = body ?? {};
   if (typeof key !== "string" || !/^[\w.:-]{8,100}$/.test(key)) no("form", '"key" has 8 to 100 letters and digits.');
-  if (!["voice", "button"].includes(by)) no("form", '"by" is voice or button.');
+  if (!ANSWERED_BY.includes(by)) no("form", '"by" is voice, button or typed.');
   const id = personId(who), at = `wanted:${id}:${key}`;
   const whole = ctx.core.trustworthy(); // before the transaction: it reads the whole log
   return ctx.tx(() => {
@@ -133,7 +133,7 @@ function told(ctx, id, place) {
 
 /** GET /api/warehouse: what this person may do, and how the requests in their area stand. No text of a message, nobody's id or name. */
 export function warehouseFor(ctx, who) {
-  const person = ctx.rights.person(who); if (!person.ok || !ctx.rights.ours(who)) return { on: true, may: "no", simulated: true, places: [] };
+  const person = ctx.rights.person(who); if (!person.ok || !ctx.rights.ours(who)) return { on: true, answered_by: ANSWERED_BY, may: "no", simulated: true, places: [] };
   const all = ctx.directory.allPlaces(), leaves = all.filter((p) => !all.some((q) => q.startsWith(`${p}/`)) && ctx.rights.covers(who, p));
   const may = person.role === "district" ? (leaves.some((p) => isOfficer(ctx, who, p)) ? "ask" : "no") : person.role === "supervisor" ? "report" : "no";
   const places = leaves.map((place) => {
@@ -144,7 +144,7 @@ export function warehouseFor(ctx, who) {
       return { state: stateOf(a), asked_at: a.asked.recorded_at, approved_at: a.approved?.recorded_at ?? null, done_at: a.end?.type === "action.done" ? a.end.recorded_at : null, by_role: said?.data.by?.role_label ?? null, repeat: a.proposed.data.repeat === true };
     }) };
   });
-  return { on: true, may, simulated: leaves.every((p) => simulated(ctx, ctx.directory.find("warehouse", p))), places: may === "no" ? places.filter((p) => p.requests.length) : places };
+  return { on: true, answered_by: ANSWERED_BY, may, simulated: leaves.every((p) => simulated(ctx, ctx.directory.find("warehouse", p))), places: may === "no" ? places.filter((p) => p.requests.length) : places };
 }
 
 /** The step of a call that nobody had proposed yet: what the officer's yes stands for right now, or null when it is no longer possible. */

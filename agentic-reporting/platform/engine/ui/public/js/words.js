@@ -76,6 +76,7 @@ export const deed = (id, label, to) => (!to ? label || "An action" : /^(message|
 /** What doesn't happen until somebody answers: "Until you answer, …" */
 export const missing = (id, to) => (!to || !/^(stock|message|report|call)\./.test(id) ? "it isn't done" : id === "stock.request" ? `${who(to)} ${verb(to, "isn't", "aren't")} asked` : id === "call.staff" ? `${who(to)} ${verb(to, "isn't", "aren't")} called` : `${who(to)} ${verb(to, "doesn't", "don't")} get the ${id.startsWith("report") ? "report" : "message"}`);
 /** Things the engine only does in its own lists. */
+const HOW = { voice: ", by voice", button: ", with a button", typed: ", by typing" }; // how somebody answered in a call
 const OWN = { "followup.set": "It will be looked at again later", "followup.close": "Nothing more to follow up", "task.create": "Put on the to-do list" };
 const doing = (d) => lower(deed(d.action ?? "", action(d), d.to));
 const stop = (s) => (s && !/[.!?…]$/.test(s) ? s + "." : s ?? "");
@@ -142,11 +143,11 @@ const STEPS = {
   "call.ringing": (d) => ({ text: `The call page rang for ${who(d.to)}`, quote: d.text }),
   "call.busy": (d) => ({ text: `${Who(d.to)} ${verb(d.to, "is", "are")} in another call. It keeps ringing.`, quiet: true }),
   "call.picked_up": (d) => ({ text: `${Who(d.to)} picked up`, quiet: true }),
-  "call.answered": (d) => ({ text: `${Who(d.to)} ${{ understood: "heard the report and understood it", yes: "said yes in the call", no: "said no in the call" }[d.answer] ?? "answered the call"}${{ voice: ", by voice", button: ", with a button" }[d.by] ?? ""}` }),
+  "call.answered": (d) => ({ text: `${Who(d.to)} ${{ understood: "heard the report and understood it", yes: "said yes in the call", no: "said no in the call" }[d.answer] ?? "answered the call"}${HOW[d.by] ?? ""}` }),
   "call.not_answered": (d) => ({ text: `${Who(d.to)} picked up ${d.said ? "and said something that couldn't be taken as an answer" : "but gave no answer"}`, why: { ended: "The call was ended before an answer.", time: "No answer came in time." }[d.reason] }),
   "call.missed": (d) => ({ text: `${Who(d.to)} didn't pick up`, why: { time: "It rang for 30 seconds.", not_signed_in: `${Who(d.to)} didn't have the call page open.`, declined: `${Who(d.to)} pressed "Not now".` }[d.reason] }),
   "call.refused": (d, e) => ({ text: `A report by phone from ${place(e.place)} was refused`, why: "It named a place outside the caller's area." }),
-  "warehouse.wanted": (d) => ({ text: `${Who(d.wanted_by)} ${verb(d.wanted_by, "wants", "want")} the warehouse asked${d.repeat ? " again" : ""}${{ voice: ", by voice", button: ", with a button" }[d.via] ?? ""}` }),
+  "warehouse.wanted": (d) => ({ text: `${Who(d.wanted_by)} ${verb(d.wanted_by, "wants", "want")} the warehouse asked${d.repeat ? " again" : ""}${HOW[d.via] ?? ""}` }),
   "answer.refused": (d) => ({ text: "An answer was not accepted", why: d.reason }),
   "reply.received": (d) => (d.channel === "call" ? { text: `${Who(d.by)} ${d.typed ? "also typed in the call" : "also said in the call"}`, quote: d.text, why: d.typed ? undefined : "As the call page understood it. It wasn't read back." } : { text: `${Who(d.by)} answered`, quote: d.text }),
   "report.seen": (d) => ({ text: `${Who(d.by)} ${verb(d.by, "has", "have")} ${d.read_only === true ? "read the answer" : "seen this report"}` }),

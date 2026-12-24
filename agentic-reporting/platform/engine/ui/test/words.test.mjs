@@ -208,6 +208,7 @@ test("a call that rings isn't a call that was made: what became of it decides", 
   assert.equal(word(call("missed", { reason: "time" }), act("done", "m", { action: "message.staff", connector: "email", to: DISTRICT })), "Message sent");
   assert.equal(word(act("asked", "s")), "Waiting for an answer"); assert.equal(word(call("answered", { answer: "yes", by: "voice" }), act("done", "s")), "Warehouse asked");
   assert.equal(texts(call("picked_up"), call("answered", { answer: "yes", by: "voice" })).at(-1), "The district officer in Belepim said yes in the call, by voice");
+  assert.equal(texts(call("picked_up"), call("answered", { answer: "yes", by: "typed" })).at(-1), "The district officer in Belepim said yes in the call, by typing");
   // Without the call page nothing changes: a call that was only shown or made some other way keeps its words.
   assert.match(step(rung()[2]).text, /got a phone call/); assert.equal(standing([rung()[2]]).word, "Phone call made");
   // An email that went out beside the call keeps its line.
@@ -235,5 +236,5 @@ test("an answer by phone needs no second one, except about somebody's health", (
 });
 test("the officer had the warehouse asked: who, how, and that it is a repeat", () => {
   const by = { role: "district", role_label: "District data officer", place: "Z/B" }, wanted = (d) => step(ev("warehouse.wanted", { wanted_by: by, via: "voice", ...d })).text;
-  assert.match(wanted({}), /the warehouse asked, by voice$/); assert.match(wanted({ repeat: true, via: "button" }), /the warehouse asked again, with a button$/);
+  assert.match(wanted({}), /the warehouse asked, by voice$/); assert.match(wanted({ repeat: true, via: "button" }), /the warehouse asked again, with a button$/); assert.match(wanted({ via: "typed" }), /the warehouse asked, by typing$/);
 });

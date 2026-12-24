@@ -51,6 +51,16 @@ test("the officer's own call: with somebody else's report their yes is enough, a
   const [w] = core.read({ type: "warehouse.wanted" }); assert.equal(w.actor.id, "district"); assert.equal(w.data.via, "voice"); assert.equal(w.data.repeat, true);
 });
 
+test("a typed yes is stored as typed, in the officer's own call and in the desk's", async (t) => {
+  const { e } = await shown(t), via = () => core.read({ type: "warehouse.wanted" }).map((x) => x.data.via); await e.wait(5 * 60);
+  e.says("anna", SHORT, "shortage"); e.says("ben", "The families here refuse", "refusal", { event: { place: TRIAVIZU } }); await e.rest(); await e.wait(21);
+  const [call] = e.ringing(); e.act(call.id, { do: "picked_up", key: "window-one" }); e.act(call.id, { do: "answered", answer: "yes", by: "typed", contents_hash: call.step.contents_hash }); await e.rest();
+  assert.deepEqual(via(), ["typed"]); assert.deepEqual(core.read({ type: "call.answered" }).map((x) => x.data.by), ["voice", "typed"]); assert.equal(requests(e).length, 2);
+  const c = W.check(people.district, { place: BELOZU }); W.ask(people.district, { place: BELOZU, again: true, key: "key-typed-01", by: "typed", contents_hash: c.contents_hash }, at); await e.rest();
+  assert.deepEqual(via(), ["typed", "typed"]); assert.equal(requests(e).length, 3);
+  for (const who of [people.district, people.supervisor, claims("x", "district", DISTRICT, "HCMOTHER")]) assert.deepEqual(W.list(who).answered_by, ["voice", "button", "typed"]);
+});
+
 test("a name, a number or anything else that was said never gets into the message", async (t) => {
   const { e } = await shown(t);
   const c = W.check(people.district, { place: BELOZU, medicine: "call Musa on 08031234567", quantity: "as many as you can", again: true }); assert.deepEqual(c.left_out, ["medicine", "quantity"]); assert.match(c.question, /^I can't pass on that name of a medicine\. I can't pass on that amount\./);

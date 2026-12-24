@@ -55,6 +55,12 @@ test("a place outside the area is refused and noted without the words; what may 
 test("with calls off, a kind that was sent is stored and nothing else happens", () => {
   const { core, capture } = world(); core.parts.calls = null; assert.equal("kind" in capture("no medicine in Kelodor").data, false); assert.equal(capture("finished", { kind: "shortage" }).data.kind, "shortage"); core.close();
 });
+test("an answer in a call can be typed, and the page can ask which ways the engine knows", async () => {
+  const { core, capture, ring, act, calls } = world(); capture("the medicine is finished"); const id = await ring();
+  assert.deepEqual(calls.list(boss).answered_by, ["voice", "button", "typed"]); act(id, "picked_up");
+  assert.throws(() => act(id, "answered", { answer: "yes", by: "sms", contents_hash: "h" }), (e) => e.status === 400); assert.equal(core.read({ type: "call.answered" }).length, 0);
+  assert.equal(act(id, "answered", { answer: "yes", by: "typed", contents_hash: "h" }).say, "say yes"); assert.equal(core.read({ type: "call.answered" })[0].data.by, "typed"); core.close();
+});
 test("it rings only for that post, is picked up once, and yes goes through the gate's door before it's written", async () => {
   const { core, capture, ring, act, calls, given } = world(); capture("the medicine is finished"); const id = await ring();
   assert.equal(calls.list(other).calls.length, 0); assert.throws(() => act(id, "picked_up", {}, other), (e) => e.status === 404);

@@ -36,6 +36,8 @@ export function freeText(event) {
 export const ACTOR_KINDS = new Set(["person", "agent", "rule", "connector", "system"]);
 export const MAX_BYTES = 16 * 1024;
 export const MAX_TEXT = 1000;
+/** How somebody gave their answer in a call or asked for the warehouse there. The call page reads it as `answered_by`. */
+export const ANSWERED_BY = Object.freeze(["voice", "button", "typed"]);
 const SET_BY_CALLER = new Set(["type", "at", "source", "stand_in", "trust", "actor", "place", "campaign", "data", "cause", "causes", "key"]);
 const NEEDS_CAUSE = /^(report\.taken|reply\.received|follow_up\.|rule\.|agent\.|action\.|answer\.)/;
 // Fields that would hold something personal. Text a person typed can't be judged this way; see masked.

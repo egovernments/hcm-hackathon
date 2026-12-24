@@ -2,7 +2,7 @@
 export const UNSURE = new Set(["unclear", "not_checked"]);
 export const isSeen = (e) => e.type === "report.seen" && e.data?.read_only !== true;
 export const byAsked = (e) => e.type === "reply.received" && e.data?.asked === true;
-/** Somebody answered the call itself, by voice or button. It settles no question about health: that still needs a written answer or "Seen". */
+/** Somebody answered the call itself, by voice, with a button or by typing. It settles no question about health: that still needs a written answer or "Seen". */
 export const byPhone = (e) => e.type === "call.answered";
 const HEALTH_SKIPS = { unchecked: "unchecked", unclear: "maybe" };
 /** The judge's question about health: marked `urgent`; events stored before that mark existed only show it in the id of the rule. */
