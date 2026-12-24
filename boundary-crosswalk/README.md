@@ -19,7 +19,7 @@ Typical questions:
 | Records mode: observed footprint from the read-only database, intended against observed | Done |
 | A project's or campaign's own tasks as its observed footprint; "observed, not intended" by code | Done |
 | Geometry mode: `/footprint`, `/compare` and `/translate` by the boundaries' own polygons and points, on seed data only | Done |
-| Match the same villages across two trees by the overlap of their shapes, `/match`, on seed data only | Done |
+| Match the same villages across two or more trees by the overlap of their shapes, with distances, bands and a summary, `/match`, on seed data only | Done |
 | Locate by latitude and longitude; "observed, not intended" by cell, on seed data only | Done |
 
 ## Approach
@@ -252,9 +252,10 @@ All settings come from the environment; `defaults.env` holds the non-secret defa
 | `SEED_DIR` | Folder of the seed dataset. |
 | `SEED_WITH_HCM` | Keeps seed tenants available, unsigned and marked as made up, when `HCM_URL` is set. Off by default. |
 | `BOUNDARY_DEFINITIONS_PATH`, `BOUNDARY_RELATIONSHIPS_PATH`, `BOUNDARY_DEFINITIONS_LIMIT` | The two boundary service calls used. |
-| `MATCH_SAME_FROM`, `MATCH_REVIEW_FROM` | Confidence from which two places are the same (0.8), and from which a pair is listed for a person to look at (0.5). |
+| `MATCH_SAME_FROM`, `MATCH_REVIEW_FROM` | Confidence from which a pair is labelled `same` (0.8) and `close` (0.5). Labels only: no pair is held back for its score. |
+| `MATCH_MAX_SIDES`, `MATCH_MAX_CODES` | The most sides one `/match` request may name (6), and the most boundaries a side may name in `codes` (50). |
 | `MATCH_CELLS`, `MATCH_PICTURE_WIDTH` | About how many cells a pair of shapes is laid on, and the width of a returned picture. |
-| `MATCH_MAX_PAIRS`, `MATCH_TIMEOUT_SECONDS` | Bounds on one `/match` request: the most pairs of places laid on a grid (10000), and the seconds the comparing may take (30). Over either, the request is refused whole. |
+| `MATCH_MAX_PAIRS`, `MATCH_TIMEOUT_SECONDS` | Bounds on one `/match` request, over all its sides together: the most pairs of places compared (10000), and the seconds the comparing may take (30). Over either, the request is refused whole. |
 | `MATCH_CELLS_HELD` | The most cells kept in memory at once while matching (200000, about 20 MB). Lower costs time and never changes an answer. |
 | `PROJECT_SEARCH_PATH`, `PROJECT_SEARCH_LIMIT` | The project search, and the most ids sent in one call. |
 | `TREE_CACHE_SECONDS`, `TREE_CACHE_MAX_TREES` | How long a loaded tree is kept, and how many. |
@@ -406,26 +407,90 @@ order, and the geometry of the rest is fetched only if at least one of them has 
 The sample can miss geometry that only a few leaves have; ask for `"mode": "geometry"` to
 skip it.
 
-### Matching the same villages across two trees
+### Matching the same villages across two or more trees
 
-`/match` finds which places of the second tree are the same as places of the first, by their
-drawn shapes, with a confidence for each pair:
+`/match` measures how far places of different trees are the same place, by their drawn
+shapes. It refuses nothing for a low score: every pair it scores is returned with its
+figures, and the reader decides.
 
-1. Both shapes of a pair are laid on one H3 grid. That is a matrix: a row per cell, a column
-   per shape, 1 where the cell is in the shape.
-2. The confidence is the cells in both divided by the cells in either. 1 is the same shape, 0
-   is no overlap. A small village inside a large one scores low, as it should.
-3. From `MATCH_SAME_FROM` (0.8) the two are the same place. From `MATCH_REVIEW_FROM` (0.5) up
-   to that, the pair is listed in `review` with the reason and never matched.
-4. Each place gets one partner, the best. Two equally good ones are left for a person.
+**Sides.** `sides` lists 2 to `MATCH_MAX_SIDES` (6) sides. The first is the reference, and
+each other side is paired against it. A side is one of:
 
-The grid is chosen per pair, about `MATCH_CELLS` cells, because the resolution 8 cells used
-elsewhere are about the size of a village. A code that is in both trees is one boundary, so it
-is matched with confidence 1 and not scored. A place without a drawn area (none, or a point) is
-listed in `withoutShape`.
+- a tree: `{"hierarchyType": "ADMIN"}` compares its leaves, `boundaryType` another level,
+  `within` only what is below one node;
+- named boundaries: `{"hierarchyType": "ADMIN", "codes": ["A01", "A02"]}`, up to
+  `MATCH_MAX_CODES` (50). Two sides may name the same tree when both give `codes`, so two
+  places of one tree can be measured against each other.
+
+**Which pairs are scored.** For trees, a pair is scored only when the two sizes and positions
+allow an overlap worth having: boxes that meet, and the smaller at least 0.9 x
+`MATCH_REVIEW_FROM` (45%) of the larger. Every scored pair that overlaps at all is returned.
+For sides that both give `codes`, every pair is scored and returned, including those that do
+not overlap (confidence 0).
+
+**What a pair holds** (`pairs`, one list for all sides):
+
+| Field | Meaning |
+|---|---|
+| `side`, `hierarchyType` | Which other side the partner is on (its position in `sides`, from 0). |
+| `confidence` | Both shapes are laid on one H3 grid; the cells in both divided by the cells in either. 1 is the same shape, 0 no overlap. `cellsInBoth`, `cellsInEither` and `cellResolution` are the counts. |
+| `shareOfFirstInSecond`, `shareOfSecondInFirst` | How much of each lies inside the other. They differ: a half of a village is wholly inside it (1.0) while holding half of it (0.5). |
+| `distanceMetres` | Between the two centres, along the great circle. A centre is the middle of the drawn parts, each weighed by its size; holes are not taken out. |
+| `areaSqKm` | Of each, from the plane narrowed by the latitude: close for a village, rough for a country. |
+| `band` | `same` from `MATCH_SAME_FROM` (0.8), `close` from `MATCH_REVIEW_FROM` (0.5), else `weak`. A label, compared before rounding. Nothing is refused or left out for its band. |
+| `bestForBoth` | True when each is the other's best and no other pair ties. |
+| `basis` | `shape overlap`; `same code` when one boundary is on both sides (confidence 1, not scored); `distance only` when one of the two is drawn as a point, which has a distance and no confidence. |
+
+**Groups.** Each place of the first side with a partner on at least one other side forms a
+group with its best partner on each. The group's `confidence` is the cells in all members
+divided by the cells in any, on one grid, so it is never above its weakest pair; with it come
+the mean and median of the distances between the members. `villages` lists the same best
+partners with their `confidence` and `band`, in the form a campaign's
+`additionalDetails.integratedCampaign.villages` takes. project-factory merges on every entry
+it reads and records each one under 0.8 in the merged campaign's `notes`, so look at the bands
+before pasting it.
+
+**One village on one map, two on another** is shown as two `weak` pairs and is not joined:
+each half scores about its share of the whole. The seed's `A04` is split into `C04N` and
+`C04S` and scores 0.48 with each. If the parts are uneven, the smaller one may fall under the
+45% size rule and then appears in no pair.
+
+**Every place is accounted for.** Each entry of `sides` in the answer counts its `places` and
+splits them three ways: `inPairs`, `notMeasured` (with the `reason`: no geometry, a polygon
+with more positions than `GEOMETRY_MAX_VERTICES`, geometry that cannot be read, a point no
+drawn place holds) and `unmatched` (a drawn area that overlaps nothing).
+
+**`measures`** sums the request up: places per side, pairs scored and returned, the count per
+band, mean and median confidence and distance, per other side how many places of the first
+have a best partner in each band and the median distance of the sure ones, places without a
+partner per side, and the groups found on all sides. **`summary`** is a few plain sentences
+made from `measures` by fixed wording, with no model and no outside call, so the same request
+always reads the same.
 
 ```bash
 SEED_DIR=seed-villages .venv/bin/uvicorn app.main:app --port 8080
+curl -s localhost:8080/match -H 'content-type: application/json' -d '{
+  "tenantId": "three-maps",
+  "sides": [{"hierarchyType": "ADMIN"}, {"hierarchyType": "HEALTH"}, {"hierarchyType": "CENSUS"}]
+}'
+```
+
+> Of 6 places on ADMIN, 4 have a partner on HEALTH at 0.8 or above and 1 more between 0.5 and
+> 0.8. Partners at 0.5 or above are 0 m apart on the median. Of 6 places on ADMIN, 3 have a
+> partner on CENSUS at 0.8 or above. 1 place has only a partner below 0.5. Partners at 0.5 or
+> above are 0 m apart on the median. 1 place has no partner on any other side. 4 places are on
+> all 3 sides; together they overlap at 0.82 on the median.
+
+Two named places, `{"hierarchyType": "ADMIN", "codes": ["A02"]}` and
+`{"hierarchyType": "HEALTH", "codes": ["H02"]}`, give: "A02 and H02 overlap at 0.89 and their
+centres are 79 m apart."
+
+**Two sides, the earlier form.** `first` and `second` still work and mean the same as two
+`sides`. Their answer keeps what it had, unchanged, beside the new lists: `matches` (pairs
+from 0.8, one partner each), `review` (pairs from 0.5 with the reason), `unmatched`,
+`withoutShape`, and `villages` holding the matched pairs only.
+
+```bash
 curl -s localhost:8080/match -H 'content-type: application/json' -d '{
   "tenantId": "villages", "first": {"hierarchyType": "ADMIN"},
   "second": {"hierarchyType": "HEALTH"}, "includeMatrix": true
@@ -438,21 +503,20 @@ curl -s localhost:8080/match -H 'content-type: application/json' -d '{
 | `A04`, `H04` | 1.0 | the same area, drawn in two halves |
 | `A02`, `H02` | 0.8854 | slightly shifted |
 | `A05`, `H05` | 0.859 | one leaves out a hole |
-| `A03`, `H03` | 0.6833 | shifted further: in `review` |
+| `A03`, `H03` | 0.6833 | shifted further: `close`, and in `review` |
 
-`first` is the tree a merged campaign will use. By default the leaves are compared;
-`boundaryType` compares another level and `within` only what is below one node.
-`includeMatrix` adds a small picture of each pair: 0 neither, 1 only the first, 2 only the
-second, 3 both. `villages` in the answer can be pasted into a campaign's
-`additionalDetails.integratedCampaign.villages`, which project-factory uses to merge campaigns
-of different hierarchies.
+`includeMatrix` adds a small picture to each scored pair: 0 neither, 1 only the first, 2 only
+the second, 3 both. The grid is chosen per pair, about `MATCH_CELLS` cells, because the
+resolution 8 cells used elsewhere are about the size of a village.
 
-Limit: one request compares at most `MATCH_MAX_PAIRS` pairs (pairs ruled out by size or
-position are not counted) for at most `MATCH_TIMEOUT_SECONDS`. Over either it is refused with
-422 and "name a node in `within`", never answered in part. Memory stays level however many
-places are compared: a pair keeps two counts, and the cells for a picture are made again.
+Limit: one request compares at most `MATCH_MAX_PAIRS` pairs over all its sides (pairs ruled
+out by size or position are not counted) for at most `MATCH_TIMEOUT_SECONDS`. Over either it
+is refused with 422 and "name a node in `within`", never answered in part. Memory stays level
+however many places are compared: a pair keeps counts, and the cells for a picture or a group
+are made again.
 
-`seed-villages/` is made up like the rest, and separate so that `demo` stays as it is.
+`seed-villages/` is made up like the rest, and separate so that `demo` stays as it is. Its
+tenant `villages` has two maps, and `three-maps` the same two with a third, `CENSUS`.
 
 Limits of geometry mode:
 

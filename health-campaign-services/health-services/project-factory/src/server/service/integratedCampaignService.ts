@@ -6,7 +6,7 @@ import { searchBoundaryRelationshipData, searchMDMSDataViaV2Api } from "../api/c
 import { searchProjectCampaignResourcData } from "../utils/campaignUtils";
 import { getAllBoundariesFromCampaign } from "../utils/onGoingCampaignUpdateUtils";
 import { findTypesWithoutRule, mergeCampaigns, needsChildBoundaries } from "../utils/campaignMergeUtils";
-import { indexHierarchy, moveToHierarchy, needsVillages, readSameVillages } from "../utils/similarVillageUtils";
+import { indexHierarchy, moveToHierarchy, needsVillages, noteWeakMatches, readSameVillages } from "../utils/similarVillageUtils";
 import { throwError } from "../utils/genericUtils";
 import { logger } from "../utils/logger";
 
@@ -74,24 +74,31 @@ async function withChildBoundaries(tenantId: TenantId, source: SourceCampaign): 
     return { ...source, boundaries: await getAllBoundariesFromCampaign({ ...source, tenantId }) };
 }
 
-/** Sources planned in another hierarchy are moved to the merged campaign's, village by village, where villages says which are the same. */
-async function moveSources(details: CampaignDetailsInput, sources: SourceCampaign[], villages: VillageMapping[] | undefined, requestInfo?: RequestInfo): Promise<SourceCampaign[]> {
+interface MovedSources { sources: SourceCampaign[]; notes: string[] }
+
+/**
+ * Sources planned in another hierarchy are moved to the merged campaign's, village by village, where villages
+ * says which are the same. A pair under the sure confidence is used all the same, with a note for each.
+ */
+async function moveSources(details: CampaignDetailsInput, sources: SourceCampaign[], villages: VillageMapping[] | undefined, requestInfo?: RequestInfo): Promise<MovedSources> {
     const hierarchyType = details.hierarchyType ?? sources[0].hierarchyType;
-    if (!villages || sources.every(source => source.hierarchyType === hierarchyType)) return sources;
+    if (!villages || sources.every(source => source.hierarchyType === hierarchyType)) return { sources, notes: [] };
     const relationships = await searchBoundaryRelationshipData(details.tenantId, hierarchyType, true, true, false, undefined, requestInfo);
     const tree = indexHierarchy(relationships?.TenantBoundary?.[0]?.boundary ?? []);
     const moved: SourceCampaign[] = [];
+    const notes: string[] = [];
     for (const source of sources) {
         if (source.hierarchyType === hierarchyType) { moved.push(source); continue; }
         try {
-            const same = readSameVillages(villages, source.hierarchyType, tree);
-            const listed = needsVillages(source, same) ? await withChildBoundaries(details.tenantId, source) : source;
-            moved.push(moveToHierarchy(listed, hierarchyType, same, tree));
+            const read = readSameVillages(villages, source.hierarchyType, tree);
+            const listed = needsVillages(source, read.same) ? await withChildBoundaries(details.tenantId, source) : source;
+            moved.push(moveToHierarchy(listed, hierarchyType, read.same, tree));
+            notes.push(...noteWeakMatches(listed, read));
         } catch (error: unknown) {
             return rejectMerge(error instanceof Error ? error.message : String(error));
         }
     }
-    return moved;
+    return { sources: moved, notes };
 }
 
 /** Not cached: the MDMS cache key leaves out the code filter, so another type's record could come back. */
@@ -114,7 +121,7 @@ export async function mergeSourceCampaigns(request: CampaignRequest): Promise<vo
 
     const named: SourceCampaign[] = [];
     for (const campaignNumber of mergeRequest.sourceCampaigns) named.push(await loadSource(details.tenantId, campaignNumber));
-    const loaded = await moveSources(details, named, mergeRequest.villages, requestInfo);
+    const { sources: loaded, notes } = await moveSources(details, named, mergeRequest.villages, requestInfo);
     const listChildren = needsChildBoundaries(loaded);
     const sources: SourceCampaign[] = [];
     for (const source of loaded) sources.push(listChildren ? await withChildBoundaries(details.tenantId, source) : source);
@@ -123,12 +130,13 @@ export async function mergeSourceCampaigns(request: CampaignRequest): Promise<vo
         const projectType = await loadProjectType(details.tenantId, code, requestInfo);
         if (projectType) projectTypes.set(code, projectType);
     }
-    applyMerge(details, ExistingCampaignDetails?.additionalDetails, sources, projectTypes, mergeRequest);
+    applyMerge(details, ExistingCampaignDetails?.additionalDetails, sources, projectTypes, mergeRequest, notes);
 }
 
-function applyMerge(details: CampaignDetailsInput, savedDetails: Record<string, unknown> | undefined, sources: SourceCampaign[], projectTypes: Map<ProjectTypeCode, DeliveryRule>, mergeRequest: CampaignMergeRequest): void {
+function applyMerge(details: CampaignDetailsInput, savedDetails: Record<string, unknown> | undefined, sources: SourceCampaign[], projectTypes: Map<ProjectTypeCode, DeliveryRule>, mergeRequest: CampaignMergeRequest, villageNotes: string[]): void {
     try {
         const { integratedCampaign, projectType, ...merged } = mergeCampaigns(sources, projectTypes, mergeRequest, details);
+        integratedCampaign.notes.push(...villageNotes);
         if (details.hierarchyType && details.hierarchyType !== merged.hierarchyType) throw new Error(`they use the hierarchy ${merged.hierarchyType}, not ${details.hierarchyType}`);
         Object.assign(details, merged, {
             projectType: details.projectType ?? projectType,

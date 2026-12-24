@@ -69,6 +69,8 @@ class Settings:
     match_max_pairs: int
     match_timeout_seconds: float
     match_cells_held: int
+    match_max_sides: int
+    match_max_codes: int
     project_search_path: str
     project_search_limit: int
     tree_cache_seconds: float
@@ -264,6 +266,8 @@ def load_settings(
         match_max_pairs=_positive(values, "MATCH_MAX_PAIRS"),
         match_timeout_seconds=_positive(values, "MATCH_TIMEOUT_SECONDS", float),
         match_cells_held=_positive(values, "MATCH_CELLS_HELD"),
+        match_max_sides=max(2, _positive(values, "MATCH_MAX_SIDES")),
+        match_max_codes=_positive(values, "MATCH_MAX_CODES"),
         project_search_path=values["PROJECT_SEARCH_PATH"],
         project_search_limit=_positive(values, "PROJECT_SEARCH_LIMIT"),
         tree_cache_seconds=_positive(values, "TREE_CACHE_SECONDS", float),

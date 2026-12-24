@@ -1,0 +1,78 @@
+{
+  "ResponseInfo": {
+    "apiId": "seed",
+    "status": "successful"
+  },
+  "TenantBoundary": [
+    {
+      "tenantId": "three-maps",
+      "hierarchyType": "ADMIN",
+      "boundary": [
+        {
+          "id": "seed-adm",
+          "code": "ADM",
+          "boundaryType": "STATE",
+          "children": [
+            {
+              "id": "seed-a_district",
+              "code": "A_DISTRICT",
+              "boundaryType": "DISTRICT",
+              "children": [
+                {
+                  "id": "seed-a_ward_1",
+                  "code": "A_WARD_1",
+                  "boundaryType": "WARD",
+                  "children": [
+                    {
+                      "id": "seed-a01",
+                      "code": "A01",
+                      "boundaryType": "VILLAGE",
+                      "children": []
+                    },
+                    {
+                      "id": "seed-a02",
+                      "code": "A02",
+                      "boundaryType": "VILLAGE",
+                      "children": []
+                    },
+                    {
+                      "id": "seed-a03",
+                      "code": "A03",
+                      "boundaryType": "VILLAGE",
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "seed-a_ward_2",
+                  "code": "A_WARD_2",
+                  "boundaryType": "WARD",
+                  "children": [
+                    {
+                      "id": "seed-a04",
+                      "code": "A04",
+                      "boundaryType": "VILLAGE",
+                      "children": []
+                    },
+                    {
+                      "id": "seed-a05",
+                      "code": "A05",
+                      "boundaryType": "VILLAGE",
+                      "children": []
+                    },
+                    {
+                      "id": "seed-a06",
+                      "code": "A06",
+                      "boundaryType": "VILLAGE",
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

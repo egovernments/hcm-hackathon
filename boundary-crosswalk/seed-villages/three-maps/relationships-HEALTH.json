@@ -1,0 +1,84 @@
+{
+  "ResponseInfo": {
+    "apiId": "seed",
+    "status": "successful"
+  },
+  "TenantBoundary": [
+    {
+      "tenantId": "three-maps",
+      "hierarchyType": "HEALTH",
+      "boundary": [
+        {
+          "id": "seed-hlt",
+          "code": "HLT",
+          "boundaryType": "STATE",
+          "children": [
+            {
+              "id": "seed-h_zone",
+              "code": "H_ZONE",
+              "boundaryType": "HEALTH_ZONE",
+              "children": [
+                {
+                  "id": "seed-h_area_1",
+                  "code": "H_AREA_1",
+                  "boundaryType": "HEALTH_AREA",
+                  "children": [
+                    {
+                      "id": "seed-h01",
+                      "code": "H01",
+                      "boundaryType": "VILLAGE",
+                      "children": []
+                    },
+                    {
+                      "id": "seed-h02",
+                      "code": "H02",
+                      "boundaryType": "VILLAGE",
+                      "children": []
+                    },
+                    {
+                      "id": "seed-h04",
+                      "code": "H04",
+                      "boundaryType": "VILLAGE",
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "id": "seed-h_area_2",
+                  "code": "H_AREA_2",
+                  "boundaryType": "HEALTH_AREA",
+                  "children": [
+                    {
+                      "id": "seed-h03",
+                      "code": "H03",
+                      "boundaryType": "VILLAGE",
+                      "children": []
+                    },
+                    {
+                      "id": "seed-h05",
+                      "code": "H05",
+                      "boundaryType": "VILLAGE",
+                      "children": []
+                    },
+                    {
+                      "id": "seed-h06",
+                      "code": "H06",
+                      "boundaryType": "VILLAGE",
+                      "children": []
+                    },
+                    {
+                      "id": "seed-h07",
+                      "code": "H07",
+                      "boundaryType": "VILLAGE",
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

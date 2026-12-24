@@ -23,7 +23,7 @@ def test_a_scored_pair_keeps_counts_and_never_its_cells():
     settings = load_settings({})
     first, second = places("A", 3), places("B", 3, shift=0.05)
     found = score_pairs(first, second, settings)
-    assert len(found) == 3
+    assert len(found) == 5  # each with its partner, and two with the strip of a neighbour
     for pair in found:
         # A set here is thousands of cells for every pair of a request, held to its end.
         assert all(isinstance(v, str | int | float) for v in vars(pair).values()), vars(pair)
@@ -82,8 +82,8 @@ def test_too_many_pairs_are_refused_before_any_grid_is_made(monkeypatch):
 def test_pairs_ruled_out_by_size_or_position_do_not_count():
     first, second = places("A", 4), places("B", 4, shift=0.05)
     far = [_place(f"F{n}", read_shape(square(40 + n, 40), 5000)) for n in range(50)]
-    # Each square meets its partner and the one before it: 7 pairs, of which 4 score enough.
-    assert len(score_pairs(first, second + far, load_settings({"MATCH_MAX_PAIRS": "7"}))) == 4
+    # Each square meets its partner and the one before it: 7 pairs, and none of the far ones.
+    assert len(score_pairs(first, second + far, load_settings({"MATCH_MAX_PAIRS": "7"}))) == 7
     with pytest.raises(TooMuch):
         score_pairs(first, second + far, load_settings({"MATCH_MAX_PAIRS": "6"}))
 
@@ -94,7 +94,7 @@ def test_running_out_of_time_refuses_and_returns_nothing():
     with pytest.raises(TooMuch, match="more than 10 seconds"):
         score_pairs(first, second, settings, Budget(settings, lambda: next(ticks)))
     steady = Budget(settings, lambda: 0)
-    assert len(score_pairs(first, second, settings, steady)) == 4
+    assert len(score_pairs(first, second, settings, steady)) == 7
 
 
 @pytest.mark.parametrize(
@@ -124,8 +124,8 @@ def test_the_time_allowed_also_covers_the_pictures(monkeypatch):
         now[0] = 99  # the first picture uses up the time
         return picture(*args)
 
-    monkeypatch.setattr("app.service.Budget", lambda settings: Budget(settings, lambda: now[0]))
-    monkeypatch.setattr("app.service.picture", slow_picture)
+    monkeypatch.setattr("app.matching.Budget", lambda settings: Budget(settings, lambda: now[0]))
+    monkeypatch.setattr("app.matching.picture", slow_picture)
     with pytest.raises(CrosswalkError) as error:
         match(includeMatrix=True)
     assert error.value.status == 422 and "seconds" in error.value.message and len(drawn) == 1
