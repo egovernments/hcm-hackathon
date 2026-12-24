@@ -77,10 +77,11 @@ export async function save(app: App, spec: Spec, note: string, opt: { id?: strin
   if (at >= 0) local[at] = s; else local.unshift(s);
   await writeLocal(local); return s;
 }
-export async function versionsOf(app: App, s: Saved): Promise<{ n: number; at: string; note: string; spec?: Spec }[]> {
-  if (s.where === "browser") return readLocal().find((x) => x.id === s.id)?.versions ?? [];
+/** The versions this person may open, and what the sharing service says about the list: partners get only theirs, so a number can be skipped. */
+export async function versionsOf(app: App, s: Saved): Promise<{ list: { n: number; at: string; note: string; spec?: Spec }[]; note: string }> {
+  if (s.where === "browser") return { list: readLocal().find((x) => x.id === s.id)?.versions ?? [], note: "" };
   const d = await share(app.role, `/${s.template ? "templates" : "reports"}/${s.id}/versions`);
-  return (d.versions ?? []).map((v: any) => ({ n: v.version ?? v.n, at: v.at ?? v.createdAt ?? v.savedAt, note: v.note ?? "" }));
+  return { list: (d.versions ?? []).map((v: any) => ({ n: v.version ?? v.n, at: v.at ?? v.createdAt ?? v.savedAt, note: v.note ?? "" })), note: d.note ?? "" };
 }
 export async function versionSpec(app: App, s: Saved, v: { n: number; spec?: Spec }): Promise<Spec> {
   if (v.spec) return tidy(v.spec);

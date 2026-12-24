@@ -24,3 +24,6 @@ test("a report somebody else shared keeps its history under More Settings, and i
   assert.match(page, /\[theirs\] = useState\(\(\) => \(here\?\.savedStart\?\.right === "view" \? here\.savedStart : null\)\)/); assert.match(page, /right: theirs \? "own" :/, "what they save themselves is theirs"); assert.match(page, /\{theirs && !saved && <p class="q su-theirs">/); assert.match(page, /ownOnly = \(v: KeptReport \| null\) => \(v\?\.right === "view" \? null : v\)/);
   assert.match(page, /onDraft=\{\(s, v\) => here\?\.onDraft\(s, ownOnly\(v\) \?\? theirs\)\}/); assert.match(page, /here\.onKeep\(spec as AppSpec, whole\(\) \?\? theirs\)/); assert.match(page, /here\.onDraft\(partsChanged \? spec as AppSpec : null, whole\(\) \?\? theirs\)/); assert.match(page, /after1\.current = \{ spec: s, saved: ownOnly\(v\) \}/); assert.match(old, /disabled=\{!saved\}[^\n]*?<b>History<\/b>/);
 });
+test("what the sharing service says about the list of versions stands under it", () => {
+  assert.match(src("store.ts"), /note: d\.note \?\? "" \};/); assert.match(src("History.tsx"), /\[h\.missing \?\? h\.note, v\.note\]\.filter\(Boolean\)/);
+});

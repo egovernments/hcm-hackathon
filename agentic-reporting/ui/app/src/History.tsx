@@ -14,7 +14,7 @@ async function historyOf(app: App, s: Saved): Promise<{ entries: Entry[]; note?:
 
 export function HistoryList({ app, saved, onPick }: { app: App; saved: Saved; onPick: (s: Spec, n: number) => void }) {
   const [rows, set] = useState<Row[] | null>(null), [note, setNote] = useState(""), [err, setErr] = useState("");
-  useEffect(() => { let on = true; Promise.all([historyOf(app, saved), versionsOf(app, saved)]).then(([h, v]) => { if (on) { set(historyRows(h.entries, v)); setNote(h.missing ?? h.note ?? ""); } }).catch((e) => on && setErr(e.message)); return () => { on = false; }; }, []);
+  useEffect(() => { let on = true; Promise.all([historyOf(app, saved), versionsOf(app, saved)]).then(([h, v]) => { if (on) { set(historyRows(h.entries, v.list)); setNote([h.missing ?? h.note, v.note].filter(Boolean).join(" ")); } }).catch((e) => on && setErr(e.message)); return () => { on = false; }; }, []);
   const back = async (v: NonNullable<Row["version"]>) => { try { onPick(await versionSpec(app, saved, v), v.n); } catch (e: any) { setErr(e.message); } };
   return <>{err && <p className="err" role="alert">{err}</p>}{!rows && !err && <p className="hint" role="status">Looking it up</p>}
     {rows && <><ol className="versions">{rows.map((r) => <li key={r.key}><div><b>{r.plain.charAt(0).toUpperCase() + r.plain.slice(1)}</b><p><span>{[r.who, when(r.at)].filter(Boolean).join(", ")}</span></p>{r.note && <p className="hint">{r.note}</p>}</div>
