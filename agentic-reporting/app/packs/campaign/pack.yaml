@@ -246,7 +246,7 @@ dimensions:
   - { key: product, entity: resources, field: product, label: "Product", synonyms: ["medicine", "item", "SPAQ", "net"], also: { stock_movements: { field: product }, stock_days: { field: product }, stock_balances: { field: product } } }
   - { key: non_delivery_reason, entity: resources, field: reasonifnotdelivered, label: "Reason not delivered" }
   - { key: net_code_entry, entity: resources, field: net_code_entry, label: "How the net code was entered", type: enum, hint: "Scanned, Typed by hand or Missing. Bed nets only." }
-  - { key: symptom, entity: side_effects, sql: { postgres: "symptoms ->> 0", duckdb: "json_extract_string(symptoms, '$[0]')" }, label: "Symptom", hint: "First symptom recorded." }
+  - { key: symptom, entity: side_effects, sql: { postgres: "symptoms ->> 0", duckdb: "json_extract_string(symptoms, '$[0]')", clickhouse: "JSONExtract(CAST(symptoms AS Nullable(String)), 1, 'Nullable(String)')" }, label: "Symptom", hint: "First symptom recorded." }
   - { key: recipient_type, entity: referrals, field: recipienttype, label: "Referral recipient type", type: enum }
   - { key: referral_reason, entity: referrals, field: reason, label: "Reason for referral", type: enum }
   # Households and people
@@ -254,10 +254,10 @@ dimensions:
   - { key: city, entity: addresses, field: city, label: "City", hint: "HCM's address field; holds the LGA here." }
   - { key: household_type, entity: households, field: householdtype, label: "Household type", type: enum }
   - { key: gender, entity: individuals, field: gender, label: "Gender", type: enum }
-  - { key: age_band, entity: individuals, sql: { postgres: "CASE WHEN dateofbirth IS NULL THEN 'unknown' WHEN (to_timestamp(createdtime / 1000.0)::date - dateofbirth) / 365.25 < 5 THEN '0-4' WHEN (to_timestamp(createdtime / 1000.0)::date - dateofbirth) / 365.25 < 15 THEN '5-14' WHEN (to_timestamp(createdtime / 1000.0)::date - dateofbirth) / 365.25 < 50 THEN '15-49' ELSE '50+' END", duckdb: "CASE WHEN dateofbirth IS NULL THEN 'unknown' WHEN date_diff('day', dateofbirth, epoch_ms(createdtime)::DATE) / 365.25 < 5 THEN '0-4' WHEN date_diff('day', dateofbirth, epoch_ms(createdtime)::DATE) / 365.25 < 15 THEN '5-14' WHEN date_diff('day', dateofbirth, epoch_ms(createdtime)::DATE) / 365.25 < 50 THEN '15-49' ELSE '50+' END" }, label: "Age band", hint: "Age when registered." }
+  - { key: age_band, entity: individuals, sql: { postgres: "CASE WHEN dateofbirth IS NULL THEN 'unknown' WHEN (to_timestamp(createdtime / 1000.0)::date - dateofbirth) / 365.25 < 5 THEN '0-4' WHEN (to_timestamp(createdtime / 1000.0)::date - dateofbirth) / 365.25 < 15 THEN '5-14' WHEN (to_timestamp(createdtime / 1000.0)::date - dateofbirth) / 365.25 < 50 THEN '15-49' ELSE '50+' END", duckdb: "CASE WHEN dateofbirth IS NULL THEN 'unknown' WHEN date_diff('day', dateofbirth, epoch_ms(createdtime)::DATE) / 365.25 < 5 THEN '0-4' WHEN date_diff('day', dateofbirth, epoch_ms(createdtime)::DATE) / 365.25 < 15 THEN '5-14' WHEN date_diff('day', dateofbirth, epoch_ms(createdtime)::DATE) / 365.25 < 50 THEN '15-49' ELSE '50+' END", clickhouse: "age_band" }, label: "Age band", hint: "Age when registered." }
   - { key: project, entity: projects, field: name, label: "Project", hint: "The project a visit or enrolment belongs to: a campaign in one LGA." }
   - { key: project_boundary, entity: projects, field: boundary, label: "Project boundary" }
-  - { key: registered, entity: households, sql: { postgres: "(to_timestamp(createdtime / 1000.0) AT TIME ZONE 'UTC')", duckdb: "epoch_ms(createdtime)" }, label: "Registered", type: time, grains: [day, week, month] }
+  - { key: registered, entity: households, sql: { postgres: "(to_timestamp(createdtime / 1000.0) AT TIME ZONE 'UTC')", duckdb: "epoch_ms(createdtime)", clickhouse: "fromUnixTimestamp64Milli(createdtime, 'UTC')" }, label: "Registered", type: time, grains: [day, week, month] }
   # Data quality
   - { key: quality_issue, entity: quality_issues, field: issue, label: "Data problem", type: enum, synonyms: ["data quality issue", "error type"] }
   - { key: quality_severity, entity: quality_issues, field: severity, label: "How serious", type: enum }
@@ -547,7 +547,7 @@ measures:
   - { key: members, entity: members, agg: count, label: "Household members", synonyms: ["household memberships"] }
   - { key: heads, entity: members, agg: count, filter: "isheadofhousehold = true", label: "Heads of household" }
   - { key: individuals, entity: individuals, agg: count, label: "People registered", synonyms: ["individuals", "people"] }
-  - { key: mobile_on_file_rate, entity: individuals, agg: avg, sql: "CASE WHEN mobilenumber IS NOT NULL THEN 1 ELSE 0 END", format: percent, label: "Phone number on file", hint: "Over everyone. Numbers are masked; presence is all this measures.", synonyms: ["share with a mobile number"] }
+  - { key: mobile_on_file_rate, entity: individuals, agg: avg, sql: { default: "CASE WHEN mobilenumber IS NOT NULL THEN 1 ELSE 0 END", clickhouse: "CASE WHEN has_mobile THEN 1 ELSE 0 END" }, format: percent, label: "Phone number on file", hint: "Over everyone. Numbers are masked; presence is all this measures.", synonyms: ["share with a mobile number"] }
   - { key: projects, entity: projects, agg: count, label: "Campaign areas", synonyms: ["projects"] }
   - { key: beneficiaries, entity: beneficiaries, agg: count, label: "Enrolled", hint: "Children in SMC, households in Bed nets.", synonyms: ["enrolled beneficiaries"] }
   - { key: tasks, entity: tasks, agg: count, label: "Visits", synonyms: ["tasks", "visits", "deliveries"] }

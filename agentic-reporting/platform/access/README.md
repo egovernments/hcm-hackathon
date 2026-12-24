@@ -21,7 +21,9 @@ One file, [`policy.yaml`](policy.yaml), says who may do and see what. **It is th
 | `hack-data` | campaign data with the policy on, 8535. `/healthz`; `/readyz` answers 503 while the rules can't be used |
 | `hack-access-keep.timer` | every 5 minutes: carries people and roles from Keycloak into ClickHouse and Superset. Fails loudly if a Superset dataset without row rules is open to anyone but an administrator |
 
-Secrets are in `.env` (mode 600, git-ignored). `node data-service/private.mjs make FOLDER`, then `run FOLDER PORT PACK.yaml`, starts a private data service on 127.0.0.1 with another pack or policy.
+The data service reads ClickHouse (`lib/source.mjs`); [`../warehouse`](../warehouse/README.md) loads it. If ClickHouse is away, it says so and comes back by itself. `lib/duck-source.mjs` is only for Superset, which still reads a copy of the DuckDB file.
+
+Secrets are in `.env` (mode 600, git-ignored). `node data-service/private.mjs make FOLDER`, then `run FOLDER PORT PACK.yaml`, starts a private data service on 127.0.0.1 with another pack or policy. One at a time: it uses the database `serving_try`.
 
 ## Change a rule
 

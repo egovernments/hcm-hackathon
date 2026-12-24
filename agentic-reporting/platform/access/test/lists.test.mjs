@@ -10,17 +10,17 @@ import { loadPolicy, parsePolicy, resolve, roleRules } from "../lib/policy.mjs";
 
 // The SMC campaign goes on, the bed nets have ended.
 const P = parsePolicy(loadPolicy().text.replace(/SMC 2026: \{ last_day: "[\d-]+"/g, 'SMC 2026: { last_day: "2099-01-01"').replace(/Bed nets 2026: \{ last_day: "[\d-]+"/, 'Bed nets 2026: { last_day: "2020-01-01"'));
-const FIGURE = 987654, dir = mkdtempSync(join(tmpdir(), "hcm-lists-")), file = join(dir, "data.duckdb");
+const FIGURE = 987654, dir = mkdtempSync(join(tmpdir(), "hcm-lists-")), file = join(dir, "data.duckdb"); let db, c;
+const all = async (sql) => (await c.runAndReadAll(sql)).getRowObjectsJson();
 before(async () => {
-  const db = await DuckDBInstance.create(file), c = await db.connect();
+  db = await DuckDBInstance.create(file); c = await db.connect();
   await c.run("CREATE TABLE fact_performance (tenantid VARCHAR, campaign VARCHAR, campaign_type VARCHAR, date DATE, cycle VARCHAR, state VARCHAR, lga VARCHAR, records BIGINT)");
   await c.run(`INSERT INTO fact_performance VALUES
     ('ng.state', 'SMC 2026', 'SMC', '2026-07-02', 'Cycle 1', 'North', 'Hill', ${FIGURE}), ('ng.state', 'SMC 2026', 'SMC', '2026-08-05', 'Cycle 2', 'North', 'Lake', 5),
     ('ng.state', 'SMC 2026', 'SMC', '2026-09-09', 'Cycle 3', 'North', 'Empty', 0), ('ng.state', 'Bed nets 2026', 'ITN', '2026-06-01', NULL, 'South', 'Dune', 5),
     ('ng.state', 'Polio 2019', 'Polio', '2019-06-01', NULL, 'West', 'Rock', 5), ('xx.other', 'SMC 2026', 'SMC', '2026-01-01', 'Cycle 1', 'Abroad', 'Far', 5)`);
-  c.closeSync(); db.closeSync();
 });
-after(() => rmSync(dir, { recursive: true, force: true }));
+after(() => { c.closeSync(); db.closeSync(); rmSync(dir, { recursive: true, force: true }); });
 
 /** More measures than fit into one question. Only the last one has a value. */
 const MANY = Array.from({ length: 25 }, (_, i) => `extra_${i}`), LAST = MANY.at(-1);
@@ -42,7 +42,7 @@ function servers(values = {}) {
     },
   };
 }
-const make = (s, tenant = "HCMDEMO") => makeLists({ P, tenant, file, dataVersion: "test", asks: s.asks, catalogue: s.catalogue });
+const make = (s, tenant = "HCMDEMO") => makeLists({ P, tenant, all, dataVersion: "test", asks: s.asks, catalogue: s.catalogue });
 
 test("a split is listed for everybody only if every role with figures may use it", () => {
   const open = openSplits(P, "HCMDEMO");
@@ -60,7 +60,7 @@ test("only campaigns that are open, places with records, and this tenant", async
 
 test("when every campaign has ended there is no list", async () => {
   const over = parsePolicy(P.text.replace(/last_day: "[\d-]+"/g, 'last_day: "2020-01-01"')), s = servers();
-  await assert.rejects(makeLists({ P: over, tenant: "HCMDEMO", file, dataVersion: "test", asks: s.asks, catalogue: s.catalogue }), /no campaign is open/);
+  await assert.rejects(makeLists({ P: over, tenant: "HCMDEMO", all, dataVersion: "test", asks: s.asks, catalogue: s.catalogue }), /no campaign is open/);
   assert.equal(s.asked.length, 0);
 });
 

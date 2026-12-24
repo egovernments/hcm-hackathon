@@ -1,7 +1,7 @@
 // "No records", never 0%: opens My area and My ward on the throwaway Superset as three extra people whose places have none, and reads what is on the page.
 // The extra people exist only on 8533. Run: node test/no-records.mjs
 import { mkdirSync, readFileSync } from "node:fs"; import { join } from "node:path";
-import { launch } from "../../../ui/app/test/browser.mjs"; import { loadPolicy } from "../../access/lib/policy.mjs"; import { openData } from "../../access/lib/source.mjs"; import { loadPeople } from "../../access/lib/people.mjs"; import { supersetTool } from "../../access/lib/tool-superset.mjs";
+import { launch } from "../../../ui/app/test/browser.mjs"; import { loadPolicy } from "../../access/lib/policy.mjs"; import { openData } from "../../access/lib/duck-source.mjs"; import { loadPeople } from "../../access/lib/people.mjs"; import { supersetTool } from "../../access/lib/tool-superset.mjs";
 import { HERE } from "../lib.mjs"; import { signedIn } from "./sign-in.mjs"; // HCM_METRICS_FILE=<draft> tests a draft: the access owner's code puts the metrics on again
 const L = join(HERE, ".local"), url = process.env.TRIAL_SUPERSET_URL ?? "http://127.0.0.1:8533", OUT = process.env.OUT ?? join(L, "shots"); mkdirSync(OUT, { recursive: true });
 const TRY = [["try-area", "district", "Tovunambo/Wexavek"], ["try-ward", "supervisor", "Tovunambo/Wexavek/Dreunador"], ["try-zero", "supervisor", "Zemebodor/Belepim/Belozu"]];

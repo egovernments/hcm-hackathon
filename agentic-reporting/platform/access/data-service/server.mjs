@@ -11,15 +11,15 @@ import { join } from "node:path";
 import { createVerifier, trusted } from "../../identity/lib/node/index.mjs";
 import { ROOT, claimsOf, loadPolicy, resolve } from "../lib/policy.mjs";
 import { openedLog } from "../lib/opened.mjs";
-import { DATA_FILE, openData } from "../lib/source.mjs";
+import { dataStamp, openData, readerUrl } from "../lib/source.mjs";
 import { parse, stringify } from "yaml";
 import { definitions } from "./definitions.mjs";
 import { claimsFor, makeLists } from "./lists.mjs";
 import { LIST_ONLY, askAge, newWordsInAddress, readAskRules, splitsByListOnly, tellsOneVisit, ONE_VISIT, withNewWords } from "./ask-rules.mjs";
 import { NO_HOUR, NO_UPTO, asksForAnHour, byHour, canShowHours, dataUpTo, visitMeasures } from "./hours.mjs";
 import { LEVELS, limitsOf, outsideArea, sayLimits } from "./say.mjs";
+import { PACK_FILE, headersFor, serve, sweep, writeLenspack } from "../lib/tool-lenspack.mjs";
 import { withoutStatement } from "./statement.mjs";
-import { PACK_FILE, headersFor, shuffled, writeLenspack } from "../lib/tool-lenspack.mjs";
 
 const PEOPLE = process.env.PEOPLE_FILE ?? join(ROOT, "state/people.json");
 const HERE = import.meta.dirname, STATE = process.env.STATE_DIR ?? join(HERE, "../state/data-service"), LENSPACK = process.env.LENSPACK_DIR ?? join(ROOT, "../../lenspack"), CLI = join(LENSPACK, "packages/hosts/serve/dist/cli.js");
@@ -31,23 +31,25 @@ const log = (x) => console.log(JSON.stringify({ at: new Date().toISOString(), ..
 // ---- The policy and the servers that hold it. A server is only used for the exact policy and code it was started with.
 const CODE = ["lib/policy.mjs", "lib/compile.mjs", "lib/tool-lenspack.mjs", "lib/partner.mjs", "policy.schema.json"].map((f) => join(ROOT, f)), POLICY = join(ROOT, "policy.yaml"), PACK = PACK_FILE;
 const age = (...f) => f.map((x) => statSync(x).mtimeMs).join(), born = age(...CODE), rulesAge = () => `${age(POLICY, PACK)},${askAge(PACK)}`;
-let now = null, building = null, failed = null;
+let now = null, building = null, failed = null, stamp = null; // stamp: when the data was made. Asked every five seconds; if the database is away, the last one counts
+let looking = null, away = false; // one look at a time: a database that is silent holds each one up
+const look = () => looking ??= dataStamp().then((s) => { away = false; return (stamp = s); }, (e) => { away = true; throw e; }).finally(() => { looking = null; });
 // It empties STATE when it starts. A second one, for a test, must have its own folder, or it would empty the running one's.
 if (!process.env.STATE_DIR && (cfg.port !== file.port || cfg.host !== file.host)) { console.error("Set STATE_DIR to a folder of its own: this isn't the usual address."); process.exit(2); }
 const freePort = () => new Promise((ok, no) => { const s = tcp().once("error", no).listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
-const stop = (set) => { for (const c of set?.children ?? []) c.kill("SIGTERM"); if (set?.dir) setTimeout(() => rmSync(set.dir, { recursive: true, force: true }), 3000); };
+const stop = (set) => { set?.served?.drop().catch((e) => log({ what: "tables left behind", why: e.message })); for (const c of set?.children ?? []) c.kill("SIGTERM"); if (set?.dir) setTimeout(() => rmSync(set.dir, { recursive: true, force: true }), 3000); };
 /** A board as this service can draw it: without the maps of homes and visits. */
 const withoutHomes = (board, pack) => ({ ...board, ops: board.ops.filter((o) => { const q = (o.widget ?? o).query; return q?.kind !== "points" || pack.entities[q.entity]?.geo; }) });
 async function build() {
-  const rules = rulesAge(), data = age(DATA_FILE), P = loadPolicy(), dir = join(STATE, `${Date.now()}`), set = { rules, data, P, dir, base: {}, kept: new Kept(), limits: new Map(), askRules: readAskRules(PACK), children: [], secret: randomBytes(24).toString("base64url"), dead: false };
+  const rules = rulesAge(), data = await look(), P = loadPolicy(), dir = join(STATE, `${Date.now()}`), set = { rules, data, P, dir, base: {}, kept: new Kept(), limits: new Map(), askRules: readAskRules(PACK), children: [], secret: randomBytes(24).toString("base64url"), dead: false };
   try {
     { // Which places exist, so that a question about somewhere else can be told apart from a place with no records yet.
       const d = await openData(); try { const parts = Object.entries(d.columns).filter(([, c]) => c.some((x) => x.name === "tenantid") && c.some((x) => x.name === "state")).map(([t, c]) => `SELECT tenantid, ${LEVELS.map((l) => c.some((x) => x.name === l) ? `CAST("${l}" AS VARCHAR) AS "${l}"` : `NULL AS "${l}"`).join(", ")} FROM "${t}"`); set.columns = d.columns; set.places = await d.all(`SELECT DISTINCT * FROM (${parts.join(" UNION ALL ")})`); } finally { d.close(); }
     }
-    const source = join(dir, "shuffled.duckdb"); mkdirSync(dir, { recursive: true, mode: 0o700 }); await shuffled(P, DATA_FILE, source);
+    set.served = await serve(P, Date.now()); mkdirSync(dir, { recursive: true, mode: 0o700 });
     for (const tenant of Object.keys(P.data.tenants)) {
       const d = join(dir, tenant.toLowerCase()), port = await freePort(); mkdirSync(d, { recursive: true, mode: 0o700 });
-      const made = await writeLenspack(P, tenant, { dir: d, port, source }); (set.hide ??= {})[tenant] = Object.fromEntries(made.config.packs[0].access.map((r) => [r.match.role, new Set(r.hide ?? [])])); set.pack = made.pack; set.visitMeasures = visitMeasures(made.pack, P.data.columns.visit_tables); set.noPins = new Set(Object.entries(parse(readFileSync(PACK, "utf8")).entities).filter(([k, e]) => e.geo && !made.pack.entities[k].geo).map(([k]) => k));
+      const made = await writeLenspack(P, tenant, { dir: d, port, served: set.served }); (set.hide ??= {})[tenant] = Object.fromEntries(made.config.packs[0].access.map((r) => [r.match.role, new Set(r.hide ?? [])])); set.pack = made.pack; set.visitMeasures = visitMeasures(made.pack, P.data.columns.visit_tables); set.noPins = new Set(Object.entries(parse(readFileSync(PACK, "utf8")).entities).filter(([k, e]) => e.geo && !made.pack.entities[k].geo).map(([k]) => k));
       for (const f of readdirSync(join(PACK, "../boards"))) writeFileSync(join(d, "boards", f), JSON.stringify(withoutHomes(JSON.parse(readFileSync(join(PACK, "../boards", f), "utf8")), made.pack)));
       // Several servers read the same files: one runs its questions one after another, so a slow one would hold up everybody.
       const ports = [port]; for (let n = 1; n < (cfg.servers?.[tenant] ?? 1); n++) ports.push(await freePort());
@@ -55,7 +57,7 @@ async function build() {
       await Promise.all(ports.map(async (at, n) => {
         const f = join(d, n ? `lenspack-${n}.yaml` : "lenspack.yaml");
         if (n) { const own = parse(plain); own.port = at; own.state = join(d, `state-${n}`); own.audit = join(d, `state-${n}/audit.jsonl`); mkdirSync(own.state, { recursive: true, mode: 0o700 }); writeFileSync(f, stringify(own), { mode: 0o600 }); }
-        let said = ""; const c = spawn(process.execPath, [CLI, "serve", "--config", f], { stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, HOME: process.env.HOME, LENSPACK_PROXY_SECRET: set.secret } });
+        let said = ""; const c = spawn(process.execPath, [CLI, "serve", "--config", f], { stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, HOME: process.env.HOME, LENSPACK_PROXY_SECRET: set.secret, HCM_SOURCE: readerUrl() } });
         for (const o of [c.stdout, c.stderr]) o.on("data", (x) => { said = (said + x).slice(-2000); });
         c.on("exit", () => { set.dead = true; }); set.children.push(c);
         let up = false; for (const end = Date.now() + 60_000; !up && c.exitCode === null && Date.now() < end;) { up = await fetch(`http://127.0.0.1:${at}/readyz`).then((r) => r.ok, () => false); if (!up) await new Promise((r) => setTimeout(r, 250)); }
@@ -66,22 +68,20 @@ async function build() {
       }));
       set.base[tenant] = new Servers(ports);
     }
-    rmSync(source, { force: true });
-    if (age(DATA_FILE) !== data || rulesAge() !== rules) throw new Error("the data or the policy changed meanwhile");
+    if (await look() !== data || rulesAge() !== rules) throw new Error("the data or the policy changed meanwhile");
     return set;
   } catch (e) { stop(set); throw e; }
 }
 /** Starts new servers when the policy or the data changed. New data: the old ones answer until the new are ready. New rules: nobody is answered until then. */
 function refresh() {
   if (age(...CODE) !== born) { log({ what: "the access library changed: starting again" }); stop(now); process.exit(75); }
-  if (building || (now && !now.dead && now.rules === rulesAge() && now.data === age(DATA_FILE))) return building;
-  if (Date.now() - statSync(DATA_FILE).mtimeMs < 5000 && now) return null; // still being written, perhaps
+  if (building || (now && !now.dead && now.rules === rulesAge() && now.data === stamp)) return building;
   return building = build().then((s) => { const old = now; now = s; failed = null; log({ what: "ready", policy: s.P.id }); setTimeout(() => stop(old), 2000); }, (e) => { failed = e.message; log({ what: "could not start", why: e.message }); }).finally(() => { building = null; });
 }
-setInterval(() => { try { refresh(); } catch (e) { failed = e.message; } }, 5000);
+setInterval(async () => { await look().catch((e) => log({ what: "the database is away", why: e.message })); try { refresh(); } catch (e) { failed = e.message; } }, 5000);
 function current() {
   let same = false; try { same = now && !now.dead && now.rules === rulesAge() && age(...CODE) === born; } catch { /* a file is gone: nobody gets in */ }
-  if (!same) { try { refresh(); } catch { /* said in /healthz */ } throw new No(503, "NOT_READY", "The access rules have just changed or can't be read, so nothing is shown right now. Try again in half a minute."); }
+  if (!same) { try { refresh(); } catch { /* said in /healthz */ } throw new No(503, "NOT_READY", away && !now ? "The campaign data can't be reached right now. It comes back by itself; try again in half a minute." : "The access rules have just changed or can't be read, so nothing is shown right now. Try again in half a minute."); }
   return now;
 }
 
@@ -242,5 +242,5 @@ createServer(async (req, res) => {
     const no = e instanceof No ? e : new No(500, "FAILED", "Something went wrong, so nothing is shown."); if (!(e instanceof No)) console.error(e);
     log({ what: "refused", who, how, code: no.code }); send(res, no.status, { error: no.message, code: no.code }, no.status === 401 ? { "www-authenticate": "Bearer" } : no.status === 503 ? { "retry-after": "10" } : {});
   }
-}).listen(cfg.port, cfg.host, () => { rmSync(STATE, { recursive: true, force: true }); refresh(); log({ what: "listening", port: cfg.port, demoHeaders: cfg.demoHeaders }); });
+}).listen(cfg.port, cfg.host, () => { rmSync(STATE, { recursive: true, force: true }); sweep().catch((e) => log({ what: "not swept", why: e.message })).finally(refresh); log({ what: "listening", port: cfg.port, demoHeaders: cfg.demoHeaders }); });
 for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => { stop(now); process.exit(0); });

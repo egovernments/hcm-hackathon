@@ -14,7 +14,7 @@ export function readAskRules(pack) {
 /** The same question with today's words in its filters, wherever they stand. What was given isn't changed. */
 export function withNewWords(rules, x) {
   if (Array.isArray(x)) return x.map((y) => withNewWords(rules, y)); if (!plain(x)) return x;
-  const words = own(rules.oldValues, x.dimension), now = (v) => own(words ?? {}, v) ?? v;
+  const words = own(rules.oldValues, x.dimension), now = (v) => own(words ?? {}, typeof v === "boolean" ? String(v) : v) ?? v;
   return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === "value" && words ? (Array.isArray(v) ? [...new Set(v.map(now))] : now(v)) : withNewWords(rules, v)]));
 }
 /** The list-only key this question uses for anything but a list or a filter, or null. */

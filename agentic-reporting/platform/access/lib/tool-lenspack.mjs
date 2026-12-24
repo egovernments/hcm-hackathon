@@ -1,13 +1,12 @@
 // lenspack: writes the access rules for one server per tenant, and a second small pack for partners built on the partner table.
 // lenspack signs nobody in here: a gateway that checked the Keycloak token sends the person's role and places with a shared secret.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { DuckDBInstance } from "@duckdb/node-api";
 import { parse, stringify } from "yaml";
 import { low, partnerCounts } from "./compile.mjs";
 import { partnerRows } from "./partner.mjs";
-import { DATA_FILE } from "./source.mjs";
+import { DATA, SERVING, all, ch } from "./source.mjs";
 import { EARLIER, allCampaigns, ROOT, resolve, roleRules, setting } from "./policy.mjs";
 
 const APP = join(ROOT, "../../app"), LEVELS = { all: [], state: ["state"], lga: ["state", "lga"], ward: ["state", "lga", "ward"], facility: ["state", "lga", "ward", "facility"] };
@@ -24,15 +23,21 @@ export function headersFor(P, claims, { now } = {}) {
   if (w.places !== "all") for (const [k, v] of Object.entries(w.places[0])) h[`x-hcm-${k}`] = v;
   return h;
 }
-/** The copy that the data servers read. Rows are stored in the order they were made, and a list without an order comes back like that: so they are shuffled,
- *  with a word that is never kept. And "how many in the same minute" counts only visits whose time is shown: else it would tell that one is missing. */
-export async function shuffled(P, source, target) {
-  copyFileSync(source, target); const i = await DuckDBInstance.create(target, { memory_limit: "700MB", threads: "2" }), k = await i.connect(), named = namedSql(P), word = randomBytes(16).toString("hex");
-  try { const has = new Set((await k.runAndReadAll("SELECT table_name || '.' || column_name AS c FROM information_schema.columns")).getRowObjectsJson().map((r) => r.c));
-    for (const t of P.data.columns.visit_tables) { if (!has.has(`${t}.id`)) continue; const count = t === "fact_task" && has.has("fact_task.busiest_minute"), by = "PARTITION BY distributor, date ORDER BY clientcreatedtime RANGE BETWEEN";
-      await k.run(count ? `CREATE OR REPLACE TABLE fact_task AS WITH shown AS (SELECT id, clientcreatedtime, distributor, date, count(*) OVER (${by} CURRENT ROW AND 59999 FOLLOWING) AS n FROM fact_task WHERE ${named} AND busiest_minute IS NOT NULL), most AS (SELECT id, max(n) OVER (${by} 59999 PRECEDING AND CURRENT ROW) AS m FROM shown) SELECT t.* REPLACE (CAST(most.m AS BIGINT) AS busiest_minute) FROM fact_task t LEFT JOIN most USING (id) ORDER BY md5(id || '${word}')` : `CREATE OR REPLACE TABLE ${t} AS SELECT * FROM ${t} ORDER BY md5(id || '${word}')`); }
-  } finally { k.closeSync(); i.closeSync(); }
+/** What depends on the policy, made new at each start: the visits, and the table for partners. Visits lie in random order, with a word that is never kept, because a list
+ *  without an order comes back as stored. "How many in the same minute" counts only visits whose time is shown: else it would tell that one is missing. */
+export async function serve(P, id) {
+  const by = "PARTITION BY distributor, date ORDER BY assumeNotNull(clientcreatedtime) ASC RANGE BETWEEN", make = (sql) => ch(sql, { as: "BUILDER", settings: { max_insert_threads: "1" } }), t = P.data.partner_table, visits = `${SERVING}.fact_task_${id}`, made = [visits], partners = {};
+  await make(`CREATE TABLE ${visits} AS ${DATA}.fact_task ENGINE = MergeTree ORDER BY tuple()`);
+  await make(`INSERT INTO ${visits} WITH shown AS (SELECT id, clientcreatedtime, distributor, date, count() OVER (${by} CURRENT ROW AND 59999 FOLLOWING) AS n FROM fact_task WHERE ${namedSql(P)} AND busiest_minute IS NOT NULL), most AS (SELECT id, max(n) OVER (${by} 59999 PRECEDING AND CURRENT ROW) AS m FROM shown) SELECT t.* REPLACE (CAST(most.m AS Nullable(Int64)) AS busiest_minute) FROM fact_task AS t LEFT JOIN most ON most.id = t.id ORDER BY sipHash128(t.id, '${randomBytes(16).toString("hex")}')`);
+  for (const [tenant, T] of Object.entries(P.data.tenants)) {
+    const name = partners[tenant] = `${SERVING}.partners_${low(tenant)}_${id}`, { rows } = await partnerRows(P, tenant, T.rows, setting(P, tenant, "partner_smallest_count").value, all); made.push(name);
+    await make(`CREATE TABLE ${name} (tenantid String, ${t.by.map((b) => `${b} Nullable(String)`).join(", ")}, ${t.counts.map((b) => `${b} Nullable(Int64)`).join(", ")}) ENGINE = MergeTree ORDER BY tuple()`);
+    if (rows.length) await make(`INSERT INTO ${name} FORMAT JSONEachRow ${rows.map((r) => JSON.stringify({ tenantid: T.rows, ...Object.fromEntries([...t.by, ...t.counts].map((b) => [b, r[b]])) })).join("\n")}`);
+  }
+  return { visits, partners, drop: async () => { for (const x of made) await make(`DROP TABLE IF EXISTS ${x}`); } };
 }
+/** Tables of an earlier run that ended badly. */
+export const sweep = async () => { for (const r of await all(`SELECT name FROM system.tables WHERE database = '${SERVING}'`)) await ch(`DROP TABLE IF EXISTS ${SERVING}.${r.name}`, { as: "BUILDER" }); };
 const namedSql = (P) => `outcome IN (${P.data.single_visits.shown_with_time.map((x) => `'${x.replaceAll("'", "''")}'`).join(", ")})`;
 /** One visit in the pack: its exact time only beside a result that is named in the policy. Written into the definitions, so no question can go round it. */
 export function dayOnly(P, pack) {
@@ -43,7 +48,7 @@ export function dayOnly(P, pack) {
   for (const d of dims) if (visits.includes(d.entity) && ["visit_near_5", "visit_at_spot", "visit_location"].includes(d.key)) { d.sql = `CASE WHEN ${named} THEN (${d.sql ?? d.field}) END`; delete d.field; } // the next visit of the same home is a minute or two away
   // The clock times of fast entries count hidden visits too, so they stay away while the policy closes the column; the reports that list them keep their column.
   if (P.data.columns.nobody.includes("fast_at")) for (const d of dims) if (d.field === "fast_at") { const says = `CASE WHEN fast_times > 0 THEN ${q(v.hour_says)} END`; delete d.field; d.sql = says; for (const x of Object.values(d.also ?? {})) if (x.field === "fast_at") { delete x.field; x.sql = says; } }
-  const registered = dims.find((d) => d.key === "registered"); if (registered) registered.sql = { postgres: "date_trunc('day', to_timestamp(createdtime / 1000.0) AT TIME ZONE 'UTC')", duckdb: "date_trunc('day', epoch_ms(createdtime))" };
+  const registered = dims.find((d) => d.key === "registered"); if (registered) registered.sql = { postgres: "date_trunc('day', to_timestamp(createdtime / 1000.0) AT TIME ZONE 'UTC')", duckdb: "date_trunc('day', epoch_ms(createdtime))", clickhouse: "toDate(fromUnixTimestamp64Milli(createdtime, 'UTC'))" };
   const outcome = dims.find((d) => d.key === "outcome" && visits.includes(d.entity)); if (!outcome) return;
   const mine = { key: "visit_result", entity: outcome.entity, sql: `CASE WHEN ${named} THEN outcome ELSE ${q(v.others_say)} END`, label: outcome.label ?? "Visit result", type: "enum", hint: `For lists of single visits: ${v.shown_with_time.join(", ")}, or "${v.others_say}", which is shown with the day only.` }, i = dims.findIndex((d) => d.key === "visit_result");
   if (i < 0) dims.push(mine); else dims[i] = mine;
@@ -66,10 +71,10 @@ export function compileLenspack(P, tenant, { port = 8519, host = "127.0.0.1", di
   if (stray.length) notes.push(`Hidden from everyone, because the policy doesn't list ${stray.length === 1 ? "it" : "them"}: ${stray.join(", ")}`);
   const now = "2026-09-01T00:00:00Z", at = (f) => join(dir, f);
   const config = {
-    sources: { hcm: { url: `duckdb:${at("data.duckdb")}` }, partners: { url: `duckdb:${at("partner.duckdb")}` } },
+    sources: { hcm: { url: "env:HCM_SOURCE" } },
     packs: [
       { pack: at("pack.yaml"), source: "hcm", boards: at("boards"), now, tenant: T.rows, access: rules },
-      ...(partner ? [{ pack: at("partner-pack.yaml"), source: "partners", boards: at("boards-partner"), now, tenant: T.rows, access: [{ ...partner, locations: false }, ...makers] }] : []),
+      ...(partner ? [{ pack: at("partner-pack.yaml"), source: "hcm", boards: at("boards-partner"), now, tenant: T.rows, access: [{ ...partner, locations: false }, ...makers] }] : []),
     ],
     store: { kind: "memory" }, state: at("state"), audit: at("state/audit.jsonl"), export: true, queries: true,
     auth: { kind: "proxy", secret: "env:LENSPACK_PROXY_SECRET", secretHeader: "x-hcm-gateway", userHeader: "x-hcm-user", rolesHeader: "x-hcm-roles", attributeHeaders: { tenant: "x-hcm-tenant", campaigns: "x-hcm-campaigns", state: "x-hcm-state", lga: "x-hcm-lga", ward: "x-hcm-ward", facility: "x-hcm-facility" } },
@@ -81,6 +86,7 @@ export function compileLenspack(P, tenant, { port = 8519, host = "127.0.0.1", di
   for (const e of Object.values(pack.entities)) if (e.geo && !P.data.columns.facility_positions_in.includes(e.source)) delete e.geo;
   return { config, pack, partnerPack: partner && partnerPack(P, tenant, pack), notes, attributes };
 }
+const from = (pack, table, now) => (now ? { ...pack, entities: Object.fromEntries(Object.entries(pack.entities).map(([k, e]) => [k, e.source === table ? { ...e, source: now } : e])) } : pack);
 /** Counts that only bed nets have. For malaria medicine they are empty, never "0 nets given out", as in the campaign pack. */
 const NETS_ONLY = new Set(["nets", "target_nets", "target_people", "target_households", "people_covered", "cov_nets", "cov_people", "cov_households"]);
 /** A small pack over the partner table. A total that would leave out a hidden count shows as empty, not as a smaller number. */
@@ -100,24 +106,14 @@ function partnerPack(P, tenant, pack) {
     ]), ...rate("target_achievement", "cov_treated", "target"), ...rate("treatment_coverage", "treated", "records"), ...rate("population_coverage", "cov_records", "target"), ...rate("net_coverage", "cov_nets", "target_nets"), ...rate("household_coverage", "cov_households", "target_households"), ...rate("people_coverage", "cov_people", "target_people")],
   };
 }
-/** Writes the files. With `data`, also copies the campaign data and builds the partner file beside them. */
-export async function writeLenspack(P, tenant, { data = true, dir = outDir(tenant), source = DATA_FILE, ...o } = {}) {
+/** Writes the files. `served`: the tables made by serve(), which take the place of the visits and the partner table. */
+export async function writeLenspack(P, tenant, { served, dir = outDir(tenant), ...o } = {}) {
   const c = compileLenspack(P, tenant, { ...o, dir });
   for (const d of ["", "boards", "boards-partner", "state"]) mkdirSync(join(dir, d), { recursive: true });
   const head = "# Made by ./access apply from policy.yaml. Don't edit: change the policy instead.\n";
   writeFileSync(join(dir, "lenspack.yaml"), head + stringify(c.config, { lineWidth: 160 }));
-  writeFileSync(join(dir, "pack.yaml"), head + stringify(c.pack, { lineWidth: 0 }));
-  if (c.partnerPack) writeFileSync(join(dir, "partner-pack.yaml"), head + stringify(c.partnerPack, { lineWidth: 160 }));
-  if (data) {
-    copyFileSync(source, join(dir, "data.duckdb"));
-    const f = join(dir, "partner.duckdb"), t = P.data.partner_table; if (existsSync(f)) (await import("node:fs")).rmSync(f);
-    const db = await DuckDBInstance.create(join(dir, "data.duckdb"), { access_mode: "READ_ONLY" }), k = await db.connect(), rows = await partnerRows(P, tenant, P.data.tenants[tenant].rows, setting(P, tenant, "partner_smallest_count").value, async (s) => (await k.runAndReadAll(s)).getRowObjectsJson());
-    k.closeSync(); db.closeSync();
-    const out = await DuckDBInstance.create(f), w = await out.connect(), v = (x) => x === null ? "NULL" : typeof x === "number" ? x : `'${String(x).replaceAll("'", "''")}'`;
-    await w.run(`CREATE TABLE ${t.name} (tenantid VARCHAR, ${t.by.map((b) => `${b} VARCHAR`).join(", ")}, ${t.counts.map((b) => `${b} BIGINT`).join(", ")})`);
-    if (rows.rows.length) await w.run(`INSERT INTO ${t.name} VALUES ${rows.rows.map((r) => `(${v(P.data.tenants[tenant].rows)}, ${[...t.by, ...t.counts].map((b) => v(r[b])).join(", ")})`).join(", ")}`);
-    w.closeSync(); out.closeSync();
-  }
+  writeFileSync(join(dir, "pack.yaml"), head + stringify(from(c.pack, "fact_task", served?.visits), { lineWidth: 0 }));
+  if (c.partnerPack) writeFileSync(join(dir, "partner-pack.yaml"), head + stringify(from(c.partnerPack, P.data.partner_table.name, served?.partners[tenant]), { lineWidth: 160 }));
   return c;
 }
 export function lenspackTool(P) {
@@ -140,7 +136,7 @@ export function lenspackTool(P) {
       }
       return { tool: "lenspack", changes, notes, total: Object.keys(P.data.tenants).length * Object.values(P.data.roles).filter((r) => r.version !== "none").length };
     },
-    async apply(changes) { for (const t of new Set(changes.map((c) => c.tenant))) await writeLenspack(P, t, { data: false }); },
+    async apply(changes) { for (const t of new Set(changes.map((c) => c.tenant))) await writeLenspack(P, t, {}); },
   };
 }
 export const gatewaySecret = (s) => createHash("sha256").update(s).digest("hex");

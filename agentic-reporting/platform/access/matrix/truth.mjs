@@ -20,8 +20,8 @@ export const QUESTIONS = [
   { id: "issue_notes", ask: "Issue notes, which quote the whole campaign's average", measure: "issues_found", splits: ["issue_finding"], table: "fact_issue", by: ["finding"], value: null, campaign: "SMC 2026" },
   { id: "bednets_by_lga", ask: "Bed nets given, by LGA", measure: "nets_distributed", splits: ["lga"], table: "fact_performance", by: ["lga"], value: "nets", campaign: "Bed nets 2026" },
 ];
-export async function truth(P, { file, now } = {}) {
-  const d = await openData(file), cache = new Map();
+export async function truth(P, { now } = {}) {
+  const d = await openData(), cache = new Map();
   const raw = async (q) => {
     const cols = [...new Set(["tenantid", "campaign", "state", "lga", "ward", ...q.by])], key = q.id;
     if (!cache.has(key)) cache.set(key, (await d.all(`SELECT ${cols.map((c) => `"${c}"`).join(", ")}, ${q.value ? `CAST(sum("${q.value}") AS DOUBLE)` : "CAST(count(*) AS DOUBLE)"} AS v FROM ${q.table} GROUP BY ALL`)).map((r) => ({ ...r, v: Number(r.v) })));

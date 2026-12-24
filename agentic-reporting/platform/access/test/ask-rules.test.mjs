@@ -16,3 +16,7 @@ test("no file: no rules. A broken or unknown one: an error, never a guess", () =
   const d = mkdtempSync(join(tmpdir(), "ask-")), p = join(d, "pack.yaml"), w = (x) => writeFileSync(join(d, "ask-rules.json"), x); assert.deepEqual(readAskRules(p), NO_RULES); assert.equal(askAge(p), "none"); w(JSON.stringify({ $note: "x", ...R })); assert.deepEqual(readAskRules(p), R); assert.notEqual(askAge(p), "none");
   for (const x of ["{", "[]", "null", '{"listOnly":"a"}', '{"listOnly":[1]}', '{"oldValues":{"a":["b"]}}', '{"oldValues":{"a":{"b":1}}}', '{"other":1}']) { w(x); assert.throws(() => readAskRules(p), x); } rmSync(d, { recursive: true });
 });
+test("true and false in a filter mean the word that is stored", () => {
+  const B = { oldValues: { seen: { true: "Yes", false: "No" } }, listOnly: [] };
+  assert.deepEqual([withNewWords(B, f("seen", true)), withNewWords(B, f("seen", [true, false], "in")), withNewWords(B, f("other", true))], [f("seen", "Yes"), f("seen", ["Yes", "No"], "in"), f("other", true)]);
+});

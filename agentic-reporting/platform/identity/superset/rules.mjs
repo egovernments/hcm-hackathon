@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 // ACCESS_DIR: another copy of platform/access, so that a rehearsal isn't upset by a policy change half way.
 const at = (f) => import(new URL(f, process.env.ACCESS_DIR ? `file://${process.env.ACCESS_DIR}/lib/` : new URL("../../access/lib/", import.meta.url)));
-const [{ loadPeople }, { loadPolicy }, { openData }, { supersetTool }] = await Promise.all(["people.mjs", "policy.mjs", "source.mjs", "tool-superset.mjs"].map(at));
+const [{ loadPeople }, { loadPolicy }, { openData }, { supersetTool }] = await Promise.all(["people.mjs", "policy.mjs", "duck-source.mjs", "tool-superset.mjs"].map(at));
 
 const [url, file, apply] = process.argv.slice(2), real = url === (process.env.SUPERSET_URL ?? "http://127.0.0.1:8517");
 if (!file || (apply && apply !== "apply")) { console.error("Usage: node rules.mjs <address> <admin password file> [apply]"); process.exit(2); }

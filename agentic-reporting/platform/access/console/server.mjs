@@ -85,7 +85,7 @@ const HELP = { OTHER_PLACE: "Places are set in Keycloak. Ask an access administr
 
 let base = null;
 async function facts(P, Q) { // table columns and partner totals, for working out the effect of a change
-  const d = await openData(undefined, { memory_limit: "160MB", threads: "2" }); try {
+  const d = await openData(); try {
     const part = async (R) => { const o = {}; for (const [c, T] of Object.entries(R.data.tenants)) o[c] = (await partnerRows(R, c, T.rows, setting(R, c, "partner_smallest_count").value, d.all)).rows; return o; };
     const key = P.id; if (base?.key !== key) base = { key, partner: await part(P) };
     return { tables: Object.fromEntries(Object.entries(d.columns).map(([k, v]) => [k, v.map((x) => x.name)])), partnerA: base.partner, partnerB: await part(Q) };

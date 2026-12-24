@@ -1,6 +1,6 @@
 // What exists, for v1's own account: names only, never a count or a figure. It asks the data servers behind the rules, so it can name nothing the rules hide.
 import { resolve, roleRules } from "../lib/policy.mjs";
-import { openData } from "../lib/source.mjs";
+import { all as data } from "../lib/source.mjs";
 const MOST = 200, NOT_VALUES = new Set(["campaign_and_time", "places"]), NAMES = new Set(["campaign_day", "project", "project_boundary", "visit_id", "registered"]); // days, places by another name, and ids
 /** Splits whose values are for everybody: every role with figures may use them, partners too. */
 export function openSplits(P, tenant) {
@@ -10,16 +10,13 @@ export function openSplits(P, tenant) {
 /** The account's own claims: a national and an analyst of the tenant, without a name of a person. */
 export const claimsFor = (tenant, role, area = "*") => ({ tenant, preferred_username: "service.v1-words", realm_access: { roles: [role] }, areas: [area], campaigns: ["*"] });
 /** `asks(claims, queries)` puts questions to the data servers as those claims; `catalogue(claims)` reads the description. */
-export async function makeLists({ P, tenant, file, dataVersion, asks, catalogue }) {
-  const T = P.data.tenants[tenant], d = await openData(file, { memory_limit: "300MB", threads: "2" }), text = (x) => String(x).replaceAll("'", "''"); let rows, where;
+export async function makeLists({ P, tenant, dataVersion, asks, catalogue, all = data }) {
+  const T = P.data.tenants[tenant], text = (x) => String(x).replaceAll("'", "''");
   const w = resolve(P, claimsFor(tenant, "national")); if (!w.ok) throw new Error(`no campaign is open: ${w.text}`); // a campaign that has ended is left out, as for everybody
-  const open = w.campaigns.map((c) => `'${text(c)}'`).join(",");
-  try {
-    const from = `FROM fact_performance WHERE tenantid = '${text(T.rows)}' AND campaign IN (${open}) AND records > 0`;
-    rows = await d.all(`SELECT campaign, any_value(campaign_type) AS type, CAST(min(date) AS VARCHAR) AS a, CAST(max(date) AS VARCHAR) AS b, list(DISTINCT cycle ORDER BY cycle) FILTER (cycle IS NOT NULL) AS cycles ${from} GROUP BY campaign ORDER BY campaign`);
-    where = await d.all(`SELECT DISTINCT campaign, state, lga ${from} AND state IS NOT NULL ORDER BY 1, 2, 3`);
-  } finally { d.close(); }
-  const campaigns = rows.map((r) => ({ name: r.campaign, type: r.type, firstDay: r.a.slice(0, 10), lastDay: r.b.slice(0, 10), cycles: r.cycles ?? [], places: [...new Set(where.filter((x) => x.campaign === r.campaign).flatMap((x) => [x.state, ...(x.lga ? [`${x.state}/${x.lga}`] : [])]))].sort() }));
+  const from = `FROM fact_performance WHERE tenantid = '${text(T.rows)}' AND campaign IN (${w.campaigns.map((c) => `'${text(c)}'`).join(",")}) AND records > 0`;
+  const rows = await all(`SELECT campaign, min(campaign_type) AS type, CAST(min(date) AS VARCHAR) AS a, CAST(max(date) AS VARCHAR) AS b ${from} GROUP BY campaign ORDER BY campaign`);
+  const cycles = await all(`SELECT DISTINCT campaign, cycle ${from} AND cycle IS NOT NULL ORDER BY campaign, cycle`), where = await all(`SELECT DISTINCT campaign, state, lga ${from} AND state IS NOT NULL ORDER BY 1, 2, 3`);
+  const campaigns = rows.map((r) => ({ name: r.campaign, type: r.type, firstDay: r.a.slice(0, 10), lastDay: r.b.slice(0, 10), cycles: cycles.filter((x) => x.campaign === r.campaign).map((x) => x.cycle), places: [...new Set(where.filter((x) => x.campaign === r.campaign).flatMap((x) => [x.state, ...(x.lga ? [`${x.state}/${x.lga}`] : [])]))].sort() }));
   const states = [...new Set(where.map((x) => x.state))], many = async (claims, qs) => { const out = {}, l = Object.entries(qs); for (let i = 0; i < l.length; i += 20) Object.assign(out, await asks(claims, Object.fromEntries(l.slice(i, i + 20)))); return out; };
   // Measures: named with a campaign when the answer is there and isn't 0. National first; what national may not see, the analyst is asked for, state by state.
   const measures = {}, left = async (role, areas) => { const c = await catalogue(claimsFor(tenant, role, areas[0])), keys = c.measures.map((m) => m.key).filter((k) => !measures[k]); for (const k of keys) measures[k] = new Set();

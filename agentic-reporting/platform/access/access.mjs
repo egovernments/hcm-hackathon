@@ -2,7 +2,7 @@
 // ./access plan|apply|check|test|who|why      One policy, compiled into every tool. See README.md.
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { FILE as BRIDGE } from "./lib/bridge-datasets.mjs";
-import { DATA_FILE } from "./lib/source.mjs";
+import { DATA_FILE } from "./lib/duck-source.mjs";
 import { hash } from "./lib/compile.mjs";
 import { NAMES, LIMITS, TOOLS, planAll } from "./lib/tools.mjs";
 import { PolicyError, canDo, canSee, claimsOf, loadPolicy, placeText, resolve } from "./lib/policy.mjs";
@@ -49,7 +49,7 @@ try {
   if (cmd === "keep") {
     const did = [], bad = [];
     // Superset writes every read into its own small database. So it is only asked when the policy, the people, the data or this program changed, or an hour has passed (for changes made by hand).
-    const files = [new URL("./policy.yaml", import.meta.url), DATA_FILE, ...[BRIDGE].filter(existsSync), ...["compile", "tool-superset", "bridge-datasets", "uncovered", "partner", "policy"].map((f) => new URL(`./lib/${f}.mjs`, import.meta.url))], print = hash([files.map((f) => statSync(f).mtimeMs), new Date().toISOString().slice(0, 10), who.people]), was = last("superset"), rest = was?.print === print && Date.now() - Date.parse(was.at) < 3600_000;
+    const files = [new URL("./policy.yaml", import.meta.url), ...[DATA_FILE, BRIDGE].filter(existsSync), ...["compile", "tool-superset", "bridge-datasets", "uncovered", "partner", "policy"].map((f) => new URL(`./lib/${f}.mjs`, import.meta.url))], print = hash([files.map((f) => statSync(f).mtimeMs), new Date().toISOString().slice(0, 10), who.people]), was = last("superset"), rest = was?.print === print && Date.now() - Date.parse(was.at) < 3600_000;
     let ss = rest ? was : null;
     for (const p of await planAll(P, who.people, rest ? ["clickhouse"] : ["clickhouse", "superset"], { rulesOnly: true })) try {
       if (p.down) throw new Error(`can't be reached (${p.down})`);

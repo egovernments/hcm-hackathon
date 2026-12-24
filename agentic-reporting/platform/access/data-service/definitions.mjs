@@ -6,7 +6,9 @@ export function definitions(P, w, pack, columns, hide) {
   if (w.version !== "internal" || !canDo(P, w, "export_superset").ok) return null;
   const has = (t) => (columns[t] ?? []).map((c) => c.name), gone = Object.fromEntries(Object.values(pack.entities).map((e) => { const open = tableColumns(P, w.tenant, w.role, e.source, has(e.source)) ?? []; return [e.source, new Set(has(e.source).filter((c) => !open.includes(c)))]; }));
   // A column hidden wherever it occurs is a secret word; one that is open somewhere else is not.
-  const open = new Set(Object.entries(gone).flatMap(([t, g]) => has(t).filter((c) => !g.has(c)))), secret = new Set([...hide, ...Object.values(gone).flatMap((g) => [...g]).filter((c) => !open.has(c))]);
+  const open = new Set(Object.entries(gone).flatMap(([t, g]) => has(t).filter((c) => !g.has(c)))), stored = new Set(Object.keys(columns).flatMap(has)),
+    // A personal column that isn't stored at all is still a secret word: the definitions may name it.
+    secret = new Set([...hide, ...Object.values(gone).flatMap((g) => [...g]).filter((c) => !open.has(c)), ...P.data.columns.nobody.filter((c) => !stored.has(c))]);
   const words = (x) => new Set(String(typeof x === "string" ? x : JSON.stringify(x ?? "")).match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []), says = (x, set) => [...words(x)].some((y) => set.has(y));
   const table = (e) => gone[pack.entities[e]?.source] ?? new Set(["*"]), bad = (o, e) => says([o.field, o.sql, o.filter, o.per], table(e)) || says([o.sql, o.filter, o.per, o.label], secret), clean = (o) => { const { hint, synonyms, ...rest } = o; return { ...rest, ...(hint && !says(hint, secret) ? { hint } : {}), ...(synonyms && !says(synonyms, secret) ? { synonyms } : {}) }; };
   const closed = (e) => !(tableColumns(P, w.tenant, w.role, pack.entities[e]?.source, has(pack.entities[e]?.source))?.length);

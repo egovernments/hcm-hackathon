@@ -1,7 +1,7 @@
 // Puts the access owner's own roles, datasets, row rules and test sign-ins on the throwaway Superset, with the access owner's own code.
 // People come from the demo file, not from Keycloak. No password of another part is read.
 import { readFileSync } from "node:fs"; import { join } from "node:path";
-import { loadPolicy } from "../../access/lib/policy.mjs"; import { openData } from "../../access/lib/source.mjs"; import { loadPeople } from "../../access/lib/people.mjs"; import { supersetTool } from "../../access/lib/tool-superset.mjs";
+import { loadPolicy } from "../../access/lib/policy.mjs"; import { openData } from "../../access/lib/duck-source.mjs"; import { loadPeople } from "../../access/lib/people.mjs"; import { supersetTool } from "../../access/lib/tool-superset.mjs";
 import { all, signIn } from "../lib.mjs";
 const L = join(import.meta.dirname, "../.local"), url = process.env.SUPERSET_URL ?? process.env.TRIAL_SUPERSET_URL ?? "http://127.0.0.1:8533", password = readFileSync(`${L}/secrets/superset_admin`, "utf8").trim(); if (/:8517/.test(url)) throw new Error("Not on 8517: use ./access apply there.");
 const { call } = await signIn(url, "admin", password);

@@ -5,7 +5,7 @@ import { lenspackTool } from "./tool-lenspack.mjs";
 import { shareTool } from "./tool-share.mjs";
 import { storageTool } from "./tool-storage.mjs";
 import { supersetTool } from "./tool-superset.mjs";
-import { openData } from "./source.mjs";
+import { openData } from "./duck-source.mjs"; // what Superset reads
 import * as target from "./targets.mjs";
 export const TOOLS = { keycloak: "Keycloak", clickhouse: "ClickHouse", superset: "Superset", lenspack: "lenspack", storage: "SeaweedFS", share: "Share service" };
 export const NAMES = Object.keys(TOOLS);

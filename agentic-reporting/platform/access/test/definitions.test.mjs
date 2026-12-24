@@ -98,3 +98,9 @@ test("if a hidden name would still be in it, nobody gets anything", () => {
   const pack = structuredClone(PACK); pack.entities.issue.label = "Issues by distributor";
   assert.throws(() => forRole(who("national", "*"), pack), /would still name distributor/);
 });
+
+test("a personal column that isn't stored is still a secret word", () => {
+  const secret = P.data.columns.nobody.find((c) => !Object.values(COLUMNS).flat().some((x) => x.name === c)), pack = structuredClone(PACK);
+  pack.measures.push({ key: "with_mobile", entity: "perf", sql: `count(${secret})`, hint: "x" }, { key: "open_one", entity: "perf", sql: "sum(treated)", hint: `Without ${secret}` });
+  const text = forRole(who("national", "*"), pack).yaml; assert.ok(!text.includes(secret)); assert.ok(keys(parse(text).measures).includes("open_one"));
+});
