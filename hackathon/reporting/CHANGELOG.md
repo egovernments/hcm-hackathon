@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Report file values
+- CSV and PDF files show percentages with two decimals; coordinates are not rounded.
+- Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
+- Excel columns fit their content, and decimals such as coordinates show up to six decimals.
 ### Notification channels
 - Fixed: a channel that is not available or fails no longer stops the in-app notification, and a failure for the owner no longer stops a schedule's other recipients.
 - A share is `SENT` when at least one channel sent it, with the status of every channel. A message that was only logged does not count.
@@ -29,6 +33,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - The chat can put each area on its own sheet (`split_by` on a sheet of a proposal).
 - Fixed: area names and headings fell back to codes when a report had many areas, because one label query was too long for the store. The default `REPORT_LOCALIZATION_BATCH_SIZE` is now 200.
 - Fixed: an area type with no wording headed its column with the code; it now reads as words.
+
+### Report file values
+- CSV and PDF files show percentages with two decimals; coordinates are not rounded.
+- Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
+- Excel columns fit their content, and decimals such as coordinates show up to six decimals.
 
 ### Readable report headings
 - Files no longer show message codes as column headings or sheet names when a message is missing.

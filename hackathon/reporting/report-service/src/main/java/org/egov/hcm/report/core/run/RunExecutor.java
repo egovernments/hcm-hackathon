@@ -6,6 +6,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -71,6 +74,7 @@ public class RunExecutor {
 
     private static final Logger log = LoggerFactory.getLogger(RunExecutor.class);
     private static final double BYTES_PER_MB = 1024.0 * 1024.0;
+    private static final DateTimeFormatter LIST_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT);
 
     private record Unit(ResolvedSheet sheet, Slice slice, int number) {
     }
@@ -349,7 +353,7 @@ public class RunExecutor {
                 Object[] cells = new Object[shown.size()];
                 for (int i = 0; i < cells.length; i++) {
                     OutputColumn column = shown.get(i);
-                    cells[i] = masking.hides(column, row) ? mask : cell(column, row.get(column.alias()), labels);
+                    cells[i] = masking.hides(column, row) ? mask : cell(column, row.get(column.alias()), labels, spec.timezone());
                 }
                 out.row(cells);
                 summarizer.row(row);
@@ -362,9 +366,14 @@ public class RunExecutor {
         out.endSheet();
     }
 
-    private static Object cell(OutputColumn column, Object value, Map<String, String> labels) {
+    static String listed(List<?> items, ZoneId zone) {
+        return items.stream().map(item -> item instanceof ZonedDateTime time
+                ? LIST_TIME.format(time.withZoneSameInstant(zone)) : String.valueOf(item)).collect(Collectors.joining(", "));
+    }
+
+    private static Object cell(OutputColumn column, Object value, Map<String, String> labels, ZoneId zone) {
         if (value instanceof ArrayValue list) {
-            return list.asList().stream().map(String::valueOf).collect(Collectors.joining(", "));
+            return listed(list.asList(), zone);
         }
         return SpecResolver.BOUNDARY.equals(column.code()) && value != null ? label(labels, value.toString()) : value;
     }

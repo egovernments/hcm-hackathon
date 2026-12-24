@@ -28,6 +28,9 @@ public class XlsxWriter implements ReportWriter {
     private static final Pattern EDGE = Pattern.compile("^['\\s]+|['\\s]+$");
     private static final int FLUSH_EVERY = 1000;
     private static final int MAX_TEXT = 32767;
+    private static final int MIN_WIDTH = 12;
+    private static final int DATETIME_WIDTH = 20;
+    private static final int MAX_WIDTH = 50;
     private static final String FORBIDDEN_IN_NAME = "[]:*?/\\";
 
     @Override
@@ -129,6 +132,7 @@ public class XlsxWriter implements ReportWriter {
         private Worksheet sheet;
         private List<Column> columns;
         private String[] formats;
+        private int[] widths;
         private int nextRow;
         private int sheets;
         private long rows;
@@ -151,10 +155,11 @@ public class XlsxWriter implements ReportWriter {
             sheets++;
             columns = spec.columns();
             formats = new String[columns.size()];
+            widths = new int[columns.size()];
             for (int i = 0; i < formats.length; i++) {
                 Column column = columns.get(i);
                 formats[i] = column.format() != null ? column.format() : defaultFormat(column.type());
-                sheet.width(i, Math.min(Math.max(column.label().length() + 2, 10), 50));
+                widen(i, Math.max(column.label().length() + 2, column.type() == ColumnType.DATETIME ? DATETIME_WIDTH : MIN_WIDTH));
             }
             if (options.freezeHeader()) {
                 sheet.freezePane(0, 1);
@@ -177,11 +182,22 @@ public class XlsxWriter implements ReportWriter {
             int r = nextRow;
             for (int c = 0; c < values.length; c++) {
                 cell(r, c, values[c], columns.get(c).type());
+                // Widths are written with the first flush, so later rows cannot change them.
+                if (r < FLUSH_EVERY && values[c] instanceof String s) {
+                    widen(c, s.length() + 2);
+                }
             }
             nextRow++;
             rows++;
             if (nextRow % FLUSH_EVERY == 0) {
                 flush();
+            }
+        }
+
+        private void widen(int c, int width) {
+            if (width > widths[c]) {
+                widths[c] = Math.min(width, MAX_WIDTH);
+                sheet.width(c, widths[c]);
             }
         }
 
@@ -231,7 +247,7 @@ public class XlsxWriter implements ReportWriter {
 
         private static String defaultFormat(ColumnType type) {
             return switch (type) {
-                case DECIMAL -> "0.00";
+                case DECIMAL -> "0.00####";
                 case PERCENT -> "0.00\"%\"";
                 default -> null;
             };
