@@ -2,6 +2,7 @@
 // @ts-ignore plain JavaScript: the sharing service's rules, the same ones Report setup uses
 import { EVERYONE_READS, holdsFigure, seesLess, textsOf } from "../../../../services/share/said.mjs";
 import type { Pack, Spec } from "../types";
+export { holdsFigure };
 
 /** Texts with a typed number that did not come with the ready-made report. */
 export function typedIn(pack: Pick<Pack, "reports">, spec: Spec): string[] {

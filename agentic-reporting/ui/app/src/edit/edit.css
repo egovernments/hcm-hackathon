@@ -33,5 +33,5 @@
 @media print { .tools { display: none; } }
 .type-about { display: block; margin-top: 6px; color: var(--ink-2, #505a5f); font: 400 13px/1.4 var(--font-sans); }
 /* The question before typed numbers go out: one box, its heading inside. A legend would sit across the edge, so it floats. */
-.send .ask-typed { display: flow-root; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-inline-start: 3px solid var(--primary); border-radius: var(--radius-control); }
-.send .ask-typed legend { float: inline-start; width: 100%; margin: 0 0 var(--space-2); } .send .ask-typed ul { clear: both; margin: 0 0 var(--space-3); display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-2); overflow-wrap: anywhere; }
+dialog .ask-typed { margin: 0; display: flow-root; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-inline-start: 3px solid var(--primary); border-radius: var(--radius-control); }
+dialog .ask-typed legend { padding: 0; font-weight: 600; font-size: var(--text-sm); float: inline-start; width: 100%; margin: 0 0 var(--space-2); } dialog .ask-typed ul { list-style: none; padding: 0; clear: both; margin: 0 0 var(--space-3); display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-2); overflow-wrap: anywhere; }

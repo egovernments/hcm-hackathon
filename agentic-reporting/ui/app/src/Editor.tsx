@@ -95,9 +95,9 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
     if (a === "partner") { const to = wholeFor(pack, { ...spec, audience: a }); before.current = { was: spec, to }; h.change(() => to); } else h.change((s) => kept && kept.to === s ? kept.was : { ...s, audience: a });
     if (visible) { setDropping(true); setTimeout(() => setDropping(false), 1100); }
   };
-  const doSave = async (title: string, note: string, answers: string, template: boolean) => {
+  const doSave = async (title: string, note: string, answers: string, template: boolean, typedOk?: string[]) => {
     const out = { ...spec, title, ...(template ? { subtitle: answers } : {}) };
-    const s = await save(app, out, note, template ? { template } : { ...(mine ? { id: saved?.id, version: saved?.version, was: saved?.spec.audience } : {}), gone: partsGone.map((x) => x.id) });
+    const s = await save(app, out, note, template ? { template } : { ...(mine ? { id: saved?.id, version: saved?.version, was: saved?.spec.audience } : {}), typedOk, gone: partsGone.map((x) => x.id) });
     if (!template) { kept(s, spec, { title, id: s.id }); history.replaceState(null, "", "#/report/" + s.id); }
     setDlg(""); say(template ? `Saved as a template: "${title}". Find it under Reports, where you can ask for approval` : s.where === "browser" ? `Saved in ${where.peek() === "account" ? "your account" : "this browser"}` : spec.audience === "partner" && partsGone.length ? "Saved: the partner version, without the parts partners don't get" : `Saved. Version ${s.version}`);
     return s;
@@ -118,7 +118,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
     if (tab) { tab.opener = null; tab.location.replace(readerUrl("draft")); } else location.href = readerUrl("draft");
   };
   const open_ = (u: string) => { if (!window.open(u, "_blank")) location.href = u; };
-  const ensureSaved = async (titles?: string[]) => { if (mine && saved && !dirty && saved.where === "service") return saved; const s = await save(app, spec, saved ? "Saved before sharing" : "First version", { id: mine && saved?.where === "service" ? saved.id : undefined, version: mine ? saved?.version : undefined, titles, was: saved?.spec.audience, gone: partsGone.map((x) => x.id) }); kept(s, spec, { id: s.id }); return s; };
+  const ensureSaved = async (titles?: string[], typedOk?: string[]) => { if (mine && saved && !dirty && saved.where === "service") return saved; const s = await save(app, spec, saved ? "Saved before sharing" : "First version", { id: mine && saved?.where === "service" ? saved.id : undefined, version: mine ? saved?.version : undefined, titles, typedOk, was: saved?.spec.audience, gone: partsGone.map((x) => x.id) }); kept(s, spec, { id: s.id }); return s; };
   const doExport = async (f: string, label: string) => { setMenu(null); setBusy(label); try { const r = await exportFile(app, spec, f); say(`${label} ready: ${r.name}`); } catch (e: any) { say(e.message); } setBusy(""); };
   const print = () => { setMenu(null); setSel(null); setPrinting(true); setTimeout(() => { window.print(); setPrinting(false); }, 350); };
   // Printing from the browser's own menu: the page has to be at its real size before the browser reads it.
@@ -180,7 +180,7 @@ export function Editor({ start, savedStart, fresh, send, onHome, onDraft, onKeep
     {drag.mark}
 
     {dlg === "borrow" && <Borrow spec={spec} onClose={() => setDlg("")} onTake={(s) => insert(s)} />}
-    {(dlg === "save" || dlg === "template") && <SaveDialog spec={spec} saved={saved} template={dlg === "template"} onClose={() => setDlg("")} onSave={async (t, n, a) => { await doSave(t, n, a, dlg === "template"); }} />}
+    {(dlg === "save" || dlg === "template") && <SaveDialog spec={spec} saved={saved} template={dlg === "template"} onClose={() => setDlg("")} onSave={(t, n, a, ok) => doSave(t, n, a, dlg === "template", ok)} />}
     {dlg === "versions" && saved && <Versions saved={saved} onClose={() => setDlg("")} onPick={(s, n) => { h.change(() => ({ ...s, id: saved.id })); setDlg(""); say(`Version ${n} is on the page. Save to keep it.`); }} />}
     {(dlg === "share" || dlg === "schedule") && <SendDialog key={dlg} seen={seen.current} onRepeat={mayAny("schedule") ? () => { seen.current = true; setDlg("schedule"); } : undefined} kind={dlg} spec={spec} saved={dirty || !mine ? null : saved} mine={mine || !saved} ensureSaved={ensureSaved} onClose={() => setDlg("")} onFix={fixWords} showCounted={() => { const s = spec.sections.find((x) => x.query.measure); if (s) select(s.id, { measure: s.query.measure }); }} />}
     {gate && <ClaimGate what={gate.what} onClose={() => setGate(null)} onFix={fixWords} onGo={() => { const g = gate.go; setGate(null); g(); }} />}

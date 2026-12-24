@@ -24,11 +24,11 @@ export function readFormats(x: any): Format[] | null {
   return items.map((f: any) => typeof f === "string" ? { key: f, label: FMT[f] ?? f, ok: true } : { key: f.key ?? f.format ?? f.id, label: FMT[f.key ?? f.format ?? f.id] ?? f.label ?? f.key, ok: (f.available ?? f.ok ?? f.works ?? true) !== false, why: f.why ?? f.reason ?? f.note });
 }
 
-export class ShareError extends Error { constructor(message: string, public code: string, public status: number) { super(message); } }
+export class ShareError extends Error { constructor(message: string, public code: string, public status: number, /** Typed numbers it wants a yes to: the exact texts. */ public texts?: { at: string; text: string }[]) { super(message); } }
 export async function share<T = any>(role: string, path: string, method = "GET", body?: unknown): Promise<T> {
   const r = await (method === "GET" || path === "/scope" || path === "/preview" ? ask : fetch)("/share" + path, { method, headers: { ...credentials(), ...(body !== undefined ? { "content-type": "application/json" } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ShareError(j.error?.message ?? (typeof j.error === "string" ? j.error : "That did not work."), j.error?.code ?? "", r.status);
+  if (!r.ok) throw new ShareError(j.error?.message ?? (typeof j.error === "string" ? j.error : "That did not work."), j.error?.code ?? "", r.status, j.error?.texts);
   return j;
 }
 
@@ -56,13 +56,13 @@ export async function openSaved(app: App, id: string, template = false): Promise
   const k = template ? "template" : "report", d = await share(app.role, `/${k}s/${id}`);
   return fromService({ ...d[k], spec: d[k]?.spec ?? d.spec }, template);
 }
-export async function save(app: App, spec: Spec, note: string, opt: { id?: string; version?: number; template?: boolean; /** Typed titles the author said partners may see. */ titles?: string[]; /** Who the saved version was made for. */ was?: Spec["audience"]; /** Parts the sharing service keeps from partners. */ gone?: string[] }): Promise<Saved> {
+export async function save(app: App, spec: Spec, note: string, opt: { id?: string; version?: number; template?: boolean; /** Typed titles the author said partners may see. */ titles?: string[]; /** Texts with a typed number the author said everyone may see. */ typedOk?: string[]; /** Who the saved version was made for. */ was?: Spec["audience"]; /** Parts the sharing service keeps from partners. */ gone?: string[] }): Promise<Saved> {
   // Sharing takes a partner version only without the parts partners never get. That is a copy of its own: a report saved with those parts keeps them.
   if (spec.audience === "partner" && !opt.template) { const p = forAudience(spec), sections = p.sections.filter((s) => !opt.gone?.includes(s.id)); if (sections.length < spec.sections.length || p.droppedCols.size) { spec = { ...spec, sections }; if (opt.was !== "partner") opt = { ...opt, id: undefined, version: undefined }; } }
   const out: Spec = clone(spec), local = readLocal(), at = local.findIndex((x) => x.id === opt.id);
   if (app.share && at < 0) {
     const k = opt.template ? "template" : "report";
-    const body: any = opt.template ? { spec: out, note, blanks: [{ key: "area", label: "Which area?", required: false }, { key: "period", label: "Which dates?", required: false }], requiresApproval: true } : { spec: out, note, ...(opt.titles ? { titlesForPartners: opt.titles } : {}) };
+    const body: any = opt.template ? { spec: out, note, blanks: [{ key: "area", label: "Which area?", required: false }, { key: "period", label: "Which dates?", required: false }], requiresApproval: true } : { spec: out, note, ...(opt.titles ? { titlesForPartners: opt.titles } : {}), ...(opt.typedOk?.length ? { typedOk: opt.typedOk } : {}) };
     const d = opt.id ? await share(app.role, `/${k}s/${opt.id}`, "PUT", { ...body, baseVersion: opt.version }) : await share(app.role, `/${k}s`, "POST", body);
     return fromService({ ...d[k], spec: d[k]?.spec ?? out }, !!opt.template);
   }

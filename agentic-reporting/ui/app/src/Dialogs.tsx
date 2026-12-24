@@ -8,6 +8,7 @@ import { cap, clone, extrasFor, forAudience, uid, usePack, useSection } from "./
 import { Dialog } from "./Popover";
 import { sendError } from "./Send";
 import { credentials, may } from "./access.ts";
+import { AskTyped, SAY_YES, wantsYes } from "./edit/AskTyped";
 import { fits, listSaved, newSpec, toContract, useApp, useScoped, type Saved } from "./store";
 import { HistoryList } from "./History";
 import type { Report, Section, Spec } from "./types";
@@ -31,15 +32,17 @@ function BorrowItem({ s, view, filters, from, spec, took, onTake }: { s: Section
   return <article className="borrow-item"><header><div><h3>{s.title}</h3><small>From "{from}"</small></div><button className={"btn small" + (took ? " quiet" : "")} onClick={onTake}>{took ? <><Icon n="check" s={16} /> Added. Add again</> : "Borrow this"}</button></header><div className="borrow-prev" inert>{view?.hidden && view.hidden !== "wait" ? <p className="hint">This detail is not open to your role. {view.hidden}</p> : <Body section={view ?? s} spec={{ ...spec, orientation: "portrait" }} data={data} live={false} />}</div></article>;
 }
 
-export function SaveDialog({ spec, saved, template, onClose, onSave }: { spec: Spec; saved: Saved | null; template: boolean; onClose: () => void; onSave: (title: string, note: string, answers: string) => Promise<void> }) {
-  const app = useApp(), [title, setTitle] = useState(spec.title), [note, setNote] = useState(""), [ans, setAns] = useState(spec.subtitle), [busy, setBusy] = useState(false), [err, setErr] = useState("");
-  const go = async () => { setBusy(true); setErr(""); try { await onSave(title.trim() || "Untitled report", note, ans); } catch (e) { setErr(sendError(e, "The report wasn't saved.")); setBusy(false); } };
-  return <Dialog title={template ? "Save as a template" : saved ? "Save a new version" : "Save this report"} size="small" onClose={onClose} foot={<><button className="btn quiet" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy} onClick={go}>{busy ? "Saving…" : template ? "Save as a template" : "Save"}</button></>}>
+export function SaveDialog({ spec, saved, template, onClose, onSave }: { spec: Spec; saved: Saved | null; template: boolean; onClose: () => void; onSave: (title: string, note: string, answers: string, typedOk: string[]) => Promise<unknown> }) {
+  const app = useApp(), [title, setTitle] = useState(spec.title), [note, setNote] = useState(""), [ans, setAns] = useState(spec.subtitle), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [ask, setAsk] = useState<string[]>([]), [yes, setYes] = useState(false), held = ask.length > 0 && !yes;
+  // The sharing service knows who the report goes to already; when one of them sees less than the writer, it wants a yes first.
+  const go = async () => { if (held) return; setBusy(true); setErr(""); try { await onSave(title.trim() || "Untitled report", note, ans, ask); } catch (e) { const w = wantsYes(e); if (w) { setAsk([...new Set([...ask, ...w])]); setYes(false); } else setErr(sendError(e, "The report wasn't saved.")); setBusy(false); } };
+  return <Dialog title={template ? "Save as a template" : saved ? "Save a new version" : "Save this report"} size="small" onClose={onClose} foot={<><button className="btn quiet" onClick={onClose}>Cancel</button>{held && <span className="hint" role="status">{SAY_YES}</span>}<button className="btn primary" disabled={busy || held} onClick={go}>{busy ? "Saving…" : template ? "Save as a template" : "Save"}</button></>}>
     <form onSubmit={(e) => { e.preventDefault(); go(); }}>
       <label className="field">Name<input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus /></label>
       {template ? <><label className="field">The question it answers<input value={ans} onChange={(e) => setAns(e.target.value)} /></label><p className="hint">Area and dates will be chosen each time. Measures and layout stay the same. A template keeps your words as they are, also numbers you typed. Figures are worked out fresh each time.</p></>
         : <label className="field">What changed? <span className="opt-l">optional</span><input value={note} onChange={(e) => setNote(e.target.value)} placeholder={saved ? "Added refusals by ward" : "First version"} /></label>}
-      <p className="hint">{app.share && saved?.where !== "browser" ? "Saved for you only, until you share it." : `Saved in ${where.peek() === "account" ? "your account" : "this browser"} only, because the sharing service isn't running. Other people won't see it.`}</p>
+      <p className="hint">{app.share && saved?.where !== "browser" ? saved && !template ? "Whoever you shared this report with will see the new version." : "Saved for you only, until you share it." : `Saved in ${where.peek() === "account" ? "your account" : "this browser"} only, because the sharing service isn't running. Other people won't see it.`}</p>
+      {ask.length > 0 && <AskTyped texts={ask} yes={yes} onYes={setYes} />}
       {err && <p className="err" role="alert">{err}</p>}<button hidden /></form></Dialog>;
 }
 export function Versions({ saved, onClose, onPick }: { saved: Saved; onClose: () => void; onPick: (s: Spec, n: number) => void }) {
