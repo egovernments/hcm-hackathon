@@ -84,26 +84,27 @@ export const titleOf = (c) => c.intervention || c.name;
 
 /**
  * Tag on a card in the day and week views, for one day of one round:
- * done (the round is over), planned (dates may still change), live (today), or confirmed.
+ * completed (the round is over), ongoing (it has started: the same on each of its days, whichever day is viewed),
+ * planned (dates may still change), or confirmed.
  */
-export const toneOf = (c, day, roundEnd, today) =>
-  roundEnd < today ? "done" : statusOf(c, today) === "planned" ? "planned" : day === today ? "live" : "confirmed";
+export const toneOf = (c, round, today) =>
+  round.e < today ? "done" : round.s <= today ? "live" : c.stage === "planned" ? "planned" : "confirmed";
 
 export const TONE_LABEL = Object.freeze({
-  done: "SHCC_TONE_DONE",
+  done: "SHCC_STATUS_COMPLETED",
   planned: "SHCC_STATUS_PLANNED",
   live: "SHCC_STATUS_ONGOING",
   confirmed: "SHCC_STATUS_CONFIRMED",
 });
 
-/** Where a day falls in a round: "One day", "Starts today", "Ends today" or "Day 3 of 7". */
+/** Where the day being viewed falls in a round: "One day", "Starts on this day", "Ends on this day" or "Day 3 of 7". */
 export const dayInRound = (t, day, s, e) =>
   s === e
     ? t("SHCC_ONE_DAY")
     : day === s
-      ? t("SHCC_STARTS_TODAY")
+      ? t("SHCC_STARTS_THIS_DAY")
       : day === e
-        ? t("SHCC_ENDS_TODAY")
+        ? t("SHCC_ENDS_THIS_DAY")
         : t("SHCC_DAY_N_OF", { n: day - s + 1, total: e - s + 1 });
 
 export const span = (c) => ({
