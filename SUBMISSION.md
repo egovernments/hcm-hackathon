@@ -90,7 +90,8 @@ curl -s "https://fieldwatch-ui-unknown.hack.digit.org/health"      # the same an
 - Tenant, campaign, day, time zone and boundary levels are settings. Limits live in a rules file, with a version kept on every flag. What is measured lives in files too: one file with the SQL and its settings per check, all run by one class. Four checks work this way, so a check like them needs no code.
 - Alert emails use HCM's existing path: a message on `egov.core.notification.email`, sent by `egov-notification-mail`, unchanged.
 - Sign-in works like HCM's egov-user and gateway: an open login call, a personal token on every other call, a 30-minute lockout, and no shared token. Users carry HCM role codes such as `FIELD_SUPERVISOR` and `DISTRICT_SUPERVISOR`.
-- Planned: rules in MDMS, sign-in through HCM's egov-user, and supervisors from HCM project staff.
+- A state can keep its own rules and limits in HCM's MDMS (`FIELDWATCH.Rules`) and change them in HCM's workbench. A higher version there replaces ours, without a new image. Areas come from HCM's boundaries, their names from its localisation, and the ages and doses of each medicine from the project type.
+- Planned: sign-in through HCM's egov-user, and supervisors from HCM project staff.
 
 ## Tests
 
@@ -119,6 +120,7 @@ Run `npm test` in the `fieldwatch-ui` folder. The 19 tests cover sign-in, read-o
 - The limits are our proposals. The programme experts have not agreed them yet.
 - Real data has no confirmed anomalies, so we do not claim how many flags are real problems. We plan an expert review of a sample. What we did check is that the engine applies its rules correctly: we wrote every rule a second time in SQL and compared the two flag by flag, on the busiest day of 16 campaigns. That showed that the engine stopped on most big states. With the fix, all six rules run on each of the 16, and all 19,302 flags match: same worker, same area, same value. Both sides follow the same written rules, so this shows that the rules are applied correctly, not that the limits are right.
 - The campaign data has no field or district supervisor roles, so the demo makes its own from the campaign's areas: one field supervisor per block, one district supervisor per district and one campaign manager.
+- No state in the sandbox has rules of ours in MDMS yet, because we may only read there. That part is tested on a made-up HCM database. We read MDMS and boundaries from HCM's tables, not through its services.
 - A flag is a reason to look, not proof of wrongdoing. Every rule carries a possible innocent reason.
 - A campaign whose stock is counted in another unit than its doses, such as azithromycin in bottles and millilitres, gets no flags for given-out versus received stock. HCM does not hold the bottle size. Unconfirmed shipments are still flagged for it.
 - An older-app return carries no waybill, so it cannot be matched to its receipt and is not checked for confirmation.

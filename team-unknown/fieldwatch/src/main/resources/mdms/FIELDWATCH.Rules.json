@@ -1,0 +1,143 @@
+{
+  "SchemaDefinition": {
+    "tenantId": "aa",
+    "code": "FIELDWATCH.Rules",
+    "description": "Rules and limits of FieldWatch for this state",
+    "isActive": true,
+    "definition": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "title": "FieldWatch rule",
+      "x-unique": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "signal",
+        "title",
+        "severity",
+        "when",
+        "explanation",
+        "innocent_reason",
+        "enabled"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^R-[A-Z]{2,12}-[0-9]{2}$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "signal": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "params": {
+          "type": "object"
+        },
+        "when": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "metric",
+              "op",
+              "limit"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "metric": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "GT",
+                  "GTE",
+                  "LT",
+                  "LTE"
+                ]
+              },
+              "limit": {
+                "type": "number"
+              },
+              "subject": {
+                "type": "string",
+                "enum": [
+                  "WORKER",
+                  "AREA"
+                ]
+              }
+            }
+          }
+        },
+        "skip_when": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "metric",
+                "op",
+                "limit"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "metric": {
+                  "type": "string"
+                },
+                "op": {
+                  "type": "string",
+                  "enum": [
+                    "GT",
+                    "GTE",
+                    "LT",
+                    "LTE"
+                  ]
+                },
+                "limit": {
+                  "type": "number"
+                },
+                "subject": {
+                  "type": "string",
+                  "enum": [
+                    "WORKER",
+                    "AREA"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "explanation": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "innocent_reason": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

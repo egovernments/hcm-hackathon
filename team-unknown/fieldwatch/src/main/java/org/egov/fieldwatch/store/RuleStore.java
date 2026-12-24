@@ -37,21 +37,29 @@ public class RuleStore {
         this.rules = mapper.readerFor(Rule.class).without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES); // versions from before the signals
     }
 
-    /** Adds the rules of rules.yaml that the store does not know, and those with a higher version. In every other case the store decides. */
+    /**
+     * Adds the rules that the store does not know, and those with a higher version. In every other case the store decides.
+     *
+     * @param reason where they come from: rules.yaml, or the state's MDMS
+     */
     @Transactional
-    public void seed(List<Rule> fromFile) {
-        for (Rule rule : fromFile) {
+    public void seed(List<Rule> given, String reason) {
+        for (Rule rule : given) {
             lock(rule.id());
             int newest = newest(rule.id());
             if (rule.version() <= newest) {
                 boolean savedByUser = !FILE_USER.equals(find(rule.id(), newest).orElseThrow().createdBy());
-                if (savedByUser || rule.version() < newest) log.info("{}: version {} is stored, so the rules file is not used for it", rule.id(), newest);
+                if (savedByUser || rule.version() < newest) log.info("{}: version {} is stored, so version {} is not used", rule.id(), newest, rule.version());
                 continue;
             }
             replaceCurrent(rule.id());
             insert(RuleVersion.builder().rule(rule).status(rule.enabled() ? Status.ACTIVE : Status.PAUSED).proposedBy(ProposedBy.PERSON)
-                    .reason("From the rules file").createdBy(FILE_USER).build());
+                    .reason(reason).createdBy(FILE_USER).build());
         }
+    }
+
+    public void seed(List<Rule> fromFile) {
+        seed(fromFile, "From the rules file");
     }
 
     /** The rules that run now. */

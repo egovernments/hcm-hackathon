@@ -52,13 +52,14 @@ class EngineRunnerTest {
     private final FieldWatchProperties properties = settings("postgresql://u:p@db.example/x");
     private final CampaignDay day = new CampaignDay(properties, TestSettings.TUNING);
     private final DeliverySource source = mock(DeliverySource.class);
+    private final StateRules stateRules = mock(StateRules.class);
     private final RuleBook rules = mock(RuleBook.class);
     private final FindingStore store = mock(FindingStore.class);
     private final CaseStore cases = mock(CaseStore.class);
     private final DemoSupervisors demo = mock(DemoSupervisors.class);
     private final HcmDatabase hcm = mock(HcmDatabase.class);
     private final DemoTeam team = mock(DemoTeam.class, call -> call.getArgument(0)); // no team, so every finding stays
-    private final EngineRunner runner = new EngineRunner(properties, source, hcm, day, rules, store, cases, demo, team, TestSettings.TUNING);
+    private final EngineRunner runner = new EngineRunner(properties, source, hcm, day, stateRules, rules, store, cases, demo, team, TestSettings.TUNING);
 
     /** The clock goes on while the test runs. */
     private static Instant since(Instant time) {
@@ -102,6 +103,14 @@ class EngineRunnerTest {
     }
 
     @Test
+    void theRulesOfTheStateAreThereBeforeTheFirstCheck() {
+        runner.tick();
+        InOrder order = inOrder(stateRules, rules);
+        order.verify(stateRules).refresh();
+        order.verify(rules).enabled();
+    }
+
+    @Test
     void aFailedLoadGivesTheSharedDatabaseARest() {
         runner.pause = Duration.ofMinutes(1);
         when(source.loadDay()).thenThrow(new IllegalStateException("away"));
@@ -139,7 +148,7 @@ class EngineRunnerTest {
         TuningProperties tuning = mock(TuningProperties.class);
         when(tuning.engine()).thenReturn(new TuningProperties.Engine(Duration.ZERO, usual.replayLength(), true, List.of(next)));
         CampaignDay days = new CampaignDay(properties, tuning);
-        EngineRunner replay = new EngineRunner(properties, source, hcm, days, rules, store, cases, demo, team, tuning);
+        EngineRunner replay = new EngineRunner(properties, source, hcm, days, stateRules, rules, store, cases, demo, team, tuning);
         when(source.loadDay(next)).thenThrow(new IllegalStateException("away")).thenReturn(List.of(later));
 
         replay.tick();
@@ -222,7 +231,7 @@ class EngineRunnerTest {
 
     @Test
     void waitsQuietlyUntilADatabaseIsSet() {
-        EngineRunner idle = new EngineRunner(settings(""), source, hcm, day, rules, store, cases, demo, team, TestSettings.TUNING);
+        EngineRunner idle = new EngineRunner(settings(""), source, hcm, day, stateRules, rules, store, cases, demo, team, TestSettings.TUNING);
         idle.tick();
         assertThat(idle.state()).isEqualTo("not_configured");
         verify(source, never()).loadDay();
