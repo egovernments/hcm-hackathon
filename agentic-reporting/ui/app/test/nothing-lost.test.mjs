@@ -10,7 +10,7 @@ test("every component of the first editor has a place", () => {
   const used = [...new Set([...old.matchAll(/<([A-Z]\w+)[\s/>]/g)].map((m) => m[1]))].filter((n) => !["HTMLElement", "HTMLDivElement", "HTMLInputElement", "Focus", "Saved", "Spec", "Partial", "Record", "Set", "Map"].includes(n));
   assert.deepEqual(used.filter((n) => !BY_ITSELF[n] && !BEHIND.has(n)), [], "write down where these are on the new page"); for (const [n, [t, r]] of Object.entries(BY_ITSELF)) assert.match(t, r, n);
 });
-test("the first editor opens from the new page, with the report as it stands", () => { assert.match(page, /setDeep\(\{ spec: own\.withPlan\(pack, spec as AppSpec, plan\.last\), saved: whole\(\) \}\)/); assert.match(page, /<OldEditor key="more" within start=\{deep\.spec\}/); });
+test("the first editor opens from the new page, with the report as it stands", () => { assert.match(page, /setDeep\(\{ spec: own\.withPlan\(pack, spec as AppSpec, plan\.last\), saved: whole\(\) \?\? theirs \}\)/); assert.match(page, /<OldEditor key="more" within start=\{deep\.spec\}/); });
 test("a report from a dashboard: what changed, and the update", () => {
   assert.match(line, /changed\/\$\{encodeURIComponent\(dash\)\}\?since=/); assert.match(line, /listed\.then\(\(\) => get\(`changed/, "after the list of dashboards, because the bridge takes two questions at a time"); assert.match(line, />See what changed</); assert.match(line, /The dashboard has changed\. Update the report\?/); assert.match(line, /onClick=\{redo\}/);
   // Only the report waits while the browser is at Superset: changes to who gets it are saved before that.
@@ -20,3 +20,7 @@ test("words that don't match the figures are named before anything is sent", () 
 test("somebody else's report says so, and the reading page's Send leads to who gets it", () => { assert.match(page, /Saving makes your own report\./); assert.match(page, /here\?\.send \? 2 : 0/); });
 test("a preview whose pages can't be read says so instead of updating for ever", () => { const t = src("setup/preview.tsx");
   assert.match(t, /await load\(m, c\.signal\);[^\n]*?\}\)\.catch\(\(e\) => \{ if \(!c\.signal\.aborted[^\n]*?setErr\(e\); setBusy\(false\)/); });
+test("a report somebody else shared keeps its history under More Settings, and is never the one saved over", () => {
+  assert.match(page, /\[theirs\] = useState\(\(\) => \(here\?\.savedStart\?\.right === "view" \? here\.savedStart : null\)\)/); assert.match(page, /right: theirs \? "own" :/, "what they save themselves is theirs"); assert.match(page, /\{theirs && !saved && <p class="q su-theirs">/); assert.match(page, /ownOnly = \(v: KeptReport \| null\) => \(v\?\.right === "view" \? null : v\)/);
+  assert.match(page, /onDraft=\{\(s, v\) => here\?\.onDraft\(s, ownOnly\(v\) \?\? theirs\)\}/); assert.match(page, /here\.onKeep\(spec as AppSpec, whole\(\) \?\? theirs\)/); assert.match(page, /here\.onDraft\(partsChanged \? spec as AppSpec : null, whole\(\) \?\? theirs\)/); assert.match(page, /after1\.current = \{ spec: s, saved: ownOnly\(v\) \}/); assert.match(old, /disabled=\{!saved\}[^\n]*?<b>History<\/b>/);
+});

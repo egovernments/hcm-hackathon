@@ -3,9 +3,10 @@
 import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Crumbs, Dialog, Loading, Problem, useRead } from "./bits.tsx";
+import { Crumbs, Loading, Problem, useRead } from "./bits.tsx";
 import { type Filled, type Plan, before, filledIn, forChat, stepOf } from "./fill.ts";
-import { DAYS, Refused, cap, datesText, get, lastly, howOften, list, longDay, low, often, outside, post, unsaved, type Channel, type Dates, type Saved, type Section, type Send, type Setup, type Spec, type Titles, type When } from "./net.ts";
+import { DAYS, Refused, cap, datesText, get, lastly, howOften, list, longDay, low, often, outside, post, unsaved, type Channel, type Dates, type Saved, type Section, type Send, type Setup, type Spec, type When } from "./net.ts";
+import { Message, PartnerTitles, ReadOnly, SaveAs } from "./pieces.tsx";
 import { Preview } from "./preview.tsx";
 import { AddPart, Parts } from "./parts.tsx";
 import { ToSuperset } from "./superset.tsx";
@@ -63,7 +64,7 @@ export function SetUp({ id, look, start }: { id: string; look?: boolean; start: 
 }
 
 /** An open report as main.tsx holds it: a saved one, an unfinished one, or one just started. What changes is kept as unfinished by itself. */
-type OpenHere = { start: AppSpec; savedStart: KeptReport | null; fresh: boolean; send?: boolean; draftId: string; onHome: () => void; onDraft: (s: AppSpec | null, saved: KeptReport | null) => void; onKeep: (s: AppSpec, saved: KeptReport | null) => void };
+type OpenHere = { start: AppSpec; savedStart: KeptReport | null; fresh: boolean; send?: boolean; draftId: string; onHome: () => void; onDraft: (s: AppSpec | null, saved: KeptReport | null) => void; onKeep: (s: AppSpec, saved: KeptReport | null) => void; /** The report as it was shared, beside the unfinished work, which stays. */ onOriginal?: () => void };
 /** The one page to change a report on. Whoever may not set reports up gets what they always had. */
 export function EditReport(o: OpenHere) {
   const kept = o.savedStart?.where === "service" ? o.savedStart : null, { d, e, again } = useRead<Setup>(kept ? `setup?report=${encodeURIComponent(kept.id)}` : `setup?loose=1&campaign=${encodeURIComponent(o.start.campaign)}`);
@@ -87,7 +88,9 @@ function Open({ d, look, pick, anew, here }: { d: Setup; look: boolean; pick: (c
   /** What the person picked themselves. The part marked at the start only shows its buttons: the chat and "Add a Section" don't go by it. */
   const setSel = (id: string | null) => { setBegun(null); setSel1(id); }, chosen = sel === begun ? null : sel;
   /** The saved report under the changes, for the way back, and since when they are there if they were there on opening. */
-  const base = useRef<Spec | null>(here?.savedStart && d.saved ? ((here.start === here.savedStart.spec ? d.spec : here.savedStart.spec) as Spec) : null), [found] = useState(() => (base.current && texts(d.spec) !== texts(base.current) ? { at: drafts.get(here!.draftId)?.at ?? null } : null));
+  /** Somebody else's report, open here to read: More Settings shows its history, as before, and work on it stays tied to it. It never becomes the one that is saved over. Kept for the whole visit. */
+  const [theirs] = useState(() => (here?.savedStart?.right === "view" ? here.savedStart : null)), ownOnly = (v: KeptReport | null) => (v?.right === "view" ? null : v);
+  const base = useRef<Spec | null>(here?.savedStart && (d.saved || (theirs && drafts.get(here.draftId))) ? ((here.start === here.savedStart.spec ? d.spec : here.savedStart.spec) as Spec) : null), [found] = useState(() => (base.current && texts(d.spec) !== texts(base.current) ? { at: drafts.get(here!.draftId)?.at ?? null } : null));
   const lastSaved = useRef(d.saved ? planned(d).last : 0);
   const share1 = [...plan.to, ...(plan.partner ? ["role:partner"] : [])], ask = JSON.stringify([saved?.id, plan.when, plan.last, share1]);
   useEffect(() => { // when the first one goes, in the sharing service's own words
@@ -105,8 +108,8 @@ function Open({ d, look, pick, anew, here }: { d: Setup; look: boolean; pick: (c
   useEffect(() => { if (!d.can.may) return; const f = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (!(e.ctrlKey || e.metaKey) || e.altKey || (k !== "z" && k !== "y") || (e.target as Element).closest?.("input, textarea, select, [role=dialog], dialog")) return; e.preventDefault(); (k === "y" || e.shiftKey ? hands.current.redo : hands.current.undo)(); }; addEventListener("keydown", f); return () => removeEventListener("keydown", f); }, []);
   const take = (p: Plan) => { setPlan(p); setMsg(null); };
   /** Kept as unfinished with every change, and no longer once it is saved. */
-  const whole = (): KeptReport | null => (saved ? { ...here?.savedStart, id: saved.id, version: saved.version, title: spec.title, spec: spec as AppSpec, where: "service", right: here?.savedStart?.right ?? "own", versions: [], template: false, updatedAt: "" } as KeptReport : null);
-  useEffect(() => { if (!here) return; here.onKeep(spec as AppSpec, whole()); if (partsChanged ? past.length + later.length : saved) here.onDraft(partsChanged ? spec as AppSpec : null, whole()); }, [asIs, kept, saved]);
+  const whole = (): KeptReport | null => (saved ? { ...(theirs ? {} : here?.savedStart ?? {}), id: saved.id, version: saved.version, title: spec.title, spec: spec as AppSpec, where: "service", right: theirs ? "own" : here?.savedStart?.right ?? "own", versions: [], template: false, updatedAt: "" } as KeptReport : null);
+  useEffect(() => { if (!here) return; here.onKeep(spec as AppSpec, whole() ?? theirs); if (partsChanged ? past.length + later.length : saved) here.onDraft(partsChanged ? spec as AppSpec : null, whole() ?? theirs); }, [asIs, kept, saved]);
   /** Layout, ideas, borrowing, history and downloads: the same report, over this page, and back as one step. */
   const [deep, setDeep] = useState<{ spec: AppSpec; saved: KeptReport | null } | null>(null), after1 = useRef<{ spec: AppSpec; saved: KeptReport | null } | null>(null);
   const up = () => { const x = after1.current; setDeep(null); after1.current = null; if (!x) return; if (x.saved && x.saved.version !== saved?.version) { setSaved({ id: x.saved.id, version: x.saved.version } as Saved); setKept(texts(x.saved.spec as Spec)); base.current = x.saved.spec as Spec; } if (JSON.stringify(x.spec) !== JSON.stringify(deep?.spec)) change(x.spec as Spec); };
@@ -166,14 +169,15 @@ function Open({ d, look, pick, anew, here }: { d: Setup; look: boolean; pick: (c
   const now = plan.when.type === "once", order = parts.map((p) => p.id), why = useParts(spec, dates, tab === "check"), about = tab === "check" ? mark : sel, go = (t: "setup" | "check") => { setTab(t); scrollTo(0, 0); };
   const Tab = ({ k, n, t, s }: { k: "setup" | "check"; n: number; t: string; s: string }) => <button role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls="desk" tabIndex={tab === k ? 0 : -1} onClick={() => go(k)} onKeyDown={(e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { const o = k === "setup" ? "check" : "setup"; go(o); document.getElementById(`tab-${o}`)?.focus(); } }}><span class="mk" aria-hidden="true">{n}</span><span><b>{t}</b><small>{s}</small></span></button>;
   return <>
-    {deep && createPortal(<OldEditor key="more" within start={deep.spec} savedStart={deep.saved} fresh={false} draftId={here?.draftId ?? "more"} onHome={up} onDraft={(s, v) => here?.onDraft(s, v)} onKeep={(s, v) => { after1.current = { spec: s, saved: v }; if (!here && texts(s as Spec) !== kept) unsaved.current = true; }} />, document.getElementById("main")!)}
+    {deep && createPortal(<OldEditor key="more" within start={deep.spec} savedStart={deep.saved} fresh={false} draftId={here?.draftId ?? "more"} onHome={up} onDraft={(s, v) => here?.onDraft(s, ownOnly(v) ?? theirs)} onKeep={(s, v) => { after1.current = { spec: s, saved: ownOnly(v) }; if (!here && texts(s as Spec) !== kept) unsaved.current = true; }} />, document.getElementById("main")!)}
     <div class="page1" hidden={!!deep}>
     <div class="head"><Crumbs at={[["Home", "#/home"], here ? ["Reports", "#/reports"] : ["Templates", "#/templates"], [d.type.title || spec.title]]} />
       <div class="dg-row su-top"><h1 class="dg-title" tabIndex={-1}>{d.type.title || spec.title}</h1><p class="q">{[d.type.answers, ...d.can.limits].join(" ")}</p></div></div>
     {!d.can.may && <div class="dg-alert"><strong>You can look, but not change</strong><p>{d.can.why}</p></div>}
     {msg && <div class="dg-alert" data-kind={msg.kind} role={msg.kind === "error" ? "alert" : "status"}><strong>{msg.text}</strong>{msg.more && <details><summary>{msg.more[0]}</summary><ul>{msg.more.slice(1).map((m) => <li>{m}</li>)}</ul></details>}{msg.link && <a class="dg-link" href={msg.link} target="_blank" rel="noreferrer">Open the test email</a>}{msg.page && <a class="dg-link" href={msg.page} target="_blank" rel="noreferrer">Open the report as a page</a>}</div>}
-    {here?.savedStart?.right === "view" && !saved && <p class="q su-theirs">Shared by {here.savedStart.by ?? here.savedStart.owner ?? "a colleague"}. Saving makes your own report.</p>}
-    {found && saved && partsChanged && <Unsaved at={found.at} back={d.can.may && base.current ? () => { if (confirm("Go back to the saved version? Your unsaved changes are taken out. Undo brings them back while this page is open.")) change(base.current!); } : undefined} />}
+    {theirs && !saved && <p class="q su-theirs">Shared by {theirs.by ?? theirs.owner ?? "a colleague"}. Saving makes your own report.</p>}
+    {found && (saved ? partsChanged : theirs && asIs !== texts(base.current!)) && <Unsaved at={found.at} shared={!saved} back={!saved ? here!.onOriginal : d.can.may && base.current ? () => { if (confirm("Go back to the saved version? Your unsaved changes are taken out. Undo brings them back while this page is open.")) change(base.current!); } : undefined} />}
+    {spec.audience === "partner" && !d.can.partnerOnly && !d.quiet && <p class="q su-theirs">This is the partner version. Partners get fewer parts than the internal version, some under other titles. {pack && "More Settings shows which are left out and leads to the internal version."}</p>}
     {!deep && !d.quiet && <DraftLine spec={spec as AppSpec} first={d.can.may && JSON.stringify(plan) !== was ? "Save who gets it and when first. Then update the report." : undefined} />}
     {!deep && !d.quiet && pack && ownWords(pack, spec as AppSpec) && <OwnWords spec={spec as AppSpec} go={(id) => { go("setup"); setCol(1); setSel(id); }} />}
     <div class="folder"><div class="su-tabs"><div role="tablist" aria-label="Set up, then check"><Tab k="setup" n={1} t="Setup" s="Sections, recipients and timing" /><Tab k="check" n={2} t="Validate" s="Check where each number comes from" /></div><div class="dg-row dg-push topr"><label class="dg-field camp"><span class="dg-label">Campaign</span><select class="dg-input" value={d.campaign} onChange={(e) => { if (changed && !confirm("Leave without saving your changes?")) { e.currentTarget.value = d.campaign; return; } pick(e.currentTarget.value); }}>{d.campaigns.map((c) => <option value={c.id}>{c.label}</option>)}</select></label>
@@ -199,7 +203,7 @@ function Open({ d, look, pick, anew, here }: { d: Setup; look: boolean; pick: (c
       </section>
     </div></div>
     {d.can.may && <div class="dg-actionbar"><p class="sum" role="status">{here && saved && partsChanged && `Changed since version ${saved.version}. `}{sentNow && !busy ? <><b>{sentNow}</b> To send it again, change the report or who gets it.</> : mute && !changed ? <><b>This is set to {mute}, which isn't connected, so nothing is sent.</b> Save to send it by email instead.</> : nobody ? <><b>{!saved ? "Not saved yet." : now ? "Not sent yet." : "Not scheduled yet."}</b> Nothing is sent until you {now ? "send" : "schedule"} it.</> : <>{!live && !now && "Not scheduled yet. "}<b>{often(plan.when)}, by email {as(linkOnly(plan, d.me.id) ? ["link"] : plan.formats)},</b> to {list(names)}{!now && plan.when.endsOn && `, until ${longDay(plan.when.endsOn)}`}.</>}{changed || !live ? "" : upNext([...sends.own, ...sends.partner].filter((s) => s.when.type !== "once"), longDay)}{!nobody && !(sentNow && !busy) && linkOnly(plan, d.me.id) && ` ${LINK_NOW}`}{isDraft && saved && !d.quiet && <> <button type="button" class="dg-link" disabled={!!busy} onClick={dropDraft}>{busy === "drop" ? "Deleting" : "Delete Draft"}</button></>}</p>
-      <div class="su-acts">{pack && !d.quiet && <button class="dg-btn dg-btn-text" disabled={!!busy} onClick={() => { editing.pick(null); setDeep({ spec: own.withPlan(pack, spec as AppSpec, plan.last), saved: whole() }); scrollTo(0, 0); }}>More Settings</button>}{d.can.superset && !d.quiet && parts.length > 0 && <button class="dg-btn dg-btn-text" disabled={!!busy} onClick={() => (live && changed ? setMsg({ kind: "info", text: "Save your changes first. Then you can open the report in Superset." }) : keepFor() && setSup(true))}>Open in Superset</button>}{!live && !d.quiet && <button class="dg-btn" disabled={!!busy} onClick={draft}>{busy === "draft" ? "Saving" : "Save as Draft"}</button>}
+      <div class="su-acts">{pack && !d.quiet && <button class="dg-btn dg-btn-text" disabled={!!busy} onClick={() => { editing.pick(null); setDeep({ spec: own.withPlan(pack, spec as AppSpec, plan.last), saved: whole() ?? theirs }); scrollTo(0, 0); }}>More Settings</button>}{d.can.superset && !d.quiet && parts.length > 0 && <button class="dg-btn dg-btn-text" disabled={!!busy} onClick={() => (live && changed ? setMsg({ kind: "info", text: "Save your changes first. Then you can open the report in Superset." }) : keepFor() && setSup(true))}>Open in Superset</button>}{!live && !d.quiet && <button class="dg-btn" disabled={!!busy} onClick={draft}>{busy === "draft" ? "Saving" : "Save as Draft"}</button>}
         {now && sentNow && !busy ? <a class="dg-btn dg-btn-primary" href="#/reports">Back to Reports</a> : now ? <button class="dg-btn dg-btn-primary" disabled={!!busy || d.closed || (!!plan.when.date && !changed)} onClick={once}>{plan.when.date ? (busy === "save" ? "Saving" : "Schedule Report") : busy === "save" ? "Sending" : "Send Report"}</button>
           : <button class="dg-btn dg-btn-primary" disabled={!!busy || d.closed || (live && !changed && !mute)} onClick={save}>{busy === "save" ? "Saving" : live ? "Save Changes" : "Schedule Report"}</button>}</div></div>}
     {sup && <ToSuperset draft={!live} had={saved} body={() => ({ ...body(), changed: partsChanged || plan.last !== lastSaved.current })} kept={kept1} onClose={() => setSup(false)} />}
@@ -210,19 +214,6 @@ function Open({ d, look, pick, anew, here }: { d: Setup; look: boolean; pick: (c
 }
 
 const nameOf = (d: Setup, k: string) => d.names.find((x) => x.key === k)?.label ?? d.groups.find((x) => x.key === k)?.label ?? d.sends.flatMap((s) => s.to.map((x, i) => [x, s.toWords[i]!] as const)).find(([x]) => x === k)?.[1] ?? k;
-function Message({ c, id, onClose }: { c: Channel; id: string; onClose: () => void }) {
-  const { d, e, again } = useRead<{ text: string; notice: string }>(`message?report=${encodeURIComponent(id)}&channel=${c.key}`);
-  return <Dialog title={`${c.label} message, preview only`} onClose={onClose}>{e ? <Problem e={e} again={again} /> : !d ? <Loading what="Writing the message" /> : <><p class="say pre">{d.text}</p><p class="q">{d.notice} It is made from the report as last saved.{!outside.value && " The link works only on our private network."}</p></>}</Dialog>;
-}
-/** One question for all titles, in the sharing service's words. Nothing ticked means partners see the usual names. */
-function PartnerTitles({ spec, yes, set }: { spec: Spec; yes: string[]; set: (l: string[]) => void }) {
-  const [t, setT] = useState<Titles | null>(null), [e, setE] = useState(""), key = JSON.stringify([spec.title, spec.sections]);
-  useEffect(() => { const c = new AbortController(), w = setTimeout(() => post<Titles>("titles", { spec }, c.signal).then((x) => { setT(x); setE(""); }, (x) => x.name !== "AbortError" && setE(x.message)), 300); return () => { clearTimeout(w); c.abort(); }; }, [key]);
-  if (e) return <p class="sub" role="alert">{e} Until this works, partners see the usual titles.</p>;
-  if (!t || (!t.titles.length && !t.notShown.length)) return null;
-  return <fieldset class="sub">{t.question && <legend>{t.question}</legend>}{t.titles.map((x) => <label class="ck"><input type="checkbox" checked={yes.includes(x.title)} onChange={() => set(yes.includes(x.title) ? yes.filter((y) => y !== x.title) : [...yes, x.title])} /><span>{x.title}<small>If not ticked, they see “{x.instead}”</small></span></label>)}
-    {t.notShown.map((x) => <p>{x.why} They see “{x.instead}”.</p>)}</fieldset>;
-}
 const STEPS = ["Recipient", "Cadence", "Channel"];
 function Who({ d, spec, note, plan, saved, take, step, go, check, test, busy }: { d: Setup; spec: Spec; note: string | null; plan: Plan; saved: Saved | null; take: (p: Plan) => void; step: number; go: (n: number) => void; check: () => void; test: () => void; busy: string }) {
   const w = plan.when, when = (x: Partial<When>) => take({ ...plan, when: { ...w, ...x } }), once = w.type === "once", h = useRef<HTMLHeadingElement>(null), first = useRef(true), [message, setMessage] = useState<Channel | null>(null);
@@ -271,14 +262,3 @@ function Channels({ d, plan, take, saved, open }: { d: Setup; plan: Plan; take: 
       {on && !links && many && plan.formats.length > 1 && <p class="note">{plan.formats.length} formats. They go together in one email.</p>}
       {!on && (saved ? <button type="button" class="dg-link small" onClick={() => open(c!)}>See the message</button> : <small>You can see the message once this report is saved.</small>)}</div>; })}<a class="dg-link" href="#/integrations">Open Integrations</a></>;
 }
-/** What is in the report now, as a template of the person's own. The open report stays as it is. */
-function SaveAs({ d, spec, onClose }: { d: Setup; spec: Spec; onClose: () => void }) {
-  const [title, setTitle] = useState(`${d.type.title || spec.title}, my version`.slice(0, 80)), [question, setQuestion] = useState((d.type.answers || spec.subtitle || "").slice(0, 160)), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [made, setMade] = useState("");
-  const make = async (e: Event) => { e.preventDefault(); if (busy) return; if (!title.trim() || !question.trim()) return setErr("Give it a name and the question it answers."); setBusy(true); setErr(""); try { setMade((await post<{ id: string }>("type", { title, question, spec })).id); } catch (x) { setErr((x as Error).message); } setBusy(false); };
-  return <Dialog title="Save as template" onClose={onClose}>{made ? <><p role="status">“{title}” is saved. Only you can see it.</p><a class="dg-btn l" href={`#/setup/${made}`}>Open the Template</a></> : <form class="dlg" onSubmit={make}>
-    <p class="q">A template keeps the sections, not who gets the report or when. It works for any campaign and dates.</p>
-    <label class="dg-field"><span class="dg-label">Name</span><input class="dg-input" maxLength={80} value={title} onInput={(e) => setTitle(e.currentTarget.value)} /></label>
-    <label class="dg-field"><span class="dg-label">The question it answers</span><input class="dg-input" maxLength={160} value={question} onInput={(e) => setQuestion(e.currentTarget.value)} /></label>
-    {err && <p class="bad" role="alert">{err}</p>}<button class="dg-btn dg-btn-primary l" disabled={busy}>{busy ? "Saving" : "Save Template"}</button></form>}</Dialog>;
-}
-const ReadOnly = ({ sends }: { sends: Send[] }) => <><h2 class="dg-h3">Who gets it, and when</h2>{sends.some((s) => s.active) ? sends.filter((s) => s.active).map((s) => <p>{howOften(s)}, to {list(s.toWords.map(low))}</p>) : <p class="q">You have not been given a schedule for this report.</p>}</>;

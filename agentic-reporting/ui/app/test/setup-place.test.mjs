@@ -8,3 +8,7 @@ test("somebody with one district never reads that a report is about all areas", 
   const all = { sections: [part(), part()] }, one = { area: { code: "S|D", label: "D" } }; assert.equal(placeFor(all, one), "D"); assert.equal(placeFor(all, { area: { code: "S|D" } }), "D");
   assert.equal(placeFor(all, { area: { code: "*", label: "All areas" } }), ""); assert.equal(placeFor({ sections: [part("S", "D"), part("S")] }, one), null);
 });
+test("a district's report opened by somebody from one of its wards names the ward, whose figures they see", () => { // seen on 24 December 2026: the district's name above a ward's figures
+  const spec = { sections: [part("S", "D"), part("S", "D")] }, ward = { area: { code: "S|D|W", label: "W ward, D" } }; assert.equal(placeFor(spec, ward), "W ward, D"); assert.equal(placeFor({ sections: [{ query: { filters: [{ dimension: "lga", op: "eq", value: "D" }] } }] }, ward), "W ward, D");
+  assert.equal(placeFor(spec, { area: { code: "S|D", label: "D" } }), "D"); assert.equal(placeFor(spec, { area: { code: "S", label: "S" } }), "D", "from above it stays the report's place"); assert.equal(placeFor(spec, { area: { code: "S|Other|W", label: "x" } }), "D"); assert.equal(placeFor(spec, { area: { code: "*" } }), "D");
+});

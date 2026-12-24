@@ -91,5 +91,5 @@ export function PdfDesk({ spec, shown, stale, sel, open, pick, begin, run, add, 
         <div className={`row${tiles ? " tiles" : ""}${r ? "" : " now"}`}>{r?.left && <div style={{ flex: `0 0 ${r.left.w * 100}%` }}><div style={{ width: `${100 / r.left.w}%` }}>{Cut({ p: r.left })}</div></div>}{ids.map((id) => <Part key={id} id={id} />)}{r?.right && <div style={{ flex: `0 0 ${r.right.w * 100}%` }}><div style={{ width: `${100 / r.right.w}%` }}>{Cut({ p: r.right })}</div></div>}</div></div>; })}
       {lay.rest.map((p, k) => <div key={`r${k}`} title={p.edge ? undefined : "Written by the system from what is in the report"}>{Cut({ p })}</div>)}
     </div></div></div>{mark}
-    {hidden.length > 0 && <p className="q">Not on these pages: {hidden.map((s) => s.title || "Untitled part").join(", ")}. {hidden.length === 1 ? "It has" : "They have"} nothing to show for these dates or this reader.</p>}</>;
+    {hidden.length > 0 && <p className="q">Not on these pages: {hidden.map((s) => s.title || "Untitled part").join(", ")}. {spec.audience === "partner" ? "Partners don't get them, or get them under another title." : `${hidden.length === 1 ? "It has" : "They have"} nothing to show for these dates or this reader.`}</p>}</>;
 }
