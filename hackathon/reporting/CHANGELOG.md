@@ -26,11 +26,6 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Fixed: area names and headings fell back to codes when a report had many areas, because one label query was too long for the store. The default `REPORT_LOCALIZATION_BATCH_SIZE` is now 200.
 - Fixed: an area type with no wording headed its column with the code; it now reads as words.
 
-### Report file values
-- CSV and PDF files show percentages with two decimals; coordinates are not rounded.
-- Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
-- Excel columns fit their content, and decimals such as coordinates show up to six decimals.
-
 ### Report file names and PDF heading
 - File names carry the campaign's name and the date of the request instead of the campaign's id.
 - A PDF says under its title which campaign, areas, filters and date it covers, on every part.
