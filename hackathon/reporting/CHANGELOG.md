@@ -6,6 +6,7 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Insights for every campaign with a finished report
 - `/internal/insights/_refresh` no longer needs `tenantId`. Without it, the service refreshes every campaign that has at least one completed report run.
+- The report service refreshes those campaigns one by one; a campaign that fails is logged and the others go on. A report run that completes refreshes the insights of its own campaign in the background, without delaying or failing the run.
 
 ### The submission says how each outcome is met
 - `SUBMISSION.md` has a table of the use case outcomes: what is met, what is partly met and what was done instead. It also names Portuguese among the screen languages.

@@ -3,9 +3,12 @@ package org.egov.hcm.report;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -28,6 +31,7 @@ import java.util.zip.ZipInputStream;
 import org.dhatim.fastexcel.reader.ReadableWorkbook;
 import org.dhatim.fastexcel.reader.Row;
 import org.egov.hcm.report.core.export.ExportSettings;
+import org.egov.hcm.report.core.insight.InsightRefresher;
 import org.egov.hcm.report.core.scope.TestScopes;
 import org.egov.hcm.report.error.ReportException;
 import org.egov.hcm.report.model.ErrorCode;
@@ -70,6 +74,9 @@ class ReportExecuteTests extends ReportFixture {
 
     @MockitoBean
     LocalizationPort localization;
+
+    @MockitoBean
+    InsightRefresher insights;
 
     @BeforeEach
     void roles() {
@@ -357,6 +364,20 @@ class ReportExecuteTests extends ReportFixture {
         assertThat(run.failureCode()).isEqualTo("ANALYTICS_UNAVAILABLE");
         assertThat(run.retryable()).isTrue();
         assertThat(run.failureReason()).isEqualTo("Report data is not available right now.");
+    }
+
+    @Test
+    void aCompletedRunRefreshesTheInsightsOfItsCampaignAndAFailedOneDoesNot() throws Exception {
+        doThrow(new IllegalStateException("down")).when(insights).refresh(any(), any(), any());
+        assertThat(executed(DISTRICT, spec()).status()).isEqualTo("COMPLETED");
+        verify(insights, timeout(5000)).refresh("tenant.a", "CTX-A", null);
+
+        clearInvocations(insights);
+        doReturn(List.of()).when(directory).roles(any(), any());
+        String denied = create(DISTRICT, spec());
+        execute(denied);
+        assertThat(finished(denied).status()).isEqualTo("FAILED");
+        verify(insights, after(500).never()).refresh(any(), any(), any());
     }
 
     @Test

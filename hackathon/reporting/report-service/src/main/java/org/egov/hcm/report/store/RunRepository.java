@@ -60,6 +60,9 @@ public class RunRepository {
             Instant createdFrom, Instant createdTo, int limit, int offset) {
     }
 
+    public record Campaign(String tenantId, String contextId) {
+    }
+
     public record Usage(String templateCode, int runs) {
     }
 
@@ -134,6 +137,11 @@ public class RunRepository {
         return jdbc.sql("SELECT * FROM report_run WHERE status = 'QUEUED' "
                         + "AND updated_at < now() - make_interval(secs => CAST(:seconds AS double precision)) ORDER BY updated_at, id LIMIT :limit")
                 .param("seconds", seconds).param("limit", limit).query(this::map).list();
+    }
+
+    public List<Campaign> reportedCampaigns() {
+        return jdbc.sql("SELECT DISTINCT tenant_id, context_id FROM report_run WHERE status = 'COMPLETED' ORDER BY tenant_id, context_id")
+                .query((rs, row) -> new Campaign(rs.getString("tenant_id"), rs.getString("context_id"))).list();
     }
 
     public Page<Run> search(Query q) {

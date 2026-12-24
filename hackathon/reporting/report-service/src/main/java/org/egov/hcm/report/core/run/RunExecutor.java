@@ -42,6 +42,7 @@ import org.egov.hcm.report.core.export.ReportWriter;
 import org.egov.hcm.report.core.export.ReportWriter.Options;
 import org.egov.hcm.report.core.export.ReportWriters;
 import org.egov.hcm.report.core.export.ZipPackager;
+import org.egov.hcm.report.core.insight.InsightRefresher;
 import org.egov.hcm.report.core.query.OutputColumn;
 import org.egov.hcm.report.core.query.Query;
 import org.egov.hcm.report.core.query.QueryBuilder;
@@ -116,6 +117,7 @@ public class RunExecutor {
     private final RunNotifier notifier;
     private final SummaryWording wording;
     private final SummarySettings summary;
+    private final InsightRefresher insights;
     private final Semaphore slots;
     private final ScheduledExecutorService heartbeats = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("run-heartbeat").factory());
@@ -124,7 +126,8 @@ public class RunExecutor {
             UserDirectoryPort directory, QueryBuilder builder, AnalyticsStorePort store, ReportWriters writers,
             ExportSettings export, ExportTemp temp, FileStorePort files, ConfigPort config,
             ObjectProvider<LocalizationPort> localization, ErrorCatalogue catalogue, RunSettings settings, JsonMapper json,
-            RunNotifier notifier, SummaryWording wording, SummarySettings summary) {
+            RunNotifier notifier, SummaryWording wording, SummarySettings summary, InsightRefresher insights) {
+        this.insights = insights;
         this.wording = wording;
         this.summary = summary;
         this.notifier = notifier;
@@ -267,12 +270,25 @@ public class RunExecutor {
             completed = runs.complete(run.id(), run.tenantId(), watch.attempt, stored, rows,
                     summarizer.summary(rows, labels, () -> coverage(spec)).map(wording::reword).<JsonNode>map(json::valueToTree).orElse(null), Instant.now());
             log.info("run={} completed={} rows={} files={}", run.id(), completed, rows, stored.size());
+            if (completed) {
+                refreshInsights(run);
+            }
         } finally {
             if (!completed) {
                 stored.forEach(file -> quietly(run, () -> files.delete(run.tenantId(), file.storeRef())));
             }
             quietly(run, () -> temp.delete(dir));
         }
+    }
+
+    private void refreshInsights(Run run) {
+        Thread.startVirtualThread(() -> {
+            try {
+                insights.refresh(run.tenantId(), run.contextId(), null);
+            } catch (RuntimeException e) {
+                log.warn("run={} insights not refreshed cause={}", run.id(), e.getClass().getSimpleName());
+            }
+        });
     }
 
     private static void quietly(Run run, Runnable cleanup) {
