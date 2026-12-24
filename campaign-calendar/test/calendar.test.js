@@ -442,7 +442,7 @@ test("an AI assistant can ask what is coming and check dates, and gets clear err
   const use = async (name, args) => (await ask("tools/call", { name, arguments: args })).result;
   assert.equal((await ask("initialize", {})).result.serverInfo.name, "campaign-calendar");
   const listing = (await ask("tools/list")).result.tools, step = listing.find((x) => x.name === "run_plan").inputSchema.properties.steps.items.properties;
-  assert.equal(listing.length, 5);
+  assert.equal(listing.length, 7);
   // mcp.js is one file on its own, so its list of steps must be kept the same as the engine's
   assert.deepEqual([step.check.enum.toSorted(), step.measure.enum, step.for_each.enum], [CHECKS.filter((x) => x !== "campaign").sort(), MEASURES, GROUPS]);
   assert.deepEqual(Object.keys(step).sort(), Object.keys(STEP_FIELDS).filter((x) => x !== "item").sort());
@@ -469,6 +469,16 @@ test("an AI assistant can ask what is coming and check dates, and gets clear err
   assert.deepEqual([moving.count, moving.clashes.filter((x) => /date change was agreed/.test(x.state)).length], [before.count, 1]); // open until the dates move
   assert.equal((await decide("dismissed")).count, before.count - 1);
   assert.ok(!JSON.stringify(await tool("list_open_clashes", {})).includes(store.workers()[0].name));
+  // An open alert is part of every answer about the district. The message stays with signed-in organisations
+  assert.deepEqual((await tool("emergency_alerts", {})).alerts, []);
+  assert.equal((await cell("POST", "/api/emergencies", { kind: "outbreak", title: "Suspected cholera", message: "Private words", districts: ["DEMO_ASHWATI"] })).status, 200);
+  const alarm = await tool("emergency_alerts", { district: "Ashwati" });
+  assert.deepEqual([alarm.alerts[0].title, alarm.alerts[0].districts], ["Suspected cholera", ["Ashwati"]]);
+  assert.match((await tool("find_free_dates", { district: "Ashwati" })).answer, /^Emergency alert: Suspected cholera in Ashwati/);
+  assert.match((await tool("check_dates", { district: "Ashwati", category: "Polio", start: "2027-01-22", end: "2027-01-24" })).warning, /Suspected cholera/);
+  assert.equal((await tool("whats_coming", { district: "Ashwati" })).emergencies.length, 1);
+  assert.doesNotMatch(JSON.stringify([alarm, await tool("run_plan", { steps: [{ check: "emergencies" }] })]), /Private words/);
+  assert.match((await tool("run_plan", { steps: [{ check: "missed" }] })).answers[0].text, /^Sign in/);
   assert.equal((await ask("nope")).error.code, -32601);
 });
 
@@ -932,6 +942,43 @@ test("a query runs on a copy that holds only public data, and can do nothing els
   }
   assert.equal((await runQuery("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) AS c FROM n", tables)).error, "The query took too long");
   assert.equal((await runQuery("SELECT json_extract('{}', name) AS x FROM campaigns", tables)).error, "The query failed while it was running"); // SQLite would quote the name
+});
+
+test("Ask AI tells each person only the results they may see, and whether a campaign really runs", async (t) => {
+  const { client, signedIn, store } = await start(t), forms = (...checks) => ({ forms: checks.map((c) => ({ kind: "checks", checks: [c] })) });
+  const id = (name) => store.all("SELECT id FROM orgs WHERE name = ?", name)[0].id, trustId = id("Child Health Trust"), netId = id("Malaria Relief Network");
+  const add = (org, key, x) => store.addPastResult(org, key, { key, category: "Polio", district: "DEMO_ASHWATI", start: "2026-06-01", end: "2026-06-05", target: 1000, reached: 437, cause: "transport", ...x });
+  add(netId, "p1", { missed: "Brick kilns", worked: "Radio call", shared: 1 });
+  add(netId, "p2", { district: "DEMO_SAGARA", missed: "Hidden valley", note: "Private note", shared: 0 });
+  const ask = async (who, ...checks) => JSON.stringify((await who("POST", "/api/ask/run", forms(...checks))).json.replies), both = [{ check: "results" }, { check: "missed" }];
+  const trust = await signedIn("Child Health Trust"), net = await signedIn("Malaria Relief Network"), cell = await signedIn("State Coordination Cell");
+  const guest = await ask(client(), ...both);
+  assert.doesNotMatch(guest, /Brick|Hidden|Private|437|43\.7|Malaria Relief/);
+  assert.match(guest, /Sign in/);
+  const own = await ask(net, ...both);
+  assert.match(own, /Brick kilns.*Hidden valley|Hidden valley.*Brick kilns/);
+  assert.match(own, /44% reached/);
+  const all = await ask(cell, ...both);
+  assert.match(all, /Malaria Relief Network/);
+  assert.match(all, /Hidden valley/);
+  const other = await ask(trust, ...both);
+  assert.doesNotMatch(other, /Hidden|Private|44%|437/);
+  if (store.unverified().has(trustId)) assert.match(other, /must be verified/); else assert.match(other, /"level":"many"/);
+  // Asking by name does not reveal whose lesson it is
+  assert.doesNotMatch(await ask(trust, { check: "results", category: "Polio", organisation: "Malaria Relief Network" }), /Radio call|"level":"many"/);
+});
+
+test("a campaign runs only once its start is confirmed", () => {
+  const now = { ...sample, today: "2027-02-04" }, run = (check) => replyTo(readForm({ kind: "checks", checks: [check] }, now), now);
+  const running = run({ check: "coming", progress: "running" });
+  assert.deepEqual(running.answers[0].rows.map((r) => r.ids[0]), ["d"]);
+  assert.match(running.answers[0].text, /1 more should have started, but the organisation has not confirmed it/);
+  assert.equal(running.next[0].label, "Which starts are not confirmed?");
+  assert.deepEqual(replyTo(running.next[0].form, now).answers[0].rows.map((r) => r.ids[0]), ["c"]);
+  // Planning in a district with an open alert starts with the warning, also while adding a campaign
+  assert.match(run({ check: "free", district: "Ashwati" }).answers[0].text, /^Emergency alert: Suspected cholera in Ashwati/);
+  assert.match(replyTo(readForm({ kind: "add", campaign: { category: "Polio", districts: ["Ashwati"] } }, now), now).note, /Suspected cholera/);
+  assert.equal(replyTo(readForm({ kind: "add", campaign: { category: "Polio", districts: ["Kaveri"] } }, now), now).note, undefined);
 });
 
 test("a query that fails is written again, and Claude is never told what was found", async () => {
@@ -1767,6 +1814,12 @@ test("with a confirmed email, one click follows a district", async (t) => {
 const ics = (...events) => ["BEGIN:VCALENDAR", "VERSION:2.0", ...events.flatMap((e) => ["BEGIN:VEVENT", ...Object.entries(e).map(([k, v]) => `${k}:${v}`.replace(/^(\S+?;\S+?):/, "$1:")), "BEGIN:VALARM", "DESCRIPTION:Reminder", "END:VALARM", "END:VEVENT"]), "END:VCALENDAR", ""].join("\r\n");
 const allDay = (UID, SUMMARY, from, until, more = {}) => ({ UID, SUMMARY, "DTSTART;VALUE=DATE": from, "DTEND;VALUE=DATE": until, ...more });
 
+test("an event in Bellary North is not also in Bellary", () => {
+  const districts = [{ code: "A", name: "Bellary" }, { code: "B", name: "Bellary North" }], placesOf = (LOCATION) => readEvents(ics(allDay("1", "Polio", "20270112", "20270114", { LOCATION })), { timeZone: "Asia/Kolkata", districts, findDistrict: (n) => districts.find((d) => d.name === n)?.code ?? null })[0].districts;
+  assert.deepEqual(placesOf("Bellary North"), ["B"]);
+  assert.deepEqual(placesOf("Bellary"), ["A"]);
+  assert.deepEqual(placesOf("Bellary North and Bellary").sort(), ["A", "B"]);
+});
 test("events are read with the right days, and only real days count", () => {
   const districts = [{ code: "A", name: "Bellary" }, { code: "B", name: "Bengaluru" }], read = (...events) => readEvents(ics(...events), { timeZone: "Asia/Kolkata", districts, findDistrict: (n) => districts.find((d) => d.name === n)?.code ?? null });
   const days = (e) => { const [x] = read({ UID: "1", SUMMARY: "Polio", ...e }); return [x.start, x.end]; };
@@ -2295,4 +2348,166 @@ test("every week of the month is equally tall, and together they fit the window"
     assert.ok(lanes >= 1 && bar >= least && bar <= most && dates + lanes * bar <= height + 0.01);
   }
   assert.deepEqual([365, 660].map((all) => equalWeeks(5, all, dates, least, most).lanes), [2, 4]); // a small laptop, a large screen
+});
+
+test("an emergency alert reaches a district once, stays in sight until it ends, and only coordinators send it", async (t) => {
+  const { store, inbox, client, signedIn } = await start(t), cell = await signedIn("State Coordination Cell"), trust = await signedIn("Child Health Trust"), guest = client();
+  const district = "DEMO_BELUR", body = { kind: "outbreak", title: "Suspected  cholera", districts: [district], message: "Report to the district office today." };
+  for (const [call, status] of [[guest, 401], [trust, 403]]) for (const path of ["", "/reach", "/x/end"]) assert.equal((await call("POST", `/api/emergencies${path}`, body)).status, status);
+  for (const wrong of [{ kind: "war" }, { title: " " }, { message: "" }, { districts: [] }, { districts: ["NOWHERE"] }]) assert.equal((await cell("POST", "/api/emergencies", { ...body, ...wrong })).status, 400);
+  const here = store.workers().filter((w) => w.district === district);
+  assert.ok(here.length > 1);
+  store.run("UPDATE workers SET email = 'worker@example.org' WHERE id IN (?, ?)", here[0].id, here[1].id); // two people, one shared address
+  const trustId = store.one("SELECT id FROM orgs WHERE name = 'Child Health Trust'").id;
+  store.follow("trust@example.org", `org:${trustId}`); store.follow("officer@example.org", district); store.follow("WORKER@example.org", district); store.follow("elsewhere@example.org", "DEMO_SAGARA");
+  const reach = await cell("POST", "/api/emergencies/reach", { districts: [district] });
+  assert.deepEqual([reach.json.workers, reach.json.workersWithEmail, reach.json.addresses, reach.json.organisations.includes("Child Health Trust"), reach.text.includes("@")], [here.length, 2, 3, true, false]);
+  inbox.length = 0;
+  const sent = (await cell("POST", "/api/emergencies", body)).json, mail = inbox.filter((m) => /^EMERGENCY/.test(m.subject));
+  assert.deepEqual([sent.workers, sent.emailed, sent.failed], [here.length, 3, 0]);
+  assert.deepEqual(mail.map((m) => m.to).sort(), ["officer@example.org", "trust@example.org", "worker@example.org"]);
+  assert.equal(mail[0].subject, "EMERGENCY: Suspected cholera, Belur North");
+  assert.match(mail.find((m) => m.to === "trust@example.org").text, /You have a campaign there soon[\s\S]*Vitamin A round 1/);
+  assert.doesNotMatch(mail.find((m) => m.to === "worker@example.org").text, /You have a campaign/);
+  assert.equal((await cell("POST", "/api/emergencies", body)).status, 409);
+  const seen = async (call) => (await call("GET", "/api/bootstrap")).json.emergencies[0];
+  assert.deepEqual([(await seen(guest)).title, (await seen(guest)).message, (await seen(trust)).message, (await seen(trust)).workers, (await seen(cell)).workers], ["Suspected cholera", undefined, body.message, undefined, here.length]);
+  assert.equal((await trust("POST", `/api/emergencies/${sent.id}/end`, {})).status, 403);
+  inbox.length = 0;
+  assert.equal((await cell("POST", `/api/emergencies/${sent.id}/end`, { tell: true })).json.emailed, 3);
+  assert.match(inbox[0].subject, /^Over: Suspected cholera/);
+  assert.equal(await seen(guest), undefined);
+  assert.equal((await cell("POST", `/api/emergencies/${sent.id}/end`, {})).status, 404);
+});
+
+test("the notice is on top only for those it concerns, and an organisation can close it for itself", async (t) => {
+  const { store, client, signedIn } = await start(t), cell = await signedIn("State Coordination Cell"), trust = await signedIn("Child Health Trust"), network = await signedIn("Malaria Relief Network"), guest = client();
+  const own = (await trust("POST", "/api/campaigns", { ...CAMPAIGN, districts: ["DEMO_KAVERI"], start: "2027-01-10", end: "2027-01-12" })).json, far = await network("POST", "/api/campaigns", { ...CAMPAIGN, name: "Far away", districts: ["DEMO_KAVERI"], start: "2027-06-10", end: "2027-06-12" });
+  assert.equal(far.status, 200);
+  store.run("UPDATE campaigns SET status = 'cancelled' WHERE org_id IN (SELECT id FROM orgs WHERE role = 'partner') AND name NOT IN ('Far away', 'New round')");
+  const { id } = (await cell("POST", "/api/emergencies", { kind: "flood", title: "Flood", districts: ["DEMO_KAVERI"], message: "Stay safe" })).json;
+  const top = async (call) => (await call("GET", "/api/bootstrap")).json.emergencies[0].onTop, all = async () => [await top(cell), await top(trust), await top(network), await top(guest)];
+  assert.deepEqual(await all(), [true, true, false, false]); // the other campaign starts too late to matter
+  for (const [call, status] of [[guest, 401], [cell, 400]]) assert.equal((await call("POST", `/api/emergencies/${id}/close`, {})).status, status);
+  assert.equal((await trust("POST", `/api/emergencies/${id}/close`, {})).status, 200);
+  assert.deepEqual(await all(), [true, false, false, false]);
+  const change = (body, call = cell) => call("POST", `/api/emergencies/${id}/change`, body);
+  assert.deepEqual([(await change({ message: "x" }, trust)).status, (await change({})).status, (await change({ until: "2026-12-21" })).status, (await change({ until: "2028-01-01" })).status, (await change({ message: " " })).status], [403, 400, 400, 400, 400]);
+  assert.equal((await change({ until: "2026-12-30" })).status, 200);
+  assert.equal(await top(trust), false); // an earlier last day is no news
+  assert.equal((await change({ until: "2027-01-20" })).status, 200);
+  assert.equal(await top(trust), true);
+  const campaign = store.campaigns().find((x) => x.name === CAMPAIGN.name && x.org === "Child Health Trust");
+  assert.equal((await trust("PUT", `/api/campaigns/${campaign.id}`, { ...CAMPAIGN, districts: ["DEMO_KAVERI"], start: "2027-01-10", end: "2027-01-12", status: "cancelled" })).status, 200);
+  assert.equal(await top(trust), false);
+  assert.ok(own);
+});
+
+test("an alert goes away on its last day, after a reminder, and the news that it is over reaches everyone who was warned", async (t) => {
+  const { store, inbox, signedIn } = await start(t), cell = await signedIn("State Coordination Cell");
+  const orgId = (name) => store.one("SELECT id FROM orgs WHERE name = ?", name).id;
+  store.run("INSERT INTO subscribers (id, email, district, token, confirmed) VALUES ('t','trust@example.org',?,'tt',1), ('s','cell@example.org',?,'ts',1)", `org:${orgId("Child Health Trust")}`, `org:${orgId("State Coordination Cell")}`);
+  store.follow("officer@example.org", "DEMO_SAGARA");
+  const send = (body = {}) => cell("POST", "/api/emergencies", { kind: "outbreak", title: "Suspected cholera", districts: ["DEMO_BELUR"], message: "Report today", ...body }), to = (word) => inbox.filter((m) => m.subject.startsWith(word)).map((m) => m.to).sort();
+  for (const until of ["2026-12-21", "2027-03-23", "soon", ""]) assert.equal((await send({ until })).status, 400);
+  const { id } = (await send()).json, open = () => store.emergencies("2026-12-22")[0];
+  assert.deepEqual([open().until, to("EMERGENCY")], ["2027-01-05", ["trust@example.org"]]);
+  assert.deepEqual([store.emergencies("2027-01-05").length, store.emergencies("2027-01-06").length], [1, 0]);
+  // More districts: only whoever is new gets the alert. A new message: those already warned, when the coordinator wants it
+  const reach = (await cell("POST", "/api/emergencies/reach", { id, districts: ["DEMO_SAGARA"] })).json;
+  assert.deepEqual(reach, { fresh: 1, told: 1 });
+  inbox.length = 0;
+  assert.equal((await cell("POST", `/api/emergencies/${id}/change`, { districts: ["DEMO_SAGARA"], message: "Boil water", tell: true })).json.emailed, 2);
+  assert.deepEqual([to("EMERGENCY:"), to("EMERGENCY, new message"), open().districts], [["officer@example.org"], ["trust@example.org"], ["DEMO_BELUR", "DEMO_SAGARA"]]);
+  // Someone who cancelled every campaign since was still warned, so hears that it is over
+  store.run("UPDATE campaigns SET status = 'cancelled' WHERE org_id = ?", orgId("Child Health Trust"));
+  inbox.length = 0;
+  assert.equal((await cell("POST", `/api/emergencies/${id}/end`, { tell: true })).json.emailed, 2);
+  assert.deepEqual(to("Over"), ["officer@example.org", "trust@example.org"]);
+  assert.equal(store.all("SELECT * FROM emergency_told").length, 0);
+  // The reminder: a day later than the 22nd, two days before the last day, once
+  const later = (day) => createNotifier({ store, mailer: { sendMail: async (m) => { inbox.push(m); } }, from: "c@example.org", publicUrl: "http://localhost", windowDays: 7, today: () => day });
+  await send({ title: "Flood", until: "2026-12-28" });
+  await send({ title: "Storm", until: "2026-12-23" }); // chosen a moment ago, so nobody is reminded
+  await later("2026-12-22").run();
+  await later("2026-12-25").remindEmergencies();
+  assert.equal(to("Still an emergency").length, 0);
+  await later("2026-12-26").run(); await later("2026-12-27").remindEmergencies();
+  assert.deepEqual(to("Still an emergency"), ["cell@example.org"]);
+  assert.match(inbox.find((m) => /^Still an emergency\? Flood shows until 28 Dec 2026/.test(m.subject)).text, /does not mean that the emergency is over/);
+  await later("2026-12-29").remindEmergencies();
+  assert.equal(store.all("SELECT * FROM emergency_told").length, 0);
+});
+
+test("districts keep their names when HCM sends only codes", () => {
+  const store = openStore(":memory:"), read = () => store.districts().map((d) => [d.code, d.name, d.state]);
+  store.saveDistricts([{ code: "D1", name: "D1", state: "S" }]);
+  store.saveDistricts([{ code: "D1", name: "Ashwati", state: "West" }]);
+  store.saveDistricts([{ code: "D1", name: "D1", state: "S" }]);
+  assert.deepEqual(read(), [["D1", "Ashwati", "West"]]);
+  store.saveDistricts([{ code: "D1", name: "Ashwati Town", state: "West" }]);
+  assert.deepEqual(read(), [["D1", "Ashwati Town", "West"]]);
+});
+
+test("alerts from before the last day existed get two weeks", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "calendar-")), file = path.join(dir, "old.db");
+  try {
+    const old = openStore(file);
+    old.addEmergency({ kind: "flood", title: "Flood", districts: ["D1"], message: "m", by: "Cell", until: "2027-01-01" });
+    ["until", "changed", "reminded"].forEach((name) => old.run(`ALTER TABLE emergencies DROP COLUMN ${name}`));
+    const [e] = openStore(file).emergencies("2020-01-01");
+    assert.ok(Math.abs(Date.parse(e.until) - Date.now() - 14 * 86400000) < 2 * 86400000);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("an emergency alert still shows when email is off", async (t) => {
+  const { signedIn } = await start(t, { mail: false }), cell = await signedIn("State Coordination Cell");
+  const r = await cell("POST", "/api/emergencies", { kind: "flood", title: "Flood", districts: ["DEMO_SAGARA"], message: "Stay safe" });
+  assert.deepEqual([r.status, r.json.emailed, r.json.failed], [200, 0, 0]);
+  assert.equal((await cell("GET", "/api/bootstrap")).json.emergencies.length, 1);
+});
+
+/* ---------- moved dates and the report ---------- */
+const addDay = (day, n) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10);
+
+test("moved dates are kept with their reason, and only the owner and coordinators see them", async (t) => {
+  const { store, client, signedIn } = await start(t), cell = await signedIn("State Coordination Cell"), trust = await signedIn("Child Health Trust"), network = await signedIn("Malaria Relief Network"), guest = client();
+  const { id } = (await trust("POST", "/api/campaigns", CAMPAIGN)).json, seen = async (call, x = id) => (await call("GET", "/api/campaigns")).json.campaigns.find((c) => c.id === x).moves;
+  const move = (n, moveReason) => trust("PUT", `/api/campaigns/${id}`, { ...CAMPAIGN, start: addDay(CAMPAIGN.start, n), end: addDay(CAMPAIGN.end, n), moveReason });
+  await move(5, "Vaccines arrive late"); await move(6);
+  const [only, ...rest] = await seen(trust);
+  assert.deepEqual([rest.length, only.from, only.to, only.reason], [0, ["2027-03-01", "2027-03-04"], ["2027-03-07", "2027-03-10"], "Vaccines arrive late"]);
+  assert.equal((await seen(cell)).length, 1);
+  for (const call of [guest, network]) assert.equal(await seen(call), undefined);
+  await move(0); // a mistake, taken back at once
+  assert.equal(await seen(trust), undefined);
+  await move(5, "Vaccines arrive late");
+  store.run("UPDATE date_changes SET at = at - 7200000");
+  await move(9, "Elections");
+  assert.deepEqual((await seen(trust)).map((m) => m.reason), ["Vaccines arrive late", "Elections"]);
+  const hcm = store.campaigns().find((x) => x.source === "HCM");
+  store.saveCampaign(hcm.orgId, { ...hcm, start: addDay(hcm.start, 9), end: addDay(hcm.end, 9) }); // HCM is read, with new dates
+  assert.deepEqual((await seen(cell, hcm.id))[0].from, [hcm.start, hcm.end]);
+});
+
+test("a finished campaign has a report, for its organisation and coordinators only", async (t) => {
+  const { store, client, signedIn } = await start(t), cell = await signedIn("State Coordination Cell"), trust = await signedIn("Child Health Trust"), network = await signedIn("Malaria Relief Network");
+  const { id } = (await trust("POST", "/api/campaigns", { ...CAMPAIGN, name: "Old round", start: "2026-11-02", end: "2026-11-05", status: "completed" })).json, report = (call, x = id) => call("GET", `/api/campaigns/${x}/report`);
+  await trust("POST", `/api/campaigns/${id}/results`, { rows: [{ district: "DEMO_SAGARA", target: 800, reached: 600, missed: "Hill villages" }], cause: "transport", note: "No cars", worked: "Market posts", shared: 0 });
+  const { json } = await report(trust);
+  assert.deepEqual([json.outcome.percent, json.outcome.rows[0].cover, json.cause, json.worked, json.first], [75, null, "Transport", "Market posts", ["2026-11-02", "2026-11-05"]]);
+  for (const [call, status] of [[cell, 200], [network, 403], [client(), 401]]) assert.equal((await report(call)).status, status);
+  const next = (await trust("POST", "/api/campaigns", CAMPAIGN)).json.id;
+  assert.equal((await report(trust, next)).status, 409);
+  store.run("UPDATE past_results SET covered_by = ? WHERE campaign_id = ?", next, id);
+  assert.equal((await report(trust)).json.outcome.rows[0].cover.id, next);
+});
+
+test("the special search holds date changes only for those who may see them", async (t) => {
+  const { client, signedIn } = await start(t, { readQuestion: async () => ({ kind: "search" }), writeQuery: async () => ({ possible: "yes", sql: "SELECT c.name, d.reason FROM campaigns c LEFT JOIN date_changes d USING (campaign_id) WHERE c.name = 'New round'", meaning: "Moved" }) });
+  const trust = await signedIn("Child Health Trust"), network = await signedIn("Malaria Relief Network"), { id } = (await trust("POST", "/api/campaigns", CAMPAIGN)).json;
+  await trust("PUT", `/api/campaigns/${id}`, { ...CAMPAIGN, end: "2027-03-06", moveReason: "Heavy rain" });
+  const cells = async (call) => (await call("POST", "/api/ask", { question: "Why did the new round move?" })).text;
+  assert.match(await cells(trust), /Heavy rain/);
+  for (const call of [client(), network]) assert.doesNotMatch(await cells(call), /Heavy rain/);
 });
