@@ -10,6 +10,7 @@ import { USE_MOCK, apiBase } from "../../services/http.js";
 import { areaShort, isoDay } from "../../utils/format.js";
 import { FINAL_STATUSES, PAGE_SIZE } from "../../utils/constants.js";
 import { isOver } from "../../utils/analysis.js";
+import { rulesOn } from "../../utils/campaigns.js";
 import { groupWithRights, isReported, withRights } from "../../utils/rights.js";
 
 export const keys = {
@@ -311,6 +312,19 @@ export function useCampaignToday(tz, enabled = true) {
   if (!enabled) return "";
   const at = now || metrics.data?.asOf || (metrics.isPending ? null : Date.now());
   return at ? isoDay(at, tz) : "";
+}
+
+/**
+ * Whether the user may change rules now: { canEdit, locked, note, isPending }. Only a campaign manager may, and not on
+ * the days of the campaign (`locked`). Pending until the campaign's day is known.
+ */
+export function useRuleRights(me, tz) {
+  const manager = !!me.permissions?.editRules;
+  const dated = manager && !!(me.campaign?.startDate || me.campaign?.endDate);
+  const today = useCampaignToday(me.campaign?.tz || tz, dated);
+  if (dated && !today) return { canEdit: false, locked: false, note: null, isPending: true };
+  const { locked, note } = manager ? rulesOn(me.campaign, today, tz) : { locked: false, note: null };
+  return { canEdit: manager && !locked, locked, note, isPending: false };
 }
 
 /**

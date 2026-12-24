@@ -329,8 +329,8 @@ function currentUser() {
 }
 /** The campaign of this login. Every day of data is made for the first campaign's day, and moved back for an earlier one: see mockRequest. */
 function campaign() {
-  const { campaignNumber: id, campaignName: name } = CAMPAIGNS.find((c) => c.running && c.campaignNumber === sessionParts()[1]) || CAMPAIGNS[0];
-  return { ...CAMPAIGN, id, name };
+  const { campaignNumber: id, campaignName: name, startDate, endDate } = CAMPAIGNS.find((c) => c.running && c.campaignNumber === sessionParts()[1]) || CAMPAIGNS[0];
+  return { ...CAMPAIGN, id, name, ...daysMoved({ startDate, endDate }, DAYS_BACK[id]) };
 }
 const daysBack = () => DAYS_BACK[campaign().id] ?? 0;
 function requireUser() {
@@ -340,6 +340,11 @@ function requireUser() {
 }
 function requireManager(user) {
   if (user.role !== "CAMPAIGN_MANAGER") fail(403, "NOT_AUTHORIZED", "Only a campaign manager can do this.");
+}
+/** From the campaign's first day to its last nobody changes a rule. The engine sends no dates yet, so its mock has no such days. */
+function requireRulesOpen() {
+  const { startDate, endDate } = campaign();
+  if (!ENGINE && db.now >= startDate && db.now <= endDate) fail(400, "CAMPAIGN_RUNNING", "The rules cannot change while the campaign runs.");
 }
 const inAreas = (user, areaPath) => user.areas.some((p) => areaPath.startsWith(p));
 const canSee = (user, f) => f.released && inAreas(user, f.areaPath);
@@ -905,6 +910,7 @@ function addVersion(r, proposedBy) {
 
 function createRule(user, r) {
   requireManager(user);
+  requireRulesOpen();
   checkRule(r, { needReason: true });
   const current = currentOf(r.id);
   if (db.rules.has(r.id)) {
@@ -940,6 +946,7 @@ function preview(user, r) {
 
 function decideRule(user, body) {
   requireManager(user);
+  requireRulesOpen();
   const key = body.Rule || {};
   const w = body.workflow || {};
   const missing = [];

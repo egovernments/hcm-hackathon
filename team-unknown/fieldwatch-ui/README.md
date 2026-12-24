@@ -164,7 +164,8 @@ The day is 12 June 2026 (synthetic, shown in IST). The full mock opens at 11:00
 with some flags already handled. Use **Play** in the replay bar to run the
 clock (up to 15 campaign minutes per second); escalations and new flags arrive
 as it runs. **Reset day** goes back to 05:00. Samuel Mensah also has round 1 of
-the campaign, 9 to 13 May 2026, which is already over. The engine-calls mock starts with
+the campaign, 9 to 13 May 2026, which is already over. Rules can change only before a campaign's
+first day and after its last, so round 2 shows them read-only and round 1 can be changed. The engine-calls mock starts with
 the whole day processed. Both mocks have the rules of the engine's
 `rules.yaml`. R-DUP-01 and R-STRENGTH-01 are on, but the sample day has no repeats.
 

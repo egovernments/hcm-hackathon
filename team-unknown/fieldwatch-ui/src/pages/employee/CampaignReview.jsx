@@ -10,7 +10,7 @@ import { Link } from "react-router-dom";
 import { AiTag, Button, Card, ErrorState, Loader, Notice, SeverityTag } from "../../components/ui.jsx";
 import { CampaignCard } from "../../components/Analysis.jsx";
 import { useSession } from "../../components/Shell.jsx";
-import { isMissing, useAnalysis, useAreas, useMetrics, useReplay, useRuleDrafts, useRules, useSignals, useSummary } from "../../hooks/fieldwatch/index.js";
+import { isMissing, useAnalysis, useAreas, useMetrics, useReplay, useRuleDrafts, useRuleRights, useRules, useSignals, useSummary } from "../../hooks/fieldwatch/index.js";
 import { RULE_INFO } from "../../utils/constants.js";
 import { formatDateTime, formatDuration, formatPct, plural, ruleChanges } from "../../utils/format.js";
 import {
@@ -156,6 +156,8 @@ const nameOf = (r) => r.title || RULE_INFO[r.ruleId]?.title || "Unnamed rule";
 const STEP_ORDER = ["off", "check", "keep", "few"];
 
 function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
+  const { me, tz } = useSession();
+  const { locked } = useRuleRights(me, tz);
   const used = rows.filter((r) => r.flags > 0);
   // The rules to do something about come first. One with too few decisions has nothing to say yet, unless a draft waits.
   const isShort = (r) => nextStep(r).key === "few" && !pendingOf(r.ruleId);
@@ -179,7 +181,7 @@ function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
         <Link className="fw-small fw-noprint" to="/rules">Open the rules</Link>
       </Head>
       <p className="fw-small fw-muted">
-        Suggestions only; you decide on the Rules page. From {formatPct(CHECK_FROM, 0)} false alarms: check the threshold. From {formatPct(OFF_FROM, 0)}: consider turning the rule off.
+        Suggestions only; you decide on the Rules page{locked && ", once the campaign is over"}. From {formatPct(CHECK_FROM, 0)} false alarms: check the threshold. From {formatPct(OFF_FROM, 0)}: consider turning the rule off.
       </p>
       {used.length === 0 ? (
         <p className="fw-muted fw-small">No rule raised a flag in your areas.</p>
@@ -215,7 +217,7 @@ function RuleReview({ rows, pendingOf, haveReasons, asOf }) {
                     <td>
                       <span className={`fw-tag fw-step ${step.key}`}>{step.label}</span>
                       <div className="fw-small fw-muted">{step.hint}</div>
-                      {pending && <div className="fw-small"><DraftText {...pending} /> <Link className="fw-noprint" to="/rules">Decide on the Rules page</Link></div>}
+                      {pending && <div className="fw-small"><DraftText {...pending} /> <Link className="fw-noprint" to="/rules">{locked ? "See it" : "Decide"} on the Rules page</Link></div>}
                     </td>
                   </tr>
                 );

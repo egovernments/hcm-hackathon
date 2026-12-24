@@ -1,5 +1,5 @@
 // The mock's rule calls, as the contract has them: drafts, switching on,
-// stale drafts and who may change a rule. All records here are made up.
+// stale drafts, and who may change a rule and when. All records here are made up.
 import { beforeEach, expect, test } from "vitest";
 import { as, call } from "./mockCall.js";
 
@@ -10,7 +10,8 @@ const draftOf = (rule, fields) => {
   return { ...body, basedOnVersion: rule.version, ...fields };
 };
 
-beforeEach(() => as("cm-samuel"));
+// Round 1 is over, so its rules can change.
+beforeEach(() => as("cm-samuel@CMP-SEED-6"));
 
 test("with no criteria the search gives the version of each rule that runs or is paused", async () => {
   const { id, version } = await current("R-COUNT-01");
@@ -60,6 +61,18 @@ test("only a campaign manager changes a rule", async () => {
   await expect(call("/rule/v1/_create", { Rule: draftOf(runs, { reason: "x" }) })).rejects.toMatchObject({ status: 403, code: "NOT_AUTHORIZED" });
   await expect(call("/rule/v1/_update", { Rule: { id: runs.id, version: runs.version }, workflow: { action: "PAUSE", comments: "x" } }))
     .rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
+});
+
+test("while the campaign runs a manager changes no rule either", async () => {
+  as("cm-samuel");
+  const { startDate, endDate, day } = (await call("/supervisor/v1/_search")).Supervisor.campaign;
+  expect([startDate, endDate].map((ms) => new Date(ms).toISOString())).toEqual(["2026-06-09T18:30:00.000Z", "2026-06-14T18:29:59.000Z"]);
+  expect(day).toBe("2026-06-12");
+  const runs = await current("R-HOURS-01");
+  await expect(call("/rule/v1/_create", { Rule: draftOf(runs, { reason: "x" }) })).rejects.toMatchObject({ status: 400, code: "CAMPAIGN_RUNNING" });
+  await expect(call("/rule/v1/_update", { Rule: { id: runs.id, version: runs.version }, workflow: { action: "PAUSE", comments: "x" } }))
+    .rejects.toMatchObject({ code: "CAMPAIGN_RUNNING" });
+  expect(await current("R-HOURS-01")).toMatchObject({ status: "ACTIVE", version: runs.version });
 });
 
 test("the signal catalog gives each rule's ranges", async () => {
