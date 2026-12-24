@@ -138,7 +138,7 @@ class ReportExecuteTests extends ReportFixture {
         assertThat(run.writtenRows()).isEqualTo(3);
         assertThat(run.workflowRunId()).isEqualTo("report__" + run.id());
         assertThat(run.files()).singleElement().satisfies(f -> {
-            assertThat(f.fileName()).matches("BENEFICIARY_LIST_CTX-A_\\d{4}-\\d{2}-\\d{2}_BND_DISTRICT_A1\\.csv");
+            assertThat(f.fileName()).matches("Beneficiary_list_CTX-A_District_One_\\d{4}-\\d{2}-\\d{2}\\.csv");
             assertThat(f.rows()).isEqualTo(3);
         });
         String csv = new String(content(run, 0), StandardCharsets.UTF_8);
@@ -229,18 +229,34 @@ class ReportExecuteTests extends ReportFixture {
         doReturn(TestScopes.named("Synthetic: campaign / 1", TestScopes.of("tenant.a", "CTX-A", config.role(NATIONAL).orElseThrow(),
                 "ITN", 2, "BND_PROVINCE_A1"))).when(scopes).resolve(any(), any());
         doReturn(Map.of("BND_PROVINCE_A1", "Province One")).when(localization).labels(anyString(), any(), any());
-        Run run = executed(NATIONAL, spec("templateCode", "ITN_DISTRIBUTION_COVERAGE_BY_SITE", "format", "PDF",
+        Run run = executed(NATIONAL, spec("templateCode", "ITN_DISTRIBUTION_COVERAGE_BY_SITE", "format", "PDF", "timezone", "Africa/Maputo",
                 "filters", Map.of("date_range", Map.of("from", "2026-03-01", "to", "2026-04-30")),
                 "sheets", List.of(Map.of("key", "bednet_aggregation_results", "columns",
                         List.of("boundary", "household_distributed", "pct_household_distributed"),
                         "rowFilter", Map.of("column", "pct_household_distributed", "op", "GE", "value", 50)))));
         assertThat(run.failureCode()).isNull();
-        String day = run.createdAt().atZone(java.time.ZoneId.of(run.timezone() == null ? "UTC" : run.timezone())).toLocalDate().toString();
-        assertThat(run.files().getFirst().fileName()).contains("_Synthetic_campaign_1_" + day + "_BND_PROVINCE_A1").doesNotContain("CTX-A");
+        String day = run.createdAt().atZone(java.time.ZoneId.of("Africa/Maputo")).toLocalDate().toString();
+        assertThat(run.files().getFirst().fileName()).endsWith("_Synthetic_campaign_1_Province_One_" + day + ".pdf").doesNotContain("CTX-A", "ITN_");
         try (PdfReader pdf = new PdfReader(content(run, 0))) {
             assertThat(new PdfTextExtractor(pdf).getTextFromPage(1).replaceAll("\\s+", " ")).contains("Campaign: Synthetic: campaign / 1",
-                    "Boundary: Province One", "Date range: 2026-03-01 – 2026-04-30", "Pct household distributed ≥ 50", "Created time: " + day);
+                    "Boundary: Province One", "Date range: 2026-03-01 – 2026-04-30", "Pct household distributed ≥ 50", "Created time: " + day, "(Africa/Maputo)");
         }
+    }
+
+    @Test
+    void aFileNameUsesTheLanguageOfTheReportAndLeavesOutAnAreaWithNoName() throws Exception {
+        doReturn(Map.of("HCM_REPORT_BENEFICIARY_LIST_TITLE", "Lista de beneficiários")).when(localization).labels(anyString(), any(), any());
+        assertThat(executed(DISTRICT, spec()).files().getFirst().fileName())
+                .matches("Lista_de_beneficiários_CTX-A_\\d{4}-\\d{2}-\\d{2}\\.csv");
+        Run split = executed(NATIONAL, spec("sheets", List.of(Map.of("key", "data", "columns", List.of("boundary", "cycle"), "splitBy", "boundary"))));
+        assertThat(split.failureCode()).isNull();
+        List<String> names = new java.util.ArrayList<>();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(content(split, 0)))) {
+            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                names.add(entry.getName());
+            }
+        }
+        assertThat(names).hasSizeGreaterThan(1).allSatisfy(name -> assertThat(name).startsWith("Lista_de_beneficiários_").doesNotContain("BND_"));
     }
 
     @Test

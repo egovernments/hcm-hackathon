@@ -4,6 +4,21 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Pinned headers
+- The tabs, the filters with search and "New report", and the column names stay in view while the reports scroll. On a phone only the tabs stay.
+
+### More room for the reports
+- The title, campaign, dates, "Older reports" and notifications share one row, and "Needs attention" is one line that opens and closes. The browser remembers the choice.
+
+### Keyboard and greeting fixes
+- Fixed: Escape did not close the chat window. Over a report opened from the chat it still closes only the report.
+- Fixed: closing a report window or the chat lost the keyboard's place. It goes back to what opened the window, or to the chat when that is gone.
+- Fixed: the greeting covered report buttons until it was dismissed. It folds away into the chat button when the user scrolls, presses Escape or leaves it alone; the button then shows a "1", and the chat still has the greeting and its choices.
+- Fixed: Tab left an open report window for the page behind it.
+- Fixed: answering a question of the chat lost the keyboard's place. It goes to the message box.
+### Findings panel fixes
+- Fixed: a finding about a lower area could not be dismissed ("no longer available"). An area outside the user's own is still refused.
+- Fixed: the "Stock to watch" sentence stayed in English on a French or Portuguese screen.
 ### Keyboard and contrast
 - Fixed: "Create a report" could not be reached with the keyboard. The arrow keys, Home and End move between the tabs, and "New report" takes the keyboard along.
 - Fixed: the file type and template choices did not show where the keyboard is.
@@ -80,6 +95,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Where no alert or schedule can be set, the screen says why.
 - Fixed: the schedule form was emptied when the service rejected it.
 - Run again opens a form with the last run's area and dates and asks for a file type, then runs now or schedules. A large report is no longer accepted on the user's behalf.
+- Fixed: the share form of a report just created could not be closed, and a second one appeared.
+- Fixed: a report that needs the Cycle column was refused without a reason. The screen now says what to change, in the user's language.
+- Fixed: scheduled reports showed DAILY or ONCE; they now say how often in the user's language.
+- Fixed: an old error stayed on screen after the next action worked.
 ### Report wording in three languages
 - Column headings, sheet names, report titles, summaries and the chat's answers have English, French and Portuguese wording in the service (`messages/`). Wording from HCM still comes first.
 - A preview gives each column its heading in the language of the report (`label`), which the screen uses when HCM has no wording. Filter names and listed values have wording too.
@@ -129,6 +148,12 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ### Chat: one step at a time
 - The chat no longer picks Excel by itself: until the user names a file type, its buttons carry the types to choose from (`formats`).
+- A chat opens with an insight about the areas below when there is none for the user's own area.
+- Fixed: "Which area has the lowest coverage?" named the user's whole area when only one area lies directly below the top. The next level with several areas is compared; the same holds for the highest.
+- A question about progress is answered with the overall coverage.
+- A report without rows, a very large report and a refusal each come with choices for what to do next. `REPORT_CHAT_LEVEL_TRIES` caps the search for an area type that has rows.
+- "Who has not synced their device?" is offered for the report of unsynced devices.
+- The chat's own sentences are in English, French and Portuguese.
 - A preview offers two actions at most: create it, and schedule it (or save it as a template when the role cannot schedule).
 
 ### Chat: past reports by asking
@@ -164,6 +189,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - CSV and PDF files show percentages with two decimals; coordinates are not rounded.
 - Date-times inside a list cell read `yyyy-MM-dd HH:mm` in the report's timezone.
 - Excel columns fit their content, and decimals such as coordinates show up to six decimals.
+
+### File names in words, time zone in files
+- File names held template and area codes. They now read report title, campaign, area names and date, in the report's language. An area with no name is left out.
+- Fixed: files showed times in UTC while the screen showed local time. The screen now sends the user's time zone with every preview and report, also when one runs again, and the PDF heading names the zone.
 
 ### Readable report headings
 - Files no longer show message codes as column headings or sheet names when a message is missing.

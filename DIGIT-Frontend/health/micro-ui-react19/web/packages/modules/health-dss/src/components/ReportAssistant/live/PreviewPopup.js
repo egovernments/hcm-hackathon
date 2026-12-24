@@ -3,16 +3,23 @@ import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { RA } from "../../../configs/reportAssistant/keys";
+import { focusTarget } from "../../../services/reportAssistant/focus";
 
-/** A window over the page. Focus goes back to where it was when the window closes. */
+/** A window over the page. The page behind it is switched off until it closes; focus then goes back to where it was. */
 const PreviewPopup = ({ title, subtitle, onClose, children }) => {
   const { t } = useTranslation();
   const panel = useRef(null);
 
   useEffect(() => {
-    const before = document.activeElement;
+    const opener = document.activeElement;
+    const behind = [...document.body.children].filter((part) => !part.inert && !part.contains(panel.current));
+    const switchOff = (off) => behind.forEach((part) => (part.inert = off));
+    switchOff(true);
     panel.current.focus();
-    return () => before?.focus();
+    return () => {
+      switchOff(false);
+      focusTarget(opener, document)?.focus();
+    };
   }, []);
   useEffect(() => {
     const onKey = (event) => event.key === "Escape" && onClose();

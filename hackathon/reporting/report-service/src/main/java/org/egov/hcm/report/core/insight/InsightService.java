@@ -24,6 +24,7 @@ import org.egov.hcm.report.model.UsageInsight.WindowEnum;
 import org.egov.hcm.report.port.ConfigPort;
 import org.egov.hcm.report.store.InsightRepository;
 import org.egov.hcm.report.store.InsightRepository.Card;
+import org.egov.hcm.report.store.InsightRepository.Place;
 import org.egov.hcm.report.store.InsightRepository.Query;
 import org.egov.hcm.report.store.Page;
 import org.egov.hcm.report.store.RunRepository;
@@ -119,9 +120,10 @@ public class InsightService {
 
     private ResolvedScope scopeOf(Identity identity, UUID id) {
         try {
-            return resolver.resolve(identity, insights.contextOf(id, identity.tenantId()).orElseThrow(InsightService::notFound));
+            Place place = insights.placeOf(id, identity.tenantId()).orElseThrow(InsightService::notFound);
+            return resolver.narrow(resolver.resolve(identity, place.contextId()), List.of(place.boundaryCode()));
         } catch (ReportException e) {
-            throw e.code() == ErrorCode.SCOPE_DENIED ? notFound() : e;
+            throw e.code() == ErrorCode.SCOPE_DENIED || e.code() == ErrorCode.OUT_OF_SCOPE ? notFound() : e;
         }
     }
 

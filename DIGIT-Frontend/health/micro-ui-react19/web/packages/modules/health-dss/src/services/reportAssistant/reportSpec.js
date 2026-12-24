@@ -1,4 +1,5 @@
 /** What a report request is made of, and how the screen words the service's codes. */
+import { RA } from "../../configs/reportAssistant/keys";
 
 export const ACTIVE_STATUSES = ["QUEUED", "RUNNING"];
 
@@ -72,6 +73,13 @@ export const rerunSpec = (spec, { format, areaCode, from, to }) => {
   const kept = { ...others, ...((from || to) && { date_range: { ...(from && { from }), ...(to && { to }) } }) };
   return { ...rest, format, ...(codes?.length && { boundaryCodes: codes }), ...(Object.keys(kept).length && { filters: kept }) };
 };
+
+/**
+ * What to change in a report the service rejects as invalid, from the field it names. Its own
+ * description is in English and written for developers, so it is not shown.
+ */
+export const invalidSpecText = ({ field = "" } = {}) =>
+  /(^|\.)(filters\.cycle|sheets\[\d+\]\.columns)$/.test(field) ? RA.ERR_NEEDS_CYCLE : RA.ERR_CHOICES;
 
 /** The most rows the service puts in one file of this type; undefined when it names no limit. */
 export const rowLimitOf = (context, format) => context.limits?.rowLimits?.find((item) => item.format === format)?.rows;
