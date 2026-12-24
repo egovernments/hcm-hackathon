@@ -84,6 +84,8 @@ report:
     stock-days: ${REPORT_INSIGHTS_STOCK_DAYS:7}
     ended-days: ${REPORT_INSIGHTS_ENDED_DAYS:90}
     stale-after: ${REPORT_INSIGHTS_STALE_AFTER:PT36H}
+    min-users: ${REPORT_INSIGHTS_MIN_USERS:3}
+    usage-per-rule: ${REPORT_INSIGHTS_USAGE_PER_RULE:2}
   llm:
     api-key: ${ANTHROPIC_API_KEY:}
     base-url: ${REPORT_LLM_BASE_URL:}

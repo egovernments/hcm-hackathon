@@ -18,6 +18,16 @@ export const worthShowing = ({ rule, values = {} }) => rule !== "FORECAST_TO_TAR
 
 export const fill = (text, values) => text.replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
 
+/** What others ask for, worded in the screen's language; a report the screen has no name for is left out. */
+export const usageLines = (usage = [], names, t) =>
+  usage
+    .filter(({ rule, window, templateCode }) => RA[`USAGE_${rule}`] && RA[`USAGE_${window}`] && names[templateCode])
+    .map(({ rule, templateCode, window, runs }) => ({
+      key: `${rule}-${templateCode}`,
+      templateCode,
+      text: fill(t(RA[`USAGE_${rule}`]), { runs, report: names[templateCode], window: t(RA[`USAGE_${window}`]) }),
+    }));
+
 /**
  * A card's figure and sentence, worded here from its values so that they follow the screen's
  * language. A rule without wording of its own keeps the service's text.
