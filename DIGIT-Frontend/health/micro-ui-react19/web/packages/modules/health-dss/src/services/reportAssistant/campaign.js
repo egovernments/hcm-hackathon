@@ -1,9 +1,24 @@
 /** Which campaign the screen opens with, and the addresses that carry a campaign from page to page. */
 import { ReportError } from "./reportService";
 
+const PICKED = "contextId";
+
+/** The campaign an address asks for: the one picked on this page, and the number and name a link brought. */
+export const askedCampaign = (search) => {
+  const link = new URLSearchParams(search);
+  return { picked: link.get(PICKED), number: link.get("campaignNumber"), name: link.get("campaignName") };
+};
+
+/** The address with the user's pick, kept there so that a reload opens the same campaign. Two campaigns can share a number, so the id is kept. */
+export const withPicked = (search, contextId) => {
+  const link = new URLSearchParams(search);
+  link.set(PICKED, contextId);
+  return `?${link}`;
+};
+
 /**
  * The campaign the user picked here, else the one with the number a link brought, else the first.
- * A number that fits none gives none: the user then chooses, and is never shown another campaign's reports.
+ * An id or number that fits none gives none: the user then chooses, and is never shown another campaign's reports.
  */
 export const pickContext = (contexts, { picked, number }) => {
   if (picked) return contexts.find((item) => item.contextId === picked);

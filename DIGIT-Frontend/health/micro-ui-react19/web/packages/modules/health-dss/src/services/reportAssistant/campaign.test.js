@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { campaignLink, findReport, pickContext, withOpened } from "./campaign";
+import { askedCampaign, campaignLink, findReport, pickContext, withOpened, withPicked } from "./campaign";
 import { ReportError } from "./reportService";
 
 const contexts = [
@@ -23,6 +23,27 @@ test("without a number the first campaign opens, and the user's own pick always 
   expect(pickContext(contexts, { number: null })).toBe(contexts[0]);
   expect(pickContext(contexts, { picked: "root-a", number: "NUMBER-B" })).toBe(contexts[0]);
   expect(pickContext([], {})).toBeUndefined();
+});
+
+test("a reload opens the picked campaign, also when another one has the same number", () => {
+  const twins = [
+    { contextId: "root-a", campaignNumber: "NUMBER-A" },
+    { contextId: "root-b", campaignNumber: "NUMBER-A" },
+  ];
+  const address = withPicked("?campaignNumber=NUMBER-A&campaignName=A", "root-b");
+  expect(pickContext(twins, askedCampaign(address))).toBe(twins[1]);
+  expect(pickContext(twins, askedCampaign(withPicked(address, "root-a")))).toBe(twins[0]);
+});
+
+test("a picked campaign the user no longer has opens none, even with a number that fits", () => {
+  expect(pickContext(contexts, askedCampaign("?campaignNumber=NUMBER-A&contextId=root-old"))).toBeUndefined();
+});
+
+test("a plain link from another page wins over an earlier pick, and no link opens the first campaign", () => {
+  vi.stubGlobal("window", { contextPath: "ui" });
+  const link = campaignLink("report-assistant", "NUMBER-B", "B");
+  expect(pickContext(contexts, askedCampaign(link.slice(link.indexOf("?"))))).toBe(contexts[1]);
+  expect(pickContext(contexts, askedCampaign(""))).toBe(contexts[0]);
 });
 
 test("a link keeps any name readable and leaves out what is not known", () => {
