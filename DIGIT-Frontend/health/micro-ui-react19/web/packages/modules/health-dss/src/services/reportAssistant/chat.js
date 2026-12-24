@@ -25,6 +25,9 @@ export const isComplete = (action, values) =>
     return Boolean(values[key] || initial);
   });
 
+/** The newest reply with a report to show. A preview opens the report window when it names its template. */
+export const lastPreview = (lines) => [...lines].reverse().find(({ preview }) => preview?.spec?.templateCode);
+
 const MAX_BUTTONS = 3;
 
 /** Whether there are too many options to show each as a button. */
