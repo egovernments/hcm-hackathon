@@ -211,6 +211,48 @@
 .ra-hello.ra-chat-live {
   width: min(30rem, calc(100vw - 3rem));
   height: min(38rem, calc(100vh - 3rem));
+  max-width: calc(100vw - 3rem);
+  max-height: calc(100vh - 3rem);
+}
+.ra-chat-live header {
+  gap: 0.75rem;
+  padding-left: 1.75rem;
+}
+.ra-chat-live header h2 {
+  margin-right: auto;
+}
+.ra-chat-live header button:focus-visible,
+.ra .ra-resize:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+/* The window is held at its bottom right, so the corner to drag is the opposite one. */
+.ra .ra-resize {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.ra-resize::before {
+  content: "";
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid #fff;
+  border-width: 2px 0 0 2px;
+}
+@media (max-width: 640px) {
+  .ra .ra-resize {
+    display: none;
+  }
 }
 .ra-chat-live .ra-bubble {
   white-space: pre-wrap;

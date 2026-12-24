@@ -1,12 +1,14 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { RA } from "../../../configs/reportAssistant/keys";
 import { chosenFormat, lastPreview } from "../../../services/reportAssistant/chat";
+import { clampSize, LARGE, loadSize, saveSize } from "../../../services/reportAssistant/windowSize";
 import Choices from "../Choices";
 import ChatThread from "./ChatThread";
 import ChatWorkspace from "./ChatWorkspace";
 import PreviewPopup from "./PreviewPopup";
+import ResizeHandle from "./ResizeHandle";
 
 /**
  * The chat window on the report service's conversation API. The report choices stay on offer,
@@ -15,6 +17,14 @@ import PreviewPopup from "./PreviewPopup";
 const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGenerate, onSchedule, onAlert, onSave, onOpenReport, onClose }) => {
   const { t } = useTranslation();
   const { lines, suggestions, busy, error, open, send } = chat;
+  // None while the window has its normal size.
+  const [size, setSize] = useState(loadSize);
+  const resize = (wanted) => {
+    const next = wanted && clampSize(wanted, { width: window.innerWidth, height: window.innerHeight });
+    setSize(next);
+    saveSize(next);
+  };
+  const sizeLabel = t(size ? RA.RESTORE_SIZE : RA.EXPAND);
 
   useEffect(() => {
     open();
@@ -36,9 +46,13 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
   const thread = { chat, previewed, context, locale, userId, onGenerate: thenClose(onGenerate), onSave, onOpenReport };
 
   return (
-    <div className="ra-hello ra-chat-live" role="dialog" aria-label={t(RA.TITLE)}>
+    <div className="ra-hello ra-chat-live" role="dialog" aria-label={t(RA.TITLE)} style={size || undefined}>
+      <ResizeHandle onSize={resize} />
       <header>
         <h2>{t(RA.TITLE)}</h2>
+        <button type="button" className="ra-close" aria-label={sizeLabel} title={sizeLabel} onClick={() => resize(size ? null : LARGE)}>
+          <span aria-hidden="true">{size ? "⤡" : "⤢"}</span>
+        </button>
         <button type="button" className="ra-close" aria-label={t(RA.CLOSE)} onClick={onClose}>
           ✕
         </button>

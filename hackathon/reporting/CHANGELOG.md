@@ -4,6 +4,11 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Chat screen: window
+- The chat window can be resized from its top left corner, by dragging or with the arrow keys, and has a bigger/normal size button. The browser remembers the size.
+- The last report stays on show after a reply without one, and the chat beside it scrolls to the newest line.
+- Fixed: Escape did not close a report window whose report had been replaced by a newer one.
+
 ### Chat screen: choices
 - More than three options are a drop-down instead of a wall of buttons: opening reports and questions, the choices of a reply, the area and period questions, and the Create a report tab. A question that takes several answers has tick boxes.
 - A chat button that carries `formats` asks for the file type first. The report window starts with a file type only when the user has settled on one.
