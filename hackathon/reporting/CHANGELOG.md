@@ -4,6 +4,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Chat screen: the report window
+- The Create a report window talks to the real assistant, which is told the area, period and columns set there. It no longer matches keywords.
+- Where the chat is off for the role, the window says so and keeps the tags.
+
 ### Chat screen: new chat
 - A small icon button in the chat header starts a new chat.
 - When the service has closed a chat after a break, the screen opens a new one, keeps the old lines and sends the message once more with the last report.

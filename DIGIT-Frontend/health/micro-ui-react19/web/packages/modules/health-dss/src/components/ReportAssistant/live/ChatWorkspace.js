@@ -48,8 +48,8 @@ const Prepared = ({ client, context, preview, template, areas, name, locale, for
   );
 };
 
-/** The conversation on the left, the report it has led to on the right. */
-const ChatWorkspace = ({ thread, preview, ...props }) => {
+/** The conversation on the left, the report it has led to on the right. A new preview, by its `id`, starts the pane afresh. */
+const ChatWorkspace = ({ id, thread, preview, ...props }) => {
   const { client, context, locale } = props;
   const { t } = useTranslation();
   const code = preview.spec.templateCode;
@@ -65,7 +65,7 @@ const ChatWorkspace = ({ thread, preview, ...props }) => {
     <div className="ra-split">
       <div className="ra-chat">{thread}</div>
       {loaded.data ? (
-        <Prepared {...props} preview={preview} template={loaded.data.template} areas={withNames(loaded.data.areas, t)} />
+        <Prepared key={id} {...props} preview={preview} template={loaded.data.template} areas={withNames(loaded.data.areas, t)} />
       ) : (
         <section className="ra-result">
           {loaded.loading && <p role="status">{t(RA.LOADING)}</p>}
@@ -92,6 +92,6 @@ Prepared.propTypes = {
   disabled: PropTypes.bool.isRequired,
   onSend: PropTypes.func.isRequired,
 };
-ChatWorkspace.propTypes = { ...shared, thread: PropTypes.node.isRequired };
+ChatWorkspace.propTypes = { ...shared, id: PropTypes.string.isRequired, thread: PropTypes.node.isRequired };
 
 export default ChatWorkspace;

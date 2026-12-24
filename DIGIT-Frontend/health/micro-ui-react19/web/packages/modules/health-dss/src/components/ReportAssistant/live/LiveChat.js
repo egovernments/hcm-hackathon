@@ -75,8 +75,7 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
       {showPreview ? (
         <PreviewPopup title={reportName(previewed.preview)} subtitle={context.campaignName} onClose={() => chat.setClosedPreview(previewed.id)}>
           <ChatWorkspace
-            // A new preview starts the pane afresh.
-            key={previewed.id}
+            id={previewed.id}
             client={client}
             context={context}
             locale={locale}
