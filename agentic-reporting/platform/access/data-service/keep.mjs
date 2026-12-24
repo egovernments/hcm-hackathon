@@ -8,6 +8,12 @@ export function rightsKey(tenant, version, as, kind, policy, data) {
   if (!tenant || !kind || !policy || !data || !as["x-hcm-roles"] || !as["x-hcm-tenant"]) return null; // unclear rights: nothing is kept
   return JSON.stringify([tenant, version, kind, policy, data, h]);
 }
+/** Tables that change while the service runs: calls come in all day. An answer about them is never kept, only shared by those who ask at the same moment. */
+export const CHANGING = ["fact_call_report"];
+/** Does this question name one of these measures or entities, anywhere in it? */
+export const names = (words, x) => typeof x === "string" ? words.has(x) : x !== null && typeof x === "object" && Object.values(x).some((y) => names(words, y));
+/** Every word of the pack that leads to a changing table: its entities, their measures, and the measures worked out from those. */
+export const changingWords = (pack, measures) => new Set([...Object.entries(pack.entities).filter(([, e]) => CHANGING.includes(e.source)).map(([n]) => n), ...measures(pack, CHANGING)]);
 export class Kept {
   #m = new Map(); #size = 0; #running = new Map(); hits = 0; asked = 0;
   constructor(limit = 64_000_000) { this.limit = limit; }
@@ -17,16 +23,16 @@ export class Kept {
     for (const [k, v] of this.#m) { if (this.#size <= this.limit) break; this.#m.delete(k); this.#size -= k.length + v.length; }
   }
   /** Answers the questions, asking `ask` only for those that are neither kept nor being asked at this moment. Returns id -> text of the result. */
-  async answers(rights, path, rest, queries, ask) {
+  async answers(rights, path, rest, queries, ask, changing = () => false) {
     const ids = Object.keys(queries), key = new Map(ids.map((id) => [id, JSON.stringify([rights, path, rest, queries[id]])])), out = new Map(), mine = [], waits = [];
     for (const id of ids) {
-      this.asked++; const k = key.get(id), had = this.get(k);
+      this.asked++; const k = key.get(id), had = changing(queries[id]) ? undefined : this.get(k);
       if (had !== undefined) { this.hits++; out.set(id, had); } else if (this.#running.has(k)) { this.hits++; waits.push([id, this.#running.get(k)]); } else { mine.push(id); let done; const p = new Promise((r) => { done = r; }); this.#running.set(k, p); p.done = done; }
     }
     let result = null, failed = null;
     if (mine.length) {
       try { result = await ask(Object.fromEntries(mine.map((id) => [id, queries[id]]))); } catch (e) { failed = e; }
-      for (const id of mine) { const k = key.get(id), r = result?.results ? result.results[id] : undefined, text = r === undefined ? null : JSON.stringify(r); if (text) { out.set(id, text); if (r.ok === true) this.put(k, text); } const p = this.#running.get(k); this.#running.delete(k); p.done(text); }
+      for (const id of mine) { const k = key.get(id), r = result?.results ? result.results[id] : undefined, text = r === undefined ? null : JSON.stringify(r); if (text) { out.set(id, text); if (r.ok === true && !changing(queries[id])) this.put(k, text); } const p = this.#running.get(k); this.#running.delete(k); p.done(text); }
     }
     for (const [id, p] of waits) { const t = await p; if (t) out.set(id, t); }
     if (failed) throw failed;

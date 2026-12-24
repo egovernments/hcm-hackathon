@@ -1,7 +1,7 @@
 // The campaign data service with the access policy on. Same data and same API as 8510, but it answers nobody it doesn't know.
 //   caller -> this door (checks the Keycloak token, works out role and places from policy.yaml) -> a private lenspack per tenant
 // The private servers listen on 127.0.0.1 only and accept nothing without a secret made at each start.
-import { Kept, Servers, ask, rightsKey, whole } from "./keep.mjs";
+import { Kept, Servers, ask, changingWords, names, rightsKey, whole } from "./keep.mjs";
 import { spawn } from "node:child_process";
 import { createPublicKey, randomBytes, verify as checkSignature } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -49,7 +49,7 @@ async function build() {
     set.served = await serve(P, Date.now()); mkdirSync(dir, { recursive: true, mode: 0o700 });
     for (const tenant of Object.keys(P.data.tenants)) {
       const d = join(dir, tenant.toLowerCase()), port = await freePort(); mkdirSync(d, { recursive: true, mode: 0o700 });
-      const made = await writeLenspack(P, tenant, { dir: d, port, served: set.served }); (set.hide ??= {})[tenant] = Object.fromEntries(made.config.packs[0].access.map((r) => [r.match.role, new Set(r.hide ?? [])])); set.pack = made.pack; set.visitMeasures = visitMeasures(made.pack, P.data.columns.visit_tables); set.noPins = new Set(Object.entries(parse(readFileSync(PACK, "utf8")).entities).filter(([k, e]) => e.geo && !made.pack.entities[k].geo).map(([k]) => k));
+      const made = await writeLenspack(P, tenant, { dir: d, port, served: set.served }); (set.hide ??= {})[tenant] = Object.fromEntries(made.config.packs[0].access.map((r) => [r.match.role, new Set(r.hide ?? [])])); set.pack = made.pack; set.visitMeasures = visitMeasures(made.pack, P.data.columns.visit_tables); set.changing = changingWords(made.pack, visitMeasures); set.noPins = new Set(Object.entries(parse(readFileSync(PACK, "utf8")).entities).filter(([k, e]) => e.geo && !made.pack.entities[k].geo).map(([k]) => k));
       for (const f of readdirSync(join(PACK, "../boards"))) writeFileSync(join(d, "boards", f), JSON.stringify(withoutHomes(JSON.parse(readFileSync(join(PACK, "../boards", f), "utf8")), made.pack)));
       // Several servers read the same files: one runs its questions one after another, so a slow one would hold up everybody.
       const ports = [port]; for (let n = 1; n < (cfg.servers?.[tenant] ?? 1); n++) ports.push(await freePort());
@@ -229,7 +229,7 @@ createServer(async (req, res) => {
         const got = await set.kept.answers(rights, path, asked.now ?? null, q, async (queries) => {
           const part = { ...asked, queries }, r = await up(JSON.stringify(part)), text = await whole(r); if (r.statusCode !== 200) return { status: r.statusCode, head: r.headers, text };
           const a = JSON.parse(text); set.clock = a.now ?? set.clock; return sayLimits(a, part, lim, set.noPins);
-        });
+        }, (x) => names(set.changing, x));
         if (got.other) { res.writeHead(got.other.status, head(got.other.head)); return void res.end(got.other.text); }
         res.writeHead(200, head({ "content-type": "application/json; charset=utf-8" })); return void res.end(`{"now":${JSON.stringify(asked.now ? new Date(asked.now).toISOString() : set.clock)},"results":{${got.out.map(([id, t]) => `${JSON.stringify(id)}:${t}`).concat(Object.entries(shut).map(([id, x]) => `${JSON.stringify(id)}:${JSON.stringify(x)}`)).join(",")}}}`);
       }

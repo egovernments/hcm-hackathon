@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"; import { test } from "node:test";
-import { Kept, Servers, rightsKey } from "../data-service/keep.mjs"; import { claimsOf, loadPolicy } from "../lib/policy.mjs"; import { headersFor } from "../lib/tool-lenspack.mjs";
+import { Kept, Servers, changingWords, names, rightsKey } from "../data-service/keep.mjs"; import { visitMeasures } from "../data-service/hours.mjs"; import { claimsOf, loadPolicy } from "../lib/policy.mjs"; import { headersFor } from "../lib/tool-lenspack.mjs";
 const P = loadPolicy(), who = (role, areas, tenant = "HCMDEMO", campaigns = ["*"], username = "x") => headersFor(P, claimsOf({ tenant, username, roles: [role], areas, campaigns }, tenant)), key = (as, o = {}) => rightsKey(o.tenant ?? as["x-hcm-tenant"], o.version ?? "internal", as, o.kind ?? "person", o.policy ?? "p1", o.data ?? "d1");
 test("a kept answer's rights: every difference makes another key, the name doesn't", () => {
   const base = key(who("district", ["Zemebodor/Belepim"]));
@@ -22,3 +22,10 @@ test("refusals are not kept, a failed question is asked again, and the memory ha
   for (let i = 0; i < 50; i++) k.put(`k${i}`, "x".repeat(20)); assert.equal(k.get("k0"), undefined); assert.ok(k.get("k49"));
 });
 test("the server with the least to do is asked", () => { const s = new Servers([1, 2]), a = s.take(), b = s.take(); assert.notEqual(a.port, b.port); a.free(); a.free(); assert.equal(s.take().port, a.port); assert.equal(new Set([s.take().port, s.take().port]).size, 2); });
+test("an answer about a table that changes while the service runs is never kept; the others are", async () => {
+  const pack = { entities: { call_reports: { source: "fact_call_report" }, visits: { source: "fact_task" } }, measures: [{ key: "calls", entity: "call_reports" }, { key: "open_share", entity: "call_reports", derived: "x / calls" }, { key: "tasks", entity: "visits" }] }, words = changingWords(pack, visitMeasures), live = (q) => names(words, q);
+  assert.deepEqual([...words].sort(), ["call_reports", "calls", "open_share"]);
+  const k = new Kept(); let n = 0; const count = async (q) => ({ results: Object.fromEntries(Object.keys(q).map((id) => [id, ok(++n)])) }), get = async (q) => JSON.parse((await k.answers("A", "/p", null, { a: q }, count, live)).out[0][1]).v;
+  assert.deepEqual([await get({ kind: "value", measure: "calls" }), await get({ kind: "value", measure: "calls" }), await get({ kind: "breakdown", measures: ["tasks", "open_share"] }), await get({ kind: "breakdown", measures: ["tasks", "open_share"] })], [1, 2, 3, 4]);
+  assert.deepEqual([await get({ kind: "value", measure: "tasks" }), await get({ kind: "value", measure: "tasks" })], [5, 5]);
+});
