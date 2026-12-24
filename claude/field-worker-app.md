@@ -18,7 +18,7 @@ Root: `health-campaign-field-worker-app/` (all paths below are relative to it). 
   - Both refer to an `ARCHITECTURE.md` that is not in this repo checkout.
 - Repo root `../hackathon/` is separate (team/use-case registry).
 
-**Supervisor insights page (in code)**: home tile (role code contains `SUPERVISOR`) -> `LIB/pages/insights/insights_brief.dart`. Calls: `LIB/data/insights/api_insights_repository.dart` (contract: `health-campaign-services/insights-engine/docs/APP_API_CONTRACT.md`). Sends the project's `referenceID` as campaign and the selected boundary. `.env` `INSIGHTS_API_URL`: full address or path on `BASE_URL`; empty = labelled sample data. Each rule of a card has its own action, Accept / Reject, then Suggest; a rejection always sends a reason code. Online only, nothing saved on the phone. Still planned: the push "Insights received".
+**Supervisor insights page (in code)**: home tile (role code contains `SUPERVISOR`) -> `LIB/pages/insights/insights_brief.dart`. Calls: `LIB/data/insights/api_insights_repository.dart` (contract: `health-campaign-services/insights-engine/docs/APP_API_CONTRACT.md`). Sends the project's `referenceID` as campaign and the selected boundary. `.env` `INSIGHTS_API_URL`: full address or path on `BASE_URL`; empty = labelled sample data. Each card: severity, days in a row if repeated, issue, team, place, then each action with its evidence and Accept / Reject; rule and version are not shown. Answers are kept on the page (`_drafts`) and sent together by "Submit review", one `decision/_create` per action; there is no Suggest in the app; a rejection always sends a reason code. Online only, nothing saved on the phone. Still planned: the push "Insights received".
 
 ## 3. Packages (`PKG/`)
 | Package | Does |

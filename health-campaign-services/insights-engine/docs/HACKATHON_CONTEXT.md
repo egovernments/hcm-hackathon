@@ -62,10 +62,10 @@ After the daily run, the CS supervisor gets the insights **in the field app** an
 ### Change to accept / reject (2026-12-23, USER; replaces rows 8 and 9 above where they differ)
 - Each supervisor accepts or rejects **a rule once per version**, not every card every day. After that, the option disappears for that rule until its version changes.
 - Rejecting needs a reason.
-- **Suggest a recommendation** is a separate option. It is hidden while accept / reject is showing, and available any time after the supervisor has decided.
+- **Suggest a recommendation** was a separate option after the decision. Removed from the app on 2026-12-24; the API still has it.
 - A decision is final: the Undo button goes.
 - On a card with more than one rule (such as R03 and R04), **each rule has its own Accept / Reject buttons**.
-- Three APIs for the app: fetch insights, accept or reject, suggest. Contract: `APP_API_CONTRACT.md` in this folder.
+- Three APIs for the app: fetch insights, accept or reject, suggest (the app no longer calls the last one). Contract: `APP_API_CONTRACT.md` in this folder.
 - Effect: we no longer record a decision on each card each day, so "yesterday's decision vs today's result" can't be shown per card.
 
 ### Why the app (two purposes)
@@ -454,6 +454,15 @@ Sources, checked against the user's own messages on 2026-12-23: **BRIEF** = the 
 | 2026-12-23 | `recommendation-engine` starts by itself every evening, as its own service (`engine.daily`), for every campaign that runs today. The Airflow job is not changed. | USER |
 | 2026-12-23 | A campaign without its own rules in MDMS uses the default rules of its type. | USER |
 | 2026-12-23 | How: HCM's campaign search says which campaigns run today; the lists are made at 17:30 and again at 17:50; the copy of the default rules is used only for the run and not saved. | CLAUDE |
+| 2026-12-24 | The app's insights page follows the design "Tonight's review redesign" (a canvas of the team): severity label, new or repeated, large Accept and Reject, evidence always visible, filters by severity, progress at the bottom. It replaces the expandable cards of the same day. | USER |
+| 2026-12-24 | On the app's cards, only a repeated problem is marked; a new one has no "New" label. The severity is small, with only its first letter a capital, and the Accept and Reject buttons are lower. | USER |
+| 2026-12-24 | After a Submit that worked, the app shows a success popup, and the footer with the Submit button is gone for that list. It comes back when a new list has actions without an answer. | USER; that the whole footer goes, not only the button, is CLAUDE |
+| 2026-12-24 | No Suggest in the app any more: the button after a decision is removed. This replaces "A suggestion can be sent any time after deciding" (2026-12-23). The API and its table stay, but get no new suggestions from the app, so the penalty and the AI learn from accept, reject and the reject reasons only. | USER; the second part is what follows from it |
+| 2026-12-24 | Accept and Reject are sent together with "Submit review" and can be changed until then; after that they are final. This changes the moment of "No Undo" (row of 2026-12-23), not the rule. No "Accept all", because accepted answers feed the penalty and the AI. | USER |
+| 2026-12-24 | How: Submit works only when every action has an answer; the same action of the same rule version on several cards is one decision; leaving with answers that are not sent asks first; if sending fails, what is saved stays saved and the rest can be sent again. | CLAUDE: to be confirmed |
+| 2026-12-24 | The design's large number ("0 of 120 expected") is not built: the API sends the evidence only as a sentence, so the app shows that. It needs the value and the limit as separate fields in the contract. | CLAUDE: to be confirmed |
+| 2026-12-24 | In the app, a supervisor needs to see only the team, whether the problem is repeated and for how many days, the issue, the evidence, and accept / reject. The rule and its version are not shown in the app; they are still in the API and saved with each row. | USER |
+| 2026-12-24 | The app cards also keep the action and the place, which that list does not name: accept / reject is about the action, the brief asks for "a short, ranked list of actions for tomorrow", and a problem about a place has no team. | CLAUDE: to be confirmed |
 
 ### Where we differ from the brief, or may (found 2026-12-23, not decided)
 
