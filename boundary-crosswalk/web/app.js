@@ -5,6 +5,7 @@ import { Problem, call, signInWith, signOut, signedIn } from "./api.js";
 import { fillTargetLevels, selectTool, startChooser } from "./chooser.js";
 import { byId, clear, definePatterns, el } from "./dom.js";
 import { COPIED_NOTE, STYLES, signInProblem, subjectName, toolOf, treeName } from "./logic.js";
+import { showMatch, startMatch } from "./match.js";
 import { showPicture } from "./picture.js";
 import { run, showEmpty, showMessage } from "./results.js";
 import { keyOf, resetFor, setChosen, state } from "./state.js";
@@ -133,9 +134,11 @@ async function loadTenant(tenant) {
     trees = [];
   }
   await startChooser(trees);
+  startMatch(examples && examples.match);
   if (examples) {
-    questionCards(examples.cards);
-    startTour(examples.tour, showCall);
+    const more = examples.match ? [{ ...examples.match.card, run: showMatch }] : [];
+    questionCards([...examples.cards, ...more]);
+    startTour(examples.tour, showCall, showMatch);
     showPicture(examples.picture);
   } else if (tenant.kind === "copied" && realExample) {
     questionCards([{ question: realExample.title, go: realExample.intro, run: showRealExample }]);

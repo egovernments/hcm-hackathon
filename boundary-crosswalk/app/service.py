@@ -461,10 +461,17 @@ class Crosswalk:
             found = SeedSource(*self.settings.seed_dirs).examples(request.tenantId)
         if found is None:
             raise not_found(f"tenant {request.tenantId} has no worked examples")
+        # A tour step either runs a call or points at a panel of the page.
         steps = [*found.get("cards", []), *found.get("tour", [])]
-        if any(step["call"]["path"] not in EXAMPLE_PATHS for step in steps):
+        if any(step["call"]["path"] not in EXAMPLE_PATHS for step in steps if "panel" not in step):
             raise invalid("the examples file names a call this service does not have")
-        return {"tenantId": request.tenantId, **{k: v for k, v in found.items() if k != "note"}}
+        shown = {k: v for k, v in found.items() if k != "note"}
+        # The match panel reads another made-up tenant. Where that one is not served, the
+        # panel and the tour step that points at it are left out.
+        if shown.get("match", {}).get("tenantId") not in self.seed_tenants:
+            shown.pop("match", None)
+            shown["tour"] = [step for step in shown.get("tour", []) if "panel" not in step]
+        return {"tenantId": request.tenantId, **shown}
 
     def suggest(self, request: Signed) -> dict:
         """An example to try on a real tenant, picked here so that no real code has to be

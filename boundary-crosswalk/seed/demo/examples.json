@@ -183,8 +183,25 @@
           "includeOutlines": true
         }
       }
+    },
+    {
+      "id": "same-villages",
+      "title": "The same villages on different maps",
+      "question": "No names are shared this time, only shapes. Which villages are the same place?",
+      "whatThisMeans": "Where two shapes cover nearly the same cells they are the same village. Where one village is two on another map, nothing is joined: a person decides, and the service shows what it measured.",
+      "panel": "match"
     }
   ],
+  "match": {
+    "tenantId": "three-maps",
+    "lead": "Three maps draw the same villages, each under its own codes. Each village's shape is laid on a grid with the shape another map gives it, and the cells they share are counted.",
+    "reference": {"hierarchyType": "ADMIN", "name": "Administrative map"},
+    "others": [
+      {"hierarchyType": "HEALTH", "name": "Health map", "selected": true},
+      {"hierarchyType": "CENSUS", "name": "Census map", "selected": false}
+    ],
+    "card": {"question": "Three maps name the same villages differently. Which are the same place?", "go": "Show me"}
+  },
   "realExample": {
     "title": "One facility, two levels",
     "intro": "The same health facility restated in the other map, first in its smallest units and then one level up.",

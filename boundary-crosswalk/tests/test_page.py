@@ -60,3 +60,14 @@ def test_every_control_in_the_page_has_a_label():
     for control in re.findall(r"<(?:select|input)[^>]*\bid=\"([^\"]+)\"", page):
         assert re.search(rf"<label[^>]*\bfor=\"{control}\"", page), control
     assert 'lang="en"' in page and 'name="viewport"' in page
+
+
+def test_the_match_panel_is_in_the_page_with_its_own_scripts_and_no_inline_style(client):
+    page = (WEB / "index.html").read_text()
+    assert 'id="match"' in page and 'id="match-maps"' in page and 'id="match-tour"' in page
+    assert all(f'id="match-{kind}"' in page for kind in ("first", "second", "both"))
+    assert "style=" not in page and "onclick" not in page
+    for path in ("/web/match.js", "/web/match-logic.js"):
+        answer = client.get(path)
+        assert answer.status_code == 200 and "javascript" in answer.headers["content-type"]
+    assert "innerHTML" not in (WEB / "match.js").read_text()
