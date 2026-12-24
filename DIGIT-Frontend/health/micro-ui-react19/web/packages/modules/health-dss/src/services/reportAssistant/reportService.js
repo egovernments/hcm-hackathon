@@ -27,6 +27,12 @@ export const session = () => {
 const identity = (user) =>
   user && { uuid: user.uuid, tenantId: user.tenantId, roles: (user.roles || []).map(({ code, tenantId }) => ({ code, tenantId })) };
 
+/** The report in the user's time zone. Browsers that cannot tell theirs say "Etc/Unknown", which the service refuses. */
+const zoned = (spec) => {
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  return { ...spec, timezone: timeZone === "Etc/Unknown" ? undefined : timeZone };
+};
+
 const failure = async (response) => {
   const body = await response.json().catch(() => ({}));
   const error = body.Errors?.[0];
@@ -66,8 +72,8 @@ export const createReportClient = (baseUrl, session, fetcher = (...args) => fetc
       return { ...found, templates: (found.templates || []).filter((item) => item.enabled !== false) };
     },
     template: (tenantId, code) => post("/templates/_get", { tenantId, code }),
-    preview: (spec) => post("/reports/_preview", { spec }),
-    create: (spec, idempotencyKey, acknowledgeLarge) => post("/reports/_create", { spec, idempotencyKey, acknowledgeLarge }),
+    preview: (spec) => post("/reports/_preview", { spec: zoned(spec) }),
+    create: (spec, idempotencyKey, acknowledgeLarge) => post("/reports/_create", { spec: zoned(spec), idempotencyKey, acknowledgeLarge }),
     /** Newest first. `criteria` narrows the user's own runs further. */
     runs: (tenantId, contextId, offset = 0, criteria = {}) =>
       post("/reports/_search", { criteria: { ...criteria, tenantId, contextId, mine: true }, limit: 50, offset }),
