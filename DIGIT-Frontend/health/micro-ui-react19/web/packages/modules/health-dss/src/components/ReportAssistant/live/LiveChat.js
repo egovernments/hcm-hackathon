@@ -16,10 +16,28 @@ import ResizeHandle from "./ResizeHandle";
  * The chat window on the report service's conversation API. The report choices stay on offer,
  * so there is still a way to a report when the assistant is unavailable.
  */
-const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGenerate, onSchedule, onAlert, onSave, onOpenReport, onClose }) => {
+const LiveChat = ({
+  client,
+  greeting,
+  chat,
+  choices,
+  context,
+  locale,
+  userId,
+  onPick,
+  onGenerate,
+  onSchedule,
+  onAlert,
+  onSave,
+  onOpenReport,
+  onClose,
+}) => {
   const { t } = useTranslation();
   const panel = useRef(null);
   const { lines, suggestions, busy, error, open, send } = chat;
+  // Under an older thread, the greeting stands at the end until something new is said.
+  const [before] = useState(lines.length);
+  const greetingLast = before > 0 && lines.length === before;
   // None while the window has its normal size.
   const [size, setSize] = useState(loadSize);
   const resize = (wanted) => {
@@ -112,17 +130,22 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
           intro={
             <>
               <p className="ra-bubble">{t(chat.restarted ? RA.NEW_CHAT_STARTED : RA.HI)}</p>
+              {!greetingLast && greeting}
               {!lines.length && suggestions.length > 0 && (
                 <Choices
                   label={t(RA.CHOOSE_QUESTION)}
                   options={suggestions.map(({ code, text }) => ({ value: code, label: text }))}
                   disabled={busy}
-                  onChoose={([{ label }]) => send({ text: label }, label)}
+                  onChoose={([{ label }]) => {
+                    document.getElementById("chat-message")?.focus();
+                    send({ text: label }, label);
+                  }}
                 />
               )}
             </>
           }
         >
+          {greetingLast && greeting}
           {(!lines.length || error) && (
             <>
               <p className="ra-bubble">{t(RA.WHICH_REPORT)}</p>
@@ -141,6 +164,7 @@ const LiveChat = ({ client, chat, choices, context, locale, userId, onPick, onGe
 
 LiveChat.propTypes = {
   client: PropTypes.object.isRequired,
+  greeting: PropTypes.node,
   chat: PropTypes.object.isRequired,
   choices: PropTypes.arrayOf(PropTypes.shape({ code: PropTypes.string, name: PropTypes.string })).isRequired,
   context: PropTypes.object.isRequired,

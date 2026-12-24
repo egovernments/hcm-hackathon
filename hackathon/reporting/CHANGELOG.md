@@ -7,7 +7,8 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 ### Keyboard and greeting fixes
 - Fixed: Escape did not close the chat window. Over a report opened from the chat it still closes only the report.
 - Fixed: closing a report window or the chat lost the keyboard's place. It goes back to what opened the window, or to the chat when that is gone.
-- Fixed: the greeting covered report buttons. It now has its own place at the top of the page.
+- Fixed: the greeting covered report buttons until it was dismissed. It folds away into the chat button when the user scrolls, presses Escape or leaves it alone; the button then shows a "1", and the chat still has the greeting and its choices.
+- Fixed: answering a question of the chat lost the keyboard's place. It goes to the message box.
 
 ### Browser pop-ups
 - Every dashboard page offers to turn on notifications until the user answers; "Not now" is remembered in the browser. A desktop message now has an icon and stays until it is clicked, closed or dealt with on the page.

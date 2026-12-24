@@ -7,7 +7,7 @@ import { findChoice, interpret } from "../../services/reportAssistant/mockConver
 import Choices from "./Choices";
 
 /** The greeting window: find out which report is wanted, from a click or a sentence. */
-const HelloChat = ({ choices, ready, onPick, onClose }) => {
+const HelloChat = ({ choices, ready, greeting, onPick, onClose }) => {
   const { t } = useTranslation();
   const [typed, setTyped] = useState("");
   const [missed, setMissed] = useState(false);
@@ -35,6 +35,7 @@ const HelloChat = ({ choices, ready, onPick, onClose }) => {
       </header>
       <div className="ra-thread" aria-live="polite">
         <p className="ra-bubble">{t(RA.HI)}</p>
+        {greeting}
         <p className="ra-bubble">{t(ready ? RA.WHICH_REPORT : RA.CHOOSE_CAMPAIGN_FIRST)}</p>
         {ready && (
           <Choices
@@ -69,29 +70,50 @@ const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat, renderGreeti
   const [open, setOpen] = useState(false);
   const [small, setSmall] = useState(false);
   const button = useRef(null);
-  const focusButton = useCallback(() => button.current?.focus(), []);
+  const [greeting, setGreeting] = useState(null);
+  const [folded, setFolded] = useState(false);
+  const fold = useCallback((hadFocus) => {
+    setFolded(true);
+    if (hadFocus) button.current.focus();
+  }, []);
+  const answer = (accepted) => {
+    setGreeting(null);
+    if (open && accepted) setOpen(false);
+    else (button.current || document.querySelector("#chat-message, #hello-input"))?.focus();
+  };
+  const greet = () => renderGreeting?.({ greeting, folded, inChat: open, onGreet: setGreeting, onFold: fold, onAnswer: answer });
 
   useEffect(() => {
     const timer = setTimeout(() => setSmall(true), GREETING_MS);
     return () => clearTimeout(timer);
   }, []);
 
+  useEffect(() => {
+    if (greeting && (open || hidden)) setFolded(true);
+  }, [greeting, open, hidden]);
+
   // Hidden, not removed, while a report is open: the greeting is then not repeated afterwards.
   if (hidden) return null;
 
   if (!open) {
+    const waiting = greeting && folded;
     return (
       <>
-        {renderGreeting?.({ onClose: focusButton })}
+        {greet()}
         <button
           type="button"
           ref={button}
           className={small ? "ra-launcher ra-launcher-small" : "ra-launcher"}
-          aria-label={t(RA.LAUNCHER)}
+          aria-label={waiting ? `${t(RA.LAUNCHER)}. ${greeting.text}` : t(RA.LAUNCHER)}
           onClick={() => setOpen(true)}
         >
           <span aria-hidden="true">💬</span>
           <span className="ra-launcher-text">{t(RA.LAUNCHER)}</span>
+          {waiting && (
+            <span className="ra-launcher-waiting" aria-hidden="true">
+              1
+            </span>
+          )}
         </button>
       </>
     );
@@ -101,8 +123,9 @@ const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat, renderGreeti
     onPick(choice);
   };
   // The service's chat takes the greeting window's place where there is one.
-  if (renderChat) return renderChat({ onClose: () => setOpen(false), onPick: pick });
-  return <HelloChat choices={choices} ready={ready} onClose={() => setOpen(false)} onPick={pick} />;
+  const said = greeting && greet();
+  if (renderChat) return renderChat({ onClose: () => setOpen(false), onPick: pick, greeting: said });
+  return <HelloChat choices={choices} ready={ready} greeting={said} onClose={() => setOpen(false)} onPick={pick} />;
 };
 
 const choiceList = PropTypes.arrayOf(PropTypes.shape({ name: PropTypes.string, report: PropTypes.object }));
@@ -110,6 +133,7 @@ const choiceList = PropTypes.arrayOf(PropTypes.shape({ name: PropTypes.string, r
 HelloChat.propTypes = {
   choices: choiceList.isRequired,
   ready: PropTypes.bool.isRequired,
+  greeting: PropTypes.node,
   onPick: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
 };

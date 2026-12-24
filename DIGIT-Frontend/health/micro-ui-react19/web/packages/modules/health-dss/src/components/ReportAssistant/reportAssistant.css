@@ -1268,17 +1268,32 @@
   }
 }
 
-/* What the assistant says by itself. It takes its own room at the top of the page, so it covers nothing. */
+/* Something still to read behind the closed chat button. */
+.ra-launcher-waiting {
+  position: absolute;
+  top: -0.25rem;
+  right: -0.25rem;
+  min-width: 1.35rem;
+  border-radius: 999px;
+  background: #0b4b66;
+  font-size: 0.75rem;
+  line-height: 1.35rem;
+}
+/* What the closed chat button says by itself, just above it, until it folds away into the button. */
 .ra-greeting {
-  order: -1;
+  position: fixed;
+  right: 1.5rem;
+  bottom: 5.5rem;
+  z-index: 9999;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 0.75rem;
+  box-sizing: border-box;
+  width: min(22rem, calc(100vw - 3rem));
   padding: 1rem;
   border: 1px solid #c84c0e;
   border-radius: 0.75rem;
   background: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
   animation: ra-rise 0.25s ease-out;
 }

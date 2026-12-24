@@ -163,7 +163,11 @@ const ChatThread = ({
     send({ text }, text);
   };
 
+  /** An answered question disappears, and would take the keyboard's place with it. */
+  const toBox = () => document.getElementById(id)?.focus();
+
   const press = async (action, message, format) => {
+    if (format) toBox();
     setFailure(null);
     try {
       const spec = specOfButton(action, message, context, locale, format);
@@ -207,7 +211,10 @@ const ChatThread = ({
             message={offered}
             disabled={busy}
             userId={userId}
-            onReply={(reply, shown) => send({ reply }, shown)}
+            onReply={(reply, shown) => {
+              toBox();
+              send({ reply }, shown);
+            }}
             onButton={press}
           />
         )}

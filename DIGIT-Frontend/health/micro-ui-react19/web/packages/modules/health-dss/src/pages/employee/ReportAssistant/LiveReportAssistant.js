@@ -249,8 +249,9 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
         onPick={setChoice}
         renderGreeting={
           reports.data && inbox.data && templates.data
-            ? ({ onClose }) => (
+            ? (saying) => (
                 <Greeting
+                  {...saying}
                   client={client}
                   context={context}
                   locale={locale}
@@ -264,15 +265,15 @@ const Campaign = ({ client, context, contexts, onCampaign, opened, onOpenReport 
                     setHighlight(id);
                   }}
                   onTemplate={choose}
-                  onClose={onClose}
                 />
               )
             : undefined
         }
         renderChat={
           context.features.includes("CHAT")
-            ? ({ onClose, onPick }) => (
+            ? ({ onClose, onPick, greeting }) => (
                 <LiveChat
+                  greeting={greeting}
                   client={client}
                   chat={chat}
                   choices={chatChoices}
