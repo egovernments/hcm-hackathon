@@ -104,7 +104,8 @@ steps:
 Both blocks were run on 24 December at 1366 by 768 and at 360 by 740, on a service started as above. The longer walk of 16 steps, by hand, is under "The full walk".
 
 ## Deployed URL (optional)
-https://spare1.hack.digit.org (no sign-in needed; it shows counts from the shared HCM data for one campaign, Day 3 of 4)
+- The service: https://spare1.hack.digit.org (no sign-in needed; it shows counts from the shared HCM data for one campaign, Day 3 of 4)
+- The same screen inside our build of the HCM Console: https://console-spare1.hack.digit.org/console/employee/dss/next-best-action (it asks for an HCM sign-in on tenant `kb`; the page was walked there on 23 December)
 
 ## Demo video and deck
 - Demo video (3-5 min, link): https://drive.google.com/file/d/1_hb2zcYQ4hV8Ks7Zd9eHjstIDcL5c4J0/view?usp=sharing (4 min 42 s, open to anyone with the link)
