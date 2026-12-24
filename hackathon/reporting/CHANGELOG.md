@@ -4,6 +4,13 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### The chat asks its questions in the chat
+- "Create report" in any chat no longer opens a window. The chat says what the report shows and what is already clear, then asks for the rest one question at a time: area, period, cycle, other required filters and file type.
+- The last step lists every choice with the number of rows. A tap changes a choice. Only "Create now" and "Confirm schedule" there create anything; a schedule asks how often, which day, what time and until when.
+- A large report, one too long for PDF and one without rows are explained in the chat too.
+- Something typed in between goes to the assistant with the choices so far, and the questions go on from its answer.
+- The chat stays open after a report was created or scheduled, and asks there about a weekly schedule. "Run again" in My reports keeps its window.
+
 ### Every required choice is made by the user
 - Nothing is created or scheduled until the file type, area, dates and cycle are chosen, as far as the report has them. "All areas", "Whole campaign" and "All cycles" are choices like any other, and custom dates need both From and To. What the question already said counts as chosen.
 - A schedule starts empty: how often, date, time and end date are for the user to choose.
@@ -59,6 +66,10 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 - Fixed: the file type and template choices did not show where the keyboard is.
 - "Older reports" looks like a link.
 - Tabs, counts, the "running" status, chat tags and placeholders are darker, for a contrast of at least 4.5 to 1.
+### Transaction type filter of the stock reports
+- Fixed: "Issued", "Received", "Lost" and "Damaged" found nothing, and "Returned" missed older records. Each choice now finds the movements it names.
+- Returned, lost and damaged stock is found only under its own name, not also under "Received" or "Issued", as in the stock reconciliation. A dispatch that was accepted is found under both "Issued" and "Received", because newer campaigns keep one record for both ends.
+- The transaction type column says "Issued" instead of `ISSUED`, in English, French and Portuguese.
 ### Listed values in words
 - Fixed: report files, sheet names and preview rows showed codes such as `BENEFICIARY_REFUSED`. Values listed in the template file now read as words in the user's language. A code that is not listed stays as it is.
 ### Report names and columns in the user's language

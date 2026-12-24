@@ -31,7 +31,6 @@ const Greeting = ({
   onAnswer,
   onRun,
   onTemplate,
-  onRepeat,
 }) => {
   const { t } = useTranslation();
   const { tenantId, contextId, campaignName } = context;
@@ -66,8 +65,6 @@ const Greeting = ({
   }, [due, greeting, greetedKey, finding.loading, finding.data, notifications, runs, schedules, names, context, campaignName, onGreet, t]);
 
   const shown = Boolean(greeting) && !folded;
-  // The page moves by itself to a report just made, so what is said about it stays.
-  const folds = !greeting?.run;
   useEffect(() => {
     if (!shown || inChat) return undefined;
     const fold = () => onFold(card.current.contains(document.activeElement));
@@ -75,18 +72,17 @@ const Greeting = ({
     const stopWaiting = foldWhenIdle(() => card.current.matches(":hover, :focus-within"), fold);
     window.addEventListener("keydown", onKey);
     // The scroll of an inner part of the page is only seen on its way down.
-    if (folds) window.addEventListener("scroll", fold, true);
+    window.addEventListener("scroll", fold, true);
     return () => {
       stopWaiting();
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("scroll", fold, true);
     };
-  }, [shown, folds, inChat, onFold]);
+  }, [shown, inChat, onFold]);
 
   const accept = () => {
     onAnswer(true);
-    if (greeting.run) onRepeat(greeting.run);
-    else if (greeting.runId) onRun(greeting.runId, greeting.notificationId);
+    if (greeting.runId) onRun(greeting.runId, greeting.notificationId);
     else onTemplate(greeting.templateCode);
   };
 
@@ -121,7 +117,7 @@ Greeting.propTypes = {
   runs: PropTypes.array.isRequired,
   schedules: PropTypes.array.isRequired,
   names: PropTypes.object.isRequired,
-  greeting: PropTypes.shape({ text: PropTypes.string, yes: PropTypes.string, run: PropTypes.object }),
+  greeting: PropTypes.shape({ text: PropTypes.string, yes: PropTypes.string }),
   folded: PropTypes.bool.isRequired,
   inChat: PropTypes.bool.isRequired,
   onGreet: PropTypes.func.isRequired,
@@ -129,7 +125,6 @@ Greeting.propTypes = {
   onAnswer: PropTypes.func.isRequired,
   onRun: PropTypes.func.isRequired,
   onTemplate: PropTypes.func.isRequired,
-  onRepeat: PropTypes.func.isRequired,
 };
 
 export default Greeting;

@@ -62,10 +62,10 @@ test("the file type picked for a button goes with its report", () => {
 });
 
 test("a create button only opens the check of its choices, also when it names file types", () => {
-  const steps = { onCheck: vi.fn(), onSave: vi.fn(), onOpenReport: vi.fn(), onGenerate: vi.fn() };
+  const steps = { onAsk: vi.fn(), onSave: vi.fn(), onOpenReport: vi.fn(), onGenerate: vi.fn() };
   const spec = { specRef: "r-1" };
   runButton({ action: "GENERATE_REPORT", ref: "r-1", formats: ["XLSX", "PDF"] }, spec, steps);
-  expect(steps.onCheck).toHaveBeenCalledWith(spec);
+  expect(steps.onAsk).toHaveBeenCalledWith(spec);
   [steps.onSave, steps.onOpenReport, steps.onGenerate].forEach((step) => expect(step).not.toHaveBeenCalled());
 });
 

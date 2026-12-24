@@ -130,13 +130,7 @@ const ChatLauncher = ({ choices, ready, hidden, onPick, renderChat, renderGreeti
   };
   // The service's chat takes the greeting window's place where there is one.
   const said = greeting && greet();
-  const done = (followUp) => {
-    setOpen(false);
-    if (!followUp) return;
-    setGreeting(followUp);
-    setFolded(false);
-  };
-  if (renderChat) return renderChat({ onClose: () => setOpen(false), onDone: done, onPick: pick, greeting: said, greetedInsight });
+  if (renderChat) return renderChat({ onClose: () => setOpen(false), onPick: pick, greeting: said, greetedInsight });
   return <HelloChat choices={choices} ready={ready} greeting={said} onClose={() => setOpen(false)} onPick={pick} />;
 };
 

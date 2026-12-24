@@ -16,6 +16,7 @@ import static org.egov.hcm.report.core.query.QueryFixture.values;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.egov.hcm.report.core.config.TemplateCatalog.ColumnSource;
 import org.egov.hcm.report.core.config.TemplateCatalog.PersonalData;
 import org.egov.hcm.report.core.scope.ResolvedScope;
@@ -102,9 +103,36 @@ class ListQueryTests {
     }
 
     @Test
-    void aFilterOnATextColumnKeepsComparingItsText() {
-        assertThat(values(rows(NATIONAL, spec("templateCode", "STOCK_TRANSACTIONS", "filters",
-                Map.of("transaction_type", Map.of("values", List.of("RETURNED"))))), "transaction_type")).hasSize(2).containsOnly("RETURNED");
+    void theStockTransactionFilterFindsWhatEachValueMeans() {
+        assertThat(moves(NATIONAL, "RETURNED")).isEqualTo(Map.of("RETURNED/ACCEPTED", 2L));
+        assertThat(moves(NATIONAL, "RECEIVED")).isEqualTo(Map.of("ISSUED/ACCEPTED", 8L));
+        assertThat(moves(NATIONAL, "DISPATCHED")).isEqualTo(Map.of("ISSUED/ACCEPTED", 6L, "ISSUED/REJECTED", 1L, "ISSUED/IN_TRANSIT", 1L));
+        assertThat(moves(NATIONAL, "LOSS")).isEqualTo(Map.of("ISSUED/ACCEPTED", 2L));
+        assertThat(moves(NATIONAL, "DAMAGED")).isEmpty();
+    }
+
+    @Test
+    void theStockTransactionFilterReadsOlderRecordsByTheirReason() {
+        ResolvedScope older = QueryFixture.scope("NATIONAL_SUPERVISOR", "CTX-OLD", 1, "BND_COUNTRY_A");
+        assertThat(quantities(older, "RECEIVED")).containsExactlyInAnyOrder(100L, 35L);
+        assertThat(quantities(older, "DISPATCHED")).containsExactly(40L);
+        assertThat(quantities(older, "RETURNED")).containsExactly(5L);
+        assertThat(quantities(older, "LOSS")).containsExactly(3L);
+        assertThat(quantities(older, "DAMAGED")).containsExactly(2L);
+    }
+
+    private static Map<String, Long> moves(ResolvedScope scope, String value) {
+        List<Map<String, Object>> rows = rows(scope, stock(value));
+        assertThat(count(scope, stock(value))).isEqualTo(rows.size());
+        return rows.stream().collect(Collectors.groupingBy(r -> r.get("transaction_type") + "/" + r.get("status"), Collectors.counting()));
+    }
+
+    private static List<Long> quantities(ResolvedScope scope, String value) {
+        return values(rows(scope, stock(value)), "quantity").stream().map(q -> ((Number) q).longValue()).toList();
+    }
+
+    private static Map<String, Object> stock(String value) {
+        return spec("templateCode", "STOCK_MOVEMENTS", "filters", Map.of("transaction_type", Map.of("values", List.of(value))));
     }
 
     @Test

@@ -28,6 +28,7 @@ import org.egov.hcm.report.core.config.TemplateCatalog.MeasureOp;
 import org.egov.hcm.report.core.config.TemplateCatalog.Operand;
 import org.egov.hcm.report.core.config.TemplateCatalog.PersonalData;
 import org.egov.hcm.report.core.config.TemplateCatalog.PivotBy;
+import org.egov.hcm.report.core.config.TemplateCatalog.RowRule;
 import org.egov.hcm.report.core.config.TemplateCatalog.SortKey;
 import org.egov.hcm.report.core.config.TemplateCatalog.ValueOption;
 import org.egov.hcm.report.core.spec.FilterSetting;
@@ -629,7 +630,11 @@ public class QueryBuilder {
                     case CYCLE -> where.add("has(" + bind("Array(Int64)", filter.values()) + ", toInt64("
                             + dataset.cycleField() + "))");
                     default -> {
-                        if (filter.column() != null) {
+                        Map<String, List<RowRule>> rules = dataset.filterValues().get(filter.key());
+                        if (rules != null) {
+                            where.add(filter.values().stream().flatMap(value -> rules.get(value.toString()).stream())
+                                    .map(this::rule).collect(Collectors.joining(" OR ", "(", ")")));
+                        } else if (filter.column() != null) {
                             // Catalog columns can be arrays or non-text, so values are compared as text on a flattened array.
                             where.add("hasAny(" + bind("Array(String)", filter.values().stream().map(Object::toString).toList())
                                     + ", arrayMap(x -> " + listed(filter.column()) + ", arrayFlatten([" + field(filter.column()) + "])))");
@@ -638,6 +643,15 @@ public class QueryBuilder {
                 }
             }
             return String.join("\n  AND ", where);
+        }
+
+        private String rule(RowRule rule) {
+            String when = rule.when().entrySet().stream().map(this::oneOf).collect(Collectors.joining(" AND "));
+            return "(" + when + rule.unless().entrySet().stream().map(entry -> " AND NOT " + oneOf(entry)).collect(Collectors.joining()) + ")";
+        }
+
+        private String oneOf(Map.Entry<String, List<String>> values) {
+            return "has(" + bind("Array(String)", values.getValue()) + ", toString(" + field(values.getKey()) + "))";
         }
 
         private String listed(String column) {

@@ -3,10 +3,11 @@ import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import { Button, TextInput } from "@egovernments/digit-ui-components";
 import { RA } from "../../../configs/reportAssistant/keys";
-import { formReply, formText, isComplete, runButton, specOfButton, SUPPORTED_BUTTONS } from "../../../services/reportAssistant/chat";
+import { chosenFormat, formReply, formText, isComplete, runButton, specOfButton, SUPPORTED_BUTTONS } from "../../../services/reportAssistant/chat";
 import { labelOf } from "../../../services/reportAssistant/reportSpec";
 import Choices from "../Choices";
 import ErrorNote from "./ErrorNote";
+import ReportSteps from "./ReportSteps";
 
 /** The questions a reply asks as a form. */
 const ChatForm = ({ action, disabled, userId, onSend }) => {
@@ -103,10 +104,11 @@ const isQuestion = ({ kind }) => kind === "form" || kind === "choice";
 /**
  * The words of a chat, what its last reply offers, and the text box. `previewed` is the reply whose
  * report is on show: beside that report only its questions are asked, as the pane has the buttons.
- * A thread never creates a report: `onCheck` opens the window where the choices are checked first.
+ * "Create report" asks for what is missing in the thread; only the buttons under its summary create or schedule.
  */
 const ChatThread = ({
   id,
+  client,
   chat,
   lines = chat.lines,
   previewed,
@@ -116,16 +118,19 @@ const ChatThread = ({
   userId,
   intro,
   children,
-  onCheck,
+  onGenerate,
+  onSchedule,
   onSave,
   onOpenReport,
 }) => {
   const { t } = useTranslation();
-  const { busy, error, clearError } = chat;
+  const { busy, error, clearError, steps } = chat;
   const [typed, setTyped] = useState("");
   const [done, setDone] = useState("");
   const [failure, setFailure] = useState(null);
   const end = useRef(null);
+  // Someone who types keeps the text box; after a button the next question gets the keyboard.
+  const typing = useRef(false);
   const last = lines[lines.length - 1];
 
   useEffect(() => {
@@ -147,22 +152,31 @@ const ChatThread = ({
   const submit = (event) => {
     event.preventDefault();
     const text = typed.trim();
+    typing.current = true;
     setTyped("");
     send({ text }, text);
   };
 
   /** An answered question disappears, and would take the keyboard's place with it. */
   const toBox = () => document.getElementById(id)?.focus();
+  const asking = Boolean(steps.flow);
+  const asked = useRef(asking);
+  useEffect(() => {
+    if (asked.current && !asking && document.activeElement === document.body) document.getElementById(id)?.focus();
+    asked.current = asking;
+  }, [asking, id]);
 
   const press = async (action, message) => {
     clear();
+    typing.current = false;
+    const onAsk = (spec) => chat.askFor(spec, { said: labelOf(t, action.labelCode || action.action), format: chosenFormat(message)?.toUpperCase() });
     try {
       const save = async (spec) => {
         const code = message.preview?.spec?.templateCode;
         await onSave(code ? labelOf(t, `HCM_REPORT_${code}_TITLE`) : t(RA.TITLE), spec);
         setDone(t(RA.CHAT_SAVED));
       };
-      await runButton(action, specOfButton(action, message, context, locale, action.formats?.[0]), { onCheck, onSave: save, onOpenReport });
+      await runButton(action, specOfButton(action, message, context, locale, action.formats?.[0]), { onAsk, onSave: save, onOpenReport });
     } catch (problem) {
       setFailure(problem);
     }
@@ -172,7 +186,8 @@ const ChatThread = ({
   /** A large report is put to the user in the screen's own words and language. */
   const wordsOf = (line) =>
     line.preview?.advisory ? `${t(RA.CHAT_LARGE)} ${number.format(line.preview.estimate.rows)}. ${t(RA.CHAT_NARROW)}` : line.text;
-  const offered = last === previewed ? { ...last, actions: onOpenPreview ? [] : (last?.actions || []).filter(isQuestion) } : last;
+  const questions = (last?.actions || []).filter(isQuestion);
+  const offered = steps.flow || last === previewed ? { ...last, actions: onOpenPreview && !steps.flow ? [] : questions } : last;
 
   return (
     <>
@@ -196,10 +211,27 @@ const ChatThread = ({
             disabled={busy}
             userId={userId}
             onReply={(reply, shown) => {
+              typing.current = true;
               toBox();
               send({ reply }, shown);
             }}
             onButton={press}
+          />
+        )}
+        {!busy && steps.flow && !questions.length && (
+          <ReportSteps
+            // Each question is a new set of controls.
+            key={last.id}
+            client={client}
+            context={context}
+            steps={steps}
+            takeFocus={() => !typing.current}
+            onAnswer={() => {
+              typing.current = false;
+              clear();
+            }}
+            onGenerate={onGenerate}
+            onSchedule={onSchedule}
           />
         )}
         {busy && <p role="status">{t(RA.LOADING)}</p>}
@@ -228,6 +260,7 @@ Actions.propTypes = {
 };
 ChatThread.propTypes = {
   id: PropTypes.string.isRequired,
+  client: PropTypes.object.isRequired,
   chat: PropTypes.object.isRequired,
   lines: PropTypes.array,
   previewed: PropTypes.object,
@@ -237,7 +270,9 @@ ChatThread.propTypes = {
   userId: PropTypes.string.isRequired,
   intro: PropTypes.node,
   children: PropTypes.node,
-  onCheck: PropTypes.func.isRequired,
+  /** Creates a report, and gives what to ask next, if anything. */
+  onGenerate: PropTypes.func.isRequired,
+  onSchedule: PropTypes.func.isRequired,
   onSave: PropTypes.func.isRequired,
   onOpenReport: PropTypes.func.isRequired,
 };
