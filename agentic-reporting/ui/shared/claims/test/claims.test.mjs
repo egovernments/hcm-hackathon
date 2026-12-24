@@ -1,6 +1,6 @@
 // The written-conclusion rules on their own: node --test test/claims.test.mjs
 import { test } from "node:test"; import assert from "node:assert/strict";
-import { applyFix, check, draft, numbersIn } from "../src/claims/claims.ts";
+import { applyFix, check, draft, numbersIn } from "../claims.ts";
 const f = (measure, label, value, percent, o = {}) => ({ part: measure, partTitle: label, measure, label, value, percent, shown: percent ? (value * 100).toFixed(1) + "%" : value.toLocaleString("en-GB"), place: "", ...o });
 const head = f("cov", "Target achievement", .8152, true, { ofTarget: true, headline: true }), c1 = f("cov", "Target achievement", .84, true, { ofTarget: true, period: "cycle 1" }), c3 = f("cov", "Target achievement", .77, true, { ofTarget: true, period: "cycle 3" });
 const lo = f("cov", "Target achievement", .689, true, { ofTarget: true, place: "Galeridor" }), hi = f("cov", "Target achievement", 1.02, true, { ofTarget: true, place: "Tovuvek" }), r1 = f("ref", "Refused visits", .02, true, { period: "cycle 1" }), r3 = f("ref", "Refused visits", .035, true, { period: "cycle 3" });
@@ -35,3 +35,21 @@ const silent = (t) => check(t, seen).sentences.every((v) => v.result === "agrees
 test("no false sentence passes in silence", () => assert.deepEqual([...given, ...A.bad, ...B.bad, ...D.bad].filter(silent), []));
 test("no true sentence is called wrong", () => assert.deepEqual([...givenTrue, ...A.good, ...B.good, ...D.good].filter((t) => check(t, seen).issues.length), []));
 test("the draft agrees with every figure it uses", () => { for (const x of [facts, daily, seen]) { const d = draft(x); assert.ok(d); assert.ok(check(d + "\n\n*Figures as of 31 Aug 2026. They don't update by themselves.*", x).sentences.every((v) => v.result === "agrees" || v.result === "plain"), JSON.stringify(check(d, x).sentences)); } });
+test("how many places there are, or a second place, is never passed in silence", () => {
+  const says = (t) => check(t, facts).sentences.map((v) => v.result).join(); assert.equal(says("Galeridor is the lowest, at 68.9% of its target."), "agrees");
+  for (const t of ["Galeridor is the lowest of 4 districts, at 68.9% of its target.", "Tovuvek is the highest of 7 districts, at 102.0% of its target.", "Galeridor is the second lowest, at 68.9% of its target.", "Galeridor is the 3rd-lowest district, at 68.9% of its target."]) assert.equal(says(t), "unchecked", t);
+  assert.deepEqual(numbersIn("The lowest 3 wards and the top 5."), []);
+});
+test("what can't be proven here is not checked, never called wrong", () => {
+  const says = (t) => check(t, facts).sentences.map((v) => v.result).join(); // nothing says that these two places are all there are
+  for (const t of ["1 of 3 districts reached 95% of its target or more.", "None of the 9 districts ended under 70% of their target.", "Tovuvek is the second lowest, at 102.0% of its target.", "Galeridor is the second highest, at 68.9% of its target."]) assert.equal(says(t), "unchecked", t);
+});
+test("a share is right as the reports write it, and the correction offers that spelling", () => {
+  const cov = { figures: [{ ...head, value: .6996, shown: "69.9%" }], lines: [.7, .95], trends: [], spreads: [] }, wrong = (t) => check(t, cov).issues.filter((i) => i.kind === "number");
+  for (const t of ["69.9%", "70%"]) assert.equal(wrong(`Target achievement was ${t}.`).length, 0, t);
+  const [i] = wrong("Target achievement was 69.8%."); assert.match(JSON.stringify(i), /69\.9%/); assert.doesNotMatch(JSON.stringify(i), /70\.0%/); // the old copy offered 70.0%, over a limit nobody reached
+});
+test("the share missed is written by the same rule", () => {
+  const cov = { figures: [{ ...head, value: .3004, shown: "30.0%" }], lines: [.7, .95], trends: [], spreads: [] }, said = (t) => check(t, cov).issues.map((i) => i.why + (i.fix?.text ?? "")).join(" ");
+  assert.equal(said("69.9% of the target was missed."), ""); assert.match(said("30.0% of the target was missed."), /69\.9%/); assert.doesNotMatch(said("30.0% of the target was missed."), /70/);
+});

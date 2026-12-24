@@ -1,5 +1,4 @@
-"""A second reader: the sentence checker of claims/src/claims/claims.ts, run with Node. The app checks text typed by people with its
-own, older copy (ui/app/src/claims/claims.ts), so the two can judge a sentence differently: claims/test/differences.test.mjs lists where.
+"""A second reader: the checker the app uses for text typed by people, ui/shared/claims/claims.ts, run with Node. Its tests lie beside it.
 It sees only the finished English words and the figures, so a mistake in our references can't hide from it."""
 import hashlib, json, os, re, shutil, subprocess
 from pathlib import Path
@@ -9,8 +8,7 @@ from ..types import FactBook, Failure
 from ..words import show
 from .lexicon import LOW_IS_GOOD
 
-# The writer's own copy, until the app takes it over.
-CLAIMS = Path(os.environ.get("WRITER_CLAIMS", Path(__file__).resolve().parents[2] / "claims/src/claims/claims.ts"))
+CLAIMS = Path(os.environ.get("WRITER_CLAIMS", Path(__file__).resolve().parents[4] / "ui/shared/claims/claims.ts"))
 NODE = os.environ.get("WRITER_NODE") or shutil.which("node") or "node"
 SCRIPT = "import(process.argv[1]).then(async m=>{let s='';for await(const c of process.stdin)s+=c;const {texts,facts}=JSON.parse(s);console.log(JSON.stringify(texts.map(t=>{const r=m.check(t,facts);return {issues:r.issues.map(i=>({kind:i.kind,said:i.said,why:i.why})),sentences:(r.sentences||[]).map(v=>({result:v.result,loose:v.loose,said:t.slice(v.start,v.end)}))}})))})"
 TARGET = ("target_achievement", "whole_coverage", "net_coverage", "household_coverage", "people_coverage", "cov_heard")
@@ -68,6 +66,22 @@ def stand_ins(names):
     # unlike each other, because the app's checker takes near-alike names for one place spelled two ways
     word = lambda n: "Q" + "".join(chr(97 + int(c, 16) + 5) for c in hashlib.sha256(n.encode()).hexdigest()[:9])
     return {n: word(n) for n in sorted(dict.fromkeys(long), key=len, reverse=True)}
+
+
+def not_ready() -> str:
+    """Why the second reader can't work here, in a few words, or nothing. It is really loaded once, so a file that the checker itself needs is noticed too."""
+    if not CLAIMS.exists():
+        return "ui/shared/claims/claims.ts is missing"
+    try:
+        r = subprocess.run([NODE, "--input-type=module", "-e", SCRIPT, str(CLAIMS)], input='{"texts": ["All is well."], "facts": {"figures": [], "trends": [], "spreads": [], "lines": [0.7, 0.95]}}', capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return "it did not answer within a minute"
+    except OSError:
+        return "Node is missing"
+    if r.returncode == 0:
+        return ""
+    gone = re.search(r"Cannot find module '[^']*?((?:app|ui)/[^']+)'", r.stderr)
+    return f"{gone[1]} is missing" if gone else "the checker did not load"
 
 
 def second_reader(texts: dict[str, str], book: FactBook) -> tuple[list[Failure], bool]:

@@ -1,27 +1,19 @@
 /* The numbers in brackets below are the numbers of the rules. */
 /* Checks written words against a report's own numbers, by fixed rules. No AI, no page, no network: give it text and
-   the report's figures, get back what matched and what didn't. The editor uses it now; chat can use it later. */
-export type Figure = {
-  part: string; partTitle: string; measure: string; label: string; value: number; percent: boolean; shown: string;
-  /** The row it stands on ("Yarori"), empty for a figure about the whole report. */ place: string;
-  /** Set when it covers only part of the campaign ("cycle 2", "the latest day"). */ period?: string;
-  /** A share of a target, so 100% means the target was reached. */ ofTarget?: boolean;
-  headline?: boolean;
-  /** What sort of place it is, as people say it ("District", "Ward", "Health facility"), so "3 of 9 districts" can be counted. Set it only when every place of that sort is here, never for a "top 12". */ kind?: string;
-  /** The place it lies in ("Kelodor" for a ward there), so a sentence may name both. */ within?: string;
-};
-export type Trend = { part: string; partTitle: string; measure: string; label: string; from: Figure; to: Figure; lowIsGood?: boolean };
-export type Spread = { measure: string; lowIsGood?: boolean; part: string; label: string; by: string; low: Figure; high: Figure; adds: boolean };
-export type Facts = { /** Names of the area the whole report is about. */ area?: string[]; figures: Figure[]; trends: Trend[]; spreads: Spread[]; /** Status limits a writer may quote, as shares. */ lines: number[]; /** A part shows reasons, so words about causes can be checked by a reader. */ reasons?: boolean; /** The issues log, when the report has one. */ issues?: { open: number; done: number } };
-export type Fix = { start: number; end: number; text: string };
-export type Issue = { kind: "number" | "place" | "measure" | "target" | "direction" | "period" | "rank" | "band" | "cutoff" | "compare" | "name" | "unknown" | "cause" | "missing"; start: number; end: number; said: string; why: string; fix?: Fix };
-export type Match = { start: number; end: number; figure: Figure };
+   the report's figures, get back what matched and what didn't. The app and the report writer both use this file.
+   It is loaded by Node as it stands: no enums, and other files only by their full name. */
+// @ts-ignore plain JavaScript, shared with the catalogue
+import { percent, percentValue } from "../../../app/catalogue/figures.mjs";
+
+import type { Facts, Figure, Fix, Issue, Match, Trend } from "./types.ts";
+export type * from "./types.ts";
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const has = (t: string, w: string) => !!w && new RegExp(`(^|[^\\p{L}\\p{N}])${esc(w)}($|[^\\p{L}\\p{N}])`, "iu").test(t);
 const at = (f: Figure) => f.place ? ` for ${f.place}` : f.period ? ` for ${f.period}` : "";
 const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*";
 /* Numbers that name or date something, and so don't claim anything. */
+const NTH = /\b(?:second|third|fourth|fifth|next|\d+(?:st|nd|rd|th))[ -]$/i;
 const BEFORE = new RegExp(`(?:\\b(?:cycle|day|days|week|phase|round|version|part|page|step|section|smc|irs|${MONTH}|next|first|last|lowest|highest|top|worst|best|other|within|nets?)(?: (?:and|to|or) \\d+| of)?\\s*|\\bday \\d+ of |[\\p{L}]-?|\\d[:/.-]|#)$`, "iu");
 const AFTER = new RegExp(`^(?:st|nd|rd|th)\\b|^\\s?(?:to|and|until|–|-)\\s?\\d{1,2} ${MONTH}\\b|^[:/-]\\d|^\\s*(?:${MONTH}\\b|(?:minutes?|hours?|days?|weeks?|months?|years?|km|metres?|meters?|m)\\b)`, "i");
 
@@ -32,7 +24,8 @@ export function numbersIn(text: string): Num[] {
     let end = m.index + m[0].length; const start = m.index, pre = text.slice(Math.max(0, start - 28), start), raw = text.slice(end, end + 24), value = +m[0].replace(/,/g, "");
     const pc = /^\s?(?:%|per ?cent\b)/i.exec(raw), points = /^\s?(?:percentage )?(?:points?|pp)\b/i.test(raw); if (pc) end += pc[0].length;
     const lineStart = !text.slice(text.lastIndexOf("\n", start - 1) + 1, start).trim();
-    if (!pc && !points && (BEFORE.test(pre) || AFTER.test(raw) || (lineStart && /^[.)]\s/.test(raw)) || (/^(?:19|20)\d\d$/.test(m[0]) && !/\b(?:of|to|were|was|only|about)\s$/i.test(pre)))) continue;
+    // "the lowest of 4 districts" says how many there are; "the lowest 4 wards" only names them.
+    if (!pc && !points && ((BEFORE.test(pre) && !/\b(?:lowest|highest|worst|best|top|first|last) of $/i.test(pre)) || AFTER.test(raw) || (lineStart && /^[.)]\s/.test(raw)) || (/^(?:19|20)\d\d$/.test(m[0]) && !/\b(?:of|to|were|was|only|about)\s$/i.test(pre)))) continue;
     const whole = !m[0].includes(".");
     out.push({ start, end, said: text.slice(start, end), value, percent: !!pc, dec: whole ? 0 : m[0].split(".")[1].length, points });
   }
@@ -44,12 +37,11 @@ export function sentences(text: string): { start: number; end: number; t: string
   while ((m = cut.exec(text))) { const e = m.index + m[0].length; if (text.slice(s, e).trim()) out.push({ start: s, end: e, t: text.slice(s, e) }); s = e; }
   if (text.slice(s).trim()) out.push({ start: s, end: text.length, t: text.slice(s) }); return out;
 }
-const same = (n: Num, f: Figure) => {
-  if (n.percent !== f.percent) return false;
-  if (n.percent) return round(f.value * 100, n.dec) === n.value;
-  return round(f.value, n.dec) === n.value;
-};
-const ends = (f: Figure, n: Num) => f.percent ? round(f.value * 100, n.dec).toFixed(n.dec) + "%" : f.shown;
+/** As the report writes it, 69.9% for 69.96%, or rounded plainly to as many places as somebody typed: 85% is right for 85.2%. */
+const reads = (share: number, n: Num) => round(share * 100, n.dec) === n.value || (n.dec === 1 && percentValue(share) === n.value);
+const typed = (share: number, n: Num) => n.dec === 1 ? percent(share) : round(share * 100, n.dec).toFixed(n.dec) + "%";
+const same = (n: Num, f: Figure) => n.percent === f.percent && (n.percent ? reads(f.value, n) : round(f.value, n.dec) === n.value);
+const ends = (f: Figure, n: Num) => f.percent ? typed(f.value, n) : f.shown;
 
 export type Result = "agrees" | "contradicts" | "unchecked" | "plain";
 /** One sentence and what the figures say about it. `loose` are the words nobody could tie to a figure. */
@@ -196,7 +188,10 @@ export function check(text: string, facts: Facts): Checked {
     for (const m of t.matchAll(/(?:\b(\d+|none|all) of (?:the )?|\b(?:the|of|all) )(\d+) (?:health )?(districts|lgas|wards|facilities)\b(?:([^.;,\d]{0,40}?)\b(reached|at|above|over|under|below)(?: at least)? (\d+(?:\.\d+)?)(?:%| per ?cent)( of (?:(?:its|their|the) )?targets?)?( or (?:more|above|over))?)?/gi)) {
       const re = sort(m[3])!, some = F.filter((f) => f.ofTarget && f.place && now(f) && re.test(f.kind ?? "")), main = F.find((f) => f.headline && f.ofTarget && !f.place)?.measure,
         // Nets, households and people each have a share of a target. Without a word about which, the report's main one is meant.
-        rows = new Set(some.map((f) => f.measure)).size > 1 && main && !/\b(?:households?|people|persons?|visited)\b/i.test(t) ? some.filter((f) => f.measure === main) : some, one = [...new Set(rows.map((f) => f.measure))]; if (one.length !== 1 || new Set(rows.map((f) => f.place)).size !== rows.length) continue; if (rows.length !== +m[2] || (m[1] && m[6] && named.length)) { if (rows.length > 1) doubt.push(m[2] + " " + m[3]); continue; }
+        rows = new Set(some.map((f) => f.measure)).size > 1 && main && !/\b(?:households?|people|persons?|visited)\b/i.test(t) ? some.filter((f) => f.measure === main) : some, one = [...new Set(rows.map((f) => f.measure))];
+      // Without the whole list nobody can count: that is not checked, not wrong.
+      if (one.length !== 1 && m[1] && m[6]) { const from = s.start + m.index; doubt.push(m[0]); for (const n of nums) if (n.start >= from && n.end <= from + m[0].length + 1) counted.add(n); }
+      if (one.length !== 1 || new Set(rows.map((f) => f.place)).size !== rows.length) continue; if (rows.length !== +m[2] || (m[1] && m[6] && named.length)) { if (rows.length > 1) doubt.push(m[2] + " " + m[3]); continue; }
       const v = +m[6] / 100, low = /under|below/i.test(m[5] ?? ""), strict = /above|over/i.test(m[5] ?? "") && !m[8], hits = rows.filter((f) => (low ? f.value < v : strict ? f.value > v : f.value >= v)).length, said = !m[1] ? null : /none/i.test(m[1]) ? 0 : /all/i.test(m[1]) ? rows.length : +m[1];
       const a = s.start + m.index, whole = said !== null && !!m[6] && hits === said && !/\b(?:not|never|n['’]t)\b/i.test(m[4] ?? ""), end = a + (whole ? m[0].length : m[0].search(new RegExp(m[3], "i")) + m[3].length); if (said !== null && !whole) continue;
       ok.push({ start: a, end, said: t.slice(m.index, end - s.start) }); rows.slice(0, 1).forEach(tie); for (const n of nums) if (n.start >= a && n.end <= end + 1) counted.add(n);
@@ -237,8 +232,8 @@ export function check(text: string, facts: Facts): Checked {
         if (one) { matches.push({ start: n.start, end: n.end, figure: one }); ok.push(n); doubt.push(n.said); continue; }
       }
       if (n.percent && LOST.test(t)) { // "12.0% were missed" is the rest of a coverage figure
-        const mine = cover(), rest = mine.find((f) => round((1 - f.value) * 100, n.dec) === n.value); if (rest) { matches.push({ start: n.start, end: n.end, figure: rest }); ok.push(n); tie(rest); ok.push(...words(new RegExp(LOST.source, "gi"))); continue; }
-        const wrong = mine.find((f) => same(n, f)); if (wrong) { say("measure", n, `${n.said} is the share reached (${wrong.label}). The share missed is ${round((1 - wrong.value) * 100, 1)}%.`, swap(n, `${round((1 - wrong.value) * 100, Math.max(1, n.dec))}%`)); continue; }
+        const mine = cover(), rest = mine.find((f) => reads(1 - f.value, n)); if (rest) { matches.push({ start: n.start, end: n.end, figure: rest }); ok.push(n); tie(rest); ok.push(...words(new RegExp(LOST.source, "gi"))); continue; }
+        const wrong = mine.find((f) => same(n, f)); if (wrong) { say("measure", n, `${n.said} is the share reached (${wrong.label}). The share missed is ${percent(1 - wrong.value)}.`, swap(n, typed(1 - wrong.value, { ...n, dec: Math.max(1, n.dec) }))); continue; }
       }
       if (!c.length) {
         // How many places, or a plan: nothing here counts that, so it isn't called wrong.
@@ -277,7 +272,7 @@ export function check(text: string, facts: Facts): Checked {
       const c = new RegExp(`^(?:[\\s,]*(?:of|the|all|our|\\p{L}+)){0,3}\\s+(?:${PLACES})`, "iu").test(t.slice(m.index + m[0].length)) || action || named.length ? [] : cover(), lost = LOST.test(t), gap = c.map((f) => Math.abs((lost ? 1 - f.value : f.value) - v));
       if (!c.length) { doubt.push(w.said); ok.push(w); continue; } const over = /\b(?:more than|over|at least)\s$/i.test(t.slice(0, m.index)), under = /\b(?:less than|under|fewer than)\s$/i.test(t.slice(0, m.index));
       if (over || under) { const h = c.map((f) => { const x = lost ? 1 - f.value : f.value; return over ? x > v : x < v; }); if (h.every(Boolean)) { ok.push({ ...w, start: w.start - 10 }); c.forEach(tie); if (lost) ok.push(...words(new RegExp(LOST.source, "gi"))); continue; } if (h.some(Boolean)) { doubt.push(w.said); continue; } }
-      if (!over && !under && Math.max(...gap) <= .03) { ok.push(w); c.forEach(tie); if (lost) ok.push(...words(new RegExp(LOST.source, "gi"))); } else if (over || under || Math.min(...gap) > .1) say("number", w, `This report shows ${c[0].shown} (${c[0].label}${at(c[0])})${lost ? `, so ${round((1 - c[0].value) * 100, 1)}% were missed` : ""}.`); else doubt.push(w.said);
+      if (!over && !under && Math.max(...gap) <= .03) { ok.push(w); c.forEach(tie); if (lost) ok.push(...words(new RegExp(LOST.source, "gi"))); } else if (over || under || Math.min(...gap) > .1) say("number", w, `This report shows ${c[0].shown} (${c[0].label}${at(c[0])})${lost ? `, so ${percent(1 - c[0].value)} were missed` : ""}.`); else doubt.push(w.said);
     }
 
     /* (1) "Surpassed the target" */
@@ -332,7 +327,7 @@ export function check(text: string, facts: Facts): Checked {
 
     /* (8) Best and worst follow the table */
     if (named.length === 1) for (const [re, top] of [[/\b(?:highest|led|leads?|leading|topped|came first|ahead of (?:the (?:rest|others)|all|every)|strongest)\b/i, 1], [/\b(?:lowest|lagged?(?: behind)?|lagging|trailed|trails|came last|behind (?:the (?:rest|others)|all|every)|weakest|needs? (?:the )?most (?:support|help|attention))\b/i, -1], [/\bbest\b/i, 2], [/\bworst\b/i, -2]] as const) {
-      const w = word(re); if (!w || others.length && !about.length) continue; const sp = facts.spreads.find((x) => about.includes(x.measure)) ?? facts.spreads.find((x) => F.some((f) => f.part === x.part || f.measure === x.measure) && F.some((f) => f.measure === x.measure && f.place === named[0]) && (x.low.ofTarget || !covers)); if (!sp) continue;
+      const w = word(re); if (!w || NTH.test(t.slice(0, w.start - s.start)) || others.length && !about.length) continue; const sp = facts.spreads.find((x) => about.includes(x.measure)) ?? facts.spreads.find((x) => F.some((f) => f.part === x.part || f.measure === x.measure) && F.some((f) => f.measure === x.measure && f.place === named[0]) && (x.low.ofTarget || !covers)); if (!sp) continue;
       const high = Math.abs(top) === 2 && sp.lowIsGood ? top < 0 : top > 0, end = high ? sp.high : sp.low, mine = F.find((f) => f.measure === sp.measure && f.place === named[0] && !f.period) ?? F.find((f) => f.measure === sp.measure && f.place === named[0]); if (!mine) continue;
       if (mine.value === end.value || end.place === named[0]) { ok.push(w, ...words(/\b(?:all|every|of all)\b(?=[\w\s]*$)/gi)); tie(mine); continue; }
       const i = t.toLowerCase().indexOf(named[0].toLowerCase()); say("rank", w, `For ${sp.label.toLowerCase()} that is ${end.place}, with ${end.shown}. ${named[0]} has ${mine.shown}.`, { start: s.start + i, end: s.start + i + named[0].length, text: end.place });
@@ -364,6 +359,9 @@ export function check(text: string, facts: Facts): Checked {
     for (const w of words(/\b(?:up|down) from\b/gi)) { const i = told.findIndex((n) => n.start >= w.end), a = told[i], b = told[i - 1], f = a && sure.get(a)?.[0], g = b && sure.get(b)?.find((o) => o.measure === f?.measure && o.place === f?.place); if (f?.period && g?.period && !/\d/.test(text.slice(w.end, a.start)) && timeKey(f.period).localeCompare(timeKey(g.period), "en", { numeric: true }) < 0 && (/up/i.test(w.said) ? g.value > f.value : g.value < f.value)) ok.push(w); }
     // "Check why coverage collapsed" says that it did
     if (action && /\bwhy\b/i.test(t)) doubt.push("why");
+
+    // "the second lowest": only the first place is looked up, so this is not checked
+    for (const m of t.matchAll(/\b(?:second|third|fourth|fifth|next|\d+(?:st|nd|rd|th))[ -](?:lowest|highest|worst|best|weakest|strongest)\b/gi)) doubt.push(m[0]);
 
     /* ---- the verdict ---- */
     const labels = stems(tied.map((f) => f.label + " " + f.partTitle).join(" ")), inside = (w: Span) => ok.some((o) => w.start >= o.start && w.end <= o.end) || ["targe", "cover"].includes(stem(w.said)), loose: string[] = [...doubt];

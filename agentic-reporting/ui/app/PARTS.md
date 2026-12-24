@@ -26,7 +26,7 @@ r.undo();
 - Read figures from `r.view`, which is limited to the role. `r.spec` is not.
 - No report open? `bridge.add(sections, title, campaign, area)` in `src/guide/store.ts` starts one and opens the editor.
 
-Also there to use: who is asking (`src/access.ts`: `person`, `may("share.email")`, `credentials()`), the campaign and area (`ctx`, `home` in `src/guide/store.ts`), answers with charts (`src/guide/parts.tsx`), the sentence checker (`src/claims/claims.ts`), Undo-safe toasts (`toast` in `src/guide/store.ts`).
+Also there to use: who is asking (`src/access.ts`: `person`, `may("share.email")`, `credentials()`), the campaign and area (`ctx`, `home` in `src/guide/store.ts`), answers with charts (`src/guide/parts.tsx`), the sentence checker (`../shared/claims/claims.ts`), Undo-safe toasts (`toast` in `src/guide/store.ts`).
 
 ## Trying it without touching 8518
 

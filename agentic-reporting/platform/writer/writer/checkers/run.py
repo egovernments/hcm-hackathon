@@ -95,7 +95,7 @@ def check(draft: Draft, book: FactBook, findings: list[Finding] = (), *, audienc
                 else:
                     out.append(x)
             if not ran:
-                out.append(Failure(check="second reader", why="The app's own checker (ui/app/src/claims/claims.ts) could not run, so the text was read once instead of twice."))
+                out.append(Failure(check="second reader", why="The app's own checker (ui/shared/claims/claims.ts) could not run, so the text was read once instead of twice."))
         except KeyError:
             pass
     out, marked = judge(sents, out, book, draft.language, partner)

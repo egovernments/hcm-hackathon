@@ -15,7 +15,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, PlainT
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from writer import provider
+from writer import access, person, provider, second
 from writer.checkers import check
 from writer.checkers.run import check_plain
 from writer.data import LensSource, PROJECT, Unavailable, periods, settle
@@ -23,7 +23,6 @@ from writer.find import find
 from writer.fix import lay_out
 from writer.gather import gather
 from writer.outline import outline
-from writer import access, person
 from writer.person import Unknown, demo, everyone, from_cookie, signed_in
 from writer.run import APPROVE, RUNS, NotAllowed, Run, dump, from_dashboard
 from writer.types import DESIGNS, Brief, Draft, FactBook, Finding
@@ -176,8 +175,9 @@ def dated(b, reader):
 
 
 # -- pages and runs ----------------------------------------------------------------------------------------------
+
 async def health(rq):
-    return JSONResponse({"ok": True, "model": MODEL.name if MODEL else None, "working": len(busy), "signIn": person.SIGN_IN})
+    return JSONResponse({**second.said(), "model": MODEL.name if MODEL else None, "working": len(busy), "signIn": person.SIGN_IN})
 
 
 _options = {}
@@ -652,9 +652,10 @@ async def life(app):
             await asyncio.to_thread(access.tidy)
             await asyncio.sleep(3600)
     tidy = asyncio.create_task(daily())
+    trying = asyncio.create_task(asyncio.to_thread(second.try_second))
     async with tools.session_manager.run():
         yield
-    tidy.cancel()
+    tidy.cancel(), trying.cancel()
 
 
 hosts = [f"{h}:{PORT}" for h in ("127.0.0.1", "localhost")] + [PUBLIC.split("//")[1]]

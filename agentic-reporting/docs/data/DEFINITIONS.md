@@ -102,7 +102,7 @@ Check in this order; the first that fits wins. SMC uses treated ÷ target, bed n
 
 - Percentages for a bigger area are total ÷ total, never the average of the smaller areas. An average per day divides by campaign days: SMC has idle weeks.
 - State the dates, "data up to", and the clock. We use the time of the work, not of its arrival; the two can fall on different days.
-- A written conclusion must pass the rules in `platform/writer/claims/src/claims/claims.ts` before it is sent.
+- A written conclusion must pass the rules in `ui/shared/claims/claims.ts` before it is sent.
 - **One place, one name.** Match by code; without one, ignore capitals, accents and spaces inside the area above. A different spelling is only a suggestion to a person. Two districts can have places of the same name, so show the district.
 - **Never "Unknown" alone:** "Place not recorded: 120 records did not say where they were made." It counts in the total, but it is never the best or worst area.
 

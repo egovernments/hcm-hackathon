@@ -46,7 +46,7 @@ What an agent may do without a person has five levels: not allowed, only log it,
 1. A person picks or types a question.
 2. It becomes a query that names approved measures and dimensions. No language model writes SQL.
 3. The data service adds the person's own limits, then answers. The app shows the figure, the formula and the query.
-4. Sentences about figures go through a checker (`platform/writer/claims`) that compares their numbers, places, dates and comparisons with the result. It doesn't catch every wrong rank or count of places ([known gaps](AGENTIC-LAYER.md#not-there-yet)).
+4. Sentences about figures go through a checker (`ui/shared/claims`) that compares their numbers, places, dates and comparisons with the result. It doesn't catch every wrong rank or count of places ([known gaps](AGENTIC-LAYER.md#not-there-yet)).
 
 **Where the figures are kept.** In ClickHouse, the database HCM uses for its analytics. The data service only reads it. At each start it also makes two kinds of tables that depend on the access policy, in a database of its own: the visits in random order, and the totals partners may see. People who write SQL have a database of their own there, with column and row rules ([how](../platform/warehouse/README.md)).
 

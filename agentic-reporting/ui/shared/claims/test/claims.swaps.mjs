@@ -1,7 +1,7 @@
 /* Sentences with several figures: swaps, wrong cycles, wrong direction, "all" and "most", sums, rounding. The first two lists are the chat's own
    (the chat engine's own tests); the rest were written for the shared checker. A false one may be called wrong or
    "unchecked", never pass. node test/claims.swaps.mjs prints the counts. */
-import { check } from "../src/claims/claims.ts"; import { fileURLToPath } from "node:url";
+import { check } from "../claims.ts"; import { fileURLToPath } from "node:url";
 const f = (measure, label, value, percent, o = {}) => ({ part: "a1", partTitle: label, measure, label, value, percent, shown: percent ? `${(value * 100).toFixed(1)}%` : value.toLocaleString("en-GB"), place: "", ...o });
 const cov = (v, o) => f("target_achievement", "Target achievement", v, true, { ofTarget: true, ...o });
 const cy = [cov(0.9140, { period: "Cycle 1" }), cov(0.9175, { period: "Cycle 2" }), cov(0.857, { period: "Cycle 3" })];

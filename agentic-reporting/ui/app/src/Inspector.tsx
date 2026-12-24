@@ -5,7 +5,7 @@ import { ISSUE_COLS, parseIssues, Refused, writeIssues, type Focus } from "./Blo
 import { convert, mapPlaces, retitle, swapMeasure, waysToShow, type Ways } from "./change";
 import { Icon } from "./icons";
 import { CheckedBox, ClaimList, useClaims } from "./claims/ClaimsUi";
-import { draft } from "./claims/claims.ts";
+import { draft } from "../../shared/claims/claims.ts";
 import { AREA, BANDS, cap, closedWords, dLabel, day, entityOf, explain, filterWords, fmt, friendly, human, isCoverage, isQuality, isRatio, low, mLabel, outOf, ratioOf, limitsOf, periodDates, periodWords, runSection, useOptions, usePack, useValid, type Explained, type Sectional } from "./lib";
 import { AreaSlot } from "./AreaSlot";
 import { Choices, Slot, type Opt } from "./Popover";

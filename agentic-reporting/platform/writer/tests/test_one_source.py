@@ -2,6 +2,7 @@
 import json, re, unittest
 from pathlib import Path
 
+from writer.checkers.claims import second_reader
 from writer.data import DEFINITIONS, DIVIDED_AGAIN, GOAL, RATIOS, WHOLE, halves
 from writer.gather import Gather
 from writer.types import Fact, FactBook
@@ -55,6 +56,16 @@ class OneSource(unittest.TestCase):
         self.assertEqual((got.value, problems), (0, []))
         got, _ = self.shown(15, "gap", [100, 85], "count", fid="own")
         self.assertEqual((got.value, got.source["given"]["column"]), (15, "own"))
+
+    def test_the_second_reader_accepts_a_share_as_the_reports_write_it(self):
+        """69.96% is written 69.9%, never 70.0%. The second reader had its own rounding, so it called the writer's own sentence wrong and stopped the report."""
+        f = Fact(id="cov", measure="target_achievement", label="Target achievement", value=0.6996, unit="percent", level="campaign", source={"query": "main", "row": None, "column": "x"})
+        book = FactBook(facts={"cov": f})
+        self.assertEqual(str(shown_number(f, book)), "69.9")
+        for said, wrong in (("69.9%", False), ("70%", False), ("69.8%", True), ("71%", True)):
+            found, ran = second_reader({"s": f"Target achievement was {said}."}, book)
+            self.assertTrue(ran)
+            self.assertEqual(any(x.check == "second reader: number" for x in found), wrong, (said, found))
 
     def test_definitions_carry_what_is_needed(self):
         self.assertEqual(DEFINITIONS["formats"]["percent"]["decimals"], 1)

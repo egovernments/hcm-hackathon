@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { usePack } from "../lib";
 import { Dialog } from "../Popover";
 import type { Section, Spec } from "../types";
-import { applyFix, check, type Checked, type Facts, type Issue } from "./claims.ts";
+import { applyFix, check, type Checked, type Facts, type Issue } from "../../../shared/claims/claims.ts";
 import { factsOf } from "./figures";
 import { isHeading, toCheck } from "../superset/plain";
 

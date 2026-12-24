@@ -16,7 +16,6 @@ app/data/
 platform/access/compiled/
 platform/storage/vendor/
 platform/writer/runs/
-platform/writer/claims/released/
 services/export/superset/data/
 services/export/superset/backups/
 # copied from ui/shared by platform/identity/theme/sync.py

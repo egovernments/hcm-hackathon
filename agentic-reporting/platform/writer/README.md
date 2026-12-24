@@ -17,7 +17,7 @@ Here fixed rules write the text and a separate checker reads it. A person approv
 | Find | Picks what matters, by fixed rules, with the evidence | `writer/find.py` |
 | Outline | Orders it for that reader | `writer/outline.py` |
 | Write | Sentences that hold references such as `{{fact:target}}`, never digits | `writer/write.py`, `phrases.py` |
-| Check | Recounts every figure and tests the claims it recognises. A failure can't be overruled by the writer | `writer/checkers/`, `claims/` |
+| Check | Recounts every figure and tests the claims it recognises. A failure can't be overruled by the writer | `writer/checkers/`, `../../ui/shared/claims/` |
 | Lay out | Draws the pages with Typst | `writer/layout.py`, `designs/` |
 | Look | Reads the finished pages: cut-off text, overlaps, empty pages, stray numbers. Then fixes and draws again | `writer/look.py`, `fix.py` |
 
@@ -82,7 +82,7 @@ Every step is also an API call (`POST /api/steps/{gather|find|outline|write|chec
     .venv/bin/python eval/run.py       # 40 cases, about 2 minutes; the live-* ones need the data service
     .venv/bin/python -u eval/sweep.py                     # the text of 102 reports, every kind with every kind of time, about 2 minutes
     .venv/bin/python tests/live_check.py                  # three reports on the running service, removed again afterwards
-    claims/release.sh                                     # the shared sentence checker: tests, then a numbered read-only copy
+    node --test ../../ui/shared/claims/test/*.test.mjs    # the sentence checker that the app uses too
 
 ## Limits
 

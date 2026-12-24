@@ -1,4 +1,4 @@
-"""One sentence against the facts. The rules are numbered as in claims/src/claims/claims.ts."""
+"""One sentence against the facts. The rules are numbered as in ui/shared/claims/claims.ts."""
 import re
 
 from ..bands import band
