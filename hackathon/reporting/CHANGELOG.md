@@ -4,6 +4,9 @@ All notable changes to the reporting layer. Newest first. Add an entry with ever
 
 ## Unreleased
 
+### Query test
+- A test checks that a preview's query holds no tenant, campaign, area code or filter value.
+
 ### Demo gaps
 - A sheet can keep only rows above or below a number (`rowFilter`), from the chat or the editor.
 - A preview carries the query behind it, with placeholders and no values.
