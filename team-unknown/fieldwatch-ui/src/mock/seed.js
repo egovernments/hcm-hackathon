@@ -202,12 +202,21 @@ export const RULES = [
     nearMisses: [18, 15, 12],
   }),
   rule("R-DUP-01", {
-    version: 6,
+    version: 7,
     signal: "child_results",
     params: {},
     when: [gt("repeats", 0)],
     explanation: "{measured} repeat(s) in one day: children with more than one result in the same cycle. Only one redose is allowed.",
     innocentReason: "The earlier record may not have been on this worker's phone yet, or the other worker's record may be the wrong one.",
+    nearMisses: [],
+  }),
+  rule("R-STRENGTH-01", {
+    version: 1,
+    signal: "child_results",
+    params: {},
+    when: [gt("two_strengths", 0)],
+    explanation: "{measured} record(s) in one day leave a child with two strengths of the medicine in the same cycle. A child may get only one of them.",
+    innocentReason: "The wrong strength may have been picked in the app, or two children of one home were mixed up.",
     nearMisses: [],
   }),
   rule("R-SPOT-01", {
@@ -267,7 +276,7 @@ export const SIGNALS = [
     params: [int("round_days", 1, 15, 5), int("household_round_days", 1, 30, 10)],
     metrics: [metric("uncovered_pct", "%", 1, 100)],
   },
-  { code: "child_results", subject: "WORKER", params: [], metrics: [metric("repeats", "repeats", 0, 50)] },
+  { code: "child_results", subject: "WORKER", params: [], metrics: [metric("repeats", "repeats", 0, 50), metric("two_strengths", "records with another strength", 0, 50)] },
   { code: "worker_spots", subject: "WORKER", params: [], metrics: [metric("homes_at_spot", "homes", 1, 1000), metric("spot_share_pct", "%", 0, 100)] },
   {
     code: "age_changes", subject: "WORKER",

@@ -15,6 +15,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.stream.Stream;
 import org.egov.fieldwatch.TestRules;
 import org.egov.fieldwatch.checks.Finding;
 import org.egov.fieldwatch.checks.Rule;
@@ -29,7 +30,7 @@ import org.junit.jupiter.api.Test;
 class ChildResultsTest {
     static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     static final LocalDate DAY = LocalDate.of(2026, 1, 15);
-    static final Rule RULE = TestRules.real("R-DUP-01");
+    static final Rule RULE = TestRules.real("R-DUP-01"), STRENGTHS = TestRules.real("R-STRENGTH-01");
     static final String TODAY = "2026-01-15T", YESTERDAY = "2026-01-14T";
     static final Medicine SPAQ1 = new Medicine("spaq-1", "SPAQ"), SPAQ2 = new Medicine("spaq-2", "SPAQ"), AZM = new Medicine("azm", "azm");
 
@@ -53,9 +54,10 @@ class ChildResultsTest {
         visit(worker, child, time, result, 1, 1);
     }
 
+    /** The flags of both rules. */
     List<Finding> run() {
         visits.sort(Comparator.comparing(Visit::occurredAt));
-        return run(RULE, Instant.parse("2026-01-16T18:30:00Z"));
+        return Stream.of(RULE, STRENGTHS).flatMap(rule -> run(rule, Instant.parse("2026-01-16T18:30:00Z")).stream()).toList();
     }
 
     List<Finding> run(Rule rule, Instant now) {
@@ -75,6 +77,7 @@ class ChildResultsTest {
         assertThat(run()).allSatisfy(f -> {
             assertThat(f.measured()).isEqualByComparingTo(String.valueOf(count));
             assertThat(f.evidence()).containsEntry(problem, count);
+            assertThat(f.rule().id()).isEqualTo(problem.equals("two_strengths_same_cycle") ? "R-STRENGTH-01" : "R-DUP-01");
         });
     }
 
@@ -180,11 +183,40 @@ class ChildResultsTest {
     }
 
     @Test
+    void aRedoseWithBothStrengthsIsFlagged() {
+        Instant at = LocalDateTime.parse(TODAY + "10:00").atZone(ZONE).toInstant();
+        visits.add(new Visit("A", "c1", "c1", "d1/b1/a1/", Result.GIVEN, Set.of(SPAQ1, SPAQ2), 1, null, true, at, at));
+        flagged(1, "two_strengths_same_cycle", "A");
+    }
+
+    @Test
+    void theOtherStrengthCountsMoreThanTheSameDoseAgain() {
+        given("A", "c1", TODAY + "09:00", 1, SPAQ1);
+        given("A", "c1", TODAY + "10:00", 1, SPAQ2);
+        given("A", "c1", TODAY + "11:00", 1, SPAQ1);
+        flagged(2, "two_strengths_same_cycle", "A");
+    }
+
+    @Test
+    void repeatsAndTwoStrengthsAreTwoFlagsWithTheirOwnRecords() {
+        for (String child : List.of("c1", "c2", "c3")) given("A", child, TODAY + "09:00", 1, SPAQ1);
+        given("B", "c1", TODAY + "10:00", 1, SPAQ1);
+        given("B", "c2", TODAY + "10:10", 1, SPAQ1);
+        given("B", "c3", TODAY + "10:20", 1, SPAQ2);
+        assertThat(run()).extracting(f -> f.rule().id(), Finding::workerRef, f -> f.measured().intValue(), f -> f.evidence().get("same_dose_again"),
+                f -> f.evidence().get("two_strengths_same_cycle"), f -> f.evidence().get("beneficiaries_affected"), Finding::eventAt)
+                .containsExactly(tuple("R-DUP-01", "B", 2, 2, null, 2, LocalDateTime.parse(TODAY + "10:00").atZone(ZONE).toInstant()),
+                        tuple("R-STRENGTH-01", "B", 1, null, 1, 1, LocalDateTime.parse(TODAY + "10:20").atZone(ZONE).toInstant()));
+    }
+
+    @Test
     void anotherCycleIsFine() {
         visit("A", "c1", YESTERDAY + "10:00", Result.GIVEN, 1, 1, SPAQ1);
         visit("A", "c1", TODAY + "10:00", Result.GIVEN, 2, 1, SPAQ1);
         visit("A", "c2", YESTERDAY + "10:00", Result.REFERRED, 1, null);
         visit("B", "c2", TODAY + "10:00", Result.GIVEN, 2, 1, SPAQ1);
+        visit("A", "older-now", YESTERDAY + "10:00", Result.GIVEN, 1, 1, SPAQ1);
+        visit("A", "older-now", TODAY + "10:00", Result.GIVEN, 2, 1, SPAQ2);
         assertThat(run()).isEmpty();
     }
 

@@ -32,6 +32,7 @@ import org.springframework.stereotype.Component;
  * A child may have one result in a cycle, whoever records it. Only one redose may follow a dose. Every other record in the same
  * cycle counts. The worker who made the later record gets one flag for both workers: it also names the workers whose records were there
  * first, because the data does not say who is right. One reading per worker, once the day is over so it gives the day's total.
+ * Two strengths of one medicine are a number of their own, because that is the more serious mistake. A record counts in one number only.
  */
 @Component
 @RequiredArgsConstructor
@@ -39,6 +40,7 @@ public class ChildResults implements Signal {
     private static final SignalInfo INFO = SignalInfo.builder().code("child_results").subject(Subject.WORKER)
             .description("Children with more results in one cycle than allowed. One result, and one redose after a dose, are fine")
             .metric(new SignalInfo.Metric("repeats", "repeated records", 0, 1000))
+            .metric(new SignalInfo.Metric("two_strengths", "records with another strength", 0, 1000))
             .build();
 
     /** Why a record counts. The lower-case name is the key in the flag's evidence. */
@@ -83,18 +85,28 @@ public class ChildResults implements Signal {
         List<Reading> readings = new ArrayList<>();
         byWorker.forEach((worker, repeats) -> {
             repeats.sort(Comparator.comparing(r -> r.visit().occurredAt()));
-            List<Step> steps = repeats.stream().map(r -> new Step(r.visit().occurredAt(), r.visit().areaPath())).toList();
-            readings.add(Reading.builder().workerRef(worker).day(in.day()).metrics(Map.of("repeats", Measure.count(steps, evidence(repeats)))).build());
+            Map<String, Measure> metrics = repeats.stream()
+                    .collect(Collectors.groupingBy(ChildResults::metric, Collectors.collectingAndThen(Collectors.toList(), ChildResults::measure)));
+            readings.add(Reading.builder().workerRef(worker).day(in.day()).metrics(metrics).build());
         });
         return readings;
+    }
+
+    private static String metric(Repeat repeat) {
+        return repeat.problem() == Problem.TWO_STRENGTHS_SAME_CYCLE ? "two_strengths" : "repeats";
+    }
+
+    private static Measure measure(List<Repeat> repeats) {
+        return Measure.count(repeats.stream().map(r -> new Step(r.visit().occurredAt(), r.visit().areaPath())).toList(), evidence(repeats));
     }
 
     /** earlier holds the child's records of the same cycle, oldest first. Null when the record is fine. */
     private static Repeat check(Visit visit, List<Visit> earlier) {
         if (visit.result() != Result.GIVEN) return notGiven(visit, earlier);
         Visit otherStrength = first(earlier, e -> isGiven(e) && twoStrengths(visit, e));
+        if (otherStrength != null) return new Repeat(visit, Problem.TWO_STRENGTHS_SAME_CYCLE, otherStrength);
+        if (twoStrengths(visit, visit)) return new Repeat(visit, Problem.TWO_STRENGTHS_SAME_CYCLE, null); // both in one record
         if (visit.givenAgain()) {
-            if (otherStrength != null) return new Repeat(visit, Problem.TWO_STRENGTHS_SAME_CYCLE, otherStrength);
             Visit redose = first(earlier, Visit::givenAgain);
             if (redose != null) return new Repeat(visit, Problem.REDOSE_NOT_ALLOWED, redose);
             return first(earlier, ChildResults::isGiven) != null ? null
@@ -102,8 +114,6 @@ public class ChildResults implements Signal {
         }
         Visit given = first(earlier, e -> isGiven(e) && sameMedicine(visit, e) && sameDose(visit, e));
         if (given != null) return new Repeat(visit, Problem.SAME_DOSE_AGAIN, given);
-        if (otherStrength != null) return new Repeat(visit, Problem.TWO_STRENGTHS_SAME_CYCLE, otherStrength);
-        if (twoStrengths(visit, visit)) return new Repeat(visit, Problem.TWO_STRENGTHS_SAME_CYCLE, null); // both in one record
         Visit referred = first(earlier, e -> e.result() == Result.REFERRED);
         if (referred != null) return new Repeat(visit, Problem.GIVEN_AFTER_REFERRAL, referred);
         given = first(earlier, ChildResults::isGiven);

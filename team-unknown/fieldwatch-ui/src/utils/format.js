@@ -193,6 +193,7 @@ const PHRASES = {
   hours_without_sync: () => "hours without a sync",
   uncovered_pct: () => "of expected visits missing",
   repeats: () => "repeats in one day",
+  two_strengths: () => "record with another strength of the medicine in the same round",
   share_outside_pct: () => "of deliveries far from the area centre",
   homes_at_spot: () => "homes recorded at one spot",
   spot_share_pct: () => "of the worker's homes that day at that spot",

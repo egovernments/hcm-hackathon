@@ -166,10 +166,10 @@ rules:
 # household in the same village whose head has a like name.
 # In a DOTn campaign the worker returns for doses 2 and 3 of the same cycle, so there those visits would count too.
 # One flag for both workers, at the end of the day, with the day's total. It is on the worker who made the later record and names the others.
-# On the real campaign day that is 1,578 flags for 16,922 repeats.
+# Two strengths of one medicine are not counted here: R-STRENGTH-01 has them. On the real campaign day that is 1,575 flags for 16,813 repeats.
 # Limit: 0, because no child should get the medicine twice. The severity is low, so these flags wait for the daily summary.
 - id: R-DUP-01
-  version: 6
+  version: 7
   signal: child_results
   title: Child given the medicine twice in the same round
   severity: low
@@ -177,6 +177,20 @@ rules:
     - {metric: repeats, op: GT, limit: 0}
   explanation: "{measured} repeat(s) in one day: children with more than one result in the same cycle. Only one redose is allowed."
   innocent_reason: The earlier record may not have been on this worker's phone yet, or the other worker's record may be the wrong one.
+  enabled: true
+# The two strengths are for two age groups, so a child gets one of them. Counts a record of the other strength in the same cycle, by any
+# worker and also as a redose, and a record that holds both. Such a record is not counted in R-DUP-01 as well.
+# Limit: 0, because one child with both strengths may have had too much medicine. So it is high, and the supervisor hears about it at once.
+# On the real campaign day that is 44 flags for 109 records.
+- id: R-STRENGTH-01
+  version: 1
+  signal: child_results
+  title: Child given two different strengths in the same round
+  severity: high
+  when:
+    - {metric: two_strengths, op: GT, limit: 0}
+  explanation: "{measured} record(s) in one day leave a child with two strengths of the medicine in the same cycle. A child may get only one of them."
+  innocent_reason: The wrong strength may have been picked in the app, or two children of one home were mixed up.
   enabled: true
 
 # To look for something new, add an entry: no code is needed. It is a rule without version, severity and limit. "meaning" tells the campaign

@@ -18,6 +18,7 @@ export const DISMISS_RULES = {
   "R-SYNC-01": { check: "Records reached the server late, or not at all", measured: "hours the records were off the server", innocent: "The area may have had no network, or it was a day off." },
   "R-SKIP-01": { check: "Families in this area may have been missed", measured: "% of the expected visits with no record", innocent: "The target may be out of date, or another team may be covering the area." },
   "R-DUP-01": { check: "The same medicine recorded twice for one beneficiary", measured: "repeats", innocent: "The earlier record may not have been on this phone yet, or a record was saved twice." },
+  "R-STRENGTH-01": { check: "Child given two different strengths in the same round", measured: "records with another strength", innocent: "The wrong strength may have been picked in the app, or two children of one home were mixed up." },
 };
 
 /** Counts and yes/no facts only. No text value passes, whatever its key. */
@@ -30,7 +31,7 @@ const EVIDENCE = [
   "packs_in_the_records", "packs_counted", "fewer_than_recorded", "records_below_zero",
   "wait_hours", "late_records", "records_that_day", "area_p90_wait_hours", "no_sync_on_day", "hours_without_sync",
   "uncovered_pct", "round_day",
-  "same_dose_again", "repeats_of_own_record", "repeats_of_another_worker", "possible_double_registrations",
+  "same_dose_again", "two_strengths_same_cycle", "repeats_of_own_record", "repeats_of_another_worker", "possible_double_registrations",
 ];
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);

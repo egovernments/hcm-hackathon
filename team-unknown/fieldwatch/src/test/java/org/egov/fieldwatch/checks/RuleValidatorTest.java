@@ -19,7 +19,7 @@ class RuleValidatorTest {
 
     @Test
     void everyRuleThatIsOnCanRun() {
-        assertThat(TestRules.all()).filteredOn(Rule::enabled).hasSize(11).allSatisfy(r -> assertThat(validator.problems(r)).as(r.id()).isEmpty());
+        assertThat(TestRules.all()).filteredOn(Rule::enabled).hasSize(12).allSatisfy(r -> assertThat(validator.problems(r)).as(r.id()).isEmpty());
     }
 
     @Test
