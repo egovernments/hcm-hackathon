@@ -129,13 +129,17 @@ public class RunService {
     public Found search(Identity identity, RunSearchRequestCriteria criteria, int limit, int offset) {
         ResolvedScope scope = criteria.getContextId() == null ? null : scopes.resolve(identity, criteria.getContextId());
         String scopeKey = scope == null ? null : scope.scopeKey();
-        return new Found(runs.search(new Query(identity.tenantId(), criteria.getContextId(), UUID.fromString(identity.uuid()),
+        UUID caller = UUID.fromString(identity.uuid());
+        List<UUID> shared = scope == null || !Boolean.TRUE.equals(criteria.getIncludeShared()) ? List.of()
+                : runs.sharedWith(scope.tenantId(), scope.contextId(), caller).stream()
+                        .filter(run -> access.covers(scope, run)).map(Run::id).toList();
+        return new Found(runs.search(new Query(identity.tenantId(), criteria.getContextId(), caller,
                 scopeKey,
                 scope == null ? HistoryVisibility.OWN : scope.role().historyVisibility(), criteria.getIds(),
                 criteria.getStatus() == null ? null : criteria.getStatus().stream().map(RunStatus::getValue).toList(),
                 criteria.getTemplateCode(), criteria.getScheduleId(), Boolean.TRUE.equals(criteria.getMine()),
                 criteria.getCreatedFrom() == null ? null : criteria.getCreatedFrom().toInstant(),
-                criteria.getCreatedTo() == null ? null : criteria.getCreatedTo().toInstant(), limit, offset)), scopeKey);
+                criteria.getCreatedTo() == null ? null : criteria.getCreatedTo().toInstant(), limit, offset, shared)), scopeKey);
     }
 
     public Visible get(Identity identity, UUID id) {

@@ -372,6 +372,7 @@ paths:
                     contextId: CMP-DEMO-01
                     status: [COMPLETED]
                     mine: true
+                    includeShared: true
                   limit: 20
                   offset: 0
       responses:
@@ -3079,6 +3080,7 @@ components:
             templateCode: { type: string }
             scheduleId: { $ref: '#/components/schemas/Uuid' }
             mine: { type: boolean, description: "Only runs owned by the caller." }
+            includeShared: { type: boolean, description: "Also return runs shared with the caller that their current scope still covers. With `mine`, returns own runs plus those shared runs. Needs `contextId`." }
             createdFrom: { type: string, format: date-time }
             createdTo: { type: string, format: date-time }
         limit: { $ref: '#/components/schemas/Limit' }
